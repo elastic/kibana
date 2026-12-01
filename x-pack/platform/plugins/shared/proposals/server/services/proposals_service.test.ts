@@ -2856,39 +2856,29 @@ describe('ProposalsService', () => {
   describe('deleteByConversation', () => {
     const mockScroll = (
       esClient: ReturnType<typeof createService>['esClient'],
-      ...ids: Array<string | undefined>
+      {
+        executionIds = [],
+        keptRootIds = [],
+      }: {
+        executionIds?: Array<string | undefined>;
+        keptRootIds?: Array<string | undefined>;
+      } = {}
     ) => {
-      esClient.helpers.scrollDocuments.mockImplementation(async function* () {
-        for (const workflowExecutionId of ids) {
+      esClient.helpers.scrollDocuments.mockImplementation(async function* ({
+        _source: source,
+      }: {
+        _source: string[];
+      }) {
+        if (source.includes('rootProposalId')) {
+          for (const rootProposalId of keptRootIds) {
+            yield { rootProposalId };
+          }
+          return;
+        }
+        for (const workflowExecutionId of executionIds) {
           yield { workflowExecutionId };
         }
       } as never);
-    };
-
-    const mockKept = (
-      esClient: ReturnType<typeof createService>['esClient'],
-      supersededByIds: Record<string, string>,
-      existingIds: string[]
-    ) => {
-      esClient.helpers.scrollSearch.mockImplementation(async function* () {
-        yield {
-          body: {
-            hits: {
-              hits: Object.entries(supersededByIds).map(([id, supersededBy]) => ({
-                _id: id,
-                _source: { supersededBy },
-              })),
-            },
-          },
-        };
-      } as never);
-      esClient.mget.mockImplementation((async ({ ids }: { ids: string[] }) => ({
-        docs: ids.map((id) => ({
-          _id: id,
-          _index: PROPOSALS_INDEX_NAME,
-          found: existingIds.includes(id),
-        })),
-      })) as never);
     };
 
     it('deletes only the undecided proposals of the conversation in the space', async () => {
@@ -2909,6 +2899,7 @@ describe('ProposalsService', () => {
               must_not: [
                 { exists: { field: 'decision' } },
                 { exists: { field: 'gateReleasedAt' } },
+                { terms: { rootProposalId: [] } },
               ],
             },
           },
@@ -2916,7 +2907,7 @@ describe('ProposalsService', () => {
       );
     });
 
-    it('looks up the gate executions of the pending proposals of the conversation only', async () => {
+    it('looks up the chains with a decided or released row of the conversation only', async () => {
       const { service, esClient } = createService(createStorage());
       mockScroll(esClient);
 
@@ -2925,6 +2916,52 @@ describe('ProposalsService', () => {
       expect(esClient.helpers.scrollDocuments).toHaveBeenCalledWith(
         expect.objectContaining({
           index: PROPOSALS_INDEX_NAME,
+          _source: ['rootProposalId'],
+          query: {
+            bool: {
+              filter: [
+                { term: { spaceId: SPACE_ID } },
+                { term: { conversationId: 'conversation-1' } },
+              ],
+              should: [{ exists: { field: 'decision' } }, { exists: { field: 'gateReleasedAt' } }],
+              minimum_should_match: 1,
+            },
+          },
+        })
+      );
+    });
+
+    it('keeps every revision of a chain whose later revision was approved (revise, approve, delete)', async () => {
+      const { service, esClient } = createService(createStorage());
+      // R1 was revised to R2 and R2 was approved: only R2 carries `gateReleasedAt`, but the
+      // gate and the resolver still look the chain up by R1.
+      mockScroll(esClient, { keptRootIds: ['r1', 'r1', undefined, '', 'other-root'] });
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.deleteByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: expect.objectContaining({
+              must_not: expect.arrayContaining([
+                { terms: { rootProposalId: ['r1', 'other-root'] } },
+              ]),
+            }),
+          },
+        })
+      );
+    });
+
+    it('looks up the gate executions of the pending proposals outside the kept chains only', async () => {
+      const { service, esClient } = createService(createStorage());
+      mockScroll(esClient, { keptRootIds: ['r1'] });
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(esClient.helpers.scrollDocuments).toHaveBeenCalledWith(
+        expect.objectContaining({
+          index: PROPOSALS_INDEX_NAME,
+          _source: ['workflowExecutionId'],
           query: {
             bool: {
               filter: [
@@ -2933,16 +2970,19 @@ describe('ProposalsService', () => {
                 { term: { status: 'pending' } },
                 { exists: { field: 'workflowExecutionId' } },
               ],
-              must_not: [{ exists: { field: 'gateReleasedAt' } }],
+              must_not: [
+                { exists: { field: 'gateReleasedAt' } },
+                { terms: { rootProposalId: ['r1'] } },
+              ],
             },
           },
         })
       );
     });
 
-    it('cancels each distinct gate execution of the pending proposals before deleting', async () => {
+    it('cancels each distinct gate execution of the pending proposals', async () => {
       const { service, esClient, workflowsApi } = createService(createStorage());
-      mockScroll(esClient, 'exec-1', 'exec-2', 'exec-1', undefined);
+      mockScroll(esClient, { executionIds: ['exec-1', 'exec-2', 'exec-1', undefined] });
 
       await service.deleteByConversation('conversation-1', SPACE_ID, request);
 
@@ -2957,12 +2997,33 @@ describe('ProposalsService', () => {
         SPACE_ID,
         request
       );
+    });
+
+    it('waits for the gate cancellations to settle before deleting the proposals', async () => {
+      const { service, esClient, workflowsApi } = createService(createStorage());
+      mockScroll(esClient, { executionIds: ['exec-1'] });
+      let finishCancellation: () => void = () => {};
+      workflowsApi.cancelWorkflowExecution.mockReturnValue(
+        new Promise<void>((resolve) => {
+          finishCancellation = resolve;
+        }) as never
+      );
+
+      const deletion = service.deleteByConversation('conversation-1', SPACE_ID, request);
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(workflowsApi.cancelWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(esClient.deleteByQuery).not.toHaveBeenCalled();
+
+      finishCancellation();
+      await deletion;
+
       expect(esClient.deleteByQuery).toHaveBeenCalledTimes(1);
     });
 
     it('still deletes the proposals when a gate execution cannot be cancelled', async () => {
       const { service, esClient, workflowsApi, logger } = createService(createStorage());
-      mockScroll(esClient, 'exec-1');
+      mockScroll(esClient, { executionIds: ['exec-1'] });
       workflowsApi.cancelWorkflowExecution.mockRejectedValue(new Error('boom'));
 
       await service.deleteByConversation('conversation-1', SPACE_ID, request);
@@ -2973,8 +3034,14 @@ describe('ProposalsService', () => {
 
     it('still deletes the proposals when the gate executions cannot be looked up', async () => {
       const { service, esClient, workflowsApi } = createService(createStorage());
-      esClient.helpers.scrollDocuments.mockImplementation(async function* () {
-        throw new Error('boom');
+      esClient.helpers.scrollDocuments.mockImplementation(async function* ({
+        _source: source,
+      }: {
+        _source: string[];
+      }) {
+        if (source.includes('workflowExecutionId')) {
+          throw new Error('boom');
+        }
       } as never);
 
       await service.deleteByConversation('conversation-1', SPACE_ID, request);
@@ -2983,74 +3050,28 @@ describe('ProposalsService', () => {
       expect(esClient.deleteByQuery).toHaveBeenCalledTimes(1);
     });
 
-    it('warns when some proposals could not be deleted', async () => {
-      const { service, esClient, logger } = createService(createStorage());
-      esClient.deleteByQuery.mockResolvedValue({ failures: [{}, {}] } as never);
-
-      await service.deleteByConversation('conversation-1', SPACE_ID, request);
-
-      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('2 proposal(s)'));
-    });
-
-    it('clears supersededBy on kept proposals whose successor was deleted', async () => {
-      const { service, esClient } = createService(createStorage());
-      mockScroll(esClient);
-      mockKept(esClient, { 'kept-1': 'deleted-retry', 'kept-2': 'live-retry' }, ['live-retry']);
-
-      await service.deleteByConversation('conversation-1', SPACE_ID, request);
-
-      expect(esClient.helpers.scrollSearch).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {
-            bool: {
-              filter: [
-                { term: { spaceId: SPACE_ID } },
-                { term: { conversationId: 'conversation-1' } },
-                { exists: { field: 'supersededBy' } },
-              ],
-            },
-          },
-        })
-      );
-      expect(esClient.updateByQuery).toHaveBeenCalledTimes(1);
-      expect(esClient.updateByQuery).toHaveBeenCalledWith(
-        expect.objectContaining({
-          index: PROPOSALS_INDEX_NAME,
-          query: {
-            bool: {
-              filter: [{ term: { spaceId: SPACE_ID } }, { ids: { values: ['kept-1'] } }],
-            },
-          },
-          script: expect.objectContaining({ source: "ctx._source.remove('supersededBy')" }),
-        })
-      );
-    });
-
-    it('looks for deleted successors only after the delete', async () => {
-      const { service, esClient } = createService(createStorage());
-      mockScroll(esClient);
-      mockKept(esClient, { 'kept-1': 'deleted-retry' }, []);
-
-      await service.deleteByConversation('conversation-1', SPACE_ID, request);
-
-      const [deleteOrder] = esClient.deleteByQuery.mock.invocationCallOrder;
-      const [lookupOrder] = esClient.mget.mock.invocationCallOrder;
-      expect(lookupOrder).toBeGreaterThan(deleteOrder);
-    });
-
-    it('warns instead of failing when the successors cannot be cleared', async () => {
-      const { service, esClient, logger } = createService(createStorage());
-      mockScroll(esClient);
-      esClient.helpers.scrollSearch.mockImplementation(async function* () {
+    it('neither cancels nor deletes anything when the kept chains cannot be looked up', async () => {
+      const { service, esClient, workflowsApi } = createService(createStorage());
+      esClient.helpers.scrollDocuments.mockImplementation(async function* () {
         throw new Error('boom');
       } as never);
 
       await expect(
         service.deleteByConversation('conversation-1', SPACE_ID, request)
-      ).resolves.toBeUndefined();
+      ).rejects.toThrow('boom');
 
-      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('deleted successors'));
-      expect(esClient.updateByQuery).not.toHaveBeenCalled();
+      expect(workflowsApi.cancelWorkflowExecution).not.toHaveBeenCalled();
+      expect(esClient.deleteByQuery).not.toHaveBeenCalled();
+    });
+
+    it('warns when some proposals could not be deleted', async () => {
+      const { service, esClient, logger } = createService(createStorage());
+      mockScroll(esClient);
+      esClient.deleteByQuery.mockResolvedValue({ failures: [{}, {}] } as never);
+
+      await service.deleteByConversation('conversation-1', SPACE_ID, request);
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('2 proposal(s)'));
     });
   });
 
