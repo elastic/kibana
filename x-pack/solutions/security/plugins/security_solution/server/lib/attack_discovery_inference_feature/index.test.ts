@@ -55,6 +55,6 @@ describe('getAttackDiscoveryInferenceFeature', () => {
   });
 
   it('is visible on the Model Settings page', () => {
-    expect(feature.isHidden).toBeUndefined();
+    expect(feature.visibilityCondition).toBeUndefined();
   });
 });
