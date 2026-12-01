@@ -213,11 +213,16 @@ export class StepExecutionRuntime {
   }
 
   public setInput(input: Record<string, unknown>): void {
-    this.stepIoService.write({
+    const inputDoc = this.stepIoService.write({
       executionId: this.stepExecutionId,
       contextId: this.stepIoContextId(),
       type: 'input',
       value: input as JsonValue,
+    });
+    this.workflowExecutionState.upsertStep({
+      id: this.stepExecutionId,
+      inputId: inputDoc.id,
+      inputSize: inputDoc.size,
     });
 
     if (this.isInputRecorded) {
@@ -274,19 +279,21 @@ export class StepExecutionRuntime {
 
     const usage = this.recordTokenUsage(stepOutput);
 
+    const outputDoc = this.stepIoService.write({
+      executionId: this.stepExecutionId,
+      contextId: this.stepIoContextId(),
+      type: 'output',
+      value: (stepOutput ?? null) as JsonValue | null,
+      sizeBytes,
+    });
     this.workflowExecutionState.upsertStep({
       id: this.stepExecutionId,
       status: ExecutionStatus.COMPLETED,
       finishedAt,
       ...(usage ? { usage } : {}),
       ...(executionTimeMs !== undefined ? { executionTimeMs } : {}),
-    });
-    this.stepIoService.write({
-      executionId: this.stepExecutionId,
-      contextId: this.stepIoContextId(),
-      type: 'output',
-      value: (stepOutput ?? null) as JsonValue | null,
-      sizeBytes,
+      outputId: outputDoc.id,
+      outputSize: outputDoc.size,
     });
     this.logStepComplete({
       id: this.stepExecutionId,
@@ -336,6 +343,12 @@ export class StepExecutionRuntime {
       : undefined;
 
     const usage = this.recordTokenUsage(partialOutput);
+    const outputDoc = this.stepIoService.write({
+      executionId: this.stepExecutionId,
+      contextId: this.stepIoContextId(),
+      type: 'output',
+      value: partialOutput !== undefined ? (partialOutput as JsonValue) : null,
+    });
     this.workflowExecutionState.upsertStep({
       id: this.stepExecutionId,
       stepId: this.node.stepId,
@@ -346,12 +359,8 @@ export class StepExecutionRuntime {
       finishedAt,
       ...(usage ? { usage } : {}),
       ...(executionTimeMs !== undefined ? { executionTimeMs } : {}),
-    });
-    this.stepIoService.write({
-      executionId: this.stepExecutionId,
-      contextId: this.stepIoContextId(),
-      type: 'output',
-      value: partialOutput !== undefined ? (partialOutput as JsonValue) : null,
+      outputId: outputDoc.id,
+      outputSize: outputDoc.size,
     });
     this.logStepFail(executionError);
   }
@@ -380,6 +389,12 @@ export class StepExecutionRuntime {
       ? new Date(finishedAt).getTime() - new Date(startedStepExecution.startedAt).getTime()
       : undefined;
 
+    const outputDoc = this.stepIoService.write({
+      executionId: this.stepExecutionId,
+      contextId: this.stepIoContextId(),
+      type: 'output',
+      value: null,
+    });
     this.workflowExecutionState.upsertStep({
       id: this.stepExecutionId,
       stepId: this.node.stepId,
@@ -389,12 +404,8 @@ export class StepExecutionRuntime {
       finishedAt,
       error: serializedError,
       ...(executionTimeMs !== undefined ? { executionTimeMs } : {}),
-    });
-    this.stepIoService.write({
-      executionId: this.stepExecutionId,
-      contextId: this.stepIoContextId(),
-      type: 'output',
-      value: null,
+      outputId: outputDoc.id,
+      outputSize: outputDoc.size,
     });
     this.logStepFail(executionError);
   }

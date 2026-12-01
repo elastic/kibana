@@ -106,7 +106,7 @@ describe('WorkflowExecutionState', () => {
     // Reset mock and set a specific uuid for this test
 
     underTest.upsertStep(stepExecution);
-    // createStep stamps the IO document ids and copies spaceId from the run.
+    // createStep copies spaceId from the run. IO ids are written by the step runtime.
     expect(underTest.getLatestStepExecution('test-step-execution-id')).toEqual({
       id: 'fake-id',
       workflowRunId: 'test-workflow-execution-id',
@@ -123,8 +123,6 @@ describe('WorkflowExecutionState', () => {
       isTestRun: false,
       managed: false,
       spaceId: undefined,
-      inputId: 'input:fake-id',
-      outputId: 'output:fake-id',
     } as Partial<EsWorkflowStepExecution>);
     expect(stepExecutionRepository.bulkUpsert).not.toHaveBeenCalled();
   });
