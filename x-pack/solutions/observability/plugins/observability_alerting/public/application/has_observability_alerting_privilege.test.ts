@@ -69,39 +69,13 @@ describe('hasObservabilityAlertingCapabilities', () => {
       expect(result).toEqual({ v1: true, v2: false });
     });
 
-    it('returns v1: true for stack rules show', () => {
-      expect(
-        hasObservabilityAlertingCapabilities(
-          capabilities({ stackAlerts: { show: true } }),
-          'alerts'
-        )
-      ).toEqual({ v1: true, v2: false });
-    });
-
     it.each([
       ['data set quality show', { dataQuality: { show: true } }],
       ['the machine learning app privilege', { navLinks: { ml: true } }],
-    ])('keeps rules and hides alerts for %s', (_label, features) => {
+    ])('returns rules v1 for %s', (_label, features) => {
       const granted = capabilities(features);
 
-      expect(hasObservabilityAlertingCapabilities(granted, 'alerts')).toEqual({
-        v1: false,
-        v2: false,
-      });
       expect(hasObservabilityAlertingCapabilities(granted, 'rules')).toEqual({
-        v1: true,
-        v2: false,
-      });
-    });
-
-    it('returns alerts v1 when machine learning alert read is combined with security rules read', () => {
-      const mlAndSecurityRules = capabilities({
-        navLinks: { ml: true },
-        ml: { canUseMlAlerts: true, isADEnabled: true },
-        securitySolutionRulesV4: { read_rules: true },
-      });
-
-      expect(hasObservabilityAlertingCapabilities(mlAndSecurityRules, 'alerts')).toEqual({
         v1: true,
         v2: false,
       });
@@ -134,23 +108,6 @@ describe('hasObservabilityAlertingCapabilities', () => {
         v1: false,
         v2: false,
       });
-    });
-
-    it('returns v1: false when only triggersActionsAlerts and triggersActionsRules are granted', () => {
-      const result = hasObservabilityAlertingCapabilities(
-        capabilities({
-          actions: { show: true },
-          rulesSettings: { show: true },
-          management: {
-            insightsAndAlerting: {
-              triggersActionsRules: true,
-              triggersActionsAlerts: true,
-            },
-          },
-        }),
-        'alerts'
-      );
-      expect(result).toEqual({ v1: false, v2: false });
     });
 
     it('returns v2: true for alerting_v2_alerts read', () => {

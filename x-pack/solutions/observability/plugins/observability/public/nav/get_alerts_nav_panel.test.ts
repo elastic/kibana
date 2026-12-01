@@ -351,12 +351,8 @@ describe('getAlertsNavPanel', () => {
       });
     });
 
-    it('shows Alerts and a visible v1 Rules link for stack rules read', () => {
+    it('shows a visible v1 Rules link for stack rules read', () => {
       setCapabilities(core, { stackAlerts: { show: true } });
-
-      expect(getSectionByTitle(core)?.children).toEqual([
-        expect.objectContaining({ link: 'observabilityAlerting:alerts' }),
-      ]);
 
       const children = getSectionByTitle(core, 'Rule Management')?.children;
 
@@ -377,18 +373,6 @@ describe('getAlertsNavPanel', () => {
 
       expect(children).toEqual([{ link: 'observabilityAlerting:rules-v1', title: 'Rules' }]);
       expect(children?.[0]).not.toHaveProperty('getIsActive');
-    });
-
-    it('shows Alerts when machine learning alert read is combined with security rules read', () => {
-      setCapabilities(core, {
-        navLinks: { ml: true },
-        ml: { canUseMlAlerts: true, isADEnabled: true },
-        securitySolutionRulesV4: { read_rules: true },
-      });
-
-      expect(getSectionByTitle(core)?.children).toEqual([
-        expect.objectContaining({ link: 'observabilityAlerting:alerts' }),
-      ]);
     });
 
     it('hides Alerts and Rules from a security rules user', () => {

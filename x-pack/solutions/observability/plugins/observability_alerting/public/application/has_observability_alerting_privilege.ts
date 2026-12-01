@@ -6,9 +6,10 @@
  */
 
 import type { Capabilities } from '@kbn/core/public';
+import { STACK_ALERTS_ONLY_FEATURE_ID, canAccessTriggersActionsRules } from '@kbn/rule-data-utils';
 import {
   hasClassicRulesReadCapability,
-  hasObservabilityAlertReadCapabilities,
+  hasObservabilityRuleReadCapabilities,
 } from '@kbn/observability-shared-plugin/public';
 
 const ALERTING_V2_FEATURE_IDS: Record<string, string> = {
@@ -50,4 +51,7 @@ export const getObservabilityRulesTabVisibility = (
 
 /** Capability-based check: does the user have any observability alerting access? */
 export const hasObservabilityAlertsV1Capability = (capabilities: Capabilities): boolean =>
-  hasObservabilityAlertReadCapabilities(capabilities);
+  hasObservabilityRuleReadCapabilities(capabilities) ||
+  canAccessTriggersActionsRules(capabilities) ||
+  capabilities.observabilityAlerts?.show === true ||
+  capabilities[STACK_ALERTS_ONLY_FEATURE_ID]?.show === true;

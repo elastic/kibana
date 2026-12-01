@@ -58,12 +58,8 @@ const getRulesIsActive: NonNullable<PanelOpenerChildDefinition['getIsActive']> =
 const hasManagementCapability = (core: CoreStart, capabilityId: string): boolean =>
   core.application.capabilities.management?.insightsAndAlerting?.[capabilityId] === true;
 
-/** Gate for the Alerting panel Alerts link. */
+/** Gate for the Alerting panel Alerts link and the overview Alerts table link. */
 export const canReadV1Alerts = (core: CoreStart): boolean =>
-  hasObservabilityAlertReadCapabilities(core.application.capabilities);
-
-/** Gate for the observability-overview Alerts table link. */
-export const canListClassicAlertsTable = (core: CoreStart): boolean =>
   hasObservabilityAlertReadCapabilities(core.application.capabilities);
 
 /** Gate for the Classic rules link in the Alerting panel. */
@@ -100,7 +96,7 @@ const getAlertsSection = (core: CoreStart): PanelOpenerChildDefinition[] => {
 
   if (
     isV2Enabled &&
-    canListClassicAlertsTable(core) &&
+    canReadV1Alerts(core) &&
     shouldShowV1ObservabilityAlertsTable(core)
   ) {
     alertsChildren.push({

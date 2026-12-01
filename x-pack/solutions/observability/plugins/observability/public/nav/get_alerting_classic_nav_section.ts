@@ -23,7 +23,6 @@ import type { NavigationEntry, NavigationSection } from '@kbn/observability-shar
 import { observabilityAppId } from '../../common';
 import { ALERTS_PATH } from '../../common/locators/paths';
 import {
-  canListClassicAlertsTable,
   canReadV1Alerts,
   getObservabilityAlertsLinkTitle,
 } from './get_alerts_nav_panel';
@@ -42,7 +41,7 @@ const getAlertingEntries = (core: CoreStart): NavigationEntry[] => {
     });
   }
 
-  if (canListClassicAlertsTable(core) && shouldShowV1ObservabilityAlertsTable(core)) {
+  if (canReadV1Alerts(core) && shouldShowV1ObservabilityAlertsTable(core)) {
     entries.push({
       label: getObservabilityAlertsLinkTitle(true),
       app: observabilityAppId,
