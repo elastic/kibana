@@ -87,6 +87,7 @@ dependsOn:
   - '@kbn/share-plugin'
   - '@kbn/deeplinks-analytics'
   - '@kbn/utility-types'
+  - '@kbn/response-ops-rule-params'
 tags:
   - shared-browser
   - package

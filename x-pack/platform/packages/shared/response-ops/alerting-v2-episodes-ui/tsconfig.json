@@ -76,6 +76,7 @@
     "@kbn/alerts-ui-shared",
     "@kbn/share-plugin",
     "@kbn/deeplinks-analytics",
-    "@kbn/utility-types"
+    "@kbn/utility-types",
+    "@kbn/response-ops-rule-params"
   ]
 }

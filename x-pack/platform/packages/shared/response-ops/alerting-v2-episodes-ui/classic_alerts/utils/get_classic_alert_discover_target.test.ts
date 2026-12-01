@@ -19,6 +19,7 @@ import {
 import {
   getClassicAlertDiscoverTarget,
   hasDiscoverLinkResolver,
+  INDEX_THRESHOLD_ADHOC_DATA_VIEW_ID,
   STACK_DISCOVER_LINK_RESOLVERS,
 } from './get_classic_alert_discover_target';
 
@@ -48,6 +49,11 @@ describe('getClassicAlertDiscoverTarget', () => {
       groupBy: 'top',
       termField: 'host.name',
     };
+    const DATA_VIEW_SPEC = {
+      id: INDEX_THRESHOLD_ADHOC_DATA_VIEW_ID,
+      title: 'logs-a,logs-b',
+      timeFieldName: 'event.ingested',
+    };
 
     it('opens the rule indices, KQL filter and the alert group', () => {
       expect(
@@ -58,9 +64,14 @@ describe('getClassicAlertDiscoverTarget', () => {
         })
       ).toEqual({
         locatorParams: {
-          dataViewSpec: { title: 'logs-a,logs-b', timeFieldName: 'event.ingested' },
+          dataViewSpec: DATA_VIEW_SPEC,
           query: { query: 'log.level: "error"', language: 'kuery' },
-          filters: [{ meta: {}, query: { match_phrase: { 'host.name': 'web-1' } } }],
+          filters: [
+            {
+              meta: { index: INDEX_THRESHOLD_ADHOC_DATA_VIEW_ID },
+              query: { match_phrase: { 'host.name': 'web-1' } },
+            },
+          ],
         },
       });
     });
@@ -74,7 +85,7 @@ describe('getClassicAlertDiscoverTarget', () => {
         })
       ).toEqual({
         locatorParams: {
-          dataViewSpec: { title: 'logs-a,logs-b', timeFieldName: 'event.ingested' },
+          dataViewSpec: DATA_VIEW_SPEC,
           filters: [],
         },
       });
@@ -89,54 +100,22 @@ describe('getClassicAlertDiscoverTarget', () => {
         })
       ).toEqual({
         locatorParams: {
-          dataViewSpec: { title: 'logs-a,logs-b', timeFieldName: 'event.ingested' },
+          dataViewSpec: DATA_VIEW_SPEC,
           filters: [],
         },
       });
     });
 
-    it('opens the rule lookback window ending at the last evaluation of an active alert', () => {
+    it('leaves the time range to the caller', () => {
       const target = resolve({
         [ALERT_RULE_TYPE_ID]: INDEX_THRESHOLD_ID,
         [TIMESTAMP]: '2026-11-20T12:00:00.000Z',
+        [ALERT_END]: '2026-11-20T13:30:00.000Z',
         [ALERT_RULE_PARAMETERS]: { ...baseParams, timeWindowSize: 1, timeWindowUnit: 'h' },
       });
 
-      expect(target).toMatchObject({
-        locatorParams: {
-          timeRange: { from: '2026-11-20T11:00:00.000Z', to: '2026-11-20T12:00:00.000Z' },
-        },
-      });
-    });
-
-    it('ends the window at the recovery time of a recovered alert', () => {
-      const target = resolve({
-        [ALERT_RULE_TYPE_ID]: INDEX_THRESHOLD_ID,
-        [TIMESTAMP]: '2026-11-20T14:00:00.000Z',
-        [ALERT_END]: '2026-11-20T13:30:00.000Z',
-        [ALERT_RULE_PARAMETERS]: { ...baseParams, timeWindowSize: 5, timeWindowUnit: 'm' },
-      });
-
-      expect(target).toMatchObject({
-        locatorParams: {
-          timeRange: { from: '2026-11-20T13:25:00.000Z', to: '2026-11-20T13:30:00.000Z' },
-        },
-      });
-    });
-
-    it('leaves the time range to the caller when the rule window is invalid', () => {
-      const target = resolve({
-        [ALERT_RULE_TYPE_ID]: INDEX_THRESHOLD_ID,
-        [TIMESTAMP]: '2026-11-20T12:00:00.000Z',
-        [ALERT_RULE_PARAMETERS]: { ...baseParams, timeWindowSize: 1, timeWindowUnit: 'w' },
-      });
-
-      expect(target).toEqual({
-        locatorParams: {
-          dataViewSpec: { title: 'logs-a,logs-b', timeFieldName: 'event.ingested' },
-          filters: [],
-        },
-      });
+      expect(target).toBeDefined();
+      expect(target).not.toHaveProperty('locatorParams.timeRange');
     });
 
     it('returns undefined without indices or a time field', () => {
