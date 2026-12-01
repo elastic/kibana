@@ -297,6 +297,20 @@ describe('EngineRunner', () => {
     expect(summaries).toEqual([expect.objectContaining({ status: 'aborted' })]);
   });
 
+  it('keeps a run failed when the caller leaves and the checkpoint write then fails', async () => {
+    const state = createStateClient();
+    const controller = new AbortController();
+    jest.spyOn(state, 'advanceGeneratorState').mockImplementation(async () => {
+      controller.abort('the request went away');
+      throw new Error('version conflict');
+    });
+    const { runner, summaries } = createRunner({ state });
+
+    await runner.run({ now: NOW, abortSignal: controller.signal });
+
+    expect(summaries).toEqual([expect.objectContaining({ status: 'failed' })]);
+  });
+
   it('writes a failed summary when the run throws', async () => {
     const state = createStateClient();
     jest.spyOn(state, 'readGeneratorStates').mockRejectedValue(new Error('state unreadable'));

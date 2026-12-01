@@ -41,9 +41,12 @@ import { DetectionEngineDataClient, KnowledgeIndicators, RunContext, Sources } f
  */
 export const RUN_BUDGET_MS = 4 * 60_000;
 
+/** What stopping a strategy at a run-open check says, as opposed to a failure that happened to follow the end. */
+const RUN_ENDED_MESSAGE = 'the run ended before the result could be stored';
+
 function assertRunOpen(runSignal: AbortSignal): void {
   if (runSignal.aborted) {
-    throw new Error('the run ended before the result could be stored');
+    throw new Error(RUN_ENDED_MESSAGE);
   }
 }
 
@@ -418,7 +421,9 @@ export class EngineRunner {
       await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
     } catch (error) {
       result.error = getErrorMessage(error);
-      if (callerSignal?.aborted) {
+      // Only the generator and the run-open checks stop for a cancellation: a signal or checkpoint
+      // write that fails after the caller left failed on its own.
+      if (callerSignal?.aborted && (step === 'generate' || result.error === RUN_ENDED_MESSAGE)) {
         result.aborted = true;
       }
       this.logger.warn(`Strategy ${strategyId} failed in space ${spaceId}: ${result.error}`);
