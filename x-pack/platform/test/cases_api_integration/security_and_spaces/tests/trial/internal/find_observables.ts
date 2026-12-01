@@ -188,7 +188,7 @@ export default ({ getService }: FtrProviderContext): void => {
       // File paths accept these characters; hostnames accept ASCII only.
       const filePath = OBSERVABLE_TYPE_FILE_PATH.key;
       const theCase = await createCase(supertest, getPostCaseRequest());
-      for (const value of ['ΟΔΟΣΑ', 'ÉCLAIR', 'istanbul']) {
+      for (const value of ['ΟΔΟΣΑ', 'οδοςγ', 'ÉCLAIR', 'istanbul']) {
         await addObservable({
           supertest,
           caseId: theCase.id,
@@ -198,7 +198,7 @@ export default ({ getService }: FtrProviderContext): void => {
       await seedObservables({
         es,
         caseId: theCase.id,
-        observables: ['οδοσβ', 'éclat', 'İzmir'].map((value, index) => ({
+        observables: ['οδοσβ', 'οδοςδ', 'éclat', 'İzmir'].map((value, index) => ({
           id: `type-unicode-${index}`,
           typeKey: filePath,
           value,
@@ -215,8 +215,9 @@ export default ({ getService }: FtrProviderContext): void => {
         return valuesOf(observables);
       };
 
-      // Each search character matches itself or its other case, in the field and in the type.
-      expect(await matches('ΟΔΟΣ')).to.eql(['ΟΔΟΣΑ', 'οδοσβ']);
+      // Each search character matches what Lucene folds it to, in the field and in the type: Σ also
+      // matches the final ς.
+      expect(await matches('ΟΔΟΣ')).to.eql(['ΟΔΟΣΑ', 'οδοςγ', 'οδοςδ', 'οδοσβ']);
       expect(await matches('É')).to.eql(['ÉCLAIR', 'éclat']);
       expect(await matches('é')).to.eql(['ÉCLAIR', 'éclat']);
       expect(await matches('İ')).to.eql(['istanbul', 'İzmir']);
