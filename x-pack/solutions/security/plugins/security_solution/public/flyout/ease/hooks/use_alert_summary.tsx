@@ -16,6 +16,7 @@ import {
   useFetchAnonymizationFields,
 } from '@kbn/elastic-assistant';
 import { i18n } from '@kbn/i18n';
+import { ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID } from '../../../../common/constants';
 import { useFetchAlertSummary } from './use_fetch_alert_summary';
 import { useBulkUpdateAlertSummary } from './use_bulk_update_alert_summary';
 
@@ -87,6 +88,7 @@ export const useAlertSummary = ({
 }: UseAlertSummaryParams): UseAlertSummaryResult => {
   const { abortStream, sendMessage } = useChatComplete({
     connectorId: defaultConnectorId,
+    featureId: ALERT_AI_SUMMARY_INFERENCE_FEATURE_ID,
   });
 
   const { data: anonymizationFields, isFetched: isFetchedAnonymizationFields } =
