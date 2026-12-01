@@ -16,6 +16,7 @@ import {
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
+import type { ReadWorkflowsApi } from '../types';
 import type { SpendServiceApi } from '../spend';
 import { authorizeWorkflowSpend } from '../spend/authorize_workflow_spend';
 import { isTokenUsageDashboardReadable } from '../spend/token_usage_dashboard';
@@ -42,16 +43,16 @@ export const registerSpendRoutes = ({
   getSpendService,
   getSpaces,
   getWorkflowsManagement,
+  canReadWorkflows,
 }: {
   router: IRouter;
   logger: Logger;
   getSpendService: () => SpendServiceApi;
   getSpaces: () => Promise<SpacesPluginStart | undefined>;
   /** Resolves to `undefined` without workflows management. */
-  getWorkflowsManagement: () => Promise<
-    | { getWorkflow: (id: string, spaceId: string, request: KibanaRequest) => Promise<unknown> }
-    | undefined
-  >;
+  getWorkflowsManagement: () => Promise<ReadWorkflowsApi | undefined>;
+  /** Whether the request holds the Workflows read privilege in the space. */
+  canReadWorkflows: (request: KibanaRequest, spaceId: string) => Promise<boolean>;
 }) => {
   router.versioned
     .get({
@@ -98,14 +99,20 @@ export const registerSpendRoutes = ({
             getSpendService().getAiIndexSpend(spaceId, request.params.aiIndexId),
             isTokenUsageDashboardReadable(savedObjects.client),
           ]);
-          const workflowsManagement = await getWorkflowsManagement();
           // Per caller, so outside the cached space usage. Workflows the caller cannot read are
-          // folded into one total.
-          const authorized = await authorizeWorkflowSpend(
-            spend,
-            async (workflowId) =>
-              (await workflowsManagement?.getWorkflow(workflowId, spaceId, request)) != null
-          );
+          // folded into one total: all of them without the Workflows read privilege.
+          const authorized = await authorizeWorkflowSpend(spend, async (workflowIds) => {
+            const workflowsManagement = await getWorkflowsManagement();
+            if (!workflowsManagement || !(await canReadWorkflows(request, spaceId))) {
+              return new Set();
+            }
+            const readable = await workflowsManagement.getWorkflowsByIds(
+              workflowIds,
+              spaceId,
+              request
+            );
+            return new Set(readable.map(({ id }) => id));
+          });
           const body: AiIndexSpendResponse = {
             ...spend,
             ...authorized,

@@ -25,19 +25,19 @@ const addTotals = (a: SpendTotals, b: SpendTotals): SpendTotals => ({
 /**
  * Keeps the per-workflow entries the caller may read and folds the others into one total, so
  * what the caller sees still adds up to the AI index total without naming workflows they cannot
- * read. A check that throws counts as not readable.
+ * read. The lookup is made once for all workflows; a lookup that throws leaves none readable.
  */
 export const authorizeWorkflowSpend = async (
   spend: AiIndexSpend,
-  canReadWorkflow: (workflowId: string) => Promise<boolean>
+  getReadableWorkflowIds: (workflowIds: string[]) => Promise<ReadonlySet<string>>
 ): Promise<{ workflows: WorkflowSpend[]; other_workflows?: OtherWorkflowsSpend }> => {
-  const readable = await Promise.all(
-    spend.workflows.map((entry) => canReadWorkflow(entry.workflow_id).catch(() => false))
-  );
+  const readable = await getReadableWorkflowIds(
+    spend.workflows.map(({ workflow_id: id }) => id)
+  ).catch(() => new Set<string>());
   const workflows: WorkflowSpend[] = [];
   let other: OtherWorkflowsSpend | undefined;
-  spend.workflows.forEach((entry, index) => {
-    if (readable[index]) {
+  spend.workflows.forEach((entry) => {
+    if (readable.has(entry.workflow_id)) {
       workflows.push(entry);
     } else {
       other = {

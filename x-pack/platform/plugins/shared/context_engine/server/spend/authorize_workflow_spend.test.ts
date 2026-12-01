@@ -24,7 +24,7 @@ const spend = (ids: string[]): AiIndexSpend => ({
 
 describe('authorizeWorkflowSpend', () => {
   it('keeps readable workflows and folds the others so the rows still add up', async () => {
-    const result = await authorizeWorkflowSpend(spend(['a', 'b', 'c']), async (id) => id === 'b');
+    const result = await authorizeWorkflowSpend(spend(['a', 'b', 'c']), async () => new Set(['b']));
 
     expect(result.workflows.map(({ workflow_id: id }) => id)).toEqual(['b']);
     expect(result.other_workflows).toEqual({
@@ -38,18 +38,20 @@ describe('authorizeWorkflowSpend', () => {
   });
 
   it('reports no other workflows when all are readable', async () => {
-    const result = await authorizeWorkflowSpend(spend(['a', 'b']), async () => true);
+    const result = await authorizeWorkflowSpend(spend(['a', 'b']), async (ids) => new Set(ids));
 
     expect(result.workflows).toHaveLength(2);
     expect(result).not.toHaveProperty('other_workflows');
   });
 
-  it('counts a failed check as not readable', async () => {
-    const result = await authorizeWorkflowSpend(spend(['a']), async () => {
-      throw new Error('boom');
-    });
+  it('looks the workflows up once and counts a failed lookup as not readable', async () => {
+    const lookup = jest.fn().mockRejectedValue(new Error('boom'));
+    const result = await authorizeWorkflowSpend(spend(['a', 'b']), lookup);
+
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(lookup).toHaveBeenCalledWith(['a', 'b']);
 
     expect(result.workflows).toEqual([]);
-    expect(result.other_workflows?.count).toBe(1);
+    expect(result.other_workflows?.count).toBe(2);
   });
 });

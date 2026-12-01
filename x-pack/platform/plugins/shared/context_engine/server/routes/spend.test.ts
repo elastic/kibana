@@ -34,7 +34,8 @@ describe('spend routes', () => {
   let response: ReturnType<typeof httpServerMock.createResponseFactory>;
   let featureFlagEnabled: boolean;
   let spendService: jest.Mocked<SpendServiceApi>;
-  let getWorkflow: jest.Mock;
+  let getWorkflowsByIds: jest.Mock;
+  let canReadWorkflows: jest.Mock;
 
   let savedObjectsClient: ReturnType<typeof savedObjectsClientMock.create>;
 
@@ -61,7 +62,8 @@ describe('spend routes', () => {
     routes = {};
     featureFlagEnabled = true;
     savedObjectsClient = savedObjectsClientMock.create();
-    getWorkflow = jest.fn().mockResolvedValue({ id: 'wf' });
+    getWorkflowsByIds = jest.fn().mockResolvedValue([]);
+    canReadWorkflows = jest.fn().mockResolvedValue(true);
     response = httpServerMock.createResponseFactory();
     spendService = {
       getSpaceSpend: jest.fn(),
@@ -84,7 +86,8 @@ describe('spend routes', () => {
       logger: loggingSystemMock.createLogger(),
       getSpendService: () => spendService,
       getSpaces: async () => undefined,
-      getWorkflowsManagement: async () => ({ getWorkflow }),
+      getWorkflowsManagement: async () => ({ getWorkflowsByIds }),
+      canReadWorkflows,
     });
   });
 
@@ -161,17 +164,52 @@ describe('spend routes', () => {
         { workflow_id: 'wf-secret-b', removed: true, spend: workflowSpend(3) },
       ],
     });
-    getWorkflow.mockImplementation(async (id: string) => (id === 'wf-ok' ? { id } : null));
+    getWorkflowsByIds.mockResolvedValue([{ id: 'wf-ok' }]);
 
     await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
 
-    expect(getWorkflow).toHaveBeenCalledWith('wf-ok', 'default', expect.anything());
+    expect(getWorkflowsByIds).toHaveBeenCalledTimes(1);
+    expect(getWorkflowsByIds).toHaveBeenCalledWith(
+      ['wf-ok', 'wf-secret-a', 'wf-secret-b'],
+      'default',
+      expect.anything()
+    );
     const [{ body }] = response.ok.mock.calls[0] as unknown as [
       { body: { workflows: Array<{ workflow_id: string }>; other_workflows: unknown } },
     ];
     expect(body.workflows.map(({ workflow_id: id }) => id)).toEqual(['wf-ok']);
     expect(body.other_workflows).toEqual({ count: 2, spend: workflowSpend(5) });
     expect(JSON.stringify(body)).not.toContain('wf-secret');
+  });
+
+  it('folds every workflow when the caller lacks the Workflows read privilege', async () => {
+    const workflowSpend = (cost: number) => ({
+      cost_usd: cost,
+      unpriced_tokens: 0,
+      tokens: { input_tokens: cost * 100, output_tokens: 0, cached_tokens: 0 },
+    });
+    spendService.getAiIndexSpend.mockResolvedValue({
+      ai_index_id: 'tickets',
+      period: { start: '2026-10-01T00:00:00.000Z', end: '2026-11-01T00:00:00.000Z' },
+      pricing: { source: 'unavailable' },
+      ai_index: workflowSpend(3),
+      workflows: [
+        { workflow_id: 'wf-a', removed: false, spend: workflowSpend(1) },
+        { workflow_id: 'wf-b', removed: true, spend: workflowSpend(2) },
+      ],
+    });
+    getWorkflowsByIds.mockResolvedValue([{ id: 'wf-a' }, { id: 'wf-b' }]);
+    canReadWorkflows.mockResolvedValue(false);
+
+    await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+
+    const [{ body }] = response.ok.mock.calls[0] as unknown as [
+      { body: { workflows: unknown[]; other_workflows: unknown } },
+    ];
+    expect(canReadWorkflows).toHaveBeenCalledWith(expect.anything(), 'default');
+    expect(body.workflows).toEqual([]);
+    expect(body.other_workflows).toEqual({ count: 2, spend: workflowSpend(3) });
+    expect(JSON.stringify(body)).not.toContain('wf-');
   });
 
   it('reports the dashboard as not readable when the lookup fails, without failing the request', async () => {
