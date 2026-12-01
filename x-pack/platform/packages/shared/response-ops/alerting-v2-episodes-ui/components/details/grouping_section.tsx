@@ -21,7 +21,8 @@ import {
 } from '../../types/rule_state';
 import { getNonEmptyGroupingFields } from '../../utils/episode_grouping_data';
 import { AlertingEpisodeGroupingTags } from '../grouping/alerting_episode_grouping_tags';
-import { getPanelTitleSize } from './panel_title_sizes';
+import { getPanelTextSize, getPanelTitleSize } from './panel_title_sizes';
+import { EpisodeReasonText } from './reason_text';
 import type { AlertEpisodeDetailsServices } from './types';
 import * as i18n from './translations';
 
@@ -37,7 +38,8 @@ export interface AlertEpisodeGroupingSectionProps {
 
 /**
  * Renders the episode's grouping field badges in a bordered panel, using the same
- * badges as the episodes table rule cell.
+ * badges as the episodes table rule cell. The rule reason of the episode, when it has one, goes
+ * first in the same panel, and it is shown even when the grouping is not.
  */
 export const AlertEpisodeGroupingSection = ({
   episodeId,
@@ -73,49 +75,64 @@ export const AlertEpisodeGroupingSection = ({
     );
   }
 
-  if (isError || isDataError) {
-    return (
-      <EuiText size="s" color="danger" data-test-subj="alertingV2EpisodeGroupingSectionError">
-        {i18n.METADATA_LIST_GROUPING_ERROR}
-      </EuiText>
-    );
-  }
-
-  // Without the rule there is no grouping definition to show at all, so the panel
-  // is dropped rather than rendered empty.
-  if (isRuleForbidden(ruleState) || isRuleNotFound(ruleState)) {
-    return null;
-  }
-
-  if (isRuleError(ruleState)) {
-    return (
-      <EuiText size="s" color="danger" data-test-subj="alertingV2EpisodeGroupingSectionError">
-        {i18n.METADATA_LIST_GROUPING_ERROR}
-      </EuiText>
-    );
-  }
-
+  const reason = episode?.reason || undefined;
   const groupingFields = isRuleLoaded(ruleState) ? (ruleState.rule.grouping?.fields ?? []) : [];
   const groupingData = parseEpisodeDataJson(episode?.episode_data);
 
-  // The badges render nothing when no grouping field holds a value, which would
-  // leave an empty bordered panel behind.
-  if (getNonEmptyGroupingFields(groupingFields, groupingData, sourceDataView).length === 0) {
+  // Without the rule there is no grouping definition to show at all, and the badges render
+  // nothing when no grouping field holds a value.
+  const hasGrouping =
+    !isRuleForbidden(ruleState) &&
+    !isRuleNotFound(ruleState) &&
+    getNonEmptyGroupingFields(groupingFields, groupingData, sourceDataView).length > 0;
+  const hasGroupingError = isError || isDataError || isRuleError(ruleState);
+
+  // An empty bordered panel would be left behind, so it is dropped.
+  if (!reason && !hasGroupingError && !hasGrouping) {
     return null;
+  }
+
+  const groupingError = (
+    <EuiText size="s" color="danger" data-test-subj="alertingV2EpisodeGroupingSectionError">
+      {i18n.METADATA_LIST_GROUPING_ERROR}
+    </EuiText>
+  );
+
+  if (!reason && hasGroupingError) {
+    return groupingError;
   }
 
   return (
     <EuiPanel hasBorder paddingSize="m" data-test-subj="alertingV2EpisodeGroupingSection">
-      <EuiTitle size={getPanelTitleSize(compressed)}>
-        <h4>{i18n.METADATA_LIST_GROUPING_LABEL}</h4>
-      </EuiTitle>
-      <EuiSpacer size="m" />
-      <AlertingEpisodeGroupingTags
-        fields={groupingFields}
-        data={groupingData}
-        dataView={sourceDataView}
-        data-test-subj="alertingV2EpisodeGroupingSectionTags"
-      />
+      {reason && (
+        <>
+          <EuiTitle size={getPanelTitleSize(compressed)}>
+            <h4>{i18n.METADATA_LIST_REASON_LABEL}</h4>
+          </EuiTitle>
+          <EuiSpacer size="m" />
+          <EpisodeReasonText
+            reason={reason}
+            size={getPanelTextSize(compressed)}
+            data-test-subj="alertingV2EpisodeGroupingSectionReason"
+          />
+          {(hasGroupingError || hasGrouping) && <EuiSpacer size="m" />}
+        </>
+      )}
+      {hasGroupingError && groupingError}
+      {!hasGroupingError && hasGrouping && (
+        <>
+          <EuiTitle size={getPanelTitleSize(compressed)}>
+            <h4>{i18n.METADATA_LIST_GROUPING_LABEL}</h4>
+          </EuiTitle>
+          <EuiSpacer size="m" />
+          <AlertingEpisodeGroupingTags
+            fields={groupingFields}
+            data={groupingData}
+            dataView={sourceDataView}
+            data-test-subj="alertingV2EpisodeGroupingSectionTags"
+          />
+        </>
+      )}
     </EuiPanel>
   );
 };

@@ -33,13 +33,17 @@ const mockRule = {
 } as unknown as RuleResponse;
 
 /** Episode row carrying grouping values in `episode_data`. */
-const mockEpisodeSearchResult = (episodeData: Record<string, unknown> | null) => ({
+const mockEpisodeSearchResult = (
+  episodeData: Record<string, unknown> | null,
+  reason: string | null = null
+) => ({
   columns: [
     { name: '@timestamp', type: 'date' },
     { name: 'episode.status', type: 'keyword' },
     { name: 'rule.id', type: 'keyword' },
     { name: 'group_hash', type: 'keyword' },
     { name: 'episode_data', type: 'keyword' },
+    { name: 'reason', type: 'keyword' },
   ],
   values: [
     [
@@ -48,6 +52,7 @@ const mockEpisodeSearchResult = (episodeData: Record<string, unknown> | null) =>
       'rule-1',
       'gh-1',
       episodeData === null ? null : JSON.stringify(episodeData),
+      reason,
     ],
   ],
 });
@@ -62,6 +67,15 @@ const renderSection = () =>
     </I18nProvider>,
     { wrapper }
   );
+
+/**
+ * The section is hidden both while loading and when there is nothing to show, so an absence
+ * assertion only means something once the queries have resolved or rejected.
+ */
+const waitForQueriesToSettle = async () => {
+  await waitFor(() => expect(mockHttp.get).toHaveBeenCalled());
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+};
 
 describe('AlertEpisodeGroupingSection', () => {
   beforeEach(() => {
@@ -196,5 +210,109 @@ describe('AlertEpisodeGroupingSection', () => {
     await waitFor(() => expect(mockHttp.get).toHaveBeenCalled());
 
     expect(screen.queryByTestId('alertingV2EpisodeGroupingSection')).not.toBeInTheDocument();
+  });
+
+  describe('reason', () => {
+    it('renders the reason above the grouping in the same panel', async () => {
+      runEsqlAsyncSearchMock.mockResolvedValue(
+        mockEpisodeSearchResult({ 'service.name': 'checkout' }, 'Carrier ES-Air averaged 41.6 min')
+      );
+      mockHttp.get.mockResolvedValueOnce(mockRule);
+
+      renderSection();
+
+      const panel = await screen.findByTestId('alertingV2EpisodeGroupingSection');
+      const reason = screen.getByTestId('alertingV2EpisodeGroupingSectionReason');
+      const tags = screen.getByTestId('alertingV2EpisodeGroupingSectionTags');
+
+      expect(panel).toContainElement(reason);
+      expect(panel).toContainElement(tags);
+      expect(reason).toHaveTextContent('Carrier ES-Air averaged 41.6 min');
+      expect(screen.getByText('Reason')).toBeInTheDocument();
+      expect(screen.getByText('Grouping')).toBeInTheDocument();
+      expect(reason.compareDocumentPosition(tags)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('renders the reason as text, never as HTML', async () => {
+      runEsqlAsyncSearchMock.mockResolvedValue(
+        mockEpisodeSearchResult({ 'service.name': 'checkout' }, '<img src=x onerror=alert(1)>')
+      );
+      mockHttp.get.mockResolvedValueOnce(mockRule);
+
+      renderSection();
+
+      const reason = await screen.findByTestId('alertingV2EpisodeGroupingSectionReason');
+      expect(reason).toHaveTextContent('<img src=x onerror=alert(1)>');
+      expect(reason.querySelector('img')).toBeNull();
+    });
+
+    it('wraps long unbroken values', async () => {
+      runEsqlAsyncSearchMock.mockResolvedValue(
+        mockEpisodeSearchResult({ 'service.name': 'checkout' }, 'b'.repeat(1000))
+      );
+      mockHttp.get.mockResolvedValueOnce(mockRule);
+
+      renderSection();
+
+      expect(await screen.findByTestId('alertingV2EpisodeGroupingSectionReason')).toHaveStyleRule(
+        'overflow-wrap',
+        /break-word/
+      );
+    });
+
+    it('renders only the reason when no grouping field holds a value', async () => {
+      runEsqlAsyncSearchMock.mockResolvedValue(mockEpisodeSearchResult(null, 'Some reason'));
+      mockHttp.get.mockResolvedValueOnce(mockRule);
+
+      renderSection();
+
+      const panel = await screen.findByTestId('alertingV2EpisodeGroupingSection');
+      expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeGroupingSectionReason'));
+      expect(screen.queryByText('Grouping')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('alertingV2EpisodeGroupingSectionTags')).not.toBeInTheDocument();
+    });
+
+    it('keeps the reason when the rule is not found', async () => {
+      runEsqlAsyncSearchMock.mockResolvedValue(
+        mockEpisodeSearchResult({ 'service.name': 'checkout' }, 'Some reason')
+      );
+      mockHttp.get.mockRejectedValue({
+        response: { status: 404 },
+        body: { code: 'RULE_NOT_FOUND', error: 'Not Found', message: 'Not Found' },
+      });
+
+      renderSection();
+
+      expect(await screen.findByTestId('alertingV2EpisodeGroupingSectionReason')).toHaveTextContent(
+        'Some reason'
+      );
+      expect(screen.queryByText('Grouping')).not.toBeInTheDocument();
+    });
+
+    it('keeps the reason next to the grouping error when the data lookup fails', async () => {
+      runEsqlAsyncSearchMock.mockImplementation(async ({ params }) => {
+        if (String(params.query).includes('JSON_EXTRACT')) {
+          throw new Error('boom');
+        }
+        return mockEpisodeSearchResult(null, 'Some reason');
+      });
+      mockHttp.get.mockResolvedValue(mockRule);
+
+      renderSection();
+
+      const panel = await screen.findByTestId('alertingV2EpisodeGroupingSection');
+      expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeGroupingSectionReason'));
+      expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeGroupingSectionError'));
+    });
+
+    it('renders nothing when there is neither a reason nor a grouping', async () => {
+      runEsqlAsyncSearchMock.mockResolvedValue(mockEpisodeSearchResult(null, null));
+      mockHttp.get.mockResolvedValueOnce(mockRule);
+
+      renderSection();
+
+      await waitForQueriesToSettle();
+      expect(screen.queryByTestId('alertingV2EpisodeGroupingSection')).not.toBeInTheDocument();
+    });
   });
 });
