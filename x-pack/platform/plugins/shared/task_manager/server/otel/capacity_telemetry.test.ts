@@ -63,17 +63,21 @@ describe('capacity telemetry', () => {
       getEffectiveCapacity: jest.fn(() => effective),
     });
 
+    const gauges = async () => {
+      const collected = await collect();
+      return {
+        configured: collected.get('kibana.task_manager.capacity.configured'),
+        effective: collected.get('kibana.task_manager.capacity.effective'),
+      };
+    };
+
     test('observes the capacity from its providers', async () => {
       const capacityMetrics = new telemetry.TaskManagerCapacityMetrics(providers(20, 16));
 
-      const collected = await collect();
-
-      expect(collected.get('kibana.task_manager.capacity.configured')).toEqual([
-        { attributes: {}, value: 20 },
-      ]);
-      expect(collected.get('kibana.task_manager.capacity.effective')).toEqual([
-        { attributes: {}, value: 16 },
-      ]);
+      expect(await gauges()).toEqual({
+        configured: [{ attributes: {}, value: 20 }],
+        effective: [{ attributes: {}, value: 16 }],
+      });
 
       capacityMetrics.stop();
     });
@@ -90,8 +94,11 @@ describe('capacity telemetry', () => {
       expect(second.getConfiguredCapacity).toHaveBeenCalledTimes(1);
 
       secondMetrics.stop();
-      await collect();
 
+      expect(await gauges()).toEqual({
+        configured: [{ attributes: {}, value: 20 }],
+        effective: [{ attributes: {}, value: 16 }],
+      });
       expect(first.getConfiguredCapacity).toHaveBeenCalledTimes(2);
       expect(second.getConfiguredCapacity).toHaveBeenCalledTimes(1);
 
