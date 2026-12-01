@@ -237,6 +237,7 @@ safe-outputs:
       needs: safe_outputs
       if: needs.safe_outputs.outputs.created_pr_url != '' && needs.safe_outputs.outputs.comment_id != ''
       permissions:
+        contents: read
         issues: write
       inputs:
         confirm:
@@ -250,31 +251,27 @@ safe-outputs:
         # The id of the outcome comment safe_outputs just posted (which comment to edit).
         GH_AW_COMMENT_ID: ${{ needs.safe_outputs.outputs.comment_id }}
       steps:
+        - name: Checkout link helper from trusted main
+          uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          with:
+            repository: elastic/kibana
+            ref: main
+            sparse-checkout: .github/scripts
+            persist-credentials: false
         - name: Append PR link to outcome comment
           uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
           with:
             github-token: ${{ github.token }}
             script: |
-              const prUrl = process.env.GH_AW_PR_URL;
-              const prNumber = process.env.GH_AW_PR_NUMBER;
-              const commentId = Number(process.env.GH_AW_COMMENT_ID);
-              if (!prUrl || !prNumber || !Number.isInteger(commentId)) {
-                core.info('Missing PR URL, PR number, or comment id; nothing to do.');
-                return;
-              }
-              const { owner, repo } = context.repo;
-              const { data: comment } = await github.rest.issues.getComment({ owner, repo, comment_id: commentId });
-              const body = comment.body || '';
-              // Live PR-state badge (open/draft/merged/closed) linking to the fix PR.
-              const badge = `[<img src="https://img.shields.io/github/pulls/detail/state/${owner}/${repo}/${prNumber}">](${prUrl})`;
-              // Fill the placeholders the agent left in the outcome comment.
-              const updated = body.replaceAll('%%FIX_PR_URL%%', prUrl).replaceAll('%%FIX_PR_BADGE%%', badge);
-              if (updated === body) {
-                core.info('No fix-PR placeholders found; nothing to do.');
-                return;
-              }
-              await github.rest.issues.updateComment({ owner, repo, comment_id: commentId, body: updated });
-              core.info(`Filled fix-PR placeholders for #${prNumber} in comment ${commentId}.`);
+              const { linkFixPr } = require('./.github/scripts/link_fix_pr.js');
+              await linkFixPr({
+                github,
+                core,
+                ...context.repo,
+                commentId: Number(process.env.GH_AW_COMMENT_ID),
+                prNumber: process.env.GH_AW_PR_NUMBER,
+                prUrl: process.env.GH_AW_PR_URL,
+              });
 strict: false
 # the Agent Router token lasts about an hour and is not refreshed
 timeout-minutes: 55
@@ -333,7 +330,7 @@ This run has a fixed AI-credit budget, and every tool result you read stays in t
 3. Read the failing test and the helpers, fixtures, and page objects it imports — and the application code the failing assertions exercise, so a product-side root cause isn't missed.
 4. Decide where the fix should land. The default target is `main`. But if the failure is on a **version branch** (check the issue's CI data / investigator comment) and `main` already carries the fix, don't target `main` — follow "Fix already on `main`", which decides between recommending a backport of the existing PR and handing over a best-effort fix for the version branch. Neither path opens a PR.
 5. Apply the smallest patch that addresses the root cause on the target branch, whether that's in test code or application code, following the [Fix guidelines](#fix-guidelines). If the failing test is Security Cypress, apply [Security Cypress: what this fixer may ship](#security-cypress-what-this-fixer-may-ship) first — a migrate / new-Scout verdict means skip to step 8, not a Scout rewrite. Re-enable the test suite(s) or test case(s) if they were skipped. Remove any stale flaky comments (e.g., `// FLAKY: <issue-url>` / `// Failing: See <issue-url>`, etc.) if they carry any. Don't add explanatory code comments to the patch by default — a good fix is self-explanatory. Add one only when the fix is particularly involved or non-obvious, and keep it strictly to 1 comment line; a simple change like a timeout bump never warrants a comment.
-6. Verify the patch. Lint with `node scripts/eslint <changed files>`, after the PATH export from [Environment](#environment). **Don't type check** — `node scripts/type_check` builds a large project graph and is slow and memory-heavy on this runner (an unscoped run is even OOM-killed with `SIGKILL`), and the PR's CI type-checks the change anyway, so leave that to CI. For a Jest test, repeat it as described in [Verifying a Jest fix](#verifying-a-jest-fix). For an application-side fix, also run the Jest tests nearest the changed code. FTR/Scout tests need a live Elasticsearch + Kibana and cannot be run here.
+6. Verify the patch. Lint with `node scripts/lint --fix <changed files>` and format with `node scripts/oxfmt <changed files>`, after the PATH export from [Environment](#environment). **Don't type check** — `node scripts/type_check` builds a large project graph and is slow and memory-heavy on this runner (an unscoped run is even OOM-killed with `SIGKILL`), and the PR's CI type-checks the change anyway, so leave that to CI. For a Jest test, repeat it as described in [Verifying a Jest fix](#verifying-a-jest-fix). For an application-side fix, also run the Jest tests nearest the changed code. FTR/Scout tests need a live Elasticsearch + Kibana and cannot be run here.
 7. Open the PR (see "PR format" below) without release-note or backport labels. The Flaky Fix Verifier chooses both after it validates the PR. If the fix has to land on a version branch rather than `main`, don't open a PR at all — hand it over in the outcome comment instead (see "Fixes that must target a version branch").
 8. Post the outcome comment on the issue (see "Outcome comment" below). Do this in every run, whether or not you opened a PR.
 9. Remove the `ai:fix-flaky` label from the issue via the `remove-labels` safe output. Do this in **every** run once you have a result — whether you opened a PR, found an existing one, or opened none.
@@ -453,7 +450,7 @@ Write the body so a developer can grasp the fix and its root cause at a glance, 
   #### Verified locally
 
   <one bullet per check you ran on this branch, each prefixed with its status — `✅ Passed:` when it succeeded, `⚠️` when it failed — followed by the exact command in backticks, with any note left outside them, e.g.
-  - ✅ Passed: `node scripts/eslint <files>`
+  - ✅ Passed: `node scripts/lint --fix <files>`
   - ✅ Passed: `node scripts/jest <test>`: 21/25 passed before the fix (avg 820ms, max 4.9s), 25/25 after (avg 890ms, max 1.0s)
   - ⚠️ `node scripts/jest <test>`: 1 assertion still failing (<one-line reason>)>
 
