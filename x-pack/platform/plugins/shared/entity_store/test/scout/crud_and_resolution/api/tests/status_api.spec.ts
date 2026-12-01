@@ -13,7 +13,7 @@ import {
   ENTITY_STORE_TAGS,
 } from '../../../common/fixtures/constants';
 import { FF_ENABLE_ENTITY_STORE_V2, FF_DUAL_PROCESS_ENABLED } from '../../../../../common';
-import { clearEntityStoreIndices } from '../../../common/fixtures/helpers';
+import { clearEntityStoreIndices, waitForDualProcessFlag } from '../../../common/fixtures/helpers';
 
 interface StatusEngineWithNonPriority {
   type: string;
@@ -25,8 +25,7 @@ interface StatusEngineWithNonPriority {
   };
 }
 
-// Failing: See https://github.com/elastic/kibana/issues/296950
-apiTest.describe.skip('Entity Store Status API tests', { tag: ENTITY_STORE_TAGS }, () => {
+apiTest.describe('Entity Store Status API tests', { tag: ENTITY_STORE_TAGS }, () => {
   let defaultHeaders: Record<string, string>;
 
   apiTest.beforeAll(async ({ apiClient, apiServices, kbnClient, samlAuth }) => {
@@ -50,6 +49,7 @@ apiTest.describe.skip('Entity Store Status API tests', { tag: ENTITY_STORE_TAGS 
       body: {},
     });
     expect([200, 201]).toContain(response.statusCode);
+    await waitForDualProcessFlag(apiClient, defaultHeaders, true);
   });
 
   apiTest.afterAll(async ({ apiClient, apiServices, esClient }) => {
@@ -123,6 +123,7 @@ apiTest.describe.skip('Entity Store Status API tests', { tag: ENTITY_STORE_TAGS 
       await apiServices.core.settings({
         'feature_flags.overrides': { [FF_DUAL_PROCESS_ENABLED]: false },
       });
+      await waitForDualProcessFlag(apiClient, defaultHeaders, false);
 
       const response = await apiClient.get(ENTITY_STORE_ROUTES.public.STATUS, {
         headers: defaultHeaders,
