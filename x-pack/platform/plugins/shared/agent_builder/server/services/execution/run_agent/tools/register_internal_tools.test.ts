@@ -67,7 +67,6 @@ const createContext = (overrides: Record<string, unknown> = {}) => {
     modelProvider: {},
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
       memoryTools: false,
       sml: false,
       relevantSkills: false,
@@ -248,7 +247,6 @@ describe('registerInternalTools - execute_dynamic_tool', () => {
     const { context, toolManager } = createContext({
       experimentalFeatures: {
         skills: false,
-        aiIndices: false,
         relevantSkills: false,
         backgroundWake: false,
         bash: false,
@@ -269,7 +267,6 @@ describe('registerInternalTools - bash', () => {
     createContext({
       experimentalFeatures: {
         skills: false,
-        aiIndices: false,
         relevantSkills: false,
         backgroundWake: false,
         bash,
@@ -323,7 +320,6 @@ describe('registerInternalTools - skill tools', () => {
     createContext({
       experimentalFeatures: {
         skills: true,
-        aiIndices: false,
         relevantSkills: true,
         backgroundWake: false,
         bash: false,

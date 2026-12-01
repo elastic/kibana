@@ -193,8 +193,6 @@ export interface SubAgentExecution {
 export interface ExperimentalFeatures {
   /** Whether the skills feature is enabled */
   skills: boolean;
-  /** Whether AI index instructions are enabled by the Context Engine setting */
-  aiIndices: boolean;
   /**
    * Whether memory tools such as `recall` may be offered. Three settings must be on:
    * - `agentBuilder:experimentalFeatures`, set per space;

@@ -56,7 +56,7 @@ describe('getResearchAgentPrompt', () => {
         retryNotices: [],
         cycleLimit: 1,
       },
-      experimentalFeatures: { aiIndices: false, bash: false, skills: false },
+      experimentalFeatures: { bash: false, skills: false },
       relevantSkillsEnabled: false,
       connectorsAssigned: false,
       smlSearchSelected: false,
@@ -277,7 +277,7 @@ describe('getResearchAgentPrompt', () => {
           { id: 'elastic', esqlTarget: 'sml-main', description: 'Kibana resources' },
         ],
       },
-      experimentalFeatures: { aiIndices: true, bash: false, skills: false },
+      experimentalFeatures: { bash: false, skills: false },
       ...overrides,
     });
 
@@ -305,7 +305,6 @@ describe('getResearchAgentPrompt', () => {
     const messages = await getResearchAgentPrompt(
       makeParams({
         experimentalFeatures: {
-          aiIndices: true,
           sml: false,
           bash: false,
           skills: false,
@@ -323,7 +322,6 @@ describe('getResearchAgentPrompt', () => {
     const messages = await getResearchAgentPrompt(
       makeParams({
         experimentalFeatures: {
-          aiIndices: true,
           sml: false,
           bash: false,
           skills: false,
@@ -341,7 +339,6 @@ describe('getResearchAgentPrompt', () => {
     const messages = await getResearchAgentPrompt(
       makeParams({
         experimentalFeatures: {
-          aiIndices: true,
           sml: true,
           bash: false,
           skills: false,
@@ -371,7 +368,6 @@ describe('getResearchAgentPrompt', () => {
           ],
         },
         experimentalFeatures: {
-          aiIndices: true,
           sml: true,
           bash: false,
           skills: false,
@@ -401,7 +397,7 @@ describe('getResearchAgentPrompt', () => {
         (
           await getResearchAgentPrompt(
             makeParams({
-              experimentalFeatures: { aiIndices: false, sml, bash: false, skills: false },
+              experimentalFeatures: { sml, bash: false, skills: false },
               connectorsAssigned,
               smlSearchSelected,
             })
@@ -468,7 +464,7 @@ describe('getResearchAgentPrompt', () => {
             { id: 'my-custom', esqlTarget: 'ai-index-idx-custom', description: 'Support tickets' },
           ],
         },
-        experimentalFeatures: { aiIndices: true, bash: false, skills: false },
+        experimentalFeatures: { bash: false, skills: false },
         memoryToolsEnabled: true,
       })
     );
@@ -512,7 +508,7 @@ describe('getResearchAgentPrompt', () => {
         retryNotices: [],
         cycleLimit: 1,
       },
-      experimentalFeatures: { aiIndices: false, bash: false, skills: false },
+      experimentalFeatures: { bash: false, skills: false },
       toolManager: {} as any,
       resultTransformer: jest.fn(),
     } as any;
@@ -567,7 +563,7 @@ describe('getResearchAgentPrompt', () => {
       const prompt = await systemPrompt({
         configuration: off,
         renderers: [tableRenderer],
-        experimentalFeatures: { aiIndices: false, bash: true, skills: false },
+        experimentalFeatures: { bash: true, skills: false },
       });
 
       expect(prompt).toContain('## CUSTOM RENDERING');
@@ -611,7 +607,7 @@ describe('getResearchAgentPrompt', () => {
     it('lists bash in the FILESYSTEM section when the flag and the capability are on', async () => {
       const prompt = await systemPrompt({
         configuration: withCapability(true),
-        experimentalFeatures: { aiIndices: false, bash: true, skills: false },
+        experimentalFeatures: { bash: true, skills: false },
       });
 
       expect(prompt).toContain(bashLine);
@@ -620,7 +616,7 @@ describe('getResearchAgentPrompt', () => {
     it('does not list bash when the capability is off, but keeps read_file and list_files', async () => {
       const prompt = await systemPrompt({
         configuration: withCapability(false),
-        experimentalFeatures: { aiIndices: false, bash: true, skills: false },
+        experimentalFeatures: { bash: true, skills: false },
       });
 
       expect(prompt).not.toContain(bashLine);
@@ -633,7 +629,7 @@ describe('getResearchAgentPrompt', () => {
       const prompt = await systemPrompt({
         configuration: withCapability(true),
         renderers: [tableRenderer],
-        experimentalFeatures: { aiIndices: false, bash: true, skills: false },
+        experimentalFeatures: { bash: true, skills: false },
       });
 
       expect(prompt).toContain('Use the bash tool to write the payload');
@@ -643,7 +639,7 @@ describe('getResearchAgentPrompt', () => {
       const prompt = await systemPrompt({
         configuration: withCapability(false),
         renderers: [tableRenderer],
-        experimentalFeatures: { aiIndices: false, bash: true, skills: false },
+        experimentalFeatures: { bash: true, skills: false },
       });
 
       expect(prompt).not.toContain(bashLine);
@@ -654,7 +650,7 @@ describe('getResearchAgentPrompt', () => {
     it('does not list bash when the flag is off', async () => {
       const prompt = await systemPrompt({
         configuration: withCapability(true),
-        experimentalFeatures: { aiIndices: false, bash: false, skills: false },
+        experimentalFeatures: { bash: false, skills: false },
       });
 
       expect(prompt).not.toContain(bashLine);

@@ -389,7 +389,6 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         : false;
     const experimentalFeatures: ExperimentalFeatures = {
       skills: true,
-      aiIndices: contextEngineEnabled,
       memoryTools: memoryToolsEnabled,
       sml: experimentalEnabled,
       relevantSkills: experimentalEnabled,

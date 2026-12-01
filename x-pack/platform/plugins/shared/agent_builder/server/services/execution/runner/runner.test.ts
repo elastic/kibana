@@ -357,30 +357,26 @@ describe('AgentBuilder runner', () => {
       {
         experimentalEnabled: false,
         contextEngineEnabled: false,
-        expectedAiIndices: false,
         expectedSml: false,
       },
       {
         experimentalEnabled: false,
         contextEngineEnabled: true,
-        expectedAiIndices: true,
         expectedSml: false,
       },
       {
         experimentalEnabled: true,
         contextEngineEnabled: false,
-        expectedAiIndices: false,
         expectedSml: true,
       },
       {
         experimentalEnabled: true,
         contextEngineEnabled: true,
-        expectedAiIndices: true,
         expectedSml: true,
       },
     ])(
-      'sets aiIndices=$expectedAiIndices and sml=$expectedSml when experimental=$experimentalEnabled and contextEngine=$contextEngineEnabled',
-      async ({ experimentalEnabled, contextEngineEnabled, expectedAiIndices, expectedSml }) => {
+      'sets sml=$expectedSml when experimental=$experimentalEnabled and contextEngine=$contextEngineEnabled',
+      async ({ experimentalEnabled, contextEngineEnabled, expectedSml }) => {
         const runnerDeps = createRunnerDepsMock();
         runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
         (runnerDeps.uiSettings.asScopedToClient as jest.Mock).mockReturnValue({
@@ -412,7 +408,6 @@ describe('AgentBuilder runner', () => {
           expect.any(Object),
           expect.objectContaining({
             experimentalFeatures: expect.objectContaining({
-              aiIndices: expectedAiIndices,
               sml: expectedSml,
             }),
           })

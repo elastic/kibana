@@ -188,6 +188,14 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     storesConversation ? conversation?.state?.subagents : undefined
   );
 
+  // Decided once: the memory tools, the AI index lookup and the prompt section must all agree.
+  const memoryToolsEnabled = areMemoryToolsEnabled({
+    experimentalFeatures,
+    contextEngine: context.contextEngine,
+    agentConfiguration,
+    conversationAccessControl: conversation?.access_control,
+  });
+
   // Context-aware skill filtering is active only when its flag is on AND a dedicated fast model is
   // configured. Without a fast model, `selectModel({ effortLevel: 'low' })` falls back to the default
   // (expensive) model, which defeats the feature — so we treat it as off (original full-list behavior).
@@ -195,7 +203,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     await Promise.all([
       modelProvider.getDefaultModel(),
       resolveConfiguration(agentConfiguration, {
-        aiIndicesEnabled: experimentalFeatures.aiIndices,
+        memoryToolsEnabled,
         request,
         resolver: context.aiIndexResolver,
         logger,
@@ -215,14 +223,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       ...filterBySkillIdsOverride(pluginSkillIds),
       ...filterBySkillIdsOverride(connectorSkillIds),
     ],
-  });
-
-  // Decided once: the `recall` tool and the prompt section that points at it must agree.
-  const memoryToolsEnabled = areMemoryToolsEnabled({
-    experimentalFeatures,
-    contextEngine: context.contextEngine,
-    agentConfiguration,
-    conversationAccessControl: conversation?.access_control,
   });
 
   logger.debug(`Running chat agent with connector: ${model.connector.name}, runId: ${runId}`);
@@ -336,7 +336,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       toolProvider,
       agentConfiguration,
       aiIndexCatalog: resolvedConfiguration.aiIndexCatalog,
-      aiIndicesEnabled: experimentalFeatures.aiIndices,
+      memoryToolsEnabled,
       capabilities: resolvedConfiguration.capabilities,
       attachmentsService: attachments,
       request,

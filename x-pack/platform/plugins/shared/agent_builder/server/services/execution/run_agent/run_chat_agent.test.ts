@@ -1257,21 +1257,24 @@ describe('runDefaultAgentMode', () => {
         );
 
         return {
-          tools: registerInternalToolsMock.mock.calls[0][0].memoryToolsEnabled,
+          rememberAndForget: selectToolsMock.mock.calls[0][0].memoryToolsEnabled,
+          recall: registerInternalToolsMock.mock.calls[0][0].memoryToolsEnabled,
           prompt: createPromptFactoryMock.mock.calls[0][0].memoryToolsEnabled,
         };
       };
 
-      it('offers them, to the tools and the prompt alike, in a private conversation of an agent with an AI index', async () => {
+      it('offers them, with the prompt section, in a private conversation of an agent with an AI index', async () => {
         await expect(memoryToolsOffered(ConversationAccessControlMode.Private)).resolves.toEqual({
-          tools: true,
+          rememberAndForget: true,
+          recall: true,
           prompt: true,
         });
       });
 
-      it('does not offer them, to the tools or the prompt, in a shared conversation', async () => {
+      it('offers none of them, and no prompt section, in a shared conversation', async () => {
         await expect(memoryToolsOffered(ConversationAccessControlMode.Public)).resolves.toEqual({
-          tools: false,
+          rememberAndForget: false,
+          recall: false,
           prompt: false,
         });
       });
