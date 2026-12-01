@@ -11,6 +11,7 @@ import { spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import type { PageObjects } from '@kbn/scout';
 import {
+  DASHBOARD_A11Y_EXCLUDE,
   LENS_BASIC_KIBANA_ARCHIVE,
   LENS_BASIC_DATA_VIEW,
   LENS_BASIC_TIME_RANGE,
@@ -62,14 +63,23 @@ spaceTest.describe('Panel time range (dashboard)', { tag: tags.deploymentAgnosti
 
   spaceTest(
     'by value: can add a custom time range to a panel',
-    async ({ pageObjects }, testInfo) => {
+    async ({ page, pageObjects }, testInfo) => {
       await spaceTest.step('create dashboard and add by-value lens panel', async () => {
         await createDashboard(pageObjects, `${DASHBOARD_NAME_PREFIX} - ${testInfo.title}`);
         await addByValueLensPanel(pageObjects);
       });
 
+      await spaceTest.step('customize panel flyout has no accessibility violations', async () => {
+        await pageObjects.dashboard.openCustomizePanel();
+        await pageObjects.dashboard.enableCustomTimeRange();
+        const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
+        expect(violations).toStrictEqual([]);
+      });
+
       await spaceTest.step('apply custom time range and verify badge', async () => {
-        await applyCustomTimeRange(pageObjects);
+        await pageObjects.dashboard.openDatePickerQuickMenu();
+        await pageObjects.dashboard.clickCommonlyUsedTimeRange('Last_30 days');
+        await pageObjects.dashboard.saveCustomizePanel();
         await pageObjects.dashboard.expectTimeRangeBadgeExists();
         await pageObjects.dashboard.expectEmptyPlaceholderVisible();
         expect(await pageObjects.dashboard.getPanelCount()).toBe(1);

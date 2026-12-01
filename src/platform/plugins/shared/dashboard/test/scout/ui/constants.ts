@@ -85,11 +85,8 @@ export const LENS_REPORTING_DASHBOARD_TITLE = 'Lens reportz';
 export const LENS_REPORTING_XY_PANEL_TITLE = 'Barbar';
 // Serverless side nav items set aria-posinset/aria-setsize on links (appex-sharedux-owned)
 export const SIDE_NAV_A11Y_EXCLUDE = '[data-test-subj="kbnChromeNav-primaryNavigation"]';
-// EuiDataGrid in the archive's Lens datatable panel violates aria-required-children (EUI-owned)
-export const LENS_REPORTING_A11Y_EXCLUDE = [
-  SIDE_NAV_A11Y_EXCLUDE,
-  '[data-test-subj="euiDataGridBody"]',
-];
+// EuiDataGrid in datatable and saved search panels violates aria-required-children (EUI-owned)
+export const DASHBOARD_A11Y_EXCLUDE = [SIDE_NAV_A11Y_EXCLUDE, '[data-test-subj="euiDataGridBody"]'];
 
 export const DASHBOARD_SAVED_SEARCH_ARCHIVE =
   'src/platform/test/functional/fixtures/kbn_archiver/dashboard/current/kibana';

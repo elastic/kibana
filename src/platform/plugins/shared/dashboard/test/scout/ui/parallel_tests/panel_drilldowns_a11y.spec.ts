@@ -12,7 +12,7 @@ import { expect } from '@kbn/scout/ui';
 import {
   LENS_BASIC_DATA_VIEW,
   LENS_BASIC_TIME_RANGE,
-  LENS_REPORTING_A11Y_EXCLUDE,
+  DASHBOARD_A11Y_EXCLUDE,
   LENS_REPORTING_DASHBOARD_TITLE,
   LENS_REPORTING_KIBANA_ARCHIVE,
   LENS_REPORTING_XY_PANEL_TITLE as PANEL_TITLE,
@@ -65,14 +65,14 @@ spaceTest.describe(
           await page.testSubj
             .locator('drilldownFactoryItem-dashboard_drilldown')
             .waitFor({ state: 'visible' });
-          const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+          const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
           expect(violations).toStrictEqual([]);
         });
 
         await spaceTest.step('dashboard drilldown form', async () => {
           await page.testSubj.locator('drilldownFactoryItem-dashboard_drilldown').click();
           await drilldownNameInput.waitFor({ state: 'visible' });
-          const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+          const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
           expect(violations).toStrictEqual([]);
         });
 
@@ -82,7 +82,7 @@ spaceTest.describe(
           await page.testSubj
             .locator('url-template-editor-container')
             .waitFor({ state: 'visible' });
-          const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+          const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
           expect(violations).toStrictEqual([]);
         });
 
@@ -90,7 +90,7 @@ spaceTest.describe(
           await changeDrilldownType.click();
           await page.testSubj.locator('drilldownFactoryItem-discover_drilldown').click();
           await drilldownNameInput.waitFor({ state: 'visible' });
-          const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+          const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
           expect(violations).toStrictEqual([]);
         });
 
@@ -103,7 +103,7 @@ spaceTest.describe(
             PANEL_TITLE
           );
           await page.testSubj.locator('drilldownListItemName').waitFor({ state: 'visible' });
-          const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+          const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
           expect(violations).toStrictEqual([]);
         });
       }

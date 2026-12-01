@@ -10,9 +10,9 @@
 import { findImportedSavedObjectId, spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import {
+  DASHBOARD_A11Y_EXCLUDE,
   LENS_BASIC_DATA_VIEW,
   LENS_BASIC_TIME_RANGE,
-  LENS_REPORTING_A11Y_EXCLUDE,
   LENS_REPORTING_DASHBOARD_TITLE,
   LENS_REPORTING_KIBANA_ARCHIVE,
   LENS_REPORTING_XY_PANEL_TITLE as PANEL_TITLE,
@@ -20,8 +20,9 @@ import {
 
 let dashboardId = '';
 
+// Customize panel, maximize and clone panel are scanned in panel_time_range, panel_expand_toggle and dashboard_lens_by_value
 spaceTest.describe(
-  'Dashboard panel actions in view mode - accessibility',
+  'Dashboard panel actions - accessibility',
   { tag: tags.deploymentAgnostic },
   () => {
     spaceTest.beforeAll(async ({ scoutSpace }) => {
@@ -35,9 +36,8 @@ spaceTest.describe(
       await scoutSpace.uiSettings.setDefaultTime(LENS_BASIC_TIME_RANGE);
     });
 
-    spaceTest.beforeEach(async ({ browserAuth, pageObjects }) => {
+    spaceTest.beforeEach(async ({ browserAuth }) => {
       await browserAuth.loginAsPrivilegedUser();
-      await pageObjects.dashboard.openDashboardWithId(dashboardId);
     });
 
     spaceTest.afterAll(async ({ scoutSpace }) => {
@@ -48,38 +48,27 @@ spaceTest.describe(
     spaceTest(
       'panel context menu has no accessibility violations',
       async ({ page, pageObjects }) => {
+        await pageObjects.dashboard.openDashboardWithId(dashboardId);
         await pageObjects.dashboard.openPanelContextMenu(PANEL_TITLE);
-        const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+        const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
         expect(violations).toStrictEqual([]);
-      }
-    );
-
-    spaceTest(
-      'customize panel flyout has no accessibility violations',
-      async ({ page, pageObjects }) => {
-        const { dashboard } = pageObjects;
-        await dashboard.openCustomizePanel(PANEL_TITLE);
-        await dashboard.enableCustomTimeRange();
-
-        const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
-        expect(violations).toStrictEqual([]);
-        await dashboard.closeCustomizePanel();
       }
     );
 
     spaceTest('inspector flyout has no accessibility violations', async ({ page, pageObjects }) => {
       const { dashboard, inspector } = pageObjects;
+      await dashboard.openDashboardWithId(dashboardId);
       await dashboard.openInspector(PANEL_TITLE);
 
       await spaceTest.step('data view', async () => {
-        const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+        const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
         expect(violations).toStrictEqual([]);
       });
 
       await spaceTest.step('view chooser open', async () => {
         await inspector.viewChooser.click();
         await page.testSubj.locator('inspectorViewChooserRequests').waitFor({ state: 'visible' });
-        const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+        const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
         expect(violations).toStrictEqual([]);
         await page.keyboard.press('Escape');
       });
@@ -87,42 +76,63 @@ spaceTest.describe(
       await spaceTest.step('requests statistics', async () => {
         await inspector.openInspectorRequestsView();
         await inspector.requests.statisticsTab.waitFor({ state: 'visible' });
-        const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+        const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
         expect(violations).toStrictEqual([]);
       });
 
       await spaceTest.step('request tab', async () => {
         await inspector.requests.requestTab.click();
         await inspector.requests.codeViewer.waitFor({ state: 'visible' });
-        const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+        const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
         expect(violations).toStrictEqual([]);
       });
 
       await spaceTest.step('response tab', async () => {
         await inspector.requests.responseTab.click();
         await inspector.requests.codeViewer.waitFor({ state: 'visible' });
-        const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+        const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
         expect(violations).toStrictEqual([]);
       });
-    });
-
-    spaceTest('maximized panel has no accessibility violations', async ({ page, pageObjects }) => {
-      await pageObjects.dashboard.maximizePanel(PANEL_TITLE);
-      const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
-      expect(violations).toStrictEqual([]);
     });
 
     spaceTest(
       'copy to dashboard modal has no accessibility violations',
       async ({ page, pageObjects }) => {
+        await pageObjects.dashboard.openDashboardWithId(dashboardId);
         await pageObjects.dashboard.clickPanelAction(
           'embeddablePanelAction-copyToDashboard',
           PANEL_TITLE
         );
         await page.testSubj.locator('cancelCopyToButton').waitFor({ state: 'visible' });
 
-        const { violations } = await page.checkA11y({ exclude: LENS_REPORTING_A11Y_EXCLUDE });
+        const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
         expect(violations).toStrictEqual([]);
+      }
+    );
+
+    spaceTest(
+      'panel with a hidden title has no accessibility violations',
+      async ({ page, pageObjects }) => {
+        const { dashboard } = pageObjects;
+        await dashboard.openDashboardWithIdInEditMode(dashboardId);
+        await dashboard.openCustomizePanel(PANEL_TITLE);
+
+        await spaceTest.step('customize panel flyout with title hidden', async () => {
+          const showTitleSwitch = page.testSubj.locator('customEmbeddablePanelHideTitleSwitch');
+          await showTitleSwitch.click();
+          await showTitleSwitch
+            .and(page.locator('[aria-checked="false"]'))
+            .waitFor({ state: 'visible' });
+          const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
+          expect(violations).toStrictEqual([]);
+        });
+
+        await spaceTest.step('dashboard with untitled panel', async () => {
+          await dashboard.saveCustomizePanel();
+          await expect(dashboard.getPanelTitlesLocator()).not.toContainText([PANEL_TITLE]);
+          const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
+          expect(violations).toStrictEqual([]);
+        });
       }
     );
   }
