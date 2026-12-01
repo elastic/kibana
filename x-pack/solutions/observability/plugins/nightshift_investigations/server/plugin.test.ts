@@ -136,7 +136,7 @@ describe('NightshiftInvestigationsPlugin setup', () => {
         'nightshift_wiki_page_influence@1.0.0',
         'nightshift_memory_influence@1.0.0',
         'nightshift_decision_tree_influence@1.0.0',
-        'nightshift_memory_read_judge@1.0.0',
+        'nightshift_memory_read_judge@1.1.0',
         'nightshift_memory_write_judge@1.0.0',
       ]
     );
