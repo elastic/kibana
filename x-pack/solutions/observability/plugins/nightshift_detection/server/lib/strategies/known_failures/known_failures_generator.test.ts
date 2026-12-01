@@ -386,6 +386,9 @@ describe('KnownFailuresGenerator', () => {
 
     expect(readDataStart).toHaveBeenCalledTimes(1);
     expect(base.logger.warn).toHaveBeenCalledTimes(1);
+    expect(base.logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('index_not_found_exception')
+    );
     expect(result.notes).toEqual([
       expect.stringMatching(/\[watched\].*see the Kibana server log/),
       expect.stringMatching(/\[twin\].*see the Kibana server log/),
