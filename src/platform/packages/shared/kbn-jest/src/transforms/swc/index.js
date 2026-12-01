@@ -82,8 +82,10 @@ if (!['off', 'packages', 'all'].includes(LAZY_REQUIRE)) {
 }
 
 // Test files keep their imports eager, so whatever they import loads while Jest collects the
-// tests, as it does without lazy requires; the modules beneath them load lazily.
-const TEST_FILE = /\.test\.(js|mjs|ts|tsx)$/;
+// tests, as it does without lazy requires; the modules beneath them load lazily. Third-party
+// modules that Jest transforms only for their ESM syntax keep their own load order too: some, like
+// monaco-editor, fill registries at load and fail when that order changes.
+const EAGER_FILE = /\.test\.(js|mjs|ts|tsx)$|[\\/]node_modules[\\/]/;
 
 function getSwcConfig(extension, withEmotion, lazy) {
   const config = getJestSwcConfig(`/__kbn_jest_transformer__${extension}`);
@@ -137,7 +139,7 @@ function getSwcTransformer(sourcePath, code) {
   const withEmotion = EMOTION_USAGE.test(code);
   const extension = Path.extname(sourcePath);
 
-  if (LAZY_REQUIRE !== 'off' && !TEST_FILE.test(sourcePath)) {
+  if (LAZY_REQUIRE !== 'off' && !EAGER_FILE.test(sourcePath)) {
     return createTransformer(
       getSwcConfig(
         SWC_EXTENSIONS.includes(extension) ? extension : '.js',
