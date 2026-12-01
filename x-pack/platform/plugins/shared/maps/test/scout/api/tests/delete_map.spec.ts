@@ -25,7 +25,7 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
       ids.map(async (id) => {
         try {
           await kbnClient.savedObjects.delete({ type: 'map', id });
-        } catch (e) {
+        } catch {
           // map was already deleted by the test
         }
       })
@@ -66,6 +66,40 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
     expect(response).toHaveStatusCode(404);
     expect(response.body.message).toBe('A map with ID [does-not-exist] was not found.');
   });
+
+  apiTest(
+    'should return 404 and keep the map when deleting through the wrong space',
+    async ({ apiClient, apiServices, kbnClient }) => {
+      const spaceId = `maps-delete-${Date.now()}`;
+      await apiServices.spaces.create({ id: spaceId, name: spaceId });
+      try {
+        const { id: mapId } = await kbnClient.savedObjects.create({
+          type: 'map',
+          space: spaceId,
+          attributes: {
+            title: 'Map for cross-space delete test',
+            layerListJSON: '[]',
+            mapStateJSON: '{}',
+            uiStateJSON: '{}',
+          },
+        });
+
+        // The map lives in `spaceId`; this request targets the default space.
+        const response = await apiClient.delete(`${testData.MAPS_API_PATH}/${mapId}`, {
+          headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader },
+        });
+        expect(response).toHaveStatusCode(404);
+
+        const getResponse = await apiClient.get(`s/${spaceId}/${testData.MAPS_API_PATH}/${mapId}`, {
+          headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader },
+        });
+        expect(getResponse).toHaveStatusCode(200);
+      } finally {
+        // Deleting the space also removes the map it contains.
+        await apiServices.spaces.delete(spaceId);
+      }
+    }
+  );
 
   apiTest(
     'should return 403 for a user without write access',
