@@ -1231,6 +1231,30 @@ describe('ProposalsService', () => {
       );
     });
 
+    it('should not request a fast resume unless the release opts in', async () => {
+      const { service, workflowsApi } = createService(createStorage(baseDocument()));
+
+      await service.releaseGate('proposal-1', releaseParams());
+
+      expect(workflowsApi.resumeWorkflowExecution.mock.calls[0][4]).not.toHaveProperty(
+        'fastResume'
+      );
+    });
+
+    it('should pass a fast resume opt-in to the engine', async () => {
+      const { service, workflowsApi } = createService(createStorage(baseDocument()));
+
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
+
+      expect(workflowsApi.resumeWorkflowExecution).toHaveBeenCalledWith(
+        EXECUTION_ID,
+        SPACE_ID,
+        { approved: true },
+        expect.anything(),
+        expect.objectContaining({ fastResume: true })
+      );
+    });
+
     it('should reject an approval whose action input no longer matches the record', async () => {
       const storage = createStorage(baseDocument());
       const { service, workflowsApi } = createService(storage);

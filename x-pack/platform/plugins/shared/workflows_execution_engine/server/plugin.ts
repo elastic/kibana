@@ -2396,7 +2396,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               : UNKNOWN_EXECUTION_IDENTITY,
           logger: this.logger,
         },
-        { executionId, spaceId, input, request, resumedBy: options?.resumedBy }
+        {
+          executionId,
+          spaceId,
+          input,
+          request,
+          resumedBy: options?.resumedBy,
+          fastResume: options?.fastResume,
+        }
       );
 
     const internalResumeWorkflowExecution: InternalResumeWorkflowExecution = async (

@@ -52,7 +52,7 @@ describe('resumeWaitingWorkflowExecution', () => {
   let deps: ReturnType<typeof createDeps>;
 
   // Runs the retry delays while the resume settles.
-  const resume = async (overrides: { resumedBy?: string } = {}) => {
+  const resume = async (overrides: { resumedBy?: string; fastResume?: boolean } = {}) => {
     const [response] = await Promise.all([
       resumeWaitingWorkflowExecution(deps, { executionId, spaceId, input, request, ...overrides }),
       jest.runAllTimersAsync(),
@@ -103,7 +103,7 @@ describe('resumeWaitingWorkflowExecution', () => {
       expect(deps.workflowExecutionRepository.tryRevertResumeContext).not.toHaveBeenCalled();
     });
 
-    it('marks a managed execution for a fast resume and requests an immediate claim', async () => {
+    it('marks an opted-in managed execution for a fast resume and requests an immediate claim', async () => {
       deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
         waitingExecution({ managed: true })
       );
@@ -114,6 +114,7 @@ describe('resumeWaitingWorkflowExecution', () => {
         spaceId,
         input,
         request: internalRequest,
+        fastResume: true,
       });
 
       expect(deps.workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith({
@@ -138,6 +139,31 @@ describe('resumeWaitingWorkflowExecution', () => {
         spaceId,
         input,
         request: internalRequest,
+        fastResume: true,
+      });
+
+      expect(
+        deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context
+      ).not.toHaveProperty('fastResumeUntil');
+      expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
+        executionId,
+        spaceId,
+        undefined,
+        internalRequest,
+        { isUserInteractive: true }
+      );
+    });
+
+    it('does not mark a managed execution resumed from the UI unless the caller opts in', async () => {
+      deps.workflowExecutionRepository.getWorkflowExecutionById.mockResolvedValue(
+        waitingExecution({ managed: true })
+      );
+
+      await resumeWaitingWorkflowExecution(deps, {
+        executionId,
+        spaceId,
+        input,
+        request: internalRequest,
       });
 
       expect(
@@ -157,7 +183,7 @@ describe('resumeWaitingWorkflowExecution', () => {
         waitingExecution({ managed: true })
       );
 
-      await resume();
+      await resume({ fastResume: true });
 
       expect(
         deps.workflowExecutionRepository.updateWorkflowExecution.mock.calls[0][0].context

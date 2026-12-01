@@ -51,6 +51,7 @@ export interface ResumeWaitingWorkflowExecutionParams {
   input: Record<string, unknown>;
   request?: KibanaRequest;
   resumedBy?: string;
+  fastResume?: boolean;
 }
 
 interface PreparedResume {
@@ -67,7 +68,14 @@ const toMessage = (error: unknown): string =>
 
 const prepareResume = async (
   deps: ResumeWaitingWorkflowExecutionDeps,
-  { executionId, spaceId, input, request, resumedBy }: ResumeWaitingWorkflowExecutionParams
+  {
+    executionId,
+    spaceId,
+    input,
+    request,
+    resumedBy,
+    fastResume,
+  }: ResumeWaitingWorkflowExecutionParams
 ): Promise<PreparedResume> => {
   await deps.assertLicensed();
 
@@ -115,8 +123,10 @@ const prepareResume = async (
       resumedBy: resolvedResumedBy,
       resumedAt,
       pendingInteractiveResume: request !== undefined,
-      // Only Kibana UI approvals pay for forced task-index refreshes; API callers poll as usual.
-      ...(request?.isInternalApiRequest === true && execution.managed === true
+      // Only opted-in Kibana UI answers pay for forced task-index refreshes; API callers poll as usual.
+      ...(fastResume === true &&
+      request?.isInternalApiRequest === true &&
+      execution.managed === true
         ? { fastResumeUntil: Date.now() + FAST_RESUME_WINDOW_MS }
         : {}),
     },

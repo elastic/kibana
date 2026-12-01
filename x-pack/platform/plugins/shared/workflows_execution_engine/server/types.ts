@@ -148,6 +148,11 @@ export type ResumeWorkflowExecution = (
   request?: KibanaRequest,
   options?: {
     resumedBy?: string;
+    /**
+     * Requests immediate claims down the resumed chain of a managed execution answered from the
+     * Kibana UI. Set it only where a person waits on the outcome; each hop forces a refresh.
+     */
+    fastResume?: boolean;
   }
 ) => Promise<ResumeWorkflowExecutionResponse>;
 
