@@ -42,7 +42,6 @@ export const auditActions: ConnectorSpec['actions'] = {
     input: SearchAuditActivitiesInputSchema,
     handler: async (ctx, input: SearchAuditActivitiesInput) => {
       const page = await readPage(ctx, {
-        action: 'searchAuditActivities',
         path: `${environmentPath(ctx)}/activities`,
         params: {},
         nextLink: input.nextLink,

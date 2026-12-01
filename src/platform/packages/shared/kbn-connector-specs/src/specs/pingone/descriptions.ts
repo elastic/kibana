@@ -19,11 +19,11 @@ export const ACTION_DESCRIPTIONS = {
   listUserSessions:
     'List the sessions PingOne holds for a user (newest first, expired ones included; PingOne documents at most 10 per user): id, createdAt, activeAt, lastSignOn.at and lastSignOn.remoteIp, browser, device and location. Use it to see where and when a user signed on, and before and after revokeUserSessions.',
   revokeUserSessions:
-    'End every session PingOne holds for a user: lists the sessions and deletes each one. Tokens an application already holds can stay valid, so combine it with disableUser. Returns sessionsFound, deletedCount, deletedSessionIds and alreadyGoneSessionIds; a user with no sessions succeeds with 0.',
+    'End every session PingOne holds for a user: lists the sessions and deletes each one. Tokens an application already holds can stay valid, so combine it with disableUser. Returns sessionsFound, deletedCount and deletedSessionIds; a user with no sessions succeeds with 0.',
   forcePasswordChange:
     'Force a PingOne user to set a new password at the next sign-on. The password state becomes MUST_CHANGE_PASSWORD and the current password works until then. It also clears a password lockout, not an administrator account lock. Fails for a disabled user. Returns userId and the password status.',
   unlockUser:
-    'Unlock a PingOne user: unlockType password clears a password lockout, account clears an account lock, both (default) does password then account. It does not enable a disabled user, which PingOne refuses. Returns operations (one result per unlock) and account.status; fails if any unlock failed.',
+    'Unlock a PingOne user: unlockType password clears a password lockout, account clears an account lock, both (default) does password then account. It does not enable a disabled user, which PingOne refuses. Returns operations (one result per unlock) and account.status.',
   getUserGroups: `List a PingOne user's group memberships, for example to check the access a user holds: group id, name, isExternal and type, DIRECT (removable with removeUserFromGroup) or INDIRECT (through the group's user filter). ${PAGE}`,
   addUserToGroup:
     "Add a PingOne user to a group as a direct member, for example a quarantine group. The user gets the group's roles and access. The group must be in the user's population or environment-wide. Returns userId and the membership (id, name, type). Undo with removeUserFromGroup.",
@@ -32,5 +32,5 @@ export const ACTION_DESCRIPTIONS = {
   listMfaDevices: `List a PingOne user's MFA devices to spot a rogue enrolment: id, type (for example SMS, EMAIL, TOTP, MOBILE, FIDO2), status (ACTIVE or ACTIVATION_REQUIRED), block.status, lock.status, nickname, displayName, phone or email and dates. Remembered browsers are in accessingDevices. ${PAGE}`,
   deleteMfaDevice:
     'Delete one MFA device of a PingOne user, for example a rogue device. It cannot be restored: the user must enrol again. Returns userId, deviceId and deleted.',
-  searchAuditActivities: `Search the PingOne audit log of the environment between startTime and endTime, optionally narrowed to one of actorUserId (who acted), resourceId (what was acted on) or actionType (for example USER.ACCESS_ALLOWED). To see what a user did and what was done to the user, run two searches. A 400 asking to narrow the time range means the range is too large. Returns activities with id, recordedAt, correlationId, action, actors, resources and result. ${PAGE}`,
+  searchAuditActivities: `Search the PingOne audit log of the environment between startTime and endTime, optionally narrowed to one of actorUserId (who acted), resourceId (what was acted on) or actionType (for example USER.ACCESS_ALLOWED). To see what a user did and what was done to the user, run two searches. Returns activities with id, recordedAt, correlationId, action, actors, resources and result. ${PAGE}`,
 } as const;

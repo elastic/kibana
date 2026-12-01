@@ -8,20 +8,7 @@
  */
 
 import { PingOne } from './pingone';
-import {
-  API,
-  ctx,
-  ctxWithConfig,
-  ENV_ID,
-  httpError,
-  ok,
-  request,
-  resetMocksAroundEachTest,
-  sent,
-  vendorError,
-} from './test_helpers';
-
-resetMocksAroundEachTest();
+import { API, ctx, ENV_ID, httpError, mockClient } from './test_helpers';
 
 const READ_TOOLS = [
   'getUser',
@@ -30,148 +17,129 @@ const READ_TOOLS = [
   'listMfaDevices',
   'searchAuditActivities',
 ];
-const STATE_CHANGING: Array<[string, 'write' | 'destroy']> = [
-  ['disableUser', 'destroy'],
-  ['enableUser', 'destroy'],
-  ['revokeUserSessions', 'destroy'],
-  ['forcePasswordChange', 'destroy'],
-  ['unlockUser', 'destroy'],
-  ['addUserToGroup', 'write'],
-  ['removeUserFromGroup', 'destroy'],
-  ['deleteMfaDevice', 'destroy'],
+const NOT_TOOLS = [
+  'disableUser',
+  'enableUser',
+  'revokeUserSessions',
+  'forcePasswordChange',
+  'unlockUser',
+  'addUserToGroup',
+  'removeUserFromGroup',
+  'deleteMfaDevice',
 ];
 
-describe('PingOne connector definition', () => {
-  it('ships for Agent Builder only, under an enterprise license', () => {
+const authOverrides = () => {
+  const [auth] = PingOne.auth?.types ?? [];
+  return auth as unknown as {
+    type: string;
+    defaults: Record<string, unknown>;
+    overrides: {
+      fields: {
+        tokenUrl: {
+          safeParse: (v: string) => {
+            success: boolean;
+            error?: { issues: Array<{ message: string }> };
+          };
+        };
+      };
+    };
+  };
+};
+const tokenUrl = (value: string) => authOverrides().overrides.fields.tokenUrl.safeParse(value);
+const parseConfig = (config: Record<string, unknown>) => {
+  return PingOne.schema?.safeParse(config);
+};
+
+describe('PingOne', () => {
+  it('has the expected metadata and actions', () => {
     expect(PingOne.metadata).toMatchObject({
       id: '.pingone',
       displayName: 'PingOne',
       minimumLicense: 'enterprise',
-      supportedFeatureIds: ['agentBuilder'],
     });
+    expect(Object.keys(PingOne.actions).sort()).toEqual([...READ_TOOLS, ...NOT_TOOLS].sort());
+    for (const name of READ_TOOLS)
+      expect(PingOne.actions[name]).toMatchObject({ isTool: true, scope: 'read' });
+    for (const name of NOT_TOOLS) expect(PingOne.actions[name].isTool).toBe(false);
   });
 
-  it('has exactly the twelve actions of the design', () => {
-    expect(Object.keys(PingOne.actions).sort()).toEqual(
-      [...READ_TOOLS, ...STATE_CHANGING.map(([name]) => name)].sort()
-    );
-  });
-
-  it.each(READ_TOOLS)('exposes %s to agents as a read tool', (name) => {
-    expect(PingOne.actions[name]).toMatchObject({ isTool: true, scope: 'read' });
-  });
-
-  it.each(STATE_CHANGING)('keeps %s away from agents with scope %s', (name, scope) => {
-    expect(PingOne.actions[name]).toMatchObject({ isTool: false, scope });
-  });
-
-  it('describes every action', () => {
-    for (const action of Object.values(PingOne.actions)) {
-      expect(action.description?.length).toBeGreaterThan(40);
-    }
-  });
-
-  it('authenticates with client credentials, HTTP Basic at the token endpoint and no scope field', () => {
-    const [auth] = PingOne.auth?.types ?? [];
-    expect(auth).toMatchObject({
+  it('authenticates with client credentials and HTTP Basic client auth', () => {
+    expect(authOverrides()).toMatchObject({
       type: 'oauth_client_credentials',
       defaults: { tokenEndpointAuthMethod: 'client_secret_basic' },
-      overrides: { meta: { scope: { hidden: true } } },
     });
   });
 
-  it('keeps the test connector button enabled', () => {
-    expect(PingOne.test?.enabled).toBe(true);
-  });
-});
+  describe('region', () => {
+    it('defaults to com and has no apiUrl field', () => {
+      const parsed = parseConfig({ environmentId: ENV_ID });
+      expect(parsed?.success).toBe(true);
+      expect(parsed?.data).toEqual({ region: 'com', environmentId: ENV_ID });
+    });
 
-describe('connector settings', () => {
-  const parse = (config: Record<string, unknown>) => PingOne.schema?.safeParse(config);
+    it.each(['com', 'ca', 'eu', 'com.au', 'sg', 'asia'])('accepts %s', (region) => {
+      expect(parseConfig({ region, environmentId: ENV_ID })?.success).toBe(true);
+    });
 
-  it('defaults to the North America API', () => {
-    const result = parse({ environmentId: ENV_ID });
-    expect(result?.success && result.data).toEqual({
-      apiUrl: 'https://api.pingone.com',
-      environmentId: ENV_ID,
+    it('refuses an unknown region', () => {
+      expect(parseConfig({ region: 'us', environmentId: ENV_ID })?.success).toBe(false);
+    });
+
+    it('refuses an environment ID that is not a UUID', () => {
+      expect(parseConfig({ region: 'eu', environmentId: 'not-a-uuid' })?.success).toBe(false);
+    });
+
+    it('builds the API host from the region', async () => {
+      mockClient.get.mockResolvedValueOnce({ data: {} });
+      await PingOne.test?.handler({
+        ...ctx,
+        config: { region: 'com.au', environmentId: ENV_ID },
+      } as never);
+      expect(mockClient.get.mock.calls[0][0]).toBe(
+        `https://api.pingone.com.au/v1/environments/${ENV_ID}/users`
+      );
     });
   });
 
-  it.each([
-    'https://api.pingone.com',
-    'https://api.pingone.ca',
-    'https://api.pingone.eu',
-    'https://api.pingone.com.au',
-    'https://api.pingone.sg',
-    'https://api.pingone.asia',
-    'http://localhost:9000',
-  ])('accepts the API URL %s', (apiUrl) => {
-    expect(parse({ apiUrl, environmentId: ENV_ID })?.success).toBe(true);
-  });
-
-  it.each([
-    'http://api.pingone.com',
-    'https://api.pingone.com/v1',
-    'https://api.pingone.com?x=1',
-    'https://user:pw@api.pingone.com',
-    `https://api.pingone.com/v1/environments/${ENV_ID}`,
-  ])('refuses the API URL %s', (apiUrl) => {
-    expect(parse({ apiUrl, environmentId: ENV_ID })?.success).toBe(false);
-  });
-
-  it.each(['', 'production', `${ENV_ID}x`, '../x'])(
-    'refuses the environment ID %p',
-    (environmentId) => {
-      expect(parse({ environmentId })?.success).toBe(false);
-    }
-  );
-
-  it('trims a padded environment ID', () => {
-    const result = parse({ environmentId: ` ${ENV_ID} ` });
-    expect(result?.success && result.data.environmentId).toBe(ENV_ID);
-  });
-});
-
-describe('test connection', () => {
-  const runTest = (context = ctx) => {
-    if (!PingOne.test) throw new Error('no test handler');
-    return PingOne.test.handler(context);
-  };
-
-  it('reads one user of the configured environment', async () => {
-    request.mockResolvedValueOnce(ok({ _embedded: { users: [{ id: 'u1' }] }, count: 9 }));
-    await expect(runTest()).resolves.toEqual({
-      message: `Connected to PingOne environment ${ENV_ID} (1 user read)`,
+  describe('token URL', () => {
+    it.each(['com', 'ca', 'eu', 'com.au', 'sg', 'asia'])('accepts the %s auth host', (code) => {
+      expect(tokenUrl(`https://auth.pingone.${code}/${ENV_ID}/as/token`).success).toBe(true);
     });
-    expect(sent()).toMatchObject({
-      method: 'GET',
-      url: `${API}/users`,
-      params: { limit: 1 },
-      maxRedirects: 0,
+
+    it.each([
+      ['a foreign host', `https://auth.example.com/${ENV_ID}/as/token`],
+      ['a look-alike host', `https://auth.pingone.com.evil.io/${ENV_ID}/as/token`],
+      ['http', `http://auth.pingone.com/${ENV_ID}/as/token`],
+      ['another path', `https://auth.pingone.com/${ENV_ID}/as/authorize`],
+      ['a query', `https://auth.pingone.com/${ENV_ID}/as/token?x=1`],
+      ['credentials', `https://user:pw@auth.pingone.com/${ENV_ID}/as/token`],
+      ['an environment that is not a UUID', 'https://auth.pingone.com/env/as/token'],
+    ])('refuses %s', (_name, value) => {
+      const result = tokenUrl(value);
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0].message).toContain('The token URL must look like');
     });
-  });
 
-  it.each([[{}], ['<html>Sign on</html>'], [{ _embedded: { users: 'x' } }]])(
-    'fails when the answer is not a PingOne user list (%p)',
-    async (data) => {
-      request.mockResolvedValueOnce(ok(data));
-      await expect(runTest()).rejects.toThrow('did not return a user list');
-    }
-  );
-
-  it('fails on a rejected token', async () => {
-    request.mockRejectedValueOnce(httpError(401, vendorError('INVALID_TOKEN', 'Invalid token.')));
-    await expect(runTest()).rejects.toThrow('rejected the access token (401)');
-  });
-
-  it('names dir:read:user when the role is missing', async () => {
-    request.mockRejectedValueOnce(httpError(403, vendorError('ACCESS_FAILED', 'No access.')));
-    await expect(runTest()).rejects.toThrow('needs dir:read:user');
-  });
-
-  it('refuses an environment ID that is not a UUID before any request', async () => {
-    await expect(runTest(ctxWithConfig({ environmentId: 'prod' }))).rejects.toThrow(
-      'environment ID must be a UUID'
+    it.each(['abc', 'contract-mock-tokenUrl', ''])(
+      'refuses %j, which is not a URL, without throwing',
+      (value) => {
+        expect(() => tokenUrl(value)).not.toThrow();
+        expect(tokenUrl(value).success).toBe(false);
+      }
     );
-    expect(request).not.toHaveBeenCalled();
+  });
+
+  describe('test connection', () => {
+    it('reads one user of the environment', async () => {
+      mockClient.get.mockResolvedValueOnce({ data: { _embedded: { users: [{ id: 'u' }] } } });
+      const result = await PingOne.test?.handler(ctx);
+      expect(mockClient.get).toHaveBeenCalledWith(`${API}/users`, { params: { limit: 1 } });
+      expect(result).toMatchObject({ message: expect.stringContaining('1 user read') });
+    });
+
+    it('throws the platform error when the read fails', async () => {
+      mockClient.get.mockRejectedValueOnce(httpError(401));
+      await expect(PingOne.test?.handler(ctx)).rejects.toThrow('status code 401');
+    });
   });
 });

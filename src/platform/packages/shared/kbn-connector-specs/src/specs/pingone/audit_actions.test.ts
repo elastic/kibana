@@ -7,196 +7,73 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { NEXT_LINK_MAX } from './constants';
-import {
-  API,
-  dropLinks,
-  httpError,
-  ok,
-  parseInput,
-  request,
-  resetMocksAroundEachTest,
-  run,
-  sent,
-  USER_ID,
-  vendorError,
-} from './test_helpers';
+import { API, httpError, mockClient, run, USER_ID } from './test_helpers';
 
-resetMocksAroundEachTest();
-
-const ACTIVITIES_URL = `${API}/activities`;
-const RANGE = { startTime: '2026-11-01T05:30:00+05:30', endTime: '2026-11-02T00:00:00Z' };
+const RANGE = { startTime: '2026-11-01T00:00:00Z', endTime: '2026-11-02T00:00:00+01:00' };
 const TIME_FILTER =
-  'recordedAt ge "2026-11-01T00:00:00.000Z" and recordedAt lt "2026-11-02T00:00:00.000Z"';
-const activity = {
-  _links: { self: { href: `${ACTIVITIES_URL}/a1` } },
-  id: 'a1',
-  recordedAt: '2026-11-01T10:00:00.000Z',
-  action: { type: 'USER.ACCESS_ALLOWED', description: 'User Access Allowed' },
-  actors: { user: { id: USER_ID, name: 'alice' } },
-  resources: [{ type: 'USER', id: USER_ID }],
-  result: { status: 'SUCCESS' },
-};
+  'recordedAt ge "2026-11-01T00:00:00.000Z" and recordedAt lt "2026-11-01T23:00:00.000Z"';
 
 describe('searchAuditActivities', () => {
-  it('posts the time range in UTC, with no limit unless one is given', async () => {
-    request.mockResolvedValueOnce(ok({ _embedded: { activities: [activity] } }));
-    await expect(run('searchAuditActivities', RANGE)).resolves.toEqual({
-      next: null,
-      count: null,
-      size: null,
-      activities: [dropLinks(activity)],
+  it('posts the time range filter and limit and returns the activities', async () => {
+    mockClient.post.mockResolvedValueOnce({
+      data: { count: 1, size: 1, _embedded: { activities: [{ id: 'a-1', _links: {} }] } },
     });
-    expect(request).toHaveBeenCalledTimes(1);
-    expect(sent()).toMatchObject({ method: 'POST', url: ACTIVITIES_URL, maxRedirects: 0 });
-    expect(sent().data).toEqual({ filter: TIME_FILTER });
-    expect(sent().params).toBeUndefined();
+    const result = await run('searchAuditActivities', { ...RANGE, limit: 50 });
+    expect(mockClient.post).toHaveBeenCalledWith(`${API}/activities`, {
+      filter: TIME_FILTER,
+      limit: 50,
+    });
+    expect(result).toEqual({ next: null, count: 1, size: 1, activities: [{ id: 'a-1' }] });
   });
 
   it.each([
     ['actorUserId', USER_ID, `actors.user.id eq "${USER_ID}"`],
     ['resourceId', USER_ID, `resources.id eq "${USER_ID}"`],
-    ['actionType', 'PASSWORD.UNLOCKED', 'action.type eq "PASSWORD.UNLOCKED"'],
-  ])('adds one %s clause with and', async (field, value, clause) => {
-    request.mockResolvedValueOnce(ok({ _embedded: { activities: [] } }));
-    await run('searchAuditActivities', { ...RANGE, [field]: value, limit: 50 });
-    expect(sent().data).toEqual({ filter: `${TIME_FILTER} and ${clause}`, limit: 50 });
+    ['actionType', 'USER.ACCESS_ALLOWED', 'action.type eq "USER.ACCESS_ALLOWED"'],
+  ])('adds the %s clause to the filter', async (key, value, clause) => {
+    mockClient.post.mockResolvedValueOnce({ data: {} });
+    await run('searchAuditActivities', { ...RANGE, [key]: value });
+    expect(mockClient.post.mock.calls[0][1]).toEqual({ filter: `${TIME_FILTER} and ${clause}` });
   });
 
-  it('returns the next link of a page', async () => {
-    const next = `${ACTIVITIES_URL}?cursor=Zm9v`;
-    request.mockResolvedValueOnce(
-      ok({ _links: { next: { href: next } }, _embedded: { activities: [] } })
-    );
-    await expect(run('searchAuditActivities', RANGE)).resolves.toMatchObject({ next });
+  it('reads the next page with GET on the next link', async () => {
+    const next = `${API}/activities?cursor=abc`;
+    mockClient.get.mockResolvedValueOnce({ data: {} });
+    await run('searchAuditActivities', { nextLink: next });
+    expect(mockClient.get).toHaveBeenCalledWith(next);
+    expect(mockClient.post).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['has no cursor', `${ACTIVITIES_URL}?limit=100`],
-    ['has an empty cursor', `${ACTIVITIES_URL}?cursor=`],
-    ['points to another host', 'https://evil.example.com/v1/environments/x/activities?cursor=abc'],
-    ['points to another path', `${API}/users?cursor=abc`],
-    ['adds its own filter', `${ACTIVITIES_URL}?cursor=abc&filter=x`],
-  ])('fails the read when the returned next link %s', async (_name, next) => {
-    request.mockResolvedValueOnce(
-      ok({ _links: { next: { href: next } }, _embedded: { activities: [] } })
-    );
-    await expect(run('searchAuditActivities', RANGE)).rejects.toThrow(
-      'PingOne returned a next link that cannot be followed'
+  it('refuses a search without a time range', async () => {
+    await expect(run('searchAuditActivities', { actorUserId: USER_ID })).rejects.toThrow(
+      'startTime and endTime are required'
     );
   });
 
-  it('returns a next link of exactly the input length limit and fails one character over it', async () => {
-    const fill = NEXT_LINK_MAX - `${ACTIVITIES_URL}?cursor=`.length;
-    const atLimit = `${ACTIVITIES_URL}?cursor=${'a'.repeat(fill)}`;
-    request.mockResolvedValueOnce(
-      ok({ _links: { next: { href: atLimit } }, _embedded: { activities: [] } })
-    );
-    await expect(run('searchAuditActivities', RANGE)).resolves.toMatchObject({ next: atLimit });
-    request.mockResolvedValueOnce(
-      ok({ _links: { next: { href: `${atLimit}a` } }, _embedded: { activities: [] } })
-    );
-    await expect(run('searchAuditActivities', RANGE)).rejects.toThrow(
-      'PingOne returned a next link that cannot be followed'
-    );
-  });
-
-  it('reads a nextLink with GET, unchanged and without a body', async () => {
-    const link = `${ACTIVITIES_URL}?cursor=Zm9v`;
-    request.mockResolvedValueOnce(ok({ _embedded: { activities: [] } }));
-    await run('searchAuditActivities', { nextLink: link });
-    expect(sent()).toMatchObject({ method: 'GET', url: link, params: undefined, data: undefined });
-  });
-
-  it('refuses a nextLink that adds its own filter to the search and sends no request', async () => {
+  it('refuses an end time before the start time', async () => {
     await expect(
-      run('searchAuditActivities', { nextLink: `${ACTIVITIES_URL}?cursor=Zm9v&filter=x` })
-    ).rejects.toThrow(
-      'nextLink may carry only the cursor, limit and expand parameters, not filter'
-    );
-    expect(request).not.toHaveBeenCalled();
+      run('searchAuditActivities', { startTime: RANGE.endTime, endTime: RANGE.startTime })
+    ).rejects.toThrow('endTime must be after startTime');
   });
 
-  it('refuses a nextLink outside the activities path and sends no request', async () => {
+  it('refuses two filters', async () => {
     await expect(
-      run('searchAuditActivities', { nextLink: `${API}/users?cursor=x` })
-    ).rejects.toThrow(/nextLink must point to/);
-    expect(request).not.toHaveBeenCalled();
+      run('searchAuditActivities', { ...RANGE, actorUserId: USER_ID, resourceId: USER_ID })
+    ).rejects.toThrow('at most one of actorUserId, resourceId, actionType');
   });
 
-  it('returns the narrow-the-range answer of PingOne unchanged', async () => {
-    request.mockRejectedValueOnce(
-      httpError(
-        400,
-        vendorError(
-          'INVALID_DATA',
-          'Request cannot be served for the given filter. Narrow the time range and try again.'
-        )
-      )
-    );
-    await expect(run('searchAuditActivities', RANGE)).rejects.toThrow(
-      'Narrow the time range and try again.'
-    );
+  it('refuses a time without a zone', async () => {
+    await expect(
+      run('searchAuditActivities', { ...RANGE, startTime: '2026-11-01T00:00:00' })
+    ).rejects.toThrow();
   });
 
-  it('names audit_reporting:read:activity on a 403', async () => {
-    request.mockRejectedValueOnce(httpError(403, vendorError('ACCESS_FAILED', 'No access.')));
-    await expect(run('searchAuditActivities', RANGE)).rejects.toThrow(
-      'needs audit_reporting:read:activity'
-    );
-  });
-});
-
-describe('searchAuditActivities input rules', () => {
-  it.each([
-    ['no time range', {}, 'startTime and endTime are required'],
-    ['only a start', { startTime: RANGE.startTime }, 'startTime and endTime are required'],
-    [
-      'an end before the start',
-      { startTime: RANGE.endTime, endTime: RANGE.startTime },
-      'endTime must be after startTime',
-    ],
-    [
-      'an end equal to the start',
-      { startTime: RANGE.endTime, endTime: RANGE.endTime },
-      'endTime must be after startTime',
-    ],
-    [
-      'two filter groups',
-      { ...RANGE, actorUserId: USER_ID, actionType: 'USER.ACCESS_ALLOWED' },
-      'at most one of actorUserId, resourceId, actionType',
-    ],
-    [
-      'a nextLink with a range',
-      { ...RANGE, nextLink: `${ACTIVITIES_URL}?cursor=x` },
-      'give it alone',
-    ],
-    [
-      'a date without a time zone',
-      { startTime: '2026-11-01T00:00:00', endTime: RANGE.endTime },
-      'with a time zone',
-    ],
-    [
-      '31 February',
-      { startTime: '2026-02-31T00:00:00Z', endTime: RANGE.endTime },
-      'with a time zone',
-    ],
-    ['hour 24', { startTime: '2026-11-01T24:00:00Z', endTime: RANGE.endTime }, 'with a time zone'],
-    [
-      'a lower-case action type',
-      { ...RANGE, actionType: 'user.access_allowed' },
-      'capital letters',
-    ],
-    ['a quote in the action type', { ...RANGE, actionType: 'USER" or "1' }, 'capital letters'],
-    ['an unknown field', { ...RANGE, userId: USER_ID }, 'userId'],
-  ])('refuses %s', (_name, input, message) => {
-    const result = parseInput('searchAuditActivities', input);
-    expect(result.success).toBe(false);
-    expect(JSON.stringify(result.error?.issues)).toContain(message);
+  it('refuses a limit above the maximum', async () => {
+    await expect(run('searchAuditActivities', { ...RANGE, limit: 1001 })).rejects.toThrow();
   });
 
-  it('trims a padded actor id before checking it', () => {
-    const result = parseInput('searchAuditActivities', { ...RANGE, actorUserId: ` ${USER_ID} ` });
-    expect(result.success && result.data.actorUserId).toBe(USER_ID);
+  it('throws the platform error when PingOne rejects the search', async () => {
+    mockClient.post.mockRejectedValueOnce(httpError(400));
+    await expect(run('searchAuditActivities', RANGE)).rejects.toThrow('status code 400');
   });
 });

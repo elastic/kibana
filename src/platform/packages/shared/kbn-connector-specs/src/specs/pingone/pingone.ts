@@ -21,40 +21,44 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
-import { UISchemas } from '../../connector_spec';
 import { auditActions } from './audit_actions';
-import {
-  apiUrlProblem,
-  embedded,
-  environmentPath,
-  getEnvironmentId,
-  pingRequest,
-  tokenUrlProblem,
-} from './client';
-import {
-  DEFAULT_API_URL,
-  PINGONE_CONNECTOR_TYPE_ID,
-  REGION_API_HOSTS,
-  UUID_PATTERN,
-  VENDOR,
-} from './constants';
+import { embedded, environmentPath, apiUrl } from './client';
+import { DEFAULT_REGION, PINGONE_CONNECTOR_TYPE_ID, REGIONS, VENDOR } from './constants';
 import { credentialActions } from './credential_actions';
 import { groupActions } from './group_actions';
 import { mfaActions } from './mfa_actions';
 import { sessionActions } from './session_actions';
 import { userActions } from './user_actions';
 
-const REGION_LIST = Object.entries(REGION_API_HOSTS)
-  .map(([region, host]) => `${region}: https://${host}`)
-  .join('; ');
+const TOKEN_URL_EXAMPLE = 'https://auth.pingone.com/your-environment-id/as/token';
 
+/** Accepts only https://auth.pingone.<region>/<environment ID>/as/token. */
 const tokenUrlSchema = lazySchema(() =>
   z
     .url()
     .max(2048)
     .superRefine((value, refinement) => {
-      const problem = tokenUrlProblem(value.trim());
-      if (problem) refinement.addIssue({ code: 'custom', message: problem });
+      // A value that is not a URL already failed z.url(); refinements still run, so do not throw on it.
+      if (!URL.canParse(value)) return;
+      const url = new URL(value);
+      const [, environmentId, as, token, ...rest] = url.pathname.split('/');
+      const valid =
+        url.protocol === 'https:' &&
+        REGIONS.some((region) => url.host === `auth.pingone.${region}`) &&
+        z.uuid().safeParse(environmentId).success &&
+        as === 'as' &&
+        token === 'token' &&
+        rest.length === 0 &&
+        !value.includes('?') &&
+        !value.includes('#') &&
+        !url.username &&
+        !url.password;
+      if (!valid) {
+        refinement.addIssue({
+          code: 'custom',
+          message: `The token URL must look like ${TOKEN_URL_EXAMPLE}, with the auth host of one of the PingOne regions.`,
+        });
+      }
     })
 );
 
@@ -70,9 +74,7 @@ export const PingOne: ConnectorSpec = {
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // A new connector type must reach Production-NonCanary before it can declare
-    // more user-facing features, so it ships Agent Builder support first.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {
@@ -88,10 +90,10 @@ export const PingOne: ConnectorSpec = {
           }),
           meta: {
             tokenUrl: {
-              placeholder: 'https://auth.pingone.com/your-environment-id/as/token',
+              placeholder: TOKEN_URL_EXAMPLE,
               helpText: i18n.translate('connectorSpecs.pingone.auth.tokenUrl.helpText', {
                 defaultMessage:
-                  'Token endpoint of the environment where the worker application lives: https://auth.pingone.com/your-environment-id/as/token. Use the auth host of your region (auth.pingone.com, .ca, .eu, .com.au, .sg or .asia). The host must be in the Kibana allowed hosts list.',
+                  'Token endpoint of the environment where the worker application lives: https://auth.pingone.com/your-environment-id/as/token. Use the auth host of your region (auth.pingone.com, .ca, .eu, .com.au, .sg or .asia).',
               }),
             },
             clientId: {
@@ -114,30 +116,23 @@ export const PingOne: ConnectorSpec = {
 
   schema: lazySchema(() =>
     z.object({
-      apiUrl: UISchemas.url(DEFAULT_API_URL)
-        .max(2048)
-        .superRefine((value, refinement) => {
-          const problem = apiUrlProblem(value.trim());
-          if (problem) refinement.addIssue({ code: 'custom', message: problem });
-        })
-        .default(DEFAULT_API_URL)
-        .describe('PingOne Platform API address of the environment region')
+      region: z
+        .enum(REGIONS)
+        .default(DEFAULT_REGION)
+        .describe('PingOne region of the environment')
         .meta({
-          label: i18n.translate('connectorSpecs.pingone.config.apiUrl.label', {
-            defaultMessage: 'Region API URL',
+          widget: 'select',
+          label: i18n.translate('connectorSpecs.pingone.config.region.label', {
+            defaultMessage: 'Region',
           }),
-          placeholder: DEFAULT_API_URL,
-          helpText: i18n.translate('connectorSpecs.pingone.config.apiUrl.helpText', {
+          helpText: i18n.translate('connectorSpecs.pingone.config.region.helpText', {
             defaultMessage:
-              'The PingOne API address of your region, with https and without /v1: {regions}. The host must be in the Kibana allowed hosts list.',
-            values: { regions: REGION_LIST },
+              'The PingOne region of your environment: com (North America, default), ca (Canada), eu (European Union), com.au (Australia), sg (Singapore) or asia (Asia-Pacific). It selects the API host of that region, for example api.pingone.com.',
           }),
         }),
       environmentId: z
-        .string()
-        .trim()
+        .uuid()
         .max(36)
-        .regex(UUID_PATTERN, 'Enter the environment ID, a UUID')
         .describe('ID of the PingOne environment whose users the connector manages')
         .meta({
           label: i18n.translate('connectorSpecs.pingone.config.environmentId.label', {
@@ -151,10 +146,6 @@ export const PingOne: ConnectorSpec = {
         }),
     })
   ),
-
-  validateUrls: {
-    fields: ['apiUrl'],
-  },
 
   actions: {
     ...userActions,
@@ -184,23 +175,11 @@ export const PingOne: ConnectorSpec = {
         'Gets an access token and reads one user of the environment: checks the region, the environment ID, the client credentials and the dir:read:user permission.',
     }),
     handler: async (ctx) => {
-      const environmentId = getEnvironmentId(ctx);
-      const { data } = await pingRequest(ctx, {
-        action: 'test',
-        method: 'GET',
-        path: `${environmentPath(ctx)}/users`,
+      const { data } = await ctx.client.get(apiUrl(ctx, `${environmentPath(ctx)}/users`), {
         params: { limit: 1 },
-        mutating: false,
-        notFound: 'the user list',
       });
-      const users = (data as { _embedded?: { users?: unknown } } | undefined)?._embedded?.users;
-      if (!Array.isArray(users)) {
-        throw new Error(
-          `${VENDOR} did not return a user list. Check that the region API URL points at the PingOne Platform API.`
-        );
-      }
       return {
-        message: `Connected to ${VENDOR} environment ${environmentId} (${
+        message: `Connected to ${VENDOR} environment ${ctx.config?.environmentId} (${
           embedded(data, 'users').length
         } user read)`,
       };

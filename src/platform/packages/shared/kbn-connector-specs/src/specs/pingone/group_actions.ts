@@ -8,7 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { embedded, pingRequest, stringOrNull, userPath } from './client';
+import { apiUrl, embedded, objectOrEmpty, stringOrNull, userPath } from './client';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import { readPage } from './list_page';
 import type { GetUserGroupsInput, GroupMembershipInput } from './types';
@@ -27,8 +27,8 @@ const toMembership = (membership: JsonObject) => {
       typeof membership.isExternal === 'boolean'
         ? membership.isExternal
         : typeof group.isExternal === 'boolean'
-        ? group.isExternal
-        : null,
+          ? group.isExternal
+          : null,
   };
 };
 
@@ -40,11 +40,9 @@ export const groupActions: ConnectorSpec['actions'] = {
     input: GetUserGroupsInputSchema,
     handler: async (ctx, input: GetUserGroupsInput) => {
       const page = await readPage(ctx, {
-        action: 'getUserGroups',
         path: `${userPath(ctx, input.userId)}/memberOfGroups`,
         params: { expand: 'group', limit: input.limit },
         nextLink: input.nextLink,
-        notFound: `user ${input.userId}`,
       });
       return {
         userId: input.userId,
@@ -62,15 +60,11 @@ export const groupActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.addUserToGroup,
     input: GroupMembershipInputSchema,
     handler: async (ctx, input: GroupMembershipInput) => {
-      const { data } = await pingRequest<JsonObject>(ctx, {
-        action: 'addUserToGroup',
-        method: 'POST',
-        path: `${userPath(ctx, input.userId)}/memberOfGroups`,
-        data: { id: input.groupId },
-        mutating: true,
-        notFound: `user ${input.userId} or group ${input.groupId}`,
-      });
-      const membership = toMembership(data && typeof data === 'object' ? data : {});
+      const { data } = await ctx.client.post(
+        apiUrl(ctx, `${userPath(ctx, input.userId)}/memberOfGroups`),
+        { id: input.groupId }
+      );
+      const membership = toMembership(objectOrEmpty(data));
       return {
         userId: input.userId,
         id: membership.id ?? input.groupId,
@@ -86,14 +80,12 @@ export const groupActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.removeUserFromGroup,
     input: GroupMembershipInputSchema,
     handler: async (ctx, input: GroupMembershipInput) => {
-      // PingOne answers 204 with no body; any other answer is its error, returned unchanged.
-      await pingRequest(ctx, {
-        action: 'removeUserFromGroup',
-        method: 'DELETE',
-        path: `${userPath(ctx, input.userId)}/memberOfGroups/${encodeURIComponent(input.groupId)}`,
-        mutating: true,
-        notFound: `user ${input.userId} or group ${input.groupId}`,
-      });
+      await ctx.client.delete(
+        apiUrl(
+          ctx,
+          `${userPath(ctx, input.userId)}/memberOfGroups/${encodeURIComponent(input.groupId)}`
+        )
+      );
       return { userId: input.userId, groupId: input.groupId, removed: true };
     },
   },

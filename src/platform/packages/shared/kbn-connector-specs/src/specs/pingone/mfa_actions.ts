@@ -8,7 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { embedded, pingRequest, stringOrNull, userPath, withoutLinks } from './client';
+import { apiUrl, embedded, stringOrNull, userPath, withoutLinks } from './client';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import { readPage } from './list_page';
 import type { DeleteMfaDeviceInput, ListMfaDevicesInput } from './types';
@@ -53,11 +53,9 @@ export const mfaActions: ConnectorSpec['actions'] = {
     input: ListMfaDevicesInputSchema,
     handler: async (ctx, input: ListMfaDevicesInput) => {
       const page = await readPage(ctx, {
-        action: 'listMfaDevices',
         path: `${userPath(ctx, input.userId)}/devices`,
         params: { expand: 'accessingDevices', limit: input.limit },
         nextLink: input.nextLink,
-        notFound: `user ${input.userId}`,
       });
       return {
         userId: input.userId,
@@ -76,14 +74,9 @@ export const mfaActions: ConnectorSpec['actions'] = {
     description: ACTION_DESCRIPTIONS.deleteMfaDevice,
     input: DeleteMfaDeviceInputSchema,
     handler: async (ctx, input: DeleteMfaDeviceInput) => {
-      // PingOne answers 204 with no body; a repeat delete gets PingOne's answer unchanged.
-      await pingRequest(ctx, {
-        action: 'deleteMfaDevice',
-        method: 'DELETE',
-        path: `${userPath(ctx, input.userId)}/devices/${encodeURIComponent(input.deviceId)}`,
-        mutating: true,
-        notFound: `user ${input.userId} or device ${input.deviceId}`,
-      });
+      await ctx.client.delete(
+        apiUrl(ctx, `${userPath(ctx, input.userId)}/devices/${encodeURIComponent(input.deviceId)}`)
+      );
       return { userId: input.userId, deviceId: input.deviceId, deleted: true };
     },
   },

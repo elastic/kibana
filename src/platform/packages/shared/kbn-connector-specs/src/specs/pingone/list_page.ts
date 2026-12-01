@@ -9,72 +9,41 @@
 
 import type { ActionContext } from '../../connector_spec';
 import type { Params } from './client';
-import { checkNextLink, nextLinkOf, numberOrNull, pageUrl, pingRequest } from './client';
-import { VENDOR } from './constants';
+import { apiUrl, checkNextLink, nextLinkOf, numberOrNull } from './client';
 
 export interface PageRequest {
-  action: string;
   /** Path below /v1 of the collection; a caller nextLink must point to exactly this path. */
   path: string;
   /** Query of the first page; not used with a nextLink, which carries its own. */
-  params: Params;
+  params?: Params;
   nextLink?: string;
-  notFound?: string;
   /** For a search sent as POST: the first page's body. A nextLink is always read with GET. */
   body?: unknown;
 }
 
 export interface Page {
   data: unknown;
-  /** PingOne's total number of results, when it reports one. */
   count: number | null;
-  /** Number of results on this page, when PingOne reports it. */
   size: number | null;
   next: string | null;
 }
 
-/**
- * A next link is handed back only when the caller can pass it back unchanged: it must pass the same check
- * as a caller nextLink. Otherwise the read fails now, instead of ending as a result that cannot be paged
- * (or as a last page, which would hide that results are missing).
- */
-const returnableLink = (ctx: ActionContext, next: string, req: PageRequest): string => {
-  try {
-    checkNextLink(ctx, next, req.path);
-    return next;
-  } catch (error) {
-    throw new Error(
-      `${VENDOR} returned a next link that cannot be followed (${
-        (error as Error).message.split(';')[0]
-      }), so the remaining results cannot be read`
-    );
-  }
-};
-
 /** Reads one page: the first one, or the page a checked caller nextLink names. */
 export const readPage = async (ctx: ActionContext, req: PageRequest): Promise<Page> => {
-  const url = req.nextLink ? checkNextLink(ctx, req.nextLink, req.path) : undefined;
-  const firstPagePost = url === undefined && req.body !== undefined;
-  const { data } = await pingRequest(ctx, {
-    action: req.action,
-    method: firstPagePost ? 'POST' : 'GET',
-    path: req.path,
-    url,
-    params: firstPagePost ? undefined : req.params,
-    data: firstPagePost ? req.body : undefined,
-    mutating: false,
-    notFound: req.notFound,
-  });
+  let response;
+  if (req.nextLink) {
+    response = await ctx.client.get(checkNextLink(ctx, req.nextLink, req.path));
+  } else if (req.body !== undefined) {
+    response = await ctx.client.post(apiUrl(ctx, req.path), req.body);
+  } else {
+    response = await ctx.client.get(apiUrl(ctx, req.path), { params: req.params });
+  }
+  const { data } = response;
   const body = (data ?? {}) as { count?: unknown; size?: unknown };
-  const next = nextLinkOf(
-    ctx,
-    data,
-    url ?? pageUrl(ctx, req.path, firstPagePost ? {} : req.params)
-  );
   return {
     data,
     count: numberOrNull(body.count),
     size: numberOrNull(body.size),
-    next: next === null ? null : returnableLink(ctx, next, req),
+    next: nextLinkOf(data),
   };
 };

@@ -7,26 +7,21 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { AxiosError } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
-import type { PingOneError } from './client';
 import {
+  apiUrl,
   embedded,
   environmentPath,
-  errorStatus,
-  pingRequest,
+  objectOrEmpty,
   scimString,
   stringOrNull,
   userPath,
 } from './client';
-import { UUID_PATTERN, VENDOR } from './constants';
+import { VENDOR } from './constants';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type { GetUserInput, UserIdInput } from './types';
 import { GetUserInputSchema, UserIdInputSchema } from './types';
-
-type JsonObject = Record<string, unknown>;
-
-const objectOrEmpty = (value: unknown): JsonObject =>
-  value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : {};
 
 /** Finds the one user whose username or email equals the value; fails on none or several. */
 const resolveUserId = async (
@@ -34,44 +29,27 @@ const resolveUserId = async (
   field: 'username' | 'email',
   value: string
 ): Promise<string> => {
-  const { data } = await pingRequest(ctx, {
-    action: 'getUser',
-    method: 'GET',
-    path: `${environmentPath(ctx)}/users`,
-    // limit 2 only detects a second match; eq is the only operator used.
+  const { data } = await ctx.client.get(apiUrl(ctx, `${environmentPath(ctx)}/users`), {
+    // limit 2 only detects a second match.
     params: { filter: `${field} eq ${scimString(value)}`, limit: 2 },
-    mutating: false,
   });
   const users = embedded(data, 'users');
-  if (users.length === 0) {
+  if (users.length !== 1 || typeof users[0].id !== 'string') {
     throw new Error(
-      `${VENDOR} has no user with ${field} ${JSON.stringify(value)} in this environment`
+      users.length === 0
+        ? `${VENDOR} has no user with ${field} ${JSON.stringify(value)} in this environment`
+        : `More than one ${VENDOR} user has ${field} ${JSON.stringify(
+            value
+          )}; give the userId instead`
     );
   }
-  if (users.length > 1) {
-    throw new Error(
-      `More than one ${VENDOR} user has ${field} ${JSON.stringify(value)}; give the userId instead`
-    );
-  }
-  const id = users[0].id;
-  if (typeof id !== 'string' || !UUID_PATTERN.test(id)) {
-    throw new Error(
-      `${VENDOR} returned a user without a valid id (UUID) for ${field} ${JSON.stringify(value)}`
-    );
-  }
-  return id;
+  return users[0].id;
 };
 
 /** The password state, or null and the reason when PingOne refuses to show it (403). */
 const readCredentialState = async (ctx: ActionContext, userId: string) => {
   try {
-    const { data } = await pingRequest<JsonObject>(ctx, {
-      action: 'getUser',
-      method: 'GET',
-      path: `${userPath(ctx, userId)}/password`,
-      mutating: false,
-      notFound: `user ${userId}`,
-    });
+    const { data } = await ctx.client.get(apiUrl(ctx, `${userPath(ctx, userId)}/password`));
     const body = objectOrEmpty(data);
     return {
       credentialState: {
@@ -81,12 +59,13 @@ const readCredentialState = async (ctx: ActionContext, userId: string) => {
       credentialStateError: null,
     };
   } catch (error) {
-    if (errorStatus(error) !== 403) throw error;
+    const { response } = error as AxiosError<{ code?: string }>;
+    if (response?.status !== 403) throw error;
     return {
       credentialState: null,
       credentialStateError: {
         status: 403,
-        code: (error as PingOneError).vendorCodes?.[0] ?? null,
+        code: response.data?.code ?? null,
         message:
           'The worker application may not read the password state (it needs dir:read:userPassword on this user).',
       },
@@ -94,25 +73,9 @@ const readCredentialState = async (ctx: ActionContext, userId: string) => {
   }
 };
 
-const setEnabled = async (ctx: ActionContext, action: string, userId: string, enabled: boolean) => {
-  const { data, status } = await pingRequest<JsonObject>(ctx, {
-    action,
-    method: 'PUT',
-    path: `${userPath(ctx, userId)}/enabled`,
-    data: { enabled },
-    mutating: true,
-    notFound: `user ${userId}`,
-  });
-  // PingOne documents 204 with no body: the value sent is then the result.
-  if (status === 204) return { userId, enabled };
-  const returned = objectOrEmpty(data).enabled;
-  if (typeof returned !== 'boolean') {
-    // Any other 2xx without the value does not confirm the change: never report it as done.
-    throw new Error(
-      `${VENDOR} answered ${action} with HTTP ${status} and no enabled value, so the change is not confirmed; read the user to check`
-    );
-  }
-  return { userId, enabled: returned };
+const setEnabled = async (ctx: ActionContext, userId: string, enabled: boolean) => {
+  await ctx.client.put(apiUrl(ctx, `${userPath(ctx, userId)}/enabled`), { enabled });
+  return { userId, enabled };
 };
 
 export const userActions: ConnectorSpec['actions'] = {
@@ -129,13 +92,7 @@ export const userActions: ConnectorSpec['actions'] = {
             ? await resolveUserId(ctx, 'username', input.username)
             : await resolveUserId(ctx, 'email', input.email ?? '');
       }
-      const { data } = await pingRequest<JsonObject>(ctx, {
-        action: 'getUser',
-        method: 'GET',
-        path: userPath(ctx, userId),
-        mutating: false,
-        notFound: `user ${userId}`,
-      });
+      const { data } = await ctx.client.get(apiUrl(ctx, userPath(ctx, userId)));
       const user = objectOrEmpty(data);
       const lifecycle = objectOrEmpty(user.lifecycle);
       const account = objectOrEmpty(user.account);
@@ -164,7 +121,7 @@ export const userActions: ConnectorSpec['actions'] = {
     scope: 'destroy',
     description: ACTION_DESCRIPTIONS.disableUser,
     input: UserIdInputSchema,
-    handler: async (ctx, input: UserIdInput) => setEnabled(ctx, 'disableUser', input.userId, false),
+    handler: async (ctx, input: UserIdInput) => setEnabled(ctx, input.userId, false),
   },
 
   enableUser: {
@@ -172,6 +129,6 @@ export const userActions: ConnectorSpec['actions'] = {
     scope: 'destroy',
     description: ACTION_DESCRIPTIONS.enableUser,
     input: UserIdInputSchema,
-    handler: async (ctx, input: UserIdInput) => setEnabled(ctx, 'enableUser', input.userId, true),
+    handler: async (ctx, input: UserIdInput) => setEnabled(ctx, input.userId, true),
   },
 };
