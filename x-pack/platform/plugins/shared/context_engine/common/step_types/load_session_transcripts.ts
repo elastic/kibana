@@ -84,6 +84,7 @@ export const loadSessionTranscriptsStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'managed_only',
   inputSchema: loadSessionTranscriptsInputSchema,
   outputSchema: loadSessionTranscriptsOutputSchema,
   documentation: {

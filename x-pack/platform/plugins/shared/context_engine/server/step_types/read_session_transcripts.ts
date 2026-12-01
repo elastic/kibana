@@ -48,7 +48,11 @@ export const getReadSessionTranscriptsStepDefinition = (
       } = context.input;
       const budgetIssue = validateTranscriptsBudget({ maxTokens, batchTokens });
       if (budgetIssue) {
-        throw new ExecutionError({ type: 'ValidationError', message: budgetIssue });
+        throw new ExecutionError({
+          type: 'ValidationError',
+          message: budgetIssue,
+          retryable: false,
+        });
       }
       if (!(await assertAiIndexReadable(deps, context, aiIndexId, spaceId))) {
         return { output: { turns: 0, batches: [], resume_from: since, skipped: 0 } };

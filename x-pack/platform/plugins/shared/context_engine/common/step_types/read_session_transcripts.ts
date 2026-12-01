@@ -6,7 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
-import { StepCategory } from '@kbn/workflows';
+import { DEFAULT_PARALLEL_MAX_FAN_OUT, StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
 import { aiIndexIdSchema } from './ki';
@@ -27,8 +27,8 @@ export const DEFAULT_SESSION_TRANSCRIPTS_READ_SIZE = 500;
 const MAX_TIMESTAMP_LENGTH = 64;
 const MAX_CURSOR_LENGTH = 2048;
 
-/** The most batches one read returns: the workflow engine runs at most this many in parallel. */
-export const MAX_SESSION_TRANSCRIPTS_BATCHES = 100;
+/** The most batches one read returns: the most branches a `parallel` step fans out to. */
+export const MAX_SESSION_TRANSCRIPTS_BATCHES = DEFAULT_PARALLEL_MAX_FAN_OUT;
 
 /**
  * What is wrong with a read budget, or `undefined`: it must fit in at most

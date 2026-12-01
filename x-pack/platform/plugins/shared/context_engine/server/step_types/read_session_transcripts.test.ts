@@ -134,6 +134,12 @@ describe('readSessionTranscripts step', () => {
     expect(readSessionTranscripts).not.toHaveBeenCalled();
   });
 
+  it('marks a rejected budget as not retryable', async () => {
+    await expect(
+      run({ ...input, max_tokens: 5_000_000, batch_tokens: 1000 })
+    ).rejects.toMatchObject({ type: 'ValidationError', retryable: false });
+  });
+
   it('reads nothing, keeping the cursor, while memory is off', async () => {
     memoryEnabled = false;
 
