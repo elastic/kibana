@@ -134,7 +134,10 @@ const missingIds = (
   if (opened.length === 0) {
     return new Set();
   }
-  const missingPaths = [...text.matchAll(MISSING_FILE_RE)].map(([, path]) => path.toLowerCase());
+  // A path given as `./gone.md` is the same as `gone.md`, which is matched by name below.
+  const missingPaths = [...text.matchAll(MISSING_FILE_RE)].map(([, path]) =>
+    path.toLowerCase().replace(/^(?:\.\/)+/, '')
+  );
   const suffixes = opened.map(({ kind, id }) => fileSuffix(kind, id));
   return new Set(
     opened

@@ -160,6 +160,9 @@ export const createKnowledgeInfluenceJudge = ({
         ...new Set(output.items_steered.map((path) => path.trim()).filter(Boolean)),
       ].slice(0, opened.length);
       const metadata = { item_ids: steeredPaths, items_opened: opened.length };
+      // Steering (2) and decisive (3) mean an item changed something, so they need a named item.
+      const influence =
+        steeredPaths.length === 0 ? Math.min(output.influence, 1) : output.influence;
 
       return {
         scores: [
@@ -179,8 +182,8 @@ export const createKnowledgeInfluenceJudge = ({
           },
           {
             name: scoreNames.influence,
-            score: gradeToScore(output.influence),
-            label: `${INFLUENCE_LEVELS[output.influence]} (${output.influence}/3)`,
+            score: gradeToScore(influence),
+            label: `${INFLUENCE_LEVELS[influence]} (${influence}/3)`,
             explanation: capExplanation(output.influence_reasoning),
           },
           {

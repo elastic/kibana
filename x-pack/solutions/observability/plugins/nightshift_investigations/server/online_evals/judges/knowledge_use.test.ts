@@ -401,7 +401,59 @@ describe('knowledge use judges', () => {
     expect(result.notApplicable).toBeDefined();
   });
 
+  it('does not grade steering or decisive when the judge names no steering item', async () => {
+    const chatComplete = jest.fn().mockResolvedValue({
+      toolCalls: [
+        {
+          function: {
+            arguments: {
+              items_steered: [],
+              influence: 3,
+              influence_reasoning: 'It set the checks.',
+              missed_influence: 0,
+              missed_influence_reasoning: 'Nothing went unused.',
+            },
+          },
+        },
+      ],
+    });
+
+    const { scores } = await memoryInfluenceJudge.evaluate({
+      round: round('answer', [view('/workspace/memories/gateway.md', 'Check the queue first.')]),
+      inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
+      log,
+    });
+
+    expect(scores.find(({ name }) => name === 'memory_influence')).toEqual(
+      expect.objectContaining({ score: 0.333, label: 'navigation (1/3)' })
+    );
+  });
+
   describe('opened by a command', () => {
+    it('does not count a page whose ./ path the output reports missing', async () => {
+      const result = await wikiPageInfluenceJudge.evaluate({
+        round: round('answer', [
+          {
+            tool_id: 'nightshift_sandbox_bash',
+            arguments: {
+              command: 'cat ./checkout.md | head -40',
+              working_directory: '/workspace/wiki/services',
+            },
+            result: [
+              {
+                type: 'other',
+                data: { stdout: '', stderr: 'cat: ./checkout.md: No such file or directory' },
+              },
+            ],
+          },
+        ]),
+        inferenceClient: { chatComplete: jest.fn() } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      expect(result.notApplicable).toBeDefined();
+    });
+
     const bash = (command: string, stdout: string) => ({
       tool_id: 'nightshift_sandbox_bash',
       arguments: { command },
