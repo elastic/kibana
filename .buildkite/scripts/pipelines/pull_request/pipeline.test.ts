@@ -18,6 +18,7 @@ const mockDoAnyChangesMatch = jest.fn();
 const mockDoAllChangesMatch = jest.fn();
 const mockGetAgentImageConfig = jest.fn();
 const mockFlushCancelOnGateFailureMetadata = jest.fn();
+const mockRegisterCancelKeys = jest.fn<void, [string[]]>();
 const mockRunPreBuild = jest.fn();
 const mockGetEvalTriggerStep = jest.fn();
 const mockIsAutomatedVersionBumpPR = jest.fn();
@@ -42,6 +43,11 @@ jest.mock('#pipeline-utils', () => {
 
 jest.mock('./pre_build.ts', () => ({
   runPreBuild: mockRunPreBuild,
+}));
+
+jest.mock('../../../pipeline-utils/buildkite/utils.ts', () => ({
+  ...jest.requireActual('../../../pipeline-utils/buildkite/utils.ts'),
+  registerCancelKeys: mockRegisterCancelKeys,
 }));
 
 jest.mock('./frequent_cancellations_tip.ts', () => ({
@@ -158,6 +164,22 @@ describe('pull_request pipeline generation', () => {
     expect(steps.length).toBeGreaterThan(0);
     expect(output).toContain('Build Kibana Distribution');
     expect(output).toContain('post_build.sh');
+  });
+
+  it('keeps the warm-start measurement selected without registering it for gate cancellation', async () => {
+    const emitted = waitForEmission();
+
+    await importPipelineModule();
+    const { steps } = yamlLoad(await emitted) as { steps: Array<{ key?: string }> };
+    const cancelKeys = mockRegisterCancelKeys.mock.calls.flatMap(([keys]) => keys);
+
+    expect(steps.find(({ key }) => key === 'warm_start_memory_bench')).toMatchObject({
+      soft_fail: true,
+      depends_on: 'build',
+    });
+    expect(cancelKeys).not.toContain('warm_start_memory_bench');
+    expect(cancelKeys).toContain('check_saved_objects');
+    expect(steps.some(({ key }) => key === 'jest_bench' || key === 'ftr_bench')).toBe(false);
   });
 
   it('emits a step that triggers the dedicated evals pipeline (not an inline group) when labels match', async () => {

@@ -4,6 +4,8 @@
 
 E2E steps (FTR, Scout, Cypress) start as soon as `build` completes. If a gate step (linting, type checks, etc.) fails, registered E2E steps are automatically canceled to minimize cost from running expensive jobs when there are obvious failures.
 
+The PR pipeline renders Jest Bench, FTR Bench, Rstest Bench, and Warm-start Memory Bench without `cancelOnGateFailure`. Gate failures do not cancel these measurements. Their existing selection rules and build dependencies still apply.
+
 ### How it works
 
 1. **Gate steps** in the base steps (`pipeline-utils/step-library/steps/pull_request_base.ts`) are tagged with `env: { CHECK_GATE: 'true' }`.

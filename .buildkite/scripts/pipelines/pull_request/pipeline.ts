@@ -780,7 +780,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
 
     // Run the warm-start memory check systematically; it is non-blocking.
     if (!scoutTestsOnly) {
-      pipeline.push(renderSteps(warmStartMemoryBenchSteps(), cancelOnGate));
+      pipeline.push(renderSteps(warmStartMemoryBenchSteps()));
     }
 
     if (GITHUB_PR_LABELS.includes('ci:run-code-quality')) {
