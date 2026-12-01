@@ -26,6 +26,7 @@ import {
   MemoryDisabledError,
   MemoryForbiddenError,
   NO_PROFILE_READ_MESSAGE,
+  READ_MEMORY_REQUIRED_MESSAGE,
   RememberCapacityError,
   SessionMemoryNotFoundError,
 } from './errors';
@@ -901,6 +902,10 @@ describe('session memory client', () => {
   describe('hasMemories', () => {
     const hasMemories = () => createClient().hasMemories({ aiIndexId: 'ops' });
 
+    beforeEach(() => {
+      grantedPrivileges = new Set([actionOf(apiPrivileges.readContextEngine)]);
+    });
+
     it("asks the store about the caller's memories in the request space", async () => {
       await expect(hasMemories()).resolves.toBe(true);
       expect(sessionMemory.hasAny).toHaveBeenCalledWith(
@@ -915,13 +920,19 @@ describe('session memory client', () => {
       await expect(hasMemories()).resolves.toBe(false);
     });
 
-    it('needs no Kibana privilege check, so read access is enough, and audits nothing', async () => {
-      grantedPrivileges = new Set();
-
+    it('needs only the read privilege, and looks up no AI index and audits nothing', async () => {
       await expect(hasMemories()).resolves.toBe(true);
-      expect(checkPrivileges).not.toHaveBeenCalled();
       expect(aiIndexService.get).not.toHaveBeenCalled();
       expect(auditLog).not.toHaveBeenCalled();
+    });
+
+    it('throws Forbidden without the read privilege', async () => {
+      grantedPrivileges.clear();
+
+      await expect(hasMemories()).rejects.toThrow(
+        new MemoryForbiddenError(READ_MEMORY_REQUIRED_MESSAGE)
+      );
+      expect(sessionMemory.hasAny).not.toHaveBeenCalled();
     });
 
     it('throws while Context Engine is turned off in the space', async () => {

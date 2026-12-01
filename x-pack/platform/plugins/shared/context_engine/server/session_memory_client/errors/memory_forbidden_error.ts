@@ -17,6 +17,8 @@ export const MANAGE_MEMORY_REQUIRED_MESSAGE = `Acting on the memory of another u
 
 export const WRITE_REQUIRED_MESSAGE = `Writing session memory requires the [${apiPrivileges.writeContextEngine}] privilege.`;
 
+export const READ_MEMORY_REQUIRED_MESSAGE = `Reading session memory requires the [${apiPrivileges.readContextEngine}] privilege.`;
+
 export const READ_REQUIRED_MESSAGE = `Recalling context requires the [${apiPrivileges.readContextEngine}] privilege.`;
 
 /** The caller may not read or write the memory of the target user. Named `Forbidden` in audit events. */

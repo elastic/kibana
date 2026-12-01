@@ -340,10 +340,10 @@ export const registerSessionMemoryRoutes = ({
       access: 'internal',
       summary: 'Check whether the caller saved a session memory for an AI index',
       description: [
-        "Returns `exists: true` when the caller's user profile saved a session memory for this AI index in this space. A memory forgotten later still counts, because it shows that an agent wrote for this AI index.",
-        "Reads only the caller's own memories, so it requires only the `contextEngine:read` privilege. It does not look up the AI index, so an unknown AI index returns `exists: false`.",
+        'Returns `exists: true` when the caller (its user profile, or the service account itself) saved a session memory for this AI index in this space. A memory forgotten later still counts, because it shows that an agent wrote for this AI index.',
+        "Reads only the caller's own memories, so it requires only the `contextEngine:read` privilege. It matches the AI index id against the memories that retention still keeps and does not check that the AI index exists. An id with no memories returns `exists: false`. A deleted AI index can still return `exists: true` until retention removes its memories.",
         'A memory shows up after the background write completes and Elasticsearch refreshes, usually within a second. It stops counting once data stream retention removes all of its revisions.',
-        'Returns 403 when the caller has no user profile. Returns 404 when Context Engine is turned off in this space (`contextEngine:enabled`) or memory is turned off (`contextEngine:memoryEnabled`).',
+        'Returns 403 when the caller has no user profile and is not a service account. Returns 404 when Context Engine is turned off in this space (`contextEngine:enabled`) or memory is turned off (`contextEngine:memoryEnabled`).',
       ].join('\n\n'),
     })
     .addVersion(
@@ -358,7 +358,7 @@ export const registerSessionMemoryRoutes = ({
             },
             403: {
               body: errorResponseSchema,
-              description: 'The caller has no user profile.',
+              description: 'The caller has no user profile and is not a service account.',
             },
             404: {
               body: errorResponseSchema,

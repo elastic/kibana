@@ -39,6 +39,7 @@ import {
   MemoryForbiddenError,
   NO_PROFILE_MESSAGE,
   NO_PROFILE_READ_MESSAGE,
+  READ_MEMORY_REQUIRED_MESSAGE,
   RememberCapacityError,
   SessionMemoryNotFoundError,
   WRITE_REQUIRED_MESSAGE,
@@ -92,8 +93,8 @@ export interface SessionMemoryClient {
   forget(input: ForgetSessionMemoriesInput): Promise<ForgetSessionMemoryResult[]>;
   /**
    * Whether the caller saved a memory for the AI index in this space that retention has not
-   * removed yet, forgotten ones included. Reads only the caller's own memories, so it needs no
-   * `write` and audits nothing.
+   * removed yet, forgotten ones included. Reads only the caller's own memories, so it needs only
+   * `read` and audits nothing.
    */
   hasMemories(input: HasSessionMemoriesInput): Promise<boolean>;
 }
@@ -158,6 +159,7 @@ export const createSessionMemoryClient = (
 ): SessionMemoryClient => {
   const space = resolveSpaceId(spaces, request);
   const auditLogger = core.security.audit.asScoped(request);
+  const readAction = authz.actions.api.get(apiPrivileges.readContextEngine);
   const writeAction = authz.actions.api.get(apiPrivileges.writeContextEngine);
   const manageMemoryAction = authz.actions.api.get(apiPrivileges.manageMemory);
   // Checks the request's space, or globally without Spaces, like route authorization does.
@@ -342,6 +344,13 @@ export const createSessionMemoryClient = (
 
     async hasMemories({ aiIndexId }) {
       await assertEnabled({ memory: true });
+      const { privileges } = await checkPrivileges({ kibana: [readAction] });
+      const canRead = privileges.kibana.some(
+        ({ privilege, authorized }) => privilege === readAction && authorized
+      );
+      if (!canRead) {
+        throw new MemoryForbiddenError(READ_MEMORY_REQUIRED_MESSAGE);
+      }
       const userId = await resolveCallerMemoryId({
         principal: core.security.authc.getPrincipal(request),
         getCurrentProfileId: () => core.userProfile.getCurrentProfileId({ request }),
