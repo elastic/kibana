@@ -26,6 +26,9 @@ export type {
   CreateRuleOptionsFlyoutLegacyItem,
   AlertingV2PageProps,
   PrivilegeCheck,
+  AlertDiscoverLinkResolver,
+  AlertDiscoverLinkResolvers,
+  AlertDiscoverTarget,
 } from './types';
 export type { CreateRuleOptionsFlyoutProps } from './create_rule_options_flyout';
 export type { AlertingV2HostApp, CreateAlertingV2HostApp } from '../common/locators';
