@@ -13,6 +13,7 @@ import {
   AI_INDEX_KI_GROUPS_PATH,
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_LIST_PATH,
+  AI_INDEX_KI_TYPE_COUNTS_PATH,
   AI_INDEX_KI_RESTORE_PATH,
 } from '../../../common/constants';
 import type { KiLifecycleStatus } from '../../../common/step_types/ki';
@@ -23,6 +24,7 @@ import type {
   GetKiResponse,
   KiHistogramResponse,
   ListKiGroupsResponse,
+  ListKiTypeCountsResponse,
   ListKisResponse,
   RestoreKiResponse,
   UpdateKiBody,
@@ -56,6 +58,20 @@ export const listKis = (
       ...(status !== undefined ? { status } : {}),
       ...(sort !== undefined ? { sort } : {}),
     },
+    ...(signal ? { signal } : {}),
+  });
+
+interface ListKiTypeCountsArgs {
+  aiIndexId: string;
+  signal?: AbortSignal;
+}
+
+export const listKiTypeCounts = (
+  http: HttpStart,
+  { aiIndexId, signal }: ListKiTypeCountsArgs
+): Promise<ListKiTypeCountsResponse> =>
+  http.get<ListKiTypeCountsResponse>(buildPath(AI_INDEX_KI_TYPE_COUNTS_PATH, { aiIndexId }), {
+    version: AI_INDEX_INTERNAL_API_VERSION,
     ...(signal ? { signal } : {}),
   });
 

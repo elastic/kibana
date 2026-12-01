@@ -59,6 +59,13 @@ export interface KiHistogramResponse {
   buckets: KiHistogramBucket[];
 }
 
+export interface ListKiTypeCountsResponse {
+  /** Dreamed `fact.*` and `entity.*` types, `count` descending, then `type` ascending. */
+  types: KiTypeCount[];
+  /** More types exist than `MAX_KI_TYPE_COUNTS`. */
+  truncated: boolean;
+}
+
 export type KiJsonPrimitive = string | number | boolean | null;
 export type KiJsonValue = KiJsonPrimitive | KiJsonValue[] | { [key: string]: KiJsonValue };
 

@@ -38,6 +38,8 @@ export const AI_INDEX_KI_GROUPS_PATH = `${AI_INDEX_KI_LIST_PATH}/_groups`;
 /** A static segment wins over `{kiId}`, so `GET` can't read a KI whose id is exactly `_histogram`. */
 export const AI_INDEX_KI_HISTOGRAM_PATH = `${AI_INDEX_KI_LIST_PATH}/_histogram`;
 export const KI_HISTOGRAM_DAYS = 30;
+/** Same static-segment caveat as `AI_INDEX_KI_GROUPS_PATH`. */
+export const AI_INDEX_KI_TYPE_COUNTS_PATH = `${AI_INDEX_KI_LIST_PATH}/_type_counts`;
 export const SESSION_EVENTS_SAVE_PATH = `${PUBLIC_API_PATH}/memory/_save_event`;
 export const SESSION_MEMORY_FORGET_PATH = `${PUBLIC_API_PATH}/memory/_forget`;
 export const SESSION_MEMORY_REMEMBER_PATH = `${PUBLIC_API_PATH}/memory/_remember`;
@@ -72,6 +74,8 @@ export const KI_SUMMARY_PAGE_SIZE = 0;
 /** Default and maximum number of type groups in a KI groups response. */
 export const DEFAULT_KI_GROUPS = 5;
 export const MAX_KI_GROUPS = 10;
+/** Upper bound of distinct types the discovery graph draws. */
+export const MAX_KI_TYPE_COUNTS = 200;
 /** The most types an `exclude_types` filter takes: the tile types plus the "Other" groups. */
 export const MAX_KI_EXCLUDE_TYPES = DEFAULT_KI_GROUPS + MAX_KI_GROUPS;
 /** Default and maximum number of preview rows per KI type group. */

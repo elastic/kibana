@@ -1,0 +1,235 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  EuiEmptyPrompt,
+  EuiPanel,
+  EuiSkeletonRectangle,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+} from '@elastic/eui';
+import { css } from '@emotion/react';
+import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
+import React, { useEffect, useMemo, useState } from 'react';
+import { MAX_KI_PAGE_SIZE } from '../../../../common/constants';
+import type { GetAiIndexResponse } from '../../../../common/http_api/ai_indices';
+import { useKiTypeCounts } from '../../hooks/use_ki_type_counts';
+import { useListKi } from '../../hooks/use_list_ki';
+import { getErrorMessage } from '../../utils/get_error_message';
+import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
+import { DiscoveryGraphCanvas } from './discovery_graph_canvas';
+import { DiscoveryKiCard } from './discovery_ki_card';
+import type { DiscoveryFocus } from './discovery_types';
+import { getKiCircleId, packKiLayout, packTypeLayout } from './pack_discovery_layout';
+
+const canvasContainerCss = css({
+  height: 'calc(100vh - 320px)',
+  minHeight: 360,
+  width: '100%',
+});
+
+const panelTitle = i18n.translate('xpack.contextEngine.discoveryGraph.panelTitle', {
+  defaultMessage: 'Discovery graph',
+});
+
+const emptyTitle = i18n.translate('xpack.contextEngine.discoveryGraph.emptyTitle', {
+  defaultMessage: 'No Knowledge document types yet',
+});
+
+const emptyBody = i18n.translate('xpack.contextEngine.discoveryGraph.emptyBody', {
+  defaultMessage: 'Dreamed types appear here once Knowledge documents exist.',
+});
+
+const loadErrorTitle = i18n.translate('xpack.contextEngine.discoveryGraph.loadErrorTitle', {
+  defaultMessage: 'Unable to load the discovery graph',
+});
+
+const truncatedNotice = i18n.translate('xpack.contextEngine.discoveryGraph.truncatedNotice', {
+  defaultMessage: 'Only the most common types are shown. Some types are omitted.',
+});
+
+const kiListLoadErrorTitle = i18n.translate(
+  'xpack.contextEngine.discoveryGraph.kiListLoadErrorTitle',
+  {
+    defaultMessage: 'Unable to load Knowledge documents for this type',
+  }
+);
+
+export interface DiscoveryGraphPanelProps {
+  aiIndex: GetAiIndexResponse;
+}
+
+const initialFocus: DiscoveryFocus = { level: 'root' };
+
+export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): React.ReactElement => {
+  const [focus, setFocus] = useState<DiscoveryFocus>(initialFocus);
+  const [selectedKiCircleId, setSelectedKiCircleId] = useState<string | undefined>();
+
+  const {
+    data: typeCountsData,
+    isLoading: isTypeCountsLoading,
+    error: typeCountsError,
+  } = useKiTypeCounts({
+    aiIndexId: aiIndex.id,
+    enabled: true,
+  });
+
+  const layoutCircles = useMemo(
+    () => packTypeLayout(typeCountsData?.types ?? []),
+    [typeCountsData?.types]
+  );
+
+  const focusedTypeId = focus.level === 'type' ? `type:${focus.type}` : undefined;
+  const focusedTypeCircle = useMemo(() => {
+    if (focusedTypeId === undefined) {
+      return undefined;
+    }
+    return layoutCircles.find((circle) => circle.id === focusedTypeId);
+  }, [focusedTypeId, layoutCircles]);
+
+  const {
+    kis,
+    total: kiListTotal,
+    error: kiListError,
+  } = useListKi({
+    aiIndexId: aiIndex.id,
+    type: focus.level === 'type' ? focus.type : undefined,
+    size: MAX_KI_PAGE_SIZE,
+    enabled: focus.level === 'type',
+  });
+
+  const kiCircles = useMemo(() => {
+    if (focusedTypeCircle === undefined) {
+      return [];
+    }
+    return packKiLayout(focusedTypeCircle, kis);
+  }, [focusedTypeCircle, kis]);
+
+  const allCircles = useMemo(() => [...layoutCircles, ...kiCircles], [kiCircles, layoutCircles]);
+
+  const typeLabel = useMemo(() => {
+    if (focus.level !== 'type') {
+      return undefined;
+    }
+    return focusedTypeCircle?.label ?? focus.type;
+  }, [focus, focusedTypeCircle?.label]);
+
+  const selectedKi = useMemo(() => {
+    if (selectedKiCircleId === undefined) {
+      return undefined;
+    }
+    return kis.find((ki) => getKiCircleId(ki) === selectedKiCircleId);
+  }, [kis, selectedKiCircleId]);
+
+  useEffect(() => {
+    setSelectedKiCircleId(undefined);
+  }, [focus]);
+
+  const hasTypes = (typeCountsData?.types.length ?? 0) > 0;
+  const renderBody = (): React.ReactElement => {
+    if (isTypeCountsLoading) {
+      return (
+        <EuiSkeletonRectangle
+          width="100%"
+          height={360}
+          data-test-subj="contextDiscoveryGraphLoading"
+        />
+      );
+    }
+
+    if (typeCountsError) {
+      return (
+        <KbnDangerCallout
+          announceOnMount
+          title={loadErrorTitle}
+          data-test-subj="contextDiscoveryGraphTypeCountsError"
+        >
+          {getErrorMessage(typeCountsError)}
+        </KbnDangerCallout>
+      );
+    }
+
+    if (!hasTypes) {
+      return (
+        <EuiEmptyPrompt
+          iconType="graphApp"
+          titleSize="s"
+          title={<h3>{emptyTitle}</h3>}
+          body={<p>{emptyBody}</p>}
+          data-test-subj="contextDiscoveryGraphEmpty"
+        />
+      );
+    }
+
+    return (
+      <>
+        {typeCountsData?.truncated ? (
+          <>
+            <KbnInfoCallout announceOnMount title={truncatedNotice} />
+            <EuiSpacer size="m" />
+          </>
+        ) : null}
+        <DiscoveryBreadcrumbs focus={focus} typeLabel={typeLabel} onFocusChange={setFocus} />
+        <EuiSpacer size="s" />
+        {focus.level === 'type' && kiListError ? (
+          <>
+            <KbnDangerCallout
+              announceOnMount
+              title={kiListLoadErrorTitle}
+              data-test-subj="contextDiscoveryGraphKiListError"
+            >
+              {getErrorMessage(kiListError)}
+            </KbnDangerCallout>
+            <EuiSpacer size="s" />
+          </>
+        ) : null}
+        {focus.level === 'type' && kiListTotal > MAX_KI_PAGE_SIZE ? (
+          <>
+            <EuiText size="s" color="subdued" data-test-subj="contextDiscoveryGraphKiListCap">
+              <FormattedMessage
+                id="xpack.contextEngine.discoveryGraph.showingPartialList"
+                defaultMessage="Showing {shown} of {total}"
+                values={{ shown: MAX_KI_PAGE_SIZE, total: kiListTotal }}
+              />
+            </EuiText>
+            <EuiSpacer size="s" />
+          </>
+        ) : null}
+        <div css={canvasContainerCss}>
+          <DiscoveryGraphCanvas
+            circles={allCircles}
+            focus={focus}
+            onFocusChange={setFocus}
+            onSelectKi={setSelectedKiCircleId}
+          />
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <EuiPanel hasBorder paddingSize="l" data-test-subj="contextDiscoveryGraphPanel">
+      <EuiTitle size="xs">
+        <h2>{panelTitle}</h2>
+      </EuiTitle>
+      <EuiSpacer size="m" />
+      {renderBody()}
+      {selectedKi ? (
+        <DiscoveryKiCard
+          ki={selectedKi}
+          aiIndexId={aiIndex.id}
+          onClose={() => {
+            setSelectedKiCircleId(undefined);
+          }}
+        />
+      ) : null}
+    </EuiPanel>
+  );
+};
