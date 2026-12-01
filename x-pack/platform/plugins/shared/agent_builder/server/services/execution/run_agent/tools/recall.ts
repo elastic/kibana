@@ -13,10 +13,23 @@ import {
   type InternalBuiltinToolDefinition,
 } from '@kbn/agent-builder-server';
 import type { ContextEngineService } from '@kbn/agent-builder-server/runner';
+import { MAX_RECALL_QUERY_LENGTH } from '@kbn/context-engine-plugin/common/constants';
+import { validateNonBlank } from '@kbn/context-engine-plugin/common/validation';
 
 const schema = lazySchema(() =>
   z.object({
-    query: z.string().min(1).describe('What you are looking for, in plain language.'),
+    // The same bounds as Context Engine's recall route: the tool calls the client, which has none.
+    query: z
+      .string()
+      .min(1)
+      .max(MAX_RECALL_QUERY_LENGTH)
+      .superRefine((value, ctx) => {
+        const validationError = validateNonBlank(value);
+        if (validationError) {
+          ctx.addIssue({ code: 'custom', message: validationError });
+        }
+      })
+      .describe('What you are looking for, in plain language.'),
   })
 );
 

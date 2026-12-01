@@ -7,6 +7,7 @@
 
 import { internalTools, ToolResultType } from '@kbn/agent-builder-common';
 import { isExcludedFromFilestore, isInternalTool } from '@kbn/agent-builder-common/tools';
+import { MAX_RECALL_QUERY_LENGTH } from '@kbn/context-engine-plugin/common/constants';
 import {
   createContextEngineServiceMock,
   createToolHandlerContextMock,
@@ -34,7 +35,24 @@ describe('recall tool', () => {
     const { tool } = setup();
 
     expect(Object.keys(tool.schema.shape)).toEqual(['query']);
-    expect(tool.schema.safeParse({ query: '' }).success).toBe(false);
+  });
+
+  it.each([
+    ['an empty query', ''],
+    ['a blank query', '   '],
+    ['a query longer than the recall route allows', 'a'.repeat(MAX_RECALL_QUERY_LENGTH + 1)],
+  ])('rejects %s', (_case, query) => {
+    const { tool } = setup();
+
+    expect(tool.schema.safeParse({ query }).success).toBe(false);
+  });
+
+  it('accepts a query as long as the recall route allows', () => {
+    const { tool } = setup();
+
+    expect(tool.schema.safeParse({ query: 'a'.repeat(MAX_RECALL_QUERY_LENGTH) }).success).toBe(
+      true
+    );
   });
 
   it("searches the agent's AI Indices with the query", async () => {
