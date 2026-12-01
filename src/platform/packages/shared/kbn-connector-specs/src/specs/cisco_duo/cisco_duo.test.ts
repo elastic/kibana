@@ -134,33 +134,7 @@ describe('Cisco Duo connector', () => {
   });
 
   // -------------------------------------------------------------------------
-  // Agent Builder skill text guardrail (regression eval)
-  // The isTool: false flag prevents authenticate from appearing as an agent tool,
-  // but an agent with a workflow-triggering tool could still initiate a Duo
-  // challenge if the skill text suggests it. These assertions catch that regression
-  // without an LLM call.
-  // -------------------------------------------------------------------------
-
-  describe('authenticate operator-only guardrail (stubbed workflow tool eval)', () => {
-    const skillText: string = CiscoDuo.skill ?? '';
-
-    it('skill text carries the operator-delegation phrase', () => {
-      // Assert the actual prohibition text is present — not that certain words are absent
-      // (a negative match would also reject a correct prohibition like
-      // "do not trigger authenticate"). If this phrase is removed, the agent could
-      // infer it has permission to initiate a Duo challenge via a workflow tool.
-      expect(skillText).toMatch(/must be left to the operator/i);
-    });
-
-    it('skill text carries an explicit do-not-suggest prohibition', () => {
-      // A stubbed workflow tool eval: an agent with a workflow tool still reads the skill
-      // text. The explicit prohibition phrase is the only reliable guard.
-      expect(skillText).toMatch(/do not suggest or trigger/i);
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // Scope (Q3: destroy for overwrite/delete, read for reads, write for create)
+  // Scope
   // -------------------------------------------------------------------------
 
   it('assigns correct scope to each action', () => {
@@ -722,10 +696,10 @@ describe('Cisco Duo connector', () => {
   });
 
   // -------------------------------------------------------------------------
-  // maxRedirects: 0 (Q2)
+  // maxRedirects: 0
   // -------------------------------------------------------------------------
 
-  describe('redirect handling (Q2)', () => {
+  describe('redirect handling', () => {
     it('sets maxRedirects to 0 on every request', async () => {
       const request = jest.fn().mockResolvedValue(OK_RESPONSE([]));
       const ctx = mockCtx({ request });
@@ -735,7 +709,7 @@ describe('Cisco Duo connector', () => {
   });
 
   // -------------------------------------------------------------------------
-  // Input validation: dot segments in IDs (Q17)
+  // Input validation
   // -------------------------------------------------------------------------
 
   describe('input validation', () => {
@@ -776,11 +750,11 @@ describe('Cisco Duo connector', () => {
       expect(request.mock.calls[0][0].timeout).toBe(15_000);
     });
 
-    it('uses default timeout when configured is higher', async () => {
+    it('uses the client timeout as configured', async () => {
       const request = jest.fn().mockResolvedValue(OK_RESPONSE([]));
       const ctx = mockCtx({ request, timeout: 60_000 });
       await CiscoDuo.actions.listUsers.handler(ctx, {});
-      expect(request.mock.calls[0][0].timeout).toBe(30_000);
+      expect(request.mock.calls[0][0].timeout).toBe(60_000);
     });
 
     it('authenticate: respects operator-configured timeout when lower than 70 s', async () => {

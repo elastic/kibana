@@ -29,7 +29,7 @@ export interface CiscoDuoSecrets {
 // Config helpers
 // ---------------------------------------------------------------------------
 
-const DUO_HOSTNAME_RE = /^api-[a-zA-Z0-9]+\.duo(security|admin)\.com$/;
+const DUO_HOSTNAME_RE = /^api-[a-zA-Z0-9]+\.duosecurity\.com$/;
 
 export const getApiUrl = (ctx: ActionContext): string => {
   const raw = ((ctx.config as CiscoDuoConfig | undefined)?.apiUrl ?? '').trim();
@@ -52,7 +52,7 @@ export const getApiUrl = (ctx: ActionContext): string => {
   if (!DUO_HOSTNAME_RE.test(parsed.hostname)) {
     throw new Error(
       `Cisco Duo API hostname must be a Duo tenant hostname ` +
-        `(api-XXXXXXXX.duosecurity.com or api-XXXXXXXX.duoadmin.com). Got: ${parsed.hostname}.`
+        `(api-XXXXXXXX.duosecurity.com). Got: ${parsed.hostname}.`
     );
   }
   // Return parsed.origin (scheme + host + non-default port) so a stray path, query or
@@ -212,7 +212,7 @@ export async function duoRequest(
       Date: date,
       Authorization: auth,
     },
-    timeout: opts.timeout ?? Math.min(30_000, ctx.client.defaults.timeout ?? 30_000),
+    timeout: opts.timeout ?? ctx.client.defaults.timeout,
     maxRedirects: 0,
   };
 
