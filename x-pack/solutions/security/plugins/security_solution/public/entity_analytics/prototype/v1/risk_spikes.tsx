@@ -7,6 +7,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -29,6 +30,7 @@ import {
   type RiskLevelTrendPoint,
 } from '../../pages/overview/overview_data';
 
+const SPIKE = 'Spike';
 const AI_SUMMARY = 'AI summary';
 const INVESTIGATE_WITH_AI = 'Investigate with AI';
 /** At most this many flags, so they stay the exception on the chart. */
@@ -381,7 +383,7 @@ const SpikeSummary: React.FC<{ spike: RiskSpike; onOpen?: OpenEntity }> = ({ spi
 };
 
 /**
- * The flag over a spike on the Risk posture chart. Hovering it (or focusing or clicking it) opens
+ * The "Spike" flag over a spike on the Risk posture chart. Hovering it (or clicking it) opens
  * an AI summary of that day, with a way on to the Agent Builder chat.
  */
 export const RiskSpikeFlag: React.FC<{
@@ -434,17 +436,20 @@ export const RiskSpikeFlag: React.FC<{
         'data-test-subj': 'eaRiskSpikeSummary',
       }}
       button={
-        <span onMouseEnter={openOnHover} onMouseLeave={closeAfterHover}>
-          <AiButton
-            iconOnly
-            variant="base"
-            size="xs"
-            iconType="sparkles"
-            aria-label={label}
-            aria-expanded={openedBy !== null}
+        <span
+          onMouseEnter={openOnHover}
+          onMouseLeave={closeAfterHover}
+          data-test-subj="eaRiskSpikeFlag"
+        >
+          <EuiBadge
+            color="danger"
+            iconType="flag"
             onClick={() => setOpenedBy((current) => (current === 'click' ? null : 'click'))}
-            data-test-subj="eaRiskSpikeFlag"
-          />
+            onClickAriaLabel={label}
+            aria-expanded={openedBy !== null}
+          >
+            {SPIKE}
+          </EuiBadge>
         </span>
       }
     >

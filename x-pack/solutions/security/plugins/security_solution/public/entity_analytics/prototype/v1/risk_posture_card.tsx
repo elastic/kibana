@@ -57,6 +57,8 @@ const SHOW_ENTITIES_CLASS = 'eaRiskPostureShowEntities';
 const CHART_HEIGHT = 200;
 /** Height kept free above the plot for the spike flags. */
 const FLAG_ROOM = 28;
+/** Half a flag's width: how far a flag on the last day reaches past the plot. */
+const FLAG_OVERHANG = 36;
 
 /** What the chart shows until the user picks other levels in the legend. */
 const DEFAULT_LEVELS: EntityRiskLevels[] = ['Critical', 'High'];
@@ -181,8 +183,11 @@ const RiskLevelTrendChart: React.FC<{
           theme={{
             background: { color: 'transparent' },
             areaSeriesStyle: { area: { opacity: 0.2 } },
-            // Room for the spike flags above the plot.
-            chartMargins: { top: spikes.length ? FLAG_ROOM : 0 },
+            // Room for the spike flags: above the plot, and beside it for a flag on the last day.
+            chartMargins: {
+              top: spikes.length ? FLAG_ROOM : 0,
+              right: spikes.some(({ daysAgo }) => daysAgo === 0) ? FLAG_OVERHANG : 0,
+            },
           }}
         />
         <Axis
@@ -225,12 +230,7 @@ const RiskLevelTrendChart: React.FC<{
             markerPosition={Position.Top}
             hideTooltips
             style={{
-              line: {
-                strokeWidth: 1,
-                stroke: euiTheme.colors.textAssistance,
-                dash: [3, 3],
-                opacity: 0.6,
-              },
+              line: { strokeWidth: 1, stroke: euiTheme.colors.danger, opacity: 1 },
             }}
           />
         ))}
