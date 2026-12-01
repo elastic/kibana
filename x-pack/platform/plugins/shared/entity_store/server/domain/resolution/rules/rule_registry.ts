@@ -67,6 +67,8 @@ export type EsqlFieldMatchSpec = {
  * `normalizeSingleEsqlExpression`, so each is exactly one ES|QL expression.
  */
 export interface EsqlExpressionMatchSpec {
+  /** The entity type the rule links. `user` when absent. */
+  entityType?: 'user' | 'ai_agent';
   /** At least one namespace; custom rules never scan every namespace. */
   namespaces: readonly string[];
   /** Per-entity boolean expression, ANDed with the engine's own filters. */

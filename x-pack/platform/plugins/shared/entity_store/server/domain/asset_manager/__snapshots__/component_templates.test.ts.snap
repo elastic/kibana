@@ -123,6 +123,9 @@ Object {
         "entity.name": Object {
           "type": "keyword",
         },
+        "entity.namespace": Object {
+          "type": "keyword",
+        },
         "entity.relationships.accesses_frequently.ids": Object {
           "type": "keyword",
         },
@@ -509,6 +512,9 @@ Object {
           "type": "date",
         },
         "entity.name": Object {
+          "type": "keyword",
+        },
+        "entity.namespace": Object {
           "type": "keyword",
         },
         "entity.relationships.accesses_frequently.entity.id": Object {

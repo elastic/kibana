@@ -120,7 +120,9 @@ const fieldSpecParts = (spec: EsqlFieldMatchSpec): QueryParts => {
 };
 
 const expressionSpecParts = (spec: EsqlExpressionMatchSpec): QueryParts => {
-  const entityFilters = [`${ENGINE_METADATA_TYPE_FIELD} == ${quote(ENTITY_TYPE)}`];
+  const entityFilters = [
+    `${ENGINE_METADATA_TYPE_FIELD} == ${quote(spec.entityType ?? ENTITY_TYPE)}`,
+  ];
   const namespaces = namespaceFilter(spec);
   if (namespaces) {
     entityFilters.push(namespaces);

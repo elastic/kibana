@@ -141,8 +141,14 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
         },
       },
       {
+        // The namespace says which kind of row it is: an install (local) or the row of a tool and an account.
+        condition: hostAgentGate,
+        fields: { 'entity.namespace': 'local' },
+      },
+      {
         condition: claudeCodeTelemetryGate,
         fields: {
+          'entity.namespace': 'claude_code',
           'process.ai_agent.name': 'claude_code',
           'entity.relationships.acts_on_behalf_of.user.email': { source: 'user.email' },
         },
@@ -150,6 +156,7 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
       {
         condition: cursorTelemetryGate,
         fields: {
+          'entity.namespace': 'cursor',
           'process.ai_agent.name': 'cursor',
           'user.email': { source: 'cursor.user.email' },
           'entity.relationships.acts_on_behalf_of.user.email': { source: 'cursor.user.email' },
@@ -158,6 +165,7 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
       {
         condition: cursorAuditGate,
         fields: {
+          'entity.namespace': 'cursor',
           'process.ai_agent.name': 'cursor',
           'entity.relationships.acts_on_behalf_of.user.email': { source: 'user.email' },
         },
@@ -194,6 +202,7 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
     ],
     fields: [
       newestValue({ source: 'entity.name' }),
+      newestValue({ source: 'entity.namespace' }),
       newestValue({ source: 'process.ai_agent.name' }),
       newestValue({ source: 'host.id' }),
       newestValue({ source: 'host.name' }),

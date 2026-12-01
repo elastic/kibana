@@ -48,6 +48,7 @@ export interface CustomResolutionRule {
   id: string;
   name: string;
   namespaces: string[];
+  entity_type?: 'user' | 'ai_agent';
   filter?: string;
   match_value: string;
   decline_same_namespace_duplicates: boolean;
@@ -67,6 +68,7 @@ const toRule = ({
   id,
   name: attributes.name,
   namespaces: attributes.entityNamespaces,
+  ...(attributes.entityType !== undefined && { entity_type: attributes.entityType }),
   ...(attributes.filter !== undefined && { filter: attributes.filter }),
   match_value: attributes.matchValue,
   decline_same_namespace_duplicates: attributes.declineSameNamespaceDuplicates,
@@ -78,6 +80,7 @@ const toRule = ({
 const toAttributes = (rule: CustomResolutionRuleFields): CustomResolutionRuleAttributes => ({
   name: rule.name,
   entityNamespaces: rule.namespaces,
+  ...(rule.entity_type !== undefined && { entityType: rule.entity_type }),
   ...(rule.filter !== undefined && { filter: rule.filter }),
   matchValue: rule.match_value,
   declineSameNamespaceDuplicates: rule.decline_same_namespace_duplicates,
@@ -161,6 +164,7 @@ export class CustomResolutionRulesClient {
     const rule: CustomResolutionRuleFields = {
       name: input.name,
       namespaces: input.namespaces,
+      ...(input.entity_type !== undefined && { entity_type: input.entity_type }),
       ...(input.filter !== undefined && { filter: input.filter }),
       match_value: input.match_value,
       decline_same_namespace_duplicates:
@@ -194,6 +198,9 @@ export class CustomResolutionRulesClient {
     const next: CustomResolutionRuleFields = {
       name: patch.name ?? current.name,
       namespaces: patch.namespaces ?? current.namespaces,
+      ...((patch.entity_type ?? current.entity_type) !== undefined && {
+        entity_type: patch.entity_type ?? current.entity_type,
+      }),
       ...(nextFilter !== undefined && { filter: nextFilter }),
       match_value: patch.match_value ?? current.match_value,
       decline_same_namespace_duplicates:

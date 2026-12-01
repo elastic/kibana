@@ -24,6 +24,10 @@ export const CustomResolutionRuleCreate = lazySchema(() =>
       .min(1)
       .max(MAX_CUSTOM_RULE_NAMESPACES)
       .describe('`entity.namespace` values the rule considers, e.g. `local`, `active_directory`.'),
+    entity_type: z
+      .enum(['user', 'ai_agent'])
+      .optional()
+      .describe('The entity type the rule links. Default `user`.'),
     filter: expression().optional().describe('ES|QL boolean expression evaluated per entity.'),
     match_value: expression().describe('ES|QL expression that computes the key to group by.'),
     decline_same_namespace_duplicates: z

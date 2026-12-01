@@ -23,6 +23,7 @@ const customResolutionRuleAttributesSchemaV1 = schema.object({
     schema.string({ minLength: 1, maxLength: MAX_CUSTOM_RULE_NAMESPACE_LENGTH }),
     { minSize: 1, maxSize: MAX_CUSTOM_RULE_NAMESPACES }
   ),
+  entityType: schema.maybe(schema.oneOf([schema.literal('user'), schema.literal('ai_agent')])),
   filter: schema.maybe(
     schema.string({ minLength: 1, maxLength: MAX_CUSTOM_RULE_EXPRESSION_LENGTH })
   ),

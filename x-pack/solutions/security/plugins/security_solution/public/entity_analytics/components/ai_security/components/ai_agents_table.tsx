@@ -233,7 +233,7 @@ export const AiAgentsTable = memo(
           truncateText: true,
           render: (hostName: string | undefined, row: AgentInventoryRow) => {
             const machines = getMachines(row);
-            if (row.isAccountRow && machines.length !== 1) {
+            if ((row.isAccountRow || machines.length > 1) && machines.length !== 1) {
               const label =
                 machines.length === 0 ? NO_HOST_TELEMETRY_ONLY : MACHINE_COUNT(machines.length);
               return (

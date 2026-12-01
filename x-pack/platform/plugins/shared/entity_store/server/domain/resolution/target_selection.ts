@@ -5,7 +5,15 @@
  * 2.0.
  */
 
-export const NAMESPACE_PRIORITY = ['active_directory', 'okta', 'entra_id'] as const;
+// `claude_code` and `cursor` are the rows of one tool and one account (`ai_agent`). They come after
+// the identity providers, which hold no agent rows, so no user group's target changes.
+export const NAMESPACE_PRIORITY = [
+  'active_directory',
+  'okta',
+  'entra_id',
+  'claude_code',
+  'cursor',
+] as const;
 
 export interface TargetSelectionEntity {
   entityId: string;

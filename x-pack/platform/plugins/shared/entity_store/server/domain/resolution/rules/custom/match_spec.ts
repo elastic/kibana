@@ -15,7 +15,7 @@ import { normalizeSingleEsqlExpression } from './expression';
 /** The parts of a custom rule that decide what it links. */
 export type CustomResolutionRuleDefinition = Pick<
   CustomResolutionRule,
-  'namespaces' | 'filter' | 'match_value' | 'decline_same_namespace_duplicates'
+  'namespaces' | 'entity_type' | 'filter' | 'match_value' | 'decline_same_namespace_duplicates'
 >;
 
 /**
@@ -28,6 +28,7 @@ export const toExpressionMatchSpec = (
 ): EsqlExpressionMatchSpec => {
   const {
     namespaces,
+    entity_type: entityType,
     filter,
     match_value: matchValue,
     decline_same_namespace_duplicates: declineSameNamespaceDuplicates,
@@ -60,6 +61,7 @@ export const toExpressionMatchSpec = (
 
   return {
     namespaces: [...namespaces],
+    ...(entityType !== undefined && { entityType }),
     ...(filter !== undefined && {
       filterExpression: normalizeSingleEsqlExpression('filter', filter).expression,
     }),
@@ -75,6 +77,7 @@ export const toExpressionMatchSpec = (
  */
 export const canonicalDefinitionKey = ({
   namespaces,
+  entity_type: entityType,
   filter,
   match_value: matchValue,
   decline_same_namespace_duplicates: declineSameNamespaceDuplicates,
@@ -84,6 +87,8 @@ export const canonicalDefinitionKey = ({
     filter?.trim() ?? null,
     matchValue.trim(),
     declineSameNamespaceDuplicates,
+    // Left out for a user rule, so a user rule's fingerprint and saved progress don't change.
+    ...(entityType !== undefined && entityType !== 'user' ? [entityType] : []),
   ]);
 
 /** Hash of the parts of a rule that decide what it links. */
