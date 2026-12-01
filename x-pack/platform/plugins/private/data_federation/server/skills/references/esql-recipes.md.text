@@ -19,6 +19,8 @@ If 0 rows, step backward by one partition unit. Try at most 3 windows.
 
 ## metric
 
+Use this for a dashboard KPI. The panel is one number. Do not add a trendline; that is a second query. A trend belongs in the xy-over-time recipe.
+
 ```esql
 FROM <dataset>
 | KEEP @timestamp

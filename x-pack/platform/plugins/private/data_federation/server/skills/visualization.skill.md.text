@@ -237,6 +237,7 @@ After `load_skill`, these rules override the dashboards skill:
 - **Do not add controls.** Do not call `add_controls`. Controls read an index mapping, and an FDS dataset is not an index.
 - **Do not use `renderer: "custom_content"`.** Its resolver samples the query and times out on FDS.
 - **Set `time_range`** to the absolute window that returned rows. The user named that window. Example: `{ "from": "2026-10-25T12:00:00.000Z", "to": "2026-10-25T13:00:00.000Z" }`.
+- **Do not add a trendline on a single metric.** A KPI panel is one number (`chartType: "metric"`). In the panel `query`, say "metric only, no trendline". A trendline is a second time-series query against the files and runs on every dashboard open. Put the trend in its own `xy` time-series panel.
 
 `operations`, in order:
 
@@ -244,7 +245,7 @@ After `load_skill`, these rules override the dashboards skill:
 2. `add_panels` for the open summary. Omit `sectionId`. These panels are not wrapped in a section.
 3. One `add_section` per detail group, with that group's `panels` on the section. `add_section` has no collapsed field and saves `collapsed: false`. Do not call `attachments.update` to change that. Sections still separate the summary from the detail.
 
-**Summary tier** (`add_panels`). These panels query S3 on every dashboard open, so keep the tier lean — around `MAX_VISIBLE_PANELS` (default 8), but let the data drive the count. Start with one markdown panel (`source: "config"`, `type: "markdown"`) stating the "no data" rules — it does not count. Then KPI metrics, one breakdown (pie/donut), and the primary time series. Skip a panel whose column or meaning was not confirmed.
+**Summary tier** (`add_panels`). These panels query S3 on every dashboard open, so keep the tier lean — around `MAX_VISIBLE_PANELS` (default 8), but let the data drive the count. Start with one markdown panel (`source: "config"`, `type: "markdown"`) stating the "no data" rules — it does not count. Then KPI metrics as a single number with no trendline, one breakdown (pie/donut), and the primary time series. Skip a panel whose column or meaning was not confirmed.
 
 **Detail sections** (`add_section`). Queries fire only when the user expands a section — no cost at load time. Add as many panels as the data warrants. Group by topic (e.g. top sources/destinations, ports/protocol, recent rows table). Each section gets its own `add_section` call with `panels`.
 
