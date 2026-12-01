@@ -156,6 +156,7 @@ describe('terms', () => {
   const InlineFieldInput = termsOperation.renderFieldInput!;
 
   beforeEach(() => {
+    jest.mocked(EuiComboBox).mockClear();
     layer = {
       indexPatternId: '1',
       columnOrder: ['col1', 'col2'],

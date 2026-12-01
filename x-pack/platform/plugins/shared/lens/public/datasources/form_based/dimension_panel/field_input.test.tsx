@@ -8,6 +8,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { EuiComboBoxTestHarness } from '@kbn/test-eui-helpers';
 import type { GenericOperationDefinition } from '../operations';
 import type {
   FieldBasedIndexPatternColumn,
@@ -306,11 +307,10 @@ describe('FieldInput', () => {
     expect(control).toHaveAttribute('data-selected-field', 'dest');
   });
 
-  it('should forward the onDeleteColumn function', () => {
+  it('should forward the onDeleteColumn function', async () => {
     const onDeleteColumn = jest.fn();
     const layer = getLayer();
     const operationSupportMatrix = getDefaultOperationSupportMatrix(layer, 'col1');
-    const fieldSelectSpy = jest.spyOn(fieldSelect, 'FieldSelect');
     render(
       <FieldInput
         {...defaultProps}
@@ -318,11 +318,12 @@ describe('FieldInput', () => {
         columnId={'col1'}
         updateLayer={defaultProps.updateLayer}
         operationSupportMatrix={operationSupportMatrix}
+        selectedColumn={getStringBasedOperationColumn()}
         onDeleteColumn={onDeleteColumn}
       />
     );
 
-    fieldSelectSpy.mock.lastCall?.[0].onDeleteColumn?.();
+    await new EuiComboBoxTestHarness('indexPattern-dimension-field').clear();
 
     expect(onDeleteColumn).toHaveBeenCalled();
     expect(defaultProps.updateLayer).not.toHaveBeenCalled();

@@ -1919,8 +1919,9 @@ describe('FormBasedDimensionEditor', () => {
 
     const option = comboBox.options![1].options!.find(({ label }) => label === 'timestampLabel')!;
 
+    expect(comboBox.onChange).toBeDefined();
     await act(async () => {
-      await comboBox.onChange?.([option]);
+      await comboBox.onChange!([option]);
     });
 
     expect(setState).not.toHaveBeenCalled();
@@ -2010,8 +2011,10 @@ describe('FormBasedDimensionEditor', () => {
 
   it('should keep the latest valid dimension when removing the selection in field combobox', () => {
     renderEditor(<FormBasedDimensionEditorComponent {...defaultProps} />);
+    const { onChange } = getFieldSelectComboBox();
+    expect(onChange).toBeDefined();
     act(() => {
-      getFieldSelectComboBox().onChange?.([]);
+      onChange!([]);
     });
 
     expect(setState).not.toHaveBeenCalled();
