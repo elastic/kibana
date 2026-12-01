@@ -1,0 +1,81 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { ExecutionError } from '@kbn/workflows/server';
+import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
+import type { ResponseActionStepExecutionErrorCode } from '../../../../../common/workflows/step_types/response_actions/constants';
+import { RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES } from '../../../../../common/workflows/step_types/response_actions/constants';
+import { HOST_NOT_ENROLLED } from '../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
+
+export const toResponseActionExecutionError = (
+  code: ResponseActionStepExecutionErrorCode,
+  message: string,
+  extra?: Record<string, string | number>
+): ExecutionError =>
+  new ExecutionError({
+    type: RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES.some(
+      (permissionCode) => permissionCode === code
+    )
+      ? 'PermissionError'
+      : 'ValidationError',
+    message,
+    details: { code, ...extra },
+    retryable: false,
+  });
+
+export type DispatchFailure =
+  | { kind: 'rejected'; error: ExecutionError }
+  | { kind: 'unconfirmed'; reason: string };
+
+export const mapDispatchError = (
+  error: unknown,
+  { stepId, privilege }: { stepId: string; privilege: string }
+): DispatchFailure => {
+  if (error instanceof KibanaApiCallError) {
+    const { status, body } = error;
+    const bodyMessage =
+      typeof body === 'object' && body !== null && 'message' in body ? body.message : undefined;
+    const routeMessage = (typeof bodyMessage === 'string' ? bodyMessage : error.message).slice(
+      0,
+      1000
+    );
+
+    if (status === 400 && bodyMessage === HOST_NOT_ENROLLED) {
+      return {
+        kind: 'rejected',
+        error: toResponseActionExecutionError(
+          'AGENTS_NOT_IN_SPACE',
+          'None of the endpoint_ids is an Elastic Defend host in this space. No action was created.'
+        ),
+      };
+    }
+    if (status === 401 || status === 403) {
+      return {
+        kind: 'rejected',
+        error: toResponseActionExecutionError(
+          'MISSING_PRIVILEGE',
+          `${stepId} request was refused (HTTP ${status}): ${routeMessage}. No action was created.`,
+          { privilege, status }
+        ),
+      };
+    }
+    if (status >= 400 && status < 500 && status !== 408) {
+      return {
+        kind: 'rejected',
+        error: toResponseActionExecutionError(
+          'INVALID_INPUT',
+          `${stepId} request was rejected (HTTP ${status}): ${routeMessage}. No action was created.`,
+          { status }
+        ),
+      };
+    }
+  }
+  return {
+    kind: 'unconfirmed',
+    reason: error instanceof Error ? error.message : 'Unknown dispatch error',
+  };
+};
