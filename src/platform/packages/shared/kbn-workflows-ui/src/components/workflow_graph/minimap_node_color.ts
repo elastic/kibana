@@ -41,12 +41,12 @@ export const getMinimapNodeColor = (
   if (node.type === 'bypassLane') return 'transparent';
   // Loop containers are a translucent primary tint (regardless of execution
   // status) so the solid inner steps painted on top of them stay visible.
-  if (node.type === 'foreachGroup' || node.type === 'sectionGroup') {
-    const base = node.type === 'sectionGroup' ? colors.section : colors.primary;
+  const data = isRecord(node.data) ? node.data : undefined;
+  if (node.type === 'foreachGroup' || node.type === 'sectionGroup' || data?.workflowCallState) {
+    const base = node.type === 'foreachGroup' ? colors.primary : colors.section;
     const alpha = MINIMAP_CONTAINER_ALPHAS[containerDepth - 1];
     return alpha === undefined ? base : transparentize(base, alpha);
   }
-  const data = isRecord(node.data) ? node.data : undefined;
   const stepExecution = isRecord(data?.stepExecution) ? data.stepExecution : undefined;
   const status = stepExecution?.status;
   if (status === 'failed') return colors.danger;

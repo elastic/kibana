@@ -40,6 +40,7 @@ export interface DiffHunk {
 }
 
 export interface ProposalManagerOptions {
+  onDiffChange?: () => void;
   onAccept?: (context: { proposalId: string; isBulkAction: boolean }) => void;
   onReject?: (context: { proposalId: string; isBulkAction: boolean }) => void;
   onHunkAccepted?: (hunkIndex: number) => void;
@@ -196,9 +197,8 @@ export class ProposalManager {
     const after = normalizeTrailing(afterYaml);
 
     if (before === after) {
-      this.clearAllHunkUI();
       this.diffHunks = [];
-      this.removeBulkBar();
+      this.renderDiffUI();
       return;
     }
 
@@ -358,8 +358,7 @@ export class ProposalManager {
     if (!this.hasPendingProposals()) return;
     this.isSuspended = true;
     this.diffHunks = [];
-    this.clearAllHunkUI();
-    this.removeBulkBar();
+    this.renderDiffUI();
   }
 
   /** Shows suspended proposals again, against the current editor content. */
@@ -380,6 +379,10 @@ export class ProposalManager {
 
   hasPendingProposals(): boolean {
     return this.diffHunks.length > 0;
+  }
+
+  getOriginalContent(): string | undefined {
+    return this.originalModel?.getValue();
   }
 
   /** Current content of the underlying editor model, or undefined if unavailable. */
@@ -504,6 +507,7 @@ export class ProposalManager {
   }
 
   private renderDiffUI(): void {
+    this.options.onDiffChange?.();
     this.clearAllHunkUI();
 
     if (!this.editor || this.diffHunks.length === 0) {

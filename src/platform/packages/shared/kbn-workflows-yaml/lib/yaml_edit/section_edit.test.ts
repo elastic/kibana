@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync, statSync } from 'fs';
 import { join } from 'path';
 import { parse } from 'yaml';
 import { inlineSections } from '@kbn/workflows/graph';
@@ -145,6 +145,64 @@ steps:
     const result = wrap(yaml, ['a'], 'ingest: alerts');
 
     expect(parse(result.yaml).steps[0].name).toBe('ingest: alerts');
+  });
+
+  describe('a `type: section` that is data, not a step', () => {
+    // Slack Block Kit has `type: section` blocks: they sit under `with`, and are not steps.
+    const blocks = `steps:
+  - name: notify
+    type: slack
+    with:
+      blocks:
+        - type: section
+          text:
+            type: mrkdwn
+            text: hello
+  - name: gate
+    type: if
+    condition: x
+    steps:
+      - name: post
+        type: slack
+        with:
+          blocks:
+            - type: section
+              text: { type: mrkdwn, text: hi }
+  - name: after
+    type: console
+`;
+
+    it('does not count as a nested section', () => {
+      const result = wrap(blocks, ['notify']);
+
+      expect(result.success).toBe(true);
+      expect(parse(result.yaml).steps[0].steps.map((s: Step) => s.name)).toEqual(['notify']);
+    });
+
+    it('does not count when it is deep in a branch of a wrapped step', () => {
+      const result = wrap(blocks, ['gate']);
+
+      expect(result.success).toBe(true);
+      expect(parse(result.yaml).steps[1].steps[0].name).toBe('gate');
+    });
+
+    it('still refuses a step that holds a real section', () => {
+      const holding = `steps:
+  - name: gate
+    type: if
+    condition: x
+    steps:
+      - name: inner
+        type: section
+        steps:
+          - name: leaf
+            type: console
+`;
+      expect(wrap(holding, ['gate'])).toMatchObject({
+        success: false,
+        error: 'Sections cannot be nested',
+      });
+    });
   });
 
   describe('in nested bodies', () => {
@@ -375,8 +433,6 @@ steps:
 describe('wrapping and unwrapping real workflows', () => {
   const managedDir = join(__dirname, '../../../kbn-workflows/managed/definitions');
   const allFiles: string[] = (function collect(dir: string): string[] {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { readdirSync, statSync } = require('fs') as typeof import('fs');
     return readdirSync(dir).flatMap((entry: string) => {
       const path = join(dir, entry);
       return statSync(path).isDirectory() ? collect(path) : path.endsWith('.yaml') ? [path] : [];

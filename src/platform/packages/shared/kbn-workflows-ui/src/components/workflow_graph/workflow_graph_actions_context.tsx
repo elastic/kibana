@@ -78,10 +78,21 @@ export interface WorkflowGraphEditActions {
   onExtractSection?: (nodeId: string) => void;
   /** Wraps steps that sit next to each other in a new section. Receives their step names. */
   onWrapInSection?: (stepNames: readonly string[]) => void;
+  /**
+   * Asks an AI agent to fill an empty section from its description. Receives the section's node
+   * id. Left undefined when the agent is unavailable, so the section offers no such action.
+   */
+  onCreateSectionWithAi?: (nodeId: string) => void;
 }
 
 /** Applied-state reason for the node warning badge tooltip. */
 export type NodeConfigWarningReason = 'incomplete' | 'misconfigured' | 'both';
+
+export interface WorkflowGraphSectionProposal {
+  readonly sectionName: string;
+  readonly onAccept: () => void;
+  readonly onReject: () => void;
+}
 
 /**
  * Stable, caller-supplied callbacks only. Per-node volatile values (port
@@ -101,6 +112,7 @@ export interface WorkflowGraphActions {
    * collapsed state on.
    */
   onToggleSection?: (stepName: string) => void;
+  onToggleWorkflowCall?: (nodeId: string) => void;
   /**
    * Optional renderer for step icons inside graph nodes. When provided, the
    * canvas delegates icon resolution to the caller (e.g. the plugin's
@@ -110,6 +122,9 @@ export interface WorkflowGraphActions {
   renderStepIcon?: RenderStepIcon;
   /** Edit-mode callbacks; undefined renders the read-only canvas. */
   edit?: WorkflowGraphEditActions;
+  /** Step name of the section an AI agent is filling; its header shows a progress bar. */
+  generatingSectionName?: string;
+  sectionProposal?: WorkflowGraphSectionProposal;
 }
 
 export const WorkflowGraphActionsContext = createContext<WorkflowGraphActions>({});

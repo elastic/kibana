@@ -19,6 +19,7 @@ export type {
   WorkflowGraphAnchorRect,
   WorkflowGraphEditActions,
   WorkflowGraphInsertionContext,
+  WorkflowGraphSectionProposal,
 } from './workflow_graph_actions_context';
 export type { PendingInsertVisual, PendingInsertStepContext } from './pending_insert';
 export { ReactFlowProvider } from '@xyflow/react';

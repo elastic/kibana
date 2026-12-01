@@ -9,6 +9,8 @@
 
 import type { Document, YAMLMap, YAMLSeq } from 'yaml';
 import { isMap, isSeq, parseDocument, stringify, visit } from 'yaml';
+import type { Step } from '@kbn/workflows';
+import { walkStepTree } from '@kbn/workflows';
 import { getStepNode } from './get_step_node';
 import { detectIndent } from './yaml_edit_utils';
 import type { EditResult } from './yaml_edit_utils';
@@ -76,14 +78,14 @@ const locateSeq = (doc: Document, item: YAMLMap): SeqLocation | undefined => {
   return found;
 };
 
-const containsSection = (node: YAMLMap): boolean => {
+/**
+ * Whether the step is a section, or has one among its child steps. Only steps count: a Slack message
+ * can carry `type: section` blocks, and those are data.
+ */
+const containsSection = (node: YAMLMap, doc: Document): boolean => {
   let found = false;
-  visit(node, {
-    Map(_key, map) {
-      if (map.get('type') !== 'section') return undefined;
-      found = true;
-      return visit.BREAK;
-    },
+  walkStepTree([node.toJS(doc) as Step], (step) => {
+    if (step.type === 'section') found = true;
   });
   return found;
 };
@@ -136,7 +138,7 @@ export const wrapStepsInSection = (
     return failure(yaml, 'Steps must be next to each other in the same list');
   }
   if (location.seq.flow) return failure(yaml, 'Steps in a flow-style list cannot be grouped');
-  if (location.insideSection || nodes.some(containsSection)) {
+  if (location.insideSection || nodes.some((node) => containsSection(node, doc))) {
     return failure(yaml, 'Sections cannot be nested');
   }
 

@@ -8,7 +8,8 @@
  */
 
 import { EuiProvider, useEuiTheme } from '@elastic/eui';
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { Position } from '@xyflow/react';
 import React from 'react';
 import { ExecutionStatus, type WorkflowStepExecutionDto } from '@kbn/workflows';
@@ -88,6 +89,36 @@ const renderNode = (
   );
 
 describe('WorkflowGraphNode', () => {
+  it('keeps focus on the call disclosure when it opens', async () => {
+    const user = userEvent.setup();
+    const onStepSelect = jest.fn();
+    const ExpandableCall = () => {
+      const [expanded, setExpanded] = React.useState(false);
+      return (
+        <WorkflowGraphActionsContext.Provider
+          value={{ onStepSelect, onToggleWorkflowCall: () => setExpanded(!expanded) }}
+        >
+          <WorkflowGraphNode
+            {...makeNodeProps({
+              label: 'call-worker',
+              stepType: 'workflow.execute',
+              workflowCallState: expanded ? 'loading' : undefined,
+            })}
+          />
+        </WorkflowGraphActionsContext.Provider>
+      );
+    };
+    render(<ExpandableCall />);
+
+    const toggle = screen.getByRole('button', { name: 'Expand workflow call Call Worker' });
+    act(() => toggle.focus());
+    await user.keyboard('{Enter}');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading workflow');
+    expect(onStepSelect).not.toHaveBeenCalled();
+  });
+
   it('renders the deslugified step label in the accessible name', () => {
     renderNode({ label: 'my-step', stepType: 'http' });
     expect(screen.getByRole('button', { name: /My Step/ })).toBeInTheDocument();

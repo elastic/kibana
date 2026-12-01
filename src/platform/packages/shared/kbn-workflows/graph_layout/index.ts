@@ -13,6 +13,7 @@ export {
   CONTAINER_STEP_TYPES,
   FOREACH_GROUP_EMPTY_HEIGHT,
   TRIGGER_STEP_TYPES,
+  getWorkflowCallOwnerId,
   isStep,
   type CollapsedSectionData,
   type EdgeBranchType,
@@ -30,12 +31,14 @@ export {
   type StructureLane,
   type StructureSequence,
   type StructureStep,
+  type WorkflowCallPreviewState,
 } from './types';
 export {
   transformWorkflowToGraph,
   type GetTriggerLabel,
   type TransformOptions,
   type TransformResult,
+  type WorkflowCallPreview,
 } from './transform_workflow_to_graph';
 export {
   collectDescendantStepNames,
@@ -47,3 +50,4 @@ export {
   type StepChildContainerKey,
 } from './walk_step_tree';
 export { resolveSectionWrapRange, type SectionWrapRange } from './resolve_section_wrap_range';
+export { indexLatestStepExecutions } from './index_latest_step_executions';

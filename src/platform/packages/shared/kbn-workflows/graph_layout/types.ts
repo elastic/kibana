@@ -11,6 +11,22 @@ import type { WorkflowYaml } from '../spec/schema';
 
 export type Step = WorkflowYaml['steps'][number];
 
+// Root ids are slugs and never contain '/'. Each preview owns an independent allocator.
+export const getWorkflowCallOwnerId = (nodeId: string): string | undefined => {
+  const separator = nodeId.lastIndexOf('/');
+  return separator === -1 ? undefined : nodeId.slice(0, separator);
+};
+
+export type WorkflowCallPreviewState =
+  | 'loading'
+  | 'waiting'
+  | 'unavailable'
+  | 'dynamic'
+  | 'cycle'
+  | 'empty'
+  | 'partial'
+  | 'ready';
+
 export const DEFAULT_NODE_STYLE = { width: 300, height: 52 } as const;
 
 /**
@@ -98,6 +114,8 @@ export interface ForeachGroupNodeData extends FallbackMember, Record<string, unk
   /** The original step type (e.g. `'foreach'`, `'while'`). */
   stepType: string;
   step: Step;
+  /** This compound frame is an expanded workflow call. */
+  workflowCallState?: WorkflowCallPreviewState;
 }
 
 export interface PreLayoutStepNode extends PreLayoutNodeBase {

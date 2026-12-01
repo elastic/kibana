@@ -9,6 +9,7 @@
 
 import type { Node } from '@xyflow/react';
 import { useEffect } from 'react';
+import { getWorkflowCallOwnerId } from '@kbn/workflows';
 
 interface UseSectionShortcutsParams {
   readonly nodes: Node[];
@@ -26,6 +27,7 @@ interface SectionState {
 
 /** A section as the layout draws it: an open frame, or a collapsed card with its members. */
 const toSectionState = (node: Node): SectionState | undefined => {
+  if (getWorkflowCallOwnerId(node.id)) return undefined;
   const { label, stepType, section } = node.data as {
     label?: unknown;
     stepType?: unknown;

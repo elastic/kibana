@@ -30,3 +30,6 @@ export {
   requestSidebarRestore,
   consumeSidebarRestoreFor,
 } from './conversation_handoff';
+
+export { watchAgentRound } from './watch_agent_round';
+export type { AgentRoundOutcome } from './watch_agent_round';

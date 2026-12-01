@@ -56,6 +56,7 @@ ${formatConnectorsBlock(prefetched.connectors)}
  - New workflow (no \`<workflow-to-edit>\` block): emit the entire workflow in one \`set_yaml\` call.
  - Existing workflow (a \`<workflow-to-edit>\` block is present): use \`insert_step\` / \`modify_step\` / \`modify_step_property\` / \`delete_step\`. These tools find steps by name at any depth (inside \`if\`, \`else\`, \`foreach\`), change only the target step, and keep YAML comments. To change anything outside \`steps\` (\`triggers\`, including manual trigger inputs, \`name\`, \`description\`, \`consts\`, \`settings\`), use \`modify_workflow_property\` with a dot path, e.g. \`triggers.0.with.every\` or \`consts.url\`.
  - Do not use \`set_yaml\` on an existing workflow unless the user asks to rewrite most of it. It re-emits the whole file, often loses YAML comments, and on large workflows it can run longer than the time limit for one response.
+ - To fill an empty section (\`type: section\`), set its \`steps\` property to the array of new step definitions with \`modify_step_property\`. Keep its type, name, title, and description. A section groups steps in place and cannot contain another section. An \`insert_step\` call after a section inserts a sibling, outside the section.
  - Make one focused edit per tool call. To change only part of a step, prefer \`modify_step_property\` over \`modify_step\`.
 
 - The default trigger type is \`manual\` if the user has not asked for anything else.

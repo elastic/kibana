@@ -202,8 +202,8 @@ export const WorkflowExecutionFlyout = React.memo<WorkflowExecutionFlyoutProps>(
             resizable={true}
             paddingSize="none"
             hideCloseButton
-            // The overlay trap treats the editor as outside and drops focus on the first click.
-            includeSelectorInFocusTrap='[data-test-subj="workflowYamlEditor"]'
+            // Keep the visible editor reachable while the step details overlay is open.
+            includeSelectorInFocusTrap='[data-test-subj="workflowDetailEditor"]'
             data-test-subj="workflowExecutionStepFlyout"
           >
             <StepDetailPanel

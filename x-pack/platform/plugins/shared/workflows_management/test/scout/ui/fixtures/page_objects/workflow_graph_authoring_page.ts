@@ -270,6 +270,16 @@ export class WorkflowGraphAuthoringPage {
     });
   }
 
+  workflowCallToggle(stepName: string): Locator {
+    return this.page.testSubj.locator(`workflowGraphCallToggle-${graphNodeId(stepName)}`);
+  }
+
+  workflowCallChild(callName: string, childStepName: string): Locator {
+    return this.page.testSubj.locator(
+      `workflowGraphNode-${graphNodeId(callName)}/${graphNodeId(childStepName)}`
+    );
+  }
+
   /**
    * Picks a step/connector action from the currently open Actions menu by
    * its exact display label. Narrows via the search box first so the match

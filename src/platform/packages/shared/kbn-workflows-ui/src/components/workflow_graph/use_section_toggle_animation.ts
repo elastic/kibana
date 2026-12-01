@@ -38,16 +38,19 @@ export const LAYOUT_WAIT_MAX_MS = 2000;
  */
 export const useSectionToggleAnimation = ({
   onToggleSection,
+  onToggleWorkflowCall,
   onSetSectionsCollapsed,
   nodes,
 }: {
   readonly onToggleSection: ((stepName: string) => void) | undefined;
+  readonly onToggleWorkflowCall?: (nodeId: string) => void;
   readonly onSetSectionsCollapsed?: (stepNames: readonly string[], collapsed: boolean) => void;
   /** The laid-out nodes; a new array is the new layout. */
   readonly nodes: Node[];
 }): {
   readonly isToggling: boolean;
   readonly onToggleSection: ((stepName: string) => void) | undefined;
+  readonly onToggleWorkflowCall: ((nodeId: string) => void) | undefined;
   readonly onSetSectionsCollapsed:
     | ((stepNames: readonly string[], collapsed: boolean) => void)
     | undefined;
@@ -95,6 +98,13 @@ export const useSectionToggleAnimation = ({
     },
     [startAnimation, onSetSectionsCollapsed]
   );
+  const toggleWorkflowCall = useCallback(
+    (nodeId: string) => {
+      startAnimation();
+      onToggleWorkflowCall?.(nodeId);
+    },
+    [onToggleWorkflowCall, startAnimation]
+  );
 
   // The new layout is here: the transitions run from the next frame.
   useEffect(() => {
@@ -108,6 +118,7 @@ export const useSectionToggleAnimation = ({
   }, [nodes]);
 
   return {
+    onToggleWorkflowCall: onToggleWorkflowCall ? toggleWorkflowCall : undefined,
     isToggling,
     onToggleSection: onToggleSection ? toggle : undefined,
     onSetSectionsCollapsed: onSetSectionsCollapsed ? setCollapsed : undefined,

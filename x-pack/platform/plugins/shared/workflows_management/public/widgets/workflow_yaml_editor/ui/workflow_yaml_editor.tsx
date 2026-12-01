@@ -18,7 +18,11 @@ import { monaco, YAML_LANG_ID } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { isMac } from '@kbn/shared-ux-utility';
 import { isTriggerType, WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
-import { WORKFLOW_MONACO_LAYOUT_OPTIONS, workflowsEditorChromeOverrides } from '@kbn/workflows-ui';
+import {
+  WORKFLOW_MONACO_LAYOUT_OPTIONS,
+  type WorkflowGraphSectionProposal,
+  workflowsEditorChromeOverrides,
+} from '@kbn/workflows-ui';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 import { ActionsMenuButton } from './actions_menu_button';
@@ -38,7 +42,10 @@ import { useServiceAccountDecorations } from './decorations/use_service_account_
 import { EditorSettingsPopover } from './editor_settings_popover';
 import type { ExtraAction } from './extra_actions_bar';
 import { ExtraActionsBar } from './extra_actions_bar';
-import { useAgentBuilderIntegration } from './hooks/use_agent_builder_integration';
+import {
+  type OpenAgentChatOptions,
+  useAgentBuilderIntegration,
+} from './hooks/use_agent_builder_integration';
 import { useFixWithAi } from './hooks/use_fix_with_ai';
 import { useSectionCodeActions } from './hooks/use_section_code_actions';
 import { useWorkflowYamlCompletionProvider } from './hooks/use_workflow_yaml_completion_provider';
@@ -207,6 +214,14 @@ export interface WorkflowYAMLEditorProps {
   initialAgentAttachments?: ConversationAttachment[];
   /** Opens the Agent Builder sidebar on mount for an unsaved workflow. */
   autoOpenAgentChat?: boolean;
+  /**
+   * Receives the function that opens an Agent Builder chat on this workflow, for a parent that
+   * asks the agent from outside the editor (e.g. the graph). Null while the agent cannot edit it.
+   */
+  agentChatRef?: React.MutableRefObject<((options?: OpenAgentChatOptions) => void) | null>;
+  /** Called when the agent becomes available to, or unavailable for, this workflow. */
+  onAgentChatAvailabilityChange?: (isAvailable: boolean) => void;
+  onSectionProposalChange?: (proposal: WorkflowGraphSectionProposal | undefined) => void;
 }
 
 export const WorkflowYAMLEditor = ({
@@ -222,6 +237,9 @@ export const WorkflowYAMLEditor = ({
   initialAgentMessage,
   initialAgentAttachments,
   autoOpenAgentChat,
+  agentChatRef,
+  onAgentChatAvailabilityChange,
+  onSectionProposalChange,
 }: WorkflowYAMLEditorProps) => {
   const isVisualEditorEnabled = useWorkflowsExperimentalUiSetting(
     WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
@@ -429,7 +447,7 @@ export const WorkflowYAMLEditor = ({
   const workflowTabYaml = useSelector(selectYamlString);
 
   // Agent Builder integration for AI-assisted editing
-  const { isAgentBuilderAvailable, openAgentChat } = useAgentBuilderIntegration({
+  const { isAgentBuilderAvailable, openAgentChat, sectionProposal } = useAgentBuilderIntegration({
     editorRef,
     isEditorMounted,
     workflowId: workflow?.id,
@@ -444,6 +462,10 @@ export const WorkflowYAMLEditor = ({
     initialAgentAttachments,
     autoOpenAgentChat,
   });
+
+  useEffect(() => {
+    onSectionProposalChange?.(sectionProposal);
+  }, [onSectionProposalChange, sectionProposal]);
 
   const handleErrorClick = useCallback((error: YamlValidationResult) => {
     if (!editorRef.current) {
@@ -472,6 +494,18 @@ export const WorkflowYAMLEditor = ({
     openAgentChat,
   });
   useSectionCodeActions({ editorRef, workflowLookupRef, isReadOnlyYaml });
+
+  const canAskAgent = isAgentBuilderAvailable && !isReadOnlyYaml;
+  useEffect(() => {
+    if (!agentChatRef) return;
+    agentChatRef.current = canAskAgent ? openAgentChat : null;
+    return () => {
+      agentChatRef.current = null;
+    };
+  }, [agentChatRef, canAskAgent, openAgentChat]);
+  useEffect(() => {
+    onAgentChatAvailabilityChange?.(canAskAgent);
+  }, [onAgentChatAvailabilityChange, canAskAgent]);
 
   useEffect(() => {
     if (!isEditorMounted) {

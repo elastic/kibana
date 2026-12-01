@@ -50,6 +50,78 @@ const traversedOf = (edge: { data?: unknown } | undefined): boolean | undefined 
   (edge?.data as Record<string, unknown> | undefined)?.traversed as boolean | undefined;
 
 describe('useWorkflowLayout', () => {
+  it.each(['TB', 'LR'] as const)(
+    'lays out nested calls in %s with scoped status and parent flow and fallback handles',
+    (direction) => {
+      const wait = { type: 'wait', with: { duration: '1s' } } as const;
+      const execute = { type: 'workflow.execute', with: { 'workflow-id': 'child' } } as const;
+      const workflow = minimal({
+        steps: [
+          {
+            ...execute,
+            name: 'call',
+            'on-failure': { fallback: [{ ...wait, name: 'recover' }] },
+          },
+          { ...wait, name: 'duplicate' },
+        ],
+      });
+      const child = minimal({
+        steps: [
+          { ...wait, name: 'duplicate' },
+          { ...execute, name: 'nested' },
+        ],
+      });
+      const grandchild = minimal({ steps: [{ ...wait, name: 'duplicate' }] });
+      const transformed = transformWorkflowToGraph(workflow, undefined, {
+        getWorkflowCallPreview: (id) => {
+          if (id === 'call') {
+            return {
+              state: 'ready',
+              definition: child,
+              stepExecutions: [stepExec('duplicate', ExecutionStatus.FAILED)],
+            };
+          }
+          if (id === 'call/nested') return { state: 'ready', definition: grandchild };
+        },
+      });
+      const { result } = renderHook(() =>
+        useWorkflowLayout({
+          workflow,
+          transformed,
+          direction,
+          stepExecutions: [
+            stepExec('call', ExecutionStatus.COMPLETED),
+            stepExec('duplicate', ExecutionStatus.COMPLETED),
+          ],
+        })
+      );
+      expect(result.current.layoutError).toBeUndefined();
+      const byId = new Map(result.current.nodes.map((node) => [node.id, node]));
+      expect(byId.get('call')).toMatchObject({
+        type: 'step',
+        data: { stepExecution: { status: ExecutionStatus.COMPLETED } },
+      });
+      expect(byId.get('call/duplicate')).toMatchObject({
+        parentId: 'call',
+        selectable: false,
+        data: { stepExecution: { status: ExecutionStatus.FAILED } },
+      });
+      expect(byId.get('call/nested/duplicate')).toMatchObject({ parentId: 'call/nested' });
+      expect(byId.get('call/nested/duplicate')?.data.stepExecution).toBeUndefined();
+      expect(byId.get('duplicate')?.data.stepExecution).toMatchObject({
+        status: ExecutionStatus.COMPLETED,
+      });
+      expect(Object.keys(transformed.nodeRefs)).toEqual(['manual', 'call', 'recover', 'duplicate']);
+      expect(result.current.edges).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ source: 'call', target: 'duplicate', sourceHandle: 'step' }),
+          expect.objectContaining({ source: 'call', target: 'recover', sourceHandle: 'fallback' }),
+          expect.objectContaining({ source: 'call/duplicate', target: 'call/nested' }),
+        ])
+      );
+    }
+  );
+
   describe('isMerge / hideEndMarker edge tagging', () => {
     it('tags ALL fan-in edges isMerge for a then-only if (bypass on else lane)', () => {
       const workflow = minimal({

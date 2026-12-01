@@ -15,8 +15,13 @@ import {
   WORKFLOW_YAML_ATTACHMENT_TYPE,
   type WorkflowEditorReadOnlyReason,
 } from '@kbn/workflows/common/constants';
+import type { WorkflowGraphSectionProposal } from '@kbn/workflows-ui';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
-import { setAiAssisted } from '../../../../entities/workflows/store/workflow_detail/slice';
+import {
+  applyYamlEdit,
+  setAiAssisted,
+} from '../../../../entities/workflows/store/workflow_detail/slice';
+import type { AgentRoundOutcome } from '../../../../features/ai_integration';
 import {
   AttachmentBridge,
   consumeSidebarRestoreFor,
@@ -26,8 +31,10 @@ import {
   setActiveProposalManager,
   setLastCreateSessionId,
   setSidebarOpen,
+  watchAgentRound,
   WORKFLOW_EDITOR_ATTACHMENT_ID,
 } from '../../../../features/ai_integration';
+import { isSectionOnlyProposal } from '../../../../features/ai_integration/is_section_only_proposal';
 import { ProposalTracker } from '../../../../features/ai_integration/proposal_tracker';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { useTelemetry } from '../../../../hooks/use_telemetry';
@@ -72,18 +79,27 @@ export interface OpenAgentChatOptions {
    * initial messages when restoring a persisted conversation.
    */
   newConversation?: boolean;
+  /** Section to review in the graph when this new conversation proposes a change. */
+  sectionName?: string;
   // Internal: auto-open path from the mount effect. Tags the chat-opened /
   // session-completed events with `autoOpened: true` so analysts can filter
   // out non-deliberate opens when measuring engagement.
   isAutoOpen?: boolean;
   /** Added to the chat next to the workflow attachment. */
   attachments?: ConversationAttachment[];
+  /**
+   * Called once when the round this chat starts settles. Needs `newConversation`, which is
+   * what tells the round's conversation from the one that was open. Starting another chat
+   * with this option settles the previous one as `ended`.
+   */
+  onRoundSettled?: (outcome: AgentRoundOutcome) => void;
 }
 
 interface UseAgentBuilderIntegrationReturn {
   openAgentChat: (options?: OpenAgentChatOptions) => void;
   isAgentBuilderAvailable: boolean;
   proposalManager: ProposalManager | null;
+  sectionProposal?: WorkflowGraphSectionProposal;
 }
 
 const ATTACHMENT_SYNC_DEBOUNCE_TIME = 500;
@@ -106,7 +122,7 @@ export const useAgentBuilderIntegration = ({
   initialAgentAttachments,
   autoOpenAgentChat = false,
 }: UseAgentBuilderIntegrationParams): UseAgentBuilderIntegrationReturn => {
-  const { workflowsManagement, application } = useKibana().services;
+  const { workflowsManagement, application, notifications } = useKibana().services;
   const agentBuilder = workflowsManagement?.agentBuilder;
   const hasShowPrivilege = application.capabilities.agentBuilder?.show === true;
   const telemetry = useTelemetry();
@@ -128,10 +144,19 @@ export const useAgentBuilderIntegration = ({
   canApplyProposalsRef.current = canApplyProposals;
   const onProposalDeferredRef = useRef(onProposalDeferred);
   onProposalDeferredRef.current = onProposalDeferred;
+  const workflowTabYamlRef = useRef(workflowTabYaml);
+  workflowTabYamlRef.current = workflowTabYaml;
   const executionsTabYaml = readOnlyReason === 'executions_tab' ? workflowTabYaml : undefined;
   const executionsTabYamlRef = useRef(executionsTabYaml);
   executionsTabYamlRef.current = executionsTabYaml;
   const chatRefHandle = useRef<{ close: () => void } | null>(null);
+  const sectionChatRef = useRef<{
+    name: string;
+    previousConversationId?: string;
+    conversationId?: string;
+  }>();
+  const [sectionProposal, setSectionProposal] = useState<WorkflowGraphSectionProposal>();
+  const roundWatcherRef = useRef<{ end: () => void } | null>(null);
   const hasAutoOpenedRef = useRef(false);
   const unsavedWorkflowIdRef = useRef<string>(v4());
   const workflowNameRef = useRef(workflowName);
@@ -184,7 +209,34 @@ export const useAgentBuilderIntegration = ({
     const sessionType = workflowId ? 'edit' : 'create';
 
     const manager = new ProposalManager();
+    let proposalSection: string | undefined;
+    const updateSectionProposal = (): boolean => {
+      const before = proposalSection ? manager.getOriginalContent() : undefined;
+      const after = proposalSection ? manager.getCurrentContent() : undefined;
+      if (
+        !proposalSection ||
+        !manager.hasPendingProposals() ||
+        before === undefined ||
+        after === undefined ||
+        !isSectionOnlyProposal(before, after, proposalSection)
+      ) {
+        setSectionProposal(undefined);
+        return false;
+      }
+
+      setSectionProposal({
+        sectionName: proposalSection,
+        onAccept: () => manager.acceptAll(),
+        onReject: () => {
+          manager.rejectAll();
+          const yaml = manager.getCurrentContent();
+          if (yaml !== undefined) dispatch(applyYamlEdit(yaml));
+        },
+      });
+      return true;
+    };
     manager.initialize(editor, {
+      onDiffChange: updateSectionProposal,
       onHunkAccepted: () => {
         dispatch(setAiAssisted(true));
         const pending = tracker.getAllRecords().find((r) => r.status === 'pending');
@@ -272,6 +324,22 @@ export const useAgentBuilderIntegration = ({
       isReadOnly: () => !canApplyProposalsRef.current,
       onProposalDeferred: () => onProposalDeferredRef.current?.(),
       onProposalReceived: ({ proposalId, toolId }) => {
+        const sectionChat = sectionChatRef.current;
+        proposalSection =
+          sectionChat?.conversationId && sectionChat.conversationId === conversationIdRef.current
+            ? sectionChat.name
+            : undefined;
+        const canReviewInGraph = updateSectionProposal();
+        if (canReviewInGraph) {
+          const yaml = manager.getCurrentContent();
+          if (yaml !== undefined) dispatch(applyYamlEdit(yaml));
+        } else if (proposalSection && manager.hasPendingProposals()) {
+          notifications.toasts.addWarning(
+            i18n.translate('workflows.agentBuilder.sectionProposalRequiresYamlDescription', {
+              defaultMessage: 'Review the full AI proposal in the YAML view.',
+            })
+          );
+        }
         telemetry.reportAiProposalReceived({
           workflowId,
           conversationId: conversationIdRef.current,
@@ -345,6 +413,14 @@ export const useAgentBuilderIntegration = ({
         if (!activeConversation) return;
         if (activeConversation.id) {
           conversationIdRef.current = activeConversation.id;
+          const sectionChat = sectionChatRef.current;
+          if (
+            sectionChat &&
+            !sectionChat.conversationId &&
+            activeConversation.id !== sectionChat.previousConversationId
+          ) {
+            sectionChat.conversationId = activeConversation.id;
+          }
         }
 
         if (activeConversation.id && !activeConversation.conversation) {
@@ -452,6 +528,7 @@ export const useAgentBuilderIntegration = ({
     workflowId,
     telemetry,
     dispatch,
+    notifications,
   ]);
 
   // Proposals are diffed against the editor content, so they pause while the
@@ -496,12 +573,50 @@ export const useAgentBuilderIntegration = ({
         return;
       }
 
-      const currentYaml = executionsTabYaml ?? editorRef.current?.getModel()?.getValue() ?? '';
+      if (options?.sectionName && proposalManagerRef.current?.hasPendingProposals()) {
+        notifications.toasts.addWarning(
+          i18n.translate(
+            'workflows.agentBuilder.resolveProposalBeforeGeneratingSectionDescription',
+            {
+              defaultMessage: 'Review the pending AI proposal before generating another section.',
+            }
+          )
+        );
+        options.onRoundSettled?.('ended');
+        return;
+      }
+
+      if (options?.newConversation) {
+        sectionChatRef.current = options.sectionName
+          ? { name: options.sectionName, previousConversationId: conversationIdRef.current }
+          : undefined;
+      }
+
+      const currentYaml =
+        executionsTabYaml ??
+        (options?.sectionName ? workflowTabYamlRef.current : undefined) ??
+        editorRef.current?.getModel()?.getValue() ??
+        '';
       // A new conversation has no restored attachment to wait for, so attach the YAML now.
       // Otherwise the active-conversation subscription adds it once it knows which
       // conversation this session shares.
       const shouldAttachNow =
         attachmentTargetResolvedRef.current || options?.newConversation === true;
+
+      // Watch before opening: the chat binds its conversation as it opens.
+      roundWatcherRef.current?.end();
+      roundWatcherRef.current = null;
+      const { onRoundSettled } = options ?? {};
+      const roundWatcher =
+        onRoundSettled && options?.newConversation
+          ? watchAgentRound({
+              activeConversation$: agentBuilder.events.ui.activeConversation$,
+              getChatEvents$: agentBuilder.events.getChatEvents$.bind(agentBuilder.events),
+              previousConversationId: conversationIdRef.current,
+              onSettled: onRoundSettled,
+            })
+          : null;
+      roundWatcherRef.current = roundWatcher;
 
       const { chatRef } = agentBuilder.openChat({
         sessionTag: `workflow-editor:${sessionId}`,
@@ -527,7 +642,10 @@ export const useAgentBuilderIntegration = ({
               ]
             : []),
         ],
-        onClose: () => setSidebarOpen(false),
+        onClose: () => {
+          setSidebarOpen(false);
+          roundWatcher?.end();
+        },
       });
       chatRefHandle.current = chatRef;
       setSidebarOpen(true);
@@ -555,6 +673,7 @@ export const useAgentBuilderIntegration = ({
       readOnlyReason,
       executionsTabYaml,
       telemetry,
+      notifications,
     ]
   );
 
@@ -609,6 +728,8 @@ export const useAgentBuilderIntegration = ({
   // that case via `requestSidebarRestore`.
   useEffect(() => {
     return () => {
+      roundWatcherRef.current?.end();
+      roundWatcherRef.current = null;
       chatRefHandle.current?.close();
       chatRefHandle.current = null;
       setSidebarOpen(false);
@@ -619,6 +740,7 @@ export const useAgentBuilderIntegration = ({
     openAgentChat,
     isAgentBuilderAvailable: agentBuilder != null && isChatAccessible,
     proposalManager: proposalManagerRef.current,
+    sectionProposal,
   };
 };
 

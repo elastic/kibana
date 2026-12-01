@@ -20,7 +20,6 @@ import { assertNever } from '@kbn/std';
 import {
   isTriggerType,
   type LayoutDirection,
-  transformWorkflowToGraph,
   WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
   type WorkflowYaml,
 } from '@kbn/workflows';
@@ -35,6 +34,7 @@ import {
   WorkflowGraphCanvasWithoutProvider,
   type WorkflowGraphEditActions,
   type WorkflowGraphInsertionContext,
+  type WorkflowGraphSectionProposal,
 } from '@kbn/workflows-ui';
 import { unwrapSection, wrapStepsInSection } from '@kbn/workflows-yaml';
 import {
@@ -53,6 +53,7 @@ import { useCanvasUndo } from './use_canvas_undo';
 import { useCollapsedSections } from './use_collapsed_sections';
 import { useExtractSection } from './use_extract_section';
 import { useStepFragmentYamlSupport } from './use_step_fragment_yaml_support';
+import { useWorkflowCallPreviews } from './use_workflow_call_previews';
 import { createWorkflowContextRegistry } from '../../../../common/lib/create_workflow_context_registry';
 import { getAllConnectorsWithDynamic } from '../../../../common/schema';
 import {
@@ -60,6 +61,7 @@ import {
   selectEditorWorkflowDefinition,
   selectEditorWorkflowGraph,
   selectEditorYaml,
+  selectExecution,
   selectIsExecutionsTab,
   selectIsYamlSyntaxValid,
   selectStepExecutions,
@@ -86,11 +88,13 @@ import {
   ActionsMenuPopover,
   useWarmActionsMenu,
 } from '../../actions_menu_popover';
+import type { AgentRoundOutcome } from '../../ai_integration';
 import { collectStepsByName } from '../lib/collect_steps';
 import { getStepScope } from '../lib/get_step_scope';
 import { isStructuralFragmentChange } from '../lib/is_structural_fragment_change';
 import { resolveExternalStepFragment } from '../lib/resolve_external_step_fragment';
 import { rewriteStepReferences } from '../lib/rewrite_step_references';
+import { buildSectionAiPrompt } from '../lib/section_ai_prompt';
 import {
   buildDefaultStep,
   getStepConfigWarningReason,
@@ -110,6 +114,7 @@ import {
   countTriggers,
   deleteStepByName,
   deleteTrigger,
+  fromSectionEdit,
   getStepFragment,
   getTriggerFragment,
   insertStepAfterName,
@@ -172,6 +177,11 @@ const getMutationErrorMessage = (error: MutationError): string => {
         defaultMessage: 'Case {index} was not found.',
         values: { index: error.index },
       });
+    case 'section-edit-failed':
+      return i18n.translate('workflows.visualEditor.mutationError.sectionEditFailed', {
+        defaultMessage: 'The section could not be changed: {detail}',
+        values: { detail: error.detail },
+      });
     default:
       return assertNever(error);
   }
@@ -184,6 +194,15 @@ function toColorMode(euiColorMode: string): ColorMode {
     default:
       return 'light';
   }
+}
+
+/** A request to have the agent fill an empty section. */
+export interface SectionAiRequest {
+  readonly sectionName: string;
+  /** What to ask the agent. */
+  readonly message: string;
+  /** Called once when the agent's round settles, so the section stops showing progress. */
+  readonly onSettled: (outcome: AgentRoundOutcome) => void;
 }
 
 interface WorkflowVisualEditorStatefulProps {
@@ -200,6 +219,12 @@ interface WorkflowVisualEditorStatefulProps {
    * delegates to Monaco's undo stack (ADR-0005).
    */
   editorRef?: React.MutableRefObject<monaco.editor.IStandaloneCodeEditor | null>;
+  /**
+   * Asks an AI agent to fill an empty section. Left undefined while the agent is unavailable,
+   * and then sections offer no such action.
+   */
+  onCreateSectionWithAi?: (request: SectionAiRequest) => void;
+  sectionProposal?: WorkflowGraphSectionProposal;
 }
 
 /** Gap between the floating config panel and the canvas edges (top, right, bottom). */
@@ -315,6 +340,8 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   canRunStepDirectly,
   direction = 'TB',
   editorRef,
+  onCreateSectionWithAi,
+  sectionProposal,
 }) => {
   const { colorMode } = useEuiTheme();
   const { notifications, workflowsExtensions } = useKibana().services;
@@ -339,6 +366,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
     : preferredPanelWidth;
 
   const definition = useSelector(selectEditorWorkflowDefinition);
+  const execution = useSelector(selectExecution);
   const stepExecutions = useSelector(selectStepExecutions);
   const treeRuns = useSelector(selectTreeRuns);
   const isExecutionsTab = useSelector(selectIsExecutionsTab);
@@ -351,7 +379,8 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   const workflowId = useSelector(selectWorkflowId);
   const loadedConnectors = useSelector(selectConnectors);
   const { canCreateWorkflow, canExecuteWorkflow, canUpdateWorkflow } = useWorkflowsCapabilities();
-  const { selectedStepId, setSelectedStep, setEditorView, editorView } = useWorkflowUrlState();
+  const { selectedExecutionId, selectedStepId, setSelectedStep, setEditorView, editorView } =
+    useWorkflowUrlState();
   const dispatch = useDispatch();
   // The insert menu is a lazy chunk shared with the YAML editor: fetch it while idle.
   useWarmActionsMenu();
@@ -366,7 +395,11 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   // Mirrors the YAML editor's read-only gate (managed workflows, per-workflow edit
   // permission, executions tab) so graph authoring never outpaces what YAML allows.
   const canEdit =
-    isVisualEditorEnabled && Boolean(canUpdateWorkflow) && !isExecutionsTab && !isEditorReadOnly;
+    isVisualEditorEnabled &&
+    Boolean(canUpdateWorkflow) &&
+    !isExecutionsTab &&
+    !isEditorReadOnly &&
+    !sectionProposal;
 
   // Same contract set that generates the YAML schema, including dynamic connector types.
   const connectors = useMemo(
@@ -484,22 +517,24 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         : '',
     [isExecutionsTab, workflow, stepExecutions]
   );
+  const proposedSectionName = sectionProposal?.sectionName;
   const renderedCollapsedSections = useMemo(() => {
     const attention = new Set<string>(attentionKey ? JSON.parse(attentionKey) : []);
+    if (proposedSectionName) attention.add(proposedSectionName);
     return attention.size === 0
       ? collapsedSections
       : new Set([...collapsedSections].filter((name) => !attention.has(name)));
-  }, [collapsedSections, attentionKey]);
+  }, [collapsedSections, attentionKey, proposedSectionName]);
 
-  const transformed = useMemo(
-    () =>
-      transformWorkflowToGraph(
-        workflow,
-        (triggerType) => triggerSchemas.getTriggerName(triggerType),
-        { collapsedSections: renderedCollapsedSections }
-      ),
-    [workflow, renderedCollapsedSections]
-  );
+  const { transformed, toggleWorkflowCall, previewLoaders } = useWorkflowCallPreviews({
+    active: editorView === 'graph',
+    workflow,
+    workflowId,
+    history: isExecutionsTab,
+    selectedExecutionId,
+    execution,
+    collapsedSections: renderedCollapsedSections,
+  });
 
   // Collapsing every section leaves open the one around a selected step: with the step
   // hidden, the effect below would open it again.
@@ -1065,6 +1100,15 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   const extractSectionRef = useRef(onExtractSection);
   extractSectionRef.current = onExtractSection;
 
+  // The section an agent is filling. One chat runs at a time, so one section at a time.
+  const [generatingSectionName, setGeneratingSectionName] = useState<string | undefined>();
+  // Same reason as `extractSectionRef`: `editActions` keeps its identity, the data it reads does not.
+  const stepsByNameRef = useRef(stepsByName);
+  stepsByNameRef.current = stepsByName;
+  const createSectionWithAiRef = useRef(onCreateSectionWithAi);
+  createSectionWithAiRef.current = onCreateSectionWithAi;
+  const canCreateSectionWithAi = onCreateSectionWithAi !== undefined;
+
   const editActions = useMemo<WorkflowGraphEditActions | undefined>(() => {
     if (!canEdit) return undefined;
     return {
@@ -1091,17 +1135,36 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         } = editStateRef.current;
         const ref = nodeRefs[nodeId];
         if (ref?.kind !== 'step') return;
-        if (!apply(unwrapSection(currentYaml, ref.stepName))) return;
+        if (!apply(fromSectionEdit(unwrapSection(currentYaml, ref.stepName)))) return;
         if (currentSelectedStepId === nodeId) clearSelection(null);
         if (currentPanel?.mode === 'edit' && currentPanel.stepName === ref.stepName) setPanel(null);
       },
       onExtractSection: canCreateWorkflow
         ? (nodeId) => extractSectionRef.current?.(nodeId)
         : undefined,
+      onCreateSectionWithAi: canCreateSectionWithAi
+        ? (nodeId) => {
+            const ref = editStateRef.current.nodeRefs[nodeId];
+            if (ref?.kind !== 'step') return;
+            const section = stepsByNameRef.current.get(ref.stepName);
+            if (section?.type !== 'section') return;
+            const sectionName = section.name;
+            setGeneratingSectionName(sectionName);
+            createSectionWithAiRef.current?.({
+              sectionName,
+              message: buildSectionAiPrompt(section),
+              // A newer request may have taken over the progress bar by the time this one settles.
+              onSettled: () =>
+                setGeneratingSectionName((current) =>
+                  current === sectionName ? undefined : current
+                ),
+            });
+          }
+        : undefined,
       onWrapInSection: (stepNames) => {
         const { yamlString: currentYaml, applyMutation: apply } = editStateRef.current;
         const result = wrapStepsInSection(currentYaml, stepNames);
-        if (!apply(result)) return;
+        if (!apply(fromSectionEdit(result))) return;
         // Select the new section once the graph has it, so it can be named straight away.
         if (result.sectionName) pendingSelectStepNameRef.current = result.sectionName;
       },
@@ -1187,7 +1250,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         );
       },
     };
-  }, [canEdit, canCreateWorkflow, notifications.toasts]);
+  }, [canEdit, canCreateWorkflow, canCreateSectionWithAi, notifications.toasts]);
 
   const renderStepIcon = useCallback<RenderStepIcon>(
     ({ stepType, isTrigger: _isTrigger, color }) => (
@@ -1221,7 +1284,11 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   // The parent passes `onStepRun` only when the user may test a step in this workflow (its own
   // permissions, not just the global capability), so no handler means no Run controls.
   const canRunSteps =
-    Boolean(canExecuteWorkflow) && Boolean(onStepRun) && isYamlValid && !isExecutionsTab;
+    Boolean(canExecuteWorkflow) &&
+    Boolean(onStepRun) &&
+    isYamlValid &&
+    !isExecutionsTab &&
+    !sectionProposal;
   const referenceTreeRunControls = useMemo(
     (): DataReferenceRunControls => ({
       workflowId,
@@ -1267,6 +1334,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       ref={wrapperRef}
       css={{ position: 'relative', width: '100%', height: '100%', minHeight: 0 }}
     >
+      {previewLoaders}
       <WorkflowGraphCanvasWithoutProvider
         workflow={workflow}
         transformed={transformed}
@@ -1276,6 +1344,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         selectedNodePanelInset={floatingPanelOpen ? panelWidth + PANEL_MARGIN : undefined}
         onStepSelect={requestStepSelect}
         onToggleSection={toggleSection}
+        onToggleWorkflowCall={toggleWorkflowCall}
         onSetSectionsCollapsed={handleSetSectionsCollapsed}
         colorMode={toColorMode(colorMode)}
         direction={direction}
@@ -1284,6 +1353,8 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         canRunSteps={canRunSteps}
         showZoomControls
         edit={editActions}
+        generatingSectionName={generatingSectionName}
+        sectionProposal={sectionProposal}
         nodeConfigWarnings={nodeConfigWarnings}
         flashNodeId={flashNodeId}
         pendingInsert={pendingInsert ?? undefined}

@@ -7,21 +7,18 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import {
-  EuiButtonIcon,
-  euiCanAnimate,
-  euiFocusRing,
-  EuiToolTip,
-  useEuiShadow,
-  useEuiTheme,
-} from '@elastic/eui';
+import { euiCanAnimate, euiFocusRing, useEuiShadow, useEuiTheme } from '@elastic/eui';
 import { keyframes } from '@emotion/react';
 import { Handle, Position, useUpdateNodeInternals } from '@xyflow/react';
 import type { Node, NodeProps } from '@xyflow/react';
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
-import type { CollapsedSectionData, WorkflowStepExecutionDto } from '@kbn/workflows';
-import { TRIGGER_STEP_TYPES } from '@kbn/workflows';
+import type {
+  CollapsedSectionData,
+  WorkflowCallPreviewState,
+  WorkflowStepExecutionDto,
+} from '@kbn/workflows';
+import { getWorkflowCallOwnerId, isExecuteStepType, TRIGGER_STEP_TYPES } from '@kbn/workflows';
 import type { NodePortTargets } from './compute_insertion_points';
 import { deslugifyStepName } from './deslugify_step_name';
 import { getSectionTitle } from './get_section_title';
@@ -45,7 +42,9 @@ import type { StepFailureConfig } from './step_failure_config';
 import { INSERT_FLASH_MS } from './use_insert_layout_animation';
 import { useWorkflowGraphActions } from './workflow_graph_actions_context';
 import type { NodeConfigWarningReason, RenderStepIcon } from './workflow_graph_actions_context';
+import { WorkflowGraphCallStatus } from './workflow_graph_call_status';
 import { WorkflowGraphConnectionPorts } from './workflow_graph_connection_ports';
+import { WorkflowGraphDisclosure } from './workflow_graph_disclosure';
 import { getStepIconType, getTriggerTypeIconType } from '../step_icons';
 
 export { resolveNodeColors };
@@ -89,6 +88,7 @@ export interface WorkflowGraphNodeData extends Record<string, unknown> {
   readonly section?: CollapsedSectionData;
   /** Execution progress rolled up from a section's steps (set with run data only). */
   readonly sectionProgress?: SectionRollUp;
+  readonly workflowCallState?: WorkflowCallPreviewState;
 }
 
 /** Matches Run button spacing (`EuiButtonIcon size="s"`). */
@@ -221,6 +221,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
     creatingErrorPath,
     section,
     sectionProgress,
+    workflowCallState,
   } = node.data;
   const euiThemeContext = useEuiTheme();
   const { euiTheme } = euiThemeContext;
@@ -250,6 +251,9 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   const hasFallback = getStepHasFallback(step);
   const targetHandlePos = node.targetPosition ?? Position.Top;
   const sourceHandlePos = node.sourcePosition ?? Position.Bottom;
+  const workflowCallExpanded = workflowCallState !== undefined;
+  const expandedCallHeight = workflowCallExpanded ? node.height : undefined;
+  const expandedCallWidth = workflowCallExpanded ? node.width : undefined;
 
   // The `fallback` Handle below is only mounted once `hasFallback` becomes
   // true — React Flow measures a node's handles once and doesn't notice ones
@@ -268,13 +272,30 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
     hasRunInternalsEffectRef.current = true;
     if (isFirstRun && !hasFallback) return;
     updateNodeInternals(node.id);
-  }, [node.id, hasFallback, updateNodeInternals]);
+  }, [
+    node.id,
+    hasFallback,
+    workflowCallExpanded,
+    expandedCallHeight,
+    expandedCallWidth,
+    updateNodeInternals,
+  ]);
 
   const isActive = node.selected;
   const [menu, setMenu] = useState<NodeMenuState>({ open: false });
   const isMenuOpen = menu.open;
-  const { onStepRun, canRunSteps, renderStepIcon, onStepSelect, onToggleSection, edit } =
-    useWorkflowGraphActions();
+  const {
+    onStepRun,
+    canRunSteps,
+    renderStepIcon,
+    onStepSelect,
+    onToggleSection,
+    onToggleWorkflowCall,
+    edit,
+  } = useWorkflowGraphActions();
+  const isChildStep = getWorkflowCallOwnerId(node.id) !== undefined;
+  const hasCallToggle = onToggleWorkflowCall !== undefined && isExecuteStepType(stepType);
+  const hasSectionStyle = isCollapsedSection || hasCallToggle;
 
   const execState = resolveExecutionState(stepExecution?.status);
   const colors = resolveNodeColors(euiTheme, stepType, isTriggerNode, execState);
@@ -282,10 +303,14 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   const chipBorderRadius = euiTheme.border.radius.control;
 
   const canShowRun =
-    Boolean(canRunSteps && onStepRun) && !isTrigger && !isCollapsedSection && !colors.hasStatusIcon;
+    Boolean(canRunSteps && onStepRun) &&
+    !isChildStep &&
+    !isTrigger &&
+    !isCollapsedSection &&
+    !colors.hasStatusIcon;
   const isFallback = Boolean(fallbackOf);
   const nodeKind: NodeKind = isTriggerNode ? 'trigger' : isFallback ? 'fallback' : 'step';
-  const editMode = edit !== undefined && !preview;
+  const editMode = edit !== undefined && !preview && !isChildStep;
   const isIfNode = stepType === 'if';
   const portTargets = editMode ? nodePortTargets : undefined;
   // Hover / focus-within reveal is pure CSS (see the card styles); only
@@ -325,8 +350,8 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
     <>
       {!isTrigger && <Handle type="target" position={targetHandlePos} style={{ opacity: 0 }} />}
       <div
-        role="button"
-        tabIndex={0}
+        role={isChildStep ? 'group' : 'button'}
+        tabIndex={isChildStep ? undefined : 0}
         aria-label={
           stepExecution?.status
             ? i18n.translate('workflowsUi.graphNode.ariaLabelWithStatus', {
@@ -339,6 +364,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
               })
         }
         onKeyDown={(e) => {
+          if (isChildStep) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             onStepSelect?.(node.id);
@@ -361,7 +387,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
             position: 'relative',
             width: '100%',
             height: '100%',
-            background: isCollapsedSection
+            background: hasSectionStyle
               ? getSectionPalette(euiTheme.colors).tint
               : euiTheme.colors.backgroundBasePlain,
             // Keep a stable thin border so selection never changes node size.
@@ -376,7 +402,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
             // A collapsed section puts its description on a second line, full width, close
             // under the title. The card wraps rather than nesting the first line in a row,
             // because the hover actions are revealed by a direct-child selector on the card.
-            ...(isCollapsedSection
+            ...(isCollapsedSection || workflowCallExpanded
               ? { flexWrap: 'wrap', alignContent: 'flex-start', rowGap: euiTheme.size.xs }
               : {}),
             transition: 'border-color 120ms ease, background 120ms ease, box-shadow 120ms ease',
@@ -387,7 +413,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
               TRAILING_ACTIONS_REVEALED,
             '&::after': selectionRingStyle(euiTheme, isActive),
             // The section's colour, in a bar that run status never repaints.
-            ...(isCollapsedSection
+            ...(hasSectionStyle
               ? {
                   '&::before': {
                     content: '""',
@@ -414,25 +440,31 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
             : {},
         ]}
       >
-        {section && onToggleSection && (
-          <span
-            css={{ display: 'flex', flex: '0 0 auto' }}
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
-            role="presentation"
-          >
-            <EuiToolTip content={expandLabel} disableScreenReaderOutput>
-              <EuiButtonIcon
-                iconType="chevronSingleRight"
-                size="s"
-                color="text"
-                aria-label={expandLabel}
-                aria-expanded={false}
-                onClick={() => onToggleSection(label)}
-                data-test-subj="workflowGraphSectionToggle"
-              />
-            </EuiToolTip>
-          </span>
+        {section && onToggleSection && !isChildStep && (
+          <WorkflowGraphDisclosure
+            label={expandLabel}
+            expanded={false}
+            onToggle={() => onToggleSection(label)}
+            testSubj="workflowGraphSectionToggle"
+          />
+        )}
+        {hasCallToggle && (
+          <WorkflowGraphDisclosure
+            label={
+              workflowCallExpanded
+                ? i18n.translate('workflowsUi.graphNode.collapseWorkflowCallAriaLabel', {
+                    defaultMessage: 'Collapse workflow call {label}',
+                    values: { label: displayLabel },
+                  })
+                : i18n.translate('workflowsUi.graphNode.expandWorkflowCallAriaLabel', {
+                    defaultMessage: 'Expand workflow call {label}',
+                    values: { label: displayLabel },
+                  })
+            }
+            expanded={workflowCallExpanded}
+            onToggle={() => onToggleWorkflowCall(node.id)}
+            testSubj={`workflowGraphCallToggle-${node.id}`}
+          />
         )}
 
         <NodeIconChip
@@ -440,8 +472,8 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
           border={colors.chipBorder}
           borderRadius={chipBorderRadius}
           useAiGradient={colors.chipUseAiGradient}
-          fillRow={!isCollapsedSection}
-          size={isCollapsedSection ? 28 : undefined}
+          fillRow={!hasSectionStyle}
+          size={hasSectionStyle ? 28 : undefined}
         >
           <NodeStepIcon
             iconType={iconType}
@@ -456,7 +488,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
         <div
           css={{
             // Basis 0 for a section, so a long title shrinks instead of wrapping the card.
-            flex: isCollapsedSection ? '1 1 0' : '1 1 auto',
+            flex: hasSectionStyle ? '1 1 0' : '1 1 auto',
             minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
@@ -594,6 +626,11 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
             {sectionDescription}
           </span>
         )}
+        {workflowCallState && (
+          <div css={{ flex: '0 0 100%', minWidth: 0 }}>
+            <WorkflowGraphCallStatus state={workflowCallState} />
+          </div>
+        )}
         {editMode && edit && portTargets && (
           <WorkflowGraphConnectionPorts
             ports={portTargets}
@@ -627,6 +664,8 @@ function nodePropsAreEqual(
     prev.data.preview === next.data.preview &&
     prev.data.step === next.data.step &&
     prev.data.section === next.data.section &&
+    prev.data.workflowCallState === next.data.workflowCallState &&
+    (!next.data.workflowCallState || (prev.width === next.width && prev.height === next.height)) &&
     prev.data.sectionProgress?.ran === next.data.sectionProgress?.ran &&
     prev.data.sectionProgress?.total === next.data.sectionProgress?.total &&
     prev.data.fallbackOf === next.data.fallbackOf &&

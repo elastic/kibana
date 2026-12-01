@@ -1,4 +1,4 @@
-# ADR-0014 — Sections: a transparent grouping container
+# ADR-0016 — Sections: a transparent grouping container
 
 **Status:** Accepted
 **Date:** 2026-10-30

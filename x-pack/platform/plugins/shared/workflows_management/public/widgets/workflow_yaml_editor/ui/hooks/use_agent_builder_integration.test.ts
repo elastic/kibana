@@ -14,6 +14,7 @@ import type {
 } from '@kbn/agent-builder-common/attachments';
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
+import { modifyStepProperty } from '@kbn/workflows-yaml';
 import { useAgentBuilderIntegration } from './use_agent_builder_integration';
 import { useKibana } from '../../../../hooks/use_kibana';
 
@@ -51,6 +52,10 @@ jest.mock('../../../../features/ai_integration', () => ({
     dispose: jest.fn(),
     getDiffHunks: jest.fn().mockReturnValue([]),
     hasPendingProposals: jest.fn().mockReturnValue(false),
+    getOriginalContent: jest.fn(),
+    getCurrentContent: jest.fn(),
+    acceptAll: jest.fn(),
+    rejectAll: jest.fn(),
     suspend: jest.fn(),
     resume: jest.fn(),
     hasSuspendedProposals: jest.fn().mockReturnValue(false),
@@ -58,6 +63,7 @@ jest.mock('../../../../features/ai_integration', () => ({
   setActiveProposalManager: jest.fn(),
   setLastCreateSessionId: jest.fn(),
   setSidebarOpen: jest.fn(),
+  watchAgentRound: jest.fn(),
   consumeSidebarRestoreFor: jest.fn().mockReturnValue(false),
   hasPersistedConversation: jest.fn().mockReturnValue(false),
   findLinkedWorkflowAttachment: jest.requireActual('../../../../features/ai_integration')
@@ -72,7 +78,9 @@ const {
   setSidebarOpen: mockSetSidebarOpen,
   consumeSidebarRestoreFor: mockConsumeSidebarRestoreFor,
   hasPersistedConversation: mockHasPersistedConversation,
+  watchAgentRound: mockWatchAgentRound,
 } = jest.requireMock('../../../../features/ai_integration') as {
+  watchAgentRound: jest.MockedFunction<AiIntegrationModule['watchAgentRound']>;
   setLastCreateSessionId: jest.MockedFunction<AiIntegrationModule['setLastCreateSessionId']>;
   setSidebarOpen: jest.MockedFunction<AiIntegrationModule['setSidebarOpen']>;
   consumeSidebarRestoreFor: jest.MockedFunction<AiIntegrationModule['consumeSidebarRestoreFor']>;
@@ -147,6 +155,8 @@ const flushChatAccessCheck = async () => {
   });
 };
 
+const mockAddWarning = jest.fn();
+
 const setupKibanaMock = (
   agentBuilder?: ReturnType<typeof createMockAgentBuilder>,
   options: { hasShowPrivilege?: boolean } = {}
@@ -154,6 +164,7 @@ const setupKibanaMock = (
   const { hasShowPrivilege = true } = options;
   useKibanaMock.mockReturnValue({
     services: {
+      notifications: { toasts: { addWarning: mockAddWarning } },
       workflowsManagement: {
         agentBuilder,
       },
@@ -1022,6 +1033,170 @@ describe('useAgentBuilderIntegration', () => {
           newConversation: true,
         })
       );
+    });
+
+    describe('onRoundSettled', () => {
+      const openHook = async (agentBuilder = createMockAgentBuilder()) => {
+        setupKibanaMock(agentBuilder);
+        const editor = createMockEditor(mockModel);
+        const hook = renderHook(() =>
+          useAgentBuilderIntegration({
+            editorRef: { current: editor },
+            isEditorMounted: true,
+            workflowId: 'wf-456',
+          })
+        );
+        await flushChatAccessCheck();
+        return { agentBuilder, ...hook };
+      };
+      const watchers: Array<{ end: jest.Mock }> = [];
+
+      beforeEach(() => {
+        watchers.length = 0;
+        mockWatchAgentRound.mockImplementation(() => {
+          const watcher = { end: jest.fn() };
+          watchers.push(watcher);
+          return watcher;
+        });
+      });
+
+      it.each([
+        ['section-only', 'name: demo', true],
+        ['out-of-section', 'name: renamed', false],
+      ])('handles a %s proposal from the section chat', async (_scenario, proposedName, scoped) => {
+        const { agentBuilder, result } = await openHook();
+        const manager = mockProposalManager.mock.results.at(-1)?.value;
+        const bridge = mockAttachmentBridge.mock.results.at(-1)?.value;
+        const { onDiffChange } = manager.initialize.mock.calls[0][1];
+        const { onProposalReceived } = bridge.start.mock.calls[0][3];
+        const beforeYaml =
+          'name: demo\nsteps:\n  - name: ingest\n    type: section\n    steps: []\n';
+        const proposal = modifyStepProperty(beforeYaml, 'ingest', 'steps', [
+          { name: 'capture_alert', type: 'console', with: { message: 'Capture the alert' } },
+          { name: 'log_alert', type: 'console', with: { message: 'Log the alert' } },
+        ]);
+        expect(proposal.success).toBe(true);
+        manager.getOriginalContent.mockReturnValue(beforeYaml);
+        manager.getCurrentContent.mockReturnValue(
+          proposal.yaml.replace('name: demo', proposedName)
+        );
+
+        act(() => {
+          agentBuilder.events.ui.activeConversation$.next({ id: 'previous' });
+          result.current.openAgentChat({ newConversation: true, sectionName: 'ingest' });
+          manager.hasPendingProposals.mockReturnValue(true);
+          onProposalReceived({ proposalId: 'previous-proposal', toolId: 'edit' });
+        });
+        expect(result.current.sectionProposal).toBeUndefined();
+
+        act(() => {
+          agentBuilder.events.ui.activeConversation$.next({ id: 'generate-ingest' });
+          onProposalReceived({ proposalId: 'section-proposal', toolId: 'edit' });
+        });
+
+        if (scoped) {
+          expect(result.current.sectionProposal?.sectionName).toBe('ingest');
+          result.current.sectionProposal?.onReject();
+          result.current.sectionProposal?.onAccept();
+          expect(manager.rejectAll).toHaveBeenCalledTimes(1);
+          expect(manager.acceptAll).toHaveBeenCalledTimes(1);
+          act(() => {
+            manager.hasPendingProposals.mockReturnValue(false);
+            onDiffChange();
+          });
+          expect(result.current.sectionProposal).toBeUndefined();
+        } else {
+          expect(result.current.sectionProposal).toBeUndefined();
+          expect(mockAddWarning).toHaveBeenCalledWith(
+            'Review the full AI proposal in the YAML view.'
+          );
+        }
+      });
+
+      it('watches the round of a new conversation, before the chat opens', async () => {
+        const onRoundSettled = jest.fn();
+        const { agentBuilder, result } = await openHook();
+        const order: string[] = [];
+        mockWatchAgentRound.mockImplementation(() => {
+          order.push('watch');
+          return { end: jest.fn() };
+        });
+        agentBuilder.openChat.mockImplementation(() => {
+          order.push('open');
+          return { chatRef: { close: jest.fn() } };
+        });
+
+        act(() => {
+          result.current.openAgentChat({
+            initialMessage: 'Go',
+            newConversation: true,
+            onRoundSettled,
+          });
+        });
+
+        expect(order).toEqual(['watch', 'open']);
+        expect(mockWatchAgentRound).toHaveBeenCalledWith(
+          expect.objectContaining({ onSettled: onRoundSettled })
+        );
+      });
+
+      it('does not watch a conversation that is not new, which it could not tell apart', async () => {
+        const { result } = await openHook();
+
+        act(() => {
+          result.current.openAgentChat({ onRoundSettled: jest.fn() });
+        });
+
+        expect(mockWatchAgentRound).not.toHaveBeenCalled();
+      });
+
+      it('does not watch when nobody asked', async () => {
+        const { result } = await openHook();
+
+        act(() => {
+          result.current.openAgentChat({ newConversation: true });
+        });
+
+        expect(mockWatchAgentRound).not.toHaveBeenCalled();
+      });
+
+      it('stops watching when the chat is closed', async () => {
+        const { agentBuilder, result } = await openHook();
+        act(() => {
+          result.current.openAgentChat({ newConversation: true, onRoundSettled: jest.fn() });
+        });
+
+        const { onClose } = agentBuilder.openChat.mock.calls[0][0];
+        act(() => onClose());
+
+        expect(watchers[0].end).toHaveBeenCalledTimes(1);
+      });
+
+      it('settles the previous round when another chat starts', async () => {
+        const { result } = await openHook();
+        act(() => {
+          result.current.openAgentChat({ newConversation: true, onRoundSettled: jest.fn() });
+        });
+        expect(watchers[0].end).not.toHaveBeenCalled();
+
+        act(() => {
+          result.current.openAgentChat({ newConversation: true, onRoundSettled: jest.fn() });
+        });
+
+        expect(watchers[0].end).toHaveBeenCalledTimes(1);
+        expect(watchers[1].end).not.toHaveBeenCalled();
+      });
+
+      it('stops watching on unmount', async () => {
+        const { result, unmount } = await openHook();
+        act(() => {
+          result.current.openAgentChat({ newConversation: true, onRoundSettled: jest.fn() });
+        });
+
+        unmount();
+
+        expect(watchers[0].end).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('attaches the current workflow YAML when a new conversation replaces a persisted one', async () => {

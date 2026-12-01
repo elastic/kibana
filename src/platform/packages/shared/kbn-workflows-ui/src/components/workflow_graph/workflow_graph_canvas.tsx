@@ -21,6 +21,7 @@ import {
 } from '@xyflow/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import { getWorkflowCallOwnerId } from '@kbn/workflows';
 import type {
   LayoutDirection,
   TransformResult,
@@ -50,6 +51,7 @@ import {
   type WorkflowGraphActions,
   WorkflowGraphActionsContext,
   type WorkflowGraphEditActions,
+  type WorkflowGraphSectionProposal,
 } from './workflow_graph_actions_context';
 import { WorkflowGraphBypassLaneNode } from './workflow_graph_bypass_lane_node';
 import { WorkflowGraphEdge } from './workflow_graph_edge';
@@ -107,6 +109,7 @@ export interface WorkflowGraphCanvasProps {
    * and applies it to the `transformed` graph it passes in.
    */
   readonly onToggleSection?: (stepName: string) => void;
+  readonly onToggleWorkflowCall?: (nodeId: string) => void;
   /**
    * Collapses or expands several sections in one change, by their step names. Offers the
    * ⌘⌥[ and ⌘⌥] shortcuts, which need it; the caller owns the state as for `onToggleSection`.
@@ -170,6 +173,9 @@ export interface WorkflowGraphCanvasProps {
    * node action clusters and the add-trigger affordances. Omit for read-only.
    */
   readonly edit?: WorkflowGraphEditActions;
+  /** Step name of the section an AI agent is filling; its header shows a progress bar. */
+  readonly generatingSectionName?: string;
+  readonly sectionProposal?: WorkflowGraphSectionProposal;
   /**
    * Applied-state config warnings per node id (edit mode). Drives the
    * top-right warning badge and its tooltip copy.
@@ -211,6 +217,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     onStepRun,
     canRunSteps,
     onToggleSection: onToggleSectionProp,
+    onToggleWorkflowCall: onToggleWorkflowCallProp,
     onSetSectionsCollapsed: onSetSectionsCollapsedProp,
     renderStepIcon,
     direction = 'TB',
@@ -224,6 +231,8 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     defaultViewport,
     onViewportChange,
     edit,
+    generatingSectionName,
+    sectionProposal,
     nodeConfigWarnings,
     flashNodeId,
     pendingInsert,
@@ -265,11 +274,13 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
   );
 
   // A section collapsing or expanding is animated by CSS while `isToggling` is set.
-  const { isToggling, onToggleSection, onSetSectionsCollapsed } = useSectionToggleAnimation({
-    onToggleSection: onToggleSectionProp,
-    onSetSectionsCollapsed: onSetSectionsCollapsedProp,
-    nodes,
-  });
+  const { isToggling, onToggleSection, onSetSectionsCollapsed, onToggleWorkflowCall } =
+    useSectionToggleAnimation({
+      onToggleSection: onToggleSectionProp,
+      onToggleWorkflowCall: onToggleWorkflowCallProp,
+      onSetSectionsCollapsed: onSetSectionsCollapsedProp,
+      nodes,
+    });
 
   // Only stable, caller-supplied callbacks live in the context. Volatile
   // per-node values are written onto node `data` (see `nodesWithEditData`).
@@ -280,9 +291,22 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
       renderStepIcon,
       onStepSelect,
       onToggleSection,
+      onToggleWorkflowCall,
       edit,
+      generatingSectionName,
+      sectionProposal,
     }),
-    [onStepRun, canRunSteps, renderStepIcon, onStepSelect, onToggleSection, edit]
+    [
+      onStepRun,
+      canRunSteps,
+      renderStepIcon,
+      onStepSelect,
+      onToggleSection,
+      onToggleWorkflowCall,
+      edit,
+      generatingSectionName,
+      sectionProposal,
+    ]
   );
 
   // First-paint mark: time from component mount, not from navigation start.
@@ -323,6 +347,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
       _evt: React.MouseEvent,
       node: { id: string; type?: string; data: Record<string, unknown> }
     ) => {
+      if (getWorkflowCallOwnerId(node.id)) return;
       const stepType = typeof node.data?.stepType === 'string' ? node.data.stepType : '';
       onStepSelect(node.id);
       onNodeClick?.(node.id, stepType);
@@ -366,7 +391,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     const parentById = new Map(nodes.map((n) => [n.id, n.parentId]));
     const depths = new Map<string, number>();
     for (const n of nodes) {
-      if (n.type === 'foreachGroup' || n.type === 'sectionGroup') {
+      if (n.type === 'foreachGroup' || n.type === 'sectionGroup' || n.data.workflowCallState) {
         let depth = 1;
         for (let id = n.parentId; id !== undefined; id = parentById.get(id)) depth++;
         depths.set(n.id, depth);

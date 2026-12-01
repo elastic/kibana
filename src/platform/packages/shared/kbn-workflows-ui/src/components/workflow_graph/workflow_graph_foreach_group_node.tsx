@@ -21,7 +21,7 @@ import { Handle, Position } from '@xyflow/react';
 import React, { memo, useCallback, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { WorkflowStepExecutionDto } from '@kbn/workflows';
-import { ExecutionStatus } from '@kbn/workflows';
+import { ExecutionStatus, getWorkflowCallOwnerId } from '@kbn/workflows';
 import { deslugifyStepName } from './deslugify_step_name';
 import { StepContextMenuPanel } from './node_action_menu';
 import { NodeIconChip, NodeStepIcon } from './node_icon_chip';
@@ -48,7 +48,9 @@ function WorkflowGraphForeachGroupNodeInner(node: NodeProps<Node<ForeachGroupNod
   const { label, stepType, stepExecution, hasBodySteps } = node.data;
   const euiThemeContext = useEuiTheme();
   const { euiTheme } = euiThemeContext;
-  const actions = useWorkflowGraphActions();
+  const graphActions = useWorkflowGraphActions();
+  const isChildStep = getWorkflowCallOwnerId(node.id) !== undefined;
+  const actions = isChildStep ? {} : graphActions;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuClusterRef = useRef<HTMLDivElement | null>(null);
 
@@ -151,8 +153,8 @@ function WorkflowGraphForeachGroupNodeInner(node: NodeProps<Node<ForeachGroupNod
     <>
       <Handle type="target" position={targetHandlePos} style={{ opacity: 0 }} />
       <div
-        role="button"
-        tabIndex={0}
+        role={isChildStep ? 'group' : 'button'}
+        tabIndex={isChildStep ? undefined : 0}
         aria-label={cardLabel}
         onKeyDown={handleKeyDown}
         css={[

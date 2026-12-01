@@ -26,6 +26,7 @@ import { i18n } from '@kbn/i18n';
 import type { monaco } from '@kbn/monaco';
 import { isMac } from '@kbn/shared-ux-utility';
 import { WORKFLOWS_UI_EXECUTION_GRAPH_SETTING_ID } from '@kbn/workflows';
+import type { WorkflowGraphSectionProposal } from '@kbn/workflows-ui';
 import {
   preloadWorkflowGraphCanvas,
   ReactFlowProvider,
@@ -56,6 +57,7 @@ import {
   setTestStepModalOpenStepId,
 } from '../../../entities/workflows/store/workflow_detail/slice';
 import { ExecutionGraph } from '../../../features/debug_graph/execution_graph';
+import type { SectionAiRequest } from '../../../features/workflow_visual_editor';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useWorkflowEditorReadOnly } from '../../../hooks/use_workflow_editor_read_only';
 import { useWorkflowUrlState } from '../../../hooks/use_workflow_url_state';
@@ -70,6 +72,7 @@ import {
   type ExtraAction,
   ExtraActionsBar,
 } from '../../../widgets/workflow_yaml_editor/ui/extra_actions_bar';
+import type { OpenAgentChatOptions } from '../../../widgets/workflow_yaml_editor/ui/hooks/use_agent_builder_integration';
 import { KeyboardShortcutsPopover } from '../../../widgets/workflow_yaml_editor/ui/keyboard_shortcuts_popover';
 
 const WorkflowYAMLEditor = React.lazy(() =>
@@ -110,6 +113,9 @@ export const WorkflowDetailEditor = React.memo<WorkflowDetailEditorProps>((props
   const readOnlyBadgeShadow = useEuiShadow('xl');
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const openActionsRef = useRef<(() => void) | null>(null);
+  const agentChatRef = useRef<((options?: OpenAgentChatOptions) => void) | null>(null);
+  const [isAgentChatAvailable, setIsAgentChatAvailable] = useState(false);
+  const [sectionProposal, setSectionProposal] = useState<WorkflowGraphSectionProposal>();
 
   // "Hide controls menu" toggle (settings popover). When ON the bottom bar
   // auto-collapses to the small pill after 5s; when OFF it stays expanded.
@@ -235,6 +241,28 @@ export const WorkflowDetailEditor = React.memo<WorkflowDetailEditorProps>((props
     [dispatch, focusedStepId, focusedTriggerId, setEditorView]
   );
 
+  const askAgentToFillSection = useMemo(
+    () =>
+      isAgentChatAvailable
+        ? ({ sectionName, message, onSettled }: SectionAiRequest) => {
+            const openAgentChat = agentChatRef.current;
+            if (!openAgentChat) {
+              onSettled('ended');
+              return;
+            }
+            openAgentChat({
+              initialMessage: message,
+              autoSendInitialMessage: true,
+              // `initialMessage` only applies to a new conversation
+              newConversation: true,
+              sectionName,
+              onRoundSettled: onSettled,
+            });
+          }
+        : undefined,
+    [isAgentChatAvailable]
+  );
+
   const openTestModal = useCallback(() => {
     dispatch(setIsTestModalOpen(true));
   }, [dispatch]);
@@ -265,7 +293,12 @@ export const WorkflowDetailEditor = React.memo<WorkflowDetailEditorProps>((props
     [isExecutionsTab, isSyntaxValid, hasExecutePrivilege, workflow, isSaving]
   );
 
-  const runDisabled = isExecutionsTab || !canExecuteWorkflow || !isSyntaxValid || isSaving;
+  const runDisabled =
+    isExecutionsTab ||
+    !canExecuteWorkflow ||
+    !isSyntaxValid ||
+    isSaving ||
+    Boolean(sectionProposal);
 
   const testWorkflowButton = useMemo(
     () => (
@@ -405,7 +438,7 @@ export const WorkflowDetailEditor = React.memo<WorkflowDetailEditorProps>((props
   return (
     <ReactFlowProvider>
       <EuiFlexGroup gutterSize="none" style={{ height: '100%' }}>
-        <EuiFlexItem css={styles.yamlEditor}>
+        <EuiFlexItem css={styles.yamlEditor} data-test-subj="workflowDetailEditor">
           {/*
            * Two peer layers, both absolutely positioned inside the
            * position:relative yamlEditor flex item:
@@ -428,6 +461,9 @@ export const WorkflowDetailEditor = React.memo<WorkflowDetailEditorProps>((props
                 initialAgentMessage={initialAgentMessage}
                 initialAgentAttachments={initialAgentAttachments}
                 autoOpenAgentChat={autoOpenAgentChat}
+                agentChatRef={agentChatRef}
+                onAgentChatAvailabilityChange={setIsAgentChatAvailable}
+                onSectionProposalChange={setSectionProposal}
               />
             </React.Suspense>
           </div>
@@ -448,6 +484,8 @@ export const WorkflowDetailEditor = React.memo<WorkflowDetailEditorProps>((props
                   canRunStepDirectly={canRunStepDirectly}
                   direction={graphDirection}
                   editorRef={editorRef}
+                  onCreateSectionWithAi={askAgentToFillSection}
+                  sectionProposal={sectionProposal}
                 />
               </React.Suspense>
             </div>

@@ -21,7 +21,8 @@ import { detectIndent } from '@kbn/workflows-yaml';
 
 /**
  * Why a mutation could not be applied. Carries a machine-readable `code` plus the data a UI needs
- * to build a translated message; `detail` is the YAML library's own (untranslated) parse message.
+ * to build a translated message; `detail` is an untranslated reason: the YAML library's own parse
+ * message, or why a Wrap / Unwrap / Extract of a section was refused.
  */
 export type MutationError =
   | { readonly code: 'yaml-parse-error'; readonly detail: string }
@@ -33,7 +34,8 @@ export type MutationError =
   | { readonly code: 'branch-not-found'; readonly index: number }
   | { readonly code: 'branch-not-map'; readonly index: number }
   | { readonly code: 'cases-missing' }
-  | { readonly code: 'case-not-found'; readonly index: number };
+  | { readonly code: 'case-not-found'; readonly index: number }
+  | { readonly code: 'section-edit-failed'; readonly detail: string };
 
 export type MutationResult =
   | { readonly success: true; readonly yaml: string }
@@ -44,6 +46,16 @@ const fail = (yaml: string, error: MutationError): MutationResult => ({
   yaml,
   error,
 });
+
+/** A Wrap / Unwrap / Extract result from `@kbn/workflows-yaml`, as a mutation result. */
+export const fromSectionEdit = (result: {
+  readonly success: boolean;
+  readonly yaml: string;
+  readonly error?: string;
+}): MutationResult =>
+  result.success
+    ? { success: true, yaml: result.yaml }
+    : fail(result.yaml, { code: 'section-edit-failed', detail: result.error ?? '' });
 
 /**
  * Forces block style on a step/trigger sequence. A fresh workflow starts with

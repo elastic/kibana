@@ -1,10 +1,8 @@
 /*
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
- * or more contributor license agreements. Licensed under the "Elastic License
- * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
- * Public License v 1"; you may not use this file except in compliance with, at
- * your election, the "Elastic License 2.0", the "GNU Affero General Public
- * License v3.0 only", or the "Server Side Public License, v 1".
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
  */
 
 import { EuiCode, EuiConfirmModal, EuiText, useGeneratedHtmlId } from '@elastic/eui';
@@ -20,6 +18,7 @@ import {
 } from '@kbn/workflows-yaml';
 import type { SectionExtraction } from '@kbn/workflows-yaml';
 import { useKibana } from '../../../hooks/use_kibana';
+import { fromSectionEdit } from '../lib/yaml_mutations';
 import type { MutationResult } from '../lib/yaml_mutations';
 
 interface UseExtractSectionParams {
@@ -110,7 +109,7 @@ export const useExtractSection = ({
           });
           return;
         }
-        if (!applyMutation(replaced)) return;
+        if (!applyMutation(fromSectionEdit(replaced))) return;
         onExtracted(nodeId, sectionName);
         notifications.toasts.addSuccess({
           title: i18n.translate('workflows.visualEditor.extractSection.success', {

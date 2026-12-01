@@ -186,6 +186,124 @@ describe('WorkflowGraphSectionGroupNode', () => {
     });
   });
 
+  describe('create with AI', () => {
+    const empty = { hasBodySteps: false, step: { description: 'Look up the host and the user.' } };
+    const withAi = (onCreateSectionWithAi = jest.fn()) => ({
+      edit: { ...editActions(), onCreateSectionWithAi },
+    });
+
+    it('offers to create the steps with AI in an empty section that has a description', () => {
+      const onCreateSectionWithAi = jest.fn();
+      renderSection(empty, withAi(onCreateSectionWithAi));
+
+      fireEvent.click(screen.getByTestId('workflowGraphSectionCreateWithAi'));
+
+      expect(onCreateSectionWithAi).toHaveBeenCalledTimes(1);
+      expect(onCreateSectionWithAi).toHaveBeenCalledWith('group-1');
+    });
+
+    it('does not select the section when the button is clicked', () => {
+      const onStepSelect = jest.fn();
+      renderSection(empty, { ...withAi(), onStepSelect });
+
+      fireEvent.click(screen.getByTestId('workflowGraphSectionCreateWithAi'));
+
+      expect(onStepSelect).not.toHaveBeenCalled();
+    });
+
+    it('does not offer it without a description, which is the prompt', () => {
+      renderSection({ hasBodySteps: false }, withAi());
+
+      expect(screen.queryByTestId('workflowGraphSectionCreateWithAi')).not.toBeInTheDocument();
+    });
+
+    it('does not offer it for a description of only whitespace', () => {
+      renderSection({ hasBodySteps: false, step: { description: '   ' } }, withAi());
+
+      expect(screen.queryByTestId('workflowGraphSectionCreateWithAi')).not.toBeInTheDocument();
+    });
+
+    it('does not offer it once the section has steps', () => {
+      renderSection({ ...empty, hasBodySteps: true }, withAi());
+
+      expect(screen.queryByTestId('workflowGraphSectionCreateWithAi')).not.toBeInTheDocument();
+    });
+
+    it('does not offer it when the agent is unavailable', () => {
+      renderSection(empty, { edit: editActions() });
+
+      expect(screen.queryByTestId('workflowGraphSectionCreateWithAi')).not.toBeInTheDocument();
+    });
+
+    it('does not offer it on a read-only canvas', () => {
+      renderSection(empty, {});
+
+      expect(screen.queryByTestId('workflowGraphSectionCreateWithAi')).not.toBeInTheDocument();
+    });
+
+    it('shows no progress bar while nothing is being created', () => {
+      renderSection(empty, withAi());
+
+      expect(screen.queryByTestId('workflowGraphSectionGenerating')).not.toBeInTheDocument();
+    });
+
+    it('shows a progress bar and locks the button while the agent creates the steps', () => {
+      const onCreateSectionWithAi = jest.fn();
+      renderSection(empty, {
+        ...withAi(onCreateSectionWithAi),
+        generatingSectionName: 'ingest_alerts',
+      });
+
+      expect(screen.getByTestId('workflowGraphSectionGenerating')).toBeInTheDocument();
+      const button = screen.getByTestId('workflowGraphSectionCreateWithAi');
+      expect(button).toBeDisabled();
+      expect(button).toHaveTextContent('Creating with AI…');
+      fireEvent.click(button);
+      expect(onCreateSectionWithAi).not.toHaveBeenCalled();
+    });
+
+    it('shows the progress bar even where the section cannot be edited', () => {
+      renderSection(empty, { generatingSectionName: 'ingest_alerts' });
+
+      expect(screen.getByTestId('workflowGraphSectionGenerating')).toBeInTheDocument();
+    });
+
+    it('leaves another section alone while one is being created', () => {
+      renderSection(empty, { ...withAi(), generatingSectionName: 'another_section' });
+
+      expect(screen.queryByTestId('workflowGraphSectionGenerating')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowGraphSectionCreateWithAi')).toBeEnabled();
+    });
+  });
+
+  describe('AI proposal review', () => {
+    it('offers Accept and Reject on the section with the proposal', () => {
+      const onAccept = jest.fn();
+      const onReject = jest.fn();
+      renderSection({}, { sectionProposal: { sectionName: 'ingest_alerts', onAccept, onReject } });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+      expect(onAccept).toHaveBeenCalledTimes(1);
+      expect(onReject).toHaveBeenCalledTimes(1);
+    });
+
+    it('omits the review controls on other sections', () => {
+      renderSection(
+        {},
+        {
+          sectionProposal: {
+            sectionName: 'another_section',
+            onAccept: jest.fn(),
+            onReject: jest.fn(),
+          },
+        }
+      );
+
+      expect(screen.queryByTestId('workflowGraphSectionProposal')).not.toBeInTheDocument();
+    });
+  });
+
   describe('actions menu', () => {
     it('has no menu in read-only mode', () => {
       renderSection();

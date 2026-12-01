@@ -27,11 +27,13 @@ export class IdAllocator {
   private usedIds = new Set<string>();
   private nextCounter = new Map<string, number>();
 
+  constructor(private readonly prefix = '') {}
+
   allocate(name: string): string {
     const base = slugify(name.slice(0, MAX_NAME_LENGTH)) || 'step';
     if (!this.usedIds.has(base)) {
       this.usedIds.add(base);
-      return base;
+      return this.prefix + base;
     }
     let counter = this.nextCounter.get(base) ?? 2;
     while (this.usedIds.has(`${base}-${counter}`)) {
@@ -40,6 +42,6 @@ export class IdAllocator {
     const uniqueId = `${base}-${counter}`;
     this.usedIds.add(uniqueId);
     this.nextCounter.set(base, counter + 1);
-    return uniqueId;
+    return this.prefix + uniqueId;
   }
 }

@@ -8,9 +8,11 @@
  */
 
 import {
+  EuiButtonEmpty,
   EuiButtonIcon,
   euiFocusRing,
   EuiPopover,
+  EuiProgress,
   EuiToolTip,
   transparentize,
   useEuiShadow,
@@ -20,8 +22,9 @@ import type { Node, NodeProps } from '@xyflow/react';
 import { Handle, Position } from '@xyflow/react';
 import React, { memo, useCallback, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import { AiButton } from '@kbn/shared-ux-ai-components';
 import type { WorkflowStepExecutionDto } from '@kbn/workflows';
-import { ExecutionStatus } from '@kbn/workflows';
+import { ExecutionStatus, getWorkflowCallOwnerId } from '@kbn/workflows';
 import { getSectionTitle } from './get_section_title';
 import { StepContextMenuPanel } from './node_action_menu';
 import { NodeIconChip, NodeStepIcon } from './node_icon_chip';
@@ -30,6 +33,7 @@ import { resolveNodeChipStyle } from './resolve_node_chip_style';
 import { getSectionPalette } from './section_palette';
 import { useCloseOnOutsidePointerDown } from './use_close_on_outside_pointer_down';
 import { useWorkflowGraphActions } from './workflow_graph_actions_context';
+import { WorkflowGraphDisclosure } from './workflow_graph_disclosure';
 import { getStepIconType } from '../step_icons';
 
 interface SectionGroupNodeData extends Record<string, unknown> {
@@ -50,7 +54,9 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
   const euiThemeContext = useEuiTheme();
   const { euiTheme } = euiThemeContext;
   const { colors } = euiTheme;
-  const actions = useWorkflowGraphActions();
+  const graphActions = useWorkflowGraphActions();
+  const isChildStep = getWorkflowCallOwnerId(node.id) !== undefined;
+  const actions = isChildStep ? {} : graphActions;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuClusterRef = useRef<HTMLDivElement | null>(null);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
@@ -67,7 +73,13 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
     typeof step?.description === 'string' && step.description.trim() !== ''
       ? step.description
       : undefined;
-  const { onToggleSection } = actions;
+  const proposal =
+    actions.sectionProposal?.sectionName === label ? actions.sectionProposal : undefined;
+  const onToggleSection = proposal ? undefined : actions.onToggleSection;
+  const isGenerating = actions.generatingSectionName === label;
+  // The description is the prompt, so a section without one has nothing to ask the agent.
+  const onCreateWithAi =
+    !hasBodySteps && description !== undefined ? actions.edit?.onCreateSectionWithAi : undefined;
 
   const handleAddFirstStep = useCallback(
     (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -128,6 +140,13 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
   const menuLabel = i18n.translate('workflowsUi.sectionGroupNode.sectionActions', {
     defaultMessage: 'Section actions',
   });
+  const createWithAiLabel = isGenerating
+    ? i18n.translate('workflowsUi.sectionGroupNode.creatingWithAi', {
+        defaultMessage: 'Creating with AI…',
+      })
+    : i18n.translate('workflowsUi.sectionGroupNode.createWithAi', {
+        defaultMessage: 'Create with AI',
+      });
   const addFirstStepLabel = i18n.translate('workflowsUi.sectionGroupNode.addFirstStep', {
     defaultMessage: 'Add first step in {label}',
     values: { label: title },
@@ -141,15 +160,17 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
     <>
       <Handle type="target" position={targetHandlePos} style={{ opacity: 0 }} />
       <div
-        role="button"
-        tabIndex={0}
+        role={isChildStep ? 'group' : 'button'}
+        tabIndex={isChildStep ? undefined : 0}
         aria-label={cardLabel}
         onKeyDown={handleKeyDown}
         css={[
           {
             width: '100%',
             height: '100%',
-            background: transparentize(getSectionPalette(colors).tint, 0.4),
+            background: proposal
+              ? colors.backgroundBaseSuccess
+              : transparentize(getSectionPalette(colors).tint, 0.4),
             border: `${euiTheme.border.width.thin} solid ${panelBorder}`,
             borderRadius,
             position: 'relative',
@@ -163,7 +184,7 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
               left: -1,
               width: 4,
               borderRadius: `${borderRadius} 0 0 ${borderRadius}`,
-              background: getSectionPalette(colors).strong,
+              background: proposal ? colors.borderStrongSuccess : getSectionPalette(colors).strong,
               pointerEvents: 'none',
             },
             '&:focus': { outline: 'none' },
@@ -172,6 +193,29 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
           nodeShadow,
         ]}
       >
+        {isGenerating && (
+          // Clipped to the card's top edge, so the bar stays thin and follows the rounded corners.
+          <div
+            css={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 3,
+              overflow: 'hidden',
+              borderRadius: `${borderRadius} ${borderRadius} 0 0`,
+              pointerEvents: 'none',
+            }}
+          >
+            <EuiProgress
+              size="xs"
+              position="absolute"
+              color={colors.borderStrongAssistance}
+              aria-label={createWithAiLabel}
+              data-test-subj="workflowGraphSectionGenerating"
+            />
+          </div>
+        )}
         <div
           data-test-subj="workflowGraphSectionGroupHeader"
           css={{
@@ -184,27 +228,12 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
           }}
         >
           {onToggleSection && (
-            <span
-              css={{ display: 'flex', flex: '0 0 auto' }}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-              role="presentation"
-            >
-              {onToggleSection && (
-                <EuiToolTip content={collapseLabel} disableScreenReaderOutput>
-                  <EuiButtonIcon
-                    iconType="chevronSingleDown"
-                    size="s"
-                    color="text"
-                    aria-label={collapseLabel}
-                    aria-expanded
-                    onClick={() => onToggleSection(label)}
-                    data-test-subj="workflowGraphSectionToggle"
-                  />
-                </EuiToolTip>
-              )}
-            </span>
+            <WorkflowGraphDisclosure
+              label={collapseLabel}
+              expanded
+              onToggle={() => onToggleSection(label)}
+              testSubj="workflowGraphSectionToggle"
+            />
           )}
           <NodeIconChip
             background={chip.background}
@@ -244,6 +273,31 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
               </span>
             )}
           </div>
+          {proposal && (
+            <div
+              className="nodrag nopan"
+              css={{ display: 'flex', flex: '0 0 auto' }}
+              onClick={(event) => event.stopPropagation()}
+              role="presentation"
+              data-test-subj="workflowGraphSectionProposal"
+            >
+              <EuiButtonEmpty
+                size="xs"
+                iconType="checkCircleFill"
+                color="success"
+                onClick={proposal.onAccept}
+              >
+                {i18n.translate('workflowsUi.sectionGroupNode.acceptProposalButtonLabel', {
+                  defaultMessage: 'Accept',
+                })}
+              </EuiButtonEmpty>
+              <EuiButtonEmpty size="xs" iconType="cross" color="text" onClick={proposal.onReject}>
+                {i18n.translate('workflowsUi.sectionGroupNode.rejectProposalButtonLabel', {
+                  defaultMessage: 'Reject',
+                })}
+              </EuiButtonEmpty>
+            </div>
+          )}
           <div
             ref={menuClusterRef}
             css={{ display: 'flex', alignItems: 'center', flex: '0 0 auto' }}
@@ -344,7 +398,24 @@ function WorkflowGraphSectionGroupNodeInner(node: NodeProps<Node<SectionGroupNod
               minHeight: 40,
             }}
           >
-            {actions.edit && (
+            {onCreateWithAi && (
+              <AiButton
+                size="s"
+                variant="base"
+                iconType="productAgent"
+                isLoading={isGenerating}
+                isDisabled={isGenerating}
+                onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
+                  // Keep the click from reaching onNodeClick, which would select the section.
+                  e.stopPropagation();
+                  onCreateWithAi(node.id);
+                }}
+                data-test-subj="workflowGraphSectionCreateWithAi"
+              >
+                {createWithAiLabel}
+              </AiButton>
+            )}
+            {actions.edit && !isGenerating && (
               <EuiToolTip content={addFirstStepLabel} disableScreenReaderOutput>
                 <EuiButtonIcon
                   iconType="plusCircle"

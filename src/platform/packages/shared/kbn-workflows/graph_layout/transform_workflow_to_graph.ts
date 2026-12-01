@@ -24,6 +24,7 @@ import type {
   StructureItem,
   StructureLane,
   StructureSequence,
+  WorkflowCallPreviewState,
 } from './types';
 import {
   COLLAPSED_SECTION_HEIGHT,
@@ -35,7 +36,9 @@ import {
 } from './types';
 import { collectDescendantStepNames, visitStepChildSlots } from './walk_step_tree';
 import { getTriggerName } from '../common/get_trigger_name';
+import { isExecuteStepType } from '../common/step_types';
 import type { IfStep, ParallelStep, SwitchStep, WorkflowYaml } from '../spec/schema';
+import type { WorkflowStepExecutionDto } from '../types/v1';
 
 /** Height of every layout-only bypass and join node. */
 const BYPASS_LANE_HEIGHT = 1;
@@ -62,6 +65,14 @@ export interface TransformOptions {
    * the section, with its members left out. Names that are not sections are ignored.
    */
   readonly collapsedSections?: ReadonlySet<string>;
+  /** Returns a frame for an open call, with its graph data when available. */
+  readonly getWorkflowCallPreview?: (nodeId: string, step: Step) => WorkflowCallPreview | undefined;
+}
+
+export interface WorkflowCallPreview {
+  readonly state: WorkflowCallPreviewState;
+  readonly definition?: WorkflowYaml;
+  readonly stepExecutions?: readonly WorkflowStepExecutionDto[];
 }
 
 /** The size of a collapsed section: room for its description only when it has one. */
@@ -91,12 +102,14 @@ export interface TransformResult {
    */
   bypassLaneNodes: PreLayoutBypassLaneNode[];
   /**
-   * Maps every node id to its source in the workflow definition.
+   * Maps nodes in the root workflow to their source in that workflow definition.
    * The transform is the single place that mints node ids (via `IdAllocator`),
    * so it is the authoritative owner of this mapping — callers must not
    * reconstruct it by reading `node.data`.
    */
   nodeRefs: Record<string, NodeRef>;
+  /** Execution metadata for each expanded child graph, keyed by its enclosing call node. */
+  previewStepExecutions?: ReadonlyMap<string, readonly WorkflowStepExecutionDto[]>;
   /**
    * One entry per `on-failure.fallback` lane in the graph. The renderer uses
    * this to build owner/head/leaf sets for execution highlighting and to widen
@@ -148,7 +161,7 @@ interface InternalTransformResult extends Omit<TransformResult, 'structure'> {
 export function transformWorkflowToGraph(
   workflow: WorkflowYaml | undefined,
   getTriggerLabel: GetTriggerLabel = defaultGetTriggerLabel,
-  { collapsedSections }: TransformOptions = {}
+  { collapsedSections, getWorkflowCallPreview }: TransformOptions = {}
 ): TransformResult {
   if (!workflow)
     return {
@@ -163,6 +176,9 @@ export function transformWorkflowToGraph(
     };
 
   const ids = new IdAllocator();
+  const previewStepExecutions = getWorkflowCallPreview
+    ? new Map<string, readonly WorkflowStepExecutionDto[]>()
+    : undefined;
   const {
     nodes,
     edges,
@@ -177,7 +193,7 @@ export function transformWorkflowToGraph(
     workflow.triggers ?? [],
     toSteps(workflow.steps),
     ids,
-    { fallbackDepth: 0, collapsedSections },
+    { fallbackDepth: 0, collapsedSections, getWorkflowCallPreview, previewStepExecutions },
     getTriggerLabel
   );
   // Boundary 1: concatenate all failure edges after all structural edges so
@@ -188,6 +204,7 @@ export function transformWorkflowToGraph(
     foreachGroups,
     bypassLaneNodes,
     nodeRefs,
+    ...(previewStepExecutions?.size ? { previewStepExecutions } : {}),
     fallbackLanes,
     forkNodeToJoinId,
     structure: {
@@ -204,6 +221,8 @@ interface LevelContext {
   readonly fallbackDepth: number;
   /** Sections to render collapsed, at any depth. Carried through every nested level. */
   readonly collapsedSections?: ReadonlySet<string>;
+  readonly getWorkflowCallPreview?: TransformOptions['getWorkflowCallPreview'];
+  readonly previewStepExecutions?: Map<string, readonly WorkflowStepExecutionDto[]>;
 }
 
 function transformInternal(
@@ -345,7 +364,11 @@ function transformInternal(
     // CONTAINER_STEP_TYPES is the single source of truth for this set.
     // A collapsed section is the exception: it stands in for its steps as one plain node.
     const isCollapsedSection = step.type === 'section' && ctx.collapsedSections?.has(step.name);
-    const isContainerGroup = CONTAINER_STEP_TYPES.has(step.type) && !isCollapsedSection;
+    const callPreview = isExecuteStepType(step.type)
+      ? ctx.getWorkflowCallPreview?.(id, step)
+      : undefined;
+    const isContainerGroup =
+      callPreview || (CONTAINER_STEP_TYPES.has(step.type) && !isCollapsedSection);
 
     if (isContainerGroup) {
       // Render the container as a `foreachGroup` node (full-width header +
@@ -356,7 +379,12 @@ function transformInternal(
       const groupNode: PreLayoutForeachGroupNode = {
         id,
         type: 'foreachGroup',
-        data: { label: step.name, stepType: step.type, step },
+        data: {
+          label: step.name,
+          stepType: step.type,
+          step,
+          ...(callPreview ? { workflowCallState: callPreview.state } : {}),
+        },
         style: { ...DEFAULT_NODE_STYLE, height: FOREACH_GROUP_EMPTY_HEIGHT },
       };
       nodes.push(groupNode);
@@ -365,17 +393,28 @@ function transformInternal(
       // which visitStepChildSlots also enumerates for foreach/while). Using
       // last-wins over all slots would silently swap the loop body for the
       // fallback body when iteration-on-failure is present.
-      let childSteps: Step[] = [];
-      visitStepChildSlots(step, (slot, children) => {
-        if (slot.kind === 'steps') childSteps = children;
-      });
-      const inner = transformInternal([], childSteps, ids, {
-        graphId: id,
-        fallbackDepth: 0,
-        collapsedSections: ctx.collapsedSections,
-      });
+      let childSteps = toSteps(callPreview?.definition?.steps);
+      if (!callPreview) {
+        visitStepChildSlots(step, (slot, children) => {
+          if (slot.kind === 'steps') childSteps = children;
+        });
+      }
+      if (callPreview?.stepExecutions) {
+        ctx.previewStepExecutions?.set(id, callPreview.stepExecutions);
+      }
+      const inner = transformInternal(
+        [],
+        childSteps,
+        callPreview ? new IdAllocator(`${id}/`) : ids,
+        {
+          ...ctx,
+          graphId: id,
+          fallbackDepth: 0,
+          collapsedSections: callPreview ? undefined : ctx.collapsedSections,
+        }
+      );
       containerBody = inner.items;
-      Object.assign(nodeRefs, inner.nodeRefs);
+      if (!callPreview) Object.assign(nodeRefs, inner.nodeRefs);
       for (const [k, v] of inner.forkNodeToJoinId) forkNodeToJoinId.set(k, v);
       // inner.bypassLaneNodes stay on the group only — do NOT hoist them to the
       // top-level list. The layout pipeline feeds group bypass nodes separately
@@ -646,9 +685,9 @@ function transformInternal(
 
     if (fallbackSteps.length > 0) {
       const inner = transformInternal([], fallbackSteps, ids, {
+        ...ctx,
         graphId: ctx.graphId,
         fallbackDepth: ctx.fallbackDepth + 1,
-        collapsedSections: ctx.collapsedSections,
       });
       // Stamp fallbackOf on every non-trigger node in the lane (step and
       // foreachGroup containers). Stamping foreachGroup containers lets the
