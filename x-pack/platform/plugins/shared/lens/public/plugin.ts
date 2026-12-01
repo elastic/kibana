@@ -828,15 +828,17 @@ export class LensPlugin {
       });
     };
 
+    const SaveModalComponent = getSaveModalComponent(core, startDependencies);
+
     return {
       EmbeddableComponent: LensRenderer,
-      SaveModalComponent: getSaveModalComponent(core, startDependencies),
+      SaveModalComponent,
       navigateToPrefilledEditor,
       actions: {
         createOpenInLensAction: (options) =>
           createOpenInLensAction({ navigateToPrefilledEditor }, options),
         createSaveToDashboardAction: (options) =>
-          createSaveToDashboardAction(core, startDependencies, options),
+          createSaveToDashboardAction(core, { SaveModalComponent }, options),
       },
       canUseEditor: () => {
         return Boolean(core.application.capabilities.visualize_v2?.show);

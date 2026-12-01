@@ -19,9 +19,6 @@ import {
 import { ACTION_SAVE_TO_DASHBOARD } from './constants';
 
 const mockSaveModal = jest.fn((_props: unknown) => <div data-test-subj="saveModal" />);
-jest.mock('../../app_plugin/shared/saved_modal_lazy', () => ({
-  getSaveModalComponent: () => (props: unknown) => mockSaveModal(props),
-}));
 jest.mock('@kbn/react-kibana-mount', () => ({
   toMountPoint: (node: React.ReactElement) => (element: HTMLElement) => {
     const { unmount } = render(node, { container: element });
@@ -37,7 +34,7 @@ const getEmbeddable = () =>
     ...getLensApiMock(),
     canViewUnderlyingData$: new BehaviorSubject(true),
     timeRange$: new BehaviorSubject(undefined),
-    getLegacySerializedState: () => ({ attributes }),
+    getFullAttributes: () => attributes,
     parentApi: { timeRange$: new BehaviorSubject(timeRange) },
   }) as unknown as EmbeddableApiContext['embeddable'];
 
@@ -47,7 +44,11 @@ const toContext = (embeddable: EmbeddableApiContext['embeddable']) =>
 describe('save to dashboard action', () => {
   const currentAppId$ = new BehaviorSubject('dataQuality');
   const createAction = (options?: SaveToDashboardActionOptions) =>
-    createSaveToDashboardAction({ application: { currentAppId$ } } as never, {} as never, options);
+    createSaveToDashboardAction(
+      { application: { currentAppId$ } } as never,
+      { SaveModalComponent: (props: unknown) => mockSaveModal(props) } as never,
+      options
+    );
 
   beforeEach(() => jest.clearAllMocks());
   afterEach(() => {

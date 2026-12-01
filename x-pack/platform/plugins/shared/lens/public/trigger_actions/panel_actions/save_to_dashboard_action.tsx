@@ -6,33 +6,30 @@
  */
 
 import React from 'react';
+import { skip } from 'rxjs';
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 import { createAction, IncompatibleActionError } from '@kbn/ui-actions-plugin/public';
 import { isLensApi } from '../../react_embeddable/type_guards';
-import type { LensPluginStartDependencies } from '../../plugin';
+import type { LensPublicStart } from '../../plugin';
 import type { LensTelemetrySource } from '../../lens_ui_telemetry';
-import { getSaveModalComponent } from '../../app_plugin/shared/saved_modal_lazy';
 import { ACTION_SAVE_TO_DASHBOARD } from './constants';
 import { getChartInput, getContextEmbeddable } from './helpers';
+import type { PanelActionOptions } from './types';
 
-export interface SaveToDashboardActionOptions {
+export interface SaveToDashboardActionOptions extends PanelActionOptions {
   /** Where the chart comes from, reported when saving it creates a chart */
   telemetrySource?: LensTelemetrySource;
-  /** Called when the user runs the action */
-  onExecute?: () => void;
   /** Also lets the user save the chart to the Lens library */
   isSaveable?: boolean;
   /** Label of the action, instead of "Save to dashboard" */
   displayName?: string;
-  /** Title of the chart in the modal, when the embedded chart hides its own */
-  title?: string;
 }
 
 export const createSaveToDashboardAction = (
   core: CoreStart,
-  startDependencies: LensPluginStartDependencies,
+  { SaveModalComponent }: Pick<LensPublicStart, 'SaveModalComponent'>,
   {
     telemetrySource,
     onExecute,
@@ -40,10 +37,8 @@ export const createSaveToDashboardAction = (
     displayName,
     title,
   }: SaveToDashboardActionOptions = {}
-) => {
-  const SaveModal = getSaveModalComponent(core, startDependencies);
-
-  return createAction({
+) =>
+  createAction({
     id: ACTION_SAVE_TO_DASHBOARD,
     type: ACTION_SAVE_TO_DASHBOARD,
     order: 16,
@@ -68,14 +63,7 @@ export const createSaveToDashboardAction = (
       const disposables: Array<() => void> = [];
       const close = () => disposables.splice(0).forEach((dispose) => dispose());
 
-      let isFirstApp = true;
-      const appSubscription = core.application.currentAppId$.subscribe(() => {
-        if (isFirstApp) {
-          isFirstApp = false;
-          return;
-        }
-        close();
-      });
+      const appSubscription = core.application.currentAppId$.pipe(skip(1)).subscribe(close);
       disposables.push(() => appSubscription.unsubscribe());
 
       window.addEventListener('popstate', close);
@@ -83,7 +71,7 @@ export const createSaveToDashboardAction = (
 
       disposables.push(
         toMountPoint(
-          <SaveModal
+          <SaveModalComponent
             initialInput={getChartInput(embeddable, { title })}
             isSaveable={isSaveable}
             telemetrySource={telemetrySource}
@@ -95,4 +83,3 @@ export const createSaveToDashboardAction = (
       disposables.push(() => container.remove());
     },
   });
-};

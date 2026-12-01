@@ -21,7 +21,7 @@ const getEmbeddable = (panelTimeRange?: typeof timeRange) =>
     ...getLensApiMock(),
     canViewUnderlyingData$: new BehaviorSubject(true),
     timeRange$: new BehaviorSubject(panelTimeRange),
-    getLegacySerializedState: () => ({ attributes }),
+    getFullAttributes: () => attributes,
     parentApi: { timeRange$: new BehaviorSubject(timeRange) },
   }) as unknown as EmbeddableApiContext['embeddable'];
 

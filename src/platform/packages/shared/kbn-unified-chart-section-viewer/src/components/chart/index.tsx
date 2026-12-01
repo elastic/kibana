@@ -110,7 +110,6 @@ export const Chart = ({
           onFilter={handleFilter}
           abortController={fetchParams.abortController}
           onViewDetails={onViewDetails}
-          canCopyToDashboard
           onExploreInDiscoverTab={onExploreInDiscoverTab}
           syncCursor={syncCursor}
           titleHighlight={titleHighlight}

@@ -27,7 +27,6 @@ export type LensWrapperProps = {
   lensProps: LensProps;
   titleHighlight?: string | string[];
   onViewDetails?: () => void;
-  canCopyToDashboard?: boolean;
   onExploreInDiscoverTab?: UnifiedMetricsGridProps['actions']['openInNewTab'];
   syncTooltips?: boolean;
   syncCursor?: boolean;
@@ -52,7 +51,6 @@ export function LensWrapper({
   abortController,
   titleHighlight,
   onViewDetails,
-  canCopyToDashboard,
   onExploreInDiscoverTab,
   syncTooltips,
   syncCursor,
@@ -129,7 +127,7 @@ export function LensWrapper({
   );
 
   const extraActions = useLensExtraActions({
-    copyToDashboard: canCopyToDashboard ? services.lens.actions : undefined,
+    copyToDashboard: services.lens.actions,
     viewDetails: onViewDetails ? { onClick: onViewDetails } : undefined,
     exploreInDiscoverTab: onExploreInDiscoverTab
       ? { onClick: handleExploreInDiscoverTab }

@@ -7,29 +7,19 @@
 
 import { i18n } from '@kbn/i18n';
 import { createAction, IncompatibleActionError } from '@kbn/ui-actions-plugin/public';
-import type { LensSerializedState } from '@kbn/lens-common';
+import type { LensPublicStart } from '../../plugin';
 import { isLensApi } from '../../react_embeddable/type_guards';
 import { ACTION_OPEN_IN_LENS } from './constants';
 import { getChartInput, getContextEmbeddable } from './helpers';
+import type { PanelActionOptions } from './types';
 
-export interface OpenInLensActionServices {
-  navigateToPrefilledEditor: (
-    input: LensSerializedState,
-    options?: { openInNewTab?: boolean }
-  ) => void;
-}
-
-export interface OpenInLensActionOptions {
-  /** Called when the user runs the action */
-  onExecute?: () => void;
+export interface OpenInLensActionOptions extends PanelActionOptions {
   /** Opens the Lens editor in a new tab */
   openInNewTab?: boolean;
-  /** Title of the chart in the editor, when the embedded chart hides its own */
-  title?: string;
 }
 
 export const createOpenInLensAction = (
-  { navigateToPrefilledEditor }: OpenInLensActionServices,
+  { navigateToPrefilledEditor }: Pick<LensPublicStart, 'navigateToPrefilledEditor'>,
   { onExecute, openInNewTab, title }: OpenInLensActionOptions = {}
 ) =>
   createAction({
@@ -38,7 +28,9 @@ export const createOpenInLensAction = (
     order: 17,
     getIconType: () => 'lensApp',
     getDisplayName: () =>
-      i18n.translate('xpack.lens.action.openInLens', { defaultMessage: 'Open in Lens' }),
+      i18n.translate('xpack.lens.action.openInLens', {
+        defaultMessage: 'Open in Lens',
+      }),
     isCompatible: async (context) => isLensApi(getContextEmbeddable(context)),
     execute: async (context) => {
       const embeddable = getContextEmbeddable(context);
