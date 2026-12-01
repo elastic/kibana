@@ -206,7 +206,7 @@ export const DiscoverTopNav = ({
   );
 
   // Where the query spent its time, when the user asked the query profile to show it on the editor.
-  const queryProfileHeat = useQueryProfileHeat();
+  const queryProfileHeat = useQueryProfileHeat(currentTabId);
   const dataStateContainer = useCurrentTabDataStateContainer();
   const esqlQueryStats = useESQLQueryStats(
     isEsqlMode,
@@ -329,7 +329,7 @@ export const DiscoverTopNav = ({
     [dispatch, setVisorUiState]
   );
   const mainDataState = useDataState(dataStateContainer.data$.main$);
-  useClearQueryProfileHeatOnFetch(mainDataState.fetchStatus);
+  useClearQueryProfileHeatOnFetch(currentTabId, mainDataState.fetchStatus);
   const isUninitializedEsqlTab =
     isEsqlMode && mainDataState.fetchStatus === FetchStatus.UNINITIALIZED;
   const liveEsqlQuery = getLiveQuery(searchDraftUiState, query);

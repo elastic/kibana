@@ -15,36 +15,46 @@ import {
   useQueryProfileHeat,
 } from './query_profile_heat_store';
 
-const heat: QueryProfileHeat = {
-  query: 'FROM logs',
+const heatOf = (query: string): QueryProfileHeat => ({
+  query,
   commands: [{ start: 0, end: 9, share: 0.5, level: 'hot', label: '50%', operators: ['Source'] }],
-};
+});
+const heat = heatOf('FROM logs');
 
-describe('the shared heat of a query', () => {
-  afterEach(() => act(() => clearQueryProfileHeat()));
+describe('the shared heat of the query on an editor', () => {
+  afterEach(() =>
+    act(() => {
+      clearQueryProfileHeat('tab-a');
+      clearQueryProfileHeat('tab-b');
+    })
+  );
 
-  it('has nothing until it is set', () => {
-    const { result } = renderHook(() => useQueryProfileHeat());
+  it('has nothing until it is set, and nothing for an editor that is not named', () => {
+    const named = renderHook(() => useQueryProfileHeat('tab-a'));
+    const unnamed = renderHook(() => useQueryProfileHeat(undefined));
 
-    expect(result.current).toBeUndefined();
+    act(() => setQueryProfileHeat('tab-a', heat));
+
+    expect(named.result.current).toBe(heat);
+    expect(unnamed.result.current).toBeUndefined();
   });
 
-  it('gives what was set to every reader that is already reading', () => {
-    const first = renderHook(() => useQueryProfileHeat());
-    const second = renderHook(() => useQueryProfileHeat());
+  it('gives what was set to every reader of that editor', () => {
+    const first = renderHook(() => useQueryProfileHeat('tab-a'));
+    const second = renderHook(() => useQueryProfileHeat('tab-a'));
 
-    act(() => setQueryProfileHeat(heat));
+    act(() => setQueryProfileHeat('tab-a', heat));
 
     expect(first.result.current).toBe(heat);
     expect(second.result.current).toBe(heat);
   });
 
   it('gives a reader that starts later the value on its very first render, not after it', () => {
-    act(() => setQueryProfileHeat(heat));
+    act(() => setQueryProfileHeat('tab-a', heat));
     const rendered: Array<QueryProfileHeat | undefined> = [];
 
     renderHook(() => {
-      const shared = useQueryProfileHeat();
+      const shared = useQueryProfileHeat('tab-a');
       rendered.push(shared);
       return shared;
     });
@@ -52,14 +62,34 @@ describe('the shared heat of a query', () => {
     expect(rendered[0]).toBe(heat);
   });
 
-  it('takes it away from every reader when it is cleared', () => {
-    const first = renderHook(() => useQueryProfileHeat());
-    const second = renderHook(() => useQueryProfileHeat());
-    act(() => setQueryProfileHeat(heat));
+  it('keeps the shares of one editor apart from those of another', () => {
+    const other = heatOf('FROM other');
+    const a = renderHook(() => useQueryProfileHeat('tab-a'));
+    const b = renderHook(() => useQueryProfileHeat('tab-b'));
+    act(() => {
+      setQueryProfileHeat('tab-a', heat);
+      setQueryProfileHeat('tab-b', other);
+    });
 
-    act(() => clearQueryProfileHeat());
+    expect(a.result.current).toBe(heat);
+    expect(b.result.current).toBe(other);
 
-    expect(first.result.current).toBeUndefined();
-    expect(second.result.current).toBeUndefined();
+    act(() => clearQueryProfileHeat('tab-a'));
+
+    expect(a.result.current).toBeUndefined();
+    expect(b.result.current).toBe(other);
+  });
+
+  it('does not render a reader again when the shares of another editor change', () => {
+    let renders = 0;
+    renderHook(() => {
+      renders++;
+      return useQueryProfileHeat('tab-a');
+    });
+    const before = renders;
+
+    act(() => setQueryProfileHeat('tab-b', heat));
+
+    expect(renders).toBe(before);
   });
 });

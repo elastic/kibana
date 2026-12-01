@@ -97,9 +97,10 @@ export function useInspector({ inspector }: { inspector: InspectorPublicPluginSt
         },
         {
           title: persistedDiscoverSession?.title,
+          // The tab names the editor, so the profile view only shows shares on the editor of this tab.
           options:
             editorQueryRef.current !== undefined
-              ? { editorQuery: editorQueryRef.current }
+              ? { editorQuery: editorQueryRef.current, editorId: currentTabId }
               : undefined,
         }
       );

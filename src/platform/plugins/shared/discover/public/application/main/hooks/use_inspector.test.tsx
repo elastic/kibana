@@ -114,27 +114,32 @@ describe('test useInspector', () => {
       await act(async () => {
         result.current();
       });
-      return open;
+      return { open, tabId: toolkit.getCurrentTab().id };
     };
 
     test('is passed to the inspector views in ES|QL mode', async () => {
-      const open = await openInspector({ esql: 'FROM logs | LIMIT 10' });
+      const { open, tabId } = await openInspector({ esql: 'FROM logs | LIMIT 10' });
 
+      // The tab names the editor, so the profile view shows shares on the editor of this tab only.
       expect(open).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ options: { editorQuery: 'FROM logs | LIMIT 10' } })
+        expect.objectContaining({
+          options: { editorQuery: 'FROM logs | LIMIT 10', editorId: tabId },
+        })
       );
     });
 
     test('is the edit in the editor that was not run yet, not the query that was run', async () => {
-      const open = await openInspector(
+      const { open, tabId } = await openInspector(
         { esql: 'FROM logs | LIMIT 10' },
         { esql: 'FROM logs | LIMIT 10 | WHERE a > 1' }
       );
 
       expect(open).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ options: { editorQuery: 'FROM logs | LIMIT 10 | WHERE a > 1' } })
+        expect.objectContaining({
+          options: { editorQuery: 'FROM logs | LIMIT 10 | WHERE a > 1', editorId: tabId },
+        })
       );
     });
 
@@ -169,12 +174,14 @@ describe('test useInspector', () => {
       expect(result.current).toBe(firstOpen);
       expect(open).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ options: { editorQuery: 'FROM logs | LIMIT 5' } })
+        expect.objectContaining({
+          options: { editorQuery: 'FROM logs | LIMIT 5', editorId: toolkit.getCurrentTab().id },
+        })
       );
     });
 
     test('is left out when the query is not ES|QL', async () => {
-      const open = await openInspector({ query: 'response:200', language: 'kuery' });
+      const { open } = await openInspector({ query: 'response:200', language: 'kuery' });
 
       expect(open).toHaveBeenCalledWith(
         expect.anything(),

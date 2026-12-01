@@ -12,13 +12,13 @@ import { clearQueryProfileHeat } from '@kbn/data-plugin/public';
 import { FetchStatus } from '../../types';
 
 /**
- * Takes the shares of the commands off the editor when the query runs again, since they describe
- * the run before. The profile view puts them back, from a new profile, when the user asks.
+ * Takes the shares of the commands off the editor of a tab when its query runs again, since they
+ * describe the run before. The editors of other tabs keep theirs. The profile view puts them back, from a new profile, when the user asks.
  */
-export const useClearQueryProfileHeatOnFetch = (fetchStatus: FetchStatus): void => {
+export const useClearQueryProfileHeatOnFetch = (tabId: string, fetchStatus: FetchStatus): void => {
   useEffect(() => {
     if (fetchStatus === FetchStatus.LOADING) {
-      clearQueryProfileHeat();
+      clearQueryProfileHeat(tabId);
     }
-  }, [fetchStatus]);
+  }, [tabId, fetchStatus]);
 };

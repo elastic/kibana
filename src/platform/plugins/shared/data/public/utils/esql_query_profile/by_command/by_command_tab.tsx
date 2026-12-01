@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiButtonEmpty,
@@ -142,24 +142,27 @@ const GroupHeading = ({ subquery, isFirst }: { subquery?: number; isFirst: boole
 );
 
 /** Shows the share of each command next to the commands in the query editor, or hides it again. */
-const ShowOnQueryButton = ({ heat, query }: { heat: QueryHeat; query: string }) => {
-  const shownHeat = useQueryProfileHeat();
-  const isShown = shownHeat?.query === query;
+/** The editor the shares of the commands can be shown on, and the query that is on it. */
+export interface EditorTarget {
+  id: string;
+  query: string;
+}
 
-  // A profile taken again for the query that is shown replaces its shares, so the editor never
-  // keeps the numbers of an older run.
-  useEffect(() => {
-    if (isShown) {
-      setQueryProfileHeat(buildQueryProfileHeat(heat, query));
-    }
-  }, [heat, isShown, query]);
+const ShowOnQueryButton = ({ heat, editor }: { heat: QueryHeat; editor: EditorTarget }) => {
+  const shownHeat = useQueryProfileHeat(editor.id);
+  const isShown = shownHeat?.query === editor.query;
 
   return (
     <EuiButtonEmpty
       size="xs"
       flush="left"
       iconType={isShown ? 'eyeSlash' : 'eye'}
-      onClick={() => setQueryProfileHeat(isShown ? undefined : buildQueryProfileHeat(heat, query))}
+      onClick={() =>
+        setQueryProfileHeat(
+          editor.id,
+          isShown ? undefined : buildQueryProfileHeat(heat, editor.query)
+        )
+      }
       data-test-subj="esqlQueryProfileShowOnQuery"
     >
       {isShown
@@ -176,11 +179,11 @@ const ShowOnQueryButton = ({ heat, query }: { heat: QueryHeat; query: string }) 
 /** The query, one command per row, with the share of the operator time that belongs to it. */
 export const ByCommandTab = ({
   heat,
-  editorQuery,
+  editor,
 }: {
   heat: QueryHeat;
-  /** The query, when it is the one in the editor, so that the shares can be shown on it. */
-  editorQuery?: string;
+  /** The editor, when it has this query, so that the shares can be shown on it. */
+  editor?: EditorTarget;
 }) => (
   <div data-test-subj="esqlQueryProfileByCommand">
     <EuiText size="xs" color="subdued">
@@ -191,7 +194,7 @@ export const ByCommandTab = ({
         />
       </p>
     </EuiText>
-    {editorQuery === undefined ? null : <ShowOnQueryButton heat={heat} query={editorQuery} />}
+    {editor === undefined ? null : <ShowOnQueryButton heat={heat} editor={editor} />}
     <EuiSpacer size="s" />
     {heat.commands.map((entry, index) => (
       <React.Fragment key={`${entry.command.name}-${index}`}>

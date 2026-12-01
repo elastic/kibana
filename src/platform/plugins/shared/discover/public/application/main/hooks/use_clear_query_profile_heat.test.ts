@@ -18,20 +18,28 @@ describe('useClearQueryProfileHeatOnFetch', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('takes the shares off the editor when the query starts to run again', () => {
-    const { rerender } = renderHook(({ status }) => useClearQueryProfileHeatOnFetch(status), {
-      initialProps: { status: FetchStatus.COMPLETE },
-    });
+    const { rerender } = renderHook(
+      ({ status }) => useClearQueryProfileHeatOnFetch('tab-a', status),
+      {
+        initialProps: { status: FetchStatus.COMPLETE },
+      }
+    );
     expect(clearQueryProfileHeat).not.toHaveBeenCalled();
 
     rerender({ status: FetchStatus.LOADING });
 
     expect(clearQueryProfileHeat).toHaveBeenCalledTimes(1);
+    // Only the editor of this tab, so another tab keeps its shares.
+    expect(clearQueryProfileHeat).toHaveBeenCalledWith('tab-a');
   });
 
   it('leaves them while nothing is loading', () => {
-    const { rerender } = renderHook(({ status }) => useClearQueryProfileHeatOnFetch(status), {
-      initialProps: { status: FetchStatus.UNINITIALIZED },
-    });
+    const { rerender } = renderHook(
+      ({ status }) => useClearQueryProfileHeatOnFetch('tab-a', status),
+      {
+        initialProps: { status: FetchStatus.UNINITIALIZED },
+      }
+    );
 
     rerender({ status: FetchStatus.COMPLETE });
     rerender({ status: FetchStatus.ERROR });

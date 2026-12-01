@@ -18,9 +18,13 @@ const QueryProfileView = lazy(() =>
   import('./query_profile_view').then((module) => ({ default: module.QueryProfileView }))
 );
 
-/** The query in the editor of the host that opened the inspector, when it passed one. */
-const readEditorQuery = (options: unknown): string | undefined =>
-  isRecord(options) && typeof options.editorQuery === 'string' ? options.editorQuery : undefined;
+/** The editor of the host that opened the inspector, when it passed its query and a name for it. */
+const readEditor = (options: unknown): { editorQuery?: string; editorId?: string } =>
+  isRecord(options) &&
+  typeof options.editorQuery === 'string' &&
+  typeof options.editorId === 'string'
+    ? { editorQuery: options.editorQuery, editorId: options.editorId }
+    : {};
 
 /** Returns the lazy panel registered as the Query profile inspector view. */
 export const getQueryProfileViewComponent =
@@ -41,7 +45,7 @@ export const getQueryProfileViewComponent =
         http={http}
         licensing={licensing}
         application={application}
-        editorQuery={readEditorQuery(options)}
+        {...readEditor(options)}
       />
     );
   };

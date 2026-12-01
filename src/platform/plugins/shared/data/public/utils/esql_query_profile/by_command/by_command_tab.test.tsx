@@ -14,7 +14,11 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ByCommandTab } from './by_command_tab';
 import type { QueryHeat } from './map_operators_to_commands';
-import { setQueryProfileHeat, useQueryProfileHeat } from './query_profile_heat_store';
+import {
+  clearQueryProfileHeat,
+  setQueryProfileHeat,
+  useQueryProfileHeat,
+} from './query_profile_heat_store';
 
 describe('ByCommandTab', () => {
   it('shows a command exactly as it was written, including repeated spaces inside a string', () => {
@@ -90,6 +94,7 @@ describe('ByCommandTab', () => {
 
   describe('show on query', () => {
     const query = 'FROM logs | STATS c = COUNT(*)';
+    const editor = { id: 'tab-a', query };
     const heat: QueryHeat = {
       commands: [
         {
@@ -108,100 +113,77 @@ describe('ByCommandTab', () => {
       hasSubqueries: false,
     };
 
-    /** What an editor would read, written where the test can see it. */
-    const SharedHeat = () => {
-      const shared = useQueryProfileHeat();
-      return <div data-test-subj="sharedHeat">{JSON.stringify(shared)}</div>;
+    /** What the editor of the tab would read, written where the test can see it. */
+    const SharedHeat = ({ editorId }: { editorId: string }) => {
+      const shared = useQueryProfileHeat(editorId);
+      return <div data-test-subj={`sharedHeat-${editorId}`}>{JSON.stringify(shared)}</div>;
     };
 
-    const renderTab = (editorQuery?: string) =>
+    const renderTab = (target?: { id: string; query: string }) =>
       render(
         <EuiProvider>
           <I18nProvider>
-            <ByCommandTab heat={heat} editorQuery={editorQuery} />
-            <SharedHeat />
+            <ByCommandTab heat={heat} editor={target} />
+            <SharedHeat editorId="tab-a" />
+            <SharedHeat editorId="tab-b" />
           </I18nProvider>
         </EuiProvider>
       );
 
-    afterEach(() => act(() => setQueryProfileHeat(undefined)));
+    afterEach(() =>
+      act(() => {
+        clearQueryProfileHeat('tab-a');
+        clearQueryProfileHeat('tab-b');
+      })
+    );
 
-    it('is not offered when the query is not the one in the editor', () => {
+    it('is not offered when there is no editor with this query', () => {
       renderTab();
 
       expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
     });
 
-    it('shares the commands that took time, and takes them back', async () => {
-      renderTab(query);
+    it('shares the commands that took time with that editor only, and takes them back', async () => {
+      renderTab(editor);
 
       await userEvent.click(screen.getByTestId('esqlQueryProfileShowOnQuery'));
 
-      expect(JSON.parse(screen.getByTestId('sharedHeat').textContent ?? '')).toEqual({
+      expect(JSON.parse(screen.getByTestId('sharedHeat-tab-a').textContent ?? '')).toEqual({
         query,
         commands: [
           { start: 0, end: 9, share: 0.6, level: 'hot', label: '60%', operators: ['LuceneSource'] },
         ],
       });
+      expect(screen.getByTestId('sharedHeat-tab-b')).toBeEmptyDOMElement();
       expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent('Hide on query');
 
       await userEvent.click(screen.getByTestId('esqlQueryProfileShowOnQuery'));
 
-      expect(screen.getByTestId('sharedHeat')).toBeEmptyDOMElement();
+      expect(screen.getByTestId('sharedHeat-tab-a')).toBeEmptyDOMElement();
       expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent('Show on query');
     });
 
-    it('updates the shares on the editor when the profile of the shown query is taken again', async () => {
-      const view = (queryHeat: QueryHeat) => (
-        <EuiProvider>
-          <I18nProvider>
-            <ByCommandTab heat={queryHeat} editorQuery={query} />
-            <SharedHeat />
-          </I18nProvider>
-        </EuiProvider>
-      );
-      const { rerender } = render(view(heat));
-      await userEvent.click(screen.getByTestId('esqlQueryProfileShowOnQuery'));
+    it('offers to show the shares of this query when those of another query are on that editor', () => {
+      act(() => setQueryProfileHeat('tab-a', { query: 'FROM other', commands: [] }));
 
-      const next: QueryHeat = {
-        ...heat,
-        commands: [{ ...heat.commands[0], share: 0.9, operators: ['Other'] }, heat.commands[1]],
-      };
-      rerender(view(next));
+      renderTab(editor);
 
-      expect(JSON.parse(screen.getByTestId('sharedHeat').textContent ?? '')).toEqual({
-        query,
-        commands: [
-          { start: 0, end: 9, share: 0.9, level: 'hot', label: '90%', operators: ['Other'] },
-        ],
-      });
+      expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent('Show on query');
     });
 
-    it('does not put shares on the editor for a profile that was not shown', () => {
-      const { rerender } = render(
-        <EuiProvider>
-          <I18nProvider>
-            <ByCommandTab heat={heat} editorQuery={query} />
-            <SharedHeat />
-          </I18nProvider>
-        </EuiProvider>
-      );
+    it('does not say Hide for shares that are on the editor of another tab', async () => {
+      const { rerender } = renderTab(editor);
+      await userEvent.click(screen.getByTestId('esqlQueryProfileShowOnQuery'));
 
       rerender(
         <EuiProvider>
           <I18nProvider>
-            <ByCommandTab heat={{ ...heat }} editorQuery={query} />
-            <SharedHeat />
+            <ByCommandTab heat={heat} editor={{ id: 'tab-b', query }} />
+            <SharedHeat editorId="tab-a" />
+            <SharedHeat editorId="tab-b" />
           </I18nProvider>
         </EuiProvider>
       );
-
-      expect(screen.getByTestId('sharedHeat')).toBeEmptyDOMElement();
-    });
-
-    it('offers to show it again for another query that was shown on the editor before', async () => {
-      setQueryProfileHeat({ query: 'FROM other', commands: [] });
-      renderTab(query);
 
       expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent('Show on query');
     });

@@ -44,11 +44,13 @@ feature folders.
   here (see `profile/profile_schema.ts`). When that package is updated and `profile_schema.test.ts`
   fails, Elasticsearch changed a field the view reads. Check it.
 - **Show on query needs a host with an editor.** The inspector only offers it when the host passes
-  the query of its editor as the `editorQuery` option of the view (Discover does, in ES|QL mode), and
-  only while the profiled query is that query. The shares are kept in a small shared store
-  (`useQueryProfileHeat`), which the host reads and passes to the editor as `commandHeat`. The editor
-  shows them only while its text equals the text they were measured on, so they go away when the
-  query is edited.
+  the query of its editor and a name for that editor (`editorQuery` and `editorId`, as options of the
+  view; Discover does it in ES|QL mode, with the id of its tab), and only while the profiled query is
+  that query and the inspected request is the one that was profiled. The shares are kept in a small
+  shared store, keyed by editor id (`useQueryProfileHeat(editorId)`), so one Discover tab never shows
+  or clears the shares of another. The host reads them and passes them to the editor as `commandHeat`.
+  The editor shows them only while its text equals the text they were measured on, so they go away
+  when the query is edited, and Discover takes them off when the query runs again.
 - **The AI suggestion** needs an enterprise license and an AI connector. It is served by
   `POST /internal/esql/optimize_query` in the `esql` plugin. The suggestion is only shown, never
   applied, and it runs only when the user asks.

@@ -30,6 +30,9 @@ import type { Adapters, Request } from '@kbn/inspector-plugin/public';
 import type { ISearchStart } from '../../search';
 import type { QueryProfileView as QueryProfileViewModel } from './profile/types';
 import { ByCommandTab, computeCommandHeat, hasCommandBreakdown } from './by_command/by_command_tab';
+import type { EditorTarget } from './by_command/by_command_tab';
+import { buildQueryProfileHeat } from './by_command/query_profile_heat';
+import { setQueryProfileHeat, useQueryProfileHeat } from './by_command/query_profile_heat_store';
 import type { QueryHeat } from './by_command/map_operators_to_commands';
 import { listEsqlInspectorRequests } from './esql_inspector_requests';
 import { loadEsqlQueryProfile } from './profile/load_esql_query_profile';
@@ -222,7 +225,7 @@ const ProfileDetails = ({
   activeTab,
   showByCommand,
   requestId,
-  editorQuery,
+  editor,
   onTabChange,
 }: {
   view: QueryProfileViewModel;
@@ -230,8 +233,8 @@ const ProfileDetails = ({
   activeTab: TabId;
   showByCommand: boolean;
   requestId?: string;
-  /** The profiled query, when it is the one in the editor, so the shares can be shown on it. */
-  editorQuery?: string;
+  /** The editor, when it has the profiled query, so the shares can be shown on it. */
+  editor?: EditorTarget;
   onTabChange: (tab: TabId) => void;
 }) => {
   if (!view.hasTimeline && !showByCommand) {
@@ -279,7 +282,7 @@ const ProfileDetails = ({
       </EuiTabs>
       <EuiSpacer size="m" />
       {activeTab === 'byCommand' && heat ? (
-        <ByCommandTab heat={heat} editorQuery={editorQuery} />
+        <ByCommandTab heat={heat} editor={editor} />
       ) : view.hasTimeline ? (
         <TimelineTab key={requestId} view={view} />
       ) : null}
@@ -295,6 +298,7 @@ export const QueryProfileView = ({
   licensing,
   application,
   editorQuery,
+  editorId,
 }: {
   adapters: Adapters;
   search: Pick<ISearchStart, 'esql'>;
@@ -309,6 +313,8 @@ export const QueryProfileView = ({
    * it, and only while it is the query that was profiled.
    */
   editorQuery?: string;
+  /** Names that editor, such as a Discover tab, so that shares are only ever shown on that one. */
+  editorId?: string;
 }) => {
   const hasEnterpriseLicense = useHasEnterpriseLicense(licensing);
   const requests = useEsqlRequests(adapters);
@@ -338,12 +344,31 @@ export const QueryProfileView = ({
   const hasRequestChanged = Boolean(profiledRequest && selected?.json !== profiledRequest.json);
   // The commands have to be those of the query that was profiled, which can differ from the selected one.
   const query = readQuery(profiledRequest);
-  const isOnEditor =
-    editorQuery !== undefined && query !== undefined && editorQuery.trim() === query.trim();
+  // The shares can only go on an editor that has the query, and only from a profile of the request
+  // that is inspected now: a request that changed has other numbers, such as for a new time range.
+  const editor = useMemo<EditorTarget | undefined>(
+    () =>
+      !hasRequestChanged &&
+      editorId !== undefined &&
+      editorQuery !== undefined &&
+      query !== undefined &&
+      editorQuery.trim() === query.trim()
+        ? { id: editorId, query }
+        : undefined,
+    [hasRequestChanged, editorId, editorQuery, query]
+  );
   const heat = useMemo(
     () => (view && query ? computeCommandHeat(view, query) : undefined),
     [view, query]
   );
+  // A profile taken again for the query that is shown on the editor replaces its shares, whichever
+  // tab is open, so the editor never keeps the numbers of an older run.
+  const shownQuery = useQueryProfileHeat(editor?.id)?.query;
+  useEffect(() => {
+    if (editor && heat && shownQuery === editor.query) {
+      setQueryProfileHeat(editor.id, buildQueryProfileHeat(heat, editor.query));
+    }
+  }, [editor, heat, shownQuery]);
   const showByCommand = hasCommandBreakdown(heat);
   const activeTab =
     showByCommand && (tab === 'byCommand' || !view?.hasTimeline) ? 'byCommand' : 'timeline';
@@ -443,7 +468,7 @@ export const QueryProfileView = ({
             activeTab={activeTab}
             showByCommand={showByCommand}
             requestId={profiledRequest?.id}
-            editorQuery={isOnEditor ? query : undefined}
+            editor={editor}
             onTabChange={setTab}
           />
         </>
