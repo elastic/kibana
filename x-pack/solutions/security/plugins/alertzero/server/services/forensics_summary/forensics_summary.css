@@ -119,6 +119,8 @@
 .fs .chev.on{fill:var(--cc-color-accent-2)}
 .fs .chev-label{font:500 9.5px var(--cc-font-family);fill:var(--subdued);text-anchor:middle}
 .fs .chev-label.on{font-weight:600;fill:var(--on-fill)}
+/* A detected tactic also carries a dot, so it doesn't rely on color alone. */
+.fs .chev-mark{fill:var(--on-fill)}
 
 /* Proposals, grouped by category, each with an edge in its group's color. */
 .fs .group{margin:4px 0 2px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--subdued)}
@@ -154,12 +156,12 @@
 .fs .event-list li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fs .event-list b{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-right:6px;border-radius:50%;background:var(--cc-color-primary);color:var(--on-fill);font-size:10px;font-weight:600;vertical-align:1px}
 .fs .event-list time{margin-right:6px;font:400 12px var(--mono);color:var(--primary-text)}
+.fs .event-host{margin-right:6px;font:400 12px var(--mono);color:var(--subdued)}
 
 /* Entities and indicators, side by side. */
 .fs .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .fs .graph{display:block;width:100%;height:auto}
-.fs .edge{stroke:var(--cc-color-border);stroke-width:1.5}
-.fs .edge-label{font:400 9px var(--cc-font-family);fill:var(--subdued);text-anchor:middle}
+.fs .graph-note{font:400 9px var(--cc-font-family);fill:var(--subdued);text-anchor:middle}
 .fs .host-box{fill:var(--cc-color-surface);stroke:var(--cc-color-primary);stroke-width:1.5}
 .fs .host-label{font:600 11px var(--mono);fill:var(--primary-text);text-anchor:middle}
 .fs .node{stroke:var(--card);stroke-width:2}

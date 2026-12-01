@@ -8,6 +8,6 @@
     <div class="scale"><span>0</span><span>50</span><span>100</span></div>
     {{/hasShownAlerts}}
     {{^hasShownAlerts}}<p class="meta">The attack's {{alerts.total}} alerts are no longer in this space's alert index.</p>{{/hasShownAlerts}}
-    {{#alerts.closePending}}<p class="reach">An approved close reaches all {{alerts.total}} alerts and the attack.</p>{{/alerts.closePending}}
+    {{#alerts.closePending}}<p class="reach">An approved close closes the attack and up to {{alerts.total}} alerts; one that also belongs to another open attack stays open.</p>{{/alerts.closePending}}
   </details>
 </section>

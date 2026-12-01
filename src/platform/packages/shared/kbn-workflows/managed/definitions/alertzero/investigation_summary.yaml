@@ -5,7 +5,8 @@ description: >
   and newly added attachments, with the content of proposals — and writes metadata.summary. It
   waits until the conversation has been quiet for 10 seconds, so a burst of notes gives one
   summary. An investigation is summarized only once a proposal is attached; an escalation always
-  is. An agent execution ending, a close, or an attachment edit does not start it. The summary is
+  is. An agent execution ending, a close, an attachment edit, or the forensics summary card being
+  posted does not start it. The summary is
   one direct model call on the efficient tier, so it does not append a chat round. On an
   investigation whose Endpoint Analysis has finished, it then re-renders the forensics summary card,
   with no model call, so the card shows the summary this run wrote and any new proposal awaiting
@@ -20,6 +21,8 @@ settings:
     strategy: cancel-in-progress
     max: 1
 triggers:
+  # The card's own post is left out: the summary story doesn't include it, so the run would pay for a
+  # model call that adds nothing, reword the summary, and repost the card. Each card is its own write.
   - type: ai.conversation.updated
     on:
       condition: >-
@@ -29,6 +32,7 @@ triggers:
           or event.eventTypes: "text_note"
           or event.eventTypes: "attachment_added"
         )
+        and not event.attachmentIds: forensic-summary-*
 steps:
   - name: settle
     type: wait

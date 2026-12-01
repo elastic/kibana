@@ -7,7 +7,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { clamp, escape, once, sum } from 'lodash';
+import { clamp, escape, once, sum, uniq } from 'lodash';
 import Mustache from 'mustache';
 import type { ProposalStatus } from '@kbn/proposals-common';
 import { CUSTOM_CONTENT_MAX_HEIGHT, CUSTOM_CONTENT_MIN_HEIGHT } from '@kbn/custom-content-common';
@@ -47,6 +47,7 @@ const VERDICTS: Record<ForensicsVerdict, { label: string; className: string }> =
   confirmed_incident: { label: 'Confirmed incident', className: 'danger' },
   not_an_incident: { label: 'Not an incident', className: 'success' },
   unclear: { label: 'Unclear', className: 'warning' },
+  no_verdict: { label: 'No verdict', className: 'hollow' },
 };
 
 /** The donut's parts and legend, in reading order; class names pick each state's color. */
@@ -127,12 +128,11 @@ const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text
 const toPlainSummary = (summary: string): string => summary.replace(/\*\*|`/g, '');
 
 const buildHeader = (viewModel: ForensicsSummaryViewModel) => {
-  const { verdict, autonomy, alerts, timeline, indicators, decisions } = viewModel;
+  const { verdict, autonomy, alerts, timeline, indicators, proposalTotal } = viewModel;
   const { label: verdictLabel, className: verdictClass } = VERDICTS[verdict];
   const hasEvidence = timeline.total > 0 || indicators.length > 0;
-  const proposalCount = sum(Object.values(decisions));
   const openDecisions = countOpenDecisions(viewModel);
-  const decisionsStep = openDecisions > 0 ? 'cur' : proposalCount > 0 ? 'done' : '';
+  const decisionsStep = openDecisions > 0 ? 'cur' : proposalTotal > 0 ? 'done' : '';
   return {
     verdictLabel,
     verdictClass,
@@ -153,14 +153,30 @@ const buildHeader = (viewModel: ForensicsSummaryViewModel) => {
   };
 };
 
+/** The Decisions tile's figure: what awaits the analyst, else what is running, else what has settled. */
+const toDecisionsValue = ({
+  decisions: { awaiting, running },
+  proposalTotal,
+}: ForensicsSummaryViewModel): { value: number | string; suffix: string } => {
+  if (proposalTotal === 0) {
+    return { value: '–', suffix: 'proposals' };
+  }
+  if (awaiting > 0) {
+    return { value: awaiting, suffix: 'to decide' };
+  }
+  if (running > 0) {
+    return { value: running, suffix: 'running' };
+  }
+  return { value: proposalTotal, suffix: 'settled' };
+};
+
 const buildKpis = (viewModel: ForensicsSummaryViewModel) => {
-  const { decisions, peakRisk, scope, alerts } = viewModel;
-  const proposalCount = sum(Object.values(decisions));
-  const openDecisions = countOpenDecisions(viewModel);
-  const decisionParts: ChartPart[] = DECISION_PARTS.map(({ group, className }) => ({
-    className,
-    count: decisions[group],
-  }));
+  const { decisions, peakRisk, scope, alerts, proposalTotal } = viewModel;
+  const unlisted = proposalTotal - sum(Object.values(decisions));
+  const decisionParts: ChartPart[] = [
+    ...DECISION_PARTS.map(({ group, className }) => ({ className, count: decisions[group] })),
+    { className: 'd-closed', count: unlisted },
+  ];
   const severityParts: ChartPart[] = SEVERITIES.map((severity) => ({
     className: `s-${severity}`,
     count: alerts.shown.filter((alert) => alert.severity === severity).length,
@@ -172,13 +188,19 @@ const buildKpis = (viewModel: ForensicsSummaryViewModel) => {
   ];
   return {
     decisionsKpi: {
-      label: `${openDecisions} of ${proposalCount} proposals need a decision`,
+      label: `${decisions.awaiting} of ${countOf(
+        proposalTotal,
+        'proposal needs',
+        'proposals need'
+      )} a decision, ${decisions.running} running`,
       segments: buildDonutSegments(decisionParts),
-      value: proposalCount === 0 ? '–' : openDecisions,
-      suffix: openDecisions > 0 ? 'to decide' : proposalCount > 0 ? 'decided' : 'proposals',
-      legend: DECISION_PARTS.filter(({ group }) => decisions[group] > 0).map(
-        ({ group, label, className }) => ({ className, label: `${decisions[group]} ${label}` })
-      ),
+      ...toDecisionsValue(viewModel),
+      legend: [
+        ...DECISION_PARTS.filter(({ group }) => decisions[group] > 0).map(
+          ({ group, label, className }) => ({ className, label: `${decisions[group]} ${label}` })
+        ),
+        ...(unlisted > 0 ? [{ className: 'd-closed', label: `${unlisted} not listed` }] : []),
+      ],
     },
     peakKpi: {
       value: peakRisk ? peakRisk.score : '–',
@@ -190,8 +212,8 @@ const buildKpis = (viewModel: ForensicsSummaryViewModel) => {
             severityParts[index].count > 0 ? [`${severityParts[index].count} ${severity}`] : []
           ).join(' · ')
         : alerts.total > 0
-        ? 'alerts not in this space'
-        : 'no alerts',
+          ? 'alerts not in this space'
+          : 'no alerts',
     },
     scopeKpi: {
       value: scope.hosts,
@@ -202,10 +224,13 @@ const buildKpis = (viewModel: ForensicsSummaryViewModel) => {
   };
 };
 
-const buildDecide = ({ proposals, alerts }: ForensicsSummaryViewModel) => {
+const buildDecide = ({ proposals, proposalTotal, alerts }: ForensicsSummaryViewModel) => {
   const categories = [...new Set(proposals.map(({ category }) => category))];
   return {
-    proposalCount: countOf(proposals.length, 'proposal', 'proposals'),
+    proposalCount:
+      proposalTotal > proposals.length
+        ? `${proposals.length} of ${proposalTotal} proposals, open ones first`
+        : countOf(proposals.length, 'proposal', 'proposals'),
     proposalGroups: categories.map((category) => ({
       label: capitalize(category),
       proposals: proposals
@@ -240,22 +265,28 @@ const buildDecide = ({ proposals, alerts }: ForensicsSummaryViewModel) => {
   };
 };
 
-const buildTimeline = ({ timeline, alerts, host }: ForensicsSummaryViewModel) => {
+/** The timeline's heading describes the events it lists, which are the first of them when there are more. */
+const buildTimeline = ({ timeline, alerts }: ForensicsSummaryViewModel) => {
   const { events, total } = timeline;
   const plot = buildTimelinePlot(events, alerts.shown);
   const moreEvents = total - events.length;
+  const hosts = uniq(events.flatMap(({ host }) => (host ? [host] : [])));
   return {
     hasTimeline: events.length > 0,
     timelineMeta: [
-      countOf(total, 'event', 'events'),
+      moreEvents > 0
+        ? `${events.length} of ${total} events shown`
+        : countOf(total, 'event', 'events'),
       ...(plot ? [`over ${countOf(plot.spanMinutes, 'minute', 'minutes')}`] : []),
-      ...(host ? [`on ${host}`] : []),
+      ...(hosts.length === 1 ? [`on ${hosts[0]}`] : []),
+      ...(hosts.length > 1 ? [`on ${hosts.length} hosts`] : []),
     ].join(' '),
     plot,
-    eventList: events.map(({ timestamp, description }, index) => ({
+    eventList: events.map(({ timestamp, host, description }, index) => ({
       number: index + 1,
       time: formatTimeOfDay(timestamp),
       title: formatUtc(timestamp, SECONDS),
+      host: hosts.length > 1 && host ? truncateText(host, 24) : undefined,
       description: truncateText(description.replace(/\s+/g, ' '), 140),
     })),
     moreEvents: moreEvents > 0 ? moreEvents : undefined,
@@ -307,6 +338,10 @@ const buildContext = (viewModel: ForensicsSummaryViewModel, css: string) => ({
   chevrons: buildChevrons(viewModel.killChain),
   hasKillChain: viewModel.killChain.length > 0,
   detectedTactics: viewModel.killChain.filter(({ detected }) => detected).length,
+  detectedTacticNames: viewModel.killChain
+    .filter(({ detected }) => detected)
+    .map(({ name }) => name)
+    .join(', '),
   ...buildDecide(viewModel),
   ...buildTimeline(viewModel),
   ...buildIndicators(viewModel),
@@ -319,13 +354,6 @@ const buildContext = (viewModel: ForensicsSummaryViewModel, css: string) => ({
  * `--cc-*` theme tokens, mixes of them, and `light-dark()` pairs where EUI has no token, so the card
  * follows each viewer's theme. A card taller than its height scrolls.
  */
-const SUMMARY_CALLOUT_PATTERN =
-  /[ \t]*<div class="callout"><p class="clamp2"><strong class="callout-title">What happened · <\/strong>.*?<\/p><\/div>\n?/s;
-
-/** The card's HTML without the summary callout, so two cards can be compared for everything but the summary. */
-export const stripSummaryCallout = (html: string): string =>
-  html.replace(SUMMARY_CALLOUT_PATTERN, '');
-
 export const renderForensicsSummaryHtml = (
   viewModel: ForensicsSummaryViewModel
 ): { html: string; height: number } => {

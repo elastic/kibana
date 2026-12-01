@@ -17,7 +17,7 @@ import {
 } from '@kbn/custom-content-common';
 import { sanitizeHtml } from '@kbn/custom-content-renderer';
 import { falsePositiveInputs, fixtureInputs } from './__fixtures__/forensics_summary_inputs';
-import { renderForensicsSummaryHtml, stripSummaryCallout } from './render_forensics_summary_html';
+import { renderForensicsSummaryHtml } from './render_forensics_summary_html';
 import { buildForensicsSummaryViewModel } from './view_model';
 
 const fixtureViewModel = buildForensicsSummaryViewModel(fixtureInputs);
@@ -41,11 +41,11 @@ describe('renderForensicsSummaryHtml', () => {
     expect(text).toContain('Kill chain 4 of 14 MITRE ATT&CK tactics');
     expect(text).toContain('Close the attack and its 3 alerts');
     expect(text).toContain('Awaiting approval');
-    expect(text).toContain('closes 3 alerts');
+    expect(text).toContain('closes up to 3 alerts');
     expect(text).toContain('Timeline 2 events over 3 minutes on win-fin-07');
     expect(text).toContain('Entities from the indicators');
     expect(text).toContain('Indicators 8 extracted');
-    expect(text).toContain('An approved close reaches all 3 alerts and the attack.');
+    expect(text).toContain('An approved close closes the attack and up to 3 alerts');
   });
 
   it('labels every time it shows as UTC', () => {
@@ -76,7 +76,7 @@ describe('renderForensicsSummaryHtml', () => {
     const { html } = renderForensicsSummaryHtml(emptyViewModel);
     const text = textOf(html);
     expect(text).toContain('Endpoint analysis');
-    expect(text).toContain('Unclear');
+    expect(html).toContain('<span class="badge hollow">No verdict</span>');
     expect(text).toContain('No endpoint evidence');
     expect(text).toContain('Endpoint Analysis proposed nothing for this host.');
     expect(text).not.toContain('Kill chain');
@@ -99,9 +99,9 @@ describe('renderForensicsSummaryHtml', () => {
     expect(text).toContain(
       'Close as a false positive: the activity is the scheduled packaging job.'
     );
-    expect(text).toContain('closes 2 alerts');
+    expect(text).toContain('closes up to 2 alerts');
     expect(html).toContain('<details class="alerts" open>');
-    expect(text).toContain('An approved close reaches all 2 alerts and the attack.');
+    expect(text).toContain('An approved close closes the attack and up to 2 alerts');
     expect(text).not.toContain('Searched');
     expect(text).not.toContain('Timeline');
     expect(text).not.toContain('Entities');
@@ -126,18 +126,76 @@ describe('renderForensicsSummaryHtml', () => {
     );
   });
 
-  it('strips exactly the summary callout, whatever the summary says', () => {
-    const without = renderForensicsSummaryHtml(
-      buildForensicsSummaryViewModel({ ...fixtureInputs, summary: undefined })
-    ).html;
-    for (const summary of ['One short sentence.', 'Line one.\n\nA <b>second</b> {{ one }}.']) {
-      const { html } = renderForensicsSummaryHtml(
-        buildForensicsSummaryViewModel({ ...fixtureInputs, summary })
+  it('shows an analysis that returned unclear apart from one that never ran', () => {
+    const unclear = buildForensicsSummaryViewModel({ ...fixtureInputs, verdict: 'unclear' });
+    expect(renderForensicsSummaryHtml(unclear).html).toContain(
+      '<span class="badge warning">Unclear</span>'
+    );
+    const notRun = buildForensicsSummaryViewModel({ ...fixtureInputs, verdict: undefined });
+    expect(renderForensicsSummaryHtml(notRun).html).toContain(
+      '<span class="badge hollow">No verdict</span>'
+    );
+  });
+
+  it('counts only proposals awaiting an analyst as to decide, and names running and settled ones', () => {
+    const withStatuses = (statuses: Array<'pending' | 'executing' | 'succeeded'>) =>
+      textOf(
+        renderForensicsSummaryHtml(
+          buildForensicsSummaryViewModel({
+            ...fixtureInputs,
+            proposals: fixtureInputs.proposals.map((proposal, index) => ({
+              ...proposal,
+              status: statuses[index],
+            })),
+          })
+        ).html
       );
-      expect(html).not.toBe(without);
-      expect(stripSummaryCallout(html)).toBe(without);
+    expect(withStatuses(['pending', 'executing', 'succeeded'])).toContain('Decisions 1to decide');
+    expect(withStatuses(['executing', 'executing', 'succeeded'])).toContain('Decisions 2running');
+    expect(withStatuses(['succeeded', 'succeeded', 'succeeded'])).toContain('Decisions 3settled');
+  });
+
+  it('says how many proposals the list leaves out', () => {
+    const { html } = renderForensicsSummaryHtml(
+      buildForensicsSummaryViewModel({ ...fixtureInputs, proposalTotal: 60 })
+    );
+    const text = textOf(html);
+    expect(text).toContain('Decide 3 of 60 proposals, open ones first');
+    expect(text).toContain('57 not listed');
+    expect(html).toContain('aria-label="1 of 60 proposals need a decision, 0 running"');
+  });
+
+  it('marks detected tactics without relying on color, and names them', () => {
+    const { html } = renderForensicsSummaryHtml(fixtureViewModel);
+    const detected = fixtureViewModel.killChain.filter(({ detected: on }) => on);
+    expect(html.match(/class="chev-mark"/g)).toHaveLength(detected.length);
+    expect(html).toContain(
+      `aria-label="MITRE ATT&amp;CK tactics detected in this attack: ${detected
+        .map(({ name }) => name)
+        .join(', ')}"`
+    );
+  });
+
+  it('describes the events it lists, with the host of each when they span several', () => {
+    const events = Array.from({ length: 10 }, (_, index) => ({
+      timestamp: `2026-11-02T08:${String(10 + index).padStart(2, '0')}:00Z`,
+      host: index % 2 ? 'win-fin-08' : 'win-fin-07',
+      description: `event ${index}`,
+    }));
+    const { html } = renderForensicsSummaryHtml(
+      buildForensicsSummaryViewModel({ ...fixtureInputs, timeline: { events } })
+    );
+    const text = textOf(html);
+    expect(text).toContain('Timeline 8 of 10 events shown over 7 minutes on 2 hosts');
+    expect(html).toContain('<span class="event-host">win-fin-08</span>event 1');
+  });
+
+  it('draws no edge claiming how the indicators relate to the host', () => {
+    const { html } = renderForensicsSummaryHtml(fixtureViewModel);
+    expect(html).not.toContain('class="edge');
+    for (const claim of ['ran as', 'connected', 'reached']) {
+      expect(textOf(html)).not.toContain(claim);
     }
-    expect(stripSummaryCallout(without)).toBe(without);
   });
 
   it('escapes data, including braces, so neither markup nor a template survives', () => {

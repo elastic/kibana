@@ -18,8 +18,9 @@ import {
 } from './constants';
 import type { ForensicsSummaryInputs } from './types';
 
+/** `no_verdict` is an analysis that never ran, as when no host or endpoint telemetry was found. */
 const verdictSchema = lazySchema(() =>
-  z.enum(['confirmed_incident', 'not_an_incident', 'unclear'])
+  z.enum(['confirmed_incident', 'not_an_incident', 'unclear', 'no_verdict'])
 );
 const decisionGroupSchema = lazySchema(() =>
   z.enum(['awaiting', 'running', 'done', 'failed', 'closed'])
@@ -43,6 +44,8 @@ export const forensicsSummaryViewModelSchema = lazySchema(() =>
     analyzedAt: z.string().optional(),
     summary: z.string().optional(),
     decisions: z.record(decisionGroupSchema, z.number().int().min(0)),
+    /** How many proposals the Investigation has; more than `proposals` holds when the list was cut. */
+    proposalTotal: z.number().int().min(0),
     peakRisk: z.object({ score: z.number(), severity: severitySchema }).optional(),
     scope: z.object({
       hosts: z.number().int().min(0),
@@ -159,6 +162,9 @@ const toAgent = (actionInput: Record<string, unknown> | undefined) => {
 };
 
 const toVerdict = (value: string | undefined): ForensicsVerdict => {
+  if (!value) {
+    return 'no_verdict';
+  }
   const parsed = verdictSchema.safeParse(value);
   return parsed.success ? parsed.data : 'unclear';
 };
@@ -249,6 +255,7 @@ export const buildForensicsSummaryViewModel = (
     analyzedAt: inputs.analyzedAt,
     summary: inputs.summary?.trim() || undefined,
     decisions,
+    proposalTotal: Math.max(inputs.proposalTotal ?? 0, proposals.length),
     peakRisk: peak ? { score: peak.riskScore, severity: toSeverity(peak.severity) } : undefined,
     scope: {
       hosts,

@@ -202,6 +202,22 @@ describe('buildForensicsSummaryViewModel', () => {
     expect(viewModel.verdict).toBe('unclear');
     expect(viewModel.peakRisk).toEqual({ score: 10, severity: 'low' });
   });
+
+  it('reads a blank verdict, an analysis that never ran, as no verdict', () => {
+    for (const verdict of [undefined, '']) {
+      expect(buildForensicsSummaryViewModel({ ...fixtureInputs, verdict }).verdict).toBe(
+        'no_verdict'
+      );
+    }
+  });
+
+  it('counts every proposal the Investigation has, never fewer than it lists', () => {
+    const { proposals } = fixtureInputs;
+    expect(
+      buildForensicsSummaryViewModel({ ...fixtureInputs, proposalTotal: 60 }).proposalTotal
+    ).toBe(60);
+    expect(buildForensicsSummaryViewModel(fixtureInputs).proposalTotal).toBe(proposals.length);
+  });
 });
 
 describe('toPlainAttackTitle', () => {

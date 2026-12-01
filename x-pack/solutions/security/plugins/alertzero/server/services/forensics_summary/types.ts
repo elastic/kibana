@@ -34,6 +34,13 @@ export interface ForensicsProposal {
   actionInput?: Record<string, unknown>;
 }
 
+export interface ForensicsProposals {
+  /** At most `MAX_PROPOSALS`, every open one first. */
+  proposals: readonly ForensicsProposal[];
+  /** How many the Investigation has, superseded revisions left out; more than are listed when truncated. */
+  total: number;
+}
+
 export interface ForensicsAlert {
   ruleName: string;
   severity: string;
@@ -62,5 +69,7 @@ export interface ForensicsSummaryInputs {
   };
   iocs?: Partial<Record<IocKind, readonly ForensicsIoc[]>>;
   proposals: readonly ForensicsProposal[];
+  /** How many proposals the Investigation has, when more than `proposals` lists. */
+  proposalTotal?: number;
   alerts: readonly ForensicsAlert[];
 }

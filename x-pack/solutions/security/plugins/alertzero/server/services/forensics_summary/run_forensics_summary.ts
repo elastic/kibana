@@ -21,8 +21,8 @@ import {
   readAttackAlerts,
   readForensicsAttachments,
 } from './read_forensics_inputs';
-import { renderForensicsSummaryHtml, stripSummaryCallout } from './render_forensics_summary_html';
-import type { ForensicsProposal } from './types';
+import { renderForensicsSummaryHtml } from './render_forensics_summary_html';
+import type { ForensicsProposals } from './types';
 import { buildForensicsSummaryViewModel } from './view_model';
 import type { ForensicsSummaryViewModel } from './view_model';
 
@@ -38,12 +38,12 @@ export type ForensicsAttachmentWriter = Pick<AttachmentPublicClient, 'create' | 
 export interface RunForensicsSummaryDeps {
   getConversationClient: (request: KibanaRequest) => Promise<ForensicsConversationReader>;
   getAttachmentsClient: (request: KibanaRequest) => Promise<ForensicsAttachmentWriter>;
-  /** The Investigation's proposals, newest first, superseded revisions left out. */
+  /** The Investigation's proposals, open ones first, superseded revisions left out. */
   listProposals: (
     conversationId: string,
     spaceId: string,
     request: KibanaRequest
-  ) => Promise<ForensicsProposal[]>;
+  ) => Promise<ForensicsProposals>;
   logger?: Logger;
 }
 
@@ -83,8 +83,8 @@ const listSummaryCards = (attachments: readonly VersionedAttachment[], kiId: str
  * The chat draws a posted card at the version it was posted with, and an update can't change that. So when
  * anything the card shows changes (proposals raised, decided or settled, new findings), the card is posted
  * again as a new attachment and the cards before it are deleted, which drops them from the chat: it shows
- * one card, the latest. A summary that is only reworded does not repost it: the posted card starts a summary
- * run, whose model text differs every time, so that would repost the card for ever.
+ * one card, the latest. Posting the card does not start a summary run (the workflow's trigger leaves the
+ * card's own writes out), so a new summary always reflects new content and reposting for it settles.
  */
 export const runForensicsSummary = async ({
   request,
@@ -113,7 +113,7 @@ export const runForensicsSummary = async ({
   }
 
   const conversationClient = await deps.getConversationClient(request);
-  const [conversation, proposals] = await Promise.all([
+  const [conversation, { proposals, total: proposalTotal }] = await Promise.all([
     conversationClient.get(conversationId),
     deps.listProposals(conversationId, spaceId, request),
   ]);
@@ -141,6 +141,7 @@ export const runForensicsSummary = async ({
     timeline,
     iocs,
     proposals,
+    proposalTotal,
     alerts,
   });
   const { html, height } = renderForensicsSummaryHtml(viewModel);
@@ -155,6 +156,25 @@ export const runForensicsSummary = async ({
   const activeCards = cards.filter(({ attachment }) => attachment.active !== false);
   const current = activeCards[activeCards.length - 1]?.attachment;
   const attachmentsClient = await deps.getAttachmentsClient(request);
+  // Cancelled while the client resolved: posting from this run's older read could take the id the newer run posts as.
+  if (abortSignal?.aborted) {
+    return { skipped: true, reason: 'cancelled' };
+  }
+
+  /** Deletes older cards; one a failed delete leaves behind goes on the next run, whether it posts or not. */
+  const deleteCards = async (older: ReadonlyArray<{ attachment: VersionedAttachment }>) => {
+    for (const { attachment } of older) {
+      try {
+        await attachmentsClient.delete({ conversationId, attachmentId: attachment.id });
+      } catch (error) {
+        deps.logger?.warn(
+          `forensics summary: could not delete the older card ${
+            attachment.id
+          } on ${conversationId}: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    }
+  };
 
   if (current) {
     const previous = renderedCardSchema.safeParse(getAttachmentData(attachments, current.id));
@@ -164,19 +184,8 @@ export const runForensicsSummary = async ({
       previous.data.visualization.height === height &&
       current.description === description;
     if (unchanged) {
+      await deleteCards(activeCards.slice(0, -1));
       return { skipped: true, reason: 'unchanged', attachment_id: current.id };
-    }
-    // The summary is model text, reworded on every run, and a new card starts a run: posting for a reworded
-    // summary would never settle. The card shows the newer summary the next time something else changes.
-    const previousHtml = previous.success ? previous.data.visualization.template : undefined;
-    const summaryOnly =
-      previousHtml !== undefined &&
-      stripSummaryCallout(previousHtml) !== previousHtml &&
-      viewModel.summary !== undefined &&
-      stripSummaryCallout(previousHtml) === stripSummaryCallout(html) &&
-      current.description === description;
-    if (summaryOnly) {
-      return { skipped: true, reason: 'summary_only', attachment_id: current.id };
     }
   }
 
@@ -192,18 +201,8 @@ export const runForensicsSummary = async ({
     render_inline: true,
     access: 'converse',
   });
-  // Every older card is deleted, not just the last, so one that a failed delete left behind goes on the next post.
-  for (const { attachment } of activeCards) {
-    try {
-      await attachmentsClient.delete({ conversationId, attachmentId: attachment.id });
-    } catch (error) {
-      deps.logger?.warn(
-        `forensics summary: could not delete the older card ${
-          attachment.id
-        } on ${conversationId}: ${error instanceof Error ? error.message : String(error)}`
-      );
-    }
-  }
+  // Posted before the older cards go, so the chat never shows no card.
+  await deleteCards(activeCards);
   deps.logger?.debug(`forensics summary: posted ${attachmentId} on ${conversationId}`);
   return {
     skipped: false,

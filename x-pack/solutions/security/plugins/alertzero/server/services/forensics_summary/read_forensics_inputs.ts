@@ -7,7 +7,8 @@
 
 import type { VersionedAttachment } from '@kbn/agent-builder-common';
 import { getLatestVersion } from '@kbn/agent-builder-common';
-import type { ElasticsearchClient } from '@kbn/core/server';
+import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
+import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
   ANALYZE_ENDPOINT_KI_TYPE,
@@ -15,11 +16,55 @@ import {
   FORENSICS_AI_INDEX_ID,
   MAX_ALERTS,
   MAX_ALERT_IDS,
+  MAX_PROPOSALS,
   getForensicsAttachmentIds,
 } from './constants';
 import type { IocKind } from './constants';
-import type { ForensicsAlert, ForensicsSummaryInputs } from './types';
+import type { ForensicsAlert, ForensicsProposals, ForensicsSummaryInputs } from './types';
 import { toPlainAttackTitle } from './view_model';
+
+/**
+ * The Investigation's proposals the card shows, superseded revisions left out, and how many it has in all.
+ * The open ones are read on their own: by newest alone, an older one still awaiting a decision could fall
+ * past the limit behind newer settled ones. Checks the caller may read proposals first, because the service
+ * reads as the internal user.
+ */
+export const listForensicsProposals = async ({
+  proposalsService,
+  proposalPrivileges,
+  conversationId,
+  spaceId,
+  request,
+}: {
+  proposalsService: Pick<ReturnType<ProposalsPluginStart['getProposalsService']>, 'list'>;
+  proposalPrivileges: Pick<
+    ReturnType<ProposalsPluginStart['getProposalPrivileges']>,
+    'assertCanRead'
+  >;
+  conversationId: string;
+  spaceId: string;
+  request: KibanaRequest;
+}): Promise<ForensicsProposals> => {
+  await proposalPrivileges.assertCanRead(request);
+  const query = {
+    conversationId,
+    excludeSuperseded: true,
+    excludeExpired: false,
+    order: 'newest',
+    size: MAX_PROPOSALS,
+    from: 0,
+  } as const;
+  const [open, newest] = await Promise.all([
+    proposalsService.list({ ...query, statuses: ['pending', 'executing'] }, spaceId, request),
+    proposalsService.list(query, spaceId, request),
+  ]);
+  const openIds = new Set(open.proposals.map(({ id }) => id));
+  const proposals = [
+    ...open.proposals,
+    ...newest.proposals.filter(({ id }) => !openIds.has(id)),
+  ].slice(0, MAX_PROPOSALS);
+  return { proposals, total: Math.max(newest.total, proposals.length) };
+};
 
 /** The finished Endpoint Analysis of an Investigation, from its indicator. */
 export interface EndpointAnalysisIndicator {
@@ -203,7 +248,12 @@ export const readAttackAlerts = async ({
       ignore_unavailable: true,
       allow_no_indices: true,
       size: MAX_ALERTS,
-      sort: [{ 'kibana.alert.risk_score': { order: 'desc', unmapped_type: 'float' } }],
+      // The card is compared byte for byte, so equal scores must not come back in another order or subset.
+      sort: [
+        { 'kibana.alert.risk_score': { order: 'desc', unmapped_type: 'float' } },
+        { '@timestamp': { order: 'desc', unmapped_type: 'date' } },
+        { 'kibana.alert.uuid': { order: 'asc', unmapped_type: 'keyword' } },
+      ],
       _source: false,
       fields: [...ALERT_FIELDS],
       query: { ids: { values: alertIds.slice(0, MAX_ALERT_IDS) } },

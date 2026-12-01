@@ -8,6 +8,7 @@
  */
 
 import { parse } from 'yaml';
+import { fromKueryExpression } from '@kbn/es-query';
 import { ALERTZERO_INVESTIGATION_SUMMARY_WORKFLOW } from './investigation_summary';
 import { createWorkflowLiquidEngine } from '../../../common/utils';
 
@@ -35,6 +36,9 @@ describe('AlertZero investigation summary workflow', () => {
     expect(condition).toContain('event.eventTypes: "text_note"');
     expect(condition).toContain('event.eventTypes: "attachment_added"');
     expect(condition).not.toContain('execution_terminated');
+    // The card's own post would only reword the summary and post the card again.
+    expect(condition).toContain('not event.attachmentIds: forensic-summary-*');
+    expect(() => fromKueryExpression(condition)).not.toThrow();
     expect(definition.settings.concurrency).toEqual({
       key: '{{ workflow.id }}:{{ event.conversationId }}',
       strategy: 'cancel-in-progress',

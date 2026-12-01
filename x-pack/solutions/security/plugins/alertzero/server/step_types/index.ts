@@ -14,7 +14,7 @@ import {
 } from '../workers';
 import { getResolveProposalsStepDefinition } from './resolve_proposals';
 import { getRenderForensicsSummaryStepDefinition } from './render_forensics_summary';
-import { MAX_PROPOSALS as MAX_FORENSICS_SUMMARY_PROPOSALS } from '../services/forensics_summary/constants';
+import { listForensicsProposals } from '../services/forensics_summary/read_forensics_inputs';
 import {
   getSummarizeInvestigationStepDefinition,
   type SummarizeInvestigationStepDependencies,
@@ -67,19 +67,14 @@ export const registerStepDefinitions = ({
       getAttachmentsClient: (request) => getAgentBuilderAttachments().getScopedClient({ request }),
       listProposals: async (conversationId, spaceId, request) => {
         assertStarted();
-        const { proposals } = await getProposalsPlugin().getProposalsService().list(
-          {
-            conversationId,
-            excludeSuperseded: true,
-            excludeExpired: false,
-            order: 'newest',
-            size: MAX_FORENSICS_SUMMARY_PROPOSALS,
-            from: 0,
-          },
+        const proposalsPlugin = getProposalsPlugin();
+        return listForensicsProposals({
+          proposalsService: proposalsPlugin.getProposalsService(),
+          proposalPrivileges: proposalsPlugin.getProposalPrivileges(),
+          conversationId,
           spaceId,
-          request
-        );
-        return proposals;
+          request,
+        });
       },
       logger,
     })

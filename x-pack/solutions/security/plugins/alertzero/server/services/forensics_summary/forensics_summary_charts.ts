@@ -181,9 +181,7 @@ export interface GraphNode {
   label: string;
   kind: string;
   className: string;
-  edgeLabel: string;
   y: number;
-  edgeLabelY: number;
 }
 
 /** The host box sits at the middle of a 340 × 170 box; nodes stack around its center line. */
@@ -193,17 +191,15 @@ const MAX_LEFT_NODES = 2;
 const MAX_RIGHT_NODES = 3;
 const MAX_IPS = 2;
 
-const stack = <T extends Omit<GraphNode, 'y' | 'edgeLabelY'>>(nodes: readonly T[]): GraphNode[] => {
+const stack = <T extends Omit<GraphNode, 'y'>>(nodes: readonly T[]): GraphNode[] => {
   const top = GRAPH_CENTER_Y - ((nodes.length - 1) * GRAPH_ROW) / 2;
-  return nodes.map((node, index) => {
-    const y = top + index * GRAPH_ROW;
-    return { ...node, y, edgeLabelY: (y + GRAPH_CENTER_Y) / 2 - 4 };
-  });
+  return nodes.map((node, index) => ({ ...node, y: top + index * GRAPH_ROW }));
 };
 
 /**
- * The host with the identities that ran on it to its left, and the network destinations and other
- * hosts it reached to its right. Class names pick each kind's `--cc-vis-*` color.
+ * The host with the indicators' identities to its left, and their network destinations and other hosts
+ * to its right. The indicators are listed for the whole Investigation and don't say which host ran as an
+ * identity or reached a destination, so no edge joins them. Class names pick each kind's `--cc-vis-*` color.
  */
 export const buildEntityGraph = ({
   host,
@@ -222,7 +218,6 @@ export const buildEntityGraph = ({
       label: truncateText(value, 14),
       kind: 'USER',
       className: getIocKindClass('compromised_identities'),
-      edgeLabel: 'ran as',
     }))
   );
   const right = stack(
@@ -232,7 +227,6 @@ export const buildEntityGraph = ({
         label: truncateText(value, 16),
         kind: 'IP',
         className: getIocKindClass('ips'),
-        edgeLabel: 'connected',
       })),
       ...hosts
         .filter((value) => value !== host)
@@ -241,7 +235,6 @@ export const buildEntityGraph = ({
           label: truncateText(value.split('.')[0], 16),
           kind: 'HOST',
           className: getIocKindClass('affected_hosts'),
-          edgeLabel: 'reached',
         })),
     ].slice(0, MAX_RIGHT_NODES)
   );

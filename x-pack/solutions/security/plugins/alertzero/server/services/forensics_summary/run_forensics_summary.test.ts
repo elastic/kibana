@@ -105,7 +105,7 @@ const setup = ({
       get: async () => ({ metadata: { summary: fixtureInputs.summary ?? '' }, attachments }),
     }),
     getAttachmentsClient: async () => attachmentsClient,
-    listProposals: jest.fn().mockResolvedValue(proposals),
+    listProposals: jest.fn().mockResolvedValue({ proposals, total: proposals.length }),
     logger: loggingSystemMock.createLogger(),
   };
   const run = (abortSignal?: AbortSignal) =>
@@ -192,23 +192,37 @@ describe('runForensicsSummary', () => {
     expect(attachmentsClient.create).not.toHaveBeenCalled();
   });
 
-  // The posted card starts a summary run, whose model text differs every time. Posting again for it
-  // would start another run, and so on for ever.
-  it('leaves the card alone when only the summary was reworded', async () => {
-    const reworded = expectedCard(fixtureInputs.proposals, 'The same story, told another way.');
+  it('deletes an older card a failed delete left behind, even when the card is current', async () => {
+    const { data, description } = expectedCard();
+    const { run, attachmentsClient } = setup({
+      attachments: [
+        ...evidenceAttachments(),
+        versioned(ids.summary, data, description),
+        versioned(`${ids.summary}-2`, data, description),
+      ],
+    });
+    await expect(run()).resolves.toEqual({
+      skipped: true,
+      reason: 'unchanged',
+      attachment_id: `${ids.summary}-2`,
+    });
+    expect(attachmentsClient.create).not.toHaveBeenCalled();
+    expect(attachmentsClient.delete.mock.calls).toEqual([
+      [{ conversationId: CONVERSATION_ID, attachmentId: ids.summary }],
+    ]);
+  });
+
+  // The card's own post doesn't start a summary run, so a new summary comes from new content.
+  it('posts the card again when the summary changed', async () => {
+    const reworded = expectedCard(fixtureInputs.proposals, 'An older summary, before a new note.');
     const { run, attachmentsClient } = setup({
       attachments: [
         ...evidenceAttachments(),
         versioned(ids.summary, reworded.data, reworded.description),
       ],
     });
-    await expect(run()).resolves.toEqual({
-      skipped: true,
-      reason: 'summary_only',
-      attachment_id: ids.summary,
-    });
-    expect(attachmentsClient.create).not.toHaveBeenCalled();
-    expect(attachmentsClient.delete).not.toHaveBeenCalled();
+    await expect(run()).resolves.toMatchObject({ action: 'reposted' });
+    expect(attachmentsClient.create).toHaveBeenCalledTimes(1);
   });
 
   it('posts the card again when the first summary arrives', async () => {
@@ -398,10 +412,35 @@ describe('runForensicsSummary', () => {
     // Cancelled while the proposals, which take no signal, are being read.
     (deps.listProposals as jest.Mock).mockImplementation(async () => {
       controller.abort();
-      return fixtureInputs.proposals;
+      return { proposals: fixtureInputs.proposals, total: fixtureInputs.proposals.length };
     });
     await expect(run(controller.signal)).resolves.toEqual({ skipped: true, reason: 'cancelled' });
     expect(attachmentsClient.create).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing when a newer run cancels it while the attachments client resolves', async () => {
+    const controller = new AbortController();
+    const { run, attachmentsClient, deps } = setup();
+    deps.getAttachmentsClient = async () => {
+      controller.abort();
+      return attachmentsClient;
+    };
+    await expect(run(controller.signal)).resolves.toEqual({ skipped: true, reason: 'cancelled' });
+    expect(attachmentsClient.create).not.toHaveBeenCalled();
+    expect(attachmentsClient.delete).not.toHaveBeenCalled();
+  });
+
+  it('counts every proposal the Investigation has when the list was cut', async () => {
+    const { run, attachmentsClient, deps } = setup();
+    (deps.listProposals as jest.Mock).mockResolvedValue({
+      proposals: fixtureInputs.proposals,
+      total: 60,
+    });
+    await run();
+    const [[{ data }]] = attachmentsClient.create.mock.calls;
+    expect(data.visualization.template).toContain(
+      `${fixtureInputs.proposals.length} of 60 proposals, open ones first`
+    );
   });
 
   it('passes the abort signal to its searches', async () => {
