@@ -38,7 +38,10 @@ import type {
   WorkflowSettings,
 } from '@kbn/workflows';
 import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
-import { scheduledWorkflowTaskParamsSchema } from '@kbn/workflows/server';
+import {
+  computeScheduleFingerprint,
+  scheduledWorkflowTaskParamsSchema,
+} from '@kbn/workflows/server';
 import {
   getConcurrencyGroupLock,
   setConcurrencyGroupLock,
@@ -67,6 +70,7 @@ import {
   MISSING_EXECUTION_IDENTITY_MESSAGE,
   UNKNOWN_EXECUTION_IDENTITY,
 } from './lib/execution_identity';
+import { getApiKeyCreation } from './lib/get_api_key_creation';
 import type { ResolvedExecutionIdentity } from './lib/get_user';
 import { getAuthenticatedUser } from './lib/get_user';
 import { getWorkflowExecutionName } from './lib/get_workflow_execution_name';
@@ -1151,8 +1155,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   workflow.valid &&
                   workflow.definition?.triggers?.some(({ type }) => type === 'scheduled');
                 // A schedule created before revisions existed has none on either side. Every save
-                // then replaced the task key with the editor's, so it is bound when its key belongs
-                // to the user who saved the workflow last.
+                // then replaced the task key with the editor's right after writing the document.
+                // It is bound when its key belongs to the user who saved last and was created
+                // after that save. A failed refresh leaves an older key behind, which fails this.
                 const isLegacyBinding = !scheduledRevision && !workflow.scheduledRevision;
                 const legacyIdentity =
                   isSchedulable && isLegacyBinding
@@ -1163,13 +1168,22 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                       )
                     : undefined;
                 const legacyKeyOwner = legacyIdentity?.user?.username;
+                const legacyOwnerSavedLast = Boolean(
+                  legacyKeyOwner &&
+                  legacyKeyOwner === workflow.lastUpdatedBy &&
+                  !RESERVED_WORKFLOW_ACTORS.has(workflow.lastUpdatedBy)
+                );
+                const legacyKeyCreation =
+                  legacyOwnerSavedLast && isLegacyBinding
+                    ? await getApiKeyCreation(fakeRequest, coreStart.elasticsearch.client)
+                    : undefined;
                 const isBound = isLegacyBinding
-                  ? Boolean(
-                      legacyKeyOwner &&
-                      legacyKeyOwner === workflow.lastUpdatedBy &&
-                      !RESERVED_WORKFLOW_ACTORS.has(workflow.lastUpdatedBy)
-                    )
-                  : scheduledRevision === workflow.scheduledRevision;
+                  ? legacyKeyCreation !== undefined &&
+                    legacyKeyCreation >= workflow.lastUpdatedAt.getTime()
+                  : // The revision binds the task to a save. The fingerprint binds that save to the
+                    // yaml it wrote, so a writer that kept the revision but changed the yaml fails.
+                    scheduledRevision === workflow.scheduledRevision &&
+                    workflow.scheduledDefinitionHash === computeScheduleFingerprint(workflow.yaml);
                 if (!isSchedulable || !isBound) {
                   logger.warn(
                     `Skipping scheduled workflow ${workflowId}: the schedule needs to be refreshed.`

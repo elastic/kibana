@@ -419,6 +419,43 @@ describe('WorkflowTaskScheduler', () => {
         expect.stringContaining('Failed to bulk unschedule workflow tasks')
       );
     });
+
+    describe('with a condition on each workflow', () => {
+      it('removes each task conditionally instead of bulk-removing them', async () => {
+        const mockTm = makeMockTaskManager();
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+        const shouldRemove = jest.fn(async (id: string) => id === 'wf-1');
+
+        await scheduler.bulkUnscheduleWorkflowTasks(['wf-1', 'wf-2'], shouldRemove);
+
+        expect(mockTm.bulkRemove).not.toHaveBeenCalled();
+        expect(mockTm.removeIfExists).toHaveBeenCalledTimes(2);
+        // Task Manager runs the condition itself, right before it deletes the task.
+        const conditions = mockTm.removeIfExists.mock.calls.map(([, condition]) => condition!);
+        await expect(Promise.all(conditions.map((condition) => condition()))).resolves.toEqual([
+          true,
+          false,
+        ]);
+        expect(shouldRemove.mock.calls.map(([id]) => id)).toEqual(['wf-1', 'wf-2']);
+      });
+
+      it('keeps going and logs when one removal fails', async () => {
+        const mockTm = makeMockTaskManager();
+        mockTm.removeIfExists
+          .mockRejectedValueOnce(new Error('delete failed'))
+          .mockResolvedValueOnce(undefined);
+        const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+        await expect(
+          scheduler.bulkUnscheduleWorkflowTasks(['wf-1', 'wf-2'], async () => true)
+        ).resolves.toBeUndefined();
+
+        expect(mockTm.removeIfExists).toHaveBeenCalledTimes(2);
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('Failed to unschedule tasks for deleted workflow wf-1')
+        );
+      });
+    });
   });
 
   describe('updateWorkflowTasks', () => {

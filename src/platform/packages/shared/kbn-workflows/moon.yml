@@ -31,6 +31,7 @@ dependsOn:
   - '@kbn/picomatcher'
   - '@kbn/repo-packages'
   - '@kbn/config-schema'
+  - '@kbn/crypto'
   - '@kbn/oxfmt'
 tags:
   - shared-common

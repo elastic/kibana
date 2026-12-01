@@ -127,6 +127,9 @@ export class WorkflowRepository {
         ...(typeof source.scheduledRevision === 'string'
           ? { scheduledRevision: source.scheduledRevision }
           : {}),
+        ...(typeof source.scheduledDefinitionHash === 'string'
+          ? { scheduledDefinitionHash: source.scheduledDefinitionHash }
+          : {}),
         definition: source.definition as EsWorkflow['definition'],
         deleted_at: source.deleted_at ? new Date(source.deleted_at as string) : null,
         yaml: source.yaml as string,

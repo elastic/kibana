@@ -7,6 +7,7 @@
 
 import { parse, stringify } from 'yaml';
 import type { WorkflowYaml } from '@kbn/workflows';
+import { computeScheduleFingerprint } from '@kbn/workflows/server';
 
 import {
   applyFieldUpdates,
@@ -500,6 +501,27 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     );
     expect(result.workflowData.valid).toBe(false);
     expect(result.workflowData.definition).toBeNull();
+  });
+
+  it('binds a new document to a fresh revision and to the yaml it was saved with', async () => {
+    const yaml = ['version: "1"', 'name: Bound', 'triggers:', '  - type: manual', 'steps: []'].join(
+      '\n'
+    );
+    const prepare = () =>
+      prepareWorkflowDocumentFromYaml({
+        isManaged: false,
+        yaml,
+        zodSchema: getWorkflowZodSchema({}),
+        authenticatedUser: 'user1',
+        now,
+        spaceId: 'default',
+      });
+
+    const [first, second] = await Promise.all([prepare(), prepare()]);
+
+    expect(first.workflowData.scheduledDefinitionHash).toBe(computeScheduleFingerprint(yaml));
+    expect(first.workflowData.scheduledRevision).toEqual(expect.any(String));
+    expect(first.workflowData.scheduledRevision).not.toBe(second.workflowData.scheduledRevision);
   });
 
   it('falls back to "Untitled workflow" when invalid YAML has no name', async () => {

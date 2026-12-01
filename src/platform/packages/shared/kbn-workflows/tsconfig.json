@@ -20,6 +20,7 @@
     "@kbn/picomatcher",
     "@kbn/repo-packages",
     "@kbn/config-schema",
+    "@kbn/crypto",
     "@kbn/oxfmt"
   ],
   "exclude": ["target/**/*"]

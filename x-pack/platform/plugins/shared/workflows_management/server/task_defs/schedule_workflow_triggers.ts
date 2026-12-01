@@ -13,6 +13,8 @@ import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 /**
  * Schedules trigger tasks for a newly created workflow.
  * Used by both createWorkflow and bulkCreateWorkflows.
+ * Resolves to the reason of every trigger that could not be scheduled. The workflow is saved
+ * either way, so callers report these instead of failing the write.
  */
 export const scheduleWorkflowTriggers = async (params: {
   workflowId: string;
@@ -25,7 +27,7 @@ export const scheduleWorkflowTriggers = async (params: {
   request: KibanaRequest;
   taskScheduler: WorkflowTaskScheduler | null;
   logger: Logger;
-}): Promise<void> => {
+}): Promise<string[]> => {
   const {
     workflowId,
     definition,
@@ -39,7 +41,7 @@ export const scheduleWorkflowTriggers = async (params: {
     logger,
   } = params;
   if (!taskScheduler || !definition?.triggers || !enabled || !valid || !scheduledRevision) {
-    return;
+    return [];
   }
 
   const scheduledTriggers = definition.triggers.filter((t) => t.type === 'scheduled');
@@ -55,9 +57,12 @@ export const scheduleWorkflowTriggers = async (params: {
       )
     )
   );
+  const failures: string[] = [];
   results.forEach((result) => {
     if (result.status === 'rejected') {
       logger.warn(`Failed to schedule trigger for workflow ${workflowId}: ${result.reason}`);
+      failures.push(String(result.reason));
     }
   });
+  return failures;
 };

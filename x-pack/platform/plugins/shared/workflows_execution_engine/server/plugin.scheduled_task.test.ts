@@ -12,6 +12,7 @@ import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import type { ConcreteTaskInstance, TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { ExecutionStatus } from '@kbn/workflows';
+import { computeScheduleFingerprint } from '@kbn/workflows/server';
 
 jest.mock('./repositories/data_access_layer', () => {
   const actual = jest.requireActual('./repositories/data_access_layer');
@@ -36,14 +37,24 @@ const mockGetWorkflow = jest.fn();
 const mockIsWorkflowEnabledRealtime = jest.fn().mockResolvedValue(true);
 jest.mock('@kbn/workflows', () => {
   const actual = jest.requireActual('@kbn/workflows');
+  const { computeScheduleFingerprint: fingerprintOf } = jest.requireActual('@kbn/workflows/server');
   return {
     ...actual,
     WorkflowRepository: jest.fn().mockImplementation(() => ({
-      getWorkflow: mockGetWorkflow,
+      // Most tests describe a workflow saved together with its revision, so it gets the
+      // fingerprint of its own yaml unless a test sets one on purpose.
+      getWorkflow: async (...args: unknown[]) => {
+        const workflow = await mockGetWorkflow(...args);
+        return workflow?.scheduledRevision && !('scheduledDefinitionHash' in workflow)
+          ? { ...workflow, scheduledDefinitionHash: fingerprintOf(workflow.yaml ?? '') }
+          : workflow;
+      },
       isWorkflowEnabledRealtime: mockIsWorkflowEnabledRealtime,
     })),
   };
 });
+
+jest.mock('./lib/get_api_key_creation', () => ({ getApiKeyCreation: jest.fn() }));
 
 jest.mock('./lib/get_user', () => ({
   getAuthenticatedUser: jest.fn().mockResolvedValue({
@@ -103,6 +114,7 @@ jest.mock('./repositories/workflow_execution_repository', () => ({
 }));
 
 import { UNKNOWN_EXECUTION_IDENTITY } from './lib/execution_identity';
+import { getApiKeyCreation } from './lib/get_api_key_creation';
 import { getAuthenticatedUser } from './lib/get_user';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
 import { WORKFLOW_SCHEDULED_TASK_TYPE } from './workflow_task_manager/types';
@@ -316,6 +328,7 @@ describe('workflow:scheduled task runner', () => {
       enabled: true,
       valid: true,
       scheduledRevision: 'saved-revision',
+      yaml: 'name: test',
       definition: { triggers: [{ type: 'scheduled' }] },
     });
     mockCheckAndSkipIfExistingScheduledExecution.mockResolvedValue({
@@ -372,23 +385,60 @@ describe('workflow:scheduled task runner', () => {
     }
   );
 
-  describe('schedules created before revisions existed', () => {
-    // Neither the task nor the document carries a revision. Before revisions, every save of an
-    // enabled scheduled workflow replaced the task key with the editor's, so the key owner is the
-    // last editor unless a failed refresh left an older key behind.
-    const runLegacyTask = async ({
-      lastUpdatedBy,
-      identity,
-    }: {
-      lastUpdatedBy: string | undefined;
-      identity: { username: string } | undefined;
-    }) => {
+  describe('a definition changed by a writer that does not know about fingerprints', () => {
+    // An older Kibana node changes the yaml but keeps the stored revision and fingerprint.
+    it.each([
+      ['a fingerprint of the yaml that was saved', computeScheduleFingerprint('name: saved')],
+      ['no fingerprint', undefined],
+    ])('skips a task whose revision matches but the document has %s', async (_name, hash) => {
       setupPlugin();
       mockGetWorkflow.mockResolvedValue({
         id: workflowId,
         enabled: true,
         valid: true,
+        yaml: 'name: changed by an older node',
+        scheduledRevision: 'saved-revision',
+        scheduledDefinitionHash: hash,
+        definition: { name: 'changed', triggers: [{ type: 'scheduled' }], steps: [] },
+      });
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: createTaskInstance(),
+          fakeRequest: {} as KibanaRequest,
+        })
+      );
+
+      await runner.run();
+
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockRunWorkflow).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('schedules created before revisions existed', () => {
+    // Neither the task nor the document carries a revision. Before revisions, every save of an
+    // enabled scheduled workflow replaced the task key with the editor's, right after writing the
+    // document. A key created after the last save, by the user who made it, therefore belongs to
+    // that save. A failed refresh leaves an older key behind, which this check rejects.
+    const savedAt = new Date('2024-01-01T10:00:00Z').getTime();
+    const runLegacyTask = async ({
+      lastUpdatedBy,
+      identity,
+      keyCreatedAt = savedAt + 1_000,
+    }: {
+      lastUpdatedBy: string | undefined;
+      identity: { username: string } | undefined;
+      /** `null` when Elasticsearch cannot say when the key was created. */
+      keyCreatedAt?: number | null;
+    }) => {
+      setupPlugin();
+      (getApiKeyCreation as jest.Mock).mockResolvedValue(keyCreatedAt ?? undefined);
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        valid: true,
         yaml: 'name: test',
+        lastUpdatedAt: new Date(savedAt),
         ...(lastUpdatedBy ? { lastUpdatedBy } : {}),
         definition: { name: 'test', enabled: true, triggers: [{ type: 'scheduled' }], steps: [] },
       });
@@ -421,22 +471,50 @@ describe('workflow:scheduled task runner', () => {
       });
     });
 
-    it('runs when the task key belongs to the user who last saved the workflow', async () => {
-      await runLegacyTask({ lastUpdatedBy: 'alice', identity: { username: 'alice' } });
+    it.each([
+      ['after', savedAt + 1_000],
+      ['at the same instant as', savedAt],
+    ])(
+      'runs when the key made %s the last save belongs to the user who saved',
+      async (_name, keyCreatedAt) => {
+        await runLegacyTask({
+          lastUpdatedBy: 'alice',
+          identity: { username: 'alice' },
+          keyCreatedAt,
+        });
 
-      expect(mockCreateWorkflowExecution).toHaveBeenCalled();
-    });
+        expect(mockCreateWorkflowExecution).toHaveBeenCalled();
+      }
+    );
 
     it.each([
-      ['a different user saved last', 'alice', { username: 'bob' }],
-      ['no editor is recorded', undefined, { username: 'bob' }],
-      ['the last editor is the system actor', 'system', { username: 'system' }],
-      ['the key owner cannot be resolved', 'alice', undefined],
-    ])('skips when %s', async (_name, lastUpdatedBy, identity) => {
-      await runLegacyTask({ lastUpdatedBy, identity });
+      ['a different user saved last', 'alice', { username: 'bob' }, undefined],
+      ['no editor is recorded', undefined, { username: 'bob' }, undefined],
+      ['the last editor is the system actor', 'system', { username: 'system' }, undefined],
+      ['the key owner cannot be resolved', 'alice', undefined, undefined],
+      // A failed refresh after the last save leaves the previous editor's key behind. A second
+      // save by that same user would otherwise make the username match.
+      ['the key is older than the last save', 'alice', { username: 'alice' }, savedAt - 1],
+    ])('skips when %s', async (_name, lastUpdatedBy, identity, keyCreatedAt) => {
+      await runLegacyTask({
+        lastUpdatedBy,
+        identity,
+        ...(keyCreatedAt !== undefined ? { keyCreatedAt } : {}),
+      });
 
       expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
       expect(mockRunWorkflow).not.toHaveBeenCalled();
+    });
+
+    it('skips when the age of the key cannot be established', async () => {
+      // For example a Cloud key, or Elasticsearch refusing the lookup.
+      await runLegacyTask({
+        lastUpdatedBy: 'alice',
+        identity: { username: 'alice' },
+        keyCreatedAt: null,
+      });
+
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
     });
   });
 

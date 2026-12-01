@@ -651,14 +651,18 @@ export class TaskStore {
             return task;
           }
           if (!hasMatchingDecryptedKeys(task, decrypted)) {
-            const error = new Error(
-              'Unable to decrypt the task API keys for the requested snapshot'
-            );
+            // Only a caller that turns the decrypted key into a request (the claim and the
+            // schedule update) passes `onError`. Any other read gets the task as stored, so a
+            // credential that cannot be matched does not fail a whole search, get or removal.
             if (!onError) {
-              throw error;
+              return task;
             }
             // A credential that still does not match means the task changed after it was read.
-            onError(task.id, error, hasDecryptedCredential(decrypted));
+            onError(
+              task.id,
+              new Error('Unable to decrypt the task API keys for the requested snapshot'),
+              hasDecryptedCredential(decrypted)
+            );
             return undefined;
           }
         }

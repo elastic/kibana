@@ -101,6 +101,49 @@ describe('disableAllWorkflows', () => {
     expect(client.bulk).toHaveBeenCalledTimes(1);
   });
 
+  describe('unscheduling the disabled workflows', () => {
+    const makeScheduler = () => ({
+      bulkUnscheduleWorkflowTasks: jest.fn().mockResolvedValue(undefined),
+    });
+
+    it('removes every task unconditionally when no condition is given', async () => {
+      const { storage } = makeStorageClient([[makeHit('wf-1'), makeHit('wf-2')]]);
+      const taskScheduler = makeScheduler();
+
+      await disableAllWorkflows({ storage, taskScheduler: taskScheduler as any, logger });
+
+      expect(taskScheduler.bulkUnscheduleWorkflowTasks).toHaveBeenCalledWith(['wf-1', 'wf-2']);
+    });
+
+    it('asks the condition about each workflow with the document it wrote', async () => {
+      const { storage } = makeStorageClient([
+        [
+          makeHit('wf-1', true, 1, { scheduledRevision: 'rev-1' }),
+          makeHit('wf-2', true, 1, { scheduledRevision: 'rev-2' }),
+        ],
+      ]);
+      const taskScheduler = makeScheduler();
+      const shouldRemoveTask = jest.fn().mockResolvedValue(true);
+
+      await disableAllWorkflows({
+        storage,
+        taskScheduler: taskScheduler as any,
+        shouldRemoveTask,
+        logger,
+      });
+
+      const [ids, shouldRemove] = taskScheduler.bulkUnscheduleWorkflowTasks.mock.calls[0];
+      expect(ids).toEqual(['wf-1', 'wf-2']);
+      await shouldRemove('wf-2');
+      expect(shouldRemoveTask).toHaveBeenCalledWith(
+        'wf-2',
+        expect.objectContaining({ enabled: false, scheduledRevision: 'rev-2' })
+      );
+      // An id that was not written here is never removed.
+      await expect(shouldRemove('unknown')).resolves.toBe(false);
+    });
+  });
+
   it('requests seq_no_primary_term when searching', async () => {
     const { storage, client } = makeStorageClient([[makeHit('wf-1')]]);
 

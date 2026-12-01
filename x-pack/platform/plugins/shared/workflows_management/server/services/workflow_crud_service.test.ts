@@ -17,6 +17,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { EsWorkflow } from '@kbn/workflows';
+import { computeScheduleFingerprint } from '@kbn/workflows/server';
 import type {
   StepExecutionsDataClient,
   WorkflowExecutionsDataClient,
@@ -1032,6 +1033,39 @@ describe('WorkflowCrudService', () => {
       const [{ document }] = client.index.mock.calls[0];
       expect(document).not.toHaveProperty('templateSlug');
       expect(document).not.toHaveProperty('templateOrigin');
+    });
+
+    it.each([
+      ['reports', new Error('scheduler unavailable'), 1],
+      ['does not report', undefined, 0],
+    ])('%s a schedule that could not be created', async (_name, schedulerError, reports) => {
+      const taskScheduler = makeTaskScheduler();
+      if (schedulerError) {
+        taskScheduler.scheduleWorkflowTask.mockRejectedValue(schedulerError);
+      }
+      const { deps, client } = makeDeps(undefined, {
+        getTaskScheduler: () =>
+          taskScheduler as unknown as ReturnType<WorkflowCrudDeps['getTaskScheduler']>,
+      });
+      client.search.mockResolvedValue({ hits: { hits: [] } });
+      const onScheduleFailure = jest.fn();
+
+      const service = new WorkflowCrudService(deps);
+      const result = await service.createWorkflow(
+        {
+          yaml: validYaml.replace('type: manual', 'type: scheduled\n    with: { every: 5m }'),
+        },
+        'default',
+        request,
+        { onScheduleFailure }
+      );
+
+      // The workflow is saved either way. The callback only tells the caller about the schedule.
+      expect(result.id).toEqual(expect.any(String));
+      expect(onScheduleFailure).toHaveBeenCalledTimes(reports);
+      if (reports) {
+        expect(onScheduleFailure).toHaveBeenCalledWith(result.id);
+      }
     });
 
     it('stores a workflow that uses a managed-only step as invalid and disabled', async () => {
@@ -2405,6 +2439,38 @@ describe('WorkflowCrudService', () => {
       expect(client.search).toHaveBeenCalledTimes(1);
     });
 
+    it('overwrite=false reports a created workflow whose schedule could not be created', async () => {
+      const taskScheduler = makeTaskScheduler();
+      taskScheduler.scheduleWorkflowTask.mockRejectedValue(new Error('scheduler unavailable'));
+      const { deps, client } = makeDeps();
+      (deps as any).getTaskScheduler = () => taskScheduler;
+      client.search.mockResolvedValue({ hits: { hits: [] } });
+      client.bulk.mockResolvedValue({ items: [{ create: { _id: 'gen-id', status: 201 } }] });
+
+      const service = new WorkflowCrudService(deps);
+      const result = await service.bulkCreateWorkflows(
+        [
+          {
+            yaml: validYaml('A').replace(
+              'type: manual',
+              'type: scheduled\n    with: { every: 5m }'
+            ),
+          },
+        ],
+        'default',
+        request
+      );
+
+      expect(result.created).toHaveLength(1);
+      expect(result.scheduleFailures).toEqual([
+        {
+          id: result.created[0].id,
+          index: 0,
+          error: 'Workflow saved, but its schedule could not be refreshed.',
+        },
+      ]);
+    });
+
     // --- Global uniqueness + TOCTOU regression coverage ---------------------
 
     it('rejects bulk user-supplied IDs that are taken in another space (global uniqueness)', async () => {
@@ -2805,6 +2871,8 @@ describe('WorkflowCrudService', () => {
           triggerTypes: ['scheduled'],
           definition: scheduledDefinition,
           scheduledRevision: 'previous-revision',
+          // What an older writer leaves behind after changing the yaml.
+          scheduledDefinitionHash: 'stale-fingerprint',
         });
 
         client.search
@@ -2841,6 +2909,8 @@ describe('WorkflowCrudService', () => {
         const writtenRevision = client.index.mock.lastCall?.[0].document.scheduledRevision;
         expect(writtenRevision).toEqual(expect.any(String));
         expect(writtenRevision).not.toBe('previous-revision');
+        const written = client.index.mock.lastCall?.[0].document;
+        expect(written.scheduledDefinitionHash).toBe(computeScheduleFingerprint(written.yaml));
         expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
           expect.objectContaining({
             id: 'wf-1',
@@ -3829,7 +3899,62 @@ describe('WorkflowCrudService', () => {
           }),
         })
       );
-      expect(taskScheduler.bulkUnscheduleWorkflowTasks).toHaveBeenCalledWith(['wf-1']);
+      expect(taskScheduler.bulkUnscheduleWorkflowTasks).toHaveBeenCalledWith(
+        ['wf-1'],
+        expect.any(Function)
+      );
+    });
+
+    it('only removes the task while the workflow is still disabled at the revision it was disabled with', async () => {
+      const taskScheduler = {
+        ...makeTaskScheduler(),
+        bulkUnscheduleWorkflowTasks: jest.fn().mockResolvedValue(undefined),
+      };
+      const core = coreMock.createStart();
+      const get = core.elasticsearch.client.asInternalUser.get as unknown as jest.Mock;
+      const { deps, client } = makeDeps(undefined, {
+        getTaskScheduler: () => taskScheduler as any,
+        getCoreStart: () => core,
+      });
+      client.search.mockResolvedValue({
+        hits: {
+          hits: [
+            occSearchHit(
+              'wf-1',
+              { enabled: true, scheduledRevision: 'rev-1', yaml: 'name: T\nenabled: true' },
+              7,
+              2
+            ),
+          ],
+        },
+      });
+      client.index.mockResolvedValue({ result: 'updated', _seq_no: 8, _primary_term: 2 });
+      await new WorkflowCrudService(deps).disableWorkflow('wf-1', 'default');
+      const [, shouldRemove] = taskScheduler.bulkUnscheduleWorkflowTasks.mock.calls[0];
+
+      const stored = (source: Record<string, unknown>) =>
+        get.mockResolvedValueOnce({ _source: { spaceId: 'default', ...source } });
+
+      stored({ enabled: false, scheduledRevision: 'rev-1' });
+      await expect(shouldRemove('wf-1')).resolves.toBe(true);
+
+      // Enabled again, which any later save does with a new revision.
+      stored({ enabled: true, scheduledRevision: 'rev-2' });
+      await expect(shouldRemove('wf-1')).resolves.toBe(false);
+      stored({ enabled: false, scheduledRevision: 'rev-2' });
+      await expect(shouldRemove('wf-1')).resolves.toBe(false);
+
+      // Removed for good, so its task has nothing left to run.
+      get.mockRejectedValueOnce(
+        new errors.ResponseError({
+          statusCode: 404,
+          body: { found: false },
+          headers: {},
+          warnings: [],
+          meta: {} as any,
+        })
+      );
+      await expect(shouldRemove('wf-1')).resolves.toBe(true);
     });
   });
 

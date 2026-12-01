@@ -37,7 +37,11 @@ import {
   type WorkflowYaml,
 } from '@kbn/workflows';
 import type { ManagedFilter } from '@kbn/workflows/server';
-import { buildWorkflowFilters, GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import {
+  buildWorkflowFilters,
+  computeScheduleFingerprint,
+  GLOBAL_WORKFLOW_SPACE_ID,
+} from '@kbn/workflows/server';
 import type { WorkflowPartialDetailDto } from '@kbn/workflows/types/v1';
 
 import { InvalidYamlSchemaError, WorkflowConflictError } from '@kbn/workflows-yaml';
@@ -181,6 +185,8 @@ interface ApplyWorkflowUpdateResult {
   finalData: WorkflowProperties;
 }
 
+const SCHEDULE_FAILURE_ERROR = 'Workflow saved, but its schedule could not be refreshed.';
+
 export interface BulkCreateWorkflowsResult {
   created: WorkflowDetailDto[];
   failed: BulkFailureEntry[];
@@ -192,6 +198,8 @@ export interface CreateWorkflowOptions {
   nameFallback?: string;
   /** Workflow Template library template the workflow is created from. */
   templateOrigin?: TemplateOriginFields;
+  /** Called with the workflow id when it was saved but its schedule could not be created. */
+  onScheduleFailure?: (workflowId: string) => void;
 }
 
 type SuccessfullyWrittenBulkEntry = BulkWorkflowEntry & {
@@ -974,7 +982,7 @@ export class WorkflowCrudService {
     });
 
     const { scheduledRevision } = workflowData;
-    await scheduleWorkflowTriggers({
+    const scheduleFailures = await scheduleWorkflowTriggers({
       workflowId: savedWorkflowId,
       scheduledRevision,
       shouldUpdate: () =>
@@ -987,6 +995,9 @@ export class WorkflowCrudService {
       taskScheduler: this.deps.getTaskScheduler(),
       logger: this.deps.logger,
     });
+    if (scheduleFailures.length > 0) {
+      options?.onScheduleFailure?.(savedWorkflowId);
+    }
 
     await this.syncWorkflowPages(
       [{ id: savedWorkflowId, definition: workflowData.definition }],
@@ -1015,6 +1026,7 @@ export class WorkflowCrudService {
 
     const created: WorkflowDetailDto[] = [];
     const failed: BulkFailureEntry[] = [];
+    const scheduleFailures: BulkFailureEntry[] = [];
     const validWorkflows: BulkWorkflowEntry[] = [];
     const seenCustomIds = new Set<string>();
 
@@ -1048,7 +1060,12 @@ export class WorkflowCrudService {
         }
 
         if (prepared.definition?.settings?.run_as && !options?.overwrite) {
-          created.push(await this.createWorkflow(workflows[i], spaceId, request));
+          created.push(
+            await this.createWorkflow(workflows[i], spaceId, request, {
+              onScheduleFailure: (id) =>
+                scheduleFailures.push({ id, index: i, error: SCHEDULE_FAILURE_ERROR }),
+            })
+          );
         } else {
           validWorkflows.push({
             idx: i,
@@ -1085,6 +1102,7 @@ export class WorkflowCrudService {
       });
       created.push(...overwriteResult.created);
       failed.push(...overwriteResult.failed);
+      scheduleFailures.push(...overwriteResult.scheduleFailures);
       successfullyWritten.push(...overwriteResult.successfullyWritten);
     } else {
       // Walk the bulk response across up to TOCTOU_MAX_RETRIES + 1 attempts.
@@ -1161,7 +1179,6 @@ export class WorkflowCrudService {
 
     const taskScheduler = this.deps.getTaskScheduler();
 
-    const scheduleFailures: BulkFailureEntry[] = [];
     if (overwrite && taskScheduler) {
       // Overwrite may have removed the scheduled trigger or disabled the workflow — sync to drop orphaned tasks.
       const results = await Promise.allSettled(
@@ -1189,18 +1206,14 @@ export class WorkflowCrudService {
           this.deps.logger.warn(
             `Failed to refresh the schedule for workflow ${id}: ${result.reason}`
           );
-          scheduleFailures.push({
-            id,
-            index: idx,
-            error: 'Workflow saved, but its schedule could not be refreshed.',
-          });
+          scheduleFailures.push({ id, index: idx, error: SCHEDULE_FAILURE_ERROR });
         }
       });
     } else {
       const workflowsToSchedule = successfullyWritten.filter((vw) =>
         vw.definition?.triggers?.some((t) => t.type === 'scheduled')
       );
-      await Promise.allSettled(
+      const scheduled = await Promise.allSettled(
         workflowsToSchedule.map((vw) =>
           scheduleWorkflowTriggers({
             workflowId: vw.id,
@@ -1217,6 +1230,13 @@ export class WorkflowCrudService {
           })
         )
       );
+      scheduled.forEach((result, index) => {
+        const couldNotSchedule = result.status === 'rejected' || result.value.length > 0;
+        if (couldNotSchedule) {
+          const { id, idx } = workflowsToSchedule[index];
+          scheduleFailures.push({ id, index: idx, error: SCHEDULE_FAILURE_ERROR });
+        }
+      });
     }
 
     await this.syncWorkflowPages(
@@ -1298,6 +1318,8 @@ export class WorkflowCrudService {
         }
 
         const merged: WorkflowProperties = { ...existingSource, ...updatedData };
+        // Bound to the yaml this save writes, whatever an earlier writer left in the document.
+        merged.scheduledDefinitionHash = computeScheduleFingerprint(merged.yaml);
         if (merged.triggerTypes === undefined) {
           merged.triggerTypes = getTriggerTypesFromDefinition(merged.definition) ?? [];
         }
@@ -1850,11 +1872,13 @@ export class WorkflowCrudService {
 
   /** Disables one workflow, including a soft-deleted one, and unschedules its triggers. */
   async disableWorkflow(id: string, spaceId: string): Promise<void> {
-    await this.readModifyWriteWorkflowDocument(id, spaceId, {
+    const disabled = await this.readModifyWriteWorkflowDocument(id, spaceId, {
       mutate: mutateWorkflowToDisabled,
       getOptions: { includeDeleted: true },
     });
-    await unscheduleWorkflowTasks([id], this.deps.getTaskScheduler());
+    await unscheduleWorkflowTasks([id], this.deps.getTaskScheduler(), () =>
+      this.isDisabledAtRevision(id, disabled.spaceId, disabled.scheduledRevision)
+    );
   }
 
   /**
@@ -1896,7 +1920,9 @@ export class WorkflowCrudService {
     if (!written) {
       return null;
     }
-    await unscheduleWorkflowTasks([id], this.deps.getTaskScheduler());
+    await unscheduleWorkflowTasks([id], this.deps.getTaskScheduler(), () =>
+      this.isDisabledAtRevision(id, written.document.spaceId, written.document.scheduledRevision)
+    );
     return written.document;
   }
 
@@ -1964,6 +1990,8 @@ export class WorkflowCrudService {
         : {}),
       storage: this.deps.workflowStorage,
       taskScheduler: this.deps.getTaskScheduler(),
+      shouldRemoveTask: (id: string, document: WorkflowProperties) =>
+        this.isDisabledAtRevision(id, document.spaceId, document.scheduledRevision),
       logger: this.deps.logger,
       spaceId,
       canModifyBoundWorkflows,
@@ -2012,6 +2040,39 @@ export class WorkflowCrudService {
     } catch (error) {
       if (isNotFoundError(error)) {
         return false;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Whether a workflow is still disabled with the revision it had when it was disabled. Disabling
+   * keeps the revision and every later save that could enable it generates a new one, so this
+   * only holds while no save has refreshed the workflow's schedule since. A workflow that no
+   * longer exists has no schedule to keep.
+   */
+  private async isDisabledAtRevision(
+    id: string,
+    spaceId: string,
+    revision: string | undefined
+  ): Promise<boolean> {
+    try {
+      const { _source: source } = await this.deps
+        .getCoreStart()
+        .elasticsearch.client.asInternalUser.get<
+          Pick<WorkflowProperties, 'enabled' | 'scheduledRevision' | 'spaceId'>
+        >({
+          id,
+          index: workflowIndexName,
+          realtime: true,
+          _source_includes: ['enabled', 'scheduledRevision', 'spaceId'],
+        });
+      return (
+        source?.spaceId === spaceId && !source.enabled && source.scheduledRevision === revision
+      );
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return true;
       }
       throw error;
     }
@@ -2124,10 +2185,12 @@ export class WorkflowCrudService {
   ): Promise<{
     created: WorkflowDetailDto[];
     failed: BulkFailureEntry[];
+    scheduleFailures: BulkFailureEntry[];
     successfullyWritten: SuccessfullyWrittenBulkEntry[];
   }> {
     const created: WorkflowDetailDto[] = [];
     const failed: BulkFailureEntry[] = [];
+    const scheduleFailures: BulkFailureEntry[] = [];
     const successfullyWritten: SuccessfullyWrittenBulkEntry[] = [];
     const historyEntries: Array<{
       id: string;
@@ -2136,7 +2199,7 @@ export class WorkflowCrudService {
     }> = [];
 
     if (entries.length === 0) {
-      return { created, failed, successfullyWritten };
+      return { created, failed, scheduleFailures, successfullyWritten };
     }
 
     const client = this.deps.workflowStorage.getClient();
@@ -2157,7 +2220,11 @@ export class WorkflowCrudService {
             await this.createWorkflow(
               { id: entry.id, yaml: entry.workflowData.yaml },
               spaceId,
-              params.request
+              params.request,
+              {
+                onScheduleFailure: (id) =>
+                  scheduleFailures.push({ id, index: entry.idx, error: SCHEDULE_FAILURE_ERROR }),
+              }
             )
           );
         } catch (error) {
@@ -2314,7 +2381,7 @@ export class WorkflowCrudService {
       });
     }
 
-    return { created, failed, successfullyWritten };
+    return { created, failed, scheduleFailures, successfullyWritten };
   }
 
   private async resolveAndDeduplicateBulkIds(

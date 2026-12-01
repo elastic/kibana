@@ -5049,6 +5049,48 @@ describe('TaskStore', () => {
         expect(result[1]).toMatchObject(asOk({ id: 'task2', apiKey: 'encryptedKey2' }));
       });
 
+      describe('reads that do not build a credential', () => {
+        // A decrypted key that matches neither read of the task. Only the claim and the schedule
+        // update turn a decrypted key into a request, so every other read must not fail because
+        // of it.
+        const mismatchingKeyEverywhere = () => {
+          mockDecryptedApiKeys([{ task1: 'staleKey' }], 'finder-key-id');
+          esoClient.getDecryptedAsInternalUser.mockResolvedValue({
+            ...taskWithApiKey('task1', 'newerKey'),
+            version: 'newer-version',
+            attributes: {
+              ...taskWithApiKey('task1', 'newerKey').attributes,
+              userScope: {
+                ...taskWithApiKey('task1', 'newerKey').attributes.userScope,
+                apiKeyId: 'realtime-key-id',
+              },
+            },
+          });
+        };
+
+        test('get returns the task as stored instead of failing', async () => {
+          savedObjectsClient.get.mockResolvedValueOnce(taskWithApiKey('task1', 'encryptedKey1'));
+          mismatchingKeyEverywhere();
+
+          await expect(decryptingStore.get('task1')).resolves.toMatchObject({
+            id: 'task1',
+            apiKey: 'encryptedKey1',
+          });
+        });
+
+        test('remove still removes the task', async () => {
+          savedObjectsClient.get.mockResolvedValueOnce(taskWithApiKey('task1', 'encryptedKey1'));
+          savedObjectsClient.delete.mockResolvedValueOnce({});
+          mismatchingKeyEverywhere();
+
+          await expect(decryptingStore.remove('task1')).resolves.toBeUndefined();
+
+          expect(savedObjectsClient.delete).toHaveBeenCalledWith('task', 'task1', {
+            refresh: false,
+          });
+        });
+      });
+
       test('returns all API keys when the first search misses a key, but finds it after refresh', async () => {
         jest.spyOn(esClient.indices, 'refresh').mockResolvedValue({} as never);
         mockDecryptedApiKeys([{ task1: 'decryptedKey1' }, { task2: 'decryptedKey2' }]);

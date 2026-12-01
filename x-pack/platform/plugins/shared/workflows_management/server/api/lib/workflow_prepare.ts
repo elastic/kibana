@@ -13,6 +13,7 @@ import {
   transformWorkflowYamlJsontoEsWorkflow,
 } from '@kbn/workflows';
 import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows';
+import { computeScheduleFingerprint } from '@kbn/workflows/server';
 import { parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 
@@ -207,6 +208,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     workflowUid: workflowUid ?? randomUUID(),
     version: INITIAL_WORKFLOW_VERSION,
     scheduledRevision: randomUUID(),
+    scheduledDefinitionHash: computeScheduleFingerprint(yaml),
     created_at: now.toISOString(),
     updated_at: now.toISOString(),
   };

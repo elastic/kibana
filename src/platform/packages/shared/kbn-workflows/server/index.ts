@@ -44,5 +44,6 @@ export type {
   ManagedWorkflowStatusReport,
 } from './types';
 
+export { computeScheduleFingerprint } from './lib/schedule_fingerprint';
 export { scheduledWorkflowTaskParamsSchema } from './lib/scheduled_workflow_task_params';
 export type { ScheduledWorkflowTaskParams } from './lib/scheduled_workflow_task_params';

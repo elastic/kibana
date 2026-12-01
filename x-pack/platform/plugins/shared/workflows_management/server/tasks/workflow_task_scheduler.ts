@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import pMap from 'p-map';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { EsWorkflow } from '@kbn/workflows';
@@ -16,6 +17,8 @@ import { convertWorkflowScheduleToTaskSchedule, getScheduledTriggers } from '../
 
 const VERSION_CONFLICT_STATUS = 409;
 const NOT_FOUND_STATUS = 404;
+/** Conditional removal reads and deletes each task, so a large batch is bounded. */
+const CONDITIONAL_UNSCHEDULE_CONCURRENCY = 10;
 
 const getScheduledWorkflowTaskId = (workflowId: string) => `workflow:${workflowId}:scheduled`;
 
@@ -175,9 +178,35 @@ export class WorkflowTaskScheduler {
     }
   }
 
-  /** Unschedules scheduled workflow tasks for multiple workflows via bulkRemove. */
-  async bulkUnscheduleWorkflowTasks(workflowIds: string[]): Promise<void> {
+  /**
+   * Unschedules scheduled workflow tasks for multiple workflows via bulkRemove. With
+   * `shouldRemove`, each task is instead removed on its own, and only while the condition still
+   * holds when Task Manager is about to delete it, so a task refreshed in the meantime survives.
+   */
+  async bulkUnscheduleWorkflowTasks(
+    workflowIds: string[],
+    shouldRemove?: (workflowId: string) => Promise<boolean>
+  ): Promise<void> {
     if (workflowIds.length === 0) {
+      return;
+    }
+
+    if (shouldRemove) {
+      await pMap(
+        workflowIds,
+        async (workflowId) => {
+          try {
+            await this.taskManager.removeIfExists(getScheduledWorkflowTaskId(workflowId), () =>
+              shouldRemove(workflowId)
+            );
+          } catch (error) {
+            this.logger.warn(
+              `Failed to unschedule tasks for deleted workflow ${workflowId}: ${error}`
+            );
+          }
+        },
+        { concurrency: CONDITIONAL_UNSCHEDULE_CONCURRENCY }
+      );
       return;
     }
 

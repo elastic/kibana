@@ -58,6 +58,7 @@ const storageSettings = {
       managedVersion: types.long({ index: false }),
       version: types.long({ index: false }),
       scheduledRevision: types.keyword({ index: false }),
+      scheduledDefinitionHash: types.keyword({ index: false }),
       definitionHash: types.keyword({ index: false }),
       managedTemplateValues: types.object({ enabled: false }),
       originManagedWorkflowId: types.keyword({}),
@@ -103,6 +104,8 @@ export interface WorkflowProperties extends WorkflowAccessSubject {
   managedVersion?: number | null;
   version?: number;
   scheduledRevision?: string;
+  /** Fingerprint of the yaml saved with `scheduledRevision`. */
+  scheduledDefinitionHash?: string;
   definitionHash?: string | null;
   managedTemplateValues?: Record<string, unknown> | null;
   originManagedWorkflowId?: string | null;

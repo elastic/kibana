@@ -36,6 +36,11 @@ export const disableAllWorkflows = async (params: {
   accessControlFilter?: estypes.QueryDslQueryContainer;
   assertCanEdit?: (workflow: WorkflowProperties, id: string) => void;
   taskScheduler: WorkflowTaskScheduler | null;
+  /**
+   * Decides, when Task Manager is about to delete a disabled workflow's task, whether the
+   * workflow is still disabled as written here. Without it, tasks are removed unconditionally.
+   */
+  shouldRemoveTask?: (id: string, document: WorkflowProperties) => Promise<boolean>;
   logger: Logger;
   spaceId?: string;
   canModifyBoundWorkflows?: boolean;
@@ -48,6 +53,7 @@ export const disableAllWorkflows = async (params: {
   const {
     storage,
     taskScheduler,
+    shouldRemoveTask,
     logger,
     spaceId,
     accessControlFilter,
@@ -118,7 +124,19 @@ export const disableAllWorkflows = async (params: {
         if (successIds.length > 0) {
           disabledWorkflows.push(...successfulDocuments);
           disabledIds.push(...successIds);
-          await unscheduleWorkflowTasks(successIds, taskScheduler);
+          const disabledById = new Map(
+            successfulDocuments.map(({ id, document }) => [id, document])
+          );
+          await unscheduleWorkflowTasks(
+            successIds,
+            taskScheduler,
+            shouldRemoveTask
+              ? (id) => {
+                  const document = disabledById.get(id);
+                  return document ? shouldRemoveTask(id, document) : Promise.resolve(false);
+                }
+              : undefined
+          );
         }
       } catch (error) {
         hits.forEach((hit) => {
