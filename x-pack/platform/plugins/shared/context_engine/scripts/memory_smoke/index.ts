@@ -256,6 +256,7 @@ run(
             // A confirmed delete is final, so later passes skip this step. A not-found answer is
             // not: the registration may still be in flight and finish after this pass.
             aiIndexGone = true;
+            aiIndexAbsent = true;
           }
           const errors =
             deleted.status === 200 ? (deleted.body as { errors?: string[] }).errors : [];
