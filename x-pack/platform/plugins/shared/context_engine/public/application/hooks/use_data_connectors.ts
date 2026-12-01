@@ -37,7 +37,14 @@ export interface UseDataConnectorsResult {
 }
 
 /**
- * Lists the connectors whose type declares the `contextEngine` feature id.
+ * A connector with outbound actions off cannot run, so it is not a data source. The field is
+ * read with an `in` check because it is not part of the response type everywhere yet.
+ */
+const isOutboundActionsOff = (connector: object): boolean =>
+  'is_outbound_actions_enabled' in connector && connector.is_outbound_actions_enabled === false;
+
+/**
+ * Lists the connectors whose type declares the `contextEngine` feature id and that can run actions.
  */
 export const useDataConnectors = ({
   enabled = true,
@@ -84,6 +91,7 @@ export const useDataConnectors = ({
     () =>
       (connectorsResponse ?? [])
         .filter((connector) => typeNameById.has(connector.connector_type_id))
+        .filter((connector) => !isOutboundActionsOff(connector))
         .map((connector) => ({
           id: connector.id,
           name: connector.name || connector.id,
