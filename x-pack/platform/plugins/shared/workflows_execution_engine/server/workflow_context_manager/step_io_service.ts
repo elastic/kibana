@@ -70,9 +70,8 @@ export interface StepIoWriter extends StepIoReader {
  */
 export interface StepIoLifecycle {
   getOutputSizeStats(): OutputSizeStats;
-  /** Writes queued payloads to the executions IO stream. Returns true when a create failed. */
-  flush(): Promise<boolean>;
-  hasPendingIo(): boolean;
+  /** Writes every queued payload to the executions IO stream. Throws when a create fails. */
+  flush(): Promise<void>;
 }
 
 /** Composes the opaque LRU key from IO type and accessibility context id. */
@@ -171,64 +170,36 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
   // ----- IO writes ----------------------------------------------------------
 
   /**
-   * Writes a step's input or output.
-   *
-   * - Both types are written to `WorkflowExecutionState` for persistence.
-   * - Only `output` is admitted to the LRU (key = `type` + `contextId`).
+   * Creates every queued input and output document on the executions IO stream,
+   * including documents written while a create is in flight. A failed create is
+   * not attempted again: the IO client retries transient errors, and any error
+   * that remains fails the execution.
    */
-  public hasPendingIo(): boolean {
-    return this.pendingIo.size > 0;
-  }
-
-  /**
-   * Creates queued input and output documents on the executions IO stream.
-   * A failed create stays queued. Step metadata, including the compatibility
-   * copy of the payload, is flushed by `WorkflowExecutionState`.
-   */
-  public async flush(): Promise<boolean> {
+  public async flush(): Promise<void> {
     if (this.pendingIo.size === 0) {
-      return false;
+      return;
     }
     const ioClient = this.ioClient;
     if (!ioClient) {
-      return true;
+      throw new Error('Executions IO client is not configured');
     }
-    // Drop the batch before the call so a write during bulkCreate stays queued.
-    const batch = this.pendingIo;
-    this.pendingIo = new Map();
 
-    try {
-      const response = await ioClient.bulkCreate({
-        documents: Array.from(batch.values()),
-      });
-      if (response.errors) {
-        this.restorePending(batch, response.items);
-      }
-      return response.errors;
-    } catch (err) {
-      this.restorePending(batch);
-      this.logger?.error('Failed to flush pending IO', {
-        error: err instanceof Error ? err : new Error(String(err)),
-      });
-      return true;
-    }
-  }
+    while (this.pendingIo.size > 0) {
+      // Drop the batch before the call so a write during bulkCreate stays queued.
+      const batch = this.pendingIo;
+      this.pendingIo = new Map();
 
-  /**
-   * Puts documents this flush did not store back into the queue.
-   * A write that arrived during the call stays in front of the snapshot.
-   */
-  private restorePending(
-    batch: ReadonlyMap<string, EsExecutionIo>,
-    items?: ReadonlyArray<{ id: string; error?: unknown }>
-  ): void {
-    const failedIds = items
-      ? new Set(items.filter((item) => item.error).map((item) => item.id))
-      : undefined;
-    for (const [id, document] of batch) {
-      const failed = failedIds === undefined || failedIds.has(id);
-      if (failed && !this.pendingIo.has(id)) {
-        this.pendingIo.set(id, document);
+      try {
+        const response = await ioClient.bulkCreate({
+          documents: Array.from(batch.values()),
+        });
+        if (response.errors) {
+          throw new Error('Failed to store step input or output');
+        }
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error(String(err));
+        this.logger?.error('Failed to flush pending IO', { error });
+        throw error;
       }
     }
   }

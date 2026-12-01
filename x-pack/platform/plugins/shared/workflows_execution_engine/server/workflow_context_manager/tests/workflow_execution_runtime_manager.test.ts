@@ -175,8 +175,7 @@ describe('WorkflowExecutionRuntimeManager', () => {
 
     stepIoService = {
       getOutputSizeStats: jest.fn().mockReturnValue({ totalBytes: 0, stepCount: 0 }),
-      flush: jest.fn().mockResolvedValue(false),
-      hasPendingIo: jest.fn().mockReturnValue(false),
+      flush: jest.fn().mockResolvedValue(undefined),
     } as unknown as StepIoService;
 
     underTest = new WorkflowExecutionRuntimeManager({
@@ -307,6 +306,22 @@ describe('WorkflowExecutionRuntimeManager', () => {
         })
       );
       expect(underTest.getWorkflowExecutionStatus()).toBe(ExecutionStatus.RUNNING);
+    });
+
+    it('fails the execution when the initial IO flush cannot store payloads', async () => {
+      (stepIoService.flush as jest.Mock).mockRejectedValue(new Error('store failed'));
+
+      await underTest.start();
+
+      expect(workflowExecutionState.updateWorkflowExecution).toHaveBeenCalledWith({
+        status: ExecutionStatus.FAILED,
+        error: {
+          type: 'ExecutionIoPersistError',
+          message: 'Failed to store step input or output',
+          retryable: false,
+        },
+      });
+      expect(workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalled();
     });
 
     it('should log workflow start', async () => {

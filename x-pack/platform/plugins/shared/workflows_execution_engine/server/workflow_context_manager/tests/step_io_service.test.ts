@@ -489,3 +489,56 @@ describe('StepIoService', () => {
     });
   });
 });
+
+describe('StepIoService flush', () => {
+  const write = (service: StepIoService, executionId: string) => {
+    service.write({
+      executionId,
+      contextId: executionId,
+      type: 'output',
+      value: { id: executionId },
+    });
+  };
+
+  it('stores a payload written while a create is in flight', async () => {
+    const created: string[][] = [];
+    const service = new StepIoService({
+      ioClient: {
+        getByIds: jest.fn(),
+        bulkCreate: jest.fn(async (request: { documents: Array<{ id: string }> }) => {
+          created.push(request.documents.map((document) => document.id));
+          if (created.length === 1) {
+            write(service, 'later');
+          }
+          return { items: [], errors: false };
+        }),
+      } as unknown as ExecutionsIoClient,
+    });
+
+    write(service, 'first');
+    await service.flush();
+
+    expect(created).toEqual([
+      [executionIoId('output', 'first')],
+      [executionIoId('output', 'later')],
+    ]);
+  });
+
+  it('does not retry a create that failed', async () => {
+    let calls = 0;
+    const service = new StepIoService({
+      ioClient: {
+        getByIds: jest.fn(),
+        bulkCreate: jest.fn(async () => {
+          calls += 1;
+          write(service, 'later');
+          return { items: [], errors: true };
+        }),
+      } as unknown as ExecutionsIoClient,
+    });
+
+    write(service, 'first');
+    await expect(service.flush()).rejects.toThrow('Failed to store step input or output');
+    expect(calls).toBe(1);
+  });
+});

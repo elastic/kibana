@@ -6,11 +6,35 @@
  */
 
 import apm from 'elastic-apm-node';
-import { isTerminalStatus } from '@kbn/workflows';
+import { ExecutionStatus } from '@kbn/workflows';
+import { ExecutionError } from '@kbn/workflows/server';
 import type { WorkflowExecutionLoopParams } from './types';
 import { abortableTimeout, TimeoutAbortedError } from '../utils';
+import type { WorkflowExecutionState } from '../workflow_context_manager/workflow_execution_state';
 
 export const FLUSH_INTERVAL_MS = 500;
+
+const PRESERVED_IO_FAILURE_STATUSES = new Set<ExecutionStatus>([
+  ExecutionStatus.CANCELLED,
+  ExecutionStatus.TIMED_OUT,
+  ExecutionStatus.SKIPPED,
+]);
+
+/** Marks a finished execution failed when its step payloads could not be stored. */
+export function recordUnstoredIo(state: WorkflowExecutionState): void {
+  const execution = state.getWorkflowExecution();
+  if (execution.error || PRESERVED_IO_FAILURE_STATUSES.has(execution.status)) {
+    return;
+  }
+  state.updateWorkflowExecution({
+    status: ExecutionStatus.FAILED,
+    error: new ExecutionError({
+      type: 'ExecutionIoPersistError',
+      message: 'Failed to store step input or output',
+      retryable: false,
+    }).toSerializableObject(),
+  });
+}
 
 export interface FlushStateOptions {
   workflowLogFlushSignal?: AbortSignal;
@@ -21,20 +45,15 @@ export async function flushState(
   options: FlushStateOptions = {}
 ) {
   const flushSpan = apm.startSpan('persistence flush', 'workflow', 'persistence');
-  // IO before step metadata so a terminal status is not readable until this
-  // flush's payload write has finished. Execution keeps running during that
-  // write, so a later step can queue another payload and complete the run
-  // before the workflow document is written. Drain that payload first.
+  // IO before step metadata so a terminal status is not readable until its
+  // payloads are stored. flush() stores every document queued during the call.
   // Logs stay concurrent with the IO write.
   await Promise.all([
     (async () => {
-      let failed = await params.stepIoService.flush();
-      while (
-        !failed &&
-        isTerminalStatus(params.workflowExecutionState.getWorkflowExecutionStatus()) &&
-        params.stepIoService.hasPendingIo()
-      ) {
-        failed = await params.stepIoService.flush();
+      try {
+        await params.stepIoService.flush();
+      } catch {
+        recordUnstoredIo(params.workflowExecutionState);
       }
       await params.workflowExecutionState.flushWorkflowAndSteps();
     })(),

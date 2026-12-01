@@ -8,7 +8,7 @@
 import apm from 'elastic-apm-node';
 import { ExecutionStatus } from '@kbn/workflows';
 import { executionFlowLoop } from './execution_flow_loop';
-import { flushState, persistenceLoop } from './persistence_loop';
+import { flushState, persistenceLoop, recordUnstoredIo } from './persistence_loop';
 import type { WorkflowExecutionLoopParams } from './types';
 import { emitHitlLifecycle } from '../step/wait_for_input_step/hitl_lifecycle_auditor';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
@@ -116,7 +116,11 @@ export async function workflowExecutionLoop(params: WorkflowExecutionLoopParams)
   // IO first so a failed create's ExecutionIoPersistError is on the execution
   // before the workflow document is drained. Nothing flushes after this.
   const finalStateFlushSpan = apm.startSpan('final state flush', 'workflow', 'persistence');
-  await params.stepIoService.flush();
+  try {
+    await params.stepIoService.flush();
+  } catch {
+    recordUnstoredIo(params.workflowExecutionState);
+  }
   await params.workflowExecutionState.flushWorkflowAndSteps();
   finalStateFlushSpan?.end();
 

@@ -23,6 +23,7 @@ jest.mock('./execution_flow_loop', () => ({
 }));
 
 jest.mock('./persistence_loop', () => ({
+  ...jest.requireActual('./persistence_loop'),
   persistenceLoop: jest.fn().mockResolvedValue(undefined),
   flushState: jest.fn().mockResolvedValue(undefined),
 }));
@@ -46,11 +47,14 @@ describe('workflowExecutionLoop', () => {
     workflowExecutionState: {
       updateWorkflowExecution: jest.fn(),
       flushWorkflowAndSteps: jest.fn().mockResolvedValue(undefined),
+      getWorkflowExecution: jest.fn().mockReturnValue({
+        id: 'exec-1',
+        status: ExecutionStatus.RUNNING,
+      }),
     },
     stepIoService: {
       getOutputSizeStats: jest.fn().mockReturnValue({ totalBytes: 0, stepCount: 0 }),
-      flush: jest.fn().mockResolvedValue(false),
-      hasPendingIo: jest.fn().mockReturnValue(false),
+      flush: jest.fn().mockResolvedValue(undefined),
     },
     workflowLogger: {
       logWarn: jest.fn(),
@@ -92,8 +96,40 @@ describe('workflowExecutionLoop', () => {
     expect(params.stepIoService.flush).toHaveBeenCalled();
     expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalled();
     expect(flushOrder).toEqual(['io', 'state']);
+    expect(params.workflowExecutionState.updateWorkflowExecution).not.toHaveBeenCalled();
     expect(params.eventQueue.flush).toHaveBeenCalled();
     expect(publishWorkflowExecutionFinished).not.toHaveBeenCalled();
+  });
+
+  it('records ExecutionIoPersistError before the final workflow document write when IO flush fails', async () => {
+    const params = createParams();
+    const order: string[] = [];
+    params.workflowExecutionState.getWorkflowExecution.mockReturnValue({
+      id: 'exec-1',
+      status: ExecutionStatus.COMPLETED,
+    });
+    params.stepIoService.flush.mockImplementation(async () => {
+      order.push('io');
+      throw new Error('store failed');
+    });
+    params.workflowExecutionState.updateWorkflowExecution.mockImplementation(() => {
+      order.push('error');
+    });
+    params.workflowExecutionState.flushWorkflowAndSteps.mockImplementation(async () => {
+      order.push('state');
+    });
+
+    await workflowExecutionLoop(params as any);
+
+    expect(order).toEqual(['io', 'error', 'state']);
+    expect(params.workflowExecutionState.updateWorkflowExecution).toHaveBeenCalledWith({
+      status: ExecutionStatus.FAILED,
+      error: {
+        type: 'ExecutionIoPersistError',
+        message: 'Failed to store step input or output',
+        retryable: false,
+      },
+    });
   });
 
   it('does not publish a waiting_for_input save', async () => {
