@@ -83,4 +83,29 @@ describe('NodeStepIcon', () => {
     );
     expect(screen.getByTestId('fallback-icon')).toBeInTheDocument();
   });
+
+  it('keeps the own fills of a multicolor logo while tinting paths that have none', () => {
+    const renderStepIcon = () => (
+      <svg data-test-subj="logo">
+        <path data-test-subj="logo-red" fill="#ff0000" d="M0 0h1v1z" />
+        <path data-test-subj="logo-green" fill="#00ff00" d="M1 1h1v1z" />
+        <path data-test-subj="glyph" d="M2 2h1v1z" />
+      </svg>
+    );
+    render(
+      <NodeStepIcon
+        iconType="gear"
+        iconColor="#123456"
+        renderStepIcon={renderStepIcon}
+        stepType="slack"
+        isTrigger={false}
+      />
+    );
+
+    // A descendant rule would flatten every path to the tint; the logo's fills must survive.
+    expect(getComputedStyle(screen.getByTestId('logo-red')).fill).toBe('');
+    expect(getComputedStyle(screen.getByTestId('logo-green')).fill).toBe('');
+    // The svg root is tinted, so paths without their own fill inherit it.
+    expect(getComputedStyle(screen.getByTestId('logo')).fill).toBe('#123456');
+  });
 });
