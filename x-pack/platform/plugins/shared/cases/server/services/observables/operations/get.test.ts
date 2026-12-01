@@ -43,9 +43,9 @@ const caseReferenceQuery = (caseIds: string[]) => ({
 });
 
 const OLDEST_FIRST = [
-  { 'cases-observables.created_at': { order: 'asc' } },
-  { 'cases-observables.type_key': { order: 'asc' } },
-  { 'cases-observables.value': { order: 'asc' } },
+  { 'cases-observables.created_at': { order: 'asc', missing: '_last' } },
+  { 'cases-observables.type_key': { order: 'asc', missing: '_last' } },
+  { 'cases-observables.value': { order: 'asc', missing: '_last' } },
 ];
 
 const rawHit = (
@@ -321,7 +321,7 @@ describe('ObservableGetter', () => {
     it('sorts by the requested field and breaks ties by type key and value', async () => {
       unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
         searchResponse({
-          hits: [rawHit('observable-1', {}, ['2026-11-06T09:30:00.000Z', 'ipv4', '10.0.0.8'])],
+          hits: [rawHit('observable-1', {}, [1_794_216_600_000, 'ipv4', '10.0.0.8'])],
           total: 7,
         })
       );
@@ -339,9 +339,9 @@ describe('ObservableGetter', () => {
         size: 20,
         track_total_hits: true,
         sort: [
-          { 'cases-observables.created_at': { order: 'desc' } },
-          { 'cases-observables.type_key': { order: 'asc' } },
-          { 'cases-observables.value': { order: 'asc' } },
+          { 'cases-observables.created_at': { order: 'desc', missing: '_last' } },
+          { 'cases-observables.type_key': { order: 'asc', missing: '_last' } },
+          { 'cases-observables.value': { order: 'asc', missing: '_last' } },
         ],
         query: { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
       });
@@ -349,7 +349,7 @@ describe('ObservableGetter', () => {
         items: [
           {
             observable: expect.objectContaining({ id: 'observable-1', value: '10.0.0.8' }),
-            sort: ['2026-11-06T09:30:00.000Z', 'ipv4', '10.0.0.8'],
+            sort: [1_794_216_600_000, 'ipv4', '10.0.0.8'],
           },
         ],
         total: 7,
@@ -357,16 +357,18 @@ describe('ObservableGetter', () => {
     });
 
     it.each([
-      ['value', ['value', 'type_key']],
-      ['typeKey', ['type_key', 'value']],
-    ] as const)('sorts by %s with its tie-breaker', async (sortField, fields) => {
+      ['value', ['value', 'type_key', 'created_at']],
+      ['typeKey', ['type_key', 'value', 'created_at']],
+    ] as const)('sorts by %s with its tie-breakers', async (sortField, fields) => {
       unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
 
       await getter.findPage({ caseId: CASE_ID, perPage: 20, sortField, sortOrder: 'asc' });
 
       expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
         expect.objectContaining({
-          sort: fields.map((field) => ({ [`cases-observables.${field}`]: { order: 'asc' } })),
+          sort: fields.map((field) => ({
+            [`cases-observables.${field}`]: { order: 'asc', missing: '_last' },
+          })),
         })
       );
     });
@@ -377,7 +379,7 @@ describe('ObservableGetter', () => {
       await getter.findPage({
         caseId: CASE_ID,
         perPage: 20,
-        searchAfter: ['10.0.0.8', 'observable-type-ipv4'],
+        searchAfter: ['10.0.0.8', 'observable-type-ipv4', 1_794_216_600_000],
         sortField: 'value',
         sortOrder: 'asc',
         typeKeys: ['observable-type-ipv4'],
@@ -386,7 +388,7 @@ describe('ObservableGetter', () => {
 
       expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
         expect.objectContaining({
-          search_after: ['10.0.0.8', 'observable-type-ipv4'],
+          search_after: ['10.0.0.8', 'observable-type-ipv4', 1_794_216_600_000],
           query: {
             bool: {
               filter: [
