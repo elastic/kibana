@@ -695,6 +695,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         round,
         conversationId: conversation?.id,
         conversationAccess,
+        conversationAccessControl: conversation?.access_control,
         connectorId: model.connector.connectorId,
         agentConfiguration,
       });

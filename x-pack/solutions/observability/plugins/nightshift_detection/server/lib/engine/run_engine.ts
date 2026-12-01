@@ -26,6 +26,8 @@ import { planWindows } from './plan_windows';
 import type { PlannedWindow } from './plan_windows';
 import { SpaceRunLock } from './space_run_lock';
 import type { StrategyRunResult, TickResult } from '../../../common/tick';
+import { createRunSummary } from '../runs/create_run_summary';
+import { RunSummaryStore } from '../runs/run_summary_store';
 import { DetectionEngineDataClient, KnowledgeIndicators, RunContext, Sources } from './tokens';
 
 /**
@@ -39,9 +41,12 @@ import { DetectionEngineDataClient, KnowledgeIndicators, RunContext, Sources } f
  */
 export const RUN_BUDGET_MS = 4 * 60_000;
 
+/** What stopping a strategy at a run-open check says, as opposed to a failure that happened to follow the end. */
+const RUN_ENDED_MESSAGE = 'the run ended before the result could be stored';
+
 function assertRunOpen(runSignal: AbortSignal): void {
   if (runSignal.aborted) {
-    throw new Error('the run ended before the result could be stored');
+    throw new Error(RUN_ENDED_MESSAGE);
   }
 }
 
@@ -115,6 +120,7 @@ export class EngineRunner {
     @inject(KnowledgeIndicators) knowledge: KnowledgeIndicatorReader,
     @inject(ManagedRuleReader) private readonly rules: ManagedRuleReader,
     @inject(ActivityLog) private readonly activity: ActivityLog,
+    @inject(RunSummaryStore) private readonly runSummaries: Pick<RunSummaryStore, 'write'>,
     @inject(CoreLogger) private readonly logger: Logger,
     @inject(PluginSetup<CPSServerSetup>('cps'))
     @optional()
@@ -149,20 +155,48 @@ export class EngineRunner {
     abortSignal?: AbortSignal;
   }): Promise<TickResult> {
     const { runId, spaceId } = this.runContext;
+    const startedAt = Date.now();
+    let result: TickResult | undefined;
+    let error: unknown;
+    try {
+      // 1. Availability: nothing is read or written while the engine is off for this deployment.
+      // A check that throws says nothing about that, so its run is summarized as failed.
+      const unavailableReason = await this.availability.getUnavailableReason();
+      if (unavailableReason !== undefined) {
+        result = {
+          run_id: runId,
+          status: 'unavailable',
+          reason: unavailableReason,
+          strategies: [],
+        };
+        return result;
+      }
 
-    // 1. Availability: nothing is read or written while the engine is off for this deployment.
-    const unavailableReason = await this.availability.getUnavailableReason();
-    if (unavailableReason !== undefined) {
-      return { run_id: runId, status: 'unavailable', reason: unavailableReason, strategies: [] };
+      // 2. One run per space at a time. The lock is released when the callback ends, however it ends.
+      const outcome = await this.spaceRunLock.run({
+        spaceId,
+        callback: () => this.runLocked({ now, skipBacklog, abortSignal }),
+      });
+      result = outcome.ran ? outcome.result : { run_id: runId, status: 'busy', strategies: [] };
+      return result;
+    } catch (caught) {
+      error = caught;
+      throw caught;
+    } finally {
+      // After the lock is released or refused, so a busy run is summarized too. Never throws.
+      if (result?.status !== 'unavailable') {
+        await this.runSummaries.write(
+          createRunSummary({
+            runId,
+            spaceId,
+            startedAt,
+            endedAt: Date.now(),
+            result,
+            error,
+          })
+        );
+      }
     }
-
-    // 2. One run per space at a time. The lock is released when the callback ends, however it ends.
-    const outcome = await this.spaceRunLock.run({
-      spaceId,
-      callback: () => this.runLocked({ now, skipBacklog, abortSignal }),
-    });
-
-    return outcome.ran ? outcome.result : { run_id: runId, status: 'busy', strategies: [] };
   }
 
   private async runLocked({
@@ -173,7 +207,7 @@ export class EngineRunner {
     now: number;
     skipBacklog: boolean;
     abortSignal?: AbortSignal;
-  }): Promise<TickResult> {
+  }): Promise<Extract<TickResult, { status: 'completed' }>> {
     const { runId, spaceId } = this.runContext;
     const budget = new AbortController();
     const budgetTimer = setTimeout(() => budget.abort('the run budget is spent'), RUN_BUDGET_MS);
@@ -195,7 +229,9 @@ export class EngineRunner {
       // 4 and 5. Every due strategy runs on its own; one failing does not stop the others.
       const sources = windows.length > 0 ? await this.sources.list({ enabledOnly: true }) : [];
       const results = await Promise.all(
-        windows.map((window) => this.runStrategy({ window, sources, runSignal: budget.signal }))
+        windows.map((window) =>
+          this.runStrategy({ window, sources, runSignal: budget.signal, callerSignal: abortSignal })
+        )
       );
 
       await this.triageAndLifecycle(results);
@@ -219,10 +255,13 @@ export class EngineRunner {
     window,
     sources,
     runSignal,
+    callerSignal,
   }: {
     window: PlannedWindow;
     sources: NightshiftSource[];
     runSignal: AbortSignal;
+    /** The caller's own signal: the run budget also aborts `runSignal`, which is not a cancellation. */
+    callerSignal?: AbortSignal;
   }): Promise<StrategyRunResult> {
     const { spaceId, scheduledMinute } = this.runContext;
     const { strategy, from, to, skipped_minutes: skippedMinutes } = window;
@@ -240,6 +279,7 @@ export class EngineRunner {
       from,
       to,
       signals: 0,
+      breached: 0,
       skipped_minutes: skippedMinutes,
       notes,
     };
@@ -370,6 +410,7 @@ export class EngineRunner {
 
       // The write returned, so these signals are stored even if the run ended in the meantime.
       storedSignals = written;
+      result.breached = signals.filter(({ status }) => status === 'breached').length;
       assertRunOpen(runSignal);
       record({
         step: 'write',
@@ -380,6 +421,11 @@ export class EngineRunner {
       await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
     } catch (error) {
       result.error = getErrorMessage(error);
+      // Only the generator and the run-open checks stop for a cancellation: a signal or checkpoint
+      // write that fails after the caller left failed on its own.
+      if (callerSignal?.aborted && (step === 'generate' || result.error === RUN_ENDED_MESSAGE)) {
+        result.aborted = true;
+      }
       this.logger.warn(`Strategy ${strategyId} failed in space ${spaceId}: ${result.error}`);
       record({
         step,
