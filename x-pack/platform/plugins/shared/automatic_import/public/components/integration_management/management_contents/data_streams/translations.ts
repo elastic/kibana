@@ -360,16 +360,16 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
   pipelineRegressionTitle: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineRegressionTitle',
     {
-      defaultMessage: 'The edited ingest pipeline fails on more sample documents',
+      defaultMessage: 'The edited ingest pipeline fails on sample documents',
     }
   ),
-  pipelineRegressionDescription: (failedSamples: number, baselineFailedSamples: number) =>
+  pipelineRegressionDescription: (failedSamples: number) =>
     i18n.translate(
       'xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineRegressionDescription',
       {
         defaultMessage:
-          '{failedSamples, plural, one {# sample fails} other {# samples fail}} with your changes, compared with {baselineFailedSamples} with the saved pipeline. Fix the errors below to continue.',
-        values: { failedSamples, baselineFailedSamples },
+          '{failedSamples, plural, one {# sample fails} other {# samples fail}}. Fix the errors below to continue.',
+        values: { failedSamples },
       }
     ),
   pipelineErrorGroup: (error: string, count: number) =>

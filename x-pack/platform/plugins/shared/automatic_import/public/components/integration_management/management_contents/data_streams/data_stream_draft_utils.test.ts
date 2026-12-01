@@ -6,7 +6,7 @@
  */
 
 import type { DataStreamEditsResult, FieldMapping } from '../../../../../common';
-import { getPendingFromPreview, isFixableInTable } from './use_data_stream_draft';
+import { getPendingFromPreview, isFixableInTable } from './data_stream_draft_utils';
 
 const mapping = (name: string, type: string, isEcs = false): FieldMapping => ({
   name,

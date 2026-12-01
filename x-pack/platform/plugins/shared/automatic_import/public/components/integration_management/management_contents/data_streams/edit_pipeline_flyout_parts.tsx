@@ -13,7 +13,6 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyoutFooter,
-  EuiLink,
   EuiLoadingSpinner,
   EuiPagination,
   EuiSpacer,
@@ -204,9 +203,8 @@ export const TablePanel = ({
           title={i18n.EDIT_PIPELINE_FLYOUT.droppedFieldTypesTitle}
           size="s"
           data-test-subj="editPipelineFlyoutDroppedFieldTypes"
-        >
-          <p>{i18n.EDIT_PIPELINE_FLYOUT.droppedFieldTypesDescription(droppedFieldTypes)}</p>
-        </KbnWarningCallout>
+          text={i18n.EDIT_PIPELINE_FLYOUT.droppedFieldTypesDescription(droppedFieldTypes)}
+        />
         <EuiSpacer size="m" />
       </>
     )}
@@ -228,9 +226,14 @@ const ProblemList = ({
         {onGoToLine && line !== undefined && (
           <>
             {' '}
-            <EuiLink onClick={() => onGoToLine(line)} data-test-subj="editPipelineFlyoutGoToLine">
+            <EuiButtonEmpty
+              size="xs"
+              flush="both"
+              onClick={() => onGoToLine(line)}
+              data-test-subj="editPipelineFlyoutGoToLine"
+            >
               {i18n.EDIT_PIPELINE_FLYOUT.goToLine(line)}
-            </EuiLink>
+            </EuiButtonEmpty>
           </>
         )}
       </li>
@@ -252,13 +255,8 @@ const PipelineErrorsCallout = ({
       announceOnMount
       title={i18n.EDIT_PIPELINE_FLYOUT.pipelineRegressionTitle}
       data-test-subj="editPipelineFlyoutPipelineErrors"
+      text={i18n.EDIT_PIPELINE_FLYOUT.pipelineRegressionDescription(pipelineErrors.failed_samples)}
     >
-      <p>
-        {i18n.EDIT_PIPELINE_FLYOUT.pipelineRegressionDescription(
-          pipelineErrors.failed_samples,
-          pipelineErrors.baseline_failed_samples
-        )}
-      </p>
       <ProblemList problems={problems} onGoToLine={onGoToLine} />
     </KbnDangerCallout>
     <EuiSpacer size="m" />
@@ -289,9 +287,11 @@ export const FlyoutStatusCallouts = ({
   if (isLoading) return <FlyoutLoading />;
   if (isError) {
     return (
-      <KbnDangerCallout announceOnMount title={i18n.EDIT_PIPELINE_FLYOUT.errorTitle}>
-        <p>{errorMessage ?? i18n.EDIT_PIPELINE_FLYOUT.errorMessage}</p>
-      </KbnDangerCallout>
+      <KbnDangerCallout
+        announceOnMount
+        title={i18n.EDIT_PIPELINE_FLYOUT.errorTitle}
+        text={errorMessage ?? i18n.EDIT_PIPELINE_FLYOUT.errorMessage}
+      />
     );
   }
   if (pipelineErrors) {
@@ -316,7 +316,7 @@ const findTagLine = (lines: readonly string[], tag: string): number | undefined 
 
 const PipelineProblemCallouts = ({
   text,
-  pipelineError,
+  requestError,
   pipelineErrors,
   fieldErrors,
   removedApprovedFields,
@@ -325,7 +325,7 @@ const PipelineProblemCallouts = ({
   onProblemLinesChange,
 }: {
   text: string;
-  pipelineError: string | null;
+  requestError: string | null;
   pipelineErrors?: PipelineErrors;
   fieldErrors: PipelineFieldError[];
   removedApprovedFields: string[];
@@ -350,9 +350,9 @@ const PipelineProblemCallouts = ({
   }, [fieldErrors, pipelineErrors, text]);
 
   const shownProblems = useMemo(() => {
-    if (pipelineError) return [];
+    if (requestError) return [];
     return pipelineErrors ? errorGroupProblems : fieldProblems;
-  }, [errorGroupProblems, fieldProblems, pipelineError, pipelineErrors]);
+  }, [errorGroupProblems, fieldProblems, requestError, pipelineErrors]);
 
   useEffect(() => {
     onProblemLinesChange(shownProblems);
@@ -377,27 +377,26 @@ const PipelineProblemCallouts = ({
           </>
         )}
       </div>
-      {pipelineError && (
+      {requestError && (
         <>
           <KbnDangerCallout
             announceOnMount
             size="s"
             title={i18n.EDIT_PIPELINE_FLYOUT.saveErrorTitle}
             data-test-subj="editPipelineFlyoutApplyError"
-          >
-            <p>{pipelineError}</p>
-          </KbnDangerCallout>
+            text={requestError}
+          />
           <EuiSpacer size="m" />
         </>
       )}
-      {!pipelineError && pipelineErrors && (
+      {!requestError && pipelineErrors && (
         <PipelineErrorsCallout
           pipelineErrors={pipelineErrors}
           problems={errorGroupProblems}
           onGoToLine={onGoToLine}
         />
       )}
-      {!pipelineError && !pipelineErrors && fieldProblems.length > 0 && (
+      {!requestError && !pipelineErrors && fieldProblems.length > 0 && (
         <>
           <KbnDangerCallout
             announceOnMount
@@ -417,9 +416,8 @@ const PipelineProblemCallouts = ({
             size="s"
             title={i18n.EDIT_PIPELINE_FLYOUT.breakingChangesTitle}
             data-test-subj="editPipelineFlyoutBreakingChanges"
-          >
-            <p>{i18n.EDIT_PIPELINE_FLYOUT.breakingChangesDescription(removedApprovedFields)}</p>
-          </KbnWarningCallout>
+            text={i18n.EDIT_PIPELINE_FLYOUT.breakingChangesDescription(removedApprovedFields)}
+          />
           <EuiSpacer size="m" />
         </>
       )}
@@ -487,7 +485,7 @@ export const PipelineEditorPanel = ({
   readOnly,
   isBusy,
   notice,
-  pipelineError,
+  requestError,
   pipelineErrors,
   fieldErrors,
   removedApprovedFields,
@@ -501,7 +499,7 @@ export const PipelineEditorPanel = ({
   readOnly: boolean;
   isBusy: boolean;
   notice?: ReactNode;
-  pipelineError: string | null;
+  requestError: string | null;
   pipelineErrors?: PipelineErrors;
   fieldErrors: PipelineFieldError[];
   removedApprovedFields: string[];
@@ -551,7 +549,7 @@ export const PipelineEditorPanel = ({
       )}
       <PipelineProblemCallouts
         text={value}
-        pipelineError={pipelineError}
+        requestError={requestError}
         pipelineErrors={pipelineErrors}
         fieldErrors={fieldErrors}
         removedApprovedFields={removedApprovedFields}

@@ -8,6 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { FieldTypeError } from '../../../common';
 import { getConvertType, getFieldTypeProcessorTag, getFieldValue } from '../../../common';
+import { getHandledFailureText } from './handled_failures';
 import type { FieldTypeOverride } from '../saved_objects/schemas/types';
 
 type SampleDocument = Record<string, unknown> | undefined;
@@ -30,23 +31,12 @@ const getPopulatedValues = (document: SampleDocument, name: string): unknown[] =
   return values.filter(isPresent);
 };
 
-// The message the standard `on_failure` handler appends when a processor fails.
-const PROCESSOR_FAILURE_PATTERN = /Processor '[^']+'/;
-
-/**
- * Error text of a simulated document that failed, whether or not the pipeline handled it. An
- * `error` field alone can be ordinary log data, so a handled failure needs the
- * `event.kind: pipeline_error` marker or the standard failure message.
- */
+/** Error text of a simulated document that failed, whether or not the pipeline handled it. */
 const getErrorText = (
   doc: estypes.IngestSimulateDocumentResult | undefined
 ): string | undefined => {
   if (doc?.error) return JSON.stringify(doc.error);
-  const source = doc?.doc?._source;
-  if (!source || !isPresent(source.error)) return undefined;
-  const errorText = JSON.stringify(source.error);
-  const isMarked = getFieldValue(source, 'event.kind') === 'pipeline_error';
-  return isMarked || PROCESSOR_FAILURE_PATTERN.test(errorText) ? errorText : undefined;
+  return getHandledFailureText(doc?.doc?._source);
 };
 
 const failedOnTag = (errorText: string, tag: string): boolean =>

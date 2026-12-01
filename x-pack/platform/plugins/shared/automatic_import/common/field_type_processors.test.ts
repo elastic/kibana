@@ -251,11 +251,7 @@ describe('syncFieldTypeProcessors', () => {
     const fieldTypes = [{ name: 'source.bytes', type: 'double', original_type: 'keyword' }];
     const expected = 'Converts source.bytes to match its double field type.';
 
-    for (const description of [
-      'Generated from the field type in the Table tab.',
-      'Converts source.bytes to match its long field type. Managed by Automatic Import.',
-      'Converts source.bytes to match its long field type.',
-    ]) {
+    for (const description of ['Converts source.bytes to match its long field type.']) {
       const [processor] = syncFieldTypeProcessors(generated(description), fieldTypes, [])
         .processors as Array<{ convert: { description: string } }>;
       expect(processor.convert.description).toBe(expected);

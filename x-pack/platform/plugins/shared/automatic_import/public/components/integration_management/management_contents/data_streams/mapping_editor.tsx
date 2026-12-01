@@ -25,7 +25,6 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
-  ApprovedFieldType,
   FieldMapping,
   FieldTypeCompatibility,
   DataStreamEditState,
@@ -52,8 +51,6 @@ interface MappingRow extends FieldMapping {
   pendingType?: string;
   /** Set when a saved edit changed this field's type. */
   originalType?: string;
-  /** The field's type in an approved version. */
-  approvedType?: string;
   /** The pending type looks incompatible, or the last Save failed. Does not block Save. */
   validationError?: string;
   warning?: string;
@@ -64,7 +61,6 @@ interface UseMappingEditorProps {
   fieldMappings?: FieldMapping[];
   savedFieldMappings?: FieldMapping[];
   fieldTypeOverrides?: FieldTypeOverride[];
-  approvedFieldTypes?: ApprovedFieldType[];
   isDataStreamApproved: boolean;
   documents: Array<Record<string, unknown>>;
   activeDocument: number;
@@ -102,8 +98,6 @@ const getEditStateNotice = (editState: DataStreamEditState): string => {
       });
   }
 };
-
-const KNOWN_ECS_FALLBACK_FIELDS = new Set(['@timestamp', 'message']);
 
 // SuperSelect's dropdown inherits the trigger width, which is too narrow for
 // types like `constant_keyword` when the current selection is a short name.
@@ -248,15 +242,6 @@ const formatValue = (value: unknown): string => {
   return JSON.stringify(value);
 };
 
-const createFallbackMappings = (document: Record<string, unknown> | undefined): FieldMapping[] => {
-  if (!document) return [];
-  return flattenPipelineObject(document).map(({ field, type }) => ({
-    name: field,
-    type,
-    is_ecs: KNOWN_ECS_FALLBACK_FIELDS.has(field),
-  }));
-};
-
 const FieldTypeDisplay = ({ type }: { type: string }) => (
   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
     <EuiFlexItem grow={false}>
@@ -288,13 +273,11 @@ const mergeDocumentAndMappings = (
     return {
       name: field,
       type: mapping?.type ?? type,
-      is_ecs: mapping?.is_ecs ?? KNOWN_ECS_FALLBACK_FIELDS.has(field),
+      is_ecs: mapping?.is_ecs ?? false,
     };
   });
 
-  if (fromDocument.length === 0) {
-    return mappingsFromApi.length > 0 ? mappingsFromApi : createFallbackMappings(document);
-  }
+  if (fromDocument.length === 0) return mappingsFromApi;
 
   const fromDocumentNames = new Set(fromDocument.map((mapping) => mapping.name));
   const mappingOnly = mappingsFromApi.filter((mapping) => !fromDocumentNames.has(mapping.name));
@@ -306,7 +289,6 @@ export const useMappingEditor = ({
   fieldMappings,
   savedFieldMappings,
   fieldTypeOverrides,
-  approvedFieldTypes,
   isDataStreamApproved,
   documents,
   activeDocument,
@@ -334,10 +316,6 @@ export const useMappingEditor = ({
     () => new Map((savedFieldMappings ?? []).map(({ name, type }) => [name, type])),
     [savedFieldMappings]
   );
-  const approvedTypes = useMemo(
-    () => new Map((approvedFieldTypes ?? []).map(({ name, type }) => [name, type])),
-    [approvedFieldTypes]
-  );
   const [inlineEditingField, setInlineEditingField] = useState<string | null>(null);
 
   useEffect(() => {
@@ -358,7 +336,6 @@ export const useMappingEditor = ({
       const serverError = serverErrors[mapping.name];
       const displayedType = pendingType ?? mapping.type;
       const savedType = savedTypes.get(mapping.name);
-      const approvedType = mapping.is_ecs ? undefined : approvedTypes.get(mapping.name);
 
       let validationError: string | undefined;
       let warning: string | undefined;
@@ -379,14 +356,12 @@ export const useMappingEditor = ({
         isUnsaved: savedType !== undefined && savedType !== displayedType,
         value: formatValue(getFieldValue(currentDocument ?? {}, mapping.name)),
         originalType: originalTypes.get(mapping.name),
-        ...(approvedType ? { approvedType } : {}),
         ...(pendingType ? { pendingType } : {}),
         ...(validationError ? { validationError } : {}),
         ...(warning ? { warning } : {}),
       };
     });
   }, [
-    approvedTypes,
     currentDocument,
     fieldMappings,
     originalTypes,
@@ -629,18 +604,17 @@ export const MappingEditor = ({
           <KbnDangerCallout
             announceOnMount
             title={i18n.translate('xpack.automaticImport.mappingEditor.serverErrorsTitle', {
-              defaultMessage: 'Some field types could not be saved',
+              defaultMessage: 'Some field types don’t work with the sample data',
             })}
             data-test-subj="mappingEditorServerErrors"
-          >
-            <p>
+            text={
               <FormattedMessage
                 id="xpack.automaticImport.mappingEditor.serverErrorsDescription"
                 defaultMessage="Failed for {fieldNames}."
                 values={{ fieldNames: i18n.formatList('conjunction', serverErrorNames) }}
               />
-            </p>
-          </KbnDangerCallout>
+            }
+          />
           <EuiSpacer size="m" />
         </>
       )}

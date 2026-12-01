@@ -28,7 +28,7 @@ export const collectRuleErrors = (
   overrides: FieldTypeOverride[],
   baseDocuments: SampleDocument[]
 ): FieldTypeError[] =>
-  overrides.flatMap(({ name, type, original_type: originalType }) => {
+  overrides.flatMap(({ name, type, original_type: originalType }): FieldTypeError[] => {
     const isConverted = getConvertType(originalType, type) !== undefined;
     const documents = baseDocuments.filter(
       (document): document is Record<string, unknown> => document !== undefined

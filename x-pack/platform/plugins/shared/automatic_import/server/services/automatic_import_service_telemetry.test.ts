@@ -338,9 +338,12 @@ describe('AutomaticImportSetupService', () => {
           version: '1.2.3',
           categories: ['security'],
         })
-        .catch((err: Error) => err);
+        .then(
+          () => undefined,
+          (err: Error) => err
+        );
 
-      expect(SavedObjectsErrorHelpers.isConflictError(error)).toBe(true);
+      expect(error && SavedObjectsErrorHelpers.isConflictError(error)).toBe(true);
       expect(mockUpdateIntegration).not.toHaveBeenCalled();
     });
 

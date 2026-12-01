@@ -75,7 +75,6 @@ export const EditPipelineFlyout = ({
     fieldMappings: draft.fieldMappings,
     savedFieldMappings: draft.savedFieldMappings,
     fieldTypeOverrides: draft.fieldTypeOverrides,
-    approvedFieldTypes: draft.approvedFieldTypes,
     isDataStreamApproved: draft.isDataStreamApproved,
     documents: draft.documents,
     activeDocument,
@@ -221,7 +220,7 @@ export const EditPipelineFlyout = ({
             readOnly={!isEditable}
             isBusy={isBusy}
             notice={pipelineNotice}
-            pipelineError={draft.pipelineError}
+            requestError={draft.requestError}
             pipelineErrors={draft.pipelineErrors}
             fieldErrors={pipelineFieldErrors}
             removedApprovedFields={draft.removedApprovedFields}

@@ -7,28 +7,35 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  ApplyDataStreamEditsResponse,
   DataStreamEditsFailure,
   DataStreamEditsResult,
   DataStreamResults,
   FieldTypeChange,
   FieldTypeEdit,
-  FieldMapping,
   FieldTypeError,
   FieldTypeOverride,
   PipelineDefinition,
   PipelineErrors,
 } from '../../../../../common';
-import {
-  readBackFieldTypeProcessors,
-  stripFieldTypeProcessors,
-  syncFieldTypeProcessors,
-} from '../../../../../common';
+import { readBackFieldTypeProcessors, syncFieldTypeProcessors } from '../../../../../common';
 import { useApplyDataStreamEdits } from '../../../../common';
 import { useTelemetry } from '../../../telemetry_context';
 import * as i18n from './translations';
-import { diffPipelineLines, unwrapPipelineDocument } from './utils';
-
-type PendingTypes = Record<string, string>;
+import { diffPipelineLines } from './utils';
+import type { PendingTypes } from './data_stream_draft_utils';
+import {
+  byName,
+  getPendingFromPreview,
+  isFixableInTable,
+  parsePipeline,
+  stringifyPipeline,
+  toChanges,
+  toHandEditedText,
+  unwrapDocuments,
+} from './data_stream_draft_utils';
+import type { BeginCheck } from './use_pipeline_check';
+import { usePipelineCheck } from './use_pipeline_check';
 
 interface UseDataStreamDraftParams {
   integrationId: string;
@@ -37,121 +44,32 @@ interface UseDataStreamDraftParams {
   isEditable: boolean;
 }
 
+interface EditsRequest {
+  text: string;
+  changes: FieldTypeChange[];
+  version: string;
+  dryRun: boolean;
+  acknowledgeBreakingChanges?: boolean;
+  abortSignal?: AbortSignal;
+  sessionId?: string;
+}
+
 const EMPTY_DOCUMENTS: Array<Record<string, unknown>> = [];
 const EMPTY_OVERRIDES: FieldTypeOverride[] = [];
 const EMPTY_PENDING: PendingTypes = {};
 const EMPTY_NAMES: string[] = [];
-const LIVE_CHECK_DELAY_MS = 800;
 
-const stringifyPipeline = (pipeline: object): string => JSON.stringify(pipeline, null, 2);
-
-const isPipelineDefinition = (value: unknown): value is PipelineDefinition =>
-  value !== null &&
-  typeof value === 'object' &&
-  !Array.isArray(value) &&
-  (!('processors' in value) || Array.isArray(value.processors));
-
-/** Throws with a readable message when the text is not a pipeline object. */
-const parsePipeline = (text: string): PipelineDefinition => {
-  const parsed: unknown = JSON.parse(text);
-  if (!isPipelineDefinition(parsed)) {
-    throw new Error(i18n.EDIT_PIPELINE_FLYOUT.pipelineNotObjectError);
-  }
-  return parsed;
-};
-
-/** The pipeline text without generated field type processors, so only hand edits differ. */
-const toHandEditedText = (text: string): string => {
-  try {
-    return stringifyPipeline(stripFieldTypeProcessors(parsePipeline(text)));
-  } catch {
-    return text;
-  }
-};
-
-const unwrapDocuments = (
-  documents: Array<Record<string, unknown>>
-): Array<Record<string, unknown>> =>
-  documents
-    .map((document) => unwrapPipelineDocument(document))
-    .filter((document): document is Record<string, unknown> => document !== undefined);
-
-const toChanges = (pendingTypes: PendingTypes): FieldTypeChange[] =>
-  Object.entries(pendingTypes).map(([name, type]) => ({ name, type }));
-
-const byName = (errors: FieldTypeError[]): Record<string, FieldTypeError> =>
-  Object.fromEntries(errors.map((error) => [error.name, error]));
-
-// Field errors that need a fix in the pipeline text rather than another type in the Table.
-const PIPELINE_ONLY_ISSUES: ReadonlySet<string> = new Set([
-  'approved_field_locked',
-  'duplicate_generated_processor',
-  'invalid_convert_type',
-  'mixed_array_shape',
-  'unsupported_generated_processor',
-]);
-
-/** Whether picking other field types in the Table can fix every problem of a failed preview. */
-const NON_LEAF_TYPES: ReadonlySet<string> = new Set(['group', 'object', 'nested']);
-
-/**
- * Whether the Table can fix a failed preview: only field type errors, each on a field the Table
- * lists with a type picker.
- */
-export const isFixableInTable = (
-  {
-    field_errors: fieldErrors,
-    pipeline_errors: pipelineErrors,
-    removed_approved_fields: removedApprovedFields,
-  }: DataStreamEditsFailure,
-  fieldMappings: readonly FieldMapping[] = [],
-  isDataStreamApproved = false
-): boolean => {
-  // Approved types can't change, so only the pipeline can fix these errors.
-  if (isDataStreamApproved) return false;
-  const editableFields = new Set(
-    fieldMappings
-      .filter(({ is_ecs: isEcs, type }) => !isEcs && !NON_LEAF_TYPES.has(type))
-      .map(({ name }) => name)
-  );
-  return (
-    !pipelineErrors &&
-    !removedApprovedFields?.length &&
-    fieldErrors.length > 0 &&
-    fieldErrors.every(
-      ({ name, issue, approved_type: approvedType }) =>
-        issue !== undefined &&
-        !PIPELINE_ONLY_ISSUES.has(issue) &&
-        approvedType === undefined &&
-        editableFields.has(name)
-    )
-  );
-};
-
-/** Staged types relative to the saved data stream that reproduce the preview. */
-export const getPendingFromPreview = (
-  preview: DataStreamEditsResult,
-  savedOverrides: FieldTypeOverride[]
-): PendingTypes => {
-  // Type changes can't be saved after approval, so a preview never stages any.
-  if (preview.data_stream_approved) return {};
-  const savedTypes = new Map(savedOverrides.map(({ name, type }) => [name, type]));
-  const previewNames = new Set(preview.field_type_overrides.map(({ name }) => name));
-  const pending: PendingTypes = {};
-
-  for (const { name, type } of preview.field_type_overrides) {
-    if (savedTypes.get(name) !== type) pending[name] = type;
-  }
-  const removedNames = savedOverrides
-    .map(({ name }) => name)
-    .filter((name) => !previewNames.has(name) && !preview.dropped_field_types.includes(name));
-  for (const name of removedNames) {
-    const type = preview.field_mapping.find((mapping) => mapping.name === name)?.type;
-    // The pipeline may now produce the saved type by itself, which needs no change.
-    if (type && type !== savedTypes.get(name)) pending[name] = type;
-  }
-  return pending;
-};
+/** The saved data, with what the latest successful preview changed. */
+const getDraftData = (
+  data: DataStreamResults | undefined,
+  preview: DataStreamEditsResult | undefined
+) => ({
+  isDataStreamApproved: data?.data_stream_approved ?? false,
+  savedOverrides: data?.field_type_overrides ?? EMPTY_OVERRIDES,
+  fieldMappings: preview?.field_mapping ?? data?.field_mapping,
+  fieldTypeOverrides: preview?.field_type_overrides ?? data?.field_type_overrides,
+  documents: preview?.results ?? data?.results ?? EMPTY_DOCUMENTS,
+});
 
 /**
  * Keeps one draft of the field types and the ingest pipeline. Switching to the Pipeline tab rebuilds
@@ -171,23 +89,20 @@ export const useDataStreamDraft = ({
   const [pendingTypes, setPendingTypes] = useState<PendingTypes>(EMPTY_PENDING);
   const [fieldErrors, setFieldErrors] = useState<Record<string, FieldTypeError>>({});
   const [pipelineErrors, setPipelineErrors] = useState<PipelineErrors>();
-  const [pipelineError, setPipelineError] = useState<string | null>(null);
+  // A request or JSON error, as opposed to `pipelineErrors`, which lists samples that fail.
+  const [requestError, setRequestError] = useState<string | null>(null);
   const [droppedFieldTypes, setDroppedFieldTypes] = useState<string[]>([]);
   const [pendingBreakingChanges, setPendingBreakingChanges] = useState<string[]>([]);
   const [checkedRemovedFields, setCheckedRemovedFields] = useState<string[]>();
   const [pipelineText, setPipelineText] = useState('');
   const [isSyncing, setIsSyncing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [isChecking, setIsChecking] = useState(false);
   const [draftVersion, setDraftVersion] = useState<string>();
   const syncedTextRef = useRef('');
-  const checkTimerRef = useRef<ReturnType<typeof setTimeout>>();
-  const checkIdRef = useRef(0);
-  const checkAbortRef = useRef<AbortController>();
   const hasCheckResultsRef = useRef(false);
 
-  const isDataStreamApproved = data?.data_stream_approved ?? false;
-  const savedOverrides = data?.field_type_overrides ?? EMPTY_OVERRIDES;
+  const { isDataStreamApproved, savedOverrides, fieldMappings, fieldTypeOverrides, documents } =
+    getDraftData(data, preview);
   const savedDocuments = useMemo(() => unwrapDocuments(data?.results ?? EMPTY_DOCUMENTS), [data]);
   const baselineText = useMemo(() => {
     if (!data?.ingest_pipeline) return '';
@@ -202,9 +117,6 @@ export const useDataStreamDraft = ({
     );
   }, [data, savedDocuments]);
 
-  const fieldMappings = preview?.field_mapping ?? data?.field_mapping;
-  const fieldTypeOverrides = preview?.field_type_overrides ?? data?.field_type_overrides;
-  const documents = preview?.results ?? data?.results ?? EMPTY_DOCUMENTS;
   const draftDocuments = useMemo(
     () => (preview ? unwrapDocuments(preview.results) : savedDocuments),
     [preview, savedDocuments]
@@ -221,51 +133,6 @@ export const useDataStreamDraft = ({
       setDraftVersion((current) => current ?? startVersion);
     }
   }, [data?.version, isDirty]);
-
-  /** Stops a scheduled or running pipeline check, and cancels its request. */
-  const cancelCheck = useCallback(() => {
-    clearTimeout(checkTimerRef.current);
-    checkAbortRef.current?.abort();
-    checkIdRef.current += 1;
-    setIsChecking(false);
-  }, []);
-
-  useEffect(
-    () => () => {
-      clearTimeout(checkTimerRef.current);
-      checkAbortRef.current?.abort();
-    },
-    []
-  );
-
-  const clearDraft = useCallback(
-    (text: string) => {
-      cancelCheck();
-      hasCheckResultsRef.current = false;
-      syncedTextRef.current = text;
-      setPipelineText(text);
-      setPreview(undefined);
-      setPendingTypes(EMPTY_PENDING);
-      setFieldErrors({});
-      setPipelineErrors(undefined);
-      setPipelineError(null);
-      setDroppedFieldTypes([]);
-      setPendingBreakingChanges([]);
-      setCheckedRemovedFields(undefined);
-    },
-    [cancelCheck]
-  );
-
-  useEffect(() => {
-    clearDraft('');
-    setDraftVersion(undefined);
-  }, [clearDraft, dataStreamId]);
-
-  useEffect(() => {
-    if (preview || hasPending || pipelineText !== syncedTextRef.current) return;
-    syncedTextRef.current = baselineText;
-    setPipelineText(baselineText);
-  }, [baselineText, hasPending, pipelineText, preview]);
 
   const getDraftEdits = useCallback(
     (pending: PendingTypes): FieldTypeEdit[] => {
@@ -337,6 +204,41 @@ export const useDataStreamDraft = ({
     [data, pipelineText, preview]
   );
 
+  /** Sends the pipeline text and type changes, as a preview or a save. */
+  const requestEdits = useCallback(
+    ({
+      text,
+      changes,
+      version,
+      dryRun,
+      acknowledgeBreakingChanges,
+      abortSignal,
+      sessionId: requestSessionId,
+    }: EditsRequest): Promise<ApplyDataStreamEditsResponse> =>
+      applyDataStreamEditsMutation.mutateAsync({
+        integrationId,
+        dataStreamId,
+        ingestPipeline: text,
+        changes,
+        version,
+        dryRun,
+        ...(acknowledgeBreakingChanges !== undefined ? { acknowledgeBreakingChanges } : {}),
+        ...(abortSignal ? { abortSignal } : {}),
+        ...(requestSessionId ? { sessionId: requestSessionId } : {}),
+      }),
+    [applyDataStreamEditsMutation, dataStreamId, integrationId]
+  );
+
+  /** Parses the pipeline text, or shows why it isn't valid JSON. */
+  const parseOrShowError = useCallback((text: string): PipelineDefinition | undefined => {
+    try {
+      return parsePipeline(text);
+    } catch (error) {
+      setRequestError(i18n.EDIT_PIPELINE_FLYOUT.invalidJsonError((error as Error).message));
+      return undefined;
+    }
+  }, []);
+
   const applyFailure = useCallback((response: DataStreamEditsFailure) => {
     setFieldErrors(byName(response.field_errors));
     setPipelineErrors(response.pipeline_errors);
@@ -367,7 +269,7 @@ export const useDataStreamDraft = ({
    * without changing the draft. Only the latest check's result is used.
    */
   const checkPipeline = useCallback(
-    async (text: string) => {
+    async (text: string, begin: BeginCheck) => {
       if (!data || !baseVersion) return;
       if (text === syncedTextRef.current) {
         if (!hasCheckResultsRef.current) return;
@@ -377,31 +279,19 @@ export const useDataStreamDraft = ({
         setCheckedRemovedFields(undefined);
         return;
       }
-      let parsed: PipelineDefinition;
-      try {
-        parsed = parsePipeline(text);
-      } catch (error) {
-        setPipelineError(i18n.EDIT_PIPELINE_FLYOUT.invalidJsonError((error as Error).message));
-        return;
-      }
+      const parsed = parseOrShowError(text);
+      if (!parsed) return;
 
-      checkIdRef.current += 1;
-      const checkId = checkIdRef.current;
-      checkAbortRef.current?.abort();
-      const abortController = new AbortController();
-      checkAbortRef.current = abortController;
-      setIsChecking(true);
+      const { signal, isCurrent } = begin();
       try {
-        const response = await applyDataStreamEditsMutation.mutateAsync({
-          integrationId,
-          dataStreamId,
-          ingestPipeline: text,
+        const response = await requestEdits({
+          text,
           changes: toChanges(foldPipelineEdits(parsed)),
           version: baseVersion,
           dryRun: true,
-          abortSignal: abortController.signal,
+          abortSignal: signal,
         });
-        if (checkId !== checkIdRef.current) return;
+        if (!isCurrent()) return;
         hasCheckResultsRef.current = true;
         if (response.status === 'failure') {
           applyFailure(response);
@@ -412,21 +302,42 @@ export const useDataStreamDraft = ({
           setCheckedRemovedFields(response.removed_approved_fields);
         }
       } catch (error) {
-        if (checkId === checkIdRef.current) setPipelineError((error as Error).message);
-      } finally {
-        if (checkId === checkIdRef.current) setIsChecking(false);
+        if (isCurrent()) setRequestError((error as Error).message);
       }
     },
-    [
-      applyDataStreamEditsMutation,
-      applyFailure,
-      baseVersion,
-      data,
-      dataStreamId,
-      foldPipelineEdits,
-      integrationId,
-    ]
+    [applyFailure, baseVersion, data, foldPipelineEdits, parseOrShowError, requestEdits]
   );
+
+  const { isChecking, scheduleCheck, cancelCheck } = usePipelineCheck(checkPipeline);
+
+  const clearDraft = useCallback(
+    (text: string) => {
+      cancelCheck();
+      hasCheckResultsRef.current = false;
+      syncedTextRef.current = text;
+      setPipelineText(text);
+      setPreview(undefined);
+      setPendingTypes(EMPTY_PENDING);
+      setFieldErrors({});
+      setPipelineErrors(undefined);
+      setRequestError(null);
+      setDroppedFieldTypes([]);
+      setPendingBreakingChanges([]);
+      setCheckedRemovedFields(undefined);
+    },
+    [cancelCheck]
+  );
+
+  useEffect(() => {
+    clearDraft('');
+    setDraftVersion(undefined);
+  }, [clearDraft, dataStreamId]);
+
+  useEffect(() => {
+    if (preview || hasPending || pipelineText !== syncedTextRef.current) return;
+    syncedTextRef.current = baselineText;
+    setPipelineText(baselineText);
+  }, [baselineText, hasPending, pipelineText, preview]);
 
   /** Rebuilds the generated processors in the pipeline text from the staged field types. */
   const syncToPipeline = useCallback(() => {
@@ -455,24 +366,17 @@ export const useDataStreamDraft = ({
   const syncToTable = useCallback(async (): Promise<boolean> => {
     if (!isEditable || !data || !baseVersion) return true;
     cancelCheck();
-    let parsed: PipelineDefinition;
-    try {
-      parsed = parsePipeline(pipelineText);
-    } catch (error) {
-      setPipelineError(i18n.EDIT_PIPELINE_FLYOUT.invalidJsonError((error as Error).message));
-      return false;
-    }
+    const parsed = parseOrShowError(pipelineText);
+    if (!parsed) return false;
     if (pipelineText === syncedTextRef.current) return true;
 
     const pending = foldPipelineEdits(parsed);
     setIsSyncing(true);
-    setPipelineError(null);
+    setRequestError(null);
     setPipelineErrors(undefined);
     try {
-      const response = await applyDataStreamEditsMutation.mutateAsync({
-        integrationId,
-        dataStreamId,
-        ingestPipeline: pipelineText,
+      const response = await requestEdits({
+        text: pipelineText,
         changes: toChanges(pending),
         version: baseVersion,
         dryRun: true,
@@ -485,25 +389,24 @@ export const useDataStreamDraft = ({
       applyPreview(response, pipelineText, parsed);
       return true;
     } catch (error) {
-      setPipelineError((error as Error).message);
+      setRequestError((error as Error).message);
       return false;
     } finally {
       setIsSyncing(false);
     }
   }, [
-    applyDataStreamEditsMutation,
     applyFailure,
     applyPreview,
     baseVersion,
     cancelCheck,
     data,
-    dataStreamId,
     fieldMappings,
     foldPipelineEdits,
-    integrationId,
     isDataStreamApproved,
     isEditable,
+    parseOrShowError,
     pipelineText,
+    requestEdits,
   ]);
 
   /**
@@ -516,24 +419,17 @@ export const useDataStreamDraft = ({
       cancelCheck();
       let pending = pendingTypes;
       if (isPipelineTab) {
-        let parsed: PipelineDefinition;
-        try {
-          parsed = parsePipeline(pipelineText);
-        } catch (error) {
-          setPipelineError(i18n.EDIT_PIPELINE_FLYOUT.invalidJsonError((error as Error).message));
-          return false;
-        }
+        const parsed = parseOrShowError(pipelineText);
+        if (!parsed) return false;
         if (pipelineText !== syncedTextRef.current) pending = foldPipelineEdits(parsed);
       }
 
       setIsSaving(true);
-      setPipelineError(null);
+      setRequestError(null);
       setPipelineErrors(undefined);
       try {
-        const response = await applyDataStreamEditsMutation.mutateAsync({
-          integrationId,
-          dataStreamId,
-          ingestPipeline: pipelineText,
+        const response = await requestEdits({
+          text: pipelineText,
           changes: toChanges(pending),
           version: baseVersion,
           dryRun: false,
@@ -559,14 +455,13 @@ export const useDataStreamDraft = ({
         setDraftVersion(response.version);
         return true;
       } catch (error) {
-        setPipelineError((error as Error).message);
+        setRequestError((error as Error).message);
         return false;
       } finally {
         setIsSaving(false);
       }
     },
     [
-      applyDataStreamEditsMutation,
       applyFailure,
       baseVersion,
       baselineText,
@@ -576,9 +471,11 @@ export const useDataStreamDraft = ({
       dataStreamId,
       foldPipelineEdits,
       integrationId,
+      parseOrShowError,
       pendingTypes,
       pipelineText,
       reportPipelineEdited,
+      requestEdits,
       sessionId,
     ]
   );
@@ -590,25 +487,23 @@ export const useDataStreamDraft = ({
   const updatePipelineText = useCallback(
     (value: string) => {
       setPipelineText(value);
-      setPipelineError(null);
+      setRequestError(null);
       cancelCheck();
-      if (!isEditable) return;
-      checkTimerRef.current = setTimeout(() => checkPipeline(value), LIVE_CHECK_DELAY_MS);
+      if (isEditable) scheduleCheck(value);
     },
-    [cancelCheck, checkPipeline, isEditable]
+    [cancelCheck, isEditable, scheduleCheck]
   );
 
   return {
     fieldMappings,
     savedFieldMappings: data?.field_mapping,
     fieldTypeOverrides,
-    approvedFieldTypes: data?.approved_field_types,
     isDataStreamApproved,
     documents,
     pendingTypes,
     fieldErrors,
     pipelineErrors,
-    pipelineError,
+    requestError,
     droppedFieldTypes,
     removedApprovedFields: checkedRemovedFields ?? preview?.removed_approved_fields ?? EMPTY_NAMES,
     pendingBreakingChanges,

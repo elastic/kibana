@@ -198,12 +198,12 @@ const isBooleanValue = (value: unknown, isConverted: boolean): boolean => {
   return value === 'true' || value === 'false' || value === '';
 };
 
-const findValueIssue = (type: string, value: unknown, isConverted: boolean): ValueIssue => {
-  if (isPlainObject(value)) return 'object_value';
+const isNumericType = (type: string): boolean =>
+  type in INTEGER_RANGES || type === 'unsigned_long' || type in FLOAT_MAXIMUMS;
 
-  if (type in INTEGER_RANGES || type === 'unsigned_long' || type in FLOAT_MAXIMUMS) {
-    if (toNumber(value, isConverted) === undefined) return 'not_numeric';
-  }
+/** Checks a value going into a numeric field type. */
+const findNumericIssue = (type: string, value: unknown, isConverted: boolean): ValueIssue => {
+  if (toNumber(value, isConverted) === undefined) return 'not_numeric';
 
   if (type in INTEGER_RANGES) {
     if (isConverted && !isIntegerConvertValue(value)) return 'not_integer';
@@ -220,9 +220,12 @@ const findValueIssue = (type: string, value: unknown, isConverted: boolean): Val
     return integer > UNSIGNED_LONG_MAX ? 'out_of_range' : undefined;
   }
 
-  if (type in FLOAT_MAXIMUMS) {
-    return Math.abs(Number(value)) > FLOAT_MAXIMUMS[type] ? 'out_of_range' : undefined;
-  }
+  return Math.abs(Number(value)) > FLOAT_MAXIMUMS[type] ? 'out_of_range' : undefined;
+};
+
+const findValueIssue = (type: string, value: unknown, isConverted: boolean): ValueIssue => {
+  if (isPlainObject(value)) return 'object_value';
+  if (isNumericType(type)) return findNumericIssue(type, value, isConverted);
 
   if (type === 'boolean') {
     return isBooleanValue(value, isConverted) ? undefined : 'not_boolean';

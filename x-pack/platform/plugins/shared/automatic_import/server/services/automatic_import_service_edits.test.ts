@@ -1360,11 +1360,12 @@ describe('AutomaticImportService data stream edits', () => {
         throw new Error('Request aborted');
       });
 
-      const error = await applyEdits({ dryRun: true, abortSignal: controller.signal }).catch(
+      const error = await applyEdits({ dryRun: true, abortSignal: controller.signal }).then(
+        () => undefined,
         (err: Error) => err
       );
 
-      expect(error.message).not.toContain('Invalid ingest pipeline');
+      expect(error?.message).toBe('Request aborted');
       expect(esClient.ingest.simulate).toHaveBeenCalledTimes(1);
     });
   });

@@ -20,7 +20,7 @@ import type { ErrorCause } from '@elastic/elasticsearch/lib/api/types';
  * error if they use an unsupported status code, and the message map below stays
  * exhaustive.
  */
-export type AutomaticImportHttpErrorStatusCode = 400 | 401 | 403 | 404 | 409 | 500;
+export type AutomaticImportHttpErrorStatusCode = 400 | 401 | 403 | 404 | 409 | 499 | 500;
 
 const STATUS_CODE_TO_ERROR_MESSAGE: Record<AutomaticImportHttpErrorStatusCode, string> = {
   400: 'Bad Request',
@@ -28,6 +28,7 @@ const STATUS_CODE_TO_ERROR_MESSAGE: Record<AutomaticImportHttpErrorStatusCode, s
   403: 'Forbidden',
   404: 'Not Found',
   409: 'Conflict',
+  499: 'Client Closed Request',
   500: 'Internal Error',
 };
 

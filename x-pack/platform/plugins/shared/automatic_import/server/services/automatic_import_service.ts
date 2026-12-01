@@ -40,11 +40,11 @@ import type {
   DataStreamEditsSubmittedPayload,
   DataStreamResults,
   FieldTypeChange,
+  FieldTypeError,
   PipelineErrors,
 } from '../../common';
 import {
   AutomaticImportTelemetryEventType,
-  getFieldValue,
   readBackFieldTypeProcessors,
   stripFieldTypeProcessors,
   syncFieldTypeProcessors,
@@ -54,6 +54,7 @@ import type {
   DataStreamAttributes,
   ChangelogEntry,
   ApprovedFieldType,
+  FieldTypeOverride,
 } from './saved_objects/schemas/types';
 import type { AddSamplesToDataStreamParams as SamplesToDataStreamParams } from './samples_index/index_service';
 import { AutomaticImportSamplesIndexService } from './samples_index/index_service';
@@ -80,6 +81,7 @@ import {
   refreshFieldTypeOverrides,
 } from './field_types/field_type_overrides';
 import { collectConversionErrors } from './field_types/field_type_conversion_checks';
+import { describeHandledFailure } from './field_types/handled_failures';
 import {
   collectApprovedChangeErrors,
   findRemovedApprovedFields,
@@ -203,11 +205,8 @@ const getPipelineFailures = (
       const error = doc.error.reason ?? doc.error.type ?? JSON.stringify(doc.error);
       return [{ sampleIndex, sample, error }];
     }
-    const source = doc.doc?._source;
-    if (source && getFieldValue(source, 'event.kind') === 'pipeline_error') {
-      return [{ sampleIndex, sample, error: JSON.stringify(source.error ?? 'pipeline_error') }];
-    }
-    return [];
+    const handledFailure = describeHandledFailure(doc.doc?._source);
+    return handledFailure === undefined ? [] : [{ sampleIndex, sample, error: handledFailure }];
   });
 
 interface ApplyDataStreamEditsParams {
@@ -236,9 +235,36 @@ interface EditsTelemetry {
   ) => void;
 }
 
+/** A data stream whose edits are allowed, with what's saved for it. */
+interface LoadedDataStream {
+  attributes: DataStreamAttributes;
+  version: string;
+  savedPipeline: Pipeline;
+  savedFieldMapping: FieldMappingEntry[];
+  savedOverrides: FieldTypeOverride[];
+  isApproved: boolean;
+  approvedFieldTypes: ApprovedFieldType[];
+}
+
+/** The edited pipeline without generated processors, and its simulation. */
+interface CheckedPipeline {
+  basePipeline: Pipeline;
+  baseResponse: estypes.IngestSimulateResponse;
+}
+
+/** The field types the edits produce, and the pipeline that converts the values to them. */
+interface BuiltFieldTypes {
+  fieldMapping: FieldMappingEntry[];
+  overrides: FieldTypeOverride[];
+  finalPipeline: Pipeline;
+  finalResponse: estypes.IngestSimulateResponse;
+  approvedTypes: Map<string, string>;
+  droppedFieldTypes: string[];
+}
+
 /** The outcome to report for a save that was rejected with an error, if it counts. */
 const getThrownEditsOutcome = (error: unknown): DataStreamEditsOutcome | undefined => {
-  if (SavedObjectsErrorHelpers.isConflictError(error)) return 'conflict';
+  if (error instanceof Error && SavedObjectsErrorHelpers.isConflictError(error)) return 'conflict';
   if (error instanceof InvalidFieldTypeChangeError) return 'field_errors';
   if (error instanceof Error && error.message.startsWith('Invalid ingest pipeline')) {
     return 'pipeline_errors';
@@ -952,32 +978,63 @@ export class AutomaticImportService {
     };
   }
 
+  /**
+   * Runs the edits in four steps, each of which can stop with a failure: load the data stream and
+   * check the edit is allowed, check the pipeline doesn't fail on more samples, work out the field
+   * types, then preview or save.
+   */
   private async runDataStreamEdits(
     params: ApplyDataStreamEditsParams,
-    { setContext, report }: EditsTelemetry
+    telemetry: EditsTelemetry
   ): Promise<ApplyDataStreamEditsResponse> {
-    assert(this.savedObjectService, 'Saved Objects service not initialized.');
-    const {
-      integrationId,
-      dataStreamId,
-      ingestPipeline,
-      changes,
-      version,
-      dryRun,
-      acknowledgeBreakingChanges = false,
-      esClient,
-      fieldsMetadataClient,
-      abortSignal,
-    } = params;
-    const pipeline = parseIngestPipeline(ingestPipeline);
+    const { setContext, report } = telemetry;
+    const pipeline = parseIngestPipeline(params.ingestPipeline);
+    const loaded = await this.loadEditableDataStream(params);
+    setContext({
+      dataStreamApproved: loaded.isApproved,
+      pipelineChanged: !isEqual(
+        stripFieldTypeProcessors(pipeline),
+        stripFieldTypeProcessors(loaded.savedPipeline)
+      ),
+      fieldTypeOverrideCount: loaded.savedOverrides.length,
+    });
+    const fail = (response: DataStreamEditsFailure): DataStreamEditsFailure => {
+      const issues = response.field_errors.map(({ issue }) => issue ?? 'unknown');
+      report(response.pipeline_errors ? 'pipeline_errors' : 'field_errors', {
+        fieldErrorIssues: [...new Set(issues)].slice(0, MAX_TELEMETRY_FIELD_ERROR_ISSUES),
+      });
+      return response;
+    };
 
+    const samples = await this.getSamplesOrThrow(params.integrationId, params.dataStreamId);
+    const checked = await this.checkPipelineRegressions(params, pipeline, samples, loaded);
+    if ('pipelineErrors' in checked) {
+      return fail({ status: 'failure', field_errors: [], pipeline_errors: checked.pipelineErrors });
+    }
+    const built = await this.buildEditedFieldTypes(params, pipeline, samples, loaded, checked);
+    if ('fieldErrors' in built) {
+      return fail({ status: 'failure', field_errors: built.fieldErrors });
+    }
+    return this.finishDataStreamEdits(params, loaded, built, telemetry);
+  }
+
+  /**
+   * Reads the data stream and checks the edit is allowed. The version is checked first, so a
+   * draft opened before reanalysis gets a conflict and reloads.
+   */
+  private async loadEditableDataStream({
+    integrationId,
+    dataStreamId,
+    changes,
+    version,
+  }: ApplyDataStreamEditsParams): Promise<LoadedDataStream> {
+    assert(this.savedObjectService, 'Saved Objects service not initialized.');
     const dataStreamSO = await this.savedObjectService.getDataStream(dataStreamId, integrationId);
     assert(
       dataStreamSO.version,
       `Data stream ${dataStreamId} is missing its saved object version.`
     );
-    // Previews and saves without changes never reach the versioned write, so check here too. It
-    // comes first, so a draft opened before reanalysis gets a conflict and reloads.
+    // Previews and saves without changes never reach the versioned write, so check here too.
     if (version !== dataStreamSO.version) {
       throw SavedObjectsErrorHelpers.createConflictError(
         DATA_STREAM_SAVED_OBJECT_TYPE,
@@ -997,26 +1054,24 @@ export class AutomaticImportService {
         `Field types of data stream ${dataStreamId} can't be edited after it is approved`
       );
     }
-
-    const savedOverrides = dataStreamSO.attributes.field_type_overrides ?? [];
-    setContext({
-      dataStreamApproved: isApproved,
-      pipelineChanged: !isEqual(
-        stripFieldTypeProcessors(pipeline),
-        stripFieldTypeProcessors(result.ingest_pipeline as Pipeline)
-      ),
-      fieldTypeOverrideCount: savedOverrides.length,
-    });
-    const fail = (response: DataStreamEditsFailure): DataStreamEditsFailure => {
-      const issues = response.field_errors.map(({ issue }) => issue ?? 'unknown');
-      report(response.pipeline_errors ? 'pipeline_errors' : 'field_errors', {
-        fieldErrorIssues: [...new Set(issues)].slice(0, MAX_TELEMETRY_FIELD_ERROR_ISSUES),
-      });
-      return response;
+    return {
+      attributes: dataStreamSO.attributes,
+      version: dataStreamSO.version,
+      savedPipeline: result.ingest_pipeline as Pipeline,
+      savedFieldMapping: result.field_mapping ?? [],
+      savedOverrides: dataStreamSO.attributes.field_type_overrides ?? [],
+      isApproved,
+      approvedFieldTypes,
     };
+  }
 
-    const samples = await this.getSamplesOrThrow(integrationId, dataStreamId);
-
+  /** Simulates the pipeline without generated processors and compares it with the saved one. */
+  private async checkPipelineRegressions(
+    { esClient, abortSignal }: ApplyDataStreamEditsParams,
+    pipeline: Pipeline,
+    samples: string[],
+    { savedPipeline }: LoadedDataStream
+  ): Promise<CheckedPipeline | { pipelineErrors: PipelineErrors }> {
     const basePipeline = stripFieldTypeProcessors(pipeline);
     const baseResponse = await this.simulatePipeline(esClient, basePipeline, samples, abortSignal);
     const pipelineErrors = await this.getPipelineRegressions({
@@ -1025,12 +1080,35 @@ export class AutomaticImportService {
       samples,
       basePipeline,
       baseResponse,
-      savedPipeline: result.ingest_pipeline as Pipeline,
+      savedPipeline,
     });
-    if (pipelineErrors) {
-      return fail({ status: 'failure', field_errors: [], pipeline_errors: pipelineErrors });
-    }
+    if (pipelineErrors) return { pipelineErrors };
+    return { basePipeline, baseResponse };
+  }
 
+  /**
+   * Works out the field types from the pipeline's output, the saved edits, the requested changes,
+   * and the generated processors in the pipeline, then checks that the values convert and index.
+   */
+  private async buildEditedFieldTypes(
+    {
+      changes,
+      esClient,
+      fieldsMetadataClient,
+      abortSignal,
+      dataStreamId,
+    }: ApplyDataStreamEditsParams,
+    pipeline: Pipeline,
+    samples: string[],
+    {
+      attributes,
+      savedFieldMapping,
+      savedOverrides,
+      isApproved,
+      approvedFieldTypes,
+    }: LoadedDataStream,
+    { basePipeline, baseResponse }: CheckedPipeline
+  ): Promise<BuiltFieldTypes | { fieldErrors: FieldTypeError[] }> {
     const baseDocuments = getSimulatedDocuments(baseResponse);
     const basePipelineDocs = compactDocuments(baseDocuments);
     // Fields keep their analyzed type when the values still fit it. Overridden fields start from
@@ -1038,7 +1116,7 @@ export class AutomaticImportService {
     const savedOriginalTypes = new Map(
       savedOverrides.map(({ name, original_type: originalType }) => [name, originalType])
     );
-    const analyzedTypes = (result.field_mapping ?? []).map(({ name, type }) => ({
+    const analyzedTypes = savedFieldMapping.map(({ name, type }) => ({
       name,
       type: savedOriginalTypes.get(name) ?? type,
     }));
@@ -1050,7 +1128,7 @@ export class AutomaticImportService {
 
     const { overrides: storedOverrides, dropped } = refreshFieldTypeOverrides(
       baseFieldMapping,
-      dataStreamSO.attributes.field_type_overrides ?? []
+      attributes.field_type_overrides ?? []
     );
     // Explicit changes win. Generated processors are read back for fields not in `changes`, so a
     // deleted, retyped, or hand-added processor updates the field type.
@@ -1068,22 +1146,18 @@ export class AutomaticImportService {
           .map(({ name }) => ({ name, issue: 'unsupported_generated_processor' }))
       : [];
     const readBackErrors = [...readBack.errors, ...lockedReadBackErrors];
-    if (readBackErrors.length > 0) {
-      return fail({ status: 'failure', field_errors: readBackErrors });
-    }
+    if (readBackErrors.length > 0) return { fieldErrors: readBackErrors };
+
     const knownFields = new Set(baseFieldMapping.map(({ name }) => name));
     const knownChanges = changes.filter(({ name }) => knownFields.has(name));
     const approvedChangeErrors = collectApprovedChangeErrors(
       [...readBack.changes, ...knownChanges],
       approvedTypes
     );
-    if (approvedChangeErrors.length > 0) {
-      return fail({ status: 'failure', field_errors: approvedChangeErrors });
-    }
+    if (approvedChangeErrors.length > 0) return { fieldErrors: approvedChangeErrors };
 
     const draft = mergeFieldTypeChanges(baseFieldMapping, storedOverrides, readBack.changes);
     const edited = mergeFieldTypeChanges(baseFieldMapping, draft.overrides, knownChanges);
-
     const { fieldMapping: overriddenMapping, overrides } = applyFieldTypeOverrides(
       baseFieldMapping,
       edited.overrides,
@@ -1091,10 +1165,8 @@ export class AutomaticImportService {
     );
     const pinned = pinApprovedFieldTypes(overriddenMapping, approvedTypes, baseDocuments);
     const ruleErrors = [...collectRuleErrors(edited.overrides, baseDocuments), ...pinned.errors];
-    if (ruleErrors.length > 0) {
-      return fail({ status: 'failure', field_errors: ruleErrors });
-    }
-    const { fieldMapping } = pinned;
+    if (ruleErrors.length > 0) return { fieldErrors: ruleErrors };
+
     const finalPipeline = syncFieldTypeProcessors(pipeline, overrides, basePipelineDocs);
     const finalResponse = isEqual(finalPipeline, basePipeline)
       ? baseResponse
@@ -1114,24 +1186,62 @@ export class AutomaticImportService {
       finalPipeline,
       failingTags,
     });
-    if (conversionErrors.length > 0) {
-      return fail({ status: 'failure', field_errors: conversionErrors });
-    }
+    if (conversionErrors.length > 0) return { fieldErrors: conversionErrors };
 
-    await this.assertValidFieldMappings(esClient, fieldMapping, dataStreamId, abortSignal);
+    await this.assertValidFieldMappings(esClient, pinned.fieldMapping, dataStreamId, abortSignal);
+    return {
+      fieldMapping: pinned.fieldMapping,
+      overrides,
+      finalPipeline,
+      finalResponse,
+      approvedTypes,
+      droppedFieldTypes: [
+        ...new Set([
+          ...dropped,
+          ...changes.filter(({ name }) => !knownFields.has(name)).map(({ name }) => name),
+        ]),
+      ],
+    };
+  }
 
+  /**
+   * Returns a preview, or saves. A save that changes nothing writes nothing, and one that stops
+   * producing approved fields needs `acknowledgeBreakingChanges`.
+   */
+  private async finishDataStreamEdits(
+    {
+      integrationId,
+      dataStreamId,
+      version,
+      dryRun,
+      acknowledgeBreakingChanges = false,
+    }: ApplyDataStreamEditsParams,
+    {
+      attributes,
+      version: currentVersion,
+      savedPipeline,
+      savedFieldMapping,
+      savedOverrides,
+      isApproved,
+      approvedFieldTypes,
+    }: LoadedDataStream,
+    {
+      fieldMapping,
+      overrides,
+      finalPipeline,
+      finalResponse,
+      approvedTypes,
+      droppedFieldTypes,
+    }: BuiltFieldTypes,
+    { report }: EditsTelemetry
+  ): Promise<ApplyDataStreamEditsResponse> {
+    assert(this.savedObjectService, 'Saved Objects service not initialized.');
     const pipelineDocs = compactDocuments(getSimulatedDocuments(finalResponse)).slice(
       0,
       MAX_PERSISTED_PREVIEW_DOCUMENTS
     );
-    const droppedFieldTypes = [
-      ...new Set([
-        ...dropped,
-        ...changes.filter(({ name }) => !knownFields.has(name)).map(({ name }) => name),
-      ]),
-    ];
     const removedApprovedFields = findRemovedApprovedFields(
-      result.field_mapping ?? [],
+      savedFieldMapping,
       fieldMapping,
       approvedTypes
     );
@@ -1147,13 +1257,13 @@ export class AutomaticImportService {
         data_stream_approved: isApproved,
         dropped_field_types: droppedFieldTypes,
         removed_approved_fields: removedApprovedFields,
-        version: dataStreamSO.version,
+        version: currentVersion,
       };
     }
     // Saving nothing would still send an approved integration back for approval. The regenerated
     // mapping isn't compared: it can differ from the stored one (field order, or fields from
     // documents analysis left out) without any edit.
-    if (isEqual(finalPipeline, result.ingest_pipeline) && isEqual(overrides, savedOverrides)) {
+    if (isEqual(finalPipeline, savedPipeline) && isEqual(overrides, savedOverrides)) {
       report('saved');
       return {
         status: 'saved',
@@ -1191,7 +1301,7 @@ export class AutomaticImportService {
         // approval can't clear its stamp.
         approvedFieldTypes: isApproved
           ? approvedFieldTypes
-          : (dataStreamSO.attributes.approved_field_types ?? []),
+          : (attributes.approved_field_types ?? []),
         status: TASK_STATUSES.completed,
       });
     } catch (error) {
@@ -1295,6 +1405,8 @@ export class AutomaticImportService {
     finalPipeline: Pipeline;
   }): Promise<Map<number, string | undefined>> {
     if (finalResponse === baseResponse) return new Map();
+    // Unlike the other checks, any new `error` field counts: only the generated processors differ
+    // between the two simulations, so a new one can only come from them.
     const getFailedIndexes = (response: estypes.IngestSimulateResponse) =>
       processSimulationResults(response, samples).failedSamples.flatMap(({ sampleIndex }) =>
         sampleIndex === undefined ? [] : [sampleIndex]
