@@ -24,6 +24,8 @@ const SIMULTANEOUS_CANCEL_MAX_TWO_RUNS = 3;
 // on the next execution wake, up to `WORKFLOW_WAKE_POLL_INTERVAL_MS` (30s) later.
 const ADMISSION_SETTLE_TIMEOUT_MS = 45_000;
 const CANCEL_TERMINATION_TIMEOUT_MS = 30_000;
+const QUEUE_DRAIN_GROUP_RUNS = 3;
+const QUEUE_DRAIN_TEST_TIMEOUT_MS = 240_000;
 
 type AdmissionExecution = WorkflowExecutionDto & { createdAt?: string };
 
@@ -123,6 +125,34 @@ steps:
       message: hold the slot
 `;
 
+const queueByInputGroupWorkflowYaml = (isolationKey: string) => `
+name: Scout concurrency admission race
+enabled: true
+description: Runs share a concurrency group per input
+triggers:
+  - type: manual
+    inputs:
+      type: object
+      properties:
+        group:
+          type: string
+settings:
+  concurrency:
+    key: "queue-drain-{{inputs.group}}-${isolationKey}"
+    strategy: queue
+    max: 1
+steps:
+  - name: hold
+    type: waitForInput
+    with:
+      message: hold the slot
+      schema:
+        type: object
+        properties:
+          ok:
+            type: boolean
+`;
+
 const startTogether = async (
   workflowsApi: WorkflowsApiService,
   workflowId: string,
@@ -164,6 +194,35 @@ const rankByAdmissionOrder = async (
   return [...admitted].sort(compareAdmissionOrder);
 };
 
+// Step docs refresh separately from the execution doc.
+const waitForHold = (
+  workflowsApi: WorkflowsApiService,
+  workflowExecutionId: string
+): Promise<WorkflowExecutionDto> =>
+  workflowsApi.waitForStatus({
+    workflowExecutionId,
+    status: ExecutionStatus.WAITING_FOR_INPUT,
+    timeout: ADMISSION_SETTLE_TIMEOUT_MS,
+    until: (execution) => (waitingStep(execution)?.id ?? '').length > 0,
+  });
+
+const releaseHold = async (
+  workflowsApi: WorkflowsApiService,
+  held: WorkflowExecutionDto
+): Promise<void> => {
+  const resumeResponse = await workflowsApi.rawResume(
+    held.id,
+    { ok: true },
+    { stepExecutionId: waitingStep(held)?.id }
+  );
+  expect(resumeResponse.status).toBe(200);
+  await workflowsApi.waitForStatus({
+    workflowExecutionId: held.id,
+    status: ExecutionStatus.COMPLETED,
+    timeout: ADMISSION_SETTLE_TIMEOUT_MS,
+  });
+};
+
 spaceTest.describe(
   'Workflow execution concurrency admission race',
   { tag: tags.deploymentAgnostic },
@@ -192,6 +251,48 @@ spaceTest.describe(
         );
 
         expect(countByStatus(executions)).toStrictEqual(expectedCounts);
+      }
+    );
+
+    spaceTest(
+      'queue promotes queued runs of each input group in admission order as holders finish',
+      async ({ apiServices }) => {
+        spaceTest.setTimeout(QUEUE_DRAIN_TEST_TIMEOUT_MS);
+        const { workflowsApi } = apiServices;
+        const workflow = await workflowsApi.create(queueByInputGroupWorkflowYaml(randomUUID()));
+
+        const groups = [...Array<string>(QUEUE_DRAIN_GROUP_RUNS).fill('a'), 'b'];
+        const runs = await Promise.all(
+          groups.map(async (group) => {
+            const { workflowExecutionId } = await workflowsApi.run(workflow.id, { group });
+            return { group, workflowExecutionId };
+          })
+        );
+
+        await waitForAdmissionToSettle(workflowsApi, workflow.id, {
+          [ExecutionStatus.WAITING_FOR_INPUT]: 2,
+          [ExecutionStatus.QUEUED]: QUEUE_DRAIN_GROUP_RUNS - 1,
+        });
+
+        const groupA = await rankByAdmissionOrder(
+          workflowsApi,
+          runs
+            .filter(({ group }) => group === 'a')
+            .map(({ workflowExecutionId }) => workflowExecutionId)
+        );
+        const groupBId = runs.find(({ group }) => group === 'b')?.workflowExecutionId ?? '';
+        await releaseHold(workflowsApi, await waitForHold(workflowsApi, groupBId));
+
+        for (const [index, execution] of groupA.entries()) {
+          const held = await waitForHold(workflowsApi, execution.id);
+          const later = await Promise.all(
+            groupA.slice(index + 1).map(({ id }) => workflowsApi.getExecution(id))
+          );
+          expect(later.map((next) => next?.status)).toStrictEqual(
+            later.map(() => ExecutionStatus.QUEUED)
+          );
+          await releaseHold(workflowsApi, held);
+        }
       }
     );
 
