@@ -152,99 +152,33 @@ export const isSortValues = (
 };
 
 /**
- * Characters a case-insensitive Elasticsearch query treats as the same letter beyond their upper
- * and lower case. Lucene's `CaseFolding` adds them to Java's one-character case mappings: Σ also
- * matches ς, k also matches the Kelvin sign. Taken from Lucene 10.5, and with the rest of
- * `matchesIgnoringCase` they give the same matches as Lucene for every Unicode character.
+ * Simple case mappings JavaScript cannot produce: its lowercase of `İ` is two characters, while
+ * Java's one-character mapping, which Elasticsearch folds with, gives `i`.
  */
-const CASE_FOLDING_GROUPS: readonly string[] = [
-  'Kk\u212A', // K k K
-  'Ss\u017F', // S s ſ
-  '\u00B5\u039C\u03BC', // µ Μ μ
-  '\u00C5\u00E5\u212B', // Å å Å
-  '\u00DF\u1E9E', // ß ẞ
-  '\u01C4\u01C5\u01C6', // Ǆ ǅ ǆ
-  '\u01C7\u01C8\u01C9', // Ǉ ǈ ǉ
-  '\u01CA\u01CB\u01CC', // Ǌ ǋ ǌ
-  '\u01F1\u01F2\u01F3', // Ǳ ǲ ǳ
-  '\u0345\u0399\u03B9\u1FBE', // ◌ͅ Ι ι ι
-  '\u0390\u1FD3', // ΐ ΐ
-  '\u0392\u03B2\u03D0', // Β β ϐ
-  '\u0395\u03B5\u03F5', // Ε ε ϵ
-  '\u0398\u03B8\u03D1\u03F4', // Θ θ ϑ ϴ
-  '\u039A\u03BA\u03F0', // Κ κ ϰ
-  '\u03A0\u03C0\u03D6', // Π π ϖ
-  '\u03A1\u03C1\u03F1', // Ρ ρ ϱ
-  '\u03A3\u03C2\u03C3', // Σ ς σ
-  '\u03A6\u03C6\u03D5', // Φ φ ϕ
-  '\u03A9\u03C9\u2126', // Ω ω Ω
-  '\u03B0\u1FE3', // ΰ ΰ
-  '\u0412\u0432\u1C80', // В в ᲀ
-  '\u0414\u0434\u1C81', // Д д ᲁ
-  '\u041E\u043E\u1C82', // О о ᲂ
-  '\u0421\u0441\u1C83', // С с ᲃ
-  '\u0422\u0442\u1C84\u1C85', // Т т ᲄ ᲅ
-  '\u042A\u044A\u1C86', // Ъ ъ ᲆ
-  '\u0462\u0463\u1C87', // Ѣ ѣ ᲇ
-  '\u1C88\uA64A\uA64B', // ᲈ Ꙋ ꙋ
-  '\u1E60\u1E61\u1E9B', // Ṡ ṡ ẛ
-  '\u1F80\u1F88', // ᾀ ᾈ
-  '\u1F81\u1F89', // ᾁ ᾉ
-  '\u1F82\u1F8A', // ᾂ ᾊ
-  '\u1F83\u1F8B', // ᾃ ᾋ
-  '\u1F84\u1F8C', // ᾄ ᾌ
-  '\u1F85\u1F8D', // ᾅ ᾍ
-  '\u1F86\u1F8E', // ᾆ ᾎ
-  '\u1F87\u1F8F', // ᾇ ᾏ
-  '\u1F90\u1F98', // ᾐ ᾘ
-  '\u1F91\u1F99', // ᾑ ᾙ
-  '\u1F92\u1F9A', // ᾒ ᾚ
-  '\u1F93\u1F9B', // ᾓ ᾛ
-  '\u1F94\u1F9C', // ᾔ ᾜ
-  '\u1F95\u1F9D', // ᾕ ᾝ
-  '\u1F96\u1F9E', // ᾖ ᾞ
-  '\u1F97\u1F9F', // ᾗ ᾟ
-  '\u1FA0\u1FA8', // ᾠ ᾨ
-  '\u1FA1\u1FA9', // ᾡ ᾩ
-  '\u1FA2\u1FAA', // ᾢ ᾪ
-  '\u1FA3\u1FAB', // ᾣ ᾫ
-  '\u1FA4\u1FAC', // ᾤ ᾬ
-  '\u1FA5\u1FAD', // ᾥ ᾭ
-  '\u1FA6\u1FAE', // ᾦ ᾮ
-  '\u1FA7\u1FAF', // ᾧ ᾯ
-  '\u1FB3\u1FBC', // ᾳ ᾼ
-  '\u1FC3\u1FCC', // ῃ ῌ
-  '\u1FF3\u1FFC', // ῳ ῼ
-  '\uFB05\uFB06', // ﬅ ﬆ
-];
-
-const CASE_FOLDING_GROUP_OF: ReadonlyMap<string, ReadonlySet<string>> = new Map(
-  CASE_FOLDING_GROUPS.flatMap((group) => {
-    const chars = new Set(group);
-    return [...chars].map((char) => [char, chars] as const);
-  })
-);
+const SIMPLE_CASE_EXCEPTIONS: Readonly<Record<string, string>> = { '\u0130': 'i' };
 
 /**
- * Java lowercases `İ` to `i`, so Elasticsearch matches `i` for it, while JavaScript's lowercase of
- * it is two characters. `i` does not match `İ` in return.
+ * The other case of one character as a case-insensitive Elasticsearch query folds it: the
+ * uppercase of a lowercase letter, otherwise the lowercase, and none when that mapping would take
+ * more than one character.
  */
-const ONE_WAY_CASES: Readonly<Record<string, string>> = { '\u0130': 'i' };
+const otherCase = (char: string): string | undefined => {
+  const exception = SIMPLE_CASE_EXCEPTIONS[char];
+  if (exception != null) {
+    return exception;
+  }
 
-const oneChar = (text: string): string | undefined => ([...text].length === 1 ? text : undefined);
+  const lower = char.toLowerCase();
+  const upper = char.toUpperCase();
+  const other = lower === char && upper !== char ? upper : lower;
 
-/** Whether a case-insensitive Elasticsearch query matches `valueChar` for `searchChar`. */
-const matchesIgnoringCase = (searchChar: string, valueChar: string): boolean =>
-  valueChar === searchChar ||
-  valueChar === oneChar(searchChar.toUpperCase()) ||
-  valueChar === oneChar(searchChar.toLowerCase()) ||
-  CASE_FOLDING_GROUP_OF.get(searchChar)?.has(valueChar) === true ||
-  ONE_WAY_CASES[searchChar] === valueChar;
+  return other !== char && [...other].length === 1 ? other : undefined;
+};
 
 /**
  * Whether `value` starts with `prefix`, ignoring case the way a `case_insensitive` prefix query
- * does: each character of the prefix matches the characters Lucene folds it to. Lowercasing whole
- * strings would not match, since JavaScript lowercases by context and can expand a character.
+ * does: each character of the prefix matches itself or its other case. Lowercasing whole strings
+ * would not match, since JavaScript lowercases by context and can expand a character.
  */
 export const startsWithIgnoringCase = (value: string, prefix: string): boolean => {
   const valueChars = [...value];
@@ -252,7 +186,9 @@ export const startsWithIgnoringCase = (value: string, prefix: string): boolean =
 
   return (
     prefixChars.length <= valueChars.length &&
-    prefixChars.every((char, index) => matchesIgnoringCase(char, valueChars[index]))
+    prefixChars.every(
+      (char, index) => valueChars[index] === char || valueChars[index] === otherCase(char)
+    )
   );
 };
 
