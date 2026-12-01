@@ -3714,6 +3714,7 @@ describe('Agent policy', () => {
         options,
         policyAttributes,
         fullAgentPolicy,
+        policyIds = ['policy-1'],
         versionSpecificPolicyError,
         bulkResponse = { errors: false, items: [] },
       }: {
@@ -3721,16 +3722,16 @@ describe('Agent policy', () => {
         options?: Parameters<typeof agentPolicyService.deployPolicies>[3];
         policyAttributes?: Record<string, unknown>;
         fullAgentPolicy?: Error | Record<string, unknown>;
-        // Error thrown when re-building the full agent policy for a version-specific policy
-        versionSpecificPolicyError?: Error;
+        policyIds?: string[];
+        // Error thrown when re-building the full agent policy of a version-specific policy
+        versionSpecificPolicyError?: { policyId: string; error: Error };
         bulkResponse?: Record<string, unknown>;
       }) => {
         const soClient = createSavedObjectClientMock();
         const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
         esClient.bulk.mockResolvedValue(bulkResponse as any);
-        mockedAppContextService.getTaskManagerStart.mockReturnValue({
-          ensureScheduled: jest.fn(),
-        } as any);
+        const ensureScheduled = jest.fn();
+        mockedAppContextService.getTaskManagerStart.mockReturnValue({ ensureScheduled } as any);
         esClient.search.mockResolvedValue({ hits: { hits: [] }, aggregations: {} } as any);
         mockedAppContextService.getInternalUserESClient.mockReturnValue(esClient);
         mockedAppContextService.getExperimentalFeatures.mockReturnValue({
@@ -3743,52 +3744,57 @@ describe('Agent policy', () => {
         if (fullAgentPolicy instanceof Error) {
           mockedGetFullAgentPolicy.mockRejectedValue(fullAgentPolicy);
         } else {
-          const basePolicy = {
-            id: 'policy-1',
-            revision: 2,
-            namespaces: ['default'],
-            inputs: [],
-            ...fullAgentPolicy,
-          } as any;
-          mockedGetFullAgentPolicy.mockResolvedValue(basePolicy);
-          if (versionSpecificPolicyError) {
-            mockedGetFullAgentPolicy
-              .mockResolvedValueOnce(basePolicy)
-              .mockRejectedValueOnce(versionSpecificPolicyError);
-          }
+          mockedGetFullAgentPolicy.mockImplementation(async (_soClient, id, getOptions) => {
+            if (
+              versionSpecificPolicyError &&
+              versionSpecificPolicyError.policyId === id &&
+              getOptions?.agentVersion
+            ) {
+              throw versionSpecificPolicyError.error;
+            }
+            return {
+              id,
+              revision: 2,
+              namespaces: ['default'],
+              inputs: [],
+              ...fullAgentPolicy,
+            } as any;
+          });
         }
         soClient.bulkGet.mockResolvedValue({
-          saved_objects: [
-            {
-              id: 'policy-1',
-              type: AGENT_POLICY_SAVED_OBJECT_TYPE,
-              attributes: {
-                name: 'Policy 1',
-                revision: 2,
-                has_agent_version_conditions: false,
-                is_default_fleet_server: true,
-                schema_version: '99.0.0',
-                ...policyAttributes,
-              },
-              references: [],
+          saved_objects: policyIds.map((id) => ({
+            id,
+            type: AGENT_POLICY_SAVED_OBJECT_TYPE,
+            attributes: {
+              name: id,
+              revision: 2,
+              has_agent_version_conditions: false,
+              is_default_fleet_server: id === 'policy-1',
+              schema_version: '99.0.0',
+              ...policyAttributes,
             },
-          ],
+            references: [],
+          })),
         });
         jest
           .spyOn(agentlessAgentService, 'createAgentlessAgent')
           .mockResolvedValue(undefined as any);
 
-        const result = await agentPolicyService.deployPolicies(
-          soClient,
-          ['policy-1'],
-          undefined,
-          options
-        );
+        let result: string[] | undefined;
+        let error: Error | undefined;
+        try {
+          result = await agentPolicyService.deployPolicies(soClient, policyIds, undefined, options);
+        } catch (err) {
+          error = err;
+        }
 
         const docs = esClient.bulk.mock.calls.flatMap(([request]) =>
           (request.operations as any[]).filter((op) => op.policy_id)
         );
-        return { docs, result };
+        const scheduledPolicyIds = ensureScheduled.mock.calls.map(
+          ([task]) => task.params.versionSpecificAgentPolicyIds
+        );
+        return { docs, result, error, scheduledPolicyIds };
       };
 
       const deploy = async (args: Parameters<typeof deployWithResult>[0]) =>
@@ -3888,7 +3894,7 @@ describe('Agent policy', () => {
         });
 
         it('returns the ids of the written version-specific policies', async () => {
-          const { result } = await deployWithResult({
+          const { result, scheduledPolicyIds } = await deployWithResult({
             sentinelVersionFlag: false,
             options: { agentVersions: ['9.4', '9.5'], spaceId: '*' },
             policyAttributes: { has_agent_version_conditions: true },
@@ -3896,26 +3902,53 @@ describe('Agent policy', () => {
           });
 
           expect(result).toEqual(['policy-1#9.4', 'policy-1#9.5']);
+          expect(scheduledPolicyIds).toEqual([['policy-1#9.4', 'policy-1#9.5']]);
         });
 
-        it('skips the version-specific policies of a policy that fails to build, without throwing', async () => {
-          const { docs, result } = await deployWithResult({
+        it('skips a policy whose version-specific policies fail to build, deploys the others, then throws', async () => {
+          const error = new Error('no package policies were found');
+          const {
+            docs,
+            error: thrownError,
+            scheduledPolicyIds,
+          } = await deployWithResult({
+            sentinelVersionFlag: false,
+            options: { agentVersions: ['9.4'], spaceId: '*' },
+            policyIds: ['policy-1', 'policy-2'],
+            policyAttributes: { has_agent_version_conditions: true },
+            fullAgentPolicy: { inputs: [systemInput] },
+            versionSpecificPolicyError: { policyId: 'policy-1', error },
+          });
+
+          expect(thrownError).toBe(error);
+          expect(docs.map((doc) => doc.policy_id)).toEqual(['policy-2#9.4']);
+          expect(scheduledPolicyIds).toEqual([['policy-2#9.4']]);
+          expect(mockedLogger.error).toHaveBeenCalledWith(
+            'Error building version-specific policies for [policy-1], skipping its deployment: no package policies were found'
+          );
+        });
+
+        it('throws and writes nothing when the version-specific policies of the task path fail to build', async () => {
+          const error = new Error('no package policies were found');
+          const {
+            docs,
+            error: thrownError,
+            scheduledPolicyIds,
+          } = await deployWithResult({
             sentinelVersionFlag: false,
             options: { agentVersions: ['9.4'], spaceId: '*' },
             policyAttributes: { has_agent_version_conditions: true },
             fullAgentPolicy: { inputs: [systemInput] },
-            versionSpecificPolicyError: new Error('no package policies were found'),
+            versionSpecificPolicyError: { policyId: 'policy-1', error },
           });
 
+          expect(thrownError).toBe(error);
           expect(docs).toEqual([]);
-          expect(result).toEqual([]);
-          expect(mockedLogger.warn).toHaveBeenCalledWith(
-            'Error building version-specific policies for [policy-1], skipping their deployment: no package policies were found'
-          );
+          expect(scheduledPolicyIds.flat()).toEqual([]);
         });
 
         it('does not return the ids of policies that failed to index', async () => {
-          const { result } = await deployWithResult({
+          const { result, scheduledPolicyIds } = await deployWithResult({
             sentinelVersionFlag: false,
             options: { agentVersions: ['9.4', '9.5'], spaceId: '*' },
             policyAttributes: { has_agent_version_conditions: true },
@@ -3930,6 +3963,8 @@ describe('Agent policy', () => {
           });
 
           expect(result).toEqual(['policy-1#9.4']);
+          // Agents are only reassigned to the version-specific policy that was written
+          expect(scheduledPolicyIds).toEqual([['policy-1#9.4']]);
         });
 
         it('returns no ids when the deployment is canceled', async () => {

@@ -688,6 +688,26 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
       );
     });
 
+    it('Should not reassign agents when the version-specific policies fail to deploy', async () => {
+      const agentPolicies = [
+        { id: 'policy-1', revision: 5, has_agent_version_conditions: true },
+      ] as AgentPolicy[];
+      const agents = generateAgents(2, 'policy-1', '8.18.0');
+
+      mockAgentPolicyService.fetchAllAgentPolicies =
+        getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
+      mockAgentPolicyService.deployPolicies = jest
+        .fn()
+        .mockRejectedValue(new Error('no package policies were found'));
+      mockedGetAgentsByKuery.mockResolvedValue({ total: 2, agents, page: 1, perPage: 2 });
+      mockedFetchAllAgentsByKuery.mockResolvedValue(getMockFetchAllAgentsByKuery(agents));
+
+      await expect(runTask()).resolves.not.toThrow();
+
+      expect(mockAgentPolicyService.deployPolicies).toHaveBeenCalled();
+      expect(mockedReassignAgents).not.toHaveBeenCalled();
+    });
+
     it('Should NOT reassign agents on versioned policy with outdated revision - fleet-server handles updates', async () => {
       const agentPolicies = [
         {
