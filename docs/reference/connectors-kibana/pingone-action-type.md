@@ -1,7 +1,7 @@
 ---
 navigation_title: "PingOne"
 type: reference
-description: "Look up PingOne users, sessions, group memberships, MFA devices, and audit activity."
+description: "Look up PingOne users, sessions, group memberships, MFA devices, and audit activity, and contain compromised identities."
 applies_to:
   stack: preview 9.7+
   serverless: preview
@@ -9,15 +9,13 @@ applies_to:
 
 # PingOne connector [pingone-action-type]
 
-Use the PingOne connector to look up a user and review the user's sessions, group memberships, and multi-factor authentication (MFA) devices, and to search the audit log of a PingOne environment. Actions that change data can disable or enable a user, end sessions, and force a password change. They can also unlock a user, change group membership, and delete an MFA device. The connector uses the PingOne Platform API of your environment's region.
+Use the PingOne connector to look up a user and review the user's sessions, group memberships, and multi-factor authentication (MFA) devices, and to search the audit log of a PingOne environment. Actions that change data can disable or enable a user, end sessions, and force a password change. They can also unlock a user, change group membership, and delete an MFA device. The connector works with PingOne, the cloud (SaaS) service from Ping Identity, through the PingOne Platform API of your environment's region.
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change data in PingOne aren't offered to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
-This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the worker application has write permissions. A workflow can also run them, and an agent can start a workflow when the person using the agent is allowed to run workflows. To keep these actions from running, enable only the read actions on the connector, and for a connector that only agents should use, give its worker application read-only roles.
+This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the worker application has write permissions. A workflow can also run them. An agent can start a workflow when the person using the agent is allowed to run workflows, but Agent Builder asks that person to confirm a workflow that changes data, and refuses it when nobody can confirm unless it was approved in advance. To keep these actions from running, enable only the read actions on the connector, and for a connector that only agents should use, give its worker application read-only roles.
 ::::
-
-The connector works with PingOne, the cloud (SaaS) service from Ping Identity, through the PingOne Platform API.
 
 ## Create connectors in {{kib}} [define-pingone-ui]
 
@@ -32,7 +30,7 @@ The connector signs in as a PingOne worker application with the OAuth 2.0 client
 3. On the application's **Configuration** tab, set **Token Endpoint Authentication Method** to **Client Secret Basic**.
 4. On the **Roles** tab, grant a role that holds the permissions of the actions you plan to use, scoped to this environment or to the populations of the users the connector manages. [Required permissions](#pingone-permissions) lists the permission of each action. A worker application without a role can't get an access token.
 5. Enable the application.
-6. Copy the **Client ID**, the **Client Secret**, the **Environment ID**, and the token endpoint (`https://auth.pingone.<region>/<environment ID>/as/token`) into the connector.
+6. Copy the **Client ID**, the **Client Secret**, the **Environment ID**, and the token endpoint (`https://auth.pingone.<top-level domain>/<environment ID>/as/token`) into the connector.
 
 ### Connector configuration [pingone-connector-configuration]
 
@@ -81,7 +79,7 @@ The PingOne connector exposes the following actions:
 
     * `id`, `username`, `email`, `enabled`, `mfaEnabled`, and `population.id`.
     * `lifecycle.status`, `account.status` (`OK` or `LOCKED`), and `account.canAuthenticate`.
-    * The password state in `credentialState.status` (`OK`, `NO_PASSWORD`, `PASSWORD_EXPIRED`, `PASSWORD_LOCKED_OUT`, `MUST_CHANGE_PASSWORD`, or `EXTERNAL`) with `credentialState.lastChangedAt`. The password state is a state only. No password is ever read. When the worker application may not read the password state, the profile is still returned with `credentialState: null` and the reason in `credentialStateError`.
+    * The password state in `credentialState.status` (`OK`, `NO_PASSWORD`, `PASSWORD_EXPIRED`, `PASSWORD_LOCKED_OUT`, `MUST_CHANGE_PASSWORD`, or `EXTERNAL`) with `credentialState.lastChangedAt`. The connector reads the state of the password, never the password itself. If the worker application can't read the password state, the profile is still returned with `credentialState: null` and the reason in `credentialStateError`.
 
 `disableUser`
 :   Disables a user so the user can no longer sign on, and returns `userId` and `enabled`. It does not end existing sessions: use `revokeUserSessions`. Run `unlockUser` and `forcePasswordChange` before disabling, because PingOne refuses both for a disabled user. Disabling a user who is already disabled succeeds. Undo with `enableUser`.
@@ -93,13 +91,15 @@ The PingOne connector exposes the following actions:
 :   Lists the sessions PingOne holds for a user, newest first, expired sessions included. PingOne documents at most 10 sessions per user. Each session has its `id`, `createdAt`, `activeAt`, `lastSignOn` with the sign-on time and IP address, and the `browser`, `device`, and `location` that PingOne recorded. Returns `userId`, `count`, and `sessions`.
 
 `revokeUserSessions`
-:   Ends every session PingOne holds for a user. PingOne has no single call for this: the connector lists the user's sessions and deletes them one by one, in list order. Returns `sessionsFound`, `deletedCount`, and `deletedSessionIds`. A user with no sessions succeeds with `sessionsFound: 0`. Access and refresh tokens that applications already hold can stay valid after a session ends, so combine this action with `disableUser`. A sign-on after the list is not ended. Check with `listUserSessions`.
+:   Ends every session PingOne holds for a user. PingOne has no single call for this, so the connector lists the user's sessions and deletes them one by one, in list order. Returns `sessionsFound`, `deletedCount`, and `deletedSessionIds`. A user with no sessions succeeds with `sessionsFound: 0`.
+
+    Access and refresh tokens that applications already hold can stay valid after a session ends, so combine this action with `disableUser`. A session that starts after the connector lists the sessions isn't ended, so check with `listUserSessions`.
 
 `forcePasswordChange`
 :   Forces a user to set a new password at the next sign-on, and returns `userId` and the password `status`. The password state becomes `MUST_CHANGE_PASSWORD`, and the current password keeps working until the user changes it. It also clears a password lockout and resets the MFA lockout counter, but not an account lock. PingOne refuses it for a disabled user (`ACCOUNT_NOT_USABLE`).
 
 `unlockUser`
-:   Unlocks a user. `unlockType` is `password` (clears a password lockout after failed sign-ons), `account` (clears an account lock), or `both` (default: the password unlock, then the account unlock). Returns `operations`, one result per unlock, and `account.status` after an account unlock. With `both`, the password unlock runs first, then the account unlock, and the action fails when either fails. Unlocking does not enable a disabled user: PingOne refuses it (`ACCOUNT_NOT_USABLE`).
+:   Unlocks a user. `unlockType` is `password` (clears a password lockout after failed sign-ons), `account` (clears an account lock), or `both` (default). With `both`, the password unlock runs first, then the account unlock, and the action fails when either fails. Returns `operations`, one result per unlock, and `account.status` after an account unlock. Unlocking does not enable a disabled user: PingOne refuses it (`ACCOUNT_NOT_USABLE`).
 
 `getUserGroups`
 :   Lists a user's group memberships: the group `id`, `name`, `isExternal`, and `type`. `DIRECT` memberships can be removed with `removeUserFromGroup`. `INDIRECT` ones come from the group's user filter. `limit` sets the page size, 1 to 1,000. Returns one page with `count`, `size`, and `next`.
@@ -127,7 +127,7 @@ The PingOne connector exposes the following actions:
 
 * **Pagination.** `getUserGroups`, `listMfaDevices`, and `searchAuditActivities` return one page per call and PingOne's next link in `next`, or `null` on the last page. Pass the link back as `nextLink` to read the next page, without `limit` (the link already carries the page size) and, for `searchAuditActivities`, without any other input. `listUserSessions` isn't paged: PingOne documents at most 10 sessions per user.
 * **Identifiers.** `userId`, `groupId`, `deviceId`, `actorUserId`, and `resourceId` must be UUIDs.
-* **Errors.** A failed request fails the action with the HTTP status PingOne returned. The connector doesn't retry.
+* **Errors.** A failed request fails the action with the HTTP status PingOne returned. The connector doesn't retry. In the response of [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute), check `status`: it is `error` when the action fails, and PingOne's HTTP status is in `error_meta.statusCode`, not in the HTTP status of the response.
 
 ## Required permissions [pingone-permissions]
 
@@ -136,7 +136,7 @@ Each action needs the permissions in the following table in a role of the worker
 | Action | Permissions |
 | --- | --- |
 | Connection test | `dir:read:user` |
-| `getUser` | `dir:read:user`; `dir:read:userPassword` for the password state |
+| `getUser` | `dir:read:user`, plus `dir:read:userPassword` for the password state |
 | `disableUser` | `dir:update:userEnabled` |
 | `enableUser` | `dir:update:userEnabled` |
 | `listUserSessions` | `authn:read:sessions` |
@@ -153,6 +153,6 @@ Each action needs the permissions in the following table in a role of the worker
 ## Usage notes [pingone-usage-notes]
 
 * PingOne limits requests per license and per rate-limit group, shared by all environments of the license. The Audit API allows 10 requests per second, and PingOne advises against it for high-throughput use.
-* A disabled user can't be unlocked or forced to change the password, so run `forcePasswordChange` or `unlockUser` before `disableUser` when you need both. Unlocking is a recovery step, not containment: unlocking an enabled account restores sign-in. For containment, run `disableUser` and `revokeUserSessions`.
+* Unlocking is a recovery step, not containment: unlocking an enabled account restores sign-in. For containment, run `disableUser` and `revokeUserSessions`.
 * An administrator can't change its own membership of a group that carries administrator roles.
 * Changing a user's population removes the user from the groups of the old population.
