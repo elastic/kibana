@@ -11,7 +11,7 @@
 // https://jestjs.io/docs/en/configuration.html
 
 // Experiment, not for merge: run every config with lazy requires to measure them on CI.
-process.env.KBN_JEST_LAZY_REQUIRE ??= 'packages';
+process.env.KBN_JEST_LAZY_REQUIRE ??= 'all';
 
 const ciStatsJestReporter = [
   '<rootDir>/src/platform/packages/shared/kbn-jest/src/ci_stats_jest_reporter.ts',
