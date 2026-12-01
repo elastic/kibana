@@ -58,6 +58,7 @@ export const IntegratedHomeHeader = () => {
           <EuiFlexItem grow={false}>
             <EuiButton
               fill
+              size="s"
               iconType="sparkles"
               onClick={() => setIsPromptModalOpen(true)}
               data-test-subj="elasticsearchHomeHeaderPromptAgentButton"
@@ -70,6 +71,7 @@ export const IntegratedHomeHeader = () => {
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
+              size="s"
               color="text"
               href={docLinks.links.agentBuilder.mcpServer}
               target="_blank"

@@ -6,6 +6,8 @@
  */
 
 import React from 'react';
+import { css } from '@emotion/react';
+
 import {
   EuiFlexGroup,
   EuiFlexItem,
@@ -14,12 +16,35 @@ import {
   EuiSpacer,
   EuiTitle
 } from '@elastic/eui';
+
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { i18n } from '@kbn/i18n';
 import { IntegratedHomeHeader } from './components/integrated_home_header';
 import { OnboardingWizardCards } from './components/onboarding_wizard_cards';
 import { ProjectBadge } from './components/project_badge';
 import { useHomeConfig, useHomeServices, useTelemetryId } from './context';
+import backgroundImage from './components/assets/header_background.svg';
+
+// Positioning context is the restricted-width content div. The image can hang
+// outside that box; a background-image cannot.
+const contentCss = css`
+  position: relative;
+`;
+
+const backgroundCss = css`
+  position: absolute;
+  z-index: 0;
+  top: 40px;
+  right: -140px;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+`;
+
+const foregroundCss = css`
+  position: relative;
+  z-index: 1;
+`;
 
 export const IntegratedHomePage = () => {
   const { docLinks } = useHomeServices();
@@ -33,9 +58,10 @@ export const IntegratedHomePage = () => {
       solutionNav={solutionNav}
       data-test-subj="elasticsearchIntegratedHomePage"
     >
-      <KibanaPageTemplate.Section paddingSize="xl" grow={false}>
+      <KibanaPageTemplate.Section paddingSize="xl" grow={false} contentProps={{ css: contentCss }}>
+        <img src={backgroundImage} alt="" css={backgroundCss} />
         <EuiSpacer size="xxl" />
-        <EuiFlexGroup gutterSize="xl" responsive={false} direction="column">
+        <EuiFlexGroup gutterSize="xl" responsive={false} direction="column" css={foregroundCss}>
           <EuiFlexItem grow={false}>
             <ProjectBadge />
           </EuiFlexItem>
