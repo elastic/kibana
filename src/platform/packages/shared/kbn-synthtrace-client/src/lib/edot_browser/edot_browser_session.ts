@@ -7,10 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { EdotLog } from '../edot_shared/edot_log';
 import type { OtelLogDocument } from '../otel_logs';
 import type { Serializable } from '../serializable';
 import type {
   EdotBrowserClient,
+  EdotBrowserUser,
   HttpInstrumentation,
   NavigationTimingType,
   ResourceTimingValues,
@@ -18,6 +20,7 @@ import type {
 import type { EdotBrowserSpanDocument } from './edot_browser_span';
 import { sample, type Distribution, type HealthProfile } from './health_profiles';
 import { between, pick, pickWeighted, randomHex } from '../edot_shared/random';
+import { inferPageRoute, RESOURCE_TIMING_EVENT, URL_TEMPLATE } from './page_route';
 import { resourceTimings } from './resource_timings';
 import { createSeededRandom } from '../utils/seeded_random';
 
@@ -36,6 +39,24 @@ export interface EdotBrowserResource {
   probability?: number;
 }
 
+export interface EdotBrowserOutage {
+  start: number;
+  end: number;
+  failureRate: number;
+  /** The endpoint's status codes when unset. */
+  failureStatusCodes?: readonly number[];
+}
+
+/**
+ * A time when the network is slower than usual for the visitor, like a CDN edge or a carrier with a
+ * bad hour: page loads and requests that happen during it take `networkFactor` times as long.
+ */
+export interface EdotBrowserNetworkSlowdown {
+  start: number;
+  end: number;
+  networkFactor: number;
+}
+
 export interface EdotBrowserRequest {
   method: string;
   /**
@@ -50,6 +71,11 @@ export interface EdotBrowserRequest {
   failureRate?: number;
   /** Status codes to pick from when the request fails. */
   failureStatusCodes?: readonly number[];
+  /**
+   * Times when the endpoint is down, from `start` up to `end`. A request sent then fails at the
+   * outage's rate instead of the endpoint's.
+   */
+  outages?: readonly EdotBrowserOutage[];
   /** Multiplies the health profile's HTTP latency. */
   latencyFactor?: number;
   /**
@@ -72,6 +98,16 @@ export interface EdotBrowserClickTarget {
   otelAttributes?: Record<string, string>;
   /** Request fired by clicking the element. */
   request?: EdotBrowserRequest;
+  /** How often users click the element compared to the other ones of the page, 1 when unset. */
+  weight?: number;
+  /**
+   * Share of the clicks that get no reaction from the page, like a price label, an image or a
+   * disabled button. 0 for an element that fires a request or that reacts by itself (a link or a
+   * form field), the health profile's dead click rate otherwise, when unset.
+   */
+  deadClickRate?: number;
+  /** Uncaught exceptions that clicking the element throws. */
+  exceptions?: readonly EdotBrowserRatedException[];
 }
 
 /**
@@ -116,12 +152,33 @@ export interface EdotBrowserExceptionTemplate {
   rawStacktrace?: string | null;
 }
 
+/** An uncaught exception that happens on a share of the clicks of an element or views of a page. */
+export type EdotBrowserRatedException = EdotBrowserExceptionTemplate & {
+  /** Share of the clicks or page views that throw it, from 0 to 1. */
+  rate: number;
+  /**
+   * Throws on every click in the sessions it hits, a share `rate` of them, instead of on a share
+   * of the clicks: a bug that depends on the user's state, which retrying doesn't get past.
+   */
+  persistent?: boolean;
+};
+
 export interface EdotBrowserPage {
   path: string;
+  /**
+   * The route the app tells EDOT Browser about with `setPageRoute()` or the `pageRoute` option,
+   * like `/products/{name}`, written as `url.template`. Without it the route is inferred from the
+   * path, which only replaces ID-like segments with `{id}`.
+   */
+  route?: string;
+  /** How often users visit the page compared to the other ones of the site, 1 when unset. */
+  weight?: number;
   resources?: readonly EdotBrowserResource[];
   /** Requests fired when the page is shown. */
   requests?: readonly EdotBrowserRequest[];
   clickTargets?: readonly EdotBrowserClickTarget[];
+  /** Uncaught exceptions of the page itself, on top of the site's, each on a share of its views. */
+  exceptions?: readonly EdotBrowserRatedException[];
 }
 
 export interface EdotBrowserSite {
@@ -158,6 +215,28 @@ export type EdotBrowserSessionOptions = SessionAnchor & {
    * resources, so they take as long: only the timing entries are left out.
    */
   reportResourceTimings?: boolean;
+  /**
+   * Whether the logs carry the route of the page as `url.template`, true when unset. Turn it off to
+   * simulate an SDK that doesn't add page routes, or an app that sets `pageRoute: false`.
+   */
+  reportPageRoutes?: boolean;
+  /**
+   * The user signs in during the session: page loads from `atDocument` on (counted from 0) carry
+   * the user, like an app that calls `setUser()` after its login page. A session with fewer page
+   * loads signs in on its last one.
+   */
+  signIn?: { user: EdotBrowserUser; atDocument: number };
+  /**
+   * Reports rage, dead and error clicks, like EDOT Browser's frustration detection, drawing from
+   * this source of its own so that the rest of the session stays as it is. None when unset.
+   */
+  frustrationRandom?: () => number;
+  /**
+   * Times when the network is slower for this visitor, applied at the time of every page load and
+   * request. A session that ends at `end` is planned twice when one may overlap it, to find where it
+   * starts first, drawing as many random numbers as it would once.
+   */
+  networkSlowdowns?: readonly EdotBrowserNetworkSlowdown[];
   random?: () => number;
 };
 
@@ -174,6 +253,9 @@ const DEFAULT_FAILURE_STATUS_CODES = [500, 502, 503, 504] as const;
 
 const ID_PLACEHOLDER = '{id}';
 const RELOAD_RATE = 0.1;
+// From a third of the rage clicks of the average user to three times as many, for a few of them
+const MIN_IMPATIENCE = 0.3;
+const IMPATIENCE_SPREAD = 2.8;
 // Many short bounces, most views in the tens of seconds and a long tail of minutes-long reads
 const DEFAULT_DWELL: Distribution = { median: 10_000, sigma: 1 };
 const MIN_DWELL_MS = 500;
@@ -220,32 +302,78 @@ const REQUEST_FAILURE_STACK: readonly EdotBrowserStackFrame[] = [
   { functionName: 'async loadData' },
 ];
 
+/**
+ * The TypeError of reading `property` of `variable` when it is `undefined` or `null`, once per
+ * engine as each words it, so that every browser reports the message it really shows.
+ */
+export const readPropertyErrors = <T extends Omit<EdotBrowserExceptionTemplate, 'message'>>(
+  {
+    variable,
+    property,
+    value = 'undefined',
+  }: { variable: string; property: string; value?: 'undefined' | 'null' },
+  template: T
+): Array<T & EdotBrowserExceptionTemplate> => [
+  {
+    ...template,
+    type: 'TypeError',
+    message: `Cannot read properties of ${value} (reading '${property}')`,
+    engines: ['chromium'],
+  },
+  {
+    ...template,
+    type: 'TypeError',
+    message: `can't access property "${property}", ${variable} is ${value}`,
+    engines: ['firefox'],
+  },
+  {
+    ...template,
+    type: 'TypeError',
+    message: `${value} is not an object (evaluating '${variable}.${property}')`,
+    engines: ['webkit'],
+  },
+];
+
+// What every app throws now and then, the harmless ResizeObserver loop the most often
 const COMMON_EXCEPTIONS: readonly EdotBrowserExceptionTemplate[] = [
   {
-    type: 'TypeError',
-    message: "Cannot read properties of undefined (reading 'map')",
-    stacks: [
-      // The same error from two call paths: two groups
-      [{ functionName: 'renderItems' }, { functionName: 'List' }, ...FRAMEWORK_FRAMES],
-      [{ functionName: 'renderRows' }, { functionName: 'DataTable' }, ...FRAMEWORK_FRAMES],
-    ],
+    type: 'Error',
+    message: 'ResizeObserver loop completed with undelivered notifications.',
+    weight: 4,
+    stacks: [[{ functionName: 'ResizeObserver.<anonymous>' }]],
   },
-  {
-    type: 'TypeError',
-    message: "Cannot read properties of null (reading 'addEventListener')",
-    stacks: [
-      [
-        { functionName: 'attachListeners' },
-        { functionName: 'useEffect' },
-        { functionName: 'commitHookEffectListMount', file: FRAMEWORK_SCRIPT },
+  ...readPropertyErrors(
+    { variable: 'items', property: 'map' },
+    {
+      weight: 3,
+      stacks: [
+        // The same error from two call paths: two groups
+        [{ functionName: 'renderItems' }, { functionName: 'List' }, ...FRAMEWORK_FRAMES],
+        [{ functionName: 'renderRows' }, { functionName: 'DataTable' }, ...FRAMEWORK_FRAMES],
       ],
-    ],
-  },
-  {
+    }
+  ),
+  ...readPropertyErrors(
+    { variable: 'element', property: 'addEventListener', value: 'null' },
+    {
+      stacks: [
+        [
+          { functionName: 'attachListeners' },
+          { functionName: 'useEffect' },
+          { functionName: 'commitHookEffectListMount', file: FRAMEWORK_SCRIPT },
+        ],
+      ],
+    }
+  ),
+  ...[
+    { message: 'gtag is not defined', engines: ['chromium', 'firefox'] as const },
+    { message: "Can't find variable: gtag", engines: ['webkit'] as const },
+  ].map(({ message, engines }) => ({
     type: 'ReferenceError',
-    message: 'gtag is not defined',
+    message,
+    engines,
     stacks: [[{ functionName: 'trackEvent' }, { functionName: 'HTMLButtonElement.onclick' }]],
-  },
+  })),
   {
     type: 'ChunkLoadError',
     message: 'Loading chunk 742 failed.',
@@ -257,6 +385,13 @@ const COMMON_EXCEPTIONS: readonly EdotBrowserExceptionTemplate[] = [
     ],
   },
 ];
+
+// How a fetch that gets no response rejects in each engine
+const FETCH_FAILURE_MESSAGES: Readonly<Record<BrowserEngine, string>> = {
+  chromium: 'Failed to fetch',
+  firefox: 'NetworkError when attempting to fetch resource.',
+  webkit: 'Load failed',
+};
 
 const DEFAULT_CLICK_TARGETS: readonly EdotBrowserClickTarget[] = [
   { tagName: 'A', cssSelector: 'nav.main-nav > a:nth-child(2)' },
@@ -290,8 +425,10 @@ const DEFAULT_CLICK_TARGETS: readonly EdotBrowserClickTarget[] = [
  * - `loadDocument` emits the page load (navigation, resource and navigation timing, TTFB, FCP
  *   and LCP) from the load plan, and derives the `DocumentState` the later steps share.
  * - `interactWithPage` emits what the user does on each page view: requests fired by the page,
- *   clicks, the requests they fire, and uncaught exceptions. `routeChange` emits the soft
- *   navigation of each SPA route change.
+ *   clicks, the requests they fire, uncaught exceptions, retries of clicks that failed or did
+ *   nothing and, with `frustrationRandom`, the rage, dead and error clicks among them. Signals
+ *   follow their causes: slow responses get rage clicks, failures error clicks, and elements that
+ *   don't react dead clicks. `routeChange` emits the soft navigation of each SPA route change.
  * - `hideDocument` emits CLS and INP, which web-vitals reports once the document is hidden.
  *
  * Planning and simulation draw from the same `random` source, planning first. A seed therefore
@@ -305,8 +442,18 @@ interface SessionContext {
   random: () => number;
   /** Mobile devices are slower at everything. */
   slowdown: number;
+  networkSlowdowns: readonly EdotBrowserNetworkSlowdown[];
   reportExceptions: boolean;
   reportResourceTimings: boolean;
+  reportPageRoutes: boolean;
+  frustrationRandom?: () => number;
+  /**
+   * Multiplies how often the user rage-clicks, drawn from `frustrationRandom` once per session:
+   * most users are patient, a few lose it quickly.
+   */
+  impatience: number;
+  /** Whether each persistent exception hits the session, drawn the first time it could. */
+  persistentHits: Map<EdotBrowserRatedException, boolean>;
 }
 
 /** One page shown during the session. Its events stay within `[start, end]`. */
@@ -499,6 +646,24 @@ const requestPath = ({ url, ids }: EdotBrowserRequest, random: () => number): st
   return hasIds ? url.split(ID_PLACEHOLDER).join(pick(random, ids)) : url;
 };
 
+interface SentRequest {
+  events: EdotBrowserEvent[];
+  duration: number;
+  /** No response, or an error status. */
+  failed: boolean;
+}
+
+/** How much slower the network is at `time`, 1 when it is as usual. */
+const networkFactorAt = (
+  { networkSlowdowns }: Pick<SessionContext, 'networkSlowdowns'>,
+  time: number
+): number =>
+  networkSlowdowns.reduce(
+    (factor, { start, end, networkFactor }) =>
+      time >= start && time < end ? factor * networkFactor : factor,
+    1
+  );
+
 /**
  * A fetch/XHR span, its resource timing entry, which the instrumentation links to the span, and,
  * for some failures, an uncaught exception.
@@ -509,35 +674,42 @@ const sendRequest = (
   request: EdotBrowserRequest,
   requestedTime: number,
   latestEnd: number,
-  /** Called with the time of the uncaught exception that a failure throws, if it throws one. */
-  onException?: (time: number) => void
-): EdotBrowserEvent[] => {
+  /** Called with the uncaught exception that a failure throws, if it throws one. */
+  onException?: (time: number, exception: EdotBrowserExceptionTemplate) => void
+): SentRequest => {
   // The request, and with it its 1ms minimum duration, must end within the page view
   const time = Math.min(requestedTime, latestEnd - 1);
   const { client, site, health, random, slowdown, reportExceptions, reportResourceTimings } = ctx;
   const {
     method,
     instrumentation = 'fetch',
-    failureRate = health.httpFailureRate,
-    failureStatusCodes = DEFAULT_FAILURE_STATUS_CODES,
     latencyFactor = 1,
     slowTail,
     bodySizeBytes,
+    outages = [],
   } = request;
+  const outage = outages.find(({ start, end }) => time >= start && time < end);
+  const failureRate = outage?.failureRate ?? request.failureRate ?? health.httpFailureRate;
+  const failureStatusCodes =
+    outage?.failureStatusCodes ?? request.failureStatusCodes ?? DEFAULT_FAILURE_STATUS_CODES;
   const url = toUrl(site, requestPath(request, random));
   const tailFactor = slowTail && random() < slowTail.rate ? slowTail.factor : 1;
   const duration = Math.min(
-    sample(health.httpLatency, random) * latencyFactor * tailFactor * slowdown,
+    sample(health.httpLatency, random) *
+      latencyFactor *
+      tailFactor *
+      slowdown *
+      networkFactorAt(ctx, time),
     latestEnd - time
   );
   const isNetworkError = random() < health.networkErrorRate;
   const statusCode = isNetworkError
     ? undefined
     : random() < failureRate
-    ? pick(random, failureStatusCodes)
-    : method === 'POST'
-    ? 201
-    : 200;
+      ? pick(random, failureStatusCodes)
+      : method === 'POST'
+        ? 201
+        : 200;
   const traceContext = { traceId: randomHex(random, 32), spanId: randomHex(random, 16) };
 
   const events: EdotBrowserEvent[] = [
@@ -551,7 +723,7 @@ const sendRequest = (
         // XHR doesn't report the size of the body it sends
         requestBodySize:
           instrumentation === 'fetch' && (bodySizeBytes !== undefined || method === 'POST')
-            ? bodySizeBytes ?? Math.round(between(random, 120, 2_000))
+            ? (bodySizeBytes ?? Math.round(between(random, 120, 2_000)))
             : undefined,
         instrumentation,
         ...traceContext,
@@ -584,23 +756,30 @@ const sendRequest = (
   const isFailure = statusCode === undefined ? instrumentation === 'fetch' : statusCode >= 400;
   if (isFailure && random() < 0.5 && reportExceptions) {
     const exception: EdotBrowserExceptionTemplate = isNetworkError
-      ? { type: 'TypeError', message: 'Failed to fetch', stacks: [FETCH_FAILURE_STACK] }
+      ? {
+          type: 'TypeError',
+          message: FETCH_FAILURE_MESSAGES[client.browserEngine],
+          stacks: [FETCH_FAILURE_STACK],
+        }
       : {
           type: 'Error',
           message: `Request failed with status code ${statusCode}`,
           stacks: [REQUEST_FAILURE_STACK],
         };
     events.push(exceptionEvent(ctx, exception).timestamp(endTime));
-    onException?.(endTime);
+    onException?.(endTime, exception);
   }
-  return events;
+  return { events, duration, failed: statusCode === undefined || statusCode >= 400 };
 };
 
 /** Samples the timings of a full page load. */
 const planPageLoad = (
-  { site, health, random, slowdown }: SessionContext,
-  page: EdotBrowserPage
+  { site, health, random, slowdown: deviceSlowdown }: SessionContext,
+  page: EdotBrowserPage,
+  networkFactor = 1
 ): PageLoadPlan => {
+  // The device slows everything down, the network what is loaded through it
+  const slowdown = deviceSlowdown * networkFactor;
   // Document request
   const fetchStart = between(random, 1, 5);
   const documentTimings = resourceTimings(random, fetchStart, 0, 30_000, { newConnection: true });
@@ -667,7 +846,7 @@ const planPageLoad = (
     clsValue,
     // Layout shifts happen while the page renders
     largestShiftTime: clsValue > 0 ? between(random, fcp, Math.max(lcp, loadEventEnd)) : undefined,
-    inpValue: sample(health.inp, random) * slowdown,
+    inpValue: sample(health.inp, random) * deviceSlowdown,
   };
 };
 
@@ -798,55 +977,268 @@ const interactWithPage = (
   ctx: SessionContext,
   document: DocumentState,
   { page, from, end: slotEnd }: PageView
-): { events: EdotBrowserEvent[]; clickTimes: number[]; exceptionTimes: number[] } => {
-  const { client, site, health, random, reportExceptions } = ctx;
+): {
+  events: EdotBrowserEvent[];
+  clickTimes: number[];
+  repeatedClickTimes: number[];
+  exceptionTimes: number[];
+} => {
+  const { client, site, health, random, reportExceptions, frustrationRandom } = ctx;
   const events: EdotBrowserEvent[] = [];
   const clickTimes: number[] = [];
-  // Uncaught exceptions come from failed requests as well as from the page itself
-  const exceptionTimes: number[] = [];
-  const onException = (time: number) => exceptionTimes.push(time);
+  const repeatedClickTimes: number[] = [];
+  // Uncaught exceptions come from failed requests and clicks as well as from the page itself
+  const exceptions: PageException[] = [];
+  const onException =
+    (clickTime?: number) => (time: number, exception: EdotBrowserExceptionTemplate) =>
+      exceptions.push({ time, exception, clickTime });
+  const throwException = (
+    exception: EdotBrowserExceptionTemplate,
+    time: number,
+    clickTime?: number
+  ) => {
+    if (reportExceptions) {
+      exceptions.push({ time, exception, clickTime });
+      events.push(exceptionEvent(ctx, exception).timestamp(time));
+    }
+  };
+  const inEngine = ({ engines }: EdotBrowserExceptionTemplate) =>
+    !engines || engines.includes(client.browserEngine);
 
   (page.requests ?? []).forEach((request) => {
     const time = Math.min(from + Math.floor(between(random, 5, 50)), slotEnd);
-    events.push(...sendRequest(ctx, document, request, time, slotEnd, onException));
+    events.push(...sendRequest(ctx, document, request, time, slotEnd, onException()).events);
   });
+
+  (page.exceptions ?? []).filter(inEngine).forEach((exception) => {
+    if (random() < exception.rate) {
+      throwException(exception, Math.floor(between(random, from, slotEnd)));
+    }
+  });
+
+  const clicks: PageClick[] = [];
+  /** One click on the element, with what it fires, and whether the user got what they wanted. */
+  const clickOn = (
+    { request, exceptions: clickExceptions = [], deadClickRate, ...target }: EdotBrowserClickTarget,
+    clickTime: number,
+    pageX: number,
+    pageY: number
+  ): { settledAt: number; outcome: 'worked' | 'failed' | 'nothing' } => {
+    let settledAt = clickTime;
+    let failed = false;
+    let slow = false;
+    if (request) {
+      const time = Math.min(clickTime + Math.floor(between(random, 1, 20)), slotEnd);
+      const sent = sendRequest(ctx, document, request, time, slotEnd, onException(clickTime));
+      events.push(...sent.events);
+      ({ failed } = sent);
+      slow = sent.duration >= SLOW_RESPONSE_MS;
+      settledAt = time + sent.duration;
+    }
+    const thrown = clickExceptions
+      .filter(inEngine)
+      .find((exception) => throwsOnClick(ctx, exception));
+    if (thrown) {
+      throwException(
+        thrown,
+        Math.min(clickTime + Math.floor(between(random, 2, 40)), slotEnd),
+        clickTime
+      );
+    }
+    const reacts = request !== undefined || REACTIVE_TAGS.has(target.tagName);
+    const deadRate = deadClickRate ?? (reacts ? 0 : health.deadClickRate);
+    // A request is a reaction of the page. Small screens get more taps next to what reacts.
+    const dead = !request && random() < deadRate * (client.isMobile ? MOBILE_DEAD_CLICK_FACTOR : 1);
+
+    const rageRate = slow
+      ? SLOW_RESPONSE_RAGE_RATE
+      : failed || thrown
+        ? FAILURE_RAGE_RATE
+        : dead
+          ? DEAD_CLICK_RAGE_RATE
+          : health.rageClickRate;
+    const burst = frustrationRandom
+      ? rageBurst(frustrationRandom, rageRate * ctx.impatience, clickTime, slotEnd)
+      : [clickTime];
+    clickTimes.push(...burst);
+    repeatedClickTimes.push(...burst.slice(1));
+    events.push(...burst.map((time) => client.click({ ...target, pageX, pageY }).timestamp(time)));
+    clicks.push({ time: clickTime, target, pageX, pageY, count: burst.length, dead });
+    // A slow response that arrives still worked: retrying would send the same request again, and
+    // the wait already shows as rage clicks.
+    return {
+      settledAt: Math.max(settledAt, burst[burst.length - 1]),
+      outcome: failed || thrown ? 'failed' : dead ? 'nothing' : 'worked',
+    };
+  };
 
   const clickCount = Math.floor(between(random, 0, 4));
   const clickTargets = page.clickTargets?.length ? page.clickTargets : DEFAULT_CLICK_TARGETS;
   for (let c = 0; c < clickCount; c++) {
-    const clickTime = Math.floor(between(random, from, slotEnd));
-    const { request, ...target } = pick(random, clickTargets);
-    clickTimes.push(clickTime);
-    events.push(
-      client
-        .click({
-          ...target,
-          pageX: between(random, 0, client.isMobile ? 390 : 1440),
-          pageY: between(random, 0, 2400),
-        })
-        .timestamp(clickTime)
-    );
-    if (request) {
-      const time = Math.min(clickTime + Math.floor(between(random, 1, 20)), slotEnd);
-      events.push(...sendRequest(ctx, document, request, time, slotEnd, onException));
+    let clickTime = Math.floor(between(random, from, slotEnd));
+    const target = pickWeighted(random, clickTargets, ({ weight = 1 }) => weight);
+    const pageX = between(random, 0, client.isMobile ? 390 : 1440);
+    const pageY = between(random, 0, 2400);
+    // A user who didn't get what they clicked for tries again a few times, until they give up
+    for (let attempt = 1; ; attempt++) {
+      const { settledAt, outcome } = clickOn(target, clickTime, pageX, pageY);
+      const retryRate = outcome === 'failed' ? RETRY_AFTER_FAILURE_RATE : RETRY_AFTER_NOTHING_RATE;
+      if (outcome === 'worked' || attempt >= MAX_CLICK_ATTEMPTS || random() >= retryRate) {
+        break;
+      }
+      clickTime = Math.floor(settledAt + between(random, 600, 2_500));
+      if (clickTime >= slotEnd) {
+        break;
+      }
     }
   }
 
   if (random() < health.jsErrorRate && reportExceptions) {
     const exception = pickWeighted(
       random,
-      [...COMMON_EXCEPTIONS, ...(site.exceptions ?? [])].filter(
-        ({ engines }) => !engines || engines.includes(client.browserEngine)
-      ),
+      [...COMMON_EXCEPTIONS, ...(site.exceptions ?? [])].filter(inEngine),
       ({ weight = 1 }) => weight
     );
     const exceptionTime = Math.floor(between(random, from, slotEnd));
-    exceptionTimes.push(exceptionTime);
+    exceptions.push({ time: exceptionTime, exception });
     events.push(exceptionEvent(ctx, exception).timestamp(exceptionTime));
   }
 
-  return { events, clickTimes, exceptionTimes };
+  if (frustrationRandom) {
+    events.push(...frustrationEvents(ctx, toUrl(site, page.path), clicks, exceptions));
+  }
+
+  return {
+    events,
+    clickTimes,
+    repeatedClickTimes,
+    exceptionTimes: exceptions.map(({ time }) => time),
+  };
 };
+
+interface PageClick {
+  time: number;
+  target: Pick<EdotBrowserClickTarget, 'tagName' | 'cssSelector' | 'otelAttributes'>;
+  pageX: number;
+  pageY: number;
+  /** Clicks in the burst, more than 1 for a rage click. */
+  count: number;
+  dead: boolean;
+}
+
+interface PageException {
+  time: number;
+  exception: EdotBrowserExceptionTemplate;
+  /** The click that fired the request that threw it, if any. */
+  clickTime?: number;
+}
+
+// EDOT Browser's frustration detection: a burst of 3 clicks or more on the same element, each
+// within a second of the previous one, is a rage click, and an uncaught exception within a second
+// of a click, or of the response to a request it fired up to 10 seconds after it, an error click.
+const FRUSTRATION_WINDOW_MS = 1_000;
+const MAX_ERROR_CLICK_WINDOW_MS = 10_000;
+
+// A response this slow leaves the user clicking again and again, the others less so
+const SLOW_RESPONSE_MS = 1_500;
+const SLOW_RESPONSE_RAGE_RATE = 0.45;
+const FAILURE_RAGE_RATE = 0.12;
+const DEAD_CLICK_RAGE_RATE = 0.1;
+const MOBILE_DEAD_CLICK_FACTOR = 1.5;
+// Elements that react to a click by themselves, without a request: navigation and focus
+const REACTIVE_TAGS: ReadonlySet<string> = new Set(['A', 'INPUT', 'TEXTAREA', 'SELECT']);
+// A user tries again after a click that didn't work, harder after an error than after nothing
+// happened, up to this many clicks in all
+const RETRY_AFTER_FAILURE_RATE = 0.7;
+const RETRY_AFTER_NOTHING_RATE = 0.4;
+const MAX_CLICK_ATTEMPTS = 8;
+
+const throwsOnClick = (
+  { random, persistentHits }: SessionContext,
+  exception: EdotBrowserRatedException
+): boolean => {
+  if (!exception.persistent) {
+    return random() < exception.rate;
+  }
+  const hit = persistentHits.get(exception) ?? random() < exception.rate;
+  persistentHits.set(exception, hit);
+  return hit;
+};
+
+/** The times of a click and, for a rage click, of the ones that the user repeats it with. */
+const rageBurst = (
+  random: () => number,
+  rageRate: number,
+  clickTime: number,
+  slotEnd: number
+): number[] => {
+  const [rageDraw, countDraw] = [random(), random()];
+  if (rageDraw >= rageRate) {
+    return [clickTime];
+  }
+  const times = [clickTime];
+  const count = 3 + Math.floor(countDraw * 5);
+  while (times.length < count) {
+    const time = times[times.length - 1] + Math.floor(between(random, 80, 300));
+    // The user navigated away before repeating the click
+    if (time > slotEnd) {
+      break;
+    }
+    times.push(time);
+  }
+  return times.length >= 3 ? times : [clickTime];
+};
+
+const frustrationEvents = (
+  { client }: SessionContext,
+  url: string,
+  clicks: PageClick[],
+  exceptions: PageException[]
+): EdotBrowserEvent[] =>
+  clicks.flatMap(({ time, target, pageX, pageY, count, dead }) => {
+    const signal = { ...target, pageX, pageY, url };
+    const [error] = exceptions
+      .filter(
+        (exception) =>
+          exception.time >= time &&
+          (exception.time <= time + FRUSTRATION_WINDOW_MS ||
+            (exception.clickTime === time && exception.time <= time + MAX_ERROR_CLICK_WINDOW_MS))
+      )
+      .sort((a, b) => a.time - b.time);
+    return [
+      ...(count > 1
+        ? [client.frustration({ kind: 'rage_click', clickCount: count, ...signal })]
+        : []),
+      ...(dead ? [client.frustration({ kind: 'dead_click', ...signal })] : []),
+      ...(error
+        ? [
+            client.frustration({
+              kind: 'error_click',
+              exception: { type: error.exception.type, message: error.exception.message },
+              ...signal,
+            }),
+          ]
+        : []),
+    ].map((event) => event.timestamp(time));
+  });
+
+/**
+ * Adds the route of the page to the logs, like EDOT Browser's log processor does when a record is
+ * emitted. Client spans don't get it, since on them `url.template` would be the template of the
+ * request, and neither do the resource timings, which describe a request as well.
+ */
+const withPageRoute = (
+  { reportPageRoutes }: SessionContext,
+  { path, route = inferPageRoute(path) }: EdotBrowserPage,
+  events: EdotBrowserEvent[]
+): EdotBrowserEvent[] =>
+  reportPageRoutes
+    ? events.map((event) =>
+        event instanceof EdotLog && event.fields.event_name !== RESOURCE_TIMING_EVENT
+          ? event.addAttributes({ [URL_TEMPLATE]: route })
+          : event
+      )
+    : events;
 
 /** An SPA route change, which the navigation instrumentation reports as a soft navigation. */
 const routeChange = (
@@ -868,7 +1260,9 @@ export const planDocuments = (
     pageViews,
     dwell,
     hardNavigationRate,
-  }: { pageViews: number; dwell: Distribution; hardNavigationRate: number }
+  }: { pageViews: number; dwell: Distribution; hardNavigationRate: number },
+  /** Where time 0 is, to apply the network slowdowns when each page loads. */
+  origin?: number
 ): DocumentPlan[] => {
   const { site, random } = ctx;
   const documents: Array<Omit<DocumentPlan, 'hiddenAt'>> = [];
@@ -885,13 +1279,17 @@ export const planDocuments = (
   };
 
   for (let i = 0; i < pageViews; i++) {
-    const page = pick(random, site.pages);
+    const page = pickWeighted(random, site.pages, ({ weight = 1 }) => weight);
     const current = documents[documents.length - 1];
     if (current && random() >= hardNavigationRate) {
       current.pageViews.push(pageView(page, time));
     } else {
       const navigationType = current && random() < RELOAD_RATE ? 'reload' : 'navigate';
-      const load = planPageLoad(ctx, page);
+      const load = planPageLoad(
+        ctx,
+        page,
+        origin === undefined ? 1 : networkFactorAt(ctx, origin + time)
+      );
       documents.push({
         navigationType,
         load,
@@ -934,12 +1332,15 @@ const simulateDocument = (
   const visits = pageViews.map((view) => interactWithPage(ctx, document, view));
   const clickTimes = visits.flatMap((visit) => visit.clickTimes);
 
+  // The document is hidden on the page the user left it on
+  const { page: lastPage } = pageViews[pageViews.length - 1];
+
   return {
     events: [
-      ...events,
-      ...routeChanges.map((view) => routeChange(ctx, view)),
-      ...visits.flatMap((visit) => visit.events),
-      ...hideDocument(ctx, document, clickTimes, hiddenAt),
+      ...withPageRoute(ctx, loadView.page, events),
+      ...routeChanges.flatMap((view) => withPageRoute(ctx, view.page, [routeChange(ctx, view)])),
+      ...visits.flatMap((visit, index) => withPageRoute(ctx, pageViews[index].page, visit.events)),
+      ...withPageRoute(ctx, lastPage, hideDocument(ctx, document, clickTimes, hiddenAt)),
     ],
     info: {
       url: toUrl(ctx.site, loadView.page.path),
@@ -947,6 +1348,7 @@ const simulateDocument = (
       start: loadView.start,
       end: hiddenAt,
       clickTimes,
+      repeatedClickTimes: visits.flatMap((visit) => visit.repeatedClickTimes),
       exceptionTimes: visits.flatMap((visit) => visit.exceptionTimes),
     },
   };
@@ -965,6 +1367,8 @@ export interface EdotBrowserSessionDocument {
   /** When the document was hidden, right before the next one loaded. */
   end: number;
   clickTimes: number[];
+  /** The clicks of `clickTimes` that repeat the previous click on the same element, in rage clicks. */
+  repeatedClickTimes?: number[];
   exceptionTimes: number[];
 }
 
@@ -986,6 +1390,10 @@ export const sessionWithDocuments = (
     resumed = false,
     reportExceptions = true,
     reportResourceTimings = true,
+    reportPageRoutes = true,
+    signIn,
+    frustrationRandom,
+    networkSlowdowns = [],
     random = Math.random,
   } = options;
   if (site.pages.length === 0) {
@@ -997,22 +1405,63 @@ export const sessionWithDocuments = (
     health,
     random,
     slowdown: client.isMobile ? MOBILE_SLOWDOWN : 1,
+    networkSlowdowns,
     reportExceptions,
     reportResourceTimings,
+    reportPageRoutes,
+    frustrationRandom,
+    impatience: frustrationRandom
+      ? MIN_IMPATIENCE + IMPATIENCE_SPREAD * frustrationRandom() ** 3
+      : 1,
+    persistentHits: new Map(),
   };
-  const documents = planDocuments(ctx, { pageViews, dwell, hardNavigationRate });
-  const duration = documents.length ? documents[documents.length - 1].hiddenAt : 0;
-  const start = options.start !== undefined ? options.start : options.end - duration;
+  const planning = { pageViews, dwell, hardNavigationRate };
+  const durationOf = (plan: DocumentPlan[]) => (plan.length ? plan[plan.length - 1].hiddenAt : 0);
+  let documents: DocumentPlan[];
+  let start: number;
+  if (options.start !== undefined || networkSlowdowns.length === 0) {
+    documents = planDocuments(ctx, planning, options.start);
+    start = options.start !== undefined ? options.start : options.end - durationOf(documents);
+  } else {
+    // The session ends at `end`, so where it starts is only known once it is planned: plan it
+    // without the slowdowns, recording what it draws, and plan it again from where it starts
+    // only if a slowdown may reach it. Both plans draw the same numbers, one after the other.
+    const recorded: number[] = [];
+    const recording = () => {
+      const value = random();
+      recorded.push(value);
+      return value;
+    };
+    documents = planDocuments({ ...ctx, random: recording, networkSlowdowns: [] }, planning);
+    start = options.end - durationOf(documents);
+    if (networkSlowdowns.some((slowdown) => slowdown.start < options.end && slowdown.end > start)) {
+      let replayed = 0;
+      const replay = () => (replayed < recorded.length ? recorded[replayed++] : random());
+      documents = planDocuments({ ...ctx, random: replay }, planning, start);
+      // The page loads are slower, so the session starts a little earlier than it was planned from:
+      // seconds, against slowdowns of minutes
+      start = options.end - durationOf(documents);
+    }
+  }
 
+  const signedIn: SessionContext | undefined = signIn && {
+    ...ctx,
+    client: client.withUser(signIn.user),
+  };
+  const signInDocument = signIn ? Math.min(signIn.atDocument, documents.length - 1) : Infinity;
   const simulated = documents
     .map((document) => shiftDocument(document, start))
-    .map((document) => simulateDocument(ctx, document));
+    .map((document, index) =>
+      simulateDocument(signedIn && index >= signInDocument ? signedIn : ctx, document)
+    );
 
   return {
     events: [
       // The distro announces a new session when the page loads
       ...(client.hasSession && !resumed && documents.length > 0
-        ? [client.sessionStart().timestamp(start)]
+        ? withPageRoute(ctx, documents[0].pageViews[0].page, [
+            client.sessionStart().timestamp(start),
+          ])
         : []),
       ...simulated.flatMap(({ events }) => events),
     ],
@@ -1035,6 +1484,7 @@ export const idleTab = ({
   intervalMs = IDLE_REQUEST_INTERVAL_MS,
   reportExceptions = true,
   reportResourceTimings = true,
+  networkSlowdowns = [],
   random = Math.random,
 }: {
   client: EdotBrowserClient;
@@ -1046,6 +1496,7 @@ export const idleTab = ({
   intervalMs?: number;
   reportExceptions?: boolean;
   reportResourceTimings?: boolean;
+  networkSlowdowns?: readonly EdotBrowserNetworkSlowdown[];
   random?: () => number;
 }): EdotBrowserEvent[] => {
   // Background requests are polls and prefetches, never what the user does
@@ -1061,11 +1512,17 @@ export const idleTab = ({
     health,
     random,
     slowdown: client.isMobile ? MOBILE_SLOWDOWN : 1,
+    networkSlowdowns,
     reportExceptions,
     reportResourceTimings,
+    // The page the tab shows is not known
+    reportPageRoutes: false,
+    impatience: 1,
+    persistentHits: new Map(),
   };
   return Array.from({ length: requestCount }, (_, i) => {
     const time = start + i * intervalMs;
-    return sendRequest(ctx, { timeOrigin: start }, pick(random, requests), time, time + intervalMs);
+    return sendRequest(ctx, { timeOrigin: start }, pick(random, requests), time, time + intervalMs)
+      .events;
   }).flat();
 };
