@@ -156,13 +156,21 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
   // It has no open/close prop, so suggestions stay off until the user types in, focuses or clicks
   // the field.
   const [isListHidden, setIsListHidden] = useState(false);
-  // Kept apart from the bindings, which still lack them if the refetch after Connect fails.
-  const [justConnectedIds, setJustConnectedIds] = useState<readonly string[]>([]);
+  // Channels a partial Connect bound, trusted only while `bindings` is still the list from before
+  // it: a failed refetch keeps that list, and any successful one replaces it with server truth.
+  const [justConnected, setJustConnected] = useState<{
+    ids: readonly string[];
+    staleBindings: typeof bindings;
+  }>();
   const titleId = useGeneratedHtmlId();
 
   const connectedIds = useMemo(
-    () => new Set([...bindings.map(({ channel }) => channel), ...justConnectedIds]),
-    [bindings, justConnectedIds]
+    () =>
+      new Set([
+        ...bindings.map(({ channel }) => channel),
+        ...(justConnected?.staleBindings === bindings ? justConnected.ids : []),
+      ]),
+    [bindings, justConnected]
   );
   // The available list isn't refetched after a partial Connect, so drop what just connected.
   const channelOptions = useMemo<ChannelOption[]>(
@@ -209,10 +217,13 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
       .then((failed) => {
         if (failed.length === 0) return onConnected();
         const failedIds = failed.map(({ channelId }) => channelId);
-        setJustConnectedIds((ids) => [
-          ...ids,
-          ...toBind.flatMap(({ value }) => (failedIds.includes(value) ? [] : [value])),
-        ]);
+        setJustConnected((previous) => ({
+          staleBindings: bindings,
+          ids: [
+            ...(previous?.staleBindings === bindings ? previous.ids : []),
+            ...toBind.flatMap(({ value }) => (failedIds.includes(value) ? [] : [value])),
+          ],
+        }));
         setSelectedIds(failedIds);
         setFailures(failed);
       })

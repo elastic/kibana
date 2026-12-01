@@ -392,7 +392,7 @@ describe('SlackChannelsSection', () => {
         failure: { reason: 'private_channel_access_required', message: 'ignored' },
       },
     ]);
-    setup();
+    const { rerenderSection } = setup();
 
     const input = await openConnectChannel();
     enterChannel(input, 'C0ALERTS01');
@@ -419,6 +419,12 @@ describe('SlackChannelsSection', () => {
     expect(screen.getByTestId('streamsSlackAppBindFailure')).toHaveTextContent(
       'Invite @Elastic to the channel'
     );
+
+    // A fresh list wins, here one where #alerts was disconnected elsewhere in the meantime.
+    makeBindings([]);
+    rerenderSection();
+    fireEvent.click(input);
+    expect(screen.getByRole('option', { name: '#alerts' })).toBeInTheDocument();
   });
 
   it('reopens the list when the still-focused field is clicked after Enter', async () => {
