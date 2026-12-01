@@ -61,6 +61,10 @@ const scopedPath = (spaceId: string, path: string) =>
 const describeError = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
+/** A 4xx other than a timeout means the server refused the request, so nothing was created. */
+const isDefinitiveRejection = (status: number | undefined): boolean =>
+  status !== undefined && status >= 400 && status < 500 && status !== 408;
+
 const readSetting = async (send: FlowSend, path: string, id: string): Promise<SavedSetting> => {
   const response = (await send({
     method: 'GET',
@@ -206,6 +210,7 @@ run(
     let aiIndexAttempted = false;
     let backingIndexAttempted = false;
     let apiKeyAttempted = false;
+    let aiIndexMayRemain = false;
     const apiKeyName = `memory-smoke-${scenario.runId}`;
     let forgottenId: string | undefined;
     let sessionMemoryCleanedFor: string | undefined | null = null;
@@ -234,6 +239,7 @@ run(
         await step('forget the memory', () => cleanupFlow.forget([id]));
       }
       if (aiIndexAttempted) {
+        aiIndexMayRemain = true;
         await step('delete the AI index', async () => {
           const deleted = await cleanupFlow.deleteAiIndex(scenario.aiIndexId, {
             deleteKnowledgeIndicators: true,
@@ -241,9 +247,17 @@ run(
           });
           const errors =
             deleted.status === 200 ? (deleted.body as { errors?: string[] }).errors : [];
-          if (deleted.status === 404) {
+          // Only this message proves the AI index is gone. A bare 404 is also what the route
+          // answers while Context Engine is off in the space, with the AI index still there.
+          const confirmedGone =
+            deleted.status === 404 &&
+            (deleted.body as { message?: string } | null)?.message ===
+              `AI index '${scenario.aiIndexId}' not found`;
+          if (confirmedGone) {
+            aiIndexMayRemain = false;
             return;
           }
+          aiIndexMayRemain = deleted.status !== 200;
           if (deleted.status !== 200 || (errors && errors.length > 0)) {
             log.warning(
               `Deleting AI index ${scenario.aiIndexId} did not finish cleanly: HTTP ${
@@ -253,7 +267,11 @@ run(
           }
         });
       }
-      if (backingIndexAttempted) {
+      if (backingIndexAttempted && aiIndexMayRemain) {
+        log.warning(
+          `Keeping backing index ${scenario.backingIndex}: AI index ${scenario.aiIndexId} may still use it.`
+        );
+      } else if (backingIndexAttempted) {
         await step('delete the backing index', () =>
           esClient.indices.delete({ index: scenario.backingIndex }, { ignore: [404] })
         );
@@ -365,10 +383,15 @@ run(
         password: detected.password,
       });
       apiKeyAttempted = true;
-      const apiKey = await esClient.security.createApiKey({
-        name: apiKeyName,
-        expiration: '1h',
-      });
+      const apiKey = await esClient.security
+        .createApiKey({
+          name: apiKeyName,
+          expiration: '1h',
+        })
+        .catch((error: { statusCode?: number }) => {
+          apiKeyAttempted = !isDefinitiveRejection(error.statusCode);
+          throw error;
+        });
       apiKeyId = apiKey.id;
       const { api_keys: keys } = await esClient.security.getApiKey({
         id: apiKey.id,
@@ -382,11 +405,18 @@ run(
       authorization = `ApiKey ${apiKey.encoded}`;
 
       backingIndexAttempted = true;
-      await esClient.indices.create({ index: scenario.backingIndex });
+      await esClient.indices
+        .create({ index: scenario.backingIndex })
+        .catch((error: { statusCode?: number }) => {
+          // A name that already exists is not this run's to delete.
+          backingIndexAttempted = !isDefinitiveRejection(error.statusCode);
+          throw error;
+        });
       ensureActive();
       aiIndexAttempted = true;
       const registered = await flow.registerAiIndex(scenario.aiIndexId, scenario.backingIndex);
       if (registered.status !== 201) {
+        aiIndexAttempted = !isDefinitiveRejection(registered.status);
         throw createFailError(
           `Registering the AI index failed: HTTP ${registered.status} ${JSON.stringify(registered.body)}`
         );
