@@ -600,17 +600,24 @@ describe('edit package policy page', () => {
     });
   };
 
-  it('writes the derived var_group selections to the policy through the built-in define step', async () => {
+  it('writes the var_group selection inferred from a legacy policy through the built-in define step', async () => {
     mockPackageWithVarGroups();
+    // A policy that predates var_groups: the OAuth option's var is populated, nothing is saved.
+    const legacyPolicy = {
+      ...mockPackagePolicy,
+      vars: { client_id: { type: 'text', value: 'my-client' } },
+    };
+    (useGetOnePackagePolicyQuery as MockFn).mockReturnValue({ data: { item: legacyPolicy } });
+    (sendGetOnePackagePolicy as MockFn).mockResolvedValue({ data: { item: legacyPolicy } });
 
     render();
 
-    // Read from the policy the configure step receives, not from the separately derived prop.
-    // The var group selector's own effect also writes a missing selection, so this guards that the
-    // writes reach the policy on the built-in path; it does not isolate the hook's mount effect.
+    // Read from the policy the configure step receives, not from the separately derived prop. The
+    // first option (`api_key`) is what the create-flow default and the selector's fallback would
+    // write, so `oauth` can only come from inferring on the edit page.
     await waitFor(() => {
       expect(lastStepConfigureProps?.packagePolicy.var_group_selections).toEqual({
-        auth_method: 'api_key',
+        auth_method: 'oauth',
       });
     });
   });
