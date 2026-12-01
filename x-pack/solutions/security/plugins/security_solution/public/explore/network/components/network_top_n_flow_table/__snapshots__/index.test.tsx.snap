@@ -303,6 +303,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Bytes in
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -337,6 +338,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Bytes out
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon"
                         data-euiicon-type="sortDown"
                       />
@@ -370,6 +372,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Flows
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -398,7 +401,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           <button
@@ -446,7 +449,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           Google, Inc
@@ -461,7 +464,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           15169
@@ -515,7 +518,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           <button
@@ -579,7 +582,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           TM Net, Internet Service Provider
@@ -594,7 +597,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           4788
@@ -661,6 +664,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                 Rows per page: 10
               </span>
               <span
+                aria-hidden="true"
                 color="inherit"
                 data-euiicon-type="chevronSingleDown"
               />
@@ -1132,6 +1136,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Bytes in
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -1166,6 +1171,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Bytes out
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon"
                         data-euiicon-type="sortDown"
                       />
@@ -1199,6 +1205,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Flows
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -1233,6 +1240,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Destination IPs
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -1261,7 +1269,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           <button
@@ -1309,7 +1317,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           Google, Inc
@@ -1324,7 +1332,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           15169
@@ -1387,7 +1395,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           <button
@@ -1451,7 +1459,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           TM Net, Internet Service Provider
@@ -1466,7 +1474,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           4788
@@ -1542,6 +1550,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                 Rows per page: 10
               </span>
               <span
+                aria-hidden="true"
                 color="inherit"
                 data-euiicon-type="chevronSingleDown"
               />

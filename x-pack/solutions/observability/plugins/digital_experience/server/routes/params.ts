@@ -17,20 +17,19 @@ import {
   overviewFiltersParamIssue,
   readOverviewFilters,
 } from '../../common/overview_filters_param';
+import { environmentParam, serviceNameParam } from '../../common/param_schemas';
 import { toElasticsearchTimeZone } from '../../common/time_zone';
-import { MAX_ENVIRONMENT_LENGTH, MAX_SERVICE_NAME_LENGTH } from '../lib/constants';
 
 const MAX_TIME_ZONE_LENGTH = 64;
 
-/** An application's `service.name` in a route's path, as long as APM indexes it. */
-export const serviceNameParam = () => z.string().min(1).max(MAX_SERVICE_NAME_LENGTH);
+export { serviceNameParam };
 
 /** The params of a route over a time range and an optional environment. */
 export const timeRangeShape = () => ({
   start: isoDateTime(),
   end: isoDateTime(),
   // All environments when left out.
-  environment: z.string().min(1).max(MAX_ENVIRONMENT_LENGTH).optional(),
+  environment: environmentParam().optional(),
 });
 
 /** Whether the `start` of a query of `timeRangeShape` (and more) precedes its `end`. */
