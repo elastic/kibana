@@ -128,6 +128,8 @@ apiTest.describe(
         expect(runIds.indexOf(newer.run_id)).toBeLessThan(runIds.indexOf(older.run_id));
         // The whole list is newest first, by when each run ended.
         const endedAt = body.runs.map((run) => run['@timestamp']);
+        // Without a timestamp on every run, both sides below would be equal lists of `undefined`.
+        expect(endedAt.every((timestamp) => typeof timestamp === 'string')).toBe(true);
         expect(endedAt).toStrictEqual([...endedAt].sort().reverse());
         expect(body.runs.find(({ run_id: runId }) => runId === newer.run_id)).toMatchObject({
           space_id: 'default',
