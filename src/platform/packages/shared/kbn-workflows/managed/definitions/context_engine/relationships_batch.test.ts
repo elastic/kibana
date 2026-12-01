@@ -212,7 +212,9 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     expect(read?.collapse).toEqual({ field: 'id' });
     expect(
       evaluate(read?.query?.bool?.filter?.[0]?.terms?.id, {
-        steps: { rank_entities: { output: { hits: { hits: [{ fields: { id: { first: 'e-1' } } }] } } } },
+        steps: {
+          rank_entities: { output: { hits: { hits: [{ fields: { id: { first: 'e-1' } } }] } } },
+        },
       })
     ).toEqual(['e-1']);
     const query = engine.parseAndRenderSync(should[0].match.title.query, {

@@ -298,10 +298,14 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
     expect(readExisting?.collapse).toEqual({ field: 'id' });
     expect(
       engine.evalValueSync(
-        String((readExisting?.query?.bool?.filter as any[])[0].terms.id).slice(3, -2).trim(),
+        String((readExisting?.query?.bool?.filter as any[])[0].terms.id)
+          .slice(3, -2)
+          .trim(),
         {
           steps: {
-            rank_existing: { output: { hits: { hits: [{ fields: { id: { first: 'fact-1' } } }] } } },
+            rank_existing: {
+              output: { hits: { hits: [{ fields: { id: { first: 'fact-1' } } }] } },
+            },
           },
         }
       )
