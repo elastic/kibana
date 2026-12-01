@@ -81,13 +81,13 @@ if (!['off', 'packages', 'all'].includes(LAZY_REQUIRE)) {
   );
 }
 
-// Test files and test helper directories keep their imports eager, so what a test file uses loads
-// while Jest collects the tests, as it does without lazy requires, instead of inside the first test
-// and its timeouts; the modules beneath them load lazily. Third-party modules that Jest transforms
-// only for their ESM syntax keep their own load order too: some, like monaco-editor, fill
-// registries at load and fail when that order changes.
+// Test files, their `*.test.mock(s)` companions and test helper directories keep their imports
+// eager, so what a test file uses loads while Jest collects the tests, as it does without lazy
+// requires, instead of inside the first test and its timeouts; the modules beneath them load
+// lazily. Third-party modules that Jest transforms only for their ESM syntax keep their own load
+// order too: some, like monaco-editor, fill registries at load and fail when that order changes.
 const EAGER_FILE =
-  /\.test\.(js|mjs|ts|tsx)$|[\\/](node_modules|test_utils|test_helpers|__jest__)[\\/]/;
+  /\.test(\.mocks?)?\.(js|mjs|ts|tsx)$|[\\/](node_modules|test_utils|test_helpers|__jest__)[\\/]/;
 
 function getSwcConfig(extension, withEmotion, lazy) {
   const config = getJestSwcConfig(`/__kbn_jest_transformer__${extension}`);

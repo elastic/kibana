@@ -23,25 +23,22 @@
 const { default: Runtime } = require('jest-runtime');
 
 const REACT_PATH = require.resolve('react');
-const MOCK_FS_PATH = require.resolve('mock-fs');
+// mock-fs replaces the filesystem by setting `_mockedBinding` on the process-wide fs binding,
+// which Jest's own module loading uses too.
 const fsBinding = process.binding('fs');
 
 class LazyRequireRuntime extends Runtime {
-  #bypassingMockFs = false;
-
   requireModuleOrMock(from, moduleName) {
-    const mockFs = this._moduleRegistry.get(MOCK_FS_PATH)?.exports;
-    // mock-fs swaps the process-wide fs binding, which Jest's own module loading uses too.
-    // Nested bypasses would re-enable it early, so only the outermost require bypasses it.
-    if (this.#bypassingMockFs || !mockFs || !fsBinding._mockedBinding) {
+    const mockedBinding = fsBinding._mockedBinding;
+    if (!mockedBinding) {
       return super.requireModuleOrMock(from, moduleName);
     }
 
-    this.#bypassingMockFs = true;
+    delete fsBinding._mockedBinding;
     try {
-      return mockFs.bypass(() => super.requireModuleOrMock(from, moduleName));
+      return super.requireModuleOrMock(from, moduleName);
     } finally {
-      this.#bypassingMockFs = false;
+      fsBinding._mockedBinding = mockedBinding;
     }
   }
 
