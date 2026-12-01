@@ -28,9 +28,14 @@ export interface StrategyOverview {
   health: StrategyHealth;
 }
 
+/**
+ * Why no strategy lists its rules: the space has no detection service account to read them as
+ * (`not_set_up`), or reading them as that account failed (`unavailable`).
+ */
+export type RulesUnavailableReason = 'not_set_up' | 'unavailable';
+
 /** Response of `GET /internal/nightshift/detection/strategies`. */
 export interface StrategiesResponse {
-  /** Set when no strategy lists its rules: the space has no detection service account to read them as. */
-  rules_unavailable_reason?: 'not_set_up';
+  rules_unavailable_reason?: RulesUnavailableReason;
   strategies: StrategyOverview[];
 }

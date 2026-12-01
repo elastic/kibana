@@ -7,12 +7,15 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { inject, injectable } from 'inversify';
-import type { IKibanaResponse, KibanaRequest } from '@kbn/core/server';
+import type { IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
+import { Logger as CoreLogger } from '@kbn/core-di';
 import { Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { DETECTION_ENGINE_API_PATH } from '../../../common/constants';
+import type { RulesUnavailableReason } from '../../../common/strategies';
 import { AccountScope } from '../../lib/engine/account_scope';
+import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { EngineHealthService } from '../../lib/health/engine_health_service';
 import { ManagedRuleReader, type ManagedRule } from '../../lib/rules/managed_rule_reader';
 import { DetectionAccountService } from '../../lib/service_account/detection_account';
@@ -47,7 +50,8 @@ export class StrategiesRoute extends BaseEngineRoute {
     @inject(StrategyCatalog) private readonly catalog: StrategyCatalog,
     @inject(EngineHealthService) private readonly health: EngineHealthService,
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
-    @inject(AccountScope) private readonly accountScope: AccountScope
+    @inject(AccountScope) private readonly accountScope: AccountScope,
+    @inject(CoreLogger) private readonly logger: Logger
   ) {
     super(ctx, request);
   }
@@ -56,10 +60,7 @@ export class StrategiesRoute extends BaseEngineRoute {
     const spaceId = this.getSpaceId();
     const [health, rules] = await Promise.all([
       this.health.getHealth({ spaceId, now: Date.now() }),
-      // From the binding, not from the health status, which a paused space would hide.
-      this.account
-        .getDetectionEngineAccountId({ spaceId })
-        .then((accountId) => (accountId === undefined ? null : this.readRules(spaceId))),
+      this.readRules(spaceId),
     ]);
 
     return this.ctx.response.ok({
@@ -71,19 +72,34 @@ export class StrategiesRoute extends BaseEngineRoute {
     });
   }
 
-  /** The space's managed rules, read as its detection service account. */
-  private readRules(spaceId: string): Promise<ManagedRule[]> {
-    return this.account.asDetectionEngineAccount({
-      request: this.request,
-      spaceId,
-      fn: (accountRequest) =>
-        this.accountScope.run({
-          accountRequest,
-          spaceId,
-          // Nothing here records activity; the scope still wants a run id for its log.
-          runId: uuidv4(),
-          fn: (scope) => scope.get(ManagedRuleReader).listManaged(),
-        }),
-    });
+  /**
+   * The space's managed rules, read as its detection service account, or why they can't be: a
+   * failed read still leaves the strategies and their health worth answering with.
+   */
+  private async readRules(spaceId: string): Promise<ManagedRule[] | RulesUnavailableReason> {
+    // From the binding, not from the health status, which a paused space would hide.
+    if ((await this.account.getDetectionEngineAccountId({ spaceId })) === undefined) {
+      return 'not_set_up';
+    }
+
+    try {
+      return await this.account.asDetectionEngineAccount({
+        request: this.request,
+        spaceId,
+        fn: (accountRequest) =>
+          this.accountScope.run({
+            accountRequest,
+            spaceId,
+            // Nothing here records activity; the scope still wants a run id for its log.
+            runId: uuidv4(),
+            fn: (scope) => scope.get(ManagedRuleReader).listManaged(),
+          }),
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Could not read the detection rules of space [${spaceId}]: ${getErrorMessage(error)}`
+      );
+      return 'unavailable';
+    }
   }
 }

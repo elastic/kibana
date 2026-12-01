@@ -71,19 +71,22 @@ describe('toStrategiesResponse', () => {
     });
   });
 
-  it('still lists every strategy in a space that is not set up, with rules null and the reason', () => {
-    const response = toStrategiesResponse({
-      descriptors: DESCRIPTORS,
-      health: HEALTH,
-      rules: null,
-    });
+  it.each(['not_set_up', 'unavailable'] as const)(
+    'still lists every strategy without the rules (%s), with rules null and the reason',
+    (reason) => {
+      const response = toStrategiesResponse({
+        descriptors: DESCRIPTORS,
+        health: HEALTH,
+        rules: reason,
+      });
 
-    expect(response).toMatchObject({
-      rules_unavailable_reason: 'not_set_up',
-      strategies: [
-        { id: 'known_failures', rules: null },
-        { id: 'error_rate', rules: null },
-      ],
-    });
-  });
+      expect(response).toMatchObject({
+        rules_unavailable_reason: reason,
+        strategies: [
+          { id: 'known_failures', rules: null },
+          { id: 'error_rate', rules: null },
+        ],
+      });
+    }
+  );
 });
