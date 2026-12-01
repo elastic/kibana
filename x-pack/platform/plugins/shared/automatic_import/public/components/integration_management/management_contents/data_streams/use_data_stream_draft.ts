@@ -397,7 +397,8 @@ export const useDataStreamDraft = ({
     cancelCheck();
     const parsed = parseOrShowError(pipelineText);
     if (!parsed) return false;
-    if (pipelineText === syncedTextRef.current) return true;
+    // The cancelled check may have been settling undone text, so that's done here instead.
+    if (pipelineText === syncedTextRef.current && settleSyncedText()) return true;
 
     const pending = foldPipelineEdits(parsed);
     setIsSyncing(true);
@@ -439,6 +440,7 @@ export const useDataStreamDraft = ({
     parseOrShowError,
     pipelineText,
     requestEdits,
+    settleSyncedText,
   ]);
 
   /**

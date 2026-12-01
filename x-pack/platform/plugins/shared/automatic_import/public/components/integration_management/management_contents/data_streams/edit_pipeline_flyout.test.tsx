@@ -1264,6 +1264,52 @@ describe('EditPipelineFlyout', () => {
       expect(screen.getByTestId('editPipelineFlyoutFieldErrors')).toHaveTextContent('test.number');
     });
 
+    it('rechecks staged types when undone text is switched to the Table before its check', async () => {
+      mockUIState.selectedPipelineTab = 'table';
+      const { rerender } = render(<EditPipelineFlyout {...defaultProps} />);
+      await stageType('test.number', 'short');
+      await userEvent.click(screen.getByRole('tab', { name: 'Ingest pipeline' }));
+      mockUIState.selectedPipelineTab = 'pipeline';
+      rerender(<EditPipelineFlyout {...defaultProps} />);
+      const syncedText = screen.getByTestId('code-editor').textContent ?? '';
+
+      const stagedTypeError = {
+        name: 'test.number',
+        issue: 'convert_failed',
+        failing_documents: 1,
+        total_documents: 1,
+      };
+      mockApplyEdits
+        .mockResolvedValueOnce({
+          status: 'failure',
+          field_errors: [stagedTypeError, { name: 'test.text', issue: 'approved_field_locked' }],
+        })
+        .mockResolvedValueOnce({ status: 'failure', field_errors: [stagedTypeError] });
+      await userEvent.click(screen.getByTestId('code-editor-change'));
+      await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
+      expect(await screen.findByTestId('editPipelineFlyoutFieldErrors')).toHaveTextContent(
+        'test.text'
+      );
+      expect(mockSelectPipelineTab).not.toHaveBeenCalledWith('table');
+
+      mockEditorValue.current = syncedText;
+      fireEvent.click(screen.getByTestId('code-editor-set'));
+      await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
+
+      await waitFor(() => expect(mockSelectPipelineTab).toHaveBeenCalledWith('table'));
+      expect(mockApplyEdits).toHaveBeenCalledTimes(2);
+      expect(mockApplyEdits).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          dryRun: true,
+          changes: [{ name: 'test.number', type: 'short' }],
+        })
+      );
+      mockUIState.selectedPipelineTab = 'table';
+      rerender(<EditPipelineFlyout {...defaultProps} />);
+      expect(screen.getByTestId('mappingEditorServerErrors')).toHaveTextContent('test.number');
+      expect(screen.getByTestId('mappingEditorServerErrors')).not.toHaveTextContent('test.text');
+    });
+
     it('keeps invalid JSON on the pipeline tab without calling the server', async () => {
       mockUIState.selectedPipelineTab = 'pipeline';
       render(<EditPipelineFlyout {...defaultProps} />);
