@@ -56,6 +56,29 @@ test('returns null if null for boolean', () => {
   expect(type.validate(null)).toBe(null);
 });
 
+test('accepts null without validating the contained type', () => {
+  const validate = jest.fn();
+  const type = schema.nullable(schema.any({ validate }));
+
+  expect(type.validate(null)).toBe(null);
+  expect(validate).not.toHaveBeenCalled();
+  expect(type.validate('foo')).toBe('foo');
+  expect(validate).toHaveBeenCalledWith('foo');
+});
+
+test('extendsDeep applies to the contained type', () => {
+  const type = schema.nullable(schema.object({ foo: schema.string() }));
+  const extended = type.extendsDeep({ unknowns: 'allow' });
+
+  expect(() => type.validate({ foo: 'a', bar: 'b' })).toThrowErrorMatchingInlineSnapshot(`
+"types that failed validation:
+- [0.bar]: Additional properties are not allowed ('bar' was unexpected)
+- [1]: expected value to equal [null]"
+`);
+  expect(extended.validate({ foo: 'a', bar: 'b' })).toEqual({ foo: 'a', bar: 'b' });
+  expect(extended.validate(null)).toBe(null);
+});
+
 test('returns null if undefined for string', () => {
   const type = schema.nullable(schema.string());
   expect(type.validate(undefined)).toBe(null);

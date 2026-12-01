@@ -42,27 +42,38 @@ export class UnionType<RTS extends Array<Type<any>>, T> extends Type<T> {
     );
   }
 
-  protected handleError(type: string, { value, details }: Record<string, any>, path: string[]) {
-    switch (type) {
-      case 'any.required':
-        return `expected at least one defined value but got [${typeDetect(value)}]`;
-      case 'alternatives.match':
-        return new SchemaTypesError(
-          'types that failed validation:',
-          path,
-          details.map((detail: AlternativeErrorDetail, index: number) => {
-            const e = detail.context.error;
-            const childPathWithIndex = e.path.slice();
-            childPathWithIndex.splice(path.length, 0, index.toString());
-
-            return e instanceof SchemaTypesError
-              ? new SchemaTypesError(e.message, childPathWithIndex, e.errors)
-              : new SchemaTypeError(e.message, childPathWithIndex);
-          })
-        );
-    }
+  protected handleError(type: string, context: Record<string, any>, path: string[]) {
+    return handleUnionError(type, context, path);
   }
 }
+
+/**
+ * Converts the errors of an alternatives schema built from `Type` instances into a `SchemaTypesError`.
+ */
+export const handleUnionError = (
+  type: string,
+  { value, details }: Record<string, any>,
+  path: string[]
+): string | SchemaTypesError | undefined => {
+  switch (type) {
+    case 'any.required':
+      return `expected at least one defined value but got [${typeDetect(value)}]`;
+    case 'alternatives.match':
+      return new SchemaTypesError(
+        'types that failed validation:',
+        path,
+        details.map((detail: AlternativeErrorDetail, index: number) => {
+          const e = detail.context.error;
+          const childPathWithIndex = e.path.slice();
+          childPathWithIndex.splice(path.length, 0, index.toString());
+
+          return e instanceof SchemaTypesError
+            ? new SchemaTypesError(e.message, childPathWithIndex, e.errors)
+            : new SchemaTypeError(e.message, childPathWithIndex);
+        })
+      );
+  }
+};
 
 interface AlternativeErrorDetail {
   context: {

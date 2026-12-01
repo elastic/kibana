@@ -47,6 +47,7 @@ test.each([
         requiredField: { type: 'string' },
         nullableField: {
           anyOf: [{ type: 'string' }, { enum: [null], nullable: true, anyOf: [] }],
+          nullable: true,
         },
       },
       additionalProperties: false,
