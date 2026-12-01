@@ -169,10 +169,22 @@ const removeOrphanedSmlCrawlerTasks = async ({
       return;
     }
 
-    await taskManager.bulkRemove(orphanedTaskIds);
-    logger.info(
-      `Removed SML crawler tasks for unregistered types: [${orphanedTaskIds.join(', ')}]`
-    );
+    const { statuses } = await taskManager.bulkRemove(orphanedTaskIds);
+    const failed = statuses.filter(({ success, error }) => !success && error?.statusCode !== 404);
+    const removedTaskIds = orphanedTaskIds.filter((id) => !failed.some((f) => f.id === id));
+
+    if (removedTaskIds.length > 0) {
+      logger.info(
+        `Removed SML crawler tasks for unregistered types: [${removedTaskIds.join(', ')}]`
+      );
+    }
+    if (failed.length > 0) {
+      logger.error(
+        `Failed to remove orphaned SML crawler tasks: [${failed
+          .map(({ id, error }) => `${id}: ${error?.message}`)
+          .join(', ')}]`
+      );
+    }
   } catch (error) {
     logger.error(`Failed to remove orphaned SML crawler tasks: ${(error as Error).message}`);
   }

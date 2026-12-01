@@ -90,8 +90,9 @@ describe('sml_task_definitions', () => {
     });
     mockSmlService.listTypeDefinitions.mockReturnValue([]);
     mockSmlService.getCrawler.mockReturnValue(mockCrawler);
+    mockTaskManager.ensureScheduled.mockResolvedValue(undefined);
     mockTaskManager.fetch.mockResolvedValue({ docs: [] });
-    mockTaskManager.bulkRemove.mockResolvedValue(undefined);
+    mockTaskManager.bulkRemove.mockResolvedValue({ statuses: [] });
   });
 
   describe('registerSmlCrawlerTaskDefinition', () => {
@@ -282,7 +283,7 @@ describe('sml_task_definitions', () => {
     it('logs error when ensureScheduled fails', async () => {
       const def = createMockDefinition({ id: 'visualization' });
       mockSmlService.listTypeDefinitions.mockReturnValue([def]);
-      mockTaskManager.ensureScheduled.mockRejectedValue(new Error('schedule failed'));
+      mockTaskManager.ensureScheduled.mockRejectedValueOnce(new Error('schedule failed'));
 
       await scheduleSmlCrawlerTasks({
         taskManager: mockTaskManager as unknown as TaskManagerStartContract,
@@ -355,10 +356,54 @@ describe('sml_task_definitions', () => {
         logger: mockLogger as unknown as Logger,
       });
 
+      expect(mockLogger.error).toHaveBeenCalledTimes(1);
       expect(mockLogger.error).toHaveBeenCalledWith(
         'Failed to remove orphaned SML crawler tasks: fetch failed'
       );
       expect(mockTaskManager.ensureScheduled).toHaveBeenCalledTimes(1);
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        "SML crawler task scheduled for type 'visualization' with interval '10m'"
+      );
+    });
+
+    it('logs only removed tasks and reports failed deletions', async () => {
+      mockTaskManager.fetch.mockResolvedValue({
+        docs: [
+          { id: 'agent_builder_sml:sml_crawler:rule' },
+          { id: 'agent_builder_sml:sml_crawler:action_policy' },
+          { id: 'agent_builder_sml:sml_crawler:dashboard' },
+        ],
+      });
+      mockTaskManager.bulkRemove.mockResolvedValue({
+        statuses: [
+          { id: 'agent_builder_sml:sml_crawler:rule', type: 'task', success: true },
+          {
+            id: 'agent_builder_sml:sml_crawler:action_policy',
+            type: 'task',
+            success: false,
+            error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+          },
+          {
+            id: 'agent_builder_sml:sml_crawler:dashboard',
+            type: 'task',
+            success: false,
+            error: { statusCode: 409, error: 'Conflict', message: 'version conflict' },
+          },
+        ],
+      });
+
+      await scheduleSmlCrawlerTasks({
+        taskManager: mockTaskManager as unknown as TaskManagerStartContract,
+        smlService: mockSmlService as unknown as SmlService,
+        logger: mockLogger as unknown as Logger,
+      });
+
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        'Removed SML crawler tasks for unregistered types: [agent_builder_sml:sml_crawler:rule, agent_builder_sml:sml_crawler:action_policy]'
+      );
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Failed to remove orphaned SML crawler tasks: [agent_builder_sml:sml_crawler:dashboard: version conflict]'
+      );
     });
   });
 });
