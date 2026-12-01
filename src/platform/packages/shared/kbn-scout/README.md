@@ -442,7 +442,7 @@ The `test_run.target.attributes` mapping ships with the code. `scout initialize-
 
 `scout export-test-config-stats --outputDir <dir>` writes the runtime statistics of every pipeline that reported Scout runs in the past 7 days (`--lookbackDays`) to `<dir>/<pipeline slug>.json`, one `update-test-config-stats` result per pipeline. It fails rather than writing nothing when no pipeline reported runs.
 
-On CI, the 3-hourly `kibana-batch-testing` build publishes them to `gs://kibana-ci-scout-metadata/test_config_stats/` (`.buildkite/scripts/steps/test/scout/publish_test_config_stats.sh`), so they can be baked into the CI agent images. The upload mirrors the directory, so pipelines that stop reporting are removed. Each file records when it was generated as `lastUpdated`, since copies lose their file modification time.
+On CI, the 3-hourly `kibana-batch-testing` build publishes them to `gs://kibana-ci-scout-metadata/test_config_stats/` (`.buildkite/scripts/steps/test/scout/publish_test_config_stats.sh`), so they can be baked into the CI agent images. The upload mirrors the directory, so pipelines that stop reporting are removed. When the export fails, including on partial results from Elasticsearch, nothing is uploaded: the published stats stay as they were and the step soft-fails, so the batch build's test results are unaffected. Each file records when it was generated as `lastUpdated`, since copies lose their file modification time.
 
 #### Target branch in test events
 

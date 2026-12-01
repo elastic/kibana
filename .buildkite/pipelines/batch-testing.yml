@@ -82,6 +82,7 @@ steps:
       provider: gcp
       machineType: n2-standard-2
     timeout_in_minutes: 15
+    soft_fail: true
     retry:
       automatic:
         - exit_status: '*'
