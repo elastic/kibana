@@ -100,6 +100,8 @@ body{height:auto;min-height:100%}
 .fs .d-run{stroke:var(--cc-color-primary);background:var(--cc-color-primary)}
 .fs .d-done{stroke:var(--cc-color-accent);background:var(--cc-color-accent)}
 .fs .d-fail{stroke:var(--cc-color-danger);background:var(--cc-color-danger)}
+/* Open past the list: awaiting or running, not known which. */
+.fs .d-open{stroke:color-mix(in srgb,var(--cc-color-warning) 45%,var(--cc-color-primary));background:color-mix(in srgb,var(--cc-color-warning) 45%,var(--cc-color-primary))}
 .fs .d-closed{stroke:var(--subdued);background:var(--subdued)}
 
 /* Severities, as fills for SVG marks and backgrounds for bars. */

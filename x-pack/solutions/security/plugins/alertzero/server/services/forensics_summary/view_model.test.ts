@@ -219,15 +219,17 @@ describe('buildForensicsSummaryViewModel', () => {
     expect(buildForensicsSummaryViewModel(fixtureInputs).proposalTotal).toBe(proposals.length);
   });
 
-  it('counts open proposals the capped list leaves out', () => {
-    const { decisions, proposalTotal } = buildForensicsSummaryViewModel({
+  it('counts open proposals the capped list leaves out apart from the listed ones', () => {
+    const viewModel = buildForensicsSummaryViewModel({
       ...fixtureInputs,
       proposalTotal: 60,
-      awaitingTotal: 51,
-      runningTotal: 2,
+      openTotal: 53,
     });
-    expect(decisions).toMatchObject({ awaiting: 51, running: 2 });
+    const { decisions, openUnlisted, proposalTotal } = viewModel;
+    expect(decisions).toMatchObject({ awaiting: 1, running: 0 });
+    expect(openUnlisted).toBe(52);
     expect(proposalTotal).toBe(60);
+    expect(countOpenDecisions(viewModel)).toBe(53);
   });
 });
 

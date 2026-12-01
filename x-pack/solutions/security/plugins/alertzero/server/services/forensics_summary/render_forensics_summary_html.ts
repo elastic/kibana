@@ -152,13 +152,20 @@ const buildHeader = (viewModel: ForensicsSummaryViewModel) => {
   };
 };
 
-/** The Decisions tile's figure: what awaits the analyst, else what is running, else what has settled. */
+/**
+ * The Decisions tile's figure: what awaits the analyst, else what is running, else what has settled. With
+ * open proposals past the list, which of them await a decision isn't known, so it counts them all as open.
+ */
 const toDecisionsValue = ({
   decisions: { awaiting, running },
+  openUnlisted,
   proposalTotal,
 }: ForensicsSummaryViewModel): { value: number | string; suffix: string } => {
   if (proposalTotal === 0) {
     return { value: '–', suffix: 'proposals' };
+  }
+  if (openUnlisted > 0) {
+    return { value: awaiting + running + openUnlisted, suffix: 'open' };
   }
   if (awaiting > 0) {
     return { value: awaiting, suffix: awaiting === 1 ? 'awaiting decision' : 'awaiting decisions' };
@@ -170,12 +177,15 @@ const toDecisionsValue = ({
 };
 
 const buildKpis = (viewModel: ForensicsSummaryViewModel) => {
-  const { decisions, peakRisk, scope, alerts, proposalTotal } = viewModel;
-  const unlisted = proposalTotal - sum(Object.values(decisions));
+  const { decisions, openUnlisted, peakRisk, scope, alerts, proposalTotal } = viewModel;
+  // The list holds every open proposal before any settled one, so the rest past it have settled.
+  const settledUnlisted = Math.max(0, proposalTotal - sum(Object.values(decisions)) - openUnlisted);
   const decisionParts: ChartPart[] = [
     ...DECISION_PARTS.map(({ group, className }) => ({ className, count: decisions[group] })),
-    { className: 'd-closed', count: unlisted },
+    { className: 'd-open', count: openUnlisted },
+    { className: 'd-closed', count: settledUnlisted },
   ];
+  const openTotal = countOpenDecisions(viewModel);
   const severityParts: ChartPart[] = SEVERITIES.map((severity) => ({
     className: `s-${severity}`,
     count: alerts.shown.filter((alert) => alert.severity === severity).length,
@@ -187,18 +197,24 @@ const buildKpis = (viewModel: ForensicsSummaryViewModel) => {
   ];
   return {
     decisionsKpi: {
-      label: `${decisions.awaiting} of ${countOf(
-        proposalTotal,
-        'proposal needs',
-        'proposals need'
-      )} a decision, ${decisions.running} running`,
+      label:
+        openUnlisted > 0
+          ? `${openTotal} of ${proposalTotal} proposals open; of those listed, ${decisions.awaiting} awaiting a decision, ${decisions.running} running`
+          : `${decisions.awaiting} of ${countOf(
+              proposalTotal,
+              'proposal needs',
+              'proposals need'
+            )} a decision, ${decisions.running} running`,
       segments: buildDonutSegments(decisionParts),
       ...toDecisionsValue(viewModel),
       legend: [
         ...DECISION_PARTS.filter(({ group }) => decisions[group] > 0).map(
           ({ group, label, className }) => ({ className, label: `${decisions[group]} ${label}` })
         ),
-        ...(unlisted > 0 ? [{ className: 'd-closed', label: `${unlisted} not listed` }] : []),
+        ...(openUnlisted > 0 ? [{ className: 'd-open', label: `${openUnlisted} more open` }] : []),
+        ...(settledUnlisted > 0
+          ? [{ className: 'd-closed', label: `${settledUnlisted} more settled` }]
+          : []),
       ],
     },
     peakKpi: {

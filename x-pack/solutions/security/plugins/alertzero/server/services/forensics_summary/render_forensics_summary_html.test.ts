@@ -17,6 +17,7 @@ import {
 } from '@kbn/custom-content-common';
 import { sanitizeHtml } from '@kbn/custom-content-renderer';
 import { falsePositiveInputs, fixtureInputs } from './__fixtures__/forensics_summary_inputs';
+import { estimateForensicsSummaryHeight } from './estimate_forensics_summary_height';
 import { renderForensicsSummaryHtml } from './render_forensics_summary_html';
 import { buildForensicsSummaryViewModel } from './view_model';
 
@@ -162,19 +163,48 @@ describe('renderForensicsSummaryHtml', () => {
     );
     const text = textOf(html);
     expect(text).toContain('Decide 3 of 60 proposals, open ones first');
-    expect(text).toContain('57 not listed');
+    expect(text).toContain('57 more settled');
+    expect(text).not.toContain('more open');
     expect(html).toContain('aria-label="1 of 60 proposals need a decision, 0 running"');
+  });
+
+  it('tells open proposals past the list apart from the settled ones', () => {
+    const { html } = renderForensicsSummaryHtml(
+      buildForensicsSummaryViewModel({ ...fixtureInputs, proposalTotal: 60, openTotal: 51 })
+    );
+    const text = textOf(html);
+    expect(text).toContain('51open');
+    expect(text).toContain('1 awaiting');
+    expect(text).toContain('50 more open');
+    expect(text).toContain('7 more settled');
+    expect(html).toContain(
+      'aria-label="51 of 60 proposals open; of those listed, 1 awaiting a decision, 0 running"'
+    );
   });
 
   it('marks detected tactics without relying on color, and names them', () => {
     const { html } = renderForensicsSummaryHtml(fixtureViewModel);
     const detected = fixtureViewModel.killChain.filter(({ detected: on }) => on);
+    const names = detected.map(({ name }) => name).join(', ');
     expect(html.match(/<li class="on" title="[^"]+ \(detected\)">/g)).toHaveLength(detected.length);
     expect(html).toContain(
-      `aria-label="MITRE ATT&amp;CK tactics detected in this attack: ${detected
-        .map(({ name }) => name)
-        .join(', ')}"`
+      `aria-label="MITRE ATT&amp;CK tactics detected in this attack: ${names}"`
     );
+    // The column labels clip on a narrow card, so the names are also printed in full.
+    expect(textOf(html)).toContain(`Detected: ${names}`);
+  });
+
+  it('says the scope has no hosts, identities or IPs, not that nothing was extracted', () => {
+    const { html } = renderForensicsSummaryHtml(
+      buildForensicsSummaryViewModel({
+        proposals: [],
+        alerts: [],
+        iocs: { shas: [{ value: 'a'.repeat(64) }] },
+      })
+    );
+    const text = textOf(html);
+    expect(text).toContain('no hosts, identities or IPs');
+    expect(text).toContain('Indicators 1 extracted');
   });
 
   it('describes the events it lists, with the host of each when they span several', () => {
@@ -220,6 +250,19 @@ describe('renderForensicsSummaryHtml', () => {
     expect(falsePositive).toBeGreaterThan(empty);
     expect(full).toBeGreaterThan(falsePositive);
     expect(full).toBeLessThanOrEqual(CUSTOM_CONTENT_MAX_HEIGHT);
+  });
+
+  // Measured with the renderer's styles in a 768 px Chromium frame, in the sandbox's fallback font.
+  // The full card is taller than the renderer allows, so it is declared at the maximum and scrolls.
+  it('declares at least the height the card measures in the chat frame', () => {
+    expect(renderForensicsSummaryHtml(emptyViewModel).height).toBeGreaterThanOrEqual(434);
+    expect(renderForensicsSummaryHtml(falsePositiveViewModel).height).toBeGreaterThanOrEqual(857);
+    expect(estimateForensicsSummaryHeight(fixtureViewModel)).toBeGreaterThanOrEqual(1498);
+  });
+
+  it('lets the body grow with the card, so the frame padding stays below the last section', () => {
+    const { html } = renderForensicsSummaryHtml(fixtureViewModel);
+    expect(html).toContain('body{height:auto;min-height:100%}');
   });
 
   it('colors only with theme tokens and their mixes, except the documented light-dark pairs', () => {

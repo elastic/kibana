@@ -18,26 +18,18 @@ const setup = ({
   open,
   newest,
   total,
-  openTotals = {},
+  openTotal = open.length,
 }: {
   open: Array<ReturnType<typeof proposal>>;
   newest: Array<ReturnType<typeof proposal>>;
   total: number;
-  /** A status's total when the service lists fewer than it has. */
-  openTotals?: Record<string, number>;
+  /** The open total when the service lists fewer than it has. */
+  openTotal?: number;
 }) => {
   const proposalsService = {
-    list: jest.fn(async ({ statuses }: { statuses?: string[] }) => {
-      if (!statuses) {
-        return { proposals: newest, total };
-      }
-      const matching = open.filter(({ status }) => statuses.includes(status));
-      return {
-        proposals: matching,
-        total:
-          statuses.reduce((sum, status) => sum + (openTotals[status] ?? 0), 0) || matching.length,
-      };
-    }),
+    list: jest.fn(async ({ statuses }: { statuses?: string[] }) =>
+      statuses ? { proposals: open, total: openTotal } : { proposals: newest, total }
+    ),
   };
   const proposalPrivileges = { assertCanRead: jest.fn(async () => {}) };
   const list = () =>
@@ -81,30 +73,32 @@ describe('listForensicsProposals', () => {
       expect.objectContaining({
         conversationId: 'investigation-1',
         excludeSuperseded: true,
-        statuses: ['pending'],
+        statuses: ['pending', 'executing'],
       }),
       'default',
       request
     );
   });
 
-  it('counts every open proposal, including those past the limit', async () => {
+  // One search returns the open rows and their count, so a proposal approved mid-read can't be
+  // listed or counted under both states.
+  it('reads the open proposals and their count in one search', async () => {
     const pending = Array.from({ length: MAX_PROPOSALS }, (_, index) =>
       proposal(`pending-${index}`, 'pending')
     );
-    const { list } = setup({
-      open: [...pending, proposal('running-1', 'executing')],
+    const { list, proposalsService } = setup({
+      open: pending,
       newest: pending,
       total: MAX_PROPOSALS + 3,
-      openTotals: { pending: MAX_PROPOSALS + 1 },
+      openTotal: MAX_PROPOSALS + 1,
     });
-    const { proposals, total, awaitingTotal, runningTotal } = await list();
+    const { proposals, total, openTotal } = await list();
     expect(proposals).toHaveLength(MAX_PROPOSALS);
-    expect({ total, awaitingTotal, runningTotal }).toEqual({
+    expect({ total, openTotal }).toEqual({
       total: MAX_PROPOSALS + 3,
-      awaitingTotal: MAX_PROPOSALS + 1,
-      runningTotal: 1,
+      openTotal: MAX_PROPOSALS + 1,
     });
+    expect(proposalsService.list).toHaveBeenCalledTimes(2);
   });
 
   it('lists an open proposal once when it is also among the newest', async () => {

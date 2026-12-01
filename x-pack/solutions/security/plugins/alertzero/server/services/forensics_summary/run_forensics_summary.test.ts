@@ -435,15 +435,14 @@ describe('runForensicsSummary', () => {
     (deps.listProposals as jest.Mock).mockResolvedValue({
       proposals: fixtureInputs.proposals,
       total: 60,
-      awaitingTotal: 51,
-      runningTotal: 0,
+      openTotal: 51,
     });
     await run();
     const [[{ data }]] = attachmentsClient.create.mock.calls;
     expect(data.visualization.template).toContain(
       `${fixtureInputs.proposals.length} of 60 proposals, open ones first`
     );
-    expect(data.visualization.template).toContain('51 of 60 proposals need a decision');
+    expect(data.visualization.template).toContain('51 of 60 proposals open');
   });
 
   it('passes the abort signal to its searches', async () => {

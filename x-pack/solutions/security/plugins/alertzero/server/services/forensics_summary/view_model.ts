@@ -43,7 +43,10 @@ export const forensicsSummaryViewModelSchema = lazySchema(() =>
     autonomy: z.string(),
     analyzedAt: z.string().optional(),
     summary: z.string().optional(),
+    /** The listed proposals by state. */
     decisions: z.record(decisionGroupSchema, z.number().int().min(0)),
+    /** Open proposals past the list, whose state between awaiting and running isn't known. */
+    openUnlisted: z.number().int().min(0),
     /** How many proposals the Investigation has; more than `proposals` holds when the list was cut. */
     proposalTotal: z.number().int().min(0),
     peakRisk: z.object({ score: z.number(), severity: severitySchema }).optional(),
@@ -211,9 +214,10 @@ export const buildForensicsSummaryViewModel = (
     decisions[group] += 1;
     return { proposal, group };
   });
-  // The list is capped; the open counts also cover the proposals it leaves out.
-  decisions.awaiting = Math.max(decisions.awaiting, inputs.awaitingTotal ?? 0);
-  decisions.running = Math.max(decisions.running, inputs.runningTotal ?? 0);
+  const openUnlisted = Math.max(
+    0,
+    (inputs.openTotal ?? 0) - decisions.awaiting - decisions.running
+  );
   const sortedProposals = DECISION_GROUP_ORDER.flatMap((order) =>
     groupedProposals.filter(({ group }) => group === order)
   )
@@ -258,11 +262,9 @@ export const buildForensicsSummaryViewModel = (
     analyzedAt: inputs.analyzedAt,
     summary: inputs.summary?.trim() || undefined,
     decisions,
-    // The reads are separate queries, so the total may lag the counts by a proposal raised between them.
-    proposalTotal: Math.max(
-      inputs.proposalTotal ?? 0,
-      Object.values(decisions).reduce((total, count) => total + count, 0)
-    ),
+    openUnlisted,
+    // The open and newest reads are separate searches, so the total may lag a proposal raised between them.
+    proposalTotal: Math.max(inputs.proposalTotal ?? 0, proposals.length + openUnlisted),
     peakRisk: peak ? { score: peak.riskScore, severity: toSeverity(peak.severity) } : undefined,
     scope: {
       hosts,
@@ -314,6 +316,8 @@ export const buildForensicsSummaryViewModel = (
   };
 };
 
-/** How many decisions are still open: awaiting an analyst or running. */
-export const countOpenDecisions = ({ decisions }: ForensicsSummaryViewModel): number =>
-  decisions.awaiting + decisions.running;
+/** How many decisions are still open: awaiting an analyst or running, listed or not. */
+export const countOpenDecisions = ({
+  decisions,
+  openUnlisted,
+}: ForensicsSummaryViewModel): number => decisions.awaiting + decisions.running + openUnlisted;
