@@ -7,7 +7,7 @@
 
 import type { Action, Middleware } from 'redux-v4';
 import { get } from 'lodash/fp';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 
 import { usersActions } from '.';
 import { selectUserAssetTables } from './selectors';

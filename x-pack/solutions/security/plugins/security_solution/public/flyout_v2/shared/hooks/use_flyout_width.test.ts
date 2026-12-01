@@ -6,7 +6,7 @@
  */
 
 import { renderHook, act } from '@testing-library/react';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { useSystemFlyoutSize } from '@kbn/core-overlays-browser';
 import { getStoredFlyoutWidth, setStoredFlyoutWidth, useFlyoutSize } from './use_flyout_width';
 import { FLYOUT_WIDTH_LOCAL_STORAGE } from '../constants/local_storage';

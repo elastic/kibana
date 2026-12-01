@@ -7,7 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { errors } from '@elastic/elasticsearch';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import moment from 'moment';
 
 import type { CommonAlertFieldsLatest } from '@kbn/rule-registry-plugin/common/schemas';

@@ -95,7 +95,6 @@
     "requiredBundles": [
       "esUiShared",
       "fleet",
-      "kibanaUtils",
       "kibanaReact",
       "usageCollection",
       "lists",

@@ -6,7 +6,7 @@
  */
 
 import { renderHook, act } from '@testing-library/react';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { useSystemFlyoutType } from '@kbn/core-overlays-browser';
 import {
   DEFAULT_FLYOUT_TYPE,

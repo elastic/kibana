@@ -14,7 +14,7 @@ import {
   hostRiskLevelColumn,
   userRiskLevelColumn,
 } from '../../../detections/configurations/security_solution_detections/columns';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { localStorageMock } from '../../../common/mock/mock_local_storage';
 import { LOCAL_STORAGE_TABLE_KEY } from '.';
 

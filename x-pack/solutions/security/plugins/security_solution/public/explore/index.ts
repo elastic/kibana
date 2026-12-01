@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { AnyAction, Reducer } from 'redux-v4';
 import { TableId } from '@kbn/securitysolution-data-table';
 import type { HostsState } from './hosts/store';

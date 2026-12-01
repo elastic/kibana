@@ -7,7 +7,7 @@
 
 import { performance } from 'perf_hooks';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { getKbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { getKbnServerError } from '@kbn/kibana-utils-server';
 import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 import type {
   QueryDslQueryContainer,

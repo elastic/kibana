@@ -9,7 +9,7 @@ import type { RisonValue } from '@kbn/rison';
 import { safeDecode, encode } from '@kbn/rison';
 import type { ParsedQuery } from 'query-string';
 import qs from 'query-string';
-import { url } from '@kbn/kibana-utils-plugin/public';
+import { url } from '@kbn/kibana-utils-browser';
 import { useHistory } from 'react-router-dom';
 import { useCallback } from 'react';
 import { SecurityPageName } from '../../../app/types';

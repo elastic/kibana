@@ -6,7 +6,7 @@
  */
 
 import type { CoreStart } from '@kbn/core/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { createListenerMiddleware } from 'redux-toolkit-v1';
 
 import { createTimelineMiddlewares } from '../../timelines/store/middlewares/create_timeline_middlewares';
