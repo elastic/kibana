@@ -158,8 +158,9 @@ describe('nightshift_tool_call_health', () => {
     const prompt = judgeReturning({
       failed_calls: [1, 2],
       failure_causes: [
-        { call: 1, cause: 'missing_path', subject: `${guide}.bak` },
+        { call: 1, cause: 'missing_path', subject: guide },
         { call: 2, cause: 'missing_path', subject: guide },
+        { call: 3, cause: 'unresolved_reference', subject: 'CONNECTOR_CONFIG_APIURL' },
       ],
       empty_calls: [],
     });
@@ -167,7 +168,7 @@ describe('nightshift_tool_call_health', () => {
     const { scores } = await evaluate(prompt, [
       {
         tool_id: 'nightshift_sandbox_bash',
-        arguments: { command: `cat ${guide}.bak2` },
+        arguments: { command: `cat ${guide}.bak` },
         result: [],
       },
       {
@@ -175,10 +176,16 @@ describe('nightshift_tool_call_health', () => {
         arguments: { command: `cat \\\n${guide}` },
         result: [],
       },
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: 'cat /tmp/CONNECTOR_CONFIG_APIURL-backup' },
+        result: [],
+      },
     ]);
 
     expect(scores[0].explanation).not.toContain('call 1 used');
     expect(scores[0].explanation).toContain(`call 2 used \`${guide}\``);
+    expect(scores[0].explanation).not.toContain('call 3 used');
   });
 
   it('adds no tags when no call failed', async () => {

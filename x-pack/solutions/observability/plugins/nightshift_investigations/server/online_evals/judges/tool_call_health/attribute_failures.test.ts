@@ -59,6 +59,22 @@ describe('attributeFailures', () => {
     expect(failures.map(({ source }) => source)).toEqual(['environment', 'agent']);
   });
 
+  it('points at a skill for a path it names, whichever tool read it', () => {
+    const [failure] = attributeFailures(
+      [{ call: 2, cause: 'missing_path', subject: '/skills/payments/ref.md', subjectKind: 'path' }],
+      [
+        {
+          tool_id: 'load_skill',
+          result: [{ type: 'other', data: { content: 'See `/skills/payments/ref.md`.' } }],
+        },
+        { tool_id: 'read_file', result: [] },
+      ],
+      ourText
+    );
+
+    expect(failure.source).toBe('customer_text');
+  });
+
   it('only counts a missing command our text runs as a command', () => {
     const failures = attributeFailures(
       [

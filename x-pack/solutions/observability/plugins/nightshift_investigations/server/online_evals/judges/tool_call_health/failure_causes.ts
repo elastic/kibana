@@ -387,10 +387,11 @@ const listingShows = (command: string): ((name: string) => boolean) => {
   if (!match) return () => true;
   const [, flags, ...patterns] = match;
   const literal = /^(\^?)([\w-]+)$/.exec(patterns.find((part) => part !== undefined) ?? '');
-  if (!literal || /\s-\w*v/.test(flags)) return () => false;
+  const [, anchored, text] = literal ?? [];
+  // With -F, a leading `^` is a literal caret, which no variable name has.
+  if (!literal || /\s-\w*v/.test(flags) || (anchored && /\s-\w*F/.test(flags))) return () => false;
   const ignoreCase = /\s-\w*i/.test(flags);
   const normalize = (value: string) => (ignoreCase ? value.toLowerCase() : value);
-  const [, anchored, text] = literal;
   return (name) =>
     anchored
       ? normalize(name).startsWith(normalize(text))

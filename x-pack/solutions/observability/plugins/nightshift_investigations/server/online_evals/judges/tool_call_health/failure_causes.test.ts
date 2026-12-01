@@ -112,13 +112,12 @@ describe('detectFailures', () => {
     expect(failures).toEqual([]);
   });
 
-  it('reads nothing from a listing whose grep pattern is not a literal', () => {
+  it.each([
+    ["grep -E '^CONNECTOR_.*URL'", 'a pattern that is not a literal'],
+    ["grep -F '^CONNECTOR_'", 'a fixed string starting with a caret'],
+  ])('reads nothing from a listing filtered with %s (%s)', (filter) => {
     const failures = detectFailures([
-      bash(
-        "env | grep -E '^CONNECTOR_.*URL' | cut -d= -f1",
-        { stdout: 'CONNECTOR_CONFIG_URL' },
-        'es'
-      ),
+      bash(`env | ${filter} | cut -d= -f1`, { stdout: 'CONNECTOR_CONFIG_URL' }, 'es'),
       bash('curl -sS "${CONNECTOR_CONFIG_APIURL:-http://localhost:9200}/"', { stdout: '{}' }, 'es'),
     ]);
 

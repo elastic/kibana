@@ -98,15 +98,18 @@ const argumentStrings = (value: unknown): string[] => {
 
 /**
  * Whether the call's arguments name `name` whole: `/workspace/wiki` is in `/workspace/wiki/a.md`
- * but not in `/workspace/wiki-old`, and `$VAR` is in `$VAR-v2` but not in `$VAR_V2`.
+ * but not in `/workspace/wiki-old`. A variable has to be referenced, so `VAR` is in `$VAR-v2` but
+ * not in `$VAR_V2` or a file called `VAR-backup`.
  */
 const namesInArguments = (
   step: ToolCallEvidence | undefined,
   name: string,
   kind: SubjectKind
 ): boolean => {
-  const after = kind === 'variable' ? '[A-Za-z0-9_]' : '[A-Za-z0-9_.-]';
-  const whole = new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(name)}(?!${after})`);
+  const whole =
+    kind === 'variable'
+      ? new RegExp(`\\$\\{?${escapeRegExp(name)}(?![A-Za-z0-9_])`)
+      : new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(name)}(?![A-Za-z0-9_.-])`);
   return argumentStrings(step?.arguments).some((text) => whole.test(text));
 };
 

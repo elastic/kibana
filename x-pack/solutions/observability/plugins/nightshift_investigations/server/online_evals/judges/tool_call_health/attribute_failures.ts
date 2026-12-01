@@ -87,9 +87,9 @@ export const attributeFailures = (
     if (!inSandbox && subjectKind === 'path' && subject && /^\/workspace(?:\/|$)/.test(subject)) {
       return { ...failure, source: 'environment', foundIn: [] };
     }
-    if (subject && subjectKind && subjectKind !== 'query_word' && inSandbox) {
+    if (subject && subjectKind && subjectKind !== 'query_word') {
       const asCommand = subjectKind === 'command';
-      const inOurs = findInText(ourText, subject, { asCommand });
+      const inOurs = inSandbox ? findInText(ourText, subject, { asCommand }) : [];
       if (inOurs.length > 0) {
         return { ...failure, source: 'our_text', foundIn: inOurs };
       }
