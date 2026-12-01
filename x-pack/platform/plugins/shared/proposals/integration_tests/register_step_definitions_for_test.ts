@@ -40,25 +40,30 @@ export const registerStepDefinitionsForTest = ({
   resolveUser?: ResolveProposalUser;
 }) => {
   const resolveWorkerUser = async () => undefined;
+  // The fixture's fake request carries no space, so stand in for the spaces
+  // plugin reading the one the execution was scheduled in.
+  const getSpaceId = () => engine.spaceId;
 
   const definitions = [
     getCreateProposalStepDefinition({
       getProposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
     }),
     getUpdateProposalStepDefinition({
       getProposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
     }),
-    getSettleIncompleteProposalStepDefinition({ getProposalsService }),
+    getSettleIncompleteProposalStepDefinition({ getProposalsService, getSpaceId }),
     getCheckDecidePrivilegesStepDefinition({ privileges }),
-    getGetProposalStepDefinition({ getProposalsService, privileges }),
-    getCloneProposalStepDefinition({ getProposalsService, privileges }),
-    getGetLatestRevisionStepDefinition({ getProposalsService, privileges }),
+    getGetProposalStepDefinition({ getProposalsService, getSpaceId, privileges }),
+    getCloneProposalStepDefinition({ getProposalsService, getSpaceId, privileges }),
+    getGetLatestRevisionStepDefinition({ getProposalsService, getSpaceId, privileges }),
   ];
 
   const byId = new Map(definitions.map((definition) => [definition.id, definition]));
