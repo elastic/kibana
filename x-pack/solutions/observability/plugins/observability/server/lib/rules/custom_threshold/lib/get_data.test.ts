@@ -133,6 +133,55 @@ describe('getData', () => {
     expect(response).toEqual(expectedNoDataResponse);
   });
 
+  it('returns no data when the last value error only carries the reason in caused_by', async () => {
+    const response = await callGetData(
+      jest.fn().mockRejectedValue({
+        meta: {
+          body: {
+            error: {
+              type: 'search_phase_execution_exception',
+              reason: '',
+              root_cause: [],
+              failed_shards: [],
+              caused_by: {
+                type: 'illegal_argument_exception',
+                reason:
+                  'buckets_path must reference either a number value or a single value numeric metric aggregation',
+              },
+            },
+          },
+        },
+      })
+    );
+
+    expect(response).toEqual(expectedNoDataResponse);
+  });
+
+  it('does not collapse a grouped search into the ungrouped no-data response when a group has no numeric bucket path value', async () => {
+    const response = await callGetData(
+      jest.fn().mockRejectedValue({
+        meta: {
+          body: {
+            error: {
+              type: 'search_phase_execution_exception',
+              reason: '',
+              root_cause: [],
+              failed_shards: [],
+              caused_by: {
+                type: 'illegal_argument_exception',
+                reason:
+                  'buckets_path must reference either a number value or a single value numeric metric aggregation',
+              },
+            },
+          },
+        },
+      }),
+      'host.name'
+    );
+
+    expect(response).not.toHaveProperty(UNGROUPED_FACTORY_KEY);
+  });
+
   it('returns an empty result when a grouped search has no surviving composite buckets', async () => {
     const response = await callGetData(
       jest.fn().mockResolvedValue({
