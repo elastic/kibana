@@ -14,7 +14,11 @@ import { httpServiceMock } from '@kbn/core-http-server-mocks';
 import { savedObjectsServiceMock } from '@kbn/core-saved-objects-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { FeatureFlagsService } from '@kbn/core-feature-flags-server-internal';
-import { EventLoopWatchdogService, opsConfig } from '@kbn/core-metrics-server-internal';
+import {
+  EventLoopWatchdog,
+  EventLoopWatchdogService,
+  opsConfig,
+} from '@kbn/core-metrics-server-internal';
 import { ServiceStatusLevels } from '@kbn/core-status-common';
 
 const STARTED = /^Event loop watchdog started/;
@@ -126,5 +130,33 @@ describe('event loop watchdog feature flag', () => {
     await waitFor(() => infoLogLines().some((line) => STARTED.test(line)));
     setOverride(false);
     await waitFor(() => infoLogLines().includes('Event loop watchdog stopped'));
+  });
+
+  it('applies a startAfter override at runtime and uses the config value again without it', async () => {
+    const setStartAfter = jest.spyOn(EventLoopWatchdog.prototype, 'setStartAfter');
+    try {
+      await start({ enabled: true });
+      await waitFor(started);
+
+      featureFlagsConfig$.next({
+        overrides: { 'core.eventLoopWatchdog.profiling.running.startAfterMs': 2_000 },
+      });
+      await waitFor(() =>
+        infoLogLines().includes(
+          'Event loop watchdog profiling startAfter: starting 30000ms (config), running 2000ms (flag)'
+        )
+      );
+      expect(setStartAfter).toHaveBeenLastCalledWith({ starting: 30_000, running: 2_000 });
+
+      featureFlagsConfig$.next({ overrides: {} });
+      await waitFor(() =>
+        infoLogLines().includes(
+          'Event loop watchdog profiling startAfter: starting 30000ms (config), running 30000ms (config)'
+        )
+      );
+      expect(setStartAfter).toHaveBeenLastCalledWith({ starting: 30_000, running: 30_000 });
+    } finally {
+      setStartAfter.mockRestore();
+    }
   });
 });
