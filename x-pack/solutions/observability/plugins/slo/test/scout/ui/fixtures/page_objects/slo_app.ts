@@ -17,6 +17,7 @@ export class SLOApp {
   private readonly appMenu: AppMenu;
   private readonly nav: ObservabilityNavigation;
   readonly settingsPage: Locator;
+  readonly spaceSettingsTab: Locator;
   readonly globalSettingsTab: Locator;
   readonly globalSettingsForm: Locator;
   readonly sliRetentionSwitch: Locator;
@@ -31,6 +32,7 @@ export class SLOApp {
     this.appMenu = new AppMenu(page);
     this.nav = new ObservabilityNavigation(page);
     this.settingsPage = page.testSubj.locator('slosSettingsPage');
+    this.spaceSettingsTab = page.testSubj.locator('sloSettingsTabSpace');
     this.globalSettingsTab = page.testSubj.locator('sloSettingsTabGlobal');
     this.globalSettingsForm = page.testSubj.locator('sloGlobalSettingsForm');
     this.sliRetentionSwitch = page.testSubj.locator('sloGlobalSettingsRetentionSwitch');
@@ -63,6 +65,12 @@ export class SLOApp {
   async openGlobalSettingsTab() {
     await this.globalSettingsTab.click();
     await this.globalSettingsForm.waitFor({ state: 'visible' });
+  }
+
+  /** Opens the Space tab of the SLO settings page. */
+  async openSpaceSettingsTab() {
+    await this.spaceSettingsTab.click();
+    await expect(this.spaceSettingsTab).toHaveAttribute('aria-selected', 'true');
   }
 
   /** Turns SLI retention on, sets its period, and clicks Apply. */

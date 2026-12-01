@@ -84,6 +84,26 @@ describe('GlobalSettingsForm', () => {
     expect(getPeriod()).toBeDisabled();
   });
 
+  it('locks the inputs while a save is in flight', () => {
+    usePutGlobalSettingsMock.mockReturnValue({ mutate: mockMutate, isLoading: true });
+    render(<GlobalSettingsForm settings={savedEnabled} />);
+
+    expect(getSwitch()).toBeDisabled();
+    expect(getPeriod()).toBeDisabled();
+  });
+
+  it('restores the stored period when disabling retention with an invalid period', async () => {
+    render(<GlobalSettingsForm settings={savedEnabled} />);
+
+    await setPeriod('10');
+    await userEvent.click(getSwitch());
+
+    expect(getPeriod()).toHaveValue(400);
+    await clickSave();
+
+    expect(mockMutate).toHaveBeenCalledWith({ sliRetention: { enabled: false, periodDays: 400 } });
+  });
+
   it('stays editable with a callout showing the effective value when overridden in kibana.yml', async () => {
     render(<GlobalSettingsForm settings={overriddenNeverSaved} />);
 

@@ -44,6 +44,8 @@ export function GlobalSettingsForm({ settings }: Props) {
     reset,
     handleSubmit,
     formState: { isDirty, isValid },
+    getFieldState,
+    setValue,
     watch,
   } = useForm<SliRetentionValue>({
     values: { enabled: sliRetention.enabled, periodDays: sliRetention.periodDays },
@@ -103,8 +105,18 @@ export function GlobalSettingsForm({ settings }: Props) {
                   {...field}
                   label={enableLabel}
                   checked={value}
+                  disabled={isUpdating}
                   data-test-subj="sloGlobalSettingsRetentionSwitch"
-                  onChange={(e) => onChange(e.target.checked)}
+                  onChange={(e) => {
+                    onChange(e.target.checked);
+                    // The period is disabled with retention off, so an invalid value could not be fixed.
+                    if (!e.target.checked && getFieldState('periodDays').invalid) {
+                      setValue('periodDays', sliRetention.periodDays, {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                    }
+                  }}
                 />
               )}
             />
@@ -145,7 +157,7 @@ export function GlobalSettingsForm({ settings }: Props) {
                   max={SLI_RETENTION_MAX_PERIOD_DAYS}
                   step={1}
                   isInvalid={fieldState.invalid}
-                  disabled={!isRetentionEnabled}
+                  disabled={!isRetentionEnabled || isUpdating}
                   data-test-subj="sloGlobalSettingsRetentionPeriod"
                   onChange={(e) => onChange(Number(e.target.value))}
                   append={i18n.translate('xpack.slo.globalSettings.retentionPeriodUnit', {
