@@ -32,24 +32,24 @@ const setup = ({
 }: {
   holder?: string | null;
   holderReadable?: boolean;
-  origin?: { external_conversation_id: string };
+  origin?: { external_conversation_id: string } | null;
   previousExecutions?: number;
   resumed?: boolean;
 } = {}) => {
   const findClaimHolder = jest.fn().mockResolvedValue(holder ?? undefined);
   const get = jest.fn(async (id: string) => {
-    if (id === CONVERSATION_ID) {
-      return { id, origin };
-    }
     if (holderReadable) {
       return { id };
     }
     throw createConversationNotFoundError({ conversationId: id });
   });
+  const getConversationClient = jest.fn(
+    async () => ({ get } as unknown as ConversationPublicClient)
+  );
   const logger = loggerMock.create();
   const hook = createUnavailableInvestigationNotice({
     getSubjectsService: () => ({ findClaimHolder } as unknown as SubjectsService),
-    getConversationClient: async () => ({ get } as unknown as ConversationPublicClient),
+    getConversationClient,
   });
   const execution = {
     request: httpServerMock.createKibanaRequest(),
@@ -57,6 +57,7 @@ const setup = ({
     execution: { id: 'execution-1', roundId: 'round-1', resumed },
     conversation: {
       id: CONVERSATION_ID,
+      ...(origin ? { origin } : {}),
       access: 'readWrite',
       events: [],
       executions: Array.from({ length: previousExecutions }, (_, index) => ({
@@ -76,18 +77,20 @@ const setup = ({
     return append.mock.calls.map(([note]) => note);
   };
 
-  return { getNotes, findClaimHolder, get, logger };
+  return { getNotes, findClaimHolder, get, getConversationClient, logger };
 };
 
 describe('createUnavailableInvestigationNotice', () => {
   it('tells the agent to open with the notice when the claiming investigation is unavailable', async () => {
-    const { getNotes, findClaimHolder } = setup();
+    const { getNotes, findClaimHolder, get } = setup();
 
     await expect(getNotes()).resolves.toEqual([{ text: UNAVAILABLE_INVESTIGATION_NOTICE }]);
     expect(findClaimHolder).toHaveBeenCalledWith(
       { type: 'slack_thread', id: THREAD_KEY },
       'default'
     );
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith(HOLDER_ID);
   });
 
   it.each([
@@ -102,12 +105,19 @@ describe('createUnavailableInvestigationNotice', () => {
     await expect(getNotes()).resolves.toBeUndefined();
   });
 
-  it('adds no notice to a conversation with no external origin', async () => {
-    const { getNotes, findClaimHolder, get } = setup();
-    get.mockResolvedValueOnce({ id: CONVERSATION_ID });
+  it('reads nothing for a conversation with no external origin, such as a Kibana chat', async () => {
+    const { getNotes, findClaimHolder, getConversationClient } = setup({ origin: null });
 
     await expect(getNotes()).resolves.toBeUndefined();
     expect(findClaimHolder).not.toHaveBeenCalled();
+    expect(getConversationClient).not.toHaveBeenCalled();
+  });
+
+  it('reads no conversation for a thread no investigation claimed', async () => {
+    const { getNotes, getConversationClient } = setup({ holder: null });
+
+    await expect(getNotes()).resolves.toBeUndefined();
+    expect(getConversationClient).not.toHaveBeenCalled();
   });
 
   it('answers without the notice when the claim lookup fails', async () => {

@@ -1038,6 +1038,29 @@ describe('runDefaultAgentMode', () => {
       start.mockRestore();
     });
 
+    it("tells the cycle hooks the external conversation the run's conversation continues", async () => {
+      const { context } = setup();
+      const getHandler = jest.fn(() => undefined);
+      (context.hooks.listCycleHooks as jest.Mock).mockReturnValue([{ id: 'memory', getHandler }]);
+      const origin = { external_conversation_id: 'slack:T1:C1:1700000000.000100' };
+
+      await runDefaultAgentMode(
+        {
+          nextInput: { message: 'hello' },
+          conversation: createEmptyConversation({ id: 'conv-1', origin }),
+          agentConfiguration: { tools: [] } as any,
+          agentId: 'agent-1',
+        },
+        context
+      );
+
+      expect(getHandler).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conversation: expect.objectContaining({ id: 'conv-1', origin }),
+        })
+      );
+    });
+
     it('closes the cycle hook runtime once the round is extracted, before the post-round hooks', async () => {
       const close = jest.spyOn(CycleHookRuntime.prototype, 'close');
       const { context } = setup();

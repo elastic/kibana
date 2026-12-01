@@ -310,6 +310,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       executionId: executionId ?? runId,
       resumed: pendingTurn !== undefined,
       conversationId: conversation?.id,
+      origin: conversation?.origin,
       processedConversation,
       abortSignal,
     }),

@@ -6,7 +6,11 @@
  */
 
 import { cloneDeep } from 'lodash';
-import type { AgentConfiguration, ExecutionTerminalEvent } from '@kbn/agent-builder-common';
+import type {
+  AgentConfiguration,
+  ConversationOrigin,
+  ExecutionTerminalEvent,
+} from '@kbn/agent-builder-common';
 import {
   TimelineEventType,
   isExecutionTerminalEvent,
@@ -40,6 +44,7 @@ export const buildCycleHookExecutionContext = ({
   executionId,
   resumed,
   conversationId,
+  origin,
   processedConversation,
   abortSignal,
 }: {
@@ -51,6 +56,7 @@ export const buildCycleHookExecutionContext = ({
   executionId: string;
   resumed: boolean;
   conversationId?: string;
+  origin?: ConversationOrigin;
   processedConversation: ProcessedConversation;
   abortSignal?: AbortSignal;
 }): CycleHookExecutionContext => {
@@ -71,6 +77,7 @@ export const buildCycleHookExecutionContext = ({
     input: cloneDeep(processedConversation.nextInput),
     conversation: {
       id: conversationId,
+      ...(origin ? { origin: { ...origin } } : {}),
       access: context.conversationAccess,
       get events() {
         return getHistory().events;

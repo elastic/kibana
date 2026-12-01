@@ -37,7 +37,7 @@ export const createUnavailableInvestigationNotice = ({
   id: UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID,
   when: 'first',
   getHandler: async (execution) => {
-    if (!isFirstTurn(execution)) {
+    if (!isFirstSlackTurn(execution)) {
       return undefined;
     }
 
@@ -66,7 +66,9 @@ export const createUnavailableInvestigationNotice = ({
   },
 });
 
-const isFirstTurn = ({ conversation, execution }: CycleHookExecutionContext): boolean =>
+// The origin goes first: reading `executions` copies the conversation's history.
+const isFirstSlackTurn = ({ conversation, execution }: CycleHookExecutionContext): boolean =>
+  conversation.origin !== undefined &&
   conversation.id !== undefined &&
   conversation.access === 'readWrite' &&
   !execution.resumed &&
@@ -81,15 +83,8 @@ const isClaimedByUnavailableInvestigation = async ({
   getSubjectsService: () => SubjectsService;
   getConversationClient: (request: KibanaRequest) => Promise<ConversationPublicClient>;
 }): Promise<boolean> => {
-  const conversationId = conversation.id;
-  if (!conversationId) {
-    return false;
-  }
-
-  const conversationClient = await getConversationClient(request);
-  // A get, not a search: the conversation was only just created.
-  const { origin } = await conversationClient.get(conversationId);
-  if (!origin) {
+  const { id: conversationId, origin } = conversation;
+  if (!conversationId || !origin) {
     return false;
   }
 
@@ -102,7 +97,7 @@ const isClaimedByUnavailableInvestigation = async ({
   }
 
   try {
-    await conversationClient.get(holder);
+    await (await getConversationClient(request)).get(holder);
     return false;
   } catch (error) {
     if (isConversationNotFoundError(error)) {
