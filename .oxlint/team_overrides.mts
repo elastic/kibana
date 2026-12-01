@@ -607,11 +607,6 @@ export const teamOverrides: OxlintOverride[] = [
     files: ['x-pack/platform/packages/shared/isomer/isomer-primitives-vega/src/primitive.tsx'],
     rules: { 'react/no-danger': 'off' },
   },
-  {
-    // Inlines the markup Elastic Charts' headless `renderChart` draws.
-    files: ['x-pack/platform/packages/shared/isomer/isomer-charts-elastic-node/src/node_renderer.tsx'],
-    rules: { 'react/no-danger': 'off' },
-  },
   /**
    * Custom Content overrides
    */

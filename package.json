@@ -881,7 +881,6 @@
     "@kbn/io-ts-utils": "workspace:*",
     "@kbn/ipynb": "workspace:*",
     "@kbn/isomer": "workspace:*",
-    "@kbn/isomer-charts-elastic-node": "workspace:*",
     "@kbn/isomer-components": "workspace:*",
     "@kbn/isomer-dashboards-plugin": "workspace:*",
     "@kbn/isomer-lowering": "workspace:*",

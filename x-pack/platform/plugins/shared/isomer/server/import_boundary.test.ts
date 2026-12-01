@@ -15,14 +15,11 @@ const ENGINES = [
   '@elastic/charts/headless',
   '@elastic/isomer-image-takumi',
   '@takumi-rs/',
-  '@kbn/isomer-charts-elastic-node',
+  '@elastic/isomer-charts-elastic/node',
 ];
 
-/** The only code that may load one: the render process's own modules, and the node renderer's package. */
-const RENDER_PROCESS = [
-  `${PLUGIN}server/render_host/child/`,
-  'x-pack/platform/packages/shared/isomer/isomer-charts-elastic-node/',
-];
+/** The only code that may load one: the render process's own modules. */
+const RENDER_PROCESS = [`${PLUGIN}server/render_host/child/`];
 
 const SOURCES = ['ts', 'tsx', 'js'];
 

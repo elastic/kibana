@@ -8,13 +8,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Composition } from '@elastic/isomer-sdk';
+import { createElasticChartsNodeRenderer } from '@elastic/isomer-charts-elastic/node';
 import { createTakumiImageBackend } from '@elastic/isomer-image-takumi';
 import { createChartsPack } from '@elastic/isomer-primitives-charts';
 import { createKibanaIsomerRuntime, type KibanaIsomerRuntime } from '@kbn/isomer';
-import {
-  createElasticChartsNodeRenderer,
-  elasticChartsNodeStylesheet,
-} from '@kbn/isomer-charts-elastic-node';
 import { componentsPack } from '@kbn/isomer-components';
 import { defineMapsPack, type MapGeometry } from '@kbn/isomer-primitives-maps';
 import { vegaPack } from '@kbn/isomer-primitives-vega';
@@ -22,6 +19,7 @@ import { borealisLight, kibanaCardFrame } from '@kbn/isomer-theme';
 import { fromRoot } from '@kbn/repo-info';
 import type { DrawOptions, Drawer } from '../../drawing';
 import { createMemoryProbe, type MemoryProbe } from '../../memory_probe';
+import { chartsStylesheet } from './charts_stylesheet';
 
 const FONTS = fromRoot('src/core/packages/apps/server-internal/assets/fonts');
 
@@ -54,20 +52,15 @@ export interface ChartsDrawing extends Drawer {
  */
 export const createChartsDrawing = ({
   geometry = {},
-  cacheChars,
 }: {
   geometry?: MapGeometry;
-  /** The chart markup kept between draws, in characters; `0` keeps none. */
-  cacheChars?: number;
 } = {}): ChartsDrawing => {
   const runtime = createKibanaIsomerRuntime({
     packs: [
       componentsPack,
       vegaPack,
       createChartsPack({
-        sceneRenderers: [
-          createElasticChartsNodeRenderer(cacheChars === undefined ? {} : { cacheChars }),
-        ],
+        sceneRenderers: [createElasticChartsNodeRenderer()],
       }),
       defineMapsPack({ geometry }),
     ],
@@ -79,7 +72,7 @@ export const createChartsDrawing = ({
   });
   const snapshot = (composition: Composition, { theme = 'light', ...page }: DrawOptions) => {
     const { css, ...drawn } = runtime.surfaces.snapshot.render(composition, { ...page, theme });
-    return { ...drawn, css: `${elasticChartsNodeStylesheet(theme)}\n${css}` };
+    return { ...drawn, css: `${chartsStylesheet(theme)}\n${css}` };
   };
   const probed = async <Output extends string | Buffer>(
     label: string,
@@ -107,7 +100,7 @@ export const createChartsDrawing = ({
     drawHtml: (composition, { theme = 'light' } = {}) =>
       probed('html', composition, () => {
         const { html, css } = runtime.surfaces.html.render(composition, { theme, css: 'separate' });
-        return `<style>${elasticChartsNodeStylesheet(theme)}\n${css}</style>${html}`;
+        return `<style>${chartsStylesheet(theme)}\n${css}</style>${html}`;
       }),
     drawPng: (composition, { scale, ...options } = {}) =>
       probed('png', composition, (probe) =>
