@@ -21,8 +21,7 @@ import {
   WATCHLISTS_MANAGEMENT_TABLE,
 } from '../../../screens/entity_analytics/watchlists_management';
 
-// Failing: See https://github.com/elastic/kibana/issues/273235
-describe.skip(
+describe(
   'Entity Analytics Watchlists Management Page ',
   {
     tags: ['@ess', '@serverless'],
@@ -217,7 +216,9 @@ describe.skip(
       }).as('deleteWatchlist');
 
       visitWatchlistsPage();
-      cy.wait('@watchlistsList'); // drain the initial page-load request so the post-delete wait is unambiguous
+      // drain the initial page-load request so the post-delete wait is unambiguous;
+      // first load can exceed the default 5s requestTimeout on slower browsers
+      cy.wait('@watchlistsList', { timeout: 60000 });
       cy.get(WATCHLISTS_MANAGEMENT_TABLE).should('exist');
       cy.get(WATCHLISTS_MANAGEMENT_TABLE).contains(existingWatchlist.name);
 
