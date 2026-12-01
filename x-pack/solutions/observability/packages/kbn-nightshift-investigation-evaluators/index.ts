@@ -10,13 +10,15 @@ export {
   getOfflineDatasetJudges,
   getOfflineRecoveryJudges,
 } from './src/registry';
-export type { InvestigationEvidenceReaders } from './src/utils/evidence_readers';
+export type { InvestigationEvidenceReaders, KnowledgeKind } from './src/utils/evidence_readers';
 export type { RecoveryJudgeContext } from './src/utils/recovery_judge_context';
 export type { EarlierRound } from './src/utils/recovery_reference_data';
 export { CAUSAL_STRATEGY_IDS } from './src/shared/recovery_due_diligence/causal_checklist/strategies';
 export { keepHeadAndTail } from './src/utils/keep_head_and_tail';
 export { ALLOWED_SCORE_TAGS } from './src/utils/score_tags';
 export { MAX_EXPLANATION_LENGTH } from './src/utils/run_judge';
+export { createDecisionTreeInfluenceJudge } from './src/online/decision_tree_influence';
+export { createMemoryInfluenceJudge } from './src/online/memory/influence';
 export { createWikiPageInfluenceJudge } from './src/online/wiki/page_influence';
 export { createWikiPagesReadJudge } from './src/online/wiki/pages_read';
 export { createAlertOutcomeRcaReportingGapJudge } from './src/online/alert_outcome/rca_reporting_gap';

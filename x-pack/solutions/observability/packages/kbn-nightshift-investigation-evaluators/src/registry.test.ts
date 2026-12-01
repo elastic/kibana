@@ -9,7 +9,7 @@ import { getInvestigationRoundJudges, getOfflineDatasetJudges } from './registry
 
 it('selects judges for the reference a caller has', async () => {
   const readers = {
-    collectWikiPageReads: jest.fn(),
+    collectKnowledgeReads: jest.fn(),
     isEvidenceToolCall: jest.fn(),
   };
   const golden = await getOfflineDatasetJudges(jest.fn(), {

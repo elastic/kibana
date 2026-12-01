@@ -6,11 +6,11 @@
  */
 
 import type { RegisteredEvaluatorDefinition } from '@kbn/evals-plugin/server';
-import type { InvestigationEvidenceReaders } from '../../../utils/evidence_readers';
+import type { KnowledgeEvidenceReader } from '../../../utils/evidence_readers';
 
-export const createWikiPagesReadJudge = (
-  collectWikiPageReads: InvestigationEvidenceReaders['collectWikiPageReads']
-): RegisteredEvaluatorDefinition => ({
+export const createWikiPagesReadJudge = ({
+  collectKnowledgeReads,
+}: KnowledgeEvidenceReader): RegisteredEvaluatorDefinition => ({
   name: 'nightshift_wiki_pages_read',
   version: '1.0.0',
   kind: 'code',
@@ -18,7 +18,7 @@ export const createWikiPagesReadJudge = (
   description:
     'Reference-free: how many distinct Wiki pages the investigator opened. Failed reads and the index do not count.',
   async evaluate({ round }) {
-    const pages = collectWikiPageReads(round);
+    const pages = collectKnowledgeReads(round).wiki;
     return {
       scores: [
         {

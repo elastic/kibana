@@ -7,8 +7,15 @@
 
 import type { EvidenceRound } from '@kbn/evals-plugin/server';
 
-export interface InvestigationEvidenceReaders {
-  collectWikiPageReads: (round: EvidenceRound) => ReadonlyArray<{ id: string }>;
+export type KnowledgeKind = 'wiki' | 'memory' | 'decision_tree';
+
+export interface KnowledgeEvidenceReader {
+  collectKnowledgeReads: (
+    round: EvidenceRound
+  ) => Record<KnowledgeKind, ReadonlyArray<{ id: string }>>;
+}
+
+export interface InvestigationEvidenceReaders extends KnowledgeEvidenceReader {
   isEvidenceToolCall: (
     toolId: string | undefined,
     args: Record<string, unknown> | undefined

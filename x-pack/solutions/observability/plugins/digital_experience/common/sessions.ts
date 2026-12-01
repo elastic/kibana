@@ -414,16 +414,65 @@ export interface SessionPageVisit {
   webVitals: SessionWebVitals;
   /** Set on a visit that loaded the page document, rather than an in-app navigation. */
   load: SessionPageLoad | null;
+  /**
+   * The requests, the failed ones and the bytes over the network the visit made, counted by when
+   * they were reported, so before its details load: those place a request by when it started.
+   */
+  requestCount: number;
+  failedRequestCount: number;
+  transferSize: number;
 }
 
+/** The kinds of activity the journey of a session lists and filters by. */
+export const SESSION_ACTIVITY_KINDS = [
+  'request',
+  'click',
+  'error',
+  'frustration',
+  'web_vital',
+] as const;
+export type SessionActivityKind = (typeof SESSION_ACTIVITY_KINDS)[number];
+
+/** How many of each kind of activity the whole session has. */
+export type SessionActivityCounts = Record<SessionActivityKind, number>;
+
+/**
+ * A session without the activity of its visits: every page visit with its counts, and the errors
+ * and frustration signals for the markers of the waterfall. What a visit did is loaded when it is
+ * opened (`SessionVisitsResponse`), so a long session is shown whole, however many events it has.
+ */
 export interface SessionDetailResponse {
   session: SessionSummary;
-  timeline: SessionTimelineEvent[];
-  timelineTruncated: boolean;
   pageVisits: SessionPageVisit[];
+  /** The page views are cut off at the size the page loads them to: the visits end early. */
+  pageVisitsTruncated: boolean;
+  /** The errors and frustration signals of the session, in time order. */
+  markers: SessionTimelineEvent[];
+  markersTruncated: boolean;
+  counts: SessionActivityCounts;
+}
+
+/** What happened in one page visit: its journey events and its requests. */
+export interface SessionVisitDetail {
+  /** The visit's `startTime`, which names it. */
+  startTime: string;
+  events: SessionTimelineEvent[];
+  eventsTruncated: boolean;
   requests: SessionRequest[];
   requestsTruncated: boolean;
 }
+
+export interface SessionVisitsResponse {
+  visits: SessionVisitDetail[];
+}
+
+/** The page visits of a session that hold activity matching a search, named by their `startTime`. */
+export interface SessionVisitMatchesResponse {
+  startTimes: string[];
+}
+
+/** The most page visits one request loads the details of. */
+export const SESSION_VISITS_MAX_PER_REQUEST = 25;
 
 export const emptyWebVitals = (): SessionWebVitals => ({
   lcp: null,

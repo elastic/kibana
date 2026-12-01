@@ -10,7 +10,9 @@ import { alertOutcomeBenignClassificationJudge } from './online/alert_outcome/be
 import { alertOutcomeRcaAccuracyJudge } from './online/alert_outcome/rca_accuracy';
 import { createAlertOutcomeRcaReportingGapJudge } from './online/alert_outcome/rca_reporting_gap';
 import { conclusionQualityJudge } from './online/conclusion_quality';
+import { createDecisionTreeInfluenceJudge } from './online/decision_tree_influence';
 import { investigationProcessJudge } from './online/investigation_process';
+import { createMemoryInfluenceJudge } from './online/memory/influence';
 import { memoryReadJudge } from './online/memory/read';
 import { memoryWriteJudge } from './online/memory/write';
 import { missingDataJudge } from './online/missing_data';
@@ -112,13 +114,15 @@ const investigationJudgeRegistry: readonly JudgeRegistration[] = [
   {
     subject: 'round',
     reference: 'none',
-    round: ({ collectWikiPageReads }) => createWikiPagesReadJudge(collectWikiPageReads),
+    round: createWikiPagesReadJudge,
   },
   {
     subject: 'round',
     reference: 'none',
-    round: ({ collectWikiPageReads }) => createWikiPageInfluenceJudge(collectWikiPageReads),
+    round: createWikiPageInfluenceJudge,
   },
+  { subject: 'round', reference: 'none', round: createMemoryInfluenceJudge },
+  { subject: 'round', reference: 'none', round: createDecisionTreeInfluenceJudge },
   { subject: 'memory', reference: 'none', round: memoryReadJudge },
   { subject: 'memory', reference: 'none', round: memoryWriteJudge },
   {

@@ -10,10 +10,10 @@ import { getInvestigationRoundJudges } from '..';
 
 it('registers online judges without loading offline judge modules', () => {
   const readers = {
-    collectWikiPageReads: jest.fn(),
+    collectKnowledgeReads: jest.fn(),
     isEvidenceToolCall: jest.fn(),
   };
-  expect(getInvestigationRoundJudges(readers)).toHaveLength(15);
+  expect(getInvestigationRoundJudges(readers)).toHaveLength(17);
   const offlineDirectory = join(__dirname, 'offline') + sep;
   expect(Object.keys(require.cache).filter((file) => file.startsWith(offlineDirectory))).toEqual(
     []
@@ -22,7 +22,7 @@ it('registers online judges without loading offline judge modules', () => {
 
 it('selects the observed memory activity without an independent reference', () => {
   const readers = {
-    collectWikiPageReads: jest.fn(),
+    collectKnowledgeReads: jest.fn(),
     isEvidenceToolCall: jest.fn(),
   };
   const judges = getInvestigationRoundJudges(readers, {
