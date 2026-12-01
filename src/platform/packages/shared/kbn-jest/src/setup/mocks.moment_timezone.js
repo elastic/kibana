@@ -27,8 +27,6 @@ jest.mock('moment-timezone', () => {
   // test results might be depending on which time zone you are running them.
   // Using that mock we always make sure moment.tz.guess is always returning the same
   // timezone in all tests.
-  const moment = jest.requireActual('moment-timezone');
-  moment.tz.guess = () => 'America/New_York';
-  moment.tz.setDefault('America/New_York');
-  return moment;
+  const { configureMomentTimezone } = jest.requireActual('./configure_moment_timezone');
+  return configureMomentTimezone(jest.requireActual('moment-timezone'));
 });

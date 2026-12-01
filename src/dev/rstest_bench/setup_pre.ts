@@ -9,12 +9,15 @@
 
 // Rstest benchmark: Jest behaviours Rstest lacks, installed before @kbn/jest's own setup files.
 import { expect, rs } from '@rstest/core';
-import moment from 'moment-timezone';
 
 type SnapshotValue = object | string | number | boolean | bigint | symbol | null | undefined;
 interface SnapshotAssertion {
   _obj: SnapshotValue;
-  __flags: { promise?: string; negate?: boolean };
+  __flags: {
+    promise?: string;
+    negate?: boolean;
+    'vitest-test'?: { name: string; parentNames?: string[] };
+  };
 }
 type SnapshotMatcher = (this: SnapshotAssertion, ...args: SnapshotValue[]) => SnapshotValue;
 
@@ -64,6 +67,34 @@ if (!Assertion[throwSnapshotCompat]) {
         })['__INLINE_SNAPSHOT_OFFSET_2__']
     );
   }
+  if (process.env.KBN_RSTEST_JEST_COMPAT === '1') {
+    for (const matcher of ['matchSnapshot', 'toMatchSnapshot', 'toThrowErrorMatchingSnapshot']) {
+      Assertion.overwriteMethod(
+        matcher,
+        (original) =>
+          function (...args) {
+            const task = this.__flags['vitest-test'];
+            if (!task) return original.apply(this, args);
+            const hintIndex =
+              matcher === 'toThrowErrorMatchingSnapshot' || typeof args[0] === 'string' ? 0 : 1;
+            const hint = args[hintIndex];
+            this.__flags['vitest-test'] = {
+              ...task,
+              parentNames: [],
+              name:
+                [...(task.parentNames ?? []), task.name].filter(Boolean).join(' ') +
+                (typeof hint === 'string' && hint ? `: ${hint}` : ''),
+            };
+            if (typeof hint === 'string') args[hintIndex] = undefined;
+            try {
+              return original.apply(this, args);
+            } finally {
+              this.__flags['vitest-test'] = task;
+            }
+          }
+      );
+    }
+  }
   Object.defineProperty(Assertion, throwSnapshotCompat, { value: true });
 }
 
@@ -73,10 +104,6 @@ const isJsdom = typeof window !== 'undefined' && typeof window.document !== 'und
 // Anything still reaching the `jest` global (helpers in node_modules, `jest.Mock` at runtime) gets `rs`;
 // jest_mock_shim.cjs reads `rs` from the global.
 Object.assign(globalThis, { jest: rs, rs });
-
-// kbn-jest/src/setup/mocks.moment_timezone.js, applied to the real module (see rstest.config.ts).
-moment.tz.guess = () => 'America/New_York';
-moment.tz.setDefault('America/New_York');
 
 // jsdom globals as jest-environment-jsdom has them, so @kbn/jest's polyfills.jsdom.js installs its own:
 // - Rstest defines `matchMedia` as an own global that reads `undefined`; the polyfill only installs

@@ -55,16 +55,27 @@ const root = files.reduce((dir, file) => {
 const KBN_JEST = Path.join(REPO_ROOT, 'src/platform/packages/shared/kbn-jest/src');
 const MOCKS = Path.join(KBN_JEST, 'mocks');
 
-// Setup chain: our Jest-compat shims, then the config's own setupFiles + setupFilesAfterEnv as Jest
-// runs them, minus the code-generation guard (allow-lists Jest internals by stack trace) and the
-// moment-timezone mock (its factory returns the moment function, which Rstest treats as a module
-// namespace; setup_pre.ts sets the same default timezone on the real module instead).
+const jestSetups: string[] = [...jest.setupFiles, ...jest.setupFilesAfterEnv];
+const serializers: string[] = jest.snapshotSerializers;
+const virtualSetup = (source: string): string =>
+  `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
+const serializerSetup = `import { expect } from '@rstest/core';\n${serializers
+  .map(
+    (file, index) =>
+      `import * as serializer${index} from ${JSON.stringify(file)};\nexpect.addSnapshotSerializer(serializer${index}.default ?? serializer${index});`
+  )
+  .join('\n')}`;
 const setupFiles = [
+  ...(Object.keys(jest.globals).length
+    ? [
+        virtualSetup(
+          `Object.assign(globalThis, JSON.parse(${JSON.stringify(JSON.stringify(jest.globals))}));`
+        ),
+      ]
+    : []),
   Path.join(__dirname, 'setup_pre.ts'),
-  ...[...jest.setupFiles, ...jest.setupFilesAfterEnv].filter(
-    (file: string) =>
-      !file.endsWith('disallow_code_generation.js') && !file.endsWith('mocks.moment_timezone.js')
-  ),
+  ...jestSetups.filter((file: string) => !file.endsWith('mocks.moment_timezone.js')),
+  ...(serializers.length ? [virtualSetup(serializerSetup)] : []),
   ...(isJsdom ? [Path.join(__dirname, 'setup_post.js')] : []),
 ];
 
@@ -96,6 +107,21 @@ for (const jestRoot of jest.roots as string[]) {
   }
 }
 
+const euiModuleRoot = Path.join(REPO_ROOT, 'node_modules/@elastic/eui/optimize/es');
+const euiTestModules = new Set([
+  'services/breakpoint/current_breakpoint_hook',
+  'services/accessibility/html_id_generator',
+  'components/code/code',
+  'components/code/code_block',
+  'components/notification_icon/notification_icon',
+  'components/focus_trap/focus_trap',
+  'components/auto_sizer/auto_sizer',
+  'components/icon/icon',
+  'components/flyout/flyout',
+  'components/observer/resize_observer/resize_observer',
+  'components/datagrid/utils/copy_focused_cell',
+]);
+
 const likeJestResolver = new rspack.NormalModuleReplacementPlugin(/.*/, (resource) => {
   const request = resource.request;
   if (!request || request.includes('!')) return;
@@ -104,6 +130,22 @@ const likeJestResolver = new rspack.NormalModuleReplacementPlugin(/.*/, (resourc
       resource.request = request.replace(pattern, target);
       return;
     }
+  }
+  const euiTarget =
+    request.startsWith('.') && resource.context
+      ? Path.resolve(resource.context, request)
+      : request.replace(/^@elastic\/eui\/(?:lib|es|optimize\/es)\//, `${euiModuleRoot}/`);
+  const euiModule = Path.relative(euiModuleRoot, euiTarget)
+    .replace(/\.js$/, '')
+    .split(Path.sep)
+    .join('/');
+  if (euiTestModules.has(euiModule)) {
+    resource.request = Path.join(
+      REPO_ROOT,
+      'node_modules/@elastic/eui/test-env',
+      `${euiModule}.js`
+    );
+    return;
   }
   // A root mock, except from within the mock itself, so its `requireActual` gets the real package.
   const rootMock = rootMocks.get(request);
@@ -132,6 +174,9 @@ const nodeAliases = {
   'elastic-apm-node$': Path.join(__dirname, 'apm_agent_mock.cjs'),
   'jest-mock$': Path.join(__dirname, 'jest_mock_shim.cjs'),
   sinon$: Path.join(__dirname, 'sinon_shim.cjs'),
+  ...(jestSetups.some((file) => file.endsWith('mocks.moment_timezone.js'))
+    ? { 'moment-timezone$': Path.join(__dirname, 'moment_timezone.cjs') }
+    : {}),
 };
 // jsdom bundles packages, so also force the entry points @kbn/jest's resolver forces (those installed).
 const resolverAliases = {
@@ -211,17 +256,19 @@ const cycleSafeExports: RsbuildPlugin = {
                 name: 'bench:cycle-safe-exports',
                 stage: Compilation.PROCESS_ASSETS_STAGE_ADDITIONS,
               },
-              (assets) => {
-                for (const name of Object.keys(assets)) {
+              () => {
+                for (const name of [...compilation.chunks]
+                  .filter((chunk) => chunk.hasRuntime())
+                  .flatMap((chunk) => [...chunk.files])) {
                   if (!/\.m?js$/.test(name)) continue;
-                  const text = assets[name].source().toString();
+                  const text = compilation.getAsset(name)?.source.source().toString() ?? '';
                   if (!text.includes(GETTER_ANCHOR)) continue;
                   compilation.updateAsset(
                     name,
                     new sources.RawSource(
                       text.replace(
                         GETTER_ANCHOR,
-                        'descriptor[kind] = kind === "get" ? ((get) => function () { try { return get(); } catch (error) { if (error instanceof ReferenceError) return undefined; throw error; } })(defs[key]) : defs[key];'
+                        'descriptor[kind] = kind === "get" ? ((get, key) => function guardedGet() { try { const value = get(); const current = Object.getOwnPropertyDescriptor(exports, key); if (current?.configurable && current.get === guardedGet) Object.defineProperty(exports, key, { ...current, get }); return value; } catch (error) { if (error instanceof ReferenceError) return undefined; throw error; } })(defs[key], key) : defs[key];'
                       )
                     )
                   );
@@ -259,17 +306,30 @@ const shared = {
   globals: true,
   ...(benchmarkReporters ? { reporters: benchmarkReporters } : {}),
   setupFiles,
+  clearMocks: jest.clearMocks,
+  resetMocks: jest.resetMocks,
+  restoreMocks: jest.restoreMocks,
+  performance: {
+    buildCache: {
+      cacheDirectory: Path.join(WORK_DIR, 'cache', NAME),
+      buildDependencies: [
+        Path.join(REPO_ROOT, 'pnpm-lock.yaml'),
+        Path.join(META_DIR, `${NAME}.config.json`),
+        Path.join(META_DIR, `${RUN}.files.txt`),
+      ],
+    },
+  },
   testTimeout: globalConfig.testTimeout ?? 5000,
+  hookTimeout: globalConfig.testTimeout ?? 5000,
   // Kibana's Jest runner passes --passWithNoTests (a describe without tests isn't an error there).
   passWithNoTests: true,
   pool: { type: POOL, maxWorkers: Number(process.env.BENCH_WORKERS ?? globalConfig.maxWorkers) },
-  // BENCH_ISOLATE=false lets the test files a worker runs share its module cache, so each module
-  // loads once per worker instead of once per file. Jest always isolates files.
+  // Non-VM pools can share module state with BENCH_ISOLATE=false; VM pools always isolate files.
   isolate: process.env.BENCH_ISOLATE !== 'false',
   // Rstest rewrites Jest's .snap headers and keys differently; keep its snapshots out of the repo.
   resolveSnapshotPath: (testPath: string, ext: string) =>
     Path.join(WORK_DIR, 'snaps', NAME, Path.relative(REPO_ROOT, testPath) + ext),
-  snapshotFormat: { escapeString: true, printBasicPrototype: true },
+  snapshotFormat: jest.snapshotFormat,
   output: { distPath: { root: Path.join(WORK_DIR, 'dist', RUN) } },
   source: { decorators: { version: 'legacy' as const } },
 };
@@ -286,7 +346,10 @@ const benchPlugins = [
 export default isJsdom
   ? defineConfig({
       ...shared,
-      testEnvironment: { name: 'jsdom', options: { url: 'http://localhost/' } },
+      testEnvironment: {
+        name: 'jsdom',
+        options: { url: 'http://localhost/', ...jest.testEnvironmentOptions },
+      },
       // Our own conditions stop Rstest adding `browser`, which picked browser builds (e.g. @aws-sdk).
       resolve: { conditionNames: ['...'] },
       plugins: benchPlugins,
@@ -298,15 +361,8 @@ export default isJsdom
         },
         modifyRspackConfig: (config) => {
           const alias = config.resolve?.alias as Record<string, unknown>;
-          for (const key of Object.keys(alias)) {
-            if (key.startsWith('@elastic/eui')) delete alias[key];
-          }
-          // EUI's test-env build, as @kbn/jest's resolver uses; it has no icon SVGs, so fall back to lib/.
-          alias['@elastic/eui$'] = '@elastic/eui/test-env';
-          alias['@elastic/eui/lib'] = [
-            '@elastic/eui/test-env',
-            Path.join(REPO_ROOT, 'node_modules/@elastic/eui/lib'),
-          ];
+          alias['@elastic/eui/lib'] = '@elastic/eui/optimize/es';
+          alias['@elastic/eui/es'] = '@elastic/eui/optimize/es';
           Object.assign(alias, resolverAliases, {
             // One copy each: CJS and ESM builds loaded side by side break context/style sheets.
             'react-router$': Path.join(REPO_ROOT, 'node_modules/react-router/esm/react-router.js'),
@@ -318,10 +374,13 @@ export default isJsdom
               REPO_ROOT,
               'node_modules/styled-components/dist/styled-components.cjs.js'
             ),
+            'react-redux$': Path.join(REPO_ROOT, 'node_modules/react-redux/dist/react-redux.mjs'),
+            '@testing-library/dom$': Path.join(
+              REPO_ROOT,
+              'node_modules/@testing-library/dom/dist/index.js'
+            ),
           });
-          // Like Jest: `main` before `module`, so `import` and `require` of a package resolve to the
-          // same build (two copies of react-redux / @testing-library/dom broke contexts and config).
-          config.resolve = { ...config.resolve, mainFields: ['main', 'module'] };
+          config.resolve = { ...config.resolve, mainFields: ['module', 'main'] };
           // Jest's `import()` is a synchronous require; a separate chunk per dynamic import made
           // `React.lazy` content arrive after tests asserted.
           config.module = {

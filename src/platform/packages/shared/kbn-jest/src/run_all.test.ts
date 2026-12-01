@@ -282,51 +282,56 @@ describe('run_all.ts', () => {
   describe('Jest process execution', () => {
     // Increase timeout for this suite as it involves async process mocking
     jest.setTimeout(15000);
-    it('should spawn Jest processes with correct arguments', async () => {
-      mockGetopts.mockReturnValue({
-        configs: 'config1.js',
-        maxParallel: undefined,
-      });
+    it.each(['jest', 'rstest'] as const)(
+      'should spawn %s processes with correct arguments',
+      async (runner) => {
+        mockGetopts.mockReturnValue({
+          configs: 'config1.js',
+          maxParallel: undefined,
+          runner,
+        });
 
-      mockGetJestConfigs.mockResolvedValue({
-        configsWithTests: [{ config: '/path/to/config1.js', testFiles: ['test1.js'] }],
-        emptyConfigs: [],
-      });
+        mockGetJestConfigs.mockResolvedValue({
+          configsWithTests: [{ config: '/path/to/config1.js', testFiles: ['test1.js'] }],
+          emptyConfigs: [],
+        });
 
-      // Mock successful process completion
-      const mockProcess = new EventEmitter() as any;
-      mockProcess.stdout = new EventEmitter();
-      mockProcess.stderr = new EventEmitter();
-      mockSpawn.mockReturnValue(mockProcess);
+        // Mock successful process completion
+        const mockProcess = new EventEmitter() as any;
+        mockProcess.stdout = new EventEmitter();
+        mockProcess.stderr = new EventEmitter();
+        mockSpawn.mockReturnValue(mockProcess);
 
-      const runPromise = runJestAll().catch(() => {
-        // Expected due to process.exit mock
-      });
+        const runPromise = runJestAll().catch(() => {
+          // Expected due to process.exit mock
+        });
 
-      process.nextTick(() => {
-        mockProcess.emit('exit', 0);
-      });
+        process.nextTick(() => {
+          mockProcess.emit('exit', 0);
+        });
 
-      await runPromise;
+        await runPromise;
 
-      expect(mockSpawn).toHaveBeenCalledWith(
-        process.execPath,
-        [
-          'scripts/jest',
-          '--config',
-          'config1.js',
-          '--runInBand',
-          '--coverage=false',
-          '--passWithNoTests',
-        ],
-        expect.objectContaining({
-          stdio: ['ignore', 'pipe', 'pipe'],
-          env: expect.objectContaining({
-            SLOW_TESTS_OUTPUT_PATH: expect.stringMatching(/slow-tests-.*\.json$/),
-          }),
-        })
-      );
-    });
+        expect(mockSpawn).toHaveBeenCalledWith(
+          process.execPath,
+          [
+            'scripts/jest',
+            '--config',
+            'config1.js',
+            '--runInBand',
+            '--coverage=false',
+            '--passWithNoTests',
+            ...(runner === 'rstest' ? ['--runner', './src/dev/rstest_bench/ci_runner.ts'] : []),
+          ],
+          expect.objectContaining({
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: expect.objectContaining({
+              SLOW_TESTS_OUTPUT_PATH: expect.stringMatching(/slow-tests-.*\.json$/),
+            }),
+          })
+        );
+      }
+    );
 
     it('should handle process stdout and stderr', async () => {
       const mockProcess = new EventEmitter() as any;

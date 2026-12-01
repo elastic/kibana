@@ -68,31 +68,60 @@ const REWRITES: readonly Rewrite[] = [
     to: `${PATCHED_MARKER}
 let actualsInProgress = {};
 let factoryDepth = 0;
-let isolatingModules = false;
+let moduleIsolation;
 const automockTemplates = {};
-__webpack_require__.rstest_isolate_modules = (callback)=>{
-    if (isolatingModules) throw new Error('isolateModules cannot be nested');
-    const moduleCache = __webpack_module_cache__;
-    const originalModules = __webpack_require__.rstest_original_modules;
-    const originalValues = __webpack_require__.rstest_original_module_values;
-    const inProgress = actualsInProgress;
+const requireWithCjsMockInterop = (id)=>{
+    const exports = __webpack_require__(id);
+    const module = __webpack_module_cache__[id];
+    return module && hasOwn(module, 'rstest_mock_value') ? module.rstest_mock_value : exports;
+};
+const beginModuleIsolation = (name)=>{
+    if (moduleIsolation) throw new Error(name + ' cannot be nested inside another ' + (name === 'isolateModulesAsync' ? 'isolateModulesAsync or isolateModules.' : 'isolateModules or isolateModulesAsync.'));
+    const session = {
+        moduleCache: __webpack_module_cache__,
+        originalModules: __webpack_require__.rstest_original_modules,
+        originalValues: __webpack_require__.rstest_original_module_values,
+        inProgress: actualsInProgress
+    };
     __webpack_module_cache__ = Object.fromEntries(Object.keys(__webpack_require__.rstest_original_module_factories)
-        .filter((id)=>hasOwn(moduleCache, id) && __webpack_modules__[id] !== __webpack_require__.rstest_original_module_factories[id])
-        .map((id)=>[id, moduleCache[id]]));
+        .filter((id)=>hasOwn(session.moduleCache, id) && __webpack_modules__[id] !== __webpack_require__.rstest_original_module_factories[id])
+        .map((id)=>[id, session.moduleCache[id]]));
     __webpack_require__.rstest_original_modules = {};
     __webpack_require__.rstest_original_module_values = {};
     actualsInProgress = {};
-    isolatingModules = true;
+    moduleIsolation = session;
+    return session;
+};
+const endModuleIsolation = (session, reset = false)=>{
+    if (moduleIsolation !== session) return;
+    if (reset) {
+        for (const registry of Object.values(session)) {
+            for (const id of Object.keys(registry)) delete registry[id];
+        }
+    } else {
+        __webpack_module_cache__ = session.moduleCache;
+        __webpack_require__.rstest_original_modules = session.originalModules;
+        __webpack_require__.rstest_original_module_values = session.originalValues;
+        actualsInProgress = session.inProgress;
+    }
+    moduleIsolation = void 0;
+};
+__webpack_require__.rstest_isolate_modules = (callback)=>{
+    const session = beginModuleIsolation('isolateModules');
     try {
         callback();
     } finally{
-        __webpack_module_cache__ = moduleCache;
-        __webpack_require__.rstest_original_modules = originalModules;
-        __webpack_require__.rstest_original_module_values = originalValues;
-        actualsInProgress = inProgress;
-        isolatingModules = false;
+        endModuleIsolation(session);
     }
     return globalThis.RSTEST_API?.rstest;
+};
+__webpack_require__.rstest_isolate_modules_async = async (callback)=>{
+    const session = beginModuleIsolation('isolateModulesAsync');
+    try {
+        await callback();
+    } finally{
+        endModuleIsolation(session);
+    }
 };
 const evaluateOriginalModule = (id)=>{
     if (hasOwn(__webpack_require__.rstest_original_modules, id)) return __webpack_require__.rstest_original_modules[id];
@@ -214,6 +243,65 @@ __webpack_require__.rstest_import_actual = `,
                     if (cacheEntry) __webpack_module_cache__[id] = cacheEntry;
                 }
 `,
+  },
+  {
+    // CommonJS readers keep the exact mock value while ESM imports use its derived namespace.
+    from: `                    defineExportsWithCjsInterop(mockedModule, __webpack_exports__);`,
+    to: `                    __webpack_module__.rstest_mock_value = mockedModule;
+                    defineExportsWithCjsInterop(mockedModule, __webpack_exports__);`,
+  },
+  {
+    from: `                defineExportsWithCjsInterop(res, __webpack_exports__);`,
+    to: `                __webpack_module__.rstest_mock_value = res;
+                defineExportsWithCjsInterop(res, __webpack_exports__);`,
+  },
+  {
+    from: `__webpack_require__.rstest_dynamic_require = (id, request)=>{
+    const mockedId = __webpack_require__.rstest_mocked_ids_by_request[request] ?? __webpack_require__.rstest_mocked_ids_by_request_cjs[request];
+    return __webpack_require__(void 0 !== mockedId ? mockedId : id);
+};`,
+    to: `__webpack_require__.rstest_dynamic_require = (id, request, origin)=>{
+    const mockedId = 'function' === typeof id
+        ? findRstestMockedId(request, origin, __webpack_require__.rstest_mocked_ids_by_request_cjs, __webpack_require__.rstest_mocked_ids_by_request)
+        : __webpack_require__.rstest_mocked_ids_by_request[request] ?? __webpack_require__.rstest_mocked_ids_by_request_cjs[request];
+    if (void 0 === mockedId && 'function' === typeof id) return id();
+    return requireWithCjsMockInterop(void 0 !== mockedId ? mockedId : id);
+};`,
+  },
+  {
+    from: `        return __webpack_require__(targetId);
+    });
+};
+__webpack_require__.rstest_require_mock = `,
+    to: `        return 'function' === typeof targetId ? targetId() : __webpack_require__(targetId);
+    });
+};
+__webpack_require__.rstest_require_mock = `,
+  },
+  {
+    from: `    return __webpack_require__(targetId);
+};
+__webpack_require__.rstest_reset_modules = `,
+    to: `    return requireWithCjsMockInterop(targetId);
+};
+__webpack_require__.rstest_reset_modules = `,
+  },
+  {
+    from: `__webpack_require__.rstest_reset_modules = ()=>{
+    const mockedIds = Object.keys(__webpack_require__.rstest_original_modules);
+    Object.keys(__webpack_module_cache__).forEach((id)=>{
+        if (!mockedIds.includes(id)) delete __webpack_module_cache__[id];
+    });
+};`,
+    to: `__webpack_require__.rstest_reset_modules = ()=>{
+    if (moduleIsolation) endModuleIsolation(moduleIsolation, true);
+    Object.keys(__webpack_module_cache__).forEach((id)=>{
+        delete __webpack_module_cache__[id];
+    });
+    __webpack_require__.rstest_original_modules = {};
+    __webpack_require__.rstest_original_module_values = {};
+    actualsInProgress = {};
+};`,
   },
 ];
 

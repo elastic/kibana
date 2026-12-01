@@ -1,5 +1,8 @@
 **/__snapshots__/** linguist-generated=true
 
+# Preserve upstream CRLF and blank context markers in the native dependency patch.
+patches/@rstest__core@0.12.6.patch -text whitespace=cr-at-eol,-blank-at-eol
+
 # Vendored verbatim from the IANA TLD registry; collapse it in diffs.
 x-pack/solutions/security/plugins/security_solution/server/threat_intel/data/iana_tlds.ts linguist-generated=true
 

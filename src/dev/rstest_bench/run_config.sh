@@ -46,10 +46,7 @@ mkdir -p "$OUT" "$WORK/jest_meta"
 JEST_ENV=(env -u CI -u BUILDKITE)
 
 if [ "$PREPARE" != 0 ]; then
-  # The repo's @swc/plugin-emotion is built for Jest's swc; Rstest's swc needs a newer build.
-  if [ ! -d "$WORK/deps/node_modules/@swc/plugin-emotion" ]; then
-    npm install --prefix "$WORK/deps" --no-save --no-package-lock --no-audit --no-fund @swc/plugin-emotion@20.0.3
-  fi
+  bash "$BENCH/prepare_dependencies.sh"
   # Jest's resolved config and its file list for this run; `scripts/jest` logs a line before both.
   "${JEST_ENV[@]}" node scripts/jest --config "$CONFIG" --showConfig | sed -n '/^{/,$p' > "$WORK/jest_meta/$NAME.config.json"
   if [ -n "${BENCH_TEST_FILES:-}" ]; then

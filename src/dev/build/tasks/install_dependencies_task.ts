@@ -22,6 +22,8 @@ export const InstallDependencies: Task = {
         '--prod',
         '--no-frozen-lockfile',
         '--config.confirmModulesPurge=false',
+        // Production dependency pruning can leave repository patches unused.
+        '--config.allowUnusedPatches=true',
         '--prefer-offline',
       ],
       {

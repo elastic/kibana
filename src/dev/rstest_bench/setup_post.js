@@ -8,22 +8,7 @@
  */
 
 // Rstest benchmark (jsdom only): runs after @kbn/jest's setup files.
-import { expect, rs } from '@rstest/core';
-import { createSerializer, matchers } from '@emotion/jest';
-import { replaceEmotionPrefix } from '@elastic/eui/lib/test';
-// The preset's snapshot serializers (Jest's `snapshotSerializers`).
-import * as reactMountSerializer from '@kbn/react-kibana-mount/test_helpers/react_mount_serializer';
-import enzymeToJson from 'enzyme-to-json/serializer';
-import enzymeEmotionSerializer from '@kbn/jest/src/setup/enzyme_emotion_serializer';
-
-// kbn-jest/src/setup/emotion.js mixes `import` and `module.exports`, which a bundler rejects; same content.
-expect.extend(matchers);
-expect.addSnapshotSerializer(reactMountSerializer);
-expect.addSnapshotSerializer(enzymeToJson);
-expect.addSnapshotSerializer(enzymeEmotionSerializer);
-expect.addSnapshotSerializer(
-  createSerializer({ classNameReplacer: replaceEmotionPrefix, includeStyles: false })
-);
+import { rs } from '@rstest/core';
 
 // In Rstest's jsdom environment `window` isn't `globalThis`, so polyfills.jsdom.js (written to the
 // global) miss code that reads `window.*`. A file may also switch to `@jest-environment node`.

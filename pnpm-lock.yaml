@@ -322,6 +322,9 @@ overrides:
 
 pnpmfileChecksum: sha256-JL9Z/8IecLxwanP1rhrhbsvFTvupuyak+iLixXT5Rmk=
 
+patchedDependencies:
+  '@rstest/core@0.12.6': 876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4
+
 importers:
 
   .:
@@ -5247,6 +5250,9 @@ importers:
       '@jest/reporters':
         specifier: 29.7.0
         version: 29.7.0(supports-color@10.2.2)
+      '@jest/test-result':
+        specifier: 29.7.0
+        version: 29.7.0
       '@jest/transform':
         specifier: 29.7.0
         version: 29.7.0(supports-color@10.2.2)
@@ -6200,10 +6206,10 @@ importers:
         version: 2.0.2(@rspack/core@2.1.8(@swc/helpers@0.5.19))(react-refresh@0.19.0)
       '@rstest/adapter-rspack':
         specifier: 0.12.6
-        version: 0.12.6(@rspack/cli@2.1.8(@rspack/core@2.1.8(@swc/helpers@0.5.19)))(@rspack/core@2.1.8(@swc/helpers@0.5.19))(@rstest/core@0.12.6(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2)))
+        version: 0.12.6(@rspack/cli@2.1.8(@rspack/core@2.1.8(@swc/helpers@0.5.19)))(@rspack/core@2.1.8(@swc/helpers@0.5.19))(@rstest/core@0.12.6(patch_hash=876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2)))
       '@rstest/core':
         specifier: 0.12.6
-        version: 0.12.6(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))
+        version: 0.12.6(patch_hash=876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))
       '@storybook/addon-a11y':
         specifier: 8.6.19
         version: 8.6.19(storybook@8.6.19(prettier@2.8.8)(supports-color@10.2.2))
@@ -6756,6 +6762,9 @@ importers:
       jest-config:
         specifier: 29.7.0
         version: 29.7.0(@types/node@24.10.13)(babel-plugin-macros@3.1.0)(supports-color@10.2.2)
+      jest-docblock:
+        specifier: 29.7.0
+        version: 29.7.0
       jest-environment-jsdom:
         specifier: 29.7.0
         version: 29.7.0(supports-color@10.2.2)
@@ -6765,6 +6774,9 @@ importers:
       jest-mock:
         specifier: 29.7.0
         version: 29.7.0
+      jest-runner:
+        specifier: 29.7.0
+        version: 29.7.0(supports-color@10.2.2)
       jest-runtime:
         specifier: 29.7.0
         version: 29.7.0(supports-color@10.2.2)
@@ -30445,13 +30457,13 @@ snapshots:
       - '@emnapi/core'
       - '@emnapi/runtime'
 
-  '@rstest/adapter-rspack@0.12.6(@rspack/cli@2.1.8(@rspack/core@2.1.8(@swc/helpers@0.5.19)))(@rspack/core@2.1.8(@swc/helpers@0.5.19))(@rstest/core@0.12.6(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2)))':
+  '@rstest/adapter-rspack@0.12.6(@rspack/cli@2.1.8(@rspack/core@2.1.8(@swc/helpers@0.5.19)))(@rspack/core@2.1.8(@swc/helpers@0.5.19))(@rstest/core@0.12.6(patch_hash=876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2)))':
     dependencies:
       '@rspack/cli': 2.1.8(@rspack/core@2.1.8(@swc/helpers@0.5.19))
       '@rspack/core': 2.1.8(@swc/helpers@0.5.19)
-      '@rstest/core': 0.12.6(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))
+      '@rstest/core': 0.12.6(patch_hash=876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))
 
-  '@rstest/core@0.12.6(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))':
+  '@rstest/core@0.12.6(patch_hash=876516eda2959a1ffb2150f5c878ffda05d1cc8cc8e4a5ac2589f3cd208be3a4)(core-js@3.51.0)(happy-dom@20.14.6)(jsdom@20.0.1(supports-color@10.2.2))':
     dependencies:
       '@rsbuild/core': 2.3.4(core-js@3.51.0)
       '@types/chai': 5.2.3

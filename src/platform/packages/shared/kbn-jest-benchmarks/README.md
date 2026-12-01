@@ -17,3 +17,5 @@ node scripts/bench.js --config src/platform/packages/shared/kbn-jest-benchmarks/
 ```
 
 The benchmark configuration is loaded from the current checkout for both sides. Its shared command dispatches by execution directory: the current checkout uses Rstest; the isolated baseline worktree uses Jest. Select the existing `ci:bench-jest` step for CI; the separate sharded Rstest benchmark is not required.
+
+The regular unit and integration CI jobs execute their selected files through Rstest using `scripts/jest_all --runner=rstest`. Jest retains config discovery, sharding, global setup and teardown, checkpoints, and its existing JUnit, CI-stats, and Scout reporters. A custom runner batches each selected project into Rstest and returns file results to Jest; a missing file, unsupported test environment, or runner failure fails the job. External snapshots use Jest's existing keys, and Rstest cannot update snapshots. These correctness jobs include Jest orchestration overhead; the benchmark candidate executes Rstest directly for resource measurement. Local Jest commands continue to use Jest unless the Rstest runner is selected explicitly.
