@@ -18,7 +18,7 @@ type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'file_exclusions_mode' | 
 const meta: Meta<StoryArgs> = {
   title: 'data_federation/Fields/FileExclusionsField',
   decorators: [fieldStoryDecorator],
-  args: { file_exclusions_mode: 'default', file_exclusions: [] },
+  args: { file_exclusions_mode: 'default' },
   argTypes: {
     file_exclusions_mode: { control: 'inline-radio', options: ['default', 'custom'] },
   },
