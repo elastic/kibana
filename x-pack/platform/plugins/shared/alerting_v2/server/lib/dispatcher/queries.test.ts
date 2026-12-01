@@ -1109,6 +1109,23 @@ describe('IN-list values bypass the ES|QL parser', () => {
       expect(input).not.toContain(MARKER);
     }
   });
+
+  it('keeps every value of a multi-chunk batch out of the parser', () => {
+    // 10 KB pair keys span several budget-sized chunks; every list value contains longSegment.
+    const longSegment = 'm'.repeat(5_000);
+    const alerts = Array.from({ length: 200 }, (_, i) =>
+      createAlert({ rule_id: `${longSegment}-r${i}`, group_hash: `${longSegment}-g${i}` })
+    );
+
+    const { queries, inputs } = parserInputs(() => getSeriesSuppressionsQueries(alerts));
+
+    expect(queries.length).toBeGreaterThanOrEqual(2);
+    expect(queries.join('\n')).toContain(`${longSegment}-r199::${longSegment}-g199`);
+    expect(inputs.length).toBeGreaterThan(0);
+    for (const input of inputs) {
+      expect(input).not.toContain(longSegment);
+    }
+  });
 });
 
 describe('toRequestWithInLists', () => {
