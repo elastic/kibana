@@ -23549,6 +23549,23 @@ paths:
       requestBody:
         content:
           application/json:
+            examples:
+              recallAllAiIndicesRequestExample:
+                description: Example request that searches all AI indices the caller can read
+                summary: Recall from every AI index
+                value:
+                  include:
+                    - ai_index:*
+                  query: What caused the checkout-service latency alert?
+                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+              recallRequestExample:
+                description: Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile
+                summary: Recall from an AI index
+                value:
+                  include:
+                    - ai_index:ops-memory
+                  query: What caused the checkout-service latency alert?
+                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
             schema:
               additionalProperties: false
               type: object
@@ -23598,12 +23615,39 @@ paths:
         '200':
           content:
             application/json:
+              examples:
+                noResultsExample:
+                  description: Nothing in the searched AI indices matched the question, or the caller cannot read their backing indices
+                  summary: No results
+                  value:
+                    results: []
+                    took_ms: 12
+                recallResponseExample:
+                  description: Knowledge Indicators from the AI index, most relevant first. Each result names the AI index it came from
+                  summary: Recalled results
+                  value:
+                    results:
+                      - attributes:
+                          memory.number_of_occurrences: 2
+                        content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                        date: '2026-12-01T09:42:17.000Z'
+                        id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                        source: ai_index:ops-memory
+                    took_ms: 48
               schema:
                 $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_json_response'
           description: The recalled results.
         '403':
           content:
             application/json:
+              examples:
+                manageMemoryRequiredExample:
+                  description: '`user_id` names another user and the caller lacks `contextEngine:manage_memory`'
+                  summary: Missing manage memory privilege
+                  value:
+                    error: Forbidden
+                    message: Acting on the memory of another user requires the [contextEngine:manage_memory] privilege.
+                    statusCode: 403
               schema:
                 additionalProperties: false
                 description: Generic error response.
@@ -23624,6 +23668,21 @@ paths:
         '404':
           content:
             application/json:
+              examples:
+                contextEngineDisabledExample:
+                  description: Context Engine is turned off in this space
+                  summary: Context Engine turned off
+                  value:
+                    error: Not Found
+                    message: Not Found
+                    statusCode: 404
+                memoryDisabledExample:
+                  description: Context Engine memory is turned off and `include` names `session_events` or `session_memory`
+                  summary: Memory turned off
+                  value:
+                    error: Not Found
+                    message: Context Engine memory is turned off.
+                    statusCode: 404
               schema:
                 additionalProperties: false
                 description: Generic error response.
@@ -23644,6 +23703,14 @@ paths:
         '429':
           content:
             application/json:
+              examples:
+                overloadedExample:
+                  description: Elasticsearch rejected the search because it is overloaded. Retry with backoff
+                  summary: Elasticsearch overloaded
+                  value:
+                    error: Too Many Requests
+                    message: 'Elasticsearch rejected the request: too_many_requests'
+                    statusCode: 429
               schema:
                 additionalProperties: false
                 description: Generic error response.
@@ -23664,6 +23731,27 @@ paths:
       summary: Recall context
       tags:
         - context engine
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X POST "${KIBANA_URL}/api/context_engine/_recall" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "Content-Type: application/json" \
+              -H "kbn-xsrf: true" \
+              -d '{
+                "query": "What caused the checkout-service latency alert?",
+                "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
+                "include": ["ai_index:ops-memory"]
+              }'
+        - lang: Console
+          source: |
+            POST kbn:/api/context_engine/_recall
+            {
+              "query": "What caused the checkout-service latency alert?",
+              "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
+              "include": ["ai_index:ops-memory"]
+            }
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
