@@ -13,7 +13,6 @@ import {
   apiTest,
   COMMON_HEADERS,
   createServiceGroup,
-  deleteServiceGroupsByName,
   getServiceMap,
   getServiceMapGroupingNamespace,
   SERVICE_GROUPING_MIN_SERVICES,
@@ -82,6 +81,10 @@ const getServiceGrouping = ({ serviceGrouping }: ServiceMapResponse): ServiceMap
   return serviceGrouping;
 };
 
+// The suite runs in its own space, so saved groups that other suites leave in the default space
+// can't change what the map matches
+const SPACE_ID = 'apm-service-map-grouping';
+
 const [TEAM_ZERO, TEAM_ONE] = SERVICE_MAP_GROUPING_TEAMS;
 const TEAM_ZERO_CORE = TEAM_ZERO.slice(0, 3);
 const anyServiceOf = (services: readonly string[]) =>
@@ -109,7 +112,6 @@ const SAVED_GROUPS = {
     kuery: anyServiceOf([SERVICE_MAP_GROUPING_ELSEWHERE]),
   },
 };
-const SAVED_GROUP_NAMES = Object.values(SAVED_GROUPS).map(({ groupName }) => groupName);
 
 apiTest.describe(
   'Service map grouping',
@@ -121,27 +123,33 @@ apiTest.describe(
 
     apiTest.beforeAll(async ({ apiServices, kbnClient, samlAuth }) => {
       await enableServiceMapGrouping(apiServices);
+      await apiServices.spaces.create({ id: SPACE_ID });
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
       headers = { ...COMMON_HEADERS, ...cookieHeader };
       savedGroupIds = Object.fromEntries(
         await Promise.all(
           Object.entries(SAVED_GROUPS).map(async ([key, group]) => [
             key,
-            await createServiceGroup(kbnClient, group),
+            await createServiceGroup(kbnClient, { spaceId: SPACE_ID, ...group }),
           ])
         )
       );
     });
 
-    apiTest.afterAll(async ({ apiServices, kbnClient }) => {
-      await deleteServiceGroupsByName(kbnClient, SAVED_GROUP_NAMES);
+    apiTest.afterAll(async ({ apiServices }) => {
+      // deleting the space deletes the saved groups in it too
+      await apiServices.spaces.delete(SPACE_ID);
       await removeServiceMapGroupingOverride(apiServices);
     });
 
     apiTest(
       'groups every service on the map by its calls, shown automatically',
       async ({ apiClient }) => {
-        const response = await getServiceMap(apiClient, { headers, query: GROUPING_QUERY });
+        const response = await getServiceMap(apiClient, {
+          spaceId: SPACE_ID,
+          headers,
+          query: GROUPING_QUERY,
+        });
 
         expect(response).toHaveStatusCode(200);
         const serviceGrouping = getServiceGrouping(response.body);
@@ -154,7 +162,11 @@ apiTest.describe(
     );
 
     apiTest('finds each team, named after one of its services', async ({ apiClient }) => {
-      const response = await getServiceMap(apiClient, { headers, query: GROUPING_QUERY });
+      const response = await getServiceMap(apiClient, {
+        spaceId: SPACE_ID,
+        headers,
+        query: GROUPING_QUERY,
+      });
 
       expect(response).toHaveStatusCode(200);
       const serviceGrouping = getServiceGrouping(response.body);
@@ -176,7 +188,11 @@ apiTest.describe(
     apiTest(
       'puts the services every team calls in the shared group, and those cut off from the rest in the not connected group',
       async ({ apiClient }) => {
-        const response = await getServiceMap(apiClient, { headers, query: GROUPING_QUERY });
+        const response = await getServiceMap(apiClient, {
+          spaceId: SPACE_ID,
+          headers,
+          query: GROUPING_QUERY,
+        });
 
         expect(response).toHaveStatusCode(200);
         const membersByGroupId = getMembersByGroupId(getServiceGrouping(response.body));
@@ -200,6 +216,7 @@ apiTest.describe(
         `groups every service by its service.namespace in ${environment}, and those with none in a single group`,
         async ({ apiClient }) => {
           const response = await getServiceMap(apiClient, {
+            spaceId: SPACE_ID,
             headers,
             query: { ...GROUPING_QUERY, environment },
           });
@@ -241,6 +258,7 @@ apiTest.describe(
         `groups every service by its kubernetes.namespace in ${environment}, and those with none in a single group`,
         async ({ apiClient }) => {
           const response = await getServiceMap(apiClient, {
+            spaceId: SPACE_ID,
             headers,
             query: { ...GROUPING_QUERY, environment },
           });
@@ -284,7 +302,11 @@ apiTest.describe(
     apiTest(
       'puts each service in the smallest saved group it matches, and the rest in one group',
       async ({ apiClient }) => {
-        const response = await getServiceMap(apiClient, { headers, query: GROUPING_QUERY });
+        const response = await getServiceMap(apiClient, {
+          spaceId: SPACE_ID,
+          headers,
+          query: GROUPING_QUERY,
+        });
 
         expect(response).toHaveStatusCode(200);
         const serviceGrouping = getServiceGrouping(response.body);
@@ -324,6 +346,7 @@ apiTest.describe(
 
     apiTest('matches saved groups in the selected environment', async ({ apiClient }) => {
       const response = await getServiceMap(apiClient, {
+        spaceId: SPACE_ID,
         headers,
         query: { ...GROUPING_QUERY, environment: SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT },
       });
@@ -345,6 +368,7 @@ apiTest.describe(
       async ({ apiClient }) => {
         // only one team's services, and the few their calls reach
         const response = await getServiceMap(apiClient, {
+          spaceId: SPACE_ID,
           headers,
           query: { ...GROUPING_QUERY, kuery: 'service.name : grouping-t0-*' },
         });
@@ -358,6 +382,7 @@ apiTest.describe(
 
     apiTest('does not group the map of a single service', async ({ apiClient }) => {
       const response = await getServiceMap(apiClient, {
+        spaceId: SPACE_ID,
         headers,
         query: { ...GROUPING_QUERY, serviceName: SERVICE_MAP_GROUPING_TEAMS[0][0] },
       });
