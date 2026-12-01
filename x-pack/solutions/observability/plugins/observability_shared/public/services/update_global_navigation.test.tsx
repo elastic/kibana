@@ -10,7 +10,6 @@ import type { App, AppDeepLink, ApplicationStart, AppUpdater } from '@kbn/core/p
 import { AppStatus, type PricingServiceStart } from '@kbn/core/public';
 import { casesFeatureId } from '../../common';
 import {
-  hasClassicAlertsReadCapability,
   hasClassicRulesReadCapability,
   hasObservabilityAlertReadCapabilities,
   hasObservabilityRuleReadCapabilities,
@@ -90,7 +89,7 @@ describe('hasObservabilityRuleReadCapabilities', () => {
   });
 });
 
-describe('classic rules and alerts read', () => {
+describe('classic rules read', () => {
   const capabilities = (features: Record<string, unknown>) =>
     ({
       navLinks: {},
@@ -103,43 +102,19 @@ describe('classic rules and alerts read', () => {
     ['an observability nav link', { navLinks: { apm: true } }],
     ['logs show', { logs: { show: true } }],
     ['stack rules show', { stackAlerts: { show: true } }],
-  ])('treats %s as rule and alert read', (_label, features) => {
-    expect(hasClassicRulesReadCapability(capabilities(features))).toBe(true);
-    expect(hasClassicAlertsReadCapability(capabilities(features))).toBe(true);
-  });
-
-  it.each([
     ['the machine learning app privilege', { navLinks: { ml: true } }],
     ['data set quality show', { dataQuality: { show: true } }],
-  ])('treats %s as rule read but not alert read', (_label, features) => {
+  ])('treats %s as rule read', (_label, features) => {
     expect(hasClassicRulesReadCapability(capabilities(features))).toBe(true);
-    expect(hasClassicAlertsReadCapability(capabilities(features))).toBe(false);
   });
 
-  it('treats observability alerts and stack alerts only as alert read', () => {
+  it('does not treat alert-only features as rule read', () => {
     expect(
       hasClassicRulesReadCapability(capabilities({ observabilityAlerts: { show: true } }))
     ).toBe(false);
-    expect(
-      hasClassicAlertsReadCapability(capabilities({ observabilityAlerts: { show: true } }))
-    ).toBe(true);
     expect(hasClassicRulesReadCapability(capabilities({ stackAlertsOnly: { show: true } }))).toBe(
       false
     );
-    expect(hasClassicAlertsReadCapability(capabilities({ stackAlertsOnly: { show: true } }))).toBe(
-      true
-    );
-  });
-
-  it('treats machine learning alert read plus security rules read as alert read', () => {
-    const mlAndSecurityRules = capabilities({
-      navLinks: { ml: true },
-      ml: { canUseMlAlerts: true, isADEnabled: true },
-      securitySolutionRulesV4: { read_rules: true },
-    });
-
-    expect(hasClassicRulesReadCapability(mlAndSecurityRules)).toBe(true);
-    expect(hasClassicAlertsReadCapability(mlAndSecurityRules)).toBe(true);
   });
 
   it('returns false for Actions and Connectors, Classic Rules Settings, and Security rules', () => {
@@ -159,9 +134,7 @@ describe('classic rules and alerts read', () => {
     });
 
     expect(hasClassicRulesReadCapability(actionsAndConnectors)).toBe(false);
-    expect(hasClassicAlertsReadCapability(actionsAndConnectors)).toBe(false);
     expect(hasClassicRulesReadCapability(securityRules)).toBe(false);
-    expect(hasClassicAlertsReadCapability(securityRules)).toBe(false);
   });
 });
 

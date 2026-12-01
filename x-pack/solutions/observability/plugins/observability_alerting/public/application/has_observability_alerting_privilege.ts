@@ -7,8 +7,8 @@
 
 import type { Capabilities } from '@kbn/core/public';
 import {
-  hasClassicAlertsReadCapability,
   hasClassicRulesReadCapability,
+  hasObservabilityAlertReadCapabilities,
 } from '@kbn/observability-shared-plugin/public';
 
 const ALERTING_V2_FEATURE_IDS: Record<string, string> = {
@@ -50,4 +50,4 @@ export const getObservabilityRulesTabVisibility = (
 
 /** Capability-based check: does the user have any observability alerting access? */
 export const hasObservabilityAlertsV1Capability = (capabilities: Capabilities): boolean =>
-  hasClassicAlertsReadCapability(capabilities);
+  hasObservabilityAlertReadCapabilities(capabilities);

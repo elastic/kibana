@@ -15,10 +15,7 @@ import type {
 } from '@kbn/core/public';
 import { AppStatus, type PricingServiceStart } from '@kbn/core/public';
 import { CasesDeepLinkId } from '@kbn/cases-plugin/public';
-import {
-  hasPlatformAlertReadCapabilities,
-  hasPlatformRuleReadCapabilities,
-} from '@kbn/rule-data-utils';
+import { hasPlatformRuleReadCapabilities } from '@kbn/rule-data-utils';
 import { casesFeatureId } from '../../common';
 
 /** Observability features whose privileges grant classic rule read. */
@@ -44,11 +41,6 @@ export function hasObservabilityAlertReadCapabilities(capabilities: Capabilities
 export const hasClassicRulesReadCapability = (capabilities: Capabilities): boolean =>
   hasObservabilityRuleReadCapabilities(capabilities) ||
   hasPlatformRuleReadCapabilities(capabilities);
-
-/** Any privilege that can read classic alerts, including alert-only features. */
-export const hasClassicAlertsReadCapability = (capabilities: Capabilities): boolean =>
-  hasObservabilityAlertReadCapabilities(capabilities) ||
-  hasPlatformAlertReadCapabilities(capabilities);
 
 function hasAccessToCases(capabilities: Capabilities): boolean {
   return Boolean(capabilities[casesFeatureId]?.read_cases);

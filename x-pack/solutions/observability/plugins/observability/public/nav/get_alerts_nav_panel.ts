@@ -19,7 +19,6 @@ import {
   type ObservabilityAlertingLinkId,
 } from '@kbn/deeplinks-observability';
 import {
-  hasClassicAlertsReadCapability,
   hasClassicRulesReadCapability,
   hasObservabilityAlertReadCapabilities,
 } from '@kbn/observability-shared-plugin/public';
@@ -61,7 +60,7 @@ const hasManagementCapability = (core: CoreStart, capabilityId: string): boolean
 
 /** Gate for the Alerting panel Alerts link. */
 export const canReadV1Alerts = (core: CoreStart): boolean =>
-  hasClassicAlertsReadCapability(core.application.capabilities);
+  hasObservabilityAlertReadCapabilities(core.application.capabilities);
 
 /** Gate for the observability-overview Alerts table link. */
 export const canListClassicAlertsTable = (core: CoreStart): boolean =>

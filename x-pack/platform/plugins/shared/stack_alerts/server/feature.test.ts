@@ -10,7 +10,6 @@ import { coreMock } from '@kbn/core/server/mocks';
 import { alertsMock } from '@kbn/alerting-plugin/server/mocks';
 import { featuresPluginMock } from '@kbn/features-plugin/server/mocks';
 import {
-  hasPlatformAlertReadCapabilities,
   hasPlatformRuleReadCapabilities,
   STACK_ALERTS_SHOW_UI_CAPABILITY,
 } from '@kbn/rule-data-utils';
@@ -190,7 +189,7 @@ describe('Stack Alerts Feature Privileges', () => {
   });
 
   test.each(['all', 'read'] as const)(
-    'the %s privilege is recognized as classic rule and alert read',
+    'the %s privilege is recognized as classic rule read',
     (level) => {
       const privilege = BUILT_IN_ALERTS_FEATURE.privileges?.[level];
       const ui = Object.fromEntries(
@@ -206,14 +205,13 @@ describe('Stack Alerts Feature Privileges', () => {
         0
       );
       expect(hasPlatformRuleReadCapabilities(capabilities)).toBe(true);
-      expect(hasPlatformAlertReadCapabilities(capabilities)).toBe(true);
     }
   );
 });
 
-describe('Stack Alerts Only feature and the classic alerts gate', () => {
+describe('Stack Alerts Only feature and the classic rules gate', () => {
   test.each(['all', 'read'] as const)(
-    'the %s privilege is alert read and not rule read',
+    'the %s privilege is not rule read',
     (level) => {
       const privilege = STACK_ALERTS_ONLY_FEATURE.privileges?.[level];
       const ui = Object.fromEntries(
@@ -226,7 +224,6 @@ describe('Stack Alerts Only feature and the classic alerts gate', () => {
 
       expect(privilege?.management?.insightsAndAlerting).not.toContain('triggersActionsRules');
       expect(hasPlatformRuleReadCapabilities(capabilities)).toBe(false);
-      expect(hasPlatformAlertReadCapabilities(capabilities)).toBe(true);
     }
   );
 });

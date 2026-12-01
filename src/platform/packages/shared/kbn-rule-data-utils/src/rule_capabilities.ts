@@ -10,7 +10,6 @@
 import type { Capabilities } from '@kbn/core-capabilities-common';
 import {
   STACK_ALERTS_FEATURE_ID,
-  STACK_ALERTS_ONLY_FEATURE_ID,
   STACK_ALERTS_SHOW_UI_CAPABILITY,
 } from './rule_types/stack_rules';
 
@@ -32,44 +31,3 @@ export const hasPlatformRuleReadCapabilities = (capabilities: Capabilities): boo
   capabilities[STACK_ALERTS_FEATURE_ID]?.[STACK_ALERTS_SHOW_UI_CAPABILITY] === true ||
   capabilities.navLinks?.[ML_APP_ID] === true ||
   capabilities[DATA_QUALITY_FEATURE_ID]?.show === true;
-
-// ML Read sets canUseMlAlerts even when anomaly detection is disabled and its rule type is not registered.
-const ML_ANOMALY_ALERT_READ_CAPABILITY = 'canUseMlAlerts';
-const ML_ANOMALY_DETECTION_ENABLED_CAPABILITY = 'isADEnabled';
-
-/**
- * UI capabilities whose privileges include the `rac` API.
- * Literals match the Security Solution feature ids so this platform package does not depend on it.
- * Observability features that grant `rac` are checked in `@kbn/observability-shared-plugin`.
- */
-const RAC_UI_CAPABILITIES = [
-  ['siem', 'show'],
-  ['siemV2', 'show'],
-  ['siemV3', 'show'],
-  ['siemV4', 'show'],
-  ['siemV5', 'show'],
-  ['securitySolutionRulesV1', 'read_rules'],
-  ['securitySolutionRulesV2', 'read_rules'],
-  ['securitySolutionRulesV3', 'read_rules'],
-  ['securitySolutionRulesV4', 'read_rules'],
-  ['securitySolutionAlertsV1', 'read_alerts'],
-] as const;
-
-const hasMlAnomalyAlertRead = (capabilities: Capabilities): boolean =>
-  capabilities.ml?.[ML_ANOMALY_ALERT_READ_CAPABILITY] === true &&
-  capabilities.ml?.[ML_ANOMALY_DETECTION_ENABLED_CAPABILITY] === true;
-
-const hasRacFromAnotherFeature = (capabilities: Capabilities): boolean =>
-  RAC_UI_CAPABILITIES.some(
-    ([featureId, capabilityId]) => capabilities[featureId]?.[capabilityId] === true
-  );
-
-/**
- * True when the user can read classic alerts and call `rac`.
- * Stack Alerts grants both. Machine Learning grants anomaly-detection alert read only while
- * anomaly detection is enabled, and only when another feature grants `rac`.
- */
-export const hasPlatformAlertReadCapabilities = (capabilities: Capabilities): boolean =>
-  capabilities[STACK_ALERTS_FEATURE_ID]?.[STACK_ALERTS_SHOW_UI_CAPABILITY] === true ||
-  capabilities[STACK_ALERTS_ONLY_FEATURE_ID]?.show === true ||
-  (hasMlAnomalyAlertRead(capabilities) && hasRacFromAnotherFeature(capabilities));

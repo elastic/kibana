@@ -88,7 +88,6 @@ export {
   hasObservabilityRuleReadCapabilities,
   hasObservabilityAlertReadCapabilities,
   hasClassicRulesReadCapability,
-  hasClassicAlertsReadCapability,
 } from './services/update_global_navigation';
 
 export {
