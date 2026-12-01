@@ -455,6 +455,22 @@ describe('listAttributeValues', () => {
       ]);
     });
 
+    it('still reports a partial answer when the source has no readable index', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, {
+        [KUBELET]: { values: [], isUnreadable: true, isPartial: true },
+      });
+
+      const response = await listAttributeValues(dependencies, request());
+
+      expect(response.errors).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ indexPattern: KUBELET, kind: 'partial' }),
+          expect.objectContaining({ indexPattern: KUBELET, kind: 'noReadableIndex' }),
+        ])
+      );
+    });
+
     it('reports a partial answer and keeps its values', async () => {
       const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
       answerByPattern(esClient, { [KUBELET]: { values: ['eu'], isPartial: true } });

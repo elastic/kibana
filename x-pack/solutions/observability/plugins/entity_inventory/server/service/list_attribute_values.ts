@@ -184,6 +184,14 @@ export const listAttributeValues = async (
       });
       return;
     }
+    if (outcome.value.isPartial) {
+      errors.push({
+        indexPattern: plan.indexPattern,
+        kind: 'partial',
+        status: null,
+        reason: partialValuesReason(),
+      });
+    }
     // `last_seen` is `MAX(@timestamp)`: typed `null` when no readable index behind the pattern maps
     // it, which is the only signal for a pattern that matches nothing the user may read.
     const lastSeen = outcome.value.columns.find(({ name }) => name === LAST_SEEN_COLUMN);
@@ -195,14 +203,6 @@ export const listAttributeValues = async (
         reason: noReadableIndexReason(plan.indexPattern),
       });
       return;
-    }
-    if (outcome.value.isPartial) {
-      errors.push({
-        indexPattern: plan.indexPattern,
-        kind: 'partial',
-        status: null,
-        reason: partialValuesReason(),
-      });
     }
     outcome.value.rows.forEach((row) => {
       const value = row[ATTRIBUTE_VALUE_COLUMN];
