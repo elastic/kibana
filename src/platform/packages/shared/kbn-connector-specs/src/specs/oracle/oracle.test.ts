@@ -169,8 +169,18 @@ describe('OracleConnector', () => {
       'a b',
       '(ADDRESS=(HOST=x))',
       '[::1]',
+      'db:1521',
+      'abc:def',
+      '1:2:3',
     ])('rejects the host %s, which is not a single address', (host) => {
       expect(configSchema.safeParse(makeConfig({ host })).success).toBe(false);
+    });
+
+    it('rejects an oversized host quickly instead of backtracking', () => {
+      const started = Date.now();
+      const result = configSchema.safeParse(makeConfig({ host: `${':'.repeat(100000)}!` }));
+      expect(result.success).toBe(false);
+      expect(Date.now() - started).toBeLessThan(1000);
     });
 
     it.each(['db.example.com', 'db_1.internal', '10.0.0.5', '::1', 'fe80::1', '2001:db8::5'])(

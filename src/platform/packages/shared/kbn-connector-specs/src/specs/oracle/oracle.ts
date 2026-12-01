@@ -53,8 +53,14 @@ import {
   SearchRowsInputSchema,
 } from './types';
 
-// A DNS name or IPv4 address, or an IPv6 literal without brackets (the client adds them).
-const SINGLE_HOST_PATTERN = /^(?:[A-Za-z0-9_.-]+|[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)$/;
+const MAX_HOST_LENGTH = 253;
+const HOSTNAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
+
+// A DNS name or IPv4 address, or an IPv6 literal without brackets (the client adds them). The length is checked
+// first because Zod still runs this check on a value that is over `.max()`, and the IPv6 check must not see it.
+const isSingleHost = (value: string): boolean =>
+  value.length <= MAX_HOST_LENGTH &&
+  (HOSTNAME_PATTERN.test(value) || z.ipv6().safeParse(value).success);
 
 const getCurrentSchema = async (ctx: ActionContext): Promise<string> => {
   const { rows } = await runQuery(
@@ -132,11 +138,11 @@ export const OracleConnector: ConnectorSpec = {
       host: z
         .string()
         .min(1)
-        .max(253)
+        .max(MAX_HOST_LENGTH)
         // The host is placed in an Easy Connect string, where `,` lists several addresses and `/` or `?` start the
         // service name and parameters. Accept exactly one hostname or IP address so the outbound host and proxy
         // checks apply to the only address the driver can dial.
-        .regex(SINGLE_HOST_PATTERN, {
+        .refine(isSingleHost, {
           message:
             'Host must be a single hostname or IP address, without a protocol prefix, port, or path',
         })
