@@ -193,7 +193,7 @@ export const initializeDataControlManager = async <EditorState extends object = 
 
   // The field of an ES|QL control is the column of its query, so it is derived and never stored
   const fieldName$ = new BehaviorSubject<string | undefined>(
-    state.values_source === ControlValuesSource.ESQL ? undefined : state.field_name ?? ''
+    state.values_source === ControlValuesSource.ESQL ? undefined : (state.field_name ?? '')
   );
   const fieldNameSubscription = dataControlStateManager.api.valuesSource$
     .pipe(
@@ -347,13 +347,11 @@ export const initializeDataControlManager = async <EditorState extends object = 
     dataControlStateManager.api.dataViewId$,
     dataControlStateManager.api.fieldName$,
   ]).pipe(
-    map(
-      ([dataViewId, fieldName]): ValuesSourceSelection => ({
-        kind: 'dataView',
-        sourceId: dataViewId ?? '',
-        fieldName,
-      })
-    )
+    map(([dataViewId, fieldName]): ValuesSourceSelection => ({
+      kind: 'dataView',
+      sourceId: dataViewId ?? '',
+      fieldName,
+    }))
   );
   const esqlSelection$ = combineLatest([
     resolvedSource$.pipe(

@@ -12,7 +12,7 @@ import type { FilterableSource } from '@kbn/data-source';
 import type { CreateControlTypeAction } from '../../../actions/control_panel_actions';
 import { useControlType } from './use_control_type';
 
-const buildSource = (name: string) => ({ id: name, title: name } as unknown as FilterableSource);
+const buildSource = (name: string) => ({ id: name, title: name }) as unknown as FilterableSource;
 
 describe('useControlType', () => {
   const sourceOfNumbers = buildSource('numbers');

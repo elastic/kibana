@@ -67,8 +67,8 @@ export const useControlType = ({
     (selectedControlType && isCompatible[selectedControlType]);
   const controlType = keepSelectedType
     ? selectedControlType
-    : Object.values(controlActionRegistry).find(({ type }) => isCompatible[type])?.type ??
-      selectedControlType;
+    : (Object.values(controlActionRegistry).find(({ type }) => isCompatible[type])?.type ??
+      selectedControlType);
 
   const isControlTypeConfirmed = Boolean(
     isResultCurrent && source && fieldName && controlType && isCompatible[controlType]
