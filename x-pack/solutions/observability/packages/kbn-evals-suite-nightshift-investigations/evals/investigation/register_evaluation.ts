@@ -154,7 +154,7 @@ export const registerInvestigationEvaluation = ({
           log,
         };
         // Every task's events must have a rubric, or the task would silently go unscored.
-        const orcaRubrics = orca ? await loadOrcaRubrics(evalsClient) : undefined;
+        const orcaRubrics = orca ? await loadOrcaRubrics() : undefined;
         if (orcaRubrics) assertOrcaRubricsCover(selectedExamples, orcaRubrics);
         const judges = createInvestigationJudges(judgeDeps);
         const evaluators = [

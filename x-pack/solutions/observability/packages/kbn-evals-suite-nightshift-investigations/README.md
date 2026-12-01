@@ -1148,16 +1148,19 @@ ORCA_PARITY_FIXTURES=/tmp/parity_harbor.json node scripts/jest \
   x-pack/solutions/observability/packages/kbn-evals-suite-nightshift-investigations/evals/investigation/orca/check_prediction.test.ts
 ```
 
-**Rubrics.** The 32 rubric files the public tasks use live in the Golden dataset
-`nightshift/orca-bench-rubrics-v1` (`61ed5e46-7734-53a3-8396-f01ab4c47454`, 32 examples, sha256
-`6f02f19ae6ec61dfd92d5a5e838737d9eaa4fc3421e149e65c15fda4050ee6d6`), one example per event id:
-input `{event_id}`, output `{rubric}`, the task's `tests/rubrics/<event_id>.json` unchanged. Tasks
-reference them through `metadata.orca_expected.events[].event_id`. They are a dataset of their own
-rather than task metadata because the 755 would carry about 32 MB of them, over the dataset API's
-5 MB request limit. The eval loads the release by name and fails before any judge
-runs when its id, count or content digest ([`rubrics.ts`](evals/investigation/orca/rubrics.ts))
-differs. The digest keeps each rubric's key order, which the judge prompt renders in. ORCA's data and rubrics are CC BY 4.0, (c) the ORCA-bench authors; keep that attribution
-when sharing results or the rubrics.
+**Rubrics.** The 32 rubric files the public tasks use are stored in GCS as one JSON object keyed
+by event id, `gs://nightshift-datasets/orca-bench/rubrics/v1/rubrics.json` (sha256
+`6f02f19ae6ec61dfd92d5a5e838737d9eaa4fc3421e149e65c15fda4050ee6d6`), each the task's
+`tests/rubrics/<event_id>.json` unchanged. Tasks reference them through
+`metadata.orca_expected.events[].event_id`. They are kept apart from the tasks because the 755 would
+carry about 32 MB of them, over the dataset API's 5 MB request limit, and out of the repository
+because the sandbox can clone it. The eval reads the file with the evals service account in
+`GCS_CREDENTIALS` (exported in CI and by the `dev-vault` profile) and fails before any judge runs
+when its count or content digest ([`rubrics.ts`](evals/investigation/orca/rubrics.ts)) differs. The
+digest keeps each rubric's key order, which the judge prompt renders in. A changed rubric is a new
+version (`v2/`), uploaded without overwriting and pinned in `ORCA_RUBRICS_RELEASE`. ORCA's data and
+rubrics are CC BY 4.0, (c) the ORCA-bench authors; keep that attribution when sharing results or
+the rubrics.
 
 The judge is `eis-openai-gpt-5-4`, the paper's judge model, not the agent connector (Customer-0's
 judges bind to `eis-openai-gpt-6-sol`). An incident's

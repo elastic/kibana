@@ -8,44 +8,39 @@
 import assert from 'assert';
 import { createHash } from 'crypto';
 import { z, lazySchema } from '@kbn/zod/v4';
-import type { EvalsClient } from '@kbn/evals';
 import type { InvestigationExample } from '../types';
 import type { OrcaExpected, OrcaRubric } from './check_prediction';
+import type { ReadGcsObject } from './read_gcs_object';
+import { readGcsObject } from './read_gcs_object';
 
-/** A Golden dataset of ORCA rubrics, pinned by identity, size and content. */
+/** A stored file of ORCA rubrics, pinned by location, size and content. */
 export interface OrcaRubricsRelease {
-  readonly id: string;
-  readonly name: string;
-  readonly examples: number;
+  readonly uri: string;
+  readonly rubrics: number;
   readonly sha256: string;
 }
 
 /**
- * ORCA's 32 rubric files (CC BY 4.0, the ORCA-bench authors), one example per event id: input
- * `{event_id}`, output `{rubric}`. Tasks reference them through `orca_expected.events[].event_id`.
+ * ORCA's 32 rubric files (CC BY 4.0, the ORCA-bench authors) as one JSON object keyed by event id,
+ * each rubric unchanged. Tasks reference them through `orca_expected.events[].event_id`. A changed
+ * rubric is a new version (`v2/`); never overwrite a stored one.
  *
  * The port renders only the rubric shapes these 32 hold, so bump `sha256` only after the parity
  * test passes against the new rubrics with `ORCA_PARITY_FIXTURES` set (see
  * `__fixtures__/generate_parity_fixtures.py`): that run checks the fixture's rubrics hash to it.
  */
 export const ORCA_RUBRICS_RELEASE: OrcaRubricsRelease = {
-  id: '61ed5e46-7734-53a3-8396-f01ab4c47454',
-  name: 'nightshift/orca-bench-rubrics-v1',
-  examples: 32,
+  uri: 'gs://nightshift-datasets/orca-bench/rubrics/v1/rubrics.json',
+  rubrics: 32,
   sha256: '6f02f19ae6ec61dfd92d5a5e838737d9eaa4fc3421e149e65c15fda4050ee6d6',
 };
 
-const rubricExamplesSchema = lazySchema(() =>
-  z.array(
-    z.object({
-      input: z.object({ event_id: z.string().min(1) }),
-      output: z.object({ rubric: z.record(z.string(), z.json()) }),
-    })
-  )
+const rubricsFileSchema = lazySchema(() =>
+  z.record(z.string().min(1), z.record(z.string(), z.json()))
 );
 
 /**
- * Identifies the rubric set's content, independent of example order. Object-key order counts: the
+ * Identifies the rubric set's content, independent of entry order. Object-key order counts: the
  * judge prompt renders labels and attributes in the order the rubric file lists them.
  */
 export const getOrcaRubricsHash = (rubrics: ReadonlyMap<string, OrcaRubric>): string => {
@@ -55,28 +50,21 @@ export const getOrcaRubricsHash = (rubrics: ReadonlyMap<string, OrcaRubric>): st
   return createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 };
 
-/** Fetches the pinned rubric release from Golden, keyed by event id, and checks its content. */
+/** Reads the pinned rubric release from GCS, keyed by event id, and checks its content. */
 export const loadOrcaRubrics = async (
-  client: Pick<EvalsClient, 'getDatasetByName'>,
+  readObject: ReadGcsObject = readGcsObject,
   release: OrcaRubricsRelease = ORCA_RUBRICS_RELEASE
 ): Promise<ReadonlyMap<string, OrcaRubric>> => {
-  const dataset = await client.getDatasetByName(release.name);
-  assert(dataset, `ORCA rubrics ${release.name} are missing from Golden`);
-  assert(
-    dataset.id === release.id,
-    'ORCA rubric dataset identity differs from the pinned Golden release'
-  );
-  const examples = rubricExamplesSchema.parse(dataset.examples);
   const rubrics = new Map(
-    examples.map(({ input, output }) => [input.event_id, output.rubric] as const)
+    Object.entries(rubricsFileSchema.parse(JSON.parse(await readObject(release.uri))))
   );
   assert(
-    examples.length === release.examples && rubrics.size === release.examples,
-    `ORCA rubric dataset must hold ${release.examples} distinct event ids`
+    rubrics.size === release.rubrics,
+    `ORCA rubrics ${release.uri} must hold ${release.rubrics} event ids, not ${rubrics.size}`
   );
   assert(
     getOrcaRubricsHash(rubrics) === release.sha256,
-    'ORCA rubric content differs from the pinned release; publish and review a new release'
+    'ORCA rubric content differs from the pinned release; upload and review a new version'
   );
   return rubrics;
 };
