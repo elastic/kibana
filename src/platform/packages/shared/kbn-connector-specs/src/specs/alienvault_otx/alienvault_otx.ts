@@ -26,6 +26,38 @@ import type { ConnectorSpec } from '../../connector_spec';
 // OTX documents no indicator length limit; URL indicators returned by getPulse can exceed 2048 characters.
 const MAX_INDICATOR_LENGTH = 8192;
 
+const OTX_API = 'https://otx.alienvault.com/api/v1';
+
+// The sections OTX serves for each indicator type.
+const INDICATOR_SECTIONS = {
+  IPv4: ['general', 'reputation', 'geo', 'malware', 'url_list', 'passive_dns'],
+  IPv6: ['general', 'reputation', 'geo', 'malware', 'url_list', 'passive_dns'],
+  domain: ['general', 'geo', 'malware', 'url_list', 'passive_dns'],
+  hostname: ['general', 'geo', 'malware', 'url_list', 'passive_dns'],
+  url: ['general', 'url_list'],
+  'FileHash-MD5': ['general', 'analysis'],
+  'FileHash-SHA1': ['general', 'analysis'],
+  'FileHash-SHA256': ['general', 'analysis'],
+} as const;
+
+type IndicatorType = keyof typeof INDICATOR_SECTIONS;
+
+const INDICATOR_TYPES = Object.keys(INDICATOR_SECTIONS) as [IndicatorType, ...IndicatorType[]];
+
+const SECTIONS = [
+  'general',
+  'reputation',
+  'geo',
+  'malware',
+  'url_list',
+  'passive_dns',
+  'analysis',
+] as const;
+
+// OTX serves every kind of file hash under one path segment.
+const indicatorUrl = (type: IndicatorType, indicator: string, section: string) =>
+  `${OTX_API}/indicators/${type.startsWith('FileHash-') ? 'file' : type}/${indicator}/${section}`;
+
 export const AlienVaultOTXConnector: ConnectorSpec = {
   metadata: {
     id: '.alienvault-otx',
@@ -49,38 +81,39 @@ export const AlienVaultOTXConnector: ConnectorSpec = {
         'Look up threat intelligence for a single indicator (IP, domain, hostname, URL, or file hash) in AlienVault OTX. ' +
         'Returns the requested section of indicator data (defaults to "general"); use getRelatedPulses to list the pulses referencing it.',
       input: lazySchema(() =>
-        z.object({
-          indicatorType: z
-            .enum([
-              'IPv4',
-              'IPv6',
-              'domain',
-              'hostname',
-              'url',
-              'FileHash-MD5',
-              'FileHash-SHA1',
-              'FileHash-SHA256',
-            ])
-            .describe('Indicator type'),
-          indicator: z.string().max(MAX_INDICATOR_LENGTH).describe('Indicator value'),
-          section: z
-            .string()
-            .max(50)
-            .optional()
-            .describe(
-              'Specific section to retrieve (e.g. general, reputation, geo, malware, url_list, passive_dns, analysis). Defaults to general'
-            ),
-        })
+        z
+          .object({
+            indicatorType: z.enum(INDICATOR_TYPES).describe('Indicator type'),
+            indicator: z.string().max(MAX_INDICATOR_LENGTH).describe('Indicator value'),
+            section: z
+              .enum(SECTIONS)
+              .optional()
+              .describe(
+                'Section to retrieve; defaults to general. IPv4 and IPv6: general, reputation, geo, malware, url_list, passive_dns. ' +
+                  'domain and hostname: general, geo, malware, url_list, passive_dns. url: general, url_list. File hashes: general, analysis.'
+              ),
+          })
+          .refine(
+            ({ indicatorType, section }) =>
+              section === undefined ||
+              (INDICATOR_SECTIONS[indicatorType] as readonly string[]).includes(section),
+            { message: 'OTX has no such section for this indicator type', path: ['section'] }
+          )
       ),
       handler: async (ctx, input) => {
-        const typedInput = input as { indicatorType: string; indicator: string; section?: string };
-        const section = typedInput.section || 'general';
-        const response = await ctx.client.get(
-          `https://otx.alienvault.com/api/v1/indicators/${typedInput.indicatorType}/${typedInput.indicator}/${section}`
-        );
+        const {
+          indicatorType,
+          indicator,
+          section = 'general',
+        } = input as {
+          indicatorType: IndicatorType;
+          indicator: string;
+          section?: string;
+        };
+        const response = await ctx.client.get(indicatorUrl(indicatorType, indicator, section));
         return {
-          indicator: typedInput.indicator,
-          type: typedInput.indicatorType,
+          indicator,
+          type: indicatorType,
           data: response.data,
         };
       },
@@ -90,7 +123,7 @@ export const AlienVaultOTXConnector: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'List threat pulses from the OTX feeds the API key is subscribed to, optionally filtered by a search query. ' +
+        'Search all OTX pulses for a query, or without one, list the pulses from the feeds the API key is subscribed to. ' +
         'Returns a paginated list with total count and a next-page link; use getPulse for full details of one pulse.',
       input: lazySchema(() =>
         z.object({
@@ -107,16 +140,18 @@ export const AlienVaultOTXConnector: ConnectorSpec = {
         })
       ),
       handler: async (ctx, input) => {
-        const typedInput = input as { query?: string; page?: number; limit?: number };
+        const {
+          query,
+          page = 1,
+          limit = 20,
+        } = input as {
+          query?: string;
+          page?: number;
+          limit?: number;
+        };
         const response = await ctx.client.get(
-          'https://otx.alienvault.com/api/v1/pulses/subscribed',
-          {
-            params: {
-              ...(typedInput.query && { q: typedInput.query }),
-              page: typedInput.page || 1,
-              limit: typedInput.limit || 20,
-            },
-          }
+          query ? `${OTX_API}/search/pulses` : `${OTX_API}/pulses/subscribed`,
+          { params: { ...(query && { q: query }), page, limit } }
         );
         return {
           count: response.data.count,
@@ -138,9 +173,7 @@ export const AlienVaultOTXConnector: ConnectorSpec = {
       ),
       handler: async (ctx, input) => {
         const typedInput = input as { pulseId: string };
-        const response = await ctx.client.get(
-          `https://otx.alienvault.com/api/v1/pulses/${typedInput.pulseId}`
-        );
+        const response = await ctx.client.get(`${OTX_API}/pulses/${typedInput.pulseId}`);
         return {
           id: response.data.id,
           name: response.data.name,
@@ -162,30 +195,21 @@ export const AlienVaultOTXConnector: ConnectorSpec = {
         'Use this to find threat campaigns associated with an indicator; returns the pulse count and pulse summaries.',
       input: lazySchema(() =>
         z.object({
-          indicatorType: z
-            .enum([
-              'IPv4',
-              'IPv6',
-              'domain',
-              'hostname',
-              'url',
-              'FileHash-MD5',
-              'FileHash-SHA1',
-              'FileHash-SHA256',
-            ])
-            .describe('Indicator type'),
+          indicatorType: z.enum(INDICATOR_TYPES).describe('Indicator type'),
           indicator: z.string().max(MAX_INDICATOR_LENGTH).describe('Indicator value'),
         })
       ),
       handler: async (ctx, input) => {
-        const typedInput = input as { indicatorType: string; indicator: string };
-        const response = await ctx.client.get(
-          `https://otx.alienvault.com/api/v1/indicators/${typedInput.indicatorType}/${typedInput.indicator}/pulses`
-        );
+        const { indicatorType, indicator } = input as {
+          indicatorType: IndicatorType;
+          indicator: string;
+        };
+        // OTX lists an indicator's pulses in its general section; there is no pulses section.
+        const response = await ctx.client.get(indicatorUrl(indicatorType, indicator, 'general'));
         return {
-          indicator: typedInput.indicator,
-          count: response.data.count,
-          pulses: response.data.results,
+          indicator,
+          count: response.data.pulse_info?.count,
+          pulses: response.data.pulse_info?.pulses,
         };
       },
     },
@@ -193,7 +217,7 @@ export const AlienVaultOTXConnector: ConnectorSpec = {
 
   test: {
     handler: async (ctx) => {
-      await ctx.client.get('https://otx.alienvault.com/api/v1/pulses/subscribed', {
+      await ctx.client.get(`${OTX_API}/pulses/subscribed`, {
         params: { limit: 1 },
       });
       return {};

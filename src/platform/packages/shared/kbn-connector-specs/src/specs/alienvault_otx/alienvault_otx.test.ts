@@ -66,6 +66,37 @@ describe('AlienVaultOTXConnector', () => {
         'https://otx.alienvault.com/api/v1/indicators/domain/example.com/general'
       );
     });
+
+    it('should look up file hashes of every kind under the file path', async () => {
+      mockClient.get.mockResolvedValue({ data: {} });
+
+      await AlienVaultOTXConnector.actions.getIndicator.handler(mockContext, {
+        indicatorType: 'FileHash-SHA256',
+        indicator: 'abc123',
+        section: 'analysis',
+      });
+
+      expect(mockClient.get).toHaveBeenCalledWith(
+        'https://otx.alienvault.com/api/v1/indicators/file/abc123/analysis'
+      );
+    });
+
+    it.each([
+      ['IPv4', 'reputation', true],
+      ['url', 'url_list', true],
+      ['FileHash-MD5', 'analysis', true],
+      ['url', 'geo', false],
+      ['domain', 'reputation', false],
+      ['IPv4', 'analysis', false],
+    ])('accepts the %s section %s: %s', (indicatorType, section, expected) => {
+      expect(
+        AlienVaultOTXConnector.actions.getIndicator.input.safeParse({
+          indicatorType,
+          indicator: 'x',
+          section,
+        }).success
+      ).toBe(expected);
+    });
   });
 
   describe('searchPulses action', () => {
@@ -86,7 +117,7 @@ describe('AlienVaultOTXConnector', () => {
       });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://otx.alienvault.com/api/v1/pulses/subscribed',
+        'https://otx.alienvault.com/api/v1/search/pulses',
         {
           params: {
             q: 'malware',
@@ -163,11 +194,11 @@ describe('AlienVaultOTXConnector', () => {
   });
 
   describe('getRelatedPulses action', () => {
-    it('should retrieve related pulses for an indicator', async () => {
+    it('should retrieve related pulses from the general section', async () => {
       const mockResponse = {
         data: {
-          count: 3,
-          results: [{ id: '1', name: 'Related Pulse 1' }],
+          indicator: '8.8.8.8',
+          pulse_info: { count: 3, pulses: [{ id: '1', name: 'Related Pulse 1' }] },
         },
       };
       mockClient.get.mockResolvedValue(mockResponse);
@@ -178,7 +209,7 @@ describe('AlienVaultOTXConnector', () => {
       });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        'https://otx.alienvault.com/api/v1/indicators/IPv4/8.8.8.8/pulses'
+        'https://otx.alienvault.com/api/v1/indicators/IPv4/8.8.8.8/general'
       );
       expect(result).toEqual({
         indicator: '8.8.8.8',
