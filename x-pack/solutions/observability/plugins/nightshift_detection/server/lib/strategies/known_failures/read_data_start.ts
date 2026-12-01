@@ -45,10 +45,12 @@ export function memoizeDataStart({ esClient, cpsEnabled, abortSignal, logger }: 
       if (abortSignal.aborted) {
         return;
       }
+      // One line, as the query is: an ES|QL error lists its root causes on separate lines.
+      const reason = getErrorMessage(error).replace(/\s*\n\s*/g, ' ');
       logger.warn(
-        `Could not read when the data of a knowledge indicator begins: ${getErrorMessage(
-          error
-        )}. Query: ${JSON.stringify(query)}`
+        `Could not read when the data of a knowledge indicator begins: ${reason}. Query: ${JSON.stringify(
+          query
+        )}`
       );
     });
     dataFromByQuery.set(query, dataFrom);

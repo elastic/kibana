@@ -369,7 +369,10 @@ describe('KnownFailuresGenerator', () => {
       cpsEnabled: false,
     });
     const row = createRow(0, [2, 2, 40, 2, 2, 2, 2]);
-    const readDataStart = jest.fn().mockRejectedValue(new Error('index_not_found_exception'));
+    // A multiline error, as ES|QL answers with a root causes block.
+    const readDataStart = jest
+      .fn()
+      .mockRejectedValue(new Error('index_not_found_exception\nRoot causes:\n  logs-*'));
     const base = createContext({ rows: [row], readDataStart });
 
     const result = await new KnownFailuresGenerator().generate({
