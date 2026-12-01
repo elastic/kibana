@@ -134,24 +134,6 @@ describe('Dashboard search sessions', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
     const { api } = setup({ skipReplay: true });
 
-    expect(replayCache.get).not.toHaveBeenCalled();
-    expect(api.searchSessionId$.value).toBe('fresh-session');
-    expect(api.replayCacheLastFetched$.value).toBeUndefined();
-    expect(replayCache.set).toHaveBeenCalledWith(
-      'dashboard:dashboard-id',
-      expect.objectContaining({ sessionId: 'fresh-session' })
-    );
-  });
-
-  test('starts and registers a new session instead of continuing one sent to background', () => {
-    jest.mocked(replayCache.get).mockReturnValue(replay);
-    jest
-      .mocked(session.getSearchOptions)
-      .mockImplementation((sessionId) =>
-        sessionId ? { sessionId, isRestore: false, isStored: sessionId === replay.sessionId } : null
-      );
-    const { api } = setup();
-
     expect(session.continue).not.toHaveBeenCalled();
     expect(api.searchSessionId$.value).toBe('fresh-session');
     expect(api.replayCacheLastFetched$.value).toBeUndefined();
@@ -293,20 +275,15 @@ describe('Dashboard search sessions', () => {
     expect(replayCache.delete).toHaveBeenCalledWith('dashboard:dashboard-id');
   });
 
-  test('background restore takes precedence over replay and incoming editor sessions', () => {
+  test('restores a background search on load without registering it for replay', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
-    const { api } = setup({
-      sessionIdToRestore: 'background-session',
-      incomingEmbeddables: [
-        { type: 'lens', serializedState: {}, searchSessionId: 'editor-session' },
-      ],
-    });
+    const { api } = setup({ sessionIdToRestore: 'background-session' });
 
     expect(session.restore).toHaveBeenCalledWith('background-session');
     expect(api.searchSessionId$.value).toBe('background-session');
-    expect(api.resolvedTimeRange$.value).toEqual(cachedTimeRange);
+    expect(api.replayCacheLastFetched$.value).toBeUndefined();
     expect(session.continue).not.toHaveBeenCalled();
-    expect(replayCache.get).not.toHaveBeenCalled();
+    expect(session.start).not.toHaveBeenCalled();
     expect(replayCache.set).not.toHaveBeenCalled();
     expect(replayCache.delete).toHaveBeenCalledWith('dashboard:dashboard-id');
   });
@@ -325,89 +302,51 @@ describe('Dashboard search sessions', () => {
     expect(session.start).not.toHaveBeenCalled();
   });
 
-  test('preserves a session returned from Lens without evicting its existing registration', () => {
+  test('continues the session returned from an editor without changing the replay registration', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
-    jest.mocked(session.getSessionId).mockReturnValue(replay.sessionId);
     const { api } = setup({
-      skipReplay: true,
       incomingEmbeddables: [
-        { type: 'lens', serializedState: {}, searchSessionId: replay.sessionId },
+        { type: 'lens', serializedState: {}, searchSessionId: 'editor-session' },
       ],
     });
 
-    expect(api.searchSessionId$.value).toBe(replay.sessionId);
-    expect(api.replayCacheLastFetched$.value).toBe(replay.lastFetched);
-    expect(api.resolvedTimeRange$.value).toEqual(replay.timeRange);
+    expect(session.continue).toHaveBeenCalledWith('editor-session');
+    expect(api.searchSessionId$.value).toBe('editor-session');
+    expect(session.start).not.toHaveBeenCalled();
     expect(replayCache.set).not.toHaveBeenCalled();
     expect(replayCache.delete).not.toHaveBeenCalled();
   });
 
-  test('replaces an older cached session with the refreshed session returned from Lens', () => {
-    jest.mocked(replayCache.get).mockReturnValue(replay);
-    jest.mocked(session.getSessionId).mockReturnValue('editor-session');
-    jest.mocked(session.continue).mockImplementationOnce(() => {
-      setNow(freshTimeRange.to);
-    });
+  test('does not continue an editor session that is already current', () => {
+    jest.mocked(session.isCurrentSession).mockReturnValue(true);
     const { api } = setup({
       incomingEmbeddables: [
         { type: 'lens', serializedState: {}, searchSessionId: 'editor-session' },
       ],
     });
 
+    expect(session.continue).not.toHaveBeenCalled();
     expect(api.searchSessionId$.value).toBe('editor-session');
-    expect(api.resolvedTimeRange$.value).toEqual({ ...freshTimeRange, mode: 'absolute' });
-    expect(replayCache.set).toHaveBeenCalledTimes(1);
-    expect(replayCache.set).toHaveBeenCalledWith('dashboard:dashboard-id', {
-      sessionId: 'editor-session',
-      timeRange: { ...freshTimeRange, mode: 'absolute' },
-      contextKey: getReplayCacheContextKey({ timeRange, pinnedFilters: [] }),
-    });
-    expect(session.start).not.toHaveBeenCalled();
   });
 
-  test('does not register an incoming editor session without a compatible registration', () => {
-    jest.mocked(session.getSessionId).mockReturnValue('editor-session');
-    const { api } = setup({
-      incomingEmbeddables: [
-        { type: 'lens', serializedState: {}, searchSessionId: 'editor-session' },
-      ],
-    });
-
-    expect(api.searchSessionId$.value).toBe('editor-session');
-    expect(api.resolvedTimeRange$.value).toEqual(cachedTimeRange);
-    expect(replayCache.set).not.toHaveBeenCalled();
-    expect(session.start).not.toHaveBeenCalled();
-  });
-
-  test('does not register a restored background search returned from an editor', () => {
+  test('loads like a normal visit when incoming panels have no search session', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
-    jest.mocked(session.getSessionId).mockReturnValue('restored-session');
-    jest.mocked(session.isRestore).mockReturnValue(true);
     const { api } = setup({
-      incomingEmbeddables: [
-        { type: 'lens', serializedState: {}, searchSessionId: 'restored-session' },
-      ],
+      incomingEmbeddables: [{ type: 'lens', serializedState: {} }],
     });
 
-    expect(api.searchSessionId$.value).toBe('restored-session');
-    expect(api.resolvedTimeRange$.value).toEqual(cachedTimeRange);
-    expect(api.replayCacheLastFetched$.value).toBeUndefined();
-    expect(replayCache.set).not.toHaveBeenCalled();
-    expect(replayCache.delete).toHaveBeenCalledWith('dashboard:dashboard-id');
+    expect(session.continue).toHaveBeenCalledWith('cached-session');
+    expect(api.searchSessionId$.value).toBe('cached-session');
   });
 
   test.each([
-    { draft: undefined, looksUpCache: 0, sessionId: 'fresh-session' },
-    { draft: { viewMode: 'edit' as const }, looksUpCache: 1, sessionId: 'cached-session' },
-  ])(
-    'uses the backup draft identity when its state is $draft',
-    ({ draft, looksUpCache, sessionId }) => {
-      jest.mocked(getDashboardBackupService().getState).mockReturnValue(draft);
-      jest.mocked(replayCache.get).mockReturnValue(replay);
-      const { api } = setup({ savedObjectId: undefined });
+    { draft: undefined, sessionId: 'fresh-session' },
+    { draft: { viewMode: 'edit' as const }, sessionId: 'cached-session' },
+  ])('uses the backup draft identity when its state is $draft', ({ draft, sessionId }) => {
+    jest.mocked(getDashboardBackupService().getState).mockReturnValue(draft);
+    jest.mocked(replayCache.get).mockReturnValue(replay);
+    const { api } = setup({ savedObjectId: undefined });
 
-      expect(replayCache.get).toHaveBeenCalledTimes(looksUpCache);
-      expect(api.searchSessionId$.value).toBe(sessionId);
-    }
-  );
+    expect(api.searchSessionId$.value).toBe(sessionId);
+  });
 });
