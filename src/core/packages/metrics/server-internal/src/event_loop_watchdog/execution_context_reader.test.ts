@@ -57,7 +57,7 @@ describe('execution context reader', () => {
           description: 'run task',
           meta: { large: 'x'.repeat(10_000) },
           child: { type: 'alert', name: 'execute example', id: 'rule-1', url: '/rules' },
-        } as ReadableExecutionContext)
+        }) as ReadableExecutionContext
     );
     expect(sample()).toEqual({
       type: 'task manager',

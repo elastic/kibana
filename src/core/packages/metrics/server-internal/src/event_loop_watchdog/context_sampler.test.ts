@@ -9,6 +9,7 @@
 
 import { ContextSampler, SAMPLE_EXPRESSION } from './context_sampler';
 import type { InspectorSession } from './profile_capture';
+import type { BlockContextSampling } from './types';
 import {
   CONTEXT_SAMPLE_AFTER_MS,
   CONTEXT_SAMPLE_INTERVAL_MS,
@@ -43,14 +44,13 @@ describe('ContextSampler', () => {
   /** How far the clock moves between a sample's request and its answer. */
   let answerTakesUs: number;
 
-  const stats = (counts: Partial<ContextSampler['stats']> = {}): ContextSampler['stats'] => ({
-    sampledBlocks: 0,
+  const sampling = (numbers: Partial<BlockContextSampling> = {}): BlockContextSampling => ({
     requested: 0,
-    samples: 0,
-    failed: 0,
+    answered: 0,
     answerMs: 0,
     maxAnswerMs: 0,
-    ...counts,
+    failed: false,
+    ...numbers,
   });
   const settle = async () => {
     for (let i = 0; i < 5; i++) {
@@ -105,8 +105,8 @@ describe('ContextSampler', () => {
   it("doesn't open a session for a block shorter than the first sample", async () => {
     await sampleUntil(CONTEXT_SAMPLE_AFTER_MS - 25);
     expect(sessions).toHaveLength(0);
+    expect(sampler.sampling(BLOCK)).toBeUndefined();
     expect(sampler.end(BLOCK)).toBeUndefined();
-    expect(sampler.stats).toEqual(stats());
   });
 
   it('samples the block through one session, after the delay and then every interval', async () => {
@@ -134,6 +134,7 @@ describe('ContextSampler', () => {
     await sampleUntil(CONTEXT_SAMPLE_AFTER_MS + 500, CONTEXT_SAMPLE_AFTER_MS + 25);
     running = task;
     await sampleUntil(CONTEXT_SAMPLE_AFTER_MS + 1_500, CONTEXT_SAMPLE_AFTER_MS + 525);
+    expect(sampler.sampling(BLOCK)).toEqual(sampling({ requested: 4, answered: 4 }));
     expect(sampler.end(BLOCK)).toEqual({
       samples: 4,
       withoutContext: 1,
@@ -142,7 +143,6 @@ describe('ContextSampler', () => {
         { context: otherTask, samples: 1 },
       ],
     });
-    expect(sampler.stats).toEqual(stats({ sampledBlocks: 1, requested: 4, samples: 4 }));
   });
 
   it('times how long the samples take to be answered', async () => {
@@ -153,8 +153,8 @@ describe('ContextSampler', () => {
       CONTEXT_SAMPLE_AFTER_MS + 2 * CONTEXT_SAMPLE_INTERVAL_MS,
       CONTEXT_SAMPLE_AFTER_MS + CONTEXT_SAMPLE_INTERVAL_MS + 25
     );
-    expect(sampler.stats).toEqual(
-      stats({ requested: 3, samples: 3, answerMs: 1.85, maxAnswerMs: 1.25 })
+    expect(sampler.sampling(BLOCK)).toEqual(
+      sampling({ requested: 3, answered: 3, answerMs: 1.85, maxAnswerMs: 1.25 })
     );
   });
 
@@ -165,8 +165,8 @@ describe('ContextSampler', () => {
     answerTakesUs = 4_000_000;
     blocked = false;
     await sampleUntil(CONTEXT_SAMPLE_AFTER_MS + 500, CONTEXT_SAMPLE_AFTER_MS + 25);
-    expect(sampler.stats).toEqual(
-      stats({ requested: 2, samples: 1, answerMs: 0.3, maxAnswerMs: 0.3 })
+    expect(sampler.sampling(BLOCK)).toEqual(
+      sampling({ requested: 2, answered: 1, answerMs: 0.3, maxAnswerMs: 0.3 })
     );
   });
 
@@ -176,10 +176,13 @@ describe('ContextSampler', () => {
     sampler.end(BLOCK);
     expect(sessions[0].disconnect).toHaveBeenCalledTimes(1);
     expect(sampler.contexts(BLOCK)).toBeUndefined();
+    expect(sampler.sampling(BLOCK)).toBeUndefined();
 
     running = otherTask;
     await sampleUntil(CONTEXT_SAMPLE_AFTER_MS, 0, BLOCK + 60_000);
     expect(sessions).toHaveLength(2);
+    // The next block's numbers start from zero.
+    expect(sampler.sampling(BLOCK + 60_000)).toEqual(sampling({ requested: 1, answered: 1 }));
     expect(sampler.end(BLOCK + 60_000)).toEqual({
       samples: 1,
       withoutContext: 0,
@@ -228,12 +231,12 @@ describe('ContextSampler', () => {
     sampler.sample(BLOCK + 60_000, BLOCK + 60_000);
     reply();
     await settle();
+    expect(sampler.sampling(BLOCK + 60_000)).toBeUndefined();
     expect(sampler.end(BLOCK + 60_000)).toBeUndefined();
-    expect(sampler.stats.samples).toBe(1);
     expect(onFailure).not.toHaveBeenCalled();
   });
 
-  it("doesn't count the rejected sample of a session it closed", async () => {
+  it("doesn't report the rejected sample of a session it closed", async () => {
     sampler.sample(BLOCK, BLOCK + CONTEXT_SAMPLE_AFTER_MS);
     let reject: (error: Error) => void = () => {};
     sessions[0].post.mockImplementation(() => new Promise((_, fail) => (reject = fail)));
@@ -243,7 +246,6 @@ describe('ContextSampler', () => {
     reject(new Error('Session closed'));
     await settle();
     expect(onFailure).not.toHaveBeenCalled();
-    expect(sampler.stats.failed).toBe(0);
   });
 
   it(`stops after ${MAX_CONTEXT_SAMPLES} samples of a block`, async () => {
@@ -303,8 +305,8 @@ describe('ContextSampler', () => {
     expect(sessions[0].disconnect).toHaveBeenCalledTimes(1);
     expect(onFailure).toHaveBeenCalledTimes(1);
     expect(onFailure).toHaveBeenCalledWith(new Error('inspector not available'));
+    expect(sampler.sampling(BLOCK)).toEqual(sampling({ requested: 1, failed: true }));
     expect(sampler.end(BLOCK)).toBeUndefined();
-    expect(sampler.stats).toEqual(stats({ requested: 1, failed: 1 }));
 
     // The next block is tried again.
     failConnect = false;
@@ -338,23 +340,16 @@ describe('ContextSampler', () => {
       expect(sessions[0].disconnect).toHaveBeenCalledTimes(1);
       expect(onFailure).toHaveBeenCalledTimes(1);
       expect(onFailure.mock.calls[0][0]).toMatchObject({ message });
+      expect(sampler.sampling(BLOCK)).toEqual(
+        sampling({ requested: 2, answered: 1, failed: true })
+      );
       expect(sampler.end(BLOCK)).toEqual({
         samples: 1,
         withoutContext: 0,
         top: [{ context: task, samples: 1 }],
       });
-      expect(sampler.stats).toEqual(
-        stats({ sampledBlocks: 1, requested: 2, samples: 1, failed: 1 })
-      );
     }
   );
-
-  it('resets its counts', async () => {
-    await sampleUntil(CONTEXT_SAMPLE_AFTER_MS);
-    sampler.end(BLOCK);
-    sampler.resetStats();
-    expect(sampler.stats).toEqual(stats());
-  });
 
   it('closes the session of the block being sampled when released', async () => {
     await sampleUntil(CONTEXT_SAMPLE_AFTER_MS);

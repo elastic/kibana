@@ -13,7 +13,7 @@ import type {
   EventLoopBlockExecutionContext,
 } from '@kbn/core-metrics-server';
 import type { InspectorSession } from './profile_capture';
-import type { ContextSamplingStats } from './types';
+import type { BlockContextSampling } from './types';
 import {
   CONTEXT_READER_KEY,
   CONTEXT_SAMPLE_AFTER_MS,
@@ -43,6 +43,9 @@ interface SampledBlock {
   pending: boolean;
   requested: number;
   answered: number;
+  /** Time the answered samples took, in microseconds: summed, and the longest one. */
+  answerUs: number;
+  maxAnswerUs: number;
   withoutContext: number;
   byContext: Map<string, { context: EventLoopBlockExecutionContext; samples: number }>;
   failed: boolean;
@@ -59,16 +62,6 @@ export interface ContextSamplerParams {
   onFailure: (error: unknown) => void;
   /** Monotonic clock in microseconds; times how long each sample takes to be answered. */
   nowUs: () => number;
-}
-
-/** What is counted per stats period; the answer times are kept in microseconds until reported. */
-interface SamplingCounts {
-  sampledBlocks: number;
-  requested: number;
-  samples: number;
-  failed: number;
-  answerUs: number;
-  maxAnswerUs: number;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -91,14 +84,6 @@ const toContext = (value: Record<string, unknown>): EventLoopBlockExecutionConte
   };
 };
 
-const noSamples = (): SamplingCounts => ({
-  sampledBlocks: 0,
-  requested: 0,
-  samples: 0,
-  failed: 0,
-  answerUs: 0,
-  maxAnswerUs: 0,
-});
 /** Milliseconds with microsecond precision: an answer usually takes less than a millisecond. */
 const usToMs = (us: number): number => Math.round(us) / 1000;
 
@@ -109,26 +94,8 @@ const usToMs = (us: number): number => Math.round(us) / 1000;
  */
 export class ContextSampler {
   private block?: SampledBlock;
-  private counts = noSamples();
 
   constructor(private readonly params: ContextSamplerParams) {}
-
-  /** Counts since the last `resetStats()`. */
-  public get stats(): ContextSamplingStats {
-    const { sampledBlocks, requested, samples, failed, answerUs, maxAnswerUs } = this.counts;
-    return {
-      sampledBlocks,
-      requested,
-      samples,
-      failed,
-      answerMs: usToMs(answerUs),
-      maxAnswerMs: usToMs(maxAnswerUs),
-    };
-  }
-
-  public resetStats(): void {
-    this.counts = noSamples();
-  }
 
   /** Requests a sample of the ongoing block if one is due; call it on every poll of the block. */
   public sample(blockStartedAt: number, nowMs: number): void {
@@ -140,6 +107,8 @@ export class ContextSampler {
         pending: false,
         requested: 0,
         answered: 0,
+        answerUs: 0,
+        maxAnswerUs: 0,
         withoutContext: 0,
         byContext: new Map(),
         failed: false,
@@ -156,7 +125,6 @@ export class ContextSampler {
     }
     block.nextSampleAt = nowMs + CONTEXT_SAMPLE_INTERVAL_MS;
     block.requested++;
-    this.counts.requested++;
     block.pending = true;
     // Before the session is opened, so a block's first sample includes that.
     const requestedAtUs = this.params.nowUs();
@@ -208,12 +176,25 @@ export class ContextSampler {
     return { samples: block.answered, withoutContext: block.withoutContext, top };
   }
 
+  /** How the sampling of the block went so far; `undefined` before its first requested sample. */
+  public sampling(blockStartedAt: number): BlockContextSampling | undefined {
+    const { block } = this;
+    if (block?.startedAt !== blockStartedAt || block.requested === 0) {
+      return undefined;
+    }
+    const { requested, answered, answerUs, maxAnswerUs, failed } = block;
+    return {
+      requested,
+      answered,
+      answerMs: usToMs(answerUs),
+      maxAnswerMs: usToMs(maxAnswerUs),
+      failed,
+    };
+  }
+
   /** Ends the sampling of a block and returns what its samples found. */
   public end(blockStartedAt: number): EventLoopBlockContexts | undefined {
     const contexts = this.contexts(blockStartedAt);
-    if (contexts) {
-      this.counts.sampledBlocks++;
-    }
     this.release();
     return contexts;
   }
@@ -258,15 +239,13 @@ export class ContextSampler {
 
   private countSample(block: SampledBlock, answerUs: number): void {
     block.answered++;
-    this.counts.samples++;
-    this.counts.answerUs += answerUs;
-    this.counts.maxAnswerUs = Math.max(this.counts.maxAnswerUs, answerUs);
+    block.answerUs += answerUs;
+    block.maxAnswerUs = Math.max(block.maxAnswerUs, answerUs);
   }
 
   private fail(block: SampledBlock, error: unknown): void {
     block.pending = false;
     block.failed = true;
-    this.counts.failed++;
     this.disconnect(block);
     this.params.onFailure(error);
   }

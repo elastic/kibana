@@ -35,7 +35,6 @@ const WORKER_MAX_YOUNG_GENERATION_SIZE_MB = 16;
 export interface EventLoopWatchdogParams {
   logger: Logger;
   thresholdsMs: Readonly<Record<Phase, number>>;
-  statsIntervalMs: number;
   logging: WorkerLoggingConfig;
   profiling: WatchdogProfilingData;
   /**
@@ -73,8 +72,7 @@ export class EventLoopWatchdog {
     if (this.stopping) {
       throw new Error('Cannot start the event loop watchdog while it is stopping');
     }
-    const { logger, thresholdsMs, statsIntervalMs, logging, profiling, onBlock, workerEntry } =
-      this.params;
+    const { logger, thresholdsMs, logging, profiling, onBlock, workerEntry } = this.params;
     // Resolve first: if it throws, no heartbeat timer is left behind.
     const entry = workerEntry ?? require.resolve('./worker');
     const shared = new BigInt64Array(
@@ -95,7 +93,6 @@ export class EventLoopWatchdog {
     const workerData: WatchdogWorkerData = {
       shared: shared.buffer as SharedArrayBuffer,
       thresholdsMs,
-      statsIntervalMs,
       logging,
       profiling,
     };
@@ -138,9 +135,16 @@ export class EventLoopWatchdog {
       logger.error(
         `Event loop watchdog log lines are off: logger [${logging.context}] has level [${logging.level}], and block warnings are written at [warn]`
       );
-    } else if (!level.supports(LogLevel.Info)) {
+    }
+  }
+
+  /** Warns each time profiling turns on if the logger level hides profile lines without a file. */
+  private warnIfProfileLinesHidden(): void {
+    const { logger, logging } = this.params;
+    const level = LogLevel.fromId(logging.level);
+    if (logging.format && level.supports(LogLevel.Warn) && !level.supports(LogLevel.Info)) {
       logger.warn(
-        `Event loop watchdog stats log lines are off: logger [${logging.context}] has level [${logging.level}], and they are written at [info]`
+        `Event loop watchdog profile log lines without a file are off: logger [${logging.context}] has level [${logging.level}], and they are written at [info]`
       );
     }
   }
@@ -190,6 +194,7 @@ export class EventLoopWatchdog {
         `Event loop watchdog profiling ${on ? 'on' : 'off'} for this node${dir}`
       );
       if (on) {
+        this.warnIfProfileLinesHidden();
         void this.checkProfileDir();
       }
     }

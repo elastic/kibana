@@ -14,22 +14,12 @@ export const HEARTBEAT_INTERVAL_MS = 50;
 /** How often the worker reads the heartbeat: half the heartbeat interval. */
 export const POLL_INTERVAL_MS = 25;
 
-/** Block warnings that may be logged in a burst before the rate limit applies. */
-export const REPORT_BURST = 5;
-/** Interval at which one warning is allowed again once the burst is used up. */
-export const REPORT_REFILL_MS = 60_000;
-
-/**
- * Time threshold that distinguishes short-lived blocks from ongoing blocks.
- * Blocks shorter than this are reported once after they end.
- * Blocks lasting this long or longer are reported as ongoing, with elapsed time,
- * and repeated until they end or the process terminates.
- */
-export const ONGOING_REPORT_AFTER_MS = 2_000;
-/** Ongoing reports repeat this often while the block is shorter than the next constant... */
+/** Blocks shorter than this get no warning. */
+export const REPORT_AFTER_MS = 5_000;
+/** Ongoing warnings repeat every 3s until a block reaches 12s, then every 60s. */
 export const ONGOING_REPEAT_MS = 3_000;
-/** ...and every REPORT_REFILL_MS after that. */
 export const ONGOING_FAST_REPEATS_UNTIL_MS = 12_000;
+export const ONGOING_SLOW_REPEAT_MS = 60_000;
 
 /** CPU profiler sampling interval in microseconds: about 99 Hz. */
 export const SAMPLING_INTERVAL_US = 10_101;
