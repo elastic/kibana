@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { EuiThemeProvider } from '@elastic/eui';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import React from 'react';
 // Necessary until components being tested are migrated of styled-components https://github.com/elastic/kibana/issues/219037
@@ -73,9 +74,11 @@ describe('Paginated Table Component', () => {
 
   const renderComponent = (props?: Partial<SiemTables>) => {
     return render(
-      <ThemeProvider theme={mockTheme}>
-        <PaginatedTable {...testProps} {...props} />
-      </ThemeProvider>
+      <EuiThemeProvider>
+        <ThemeProvider theme={mockTheme}>
+          <PaginatedTable {...testProps} {...props} />
+        </ThemeProvider>
+      </EuiThemeProvider>
     );
   };
 
@@ -183,9 +186,11 @@ describe('Paginated Table Component', () => {
       expect(beforeActiveButton).toHaveAttribute('aria-label', 'Page 4 of 10');
 
       rerender(
-        <ThemeProvider theme={mockTheme}>
-          <PaginatedTable {...testProps} activePage={0} />
-        </ThemeProvider>
+        <EuiThemeProvider>
+          <ThemeProvider theme={mockTheme}>
+            <PaginatedTable {...testProps} activePage={0} />
+          </ThemeProvider>
+        </EuiThemeProvider>
       );
 
       await waitFor(() => {
@@ -224,9 +229,11 @@ describe('Paginated Table Component', () => {
       fireEvent.click(popoverButton!);
 
       rerender(
-        <ThemeProvider theme={mockTheme}>
-          <PaginatedTable {...testProps} limit={10} />
-        </ThemeProvider>
+        <EuiThemeProvider>
+          <ThemeProvider theme={mockTheme}>
+            <PaginatedTable {...testProps} limit={10} />
+          </ThemeProvider>
+        </EuiThemeProvider>
       );
 
       expect(screen.getByTestId('loadingMorePickSizeRow-10')).toHaveAttribute(

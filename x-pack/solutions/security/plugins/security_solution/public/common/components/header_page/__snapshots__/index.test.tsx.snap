@@ -1,37 +1,6 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`HeaderPage it renders 1`] = `
-.c1 .siemSubtitle__item {
-  color: #98A8C3;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.c0,
-.c0 * {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  -webkit-text-decoration: inherit;
-  text-decoration: inherit;
-  -webkit-text-decoration-thickness: inherit;
-  text-decoration-thickness: inherit;
-  text-overflow: ellipsis;
-  vertical-align: top;
-  white-space: nowrap;
-}
-
-@media only screen and (min-width:575px) {
-  .c1 .siemSubtitle__item {
-    display: inline-block;
-    margin-right: 16px;
-  }
-
-  .c1 .siemSubtitle__item:last-child {
-    margin-right: 0;
-  }
-}
-
 <div
   data-test-subj="header-page"
 >
@@ -65,7 +34,7 @@ exports[`HeaderPage it renders 1`] = `
                     id="generated-id-wrapper"
                   >
                     <span
-                      class="c0"
+                      class="css-109es98-EllipsisText euxwjsz0"
                     >
                       Test title
                     </span>
@@ -91,7 +60,7 @@ exports[`HeaderPage it renders 1`] = `
             class="euiSpacer euiSpacer--s emotion-euiSpacer-s"
           />
           <div
-            class="c1 siemSubtitle"
+            class="siemSubtitle css-1w64bmr-Wrapper e1oqdcq50"
             data-test-subj="header-page-subtitle"
           >
             <p
@@ -117,7 +86,7 @@ exports[`HeaderPage it renders 1`] = `
     class="euiSpacer euiSpacer--xs emotion-euiSpacer-xs"
   />
   <div
-    class="c1 siemSubtitle"
+    class="siemSubtitle css-1w64bmr-Wrapper e1oqdcq50"
     data-test-subj="header-page-subtitle-2"
   >
     <p

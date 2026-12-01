@@ -1,41 +1,8 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`Host Summary Component it renders the default Host Summary 1`] = `
-.c0 {
-  width: 100%;
-  display: -webkit-box;
-  display: -webkit-flex;
-  display: -ms-flexbox;
-  display: flex;
-  -webkit-box-flex: 1;
-  -webkit-flex-grow: 1;
-  -ms-flex-positive: 1;
-  flex-grow: 1;
-}
-
-.c0 > * {
-  max-width: 100%;
-}
-
-.c0 .inspectButtonComponent {
-  pointer-events: none;
-  opacity: 0;
-  -webkit-transition: opacity 250ms ease;
-  transition: opacity 250ms ease;
-}
-
-.c0 .inspectButtonComponent:focus-visible {
-  pointer-events: auto;
-  opacity: 1;
-}
-
-.c0:hover .inspectButtonComponent {
-  pointer-events: auto;
-  opacity: 1;
-}
-
 <div
-  class="c0"
+  class="css-kv3j5k-StyledDiv e1akfoel0"
   data-test-subj="hoverVisibilityContainer"
 >
   <div
@@ -713,41 +680,8 @@ exports[`Host Summary Component it renders the default Host Summary 1`] = `
 `;
 
 exports[`Host Summary Component it renders the panel view Host Summary 1`] = `
-.c0 {
-  width: 100%;
-  display: -webkit-box;
-  display: -webkit-flex;
-  display: -ms-flexbox;
-  display: flex;
-  -webkit-box-flex: 1;
-  -webkit-flex-grow: 1;
-  -ms-flex-positive: 1;
-  flex-grow: 1;
-}
-
-.c0 > * {
-  max-width: 100%;
-}
-
-.c0 .inspectButtonComponent {
-  pointer-events: none;
-  opacity: 0;
-  -webkit-transition: opacity 250ms ease;
-  transition: opacity 250ms ease;
-}
-
-.c0 .inspectButtonComponent:focus-visible {
-  pointer-events: auto;
-  opacity: 1;
-}
-
-.c0:hover .inspectButtonComponent {
-  pointer-events: auto;
-  opacity: 1;
-}
-
 <div
-  class="c0"
+  class="css-kv3j5k-StyledDiv e1akfoel0"
   data-test-subj="hoverVisibilityContainer"
 >
   <div

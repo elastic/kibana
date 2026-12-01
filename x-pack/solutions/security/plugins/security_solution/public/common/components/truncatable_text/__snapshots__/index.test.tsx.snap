@@ -1,24 +1,57 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`TruncatableText renders correctly against snapshot 1`] = `
-.c0,
-.c0 * {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  -webkit-text-decoration: inherit;
-  text-decoration: inherit;
-  -webkit-text-decoration-thickness: inherit;
-  text-decoration-thickness: inherit;
-  text-overflow: ellipsis;
-  vertical-align: top;
-  white-space: nowrap;
-}
-
 <TruncatableText>
   <EllipsisText>
+    <Insertion
+      cache={
+        Object {
+          "insert": [Function],
+          "inserted": Object {
+            "109es98-EllipsisText": true,
+          },
+          "key": "css",
+          "nonce": undefined,
+          "registered": Object {},
+          "sheet": StyleSheet {
+            "_insertTag": [Function],
+            "before": null,
+            "container": <head>
+              <style
+                data-emotion="css"
+                data-s=""
+              >
+                
+              </style>
+            </head>,
+            "ctr": 1,
+            "insertionPoint": undefined,
+            "isSpeedy": true,
+            "key": "css",
+            "nonce": undefined,
+            "prepend": undefined,
+            "tags": Array [
+              <style
+                data-emotion="css"
+                data-s=""
+              >
+                
+              </style>,
+            ],
+          },
+        }
+      }
+      isStringTag={true}
+      serialized={
+        Object {
+          "name": "109es98-EllipsisText",
+          "next": undefined,
+          "styles": "label:EllipsisText;&,& *{display:inline-block;max-width:100%;overflow:hidden;text-decoration:inherit;text-decoration-thickness:inherit;text-overflow:ellipsis;vertical-align:top;white-space:nowrap;}",
+        }
+      }
+    />
     <span
-      className="c0"
+      className="css-109es98-EllipsisText euxwjsz0"
     >
       Hiding in plain sight
     </span>

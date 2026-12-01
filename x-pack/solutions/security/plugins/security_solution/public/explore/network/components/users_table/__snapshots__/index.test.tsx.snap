@@ -1,50 +1,33 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`Users Table Component Rendering it renders the default Users table 1`] = `
-.c1 .siemSubtitle__item {
-  color: #98A8C3;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
 .c0 {
   position: relative;
 }
 
-.c2 tbody th,
-.c2 tbody td {
+.c1 tbody th,
+.c1 tbody td {
   vertical-align: top;
 }
 
-.c2 tbody .euiTableCellContent {
+.c1 tbody .euiTableCellContent {
   display: block;
 }
 
-.c3 {
+.c2 {
   margin-top: 4px;
 }
 
-@media only screen and (min-width:575px) {
-  .c1 .siemSubtitle__item {
-    display: inline-block;
-    margin-right: 16px;
-  }
-
-  .c1 .siemSubtitle__item:last-child {
-    margin-right: 0;
-  }
-}
-
 @media only screen and (min-width:768px) {
-  .c4 .euiButtonIcon:last-child {
+  .c3 .euiButtonIcon:last-child {
     margin-left: 28px;
   }
 
-  .c4 .euiPagination {
+  .c3 .euiPagination {
     position: relative;
   }
 
-  .c4 .euiPagination::before {
+  .c3 .euiPagination::before {
     bottom: 0;
     color: #1D2A3E;
     content: '\\2026';
@@ -156,7 +139,7 @@ exports[`Users Table Component Rendering it renders the default Users table 1`] 
         class="euiFlexItem emotion-euiFlexItem-grow-1"
       >
         <div
-          class="c1 siemSubtitle"
+          class="siemSubtitle css-1w64bmr-Wrapper e1oqdcq50"
           data-test-subj="header-section-subtitle"
         >
           <p
@@ -170,7 +153,7 @@ exports[`Users Table Component Rendering it renders the default Users table 1`] 
     </div>
   </header>
   <div
-    class="euiBasicTable c2"
+    class="euiBasicTable c1"
     data-test-subj="paginated-basic-table"
   >
     <div
@@ -519,13 +502,13 @@ exports[`Users Table Component Rendering it renders the default Users table 1`] 
     </div>
   </div>
   <div
-    class="euiFlexGroup c3 emotion-euiFlexGroup-m-spaceBetween-center-row"
+    class="euiFlexGroup c2 emotion-euiFlexGroup-m-spaceBetween-center-row"
   >
     <div
       class="euiFlexItem emotion-euiFlexItem-growZero"
     />
     <div
-      class="euiFlexItem c4 emotion-euiFlexItem-growZero"
+      class="euiFlexItem c3 emotion-euiFlexItem-growZero"
     >
       <nav
         aria-label="Table pagination"

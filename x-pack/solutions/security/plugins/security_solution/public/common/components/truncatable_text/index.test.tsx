@@ -5,12 +5,13 @@
  * 2.0.
  */
 
+import { matchers as emotionMatchers } from '@emotion/jest';
 import { mount } from 'enzyme';
 import React from 'react';
-// Necessary until components being tested are migrated of styled-components https://github.com/elastic/kibana/issues/219037
-import 'jest-styled-components';
 
 import { TruncatableText } from '.';
+
+expect.extend(emotionMatchers);
 
 describe('TruncatableText', () => {
   test('renders correctly against snapshot', () => {

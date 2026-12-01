@@ -6,10 +6,12 @@
  */
 
 import React from 'react';
-import styled, { css } from 'styled-components';
+import styled from '@emotion/styled';
 import { getOr } from 'lodash/fp';
 
-const StyledDiv = styled.div<{ targetClassNames: string[] }>`
+const StyledDiv = styled('div', {
+  shouldForwardProp: (prop) => prop !== 'targetClassNames',
+})<{ targetClassNames: string[] }>`
   width: 100%;
   display: flex;
   flex-grow: 1;
@@ -18,22 +20,19 @@ const StyledDiv = styled.div<{ targetClassNames: string[] }>`
     max-width: 100%;
   }
 
-  ${({ targetClassNames }) =>
-    css`
-      ${targetClassNames.map((cn) => `.${cn}`).join(', ')} {
-        pointer-events: none;
-        opacity: 0;
-        transition: opacity ${(props) => getOr(250, 'theme.eui.euiAnimSpeedNormal', props)} ease;
-        &:focus-visible {
-          pointer-events: auto;
-          opacity: 1;
-        }
-      }
-      ${targetClassNames.map((cn) => `&:hover .${cn}`).join(', ')} {
-        pointer-events: auto;
-        opacity: 1;
-      }
-    `}
+  ${({ targetClassNames }) => targetClassNames.map((cn) => `.${cn}`).join(', ')} {
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity ${({ theme }) => getOr('250ms', 'euiTheme.animation.normal', theme)} ease;
+    &:focus-visible {
+      pointer-events: auto;
+      opacity: 1;
+    }
+  }
+  ${({ targetClassNames }) => targetClassNames.map((cn) => `&:hover .${cn}`).join(', ')} {
+    pointer-events: auto;
+    opacity: 1;
+  }
 `;
 
 interface HoverVisibilityContainerProps {
