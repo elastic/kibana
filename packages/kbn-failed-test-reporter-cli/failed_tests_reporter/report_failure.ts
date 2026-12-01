@@ -45,16 +45,21 @@ const BLANK = String.raw`[^\S\r\n]`;
 
 /**
  * A quoted credential. It ends at its closing quote rather than at the first comma, so the
- * comma-separated parts of a Digest or SigV4 value are redacted too.
+ * comma-separated parts of a Digest or SigV4 value are redacted too. The closing quote is not
+ * required to be present, because a failure body is truncated before it is redacted and a
+ * credential can run off the end of the text.
  */
 const QUOTED_VALUE = String.raw`(["'])(${AUTH_SCHEME}${BLANK}+)?([^"'\r\n]*)`;
+
+/** `authorization` has to be the whole key, not the tail of one like `requiresAuthorization`. */
+const KEY_START = String.raw`(?<!\w)`;
 
 /**
  * A JSON `"authorization"` whose value sits on a later line. Only a quoted key may span the
  * separator this way, because a bare header line never continues onto the next line.
  */
 const WRAPPED_AUTHORIZATION_RE = new RegExp(
-  String.raw`(["']authorization["']\s*:\s*)${QUOTED_VALUE}`,
+  String.raw`${KEY_START}(["']authorization["']\s*:\s*)${QUOTED_VALUE}`,
   'gi'
 );
 
@@ -64,15 +69,21 @@ const WRAPPED_AUTHORIZATION_RE = new RegExp(
  * A bare value must be non-empty so an empty header cannot swallow the line that follows it.
  */
 const INLINE_AUTHORIZATION_RE = new RegExp(
-  String.raw`(["']?authorization["']?${BLANK}*[:=]${BLANK}*)(?:${QUOTED_VALUE}|(${AUTH_SCHEME}${BLANK}+)?([^\r\n]+))`,
+  String.raw`${KEY_START}(["']?authorization["']?${BLANK}*[:=]${BLANK}*)(?:${QUOTED_VALUE}|(${AUTH_SCHEME}${BLANK}+)?([^\r\n]+))`,
   'gi'
 );
+
+/** A quoted token followed by a colon is the next field's name, not this field's value. */
+const FIELD_NAME_AHEAD_RE = /^["']\s*:/;
 
 function redactAuthorizationHeaders(text: string): string {
   return text
     .replace(
       WRAPPED_AUTHORIZATION_RE,
-      (_match, prefix, quote, scheme = '') => `${prefix}${quote}${scheme}<redacted>`
+      (match, prefix, quote, scheme = '', _value, offset: number, whole: string) =>
+        FIELD_NAME_AHEAD_RE.test(whole.slice(offset + match.length))
+          ? match
+          : `${prefix}${quote}${scheme}<redacted>`
     )
     .replace(
       INLINE_AUTHORIZATION_RE,

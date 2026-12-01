@@ -139,6 +139,30 @@ describe('redactSensitiveGithubFailureText()', () => {
     );
   });
 
+  it('leaves a wrapped empty Authorization alone instead of redacting the next field name', () => {
+    const text = '{\n  "authorization":\n  "X-Request-Id": "abc123"\n}';
+
+    expect(redactSensitiveGithubFailureText(text)).toBe(text);
+  });
+
+  it('ignores a property that merely ends in authorization', () => {
+    const text = "{ requiresAuthorization: false, statusCode: 403, path: '/api/x' }";
+
+    expect(redactSensitiveGithubFailureText(text)).toBe(text);
+  });
+
+  it('still redacts a Proxy-Authorization header', () => {
+    expect(redactSensitiveGithubFailureText('Proxy-Authorization: Basic fake-value')).toBe(
+      'Proxy-Authorization: Basic <redacted>'
+    );
+  });
+
+  it('redacts a credential left unterminated by body truncation', () => {
+    expect(redactSensitiveGithubFailureText('  "authorization": "ApiKey fake-key')).toBe(
+      '  "authorization": "ApiKey <redacted>'
+    );
+  });
+
   it('redacts a credential whose username looks like an @elastic.co email', () => {
     const out = redactSensitiveGithubFailureText(
       '{"authorization":"svc-user@elastic.co:fake-password"}'
