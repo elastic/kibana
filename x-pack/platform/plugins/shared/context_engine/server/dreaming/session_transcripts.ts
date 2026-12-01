@@ -251,9 +251,9 @@ export const readSessionTranscripts = async ({
   const keyAt = ({ sessionId, turnId }: SessionEventPosition) => turnKey(sessionId, turnId);
   const held = new Set(left);
   for (let first = positions.findIndex((p) => held.has(keyAt(p))); first !== -1; ) {
-    const size = held.size;
+    const heldBefore = held.size;
     positions.slice(first).forEach((p) => held.add(keyAt(p)));
-    if (held.size === size) {
+    if (held.size === heldBefore) {
       break;
     }
     first = positions.findIndex((p) => held.has(keyAt(p)));
