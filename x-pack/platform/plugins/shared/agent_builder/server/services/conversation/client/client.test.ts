@@ -416,16 +416,35 @@ describe('ConversationClient', () => {
       expect(document?.events?.slice(0, completedRoundTimeline('r1').length)).toEqual(
         completedRoundTimeline('r1')
       );
-      expect(types?.slice(-2)).toEqual([
-        TimelineEventType.threadStarted,
-        ConversationActivityEventType.conversationCreated,
-      ]);
+      expect(types?.at(-1)).toBe(TimelineEventType.threadStarted);
+      expect(types).not.toContain(ConversationActivityEventType.conversationCreated);
+      expect(document?.events?.at(-1)?.created_at).toBe(document?.created_at);
       expect(new Date(document?.created_at ?? 0).getTime()).toBeGreaterThan(
         new Date(completedRoundTimeline('r1')[0].created_at).getTime()
       );
 
       expect(thread.events?.[0].type).toBe(TimelineEventType.threadStarted);
       expect(thread.rounds).toEqual([]);
+    });
+
+    it('starts a thread of a parent without events at thread_started', async () => {
+      serveParentAndIndexed(
+        createConversationDocument({
+          id: PARENT_ID,
+          title: 'Parent',
+          schemaVersion: CONVERSATION_SCHEMA_VERSION,
+          events: [],
+        })
+      );
+
+      await client.createThread(
+        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { source: 'http_api' }
+      );
+
+      const types = indexedDocument(THREAD_ID)?.events?.map(({ type }) => type);
+
+      expect(types).toEqual([TimelineEventType.threadStarted]);
     });
 
     it('records thread_created on the parent', async () => {

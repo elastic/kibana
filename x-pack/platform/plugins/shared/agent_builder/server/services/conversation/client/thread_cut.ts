@@ -5,12 +5,17 @@
  * 2.0.
  */
 
+import { v4 as uuidv4 } from 'uuid';
 import type {
   CompactionSummary,
   Conversation,
   ConversationEvent,
   ConversationRound,
+  EventActor,
   ExecutionTerminatedEvent,
+  ThreadCreatedEvent,
+  ThreadCreatedEventData,
+  ThreadStartedEvent,
 } from '@kbn/agent-builder-common';
 import {
   TimelineEventType,
@@ -35,6 +40,31 @@ export interface ThreadCopy {
   /** The last copied event, absent when nothing was copied. */
   cutEventId?: string;
 }
+
+/** When and by whom a thread event was written. */
+export interface ThreadEventEnvelope {
+  created_at: string;
+  actor: EventActor;
+}
+
+/** The event that starts a thread's own history, after the events copied from its parent. */
+export const threadStartedEvent = (envelope: ThreadEventEnvelope): ThreadStartedEvent => ({
+  id: uuidv4(),
+  type: TimelineEventType.threadStarted,
+  data: {},
+  ...envelope,
+});
+
+/** The event that records a thread on its parent, one per thread. */
+export const threadCreatedEvent = (
+  data: ThreadCreatedEventData,
+  envelope: ThreadEventEnvelope
+): ThreadCreatedEvent => ({
+  id: `thread_created-${data.conversation_id}`,
+  type: TimelineEventType.threadCreated,
+  data,
+  ...envelope,
+});
 
 const roundIdOf = (executionId: string): string =>
   parseExecutionId(executionId)?.roundId ?? executionId;

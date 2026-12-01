@@ -362,6 +362,7 @@ export {
   ConversationDisplayStatus,
   ConversationOriginType,
   ConversationParentRelation,
+  isThread,
   type ConversationParentLink,
   type ChatEventBase,
   type ChatEvent,

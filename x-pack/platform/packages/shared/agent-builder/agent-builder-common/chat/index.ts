@@ -39,6 +39,7 @@ export {
   ConversationDisplayStatus,
   ConversationOriginType,
   ConversationParentRelation,
+  isThread,
   getConversationRoundAuthorDisplayName,
   type ConversationParentLink,
   type ConversationAction,

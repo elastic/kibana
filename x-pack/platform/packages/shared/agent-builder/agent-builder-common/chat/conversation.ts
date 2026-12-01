@@ -733,6 +733,10 @@ export interface ConversationParentLink {
   relation: ConversationParentRelation;
 }
 
+/** Whether the conversation is a thread of another conversation. */
+export const isThread = (conversation: Pick<Conversation, 'parent_conversation'>): boolean =>
+  conversation.parent_conversation?.relation === ConversationParentRelation.thread;
+
 export interface ConversationRoundOrigin {
   /** External system the round input came from. */
   type: ConversationOriginType;

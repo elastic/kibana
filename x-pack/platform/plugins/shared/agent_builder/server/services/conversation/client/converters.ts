@@ -17,6 +17,7 @@ import type {
   ToolResult,
   UserIdAndName,
   SerializedMetadataValue,
+  ConversationParentRelation,
 } from '@kbn/agent-builder-common';
 import type {
   AttachmentVersionRef,
@@ -36,7 +37,7 @@ import {
   normalizeConversationAccessControl,
 } from '@kbn/agent-builder-common';
 import { TimelineEventType } from '@kbn/agent-builder-common/chat/timeline_events';
-import { ConversationParentRelation } from '@kbn/agent-builder-common';
+import { isThread } from '@kbn/agent-builder-common';
 import { isInternalTool } from '@kbn/agent-builder-common/tools';
 import { getToolResultId } from '@kbn/agent-builder-server';
 import type { ExecutionPeek } from '../../execution/persistence';
@@ -434,7 +435,7 @@ export const toResponseConversationWithoutRounds = ({
 const accessControlToEs = (
   conversation: Pick<Conversation, 'access_control' | 'parent_conversation'>
 ): Pick<ConversationProperties, 'access_control'> =>
-  conversation.parent_conversation?.relation === ConversationParentRelation.thread
+  isThread(conversation)
     ? {}
     : { access_control: normalizeConversationAccessControl(conversation.access_control) };
 

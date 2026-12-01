@@ -16,7 +16,7 @@ import {
   CONVERSATION_TITLE_MAX_LENGTH,
   ConversationAccessControlMode,
   ConversationAccessControlRole,
-  ConversationParentRelation,
+  isThread,
   agentBuilderDefaultAgentId,
   agentIdMaxLength,
   isAgentNotFoundError,
@@ -266,11 +266,9 @@ export function registerConversationRoutes({
 
         const client = await conversationsService.getScopedClient({ request });
         const conversation = await client.get(conversationId);
-        const isThread =
-          conversation.parent_conversation?.relation === ConversationParentRelation.thread;
 
         return response.ok<GetConversationResponse>({
-          body: isThread ? toThreadView(conversation) : conversation,
+          body: isThread(conversation) ? toThreadView(conversation) : conversation,
         });
       })
     );
