@@ -229,9 +229,12 @@ describe('InputStatusFormatter', () => {
     ['FAILED', 'Failed'],
     ['STOPPING', 'Stopping'],
     ['STOPPED', 'Stopped'],
-  ] as const)('derives the description from status %s when the message is empty', (status, label) => {
-    expect(new InputStatusFormatter(status, '').description).toBe(label);
-  });
+  ] as const)(
+    'derives the description from status %s when the message is empty',
+    (status, label) => {
+      expect(new InputStatusFormatter(status, '').description).toBe(label);
+    }
+  );
 
   it('shows "Not available" when no status was reported', () => {
     expect(new InputStatusFormatter().description).toBe('Not available');

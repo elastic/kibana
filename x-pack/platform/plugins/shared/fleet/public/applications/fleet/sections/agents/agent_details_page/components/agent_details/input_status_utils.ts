@@ -16,9 +16,12 @@ import type {
 const getStatusDescription = (status?: FleetServerAgentComponentStatus): string => {
   switch (status) {
     case 'STARTING':
-      return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.starting', {
-        defaultMessage: 'Starting',
-      });
+      return i18n.translate(
+        'xpack.fleet.agentDetailsIntegrations.inputStatusDescription.starting',
+        {
+          defaultMessage: 'Starting',
+        }
+      );
     case 'CONFIGURING':
       return i18n.translate(
         'xpack.fleet.agentDetailsIntegrations.inputStatusDescription.configuring',
@@ -29,17 +32,23 @@ const getStatusDescription = (status?: FleetServerAgentComponentStatus): string 
         defaultMessage: 'Healthy',
       });
     case 'DEGRADED':
-      return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.degraded', {
-        defaultMessage: 'Degraded',
-      });
+      return i18n.translate(
+        'xpack.fleet.agentDetailsIntegrations.inputStatusDescription.degraded',
+        {
+          defaultMessage: 'Degraded',
+        }
+      );
     case 'FAILED':
       return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.failed', {
         defaultMessage: 'Failed',
       });
     case 'STOPPING':
-      return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.stopping', {
-        defaultMessage: 'Stopping',
-      });
+      return i18n.translate(
+        'xpack.fleet.agentDetailsIntegrations.inputStatusDescription.stopping',
+        {
+          defaultMessage: 'Stopping',
+        }
+      );
     case 'STOPPED':
       return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.stopped', {
         defaultMessage: 'Stopped',
