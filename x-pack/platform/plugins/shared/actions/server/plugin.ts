@@ -144,8 +144,11 @@ import { RelayClient, type RelayClientContract } from './lib/relay';
 import {
   buildTypeFromStoredSpec,
   CATALOG_REQUEST_WAIT_MS,
+  createAcceptAllCatalogVerifier,
   createConnectorCatalogStorage,
+  createRemoteCatalogSource,
   startConnectorCatalog,
+  syncConnectorCatalog,
   type ConnectorCatalogHandle,
 } from './lib/connector_catalog';
 
@@ -277,7 +280,7 @@ export interface PluginStartContract {
     connectorIds: string[]
   ) => Promise<Set<string>>;
 
-  /** Resolves when the first connector catalog load is done, failed, or timed out. Never rejects. */
+  /** Resolves after the first connector catalog sync and load finish, fail, time out, or are skipped. Never rejects. */
   whenCatalogReady(): Promise<void>;
 }
 
@@ -1251,14 +1254,51 @@ export class ActionsPlugin implements Plugin<
   };
 
   private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
-    const { setupContract, actionTypeRegistry, logger } = this;
-    const isEnabled = this.actionsConfig.catalog.enabled;
+    const { setupContract, actionTypeRegistry, logger, actionsConfig } = this;
+    const {
+      enabled: isEnabled,
+      url,
+      responseTimeout,
+      maxResponseContentLength,
+      maxManifestEntries,
+    } = actionsConfig.catalog;
+    const storage = createConnectorCatalogStorage({
+      esClient: core.elasticsearch.client.asInternalUser,
+      logger,
+    });
     const handle = startConnectorCatalog({
       isEnabled,
-      storage: createConnectorCatalogStorage({
-        esClient: core.elasticsearch.client.asInternalUser,
-        logger,
-      }),
+      storage,
+      sync:
+        isEnabled && url
+          ? async (signal) => {
+              const { definitionsCreated, assetsCreated, manifestReplaced, manifestUpdateSkipped } =
+                await syncConnectorCatalog({
+                  source: createRemoteCatalogSource({
+                    url,
+                    timeoutMs: responseTimeout.asMilliseconds(),
+                    maxResponseBytes: maxResponseContentLength.getValueInBytes(),
+                    configurationUtilities: getActionsConfigurationUtilities(actionsConfig),
+                    logger,
+                  }),
+                  storage,
+                  verifier: createAcceptAllCatalogVerifier(),
+                  maxManifestEntries,
+                  logger,
+                  signal,
+                });
+              if (signal.aborted || manifestUpdateSkipped) {
+                return;
+              }
+              if (manifestReplaced || definitionsCreated > 0 || assetsCreated > 0) {
+                logger.info(
+                  `Synced the connector catalog: created ${definitionsCreated} definition(s) and ${assetsCreated} asset(s).`
+                );
+              } else {
+                logger.debug('The connector catalog is up to date.');
+              }
+            }
+          : undefined,
       actionTypeRegistry: actionTypeRegistry!,
       buildType: (definition) => {
         if (!setupContract) {

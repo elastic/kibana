@@ -100,6 +100,10 @@ describe('Connector catalog at start', () => {
     mockApi = createServer((request, response) => {
       const { method, url = '', headers } = request;
       receivedRequests.push({ method, path: url.split('?')[0], headers });
+      if (url.startsWith('/catalog/')) {
+        response.writeHead(404).end();
+        return;
+      }
       response.setHeader('content-type', 'application/json');
       response.end(JSON.stringify({ data: { ipAddress: '8.8.8.8', abuseConfidenceScore: 0 } }));
     });
@@ -109,8 +113,10 @@ describe('Connector catalog at start', () => {
     const setupResult = await setupTestServers(
       {
         xpack: {
+          // SLO's resource installer can retry after Elasticsearch shuts down.
+          slo: { enabled: false },
           actions: {
-            catalog: { enabled: true },
+            catalog: { enabled: true, url: `http://127.0.0.1:${port}/catalog` },
             preconfigured: {
               [CONNECTOR_ID]: {
                 name: 'Catalog spec connector',
@@ -173,6 +179,9 @@ describe('Connector catalog at start', () => {
     await actionsStart.whenCatalogReady();
 
     expect(actionsStart.getAllTypes()).toContain(CATALOG_TYPE_ID);
+    expect(receivedRequests).toContainEqual(
+      expect.objectContaining({ method: 'GET', path: '/catalog/manifest.json' })
+    );
 
     const response = await actionsStart
       .getUnsecuredActionsClient()
