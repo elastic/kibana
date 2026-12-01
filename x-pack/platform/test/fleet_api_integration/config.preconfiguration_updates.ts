@@ -45,6 +45,15 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
             host_urls: ['https://preconfigured.fleet.example.com:8220'],
           },
         ])}`,
+        // Preconfigure an agent policy so the reset routes have a preconfigured policy to act on.
+        `--xpack.fleet.agentPolicies=${JSON.stringify([
+          {
+            id: 'preconfigured-reset-policy',
+            name: 'Preconfigured reset policy',
+            namespace: 'default',
+            package_policies: [],
+          },
+        ])}`,
       ],
     },
   };

@@ -1339,18 +1339,25 @@ describe('Agent policy', () => {
       }
     });
 
-    it('writes the preconfiguration deletion record with the internal client', async () => {
+    it('writes the preconfiguration deletion record with the internal client, scoped to the caller space', async () => {
       const preconfiguredSoClient = getSavedObjectMock({
         revision: 1,
         name: 'Test',
         is_preconfigured: true,
       });
+      // The caller operates in a non-default space; the marker must be written there, not in the
+      // default space.
+      preconfiguredSoClient.getCurrentNamespace.mockReturnValue('space-a');
       const internalSoClient = createSavedObjectClientMock();
       mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(internalSoClient);
 
       await agentPolicyService.delete(preconfiguredSoClient, esClient, 'preconf-policy');
 
-      // The record is created on the internal client...
+      // The internal client is scoped to the caller's space...
+      expect(mockedAppContextService.getInternalUserSOClientForSpaceId).toHaveBeenCalledWith(
+        'space-a'
+      );
+      // ...the record is created on it...
       expect(internalSoClient.create).toHaveBeenCalledWith(
         PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
         { id: 'preconf-policy' }

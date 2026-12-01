@@ -18,6 +18,7 @@ import {
   PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
 } from '../../constants';
 import { agentPolicyService, getAgentPolicySavedObjectType } from '../agent_policy';
+import { auditLoggingService } from '../audit_logging';
 import { packagePolicyService, getPackagePolicySavedObjectType } from '../package_policy';
 import { getAgentsByKuery, forceUnenrollAgent } from '../agents';
 import { listEnrollmentApiKeys, deleteEnrollmentApiKeys } from '../api_keys';
@@ -83,6 +84,14 @@ async function _deleteGhostPackagePolicies(
         packagePolicy.policy_ids.every((policyId) => agentPolicyExistsMap.get(policyId) === false)
       ) {
         logger.info(`Deleting ghost package policy ${packagePolicy.name} (${packagePolicy.id})`);
+        // Reset runs on the internal client (which bypasses the security extension), so emit the
+        // audit event explicitly to keep this cleanup delete caller-attributed.
+        auditLoggingService.writeCustomSoAuditLog({
+          action: 'delete',
+          id: packagePolicy.id,
+          name: packagePolicy.name,
+          savedObjectType: packagePolicySavedObjectType,
+        });
         return soClient.delete(packagePolicySavedObjectType, packagePolicy.id).catch((err) => {
           if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
             return undefined;
@@ -114,16 +123,23 @@ async function _deletePreconfigurationDeleteRecord(
   if (deletionRecordSavedObjects.length > 0) {
     await pMap(
       deletionRecordSavedObjects,
-      (savedObject) =>
-        soClient
+      (savedObject) => {
+        // Reset runs on the internal client (which bypasses the security extension), so emit the
+        // audit event explicitly to keep this cleanup delete caller-attributed.
+        auditLoggingService.writeCustomSoAuditLog({
+          action: 'delete',
+          id: savedObject.id,
+          savedObjectType: PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+        });
+        return soClient
           .delete(PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE, savedObject.id)
           .catch((err) => {
             if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
               return undefined;
             }
             throw err;
-          }),
-
+          });
+      },
       {
         concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS_20,
       }

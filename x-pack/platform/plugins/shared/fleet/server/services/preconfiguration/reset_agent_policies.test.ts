@@ -23,6 +23,7 @@ jest.mock('../package_policy');
 jest.mock('../setup');
 jest.mock('../agents');
 jest.mock('../api_keys');
+jest.mock('../audit_logging');
 
 const mockedSetupFleet = setupFleet as jest.MockedFunction<typeof setupFleet>;
 const mockedForceUnenrollAgent = forceUnenrollAgent as jest.MockedFunction<

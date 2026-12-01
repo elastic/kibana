@@ -1832,6 +1832,13 @@ class AgentPolicyService {
       const internalSoClient = appContextService.getInternalUserSOClientForSpaceId(
         soClient.getCurrentNamespace()
       );
+      // The internal client bypasses the security extension, so emit the audit event explicitly to
+      // keep the deletion-marker create caller-attributed.
+      auditLoggingService.writeCustomSoAuditLog({
+        action: 'create',
+        id: String(id),
+        savedObjectType: PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+      });
       await internalSoClient
         .create(PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE, {
           id: String(id),
