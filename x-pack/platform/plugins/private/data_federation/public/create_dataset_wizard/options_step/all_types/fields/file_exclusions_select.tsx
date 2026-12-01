@@ -13,7 +13,18 @@ import { useController } from 'react-hook-form';
 import { createDatasetWizardStrings } from '../../../create_dataset_wizard_i18n';
 import type { CreateDatasetFormValues } from '../../../create_dataset_form_state';
 
-export function FileExclusionsSelect({ control }: { control: Control<CreateDatasetFormValues> }) {
+interface FileExclusionsSelectProps {
+  control: Control<CreateDatasetFormValues>;
+  /** Set by the enclosing `EuiFormRow` so its label and help text describe the input. */
+  id?: string;
+  'aria-describedby'?: string;
+}
+
+export function FileExclusionsSelect({
+  control,
+  id,
+  'aria-describedby': ariaDescribedBy,
+}: FileExclusionsSelectProps) {
   const { field: fileExclusionsField } = useController({
     name: 'settings.file_exclusions',
     control,
@@ -37,7 +48,9 @@ export function FileExclusionsSelect({ control }: { control: Control<CreateDatas
       onBlur={fileExclusionsField.onBlur}
       data-test-subj="createDatasetSettingsFileExclusions"
       fullWidth
-      aria-label={createDatasetWizardStrings.settingsFileExclusionsLabel}
+      id={id}
+      aria-label={createDatasetWizardStrings.settingsFileExclusionsPatternsLabel}
+      aria-describedby={ariaDescribedBy}
     />
   );
 }

@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, within } from '@testing-library/react';
 import { useForm, useWatch } from 'react-hook-form';
 import { I18nProvider } from '@kbn/i18n-react';
 
@@ -75,6 +75,25 @@ describe('FileExclusionsField', () => {
       getByText(createDatasetWizardStrings.settingsFileExclusionsCustomHelpText)
     ).toBeInTheDocument();
     expect(getValue()).toEqual({ mode: 'custom', list: [] });
+  });
+
+  it('labels and describes the custom list input with its form row', () => {
+    const { getByTestId, getByText } = renderField({ file_exclusions_mode: 'custom' });
+
+    const input = within(getByTestId('createDatasetSettingsFileExclusions')).getByRole('combobox');
+    const label = getByText(createDatasetWizardStrings.settingsFileExclusionsPatternsLabel).closest(
+      'label'
+    );
+    expect(input).toHaveAttribute('id', label?.htmlFor);
+    expect(input).toHaveAccessibleName(
+      createDatasetWizardStrings.settingsFileExclusionsPatternsLabel
+    );
+
+    const describedBy = input.getAttribute('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy ?? '')).toHaveTextContent(
+      createDatasetWizardStrings.settingsFileExclusionsCustomHelpText
+    );
   });
 
   it('restores the defaults from an empty custom list', () => {
