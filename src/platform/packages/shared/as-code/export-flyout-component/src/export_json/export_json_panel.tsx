@@ -29,7 +29,11 @@ import { css } from '@emotion/react';
 import { CodeEditor, XJsonLang } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import type { ExportJsonOpenInConsoleConfig, ExportJsonPreparedState } from './types';
+import type {
+  ExportJsonConsoleRequest,
+  ExportJsonOpenInConsoleConfig,
+  ExportJsonPreparedState,
+} from './types';
 
 export type ExportJsonPanelProps<PreparedState extends object> =
   ExportJsonPreparedState<PreparedState> & {
@@ -37,6 +41,10 @@ export type ExportJsonPanelProps<PreparedState extends object> =
     onRetry: () => void;
     openInConsole?: ExportJsonOpenInConsoleConfig;
   };
+
+/** Formats a request the way Console reads it: the request line, then the JSON body. */
+export const formatConsoleRequest = ({ method, path, body }: ExportJsonConsoleRequest): string =>
+  body === undefined ? `${method} ${path}` : `${method} ${path}\n${JSON.stringify(body, null, 2)}`;
 
 function WarningsCallout({
   warnings,
@@ -147,19 +155,23 @@ function LoadingState({ dataTestSubjPrefix }: { dataTestSubjPrefix: string }) {
   );
 }
 
-function SuccessState({
+/** The JSON preview with its Copy and Open in Console actions. */
+export const JsonPreview = ({
   jsonValue,
+  consoleRequest,
   openInConsole,
   dataTestSubjPrefix,
+  ariaLabel,
 }: {
   jsonValue: string;
+  consoleRequest: string | undefined;
   openInConsole?: ExportJsonOpenInConsoleConfig;
   dataTestSubjPrefix: string;
-}) {
+  ariaLabel?: string;
+}) => {
   const useUrl = openInConsole?.useUrl;
-  const openInConsoleRequest = openInConsole?.getRequest(jsonValue);
-  const devToolsDataUri = openInConsoleRequest
-    ? compressToEncodedURIComponent(openInConsoleRequest)
+  const devToolsDataUri = consoleRequest
+    ? compressToEncodedURIComponent(consoleRequest)
     : undefined;
   const consoleHref = useUrl?.(
     () => ({
@@ -236,9 +248,12 @@ function SuccessState({
         <CodeEditor
           languageId={XJsonLang.ID}
           value={jsonValue}
-          aria-label={i18n.translate('asCodeExport.exportJson.codeBlockAriaLabel', {
-            defaultMessage: 'Export JSON source',
-          })}
+          aria-label={
+            ariaLabel ??
+            i18n.translate('asCodeExport.exportJson.codeBlockAriaLabel', {
+              defaultMessage: 'Export JSON source',
+            })
+          }
           options={{
             readOnly: true,
             lineNumbers: 'off',
@@ -257,7 +272,7 @@ function SuccessState({
       </EuiFlexItem>
     </EuiFlexGroup>
   );
-}
+};
 
 function ErrorState({
   error,
@@ -374,8 +389,9 @@ export const ExportJsonPanel = <State extends object, PreparedState extends obje
           ) : status === 'error' ? (
             <ErrorState error={error} onRetry={onRetry} dataTestSubjPrefix={dataTestSubjPrefix} />
           ) : jsonValue ? (
-            <SuccessState
+            <JsonPreview
               jsonValue={jsonValue}
+              consoleRequest={openInConsole?.getRequest(jsonValue)}
               openInConsole={openInConsole}
               dataTestSubjPrefix={dataTestSubjPrefix}
             />

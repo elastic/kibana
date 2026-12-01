@@ -8,4 +8,9 @@
  */
 
 export { ExportJsonFlyoutContent } from './src/export_json/export_json_flyout_content';
-export type { ExportJsonSharingData } from './src/export_json/types';
+export type {
+  ExportJsonConsoleRequest,
+  ExportJsonFile,
+  ExportJsonFileList,
+  ExportJsonSharingData,
+} from './src/export_json/types';

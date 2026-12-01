@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { DependencyList } from 'react';
+import type { DependencyList, ReactNode } from 'react';
 
 export type ExportJsonStatus = 'loading' | 'success' | 'error';
 
@@ -45,3 +45,26 @@ export interface ExportJsonPreparationResult<PreparedState extends object> {
 export type PrepareExportJsonFunction<State extends object, PreparedState extends object> = (
   state: State
 ) => Promise<ExportJsonPreparationResult<PreparedState>>;
+
+/** A request that Open in Console sends for one file. */
+export interface ExportJsonConsoleRequest {
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  path: string;
+  body?: object;
+}
+
+/** One file the flyout lists, previews and downloads on its own. */
+export interface ExportJsonFile {
+  downloadName: string;
+  title: string;
+  typeLabel: string;
+  content: string;
+  consoleRequest?: ExportJsonConsoleRequest;
+}
+
+/** The files built from the prepared state, the document the footer downloads, and an optional banner. */
+export interface ExportJsonFileList {
+  files: readonly ExportJsonFile[];
+  document: Pick<ExportJsonFile, 'downloadName' | 'content'>;
+  renderBanner?: (props: { onDismiss: () => void }) => ReactNode;
+}
