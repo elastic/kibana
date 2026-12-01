@@ -128,6 +128,8 @@ export class RunSummaryStore {
       index: RUN_SUMMARIES_DATA_STREAM,
       ignore_unavailable: true,
       allow_no_indices: true,
+      // Runs read from some shards could hide the newest ones, or say the space has none.
+      allow_partial_search_results: false,
       query: { bool: { filter: [{ term: { space_id: spaceId } }] } },
       size,
       track_total_hits: false,

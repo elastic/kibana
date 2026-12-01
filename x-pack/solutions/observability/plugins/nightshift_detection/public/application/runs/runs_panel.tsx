@@ -81,7 +81,7 @@ function RunDetails({ run }: { run: RunSummary }) {
         tableCaption="What each due strategy did in this run"
         items={run.strategies}
         columns={strategyColumns}
-        noItemsMessage="No strategy was due."
+        noItemsMessage="No strategy results recorded."
         compressed
       />
     </div>
