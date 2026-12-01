@@ -56,6 +56,7 @@ const onClose = jest.fn();
 const onCreateEsqlRule = jest.fn();
 const onCreateWithAgent = jest.fn();
 const onCreateThresholdRule = jest.fn();
+const onSelectTemplate = jest.fn();
 
 const renderFlyout = () =>
   render(
@@ -100,7 +101,7 @@ describe('RuleCreateOptionsFlyout', () => {
   });
 
   describe('with search handlers', () => {
-    const searchHandlers = { onClose, onCreateEsqlRule, onCreateThresholdRule };
+    const searchHandlers = { onClose, onCreateEsqlRule, onCreateThresholdRule, onSelectTemplate };
 
     const renderFlyoutWithSearch = () =>
       render(
