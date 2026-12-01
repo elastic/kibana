@@ -28,8 +28,8 @@ source .buildkite/scripts/steps/functional/ensure_virtualbox.sh
 
 # shared_host UI drives the browser and shared_host API talks to Kibana over HTTP; both run
 # on every target. tamper_protection API runs on stateful only: its specs have no serverless
-# tag, so a serverless run would find no tests. All configs run against the same Elasticsearch
-# and Kibana; each starts its own Fleet Server and VM.
+# tag, so a serverless run would find no tests. All configs run against the same Elasticsearch,
+# Kibana and Fleet Server; each creates its own VMs.
 # Keep all of them out of default Scout (excluded_configs).
 CONFIGS=(
   "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/playwright.config.ts"
@@ -48,6 +48,10 @@ SCOUT_SERVER_LOG=".scout/server_${SCOUT_SERVER_CONFIG_SET}.log"
 SCOUT_SERVER_START_TIMEOUT_SECONDS=300
 SCOUT_SERVER_PID=""
 PLAYWRIGHT_GREP_TAG="@local-${ARCH}-${DOMAIN}"
+# Written by `scout start-server`: the URLs and credentials the Scout fixtures use.
+SCOUT_SERVERS_CONFIG=".scout/servers/local.json"
+# Port Kibana advertises for Fleet Server in this config set (`EDR_REAL_FLEET_SERVER_PORT`).
+FLEET_SERVER_PORT=8220
 
 upload_test_server_log() {
   if [[ ! -f "$SCOUT_SERVER_LOG" ]]; then
@@ -116,6 +120,34 @@ stop_server() {
   fi
 }
 
+# Start one Fleet Server for all configs. The fixtures leave a Fleet Server that is already
+# running alone, so they neither start nor stop one. If this fails, each config starts its own.
+start_fleet_server() {
+  echo "--- Starting Fleet Server"
+
+  set +e
+  node x-pack/solutions/security/plugins/security_solution/scripts/endpoint/start_fleet_server.js \
+    --kibanaUrl "$(jq -r '.hosts.kibana' "$SCOUT_SERVERS_CONFIG")" \
+    --elasticUrl "$(jq -r '.hosts.elasticsearch' "$SCOUT_SERVERS_CONFIG")" \
+    --username "$(jq -r '.auth.username' "$SCOUT_SERVERS_CONFIG")" \
+    --password "$(jq -r '.auth.password' "$SCOUT_SERVERS_CONFIG")" \
+    --port "$FLEET_SERVER_PORT"
+  local exit_code=$?
+  set -e
+
+  if [[ $exit_code -ne 0 ]]; then
+    echo "Fleet Server did not start (exit code $exit_code); each config will start its own"
+    echo "^^^ +++"
+  fi
+}
+
+stop_fleet_server() {
+  docker ps --quiet --filter "publish=$FLEET_SERVER_PORT" 2>/dev/null | while read -r container_id; do
+    echo "--- Stopping Fleet Server (container: $container_id)"
+    docker rm --force "$container_id" >/dev/null || echo "Could not remove Fleet Server container $container_id"
+  done || true
+}
+
 upload_events_if_available() {
   if [[ "${SCOUT_REPORTER_ENABLED:-}" =~ ^(1|true)$ ]]; then
     if [ -d ".scout/reports" ] && [ "$(ls -A .scout/reports 2>/dev/null)" ]; then
@@ -147,8 +179,9 @@ upload_events_if_available() {
 
 SUITE_EXIT_CODE=0
 
-trap stop_server EXIT
+trap 'stop_fleet_server; stop_server' EXIT
 start_server
+start_fleet_server
 
 for CONFIG_PATH in "${CONFIGS[@]}"; do
   echo "--- Scout EDR Real Fleet Tests"
