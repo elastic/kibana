@@ -529,10 +529,14 @@ done < <(printf '%s\n' "${kibana_vars[@]}" | tr 'a-z.' 'A-Z_')
 longopts=()
 
 # Kibana's CLI rejects a value that looks like a shorthand flag, like `-x` or
-# `-1`. Those go in as JSON strings, which the CLI parses back.
+# `-1`, and JSON-parses the rest. A leading space shields `-1` and still parses
+# as a number, the same as `-12`. A letter goes in as a JSON string instead,
+# because a space would stay in the parsed value.
 add_longopt() {
     local value=$2
-    if [[ $value =~ ^-[a-zA-Z0-9]$ ]]; then
+    if [[ $value =~ ^-[0-9]$ ]]; then
+      value=" ${value}"
+    elif [[ $value =~ ^-[a-zA-Z]$ ]]; then
       value="\"${value}\""
     fi
     longopts+=("--$1=${value}")

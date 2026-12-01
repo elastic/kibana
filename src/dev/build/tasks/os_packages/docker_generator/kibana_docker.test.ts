@@ -55,18 +55,18 @@ describe('kibana-docker', () => {
     expect(args).toEqual(['--xpack.security.loginAssistanceMessage=Contact your admin']);
   });
 
-  it('passes values that look like a shorthand flag as JSON strings', () => {
+  it('shields values that look like a shorthand flag, keeping digits as numbers', () => {
     const { args } = run({
       KBN_DOCKER_DOTTED_SETTINGS: 'true',
       XPACK_SECURITY_LOGINASSISTANCEMESSAGE: '-x',
-      'xpack.task_manager.max_workers': '-1',
+      'xpack.fleet.outputs.0.config.max_retries': '-1',
       'server.name': '-xy',
     });
 
     expect(args).toEqual([
       '--xpack.security.loginAssistanceMessage="-x"',
       '--server.name=-xy',
-      '--xpack.task_manager.max_workers="-1"',
+      '--xpack.fleet.outputs.0.config.max_retries= -1',
     ]);
   });
 
