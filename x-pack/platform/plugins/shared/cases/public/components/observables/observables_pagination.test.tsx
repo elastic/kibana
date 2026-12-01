@@ -22,6 +22,7 @@ describe('ObservablesPagination', () => {
       pageItemCount: 25,
       hasPreviousPage: true,
       hasNextPage: true,
+      isPreviousData: false,
       goToPreviousPage: jest.fn(),
       goToNextPage: jest.fn(),
       setPageSize: jest.fn(),
@@ -46,6 +47,12 @@ describe('ObservablesPagination', () => {
     expect(screen.getByTestId('cases-observables-table-page-range')).toHaveTextContent(
       '101–120 of 120'
     );
+  });
+
+  it('leaves out the range while the rows on screen belong to the page before', () => {
+    setupPagination({ isPreviousData: true });
+
+    expect(screen.getByTestId('cases-observables-table-page-range')).toBeEmptyDOMElement();
   });
 
   it('moves to the previous and next pages', async () => {
