@@ -5,11 +5,9 @@
  * 2.0.
  */
 
+import numeral from '@elastic/numeral';
 import type { IHttpFetchError } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-
-/** Kibana's default `server.maxPayload`, which applies when the import limit is not configured. */
-export const DEFAULT_IMPORT_MAX_PAYLOAD_BYTES = 1024 * 1024;
 
 export const IMPORT_MAX_PAYLOAD_SETTING = 'workflowsManagement.import.maxPayloadBytes';
 
@@ -17,28 +15,41 @@ const PAYLOAD_TOO_LARGE_STATUS = 413;
 const BAD_GATEWAY_STATUS = 502;
 
 export interface ImportPayloadTooLarge {
+  /** Size of the uncompressed request body, which is not the size of the file picked. */
   requestBytes: number;
-  limitBytes: number;
+  /** Only set when the configured import limit is known to have been exceeded. */
+  limitBytes?: number;
 }
 
-const formatMegabytes = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+const formatBytes = (bytes: number): string => numeral(bytes).format('0.0 b');
 
 export const getImportPayloadTooLargeMessage = ({
   requestBytes,
   limitBytes,
-}: ImportPayloadTooLarge): string =>
-  i18n.translate('workflows.importFlyout.payloadTooLarge', {
+}: ImportPayloadTooLarge): string => {
+  const requestSize = formatBytes(requestBytes);
+  const summary =
+    limitBytes === undefined
+      ? i18n.translate('workflows.importFlyout.payloadTooLargeUnknownLimit', {
+          defaultMessage:
+            'The workflows in this file add up to {requestSize} uncompressed, over the size limit for a single import request.',
+          values: { requestSize },
+        })
+      : i18n.translate('workflows.importFlyout.payloadTooLarge', {
+          defaultMessage:
+            'The workflows in this file add up to {requestSize} uncompressed, over the {limitSize} limit for a single import request.',
+          values: { requestSize, limitSize: formatBytes(limitBytes) },
+        });
+  const advice = i18n.translate('workflows.importFlyout.payloadTooLargeAdvice', {
     defaultMessage:
-      'The import is {requestSize}, over the {limitSize} request limit. Import fewer workflows at a time, for example by splitting the ZIP into several files, or ask an administrator to raise {setting} in kibana.yml.',
-    values: {
-      requestSize: formatMegabytes(requestBytes),
-      limitSize: formatMegabytes(limitBytes),
-      setting: IMPORT_MAX_PAYLOAD_SETTING,
-    },
+      'Import fewer workflows at a time, or ask an administrator to raise {setting} in kibana.yml.',
+    values: { setting: IMPORT_MAX_PAYLOAD_SETTING },
   });
+  return `${summary} ${advice}`;
+};
 
 export class ImportPayloadTooLargeError extends Error {
-  constructor(public readonly details: ImportPayloadTooLarge) {
+  constructor(details: ImportPayloadTooLarge) {
     super(getImportPayloadTooLargeMessage(details));
     this.name = 'ImportPayloadTooLargeError';
   }
@@ -53,20 +64,26 @@ const getStatus = (error: unknown): number | undefined => {
 };
 
 /**
- * Returns the size details when a failed import request was most likely rejected for exceeding
- * the request size limit, `null` otherwise. Kibana answers 413, but the dev server proxy and
- * reverse proxies report the connection closing early as 502, so that status only counts when
- * the body is over the limit.
+ * Returns the size details when a failed import request was rejected for exceeding a request size
+ * limit, `undefined` otherwise. A 413 is conclusive, but the limit is only reported when the body
+ * is over the configured one, since a reverse proxy may enforce its own. Proxies also report the
+ * connection closing early as 502, so that status only counts when the body is over the configured
+ * limit. Without a configured limit a 502 cannot be told apart from an unrelated failure.
  */
 export const getPayloadTooLarge = (
   error: unknown,
   workflows: Array<{ id: string; yaml: string }>,
-  limitBytes: number
-): ImportPayloadTooLarge | null => {
+  configuredLimitBytes: number | undefined
+): ImportPayloadTooLarge | undefined => {
   const status = getStatus(error);
   if (status !== PAYLOAD_TOO_LARGE_STATUS && status !== BAD_GATEWAY_STATUS) {
-    return null;
+    return undefined;
   }
   const requestBytes = new TextEncoder().encode(JSON.stringify({ workflows })).byteLength;
-  return requestBytes > limitBytes ? { requestBytes, limitBytes } : null;
+  const exceedsConfiguredLimit =
+    configuredLimitBytes !== undefined && requestBytes > configuredLimitBytes;
+  if (exceedsConfiguredLimit) {
+    return { requestBytes, limitBytes: configuredLimitBytes };
+  }
+  return status === PAYLOAD_TOO_LARGE_STATUS ? { requestBytes } : undefined;
 };

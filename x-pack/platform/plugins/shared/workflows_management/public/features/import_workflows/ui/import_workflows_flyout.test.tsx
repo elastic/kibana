@@ -789,7 +789,29 @@ describe('ImportWorkflowsFlyout', () => {
           rawWorkflows: [{ id: 'large', originalId: 'large', yaml: 'x'.repeat(1024 * 1024) }],
         });
 
-      it('should explain the limit and block the import when the conflict check exceeds it', async () => {
+      it('should warn about the size without blocking the import when the conflict check exceeds it', async () => {
+        mockParseImportFile.mockResolvedValue(createLargeResult());
+        mockCheckWorkflowIdConflicts.mockRejectedValue(createHttpError(413));
+
+        renderFlyout();
+        fireEvent.change(getFileInput(), {
+          target: { files: [createSmallFile('large.yml', 'x')] },
+        });
+
+        const callout = await screen.findByTestId('import-workflows-payload-too-large');
+        expect(callout).toHaveTextContent('over the size limit');
+        expect(callout).toHaveTextContent('workflowsManagement.import.maxPayloadBytes');
+        expect(screen.queryByTestId('import-workflows-conflict-check-failed')).toBeNull();
+        expect(screen.getByTestId('import-workflows-confirm')).not.toBeDisabled();
+      });
+
+      it('should name the configured limit when a 502 is over it', async () => {
+        mockUseKibana.mockReturnValue({
+          services: {
+            notifications: { toasts: mockToasts },
+            workflowsManagement: { importMaxPayloadBytes: 1024 * 1024 },
+          },
+        } as any);
         mockParseImportFile.mockResolvedValue(createLargeResult());
         mockCheckWorkflowIdConflicts.mockRejectedValue(createHttpError(502));
 
@@ -799,10 +821,7 @@ describe('ImportWorkflowsFlyout', () => {
         });
 
         const callout = await screen.findByTestId('import-workflows-payload-too-large');
-        expect(callout).toHaveTextContent('over the 1.0 MB request limit');
-        expect(callout).toHaveTextContent('workflowsManagement.import.maxPayloadBytes');
-        expect(screen.queryByTestId('import-workflows-conflict-check-failed')).toBeNull();
-        expect(screen.getByTestId('import-workflows-confirm')).toBeDisabled();
+        expect(callout).toHaveTextContent('over the 1.0 MB limit');
       });
 
       it('should show the limit in the error toast when the import itself exceeds it', async () => {
@@ -819,7 +838,7 @@ describe('ImportWorkflowsFlyout', () => {
 
         await waitFor(() => expect(mockToasts.addError).toHaveBeenCalled());
         const [error] = mockToasts.addError.mock.calls[0];
-        expect(error.message).toContain('over the 1.0 MB request limit');
+        expect(error.message).toContain('over the size limit');
       });
     });
 

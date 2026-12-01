@@ -29,7 +29,7 @@ import {
 import { css } from '@emotion/react';
 import React, { useCallback, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { WorkflowPreview } from '../../../common/lib/export/workflow_preview';
 import type {
   ImportWorkflowsResult,
@@ -89,16 +89,16 @@ function ImportWorkflowsCallouts({
       {preflightResult.payloadTooLarge ? (
         <>
           <EuiSpacer size="m" />
-          <KbnDangerCallout
+          <KbnWarningCallout
             announceOnMount
             title={i18n.translate('workflows.importFlyout.payloadTooLargeTitle', {
-              defaultMessage: 'This file is too large to import in one request',
+              defaultMessage: 'This file may be too large to import in one request',
             })}
             size="s"
             data-test-subj="import-workflows-payload-too-large"
           >
             {getImportPayloadTooLargeMessage(preflightResult.payloadTooLarge)}
-          </KbnDangerCallout>
+          </KbnWarningCallout>
         </>
       ) : null}
 
@@ -297,11 +297,7 @@ export const ImportWorkflowsFlyout: React.FC<ImportWorkflowsFlyoutProps> = ({ on
   }, [preflightResult, conflictResolution, importMutate, notifications, telemetry]);
 
   const hasConflicts = (preflightResult?.conflicts.length ?? 0) > 0;
-  const canImport =
-    selectedFiles !== null &&
-    !isImporting &&
-    !isCheckingConflicts &&
-    !preflightResult?.payloadTooLarge;
+  const canImport = selectedFiles !== null && !isImporting && !isCheckingConflicts;
   const hasWorkflowPreviews = (preflightResult?.workflows?.length ?? 0) > 0;
 
   const conflictIds = useMemo(

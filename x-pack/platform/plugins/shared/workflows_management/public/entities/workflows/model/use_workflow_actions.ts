@@ -23,7 +23,6 @@ import { useRunWorkflow, useWorkflowsApi } from '@kbn/workflows-ui';
 import { rewriteWorkflowReferences } from '../../../common/lib/export/rewrite_workflow_references';
 import type { WorkflowPreview } from '../../../common/lib/export/workflow_preview';
 import {
-  DEFAULT_IMPORT_MAX_PAYLOAD_BYTES,
   getPayloadTooLarge,
   ImportPayloadTooLargeError,
 } from '../../../features/import_workflows/lib/import_payload_limit';
@@ -71,7 +70,8 @@ export interface PreflightImportResult {
   conflictCheckFailed?: boolean;
   /**
    * Set when the conflict check was rejected for exceeding the request size limit. The import
-   * request carries the same workflows, so it would be rejected too and the import is blocked.
+   * request carries the same workflows, so it is likely to be rejected too, but its size can
+   * differ once IDs are rewritten, so the import is not blocked.
    */
   payloadTooLarge?: ImportPayloadTooLarge;
 }
@@ -396,8 +396,7 @@ export function useWorkflowActions() {
     },
   });
 
-  const importMaxPayloadBytes =
-    workflowsManagement.importMaxPayloadBytes ?? DEFAULT_IMPORT_MAX_PAYLOAD_BYTES;
+  const { importMaxPayloadBytes } = workflowsManagement;
 
   const preflightImportWorkflows = useMutation<PreflightImportResult, HttpError, { file: File }>({
     mutationKey: ['POST', 'workflows', '_import', 'preflight'],
@@ -419,8 +418,7 @@ export function useWorkflowActions() {
           const conflictResponse = await api.checkWorkflowIdConflicts({ workflows });
           conflicts = conflictResponse.existingIds;
         } catch (error) {
-          payloadTooLarge =
-            getPayloadTooLarge(error, workflows, importMaxPayloadBytes) ?? undefined;
+          payloadTooLarge = getPayloadTooLarge(error, workflows, importMaxPayloadBytes);
           conflictCheckFailed = payloadTooLarge === undefined;
         }
       }

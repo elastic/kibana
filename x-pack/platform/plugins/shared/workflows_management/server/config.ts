@@ -83,8 +83,8 @@ const configSchema = schema.object({
   import: schema.object({
     /**
      * Maximum request body size, in bytes, accepted when importing workflows. When unset the
-     * global `server.maxPayload` applies (1 MB by default), which fits roughly 40 typical
-     * workflows per request. Set it to import larger archives in one go.
+     * global `server.maxPayload` applies (1 MB by default). It caps the serialized request body,
+     * not the size of the uploaded file. Set it to import larger archives in one go.
      */
     maxPayloadBytes: schema.maybe(schema.number({ min: 1024, max: 100 * 1024 * 1024 })),
   }),

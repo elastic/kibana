@@ -18,10 +18,7 @@ import {
 } from '../../../common/lib/telemetry/events/workflows';
 import type { TelemetryServiceClient } from '../../../common/lib/telemetry/types';
 import { WorkflowsBaseTelemetry } from '../../../common/service/telemetry';
-import {
-  DEFAULT_IMPORT_MAX_PAYLOAD_BYTES,
-  ImportPayloadTooLargeError,
-} from '../../../features/import_workflows/lib/import_payload_limit';
+import { ImportPayloadTooLargeError } from '../../../features/import_workflows/lib/import_payload_limit';
 import { parseImportFile } from '../../../features/import_workflows/lib/parse_import_file';
 import type { ClientPreflightResult } from '../../../features/import_workflows/lib/parse_import_file';
 import { useTelemetry } from '../../../hooks/use_telemetry';
@@ -81,6 +78,8 @@ jest.mock('@kbn/workflows-ui', () => {
 });
 
 const mockUseTelemetry = useTelemetry as jest.MockedFunction<typeof useTelemetry>;
+
+const ONE_MB = 1024 * 1024;
 
 const createHttpError = (status: number) =>
   Object.assign(new Error(`HTTP ${status}`), {
@@ -260,14 +259,12 @@ describe('useWorkflowActions – import mutations', () => {
     describe('when the conflict check is rejected for exceeding the request size limit', () => {
       const largeParseResult: ClientPreflightResult = {
         ...clientParseResult,
-        rawWorkflows: [
-          { id: 'w-1', originalId: 'w-1', yaml: 'x'.repeat(DEFAULT_IMPORT_MAX_PAYLOAD_BYTES) },
-        ],
+        rawWorkflows: [{ id: 'w-1', originalId: 'w-1', yaml: 'x'.repeat(ONE_MB) }],
       };
 
-      it.each([413, 502])('should flag payloadTooLarge on a %s', async (status) => {
+      it('should flag payloadTooLarge on a 413 without claiming a limit when none is configured', async () => {
         mockParseImportFile.mockResolvedValueOnce(largeParseResult);
-        mockWorkflowApi.checkWorkflowIdConflicts.mockRejectedValueOnce(createHttpError(status));
+        mockWorkflowApi.checkWorkflowIdConflicts.mockRejectedValueOnce(createHttpError(413));
 
         const { result } = renderHook(() => useWorkflowActions(), { wrapper });
 
@@ -277,15 +274,15 @@ describe('useWorkflowActions – import mutations', () => {
 
         await waitFor(() => expect(result.current.preflightImportWorkflows.isSuccess).toBe(true));
 
-        expect(result.current.preflightImportWorkflows.data?.payloadTooLarge).toEqual({
-          requestBytes: expect.any(Number),
-          limitBytes: DEFAULT_IMPORT_MAX_PAYLOAD_BYTES,
-        });
-        expect(result.current.preflightImportWorkflows.data?.conflictCheckFailed).toBe(false);
+        const { payloadTooLarge, conflictCheckFailed } =
+          result.current.preflightImportWorkflows.data ?? {};
+        expect(payloadTooLarge).toEqual({ requestBytes: expect.any(Number) });
+        expect(payloadTooLarge?.limitBytes).toBeUndefined();
+        expect(conflictCheckFailed).toBe(false);
       });
 
-      it('should use the configured limit', async () => {
-        mockImportMaxPayloadBytes.mockReturnValue(DEFAULT_IMPORT_MAX_PAYLOAD_BYTES * 4);
+      it('should flag payloadTooLarge with the limit on a 502 over the configured limit', async () => {
+        mockImportMaxPayloadBytes.mockReturnValue(ONE_MB);
         mockParseImportFile.mockResolvedValueOnce(largeParseResult);
         mockWorkflowApi.checkWorkflowIdConflicts.mockRejectedValueOnce(createHttpError(502));
 
@@ -297,7 +294,42 @@ describe('useWorkflowActions – import mutations', () => {
 
         await waitFor(() => expect(result.current.preflightImportWorkflows.isSuccess).toBe(true));
 
-        // The body is under the configured limit, so the 502 is an ordinary failure.
+        expect(result.current.preflightImportWorkflows.data?.payloadTooLarge).toEqual({
+          requestBytes: expect.any(Number),
+          limitBytes: ONE_MB,
+        });
+        expect(result.current.preflightImportWorkflows.data?.conflictCheckFailed).toBe(false);
+      });
+
+      it('should treat a 502 as an ordinary failure when no limit is configured', async () => {
+        mockParseImportFile.mockResolvedValueOnce(largeParseResult);
+        mockWorkflowApi.checkWorkflowIdConflicts.mockRejectedValueOnce(createHttpError(502));
+
+        const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+        act(() => {
+          result.current.preflightImportWorkflows.mutate({ file: createFile('a.zip', 'zip') });
+        });
+
+        await waitFor(() => expect(result.current.preflightImportWorkflows.isSuccess).toBe(true));
+
+        expect(result.current.preflightImportWorkflows.data?.payloadTooLarge).toBeUndefined();
+        expect(result.current.preflightImportWorkflows.data?.conflictCheckFailed).toBe(true);
+      });
+
+      it('should treat a 502 under the configured limit as an ordinary failure', async () => {
+        mockImportMaxPayloadBytes.mockReturnValue(ONE_MB * 4);
+        mockParseImportFile.mockResolvedValueOnce(largeParseResult);
+        mockWorkflowApi.checkWorkflowIdConflicts.mockRejectedValueOnce(createHttpError(502));
+
+        const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+        act(() => {
+          result.current.preflightImportWorkflows.mutate({ file: createFile('a.zip', 'zip') });
+        });
+
+        await waitFor(() => expect(result.current.preflightImportWorkflows.isSuccess).toBe(true));
+
         expect(result.current.preflightImportWorkflows.data?.payloadTooLarge).toBeUndefined();
         expect(result.current.preflightImportWorkflows.data?.conflictCheckFailed).toBe(true);
       });
@@ -525,10 +557,9 @@ describe('useWorkflowActions – import mutations', () => {
       invalidateSpy.mockRestore();
     });
 
-    it('should reject with ImportPayloadTooLargeError when the request exceeds the size limit', async () => {
-      const largeWorkflows = [
-        { id: 'w-1', originalId: 'w-1', yaml: 'x'.repeat(DEFAULT_IMPORT_MAX_PAYLOAD_BYTES) },
-      ];
+    it('should reject with ImportPayloadTooLargeError on a 502 over the configured limit', async () => {
+      mockImportMaxPayloadBytes.mockReturnValue(ONE_MB);
+      const largeWorkflows = [{ id: 'w-1', originalId: 'w-1', yaml: 'x'.repeat(ONE_MB) }];
       mockWorkflowApi.bulkCreateWorkflows.mockRejectedValueOnce(createHttpError(502));
 
       const { result } = renderHook(() => useWorkflowActions(), { wrapper });
@@ -542,7 +573,22 @@ describe('useWorkflowActions – import mutations', () => {
       expect(result.current.importWorkflows.error).toBeInstanceOf(ImportPayloadTooLargeError);
     });
 
+    it('should reject with ImportPayloadTooLargeError on a 413 when no limit is configured', async () => {
+      mockWorkflowApi.bulkCreateWorkflows.mockRejectedValueOnce(createHttpError(413));
+
+      const { result } = renderHook(() => useWorkflowActions(), { wrapper });
+
+      act(() => {
+        result.current.importWorkflows.mutate({ workflows, conflictIds: [] });
+      });
+
+      await waitFor(() => expect(result.current.importWorkflows.isError).toBe(true));
+
+      expect(result.current.importWorkflows.error).toBeInstanceOf(ImportPayloadTooLargeError);
+    });
+
     it('should keep the original error for a 502 on a request within the limit', async () => {
+      mockImportMaxPayloadBytes.mockReturnValue(ONE_MB * 4);
       const httpError = createHttpError(502);
       mockWorkflowApi.bulkCreateWorkflows.mockRejectedValueOnce(httpError);
 
