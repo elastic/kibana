@@ -147,20 +147,21 @@ describe('InsightsSection', () => {
   const history = createMemoryHistory();
   const mockOpenSystemFlyout = jest.fn();
 
-  const renderInsightsSection = (hit = alertMockHit) =>
-    render(
-      <IntlProvider locale="en">
-        <Provider store={store}>
-          <Router history={history}>
-            <InsightsSection
-              hit={hit}
-              renderCellActions={mockRenderCellActions}
-              onAlertUpdated={onAlertUpdated}
-            />
-          </Router>
-        </Provider>
-      </IntlProvider>
-    );
+  const insightsSection = (hit = alertMockHit) => (
+    <IntlProvider locale="en">
+      <Provider store={store}>
+        <Router history={history}>
+          <InsightsSection
+            hit={hit}
+            renderCellActions={mockRenderCellActions}
+            onAlertUpdated={onAlertUpdated}
+          />
+        </Router>
+      </Provider>
+    </IntlProvider>
+  );
+
+  const renderInsightsSection = (hit = alertMockHit) => render(insightsSection(hit));
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -218,13 +219,45 @@ describe('InsightsSection', () => {
     );
   });
 
-  it('does not hold prevalence back while an already loaded rule is refetched in the background', () => {
+  it('keeps prevalence waiting while a cached rule is being refetched on mount, so it does not query with outdated fields', () => {
     mockUseRuleWithFallback.mockReturnValue({
       rule: { investigation_fields: { field_names: ['host.name'] } },
       loading: true,
     } as unknown as ReturnType<typeof useRuleWithFallback>);
 
-    const { getByTestId } = renderInsightsSection();
+    const { getByTestId, rerender } = renderInsightsSection();
+
+    expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
+      'data-loading-investigation-fields',
+      'true'
+    );
+
+    mockUseRuleWithFallback.mockReturnValue({
+      rule: { investigation_fields: { field_names: ['host.name', 'user.name'] } },
+      loading: false,
+    } as unknown as ReturnType<typeof useRuleWithFallback>);
+    // a new hit reference makes the memoized section render again
+    rerender(insightsSection({ ...alertMockHit }));
+
+    expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
+      'data-loading-investigation-fields',
+      'false'
+    );
+  });
+
+  it('does not hold prevalence back again when the rule is refetched in the background', () => {
+    mockUseRuleWithFallback.mockReturnValue({
+      rule: { investigation_fields: { field_names: ['host.name'] } },
+      loading: false,
+    } as unknown as ReturnType<typeof useRuleWithFallback>);
+
+    const { getByTestId, rerender } = renderInsightsSection();
+
+    mockUseRuleWithFallback.mockReturnValue({
+      rule: { investigation_fields: { field_names: ['host.name'] } },
+      loading: true,
+    } as unknown as ReturnType<typeof useRuleWithFallback>);
+    rerender(insightsSection({ ...alertMockHit }));
 
     expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
       'data-loading-investigation-fields',
