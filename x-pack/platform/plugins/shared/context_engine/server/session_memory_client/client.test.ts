@@ -938,6 +938,18 @@ describe('session memory client', () => {
       expect(sessionMemory.hasAny).not.toHaveBeenCalled();
     });
 
+    it('asks about the service account memories when the caller is one, without a user profile', async () => {
+      principal = serviceAccount;
+      callerUserId = null;
+
+      await expect(hasMemories()).resolves.toBe(true);
+      expect(sessionMemory.hasAny).toHaveBeenCalledWith(
+        { space: 'marketing', userId: SERVICE_ACCOUNT_USER_ID },
+        'ops'
+      );
+      expect(getCurrentProfileId).not.toHaveBeenCalled();
+    });
+
     it('rejects a caller without a user profile', async () => {
       callerUserId = null;
 

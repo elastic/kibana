@@ -342,8 +342,11 @@ export const createSessionMemoryClient = (
 
     async hasMemories({ aiIndexId }) {
       await assertEnabled({ memory: true });
-      const userId = await core.userProfile.getCurrentProfileId({ request });
-      if (!userId) {
+      const userId = await resolveCallerMemoryId({
+        principal: core.security.authc.getPrincipal(request),
+        getCurrentProfileId: () => core.userProfile.getCurrentProfileId({ request }),
+      });
+      if (userId === undefined) {
         throw new MemoryForbiddenError(NO_PROFILE_READ_MESSAGE);
       }
       return sessionMemory.hasAny({ space, userId }, aiIndexId);
