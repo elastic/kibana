@@ -190,7 +190,6 @@ export class EngineRunner {
             endedAt: Date.now(),
             result,
             error,
-            isAborted: abortSignal?.aborted === true,
           })
         );
       }
@@ -227,7 +226,9 @@ export class EngineRunner {
       // 4 and 5. Every due strategy runs on its own; one failing does not stop the others.
       const sources = windows.length > 0 ? await this.sources.list({ enabledOnly: true }) : [];
       const results = await Promise.all(
-        windows.map((window) => this.runStrategy({ window, sources, runSignal: budget.signal }))
+        windows.map((window) =>
+          this.runStrategy({ window, sources, runSignal: budget.signal, callerSignal: abortSignal })
+        )
       );
 
       await this.triageAndLifecycle(results);
@@ -251,10 +252,13 @@ export class EngineRunner {
     window,
     sources,
     runSignal,
+    callerSignal,
   }: {
     window: PlannedWindow;
     sources: NightshiftSource[];
     runSignal: AbortSignal;
+    /** The caller's own signal: the run budget also aborts `runSignal`, which is not a cancellation. */
+    callerSignal?: AbortSignal;
   }): Promise<StrategyRunResult> {
     const { spaceId, scheduledMinute } = this.runContext;
     const { strategy, from, to, skipped_minutes: skippedMinutes } = window;
@@ -414,6 +418,9 @@ export class EngineRunner {
       await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
     } catch (error) {
       result.error = getErrorMessage(error);
+      if (callerSignal?.aborted) {
+        result.aborted = true;
+      }
       this.logger.warn(`Strategy ${strategyId} failed in space ${spaceId}: ${result.error}`);
       record({
         step,
