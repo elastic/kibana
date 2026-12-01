@@ -55,7 +55,9 @@ export const getApiUrl = (ctx: ActionContext): string => {
         `(api-XXXXXXXX.duosecurity.com or api-XXXXXXXX.duoadmin.com). Got: ${parsed.hostname}.`
     );
   }
-  return url;
+  // Return only the bare origin (scheme + host) so a stray path, query or fragment
+  // in the saved value cannot desync the HMAC canonical string from the actual request path.
+  return `${parsed.protocol}//${parsed.hostname}`;
 };
 
 export const getAdminCredentials = (

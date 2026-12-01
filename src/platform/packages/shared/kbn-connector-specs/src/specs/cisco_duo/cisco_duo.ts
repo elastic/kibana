@@ -291,7 +291,7 @@ export const CiscoDuo: ConnectorSpec = {
         try {
           const params = buildParams([
             ['mintime', input.mintime],
-            ['maxtime', input.maxtime],
+            ['maxtime', input.maxtime ?? Date.now()],
             ['limit', input.limit],
             ['next_offset', input.next_offset],
             ['sort', input.sort],
@@ -530,7 +530,7 @@ export const CiscoDuo: ConnectorSpec = {
         try {
           const params = buildParams([
             ['mintime', input.mintime],
-            ['maxtime', input.maxtime],
+            ['maxtime', input.maxtime ?? Date.now()],
             ['limit', input.limit],
             ['next_offset', input.next_offset],
             ['sort', input.sort],
@@ -557,13 +557,15 @@ export const CiscoDuo: ConnectorSpec = {
     // -----------------------------------------------------------------------
 
     authenticate: {
-      isTool: true,
+      isTool: false,
       scope: 'write',
       description:
         'Send a second-factor authentication request to a Duo user via the Auth API. ' +
         'For push and phone factors, the connector waits (up to ~60 s) for the user to ' +
-        'respond and returns the result (allow, deny, or fraud). For passcode, the code is ' +
-        'checked immediately. For sms, a one-time code is sent only; use passcode to verify it. ' +
+        'respond and returns the result (allow, deny, or fraud); if Duo does not return a ' +
+        'terminal result before the timeout, the step fails — handle that on the workflow ' +
+        'error path. For sms, a one-time code is sent to the device; the step returns ' +
+        'immediately without verification. ' +
         'Requires Auth API credentials to be configured.',
       input: AuthenticateInputSchema,
       handler: async (ctx, input: AuthenticateInput) => {
@@ -576,7 +578,6 @@ export const CiscoDuo: ConnectorSpec = {
             ['user_id', input.user_id],
             ['factor', input.factor],
             ['device', input.device],
-            ['passcode', input.passcode],
             ['ipaddr', input.ipaddr],
           ]);
           const body = await duoRequest(ctx, {
@@ -642,7 +643,7 @@ export const CiscoDuo: ConnectorSpec = {
         try {
           const params = buildParams([
             ['mintime', input.mintime],
-            ['maxtime', input.maxtime],
+            ['maxtime', input.maxtime ?? Date.now()],
             ['limit', input.limit],
             ['next_offset', input.next_offset],
             ['sort', input.sort],

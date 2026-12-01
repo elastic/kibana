@@ -29,7 +29,8 @@ const duoId = (desc: string) =>
     .describe(desc);
 
 const USER_STATUS = ['active', 'bypass', 'disabled', 'locked out'] as const;
-const AUTH_FACTOR = ['auto', 'push', 'passcode', 'sms', 'phone'] as const;
+// passcode excluded: OTP values are recorded in workflow step history unredacted.
+const AUTH_FACTOR = ['auto', 'push', 'sms', 'phone'] as const;
 const SORT_ORDER = ['ts:asc', 'ts:desc'] as const;
 
 // ---------------------------------------------------------------------------
@@ -341,31 +342,18 @@ export const AuthenticateInputSchema = lazySchema(() =>
         .max(100)
         .optional()
         .describe('Duo user_id to authenticate. Either username or user_id is required.'),
-      factor: z
-        .enum(AUTH_FACTOR)
-        .describe('Authentication method: auto, push, passcode, sms, phone.'),
+      factor: z.enum(AUTH_FACTOR).describe('Authentication method: auto, push, sms, or phone.'),
       device: z
         .string()
         .max(256)
         .optional()
         .describe("Device ID or 'auto'. Required for push, sms, phone factors."),
-      passcode: z
-        .string()
-        .max(100)
-        .optional()
-        .describe(
-          'Required when factor is passcode. The OTP or bypass code. This value is saved with the step.'
-        ),
       ipaddr: z.string().max(45).optional().describe("User's IP address for policy evaluation."),
     })
     .strict()
     .refine((d) => d.username || d.user_id, {
       message: 'Either username or user_id is required for authentication.',
       path: ['username'],
-    })
-    .refine((d) => d.factor !== 'passcode' || Boolean(d.passcode), {
-      message: 'passcode is required when factor is passcode.',
-      path: ['passcode'],
     })
 );
 export type AuthenticateInput = z.infer<typeof AuthenticateInputSchema>;

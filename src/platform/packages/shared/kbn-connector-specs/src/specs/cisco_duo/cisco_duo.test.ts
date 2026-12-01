@@ -115,6 +115,8 @@ describe('Cisco Duo connector', () => {
     expect(CiscoDuo.actions.removeUserFromGroup.isTool).toBe(false);
     // Bypass codes are credentials — keep out of autonomous agent tool calls.
     expect(CiscoDuo.actions.createBypassCode.isTool).toBe(false);
+    // authenticate can send unsolicited push/SMS challenges — workflow-only.
+    expect(CiscoDuo.actions.authenticate.isTool).toBe(false);
   });
 
   it('marks all other actions as isTool: true', () => {
@@ -123,6 +125,7 @@ describe('Cisco Duo connector', () => {
       'deleteUserPhone',
       'removeUserFromGroup',
       'createBypassCode',
+      'authenticate',
     ]);
     for (const [name, action] of Object.entries(CiscoDuo.actions)) {
       if (nonToolActions.has(name)) continue;
@@ -437,11 +440,15 @@ describe('Cisco Duo connector', () => {
       expect(callConfig.url).toBe(
         'https://api-test1234.duosecurity.com/admin/v2/logs/authentication'
       );
-      expect(callConfig.params).toEqual({
-        mintime: '1700000000000',
-        limit: '50',
-        sort: 'ts:desc',
-      });
+      expect(callConfig.params).toEqual(
+        expect.objectContaining({
+          mintime: '1700000000000',
+          limit: '50',
+          sort: 'ts:desc',
+        })
+      );
+      // maxtime defaults to Date.now() when omitted — confirm it was sent
+      expect(callConfig.params.maxtime).toBeDefined();
     });
 
     it('uses repeat encoding for array filters (users, results, factors)', async () => {
@@ -457,12 +464,14 @@ describe('Cisco Duo connector', () => {
         factors: ['push', 'sms'],
       });
       const callConfig = request.mock.calls[0][0];
-      expect(callConfig.params).toEqual({
-        mintime: '1700000000000',
-        users: ['DU1', 'DU2'],
-        results: ['allow', 'deny'],
-        factors: ['push', 'sms'],
-      });
+      expect(callConfig.params).toEqual(
+        expect.objectContaining({
+          mintime: '1700000000000',
+          users: ['DU1', 'DU2'],
+          results: ['allow', 'deny'],
+          factors: ['push', 'sms'],
+        })
+      );
     });
   });
 
@@ -846,18 +855,19 @@ describe('Cisco Duo connector', () => {
       ).rejects.toThrow(/Auth API credentials.*not configured/);
     });
 
-    it('authenticate schema rejects factor passcode without passcode value', () => {
+    it('authenticate schema rejects the passcode factor (OTPs logged in step history)', () => {
       const schema = CiscoDuo.actions.authenticate.input;
       const result = schema.safeParse({ user_id: 'DU1', factor: 'passcode' });
       expect(result.success).toBe(false);
-      if (!result.success) {
-        const messages = result.error.issues.map((i) => i.message).join(' ');
-        expect(messages).toMatch(/passcode is required when factor is passcode/);
-      }
     });
 
     it('getApiUrl rejects a non-loopback http URL', async () => {
       const ctx = mockCtx({ config: { apiUrl: 'http://api-external.example.com' } });
+      await expect(CiscoDuo.actions.listUsers.handler(ctx, {})).rejects.toThrow(/HTTPS/);
+    });
+
+    it('getApiUrl rejects http://[::1] (loopback HTTP not allowed)', async () => {
+      const ctx = mockCtx({ config: { apiUrl: 'http://[::1]' } });
       await expect(CiscoDuo.actions.listUsers.handler(ctx, {})).rejects.toThrow(/HTTPS/);
     });
 
@@ -866,10 +876,20 @@ describe('Cisco Duo connector', () => {
       await expect(CiscoDuo.actions.listUsers.handler(ctx, {})).rejects.toThrow(/HTTPS/);
     });
 
+    it('getApiUrl strips path/query/fragment from configured URL', async () => {
+      const request = jest.fn().mockResolvedValue(OK_RESPONSE({ users: [] }));
+      const ctx = mockCtx({
+        config: { apiUrl: 'https://api-test1234.duosecurity.com/some/path?q=1#frag' },
+        request,
+      });
+      await CiscoDuo.actions.listUsers.handler(ctx, {});
+      const reqUrl: string = request.mock.calls[0][0].url;
+      expect(reqUrl).toMatch(/^https:\/\/api-test1234\.duosecurity\.com\//);
+      expect(reqUrl).not.toContain('/some/path');
+    });
+
     it('signRequest encodes RFC 3986 reserved characters in param values', async () => {
       const { signRequest } = await import('./client');
-      // Build two auth headers: one with a plain value, one with !'()* chars.
-      // If encoding is correct the headers differ (the chars are percent-encoded).
       const base = {
         date: 'Mon, 01 Jan 2024 00:00:00 GMT',
         method: 'POST',
@@ -878,13 +898,38 @@ describe('Cisco Duo connector', () => {
         integrationKey: 'DIXXXXXXXXXXXXXXXXXX',
         secretKey: 'secret',
       };
-      const plain = await signRequest({ ...base, params: { notes: 'normal' } });
       const special = await signRequest({ ...base, params: { notes: "O'Brien (IR-123)!" } });
-      expect(plain).not.toEqual(special);
-      // Verify the special chars were encoded — the HMAC must differ from an
-      // unencoded version. We can't decode the HMAC, but we confirm the header
-      // is a valid Basic string containing the ikey.
-      expect(special).toMatch(/^Basic /);
+      // Compute the expected signature: RFC 3986 encodes !'()* beyond encodeURIComponent.
+      const rfc3986Encode = (s: string) =>
+        encodeURIComponent(s).replace(
+          /[!'()*]/g,
+          (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+        );
+      const canonical = [
+        base.date,
+        base.method.toUpperCase(),
+        base.host.toLowerCase(),
+        base.path,
+        `notes=${rfc3986Encode("O'Brien (IR-123)!")}`,
+      ].join('\n');
+      const keyMaterial = new TextEncoder().encode(base.secretKey);
+      const cryptoKey = await crypto.subtle.importKey(
+        'raw',
+        keyMaterial,
+        { name: 'HMAC', hash: 'SHA-1' },
+        false,
+        ['sign']
+      );
+      const sigBuf = await crypto.subtle.sign(
+        'HMAC',
+        cryptoKey,
+        new TextEncoder().encode(canonical)
+      );
+      const hex = Array.from(new Uint8Array(sigBuf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      const expectedHeader = `Basic ${Buffer.from(`${base.integrationKey}:${hex}`).toString('base64')}`;
+      expect(special).toBe(expectedHeader);
     });
 
     it('preauthUser surfaces enroll result when user has no devices', async () => {

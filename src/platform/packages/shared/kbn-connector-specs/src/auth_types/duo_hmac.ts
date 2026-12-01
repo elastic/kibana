@@ -90,6 +90,10 @@ type AuthSchemaType = z.infer<typeof authSchema>;
 export const DuoHmacAuth: AuthTypeSpec<AuthSchemaType> = {
   id: 'duo_hmac',
   schema: authSchema,
+  // Per-request HMAC signing is handled by duoRequest() in client.ts.
+  // Declarative connectors cannot call that helper, so reject this auth type for
+  // YAML specs until a signing hook is available.
+  programmaticOnly: true,
   configure: async (_ctx: AuthContext, axiosInstance: AxiosInstance): Promise<AxiosInstance> => {
     return axiosInstance;
   },
