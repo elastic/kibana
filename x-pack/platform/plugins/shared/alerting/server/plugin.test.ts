@@ -176,9 +176,8 @@ describe('Alerting Plugin', () => {
         });
 
         it.skip(`exposes configured minimumScheduleInterval()`, async () => {
-          const context = coreMock.createPluginInitializerContext<AlertingConfig>(
-            generateAlertingConfig()
-          );
+          const context =
+            coreMock.createPluginInitializerContext<AlertingConfig>(generateAlertingConfig());
           plugin = new AlertingPlugin(context);
 
           const setupContract = plugin.setup(setupMocks, mockPlugins);
