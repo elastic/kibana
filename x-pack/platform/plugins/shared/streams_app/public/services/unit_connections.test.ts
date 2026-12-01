@@ -1804,6 +1804,34 @@ describe('withoutUnconnectedWiring', () => {
       expect(getUnreachableScopes(reconnected)).toEqual([]);
     });
 
+    it('follows the new source when another one replaces the unlinked source', () => {
+      const router = splitRouter();
+
+      router.unit.sources = [
+        ...router.unit.sources,
+        { id: 'traces-in', type: 'otlp', supported_telemetry: ['traces'] },
+      ];
+
+      const swapped = connectLine(
+        disconnectLine(
+          disconnectLine(router, source('metrics-in'), pipelineTarget('main')),
+          source('logs-in'),
+          pipelineTarget('main')
+        ),
+        source('traces-in'),
+        pipelineTarget('main')
+      );
+
+      expect(router.unit.pipelines[0]?.supported_telemetry).not.toEqual(
+        swapped.unit.pipelines[0]?.supported_telemetry
+      );
+      expect(swapped.unit.pipelines[0]?.supported_telemetry).toEqual(['traces']);
+      expect(getPipelineRoutingSignals(swapped, 'main')).toEqual({
+        current: ['traces'],
+        available: ['traces'],
+      });
+    });
+
     it('reports an unscoped rule destination nothing reaches any more and drops it from the published copy', () => {
       const router = splitRouter();
       router.unit.pipelines[0].config = [

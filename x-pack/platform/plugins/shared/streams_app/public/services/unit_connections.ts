@@ -972,8 +972,11 @@ const canConnectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: st
     return false;
   }
   const source = unit.unit.sources.find(({ id }) => id === sourceId);
+  // A routing node left without sources holds the signals of the source it lost.
+  const unfedRouting = pipelineUsesRoutes(pipeline.config) && !pipelineHasSources(pipeline.config);
   if (
     source &&
+    !unfedRouting &&
     !pipelineHasProcessors(pipeline.config) &&
     !sharesSignal(source.supported_telemetry, pipeline.supported_telemetry)
   ) {
@@ -989,6 +992,41 @@ const canConnectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: st
   );
 };
 
+/**
+ * Re-derives the signals of a routing pipeline and of the pipelines it
+ * delegates to, after a source is linked.
+ */
+const withRefreshedRoutingSignals = (unit: Unit, pipelineId: string): Unit => {
+  const affected = new Set([pipelineId, ...delegatedFrom(unit.unit.pipelines, [pipelineId])]);
+
+  let current = unit;
+
+  for (const id of affected) {
+    const pipeline = findPipeline(current, id);
+
+    if (!pipeline || (!pipelineUsesRoutes(pipeline.config) && id === pipelineId)) {
+      continue;
+    }
+
+    const arriving = upstreamSignals(current, id);
+    const kept = intersectSignals(pipeline.supported_telemetry, arriving);
+    const next = orderSignals(kept.length > 0 ? kept : arriving);
+
+    if (next.length === 0 || isEqual(next, pipeline.supported_telemetry)) {
+      continue;
+    }
+
+    current = replacePipelines(
+      current,
+      current.unit.pipelines.map((candidate) =>
+        candidate.id === id ? { ...candidate, supported_telemetry: next } : candidate
+      )
+    );
+  }
+
+  return current;
+};
+
 const connectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: string): Unit => {
   if (!canConnectSourceToPipeline(unit, sourceId, pipelineId)) {
     return unit;
@@ -1002,7 +1040,7 @@ const connectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: strin
   const telemetry = source
     ? unionSignals(pipeline.supported_telemetry, source.supported_telemetry)
     : pipeline.supported_telemetry;
-  return replacePipelineConfig(
+  const connected = replacePipelineConfig(
     unit,
     pipelineIndex,
     withIdentifiers(pipeline.config, PIPELINE_ENTRY.sources, [
@@ -1011,6 +1049,9 @@ const connectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: strin
     ]),
     telemetry
   );
+  return pipelineUsesRoutes(pipeline.config)
+    ? withRefreshedRoutingSignals(connected, pipelineId)
+    : connected;
 };
 
 /** Removes a source from a pipeline's `sources`. The pipeline's nodes stay; a bare pipeline left without sources goes. */
