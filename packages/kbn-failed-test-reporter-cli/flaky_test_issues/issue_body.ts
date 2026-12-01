@@ -604,8 +604,8 @@ const statusByTarget = (suite: FlakySuite): string | undefined => {
   const targets = worstPerKey(
     suite,
     (test) => test.byTarget.filter((stats) => stats.mode !== UNKNOWN_TARGET_MODE),
-    // a pipeline judged on its own, such as FIPS, has rows of its own for the same targets
-    (stats) => [stats.mode, stats.type, stats.pipeline ?? ''].join(' · ')
+    // a pipeline judged on its own, such as FIPS, has rows of its own, one per run scope
+    (stats) => [stats.mode, stats.type, stats.pipeline ?? '', stats.scope ?? ''].join(' · ')
   );
   if (targets.length === 0) {
     return undefined;

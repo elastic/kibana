@@ -17,6 +17,7 @@ import {
   SCOUT_REPORTER_ES_API_KEY,
   SCOUT_REPORTER_ES_URL,
   SCOUT_REPORTER_ES_VERIFY_CERTS,
+  SCOUT_TEST_RUN_SCOPE,
 } from '@kbn/scout-info';
 import { getValidatedESClient } from '@kbn/scout-reporting';
 import type { ToolingLog } from '@kbn/tooling-log';
@@ -37,6 +38,8 @@ const DISABLE_MISSING_TEST_REPORT_ERRORS =
   process.env.DISABLE_MISSING_TEST_REPORT_ERRORS === 'true';
 /** `owner/name`, as GitHub spells a repository. */
 const REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/;
+/** What `SCOUT_TEST_RUN_SCOPE` reads as when the build declared no run scope. */
+const UNDECLARED_RUN_SCOPE = 'unknown';
 /** The clone URL of `elastic/kibana`, over HTTPS or SSH, as `BUILDKITE_REPO` gives it. */
 const KIBANA_REPO_URL = /[/:]elastic\/kibana(\.git)?$/;
 
@@ -88,7 +91,13 @@ async function checkConsistentFailures({
       es,
       github: new GithubApi({ log, token: process.env.GITHUB_TOKEN, dryRun, repo }),
       repo,
-      build: { pipeline, branch },
+      build: {
+        pipeline,
+        branch,
+        ...(SCOUT_TEST_RUN_SCOPE !== UNDECLARED_RUN_SCOPE
+          ? { runScope: SCOUT_TEST_RUN_SCOPE }
+          : {}),
+      },
       replacePerTestIssues,
       jobRetries,
       kibanaCommits: KIBANA_REPO_URL.test(buildRepo),

@@ -74,6 +74,8 @@ const UNKNOWN_TARGET_MODE = 'unknown';
 export interface CurrentBuild {
   pipeline: string;
   branch: string;
+  /** The build's `SCOUT_TEST_RUN_SCOPE`; the history is read for that scope only. */
+  runScope?: string;
 }
 
 export interface ConsistentFailureIssuesOptions {
@@ -307,12 +309,19 @@ export const reportConsistentFailureIssues = async (
   }
   log.info(
     `Checking ${candidates.length} failed tests for a consistent failure on ${build.pipeline} ` +
-      `${build.branch}, over the last ${HISTORY_DAYS} days of builds`
+      `${build.branch}, over the last ${HISTORY_DAYS} days of builds` +
+      (build.runScope ? ` of the run scope ${build.runScope}` : '')
   );
   const since = new Date(now.getTime() - HISTORY_DAYS * MS_PER_DAY);
   const runs = await fetchRecentRuns(
     es,
-    { pipeline: build.pipeline, branch: build.branch, since, jobRetries },
+    {
+      pipeline: build.pipeline,
+      branch: build.branch,
+      runScope: build.runScope,
+      since,
+      jobRetries,
+    },
     candidates
   );
 

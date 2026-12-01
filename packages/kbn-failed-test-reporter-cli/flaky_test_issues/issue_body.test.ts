@@ -1255,6 +1255,41 @@ describe('a suite flaky only in a pipeline judged on its own', () => {
     );
   });
 
+  it('gives each run scope of such a pipeline its own row, an Elasticsearch version each', () => {
+    const esForward = {
+      ...localTarget,
+      pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
+      builds: 7,
+    };
+    const scoped = flakyReport([
+      flakyTest({
+        byTarget: [
+          {
+            ...esForward,
+            scope: 'es-forward-compatibility-9.7',
+            failedBuilds: 3,
+            buildFailRate: 3 / 7,
+          },
+          {
+            ...esForward,
+            scope: 'es-forward-compatibility-9.6',
+            failedBuilds: 0,
+            buildFailRate: 0,
+          },
+        ],
+      }),
+    ]);
+    const [scopedSuite] = groupIntoSuites(scoped.flaky, scoped.files);
+    const body = renderFlakySuiteIssueBody(scopedSuite, { report: scoped });
+
+    expect(body).toContain(
+      '| 🔴 **Failures**: Local deployment (Elasticsearch 9.7) | `stateful-classic` | **43%**&nbsp;(3&nbsp;/&nbsp;7) |'
+    );
+    expect(body).toContain(
+      '| ✅ **No failures**: Local deployment (Elasticsearch 9.6) | `stateful-classic` | 0&nbsp;/&nbsp;7 |'
+    );
+  });
+
   it('says where it is still flaky in its comments', () => {
     expect(renderFlakySuiteIssueComment(suite, { report, reopened: false })).toMatch(
       /^Still flaky on `main` in `kibana-fips`:\n\n- `creates default alert[^`]*`: 29% of builds \(4 \/ 14\)/

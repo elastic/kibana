@@ -25,6 +25,7 @@ import {
   issueList,
   KIBANA_BLOB_URL,
   plural,
+  scopeEnvironment,
   table,
   targetEnvironment,
   type PreviousIssues,
@@ -76,6 +77,8 @@ export interface FailingSuite {
 export interface FailingSuiteIssueContext {
   pipeline: string;
   branch: string;
+  /** The run scope the failing builds share, when the history was read for one. */
+  runScope?: string;
   /** Numbers of issues that mention the suite's file or are about some of its tests. */
   relatedIssues?: number[];
   /** The per-test issues of its tests closed as its duplicates once it is filed. */
@@ -184,16 +187,19 @@ const buildLink = ({ build, buildUrl }: BuildRun): string =>
 /**
  * `` `kibana-on-merge` builds [#123](…) and [#124](…) ``, or, for a longer streak,
  * `` the last 4 `kibana-on-merge` builds ([#121](…) to [#124](…)) ``.
+ * A run scope with its own environment is named: `… with Elasticsearch 9.7`.
  */
 const describeBuilds = (
   builds: readonly BuildRun[],
-  { pipeline }: FailingSuiteIssueContext
+  { pipeline, runScope }: FailingSuiteIssueContext
 ): string => {
   const first = buildLink(builds[0]);
   const last = buildLink(builds[builds.length - 1]);
+  const environment = scopeEnvironment(runScope);
+  const withEnvironment = environment ? ` with ${environment}` : '';
   return builds.length > 2
-    ? `the last ${builds.length} ${inlineCode(pipeline)} builds (${first} to ${last})`
-    : `${inlineCode(pipeline)} builds ${first} and ${last}`;
+    ? `the last ${builds.length} ${inlineCode(pipeline)} builds${withEnvironment} (${first} to ${last})`
+    : `${inlineCode(pipeline)} builds ${first} and ${last}${withEnvironment}`;
 };
 
 /** `[abc1234...def5678](…/compare/abc1234…...def5678…)`, when both commits are known. */

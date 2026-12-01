@@ -13,11 +13,36 @@ import {
   getArtifactBuildTriggers,
   getArtifactSnapshotPipelineTriggers,
   getArtifactStagingPipelineTriggers,
+  getESForward9DotXPipelineTriggers,
+  getESForwardTestRunScope,
 } from './pipeline.ts';
 
 const versionsFile = getVersionsFile();
 
 describe('pipeline trigger combinations', () => {
+  it('should trigger "es-forward" for every open 9.x branch, with a test run scope per ES minor', () => {
+    const esForwardTriggers = getESForward9DotXPipelineTriggers();
+    const targets = versionsFile.versions.filter(
+      (v) => v.branch.startsWith('9.') || v.branch.includes('main')
+    );
+
+    expect(esForwardTriggers.length).toEqual(targets.length);
+    targets.forEach(({ version }) => {
+      const minor = version.split('.').slice(0, 2).join('.');
+      expect(esForwardTriggers.map((trigger) => trigger.build?.env)).toContainEqual(
+        expect.objectContaining({
+          ES_SNAPSHOT_MANIFEST: expect.stringContaining(`/${version}/`),
+          SCOUT_TEST_RUN_SCOPE: `es-forward-compatibility-${minor}`,
+        })
+      );
+    });
+  });
+
+  it('should name the test run scope after the ES minor, not the patch version', () => {
+    expect(getESForwardTestRunScope('9.4.10')).toBe('es-forward-compatibility-9.4');
+    expect(getESForwardTestRunScope('9.7.0')).toBe('es-forward-compatibility-9.7');
+  });
+
   it('should trigger the correct pipelines for "artifacts-snapshot"', () => {
     const snapshotTriggers = getArtifactSnapshotPipelineTriggers();
     // triggers for all open branches

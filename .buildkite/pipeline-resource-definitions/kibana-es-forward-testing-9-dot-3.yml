@@ -22,9 +22,11 @@ spec:
         SLACK_NOTIFICATIONS_CHANNEL: '#kibana-operations-alerts'
         ELASTIC_SLACK_NOTIFICATIONS_ENABLED: 'true'
         SLACK_NOTIFICATIONS_SKIP_FOR_RETRIES: 'true'
-        REPORT_FAILED_TESTS_TO_GITHUB: 'false'
+        REPORT_FAILED_TESTS_TO_GITHUB: 'true'
+        REPORT_FAILED_TESTS_PER_TEST_ISSUES: 'false'
+        REPORT_FAILING_SUITES: 'true'
         SCOUT_REPORTER_ENABLED: 'true'
-        SCOUT_TEST_RUN_SCOPE: 'es-forward-compatibility'
+        # SCOUT_TEST_RUN_SCOPE is set per build by the trigger, one per ES minor
       allow_rebuilds: false
       branch_configuration: main
       default_branch: main

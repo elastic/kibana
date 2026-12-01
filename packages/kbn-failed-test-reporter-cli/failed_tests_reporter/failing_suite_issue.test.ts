@@ -12,6 +12,7 @@ import { readFlakySuiteIssueMetadata } from '../flaky_test_issues/issue_body';
 import { describeIssue, findMatchingIssues } from '../flaky_test_issues/match_issues';
 import {
   failingSuiteIssueTitle,
+  renderFailingSuiteComment,
   renderFailingSuiteIssueBody,
   type FailingSuite,
   type FailingSuiteIssueContext,
@@ -119,6 +120,33 @@ describe('renderFailingSuiteIssueBody', () => {
     );
     expect(body).not.toContain('compare');
     expect(body).toContain('Last failure:\n\n```text\n');
+  });
+
+  it('names the environment of the builds when their run scope has one of its own', () => {
+    const esForward = {
+      pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
+      branch: '8.19',
+      runScope: 'es-forward-compatibility-9.7',
+    };
+
+    expect(renderFailingSuiteIssueBody(suite, esForward)).toContain(
+      'are consistently failing on `8.19`, in `kibana-es-forward-compatibility-testing-9-dot-x` builds ' +
+        '[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) ' +
+        'and [#102](https://buildkite.com/elastic/kibana-on-merge/builds/102) with Elasticsearch 9.7, ' +
+        'after passing in [#100]'
+    );
+    expect(
+      renderFailingSuiteComment(
+        { ...suite, failingBuilds: [build(101), build(102), build(103)] },
+        esForward
+      )
+    ).toContain(
+      'in the last 3 `kibana-es-forward-compatibility-testing-9-dot-x` builds with Elasticsearch 9.7 ([#101]'
+    );
+    // any other run scope says nothing more than the pipeline does
+    expect(renderFailingSuiteIssueBody(suite, { ...ctx, runScope: 'on-merge' })).toBe(
+      renderFailingSuiteIssueBody(suite, ctx)
+    );
   });
 
   it('leaves out what it does not know and links related issues', () => {

@@ -231,6 +231,32 @@ const report = (
   });
 
 describe('reportConsistentFailureIssues', () => {
+  it('reads the history of the run scope the build declared, and names its environment', async () => {
+    const { es, esql } = mockEs(brokenSince('test-1', 101, 102));
+    const { github, createIssue } = mockGithub();
+
+    await report({
+      es,
+      github,
+      build: {
+        pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
+        branch: '8.19',
+        runScope: 'es-forward-compatibility-9.7',
+      },
+      failures: [scoutFailure('test-1', 'shows results')],
+      now: NOW,
+    });
+
+    expect(esql.mock.calls[0][0].query).toContain(
+      '(test_run.scope == "es-forward-compatibility-9.7" OR test_run.scope IS NULL)'
+    );
+    expect(createIssue.mock.calls[0][1]).toContain(
+      'is consistently failing on `8.19`, in `kibana-es-forward-compatibility-testing-9-dot-x` builds ' +
+        '[#101](https://buildkite.com/elastic/kibana-on-merge/builds/101) and ' +
+        '[#102](https://buildkite.com/elastic/kibana-on-merge/builds/102) with Elasticsearch 9.7'
+    );
+  });
+
   it('files one issue per file for the tests that failed every attempt of the latest builds', async () => {
     const { es } = mockEs([
       ...brokenSince('test-1', 101, 102),

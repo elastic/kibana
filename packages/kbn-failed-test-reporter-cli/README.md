@@ -16,6 +16,8 @@ updated in the last 30 days, which reopens it. Each post also adds the break's t
 pipeline to the issue's `flaky-test-suite` metadata, so `/skip` skips the suite on that branch too.
 A build counts once the job's retry reported the test too; on a pipeline whose jobs aren't
 retried, like the Elastic Cloud ones, `FAILING_SUITES_JOB_RETRIES=0` counts it on its one attempt.
+A build that declares a run scope (`SCOUT_TEST_RUN_SCOPE`) is only compared with the builds of
+that scope: an ES forward compatibility build with those of the same Elasticsearch minor.
 Builds of another repository than `elastic/kibana` get no link to the commits in between.
 
 `REPORT_FAILED_TESTS_PER_TEST_ISSUES=false` keeps it from opening or updating per-test issues: a
@@ -79,7 +81,9 @@ With `--judgedTogether` (`FLAKY_TESTS_JUDGED_TOGETHER` in the pipeline: `kibana-
 same local environment), only those pipelines' builds are counted together, those the report
 doesn't read ignored. Every
 other pipeline is judged per branch on its own: those running the tests in another environment,
-FIPS mode (`kibana-fips`) and Elastic Cloud (ECH and MKI), with far fewer builds. A test failing 4
+FIPS mode (`kibana-fips`), newer Elasticsearch versions
+(`kibana-es-forward-compatibility-testing-9-dot-x`) and Elastic Cloud (ECH and MKI), with far fewer
+builds. A test failing 4
 of the 14 FIPS builds on `main` is flaky there, even with 500 clean on-merge builds of `main`.
 Their branch entries carry the pipeline (`byBranch[].pipeline`), and the issue names it: "`main`
 in `kibana-fips`". The issue's `suite.branches` only lists the branch, so `/skip` skips the suite
@@ -87,8 +91,9 @@ on that branch in every pipeline. A pipeline added to the report is judged on it
 added to those judged together too.
 
 Breakages don't count as flakiness. A breakage is a run of at least 3 builds in a row in one
-pipeline, config and target where the test failed every attempt, with less than a 1% chance for a
-test failing every attempt at random as often. A build where a retry passed ends the run: a test
+pipeline, run scope, config and target where the test failed every attempt, with less than a 1%
+chance for a test failing every attempt at random as often. A build where a retry passed ends the
+run: a test
 that fails, then passes on a retry, build after build is flaky, not broken, and stays in the report.
 A test in a breakage up to its latest build is broken right now and is dropped from the report, as
 it's the consistently failing check's to report. A test whose breakages are over is checked against the

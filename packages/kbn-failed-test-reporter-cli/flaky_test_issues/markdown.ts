@@ -108,6 +108,16 @@ export const targetEnvironment = ({ mode, type }: { mode: string; type: string }
 /** How a pipeline judged on its own runs the tests differently, for its targets' environment. */
 const PIPELINE_ENVIRONMENTS: Readonly<Record<string, string>> = {
   'kibana-fips': 'FIPS enabled',
+  'kibana-es-forward-compatibility-testing-9-dot-x': 'Elasticsearch 9.x',
+};
+
+/** Run scope of an ES forward compatibility build, e.g. `es-forward-compatibility-9.7`. */
+const ES_FORWARD_SCOPE = /^es-forward-compatibility-(\d+\.\d+)$/;
+
+/** `Elasticsearch 9.7` for an ES forward compatibility run scope; undefined for any other. */
+export const scopeEnvironment = (scope: string | undefined): string | undefined => {
+  const esMinor = scope?.match(ES_FORWARD_SCOPE)?.[1];
+  return esMinor ? `Elasticsearch ${esMinor}` : undefined;
 };
 
 /**
@@ -119,12 +129,13 @@ export const pipelineTargetEnvironment = (target: {
   mode: string;
   type: string;
   pipeline?: string;
+  scope?: string;
 }): string => {
   const environment = targetEnvironment(target);
   if (target.pipeline === undefined) {
     return environment;
   }
-  const note = PIPELINE_ENVIRONMENTS[target.pipeline];
+  const note = scopeEnvironment(target.scope) ?? PIPELINE_ENVIRONMENTS[target.pipeline];
   if (note) {
     return `${environment} (${note})`;
   }
