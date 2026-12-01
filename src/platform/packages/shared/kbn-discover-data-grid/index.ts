@@ -30,4 +30,3 @@ export {
   type DataGridColumnOptions,
   type DataGridColumnSizing,
 } from './src/data_grid_column';
-export { type DataGridColumnWidths } from './src/data_grid_column_sizing';

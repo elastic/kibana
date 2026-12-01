@@ -9,14 +9,13 @@
 
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
-import { EuiButton, EuiCode, EuiLink, EuiSpacer, EuiText } from '@elastic/eui';
+import { EuiButton, EuiLink, EuiSpacer } from '@elastic/eui';
 
 import {
   createDataGridColumnHelper,
   DataGrid,
   type DataGridAppearance,
   type DataGridCellDensity,
-  type DataGridColumnWidths,
   type DataGridProps,
 } from '../..';
 
@@ -304,31 +303,6 @@ export const ColumnSizing: StoryObj<typeof meta> = {
     ),
   ],
   render: (args) => <ExampleDataGrid {...args} columns={sizedColumns} />,
-};
-
-const ReportedWidthsDataGrid = (props: ExampleDataGridProps) => {
-  const [columnWidths, setColumnWidths] = React.useState<DataGridColumnWidths>({});
-  return (
-    <>
-      <EuiText size="s">
-        Resized widths: <EuiCode>{JSON.stringify(columnWidths)}</EuiCode>
-      </EuiText>
-      <EuiSpacer size="s" />
-      <DataGrid {...props} columns={sizedColumns} onColumnWidthsChange={setColumnWidths} />
-    </>
-  );
-};
-
-export const ResizedColumnWidths: StoryObj<typeof meta> = {
-  parameters: {
-    docs: {
-      description: {
-        story:
-          'The grid keeps resized widths itself. A drag previews its width and reports the widths of every resized column once, when it ends.',
-      },
-    },
-  },
-  render: (args) => <ReportedWidthsDataGrid {...args} />,
 };
 
 interface PresentationDataGridProps {

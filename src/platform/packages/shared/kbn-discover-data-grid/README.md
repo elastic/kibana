@@ -10,7 +10,7 @@ The package currently provides:
 - required stable row identity;
 - a fixed header and contained vertical scroll owner;
 - bounded row virtualization with dynamic measurement support;
-- declarative column sizing, pointer column resizing, and controlled or uncontrolled column widths;
+- declarative column sizing and pointer column resizing;
 - density and appearance options;
 - grid markup styled with EUI design tokens;
 - stable logical cell focus, a single composite tab stop, and baseline grid keyboard navigation;
@@ -122,9 +122,9 @@ end of its header cell.
 
 A resized width takes precedence over the column's sizing, bounded only by a 40px minimum. The grid
 keeps resized widths itself, by column ID, for as long as it is mounted; a column that is removed
-and added back keeps its width. A drag previews its width without rendering anything, and
-`onColumnWidthsChange` receives the widths of every resized column once the drag ends. The grid does
-not yet accept widths from its consumer, so it cannot restore saved widths.
+and added back keeps its width. A drag previews its width without rendering anything and keeps it
+once the drag ends. The grid does not yet report resized widths or accept widths from its consumer,
+so it cannot save or restore them.
 
 Keep `sizing` independent of the container's size: the grid follows its own width, so the columns do
 not need to change when their container does.
@@ -214,7 +214,7 @@ yourself.
 
 ## Intentional initial limits
 
-This foundation slice does not yet expose sorting, pagination, keyboard column resizing, controlled
-or restored column widths, a width reset, a density selector, cell actions, cell details, editing, arbitrary pinning, horizontal
-virtualization, external scroll ownership, or low-level body, row, cell, table, and virtualizer
-escape hatches.
+This foundation slice does not yet expose sorting, pagination, keyboard column resizing, reported,
+controlled or restored column widths, a width reset, a density selector, cell actions, cell details,
+editing, arbitrary pinning, horizontal virtualization, external scroll ownership, or low-level body,
+row, cell, table, and virtualizer escape hatches.

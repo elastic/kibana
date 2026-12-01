@@ -24,7 +24,6 @@ import { useDataGridAnnouncements } from './data_grid_announcements';
 import { DataGridCell } from './data_grid_cell';
 import type { DataGridColumn } from './data_grid_column';
 import { getDataGridColumnValue } from './data_grid_column';
-import type { DataGridColumnWidths } from './data_grid_column_sizing';
 import { getDataGridNavigationIntent } from './data_grid_navigation';
 import { DEFAULT_DATA_GRID_ROW_HEIGHT, getDataGridStyles } from './data_grid.styles';
 import { useDataGridColumnLayout } from './use_data_grid_column_layout';
@@ -86,7 +85,6 @@ export interface DataGridProps<TRow extends object> {
   viewport?: DataGridViewport;
   virtualization?: DataGridVirtualizationOptions;
   apiRef?: React.Ref<DataGridApi | null>;
-  onColumnWidthsChange?: (columnWidths: DataGridColumnWidths) => void;
   density?: DataGridCellDensity;
   appearance?: DataGridAppearance;
   className?: string;
@@ -114,7 +112,6 @@ export const DataGrid = <TRow extends object>({
   viewport = FILL_VIEWPORT,
   virtualization,
   apiRef,
-  onColumnWidthsChange,
   density = DEFAULT_DENSITY,
   appearance = DEFAULT_APPEARANCE,
   className,
@@ -258,7 +255,6 @@ export const DataGrid = <TRow extends object>({
 
   const { getResizeHandlers, isColumnResizable } = useDataGridColumnLayout({
     columns,
-    onColumnWidthsChange,
     gridRef: scrollContainerRef,
   });
   const {

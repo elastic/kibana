@@ -132,69 +132,62 @@ describe('DataGrid column layout', () => {
   });
 
   describe('pointer resizing', () => {
-    it('previews a drag without reporting it, and commits the width once when it ends', async () => {
+    it('previews a drag while the pointer moves, and keeps the width once it ends', async () => {
       const user = userEvent.setup();
-      const onColumnWidthsChange = jest.fn();
-      renderGrid({ onColumnWidthsChange });
+      const { rerender } = renderGrid();
 
       await dragHandle(user, getResizeHandle('name'), 240, 300, { release: false });
       expect(getColumnLayout().columns).toBe('300px 500px');
-      expect(onColumnWidthsChange).not.toHaveBeenCalled();
 
       await user.pointer({ keys: '[/MouseLeft]', target: getResizeHandle('name') });
-      expect(onColumnWidthsChange).toHaveBeenCalledTimes(1);
-      expect(onColumnWidthsChange).toHaveBeenCalledWith({ name: 300 });
+      // New column definitions with the same IDs lay the grid out again from the kept widths.
+      rerender(<FieldGrid columns={createColumns()} />);
       expect(getColumnLayout().columns).toBe('300px 500px');
     });
 
     it('lets a drag leave the computed bounds, down to the resize minimum', async () => {
       const user = userEvent.setup();
-      const onColumnWidthsChange = jest.fn();
-      renderGrid({ onColumnWidthsChange });
+      renderGrid();
 
       await dragHandle(user, getResizeHandle('name'), 240, 440);
-      expect(onColumnWidthsChange).toHaveBeenLastCalledWith({ name: 440 });
+      expect(getColumnLayout().columns).toBe('440px 360px');
 
       await dragHandle(user, getResizeHandle('name'), 440, 0);
-      expect(onColumnWidthsChange).toHaveBeenLastCalledWith({ name: 40 });
       expect(getColumnLayout().columns).toBe('40px 760px');
     });
 
     it('keeps the widths of earlier drags, and shares the rest with the columns not resized', async () => {
       const user = userEvent.setup();
-      const onColumnWidthsChange = jest.fn();
-      renderGrid({ onColumnWidthsChange });
+      renderGrid();
 
       await dragHandle(user, getResizeHandle('value'), 800, 740);
       // The field column, which was not resized, takes the space the value column left.
       expect(getColumnLayout().columns).toBe('300px 500px');
 
       await dragHandle(user, getResizeHandle('name'), 300, 330);
-      expect(onColumnWidthsChange).toHaveBeenLastCalledWith({ value: 500, name: 330 });
       expect(getColumnLayout().columns).toBe('330px 500px');
     });
 
-    it('restores the committed widths when the gesture is cancelled', async () => {
+    it('restores the kept widths when the gesture is cancelled', async () => {
       const user = userEvent.setup();
-      const onColumnWidthsChange = jest.fn();
-      renderGrid({ onColumnWidthsChange });
+      const { rerender } = renderGrid();
 
       await dragHandle(user, getResizeHandle('name'), 240, 300, { release: false });
       getResizeHandle('name').dispatchEvent(new Event('pointercancel', { bubbles: true }));
-
       expect(getColumnLayout().columns).toBe('240px 560px');
-      expect(onColumnWidthsChange).not.toHaveBeenCalled();
+
+      rerender(<FieldGrid columns={createColumns()} />);
+      expect(getColumnLayout().columns).toBe('240px 560px');
     });
 
     it('reverses the drag direction in a right-to-left layout', async () => {
       const user = userEvent.setup();
-      const onColumnWidthsChange = jest.fn();
       // Browsers inherit the direction from an ancestor; JSDOM does not, so the grid sets its own.
-      render(<FieldGrid css={{ direction: 'rtl' }} onColumnWidthsChange={onColumnWidthsChange} />);
+      render(<FieldGrid css={{ direction: 'rtl' }} />);
 
       await dragHandle(user, getResizeHandle('name'), 560, 500);
 
-      expect(onColumnWidthsChange).toHaveBeenCalledWith({ name: 300 });
+      expect(getColumnLayout().columns).toBe('300px 500px');
     });
 
     it('keeps DOM focus and the active cell on the focused cell', async () => {

@@ -51,7 +51,6 @@ const applyColumnLayout = (element: HTMLElement, widths: readonly number[]): voi
 
 interface UseDataGridColumnLayoutOptions<TRow extends object> {
   readonly columns: ReadonlyArray<DataGridColumn<TRow>>;
-  readonly onColumnWidthsChange: ((columnWidths: DataGridColumnWidths) => void) | undefined;
   readonly gridRef: RefObject<HTMLDivElement>;
 }
 
@@ -74,7 +73,6 @@ export interface DataGridColumnResizeHandlers {
  */
 export const useDataGridColumnLayout = <TRow extends object>({
   columns,
-  onColumnWidthsChange,
   gridRef,
 }: UseDataGridColumnLayoutOptions<TRow>) => {
   // Widths committed by resizing, which take precedence over the columns' sizing.
@@ -181,14 +179,12 @@ export const useDataGridColumnLayout = <TRow extends object>({
         if (gesture.width === gesture.startWidth) {
           return;
         }
-        const nextWidths = { ...inputsRef.current.overrides, [gesture.columnId]: gesture.width };
-        setOverrides(nextWidths);
-        onColumnWidthsChange?.(nextWidths);
+        setOverrides({ ...inputsRef.current.overrides, [gesture.columnId]: gesture.width });
       },
       onPointerCancel: cancelGesture,
       onLostPointerCapture: cancelGesture,
     }),
-    [applyLayout, cancelGesture, endGesture, gridRef, onColumnWidthsChange]
+    [applyLayout, cancelGesture, endGesture, gridRef]
   );
 
   const isColumnResizable = useCallback(
