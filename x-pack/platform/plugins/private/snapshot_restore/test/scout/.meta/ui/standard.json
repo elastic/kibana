@@ -1,21 +1,20 @@
 {
-  "sha1": "f8ec4376d98434e7ffe20c28ba3dfcec9a542be1",
+  "sha1": "7b545da82382472ad32790433f5c8862fae23df4",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "7e6ddec5039370c-37b029d2fd41663",
-      "title": "Snapshot & Restore — accessibility empty state: all tabs have no a11y violations",
+      "id": "c79ebcf58b294a9-d77a82e10737738",
+      "title": "Snapshot & Restore — accessibility (no repositories registered) empty state: all tabs have no a11y violations",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@local-stateful-classic"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y.spec.ts",
-        "line": 44,
-        "column": 7
+        "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y_empty_state.spec.ts",
+        "line": 24,
+        "column": 11
       }
     },
     {
@@ -28,8 +27,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y.spec.ts",
-        "line": 89,
-        "column": 7
+        "line": 40,
+        "column": 5
       }
     },
     {
@@ -42,8 +41,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y.spec.ts",
-        "line": 121,
-        "column": 7
+        "line": 64,
+        "column": 41
       }
     }
   ]
