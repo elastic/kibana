@@ -972,7 +972,7 @@ const canConnectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: st
     return false;
   }
   const source = unit.unit.sources.find(({ id }) => id === sourceId);
-  // A routing node left without sources holds the signals of the source it lost.
+  // A routing node left without sources holds the signals of the source it was previously connected to.
   const unfedRouting = pipelineUsesRoutes(pipeline.config) && !pipelineHasSources(pipeline.config);
   if (
     source &&
