@@ -218,6 +218,25 @@ describe('SpendPanel', () => {
       );
     });
 
+    it('shows the spend of workflows the user cannot read as one row without a name lookup', () => {
+      mockSpend(
+        spendResponse({
+          workflows: [workflowSpend('wf-named', totals(8))],
+          other_workflows: { count: 2, spend: totals(4.5, { cached: 100 }) },
+        })
+      );
+
+      renderPanel();
+
+      expect(mockUseWorkflowNames).toHaveBeenCalledWith(['wf-named']);
+      const other = screen.getByTestId('contextAiIndexSpendOtherWorkflowsRow');
+      expect(other).toHaveTextContent('Other workflows (2)');
+      expect(other).toHaveTextContent('$4.50');
+      expect(other).toHaveTextContent('Input 12K (100 cached) · Output 3K');
+      expect(other.querySelector('a')).toBeNull();
+      expect(screen.queryByTestId('contextAiIndexSpendBreakdownEmpty')).not.toBeInTheDocument();
+    });
+
     it('shows an empty state when no automation used tokens', () => {
       renderPanel();
 

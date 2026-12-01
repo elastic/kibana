@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { IRouter, KibanaResponseFactory, Logger } from '@kbn/core/server';
+import type { IRouter, KibanaRequest, KibanaResponseFactory, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { AiIndexSpendResponse, SpaceSpendResponse } from '../../common/spend';
@@ -17,6 +17,7 @@ import {
 import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { SpendServiceApi } from '../spend';
+import { authorizeWorkflowSpend } from '../spend/authorize_workflow_spend';
 import { isTokenUsageDashboardReadable } from '../spend/token_usage_dashboard';
 import { formatErrorMessage } from '../utils/format_es_error';
 import { resolveSpaceId } from '../utils/resolve_space_id';
@@ -40,11 +41,17 @@ export const registerSpendRoutes = ({
   logger,
   getSpendService,
   getSpaces,
+  getWorkflowsManagement,
 }: {
   router: IRouter;
   logger: Logger;
   getSpendService: () => SpendServiceApi;
   getSpaces: () => Promise<SpacesPluginStart | undefined>;
+  /** Resolves to `undefined` without workflows management. */
+  getWorkflowsManagement: () => Promise<
+    | { getWorkflow: (id: string, spaceId: string, request: KibanaRequest) => Promise<unknown> }
+    | undefined
+  >;
 }) => {
   router.versioned
     .get({
@@ -91,8 +98,17 @@ export const registerSpendRoutes = ({
             getSpendService().getAiIndexSpend(spaceId, request.params.aiIndexId),
             isTokenUsageDashboardReadable(savedObjects.client),
           ]);
+          const workflowsManagement = await getWorkflowsManagement();
+          // Per caller, so outside the cached space usage. Workflows the caller cannot read are
+          // folded into one total.
+          const authorized = await authorizeWorkflowSpend(
+            spend,
+            async (workflowId) =>
+              (await workflowsManagement?.getWorkflow(workflowId, spaceId, request)) != null
+          );
           const body: AiIndexSpendResponse = {
             ...spend,
+            ...authorized,
             token_usage_dashboard_readable: tokenUsageDashboardReadable,
           };
           return response.ok({ body });

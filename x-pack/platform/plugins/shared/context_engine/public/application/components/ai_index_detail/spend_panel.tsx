@@ -23,6 +23,7 @@ import React, { useMemo } from 'react';
 import {
   TOKEN_USAGE_DASHBOARD_ID,
   type AiIndexSpendResponse,
+  type OtherWorkflowsSpend,
   type SpendTotals,
   type TokenTotals,
   type WorkflowSpend,
@@ -129,11 +130,47 @@ const WorkflowRow = ({
   </EuiFlexGroup>
 );
 
+const OtherWorkflowsRow = ({
+  other,
+  hasPrices,
+}: {
+  other: OtherWorkflowsSpend;
+  hasPrices: boolean;
+}) => (
+  <EuiFlexGroup
+    alignItems="center"
+    gutterSize="s"
+    responsive={false}
+    data-test-subj="contextAiIndexSpendOtherWorkflowsRow"
+  >
+    <EuiFlexItem css={{ minWidth: 0 }}>
+      <EuiText size="s">
+        <strong>
+          {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.otherWorkflows', {
+            defaultMessage: 'Other workflows ({count})',
+            values: { count: other.count },
+          })}
+        </strong>
+      </EuiText>
+      <EuiText size="xs" color="subdued">
+        <TokenBreakdown tokens={other.spend.tokens} />
+      </EuiText>
+    </EuiFlexItem>
+    <EuiFlexItem grow={false}>
+      <EuiText size="s">
+        <Headline spend={other.spend} hasPrices={hasPrices} />
+      </EuiText>
+    </EuiFlexItem>
+  </EuiFlexGroup>
+);
+
 const WorkflowBreakdown = ({
   workflows,
+  other,
   hasPrices,
 }: {
   workflows: WorkflowSpend[];
+  other?: OtherWorkflowsSpend;
   hasPrices: boolean;
 }) => {
   const workflowIds = useMemo(() => workflows.map(({ workflow_id: id }) => id), [workflows]);
@@ -149,7 +186,7 @@ const WorkflowBreakdown = ({
         </h3>
       </EuiTitle>
       <EuiSpacer size="s" />
-      {workflows.length === 0 ? (
+      {workflows.length === 0 && !other ? (
         <EuiText size="s" color="subdued" data-test-subj="contextAiIndexSpendBreakdownEmpty">
           {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.breakdownEmpty', {
             defaultMessage: 'No automation run has used tokens in this period yet.',
@@ -166,6 +203,11 @@ const WorkflowBreakdown = ({
               />
             </EuiFlexItem>
           ))}
+          {other && (
+            <EuiFlexItem>
+              <OtherWorkflowsRow other={other} hasPrices={hasPrices} />
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       )}
     </div>
@@ -251,7 +293,11 @@ const SpendSummary = ({ spend }: { spend: AiIndexSpendResponse }) => {
       <EuiSpacer size="m" />
       <SpendLinks dashboardReadable={spend.token_usage_dashboard_readable} />
       <EuiSpacer size="l" />
-      <WorkflowBreakdown workflows={spend.workflows} hasPrices={hasPrices} />
+      <WorkflowBreakdown
+        workflows={spend.workflows}
+        other={spend.other_workflows}
+        hasPrices={hasPrices}
+      />
     </div>
   );
 };

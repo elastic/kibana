@@ -162,7 +162,7 @@ export const AiIndexDetailPage = () => {
   const { spend } = useAiIndexSpend(aiIndex?.id);
   const { hideEditControls, showOnboardingPanel, showAutomationsPanel, showSpendPanel } =
     useAiIndexOverviewSections({
-      hasRetainedSpend: (spend?.workflows.length ?? 0) > 0,
+      hasRetainedSpend: (spend?.workflows.length ?? 0) > 0 || spend?.other_workflows !== undefined,
       aiIndex,
       isLoading,
       hasKnowledgeIndicators,

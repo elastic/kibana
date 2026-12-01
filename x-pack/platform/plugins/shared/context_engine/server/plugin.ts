@@ -449,6 +449,7 @@ export class ContextEnginePlugin implements Plugin<
         const [, startDeps] = await coreSetup.getStartServices();
         return startDeps.spaces;
       },
+      getWorkflowsManagement: () => this.workflowsManagementApiPromise,
     });
 
     registerAutomationSuggestionRoutes({

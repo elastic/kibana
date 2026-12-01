@@ -51,11 +51,19 @@ export interface AiIndexSpend {
   period: SpendPeriod;
   pricing: PricingInfo;
   ai_index: SpendTotals;
-  /** One entry per workflow that spent tokens in the period; adds up to `ai_index`. */
+  /** One entry per workflow that spent tokens in the period; adds up to `ai_index`. The response omits the ones the caller cannot read. */
   workflows: WorkflowSpend[];
 }
 
+/** Spend of the workflows the caller cannot read, folded into one row so the rows still add up. */
+export interface OtherWorkflowsSpend {
+  count: number;
+  spend: SpendTotals;
+}
+
 export interface AiIndexSpendResponse extends AiIndexSpend {
+  /** Set when the caller cannot read some of the workflows that spent tokens. */
+  other_workflows?: OtherWorkflowsSpend;
   /** The current user can read the Kibana-wide token usage dashboard in this space. */
   token_usage_dashboard_readable: boolean;
 }
