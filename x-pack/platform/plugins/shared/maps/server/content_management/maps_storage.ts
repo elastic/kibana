@@ -15,7 +15,6 @@ import Boom from '@hapi/boom';
 import type {
   CreateResult,
   SearchQuery,
-  DeleteResult,
 } from '@kbn/content-management-plugin/common';
 import type { MapItem, MapsSearchOut } from '../../common/content_management';
 import { MAP_SAVED_OBJECT_TYPE } from '../../common';
@@ -211,15 +210,10 @@ export class MapsStorage {
     return value;
   }
 
-  async delete(
-    ctx: StorageContext,
-    id: string,
-    // force is necessary to delete saved objects that exist in multiple namespaces
-    options?: { force: boolean }
-  ): Promise<DeleteResult> {
-    const soClient = await savedObjectClientFromRequest(ctx);
-    await soClient.delete(MAP_SAVED_OBJECT_TYPE, id, { force: options?.force ?? false });
-    return { success: true };
+  async delete(): Promise<never> {
+    throw new Error(
+      `[delete] has been removed from content management. Use the maps delete route instead: DELETE ${MAPS_API_PATH}/{id}`
+    );
   }
 
   async search(

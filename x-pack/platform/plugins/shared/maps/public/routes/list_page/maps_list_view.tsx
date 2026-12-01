@@ -46,7 +46,7 @@ const navigateToNewMap = () => {
 };
 
 const deleteMap = async (item: ContentListItem) => {
-  await getMapClient().delete(item.id);
+  await mapsLibraryClient.delete(item.id);
 };
 
 const deleteMaps = async (items: ContentListItem[]) => {
