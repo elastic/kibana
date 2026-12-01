@@ -72,8 +72,6 @@ interface Capture {
   profilerStartMs?: number;
   /** Set when the stop is requested. */
   stopReason?: CaptureStopReason;
-  /** When the block ended (milliseconds); only set for `block_ended`. */
-  blockEndedAt?: number;
   /** Largest heartbeat gap seen since a `block_ended` stop was requested. */
   stopHeartbeatGapMs: number;
 }
@@ -224,12 +222,11 @@ export const runWatchdogWorker = (
     blockEndedAt?: number
   ) => {
     current.stopReason = stopReason;
-    current.blockEndedAt = blockEndedAt;
     current.started
       .then(
         () =>
           current.profiler.stop().then(
-            (profile) => onProfile(current, profile, stopReason, blockedMs),
+            (profile) => onProfile(current, profile, stopReason, blockedMs, blockEndedAt),
             (error) => {
               if (stopped) {
                 return;
@@ -260,10 +257,12 @@ export const runWatchdogWorker = (
     current: Capture,
     profile: CpuProfile,
     stopReason: CaptureStopReason,
-    blockedMs: number
+    blockedMs: number,
+    /** When the block ended (milliseconds); only set for `block_ended`. */
+    blockEndedAt?: number
   ) => {
     const nowMs = toMs(nowUs());
-    const { phase, blockStartedAt, requestedAt, profilerStartMs = 0, blockEndedAt } = current;
+    const { phase, blockStartedAt, requestedAt, profilerStartMs = 0 } = current;
     // The profile's clock can be offset from the heartbeat clock, so anchor the block's end to the
     // first sample, taken once the start resolved. Not to `endTime`: native work right after the
     // block delays `Profiler.stop`. For `max_duration`, the block is still going at the stop.
