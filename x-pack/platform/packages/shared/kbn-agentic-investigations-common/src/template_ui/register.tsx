@@ -8,10 +8,24 @@
 import React, { Suspense, lazy } from 'react';
 import type { IconType } from '@elastic/eui';
 import { EuiSkeletonText } from '@elastic/eui';
-import type { ConversationTemplateServiceStartContract } from '@kbn/agent-builder-browser';
+import type {
+  ConversationTemplateBriefCardRenderProps,
+  ConversationTemplateServiceStartContract,
+} from '@kbn/agent-builder-browser';
+import { getCopyLinkFlyoutAction } from '../components/actions/copy_link_action';
 import { DETAILS_FLYOUT_LABELS } from '../components/details/translations';
-import { ConversationTitle } from './conversation_title';
-import type { RenderAssignees, RenderStatus, RenderLinkedInvestigations } from './types';
+import type { EscalationModalRenderProps } from '../components/modals/investigation_action_modals';
+import type { FlyoutGroupedAttachmentsRegistry } from '../components/grouped_attachments';
+import type {
+  EscalationDetailsFlyoutContext,
+  InvestigationDetailsFlyoutContext,
+  RenderAssignees,
+  RenderStatus,
+  RenderSeverity,
+  RenderLinkedInvestigations,
+  RenderOverview,
+  RenderLiveState,
+} from './types';
 
 /**
  * The slot contents are loaded on demand: registration runs during every consuming plugin's
@@ -20,15 +34,6 @@ import type { RenderAssignees, RenderStatus, RenderLinkedInvestigations } from '
  */
 const LazyOverviewSlot = lazy(() =>
   import('./slots').then(({ OverviewSlot }) => ({ default: OverviewSlot }))
-);
-const LazyHeaderSlot = lazy(() =>
-  import('./slots').then(({ HeaderSlot }) => ({ default: HeaderSlot }))
-);
-const LazyFooterSlot = lazy(() =>
-  import('./slots').then(({ FooterSlot }) => ({ default: FooterSlot }))
-);
-const LazyEscalationHeaderSlot = lazy(() =>
-  import('./slots').then(({ EscalationHeaderSlot }) => ({ default: EscalationHeaderSlot }))
 );
 const LazyEscalationOverviewSlot = lazy(() =>
   import('./slots').then(({ EscalationOverviewSlot }) => ({ default: EscalationOverviewSlot }))
@@ -46,21 +51,31 @@ export interface RegisterAgenticInvestigationTemplateUIOptions {
   conversationTemplates: ConversationTemplateServiceStartContract;
   /** Solution-owned conversation template id. Agent Builder throws if it is already registered. */
   templateId: string;
+  groupedAttachments: FlyoutGroupedAttachmentsRegistry;
   /** Localized template display name, shown in Agent Builder's title badge. */
   name: string;
   icon?: IconType;
   /**
-   * When provided, the flyout footer renders a dedicated "Open escalation" primary button and
-   * delegates modal rendering to this function. Supplied by the caller so the modal can use
-   * Kibana HTTP hooks unavailable in this package.
+   * When provided, the flyout footer offers "Open an escalation" as its primary action and renders
+   * the modal with this. Supplied by the caller so the modal can use Kibana HTTP hooks unavailable
+   * in this package. `loadDetailsFlyoutContext` can hide the action from a user who may not
+   * escalate.
    */
-  renderEscalationModal?: import('./slots').FooterSlotProps['onOpenEscalation'];
+  renderEscalationModal?: (props: EscalationModalRenderProps) => React.ReactNode;
+  /**
+   * Loads the provider and hooks the caller adds to the details flyout, such as the privilege
+   * check for "Open an escalation". Loaded together with the flyout's own module, the first time
+   * a flyout opens.
+   */
+  loadDetailsFlyoutContext?: () => Promise<InvestigationDetailsFlyoutContext>;
   /**
    * When provided, the overview tab renders a "Proposed actions" section with this as its
    * content. Supplied by the caller because listing and deciding a conversation's proposals
    * needs Kibana HTTP hooks unavailable in this package.
    */
   renderProposedActions?: import('./slots').OverviewSlotProps['renderProposedActions'];
+  /** Count shown beside the "Proposed actions" heading. */
+  renderProposedActionsCount?: import('./slots').OverviewSlotProps['renderProposedActionsCount'];
   /**
    * When provided, the header renders an interactive assignee picker instead of the read-only
    * avatar stack. Supplied by the caller so the picker can use HTTP hooks and Kibana context
@@ -73,10 +88,31 @@ export interface RegisterAgenticInvestigationTemplateUIOptions {
    */
   renderStatus?: RenderStatus;
   /**
-   * When provided, the "Close investigation" footer action renders a confirmation modal.
-   * Supplied by the caller so the modal can use HTTP hooks unavailable in this package.
+   * When provided, the header renders an interactive severity picker beside status and
+   * assignees. Supplied by the caller so the picker can use HTTP hooks unavailable here.
    */
-  renderCloseInvestigationModal?: import('./slots').FooterSlotProps['onCloseInvestigation'];
+  renderSeverity?: RenderSeverity;
+  /**
+   * When provided, replaces the overview tab body so the caller can add sections from data it
+   * fetches. See `RenderOverview`.
+   */
+  renderOverview?: RenderOverview;
+  /**
+   * When provided, the header shows the investigation's live state (severity, running indicator)
+   * next to its age. See `RenderLiveState`.
+   */
+  renderLiveState?: RenderLiveState;
+  /**
+   * Card Agent Builder renders for conversations on this template. Must be self-contained; see
+   * `ConversationTemplateUIDefinition.briefCard`.
+   */
+  briefCard?: React.ComponentType<ConversationTemplateBriefCardRenderProps>;
+  /**
+   * Called by the in-chat flyout's "Copy link" button with the conversation's Agent Builder URL,
+   * which Agent Builder builds. Supplied by the caller, which does the copying. Returns whether it was copied: the button's tooltip confirms success, so the
+   * caller only reports a failure.
+   */
+  onCopyLink: (url: string) => boolean;
 }
 
 /**
@@ -89,25 +125,34 @@ export interface RegisterAgenticInvestigationTemplateUIOptions {
 export const registerAgenticInvestigationTemplateUI = ({
   conversationTemplates,
   templateId,
+  groupedAttachments,
   name,
   icon,
   renderEscalationModal,
+  loadDetailsFlyoutContext,
   renderProposedActions,
+  renderProposedActionsCount,
   renderAssignees,
   renderStatus,
-  renderCloseInvestigationModal,
+  renderSeverity,
+  renderOverview,
+  renderLiveState,
+  briefCard,
+  onCopyLink,
 }: RegisterAgenticInvestigationTemplateUIOptions): void => {
   const [overviewTabId] = getInvestigationTabIds(templateId);
 
-  conversationTemplates.registerTab(overviewTabId, ({ attachmentsService }) => ({
+  conversationTemplates.registerTab(overviewTabId, () => ({
     label: DETAILS_FLYOUT_LABELS.tabs.overview,
     content: function OverviewTabContent({ conversation }) {
       return (
         <Suspense fallback={<EuiSkeletonText lines={3} />}>
           <LazyOverviewSlot
             conversation={conversation}
-            attachmentsService={attachmentsService}
+            groupedAttachments={groupedAttachments}
             renderProposedActions={renderProposedActions}
+            renderOverview={renderOverview}
+            renderProposedActionsCount={renderProposedActionsCount}
           />
         </Suspense>
       );
@@ -116,45 +161,45 @@ export const registerAgenticInvestigationTemplateUI = ({
 
   conversationTemplates.registerTemplateUIDefinition(
     templateId,
-    ({ openFullscreenConversation }) => ({
+    ({ openFullscreenConversation, getConversationUrl }) => ({
       name,
       icon,
       tabs: [overviewTabId],
+      ...(briefCard && { briefCard }),
       detailsFlyout: {
-        header: function InvestigationFlyoutHeader({ conversation, refetchConversation }) {
-          return (
-            // Agent Builder points the flyout's `aria-labelledby` at the header, so it must not
-            // collapse to nothing while the slot's chunk loads.
-            <Suspense fallback={<ConversationTitle title={conversation.title} />}>
-              <LazyHeaderSlot
-                conversation={conversation}
-                renderAssignees={renderAssignees}
-                renderStatus={renderStatus}
-                refetchConversation={refetchConversation}
-              />
-            </Suspense>
-          );
-        },
-        footer: function InvestigationFlyoutFooter({ conversation, isOpenedFromChat }) {
-          return (
-            <Suspense fallback={null}>
-              <LazyFooterSlot
-                isOpenedFromChat={isOpenedFromChat}
-                conversation={conversation}
-                // Full screen rather than the sidebar: the chat is the investigation's own record,
-                // so it gets the whole page instead of a panel beside the flyout that opened it.
-                onOpenChat={() =>
-                  openFullscreenConversation({
-                    conversationId: conversation.id,
-                    agentId: conversation.agent_id,
-                    openDetails: true,
-                  })
-                }
-                onOpenEscalation={renderEscalationModal}
-                onCloseInvestigation={renderCloseInvestigationModal}
-              />
-            </Suspense>
-          );
+        trailingActions: ({ conversation }) => [
+          getCopyLinkFlyoutAction(() =>
+            onCopyLink(
+              getConversationUrl({
+                conversationId: conversation.id,
+                agentId: conversation.agent_id,
+                openDetails: true,
+              })
+            )
+          ),
+        ],
+        load: async () => {
+          const [{ createInvestigationDetailsFlyoutModule }, context] = await Promise.all([
+            import('./details_flyout'),
+            loadDetailsFlyoutContext?.(),
+          ]);
+          return createInvestigationDetailsFlyoutModule({
+            renderAssignees,
+            renderStatus,
+            renderSeverity,
+            renderLiveState,
+            // The chat is the investigation's own record, so it opens full screen, with the
+            // conversation list collapsed to give it the width.
+            onOpenChat: ({ conversationId, agentId }) =>
+              openFullscreenConversation({
+                conversationId,
+                agentId,
+                openDetails: true,
+                collapseSidebar: true,
+              }),
+            renderEscalationModal,
+            context,
+          });
         },
       },
     })
@@ -169,6 +214,7 @@ export interface RegisterEscalationTemplateUIOptions {
   conversationTemplates: ConversationTemplateServiceStartContract;
   /** Escalation template id (typically `'escalation'`). Agent Builder throws on duplicate. */
   templateId: string;
+  groupedAttachments: FlyoutGroupedAttachmentsRegistry;
   /** Localized template display name. */
   name: string;
   icon?: IconType;
@@ -187,6 +233,17 @@ export interface RegisterEscalationTemplateUIOptions {
    * Supplied by the caller so the list can use Kibana HTTP hooks unavailable in this package.
    */
   renderLinkedInvestigations?: RenderLinkedInvestigations;
+  /**
+   * Loads the provider and hooks the caller adds to the details flyout, such as the attachment
+   * sync the header shows a spinner for. Loaded together with the flyout's own module, the first
+   * time a flyout opens.
+   */
+  loadDetailsFlyoutContext?: () => Promise<EscalationDetailsFlyoutContext>;
+  /**
+   * Called by the flyout's "Copy link" button with the conversation's Agent Builder URL.
+   * See `RegisterAgenticInvestigationTemplateUIOptions.onCopyLink`.
+   */
+  onCopyLink: (url: string) => boolean;
 }
 
 /** Returns the tab ids registered by the escalation template. */
@@ -197,9 +254,9 @@ export const getEscalationTabIds = (templateId: string): readonly string[] => [
 /**
  * Registers the escalation conversation details flyout UI.
  *
- * The flyout shows a header (title, status, assignees) and — when `renderLinkedInvestigations`
- * is supplied — an overview tab listing the linked investigations. With a single tab Agent Builder
- * hides the tab bar, so the list reads as the flyout body.
+ * The flyout shows a header (title, status, assignees) and an overview tab with the summary, the
+ * grouped attachments and — when `renderLinkedInvestigations` is supplied — the linked
+ * investigations. With a single tab Agent Builder hides the tab bar, so it reads as the body.
  *
  * Call once from the plugin's `start`, **after** `registerAgenticInvestigationTemplateUI`.
  * Agent Builder throws if the template id is already registered.
@@ -207,11 +264,14 @@ export const getEscalationTabIds = (templateId: string): readonly string[] => [
 export const registerEscalationTemplateUI = ({
   conversationTemplates,
   templateId,
+  groupedAttachments,
   name,
   icon,
   renderAssignees,
   renderStatus,
   renderLinkedInvestigations,
+  loadDetailsFlyoutContext,
+  onCopyLink,
 }: RegisterEscalationTemplateUIOptions): void => {
   const [overviewTabId] = getEscalationTabIds(templateId);
 
@@ -222,6 +282,7 @@ export const registerEscalationTemplateUI = ({
         <Suspense fallback={<EuiSkeletonText lines={3} />}>
           <LazyEscalationOverviewSlot
             conversation={conversation}
+            groupedAttachments={groupedAttachments}
             renderLinkedInvestigations={renderLinkedInvestigations}
             onOpenInvestigation={({ conversationId, agentId }) =>
               openFullscreenConversation({ conversationId, agentId, openDetails: true })
@@ -232,22 +293,28 @@ export const registerEscalationTemplateUI = ({
     },
   }));
 
-  conversationTemplates.registerTemplateUIDefinition(templateId, () => ({
+  conversationTemplates.registerTemplateUIDefinition(templateId, ({ getConversationUrl }) => ({
     name,
     icon,
     tabs: [overviewTabId],
     detailsFlyout: {
-      header: function EscalationFlyoutHeaderWrapper({ conversation, refetchConversation }) {
-        return (
-          <Suspense fallback={<ConversationTitle title={conversation.title} />}>
-            <LazyEscalationHeaderSlot
-              conversation={conversation}
-              renderAssignees={renderAssignees}
-              renderStatus={renderStatus}
-              refetchConversation={refetchConversation}
-            />
-          </Suspense>
-        );
+      trailingActions: ({ conversation }) => [
+        getCopyLinkFlyoutAction(() =>
+          onCopyLink(
+            getConversationUrl({
+              conversationId: conversation.id,
+              agentId: conversation.agent_id,
+              openDetails: true,
+            })
+          )
+        ),
+      ],
+      load: async () => {
+        const [{ createEscalationDetailsFlyoutModule }, context] = await Promise.all([
+          import('./details_flyout'),
+          loadDetailsFlyoutContext?.(),
+        ]);
+        return createEscalationDetailsFlyoutModule({ renderAssignees, renderStatus, context });
       },
       // No footer for escalations yet.
     },

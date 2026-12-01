@@ -13,6 +13,9 @@ import {
   getRspackDependencyPathsMock,
 } from './bootstrap_renderer.test.mocks';
 
+import Fs from 'fs';
+import Path from 'path';
+import { fromRoot } from '@kbn/repo-info';
 import { BehaviorSubject } from 'rxjs';
 import type { PackageInfo } from '@kbn/config';
 import type { AuthStatus } from '@kbn/core-http-server';
@@ -20,7 +23,11 @@ import type { UiPlugins } from '@kbn/core-plugins-base-server-internal';
 import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import type { BootstrapRenderer } from './bootstrap_renderer';
-import { bootstrapRendererFactory } from './bootstrap_renderer';
+import {
+  bootstrapRendererFactory,
+  getChunkFilenamesForPlugins,
+  normalizeChunkPreloadManifest,
+} from './bootstrap_renderer';
 import { userSettingsServiceMock } from '@kbn/core-user-settings-server-mocks';
 import type { ThemeName } from '@kbn/core-ui-settings-common';
 import { DEFAULT_THEME_NAME } from '@kbn/core-ui-settings-common';
@@ -51,6 +58,47 @@ const createUiPlugins = (): UiPlugins => ({
   public: new Map(),
   internal: new Map(),
   browserConfigs: new Map(),
+});
+
+describe('getChunkFilenamesForPlugins', () => {
+  it('returns the sorted union for core and selected plugin entries', () => {
+    expect(
+      getChunkFilenamesForPlugins(
+        {
+          allChunks: ['all.js'],
+          entrypointChunks: {
+            core: ['shared.js', 'plugin-core.js'],
+            security: ['shared.js', 'plugin-security.js'],
+          },
+        },
+        ['core', 'security']
+      )
+    ).toEqual(['plugin-core.js', 'plugin-security.js', 'shared.js']);
+  });
+
+  it('falls back to allChunks for an older or incomplete manifest', () => {
+    expect(getChunkFilenamesForPlugins({ allChunks: ['all.js'] }, ['core', 'security'])).toEqual([
+      'all.js',
+    ]);
+    expect(
+      getChunkFilenamesForPlugins(
+        {
+          allChunks: ['all.js'],
+          entrypointChunks: { core: ['plugin-core.js'] },
+        },
+        ['core', 'security']
+      )
+    ).toEqual(['all.js']);
+  });
+});
+
+describe('normalizeChunkPreloadManifest', () => {
+  it.each([null, { allChunks: null }])(
+    'normalizes malformed but valid JSON manifests',
+    (manifest) => {
+      expect(normalizeChunkPreloadManifest(manifest)).toEqual({ allChunks: [] });
+    }
+  );
 });
 
 describe('bootstrapRenderer', () => {
@@ -443,6 +491,157 @@ describe('bootstrapRenderer', () => {
     );
   });
 
+  it('uses selected preload paths from a valid chunk manifest', async () => {
+    const bundlesHref = '/base-path/buildShaShort/bundles';
+    const readFileSyncSpy = jest.spyOn(Fs, 'readFileSync').mockReturnValue(
+      JSON.stringify({
+        allChunks: ['fallback.js'],
+        entrypointChunks: {
+          core: ['plugin-core.js', 'shared.js'],
+          discover: ['plugin-discover.js', 'shared.js'],
+          security: ['plugin-security.js', 'shared.js'],
+        },
+      })
+    );
+    getPluginsBundlePathsMock.mockReturnValue(
+      new Map([['security', { bundlePath: '/security.js', publicPath: '/security/' }]])
+    );
+
+    try {
+      await renderer({
+        request: httpServerMock.createKibanaRequest(),
+        uiSettingsClient,
+      });
+
+      expect(readFileSyncSpy).toHaveBeenCalledWith(
+        fromRoot('target/public/bundles/chunk-manifest.json'),
+        'utf-8'
+      );
+      expect(getRspackDependencyPathsMock).toHaveBeenCalledWith(
+        bundlesHref,
+        [],
+        [
+          `${bundlesHref}/plugin-core.js`,
+          `${bundlesHref}/plugin-security.js`,
+          `${bundlesHref}/shared.js`,
+        ]
+      );
+    } finally {
+      readFileSyncSpy.mockRestore();
+    }
+  });
+
+  it('passes core and the page bundle closure to the generated bootstrap', async () => {
+    getPluginsBundlePathsMock.mockReturnValue(
+      new Map([
+        ['security', { bundlePath: '/security.js', publicPath: '/security/' }],
+        ['spaces', { bundlePath: '/spaces.js', publicPath: '/spaces/' }],
+      ])
+    );
+
+    await renderer({
+      request: httpServerMock.createKibanaRequest(),
+      uiSettingsClient,
+      isAnonymousPage: true,
+    });
+
+    expect(renderTemplateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pluginIdsToLoad: ['core', 'security', 'spaces'],
+      })
+    );
+  });
+
+  describe('external plugins', () => {
+    const bundlesHref = '/base-path/buildShaShort/bundles';
+
+    const bundlePathInfo = (pluginId: string) => ({
+      publicPath: `${bundlesHref}/plugin/${pluginId}/1.0.0/`,
+      bundlePath: `${bundlesHref}/plugin/${pluginId}/1.0.0/${pluginId}.plugin.js`,
+    });
+
+    beforeEach(() => {
+      const externalPluginsDir = fromRoot('plugins');
+      for (const pluginId of ['extFirst', 'extSecond']) {
+        uiPlugins.internal.set(pluginId, {
+          requiredPlugins: [],
+          requiredBundles: [],
+          version: '1.0.0',
+          publicTargetDir: Path.join(externalPluginsDir, pluginId, 'target', 'public'),
+          publicAssetsDir: Path.join(externalPluginsDir, pluginId, 'public', 'assets'),
+        });
+      }
+      const realExistsSync = Fs.existsSync;
+      jest
+        .spyOn(Fs, 'existsSync')
+        .mockImplementation((path) =>
+          String(path).startsWith(externalPluginsDir + Path.sep) ? true : realExistsSync(path)
+        );
+      // External plugins are detected when the factory runs, so recreate the renderer.
+      renderer = bootstrapRendererFactory({
+        auth,
+        packageInfo,
+        uiPlugins,
+        baseHref: `/base-path/${packageInfo.buildShaShort}`,
+        themeName$,
+      });
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('only loads external plugin bundles that are part of the page bundle paths', async () => {
+      getPluginsBundlePathsMock.mockReturnValue(
+        new Map([
+          ['internalPlugin', bundlePathInfo('internalPlugin')],
+          ['extSecond', bundlePathInfo('extSecond')],
+        ])
+      );
+
+      await renderer({ request: httpServerMock.createKibanaRequest(), uiSettingsClient });
+
+      expect(getRspackDependencyPathsMock).toHaveBeenCalledWith(
+        bundlesHref,
+        [`${bundlesHref}/plugin/extSecond/1.0.0/extSecond.plugin.js`],
+        expect.any(Array)
+      );
+      const publicPathMap = JSON.parse(renderTemplateMock.mock.calls[0][0].publicPathMap);
+      expect(publicPathMap).toEqual(
+        expect.objectContaining({
+          internalPlugin: `${bundlesHref}/`,
+          extSecond: `${bundlesHref}/plugin/extSecond/1.0.0/`,
+        })
+      );
+      expect(publicPathMap).not.toHaveProperty('extFirst');
+      expect(renderTemplateMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pluginIdsToLoad: ['core', 'internalPlugin', 'extSecond'],
+        })
+      );
+    });
+
+    it('keeps the detection order of external plugins regardless of bundle path order', async () => {
+      getPluginsBundlePathsMock.mockReturnValue(
+        new Map([
+          ['extSecond', bundlePathInfo('extSecond')],
+          ['extFirst', bundlePathInfo('extFirst')],
+        ])
+      );
+
+      await renderer({ request: httpServerMock.createKibanaRequest(), uiSettingsClient });
+
+      expect(getRspackDependencyPathsMock).toHaveBeenCalledWith(
+        bundlesHref,
+        [
+          `${bundlesHref}/plugin/extFirst/1.0.0/extFirst.plugin.js`,
+          `${bundlesHref}/plugin/extSecond/1.0.0/extSecond.plugin.js`,
+        ],
+        expect.any(Array)
+      );
+    });
+  });
+
   it('calls renderTemplate with the correct parameters', async () => {
     getRspackDependencyPathsMock.mockReturnValue(['path-1', 'path-2']);
 
@@ -459,6 +658,7 @@ describe('bootstrapRenderer', () => {
       colorMode: 'light',
       jsDependencyPaths: ['path-1', 'path-2'],
       publicPathMap: expect.any(String),
+      pluginIdsToLoad: ['core'],
       useHMR: expect.any(Boolean),
     });
   });

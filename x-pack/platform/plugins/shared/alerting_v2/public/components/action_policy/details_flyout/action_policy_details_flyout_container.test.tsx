@@ -244,13 +244,12 @@ const buildPolicy = (overrides: Partial<ActionPolicyResponse> = {}): ActionPolic
     name: 'My Policy',
     description: 'desc',
     destinations: [{ type: 'connector', id: 'c-1' }],
-    grouping_mode: 'per_episode',
+    grouping: { mode: 'per_alert' },
     enabled: true,
     matcher: undefined,
-    group_by: undefined,
     throttle: undefined,
     ...overrides,
-  } as ActionPolicyResponse);
+  }) as ActionPolicyResponse;
 
 const renderContainer = (session?: 'start' | 'inherit', size?: 's' | 'm') =>
   render(
@@ -369,7 +368,7 @@ describe('ActionPolicyDetailsFlyoutContainer', () => {
       expect.objectContaining({
         name: 'My Policy [clone]',
         description: 'desc',
-        grouping_mode: 'per_episode',
+        grouping: { mode: 'per_alert' },
       })
     );
     expect(mockOnClose).toHaveBeenCalledTimes(1);

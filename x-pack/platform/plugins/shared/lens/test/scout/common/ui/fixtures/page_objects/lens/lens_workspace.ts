@@ -17,8 +17,7 @@ interface LensWorkspaceDeps {
   closeDimensionEditorButton: Locator;
   waitForLensApp: () => Promise<void>;
   waitForVisualization: (chartTestSubj: string) => Promise<void>;
-  getFormulaModelIndex: () => Promise<number>;
-  getCodeEditorValue: (modelIndex: number) => Promise<string>;
+  getFormulaText: () => Promise<string>;
 }
 
 export interface LensEditorTimeRange {
@@ -67,7 +66,10 @@ export class LensWorkspace {
   readonly esqlRunQueryButton;
   private readonly appMenu;
 
-  constructor(private readonly page: ScoutPage, private readonly deps: LensWorkspaceDeps) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly deps: LensWorkspaceDeps
+  ) {
     this.chartTitle = this.page.testSubj.locator('lns_ChartTitle');
     this.xyLegendItems = this.page.locator('.echLegendItem');
     this.convertToEsqlButton = this.page.getByRole('button', { name: 'Convert to ES|QL' });
@@ -609,9 +611,9 @@ export class LensWorkspace {
     await this.page.testSubj.click('lnsFormula-fullscreen');
   }
 
-  /** Returns the current formula Monaco model value (last registered model). */
+  /** Returns the current formula Monaco model value, resolved by the formula editor's own
+   * container rather than a global model index (see `LensApp.FORMULA_EDITOR_TEST_SUBJ`). */
   async getFormulaText(): Promise<string> {
-    const modelIndex = await this.deps.getFormulaModelIndex();
-    return this.deps.getCodeEditorValue(modelIndex);
+    return this.deps.getFormulaText();
   }
 }

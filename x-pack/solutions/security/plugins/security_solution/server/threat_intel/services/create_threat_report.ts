@@ -68,10 +68,10 @@ export const createThreatReport = async (
   // but a global-tagged seed is everyone's canonical copy.
   const existing = await esClient.search({
     index: THREAT_REPORTS_INDEX,
-    // The reports index is created lazily on first write, so on the first
-    // ingest in a fresh deployment or space this precheck would otherwise throw
-    // `index_not_found_exception` and 500 the very request that would have
-    // created it. A missing index means "no duplicate", which is this path.
+    // Bootstrap creates the companion index after the templates land. Keep
+    // `ignore_unavailable` so a missing index (bootstrap incomplete, deleted)
+    // does not throw `index_not_found_exception` and 500 the precheck. A missing
+    // index means "no duplicate", which is this path.
     ignore_unavailable: true,
     size: 1,
     _source: false,
@@ -86,7 +86,9 @@ export const createThreatReport = async (
   });
 
   const total =
-    typeof existing.hits.total === 'number' ? existing.hits.total : existing.hits.total?.value ?? 0;
+    typeof existing.hits.total === 'number'
+      ? existing.hits.total
+      : (existing.hits.total?.value ?? 0);
 
   if (total > 0) {
     const existingId = existing.hits.hits[0]._id;

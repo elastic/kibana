@@ -48,6 +48,7 @@ export function esqlColumnValuesToOptionsListResponse(
   }
 ): OptionsListSuccessResponse {
   const uniqueValues = Array.from(new Set(result.values as ReadonlyArray<string | number>));
+  // TODO Remove when we're able to get accurate document counts for ES|QL-source controls
   const sortConfig =
     sort?.by === '_count'
       ? {
@@ -55,7 +56,7 @@ export function esqlColumnValuesToOptionsListResponse(
           by: '_key' as const,
           direction: sort.direction,
         }
-      : sort ?? DEFAULT_DSL_OPTIONS_LIST_STATE.sort;
+      : (sort ?? DEFAULT_DSL_OPTIONS_LIST_STATE.sort);
   const directionMultiplier = sortConfig.direction === 'asc' ? 1 : -1;
 
   const suggestions = uniqueValues

@@ -16,7 +16,10 @@ const POLL_INTERVAL = 5; // seconds
 export class AutoDeploy {
   private inferError: Error | null = null;
   private inferFinished: boolean = false;
-  constructor(private readonly http: HttpSetup, private readonly inferenceId: string) {}
+  constructor(
+    private readonly http: HttpSetup,
+    private readonly inferenceId: string
+  ) {}
 
   public async deploy(signal?: AbortSignal) {
     this.inferError = null;
@@ -44,7 +47,7 @@ export class AutoDeploy {
 
   private async infer(signal?: AbortSignal) {
     return this.http.fetch<InferenceInferenceResponse>(
-      `/internal/data_visualizer/inference/${this.inferenceId}`,
+      `/internal/data_visualizer/inference/${encodeURIComponent(this.inferenceId)}`,
       {
         method: 'POST',
         version: '1',

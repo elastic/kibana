@@ -6,30 +6,77 @@
  */
 
 import type { EuiEmptyPromptProps, IconType } from '@elastic/eui';
-import { EuiEmptyPrompt, EuiIcon, EuiText } from '@elastic/eui';
+import {
+  EuiEmptyPrompt,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiSkeletonCircle,
+  EuiSkeletonText,
+  EuiText,
+} from '@elastic/eui';
+import { css } from '@emotion/react';
 import React, { type ReactNode } from 'react';
 
-interface AiIndexDetailPanelEmptyPromptProps {
+interface AiIndexDetailPanelEmptyStateProps {
   iconType: IconType;
   dataTestSubj: string;
-  title: ReactNode;
+  message: ReactNode;
+  action?: ReactNode;
   paddingSize?: EuiEmptyPromptProps['paddingSize'];
 }
 
-export const AiIndexDetailPanelEmptyPrompt = ({
+export const AiIndexDetailPanelEmptyState = ({
   iconType,
   dataTestSubj,
-  title,
+  message,
+  action,
   paddingSize,
-}: AiIndexDetailPanelEmptyPromptProps) => (
+}: AiIndexDetailPanelEmptyStateProps) => {
+  return (
+    <EuiEmptyPrompt
+      paddingSize={paddingSize ?? 'none'}
+      data-test-subj={dataTestSubj}
+      icon={<EuiIcon type={iconType} size="l" aria-hidden={true} color="subdued" />}
+      body={
+        action != null ? (
+          <EuiFlexGroup direction="column" alignItems="center" gutterSize="s" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiText size="s" color="subdued" textAlign="center">
+                {message}
+              </EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>{action}</EuiFlexItem>
+          </EuiFlexGroup>
+        ) : (
+          <EuiText size="xs" color="subdued">
+            {message}
+          </EuiText>
+        )
+      }
+    />
+  );
+};
+
+// Without a width, the centered prompt shrinks the empty skeleton line to nothing.
+const skeletonMessageStyle = css({ width: 240 });
+const skeletonIconStyle = css({ margin: '0 auto' });
+
+/** Loading version of the empty state, with the same size. */
+export const AiIndexDetailPanelEmptyStateSkeleton = ({
+  dataTestSubj,
+}: {
+  dataTestSubj: string;
+}) => (
   <EuiEmptyPrompt
-    paddingSize={paddingSize}
-    icon={<EuiIcon type={iconType} size="xl" aria-hidden={true} color="subdued" />}
+    paddingSize="none"
     data-test-subj={dataTestSubj}
+    // `s` is 24px, the size of the `l` icon in the empty state.
+    icon={<EuiSkeletonCircle size="s" css={skeletonIconStyle} />}
     body={
-      <EuiText size="xs" color="subdued">
-        {title}
-      </EuiText>
+      <div css={skeletonMessageStyle}>
+        <EuiSkeletonText lines={1} size="xs" />
+      </div>
     }
   />
 );

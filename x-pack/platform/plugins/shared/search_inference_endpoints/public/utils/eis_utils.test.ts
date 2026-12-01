@@ -29,7 +29,7 @@ const makeEndpoint = (modelId: string, regions: CspRegion[]): EisInferenceEndpoi
     service: 'elastic',
     service_settings: { model_id: modelId },
     metadata: { regions },
-  } as unknown as EisInferenceEndpoint);
+  }) as unknown as EisInferenceEndpoint;
 
 const makeMetadata = (
   overrides: NonNullable<EisInferenceEndpointMetadata['heuristics']>
@@ -400,10 +400,19 @@ describe('getRegionOptions', () => {
       service: 'elastic',
       service_settings: { model_id: modelId },
       metadata: { regions: geos.map((geo) => ({ geo })) },
-    } as unknown as EisInferenceEndpoint);
+    }) as unknown as EisInferenceEndpoint;
 
   it('returns an empty array when there are no endpoints', () => {
     expect(getRegionOptions([])).toEqual([]);
+  });
+
+  it('includes regions from a model blocked by the region policy', () => {
+    const ep = makeEndpoint('blocked', [{ csp: 'aws', region: 'us-east-1', geo: 'us' }]);
+    ep.metadata = { denied_by_region_policy: true, regions: ep.metadata?.regions };
+    expect(getRegionOptions([ep]).map(({ key }) => key)).toEqual([
+      'geo-us',
+      'region-aws-us-east-1',
+    ]);
   });
 
   it('returns an empty array when the endpoint has no region metadata', () => {

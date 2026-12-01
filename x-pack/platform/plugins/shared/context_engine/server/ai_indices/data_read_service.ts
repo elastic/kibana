@@ -8,7 +8,8 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { AuditLogger } from '@kbn/core-security-server';
 import type {
-  AiIndexHttpItem,
+  AiIndexItem,
+  AiIndexReadScope,
   DescribeAiIndexResponse,
   QueryAiIndicesRequest,
   QueryAiIndicesResponse,
@@ -18,19 +19,24 @@ import { describeAiIndex } from './describe';
 import { AiIndexNotReadableError } from './errors';
 import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
 import { queryAiIndices } from './query';
+import { searchAiIndices, type AiIndexSearchResult, type SearchAiIndicesRequest } from './search';
 import type { AiIndexService } from './service';
+
+export type { AiIndexSearchResult, SearchAiIndicesRequest } from './search';
 
 /** Caller-scoped AI-index reads. One instance per request; shared by HTTP routes and agent tools. */
 export interface AiIndexDataReadServiceApi {
   query(request: QueryAiIndicesRequest): Promise<QueryAiIndicesResponse>;
   /** Throws `AiIndexNotFoundError` for an unknown id, `AiIndexNotReadableError` when the caller cannot read the backing index. */
-  describe(id: string): Promise<DescribeAiIndexResponse>;
+  describe(id: string, scope?: AiIndexReadScope): Promise<DescribeAiIndexResponse>;
   /**
    * The AI Indices registered in this space whose backing index the caller can read. An empty
    * backing index still counts. Left out when the caller cannot read it, or when the check itself
    * failed. `ids` limits which entries are checked.
    */
-  list(ids?: string[]): Promise<AiIndexHttpItem[]>;
+  list(ids?: string[]): Promise<AiIndexItem[]>;
+  /** Hybrid search over the readable AI Indices in this space, scoped to `userId`. */
+  search(request: SearchAiIndicesRequest): Promise<AiIndexSearchResult[]>;
 }
 
 export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
@@ -41,6 +47,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       auditLogger: AuditLogger;
       aiIndexService: Pick<AiIndexService, 'get' | 'list'>;
       logger: Logger;
+      isMemoryEnabled: () => Promise<boolean>;
     }
   ) {}
 
@@ -58,7 +65,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
   }
 
   /** Throws unless the caller can read the backing index. */
-  private async assertReadable(aiIndex: AiIndexHttpItem): Promise<void> {
+  private async assertReadable(aiIndex: AiIndexItem): Promise<void> {
     const { esClient, logger } = this.deps;
     const [{ failure }] = await probeAiIndices({ esClient, aiIndices: [aiIndex], logger });
     if (failure === undefined) {
@@ -70,12 +77,21 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
     throw new Error(`AI index '${aiIndex.id}' is not available: ${failure.reason}`);
   }
 
-  async describe(id: string): Promise<DescribeAiIndexResponse> {
-    const { esClient, spaceId, auditLogger, aiIndexService } = this.deps;
+  async describe(id: string, { userId }: AiIndexReadScope = {}): Promise<DescribeAiIndexResponse> {
+    const { esClient, spaceId, auditLogger, aiIndexService, isMemoryEnabled } = this.deps;
     try {
-      const aiIndex = await aiIndexService.get(id, spaceId);
+      const [aiIndex, includeMemory] = await Promise.all([
+        aiIndexService.get(id, spaceId),
+        isMemoryEnabled(),
+      ]);
       await this.assertReadable(aiIndex);
-      const response = await describeAiIndex({ esClient, aiIndex, spaceId });
+      const response = await describeAiIndex({
+        esClient,
+        aiIndex,
+        spaceId,
+        userId,
+        includeMemory,
+      });
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.DESCRIBE, id }));
       return { response };
     } catch (error) {
@@ -84,7 +100,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
     }
   }
 
-  async list(ids?: string[]): Promise<AiIndexHttpItem[]> {
+  async list(ids?: string[]): Promise<AiIndexItem[]> {
     const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
     try {
       const registry = await aiIndexService.list(spaceId);
@@ -95,6 +111,24 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       return readable;
     } catch (error) {
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, error }));
+      throw error;
+    }
+  }
+
+  async search(request: SearchAiIndicesRequest): Promise<AiIndexSearchResult[]> {
+    const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
+    try {
+      const results = await searchAiIndices({
+        esClient,
+        aiIndexService,
+        logger,
+        spaceId,
+        ...request,
+      });
+      auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.QUERY }));
+      return results;
+    } catch (error) {
+      auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.QUERY, error }));
       throw error;
     }
   }
