@@ -1,5 +1,5 @@
 {
-  "sha1": "4ccba7b00dfb0523732b352dd996d019543c0869",
+  "sha1": "b6b3a4829f989f4cb9ecfb4e19d9f199481f4035",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1324,7 +1324,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 62,
+        "line": 84,
         "column": 13
       }
     },
@@ -1340,13 +1340,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 87,
+        "line": 113,
         "column": 15
       }
     },
     {
-      "id": "7f6e5f5e0a18156-a79dc36085f57a6",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread starts the first run on the input",
+      "id": "7f6e5f5e0a18156-946807b5858474f",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread starts the first run on the input, with the parent history in context",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1356,8 +1356,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 99,
-        "column": 18
+        "line": 125,
+        "column": 20
       }
     },
     {
@@ -1372,8 +1372,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 120,
-        "column": 14
+        "line": 155,
+        "column": 29
       }
     },
     {
@@ -1388,8 +1388,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 129,
-        "column": 28
+        "line": 163,
+        "column": 24
       }
     },
     {
@@ -1404,8 +1404,24 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 143,
-        "column": 19
+        "line": 181,
+        "column": 18
+      }
+    },
+    {
+      "id": "7f6e5f5e0a18156-3b8eb0f6bd316a7",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread answers 404 to another user for a private parent they cannot converse on",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 189,
+        "column": 70
       }
     },
     {
@@ -1420,8 +1436,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 151,
-        "column": 27
+        "line": 200,
+        "column": 13
       }
     },
     {
@@ -1436,8 +1452,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 156,
-        "column": 9
+        "line": 203,
+        "column": 22
       }
     }
   ]
