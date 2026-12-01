@@ -360,6 +360,39 @@ describe('KnownFailuresGenerator', () => {
     expect(result.notes.join()).not.toContain('index_not_found_exception');
   });
 
+  // Indicators on one query share the lookup's rejected promise: one failure, one warning.
+  it('logs a failed data start lookup once for indicators that share it', async () => {
+    const twin = createQuery('twin', WATCHED.query.esql.query);
+    const twinRuleId = getKnownFailureRuleId({
+      spaceId: 'default',
+      query: twin,
+      cpsEnabled: false,
+    });
+    const row = createRow(0, [2, 2, 40, 2, 2, 2, 2]);
+    const readDataStart = jest.fn().mockRejectedValue(new Error('index_not_found_exception'));
+    const base = createContext({ rows: [row], readDataStart });
+
+    const result = await new KnownFailuresGenerator().generate({
+      ...base,
+      knowledge: { ...base.knowledge, listQueries: async () => [WATCHED, twin] },
+      rules: {
+        listManaged: async () => [
+          { id: RULE_ID, enabled: true, created_at: CREATED_AT },
+          { id: twinRuleId, enabled: true, created_at: CREATED_AT },
+        ],
+        readRows: async () => [row, { ...row, rule_id: twinRuleId }],
+      },
+    } as unknown as GeneratorContext);
+
+    expect(readDataStart).toHaveBeenCalledTimes(1);
+    expect(base.logger.warn).toHaveBeenCalledTimes(1);
+    expect(result.notes).toEqual([
+      expect.stringMatching(/\[watched\].*see the Kibana server log/),
+      expect.stringMatching(/\[twin\].*see the Kibana server log/),
+    ]);
+    expect(result.notes.join()).not.toContain('index_not_found_exception');
+  });
+
   it('reports what it found, with a note, when the data start lookup finds no data', async () => {
     const result = await new KnownFailuresGenerator().generate(
       createContext({
