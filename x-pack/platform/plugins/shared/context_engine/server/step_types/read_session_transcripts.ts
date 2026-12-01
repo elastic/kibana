@@ -13,6 +13,7 @@ import {
 } from '../../common/step_types/dreaming_memory';
 import {
   DEFAULT_SESSION_TRANSCRIPTS_READ_SIZE,
+  MAX_SESSION_TRANSCRIPTS_BATCHES,
   readSessionTranscriptsStepCommonDefinition,
 } from '../../common/step_types/read_session_transcripts';
 import { batchRefsByConversation } from '../dreaming/transcript_batches';
@@ -48,23 +49,22 @@ export const getReadSessionTranscriptsStepDefinition = (
       }
 
       const until = new Date(getCurrentDate().getTime() - settleMinutes * MINUTE_MS).toISOString();
-      const output = await readSessionTranscripts({
-        sessionEvents: await deps.getSessionEventsService(),
-        spaceId,
-        aiIndexId,
-        since,
-        ...(after && { after }),
-        until,
-        size,
-        maxTokens,
-      });
-      const { memories, ...rest } = output;
-      return {
-        output: {
-          ...rest,
-          turns: memories.length,
-          batches: batchRefsByConversation(memories, batchTokens),
-        },
-      };
+      const sessionEvents = await deps.getSessionEventsService();
+      for (let readTokens = maxTokens; ; readTokens = Math.max(1, Math.floor(readTokens / 2))) {
+        const { memories, ...rest } = await readSessionTranscripts({
+          sessionEvents,
+          spaceId,
+          aiIndexId,
+          since,
+          ...(after && { after }),
+          until,
+          size,
+          maxTokens: readTokens,
+        });
+        const batches = batchRefsByConversation(memories, batchTokens);
+        if (batches.length <= MAX_SESSION_TRANSCRIPTS_BATCHES || memories.length <= 1) {
+          return { output: { ...rest, turns: memories.length, batches } };
+        }
+      }
     },
   });

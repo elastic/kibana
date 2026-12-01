@@ -102,6 +102,30 @@ describe('readSessionTranscripts step', () => {
     ).toEqual([['a/a1', 'a/a2'], ['b/b1']]);
   });
 
+  it('reads again with half the tokens while the read makes more batches than a parallel step runs', async () => {
+    const turn = (id: string) => ({
+      id,
+      type: 'session.turn',
+      title: '',
+      content: 'x'.repeat(400),
+      updated_at: '2026-11-11T13:00:00.000Z',
+      attributes: { 'session.id': id, 'session.turn_id': id },
+      permissions: { kibana: { privileges: [{ space: 'team-a' }] } },
+    });
+    const turns = (count: number) => Array.from({ length: count }, (_, index) => turn(`t${index}`));
+    jest
+      .mocked(readSessionTranscripts)
+      .mockResolvedValueOnce({ ...read, memories: turns(101) })
+      .mockResolvedValueOnce({ ...read, memories: turns(100) });
+
+    const result = await run({ ...input, max_tokens: 10_000, batch_tokens: 120 });
+
+    expect(result.output?.batches).toHaveLength(100);
+    expect(jest.mocked(readSessionTranscripts).mock.calls.map(([{ maxTokens }]) => maxTokens)).toEqual([
+      10_000, 5000,
+    ]);
+  });
+
   it('reads nothing, keeping the cursor, while memory is off', async () => {
     memoryEnabled = false;
 
