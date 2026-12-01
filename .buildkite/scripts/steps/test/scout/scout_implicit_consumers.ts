@@ -21,7 +21,7 @@
  * files change.
  */
 
-import { minimatch } from 'minimatch';
+import minimatch from 'minimatch';
 import { filterIgnoredFiles } from '../../../../pipeline-utils/affected-packages/utils.ts';
 import type { ScoutLog } from './scout_log.ts';
 import { SCOUT_MODULE_GRAPH_IGNORE } from './scout_module_graph_ignore.ts';
