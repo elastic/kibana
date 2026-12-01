@@ -44,11 +44,11 @@ const setup = ({
     throw createConversationNotFoundError({ conversationId: id });
   });
   const getConversationClient = jest.fn(
-    async () => ({ get } as unknown as ConversationPublicClient)
+    async () => ({ get }) as unknown as ConversationPublicClient
   );
   const logger = loggerMock.create();
   const hook = createUnavailableInvestigationNotice({
-    getSubjectsService: () => ({ findClaimHolder } as unknown as SubjectsService),
+    getSubjectsService: () => ({ findClaimHolder }) as unknown as SubjectsService,
     getConversationClient,
   });
   const execution = {
