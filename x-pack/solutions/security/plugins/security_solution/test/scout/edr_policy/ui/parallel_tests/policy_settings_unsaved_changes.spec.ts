@@ -39,6 +39,9 @@ spaceTest.describe(
         await expect(policyDetailsUnsavedChangesModal.modal).toBeVisible();
         await policyDetailsUnsavedChangesModal.back();
         await expect(page).toHaveURL(/\/settings/);
+        await expect(policySettings.malwareProtectionSwitch).toBeChecked({
+          checked: !initialMalwareChecked,
+        });
         await expect(policySettings.saveButton).toBeEnabled();
       });
 
