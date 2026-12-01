@@ -30,14 +30,27 @@ describe('ai_agent telemetry branch', () => {
     expect(after).toEqual(beforeIds.map((row) => row.id));
   });
 
-  it('gives a Claude Code telemetry document an ID in its own namespace', () => {
-    expect(getEuidFromObject(definition, telemetryEvent())).toBe('ai_agent:install-1@claude_code');
+  it('gives a Claude Code telemetry document the ID of its account, in its own namespace', () => {
+    expect(getEuidFromObject(definition, telemetryEvent())).toBe(
+      'ai_agent:a@example.com@claude_code'
+    );
   });
 
-  it('gives no ID to a telemetry document without the install ID or the session ID', () => {
-    expect(
-      getEuidFromObject(definition, telemetryEvent({ user: { email: 'a@example.com' } }))
-    ).toBe(undefined);
+  it('gives two installs of one account the same ID', () => {
+    const other = telemetryEvent({ user: { id: 'install-2', email: 'a@example.com' } });
+    expect(getEuidFromObject(definition, other)).toBe(
+      getEuidFromObject(definition, telemetryEvent())
+    );
+  });
+
+  it('falls back to the install ID when the document has no account email', () => {
+    expect(getEuidFromObject(definition, telemetryEvent({ user: { id: 'install-1' } }))).toBe(
+      'ai_agent:install-1@claude_code'
+    );
+  });
+
+  it('gives no ID to a telemetry document without an account or an install ID, or without a session ID', () => {
+    expect(getEuidFromObject(definition, telemetryEvent({ user: {} }))).toBe(undefined);
     expect(getEuidFromObject(definition, telemetryEvent({ claude_code: undefined }))).toBe(
       undefined
     );
@@ -54,5 +67,34 @@ describe('ai_agent telemetry branch', () => {
         })
       )
     ).toBe('ai_agent:claude_code@host-1@ec2-user');
+  });
+});
+
+describe('ai_agent Cursor branch', () => {
+  it('gives a Cursor telemetry document the ID of its account', () => {
+    expect(
+      getEuidFromObject(definition, {
+        cursor: { user: { email: 'a@example.com' }, conversation: { id: 'c-1' } },
+      })
+    ).toBe('ai_agent:a@example.com@cursor');
+  });
+
+  it('gives an audit log document the ID of its account, or of its service account', () => {
+    const audit = { event: { dataset: 'cursor.audit' } };
+    expect(getEuidFromObject(definition, { ...audit, user: { email: 'a@example.com' } })).toBe(
+      'ai_agent:a@example.com@cursor'
+    );
+    expect(
+      getEuidFromObject(definition, { ...audit, cursor: { audit: { service_account_id: 'sa-1' } } })
+    ).toBe('ai_agent:sa-1@cursor');
+  });
+
+  it('gives no ID to an email-bearing document from another dataset', () => {
+    expect(
+      getEuidFromObject(definition, {
+        event: { dataset: 'okta.system' },
+        user: { email: 'a@example.com' },
+      })
+    ).toBe(undefined);
   });
 });

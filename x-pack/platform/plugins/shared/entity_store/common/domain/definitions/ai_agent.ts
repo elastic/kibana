@@ -47,10 +47,37 @@ const hostAgentGate = {
  * Claude Code's own telemetry. The vendor sees the install by its ID and the signed-in account,
  * and doesn't report the host or the OS user. The gate names the session ID, a field no Defend
  * document has, so a document matches one branch by the fields it has and never by its source.
+ * The row is the account's, so a document needs the account email. One without it falls back to
+ * the install ID and makes a row of its own.
  */
 const claudeCodeTelemetryGate = {
-  and: [isNotEmptyCondition('claude_code.events.session.id'), isNotEmptyCondition('user.id')],
+  and: [
+    isNotEmptyCondition('claude_code.events.session.id'),
+    { or: [isNotEmptyCondition('user.email'), isNotEmptyCondition('user.id')] },
+  ],
 };
+
+/**
+ * Cursor sources report an account and a conversation and never an install. The telemetry export
+ * names the account in `cursor.user.email`, and the audit log in `user.email` or, for a service
+ * account, `cursor.audit.service_account_id`. The audit gate reads the dataset because no field in
+ * an audit document is unique to it.
+ */
+const cursorTelemetryGate = {
+  and: [isNotEmptyCondition('cursor.conversation.id'), isNotEmptyCondition('cursor.user.email')],
+};
+const cursorAuditGate = {
+  and: [
+    { field: 'event.dataset', eq: 'cursor.audit' },
+    {
+      or: [
+        isNotEmptyCondition('user.email'),
+        isNotEmptyCondition('cursor.audit.service_account_id'),
+      ],
+    },
+  ],
+};
+const cursorGate = { or: [cursorTelemetryGate, cursorAuditGate] };
 
 export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
   managedBy: EntityDefinitionManagedBy;
@@ -61,7 +88,7 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
   description:
     'A local install of an AI agent product for one OS user on one host. Identified by process.ai_agent.name, host.id and user.name.',
   identityField: {
-    documentsFilter: { or: [hostAgentGate, claudeCodeTelemetryGate] },
+    documentsFilter: { or: [hostAgentGate, claudeCodeTelemetryGate, cursorGate] },
     euidRanking: {
       branches: [
         {
@@ -78,11 +105,23 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
           ],
         },
         {
-          // The ID reads <install ID>@claude_code. The compiler rejects a literal first part, so the
-          // agent name can't lead, and the trailing literal is the namespace that keeps the ID apart
-          // from Defend's. The name is set on the row by the extraction below.
+          // The ID reads <account email>@claude_code, the row for one tool and one account. The
+          // compiler rejects a literal first part, so the agent name can't lead, and the trailing
+          // literal is the namespace that keeps the ID apart from Defend's. The vendor's install ID
+          // is kept as `user.id` on the row. The name is set on the row by the extraction below.
           when: claudeCodeTelemetryGate,
-          ranking: [[{ field: 'user.id' }, { sep: '@claude_code' }]],
+          ranking: [
+            [{ field: 'user.email' }, { sep: '@claude_code' }],
+            [{ field: 'user.id' }, { sep: '@claude_code' }],
+          ],
+        },
+        {
+          when: cursorGate,
+          ranking: [
+            [{ field: 'cursor.user.email' }, { sep: '@cursor' }],
+            [{ field: 'user.email' }, { sep: '@cursor' }],
+            [{ field: 'cursor.audit.service_account_id' }, { sep: '@cursor' }],
+          ],
         },
       ],
     },
@@ -108,6 +147,21 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
           'entity.relationships.acts_on_behalf_of.user.email': { source: 'user.email' },
         },
       },
+      {
+        condition: cursorTelemetryGate,
+        fields: {
+          'process.ai_agent.name': 'cursor',
+          'user.email': { source: 'cursor.user.email' },
+          'entity.relationships.acts_on_behalf_of.user.email': { source: 'cursor.user.email' },
+        },
+      },
+      {
+        condition: cursorAuditGate,
+        fields: {
+          'process.ai_agent.name': 'cursor',
+          'entity.relationships.acts_on_behalf_of.user.email': { source: 'user.email' },
+        },
+      },
     ],
     whenConditionTrueSetFieldsAfterStats: [
       {
@@ -115,7 +169,7 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
         condition: { not: isNotEmptyCondition('user.name') },
         fields: {
           'entity.name': {
-            composition: { prefix: 'claude_code@', fields: ['user.email'], sep: '' },
+            composition: { fields: ['process.ai_agent.name', 'user.email'], sep: '@' },
           },
         },
       },
