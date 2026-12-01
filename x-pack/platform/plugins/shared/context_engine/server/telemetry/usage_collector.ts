@@ -18,11 +18,9 @@ import {
   lifecycleStatusEvalClause,
   probeColumns,
 } from '../ai_indices/ki_list';
-import { aiIndicesIndexName, type StoredAiIndexDocument } from '../ai_indices/storage';
+import type { AiIndexRecord } from '../ai_indices/registry_client';
 import { formatErrorMessage } from '../utils/format_es_error';
 
-/** Upper bound on AI index entries read per collection. */
-const MAX_COLLECTED_AI_INDICES = 10_000;
 const COUNT_KIS_CONCURRENCY = 5;
 /** How long to wait on one backing index before giving up on it. */
 const ESQL_REQUEST_TIMEOUT_MS = 30_000;
@@ -122,33 +120,24 @@ const kiStats = (counts: KiLifecycleCounts[]): KiStats => ({
 
 const fetchContextEngineUsage = async ({
   esClient,
+  listAllAiIndices,
   getManagedDest,
   logger,
 }: {
   esClient: ElasticsearchClient;
+  listAllAiIndices: () => Promise<AiIndexRecord[]>;
   getManagedDest: (id: string) => AiIndexDest | undefined;
   logger: Logger;
 }): Promise<ContextEngineUsage> => {
-  const response = await esClient.search<StoredAiIndexDocument>({
-    index: aiIndicesIndexName,
-    ignore_unavailable: true,
-    size: MAX_COLLECTED_AI_INDICES,
-    track_total_hits: false,
-    _source: ['id', 'managed', 'dest'],
-  });
+  const records = await listAllAiIndices();
 
   const aiIndices = { user: 0, managed: 0 };
   // Every dest counts once.
   const destOwners = new Map<string, { dest: AiIndexDest; owner: 'user' | 'managed' }>();
-  for (const hit of response.hits.hits) {
-    const source = hit._source;
-    if (source === undefined) {
-      continue;
-    }
-    const owner = source.managed === true ? 'managed' : 'user';
+  for (const record of records) {
+    const owner = record.managed ? 'managed' : 'user';
     aiIndices[owner] += 1;
-    const id = source.id ?? hit._id;
-    const dest = owner === 'managed' && id !== undefined ? getManagedDest(id) : source.dest;
+    const dest = owner === 'managed' ? getManagedDest(record.id) : record.dest;
     if (dest !== undefined && !isIndexPattern(dest.value) && !destOwners.has(dest.value)) {
       destOwners.set(dest.value, { dest, owner });
     }
@@ -185,11 +174,13 @@ const fetchContextEngineUsage = async ({
 export const registerContextEngineUsageCollector = ({
   usageCollection,
   getEsClient,
+  listAllAiIndices,
   getManagedDest,
   logger,
 }: {
   usageCollection?: UsageCollectionSetup;
   getEsClient: () => Promise<ElasticsearchClient>;
+  listAllAiIndices: () => Promise<AiIndexRecord[]>;
   getManagedDest: (id: string) => AiIndexDest | undefined;
   logger: Logger;
 }): void => {
@@ -366,7 +357,12 @@ export const registerContextEngineUsageCollector = ({
       },
     },
     fetch: async () =>
-      fetchContextEngineUsage({ esClient: await getEsClient(), getManagedDest, logger }),
+      fetchContextEngineUsage({
+        esClient: await getEsClient(),
+        listAllAiIndices,
+        getManagedDest,
+        logger,
+      }),
   });
 
   usageCollection.registerCollector(collector);

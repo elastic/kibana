@@ -1470,6 +1470,7 @@ export const registerAiIndexRoutes = ({
           if (deleteKnowledgeIndicators) {
             const err = await deleteBackingStoreResource({
               esClient: core.elasticsearch.client,
+              listAllAiIndices: () => getAiIndexService().listAllSpaces(),
               dest: aiIndex.dest,
               logger,
               aiIndexId,

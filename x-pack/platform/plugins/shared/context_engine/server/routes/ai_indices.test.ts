@@ -34,7 +34,6 @@ import {
   MAX_AI_INDEX_QUERY_PARAMS,
   MAX_AI_INDEX_SOURCES,
   MAX_AI_INDEX_SOURCE_VALUE_LENGTH,
-  MAX_AI_INDICES,
   MAX_AI_INDEX_TRACES,
   MAX_AI_INDEX_TRACE_INDEX_EXPRESSIONS,
   MAX_AI_INDEX_USER_ID_LENGTH,
@@ -57,9 +56,7 @@ import {
   AI_INDEX_PATH,
   AI_INDEX_QUERY_PATH,
 } from '../../common/constants';
-import { aiIndicesIndexName } from '../ai_indices/storage';
 import { kiIdQuery } from '../ai_indices/ki_get';
-import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 import { apiPrivileges } from '../../common/features';
 import type {
   AiIndexHttpItem,
@@ -78,6 +75,7 @@ import {
   InvalidAiIndexQueryError,
 } from '../ai_indices/errors';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
+import type { AiIndexRecord } from '../ai_indices/registry_client';
 import type { AiIndexService } from '../ai_indices/service';
 import type { FeedbackAnalysisScheduleService } from '../feedback_analysis/schedule';
 import type { DreamingScheduleService } from '../dreaming/schedule';
@@ -144,6 +142,8 @@ const aiIndexItem: AiIndexHttpItem = {
   date_modified: '2026-07-08T12:10:30.000Z',
 };
 
+const registryRecord: AiIndexRecord = { ...aiIndexItem, space: 'default', traces: [] };
+
 const kiBackingIndex = '.ds-ai-index-ds-customer_support-2026.01.01-000001';
 
 describe('ai indices routes', () => {
@@ -151,7 +151,14 @@ describe('ai indices routes', () => {
   let aiIndexService: jest.Mocked<
     Pick<
       AiIndexService,
-      'create' | 'put' | 'get' | 'list' | 'delete' | 'setFeedbackAnalysis' | 'setDreaming'
+      | 'create'
+      | 'put'
+      | 'get'
+      | 'list'
+      | 'listAllSpaces'
+      | 'delete'
+      | 'setFeedbackAnalysis'
+      | 'setDreaming'
     >
   >;
   let improvementsService: jest.Mocked<Pick<ImprovementsServiceApi, 'deleteByAiIndex'>>;
@@ -172,7 +179,6 @@ describe('ai indices routes', () => {
   let esGet: jest.Mock;
   let esDeleteDataStream: jest.Mock;
   let esDeleteIndex: jest.Mock;
-  let esInternalSearch: jest.Mock;
   let spacesStart: ReturnType<typeof spacesMock.createStart>;
   let improvementsClients: unknown[];
   let improvementsSpaceIds: string[];
@@ -208,9 +214,6 @@ describe('ai indices routes', () => {
                 delete: esDeleteIndex,
                 resolveIndex: esResolveIndex,
               },
-            },
-            asInternalUser: {
-              search: esInternalSearch,
             },
           },
         },
@@ -262,13 +265,13 @@ describe('ai indices routes', () => {
       aliases: [],
       data_streams: [],
     });
-    esInternalSearch = jest.fn().mockResolvedValue({ hits: { hits: [] } });
     spacesStart = spacesMock.createStart();
     aiIndexService = {
       create: jest.fn(),
       put: jest.fn(),
       get: jest.fn().mockResolvedValue(aiIndexItem),
       list: jest.fn(),
+      listAllSpaces: jest.fn().mockResolvedValue([]),
       delete: jest.fn(),
       setFeedbackAnalysis: jest.fn(),
       setDreaming: jest.fn(),
@@ -2333,17 +2336,7 @@ describe('ai indices routes', () => {
           query: { delete_knowledge_indicators: true },
         });
 
-        expect(esInternalSearch).toHaveBeenCalledWith({
-          index: aiIndicesIndexName,
-          size: MAX_AI_INDICES,
-          track_total_hits: false,
-          query: {
-            bool: {
-              filter: [{ term: { 'dest.value': aiIndexItem.dest.value } }],
-              must_not: [createAiIndexIdentityDslFilter('customer_support', defaultSpaceId)],
-            },
-          },
-        });
+        expect(aiIndexService.listAllSpaces).toHaveBeenCalledTimes(1);
         expect(esDeleteDataStream).toHaveBeenCalledWith({ name: aiIndexItem.dest.value });
         expect(response.ok).toHaveBeenCalledWith({ body: { acknowledged: true, errors: [] } });
       });
@@ -2353,22 +2346,22 @@ describe('ai indices routes', () => {
         spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
         getSpaces.mockResolvedValue(spaces);
         aiIndexService.delete.mockResolvedValue(undefined);
+        aiIndexService.listAllSpaces.mockResolvedValue([
+          { ...registryRecord, id: 'customer_support', space: 'default' },
+        ]);
 
         await callRoute('DELETE', AI_INDEX_BY_ID_PATH, {
           params: { aiIndexId: 'customer_support' },
           query: { delete_knowledge_indicators: true },
         });
 
-        expect(esInternalSearch).toHaveBeenCalledWith(
-          expect.objectContaining({
-            query: {
-              bool: {
-                filter: [{ term: { 'dest.value': aiIndexItem.dest.value } }],
-                must_not: [createAiIndexIdentityDslFilter('customer_support', 'marketing')],
-              },
-            },
-          })
-        );
+        expect(esDeleteDataStream).not.toHaveBeenCalled();
+        expect(response.ok).toHaveBeenCalledWith({
+          body: {
+            acknowledged: true,
+            errors: [expect.stringContaining('default/customer_support')],
+          },
+        });
       });
 
       it('deletes the backing index when dest type is index', async () => {
@@ -2389,9 +2382,9 @@ describe('ai indices routes', () => {
 
       it('skips dest delete and warns when another AI index still uses the dest', async () => {
         aiIndexService.delete.mockResolvedValue(undefined);
-        esInternalSearch.mockResolvedValue({
-          hits: { hits: [{ _id: 'other_space_index' }] },
-        });
+        aiIndexService.listAllSpaces.mockResolvedValue([
+          { ...registryRecord, id: 'other_space_index', space: 'other' },
+        ]);
 
         await callRoute('DELETE', AI_INDEX_BY_ID_PATH, {
           params: { aiIndexId: 'customer_support' },
@@ -2434,7 +2427,7 @@ describe('ai indices routes', () => {
         });
 
         expect(esDeleteDataStream).not.toHaveBeenCalled();
-        expect(esInternalSearch).not.toHaveBeenCalled();
+        expect(aiIndexService.listAllSpaces).not.toHaveBeenCalled();
       });
 
       it('does not delete a dest that is an index pattern', async () => {

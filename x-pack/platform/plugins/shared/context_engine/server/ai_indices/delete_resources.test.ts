@@ -7,11 +7,9 @@
 
 import { errors } from '@elastic/elasticsearch';
 import type { IScopedClusterClient, KibanaRequest, Logger } from '@kbn/core/server';
-import { MAX_AI_INDICES } from '../../common/constants';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import { deleteAutomationResources, deleteBackingStoreResource } from './delete_resources';
-import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
-import { aiIndicesIndexName } from './storage';
+import type { AiIndexRecord } from './registry_client';
 
 const makeResponseError = (statusCode: number) =>
   new errors.ResponseError({
@@ -32,24 +30,30 @@ describe('deleteBackingStoreResource', () => {
   const deleteDataStream = jest.fn();
   const deleteIndex = jest.fn();
   const warn = jest.fn();
-  const registrySearch = jest.fn();
+  const listAllAiIndices = jest.fn();
   const esClient = {
     asCurrentUser: {
       indices: { deleteDataStream, delete: deleteIndex },
     },
-    asInternalUser: {
-      search: registrySearch,
-    },
   } as unknown as IScopedClusterClient;
   const logger = { warn } as unknown as Logger;
 
-  const emptySearchResponse = {
-    hits: { hits: [] },
-  };
+  const record = (id: string, space: string, destValue: string): AiIndexRecord => ({
+    id,
+    space,
+    managed: false,
+    dest: { type: 'data_stream', value: destValue },
+    automations: [],
+    sources: [],
+    traces: [],
+    date_created: '2026-07-08T12:10:30.000Z',
+    date_modified: '2026-07-08T12:10:30.000Z',
+  });
 
   const deleteBackingStore = (dest: AiIndexDest, spaceId = 'default') =>
     deleteBackingStoreResource({
       esClient,
+      listAllAiIndices,
       dest,
       logger,
       aiIndexId: 'my-ai-index',
@@ -60,8 +64,8 @@ describe('deleteBackingStoreResource', () => {
     deleteDataStream.mockReset();
     deleteIndex.mockReset();
     warn.mockReset();
-    registrySearch.mockReset();
-    registrySearch.mockResolvedValue(emptySearchResponse);
+    listAllAiIndices.mockReset();
+    listAllAiIndices.mockResolvedValue([]);
   });
 
   describe('data_stream dest', () => {
@@ -154,61 +158,36 @@ describe('deleteBackingStoreResource', () => {
       );
       expect(deleteDataStream).not.toHaveBeenCalled();
       expect(deleteIndex).not.toHaveBeenCalled();
-      expect(registrySearch).not.toHaveBeenCalled();
+      expect(listAllAiIndices).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalled();
     }
   );
 
   it('skips dest delete when another AI index still uses the dest', async () => {
-    registrySearch.mockResolvedValue({
-      hits: {
-        hits: [{ _id: 'auto-gen-other', _source: { id: 'other_space_index' } }],
-      },
-    });
+    listAllAiIndices.mockResolvedValue([
+      record('my-ai-index', 'default', 'ai-index-ds-customer_support'),
+      record('other_index', 'default', 'ai-index-ds-customer_support'),
+      record('unrelated', 'default', 'ai-index-ds-unrelated'),
+    ]);
 
     await expect(
       deleteBackingStore({ type: 'data_stream', value: 'ai-index-ds-customer_support' })
     ).resolves.toEqual(
       expect.stringMatching(
-        /Did not delete the backing store 'ai-index-ds-customer_support': it is still used by other AI indices \(other_space_index\)/
+        /Did not delete the backing store 'ai-index-ds-customer_support': it is still used by other AI indices \(other_index\)/
       )
     );
 
-    expect(registrySearch).toHaveBeenCalledWith({
-      index: aiIndicesIndexName,
-      size: MAX_AI_INDICES,
-      track_total_hits: false,
-      query: {
-        bool: {
-          filter: [{ term: { 'dest.value': 'ai-index-ds-customer_support' } }],
-          must_not: [createAiIndexIdentityDslFilter('my-ai-index', 'default')],
-        },
-      },
-    });
     expect(deleteDataStream).not.toHaveBeenCalled();
     expect(deleteIndex).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalled();
   });
 
-  it('falls back to _id for pre-upgrade documents that have no id field', async () => {
-    registrySearch.mockResolvedValue({
-      hits: {
-        hits: [{ _id: 'legacy-other-index' }],
-      },
-    });
-
-    await expect(
-      deleteBackingStore({ type: 'data_stream', value: 'ai-index-ds-customer_support' })
-    ).resolves.toMatch(/legacy-other-index/);
-    expect(deleteDataStream).not.toHaveBeenCalled();
-  });
-
   it('keeps the backing store when the same logical id in another space uses it', async () => {
-    registrySearch.mockResolvedValue({
-      hits: {
-        hits: [{ _id: 'auto-gen-other', _source: { id: 'my-ai-index', space: 'marketing' } }],
-      },
-    });
+    listAllAiIndices.mockResolvedValue([
+      record('my-ai-index', 'default', 'ai-index-ds-customer_support'),
+      record('my-ai-index', 'marketing', 'ai-index-ds-customer_support'),
+    ]);
 
     await expect(
       deleteBackingStore({ type: 'data_stream', value: 'ai-index-ds-customer_support' })
@@ -217,38 +196,19 @@ describe('deleteBackingStoreResource', () => {
     expect(deleteIndex).not.toHaveBeenCalled();
   });
 
-  it('treats a pre-upgrade default-space entry with the same id as another user of the dest', async () => {
-    registrySearch.mockResolvedValue({
-      hits: {
-        hits: [{ _id: 'my-ai-index' }],
-      },
-    });
+  it('deletes the backing store when only the deleted entry uses it', async () => {
+    listAllAiIndices.mockResolvedValue([
+      record('my-ai-index', 'marketing', 'ai-index-ds-customer_support'),
+    ]);
+    deleteDataStream.mockResolvedValue({ acknowledged: true });
 
     await expect(
       deleteBackingStore(
         { type: 'data_stream', value: 'ai-index-ds-customer_support' },
         'marketing'
       )
-    ).resolves.toMatch(/default\/my-ai-index/);
-    expect(deleteDataStream).not.toHaveBeenCalled();
-  });
-
-  it('excludes the deleted entry by id and space, so the same id elsewhere still counts', async () => {
-    await deleteBackingStore(
-      { type: 'data_stream', value: 'ai-index-ds-customer_support' },
-      'marketing'
-    );
-
-    expect(registrySearch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        query: {
-          bool: {
-            filter: [{ term: { 'dest.value': 'ai-index-ds-customer_support' } }],
-            must_not: [createAiIndexIdentityDslFilter('my-ai-index', 'marketing')],
-          },
-        },
-      })
-    );
+    ).resolves.toBeNull();
+    expect(deleteDataStream).toHaveBeenCalled();
   });
 });
 
