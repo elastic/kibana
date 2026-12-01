@@ -9,9 +9,9 @@ import { randomUUID } from 'crypto';
 import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import {
-  MAX_AI_INDEX_QUERY_LIMIT,
   MAX_RECALL_SESSION_IDS,
   MAX_SESSION_MEMORY_FORGET_IDS,
+  MAX_SESSION_MEMORY_SEARCH_SIZE,
 } from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
@@ -89,9 +89,9 @@ const validateSearchInput = ({ query, sessionIds, size }: SearchSessionMemoriesI
   if (query.trim() === '') {
     throw new Error('Session memory search requires a non-empty query');
   }
-  if (!Number.isInteger(size) || size < 0 || size > MAX_AI_INDEX_QUERY_LIMIT) {
+  if (!Number.isInteger(size) || size < 0 || size > MAX_SESSION_MEMORY_SEARCH_SIZE) {
     throw new Error(
-      `Session memory search size must be an integer from 0 to ${MAX_AI_INDEX_QUERY_LIMIT}`
+      `Session memory search size must be an integer from 0 to ${MAX_SESSION_MEMORY_SEARCH_SIZE}`
     );
   }
   const uniqueSessionIds = [...new Set(sessionIds ?? [])];
@@ -211,7 +211,7 @@ export const createSessionMemoryService = (
       return [];
     }
 
-    const fetchSize = Math.min(size * SEARCH_OVERFETCH_FACTOR, MAX_AI_INDEX_QUERY_LIMIT);
+    const fetchSize = Math.min(size * SEARCH_OVERFETCH_FACTOR, MAX_SESSION_MEMORY_SEARCH_SIZE);
     const filter: QueryDslQueryContainer[] = [
       ...scopeFilter(scope),
       ...(uniqueSessionIds.length > 0 ? [{ terms: { session_id: uniqueSessionIds } }] : []),

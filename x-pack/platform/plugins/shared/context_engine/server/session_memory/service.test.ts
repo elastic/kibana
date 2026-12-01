@@ -10,9 +10,9 @@ import type { BulkResponse, SearchResponse } from '@elastic/elasticsearch/lib/ap
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import {
-  MAX_AI_INDEX_QUERY_LIMIT,
   MAX_RECALL_SESSION_IDS,
   MAX_SESSION_MEMORY_FORGET_IDS,
+  MAX_SESSION_MEMORY_SEARCH_SIZE,
 } from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import { createSessionMemoryService } from './service';
@@ -346,17 +346,17 @@ describe('createSessionMemoryService', () => {
       });
     });
 
-    it('clamps overfetched size and rank_window_size at MAX_AI_INDEX_QUERY_LIMIT', async () => {
+    it('clamps overfetched size and rank_window_size at MAX_SESSION_MEMORY_SEARCH_SIZE', async () => {
       await service.search(scope, {
         query: 'connection pool',
-        size: Math.floor(MAX_AI_INDEX_QUERY_LIMIT / 2) + 10,
+        size: Math.floor(MAX_SESSION_MEMORY_SEARCH_SIZE / 2) + 10,
       });
 
       expect(searchRequest(0)).toEqual(
         expect.objectContaining({
-          size: MAX_AI_INDEX_QUERY_LIMIT,
+          size: MAX_SESSION_MEMORY_SEARCH_SIZE,
           retriever: expect.objectContaining({
-            rrf: expect.objectContaining({ rank_window_size: MAX_AI_INDEX_QUERY_LIMIT }),
+            rrf: expect.objectContaining({ rank_window_size: MAX_SESSION_MEMORY_SEARCH_SIZE }),
           }),
         })
       );
@@ -594,7 +594,11 @@ describe('createSessionMemoryService', () => {
       ['a fractional size', { query: 'pool', size: 1.5 }, /size/],
       ['a NaN size', { query: 'pool', size: NaN }, /size/],
       ['an infinite size', { query: 'pool', size: Infinity }, /size/],
-      ['a size above the limit', { query: 'pool', size: MAX_AI_INDEX_QUERY_LIMIT + 1 }, /size/],
+      [
+        'a size above the limit',
+        { query: 'pool', size: MAX_SESSION_MEMORY_SEARCH_SIZE + 1 },
+        /size/,
+      ],
       ['a blank session id', { query: 'pool', sessionIds: ['s1', ' '], size: 10 }, /session/],
       ['a blank session id with size 0', { query: 'pool', sessionIds: [''], size: 0 }, /session/],
       [
