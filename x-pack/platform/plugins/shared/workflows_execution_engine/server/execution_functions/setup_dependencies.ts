@@ -178,9 +178,7 @@ export async function setupDependencies(
   );
 
   const stepIoService = new StepIoService({
-    stepRepository: stepExecutionRepository,
     ioClient: executionsIoDataClient,
-    state: workflowExecutionState,
     maxBytes: config.eviction.maxCacheSize.getValueInBytes(),
     maxEntryBytes: config.eviction.minPayloadSize.getValueInBytes(),
     logger,

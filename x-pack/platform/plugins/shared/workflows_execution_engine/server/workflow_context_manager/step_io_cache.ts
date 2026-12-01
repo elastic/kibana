@@ -9,6 +9,7 @@ import { LRUCache } from 'lru-cache';
 import type { Logger } from '@kbn/core/server';
 import type { JsonValue } from '@kbn/utility-types';
 import { safeOutputSize } from '../step/errors';
+import { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
 
 export type StepIoType = 'input' | 'output';
 
@@ -31,7 +32,7 @@ const toValidSize = (bytes: number | null | undefined): number =>
  * Entries carry `executionId` so a hit can be validated against the request.
  */
 export class StepIoCache {
-  private readonly lru: LRUCache<string, StepIoCacheEntry>;
+  private readonly lru: LRUCache<string, EsExecutionIo>;
 
   /**
    * @param maxBytes Byte budget. `Infinity` means no eviction. `0` (or less) keeps
@@ -47,7 +48,7 @@ export class StepIoCache {
     this.lru = new LRUCache({
       maxSize,
       // Fallback size used when the caller does not supply an explicit byte count.
-      sizeCalculation: (entry: StepIoCacheEntry) => toValidSize(safeOutputSize(entry.value)),
+      sizeCalculation: (entry: EsExecutionIo) => entry.size ?? toValidSize(safeOutputSize(entry.value)),
       dispose: cacheLogger
         ? (_entry, key, reason) => {
             if (reason === 'evict') {
@@ -60,7 +61,7 @@ export class StepIoCache {
     });
   }
 
-  public get(key: string): StepIoCacheEntry | undefined {
+  public get(key: string): EsExecutionIo | undefined {
     return this.lru.get(key);
   }
 
@@ -69,8 +70,8 @@ export class StepIoCache {
    * (caller already knows the size, avoids a redundant JSON.stringify).
    * When omitted, `sizeCalculation` measures the entry automatically.
    */
-  public set(key: string, entry: StepIoCacheEntry, bytes?: number): void {
-    this.lru.set(key, entry, bytes !== undefined ? { size: toValidSize(bytes) } : undefined);
+  public set(key: string, entry: EsExecutionIo): void {
+    this.lru.set(key, entry);
   }
 
   public has(key: string): boolean {

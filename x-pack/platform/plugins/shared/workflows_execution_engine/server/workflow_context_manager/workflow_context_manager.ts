@@ -49,6 +49,7 @@ const toStepIoRef = (exec: {
 }): StepIoRef => ({
   executionId: exec.id,
   contextId: buildStepIoContextId(exec.stepId, exec.scopeStack ?? []),
+  type: 'output',
 });
 
 /**
