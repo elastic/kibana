@@ -407,6 +407,17 @@ describe('#maxSize', () => {
     );
   });
 
+  test('rejects an oversized object before reading its values', () => {
+    const readValue = jest.fn(() => 'bar');
+    const value = Object.defineProperty({ a: 'foo' }, 'b', { enumerable: true, get: readValue });
+    const type = schema.mapOf(schema.string(), schema.string(), { maxSize: 1 });
+
+    expect(() => type.validate(value)).toThrowErrorMatchingInlineSnapshot(
+      `"map size is [2], but cannot be greater than [1]"`
+    );
+    expect(readValue).not.toHaveBeenCalled();
+  });
+
   test('rejects an oversized map before validating any entry', () => {
     const validateValue = jest.fn();
     const type = schema.mapOf(schema.string(), schema.string({ validate: validateValue }), {
