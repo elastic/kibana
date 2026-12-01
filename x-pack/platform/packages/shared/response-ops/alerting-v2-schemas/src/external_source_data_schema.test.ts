@@ -18,11 +18,11 @@ const validCreateData = {
 };
 
 describe('createExternalSourceDataSchema', () => {
-  it('accepts a valid import', () => {
+  it('accepts a valid external source', () => {
     expect(createExternalSourceDataSchema.safeParse(validCreateData).success).toBe(true);
   });
 
-  it('accepts a signal import without routing tags', () => {
+  it('accepts a signal external source without routing tags', () => {
     const result = createExternalSourceDataSchema.safeParse({
       ...validCreateData,
       kind: 'signal',
@@ -33,13 +33,16 @@ describe('createExternalSourceDataSchema', () => {
   });
 
   it.each([
-    ['routing tags on a signal import', { ...validCreateData, kind: 'signal' }],
+    ['routing tags on a signal external source', { ...validCreateData, kind: 'signal' }],
     ['an unknown kind', { ...validCreateData, kind: 'rule' }],
     ['a missing type', { ...validCreateData, type: undefined }],
     ['an unknown type', { ...validCreateData, type: 'pagerduty' }],
-    ['a missing connector id', { kind: 'alert', metadata: { name: 'Import' } }],
+    ['a missing connector id', { kind: 'alert', metadata: { name: 'External source' } }],
     ['an empty name', { ...validCreateData, metadata: { name: '' } }],
-    ['an empty tags array', { ...validCreateData, metadata: { name: 'Import', tags: [] } }],
+    [
+      'an empty tags array',
+      { ...validCreateData, metadata: { name: 'External source', tags: [] } },
+    ],
     ['an unknown field', { ...validCreateData, enabled: true }],
     ['an id with invalid characters', { ...validCreateData, id: 'not valid!' }],
   ])('rejects %s', (_, data) => {

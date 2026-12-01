@@ -584,8 +584,8 @@ export const ALERTING_LOG_CODES = {
    * A stored external source has no `connector` saved object reference. Reads
    * fall back to the `connector_id` attribute, which can point at the wrong
    * connector after a saved object import or copy to space. The next update
-   * of the import writes the reference again. Operator should check how the
-   * import was written, since the external source client always writes it.
+   * of the external source writes the reference again. Operator should check how the
+   * external source was written, since the external source client always writes it.
    */
   EXTERNAL_SOURCE_CONNECTOR_REFERENCE_NOT_FOUND: 'EXTERNAL_SOURCE_CONNECTOR_REFERENCE_NOT_FOUND',
 

@@ -178,6 +178,6 @@ export const RULE_CHANGE_HISTORY_MAX_RESULT_WINDOW = 10_000;
 export const SEVERITY_LEVELS = ['info', 'low', 'medium', 'high', 'critical'] as const;
 
 /**
- * Sources an alert import can receive events from.
+ * Systems an external source can receive events from.
  */
 export const EXTERNAL_SOURCE_TYPES = ['datadog'] as const;
