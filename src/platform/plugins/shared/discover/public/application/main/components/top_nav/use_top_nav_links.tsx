@@ -187,15 +187,8 @@ export const useTopNavLinks = ({
         tabId: currentTab.id,
         getState,
         dispatch,
-        solutionNavId,
       });
-      // Profiles add no alerts popover items in classic spaces, so an empty popover stays empty.
-      const isEmptyClassicSpaceAlertsMenu =
-        !solutionNavId && !showCreateRuleV2 && !alertsAppMenuItem.items?.length;
-
-      if (!isEmptyClassicSpaceAlertsMenu) {
-        items.push(alertsAppMenuItem);
-      }
+      items.push(alertsAppMenuItem);
     }
 
     const { searchSessionsManagement } = services;
@@ -337,7 +330,6 @@ export const useTopNavLinks = ({
     totalHitsState,
     intl,
     showCreateRuleV2,
-    solutionNavId,
     switchLanguageMode,
     shareAction,
   ]);
@@ -490,12 +482,14 @@ export const useTopNavLinks = ({
 
     return {
       menu: {
-        items: config.items?.map((item) =>
-          enhanceAppMenuItemWithRunAction({
-            appMenuItem: item,
-            services,
-          })
-        ),
+        items: config.items
+          ?.filter((item) => !isEmptyAlertsMenu(item))
+          .map((item) =>
+            enhanceAppMenuItemWithRunAction({
+              appMenuItem: item,
+              services,
+            })
+          ),
         primaryActionItem: config.primaryActionItem
           ? enhanceAppMenuItemWithRunAction({
               appMenuItem: config.primaryActionItem,
@@ -507,3 +501,7 @@ export const useTopNavLinks = ({
     };
   }, [appMenuRegistry, services, shareAction]);
 };
+
+/** Alerts menu left with no popover items and no action of its own after profiles register theirs. */
+const isEmptyAlertsMenu = ({ id, items, render, run, href }: DiscoverAppMenuItemType): boolean =>
+  id === AppMenuActionId.alerts && !items?.length && !render && !run && !href;

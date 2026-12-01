@@ -621,25 +621,20 @@ describe('useTopNavLinks', () => {
         mockAuthorizedRuleTypes = [mockEsQueryRuleType];
       });
 
-      it('should hide the alerts menu in a classic space', async () => {
-        const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true, null);
+      it.each<[string, SolutionId | null]>([
+        ['a classic space', null],
+        ['observability', 'oblt'],
+        ['security', 'security'],
+      ])('should hide the empty alerts menu in %s', async (_name, solutionNavId) => {
+        const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true, solutionNavId);
 
         const alertsItem = appMenuConfig.items?.find((item) => item.id === AppMenuActionId.alerts);
         expect(alertsItem).toBeUndefined();
       });
-
-      it('should show the manage rules link in an Observability space', async () => {
-        const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true, 'oblt');
-
-        const alertsItem = appMenuConfig.items?.find((item) => item.id === AppMenuActionId.alerts);
-        expect(alertsItem?.items?.map(({ testId }) => testId)).toEqual([
-          'discoverManageAlertsButton',
-        ]);
-      });
     });
 
-    it('should show the create rule item without the manage rules link in a classic space', async () => {
-      const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true, null);
+    it('should show only the create rule item in the alerts popover', async () => {
+      const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true);
 
       const alertsItem = appMenuConfig.items?.find((item) => item.id === AppMenuActionId.alerts);
       expect(alertsItem?.items?.map(({ testId }) => testId)).toEqual(['discoverCreateAlertButton']);
@@ -674,6 +669,25 @@ describe('useTopNavLinks', () => {
 
       afterEach(() => {
         mockUseProfileAccessor.mockImplementation((accessorId) => jest.fn((baseImpl) => baseImpl));
+      });
+
+      it('should show the alerts menu when only profile popover items are available', async () => {
+        mockAuthorizedRuleTypes = [
+          { id: 'apm.error_rate', authorizedConsumers: { discover: { all: true, read: true } } },
+        ];
+
+        try {
+          const appMenuConfig = await setupWithAlertingV2({ isEsqlMode: false }, true);
+
+          const alertsItem = appMenuConfig.items?.find(
+            (item) => item.id === AppMenuActionId.alerts
+          );
+          expect(alertsItem?.items?.map(({ testId }) => testId)).toEqual([
+            'discoverAppMenuCustomThresholdRule',
+          ]);
+        } finally {
+          mockAuthorizedRuleTypes = [mockEsQueryRuleType];
+        }
       });
 
       it('should apply profile popover items before replacing the ES|QL alerts menu', async () => {
