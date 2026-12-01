@@ -30,7 +30,10 @@ export interface StrategyHealth {
   lag_minutes: number | null;
   /** Failed runs in a row, newest first, within the last hour. */
   consecutive_failures: number;
-  /** The newest error within the last hour. */
+  /**
+   * The newest error within the last hour. It can predate a recovery: a strategy that runs again
+   * without failing keeps it, with `consecutive_failures` at 0.
+   */
   last_error: string | null;
   signals_last_hour: number;
 }
