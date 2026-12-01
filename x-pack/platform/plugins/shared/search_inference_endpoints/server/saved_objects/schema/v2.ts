@@ -86,7 +86,7 @@ export const inferenceSettingsSchemaV2 = schema.object({
       maxSize: 30,
       meta: {
         description:
-          'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment. It then uses, in order: a parent feature’s saved assignment, the space’s default AI connector if one is set, the feature’s recommended endpoints, or the Kibana default chat completion endpoint.',
+          'The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment. It then uses, in order: a parent feature’s saved assignment, the space’s default AI connector (if one is set and the feature does not opt out of it), the feature’s recommended endpoints, or the Kibana default chat completion endpoint. When the space is set to use only the default AI connector, every feature uses that connector and saved assignments are ignored.',
       },
     }
   ),
