@@ -37,7 +37,8 @@ spaceTest.describe(
     spaceTest.use({ viewport: GRID_VIEWPORT });
 
     spaceTest.beforeAll(async ({ scoutSpace }) => {
-      await setupContextAwareness(scoutSpace);
+      // leave `defaultIndex` unset to prove the profile view doesn't take over Discover's initial view
+      await setupContextAwareness(scoutSpace, { setDefaultIndex: false });
     });
 
     spaceTest.beforeEach(async ({ browserAuth, pageObjects }) => {

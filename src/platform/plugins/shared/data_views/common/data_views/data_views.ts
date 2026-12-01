@@ -1441,8 +1441,13 @@ export class DataViewsService {
     }
     const configuredDefaultId = await this.getDefaultId();
     if (configuredDefaultId) {
-      const exists = savedObjects.some((obj) => obj.id === configuredDefaultId);
-      if (exists) return configuredDefaultId;
+      if (savedObjects.some((obj) => obj.id === configuredDefaultId)) return configuredDefaultId;
+      // not listed verbatim, but a legacy saved object alias may still resolve to a valid view
+      try {
+        return (await this.get(configuredDefaultId, false)).id ?? configuredDefaultId;
+      } catch (e) {
+        if (!isNotFoundError(e)) throw e;
+      }
     }
     // On the server the saved objects client returns `created_at`, while in the browser
     // the content management client renames it to `createdAt`, so support both shapes
@@ -1469,9 +1474,9 @@ export class DataViewsService {
 
   /**
    * Returns the default data view as a DataViewLazy.
-   * If no default is found, or it is missing
-   * another data view is selected as default and returned.
-   * If no possible data view found to become a default returns null.
+   * If no default is configured, or it is missing, the oldest data view is returned
+   * without being persisted as the default; creating a data view no longer sets the default.
+   * If no data view exists returns null.
    *
    * @returns default data view lazy
    */
@@ -1487,9 +1492,9 @@ export class DataViewsService {
 
   /**
    * Returns the default data view as an object.
-   * If no default is found, or it is missing
-   * another data view is selected as default and returned.
-   * If no possible data view found to become a default returns null.
+   * If no default is configured, or it is missing, the oldest data view is returned
+   * without being persisted as the default; creating a data view no longer sets the default.
+   * If no data view exists returns null.
    *
    * @param {Object} options
    * @param {boolean} options.refreshFields - If true, will refresh the fields of the default data view

@@ -80,7 +80,12 @@ async function resolveIndexPattern(
 async function getUsedIndexPatterns(params: VisParams): Promise<DataView[]> {
   const dataViews = getDataViewsStart();
 
-  const defaultIndex = await dataViews.getDefaultDataView();
+  // only look up the default when some panel/series/annotation actually falls back to it
+  const probeId = '__default_probe__';
+  const needsDefault = extractIndexPatternValues(params as Panel, probeId).some(
+    (value) => typeof value === 'object' && value?.id === probeId
+  );
+  const defaultIndex = needsDefault ? await dataViews.getDefaultDataView() : null;
   const resolvedIndexPatterns: DataView[] = [];
   const indexPatternValues = extractIndexPatternValues(params as Panel, defaultIndex?.id);
   (

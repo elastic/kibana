@@ -72,8 +72,14 @@ export class ServerlessVectordbPlugin implements Plugin<
         });
         // data views no longer become the default on creation, so set it explicitly
         // (getDefault is null for a stale setting only, so a valid default set meanwhile is kept)
-        if (!(await dataViewsService.getDefault(false))) {
-          await dataViewsService.setDefault(dataView.id!, true);
+        try {
+          if (!(await dataViewsService.getDefault(false))) {
+            await dataViewsService.setDefault(dataView.id!, true);
+          }
+        } catch (e) {
+          // remove the view so the next startup retries, otherwise it would be skipped forever
+          await dataViewsService.delete(dataView.id!).catch(() => {});
+          throw e;
         }
       }
     }

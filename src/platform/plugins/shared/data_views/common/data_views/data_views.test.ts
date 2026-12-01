@@ -846,22 +846,36 @@ describe('IndexPatterns', () => {
         },
       ]);
 
-      savedObjectsClient.get = jest.fn().mockResolvedValue({
-        id: 'bar',
-        version: 'foo',
-        attributes: {
-          title: 'something',
-        },
+      savedObjectsClient.get = jest.fn().mockImplementation(async (id: string) => {
+        if (id === 'foo') throw Object.assign(new Error('Not found'), { statusCode: 404 });
+        return { id: 'bar', version: 'foo', attributes: { title: 'something' } };
       });
 
       const dataViewResult = await indexPatterns.getDefaultDataView();
       expect(dataViewResult).toBeInstanceOf(DataView);
       expect(dataViewResult?.id).toBe('bar');
-      // make sure we're not pulling from cache
-      expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
+      // make sure we're not pulling from cache; 'foo' is probed once as a possible alias
+      expect(savedObjectsClient.get).toHaveBeenCalledTimes(2);
       expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
       expect(uiSettings.remove).toHaveBeenCalledTimes(0);
       expect(uiSettings.set).toHaveBeenCalledTimes(0);
+    });
+
+    test('configured default resolving through a saved object alias is kept', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue('legacy-id');
+      savedObjectsClient.find = jest.fn().mockResolvedValue([
+        {
+          id: 'other',
+          version: 'a',
+          attributes: { title: 'other' },
+          created_at: '2024-01-01T00:00:00.000Z',
+        },
+      ]);
+      savedObjectsClient.get = jest
+        .fn()
+        .mockResolvedValue({ id: 'new-id', version: 'a', attributes: { title: 'aliased' } });
+
+      expect((await indexPatterns.getDefaultDataView())?.id).toBe('new-id');
     });
 
     test("when default exists, it isn't overridden with first data view", async () => {

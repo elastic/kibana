@@ -245,7 +245,7 @@ const TopNav = ({
         indexes = await vis.type.getUsedIndexPattern(vis.params);
       }
       if (!indexes || !indexes.length) {
-        const defaultIndex = await services.dataViews.getDefault();
+        const defaultIndex = await services.dataViews.getDefaultDataView();
         if (defaultIndex) {
           indexes = [defaultIndex];
         }

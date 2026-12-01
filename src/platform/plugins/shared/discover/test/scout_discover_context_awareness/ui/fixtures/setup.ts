@@ -19,10 +19,15 @@ import {
  * awareness ES documents fall in. The matching ES indices are ingested once in global setup
  * (see ../parallel_tests/global.setup.ts).
  */
-export async function setupContextAwareness(scoutSpace: ScoutParallelWorkerFixtures['scoutSpace']) {
+export async function setupContextAwareness(
+  scoutSpace: ScoutParallelWorkerFixtures['scoutSpace'],
+  { setDefaultIndex = true }: { setDefaultIndex?: boolean } = {}
+) {
   const importedSavedObjects = await scoutSpace.savedObjects.load(CONTEXT_AWARENESS_KBN_ARCHIVE);
   // imports no longer pick a default data view, and the oldest-view fallback would open `my-example-logs`
-  await scoutSpace.uiSettings.setDefaultIndex(CONTEXT_AWARENESS_DATA_VIEWS.ALL);
+  if (setDefaultIndex) {
+    await scoutSpace.uiSettings.setDefaultIndex(CONTEXT_AWARENESS_DATA_VIEWS.ALL);
+  }
   await scoutSpace.uiSettings.setDefaultTime(CONTEXT_AWARENESS_TIME_RANGE);
 
   return importedSavedObjects;
