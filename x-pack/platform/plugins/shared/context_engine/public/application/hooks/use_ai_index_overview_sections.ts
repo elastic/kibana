@@ -16,7 +16,8 @@ interface UseAiIndexOverviewSectionsParams {
 
 export interface AiIndexOverviewSections {
   hideEditControls: boolean;
-  showOnboardingPanel: boolean;
+  /** Not managed, loaded and 0 knowledge documents: the Overview shows only the setup. */
+  showSetupOnly: boolean;
   showAutomationsPanel: boolean;
 }
 
@@ -33,7 +34,7 @@ export const useAiIndexOverviewSections = ({
 
   return {
     hideEditControls: isLoading || isManaged,
-    showOnboardingPanel:
+    showSetupOnly:
       !isManaged && !isLoading && !isKnowledgeIndicatorsLoading && !hasKnowledgeIndicators,
     showAutomationsPanel: isManaged || isLoading || hasSources || hasAutomations,
   };

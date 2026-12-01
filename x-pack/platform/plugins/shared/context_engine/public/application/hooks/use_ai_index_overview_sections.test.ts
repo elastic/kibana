@@ -28,17 +28,17 @@ const baseParams = {
 };
 
 describe('useAiIndexOverviewSections', () => {
-  it('locks downstream sections and shows onboarding when setup is empty', () => {
+  it('locks downstream sections and shows only the setup when setup is empty', () => {
     const { result } = renderHook(() => useAiIndexOverviewSections(baseParams));
 
     expect(result.current).toEqual({
       hideEditControls: false,
-      showOnboardingPanel: true,
+      showSetupOnly: true,
       showAutomationsPanel: false,
     });
   });
 
-  it('shows automations and keeps onboarding visible until knowledge indicators exist', () => {
+  it('shows automations and keeps showing only the setup until knowledge indicators exist', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({
         ...baseParams,
@@ -47,10 +47,10 @@ describe('useAiIndexOverviewSections', () => {
     );
 
     expect(result.current.showAutomationsPanel).toBe(true);
-    expect(result.current.showOnboardingPanel).toBe(true);
+    expect(result.current.showSetupOnly).toBe(true);
   });
 
-  it('keeps automations and onboarding visible when only automations are configured', () => {
+  it('keeps automations and shows only the setup when only automations are configured', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({
         ...baseParams,
@@ -63,23 +63,23 @@ describe('useAiIndexOverviewSections', () => {
     );
 
     expect(result.current.showAutomationsPanel).toBe(true);
-    expect(result.current.showOnboardingPanel).toBe(true);
+    expect(result.current.showSetupOnly).toBe(true);
   });
 
-  it('hides onboarding when knowledge indicators exist', () => {
+  it('shows the full Overview when knowledge indicators exist', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({ ...baseParams, hasKnowledgeIndicators: true })
     );
 
-    expect(result.current.showOnboardingPanel).toBe(false);
+    expect(result.current.showSetupOnly).toBe(false);
   });
 
-  it('hides onboarding while the knowledge indicators summary is still loading', () => {
+  it('shows the full Overview while the knowledge indicators summary is still loading', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({ ...baseParams, isKnowledgeIndicatorsLoading: true })
     );
 
-    expect(result.current.showOnboardingPanel).toBe(false);
+    expect(result.current.showSetupOnly).toBe(false);
   });
 
   it('bypasses setup locks for managed AI indexes', () => {
@@ -89,18 +89,18 @@ describe('useAiIndexOverviewSections', () => {
 
     expect(result.current).toEqual({
       hideEditControls: true,
-      showOnboardingPanel: false,
+      showSetupOnly: false,
       showAutomationsPanel: true,
     });
   });
 
-  it('shows real panels and hides onboarding while loading to avoid locked-state flash', () => {
+  it('shows real panels and the full Overview while loading to avoid locked-state flash', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({ ...baseParams, aiIndex: undefined, isLoading: true })
     );
 
     expect(result.current.showAutomationsPanel).toBe(true);
-    expect(result.current.showOnboardingPanel).toBe(false);
+    expect(result.current.showSetupOnly).toBe(false);
     expect(result.current.hideEditControls).toBe(true);
   });
 });

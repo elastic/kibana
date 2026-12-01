@@ -1693,7 +1693,7 @@ describe('AiIndexDetailPage', () => {
     expect(screen.getByTestId('contextSelectedSource-esql-0')).toBeInTheDocument();
   });
 
-  describe('onboarding panel', () => {
+  describe('setup-only Overview (0 knowledge documents)', () => {
     const withEmptyKi = () =>
       mockUseListKi.mockImplementation(() => ({
         ...defaultListKiMock,
@@ -1705,7 +1705,7 @@ describe('AiIndexDetailPage', () => {
       document.execCommand = jest.fn(() => true);
     });
 
-    const expectOnlyOnboardingOnOverview = () => {
+    const expectOnlySetupOnOverview = () => {
       expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
       expect(screen.queryByTestId('contextOverviewStatCards')).not.toBeInTheDocument();
       expect(screen.queryByTestId('contextOverviewRecentDocuments')).not.toBeInTheDocument();
@@ -1726,7 +1726,7 @@ describe('AiIndexDetailPage', () => {
 
       await waitForAiIndexDetailLoaded();
 
-      expectOnlyOnboardingOnOverview();
+      expectOnlySetupOnOverview();
       expect(screen.getByTestId('contextAiIndexDetailTab-sources')).toBeInTheDocument();
       expect(screen.getByTestId('contextAiIndexDetailTab-settings')).toBeInTheDocument();
     });
@@ -1740,7 +1740,7 @@ describe('AiIndexDetailPage', () => {
 
       await waitForAiIndexDetailLoaded();
 
-      expectOnlyOnboardingOnOverview();
+      expectOnlySetupOnOverview();
     });
 
     it('shows the AI index created callout above the onboarding panel', async () => {
@@ -1753,7 +1753,7 @@ describe('AiIndexDetailPage', () => {
       // The callout also shows on the full Overview while the AI index loads.
       await screen.findByTestId('contextOnboardingConnectAgentPanel');
       expect(screen.getByTestId('contextAiIndexCreatedCallout')).toBeInTheDocument();
-      expectOnlyOnboardingOnOverview();
+      expectOnlySetupOnOverview();
     });
 
     it('still warns about a failed automation run next to the onboarding panel', async () => {
@@ -1783,7 +1783,7 @@ describe('AiIndexDetailPage', () => {
       expect(await screen.findByTestId('contextOverviewFailedRunsMessage')).toHaveTextContent(
         'My workflow: boom'
       );
-      expectOnlyOnboardingOnOverview();
+      expectOnlySetupOnOverview();
     });
 
     it('opens the automations on the Settings tab when several runs failed', async () => {

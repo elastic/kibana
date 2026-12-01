@@ -158,14 +158,13 @@ export const AiIndexDetailPage = () => {
   const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
-  const { hideEditControls, showOnboardingPanel, showAutomationsPanel } =
-    useAiIndexOverviewSections({
-      aiIndex,
-      isLoading,
-      hasKnowledgeIndicators,
-      // A failed count does not mean the AI index is empty.
-      isKnowledgeIndicatorsLoading: isKiSummaryPending || kiSummaryError !== undefined,
-    });
+  const { hideEditControls, showSetupOnly, showAutomationsPanel } = useAiIndexOverviewSections({
+    aiIndex,
+    isLoading,
+    hasKnowledgeIndicators,
+    // A failed count does not mean the AI index is empty.
+    isKnowledgeIndicatorsLoading: isKiSummaryPending || kiSummaryError !== undefined,
+  });
   const pageTitle = aiIndex?.id ?? id ?? '';
   const backHref = createContextEngineUrl(CONTEXT_ENGINE_PATHS.landing);
   const sources = useMemo(() => aiIndex?.sources ?? [], [aiIndex?.sources]);
@@ -204,7 +203,7 @@ export const AiIndexDetailPage = () => {
 
   const { kibanaUrl } = useKibanaUrl();
   const onboardingPrompt = useMemo(() => {
-    if (!showOnboardingPanel) {
+    if (!showSetupOnly) {
       return '';
     }
     return buildAiIndexOnboardingPrompt({
@@ -212,7 +211,7 @@ export const AiIndexDetailPage = () => {
       aiIndexDest: aiIndex?.dest.value ?? '',
       kibanaUrl,
     });
-  }, [aiIndex?.dest.value, kibanaUrl, resolvedAiIndexId, showOnboardingPanel]);
+  }, [aiIndex?.dest.value, kibanaUrl, resolvedAiIndexId, showSetupOnly]);
 
   useContextEngineBreadcrumbs(pageTitle ? [{ text: pageTitle }] : []);
 
@@ -331,7 +330,7 @@ export const AiIndexDetailPage = () => {
   );
 
   // An AI index with no knowledge documents shows only how to set it up, not empty widgets.
-  const onboardingTabContent = (
+  const setupOnlyTabContent = (
     <>
       {createdCallout}
       {aiIndex && (
@@ -424,7 +423,7 @@ export const AiIndexDetailPage = () => {
         />
       );
     }
-    return showOnboardingPanel ? onboardingTabContent : overviewTabContent;
+    return showSetupOnly ? setupOnlyTabContent : overviewTabContent;
   })();
 
   const pageContent = error ? (
