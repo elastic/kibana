@@ -22,6 +22,8 @@ import {
   MAX_PROPOSALS_PAGE_SIZE,
   PROPOSALS_API_VERSION,
   PROPOSALS_INTERNAL_URL,
+  PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_FAST_SETTLING_WINDOW_MS,
   PROPOSAL_REOPEN_URL,
   PROPOSAL_SETTLING_POLL_INTERVAL_MS,
   isAwaitingRetry,
@@ -153,8 +155,26 @@ export const isInFlux = (
   return Date.now() - since < RETRY_WAIT_MS;
 };
 
-const hasSettlingProposal = (response: ListProposalsResponse | undefined): boolean =>
-  response?.proposals.some(isInFlux) ?? false;
+/**
+ * How often to poll while one of `proposals` is in flux, or `false` when none is. A proposal this
+ * tab approved polls faster for `PROPOSAL_FAST_SETTLING_WINDOW_MS`, because the analyst who clicked
+ * is waiting on its result.
+ */
+export const getSettlingPollInterval = (
+  proposals: Iterable<Parameters<typeof isInFlux>[0]>
+): number | false => {
+  const listed = [...proposals];
+  if (
+    listed.some(
+      (proposal) =>
+        inFlightDecisions.approvedWithin(proposal.id, PROPOSAL_FAST_SETTLING_WINDOW_MS) &&
+        isInFlux(proposal)
+    )
+  ) {
+    return PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS;
+  }
+  return listed.some(isInFlux) ? PROPOSAL_SETTLING_POLL_INTERVAL_MS : false;
+};
 
 const isConflict = (error: unknown): boolean =>
   isHttpFetchError(error) && error.response?.status === 409;
@@ -315,8 +335,7 @@ export const usePendingProposals = (conversationId?: string) => {
     keepPreviousData: true,
     // No baseline poll otherwise — only while a row is settling, so the badge notices the
     // action finish without the analyst having to reopen the modal to find out.
-    refetchInterval: (data) =>
-      hasSettlingProposal(data) ? PROPOSAL_SETTLING_POLL_INTERVAL_MS : false,
+    refetchInterval: (data) => getSettlingPollInterval(data?.proposals ?? []),
     retry: retryOnTransientError,
   });
 };
@@ -370,7 +389,7 @@ export const useConversationProposals = (
     // — un-flagged as stale — while this one loads would let an approve/dismiss click land on a
     // proposal from the investigation the analyst just navigated away from.
     refetchInterval: (data) =>
-      (data?.pages ?? []).some(hasSettlingProposal) ? PROPOSAL_SETTLING_POLL_INTERVAL_MS : false,
+      getSettlingPollInterval((data?.pages ?? []).flatMap(({ proposals }) => proposals)),
     retry: retryOnTransientError,
   });
 };
@@ -393,8 +412,7 @@ export const useProposal = (id: string | undefined) => {
       );
     },
     enabled: Boolean(id),
-    refetchInterval: (data) =>
-      data && isInFlux(data) ? PROPOSAL_SETTLING_POLL_INTERVAL_MS : false,
+    refetchInterval: (data) => (data ? getSettlingPollInterval([data]) : false),
     retry: retryOnTransientError,
   });
 

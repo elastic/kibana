@@ -8,10 +8,25 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { focusManager, QueryClient, QueryClientProvider, useQuery } from '@kbn/react-query';
-import { PROPOSAL_SETTLING_POLL_INTERVAL_MS } from '@kbn/proposals-common';
+import {
+  PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_SETTLING_POLL_INTERVAL_MS,
+} from '@kbn/proposals-common';
 import type { Proposal } from '@kbn/proposals-common';
-import { RETRY_WAIT_MS, queryKeys as platformQueryKeys } from '@kbn/proposals-plugin/public';
+import {
+  RETRY_WAIT_MS,
+  getSettlingPollInterval,
+  queryKeys as platformQueryKeys,
+} from '@kbn/proposals-plugin/public';
 import { useSettlingProposalsPolling } from './use_settling_proposals_polling';
+
+// Real by default. A test that needs the faster interval sets the value it returns.
+jest.mock('@kbn/proposals-plugin/public', () => {
+  const actual = jest.requireActual('@kbn/proposals-plugin/public');
+  return { ...actual, getSettlingPollInterval: jest.fn(actual.getSettlingPollInterval) };
+});
+
+const getSettlingPollIntervalMock = jest.mocked(getSettlingPollInterval);
 
 const createWrapper = () => {
   const queryClient = new QueryClient({
@@ -45,6 +60,9 @@ beforeEach(() => jest.useFakeTimers());
 
 afterEach(() => {
   focusManager.setFocused(undefined);
+  getSettlingPollIntervalMock.mockImplementation(
+    jest.requireActual('@kbn/proposals-plugin/public').getSettlingPollInterval
+  );
   jest.useRealTimers();
 });
 
@@ -144,6 +162,41 @@ describe('useSettlingProposalsPolling', () => {
     await tick();
 
     expect(queryFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes every second while this tab waits on an approval', async () => {
+    getSettlingPollIntervalMock.mockReturnValue(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+    const { Wrapper, invalidate } = createWrapper();
+    renderHook(() => useSettlingProposalsPolling([executing]), { wrapper: Wrapper });
+
+    await act(async () => {
+      jest.advanceTimersByTime(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS * 2);
+    });
+
+    expect(invalidate).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes back to the regular interval when the faster one ends, without a render', async () => {
+    getSettlingPollIntervalMock.mockReturnValue(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+    const { Wrapper, invalidate } = createWrapper();
+    renderHook(() => useSettlingProposalsPolling([executing]), { wrapper: Wrapper });
+    await act(async () => {
+      jest.advanceTimersByTime(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+    });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+
+    getSettlingPollIntervalMock.mockReturnValue(PROPOSAL_SETTLING_POLL_INTERVAL_MS);
+    await act(async () => {
+      jest.advanceTimersByTime(
+        PROPOSAL_SETTLING_POLL_INTERVAL_MS - PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS
+      );
+    });
+    expect(invalidate).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      jest.advanceTimersByTime(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+    });
+    expect(invalidate).toHaveBeenCalledTimes(2);
   });
 
   it('skips a refresh while the window has no focus', async () => {

@@ -8,7 +8,10 @@
 import { act, renderHook } from '@testing-library/react';
 import { inFlightDecisions, useIsDecisionInFlight } from './in_flight_decisions';
 
-afterEach(() => inFlightDecisions.reset());
+afterEach(() => {
+  inFlightDecisions.reset();
+  jest.restoreAllMocks();
+});
 
 describe('inFlightDecisions', () => {
   it('tracks each kind and proposal on its own', () => {
@@ -49,6 +52,24 @@ describe('inFlightDecisions', () => {
     inFlightDecisions.start('decline', 'proposal-1');
 
     expect(inFlightDecisions.hasUnseen('proposal-1')).toBe(false);
+  });
+
+  it('remembers when this tab started approving a proposal, for the given time', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    inFlightDecisions.start('approve', 'proposal-1');
+
+    now.mockReturnValue(1_000_000 + 999);
+    expect(inFlightDecisions.approvedWithin('proposal-1', 1000)).toBe(true);
+    expect(inFlightDecisions.approvedWithin('other-proposal', 1000)).toBe(false);
+
+    now.mockReturnValue(1_000_000 + 1000);
+    expect(inFlightDecisions.approvedWithin('proposal-1', 1000)).toBe(false);
+  });
+
+  it('does not count a decline as an approval', () => {
+    inFlightDecisions.start('decline', 'proposal-1');
+
+    expect(inFlightDecisions.approvedWithin('proposal-1', 1000)).toBe(false);
   });
 });
 
