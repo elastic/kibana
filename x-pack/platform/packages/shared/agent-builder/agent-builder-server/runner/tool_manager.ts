@@ -47,7 +47,6 @@ export type DynamicTool = ExecutableToolWithOrigin & { source?: DynamicToolSourc
  */
 export interface DynamicToolInput {
   type: ToolManagerToolType.dynamic;
-  /** The source providing the tools; it owns their ids until another source registers them. */
   source: DynamicToolSource;
   tools: ExecutableToolWithOrigin | ExecutableToolWithOrigin[];
   logger?: Logger;
@@ -90,21 +89,6 @@ export interface ToolManager {
    * @param input - The tool input configuration (executable, browser or dynamic)
    */
   addTools(input: AddToolInput): Promise<void>;
-
-  /**
-   * Makes the dynamic tools of a source the given ones: registers them as `addTools` does, and
-   * removes the ones the source registered before and no longer provides. Tools of other sources
-   * stay. An id another source registered since is no longer the source's to remove; an id the
-   * source took over from another one is removed with the rest, not handed back.
-   */
-  syncDynamicTools(input: SyncDynamicToolsInput): void;
-
-  /**
-   * Removes tools added with a `DynamicToolInput`, so they are no longer reachable through
-   * `execute_dynamic_tool` nor persisted. Natively bound and unknown ids are ignored.
-   * @param toolIds - The internal ids of the dynamic tools to remove
-   */
-  removeDynamicTools(toolIds: string[]): void;
 
   /**
    * Lists the tools bound to the model (not the dynamic tools).
@@ -160,8 +144,23 @@ export interface ToolManager {
   listDynamicTools(): DynamicTool[];
 
   /**
+   * Makes the dynamic tools of a source the given ones: registers them as `addTools` does, and
+   * removes the ones the source registered before and no longer provides. Tools of other sources
+   * stay. An id another source registered since is no longer the source's to remove; an id the
+   * source took over from another one is removed with the rest, not handed back.
+   */
+  syncDynamicTools(input: SyncDynamicToolsInput): void;
+
+  /**
+   * Removes tools added with a `DynamicToolInput`, so they are no longer reachable through
+   * `execute_dynamic_tool` nor persisted. Natively bound and unknown ids are ignored.
+   * @param toolIds - The internal ids of the dynamic tools to remove
+   */
+  removeDynamicTools(toolIds: string[]): void;
+
+  /**
    * Gets the summarizer function for a tool by its internal tool ID.
    * Returns undefined if the tool is not found or has no summarizer.
    */
-  getSummarizer(toolId: string): ToolReturnSummarizerFn | undefined;
+  getSummarizer(toolId: string): ToolReturnSummarizerFn | undefined;  
 }
