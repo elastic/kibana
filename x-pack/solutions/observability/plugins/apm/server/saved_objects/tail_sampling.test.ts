@@ -9,6 +9,7 @@ import {
   tailSampling,
   tailSamplingCreateSchema,
   tailSamplingForwardCompatibilitySchema,
+  tailSamplingUpdateSchema,
 } from './tail_sampling';
 
 const validAttributes = {
@@ -28,14 +29,6 @@ describe('tailSampling saved object type', () => {
 
   it('does not map any attribute', () => {
     expect(tailSampling.mappings).toEqual({ dynamic: false, properties: {} });
-  });
-
-  it('validates updates with the same schema as create', () => {
-    const modelVersions = tailSampling.modelVersions as Record<
-      string,
-      { schemas?: { update?: unknown } }
-    >;
-    expect(modelVersions['1'].schemas?.update).toBe(tailSamplingCreateSchema);
   });
 
   describe('create schema', () => {
@@ -84,6 +77,28 @@ describe('tailSampling saved object type', () => {
 
     it('rejects unknown keys', () => {
       expect(() => tailSamplingCreateSchema.validate({ ...validAttributes, extra: 1 })).toThrow();
+    });
+  });
+
+  describe('update schema', () => {
+    it('is the one registered for update and bulkUpdate', () => {
+      const modelVersions = tailSampling.modelVersions as Record<
+        string,
+        { schemas?: { update?: unknown } }
+      >;
+      expect(modelVersions['1'].schemas?.update).toBe(tailSamplingUpdateSchema);
+    });
+
+    it('rejects an unknown policyState', () => {
+      expect(() =>
+        tailSamplingUpdateSchema.validate({ ...validAttributes, policyState: 'bogus' })
+      ).toThrow();
+    });
+
+    it('ignores unknown keys instead of throwing', () => {
+      expect(() =>
+        tailSamplingUpdateSchema.validate({ ...validAttributes, extra: 1 })
+      ).not.toThrow();
     });
   });
 

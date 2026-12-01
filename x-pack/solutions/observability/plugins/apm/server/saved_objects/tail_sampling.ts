@@ -57,6 +57,16 @@ export const tailSamplingCreateSchema = schema.object({
   policyState: policyStateSchema,
 });
 
+/**
+ * Applied to the merged document on update and bulkUpdate. Known fields are still validated,
+ * including policyState. Unknown fields are ignored, because a stored document can hold
+ * fields this version does not know about.
+ */
+export const tailSamplingUpdateSchema = tailSamplingCreateSchema.extends(
+  {},
+  { unknowns: 'ignore' }
+);
+
 export const tailSamplingForwardCompatibilitySchema = schema.object(
   {
     ...tailSamplingAttributes,
@@ -83,7 +93,7 @@ export const tailSampling: SavedObjectsType = {
       changes: [],
       schemas: {
         create: tailSamplingCreateSchema,
-        update: tailSamplingCreateSchema,
+        update: tailSamplingUpdateSchema,
         forwardCompatibility: tailSamplingForwardCompatibilitySchema,
       },
     },
