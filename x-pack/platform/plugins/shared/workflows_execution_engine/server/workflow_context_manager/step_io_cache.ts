@@ -8,7 +8,7 @@
 import { LRUCache } from 'lru-cache';
 import type { Logger } from '@kbn/core/server';
 import type { JsonValue } from '@kbn/utility-types';
-import { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
+import type { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
 import { safeOutputSize } from '../step/errors';
 
 export type StepIoType = 'input' | 'output';
