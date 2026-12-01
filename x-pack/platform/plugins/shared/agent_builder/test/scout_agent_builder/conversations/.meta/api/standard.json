@@ -1,5 +1,5 @@
 {
-  "sha1": "ffc686a9c9b9a61c68030c89290fe338aebe52da",
+  "sha1": "4ccba7b00dfb0523732b352dd996d019543c0869",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1329,8 +1329,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-0f03e4234f6763c",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread a resend returns the same thread and records it once",
+      "id": "7f6e5f5e0a18156-9bd32bbdcb23c40",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread a resend answers 409 and records the thread once",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1340,13 +1340,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 86,
-        "column": 16
+        "line": 87,
+        "column": 15
       }
     },
     {
-      "id": "7f6e5f5e0a18156-7c06292a8cf4a0b",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread starts the first run on the highlight",
+      "id": "7f6e5f5e0a18156-a79dc36085f57a6",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread starts the first run on the input",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1356,8 +1356,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 101,
-        "column": 6
+        "line": 99,
+        "column": 18
       }
     },
     {
@@ -1372,8 +1372,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 121,
-        "column": 63
+        "line": 120,
+        "column": 14
       }
     },
     {
@@ -1388,8 +1388,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 128,
-        "column": 55
+        "line": 129,
+        "column": 28
       }
     },
     {
@@ -1404,8 +1404,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 142,
-        "column": 16
+        "line": 143,
+        "column": 19
       }
     },
     {
@@ -1420,8 +1420,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 149,
-        "column": 70
+        "line": 151,
+        "column": 27
       }
     },
     {
@@ -1436,8 +1436,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 155,
-        "column": 14
+        "line": 156,
+        "column": 9
       }
     }
   ]
