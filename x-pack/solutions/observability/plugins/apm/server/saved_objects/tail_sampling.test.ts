@@ -21,7 +21,7 @@ const validAttributes = {
 
 describe('tailSampling saved object type', () => {
   it('is one hidden document for the whole project', () => {
-    expect(tailSampling.name).toBe('tail-sampling-config');
+    expect(tailSampling.name).toBe('tail_sampling_config');
     expect(tailSampling.hidden).toBe(true);
     expect(tailSampling.namespaceType).toBe('agnostic');
   });
