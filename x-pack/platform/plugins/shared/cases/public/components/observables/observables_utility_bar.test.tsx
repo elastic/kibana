@@ -17,6 +17,7 @@ jest.mock('../../common/use_cases_features');
 describe('ObservablesUtilityBar', () => {
   const props = {
     caseData: { ...mockCase, observables: mockObservables },
+    totalObservables: 2,
     isLoading: false,
     isEnabled: true,
     onExtractObservablesChanged: jest.fn(),
@@ -41,6 +42,30 @@ describe('ObservablesUtilityBar', () => {
     );
     expect(screen.getByTestId('extract-observables-switch')).toBeInTheDocument();
     expect(screen.getByTestId('cases-observables-add')).toBeInTheDocument();
+  });
+
+  it('counts the observables of every page, not the ones the case response lists', () => {
+    (useCasesFeatures as jest.Mock).mockReturnValue({
+      isExtractObservablesEnabled: true,
+      observablesAuthorized: true,
+    });
+    renderWithTestingProviders(<ObservablesUtilityBar {...props} totalObservables={120} />);
+
+    expect(screen.getByTestId('cases-observables-table-results-count')).toHaveTextContent(
+      'Showing 120 observables'
+    );
+  });
+
+  it('renders the filters it is given', () => {
+    (useCasesFeatures as jest.Mock).mockReturnValue({
+      isExtractObservablesEnabled: true,
+      observablesAuthorized: true,
+    });
+    renderWithTestingProviders(
+      <ObservablesUtilityBar {...props} filters={<div data-test-subj="observables-filters" />} />
+    );
+
+    expect(screen.getByTestId('observables-filters')).toBeInTheDocument();
   });
 
   it('does not render auto extract observable section without platinum+ license', () => {

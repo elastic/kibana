@@ -6,10 +6,13 @@
  */
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { OBSERVABLE_TYPE_IPV4 } from '../../../common/constants';
 import { mockCase, mockObservables } from '../../containers/mock';
 import { ObservablesTable, type ObservablesTableProps } from './observables_table';
+import { createObservablesListMock } from './use_observables_list.mock';
 import { readCasesPermissions, renderWithTestingProviders } from '../../common/mock';
 
 // Partial mock: keep createCaseWorkflowFilter / createCaseWorkflowComparator / useRunCaseWorkflow
@@ -22,14 +25,15 @@ jest.mock('../workflows/use_run_case_workflow', () => ({
 describe('ObservablesTable', () => {
   const { useCanRunCaseWorkflow } = jest.requireMock('../workflows/use_run_case_workflow');
 
-  const props: ObservablesTableProps = {
-    caseData: {
-      ...mockCase,
-      observables: mockObservables,
-    },
-    isLoading: false,
-    onExtractObservablesChanged: jest.fn(),
-  };
+  const renderTable = (overrides: Partial<ObservablesTableProps> = {}) =>
+    renderWithTestingProviders(
+      <ObservablesTable
+        caseData={mockCase}
+        list={createObservablesListMock()}
+        onExtractObservablesChanged={jest.fn()}
+        {...overrides}
+      />
+    );
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -37,47 +41,127 @@ describe('ObservablesTable', () => {
     (useCanRunCaseWorkflow as jest.Mock).mockReturnValue(false);
   });
 
-  it('renders correctly', async () => {
-    renderWithTestingProviders(<ObservablesTable {...props} />);
+  it('renders the page of observables and the total of every page', () => {
+    renderTable({ list: createObservablesListMock({ total: 120 }) });
 
     expect(screen.getByTestId('cases-observables-table')).toBeInTheDocument();
-
-    expect(screen.getByText('Showing 2 observables')).toBeInTheDocument();
-    expect(screen.getByText('Type')).toBeInTheDocument();
+    expect(screen.getByText('Showing 120 observables')).toBeInTheDocument();
+    expect(screen.getByText('127.0.0.1')).toBeInTheDocument();
+    expect(screen.getByText('10.0.0.1')).toBeInTheDocument();
     expect(screen.getByText('Name')).toBeInTheDocument();
   });
 
-  it('renders loading indicator when loading', async () => {
-    renderWithTestingProviders(<ObservablesTable {...props} isLoading={true} />);
+  it('renders a loading indicator until the first page loads', () => {
+    renderTable({ list: createObservablesListMock({ isLoading: true }) });
+
     expect(screen.queryByTestId('cases-observables-table')).not.toBeInTheDocument();
     expect(screen.getByTestId('cases-observables-table-loading')).toBeInTheDocument();
+  });
+
+  it('labels an observable whose type was deleted', () => {
+    renderTable({
+      list: createObservablesListMock({
+        observables: [{ ...mockObservables[0], typeKey: 'a-deleted-custom-type' }],
+        total: 1,
+      }),
+    });
+
+    expect(screen.getByTestId('cases-observables-table-deleted-type')).toHaveTextContent(
+      'Deleted type'
+    );
+  });
+
+  it('asks the server for the sort of a clicked column', async () => {
+    const list = createObservablesListMock();
+    renderTable({ list });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Name' }));
+
+    expect(list.setSort).toHaveBeenCalledWith({ field: 'value', direction: 'asc' });
+  });
+
+  it('filters by the observable types chosen in the type filter', async () => {
+    const list = createObservablesListMock();
+    renderTable({ list });
+
+    await userEvent.click(screen.getByTestId('options-filter-popover-button-observableType'));
+    await waitForEuiPopoverOpen();
+    await userEvent.click(
+      within(screen.getByTestId('options-filter-popover-panel-observableType')).getByText(
+        OBSERVABLE_TYPE_IPV4.label
+      )
+    );
+
+    expect(list.setSelectedTypeKeys).toHaveBeenCalledWith([OBSERVABLE_TYPE_IPV4.key]);
+  });
+
+  it('shows an error when the page could not be loaded', () => {
+    renderTable({ list: createObservablesListMock({ observables: [], total: 0, isError: true }) });
+
+    expect(
+      screen.getByText('Observables could not be loaded. Refresh the page to try again.')
+    ).toBeInTheDocument();
+  });
+
+  it('offers to add an observable when the case has none', () => {
+    renderTable({ list: createObservablesListMock({ observables: [], total: 0 }) });
+
+    expect(screen.getByTestId('cases-observables-table-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('cases-observables-table-pagination')).not.toBeInTheDocument();
+  });
+
+  it('says when no observable matches the chosen types', () => {
+    renderTable({
+      list: createObservablesListMock({
+        observables: [],
+        total: 0,
+        selectedTypeKeys: [OBSERVABLE_TYPE_IPV4.key],
+      }),
+    });
+
+    expect(screen.getByText('No observables match the selected types')).toBeInTheDocument();
+    expect(screen.queryByTestId('cases-observables-table-empty')).not.toBeInTheDocument();
+  });
+
+  it('moves to the next page', async () => {
+    const list = createObservablesListMock({ total: 120, hasNextPage: true });
+    renderTable({ list });
+
+    await userEvent.click(screen.getByTestId('cases-observables-table-next-page'));
+
+    expect(list.goToNextPage).toHaveBeenCalled();
   });
 
   describe('row selection gating', () => {
     it('shows selection checkboxes when the user can run workflows', () => {
       (useCanRunCaseWorkflow as jest.Mock).mockReturnValue(true);
-      renderWithTestingProviders(<ObservablesTable {...props} />);
-      // EuiInMemoryTable adds a checkbox for each row plus one "select all" header checkbox.
+      renderTable();
+      // The table adds a checkbox for each row plus one "select all" header checkbox.
       expect(screen.getAllByRole('checkbox')).toHaveLength(mockObservables.length + 1);
     });
 
     it('does not show selection checkboxes for read-only users', () => {
       (useCanRunCaseWorkflow as jest.Mock).mockReturnValue(false);
-      renderWithTestingProviders(<ObservablesTable {...props} />, {
-        wrapperProps: { permissions: readCasesPermissions() },
-      });
+      renderWithTestingProviders(
+        <ObservablesTable
+          caseData={mockCase}
+          list={createObservablesListMock()}
+          onExtractObservablesChanged={jest.fn()}
+        />,
+        { wrapperProps: { permissions: readCasesPermissions() } }
+      );
       expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     });
 
     it('shows selection checkboxes when the user can update the case', () => {
       (useCanRunCaseWorkflow as jest.Mock).mockReturnValue(false);
-      renderWithTestingProviders(<ObservablesTable {...props} />);
+      renderTable();
       expect(screen.getAllByRole('checkbox')).toHaveLength(mockObservables.length + 1);
     });
 
     it('surfaces the bulk-actions bar after selecting a row', async () => {
       (useCanRunCaseWorkflow as jest.Mock).mockReturnValue(true);
-      renderWithTestingProviders(<ObservablesTable {...props} />);
+      renderTable();
 
       // Click the first row checkbox (index 0 is the "select all" header checkbox).
       const checkboxes = screen.getAllByRole('checkbox');
@@ -86,10 +170,16 @@ describe('ObservablesTable', () => {
       expect(await screen.findByTestId('cases-observables-selected-count')).toBeInTheDocument();
     });
 
-    it('does not restore a selection that was filtered out once the filter is cleared', async () => {
+    it('does not keep a selection on another page', async () => {
       (useCanRunCaseWorkflow as jest.Mock).mockReturnValue(true);
       const [firstObservable, secondObservable] = mockObservables;
-      const { rerender } = renderWithTestingProviders(<ObservablesTable {...props} />);
+      const props = {
+        caseData: mockCase,
+        onExtractObservablesChanged: jest.fn(),
+      };
+      const { rerender } = renderWithTestingProviders(
+        <ObservablesTable {...props} list={createObservablesListMock()} />
+      );
 
       await userEvent.click(screen.getAllByRole('checkbox')[1]);
       expect(await screen.findByTestId('cases-observables-selected-count')).toBeInTheDocument();
@@ -97,7 +187,7 @@ describe('ObservablesTable', () => {
       rerender(
         <ObservablesTable
           {...props}
-          caseData={{ ...props.caseData, observables: [secondObservable] }}
+          list={createObservablesListMock({ observables: [secondObservable], pageIndex: 1 })}
         />
       );
       expect(screen.queryByTestId('cases-observables-selected-count')).not.toBeInTheDocument();
@@ -105,7 +195,7 @@ describe('ObservablesTable', () => {
       rerender(
         <ObservablesTable
           {...props}
-          caseData={{ ...props.caseData, observables: [firstObservable, secondObservable] }}
+          list={createObservablesListMock({ observables: [firstObservable, secondObservable] })}
         />
       );
       expect(screen.queryByTestId('cases-observables-selected-count')).not.toBeInTheDocument();
