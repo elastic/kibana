@@ -43,10 +43,11 @@ import {
   isPolicySetToEventCollectionOnly,
   ensureOnlyEventCollectionIsAllowed,
   isBillablePolicy,
-  isLinuxRansomwareProtectionEnabled,
+  removeAiDataCollection,
   removeCustomYaraSignatures,
   removeDeviceControl,
   removeLinuxRansomware,
+  removeRegistryCredentialHardening,
 } from '../../common/endpoint/models/policy_config_helpers';
 import {
   ProtectionModes,
@@ -303,10 +304,21 @@ export const getPackagePolicyUpdateCallback = (
       // Stripped before product-feature and license validation so deployments with the feature
       // gated off never get an error about a field they cannot set.
       if (
-        !isLinuxRansomwareProtectionEnabled(experimentalFeatures) &&
+        !experimentalFeatures.linuxRansomwareProtection &&
         endpointIntegrationData.inputs?.[0]?.config?.policy?.value
       ) {
         endpointIntegrationData.inputs[0].config.policy.value = removeLinuxRansomware(
+          endpointIntegrationData.inputs[0].config.policy.value as PolicyConfig
+        );
+      }
+
+      // The AI Data Collection card only exists behind its flag, so deployments with it off
+      // (e.g. Serverless before Endpoint 9.6 is GA) never persist the setting via the API.
+      if (
+        !experimentalFeatures.endpointAiDataCollection &&
+        endpointIntegrationData.inputs?.[0]?.config?.policy?.value
+      ) {
+        endpointIntegrationData.inputs[0].config.policy.value = removeAiDataCollection(
           endpointIntegrationData.inputs[0].config.policy.value as PolicyConfig
         );
       }
@@ -322,6 +334,19 @@ export const getPackagePolicyUpdateCallback = (
         endpointIntegrationData.inputs?.[0]?.config?.policy?.value
       ) {
         endpointIntegrationData.inputs[0].config.policy.value = removeCustomYaraSignatures(
+          endpointIntegrationData.inputs[0].config.policy.value as PolicyConfig
+        );
+      }
+
+      // Stripped before license validation for the same reason as custom YARA signatures above.
+      if (
+        (!productFeatures.isEnabled(
+          ProductFeatureSecurityKey.endpointRegistryCredentialHardening
+        ) ||
+          !experimentalFeatures.registryCredentialHardening) &&
+        endpointIntegrationData.inputs?.[0]?.config?.policy?.value
+      ) {
+        endpointIntegrationData.inputs[0].config.policy.value = removeRegistryCredentialHardening(
           endpointIntegrationData.inputs[0].config.policy.value as PolicyConfig
         );
       }

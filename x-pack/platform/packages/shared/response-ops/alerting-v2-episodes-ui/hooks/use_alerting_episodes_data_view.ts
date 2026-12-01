@@ -73,6 +73,16 @@ const computedFields: Record<string, RuntimeField> = {
     script: { source: "emit('')" },
     customLabel: i18n.SOURCE_FIELD_LABEL,
   },
+  suppressed: {
+    type: 'keyword',
+    script: { source: "emit('')" },
+    customLabel: i18n.SUPPRESSED_FIELD_LABEL,
+  },
+  reason: {
+    type: 'keyword',
+    script: { source: "emit('')" },
+    customLabel: i18n.REASON_FIELD_LABEL,
+  },
 };
 
 const keywordFieldSpec = (name: string): FieldSpec => ({
@@ -109,13 +119,14 @@ export const useAlertingEpisodesDataView = ({ services }: UseAlertingEpisodesDat
       return getEsqlDataView({ esql: query }, undefined, services);
     }
     // Users without v2 access can't resolve the v2 index fields or time field, so the
-    // columns the table sorts on are declared locally instead.
+    // columns the table sorts on and the time field are declared locally instead.
     const dataView = await getESQLAdHocDataview({
       dataViewsService: services.dataViews,
       query,
       options: { createNewInstanceEvenIfCachedOneAvailable: true, skipFetchFields: true },
     });
     episodeFallbackFieldSpecs.forEach((spec) => dataView.fields.add(spec));
+    dataView.timeFieldName = '@timestamp';
     return dataView;
   }, [query, services, queryV2Source]);
 

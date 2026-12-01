@@ -347,7 +347,7 @@ const SLACK_THREAD = {
   threadTs: '1790000000.000100',
   statusMessageTs: '1790000001.000200',
 };
-const SLACK_THREAD_KEY = `team:${SLACK_THREAD.workspace}/channel:${SLACK_THREAD.channel}/thread:${SLACK_THREAD.threadTs}`;
+const SLACK_THREAD_KEY = `slack:${SLACK_THREAD.workspace}:${SLACK_THREAD.channel}:${SLACK_THREAD.threadTs}`;
 
 const SCENARIOS: Scenario[] = [
   completed({
@@ -1410,7 +1410,7 @@ const executionStatus = async (client: SeedClient, executionId: string): Promise
     undefined,
     [404]
   );
-  return status === 404 ? 'not_found' : body.status ?? 'unknown';
+  return status === 404 ? 'not_found' : (body.status ?? 'unknown');
 };
 
 /**
@@ -1428,9 +1428,12 @@ const cleanSeeds = async (client: SeedClient, log: ToolingLog): Promise<void> =>
       if (TERMINAL_EXECUTION_STATUSES.includes(await executionStatus(client, executionId))) {
         continue;
       }
-      await client.publicApi('POST', `/api/workflows/executions/${executionId}/cancel`, undefined, [
-        404,
-      ]);
+      await client.publicApi(
+        'POST',
+        `/api/workflows/executions/${executionId}/cancel`,
+        undefined,
+        [404]
+      );
       await waitFor(`gate workflow ${executionId} to stop`, async () => {
         const status = await executionStatus(client, executionId);
         return TERMINAL_EXECUTION_STATUSES.includes(status) || status === 'not_found'

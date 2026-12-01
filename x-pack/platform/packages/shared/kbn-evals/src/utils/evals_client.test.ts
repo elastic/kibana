@@ -25,12 +25,12 @@ import { EvalsClient } from './evals_client';
 const createMockKbnClient = (): jest.Mocked<KbnClient> =>
   ({
     request: jest.fn(),
-  } as unknown as jest.Mocked<KbnClient>);
+  }) as unknown as jest.Mocked<KbnClient>;
 
 const asKbnResponse = <T>(value: T, status = 200): Awaited<ReturnType<KbnClient['request']>> =>
-  ({ data: value, status, statusText: 'OK', headers: new Headers() } as unknown as Awaited<
+  ({ data: value, status, statusText: 'OK', headers: new Headers() }) as unknown as Awaited<
     ReturnType<KbnClient['request']>
-  >);
+  >;
 
 const createLog = (): jest.Mocked<SomeDevLog> =>
   ({
@@ -42,7 +42,7 @@ const createLog = (): jest.Mocked<SomeDevLog> =>
     trace: jest.fn(),
     success: jest.fn(),
     fatal: jest.fn(),
-  } as unknown as jest.Mocked<SomeDevLog>);
+  }) as unknown as jest.Mocked<SomeDevLog>;
 
 const createIngestRequest = (): IngestScoresRequestBodyInput => ({
   experiment_id: 'experiment-1',
@@ -546,7 +546,7 @@ describe('EvalsClient', () => {
     const client = new EvalsClient(kbnClient, log);
 
     await expect(client.assertPluginEnabled()).rejects.toThrow(
-      'Evaluations plugin is not enabled on the target Kibana. Ensure xpack.evals.enabled=true is set in the Kibana configuration.'
+      'The evals API is not available on the target Kibana. Ensure xpack.evals.enabled=true and xpack.evals.mode=full are set in the Kibana configuration; runtime mode loads no evals routes.'
     );
   });
 

@@ -19,6 +19,7 @@ import {
   TimelineEventType,
   TimelineTriggerType,
   ZERO_MODEL_USAGE,
+  createModelReasoningStep,
 } from '@kbn/agent-builder-common';
 import type { PromptRequest } from '@kbn/agent-builder-common/agents/prompts';
 import { BOOM } from '../../../test_utils/timeline';
@@ -103,6 +104,25 @@ describe('round-trip fidelity: eventsToRounds(roundsToEvents(round)) === round',
     expect(roundTrip([round])).toEqual([round]);
   });
 
+  it('preserves model reasoning steps in place', () => {
+    const round = baseRound({
+      steps: [
+        createModelReasoningStep({ reasoning: 'provider thoughts', tool_call_group_id: 'grp-1' }),
+        {
+          type: ConversationRoundStepType.toolCall,
+          tool_call_id: 'tc-1',
+          tool_id: 'platform.core.execute_esql',
+          params: { query: 'FROM foo' },
+          progression: [],
+          tool_call_group_id: 'grp-1',
+          results: [],
+        },
+        createModelReasoningStep({ reasoning: 'final provider thoughts' }),
+      ],
+    });
+    expect(roundTrip([round])).toEqual([round]);
+  });
+
   it('preserves a single-string trace_id', () => {
     const round = baseRound({ trace_id: 'trace-single' });
     expect(roundTrip([round])).toEqual([round]);
@@ -116,6 +136,7 @@ describe('round-trip fidelity: eventsToRounds(roundsToEvents(round)) === round',
         input_tokens: 130,
         output_tokens: 13,
         cached_input_tokens: 50,
+        reasoning_tokens: 6,
         model: 'claude-opus',
         last_call_input_tokens: 90,
         connectors: [
@@ -125,6 +146,7 @@ describe('round-trip fidelity: eventsToRounds(roundsToEvents(round)) === round',
             input_tokens: 120,
             output_tokens: 12,
             cached_input_tokens: 50,
+            reasoning_tokens: 6,
             model: 'claude-opus',
           },
           { connector_id: 'fast', llm_calls: 1, input_tokens: 10, output_tokens: 1 },

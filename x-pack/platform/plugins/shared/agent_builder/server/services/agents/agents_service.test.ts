@@ -15,10 +15,13 @@ import {
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { isAllowedBuiltinAgent, isAllowedAgentType } from '@kbn/agent-builder-server/allow_lists';
-import { agentBuilderDefaultAiIndexId, chatAgentTypeId } from '@kbn/agent-builder-common';
+import {
+  agentBuilderDefaultAiIndexId,
+  chatAgentTypeId,
+  SYSTEM_USER_ID,
+} from '@kbn/agent-builder-common';
 import type { AgentConfiguration, AgentDefinition } from '@kbn/agent-builder-common';
 import { AgentsService } from './agents_service';
-import { defaultAiIndices } from './default_ai_indices';
 import type { AgentsServiceStart } from './types';
 import type { AgentsServiceStartDeps } from './agents_service';
 import { createMockedAgent, createToolsServiceStartMock } from '../../test_utils';
@@ -40,14 +43,17 @@ const createSystemClientMock = createSystemClient as jest.MockedFunction<typeof 
 const runToolRefCleanupMock = runToolRefCleanup as jest.MockedFunction<typeof runToolRefCleanup>;
 const runSkillRefCleanupMock = runSkillRefCleanup as jest.MockedFunction<typeof runSkillRefCleanup>;
 
-const createStartDeps = (): AgentsServiceStartDeps => ({
-  security: securityServiceMock.createStart(),
-  elasticsearch: elasticsearchServiceMock.createStart(),
-  uiSettings: uiSettingsServiceMock.createStartContract(),
-  savedObjects: savedObjectsServiceMock.createStartContract(),
-  spaces: undefined,
-  toolsService: createToolsServiceStartMock(),
-});
+const createStartDeps = (): AgentsServiceStartDeps => {
+  return {
+    security: securityServiceMock.createStart(),
+    elasticsearch: elasticsearchServiceMock.createStart(),
+    uiSettings: uiSettingsServiceMock.createStartContract(),
+    savedObjects: savedObjectsServiceMock.createStartContract(),
+    spaces: undefined,
+    toolsService: createToolsServiceStartMock(),
+    getPrincipalKey: () => undefined,
+  };
+};
 
 describe('AgentsService', () => {
   let logger: ReturnType<typeof loggerMock.create>;
@@ -157,7 +163,7 @@ describe('AgentsService', () => {
 
     beforeEach(() => {
       isAllowedBuiltinAgentMock.mockReturnValue(true);
-      service.setup({ logger });
+      service.setup({ logger }).registerType({ id: 'test-agent-type', baseConfiguration: {} });
       ensureAgent.mockReset();
       createClientMock.mockResolvedValue({
         getAgentsUsingTools: (params: { toolIds: string[] }) =>
@@ -203,22 +209,25 @@ describe('AgentsService', () => {
           request,
         });
 
-      it('grants the default AI index to chat agents that have none', async () => {
+      it('adds no AI index to chat agents that have none', async () => {
         const resolved = await resolve({ tools: [], ai_indices: [] });
 
-        expect(resolved.ai_indices).toEqual([agentBuilderDefaultAiIndexId]);
+        expect(resolved.ai_indices).toEqual([]);
       });
 
-      it("unions the default AI index with the agent's own", async () => {
+      it("keeps only the agent's own AI indices", async () => {
         const resolved = await resolve({ tools: [], ai_indices: ['custom-index'] });
 
-        expect(resolved.ai_indices).toEqual([agentBuilderDefaultAiIndexId, 'custom-index']);
+        expect(resolved.ai_indices).toEqual(['custom-index']);
       });
 
-      it('derives the chat type defaults from the default AI indices map', async () => {
-        const resolved = await resolve({ tools: [], ai_indices: [] });
+      it('keeps the Elastic AI index when the agent lists it', async () => {
+        const resolved = await resolve({
+          tools: [],
+          ai_indices: [agentBuilderDefaultAiIndexId, 'custom-index'],
+        });
 
-        expect(resolved.ai_indices).toEqual(Object.keys(defaultAiIndices));
+        expect(resolved.ai_indices).toEqual([agentBuilderDefaultAiIndexId, 'custom-index']);
       });
     });
 
@@ -286,6 +295,43 @@ describe('AgentsService', () => {
 
         const registry = await started.getRegistry({ request });
         await expect(registry.get(agent.id)).rejects.toThrow(`Agent ${agent.id} is not available`);
+      });
+
+      describe('hidden', () => {
+        const typedAgent = { ...agent, id: 'typed-system-agent', type: 'test-agent-type' };
+        const persistedTypedAgent = {
+          ...typedAgent,
+          access_control: undefined,
+          created_by: { id: undefined, username: SYSTEM_USER_ID },
+          permissions: { update_agent: true, update_access_control: true, update_approvals: true },
+        };
+
+        const getAgent = async () => {
+          createClientMock.mockResolvedValue({
+            has: jest.fn().mockResolvedValue(true),
+            getWithAccess: jest.fn().mockResolvedValue(persistedTypedAgent),
+          } as any);
+          const registry = await started.getRegistry({ request });
+          return registry.get(typedAgent.id);
+        };
+
+        it('keeps hidden out of the persisted agent document', async () => {
+          await started.ensure({ spaceId: 'space-1', agent: typedAgent, hidden: false });
+
+          expect(ensureAgent).toHaveBeenCalledWith(typedAgent);
+        });
+
+        it('hides a system-created non-chat agent by default', async () => {
+          await started.ensure({ spaceId: 'default', agent: typedAgent });
+
+          expect((await getAgent()).hidden).toBe(true);
+        });
+
+        it('applies an ensure-registered hidden:false when reading the agent', async () => {
+          await started.ensure({ spaceId: 'default', agent: typedAgent, hidden: false });
+
+          expect((await getAgent()).hidden).toBe(false);
+        });
       });
     });
 

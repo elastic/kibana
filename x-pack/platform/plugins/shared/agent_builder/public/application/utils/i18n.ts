@@ -2777,8 +2777,7 @@ export const labels = {
       defaultMessage: 'AI Indices',
     }),
     aiIndicesTooltip: i18n.translate('xpack.agentBuilder.agentOverview.aiIndicesTooltip', {
-      defaultMessage:
-        'The AI Indices this agent retrieves from. Default indices apply to every agent and are always included.',
+      defaultMessage: 'The AI Indices this agent retrieves from.',
     }),
     preExecutionWorkflowTitle: i18n.translate(
       'xpack.agentBuilder.overview.customizations.preExecutionWorkflowTitle',
@@ -2970,8 +2969,7 @@ export const labels = {
       defaultMessage: 'AI Indices',
     }),
     sectionDescription: i18n.translate('xpack.agentBuilder.aiIndices.sectionDescription', {
-      defaultMessage:
-        'Choose which AI Indices this agent retrieves from. Default indices are always included and cannot be removed.',
+      defaultMessage: 'Choose which AI Indices this agent retrieves from.',
     }),
     notAffectedByElasticCapabilities: i18n.translate(
       'xpack.agentBuilder.aiIndices.notAffectedByElasticCapabilities',
@@ -3029,6 +3027,41 @@ export const labels = {
     columnTitle: i18n.translate('xpack.agentBuilder.aiIndices.columnTitle', {
       defaultMessage: 'AI Indices',
     }),
+  },
+  executionIdentity: {
+    configurationLockedTitle: i18n.translate(
+      'xpack.agentBuilder.executionIdentity.configurationLockedTitle',
+      { defaultMessage: 'This agent runs as a service account' }
+    ),
+    configurationLockedDescription: i18n.translate(
+      'xpack.agentBuilder.executionIdentity.configurationLockedDescription',
+      {
+        defaultMessage:
+          'Editing an agent that runs as a service account requires the manage_security privilege.',
+      }
+    ),
+    runsAsBadge: (serviceAccountId: string) =>
+      i18n.translate('xpack.agentBuilder.executionIdentity.runsAsBadge', {
+        defaultMessage: 'Runs as {serviceAccountId}',
+        values: { serviceAccountId },
+      }),
+    chatForbiddenTitle: i18n.translate('xpack.agentBuilder.executionIdentity.chatForbiddenTitle', {
+      defaultMessage: 'You cannot chat with this agent',
+    }),
+    chatForbiddenDescription: i18n.translate(
+      'xpack.agentBuilder.executionIdentity.chatForbiddenDescription',
+      {
+        defaultMessage:
+          'This agent runs as a service account. Chatting with it requires the Agent Builder privilege "Chat with agents that run as a service account".',
+      }
+    ),
+    chatForbiddenPlaceholder: i18n.translate(
+      'xpack.agentBuilder.executionIdentity.chatForbiddenPlaceholder',
+      {
+        defaultMessage:
+          "You don't have permission to chat with agents that run as a service account.",
+      }
+    ),
   },
   autoApprovedApis: {
     sectionTitle: i18n.translate('xpack.agentBuilder.autoApprovedApis.sectionTitle', {

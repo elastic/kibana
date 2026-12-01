@@ -13,9 +13,11 @@ import { buildExpression, buildExpressionFunction } from '@kbn/expressions-plugi
 import type { EventAnnotationServiceType } from '@kbn/event-annotation-plugin/public';
 import {
   isManualPointAnnotationConfig,
+  isQueryAnnotationConfig,
+  isEsqlAnnotationConfig,
   isRangeAnnotationConfig,
 } from '@kbn/event-annotation-common';
-import { LegendSize } from '@kbn/chart-expressions-common';
+import { LegendSize, LENS_DEFAULT_LEGEND_SIZE } from '@kbn/chart-expressions-common';
 import type {
   AvailableReferenceLineIcon,
   DataDecorationConfigFn,
@@ -41,6 +43,7 @@ import {
 import type { EventAnnotationConfig } from '@kbn/event-annotation-common';
 import type { SystemPaletteExpressionFunctionDefinition } from '@kbn/charts-plugin/common';
 import type { OperationMetadata, DatasourcePublicAPI, DatasourceLayers } from '@kbn/lens-common';
+import { LENS_XY_HIDE_ENDZONES_DEFAULT } from '@kbn/lens-common';
 import type {
   XYVisualizationState,
   YConfig,
@@ -211,9 +214,18 @@ export const buildXYExpression = (
     }));
 
   // sorting doesn't change anything so we don't sort reference layers (TODO: should we make it work?)
-  const validReferenceLayers = getReferenceLayers(state.layers).filter((layer) =>
-    Boolean(layer.accessors.length)
-  );
+  const validReferenceLayers = getReferenceLayers(state.layers)
+    .map((layer) => {
+      const datasource = datasourceLayers[layer.layerId];
+      if (!datasource?.isTextBasedLanguage()) return layer;
+      return {
+        ...layer,
+        accessors: layer.accessors.filter((accessor) =>
+          datasource.getOperationForColumnId(accessor)
+        ),
+      };
+    })
+    .filter((layer) => Boolean(layer.accessors.length));
 
   const uniqueLabels = getUniqueLabels(state.layers);
   const validAnnotationsLayers = getAnnotationsLayers(state.layers)
@@ -284,7 +296,9 @@ export const buildXYExpression = (
   const isValidAnnotation = (a: EventAnnotationConfig) =>
     isManualPointAnnotationConfig(a) ||
     isRangeAnnotationConfig(a) ||
-    (a.filter && a.filter?.query !== '');
+    (isQueryAnnotationConfig(a) && Boolean(a.filter) && a.filter.query !== '') ||
+    (isEsqlAnnotationConfig(a) &&
+      Boolean(a.query.esql.trim() && a.timeColumn && (!('endTimeColumn' in a) || a.endTimeColumn)));
 
   const legendConfigFn = buildExpressionFunction<LegendConfigFn>('legendConfig', {
     isVisible: state.legend.isVisible,
@@ -294,10 +308,8 @@ export const buildXYExpression = (
     legendSize: state.legend.isInside
       ? undefined
       : state.legend.position === Position.Top || state.legend.position === Position.Bottom
-      ? LegendSize.AUTO
-      : state.legend.legendSize
-      ? state.legend.legendSize
-      : undefined,
+        ? LegendSize.AUTO
+        : (state.legend.legendSize ?? LENS_DEFAULT_LEGEND_SIZE),
     layout: state.legend.layout,
     horizontalAlignment:
       state.legend.horizontalAlignment && state.legend.isInside
@@ -349,7 +361,7 @@ export const buildXYExpression = (
     pointVisibility: state.pointVisibility ?? PointVisibilityOptions.AUTO,
     areaFill: state.areaFill ?? defaultAreaFill,
     valueLabels: state.valueLabels ?? 'hide',
-    hideEndzones: state.hideEndzones ?? false,
+    hideEndzones: state.hideEndzones ?? LENS_XY_HIDE_ENDZONES_DEFAULT,
     addTimeMarker:
       (isTimeChart(validDataLayers, { datasourceLayers }) && state.showCurrentTimeMarker) ?? false,
     yAxisConfigs: [...yAxisConfigsToExpression(yAxisConfigs)],
@@ -474,9 +486,9 @@ const dataLayerToExpression = (
 
   const isHistogramDimension = Boolean(
     xAxisOperation &&
-      xAxisOperation.isBucketed &&
-      xAxisOperation.scale &&
-      xAxisOperation.scale !== 'ordinal'
+    xAxisOperation.isBucketed &&
+    xAxisOperation.scale &&
+    xAxisOperation.scale !== 'ordinal'
   );
 
   const dataFromType = layer.seriesType.split('_');
@@ -529,10 +541,10 @@ const dataLayerToExpression = (
       ? layer.colorMapping
         ? JSON.stringify(layer.colorMapping)
         : !layer.palette
-        ? JSON.stringify(
-            getColorMappingDefaults({ defaultPaletteId: getDefaultPalette(layer.seriesType) })
-          )
-        : undefined
+          ? JSON.stringify(
+              getColorMappingDefaults({ defaultPaletteId: getDefaultPalette(layer.seriesType) })
+            )
+          : undefined
       : undefined,
   });
 

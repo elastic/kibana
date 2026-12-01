@@ -34,14 +34,18 @@ export const onDrop = (props: DatasourceDimensionDropHandlerProps<TextBasedPriva
 
   const layer = state.layers[target.layerId];
   const allColumns = retrieveLayerColumnsFromCache(layer.columns, layer.query);
-  const sourceField = allColumns.find((f) => f.columnId === source.id || f.variable === source.id);
-  const targetField = allColumns.find((f) => f.columnId === target.columnId);
+  const sourceField = isOperation(source)
+    ? state.layers[source.layerId]?.columns.find((column) => column.columnId === source.columnId)
+    : allColumns.find((column) => column.columnId === source.id || column.variable === source.id);
+  const targetField = layer.columns.find((column) => column.columnId === target.columnId);
   const newColumn = {
+    // Moving or duplicating a dimension keeps its labels and formatting.
+    ...(isOperation(source) ? sourceField : {}),
     columnId: target.columnId,
-    fieldName: sourceField?.variable ? `??${sourceField.variable}` : sourceField?.fieldName ?? '',
+    fieldName: sourceField?.variable ? `??${sourceField.variable}` : (sourceField?.fieldName ?? ''),
     meta: sourceField?.meta,
     variable: sourceField?.variable,
-    ...(target.isMetricDimension && { inMetricDimension: true }),
+    inMetricDimension: target.isMetricDimension ? true : undefined,
   };
   let columns: TextBasedLayerColumn[] | undefined;
 
@@ -63,12 +67,13 @@ export const onDrop = (props: DatasourceDimensionDropHandlerProps<TextBasedPriva
         c.columnId === target.columnId
           ? newColumn
           : c.columnId === source.columnId
-          ? {
-              columnId: source.columnId,
-              fieldName: targetField?.fieldName ?? '',
-              meta: targetField?.meta,
-            }
-          : c;
+            ? {
+                ...targetField,
+                columnId: source.columnId,
+                fieldName: targetField?.fieldName ?? '',
+                meta: targetField?.meta,
+              }
+            : c;
       columns = layer.columns.map(swapTwoColumns);
       break;
     case 'reorder':

@@ -1,5 +1,5 @@
 {
-  "sha1": "8782e8b2419e1b12459d11d6057ffd9805125d70",
+  "sha1": "ffc686a9c9b9a61c68030c89290fe338aebe52da",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 496,
-        "column": 7
+        "line": 509,
+        "column": 5
       }
     },
     {
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 952,
-        "column": 20
+        "line": 966,
+        "column": 59
       }
     },
     {
@@ -56,7 +56,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 997,
+        "line": 1011,
         "column": 16
       }
     },
@@ -70,8 +70,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1190,
-        "column": 26
+        "line": 1204,
+        "column": 18
       }
     },
     {
@@ -84,8 +84,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1288,
-        "column": 26
+        "line": 1301,
+        "column": 13
       }
     },
     {
@@ -98,8 +98,22 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1349,
-        "column": 19
+        "line": 1363,
+        "column": 12
+      }
+    },
+    {
+      "id": "82fdabaac554eba-b43c3a416f85492",
+      "title": "Agent Builder — conversations access-control API callback origin lookup never resolves to another user's public conversation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
+        "line": 1415,
+        "column": 12
       }
     },
     {
@@ -112,8 +126,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_access_control_api.spec.ts",
-        "line": 1401,
-        "column": 11
+        "line": 1478,
+        "column": 27
       }
     },
     {
@@ -128,8 +142,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_activity_events_api.spec.ts",
-        "line": 68,
-        "column": 19
+        "line": 69,
+        "column": 7
       }
     },
     {
@@ -144,7 +158,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_activity_events_api.spec.ts",
-        "line": 80,
+        "line": 81,
         "column": 14
       }
     },
@@ -160,7 +174,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_activity_events_api.spec.ts",
-        "line": 112,
+        "line": 113,
         "column": 20
       }
     },
@@ -176,7 +190,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_activity_events_api.spec.ts",
-        "line": 175,
+        "line": 176,
         "column": 30
       }
     },
@@ -192,7 +206,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_activity_events_api.spec.ts",
-        "line": 197,
+        "line": 198,
         "column": 7
       }
     },
@@ -208,7 +222,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_activity_events_api.spec.ts",
-        "line": 262,
+        "line": 263,
         "column": 90
       }
     },
@@ -224,7 +238,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_activity_events_api.spec.ts",
-        "line": 273,
+        "line": 274,
         "column": 25
       }
     },
@@ -405,6 +419,20 @@
       }
     },
     {
+      "id": "9e297ef1603b21d-92055caccf0c54e",
+      "title": "Agent Builder — conversation ownership with API keys an API key owns the same conversations as its owner once the owner has logged in",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api_key_ownership_api.spec.ts",
+        "line": 119,
+        "column": 30
+      }
+    },
+    {
       "id": "d032a6105294199-6ddd6b9a8a0348d",
       "title": "Agent Builder — conversations API GET /conversations lists conversations with expected shape",
       "expectedStatus": "passed",
@@ -416,7 +444,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 75,
+        "line": 83,
         "column": 44
       }
     },
@@ -432,7 +460,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 101,
+        "line": 109,
         "column": 14
       }
     },
@@ -448,7 +476,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 115,
+        "line": 123,
         "column": 29
       }
     },
@@ -464,7 +492,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 139,
+        "line": 147,
         "column": 8
       }
     },
@@ -480,7 +508,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 151,
+        "line": 159,
         "column": 26
       }
     },
@@ -496,7 +524,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 169,
+        "line": 177,
         "column": 21
       }
     },
@@ -512,7 +540,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 183,
+        "line": 191,
         "column": 28
       }
     },
@@ -528,7 +556,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 232,
+        "line": 240,
         "column": 8
       }
     },
@@ -544,7 +572,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 281,
+        "line": 289,
         "column": 28
       }
     },
@@ -560,7 +588,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 295,
+        "line": 303,
         "column": 9
       }
     },
@@ -576,7 +604,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 338,
+        "line": 346,
         "column": 30
       }
     },
@@ -592,7 +620,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 352,
+        "line": 360,
         "column": 9
       }
     },
@@ -608,7 +636,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 364,
+        "line": 372,
         "column": 24
       }
     },
@@ -624,7 +652,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 373,
+        "line": 381,
         "column": 16
       }
     },
@@ -640,13 +668,45 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
-        "line": 386,
+        "line": 394,
         "column": 13
       }
     },
     {
-      "id": "f10b583306dc58a-69dccf9a88e32b3",
-      "title": "Agent Builder — concurrent conversation writes API keeps both rounds when two clients converse with the same conversation at once",
+      "id": "d032a6105294199-b5ace60af807d47",
+      "title": "Agent Builder — conversations API forces the set_title tool for a model that supports it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
+        "line": 455,
+        "column": 14
+      }
+    },
+    {
+      "id": "d032a6105294199-028e57395a709ff",
+      "title": "Agent Builder — conversations API sends tool_choice auto for a Claude model that rejects forced tool choice",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_api.spec.ts",
+        "line": 467,
+        "column": 55
+      }
+    },
+    {
+      "id": "f10b583306dc58a-0c64009e4dee94f",
+      "title": "Agent Builder — concurrent conversation writes API refuses a second converse while a run is active on the same conversation",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -656,8 +716,24 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_concurrency_api.spec.ts",
-        "line": 35,
-        "column": 38
+        "line": 58,
+        "column": 18
+      }
+    },
+    {
+      "id": "f10b583306dc58a-80645fc13469537",
+      "title": "Agent Builder — concurrent conversation writes API reports active_execution on GET while a run is active and omits it after",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_concurrency_api.spec.ts",
+        "line": 104,
+        "column": 15
       }
     },
     {

@@ -1,5 +1,5 @@
 {
-  "sha1": "354370793d3a875ec4dcbee393fd549517b5d06d",
+  "sha1": "839998e41e81154465dca9595c6ca0cc14f6fed0",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -80,8 +80,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/clean_up_extra_package_policies.spec.ts",
-        "line": 49,
-        "column": 13
+        "line": 54,
+        "column": 40
       }
     },
     {
@@ -729,6 +729,48 @@
       }
     },
     {
+      "id": "bfe71bfe55df22b-788616bff506122",
+      "title": "MonitorHealthAllSpaces POST _health returns health for both monitors",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/monitor_health_all_spaces.spec.ts",
+        "line": 105,
+        "column": 7
+      }
+    },
+    {
+      "id": "bfe71bfe55df22b-7541d4fbb2bed0b",
+      "title": "MonitorHealthAllSpaces GET {monitorId}/_health returns health for each monitor",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/monitor_health_all_spaces.spec.ts",
+        "line": 117,
+        "column": 7
+      }
+    },
+    {
+      "id": "bfe71bfe55df22b-68716c5556870c0",
+      "title": "MonitorHealthAllSpaces POST _health by locationIds returns the location monitors",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/monitor_health_all_spaces.spec.ts",
+        "line": 132,
+        "column": 13
+      }
+    },
+    {
       "id": "2f677958929dd78-932aa7702808a94",
       "title": "PrivateLocationAPI adds a test private location",
       "expectedStatus": "passed",
@@ -737,7 +779,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 179,
+        "line": 177,
         "column": 53
       }
     },
@@ -750,7 +792,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 188,
+        "line": 186,
         "column": 23
       }
     },
@@ -763,7 +805,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 200,
+        "line": 198,
         "column": 9
       }
     },
@@ -776,7 +818,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 207,
+        "line": 205,
         "column": 25
       }
     },
@@ -789,7 +831,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 211,
+        "line": 209,
         "column": 25
       }
     },
@@ -802,7 +844,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 235,
+        "line": 233,
         "column": 11
       }
     },
@@ -815,7 +857,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 242,
+        "line": 240,
         "column": 17
       }
     },
@@ -828,7 +870,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 259,
+        "line": 257,
         "column": 19
       }
     },
@@ -841,7 +883,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 273,
+        "line": 271,
         "column": 19
       }
     },
@@ -854,7 +896,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 298,
+        "line": 296,
         "column": 29
       }
     },
@@ -867,7 +909,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/private_location_apis.spec.ts",
-        "line": 310,
+        "line": 308,
         "column": 9
       }
     },
@@ -888,7 +930,7 @@
     {
       "id": "90667665ddacd0b-cd6af572a976a8b",
       "title": "ScalablePrivateLocationMaintenanceWindowSync redeploys an updated maintenance window and bumps the agent policy",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic"
       ],
@@ -901,7 +943,7 @@
     {
       "id": "90667665ddacd0b-abfaa12cb438db7",
       "title": "ScalablePrivateLocationMaintenanceWindowSync removes a deleted maintenance window from the package policy and the monitor",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic"
       ],
@@ -920,7 +962,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/scalable_private_location_placement.spec.ts",
-        "line": 80,
+        "line": 79,
         "column": 51
       }
     },
@@ -933,7 +975,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/scalable_private_location_rebalance.spec.ts",
-        "line": 79,
+        "line": 78,
         "column": 38
       }
     }
