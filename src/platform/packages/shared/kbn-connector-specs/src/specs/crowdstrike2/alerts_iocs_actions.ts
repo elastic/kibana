@@ -70,8 +70,8 @@ export const buildAlertActions = (input: UpdateAlertInput) => {
     const name = UUID_PATTERN.test(input.assign_to)
       ? 'assign_to_uuid'
       : input.assign_to.includes('@')
-      ? 'assign_to_user_id'
-      : 'assign_to_name';
+        ? 'assign_to_user_id'
+        : 'assign_to_name';
     actions.push({ name, value: input.assign_to });
   }
   if (input.unassign) actions.push({ name: 'unassign', value: '' });
@@ -308,10 +308,10 @@ export const alertAndIocActions: ConnectorSpec['actions'] = {
           typeof deviceCount === 'number'
             ? deviceCount
             : typeof total === 'number'
-            ? total
-            : onlyPage
-            ? resources.length
-            : null,
+              ? total
+              : onlyPage
+                ? resources.length
+                : null,
       };
     },
   },

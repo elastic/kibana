@@ -216,7 +216,7 @@ const networkError = (error: unknown, url: string): Error => {
     );
   }
   if (isAxiosError(error)) {
-    const cause = error.code === 'ECONNABORTED' ? 'timeout' : error.code ?? 'network error';
+    const cause = error.code === 'ECONNABORTED' ? 'timeout' : (error.code ?? 'network error');
     return new Error(`Could not reach ${host}: ${cause} (${error.message})`);
   }
   return new Error(`Could not reach ${host}: ${(error as Error)?.message ?? String(error)}`);

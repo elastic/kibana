@@ -381,7 +381,7 @@ describe('CrowdStrike Falcon client', () => {
     });
 
     it('treats a null or non-numeric total as missing, not as 0', () => {
-      const withTotal = (total: unknown) => ({ meta: { pagination: { total } } } as FalconBody);
+      const withTotal = (total: unknown) => ({ meta: { pagination: { total } } }) as FalconBody;
       expect(nextOffset(withTotal(null), 0, 100, 100)).toBe(100);
       expect(nextOffset(withTotal(null), 0, 100, 40)).toBeNull();
       expect(nextOffset(withTotal(''), 200, 100, 100)).toBe(300);

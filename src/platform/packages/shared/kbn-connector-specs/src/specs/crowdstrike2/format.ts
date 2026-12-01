@@ -182,8 +182,8 @@ export const retrievedFileFor = (
           typeof candidate.session_id === 'string'
             ? candidate.session_id
             : typeof sessionId === 'string'
-            ? sessionId
-            : undefined,
+              ? sessionId
+              : undefined,
         sha256: candidate.sha256,
         name: typeof candidate.name === 'string' ? candidate.name : undefined,
         size: typeof candidate.size === 'number' ? candidate.size : undefined,
