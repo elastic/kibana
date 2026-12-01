@@ -13,6 +13,7 @@ export enum ActionExecutionSourceType {
   NOTIFICATION = 'NOTIFICATION',
   BACKGROUND_TASK = 'BACKGROUND_TASK',
   AGENT_BUILDER = 'AGENT_BUILDER',
+  WORKFLOW = 'WORKFLOW',
 }
 
 export const NOTIFICATIONS_REQUESTER_ID = 'notifications';
@@ -34,6 +35,11 @@ export interface AgentBuilderSource {
   toolId: string;
 }
 export type AgentBuilderExecutionSource = ActionExecutionSource<AgentBuilderSource>;
+export interface WorkflowSource {
+  workflowId: string;
+  executionId: string;
+}
+export type WorkflowExecutionSource = ActionExecutionSource<WorkflowSource>;
 export interface NotificationSource {
   requesterId: string;
   connectorId: string;
@@ -90,6 +96,13 @@ export function asAgentBuilderExecutionSource(
   };
 }
 
+export function asWorkflowExecutionSource(source: WorkflowSource): WorkflowExecutionSource {
+  return {
+    type: ActionExecutionSourceType.WORKFLOW,
+    source,
+  };
+}
+
 export function isHttpRequestExecutionSource(
   executionSource?: ActionExecutionSource<unknown>
 ): executionSource is HttpRequestExecutionSource {
@@ -112,4 +125,10 @@ export function isBackgroundTaskExecutionSource(
   executionSource?: ActionExecutionSource<unknown>
 ): executionSource is BackgroundTaskExecutionSource {
   return executionSource?.type === ActionExecutionSourceType.BACKGROUND_TASK;
+}
+
+export function isWorkflowExecutionSource(
+  executionSource?: ActionExecutionSource<unknown>
+): executionSource is WorkflowExecutionSource {
+  return executionSource?.type === ActionExecutionSourceType.WORKFLOW;
 }

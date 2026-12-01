@@ -8,28 +8,21 @@
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import {
   asNotificationExecutionSource,
+  asWorkflowExecutionSource,
   WORKFLOWS_NOTIFICATION_REQUESTER_ID,
 } from '@kbn/actions-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
-
-function getWorkflowConnectorExecutionSource(actionTypeId: string, actionId: string) {
-  if (actionTypeId.replace(/^\./, '') !== 'email') {
-    return undefined;
-  }
-
-  return asNotificationExecutionSource({
-    requesterId: WORKFLOWS_NOTIFICATION_REQUESTER_ID,
-    connectorId: actionId,
-  });
-}
 
 export class ConnectorExecutor {
   // The lifespan of this cache is one workflow execution, then it gets destroyed
   // the probability of connectors change is pretty low in this span so it should be acceptable
   private allConnectorsCache: Map<string, ConnectorWithExtraFindData> | undefined;
 
-  constructor(private actionsClient: ActionsClient) {}
+  constructor(
+    private actionsClient: ActionsClient,
+    private workflowExecution: { workflowId: string; executionId: string }
+  ) {}
 
   // Execute a regular connector with a saved object. It will resolve the connector ID from saved objects.
   public async execute(params: {
@@ -72,12 +65,11 @@ export class ConnectorExecutor {
     abortController: AbortController;
   }): Promise<ActionTypeExecutorResult<unknown>> {
     const { actionTypeId, actionId, input, abortController } = params;
-    const source = getWorkflowConnectorExecutionSource(actionTypeId, actionId);
 
     const executeActionPromise = this.actionsClient.execute({
       actionId,
       params: input,
-      ...(source ? { source } : {}),
+      source: this.getExecutionSource(actionTypeId, actionId),
       signal: abortController.signal,
     });
 
@@ -94,6 +86,17 @@ export class ConnectorExecutor {
     // This ensures that we handle cancellation properly.
     // In the future, if all connectors support cancellation, we can remove this logic.
     return Promise.race([abortPromise, executeActionPromise]);
+  }
+
+  private getExecutionSource(actionTypeId: string, actionId: string) {
+    if (actionTypeId.replace(/^\./, '') === 'email') {
+      return asNotificationExecutionSource({
+        requesterId: WORKFLOWS_NOTIFICATION_REQUESTER_ID,
+        connectorId: actionId,
+      });
+    }
+
+    return asWorkflowExecutionSource(this.workflowExecution);
   }
 
   private createAbortError(actionTypeId: string, actionId: string): Error {

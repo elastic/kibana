@@ -14,6 +14,10 @@ import { ConnectorExecutor } from './connector_executor';
 describe('ConnectorExecutor', () => {
   let mockActionsClient: jest.Mocked<ActionsClient>;
   let connectorExecutor: ConnectorExecutor;
+  const workflowSource = {
+    type: 'WORKFLOW',
+    source: { workflowId: 'workflow-1', executionId: 'execution-1' },
+  };
 
   beforeEach(() => {
     mockActionsClient = {
@@ -34,7 +38,10 @@ describe('ConnectorExecutor', () => {
       } as ConnectorWithExtraFindData),
     } as unknown as jest.Mocked<ActionsClient>;
 
-    connectorExecutor = new ConnectorExecutor(mockActionsClient);
+    connectorExecutor = new ConnectorExecutor(mockActionsClient, {
+      workflowId: 'workflow-1',
+      executionId: 'execution-1',
+    });
   });
 
   afterEach(() => {
@@ -78,6 +85,7 @@ describe('ConnectorExecutor', () => {
       expect(mockActionsClient.execute).toHaveBeenCalledWith({
         actionId: connectorId,
         params: input,
+        source: workflowSource,
         signal: abortController.signal,
       });
       expect(result).toEqual(expectedResult);
@@ -116,6 +124,7 @@ describe('ConnectorExecutor', () => {
       expect(mockActionsClient.execute).toHaveBeenCalledWith({
         actionId: connectorId,
         params: input,
+        source: workflowSource,
         signal: abortController.signal,
       });
       expect(result).toEqual(expectedResult);
@@ -156,6 +165,7 @@ describe('ConnectorExecutor', () => {
       expect(mockActionsClient.execute).toHaveBeenCalledWith({
         actionId: connectorId,
         params: input,
+        source: workflowSource,
         signal: testAbortController.signal,
       });
     });
@@ -205,7 +215,7 @@ describe('ConnectorExecutor', () => {
       });
     });
 
-    it('should not set notification source for non-email connectors', async () => {
+    it('should set workflow source for non-email connectors', async () => {
       const connectorId = 'slack-connector-id';
       const expectedResult: ActionTypeExecutorResult<unknown> = {
         status: 'ok',
@@ -230,6 +240,7 @@ describe('ConnectorExecutor', () => {
       expect(mockActionsClient.execute).toHaveBeenCalledWith({
         actionId: connectorId,
         params: { text: 'hi' },
+        source: workflowSource,
         signal: abortController.signal,
       });
     });

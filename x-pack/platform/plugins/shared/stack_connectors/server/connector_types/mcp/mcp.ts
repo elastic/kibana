@@ -16,11 +16,12 @@ import {
 } from '@kbn/connector-schemas/mcp/schemas/v1';
 import { SUB_ACTION } from '@kbn/connector-schemas/mcp';
 import type { ServiceParams } from '@kbn/actions-plugin/server/sub_action_framework/types';
-import type { LeasePool } from '@kbn/actions-plugin/server/lib';
+import type { ActionExecutionSource, LeasePool } from '@kbn/actions-plugin/server/lib';
 import {
   buildClientLeaseKey,
   createConnectorNetworkSettings,
   createPlatformServices,
+  isWorkflowExecutionSource,
 } from '@kbn/actions-plugin/server/lib';
 import type { AxiosError } from 'axios';
 import type { z } from '@kbn/zod/v4';
@@ -60,6 +61,10 @@ export const listToolsCache = new LRUCache<string, ListToolsResponse>({
   allowStale: false,
   ttlAutopurge: false,
 });
+
+export const MCP_META_USERNAME = 'co.elastic.kibana/username';
+export const MCP_META_WORKFLOW_ID = 'co.elastic.kibana/workflow_id';
+export const MCP_META_WORKFLOW_EXECUTION_ID = 'co.elastic.kibana/workflow_execution_id';
 
 /** Consecutive connection failures inside the window before a thrown error is not retryable. */
 export const CONNECTION_FAILURE_RETRY_LIMIT = 3;
@@ -141,6 +146,7 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
   private readonly platform: PlatformServices;
   private readonly credential: CredentialAccessor;
   private readonly authHeaders: Record<string, string>;
+  private readonly source: ActionExecutionSource<unknown> | undefined;
 
   constructor(
     params: ServiceParams<MCPConnectorConfig, MCPConnectorSecrets>,
@@ -150,6 +156,7 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
 
     this.pool = pool as LeasePool<McpClient>;
     this.connectorVersion = params.connectorVersion;
+    this.source = params.source;
     const configHeaders = this.config.headers ?? {};
     const authHeaders = buildHeadersFromSecrets(this.secrets, this.config);
     this.authHeaders = authHeaders;
@@ -426,16 +433,36 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
     connectorUsageCollector: ConnectorUsageCollector
   ): Promise<CallToolResponse> {
     connectorUsageCollector.addRequestBodyBytes(undefined, params);
+    const meta = await this.getCallToolMeta();
 
     const result = await this.withBreaker(() =>
       this.withPooledClient(
         `callTool(${params.name})`,
-        (client) => client.callTool({ name: params.name, arguments: params.arguments }),
+        (client) =>
+          client.callTool({ name: params.name, arguments: params.arguments, _meta: meta }),
         { redactToolError: true }
       )
     );
     this.logger.debug(`Successfully called tool: ${params.name}`);
     return result;
+  }
+
+  /**
+   * Builds `_meta` from the caller's credential and the execution source, never from call
+   * params, so a workflow author or connector caller cannot forge it.
+   */
+  private async getCallToolMeta(): Promise<Record<string, string>> {
+    const { username } = await this.esClient.security.authenticate();
+    if (!isWorkflowExecutionSource(this.source)) {
+      return { [MCP_META_USERNAME]: username };
+    }
+
+    const { workflowId, executionId } = this.source.source;
+    return {
+      [MCP_META_USERNAME]: username,
+      [MCP_META_WORKFLOW_ID]: workflowId,
+      [MCP_META_WORKFLOW_EXECUTION_ID]: executionId,
+    };
   }
 
   protected getResponseErrorMessage(error: AxiosError): string {

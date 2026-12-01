@@ -148,7 +148,10 @@ export async function setupDependencies(
   );
 
   const scopedActionsClient = await actions.getActionsClientWithRequest(fakeRequest);
-  const connectorExecutor = new ConnectorExecutor(scopedActionsClient);
+  const connectorExecutor = new ConnectorExecutor(scopedActionsClient, {
+    workflowId: workflowExecution.workflowId,
+    executionId: workflowExecution.id,
+  });
 
   const logsRepository = new LogsRepository(dependencies.coreStart.dataStreams, logger);
   const eventQueue = new WorkflowEventQueue(logsRepository, logger);
