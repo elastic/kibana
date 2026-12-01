@@ -8,9 +8,10 @@
  */
 
 // Loaded only with KBN_JEST_LAZY_REQUIRE. A lazily required module can first load inside a test,
-// so modules that register Jest hooks (Jest rejects hooks registered inside a test) or patch other
-// modules when they load are loaded here, before the tests run.
-require('moment-timezone');
+// so modules that register Jest hooks (Jest rejects hooks registered inside a test) or capture
+// globals that tests replace (lodash keeps `Date.now`) when they load are loaded here, before the
+// tests run.
+require('lodash');
 
 if (typeof document !== 'undefined') {
   require('@testing-library/user-event');

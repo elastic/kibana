@@ -112,6 +112,10 @@ const createSwcTransformers = (withEmotion) =>
 const swcTransformers = createSwcTransformers(true);
 const swcTransformersWithoutEmotion = createSwcTransformers(false);
 
+// The Jest setup mocks moment-timezone so that loading it sets moment's default timezone. Modules
+// that import it keep loading it with themselves, so the default changes when it did before.
+const EAGER_IMPORTS = new Set(['moment-timezone']);
+
 function getLazyImportSources(code, sourcePath) {
   const statements = parseSync(code, getNodeRegisterParserConfig(sourcePath)).body.filter(
     (statement) =>
@@ -133,7 +137,9 @@ function getLazyImportSources(code, sourcePath) {
     .map(({ source }) => source.value)
     .filter(
       (source) =>
-        (LAZY_REQUIRE === 'all' || !source.startsWith('.')) && !namespaceReexports.has(source)
+        (LAZY_REQUIRE === 'all' || !source.startsWith('.')) &&
+        !namespaceReexports.has(source) &&
+        !EAGER_IMPORTS.has(source)
     );
 }
 
@@ -1124,9 +1130,27 @@ function isEmotionModuleName(value) {
   return value === '@emotion/react' || value === '@emotion/css';
 }
 
+// The module name of `require('x')`, also when wrapped in an interop helper call.
+function getRequiredModuleName(expression) {
+  const call = unwrapExpression(expression);
+  if (call?.type !== 'CallExpression') {
+    return undefined;
+  }
+
+  const argument = call.arguments[0]?.expression;
+  if (call.callee.type === 'Identifier' && call.callee.value === 'require') {
+    return argument?.type === 'StringLiteral' ? argument.value : undefined;
+  }
+
+  return getRequiredModuleName(argument);
+}
+
 function getEmotionCssBindings(ast) {
   const directBindings = new Set();
   const namespaceBindings = new Set();
+  // Lazy requires load a module through `function _x() { const data = require('x'); ... }` and
+  // read it as `_x().css`.
+  const lazyNamespaceBindings = new Set();
 
   for (const item of ast.body) {
     if (item.type === 'ImportDeclaration' && isEmotionModuleName(item.source.value)) {
@@ -1143,26 +1167,32 @@ function getEmotionCssBindings(ast) {
       continue;
     }
 
+    if (item.type === 'FunctionDeclaration') {
+      const [first] = item.body?.stmts ?? [];
+      if (
+        first?.type === 'VariableDeclaration' &&
+        isEmotionModuleName(getRequiredModuleName(first.declarations[0]?.init))
+      ) {
+        lazyNamespaceBindings.add(getIdentifierKey(item.identifier));
+      }
+      continue;
+    }
+
     if (item.type !== 'VariableDeclaration') {
       continue;
     }
 
     for (const declaration of item.declarations) {
-      const initializer = unwrapExpression(declaration.init);
       if (
         declaration.id.type === 'Identifier' &&
-        initializer?.type === 'CallExpression' &&
-        initializer.callee.type === 'Identifier' &&
-        initializer.callee.value === 'require' &&
-        initializer.arguments[0]?.expression.type === 'StringLiteral' &&
-        isEmotionModuleName(initializer.arguments[0].expression.value)
+        isEmotionModuleName(getRequiredModuleName(declaration.init))
       ) {
         namespaceBindings.add(getIdentifierKey(declaration.id));
       }
     }
   }
 
-  return { directBindings, namespaceBindings };
+  return { directBindings, namespaceBindings, lazyNamespaceBindings };
 }
 
 function isEmotionCssCallee(callee, bindings) {
@@ -1171,12 +1201,23 @@ function isEmotionCssCallee(callee, bindings) {
     return bindings.directBindings.has(getIdentifierKey(unwrapped));
   }
 
+  if (
+    unwrapped?.type !== 'MemberExpression' ||
+    unwrapped.property.type !== 'Identifier' ||
+    unwrapped.property.value !== 'css'
+  ) {
+    return false;
+  }
+
+  const { object } = unwrapped;
+  if (object.type === 'Identifier') {
+    return bindings.namespaceBindings.has(getIdentifierKey(object));
+  }
+
   return (
-    unwrapped?.type === 'MemberExpression' &&
-    unwrapped.object.type === 'Identifier' &&
-    bindings.namespaceBindings.has(getIdentifierKey(unwrapped.object)) &&
-    unwrapped.property.type === 'Identifier' &&
-    unwrapped.property.value === 'css'
+    object.type === 'CallExpression' &&
+    object.callee.type === 'Identifier' &&
+    bindings.lazyNamespaceBindings.has(getIdentifierKey(object.callee))
   );
 }
 

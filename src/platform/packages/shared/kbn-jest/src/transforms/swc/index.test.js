@@ -628,6 +628,26 @@ throw new Error('after');`,
       expect(code).toMatch(/"px;",\s*"label:withSemi"/);
     });
 
+    it('delimits Emotion labels when lazy requires defer the Emotion import', () => {
+      let lazyTransformer;
+      jest.isolateModules(() => {
+        process.env.KBN_JEST_LAZY_REQUIRE = 'all';
+        lazyTransformer = require('.');
+        delete process.env.KBN_JEST_LAZY_REQUIRE;
+      });
+      const { code } = lazyTransformer.process(
+        `
+          import { css } from '@emotion/react';
+          export const noSemi = (width: number) => css\`width: ${'${width}'}px\`;
+        `,
+        '/repo/emotion.ts',
+        makeTransformOptions()
+      );
+
+      expect(code).toContain('_react().css');
+      expect(code).toMatch(/"px",\s*";label:noSemi"/);
+    });
+
     it('labels styled components', () => {
       const code = getCode(
         `
