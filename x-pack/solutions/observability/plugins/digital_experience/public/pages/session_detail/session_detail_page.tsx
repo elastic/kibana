@@ -56,6 +56,7 @@ import { SessionWaterfall } from './components/session_waterfall';
 import { TimelineLegend, pageColors } from './components/timeline_legend';
 import { sessionEsqlQuery, sessionTimeRange } from './utils/session_discover';
 import { useElementHeight } from './hooks/use_element_height';
+import { useIsStuck } from './hooks/use_is_stuck';
 import { useStickyHeaderHeight } from './hooks/use_sticky_header_height';
 import { useVisitDetails } from './hooks/use_visit_details';
 import { useVisitMatches } from './hooks/use_visit_matches';
@@ -216,6 +217,9 @@ function SessionDetail({
   const headerHeight = useStickyHeaderHeight();
   const timelineRef = useRef<HTMLDivElement>(null);
   const timelineHeight = useElementHeight(timelineRef);
+  // Where the timeline would sit if it did not stick, to tell when it does.
+  const timelineSentinelRef = useRef<HTMLDivElement>(null);
+  const isTimelineStuck = useIsStuck(timelineSentinelRef, timelineRef, headerHeight);
   const toolbarRef = useRef<HTMLDivElement>(null);
   // Where the page is scrolled to in the journey, which only the timeline draws.
   const rangeStore = useMemo(createVisibleRangeStore, []);
@@ -385,6 +389,7 @@ function SessionDetail({
           <EuiSpacer size="s" />
           <TimelineLegend colors={colors} />
           <EuiSpacer size="s" />
+          <div ref={timelineSentinelRef} aria-hidden={true} />
           {/* Sticks under the page's header, so the whole session stays in reach while its journey scrolls. */}
           <div
             ref={timelineRef}
@@ -404,6 +409,7 @@ function SessionDetail({
                 colors={colors}
                 visibleVisits={visibleVisits}
                 rangeStore={rangeStore}
+                showScrollPosition={isTimelineStuck}
                 startTime={session.startTime}
                 onSelectVisit={selectVisit}
               />

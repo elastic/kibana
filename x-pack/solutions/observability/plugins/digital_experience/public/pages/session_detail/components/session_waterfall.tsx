@@ -51,6 +51,7 @@ export function SessionWaterfall({
   colors,
   visibleVisits,
   rangeStore,
+  showScrollPosition,
   startTime,
   onSelectVisit,
 }: {
@@ -61,6 +62,11 @@ export function SessionWaterfall({
   startTime: string;
   /** Where the page is scrolled to in the journey, which the bar highlights. */
   rangeStore: VisibleRangeStore;
+  /**
+   * Whether to show where the page is scrolled to: only while the timeline sticks over the journey,
+   * as at rest the frame reads as one more marker on the bar.
+   */
+  showScrollPosition: boolean;
   /** The visits a search leaves, which the others are dimmed to show; null when every visit shows. */
   visibleVisits: ReadonlySet<number> | null;
   onSelectVisit: (index: number) => void;
@@ -101,7 +107,7 @@ export function SessionWaterfall({
             <TimeLabel valueMs={startMs} align="start" />
           </EuiFlexItem>
         )}
-        {/* Positioned, for the highlight that frames the bar: it reaches past what the bar clips. */}
+        {/* Positioned, for the highlight drawn over the bar. */}
         <EuiFlexItem css={css({ minWidth: 0, position: 'relative' })}>
           {/* The segments are for the keyboard; the pointer goes by where it is on the bar. */}
           <div
@@ -151,7 +157,7 @@ export function SessionWaterfall({
               data-test-subj="digitalExperienceSessionWaterfallFrustration"
             />
           </div>
-          <ScrollHighlight store={rangeStore} layout={layout} />
+          {showScrollPosition && <ScrollHighlight store={rangeStore} layout={layout} />}
         </EuiFlexItem>
         {hasBounds && (
           <EuiFlexItem grow={false}>
