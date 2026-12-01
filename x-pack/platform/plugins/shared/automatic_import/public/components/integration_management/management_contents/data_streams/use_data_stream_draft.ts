@@ -277,20 +277,27 @@ export const useDataStreamDraft = ({
   );
 
   /**
+   * Clears check results once the text is back in sync. Resolves to false when staged types need
+   * checking again, since they may still fail with the restored text.
+   */
+  const settleSyncedText = useCallback((): boolean => {
+    if (!hasCheckResultsRef.current) return true;
+    if (Object.keys(pendingTypes).length > 0) return false;
+    hasCheckResultsRef.current = false;
+    setFieldErrors({});
+    setPipelineErrors(undefined);
+    setCheckedRemovedFields(undefined);
+    return true;
+  }, [pendingTypes]);
+
+  /**
    * Previews the pipeline text on the server and shows its errors and removed approved fields,
    * without changing the draft. Only the latest check's result is used.
    */
   const checkPipeline = useCallback(
     async (text: string, begin: BeginCheck) => {
       if (!data || !baseVersion) return;
-      if (text === syncedTextRef.current) {
-        if (!hasCheckResultsRef.current) return;
-        hasCheckResultsRef.current = false;
-        setFieldErrors({});
-        setPipelineErrors(undefined);
-        setCheckedRemovedFields(undefined);
-        return;
-      }
+      if (text === syncedTextRef.current && settleSyncedText()) return;
       const parsed = parseOrShowError(text);
       if (!parsed) return;
 
@@ -318,7 +325,15 @@ export const useDataStreamDraft = ({
         if (isCurrent()) setRequestError((error as Error).message);
       }
     },
-    [applyFailure, baseVersion, data, foldPipelineEdits, parseOrShowError, requestEdits]
+    [
+      applyFailure,
+      baseVersion,
+      data,
+      foldPipelineEdits,
+      parseOrShowError,
+      requestEdits,
+      settleSyncedText,
+    ]
   );
 
   const { isChecking, scheduleCheck, cancelCheck } = usePipelineCheck(checkPipeline);

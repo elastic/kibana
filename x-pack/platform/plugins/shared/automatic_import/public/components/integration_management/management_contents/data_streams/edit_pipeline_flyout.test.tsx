@@ -1188,13 +1188,28 @@ describe('EditPipelineFlyout', () => {
       });
       mockUIState.selectedPipelineTab = 'pipeline';
       render(<EditPipelineFlyout {...defaultProps} />);
-      mockEditorValue.current = screen.getByTestId('code-editor').textContent ?? '';
+      const originalText = screen.getByTestId('code-editor').textContent ?? '';
 
-      await userEvent.click(screen.getByTestId('code-editor-change'));
+      mockEditorValue.current = JSON.stringify({
+        processors: [
+          {
+            convert: {
+              tag: 'automatic_import_field_type:test.field',
+              field: 'test.field',
+              type: 'long',
+            },
+          },
+        ],
+      });
+      fireEvent.click(screen.getByTestId('code-editor-set'));
       await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
       expect(await screen.findByTestId('editPipelineFlyoutFieldErrors')).toBeInTheDocument();
+      expect(mockApplyEdits).toHaveBeenLastCalledWith(
+        expect.objectContaining({ changes: [{ name: 'test.field', type: 'long' }] })
+      );
 
       // The failed text's types aren't staged, so the undo leaves nothing to save.
+      mockEditorValue.current = originalText;
       fireEvent.click(screen.getByTestId('code-editor-set'));
       expect(screen.getByTestId('editPipelineFlyoutSaveButton')).toBeDisabled();
       await waitFor(
@@ -1202,6 +1217,51 @@ describe('EditPipelineFlyout', () => {
         { timeout: 2000 }
       );
       expect(mockApplyEdits).toHaveBeenCalledTimes(1);
+    });
+
+    it('rechecks staged types when pipeline text with a failed preview is undone', async () => {
+      mockUIState.selectedPipelineTab = 'table';
+      const { rerender } = render(<EditPipelineFlyout {...defaultProps} />);
+      await stageType('test.number', 'short');
+      await userEvent.click(screen.getByRole('tab', { name: 'Ingest pipeline' }));
+      mockUIState.selectedPipelineTab = 'pipeline';
+      rerender(<EditPipelineFlyout {...defaultProps} />);
+      const syncedText = screen.getByTestId('code-editor').textContent ?? '';
+
+      const stagedTypeError = {
+        name: 'test.number',
+        issue: 'convert_failed',
+        failing_documents: 1,
+        total_documents: 1,
+      };
+      mockApplyEdits
+        .mockResolvedValueOnce({
+          status: 'failure',
+          field_errors: [stagedTypeError, { name: 'test.text', issue: 'approved_field_locked' }],
+        })
+        .mockResolvedValueOnce({ status: 'failure', field_errors: [stagedTypeError] });
+      await userEvent.click(screen.getByTestId('code-editor-change'));
+      await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
+      expect(await screen.findByTestId('editPipelineFlyoutFieldErrors')).toHaveTextContent(
+        'test.text'
+      );
+
+      mockEditorValue.current = syncedText;
+      fireEvent.click(screen.getByTestId('code-editor-set'));
+
+      await waitFor(() => expect(mockApplyEdits).toHaveBeenCalledTimes(2), { timeout: 2000 });
+      expect(mockApplyEdits).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          dryRun: true,
+          changes: [{ name: 'test.number', type: 'short' }],
+        })
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId('editPipelineFlyoutFieldErrors')).not.toHaveTextContent(
+          'test.text'
+        )
+      );
+      expect(screen.getByTestId('editPipelineFlyoutFieldErrors')).toHaveTextContent('test.number');
     });
 
     it('keeps invalid JSON on the pipeline tab without calling the server', async () => {
