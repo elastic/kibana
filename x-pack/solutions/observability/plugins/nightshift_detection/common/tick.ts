@@ -39,6 +39,8 @@ export interface StrategyRunResult {
   notes: string[];
   /** Set when the strategy failed or ran out of time; its generator state did not move. */
   error?: string;
+  /** Set when the caller had already cancelled the run as the strategy failed. */
+  aborted?: true;
 }
 
 /** What a tick did. */

@@ -12,13 +12,7 @@ import { getErrorMessage } from '../errors/get_error_message';
 /** The tick results a summary is written for: an unavailable engine writes nothing. */
 export type SummarizedTickResult = Extract<TickResult, { status: 'completed' | 'busy' }>;
 
-const getRunStatus = ({
-  result,
-  isAborted,
-}: {
-  result: SummarizedTickResult | undefined;
-  isAborted: boolean;
-}): RunStatus => {
+const getRunStatus = (result: SummarizedTickResult | undefined): RunStatus => {
   // Nothing a run awaits outside its strategies takes the abort signal, so an abort never makes it throw.
   if (result === undefined) {
     return 'failed';
@@ -27,15 +21,15 @@ const getRunStatus = ({
     return 'busy';
   }
 
-  // Before the abort: one that arrives after every strategy stored its signals cost the run nothing.
-  const failed = result.strategies.filter(({ error }) => error !== undefined).length;
-  if (failed === 0) {
+  // A cancellation that cost no strategy its run, or that arrived after it, leaves the run ok or partial.
+  const failed = result.strategies.filter(({ error }) => error !== undefined);
+  if (failed.length === 0) {
     return 'ok';
   }
-  if (isAborted) {
+  if (failed.some(({ aborted }) => aborted)) {
     return 'aborted';
   }
-  if (failed === result.strategies.length) {
+  if (failed.length === result.strategies.length) {
     return 'failed';
   }
   return 'partial';
@@ -49,7 +43,6 @@ export const createRunSummary = ({
   endedAt,
   result,
   error,
-  isAborted,
 }: {
   runId: string;
   spaceId: string;
@@ -57,14 +50,13 @@ export const createRunSummary = ({
   endedAt: number;
   result?: SummarizedTickResult;
   error?: unknown;
-  isAborted: boolean;
 }): RunSummary => ({
   '@timestamp': new Date(endedAt).toISOString(),
   run_id: runId,
   space_id: spaceId,
   started_at: new Date(startedAt).toISOString(),
   duration_ms: endedAt - startedAt,
-  status: getRunStatus({ result, isAborted }),
+  status: getRunStatus(result),
   ...(result === undefined ? { error: getErrorMessage(error) } : {}),
   // Field by field: the mapping is strict, so a field added to the tick result must not reach the
   // summary before it is mapped.

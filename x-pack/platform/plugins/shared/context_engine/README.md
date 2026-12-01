@@ -412,11 +412,12 @@ and returns 404 while either is off. The space comes from the request URL.
 
 ### Privileges and audit
 
-The route needs `contextEngine:write`. Without `user_id`, the events belong to the caller's
-user profile, as core's `userProfile.getCurrentProfileId()` resolves it: the profile of a UI
+The route needs `contextEngine:write`. Without `user_id`, the events belong to the caller. A
+service account is keyed as `service_account:<id>`. Any other caller is keyed by its user
+profile, as core's `userProfile.getCurrentProfileId()` resolves it: the profile of a UI
 session, the API key owner's profile, or for basic authentication the profile Elasticsearch
-activates for those credentials. A caller without a profile, such as a service account or an
-API key whose owner never logged in to Kibana, gets a 403 unless it names `user_id`.
+activates for those credentials. A caller with neither, such as an API key whose owner never
+logged in to Kibana, gets a 403 unless it names `user_id`.
 
 Naming another user in `user_id` also needs `contextEngine:manage_memory`, for example on the
 API key of a harness that saves events for many users. It is not part of All, so an
@@ -497,7 +498,8 @@ works after memory is turned off.
 ### Privileges and audit
 
 Both routes require `contextEngine:write`. Without `user_id`, they act on the caller's own
-memories. A caller without a user profile gets a 403.
+memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any
+other caller without a user profile gets a 403.
 
 Naming another user in `user_id` also requires `contextEngine:manage_memory`. That privilege
 is not part of All, so an administrator must grant it. Without it, the request gets a 403

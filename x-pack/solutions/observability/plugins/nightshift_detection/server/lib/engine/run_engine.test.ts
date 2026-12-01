@@ -156,8 +156,9 @@ describe('EngineRunner', () => {
   });
 
   it('keeps the generator state when the store rejects a signal', async () => {
+    // The breached signal is stored; the rejected one must still leave `breached` at 0.
     const { runner, state, activity } = createRunner({
-      signals: new InMemorySignalStore(['test-series-breached']),
+      signals: new InMemorySignalStore(['test-series-recovered']),
     });
 
     const result = await runner.run({ now: NOW });
@@ -165,7 +166,7 @@ describe('EngineRunner', () => {
     expect(activity.recorded.at(-1)).toMatchObject({ step: 'write', action: 'failed', count: 1 });
 
     expect(result).toMatchObject({
-      strategies: [{ id: TEST_STRATEGY_ID, signals: 1, error: expect.any(String) }],
+      strategies: [{ id: TEST_STRATEGY_ID, signals: 1, breached: 0, error: expect.any(String) }],
     });
     expect(
       await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
@@ -231,13 +232,15 @@ describe('EngineRunner', () => {
       controller.abort('the run ended');
       return outcome;
     });
-    const { runner, state, activity } = createRunner({ signals });
+    const { runner, state, activity, summaries } = createRunner({ signals });
 
     const result = await runner.run({ now: NOW, abortSignal: controller.signal });
 
     expect(result).toMatchObject({
       strategies: [{ id: TEST_STRATEGY_ID, error: expect.stringContaining('run ended') }],
     });
+    // The caller's cancellation stopped the strategy, so the run reads aborted, not failed.
+    expect(summaries).toEqual([expect.objectContaining({ status: 'aborted' })]);
     // The signals went in, so the log must not call it a failed write.
     expect(activity.recorded.at(-1)).toMatchObject({
       action: 'failed',
@@ -294,6 +297,20 @@ describe('EngineRunner', () => {
       expect.objectContaining({ step: 'generate', action: 'aborted', strategy: 'waits_for_abort' }),
     ]);
     expect(summaries).toEqual([expect.objectContaining({ status: 'aborted' })]);
+  });
+
+  it('keeps a run failed when the caller leaves and the checkpoint write then fails', async () => {
+    const state = createStateClient();
+    const controller = new AbortController();
+    jest.spyOn(state, 'advanceGeneratorState').mockImplementation(async () => {
+      controller.abort('the request went away');
+      throw new Error('version conflict');
+    });
+    const { runner, summaries } = createRunner({ state });
+
+    await runner.run({ now: NOW, abortSignal: controller.signal });
+
+    expect(summaries).toEqual([expect.objectContaining({ status: 'failed' })]);
   });
 
   it('writes a failed summary when the run throws', async () => {

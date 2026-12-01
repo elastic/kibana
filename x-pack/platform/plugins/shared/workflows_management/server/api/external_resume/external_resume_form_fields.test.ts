@@ -51,6 +51,29 @@ describe('external_resume_form_fields', () => {
     });
   });
 
+  describe('defaults', () => {
+    const schema = {
+      type: 'object' as const,
+      properties: { notify: { type: 'boolean' as const, default: true } },
+    };
+
+    it('checks a box whose default is true on the first render', () => {
+      expect(buildExternalResumeFormFieldsHtml(schema)).toContain(' checked');
+    });
+
+    it('keeps a box the visitor left unchecked when the form is shown again', () => {
+      expect(buildExternalResumeFormFieldsHtml(schema, {})).not.toContain(' checked');
+    });
+
+    it('leaves a text field empty, so a visitor who clears it still gets the default', () => {
+      const html = buildExternalResumeFormFieldsHtml({
+        type: 'object',
+        properties: { note: { type: 'string', default: 'pending' } },
+      });
+      expect(html).not.toContain('value="pending"');
+    });
+  });
+
   describe('array-of-enum fields', () => {
     it('renders a multi-select for array items with enum', () => {
       const html = buildExternalResumeFormFieldsHtml(ARRAY_ENUM_SCHEMA);
@@ -75,6 +98,28 @@ describe('external_resume_form_fields', () => {
       const validated = validateExternalResumeInput(parsed, ARRAY_ENUM_SCHEMA);
 
       expect(validated).toEqual({ tactics: ['persistence'] });
+    });
+
+    it('keeps numeric enum values as numbers', () => {
+      const schema = {
+        type: 'object',
+        properties: { levels: { type: 'array', items: { type: 'number', enum: [1, 2, 3] } } },
+      } as JsonModelSchemaType;
+      const parsed = parseExternalResumeFormBody({ levels: ['1', '3'] }, schema);
+
+      expect(validateExternalResumeInput(parsed, schema)).toEqual({ levels: [1, 3] });
+    });
+  });
+
+  describe('number fields', () => {
+    it('accepts fractions for number fields and keeps whole steps for integer fields', () => {
+      const html = buildExternalResumeFormFieldsHtml({
+        type: 'object',
+        properties: { ratio: { type: 'number' }, count: { type: 'integer' } },
+      } as JsonModelSchemaType);
+
+      expect(html).toContain('<input type="number" id="ratio" name="ratio" step="any"');
+      expect(html).toContain('<input type="number" id="count" name="count" />');
     });
   });
 });
