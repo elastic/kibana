@@ -88,7 +88,9 @@ describe('buildServiceGrouping', () => {
     const teamZeroRest = teamServices('team-0').slice(3);
     const teamsZeroAndOne = [...teamServices('team-0'), ...teamServices('team-1')];
     const savedGroupsOf = (service: string) => [
-      ...(teamsZeroAndOne.includes(service) ? [{ id: 'teams-0-1', name: 'Teams 0 and 1' }] : []),
+      ...(teamsZeroAndOne.includes(service)
+        ? [{ id: 'all-teams-0-1', name: 'All of teams 0 and 1' }]
+        : []),
       ...(teamZeroCore.includes(service) ? [{ id: 'team-0-core', name: 'Team 0 core' }] : []),
       ...(service === 'shared-0' ? [{ id: 'platform', name: 'Platform' }] : []),
     ];
@@ -121,7 +123,7 @@ describe('buildServiceGrouping', () => {
       }
       for (const service of [...teamZeroRest, ...teamServices('team-1')]) {
         expect(groupOf(grouping, services, 'savedGroups', service)?.id).toBe(
-          'savedGroups:teams-0-1'
+          'savedGroups:all-teams-0-1'
         );
       }
     });

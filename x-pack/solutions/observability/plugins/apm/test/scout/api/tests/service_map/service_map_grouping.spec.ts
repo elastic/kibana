@@ -91,10 +91,11 @@ const anyServiceOf = (services: readonly string[]) =>
   services.map((service) => `service.name : ${service}`).join(' or ');
 const SAVED_GROUPS = {
   teamsZeroAndOne: {
-    groupName: 'Service map grouping: teams 0 and 1',
+    groupName: 'Service map grouping: all of teams 0 and 1',
     kuery: 'service.name : grouping-t0-* or service.name : grouping-t1-*',
   },
-  // inside the group of teams 0 and 1, so its services go to it, the smallest
+  // inside the group of teams 0 and 1, so its services go to it, the smallest. Its name sorts
+  // after that group's, so only the size picks it
   teamZeroCore: {
     groupName: 'Service map grouping: team 0 core',
     kuery: anyServiceOf(TEAM_ZERO_CORE),

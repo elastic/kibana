@@ -19,7 +19,7 @@ const groupBy = (savedGroups: Record<string, ServiceGroupingSavedGroup[]>) =>
 
 describe('groupServicesBySavedGroups', () => {
   it('puts each service in the smallest saved group it matches, and the rest in one group', () => {
-    const teams = group('teams', 'Teams 0 and 1');
+    const teams = group('all-teams', 'All of teams 0 and 1');
     const core = group('core', 'Team 0 core');
 
     const grouping = groupBy({
@@ -36,7 +36,7 @@ describe('groupServicesBySavedGroups', () => {
       source: 'savedGroups',
       groups: [
         { id: 'savedGroups:core', kind: 'savedGroup', name: 'Team 0 core' },
-        { id: 'savedGroups:teams', kind: 'savedGroup', name: 'Teams 0 and 1' },
+        { id: 'savedGroups:all-teams', kind: 'savedGroup', name: 'All of teams 0 and 1' },
         { id: 'noSavedGroup', kind: 'noSavedGroup' },
       ],
       assignment: [0, 0, 1, 1, 1, 2, 2],
