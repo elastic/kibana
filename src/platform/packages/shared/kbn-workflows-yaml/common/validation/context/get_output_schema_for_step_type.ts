@@ -206,12 +206,10 @@ function applyMockOutputSchema(baseSchema: z.ZodSchema, node: GraphNodeUnion): z
     const catchall = baseSchema.def.catchall as z.ZodType | undefined;
     const mockShape: Record<string, z.ZodType> = {};
     for (const [key, mockFieldSchema] of Object.entries(inferredMock.shape)) {
-      const existingField = baseSchema.shape[key];
+      const existingField =
+        baseSchema.shape[key] ?? (catchall instanceof z.ZodNever ? undefined : catchall);
       if (!existingField) {
-        mockShape[key] =
-          catchall && !(catchall instanceof z.ZodNever)
-            ? z.union([mockFieldSchema as z.ZodType, catchall])
-            : (mockFieldSchema as z.ZodType);
+        mockShape[key] = mockFieldSchema as z.ZodType;
       } else if (existingField instanceof z.ZodUnknown || existingField instanceof z.ZodAny) {
         mockShape[key] = z.union([mockFieldSchema as z.ZodType, existingField]);
       }

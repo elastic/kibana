@@ -251,7 +251,7 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
   }, [handleSubmit]);
 
   const provideActionButton = isBreakpointPause ? (
-    <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center">
+    <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center" wrap>
       <EuiFlexItem grow={false}>
         <EuiButton
           fill={appearance === 'callout'}
@@ -435,6 +435,7 @@ export const ResumeExecutionButton: React.FC<ResumeExecutionButtonProps> = ({
           justifyContent="spaceBetween"
           gutterSize="s"
           responsive={false}
+          wrap
         >
           <EuiFlexItem>
             <FormattedMessage

@@ -547,9 +547,23 @@ describe('getOutputSchemaForStepType', () => {
         nodeWithMock('elasticsearch.search', { verdict: 'critical' })
       );
 
-      expect(getSchemaAtPath(result, 'verdict').schema).not.toBeNull();
+      expect(getSchemaAtPath(result, 'verdict').schema).toBeInstanceOf(z.ZodObject);
       expect(getSchemaAtPath(result, 'verdict.field').schema).toBeInstanceOf(z.ZodString);
       expect(getSchemaAtPath(result, 'dynamic_key.field').schema).toBeInstanceOf(z.ZodString);
+    });
+
+    it('keeps the mock type for keys under an open catchall', () => {
+      mockConnectorsMap.set('elasticsearch.search', {
+        type: 'elasticsearch.search',
+        outputSchema: z.looseObject({ took: z.number() }),
+      });
+
+      const result = getOutputSchemaForStepType(
+        registry,
+        nodeWithMock('elasticsearch.search', { verdict: 'critical' })
+      );
+
+      expect(getSchemaAtPath(result, 'verdict').schema).not.toBeNull();
     });
 
     it('ignores a scalar mock while it is being authored', () => {
