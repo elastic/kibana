@@ -13,6 +13,10 @@ Use the PingOne connector to look up a user and review the user's sessions, grou
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change data in PingOne aren't offered to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
+::::{note}
+This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the worker application has write permissions. A workflow can also run them, and an agent can start a workflow when the person using the agent is allowed to run workflows. To keep these actions from running, enable only the read actions on the connector, and for a connector that only agents should use, give its worker application read-only roles.
+::::
+
 The connector works with PingOne, the cloud (SaaS) service from Ping Identity, through the PingOne Platform API.
 
 ## Create connectors in {{kib}} [define-pingone-ui]
@@ -107,7 +111,7 @@ The PingOne connector exposes the following actions:
 :   Removes a user's direct membership of a group, and returns `userId`, `groupId`, and `removed`. An `INDIRECT` membership can't be removed this way. PingOne's error is returned unchanged. Undo with `addUserToGroup`.
 
 `listMfaDevices`
-:   Lists a user's MFA devices to spot a rogue enrollment: `id`, `type` (for example `SMS`, `EMAIL`, `TOTP`, `MOBILE`, or `FIDO2`), `status` (`ACTIVE` or `ACTIVATION_REQUIRED`), `block.status`, `lock.status`, `nickname`, `displayName`, the phone number or email, and dates. Remembered browsers are returned in `accessingDevices`. `limit` requests a page size and must be a positive integer. PingOne may not apply it, so a page can hold more devices than requested. Returns one page with `count`, `size`, and `next`.
+:   Lists a user's MFA devices to spot a rogue enrollment: `id`, `type` (for example `SMS`, `EMAIL`, `TOTP`, `MOBILE`, or `FIDO2`), `status` (`ACTIVE` or `ACTIVATION_REQUIRED`), `block.status`, `lock.status`, `nickname`, `displayName`, the phone number or email, and dates. Remembered browsers are returned in `accessingDevices`. `limit` requests a page size, 1 to 1,000. PingOne may not apply it, so a page can hold more devices than requested. Returns one page with `count`, `size`, and `next`.
 
 `deleteMfaDevice`
 :   Deletes one MFA device of a user, for example a rogue device, and returns `userId`, `deviceId`, and `deleted`. A deleted device can't be restored: the user must enroll it again. Deleting the user's only device can leave the user without that factor. Get the device ID from `listMfaDevices`.
@@ -116,14 +120,14 @@ The PingOne connector exposes the following actions:
 :   Searches the audit log of the environment between `startTime` (inclusive) and `endTime` (exclusive), both ISO 8601 date-times with a time zone and at most three fractional digits (milliseconds), which the connector converts to UTC. Only data in PingOne's activity store is searched. A 400 error that asks to narrow the time range means the range is too large.
 
     * Narrow the search with at most one of `actorUserId` (the user who acted), `resourceId` (the user or object acted on), or `actionType` (for example `USER.ACCESS_ALLOWED`). PingOne accepts one of these filters per search, so to see both what a user did and what was done to the user, run two searches.
-    * `limit` requests a page size and must be a positive integer. PingOne may not apply it, and a page holds up to 100 activities by default.
+    * `limit` requests a page size, 1 to 1,000. PingOne may not apply it, and a page holds up to 100 activities by default.
     * Returns one page of `activities` with `id`, `recordedAt`, `correlationId`, `action`, `actors`, `resources`, and `result`, and `next`.
 
 ### Behavior of the actions [pingone-action-behavior]
 
 * **Pagination.** `getUserGroups`, `listMfaDevices`, and `searchAuditActivities` return one page per call and PingOne's next link in `next`, or `null` on the last page. Pass the link back as `nextLink` to read the next page, without `limit` (the link already carries the page size) and, for `searchAuditActivities`, without any other input. `listUserSessions` isn't paged: PingOne documents at most 10 sessions per user.
 * **Identifiers.** `userId`, `groupId`, `deviceId`, `actorUserId`, and `resourceId` must be UUIDs.
-* **Errors.** A failed request fails the action with PingOne's status and error message. The connector doesn't retry.
+* **Errors.** A failed request fails the action with the HTTP status PingOne returned. The connector doesn't retry.
 
 ## Required permissions [pingone-permissions]
 
