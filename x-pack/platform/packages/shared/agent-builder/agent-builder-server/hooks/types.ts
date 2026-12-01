@@ -9,6 +9,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import { HookLifecycle, HookExecutionMode } from '@kbn/agent-builder-common';
 import type {
   AgentConfiguration,
+  ConversationAccessControl,
   ConversationRound,
   PreExecutionWorkflowStepData,
 } from '@kbn/agent-builder-common';
@@ -73,6 +74,8 @@ export interface AfterExecutionHookContext extends AgentHookContextBase {
    * conversation that will not receive this round.
    */
   conversationAccess: ExecutionConversationAccess;
+  /** Who can read the conversation, as it was when the run started. Absent means private. */
+  conversationAccessControl?: ConversationAccessControl;
   /** Connector used by this execution, which may differ from a folded pending round's connector. */
   connectorId?: string;
   agentConfiguration: AgentConfiguration;

@@ -73,6 +73,7 @@ describe('recall routes', () => {
   let memoryEnabled: boolean;
   let isMemoryEnabled: jest.Mock<Promise<boolean>>;
   let profileUid: string | null;
+  let principal: { type: string; serviceAccountId?: string } | null;
   let getProfileId: jest.Mock<Promise<string | null>>;
   let authzResult: Record<string, boolean>;
   let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
@@ -92,6 +93,7 @@ describe('recall routes', () => {
           client: { get: jest.fn().mockImplementation(async () => featureFlagEnabled) },
         },
         userProfile: { getCurrentProfileId: getProfileId },
+        security: { authc: { getPrincipal: () => principal } },
         elasticsearch: { client: { asCurrentUser: esClient } },
       }),
     }) as unknown as Parameters<RequestHandler>[0];
@@ -122,6 +124,7 @@ describe('recall routes', () => {
     memoryEnabled = true;
     isMemoryEnabled = jest.fn(async () => memoryEnabled);
     profileUid = 'u_jdoe_profile';
+    principal = { type: 'user' };
     getProfileId = jest.fn(async () => profileUid);
     authzResult = {};
     esClient = elasticsearchServiceMock.createElasticsearchClient();
@@ -284,6 +287,30 @@ describe('recall routes', () => {
         body: { message: MANAGE_MEMORY_REQUIRED_MESSAGE },
       });
       expect(getAiIndexDataReadService).not.toHaveBeenCalled();
+      expect(service.recall).not.toHaveBeenCalled();
+    });
+
+    it('recalls for a service account naming itself, without a profile or manage memory', async () => {
+      principal = { type: 'service_account', serviceAccountId: 'kibana/ops-agent' };
+      profileUid = null;
+      authzResult = { [apiPrivileges.manageMemory]: false };
+
+      await callRoute({ ...aiIndexBody, user_id: 'service_account:kibana/ops-agent' });
+
+      expect(getProfileId).not.toHaveBeenCalled();
+      expect(recallRequest()).toMatchObject({ user_id: 'service_account:kibana/ops-agent' });
+      expect(response.ok).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns 403 for a service account naming another user without manage memory', async () => {
+      principal = { type: 'service_account', serviceAccountId: 'kibana/ops-agent' };
+      authzResult = { [apiPrivileges.manageMemory]: false };
+
+      await callRoute(aiIndexBody);
+
+      expect(response.forbidden).toHaveBeenCalledWith({
+        body: { message: MANAGE_MEMORY_REQUIRED_MESSAGE },
+      });
       expect(service.recall).not.toHaveBeenCalled();
     });
 
