@@ -8,8 +8,8 @@
 import { LRUCache } from 'lru-cache';
 import type { Logger } from '@kbn/core/server';
 import type { JsonValue } from '@kbn/utility-types';
-import { safeOutputSize } from '../step/errors';
 import { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
+import { safeOutputSize } from '../step/errors';
 
 export type StepIoType = 'input' | 'output';
 
@@ -48,7 +48,8 @@ export class StepIoCache {
     this.lru = new LRUCache({
       maxSize,
       // Fallback size used when the caller does not supply an explicit byte count.
-      sizeCalculation: (entry: EsExecutionIo) => entry.size ?? toValidSize(safeOutputSize(entry.value)),
+      sizeCalculation: (entry: EsExecutionIo) =>
+        entry.size ?? toValidSize(safeOutputSize(entry.value)),
       dispose: cacheLogger
         ? (_entry, key, reason) => {
             if (reason === 'evict') {
