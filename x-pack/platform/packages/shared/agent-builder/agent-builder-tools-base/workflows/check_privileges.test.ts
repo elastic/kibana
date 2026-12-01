@@ -98,9 +98,9 @@ describe('workflow privilege checks', () => {
     it('denies execution reads when readExecution is missing', async () => {
       const { security } = createSecurityMock(false);
 
-      await expect(
-        hasWorkflowExecutionReadPrivilege({ security, request, spaceId })
-      ).resolves.toBe(false);
+      await expect(hasWorkflowExecutionReadPrivilege({ security, request, spaceId })).resolves.toBe(
+        false
+      );
     });
   });
 
