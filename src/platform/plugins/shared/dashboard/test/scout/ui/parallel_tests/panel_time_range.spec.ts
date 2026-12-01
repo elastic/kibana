@@ -11,7 +11,7 @@ import { spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import type { PageObjects } from '@kbn/scout';
 import {
-  DASHBOARD_A11Y_EXCLUDE,
+  CUSTOMIZE_PANEL_A11Y_INCLUDE,
   LENS_BASIC_KIBANA_ARCHIVE,
   LENS_BASIC_DATA_VIEW,
   LENS_BASIC_TIME_RANGE,
@@ -72,7 +72,7 @@ spaceTest.describe('Panel time range (dashboard)', { tag: tags.deploymentAgnosti
       await spaceTest.step('customize panel flyout has no accessibility violations', async () => {
         await pageObjects.dashboard.openCustomizePanel();
         await pageObjects.dashboard.enableCustomTimeRange();
-        const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
+        const { violations } = await page.checkA11y({ include: CUSTOMIZE_PANEL_A11Y_INCLUDE });
         expect(violations).toStrictEqual([]);
       });
 
