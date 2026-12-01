@@ -9,7 +9,7 @@
 
 import { RedirectManager } from './redirect_manager';
 import { MockUrlService } from '../../mocks';
-import type { MigrateFunction } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunction } from '@kbn/kibana-utils-common';
 
 const setup = () => {
   const url = new MockUrlService();

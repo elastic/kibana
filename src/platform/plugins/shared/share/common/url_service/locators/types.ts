@@ -14,7 +14,7 @@ import type {
   PersistableState,
   PersistableStateService,
   VersionedState,
-} from '@kbn/kibana-utils-plugin/common';
+} from '@kbn/kibana-utils-common';
 import type { TimeRange } from '@kbn/es-query';
 import type { GetRedirectUrlOptions } from './redirect';
 

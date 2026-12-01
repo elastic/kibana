@@ -29,22 +29,16 @@ import type {
   BaseStateContainer,
   INullableBaseStateContainer,
   StateContainer,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import {
   createKbnUrlStateStorage,
   createStateContainer,
   getStateFromKbnUrl,
   syncState,
   useContainerSelector,
-} from '@kbn/kibana-utils-plugin/public';
-import type {
-  TodoActions,
-  TodoState,
-} from '@kbn/kibana-utils-plugin/demos/state_containers/todomvc';
-import {
-  defaultState,
-  pureTransitions,
-} from '@kbn/kibana-utils-plugin/demos/state_containers/todomvc';
+} from '@kbn/kibana-utils-browser';
+import type { TodoActions, TodoState } from './todo_state';
+import { defaultState, pureTransitions } from './todo_state';
 
 interface TodoAppProps {
   filter: 'completed' | 'not-completed' | null;

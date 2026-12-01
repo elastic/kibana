@@ -36,11 +36,11 @@ dependsOn:
   - '@kbn/recently-accessed'
   - '@kbn/content-management-content-insights-public'
   - '@kbn/content-management-favorites-public'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/shared-ux-table-persist'
   - '@kbn/react-query'
   - '@kbn/shared-ux-utility'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package

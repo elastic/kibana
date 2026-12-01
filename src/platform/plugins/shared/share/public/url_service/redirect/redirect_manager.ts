@@ -9,7 +9,7 @@
 
 import type { CoreSetup } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import { migrateToLatest } from '@kbn/kibana-utils-plugin/common';
+import { migrateToLatest } from '@kbn/kibana-utils-common';
 import type { Location } from 'history';
 import { BehaviorSubject } from 'rxjs';
 import type { UrlService } from '../../../common/url_service';
@@ -83,7 +83,7 @@ export class RedirectManager {
         let redirectUrl = (locatorState as LegacyShortUrlLocatorParams).url;
         const storeInSessionStorage = core.uiSettings.get('state:storeInSessionStorage');
         if (storeInSessionStorage) {
-          const { hashUrl } = await import('@kbn/kibana-utils-plugin/public');
+          const { hashUrl } = await import('@kbn/kibana-utils-browser');
           redirectUrl = hashUrl(redirectUrl);
         }
 

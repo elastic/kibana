@@ -18,7 +18,6 @@ project:
   sourceRoot: src/platform/plugins/shared/share
 dependsOn:
   - '@kbn/core'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/utility-types'
   - '@kbn/i18n'
   - '@kbn/i18n-react'
@@ -46,6 +45,8 @@ dependsOn:
   - '@kbn/scout'
   - '@kbn/ui-callout'
   - '@kbn/core-http-browser'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

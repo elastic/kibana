@@ -8,7 +8,7 @@
  */
 
 import assert from 'assert';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/common';
+import { createGetterSetter } from '@kbn/kibana-utils-common';
 import type { FileKindBase } from '@kbn/shared-ux-file-types';
 import type { FileKind } from '../types';
 
