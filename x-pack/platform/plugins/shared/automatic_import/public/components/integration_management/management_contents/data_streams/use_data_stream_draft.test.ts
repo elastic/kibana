@@ -71,4 +71,17 @@ describe('isFixableInTable', () => {
   it('is false for an ECS field', () => {
     expect(isFixableInTable(failure('@timestamp'), fieldMappings)).toBe(false);
   });
+
+  it('is false for an approved data stream or an error about an approved type', () => {
+    expect(isFixableInTable(failure('bytes'), fieldMappings, true)).toBe(false);
+    expect(
+      isFixableInTable(
+        {
+          status: 'failure',
+          field_errors: [{ name: 'bytes', issue: 'not_numeric', approved_type: 'long' }],
+        },
+        fieldMappings
+      )
+    ).toBe(false);
+  });
 });

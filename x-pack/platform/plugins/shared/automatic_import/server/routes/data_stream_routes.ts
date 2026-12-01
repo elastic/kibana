@@ -230,6 +230,11 @@ const applyDataStreamEditsRoute = (
             acknowledge_breaking_changes: acknowledgeBreakingChanges = false,
           } = request.body;
 
+          // Previews are replaced as the user types, so stop their Elasticsearch work when the
+          // browser cancels. Saves always run to the end.
+          const abortController = new AbortController();
+          if (dryRun) request.events.aborted$.subscribe(() => abortController.abort());
+
           const result = await automaticImportService.applyDataStreamEdits({
             integrationId,
             dataStreamId,
@@ -241,6 +246,7 @@ const applyDataStreamEditsRoute = (
             esClient: automaticImport.esClient,
             fieldsMetadataClient: automaticImport.fieldsMetadataClient,
             sessionId: getSessionIdHeader(request.headers),
+            abortSignal: abortController.signal,
           });
 
           return response.ok({ body: result });

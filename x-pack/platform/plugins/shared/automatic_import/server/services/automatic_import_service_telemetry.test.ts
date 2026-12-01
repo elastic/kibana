@@ -271,6 +271,39 @@ describe('AutomaticImportSetupService', () => {
       );
     });
 
+    it('does not approve a data stream whose reanalysis started after the first check', async () => {
+      const mockUpdateIntegration = jest.fn().mockResolvedValue({});
+      const mockUpdateApprovedFieldTypes = jest.fn();
+
+      asPrivate(service).savedObjectService = {
+        getIntegration: jest.fn().mockResolvedValue({
+          integration_id: 'integration-123',
+          status: 'completed',
+          metadata: { title: 't', version: '0.0.1' },
+        }),
+        getAllDataStreams: jest
+          .fn()
+          .mockResolvedValue([{ data_stream_id: 'ds-1', job_info: { status: 'completed' } }]),
+        getDataStream: jest.fn().mockResolvedValue({
+          attributes: { data_stream_id: 'ds-1', job_info: { status: 'pending' } },
+          version: 'reanalyzing-ds-1',
+        }),
+        updateIntegration: mockUpdateIntegration,
+        updateDataStreamApprovedFieldTypes: mockUpdateApprovedFieldTypes,
+      } as unknown as AutomaticImportSavedObjectService;
+
+      await expect(
+        service.approveIntegration({
+          integrationId: 'integration-123',
+          authenticatedUser: { username: 'approver-user' } as AuthenticatedUser,
+          version: '1.2.3',
+          categories: ['security'],
+        })
+      ).rejects.toThrow('until all data streams are completed');
+      expect(mockUpdateApprovedFieldTypes).not.toHaveBeenCalled();
+      expect(mockUpdateIntegration).not.toHaveBeenCalled();
+    });
+
     it('does not approve when a data stream changes after its stamp', async () => {
       const mockUpdateIntegration = jest.fn().mockResolvedValue({});
       const getDataStream = jest
@@ -708,7 +741,7 @@ describe('AutomaticImportSetupService', () => {
     });
 
     it('removes a deleted data stream from the approval snapshot', async () => {
-      const mockUpdateIntegration = jest.fn().mockResolvedValue(undefined);
+      let updated: { metadata: { last_approved_data_stream_ids?: string[] } } | undefined;
       const metadata = {
         version: '1.0.0',
         last_approved_data_stream_ids: ['data-stream-456', 'data-stream-other'],
@@ -734,19 +767,14 @@ describe('AutomaticImportSetupService', () => {
         deleteDataStream: jest.fn().mockResolvedValue(undefined),
         updateDataStreamStatus: jest.fn().mockResolvedValue(undefined),
         getIntegration: mockGetIntegration,
-        updateIntegration: mockUpdateIntegration,
+        updateIntegrationAttributes: jest.fn().mockImplementation(async (_id, update) => {
+          updated = update({ status: 'approved', metadata });
+        }),
       } as unknown as AutomaticImportSavedObjectService;
 
       await service.deleteDataStream('integration-123', 'data-stream-456');
 
-      expect(mockUpdateIntegration).toHaveBeenCalledWith(
-        expect.objectContaining({
-          metadata: expect.objectContaining({
-            last_approved_data_stream_ids: ['data-stream-other'],
-          }),
-        }),
-        '1.0.0'
-      );
+      expect(updated?.metadata.last_approved_data_stream_ids).toEqual(['data-stream-other']);
     });
 
     it('should throw error if saved object service is not initialized', async () => {

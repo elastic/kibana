@@ -177,6 +177,11 @@ const getIssueDescription = (issue: string | undefined, type: string): string =>
         defaultMessage:
           'This generated processor can’t change the type of this field. Remove it from the ingest pipeline.',
       });
+    case 'mixed_array_shape':
+      return i18n.translate('xpack.automaticImport.mappingEditor.issue.mixedArrayShape', {
+        defaultMessage:
+          'This field is inside an array in some samples and an object in others, so its type can’t be changed here. Convert it in the ingest pipeline instead.',
+      });
     case 'approved_field_locked':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.approvedFieldLocked', {
         defaultMessage: 'Changing the type of this field could break data that is already indexed.',

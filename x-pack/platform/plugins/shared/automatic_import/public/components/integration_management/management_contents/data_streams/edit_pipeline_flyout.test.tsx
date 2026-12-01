@@ -1088,6 +1088,74 @@ describe('EditPipelineFlyout', () => {
       );
     });
 
+    it('sends the revert when the saved type is picked after a failed preview', async () => {
+      mockApplyEdits.mockResolvedValueOnce({
+        status: 'failure',
+        field_errors: [
+          {
+            name: 'test.number',
+            issue: 'convert_failed',
+            failing_documents: 1,
+            total_documents: 1,
+          },
+        ],
+      });
+      mockUIState.selectedPipelineTab = 'pipeline';
+      const { rerender } = render(<EditPipelineFlyout {...defaultProps} />);
+
+      await userEvent.click(screen.getByTestId('code-editor-change'));
+      await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
+      await waitFor(() => expect(mockSelectPipelineTab).toHaveBeenCalledWith('table'));
+      mockUIState.selectedPipelineTab = 'table';
+      rerender(<EditPipelineFlyout {...defaultProps} />);
+
+      await userEvent.click(screen.getByTestId('mappingEditorInlineTypeSelect-test.number'));
+      await userEvent.click(screen.getByTestId('mappingEditorTypeOption-long'));
+      await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
+
+      expect(mockApplyEdits).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          dryRun: false,
+          changes: expect.arrayContaining([{ name: 'test.number', type: 'long' }]),
+        })
+      );
+    });
+
+    it('stays on the pipeline tab for errors on an approved data stream', async () => {
+      mockUseGetDataStreamResults.mockReturnValue({
+        data: createMockResults({
+          approved_field_types: [{ name: 'test.number', type: 'long' }],
+          data_stream_approved: true,
+        }),
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: jest.fn(),
+      });
+      mockApplyEdits.mockResolvedValue({
+        status: 'failure',
+        field_errors: [
+          {
+            name: 'test.number',
+            issue: 'not_numeric',
+            failing_documents: 1,
+            total_documents: 1,
+            approved_type: 'long',
+          },
+        ],
+      });
+      mockUIState.selectedPipelineTab = 'pipeline';
+      render(<EditPipelineFlyout {...defaultProps} />);
+
+      await userEvent.click(screen.getByTestId('code-editor-change'));
+      await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
+
+      expect(await screen.findByTestId('editPipelineFlyoutFieldErrors')).toHaveTextContent(
+        'test.number'
+      );
+      expect(mockSelectPipelineTab).not.toHaveBeenCalled();
+    });
+
     it('stays on the pipeline tab when a preview error needs a pipeline fix', async () => {
       mockApplyEdits.mockResolvedValue({
         status: 'failure',

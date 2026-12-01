@@ -29,6 +29,15 @@ describe('field type overrides', () => {
       ]);
     });
 
+    it('reports a converted field whose parent is an array in some samples and an object in others', () => {
+      expect(
+        collectRuleErrors(
+          [{ name: 'rules.id', type: 'long', original_type: 'keyword' }],
+          [{ rules: [{ id: '1' }, { id: '2' }] }, { rules: { id: '3' } }]
+        )
+      ).toEqual([{ name: 'rules.id', issue: 'mixed_array_shape' }]);
+    });
+
     it('checks values of fields inside arrays of objects', () => {
       expect(
         collectRuleErrors(

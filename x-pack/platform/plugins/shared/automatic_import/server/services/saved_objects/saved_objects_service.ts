@@ -524,16 +524,25 @@ export class AutomaticImportSavedObjectService {
   public async getAllDataStreams(integrationId: string): Promise<DataStreamAttributes[]> {
     try {
       this.logger.debug('Getting all data streams');
-      const dataStreamsResponse: SavedObjectsFindResponse<DataStreamAttributes> =
-        await this.savedObjectsClient.find<DataStreamAttributes>({
-          type: DATA_STREAM_SAVED_OBJECT_TYPE,
-          filter: `${DATA_STREAM_SAVED_OBJECT_TYPE}.attributes.integration_id: ${JSON.stringify(
-            integrationId
-          )}`,
-          sortField: 'updated_at',
-          sortOrder: 'desc',
-        });
-      return dataStreamsResponse.saved_objects.map((dataStream) => dataStream.attributes);
+      // Read every page: approval stamps and checks all of an integration's data streams.
+      const perPage = 100;
+      const dataStreams: DataStreamAttributes[] = [];
+      for (let page = 1; ; page++) {
+        const dataStreamsResponse: SavedObjectsFindResponse<DataStreamAttributes> =
+          await this.savedObjectsClient.find<DataStreamAttributes>({
+            type: DATA_STREAM_SAVED_OBJECT_TYPE,
+            filter: `${DATA_STREAM_SAVED_OBJECT_TYPE}.attributes.integration_id: ${JSON.stringify(
+              integrationId
+            )}`,
+            sortField: 'updated_at',
+            sortOrder: 'desc',
+            page,
+            perPage,
+          });
+        const { saved_objects: savedObjects, total } = dataStreamsResponse;
+        dataStreams.push(...savedObjects.map((dataStream) => dataStream.attributes));
+        if (savedObjects.length < perPage || dataStreams.length >= total) return dataStreams;
+      }
     } catch (error) {
       this.logger.error(`Failed to get all data streams: ${error}`);
       throw error;

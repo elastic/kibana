@@ -21,7 +21,7 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { AutomaticImportTelemetryEventType } from '../../common';
 import { AutomaticImportService } from './automatic_import_service';
 import type { AutomaticImportPluginStartDependencies } from '../types';
-import { InvalidFieldTypeChangeError } from '../errors';
+import { IntegrationAlreadyExistsError, InvalidFieldTypeChangeError } from '../errors';
 import { validateFieldMappings } from './build_integration/validate_fields';
 
 jest.mock('./samples_index/index_service', () => ({
@@ -40,6 +40,8 @@ type Processor = Record<string, Record<string, unknown>>;
 
 const USER_PROCESSOR = { json: { field: 'message', target_field: 'parsed' } };
 const VERSION = 'WzEsMV0=';
+/** A harmless pipeline change, so a save isn't skipped as resubmitting what's stored. */
+const EDITED_PROCESSORS = [USER_PROCESSOR, { set: { field: 'extra', value: 'x' } }];
 
 const generatedConvert = (field: string, type: string, extras: Record<string, unknown> = {}) => ({
   convert: {
@@ -153,6 +155,7 @@ describe('AutomaticImportService data stream edits', () => {
     ingestPipeline,
     sessionId,
     version = VERSION,
+    abortSignal,
   }: {
     processors?: Array<Record<string, unknown>>;
     changes?: Array<{ name: string; type: string }>;
@@ -161,6 +164,7 @@ describe('AutomaticImportService data stream edits', () => {
     ingestPipeline?: string;
     sessionId?: string;
     version?: string;
+    abortSignal?: AbortSignal;
   } = {}) =>
     service.applyDataStreamEdits({
       integrationId: 'int_1',
@@ -171,6 +175,7 @@ describe('AutomaticImportService data stream edits', () => {
       dryRun,
       acknowledgeBreakingChanges,
       sessionId,
+      abortSignal,
       esClient: esClient as unknown as ElasticsearchClient,
       fieldsMetadataClient,
     });
@@ -413,13 +418,13 @@ describe('AutomaticImportService data stream edits', () => {
     it('keeps approved types when the pipeline infers a different type', async () => {
       approve([{ name: 'code', type: 'keyword' }]);
 
-      const result = await applyEdits();
+      const result = await applyEdits({ processors: EDITED_PROCESSORS });
 
       expect(result.status).toBe('saved');
       expect(getSaved().fieldMapping).toEqual(
         expect.arrayContaining([{ name: 'code', type: 'keyword', is_ecs: false }])
       );
-      expect(getSaved().ingestPipeline.processors).toEqual([USER_PROCESSOR]);
+      expect(getSaved().ingestPipeline.processors).toEqual(EDITED_PROCESSORS);
       expect(getSaved().fieldTypeOverrides).toEqual([]);
     });
 
@@ -505,7 +510,7 @@ describe('AutomaticImportService data stream edits', () => {
       });
 
       it('fails a save that is not acknowledged and writes nothing', async () => {
-        expect(await applyEdits()).toEqual({
+        expect(await applyEdits({ processors: EDITED_PROCESSORS })).toEqual({
           status: 'failure',
           field_errors: [],
           removed_approved_fields: ['label', 'event.severity'],
@@ -522,7 +527,10 @@ describe('AutomaticImportService data stream edits', () => {
       });
 
       it('saves an acknowledged save and keeps the removed fields pinned', async () => {
-        const result = await applyEdits({ acknowledgeBreakingChanges: true });
+        const result = await applyEdits({
+          processors: EDITED_PROCESSORS,
+          acknowledgeBreakingChanges: true,
+        });
 
         expect(result).toEqual(
           expect.objectContaining({
@@ -640,7 +648,8 @@ describe('AutomaticImportService data stream edits', () => {
       expect(result).toEqual(
         expect.objectContaining({ status: 'saved', dropped_field_types: ['missing'] })
       );
-      expect(getSaved().fieldTypeOverrides).toEqual([]);
+      // Nothing else changed, so nothing is written.
+      expect(savedObjectService.updateDataStreamSavedObjectAttributes).not.toHaveBeenCalled();
     });
 
     it('needs no processor or second simulate for date edits with parseable values', async () => {
@@ -940,7 +949,8 @@ describe('AutomaticImportService data stream edits', () => {
         },
       });
       expect(esClient.ingest.simulate).toHaveBeenCalledWith(
-        expect.objectContaining({ verbose: true, docs: [{ _source: { message: 's1' } }] })
+        expect.objectContaining({ verbose: true, docs: [{ _source: { message: 's1' } }] }),
+        expect.anything()
       );
       expect(savedObjectService.updateDataStreamSavedObjectAttributes).not.toHaveBeenCalled();
     });
@@ -1132,7 +1142,7 @@ describe('AutomaticImportService data stream edits', () => {
   });
 
   it('saves nothing and keeps approval when nothing changed', async () => {
-    await applyEdits();
+    await applyEdits({ processors: EDITED_PROCESSORS });
     const saved = getSaved();
     dataStreamAttributes.field_type_overrides = saved.fieldTypeOverrides;
     dataStreamAttributes.result = {
@@ -1148,7 +1158,7 @@ describe('AutomaticImportService data stream edits', () => {
     savedObjectService.updateDataStreamSavedObjectAttributes.mockClear();
     reportEvent.mockClear();
 
-    const result = await applyEdits();
+    const result = await applyEdits({ processors: EDITED_PROCESSORS });
 
     expect(result).toEqual(expect.objectContaining({ status: 'saved', version: VERSION }));
     expect(savedObjectService.updateDataStreamSavedObjectAttributes).not.toHaveBeenCalled();
@@ -1230,6 +1240,102 @@ describe('AutomaticImportService data stream edits', () => {
         'Invalid ingest pipeline JSON'
       );
       expect(getReportedEdits()).toEqual(expect.objectContaining({ outcome: 'pipeline_errors' }));
+    });
+  });
+
+  describe('round 2 review fixes', () => {
+    it('returns a conflict, not "not completed", for a stale save during reanalysis', async () => {
+      dataStreamAttributes.job_info = { status: 'pending' };
+
+      const error = await applyEdits({ version: 'stale' }).catch((err) => err);
+
+      expect(SavedObjectsErrorHelpers.isConflictError(error)).toBe(true);
+    });
+
+    it('treats an unchanged pipeline as no change, even if its regenerated mapping differs', async () => {
+      integrationAttributes = {
+        integration_id: 'int_1',
+        status: 'approved',
+        metadata: { last_approved_data_stream_ids: ['ds_1'] },
+      };
+
+      const result = await applyEdits();
+
+      expect(result.status).toBe('saved');
+      expect(savedObjectService.updateDataStreamSavedObjectAttributes).not.toHaveBeenCalled();
+      expect(savedObjectService.updateIntegration).not.toHaveBeenCalled();
+    });
+
+    it('removes deleted data streams from the approved ids without losing concurrent removals', async () => {
+      integrationAttributes = {
+        integration_id: 'int_1',
+        status: 'completed',
+        metadata: { last_approved_data_stream_ids: ['ds_1', 'ds_2'] },
+      };
+      Object.assign(savedObjectService, {
+        deleteDataStream: jest.fn().mockResolvedValue(undefined),
+        updateDataStreamStatus: jest.fn().mockResolvedValue(undefined),
+      });
+      const internals = service as unknown as Record<string, unknown>;
+      internals.taskManagerService = {
+        removeDataStreamCreationTask: jest.fn().mockResolvedValue(undefined),
+      };
+      internals.samplesIndexService = {
+        deleteSamplesForDataStream: jest.fn().mockResolvedValue({ deleted: 0 }),
+      };
+
+      await Promise.all([
+        service.deleteDataStream('int_1', 'ds_1'),
+        service.deleteDataStream('int_1', 'ds_2'),
+      ]);
+
+      expect(integrationAttributes).toEqual(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ last_approved_data_stream_ids: [] }),
+        })
+      );
+    });
+
+    it('stores the approved ids when an update sends a legacy approved integration back', async () => {
+      integrationAttributes = {
+        integration_id: 'int_1',
+        status: 'approved',
+        metadata: { title: 'Integration', version: '1.0.0' },
+      };
+      savedObjectService.insertIntegration = jest
+        .fn()
+        .mockRejectedValue(new IntegrationAlreadyExistsError('exists'));
+
+      await service.createUpdateIntegration({
+        authenticatedUser: { username: 'user' },
+        integrationParams: { integrationId: 'int_1', title: 'Renamed' },
+      } as unknown as Parameters<AutomaticImportService['createUpdateIntegration']>[0]);
+
+      expect(savedObjectService.updateIntegration).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'completed',
+          metadata: expect.objectContaining({ last_approved_data_stream_ids: ['ds_1'] }),
+        }),
+        '1.1.0'
+      );
+    });
+  });
+
+  describe('cancelled previews', () => {
+    it('passes the signal to Elasticsearch and stops without reporting an invalid pipeline', async () => {
+      const controller = new AbortController();
+      esClient.ingest.simulate.mockImplementation(async (_request, options) => {
+        controller.abort();
+        expect(options?.signal).toBe(controller.signal);
+        throw new Error('Request aborted');
+      });
+
+      const error = await applyEdits({ dryRun: true, abortSignal: controller.signal }).catch(
+        (err: Error) => err
+      );
+
+      expect(error.message).not.toContain('Invalid ingest pipeline');
+      expect(esClient.ingest.simulate).toHaveBeenCalledTimes(1);
     });
   });
 

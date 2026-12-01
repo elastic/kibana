@@ -87,6 +87,7 @@ const PIPELINE_ONLY_ISSUES: ReadonlySet<string> = new Set([
   'approved_field_locked',
   'duplicate_generated_processor',
   'invalid_convert_type',
+  'mixed_array_shape',
   'unsupported_generated_processor',
 ]);
 
@@ -103,8 +104,11 @@ export const isFixableInTable = (
     pipeline_errors: pipelineErrors,
     removed_approved_fields: removedApprovedFields,
   }: DataStreamEditsFailure,
-  fieldMappings: readonly FieldMapping[] = []
+  fieldMappings: readonly FieldMapping[] = [],
+  isDataStreamApproved = false
 ): boolean => {
+  // Approved types can't change, so only the pipeline can fix these errors.
+  if (isDataStreamApproved) return false;
   const editableFields = new Set(
     fieldMappings
       .filter(({ is_ecs: isEcs, type }) => !isEcs && !NON_LEAF_TYPES.has(type))
@@ -115,8 +119,11 @@ export const isFixableInTable = (
     !removedApprovedFields?.length &&
     fieldErrors.length > 0 &&
     fieldErrors.every(
-      ({ name, issue }) =>
-        issue !== undefined && !PIPELINE_ONLY_ISSUES.has(issue) && editableFields.has(name)
+      ({ name, issue, approved_type: approvedType }) =>
+        issue !== undefined &&
+        !PIPELINE_ONLY_ISSUES.has(issue) &&
+        approvedType === undefined &&
+        editableFields.has(name)
     )
   );
 };
@@ -314,15 +321,18 @@ export const useDataStreamDraft = ({
       const savedType = data?.field_mapping.find(({ name }) => name === fieldName)?.type;
       const baseType =
         preview?.field_mapping.find(({ name }) => name === fieldName)?.type ?? savedType;
+      // Unsynced pipeline text can still hold a processor for this field, so keep the revert
+      // explicit until a preview rebuilds the processors.
+      const isSynced = pipelineText === syncedTextRef.current;
       setPendingTypes((current) => {
-        if (nextType === savedType && baseType === savedType) {
+        if (isSynced && nextType === savedType && baseType === savedType) {
           const { [fieldName]: _removed, ...remaining } = current;
           return remaining;
         }
         return { ...current, [fieldName]: nextType };
       });
     },
-    [data, preview]
+    [data, pipelineText, preview]
   );
 
   const applyFailure = useCallback((response: DataStreamEditsFailure) => {
@@ -466,7 +476,7 @@ export const useDataStreamDraft = ({
       if (response.status === 'failure') {
         setPendingTypes(pending);
         applyFailure(response);
-        return isFixableInTable(response, fieldMappings);
+        return isFixableInTable(response, fieldMappings, isDataStreamApproved);
       }
       applyPreview(response, pipelineText, parsed);
       return true;
@@ -487,6 +497,7 @@ export const useDataStreamDraft = ({
     fieldMappings,
     foldPipelineEdits,
     integrationId,
+    isDataStreamApproved,
     isEditable,
     pipelineText,
   ]);

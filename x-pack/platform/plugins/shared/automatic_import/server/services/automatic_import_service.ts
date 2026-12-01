@@ -221,6 +221,8 @@ interface ApplyDataStreamEditsParams {
   esClient: ElasticsearchClient;
   fieldsMetadataClient: IFieldsMetadataClient;
   sessionId?: string;
+  /** Stops the Elasticsearch work when the request is cancelled, for example a replaced preview. */
+  abortSignal?: AbortSignal;
 }
 
 interface EditsTelemetry {
@@ -390,7 +392,9 @@ export class AutomaticImportService {
             ? { connector_id: integrationParams.connectorId }
             : {}),
           metadata: {
-            ...existing.metadata,
+            ...(wasApproved
+              ? await this.withStoredApprovedIds(integrationParams.integrationId, existing)
+              : existing.metadata),
             version: newVersion,
             ...(integrationParams.title ? { title: integrationParams.title } : {}),
             ...(integrationParams.description
@@ -569,6 +573,12 @@ export class AutomaticImportService {
       const { attributes, version: dataStreamVersion } =
         await this.savedObjectService.getDataStream(dataStreamId, integrationId);
       assert(dataStreamVersion, `Data stream ${dataStreamId} is missing its saved object version.`);
+      // Reanalysis may have started since the list above was read.
+      if (attributes.job_info?.status !== TASK_STATUSES.completed) {
+        throw new Error(
+          `Cannot approve integration ${integrationId} until all data streams are completed`
+        );
+      }
       const stampedVersion = await this.savedObjectService.updateDataStreamApprovedFieldTypes(
         dataStreamId,
         integrationId,
@@ -711,18 +721,19 @@ export class AutomaticImportService {
     await this.savedObjectService.deleteDataStream(dataStreamId, integrationId, options);
 
     const integration = await this.savedObjectService.getIntegration(integrationId);
-    const approvedIds = integration.metadata?.last_approved_data_stream_ids;
-    if (approvedIds?.includes(dataStreamId)) {
-      await this.savedObjectService.updateIntegration(
-        {
-          ...integration,
+    if (integration.metadata?.last_approved_data_stream_ids?.includes(dataStreamId)) {
+      // From a fresh read, so concurrent deletes don't restore each other's ids.
+      await this.savedObjectService.updateIntegrationAttributes(integrationId, (current) => {
+        const approvedIds = current.metadata?.last_approved_data_stream_ids;
+        if (!approvedIds?.includes(dataStreamId)) return undefined;
+        return {
+          ...current,
           metadata: {
-            ...integration.metadata,
+            ...current.metadata,
             last_approved_data_stream_ids: approvedIds.filter((id) => id !== dataStreamId),
           },
-        },
-        integration.metadata?.version ?? '0.1.0'
-      );
+        };
+      });
     }
 
     await this.resetApprovedStatus(integrationId);
@@ -933,24 +944,26 @@ export class AutomaticImportService {
       acknowledgeBreakingChanges = false,
       esClient,
       fieldsMetadataClient,
+      abortSignal,
     } = params;
     const pipeline = parseIngestPipeline(ingestPipeline);
 
     const dataStreamSO = await this.savedObjectService.getDataStream(dataStreamId, integrationId);
-    const { job_info: jobInfo, result } = dataStreamSO.attributes;
-    if (jobInfo?.status !== TASK_STATUSES.completed || !result?.ingest_pipeline) {
-      throw new Error(`Data stream ${dataStreamId} has not completed yet`);
-    }
     assert(
       dataStreamSO.version,
       `Data stream ${dataStreamId} is missing its saved object version.`
     );
-    // Previews and saves without changes never reach the versioned write, so check here too.
+    // Previews and saves without changes never reach the versioned write, so check here too. It
+    // comes first, so a draft opened before reanalysis gets a conflict and reloads.
     if (version !== dataStreamSO.version) {
       throw SavedObjectsErrorHelpers.createConflictError(
         DATA_STREAM_SAVED_OBJECT_TYPE,
         dataStreamId
       );
+    }
+    const { job_info: jobInfo, result } = dataStreamSO.attributes;
+    if (jobInfo?.status !== TASK_STATUSES.completed || !result?.ingest_pipeline) {
+      throw new Error(`Data stream ${dataStreamId} has not completed yet`);
     }
     const { isApproved, approvedFieldTypes } = await this.getApproval(
       integrationId,
@@ -982,9 +995,10 @@ export class AutomaticImportService {
     const samples = await this.getSamplesOrThrow(integrationId, dataStreamId);
 
     const basePipeline = stripFieldTypeProcessors(pipeline);
-    const baseResponse = await this.simulatePipeline(esClient, basePipeline, samples);
+    const baseResponse = await this.simulatePipeline(esClient, basePipeline, samples, abortSignal);
     const pipelineErrors = await this.getPipelineRegressions({
       esClient,
+      abortSignal,
       samples,
       basePipeline,
       baseResponse,
@@ -1061,9 +1075,10 @@ export class AutomaticImportService {
     const finalPipeline = syncFieldTypeProcessors(pipeline, overrides, basePipelineDocs);
     const finalResponse = isEqual(finalPipeline, basePipeline)
       ? baseResponse
-      : await this.simulatePipeline(esClient, finalPipeline, samples);
+      : await this.simulatePipeline(esClient, finalPipeline, samples, abortSignal);
     const failingTags = await this.getGeneratedProcessorFailures({
       esClient,
+      abortSignal,
       samples,
       baseResponse,
       finalResponse,
@@ -1080,7 +1095,7 @@ export class AutomaticImportService {
       return fail({ status: 'failure', field_errors: conversionErrors });
     }
 
-    await this.assertValidFieldMappings(esClient, fieldMapping, dataStreamId);
+    await this.assertValidFieldMappings(esClient, fieldMapping, dataStreamId, abortSignal);
 
     const pipelineDocs = compactDocuments(getSimulatedDocuments(finalResponse)).slice(
       0,
@@ -1112,12 +1127,10 @@ export class AutomaticImportService {
         version: dataStreamSO.version,
       };
     }
-    // Saving nothing would still send an approved integration back for approval.
-    if (
-      isEqual(finalPipeline, result.ingest_pipeline) &&
-      isEqual(overrides, savedOverrides) &&
-      isEqual(fieldMapping, result.field_mapping)
-    ) {
+    // Saving nothing would still send an approved integration back for approval. The regenerated
+    // mapping isn't compared: it can differ from the stored one (field order, or fields from
+    // documents analysis left out) without any edit.
+    if (isEqual(finalPipeline, result.ingest_pipeline) && isEqual(overrides, savedOverrides)) {
       report('saved');
       return {
         status: 'saved',
@@ -1180,12 +1193,14 @@ export class AutomaticImportService {
    */
   private async getPipelineRegressions({
     esClient,
+    abortSignal,
     samples,
     basePipeline,
     baseResponse,
     savedPipeline,
   }: {
     esClient: ElasticsearchClient;
+    abortSignal?: AbortSignal;
     samples: string[];
     basePipeline: Pipeline;
     baseResponse: estypes.IngestSimulateResponse;
@@ -1198,7 +1213,12 @@ export class AutomaticImportService {
     let baselineFailedSamples = failedSamples.length;
     if (!isEqual(savedBasePipeline, basePipeline)) {
       try {
-        const savedResponse = await this.simulatePipeline(esClient, savedBasePipeline, samples);
+        const savedResponse = await this.simulatePipeline(
+          esClient,
+          savedBasePipeline,
+          samples,
+          abortSignal
+        );
         baselineFailedSamples = getPipelineFailures(savedResponse, samples).length;
       } catch (error) {
         this.logger.debug(`Saved ingest pipeline could not be simulated: ${error}`);
@@ -1213,7 +1233,8 @@ export class AutomaticImportService {
       basePipeline,
       groups.map(
         ({ error }) => failedSamples.find((failed) => failed.error === error)?.sample ?? ''
-      )
+      ),
+      abortSignal
     );
     return {
       failed_samples: failedSamples.length,
@@ -1237,12 +1258,14 @@ export class AutomaticImportService {
    */
   private async getGeneratedProcessorFailures({
     esClient,
+    abortSignal,
     samples,
     baseResponse,
     finalResponse,
     finalPipeline,
   }: {
     esClient: ElasticsearchClient;
+    abortSignal?: AbortSignal;
     samples: string[];
     baseResponse: estypes.IngestSimulateResponse;
     finalResponse: estypes.IngestSimulateResponse;
@@ -1262,7 +1285,8 @@ export class AutomaticImportService {
     const tags = await this.getFailingProcessorTags(
       esClient,
       finalPipeline,
-      failedIndexes.map((index) => samples[index])
+      failedIndexes.map((index) => samples[index]),
+      abortSignal
     );
     return new Map(failedIndexes.map((index, position) => [index, tags[position]]));
   }
@@ -1274,17 +1298,21 @@ export class AutomaticImportService {
   private async getFailingProcessorTags(
     esClient: ElasticsearchClient,
     pipeline: Pipeline,
-    samples: string[]
+    samples: string[],
+    abortSignal?: AbortSignal
   ): Promise<Array<string | undefined>> {
     if (pipeline.processors.length > MAX_PROCESSORS_FOR_FAILING_TAGS) {
       return samples.map(() => undefined);
     }
     try {
-      const response = await esClient.ingest.simulate({
-        pipeline: pipeline as unknown as estypes.IngestPipeline,
-        docs: samples.map((sample) => ({ _source: { message: sample } })),
-        verbose: true,
-      });
+      const response = await esClient.ingest.simulate(
+        {
+          pipeline: pipeline as unknown as estypes.IngestPipeline,
+          docs: samples.map((sample) => ({ _source: { message: sample } })),
+          verbose: true,
+        },
+        { signal: abortSignal }
+      );
       return response.docs.map(
         (doc) => doc.processor_results?.find(({ status }) => status === 'error')?.tag
       );
@@ -1335,17 +1363,22 @@ export class AutomaticImportService {
   private async simulatePipeline(
     esClient: ElasticsearchClient,
     pipeline: Pipeline,
-    samples: string[]
+    samples: string[],
+    abortSignal?: AbortSignal
   ): Promise<estypes.IngestSimulateResponse> {
     try {
-      return await esClient.ingest.simulate({
-        pipeline: pipeline as unknown as estypes.IngestPipeline,
-        docs: samples.map((sample) => ({
-          _source: { message: sample },
-        })),
-      });
+      return await esClient.ingest.simulate(
+        {
+          pipeline: pipeline as unknown as estypes.IngestPipeline,
+          docs: samples.map((sample) => ({
+            _source: { message: sample },
+          })),
+        },
+        { signal: abortSignal }
+      );
     } catch (e) {
-      if (isSecurityExceptionError(e)) throw e;
+      // A cancelled request or a missing privilege isn't a problem with the pipeline.
+      if (abortSignal?.aborted || isSecurityExceptionError(e)) throw e;
       throw new Error(
         `Invalid ingest pipeline: ${getElasticsearchErrorReason(
           e as Error | ElasticsearchErrorLike
@@ -1357,12 +1390,14 @@ export class AutomaticImportService {
   private async assertValidFieldMappings(
     esClient: ElasticsearchClient,
     fieldMapping: FieldMappingEntry[],
-    dataStreamId: string
+    dataStreamId: string,
+    abortSignal?: AbortSignal
   ): Promise<void> {
     const { valid, errors, cause } = await validateFieldMappings(
       esClient,
       fieldMapping,
-      this.logger
+      this.logger,
+      abortSignal
     );
     if (valid) return;
     // A missing privilege isn't a problem with the mappings, so the route can report it as a 403.
@@ -1370,6 +1405,27 @@ export class AutomaticImportService {
     throw new InvalidFieldTypeChangeError(
       `Invalid field mappings for ${dataStreamId}: ${errors.join(', ')}`
     );
+  }
+
+  /**
+   * Integrations approved before the approved ids were stored only count as approved while their
+   * status is approved. Returns their metadata with the ids stored, to use before leaving that status.
+   */
+  private async withStoredApprovedIds(
+    integrationId: string,
+    integration: IntegrationAttributes
+  ): Promise<IntegrationAttributes['metadata']> {
+    assert(this.savedObjectService, 'Saved Objects service not initialized.');
+    if (Array.isArray(integration.metadata.last_approved_data_stream_ids)) {
+      return integration.metadata;
+    }
+    const lastApprovedDataStreamIds = getLastApprovedDataStreamIdsFromMetadata(
+      integration,
+      await this.savedObjectService.getAllDataStreams(integrationId)
+    );
+    return lastApprovedDataStreamIds
+      ? { ...integration.metadata, last_approved_data_stream_ids: lastApprovedDataStreamIds }
+      : integration.metadata;
   }
 
   /** Resolves to true when an approved integration was sent back for approval. */
@@ -1382,28 +1438,11 @@ export class AutomaticImportService {
     const newVersion = bumpMinorVersion(currentVersion);
     const title = integration.metadata?.title ?? integrationId;
     const changelogEntry = this.createChangelogEntry(newVersion, title, integration.changelog);
-    // Integrations approved before the ids were stored only count as approved while approved, so
-    // store them before leaving that status.
-    const lastApprovedDataStreamIds = Array.isArray(
-      integration.metadata.last_approved_data_stream_ids
-    )
-      ? undefined
-      : getLastApprovedDataStreamIdsFromMetadata(
-          integration,
-          await this.savedObjectService.getAllDataStreams(integrationId)
-        );
     const updateData: IntegrationAttributes = {
       ...integration,
       status: TASK_STATUSES.completed,
       changelog: [changelogEntry, ...(integration.changelog ?? [])],
-      ...(lastApprovedDataStreamIds
-        ? {
-            metadata: {
-              ...integration.metadata,
-              last_approved_data_stream_ids: lastApprovedDataStreamIds,
-            },
-          }
-        : {}),
+      metadata: await this.withStoredApprovedIds(integrationId, integration),
     };
 
     await this.savedObjectService.updateIntegration(updateData, newVersion);

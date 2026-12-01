@@ -6,6 +6,7 @@
  */
 
 import expect from 'expect';
+import { Subject } from 'rxjs';
 import { SavedObjectsErrorHelpers, type IRouter } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { registerDataStreamRoutes } from './data_stream_routes';
@@ -288,8 +289,10 @@ describe('Data stream routes - apply edits', () => {
   let mockApplyDataStreamEdits: jest.Mock;
   let mockResponse: { ok: jest.Mock; custom: jest.Mock };
 
+  const aborted$ = new Subject<void>();
   const request = {
     headers: { 'x-session-id': 'session-1' },
+    events: { aborted$ },
     params: { integration_id: 'int_1', data_stream_id: 'ds_1' },
     body: {
       ingest_pipeline: { processors: [] },
@@ -400,6 +403,22 @@ describe('Data stream routes - apply edits', () => {
     expect(mockApplyDataStreamEdits).toHaveBeenCalledWith(
       expect.objectContaining({ acknowledgeBreakingChanges: true })
     );
+  });
+
+  it('aborts the preview work when the browser cancels a dry run', async () => {
+    mockApplyDataStreamEdits.mockResolvedValue({ status: 'preview' });
+
+    await routeHandler(
+      createMockContext(),
+      { ...request, body: { ...request.body, dry_run: true } },
+      mockResponse
+    );
+    const [[{ abortSignal }]] = mockApplyDataStreamEdits.mock.calls;
+    expect(abortSignal.aborted).toBe(false);
+
+    aborted$.next();
+
+    expect(abortSignal.aborted).toBe(true);
   });
 
   it('defaults changes to none and passes dry_run through', async () => {

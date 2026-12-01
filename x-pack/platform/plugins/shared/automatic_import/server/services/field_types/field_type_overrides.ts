@@ -11,6 +11,7 @@ import {
   getConvertType,
   getFieldTypeCompatibility,
   getFieldValue,
+  hasMixedArrayShape,
   isSupportedFieldType,
 } from '../../../common';
 import { InvalidFieldTypeChangeError } from '../../errors';
@@ -28,10 +29,17 @@ export const collectRuleErrors = (
   baseDocuments: SampleDocument[]
 ): FieldTypeError[] =>
   overrides.flatMap(({ name, type, original_type: originalType }) => {
+    const isConverted = getConvertType(originalType, type) !== undefined;
+    const documents = baseDocuments.filter(
+      (document): document is Record<string, unknown> => document !== undefined
+    );
+    if (isConverted && hasMixedArrayShape(documents, name)) {
+      return [{ name, issue: 'mixed_array_shape' }];
+    }
     const { status, issue, failingDocuments, totalDocuments } = getFieldTypeCompatibility(
       type,
       getDocumentValues(baseDocuments, name),
-      { isConverted: getConvertType(originalType, type) !== undefined }
+      { isConverted }
     );
     if (status !== 'certain_failure') return [];
     return [

@@ -93,6 +93,42 @@ describe('getFieldTypeCompatibility', () => {
     );
   });
 
+  it('checks the range of whole numbers with a leading plus sign', () => {
+    expect(getFieldTypeCompatibility('byte', ['+128'], { isConverted: true }).issue).toBe(
+      'out_of_range'
+    );
+    expect(getFieldTypeCompatibility('byte', ['+127']).status).toBe('compatible');
+  });
+
+  it('reports dates outside the date_nanos range', () => {
+    expect(getFieldTypeCompatibility('date_nanos', ['1960-01-01T00:00:00Z']).issue).toBe(
+      'out_of_range'
+    );
+    expect(getFieldTypeCompatibility('date_nanos', ['2300-01-01']).issue).toBe('out_of_range');
+    expect(getFieldTypeCompatibility('date_nanos', [-1]).issue).toBe('out_of_range');
+    expect(getFieldTypeCompatibility('date_nanos', ['1970-01-01', '2262-04-11']).status).toBe(
+      'compatible'
+    );
+    expect(getFieldTypeCompatibility('date', ['1960-01-01T00:00:00Z']).status).toBe('compatible');
+  });
+
+  it('reports malformed IPv6 addresses', () => {
+    expect(getFieldTypeCompatibility('ip', ['2001:::1']).issue).toBe('not_ip');
+    expect(getFieldTypeCompatibility('ip', ['1::2::3']).issue).toBe('not_ip');
+    expect(getFieldTypeCompatibility('ip', ['1:2:3:4:5:6:7:8:9']).issue).toBe('not_ip');
+    expect(getFieldTypeCompatibility('ip', ['12345::1']).issue).toBe('not_ip');
+    expect(
+      getFieldTypeCompatibility('ip', [
+        '2001:db8::1',
+        '::1',
+        '::',
+        '1:2:3:4:5:6:7:8',
+        '::ffff:10.0.0.1',
+        'fe80::1%eth0',
+      ]).status
+    ).toBe('compatible');
+  });
+
   it('only reads hexadecimal values that a convert processor parses', () => {
     expect(getFieldTypeCompatibility('long', ['0x1F']).issue).toBe('not_numeric');
     expect(getFieldTypeCompatibility('double', ['-0x1F']).issue).toBe('not_numeric');

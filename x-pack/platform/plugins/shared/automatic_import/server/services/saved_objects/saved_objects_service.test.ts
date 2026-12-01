@@ -225,4 +225,33 @@ describe('AutomaticImportSavedObjectService', () => {
       );
     });
   });
+  describe('getAllDataStreams', () => {
+    it('reads every page', async () => {
+      const dataStream = (id: string) => ({
+        id,
+        type: 'data_stream-config',
+        references: [],
+        score: 1,
+        attributes: { data_stream_id: id },
+      });
+      clientMock.find
+        .mockResolvedValueOnce({
+          saved_objects: Array.from({ length: 100 }, (_, i) => dataStream(`ds-${i}`)),
+          total: 101,
+          page: 1,
+          per_page: 100,
+        })
+        .mockResolvedValueOnce({
+          saved_objects: [dataStream('ds-100')],
+          total: 101,
+          page: 2,
+          per_page: 100,
+        });
+
+      const dataStreams = await service.getAllDataStreams('nginx');
+
+      expect(dataStreams).toHaveLength(101);
+      expect(clientMock.find).toHaveBeenCalledTimes(2);
+    });
+  });
 });

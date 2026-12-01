@@ -73,10 +73,32 @@ const FLOAT_MAXIMUMS: Readonly<Record<string, number>> = {
 };
 
 const IPV4_PATTERN = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
-const IPV6_PATTERN = /^[0-9a-fA-F:.]+(%[\w.]+)?$/;
+const IPV6_GROUP_PATTERN = /^[0-9a-fA-F]{1,4}$/;
+
+/** Counts the 16-bit groups of one side of `::`, or returns undefined when one is invalid. */
+const countIpv6Groups = (part: string, allowIpv4Tail: boolean): number | undefined => {
+  if (part === '') return 0;
+  const groups = part.split(':');
+  const last = groups[groups.length - 1];
+  const hasIpv4Tail = allowIpv4Tail && IPV4_PATTERN.test(last);
+  const hexGroups = hasIpv4Tail ? groups.slice(0, -1) : groups;
+  if (!hexGroups.every((group) => IPV6_GROUP_PATTERN.test(group))) return undefined;
+  return hexGroups.length + (hasIpv4Tail ? 2 : 0);
+};
+
+const isIpv6 = (value: string): boolean => {
+  const [address, zone] = value.split('%');
+  if (zone !== undefined && !/^[\w.]+$/.test(zone)) return false;
+  const halves = address.split('::');
+  if (halves.length > 2) return false;
+  if (halves.length === 1) return countIpv6Groups(address, true) === 8;
+  const head = countIpv6Groups(halves[0], false);
+  const tail = countIpv6Groups(halves[1], true);
+  return head !== undefined && tail !== undefined && head + tail < 8;
+};
 
 const isIp = (value: string): boolean =>
-  IPV4_PATTERN.test(value) || (value.includes(':') && IPV6_PATTERN.test(value));
+  IPV4_PATTERN.test(value) || (value.includes(':') && isIpv6(value));
 
 // The default date mapping format: `strict_date_optional_time||epoch_millis`.
 const STRICT_DATE_OPTIONAL_TIME_PATTERN =
@@ -111,6 +133,17 @@ const isDate = (value: unknown): boolean => {
   return STRICT_DATE_OPTIONAL_TIME_PATTERN.test(value) && hasValidDateParts(value);
 };
 
+// `date_nanos` stores nanoseconds since the epoch in a long: 1970 through 2262-04-11.
+const DATE_NANOS_MAX_MILLIS = 9223372036854;
+
+const isInDateNanosRange = (value: unknown): boolean => {
+  const millis =
+    typeof value === 'number' || EPOCH_MILLIS_PATTERN.test(String(value))
+      ? Number(value)
+      : Date.parse(String(value));
+  return millis >= 0 && millis <= DATE_NANOS_MAX_MILLIS;
+};
+
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -121,7 +154,7 @@ const toInteger = (value: unknown, allowHex = false): bigint | undefined => {
   if (typeof value === 'number') return Number.isInteger(value) ? BigInt(value) : undefined;
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
-  if (/^-?\d+$/.test(trimmed)) return BigInt(trimmed);
+  if (/^[+-]?\d+$/.test(trimmed)) return BigInt(trimmed);
   if (!allowHex) return undefined;
   const [, sign, digits] = HEX_INTEGER_PATTERN.exec(trimmed) ?? [];
   if (digits === undefined) return undefined;
@@ -192,7 +225,8 @@ const findValueIssue = (type: string, value: unknown, isConverted: boolean): Val
   }
 
   if (type === 'date' || type === 'date_nanos') {
-    return isDate(value) ? undefined : 'not_date';
+    if (!isDate(value)) return 'not_date';
+    return type === 'date_nanos' && !isInDateNanosRange(value) ? 'out_of_range' : undefined;
   }
 
   return undefined;

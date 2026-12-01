@@ -192,6 +192,35 @@ const getArrayOfObjectsSegments = (
   return [...arraySegments].sort((a, b) => a - b);
 };
 
+/**
+ * Whether a parent of the field is an array of objects in some samples and a single object in
+ * others. The generated processor can only convert one of those shapes.
+ */
+export const hasMixedArrayShape = (
+  documents: ReadonlyArray<Record<string, unknown>>,
+  fieldName: string
+): boolean => {
+  const segments = fieldName.split('.');
+  const arraySegments = new Set<number>();
+  const objectSegments = new Set<number>();
+
+  const visit = (value: unknown, index: number): void => {
+    if (index >= segments.length - 1 || !isPlainObject(value)) return;
+    const child = value[segments[index]];
+    if (Array.isArray(child)) {
+      const objects = child.filter(isPlainObject);
+      if (objects.length > 0) arraySegments.add(index);
+      objects.forEach((element) => visit(element, index + 1));
+    } else if (isPlainObject(child)) {
+      objectSegments.add(index);
+      visit(child, index + 1);
+    }
+  };
+
+  documents.forEach((document) => visit(document, 0));
+  return [...arraySegments].some((index) => objectSegments.has(index));
+};
+
 const buildConvertNode = ({
   basePath,
   segments,
