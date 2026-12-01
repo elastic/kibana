@@ -95,6 +95,17 @@ export const registerSmlCrawlerTaskDefinition = ({
             const { smlService, elasticsearch, savedObjects, uiSettings, logger } =
               await getCrawlerDeps();
 
+            const definition = smlService.getTypeDefinition(attachmentType);
+            if (!definition) {
+              logger.warn(
+                `SML crawler task: type definition '${attachmentType}' not found — removing task. Registered types: [${smlService
+                  .listTypeDefinitions()
+                  .map((t) => t.id)
+                  .join(', ')}]`
+              );
+              return { state: {}, shouldDeleteTask: true };
+            }
+
             const soClient = savedObjects.createInternalRepository();
             const uiSettingsClient = uiSettings.asScopedToClient(soClient);
             const experimentalFeaturesEnabled = await uiSettingsClient.get<boolean>(
@@ -108,17 +119,6 @@ export const registerSmlCrawlerTaskDefinition = ({
             }
 
             logger.debug(`SML crawler task starting for type '${attachmentType}'`);
-
-            const definition = smlService.getTypeDefinition(attachmentType);
-            if (!definition) {
-              logger.warn(
-                `SML crawler task: type definition '${attachmentType}' not found — skipping. Registered types: [${smlService
-                  .listTypeDefinitions()
-                  .map((t) => t.id)
-                  .join(', ')}]`
-              );
-              return { state: {} };
-            }
 
             const esClient = elasticsearch.client.asInternalUser;
 

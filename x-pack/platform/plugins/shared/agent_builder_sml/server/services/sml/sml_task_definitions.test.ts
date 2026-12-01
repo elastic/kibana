@@ -151,17 +151,29 @@ describe('sml_task_definitions', () => {
       });
     });
 
-    it('warns and returns when type definition not found', async () => {
+    it('warns and deletes the task when type definition not found', async () => {
       mockSmlService.getTypeDefinition.mockReturnValue(undefined);
       mockSmlService.listTypeDefinitions.mockReturnValue([{ id: 'dashboard' }]);
 
       const runner = getRegisteredTaskRunner({ attachmentType: 'unknown-type' });
       const result = await runner.run();
 
-      expect(result).toEqual({ state: {} });
+      expect(result).toEqual({ state: {}, shouldDeleteTask: true });
       expect(mockLogger.warn).toHaveBeenCalledWith(
-        "SML crawler task: type definition 'unknown-type' not found — skipping. Registered types: [dashboard]"
+        "SML crawler task: type definition 'unknown-type' not found — removing task. Registered types: [dashboard]"
       );
+      expect(mockCrawler.crawl).not.toHaveBeenCalled();
+    });
+
+    it('deletes the task for an unregistered type even when experimental features are disabled', async () => {
+      mockUiSettingsClient.get.mockResolvedValue(false);
+      mockSmlService.getTypeDefinition.mockReturnValue(undefined);
+
+      const runner = getRegisteredTaskRunner({ attachmentType: 'unknown-type' });
+      const result = await runner.run();
+
+      expect(result).toEqual({ state: {}, shouldDeleteTask: true });
+      expect(mockUiSettingsClient.get).not.toHaveBeenCalled();
       expect(mockCrawler.crawl).not.toHaveBeenCalled();
     });
 
