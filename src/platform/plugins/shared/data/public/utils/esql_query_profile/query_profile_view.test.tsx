@@ -744,8 +744,9 @@ describe('QueryProfileView', () => {
         await show();
         expect(sharedFirstShare()).toBeCloseTo(0.6, 2);
 
-        act(() => requests.reset());
+        // In one step, so that there is never a moment without a request that would clear them anyway.
         act(() => {
+          requests.reset();
           logRequest(requests, 'Documents', {
             query: QUERY,
             include_execution_metadata: true,
@@ -762,8 +763,8 @@ describe('QueryProfileView', () => {
         await screen.findByTestId('esqlQueryProfileShowOnQuery');
 
         // The same query is fetched again, for a new time range, so the profile is of an older request.
-        act(() => requests.reset());
         act(() => {
+          requests.reset();
           logRequest(requests, 'Documents', {
             query: QUERY,
             include_execution_metadata: true,

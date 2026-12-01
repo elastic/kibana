@@ -123,4 +123,16 @@ describe('the shared heat of the query on an editor', () => {
     // Not those of tab-a, even for a render, since a reader could act on them.
     expect(rendered[0]).toBe(other);
   });
+
+  it('renders once, not twice, for a reader that mounts when the shares are already set', () => {
+    act(() => setQueryProfileHeat('tab-a', heat));
+    let renders = 0;
+
+    renderHook(() => {
+      renders++;
+      return useQueryProfileHeat('tab-a');
+    });
+
+    expect(renders).toBe(1);
+  });
 });

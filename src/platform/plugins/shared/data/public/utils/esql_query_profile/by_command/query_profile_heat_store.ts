@@ -7,9 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useMemo } from 'react';
-import { BehaviorSubject, map } from 'rxjs';
-import useObservable from 'react-use/lib/useObservable';
+import { useSyncExternalStore } from 'react';
+import { BehaviorSubject } from 'rxjs';
 import type { QueryProfileHeat } from './query_profile_heat';
 
 /**
@@ -33,15 +32,16 @@ export const setQueryProfileHeat = (editorId: string, next: QueryProfileHeat | u
 export const clearQueryProfileHeat = (editorId: string): void =>
   setQueryProfileHeat(editorId, undefined);
 
-/** Re-renders when the shared heat of the editor changes, and not when that of another does. */
-export const useQueryProfileHeat = (editorId?: string): QueryProfileHeat | undefined => {
-  useObservable(
-    useMemo(
-      () => heats$.pipe(map((heats) => (editorId === undefined ? undefined : heats.get(editorId)))),
-      [editorId]
-    )
-  );
-  // Read now, not from the state of the subscription: when the id changes, that state still holds
-  // the shares of the editor the reader had before, until the new subscription answers.
-  return editorId === undefined ? undefined : heats$.getValue().get(editorId);
+const subscribe = (onChange: () => void): (() => void) => {
+  const subscription = heats$.subscribe(onChange);
+  return () => subscription.unsubscribe();
 };
+
+/**
+ * The shared heat of the editor. It is right from the first render, even when the id changes, and
+ * it renders again only when the heat of that editor changes, and not when that of another does.
+ */
+export const useQueryProfileHeat = (editorId?: string): QueryProfileHeat | undefined =>
+  useSyncExternalStore(subscribe, () =>
+    editorId === undefined ? undefined : heats$.getValue().get(editorId)
+  );
