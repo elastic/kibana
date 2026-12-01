@@ -22,7 +22,8 @@ import { useGetPackagePoliciesQuery, useGetIlmPoliciesQuery } from '../../../../
 
 import { useOutputs } from './components/hooks';
 
-import { StepDefinePackagePolicy } from './step_define_package_policy';
+import { StepDefinePackagePolicy as StepDefinePackagePolicyView } from './step_define_package_policy';
+import { usePackagePolicyVarGroups } from './components/hooks';
 
 jest.mock(
   '../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup',
@@ -78,6 +79,20 @@ const awsConnectors = [
     updated_at: '2026-11-26T10:00:00.000Z',
   },
 ];
+
+// The create and edit pages own the var-group hook and pass its state down; this does the same.
+const StepDefinePackagePolicy = (
+  props: Omit<React.ComponentProps<typeof StepDefinePackagePolicyView>, 'packageVarGroups'>
+) => {
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups: props.packageInfo.var_groups,
+    isAgentlessEnabled: props.isAgentlessSelected ?? false,
+    onSelectionsChange: props.updatePackagePolicy,
+    packagePolicy: props.packagePolicy,
+    isEditPage: props.isEditPage,
+  });
+  return <StepDefinePackagePolicyView {...props} packageVarGroups={packageVarGroups} />;
+};
 
 describe('StepDefinePackagePolicy', () => {
   const packageInfo: PackageInfo = {

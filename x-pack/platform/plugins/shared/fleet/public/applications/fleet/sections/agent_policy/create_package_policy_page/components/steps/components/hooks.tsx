@@ -11,6 +11,7 @@ import { useHistory } from 'react-router-dom';
 import { LICENCE_FOR_OUTPUT_PER_INTEGRATION } from '../../../../../../../../../common/constants';
 import type {
   AgentPolicy,
+  CloudProvider,
   NewPackagePolicy,
   PackagePolicyConfigRecord,
 } from '../../../../../../../../../common/types';
@@ -307,12 +308,23 @@ export function useVarGroupSelections({
   return { selections, handleSelectionChange };
 }
 
+/** The var-group state the define step renders; its owner (create or edit page) holds the hook. */
+export interface PackagePolicyVarGroupsState {
+  selections: VarGroupSelection;
+  handleSelectionChange: (groupName: string, optionName: string) => void;
+  effectiveHideInVarGroupOptions: Record<string, string[]> | undefined;
+  disabledIdentityFederationProviders: readonly CloudProvider[];
+}
+
 export function usePackagePolicyVarGroups({
   varGroups,
   packagePolicy,
   hideInVarGroupOptions,
   ...options
-}: Omit<UseVarGroupSelectionsParams, 'savedSelections' | 'streamVars' | 'varsForInference'>) {
+}: Omit<
+  UseVarGroupSelectionsParams,
+  'savedSelections' | 'streamVars' | 'varsForInference'
+>): PackagePolicyVarGroupsState {
   const savedSelections = packagePolicy?.var_group_selections;
   const disabledIdentityFederationProviders = useDisabledIdentityFederationProviders();
   const effectiveHideInVarGroupOptions = useMemo(

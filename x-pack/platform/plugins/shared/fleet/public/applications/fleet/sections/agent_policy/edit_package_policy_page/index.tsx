@@ -49,6 +49,7 @@ import {
   StepConfigurePackagePolicy,
   StepDefinePackagePolicy,
 } from '../create_package_policy_page/components';
+import { usePackagePolicyVarGroups } from '../create_package_policy_page/components/steps/components/hooks';
 import {
   applyIlmPolicyChange,
   applyNamespaceCustomizationChange,
@@ -181,6 +182,13 @@ export const EditPackagePolicyForm = memo<{
 
   // Derive var_group_selections from policy for edit mode
   const varGroups = packageInfo?.var_groups;
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups,
+    isAgentlessEnabled: hasAgentlessAgentPolicy,
+    onSelectionsChange: updatePackagePolicy,
+    packagePolicy,
+    isEditPage: true,
+  });
   const varGroupSelections = useMemo((): VarGroupSelection => {
     if (packagePolicy.var_group_selections) {
       return packagePolicy.var_group_selections;
@@ -597,6 +605,7 @@ export const EditPackagePolicyForm = memo<{
               submitAttempted={formState === 'INVALID'}
               isEditPage={true}
               isAgentlessSelected={hasAgentlessAgentPolicy}
+              packageVarGroups={packageVarGroups}
               agentPolicies={agentPolicies}
               onNamespaceCustomizationEnabledChange={(enabled, isInit) => {
                 namespaceCustomizationEnabledRef.current = enabled;
@@ -660,6 +669,7 @@ export const EditPackagePolicyForm = memo<{
       originalPackagePolicy,
       packageInfo,
       packagePolicy,
+      packageVarGroups,
       selectedTab,
       tabsViews,
       updatePackagePolicy,

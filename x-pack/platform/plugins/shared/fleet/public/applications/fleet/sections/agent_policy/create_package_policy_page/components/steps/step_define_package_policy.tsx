@@ -60,7 +60,7 @@ import {
   PackagePolicyInputVarField,
   VarGroupSelector,
 } from './components';
-import { useOutputs, usePackagePolicyVarGroups } from './components/hooks';
+import { useOutputs, type PackagePolicyVarGroupsState } from './components/hooks';
 import type { AwsIdentityFederationSetupProps } from '../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
 
 import { PackagePolicyAwsIdentityFederationSetup } from './components/package_policy_aws_identity_federation_setup';
@@ -91,7 +91,7 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
   onIlmPolicyChange?: (ilmPolicy: string | undefined, isInit?: boolean) => void;
   packagePolicyId?: string;
   deploymentSelector?: React.ReactNode;
-  packageVarGroups?: ReturnType<typeof usePackagePolicyVarGroups>;
+  packageVarGroups: PackagePolicyVarGroupsState;
   identityFederation?: {
     provider: CloudProvider;
     onReadyChange: (isReady: boolean) => void;
@@ -128,18 +128,11 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     // Form show/hide states
     const [isShowingAdvanced, setIsShowingAdvanced] = useState<boolean>(noAdvancedToggle);
 
-    const localPackageVarGroups = usePackagePolicyVarGroups({
-      varGroups: packageVarGroups ? undefined : varGroups,
-      isAgentlessEnabled: isAgentlessSelected,
-      onSelectionsChange: updatePackagePolicy,
-      packagePolicy,
-      isEditPage,
-    });
     const {
       selections: varGroupSelections,
       handleSelectionChange: handleVarGroupSelectionChange,
       effectiveHideInVarGroupOptions,
-    } = packageVarGroups ?? localPackageVarGroups;
+    } = packageVarGroups;
 
     const {
       isSelected: isCloudConnectorSelected,
