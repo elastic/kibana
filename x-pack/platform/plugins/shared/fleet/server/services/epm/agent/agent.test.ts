@@ -898,6 +898,37 @@ type: http
       },
     });
   });
+
+  it('compiles structured yaml secret references even when legacy variable omits type', () => {
+    const streamTemplate = `
+type: http
+{{#if check.request.headers}}
+check.request.headers: {{check.request.headers}}
+{{/if}}
+`;
+
+    const output = compileTemplate(
+      {
+        'check.request.headers': {
+          value: {
+            isSecretRef: true,
+            ids: ['hdr-1', 'hdr-2'],
+            yaml: '{"Authorization":"$co.elastic.secret{hdr-1}","X-Api-Key":"$co.elastic.secret{hdr-2}"}',
+          },
+        },
+      },
+      getMockedMetaVariable(),
+      streamTemplate
+    );
+
+    expect(output).toEqual({
+      type: 'http',
+      'check.request.headers': {
+        Authorization: '$co.elastic.secret{hdr-1}',
+        'X-Api-Key': '$co.elastic.secret{hdr-2}',
+      },
+    });
+  });
 });
 
 describe('mergeCompiledTemplates', () => {

@@ -14,6 +14,7 @@ import {
   PACKAGE_POLICY_CONDITION_MAX_LENGTH,
   VALIDATE_DATASTREAMS_PERMISSION_REGEX,
 } from '../../constants/package_policy';
+import { PACKAGE_POLICY_SECRET_IDS_MAX_SIZE } from '../../constants/secrets';
 
 const PACKAGE_POLICY_ID_MAX_LENGTH = 255;
 const PACKAGE_POLICY_NAME_MAX_LENGTH = 255;
@@ -580,7 +581,7 @@ export const SimplifiedVarsSchema = schema.recordOf(
       }),
       schema.object({
         ids: schema.arrayOf(schema.string({ maxLength: PACKAGE_POLICY_ID_MAX_LENGTH }), {
-          maxSize: 500,
+          maxSize: PACKAGE_POLICY_SECRET_IDS_MAX_SIZE,
         }),
         yaml: schema.maybe(
           schema.unboundedString({ reason: PACKAGE_POLICY_VARIABLE_VALUE_UNBOUNDED_REASON })

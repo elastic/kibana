@@ -2726,5 +2726,105 @@ describe('Package policy secrets', () => {
         { id: 'old-arg' },
       ]);
     });
+
+    it('extracts unquoted top-level numeric and boolean YAML scalars as secrets', async () => {
+      const policy = {
+        inputs: [
+          {
+            type: 'synthetics/http',
+            policy_template: 'synthetics',
+            enabled: true,
+            streams: [
+              {
+                enabled: true,
+                data_stream: { dataset: 'http', type: 'synthetics' },
+                vars: {
+                  password: { type: 'yaml', value: '123456' },
+                  'ssl.key': { type: 'yaml', value: 'true' },
+                },
+              },
+            ],
+          },
+        ],
+      } as unknown as NewPackagePolicy;
+
+      const result = await extractAndWriteSecrets({
+        packagePolicy: policy,
+        packageInfo: yamlSecretPackage,
+        esClient: esClientMock,
+      });
+
+      const storedValues = esClientMock.transport.request.mock.calls.map(
+        ([req]) => (req.body as { value: string }).value
+      );
+      expect(storedValues).toEqual(['123456', 'true']);
+
+      const streamVars = result.packagePolicy.inputs[0].streams[0].vars!;
+      expect(streamVars.password.value).toEqual({ id: 'secret-1', isSecretRef: true });
+      expect(streamVars['ssl.key'].value).toEqual({ id: 'secret-2', isSecretRef: true });
+    });
+
+    it('fails closed when a secret YAML variable contains invalid YAML', async () => {
+      const policy = {
+        inputs: [
+          {
+            type: 'synthetics/http',
+            policy_template: 'synthetics',
+            enabled: false,
+            streams: [
+              {
+                enabled: false,
+                data_stream: { dataset: 'http', type: 'synthetics' },
+                vars: {
+                  'check.request.headers': { type: 'yaml', value: 'invalid: [yaml' },
+                },
+              },
+            ],
+          },
+        ],
+      } as unknown as NewPackagePolicy;
+
+      await expect(
+        extractAndWriteSecrets({
+          packagePolicy: policy,
+          packageInfo: yamlSecretPackage,
+          esClient: esClientMock,
+        })
+      ).rejects.toThrow(/Invalid YAML in secret variable/);
+      expect(esClientMock.transport.request).not.toHaveBeenCalled();
+    });
+
+    it('rejects structured YAML secret variables exceeding 500 string leaves', async () => {
+      const manyHeaders = Object.fromEntries(
+        Array.from({ length: 501 }, (_, i) => [`X-Key-${i}`, `val-${i}`])
+      );
+      const policy = {
+        inputs: [
+          {
+            type: 'synthetics/http',
+            policy_template: 'synthetics',
+            enabled: true,
+            streams: [
+              {
+                enabled: true,
+                data_stream: { dataset: 'http', type: 'synthetics' },
+                vars: {
+                  'check.request.headers': { type: 'yaml', value: JSON.stringify(manyHeaders) },
+                },
+              },
+            ],
+          },
+        ],
+      } as unknown as NewPackagePolicy;
+
+      await expect(
+        extractAndWriteSecrets({
+          packagePolicy: policy,
+          packageInfo: yamlSecretPackage,
+          esClient: esClientMock,
+        })
+      ).rejects.toThrow(/exceeds maximum of 500 secret values/);
+      expect(esClientMock.transport.request).not.toHaveBeenCalled();
+    });
   });
 });

@@ -18,6 +18,7 @@ import type {
   UpdatePackagePolicy,
 } from '../../../common';
 import { SO_SEARCH_LIMIT } from '../../../common';
+import { PACKAGE_POLICY_SECRET_IDS_MAX_SIZE } from '../../../common/constants';
 import {
   doesPackageHaveIntegrations,
   getInputEffectiveName,
@@ -639,23 +640,37 @@ type SecretExtractionPlan =
       values: string[];
     };
 
-function collectYamlStringLeaves(node: unknown, values: string[]): void {
+function collectYamlStringLeaves(
+  node: unknown,
+  values: string[],
+  limit: number,
+  ancestors = new Set<object>()
+): void {
   if (typeof node === 'string') {
     if (node.length > 0) {
       values.push(node);
     }
     return;
   }
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      collectYamlStringLeaves(item, values);
-    }
+  if (!node || typeof node !== 'object') {
     return;
   }
-  if (node && typeof node === 'object') {
-    for (const val of Object.values(node)) {
-      collectYamlStringLeaves(val, values);
+  if (ancestors.has(node)) {
+    throw new PackagePolicyRequestError(
+      'Circular YAML references are not supported in secret variables'
+    );
+  }
+  ancestors.add(node);
+  try {
+    const children = Array.isArray(node) ? node : Object.values(node);
+    for (const child of children) {
+      collectYamlStringLeaves(child, values, limit, ancestors);
+      if (values.length > limit) {
+        return;
+      }
     }
+  } finally {
+    ancestors.delete(node);
   }
 }
 
@@ -708,8 +723,14 @@ function prepareSecretExtractions(secretPaths: SecretPathWithType[]): SecretExtr
     let parsed: unknown;
     try {
       parsed = parse(String(secretPath.value.value));
-    } catch {
-      continue;
+    } catch (err) {
+      // Fail closed: disabled streams skip YAML validation, so swallowing parse errors would
+      // leave malformed secret values in plaintext.
+      throw new PackagePolicyRequestError(
+        `Invalid YAML in secret variable "${secretPath.path.join('.')}": ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
     }
 
     if (typeof parsed === 'string') {
@@ -723,9 +744,25 @@ function prepareSecretExtractions(secretPaths: SecretPathWithType[]): SecretExtr
       continue;
     }
 
+    if (typeof parsed === 'number' || typeof parsed === 'boolean') {
+      plans.push({
+        secretPath,
+        kind: 'yaml-scalar',
+        value: String(parsed),
+      });
+      continue;
+    }
+
     if (parsed && typeof parsed === 'object') {
       const values: string[] = [];
-      collectYamlStringLeaves(parsed, values);
+      collectYamlStringLeaves(parsed, values, PACKAGE_POLICY_SECRET_IDS_MAX_SIZE);
+      if (values.length > PACKAGE_POLICY_SECRET_IDS_MAX_SIZE) {
+        throw new PackagePolicyRequestError(
+          `Secret YAML variable "${secretPath.path.join(
+            '.'
+          )}" exceeds maximum of ${PACKAGE_POLICY_SECRET_IDS_MAX_SIZE} secret values`
+        );
+      }
       if (values.length > 0) {
         plans.push({
           secretPath,

@@ -26,6 +26,7 @@ import type {
 import {
   DATASET_VAR_NAME,
   DATA_STREAM_TYPE_VAR_NAME,
+  PACKAGE_POLICY_SECRET_IDS_MAX_SIZE,
   VALIDATE_DATASTREAMS_PERMISSION_REGEX,
 } from '../constants';
 
@@ -671,6 +672,82 @@ export const validatePackagePolicy = (
   return validationResults;
 };
 
+const EXACT_COMPILED_SECRET_REF_RE = /^\$co\.elastic\.secret\{([^}]+)\}$/;
+
+function validateStructuredSecretYaml(
+  node: unknown,
+  allowedIds: Set<string>,
+  ancestors = new Set<object>()
+): 'unlisted-id' | 'literal-string' | null {
+  if (typeof node === 'string') {
+    if (node.length === 0) {
+      return null;
+    }
+    const exactMatch = EXACT_COMPILED_SECRET_REF_RE.exec(node);
+    if (exactMatch) {
+      return allowedIds.has(exactMatch[1]) ? null : 'unlisted-id';
+    }
+    for (const [, refId] of node.matchAll(/\$co\.elastic\.secret\{([^}]+)\}/g)) {
+      if (!allowedIds.has(refId)) {
+        return 'unlisted-id';
+      }
+    }
+    return 'literal-string';
+  }
+  if (!node || typeof node !== 'object' || ancestors.has(node)) {
+    return null;
+  }
+  ancestors.add(node);
+  try {
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        const err = validateStructuredSecretYaml(item, allowedIds, ancestors);
+        if (err) return err;
+      }
+      return null;
+    }
+    for (const [key, val] of Object.entries(node)) {
+      for (const [, refId] of key.matchAll(/\$co\.elastic\.secret\{([^}]+)\}/g)) {
+        if (!allowedIds.has(refId)) {
+          return 'unlisted-id';
+        }
+      }
+      const err = validateStructuredSecretYaml(val, allowedIds, ancestors);
+      if (err) return err;
+    }
+    return null;
+  } finally {
+    ancestors.delete(node);
+  }
+}
+
+function countYamlStringLeaves(
+  node: unknown,
+  limit: number,
+  ancestors = new Set<object>()
+): number {
+  if (typeof node === 'string') {
+    return node.length > 0 ? 1 : 0;
+  }
+  if (!node || typeof node !== 'object' || ancestors.has(node)) {
+    return 0;
+  }
+  ancestors.add(node);
+  let count = 0;
+  try {
+    const children = Array.isArray(node) ? node : Object.values(node);
+    for (const child of children) {
+      count += countYamlStringLeaves(child, limit - count, ancestors);
+      if (count > limit) {
+        return count;
+      }
+    }
+    return count;
+  } finally {
+    ancestors.delete(node);
+  }
+}
+
 export const validatePackagePolicyConfig = (
   configEntry: PackagePolicyConfigRecordEntry | undefined,
   varDef: RegistryVarsEntry,
@@ -750,6 +827,16 @@ export const validatePackagePolicyConfig = (
       return errors;
     }
 
+    if (parsedValue.ids && parsedValue.ids.length > PACKAGE_POLICY_SECRET_IDS_MAX_SIZE) {
+      errors.push(
+        i18n.translate('xpack.fleet.packagePolicyValidation.tooManySecretReferenceIds', {
+          defaultMessage: 'Secret reference is invalid, ids exceeds maximum of {max} entries',
+          values: { max: PACKAGE_POLICY_SECRET_IDS_MAX_SIZE },
+        })
+      );
+      return errors;
+    }
+
     if (parsedValue.yaml !== undefined) {
       if (typeof parsedValue.yaml !== 'string') {
         errors.push(
@@ -760,8 +847,9 @@ export const validatePackagePolicyConfig = (
         return errors;
       }
 
+      let parsedSecretYaml: unknown;
       try {
-        safeLoadYaml(parsedValue.yaml);
+        parsedSecretYaml = safeLoadYaml(parsedValue.yaml);
       } catch (e) {
         errors.push(
           i18n.translate('xpack.fleet.packagePolicyValidation.invalidYamlFormatErrorMessage', {
@@ -771,21 +859,29 @@ export const validatePackagePolicyConfig = (
         return errors;
       }
 
-      // Every inline secret placeholder in yaml must appear in id/ids so reference
-      // tracking and reuse checks cover every secret that compilation will emit.
+      // Inspect the parsed YAML tree (not raw source text) so YAML escapes cannot smuggle
+      // unlisted secret IDs past reuse checks and plaintext string leaves cannot slip through.
       const allowedIds = new Set<string>(
         parsedValue.ids ?? (parsedValue.id ? [parsedValue.id] : [])
       );
-      for (const [, refId] of parsedValue.yaml.matchAll(/\$co\.elastic\.secret\{([^}]+)\}/g)) {
-        if (!allowedIds.has(refId)) {
-          errors.push(
-            i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlId', {
-              defaultMessage:
-                'Secret reference is invalid, yaml references a secret id not listed in id or ids',
-            })
-          );
-          return errors;
-        }
+      const yamlSecretError = validateStructuredSecretYaml(parsedSecretYaml, allowedIds);
+      if (yamlSecretError === 'unlisted-id') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlId', {
+            defaultMessage:
+              'Secret reference is invalid, yaml references a secret id not listed in id or ids',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'literal-string') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlValue', {
+            defaultMessage:
+              'Secret reference is invalid, yaml must not contain plaintext string values',
+          })
+        );
+        return errors;
       }
     }
 
@@ -797,6 +893,20 @@ export const validatePackagePolicyConfig = (
       // Coerce to string before parsing to match the behavior of js-yaml.load,
       // which internally calls String(input). The yaml package requires a string.
       parsedValue = safeLoadYaml(String(value));
+      if (
+        varDef.secret === true &&
+        parsedValue &&
+        typeof parsedValue === 'object' &&
+        countYamlStringLeaves(parsedValue, PACKAGE_POLICY_SECRET_IDS_MAX_SIZE) >
+          PACKAGE_POLICY_SECRET_IDS_MAX_SIZE
+      ) {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.tooManySecretYamlValues', {
+            defaultMessage: 'Exceeds maximum of {max} secret values',
+            values: { max: PACKAGE_POLICY_SECRET_IDS_MAX_SIZE },
+          })
+        );
+      }
     } catch (e) {
       errors.push(
         i18n.translate('xpack.fleet.packagePolicyValidation.invalidYamlFormatErrorMessage', {
