@@ -100,6 +100,14 @@ apiTest.describe(
         });
         expect(after.body.version).not.toBe(before.body.version);
         expect(after.body.ingest_pipeline).toStrictEqual(BREAKING_PIPELINE);
+
+        // A saved change sends the integration back for approval.
+        const integration = await apiClient.get(
+          `${INTEGRATION_API_BASE_PATH}/${APPROVED_EDITS_INTEGRATION_ID}`,
+          { headers, responseType: 'json' }
+        );
+        expect(integration).toHaveStatusCode(200);
+        expect(integration.body.integrationResponse.status).toBe('completed');
       }
     );
   }

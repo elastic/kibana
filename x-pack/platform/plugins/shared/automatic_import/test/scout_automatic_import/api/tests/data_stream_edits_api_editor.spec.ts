@@ -30,9 +30,15 @@ apiTest.describe(
       await apiServices.autoImport.createCompletedDataStream({
         integrationId: EDITS_INTEGRATION_ID,
         dataStreamId: EDITS_DATA_STREAM_ID,
-        samples: ['{"bytes":"10"}', '{"bytes":"20"}'],
+        samples: [
+          '{"bytes":"10","rules":[{"port":"22"},{"port":"80"}]}',
+          '{"bytes":"20","rules":[{"port":"443"}]}',
+        ],
         ingestPipeline: INGEST_PIPELINE,
-        fieldMapping: [{ name: 'scout.bytes', type: 'keyword', is_ecs: false }],
+        fieldMapping: [
+          { name: 'scout.bytes', type: 'keyword', is_ecs: false },
+          { name: 'scout.rules.port', type: 'keyword', is_ecs: false },
+        ],
       });
       await esClient.indices.refresh({ index: SAMPLES_INDEX });
       const { cookieHeader } = await samlAuth.asAutoImportPipelineEditor();
@@ -52,14 +58,34 @@ apiTest.describe(
         });
         expect(before).toHaveStatusCode(200);
         const openedVersion: string = before.body.version;
+        const changes = [
+          { name: 'scout.bytes', type: 'long' },
+          { name: 'scout.rules.port', type: 'long' },
+        ];
 
-        const saved = await apiClient.put(`${dataStreamPath}/edits`, {
+        // A preview of the same edit saves nothing.
+        const preview = await apiClient.put(`${dataStreamPath}/edits`, {
           headers,
           body: {
             ingest_pipeline: INGEST_PIPELINE,
-            changes: [{ name: 'scout.bytes', type: 'long' }],
+            changes,
             version: openedVersion,
+            dry_run: true,
           },
+          responseType: 'json',
+        });
+        expect(preview).toHaveStatusCode(200);
+        expect(preview.body.status).toBe('preview');
+        const afterPreview = await apiClient.get(`${dataStreamPath}/results`, {
+          headers,
+          responseType: 'json',
+        });
+        expect(afterPreview.body.version).toBe(openedVersion);
+        expect(afterPreview.body.field_type_overrides).toStrictEqual([]);
+
+        const saved = await apiClient.put(`${dataStreamPath}/edits`, {
+          headers,
+          body: { ingest_pipeline: INGEST_PIPELINE, changes, version: openedVersion },
           responseType: 'json',
         });
         expect(saved).toHaveStatusCode(200);
@@ -73,7 +99,14 @@ apiTest.describe(
         expect(after).toHaveStatusCode(200);
         expect(after.body.field_type_overrides).toMatchObject([
           { name: 'scout.bytes', type: 'long' },
+          { name: 'scout.rules.port', type: 'long' },
         ]);
+        // Every element of the array of objects is converted, by a generated foreach.
+        const ports = after.body.results.flatMap(
+          (document: { scout?: { rules?: Array<{ port?: unknown }> } }) =>
+            (document.scout?.rules ?? []).map(({ port }) => port)
+        );
+        expect([...ports].sort((a, b) => Number(a) - Number(b))).toStrictEqual([22, 80, 443]);
         const bytesMapping = after.body.field_mapping.find(
           ({ name }: { name: string }) => name === 'scout.bytes'
         );
@@ -115,6 +148,7 @@ apiTest.describe(
         expect(afterStale.body.version).toBe(saved.body.version);
         expect(afterStale.body.field_type_overrides).toMatchObject([
           { name: 'scout.bytes', type: 'long' },
+          { name: 'scout.rules.port', type: 'long' },
         ]);
       }
     );

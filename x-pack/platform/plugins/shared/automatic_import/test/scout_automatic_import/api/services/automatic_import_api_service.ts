@@ -87,6 +87,8 @@ export function getAutoImportApiService(kbnClient: KbnClient): AutoImportApiServ
         path: `${BASE_PATH}/${integrationId}/data_streams/${dataStreamId}/upload`,
         headers: VERSION_HEADER,
         body: { samples, originalSource: { sourceType: 'file', sourceValue: 'scout.log' } },
+        // Samples are appended with generated ids, so a retried upload would duplicate them.
+        retries: 0,
       });
     },
 

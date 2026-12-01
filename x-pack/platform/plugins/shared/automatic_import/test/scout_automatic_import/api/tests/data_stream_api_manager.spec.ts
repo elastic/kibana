@@ -48,6 +48,7 @@ apiTest.describe('automatic_import Data Stream API (manager)', { tag: tags.state
         }
       );
       expect(uploadResponse).toHaveStatusCode(200);
+      expect(uploadResponse.body.errors).toBe(false);
       // The current version, so the request passes the version check and reaches the status check.
       const version = await apiServices.autoImport.getDataStreamVersion(
         MANAGER_DS_FLOW_INTEGRATION_ID,
