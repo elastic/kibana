@@ -132,6 +132,15 @@ describe('SegmentsPanel', () => {
     );
   });
 
+  it('leaves the JS error rate out while the URL text filter narrows only the page loads', () => {
+    renderPanel(BREAKDOWNS, false, { pageContains: [{ value: '/checkout', exclude: false }] });
+
+    const chrome = within(screen.getByRole('row', { name: /^Chrome/ }));
+    // The vitals carry no URL either, so they are those of every page as before.
+    expect(chrome.getByTestId('digitalExperienceSegmentVital-lcp')).toBeInTheDocument();
+    expect(chrome.queryByText('0.10')).not.toBeInTheDocument();
+  });
+
   it('says there is nothing to show without segments', () => {
     renderPanel(EMPTY);
 

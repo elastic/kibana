@@ -13,7 +13,7 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
-import type { OverviewFilters } from '../../../../../common/overview_filters';
+import { URL_FILTER_NAMES, type OverviewFilters } from '../../../../../common/overview_filters';
 import type { BreakdownItem, Breakdowns } from '../../../../../common/types/usage';
 import { DataPanel } from '../../../../components/data_panel';
 import { WebVitalValue } from '../../../../components/web_vital_badges';
@@ -40,7 +40,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.segments.title', 
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.segments.subtitle', {
   defaultMessage:
-    'The 75th percentile of the web vitals and the JS errors per page load of each browser, system, device and country. Select a row to filter the Overview by it.',
+    'The 75th percentile of the web vitals and the JS errors per page load of each browser, system, device and country. Select a row to filter the Overview by it. JS errors carry no URL, so a filter on the URL text leaves their rate out.',
 });
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.segments.empty', {
@@ -113,6 +113,9 @@ export function SegmentsPanel({
   );
   const { label: segmentLabel, items } = SEGMENTS.find(({ id }) => id === segment) ?? SEGMENTS[0];
   const rows = items(breakdowns);
+  // The URL text narrows the page loads but not the JS errors, which carry no URL, so the errors
+  // per page load would be those of every page over only the pages that match.
+  const isNarrowedByUrlText = URL_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
 
   const vitalColumn = (
     field: 'lcpP75Ms' | 'inpP75Ms',
@@ -174,7 +177,7 @@ export function SegmentsPanel({
       name: JS_ERRORS_PER_LOAD_LABEL,
       ...metricColumnPreset<BreakdownItem>(),
       render: (jsErrors: number | null, { pageLoads }: BreakdownItem) => {
-        return jsErrors === null || pageLoads === 0 ? (
+        return jsErrors === null || pageLoads === 0 || isNarrowedByUrlText ? (
           <EmptyCellValue />
         ) : (
           <span title={String(jsErrors)}>{formatErrorRate(jsErrors / pageLoads)}</span>

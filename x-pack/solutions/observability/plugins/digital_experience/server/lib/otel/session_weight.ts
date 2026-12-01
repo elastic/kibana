@@ -37,8 +37,8 @@ export const sessionWeightRuntimeMappings = (): estypes.MappingRuntimeFields => 
 
 /**
  * The documents of a bucket counted as the sessions they come from stand for: each sampled
- * session is `1 / rate` times as many. Sampling whole sessions doesn't skew percentiles or ratios,
- * only counts.
+ * session is `1 / rate` times as many. Percentiles and ratios of the recorded sessions are left
+ * as they are (see `extrapolatedCount`), only counts are scaled.
  */
 export const sessionWeightSum = (): estypes.AggregationsAggregationContainer => ({
   sum: { field: SESSION_WEIGHT_FIELD },

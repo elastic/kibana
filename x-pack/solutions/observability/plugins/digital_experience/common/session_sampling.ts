@@ -29,8 +29,11 @@ export const sessionRateEval = (): string => {
 
 /**
  * A count over every session, from the counts per session rate: each stands for `1 / rate` times
- * as many. Percentiles and ratios need no such correction, as sampling whole sessions at random
- * doesn't skew them, only the counts.
+ * as many. Percentiles and ratios of the recorded sessions are left as they are: sampling whole
+ * sessions at random doesn't skew them while the rate is unrelated to the experience. Where a
+ * segment holds sessions of different rates, they pool by how many were recorded, not by how many
+ * they stand for, so a rate that depends on the experience (say, a release that records more of its
+ * slow sessions) would bias them.
  */
 export const extrapolatedCount = <TRow extends { session_rate?: number }>(
   rows: readonly TRow[],

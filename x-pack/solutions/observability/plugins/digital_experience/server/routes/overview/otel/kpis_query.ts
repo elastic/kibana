@@ -98,7 +98,8 @@ const withUnmappedAsNull = (query: string): ComposerQuery =>
 
 /**
  * The load time and the request latency of one application's browser documents in one period.
- * Percentiles and averages over the sampled sessions need no correction for sampling.
+ * Percentiles and averages are over the recorded sessions as they are, and only counts are scaled
+ * (see `extrapolatedCount`).
  */
 export const overviewKpisQuery = (
   filters: OverviewFilters,
