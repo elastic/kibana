@@ -290,6 +290,7 @@ describe('Data stream routes - apply edits', () => {
   let mockResponse: { ok: jest.Mock; custom: jest.Mock };
 
   const aborted$ = new Subject<void>();
+  let editsLogger: ReturnType<ReturnType<typeof loggingSystemMock.create>['get']>;
   const request = {
     headers: { 'x-session-id': 'session-1' },
     events: { aborted$ },
@@ -338,11 +339,29 @@ describe('Data stream routes - apply edits', () => {
       },
     };
 
+    editsLogger = loggingSystemMock.create().get();
     registerDataStreamRoutes(
       mockRouter as unknown as IRouter<AutomaticImportPluginRequestHandlerContext>,
-      loggingSystemMock.create().get()
+      editsLogger
     );
     expect(routeHandler).toBeDefined();
+  });
+
+  it('logs a cancelled preview at debug level, not as an error', async () => {
+    mockApplyDataStreamEdits.mockImplementation(async () => {
+      aborted$.next();
+      throw new Error('Request aborted');
+    });
+
+    await routeHandler(
+      createMockContext(),
+      { ...request, body: { ...request.body, dry_run: true } },
+      mockResponse
+    );
+
+    expect(editsLogger.error).not.toHaveBeenCalled();
+    expect(editsLogger.debug).toHaveBeenCalled();
+    expect(mockResponse.custom).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 499 }));
   });
 
   it('requires the manage privilege', () => {

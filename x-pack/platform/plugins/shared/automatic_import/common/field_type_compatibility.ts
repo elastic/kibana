@@ -172,6 +172,14 @@ const toNumber = (value: unknown, allowHex = false): number | undefined => {
   return Number.isFinite(parsed) ? parsed : undefined;
 };
 
+// An integer mapping truncates decimals, so their whole part has to fit the range.
+const toTruncatedInteger = (value: unknown, allowHex: boolean): bigint | undefined => {
+  const integer = toInteger(value, allowHex);
+  if (integer !== undefined) return integer;
+  const number = toNumber(value, allowHex);
+  return number === undefined ? undefined : BigInt(Math.trunc(number));
+};
+
 // The `convert` processor parses decimal or `0x` hexadecimal whole numbers, without surrounding
 // spaces. The mapping is more lenient: it trims values and truncates decimals.
 const INTEGER_CONVERT_PATTERN = /^([+-]?\d+|-?0x[0-9a-fA-F]+)$/;
@@ -199,14 +207,14 @@ const findValueIssue = (type: string, value: unknown, isConverted: boolean): Val
 
   if (type in INTEGER_RANGES) {
     if (isConverted && !isIntegerConvertValue(value)) return 'not_integer';
-    const integer = toInteger(value, isConverted);
+    const integer = toTruncatedInteger(value, isConverted);
     if (integer === undefined) return undefined;
     const [minimum, maximum] = INTEGER_RANGES[type];
     return integer < minimum || integer > maximum ? 'out_of_range' : undefined;
   }
 
   if (type === 'unsigned_long') {
-    const integer = toInteger(value, isConverted);
+    const integer = toTruncatedInteger(value, isConverted);
     if (integer === undefined) return undefined;
     if (integer < 0n) return 'negative_value';
     return integer > UNSIGNED_LONG_MAX ? 'out_of_range' : undefined;

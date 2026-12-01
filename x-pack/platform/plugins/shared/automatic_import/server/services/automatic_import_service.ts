@@ -264,6 +264,26 @@ const getLastApprovedDataStreamIdsFromMetadata = (
 };
 
 /**
+ * Integrations approved before the approved ids were stored only count as approved while their
+ * status is approved. Returns their metadata with the ids stored, to use before leaving that status.
+ */
+const withStoredApprovedIds = (
+  integration: IntegrationAttributes,
+  dataStreams: DataStreamAttributes[]
+): IntegrationAttributes['metadata'] => {
+  if (Array.isArray(integration.metadata.last_approved_data_stream_ids)) {
+    return integration.metadata;
+  }
+  const lastApprovedDataStreamIds = getLastApprovedDataStreamIdsFromMetadata(
+    integration,
+    dataStreams
+  );
+  return lastApprovedDataStreamIds
+    ? { ...integration.metadata, last_approved_data_stream_ids: lastApprovedDataStreamIds }
+    : integration.metadata;
+};
+
+/**
  * The job phase is only meaningful while a data stream is still being generated. For terminal
  * statuses (completed, failed, cancelled) the stored phase is stale, so we filter it out here in
  * code rather than mutating the saved object to clear it.
@@ -393,7 +413,10 @@ export class AutomaticImportService {
             : {}),
           metadata: {
             ...(wasApproved
-              ? await this.withStoredApprovedIds(integrationParams.integrationId, existing)
+              ? withStoredApprovedIds(
+                  existing,
+                  await this.savedObjectService.getAllDataStreams(integrationParams.integrationId)
+                )
               : existing.metadata),
             version: newVersion,
             ...(integrationParams.title ? { title: integrationParams.title } : {}),
@@ -1407,49 +1430,38 @@ export class AutomaticImportService {
     );
   }
 
-  /**
-   * Integrations approved before the approved ids were stored only count as approved while their
-   * status is approved. Returns their metadata with the ids stored, to use before leaving that status.
-   */
-  private async withStoredApprovedIds(
-    integrationId: string,
-    integration: IntegrationAttributes
-  ): Promise<IntegrationAttributes['metadata']> {
-    assert(this.savedObjectService, 'Saved Objects service not initialized.');
-    if (Array.isArray(integration.metadata.last_approved_data_stream_ids)) {
-      return integration.metadata;
-    }
-    const lastApprovedDataStreamIds = getLastApprovedDataStreamIdsFromMetadata(
-      integration,
-      await this.savedObjectService.getAllDataStreams(integrationId)
-    );
-    return lastApprovedDataStreamIds
-      ? { ...integration.metadata, last_approved_data_stream_ids: lastApprovedDataStreamIds }
-      : integration.metadata;
-  }
-
   /** Resolves to true when an approved integration was sent back for approval. */
   private async resetApprovedStatus(integrationId: string): Promise<boolean> {
     assert(this.savedObjectService, 'Saved Objects service not initialized.');
     const integration = await this.savedObjectService.getIntegration(integrationId);
     if (integration.status !== TASK_STATUSES.approved) return false;
+    // Only integrations approved before the ids were stored need the data streams.
+    const dataStreams = Array.isArray(integration.metadata.last_approved_data_stream_ids)
+      ? []
+      : await this.savedObjectService.getAllDataStreams(integrationId);
 
-    const currentVersion = integration.metadata?.version || '0.1.0';
-    const newVersion = bumpMinorVersion(currentVersion);
-    const title = integration.metadata?.title ?? integrationId;
-    const changelogEntry = this.createChangelogEntry(newVersion, title, integration.changelog);
-    const updateData: IntegrationAttributes = {
-      ...integration,
-      status: TASK_STATUSES.completed,
-      changelog: [changelogEntry, ...(integration.changelog ?? [])],
-      metadata: await this.withStoredApprovedIds(integrationId, integration),
-    };
-
-    await this.savedObjectService.updateIntegration(updateData, newVersion);
-    this.logger.debug(
-      `Integration ${integrationId} status reset from approved to completed after data stream mutation`
-    );
-    return true;
+    // From a fresh read, so concurrent reanalyses and deletes keep their id removals.
+    let wasReset = false;
+    await this.savedObjectService.updateIntegrationAttributes(integrationId, (current) => {
+      wasReset = current.status === TASK_STATUSES.approved;
+      if (!wasReset) return undefined;
+      const newVersion = bumpMinorVersion(current.metadata?.version || '0.1.0');
+      const title = current.metadata?.title ?? integrationId;
+      const changelogEntry = this.createChangelogEntry(newVersion, title, current.changelog);
+      return {
+        ...current,
+        last_updated_at: new Date().toISOString(),
+        status: TASK_STATUSES.completed,
+        changelog: [changelogEntry, ...(current.changelog ?? [])],
+        metadata: { ...withStoredApprovedIds(current, dataStreams), version: newVersion },
+      };
+    });
+    if (wasReset) {
+      this.logger.debug(
+        `Integration ${integrationId} status reset from approved to completed after data stream mutation`
+      );
+    }
+    return wasReset;
   }
 
   private reportEditsSubmitted(payload: DataStreamEditsSubmittedPayload): void {

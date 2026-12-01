@@ -195,7 +195,9 @@ export const useDataStreamDraft = ({
       syncFieldTypeProcessors(
         data.ingest_pipeline as PipelineDefinition,
         data.field_type_overrides,
-        savedDocuments
+        savedDocuments,
+        // The saved processors were built from every sample; the results only hold some of them.
+        { keepUnchanged: true }
       )
     );
   }, [data, savedDocuments]);
@@ -435,7 +437,9 @@ export const useDataStreamDraft = ({
     } catch {
       return;
     }
-    const rebuilt = syncFieldTypeProcessors(parsed, getDraftEdits(pendingTypes), draftDocuments);
+    const rebuilt = syncFieldTypeProcessors(parsed, getDraftEdits(pendingTypes), draftDocuments, {
+      keepUnchanged: true,
+    });
     const text =
       JSON.stringify(rebuilt) === JSON.stringify(parsed)
         ? pipelineText

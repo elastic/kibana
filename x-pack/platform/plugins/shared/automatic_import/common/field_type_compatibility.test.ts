@@ -93,6 +93,13 @@ describe('getFieldTypeCompatibility', () => {
     );
   });
 
+  it('checks the range of decimals the mapping truncates', () => {
+    expect(getFieldTypeCompatibility('byte', [300.5]).issue).toBe('out_of_range');
+    expect(getFieldTypeCompatibility('byte', ['300.5']).issue).toBe('out_of_range');
+    expect(getFieldTypeCompatibility('byte', [127.9, '-128.5']).status).toBe('compatible');
+    expect(getFieldTypeCompatibility('unsigned_long', [-1.5]).issue).toBe('negative_value');
+  });
+
   it('checks the range of whole numbers with a leading plus sign', () => {
     expect(getFieldTypeCompatibility('byte', ['+128'], { isConverted: true }).issue).toBe(
       'out_of_range'

@@ -158,6 +158,36 @@ describe('syncFieldTypeProcessors', () => {
     ]);
   });
 
+  it('can keep an unchanged generated processor that the documents no longer show the shape of', () => {
+    const tag = 'automatic_import_field_type:vendor.items.number';
+    const existing = {
+      foreach: {
+        description: 'Converts vendor.items.number to match its long field type.',
+        tag,
+        field: 'vendor.items',
+        ignore_missing: true,
+        processor: {
+          convert: {
+            tag,
+            field: '_ingest._value.number',
+            type: 'long',
+            ignore_missing: true,
+            if: 'ctx._ingest._value.number != null',
+          },
+        },
+      },
+    };
+    const fieldTypes = [{ name: 'vendor.items.number', type: 'long', original_type: 'keyword' }];
+
+    expect(
+      syncFieldTypeProcessors({ processors: [existing] }, fieldTypes, [], { keepUnchanged: true })
+        .processors
+    ).toEqual([existing]);
+    expect(syncFieldTypeProcessors({ processors: [existing] }, fieldTypes, []).processors).toEqual([
+      expect.objectContaining({ convert: expect.anything() }),
+    ]);
+  });
+
   it('converts arrays of plain values without foreach', () => {
     const pipeline = syncFieldTypeProcessors(
       { processors: [] },

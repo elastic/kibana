@@ -218,6 +218,12 @@ const applyDataStreamEditsRoute = (
         },
       },
       withAvailability(async (context, request, response) => {
+        // Previews are replaced as the user types, so stop their Elasticsearch work when the
+        // browser cancels. Saves always run to the end.
+        const abortController = new AbortController();
+        if (request.body.dry_run) {
+          request.events.aborted$.subscribe(() => abortController.abort());
+        }
         try {
           const automaticImport = await context.automaticImport;
           const automaticImportService = automaticImport.automaticImportService;
@@ -229,11 +235,6 @@ const applyDataStreamEditsRoute = (
             dry_run: dryRun = false,
             acknowledge_breaking_changes: acknowledgeBreakingChanges = false,
           } = request.body;
-
-          // Previews are replaced as the user types, so stop their Elasticsearch work when the
-          // browser cancels. Saves always run to the end.
-          const abortController = new AbortController();
-          if (dryRun) request.events.aborted$.subscribe(() => abortController.abort());
 
           const result = await automaticImportService.applyDataStreamEdits({
             integrationId,
@@ -251,8 +252,13 @@ const applyDataStreamEditsRoute = (
 
           return response.ok({ body: result });
         } catch (err) {
-          logger.error(`applyDataStreamEditsRoute: Caught error: ${err}`);
           const automaticImportResponse = buildAutomaticImportResponse(response);
+          // A replaced preview is expected while typing, so it isn't an error.
+          if (abortController.signal.aborted) {
+            logger.debug(`applyDataStreamEditsRoute: Preview cancelled by the client`);
+            return automaticImportResponse.error({ statusCode: 499, body: 'Request cancelled' });
+          }
+          logger.error(`applyDataStreamEditsRoute: Caught error: ${err}`);
 
           if (SavedObjectsErrorHelpers.isConflictError(err)) {
             return automaticImportResponse.error({

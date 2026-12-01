@@ -333,12 +333,25 @@ const buildFieldTypeProcessor = ({
 export const syncFieldTypeProcessors = <T extends PipelineDefinition>(
   pipeline: T,
   fieldTypes: readonly FieldTypeEdit[],
-  documents: ReadonlyArray<Record<string, unknown>>
+  documents: ReadonlyArray<Record<string, unknown>>,
+  {
+    keepUnchanged = false,
+  }: {
+    /**
+     * Reuses a field's existing generated processor when its convert type is unchanged. The browser
+     * only has some of the samples, so they may not show the array shapes the processor handles.
+     */
+    keepUnchanged?: boolean;
+  } = {}
 ): T => {
   const existing = groupGeneratedProcessors(pipeline);
   const generated = fieldTypes.flatMap(({ name, type, original_type: originalType }) => {
     const convertType = getConvertType(originalType, type);
     if (!convertType) return [];
+    const [current] = existing.get(name) ?? [];
+    if (keepUnchanged && current && findConvertConfig(current)?.type === convertType) {
+      return [current];
+    }
     return [
       buildFieldTypeProcessor({
         fieldName: name,

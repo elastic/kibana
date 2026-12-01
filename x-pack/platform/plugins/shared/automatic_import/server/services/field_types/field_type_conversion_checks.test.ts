@@ -31,7 +31,16 @@ const respond = (docs: Array<Record<string, unknown> | undefined>) =>
 /** The second sample failed on `bytes`, and `on_failure` recorded the error without the tag. */
 const taglessFailure = respond([
   { doc: { _source: { count: 1, bytes: 10 } } },
-  { doc: { _source: { count: '2', bytes: '0xFFFFFFFFFFFFFFFFF', error: { message: ['x'] } } } },
+  {
+    doc: {
+      _source: {
+        count: '2',
+        bytes: '0xFFFFFFFFFFFFFFFFF',
+        error: { message: ['x'] },
+        event: { kind: 'pipeline_error' },
+      },
+    },
+  },
 ]);
 
 const convertFailed = (name: string) => ({
@@ -126,5 +135,32 @@ describe('collectConversionErrors', () => {
         failingTags: new Map(),
       })
     ).toEqual([]);
+  });
+
+  it('checks conversion on samples whose parsed data has an ordinary error field', () => {
+    expect(
+      collectConversionErrors({
+        overrides: [{ name: 'port', type: 'long', original_type: 'keyword' }],
+        baseDocuments: [{ port: '80', error: { message: 'NullPointerException' } }],
+        finalResponse: respond([
+          { doc: { _source: { port: '80', error: { message: 'NullPointerException' } } } },
+        ]),
+        finalPipeline: {
+          processors: [
+            {
+              convert: {
+                tag: 'automatic_import_field_type:port',
+                field: 'port',
+                type: 'long',
+                if: 'false',
+              },
+            },
+          ],
+        },
+        failingTags: new Map(),
+      })
+    ).toEqual([
+      { name: 'port', issue: 'convert_unsupported', failing_documents: 1, total_documents: 1 },
+    ]);
   });
 });

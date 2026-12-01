@@ -320,12 +320,11 @@ describe('AutomaticImportService data stream edits', () => {
       });
 
       expect(result.status).toBe('saved');
-      expect(savedObjectService.updateIntegration).toHaveBeenCalledWith(
+      expect(integrationAttributes).toEqual(
         expect.objectContaining({
           status: 'completed',
           metadata: expect.objectContaining({ last_approved_data_stream_ids: ['ds_1'] }),
-        }),
-        expect.any(String)
+        })
       );
     });
 
@@ -479,9 +478,11 @@ describe('AutomaticImportService data stream edits', () => {
       );
       expect(getSaved().ingestPipeline.processors).toEqual([USER_PROCESSOR, renamed]);
       expect(getSaved().approvedFieldTypes).toEqual([{ name: 'code', type: 'long' }]);
-      expect(savedObjectService.updateIntegration).toHaveBeenCalledWith(
-        expect.objectContaining({ status: 'completed' }),
-        '1.1.0'
+      expect(integrationAttributes).toEqual(
+        expect.objectContaining({
+          status: 'completed',
+          metadata: expect.objectContaining({ version: '1.1.0' }),
+        })
       );
     });
 
@@ -1317,6 +1318,35 @@ describe('AutomaticImportService data stream edits', () => {
           metadata: expect.objectContaining({ last_approved_data_stream_ids: ['ds_1'] }),
         }),
         '1.1.0'
+      );
+    });
+  });
+
+  describe('sending an integration back for approval', () => {
+    it('applies the reset to the latest integration, not a stale read', async () => {
+      const stale = {
+        integration_id: 'int_1',
+        status: 'approved',
+        metadata: { version: '1.0.0', last_approved_data_stream_ids: ['ds_1', 'ds_2'] },
+      };
+      // Reanalysis of ds_2 already removed its id from the stored integration.
+      integrationAttributes = {
+        ...stale,
+        metadata: { ...stale.metadata, last_approved_data_stream_ids: ['ds_1'] },
+      };
+      savedObjectService.getIntegration.mockResolvedValue(stale);
+
+      const result = await applyEdits({ processors: EDITED_PROCESSORS });
+
+      expect(result.status).toBe('saved');
+      expect(integrationAttributes).toEqual(
+        expect.objectContaining({
+          status: 'completed',
+          metadata: expect.objectContaining({
+            version: '1.1.0',
+            last_approved_data_stream_ids: ['ds_1'],
+          }),
+        })
       );
     });
   });
