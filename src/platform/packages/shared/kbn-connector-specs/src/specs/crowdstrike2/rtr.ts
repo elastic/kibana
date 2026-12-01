@@ -21,7 +21,7 @@ import {
   SCOPES,
 } from './constants';
 import type { FalconBody } from './client';
-import { falconMessage, falconRequest, resourcesOf, timing } from './client';
+import { errorsOf, falconMessage, falconRequest, resourcesOf, timing } from './client';
 import type { RtrHostResult } from './format';
 import {
   baseName,
@@ -171,7 +171,8 @@ export const getCommandStatus = async (
   ctx: ActionContext,
   tier: RtrTier,
   cloudRequestId: string,
-  sequenceId = 0
+  sequenceId = 0,
+  { failOnErrors = true } = {}
 ): Promise<CommandStatus> => {
   const response = await falconRequest(ctx, {
     method: 'GET',
@@ -181,6 +182,11 @@ export const getCommandStatus = async (
     scope: RTR_TIER_SCOPES[tier],
   });
   const resources = resourcesOf<Record<string, unknown>>(response.data);
+  if (failOnErrors && resources.length === 0 && errorsOf(response.data).length > 0) {
+    // No status record but errors: the command failed, so do not report it as still running.
+    // Later output chunks pass failOnErrors false: there, no record just means no more output.
+    throw new Error(`Falcon could not read the command status: ${falconMessage(response.data)}`);
+  }
   const first = resources[0] ?? {};
   return {
     complete: first.complete === true,
@@ -293,7 +299,9 @@ const readAllChunks = async (
       break;
     }
     previousMarker = marker;
-    current = await getCommandStatus(ctx, tier, cloudRequestId, sequenceId);
+    current = await getCommandStatus(ctx, tier, cloudRequestId, sequenceId, {
+      failOnErrors: false,
+    });
     if (current.resources.length === 0) {
       break;
     }

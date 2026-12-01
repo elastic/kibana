@@ -12,9 +12,7 @@ The CrowdStrike Falcon connector connects {{kib}} to the CrowdStrike Falcon API.
 
 It also manages custom indicators of compromise (IOCs), custom indicator of attack (IOA) rules, and quarantined files, searches IOA exclusions and Spotlight vulnerabilities, checks file and URL reputation with Falcon Intelligence, detonates files and URLs in Falcon Sandbox, and runs Falcon Next-Gen SIEM searches.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ aren't available to agents yet. You can run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**. Actions marked _(Workflows only)_ aren't available to agents. Use them in workflows, or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ## Create connectors in {{kib}} [define-crowdstrike2-ui]
 
@@ -126,16 +124,16 @@ The CrowdStrike Falcon connector exposes the following actions. List and search 
 `containHost`
 :   Network-contain hosts. The connector first reads each host's containment state: a host that is already `contained` or `containing` is skipped, and an unknown device ID is reported as `notFound`. Only the other hosts are sent. Returns `outcomes`, one per device ID with the status `requested`, `skipped` (with the reason), `notFound` or `failed` (with Falcon's message). Containment is asynchronous: read the state back with `getAgentDetails`.
 
-`liftContainment` _(API only)_
+`liftContainment` _(Workflows only)_
 :   Lift network containment on hosts. Like `containHost`, the connector first reads each host's state: a host that is already `normal` or `lift_pending` is skipped and an unknown device ID is `notFound`. Returns `outcomes` per device ID.
 
 `listHostGroups`
 :   List host groups with their name, type, assignment rule and description.
 
-`addHostGroupMembers` _(API only)_
+`addHostGroupMembers` _(Workflows only)_
 :   Add up to 100 hosts (device IDs) to a static host group, for example a group with a stricter prevention policy. The connector builds the host filter from the device IDs. Undo with `removeHostGroupMembers`. Falcon can take a minute or more to show the change in the host's `groups` (`getAgentDetails`), so wait before you read the host again to check the membership. The connector does not read the membership first and reports every host as `requested` in `outcomes` (`failed` when Falcon names the host in an error), including hosts that are already members.
 
-`removeHostGroupMembers` _(API only)_
+`removeHostGroupMembers` _(Workflows only)_
 :   Remove up to 100 hosts (device IDs) from a static host group. The hosts lose the policies of that group. Returns `outcomes` like `addHostGroupMembers`, including hosts that are not members.
 
 `searchAlerts`
@@ -162,13 +160,13 @@ The CrowdStrike Falcon connector exposes the following actions. List and search 
 `removeCaseTags`
 :   Remove tags from one case. Like `addCaseTags`, a tag the case does not have is skipped. Returns `outcomes` per tag.
 
-`uploadIOC` _(API only)_
+`uploadIOC` _(Workflows only)_
 :   Create custom IOCs (SHA256, MD5, domain, IPv4 or IPv6) with an action, platforms, severity and scope.
 
 `searchIOCs`
 :   Search custom IOCs by FQL filter.
 
-`deleteIOC` _(API only)_
+`deleteIOC` _(Workflows only)_
 :   Delete custom IOCs by ID, with an optional audit comment. An IOC that no longer exists is not an error: it is reported as `notFound` in `outcomes`, and the others as `requested`.
 
 `findHostsByIndicator`
@@ -177,13 +175,13 @@ The CrowdStrike Falcon connector exposes the following actions. List and search 
 `listIOARules`
 :   List custom IOA rule groups with their rules, by FQL filter, free text and sort. A rule is identified by its `instance_id` (Falcon returns no rule `id`). A deleted rule stays in the group's `rules` with `deleted: true` and is removed from `rule_ids`.
 
-`createIOARule` _(API only)_
+`createIOARule` _(Workflows only)_
 :   Create a custom IOA rule in an existing rule group: rule type, name, severity, action and pattern fields. Falcon creates the rule disabled; enable it with `updateIOARule`. The created rule is returned with its `instance_id`, which `updateIOARule` and `deleteIOARule` take.
 
-`updateIOARule` _(API only)_
+`updateIOARule` _(Workflows only)_
 :   Update one custom IOA rule (for example enable or disable it). Only the fields you send change. The rule group version is used as a lock; when you do not pass it, the connector reads the current version first. If the group changed since that version, Falcon answers `409` (rule group version mismatch, reload data and try again). Returns the updated rule group with its rules.
 
-`deleteIOARule` _(API only)_
+`deleteIOARule` _(Workflows only)_
 :   Delete up to 100 custom IOA rules of one rule group by `instance_id`, with an optional audit comment. Deletion is permanent. Returns `outcomes` per rule: `requested`, `notFound` for a rule Falcon reports as not found, or `failed` with Falcon's message.
 
 `searchIOAExclusions`
@@ -192,10 +190,10 @@ The CrowdStrike Falcon connector exposes the following actions. List and search 
 `executeRTRCommand`
 :   Run a read-only RTR command (such as `ls`, `netstat`, `reg query` or `filehash`) on one or more hosts.
 
-`batchActiveResponderExecuteRTR` _(API only)_
+`batchActiveResponderExecuteRTR` _(Workflows only)_
 :   Run an active-responder RTR command (such as `get`, `kill`, `rm`, `runscript` or `umount`) on a batch of hosts. `put`, `put-and-run` and `run` need the administrator action.
 
-`batchAdminExecuteRTR` _(API only)_
+`batchAdminExecuteRTR` _(Workflows only)_
 :   Run an administrator RTR command, including `put`, `put-and-run` and `run`, on a batch of hosts.
 
 `getRTRCommandStatus`
@@ -204,34 +202,34 @@ The CrowdStrike Falcon connector exposes the following actions. List and search 
 `getRTRCloudScripts`
 :   List the custom RTR scripts in the Falcon cloud, for use with `runscript -CloudFile`.
 
-`rtrRetrieveFile` _(API only)_
+`rtrRetrieveFile` _(Workflows only)_
 :   Collect one file (up to 1 MiB) from a host. Returns the archive Falcon produces as base64, with its name, SHA256 and size. When the file is not ready within the timeout, the result has `complete: false` with `batch_get_cmd_req_id` and `session_id`; call the action again with the same `device_id` and `file_path` and those two values to keep waiting for the same file instead of starting a new collection. A resumed call closes only the session that Falcon reports for that retrieval and host, never a `session_id` it was given.
 
-`rtrKillProcess` _(API only)_
+`rtrKillProcess` _(Workflows only)_
 :   Kill a process on a host by process ID.
 
 `rtrListProcesses`
 :   List the processes running on a host.
 
-`uploadRTRFile` _(API only)_
+`uploadRTRFile` _(Workflows only)_
 :   Upload a file (up to 1 MiB) to the RTR put-file library.
 
 `listRTRFiles`
 :   List the files in the RTR put-file library.
 
-`deleteRTRFile` _(API only)_
+`deleteRTRFile` _(Workflows only)_
 :   Delete a file from the RTR put-file library. A file that no longer exists is reported as `notFound` in `outcomes`, not as an error.
 
-`uploadRTRScript` _(API only)_
+`uploadRTRScript` _(Workflows only)_
 :   Create a custom RTR script.
 
-`deleteRTRScript` _(API only)_
+`deleteRTRScript` _(Workflows only)_
 :   Delete a custom RTR script. A script that no longer exists is reported as `notFound` in `outcomes`, not as an error.
 
 `listQuarantinedFiles`
 :   Search quarantined files by FQL filter or free text.
 
-`applyQuarantineFileAction` _(API only)_
+`applyQuarantineFileAction` _(Workflows only)_
 :   Release, unrelease or delete quarantined files.
 
 `createScan`
@@ -251,10 +249,10 @@ The CrowdStrike Falcon connector exposes the following actions. List and search 
 `getUrlReputation`
 :   Look up a URL or domain in Falcon Intelligence.
 
-`detonateUrl` _(API only)_
+`detonateUrl` _(Workflows only)_
 :   Submit a URL to Falcon Sandbox and return the verdict, threat score and report summary when it is ready.
 
-`detonateFile` _(API only)_
+`detonateFile` _(Workflows only)_
 :   Detonate a file (uploaded as base64, up to 1 MiB, or a sample already in Falcon) in Falcon Sandbox.
 
 `spotlightSearchVulnerability`

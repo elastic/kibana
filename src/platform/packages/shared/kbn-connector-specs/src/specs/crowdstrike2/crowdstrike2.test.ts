@@ -705,6 +705,16 @@ describe('CrowdStrike Falcon connector', () => {
       expect(result).toMatchObject({ complete: true, stdout: 'done' });
     });
 
+    it('getRTRCommandStatus fails with the message when Falcon returns errors and no status', async () => {
+      await expect(
+        run(
+          'getRTRCommandStatus',
+          { cloud_request_id: '123e4567-e89b-12d3-a456-426614174000', tier: 'read_only' },
+          [ok({ resources: [], errors: [{ code: 40401, message: 'command not found' }] })]
+        )
+      ).rejects.toThrow('Falcon could not read the command status: command not found');
+    });
+
     it('findHostsByIndicator accepts a domain up to 253 characters, the longest valid indicator', () => {
       const domain = ['a'.repeat(63), 'a'.repeat(63), 'a'.repeat(63), 'a'.repeat(61)].join('.');
       expect(accepts('findHostsByIndicator', { type: 'domain', value: domain })).toBe(true);
