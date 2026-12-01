@@ -42,7 +42,8 @@ interface FailedTest {
 }
 
 // Run multiple Jest configs in parallel using separate Jest processes (one per config).
-// We explicitly disable Jest's own worker pool for each process using --runInBand.
+// When fewer configs run than `maxParallel`, each process receives `--maxWorkers=floor(maxParallel / configs)`
+// so spare cores aren't left idle; otherwise each process uses `--runInBand`.
 //
 // Flags:
 //   --configs       Comma-separated list of jest config file paths (optional, if not passed, all configs in the repo will be run)
@@ -127,10 +128,6 @@ export async function runJestAll() {
     configs = rawConfigs;
   }
 
-  log.info(
-    `Launching up to ${maxParallel} parallel Jest config processes (forcing --runInBand per process).`
-  );
-
   if (!hasAnyConfigs) {
     log.error('No configs found after parsing --configs');
     process.exit(1);
@@ -211,6 +208,17 @@ async function runConfigs(
     return skippedResults;
   }
 
+  // Distribute spare parallelism slots as Jest workers when fewer configs remain than maxParallel
+  // (e.g., isolated single-config jobs or checkpoint-resumed retries).
+  const workersPerConfig = Math.max(1, Math.floor(maxParallel / configs.length));
+  const workerFlag = workersPerConfig > 1 ? `--maxWorkers=${workersPerConfig}` : '--runInBand';
+
+  log.info(
+    workersPerConfig > 1
+      ? `Launching up to ${Math.min(maxParallel, configs.length)} parallel Jest config processes (${workerFlag} per process).`
+      : `Launching up to ${maxParallel} parallel Jest config processes (forcing --runInBand per process).`
+  );
+
   const results: JestConfigResult[] = [];
   let active = 0;
   let index = 0;
@@ -266,7 +274,7 @@ async function runConfigs(
           'scripts/jest',
           '--config',
           relative(REPO_ROOT, cleanConfig),
-          '--runInBand',
+          workerFlag,
           '--coverage=false',
           '--passWithNoTests',
           ...(shard ? [`--shard=${shard}`] : []),

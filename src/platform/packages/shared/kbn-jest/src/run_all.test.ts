@@ -315,7 +315,7 @@ describe('run_all.ts', () => {
           'scripts/jest',
           '--config',
           'config1.js',
-          '--runInBand',
+          '--maxWorkers=3',
           '--coverage=false',
           '--passWithNoTests',
         ],
@@ -326,6 +326,43 @@ describe('run_all.ts', () => {
           }),
         })
       );
+    });
+
+    it('should allocate --maxWorkers when fewer configs run than maxParallel and fall back to --runInBand otherwise', async () => {
+      const runWith = async (configCount: number, maxParallel: string) => {
+        mockSpawn.mockClear();
+        const configList = Array.from({ length: configCount }, (_, i) => `config${i + 1}.js`);
+        mockGetopts.mockReturnValue({ configs: configList.join(','), maxParallel });
+        mockGetJestConfigs.mockResolvedValue({
+          configsWithTests: configList.map((c) => ({
+            config: `/path/to/${c}`,
+            testFiles: ['test.js'],
+          })),
+          emptyConfigs: [],
+        });
+
+        const procs: any[] = [];
+        mockSpawn.mockImplementation(() => {
+          const proc = new EventEmitter() as any;
+          proc.stdout = new EventEmitter();
+          proc.stderr = new EventEmitter();
+          procs.push(proc);
+          process.nextTick(() => proc.emit('exit', 0));
+          return proc;
+        });
+
+        await runJestAll().catch(() => {});
+        return mockSpawn.mock.calls.map((call) => call[1] as string[]);
+      };
+
+      // 1 config with maxParallel=6 -> --maxWorkers=6
+      expect((await runWith(1, '6'))[0]).toContain('--maxWorkers=6');
+      // 2 configs with maxParallel=6 -> --maxWorkers=3 each
+      expect((await runWith(2, '6')).every((args) => args.includes('--maxWorkers=3'))).toBe(true);
+      // 4 configs with maxParallel=6 -> floor(6/4)=1 -> --runInBand
+      expect((await runWith(4, '6')).every((args) => args.includes('--runInBand'))).toBe(true);
+      // 1 config with maxParallel=1 (integration) -> --runInBand
+      expect((await runWith(1, '1'))[0]).toContain('--runInBand');
     });
 
     it('should handle process stdout and stderr', async () => {

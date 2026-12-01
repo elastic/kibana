@@ -41,7 +41,9 @@ export default class CiStatsJestReporter extends BaseReporter {
   private readonly testGroupType: string;
   private readonly reportName: string;
   private readonly rootDir: string;
+  private readonly maxWorkers: number;
   private startTime: number | undefined;
+  private totalTestFileRuntimeMs = 0;
   private passCount = 0;
   private failCount = 0;
   private testExecErrorCount = 0;
@@ -53,6 +55,7 @@ export default class CiStatsJestReporter extends BaseReporter {
     super();
 
     this.rootDir = config.rootDir;
+    this.maxWorkers = config.maxWorkers ?? 1;
     this.testGroupType = options?.testGroupType;
     if (!this.testGroupType) {
       throw new Error('missing testGroupType reporter option');
@@ -105,6 +108,10 @@ export default class CiStatsJestReporter extends BaseReporter {
       this.testExecErrorCount += 1;
     }
 
+    if (typeof testResult.perfStats?.runtime === 'number') {
+      this.totalTestFileRuntimeMs += testResult.perfStats.runtime;
+    }
+
     let elapsedTime = 0;
     for (const t of testResult.testResults) {
       const result = t.status === 'failed' ? 'fail' : t.status === 'passed' ? 'pass' : 'skip';
@@ -140,7 +147,12 @@ export default class CiStatsJestReporter extends BaseReporter {
       return;
     }
 
-    this.group.durationMs = Date.now() - this.startTime;
+    const wallDurationMs = Date.now() - this.startTime;
+    // ci-stats bin-packs configs assuming single-slot (--runInBand) durations. When a config
+    // runs with multiple workers, report single-worker equivalent runtime so ci-stats doesn't
+    // underestimate its cost and pack it into a multi-config job (where it falls back to --runInBand).
+    this.group.durationMs =
+      this.maxWorkers > 1 ? Math.max(wallDurationMs, this.totalTestFileRuntimeMs) : wallDurationMs;
     this.group.result =
       this.failCount || this.testExecErrorCount ? 'fail' : this.passCount ? 'pass' : 'skip';
 

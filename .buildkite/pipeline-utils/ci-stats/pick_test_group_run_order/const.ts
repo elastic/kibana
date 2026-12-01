@@ -83,7 +83,7 @@ export const CI_STATS_DEFAULTS = {
   JEST_UNIT: {
     defaultMin: 4,
     overheadMin: 0.2,
-    warmupMin: 4,
+    warmupMin: 2,
     concurrency: JEST_AGENTS.UNIT.maxParallel,
   },
   JEST_INTEGRATION: {
