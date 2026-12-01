@@ -44,6 +44,7 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
   const createMap = async (kbnClient: KbnClient) => {
     const { id } = await kbnClient.savedObjects.create({
       type: 'map',
+      overwrite: false,
       attributes: {
         title: 'Map for delete tests',
         layerListJSON: '[]',
@@ -88,6 +89,7 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
       await apiServices.spaces.create({ id: spaceId, name: spaceId });
       const { id: mapId } = await kbnClient.savedObjects.create({
         type: 'map',
+        overwrite: false,
         space: spaceId,
         attributes: {
           title: 'Map for cross-space delete test',
