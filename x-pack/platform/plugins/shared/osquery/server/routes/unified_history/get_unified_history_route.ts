@@ -41,7 +41,7 @@ import type { LiveActionHit } from './map_live_hit_to_row';
 
 import { unifiedHistoryResponseSchema } from './response_schemas';
 
-const VALID_SOURCE_FILTERS = new Set(['live', 'rule', 'scheduled']);
+const VALID_SOURCE_FILTERS = new Set(['live', 'rule', 'scheduled', 'workflow']);
 
 export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryAppContext) => {
   const logger: Logger = osqueryContext.logFactory.get('unifiedHistory');
@@ -74,7 +74,7 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
                     if (invalid.length) {
                       return `invalid sourceFilter values: ${invalid.join(
                         ', '
-                      )}. Allowed: live, rule, scheduled`;
+                      )}. Allowed: live, rule, scheduled, workflow`;
                     }
                   },
                 })
@@ -142,7 +142,10 @@ export const getUnifiedHistoryRoute = (router: IRouter, osqueryContext: OsqueryA
           const hasUserFilter = userIds && userIds.length > 0;
           const hasTagsFilter = tags && tags.length > 0;
           const includeLive =
-            !activeFilters || activeFilters.has('live') || activeFilters.has('rule');
+            !activeFilters ||
+            activeFilters.has('live') ||
+            activeFilters.has('rule') ||
+            activeFilters.has('workflow');
           // Scheduled queries are excluded when user or tags filters are active because
           // scheduled execution docs don't carry user_id or tags fields.
           const includeScheduled =

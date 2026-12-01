@@ -8,22 +8,19 @@
 import { fireEvent, render } from '@testing-library/react';
 import React from 'react';
 import { TestProviders } from '../../../../common/mock';
-import { ENTITY_PANEL_TABLE_TAB_TEST_ID } from '../../../../flyout/entity_details/shared/components/right/test_ids';
+import { ENTITY_PANEL_TABLE_TAB_TEST_ID } from '../../shared/components/test_ids';
 import {
   mockUserEntityRiskScores,
   mockUserEntityRiskScoresWithResolution,
   mockUserRiskScoreState,
-} from '../../../../flyout/entity_details/mocks';
-import {
-  mockObservedUser,
-  mockManagedUserData,
-} from '../../../../flyout/entity_details/user_right/mocks';
+} from '../../shared/mocks';
+import { mockObservedUser, mockManagedUserData } from '../mocks';
 import type { UserEntity } from '../../../../../common/api/entity_analytics';
 import { RiskSeverity } from '../../../../../common/search_strategy';
 import { User } from '.';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { createFlyoutApiMock } from '../../../use_flyout_api.mock';
-import type { EntityDetailsPath } from '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+import type { EntityDetailsPath } from '../../../shared/components/left_panel_header';
 
 const mockProps = {
   userName: 'test',
@@ -54,7 +51,7 @@ const mockContentProps = jest.fn();
 jest.mock('./content', () => {
   const actual = jest.requireActual('./content');
   const { CspInsightLeftPanelSubTab, EntityDetailsLeftPanelTab } = jest.requireActual(
-    '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header'
+    '../../../shared/components/left_panel_header'
   );
   const Content = (props: {
     openDetailsPanel: (path: EntityDetailsPath) => void;
@@ -113,15 +110,13 @@ jest.mock('./hooks/use_observed_user', () => ({
 }));
 
 const mockedUseManagedUser = jest.fn().mockReturnValue(mockManagedUserData);
-jest.mock('../../../../flyout/entity_details/shared/hooks/use_managed_user', () => ({
+jest.mock('../../shared/hooks/use_managed_user', () => ({
   useManagedUser: () => mockedUseManagedUser(),
 }));
 
 const mockedUseEntityFromStore = jest.fn();
-jest.mock('../../../../flyout/entity_details/shared/hooks/use_entity_from_store', () => {
-  const actual = jest.requireActual(
-    '../../../../flyout/entity_details/shared/hooks/use_entity_from_store'
-  );
+jest.mock('../../../shared/hooks/use_entity_from_store', () => {
+  const actual = jest.requireActual('../../../shared/hooks/use_entity_from_store');
   return {
     ...actual,
     useEntityFromStore: (...args: unknown[]) => mockedUseEntityFromStore(...args),

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ObjectType } from '@kbn/config-schema';
 import { httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import type { RequestHandler } from '@kbn/core/server';
 import {
@@ -32,22 +33,11 @@ jest.mock('../../lib/get_result_counts_for_actions', () => ({
   getResultCountsForActions: jest.fn().mockResolvedValue(new Map()),
 }));
 
-// `config.validate.request` is typed as a union (`false | VersionedRouteValidation | (() => ...)`)
-// to cover every possible route shape; this route always registers the plain object form.
-interface QuerySchemaValidator {
-  validate: (value: unknown) => unknown;
-}
-
-interface UnifiedHistoryValidationConfig {
-  request: { query: QuerySchemaValidator };
-}
-
 describe('getUnifiedHistoryRoute', () => {
   let routeHandler: RequestHandler;
   let mockOsqueryContext: OsqueryAppContext;
   let mockEsClient: { search: jest.Mock };
   let mockScopedEsClient: { search: jest.Mock };
-  let queryValidator: QuerySchemaValidator;
 
   const emptyScheduledAggregations = {
     aggregations: { scheduled_executions: { buckets: [] } },
@@ -93,16 +83,23 @@ describe('getUnifiedHistoryRoute', () => {
 
     routeHandler = routeVersion.handler;
 
-    const validateConfig = routeVersion.config
-      .validate as unknown as UnifiedHistoryValidationConfig;
-    queryValidator = validateConfig.request.query;
+    return routeVersion.config;
+  };
+
+  const getQueryValidator = () => {
+    const { validate } = setupRoute();
+    if (
+      !validate ||
+      typeof validate === 'function' ||
+      !(validate.request?.query instanceof ObjectType)
+    ) {
+      throw new Error('Expected a query validation schema');
+    }
+
+    return validate.request.query;
   };
 
   describe('request validation', () => {
-    beforeEach(() => {
-      setupRoute();
-    });
-
     const LENGTH_LIMITS = [
       { field: 'nextPage', limit: 4096 },
       { field: 'kuery', limit: MAX_FILTER_PARAM_LENGTH },
@@ -113,13 +110,13 @@ describe('getUnifiedHistoryRoute', () => {
     ] as const;
 
     it.each(LENGTH_LIMITS)('accepts $field at the maximum length of $limit', ({ field, limit }) => {
-      expect(() => queryValidator.validate({ [field]: 'a'.repeat(limit) })).not.toThrow();
+      expect(() => getQueryValidator().validate({ [field]: 'a'.repeat(limit) })).not.toThrow();
     });
 
     it.each(LENGTH_LIMITS)(
       'rejects $field longer than the maximum length of $limit',
       ({ field, limit }) => {
-        expect(() => queryValidator.validate({ [field]: 'a'.repeat(limit + 1) })).toThrow(
+        expect(() => getQueryValidator().validate({ [field]: 'a'.repeat(limit + 1) })).toThrow(
           new RegExp(`maximum length of \\[${limit}\\]`)
         );
       }
@@ -129,14 +126,108 @@ describe('getUnifiedHistoryRoute', () => {
       const sourceFilters = `${'live,'.repeat(12)}live`;
       expect(sourceFilters).toHaveLength(64);
 
-      expect(() => queryValidator.validate({ sourceFilters })).not.toThrow();
+      expect(() => getQueryValidator().validate({ sourceFilters })).not.toThrow();
     });
 
     it('rejects sourceFilters longer than the maximum length of 64 (valid tokens only)', () => {
       const sourceFilters = 'live,'.repeat(13);
       expect(sourceFilters).toHaveLength(65);
 
-      expect(() => queryValidator.validate({ sourceFilters })).toThrow(/maximum length of \[64\]/);
+      expect(() => getQueryValidator().validate({ sourceFilters })).toThrow(
+        /maximum length of \[64\]/
+      );
+    });
+  });
+
+  describe('sourceFilters validation', () => {
+    const validateSourceFilters = (sourceFilters: string) =>
+      getQueryValidator().validate({ sourceFilters });
+
+    it.each(['workflow', 'live,rule,scheduled,workflow'])(
+      'accepts sourceFilters=%s',
+      (sourceFilters) => {
+        expect(validateSourceFilters(sourceFilters)).toEqual(
+          expect.objectContaining({ sourceFilters })
+        );
+      }
+    );
+
+    it.each(['unknown', 'workflow,unknown'])('rejects sourceFilters=%s', (sourceFilters) => {
+      expect(() => validateSourceFilters(sourceFilters)).toThrow(
+        'invalid sourceFilter values: unknown'
+      );
+    });
+  });
+
+  it('sourceFilters=workflow alone queries live actions and does not query scheduled rows', async () => {
+    mockEsClient.search.mockResolvedValue({
+      hits: {
+        hits: [
+          {
+            _source: {
+              action_id: 'workflow-action',
+              '@timestamp': '2026-11-18T12:00:00.000Z',
+              origin: { type: 'workflow', run_id: 'execution-1', verified: false },
+              alert_ids: ['alert-1'],
+              queries: [{ query: 'SELECT 1' }],
+            },
+          },
+        ],
+      },
+    });
+    setupRoute();
+    const response = httpServerMock.createResponseFactory();
+    await routeHandler(
+      {} as never,
+      httpServerMock.createKibanaRequest({ query: { sourceFilters: 'workflow' } }),
+      response
+    );
+    expect(response.ok).toHaveBeenCalledWith({
+      body: {
+        data: [expect.objectContaining({ actionId: 'workflow-action', source: 'Workflow' })],
+        hasMore: false,
+        nextPage: undefined,
+      },
+    });
+    expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+    expect(mockEsClient.search.mock.calls[0][0].index).toContain(ACTIONS_INDEX);
+    expect(mockEsClient.search.mock.calls[0][0].body.query.bool.filter).toContainEqual({
+      bool: { should: [{ term: { 'origin.type': 'workflow' } }], minimum_should_match: 1 },
+    });
+  });
+
+  it('sourceFilters=live,rule excludes workflow actions in both source clauses', async () => {
+    mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
+    setupRoute();
+    const response = httpServerMock.createResponseFactory();
+    await routeHandler(
+      {} as never,
+      httpServerMock.createKibanaRequest({ query: { sourceFilters: 'live,rule' } }),
+      response
+    );
+
+    expect(response.ok).toHaveBeenCalled();
+    expect(mockEsClient.search).toHaveBeenCalledTimes(1);
+    expect(mockEsClient.search.mock.calls[0][0].body.query.bool.filter).toContainEqual({
+      bool: {
+        should: [
+          {
+            bool: {
+              must_not: [
+                { exists: { field: 'alert_ids' } },
+                { term: { 'origin.type': 'workflow' } },
+              ],
+            },
+          },
+          {
+            bool: {
+              filter: [{ exists: { field: 'alert_ids' } }],
+              must_not: [{ term: { 'origin.type': 'workflow' } }],
+            },
+          },
+        ],
+        minimum_should_match: 1,
+      },
     });
   });
 

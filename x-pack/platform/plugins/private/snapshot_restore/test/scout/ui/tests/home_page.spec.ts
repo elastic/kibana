@@ -6,7 +6,6 @@
  */
 
 import { expect } from '@kbn/scout/ui';
-import { tags } from '@kbn/scout';
 
 import { test } from '../fixtures';
 import {
@@ -14,7 +13,10 @@ import {
   ensureSnapshotRepository,
 } from '../fixtures/snapshot_repository_helpers';
 
-test.describe('Snapshot & Restore — home page', { tag: tags.stateful.classic }, () => {
+// Local only: cleanup needs a repository no one else writes to, and ECH has no node-local
+// `path.repo` — its managed `found-snapshots` repository continuously accrues SLM snapshots, and
+// Elasticsearch refuses `_cleanup` while any snapshot is in progress.
+test.describe('Snapshot & Restore — home page', { tag: ['@local-stateful-classic'] }, () => {
   let repository: ManagedSnapshotRepository | undefined;
 
   test.afterEach(async ({ kbnClient }) => {
@@ -26,7 +28,6 @@ test.describe('Snapshot & Restore — home page', { tag: tags.stateful.classic }
   });
 
   test('cleanup repository via repository details flyout', async ({
-    page,
     browserAuth,
     pageObjects,
     esClient,
@@ -36,8 +37,7 @@ test.describe('Snapshot & Restore — home page', { tag: tags.stateful.classic }
     repository = await ensureSnapshotRepository(esClient, config.isCloud, `repo-${Date.now()}`);
 
     await browserAuth.loginAsAdmin();
-    await page.gotoApp('management/data/snapshot_restore');
-    await snapshotRestore.waitForSnapshotsTab({ state: 'loaded' });
+    await snapshotRestore.goto({ state: 'loaded' });
     await snapshotRestore.navToRepositories();
     await snapshotRestore.viewRepositoryDetails(repository.name);
 
