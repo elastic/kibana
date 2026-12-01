@@ -78,12 +78,24 @@ describe('buildClassicAlertsQuery', () => {
     );
   });
 
-  it('adds a tags filter', () => {
-    const query = buildClassicAlertsQuery({ tags: ['error', 'prod'] });
+  it('matches tags on the alert or on its rule', () => {
+    const query = buildClassicAlertsQuery({ tags: ['error', ' prod ', ''] });
 
-    expect(getFilters(query)).toEqual(
-      expect.arrayContaining([{ terms: { 'kibana.alert.workflow_tags': ['error', 'prod'] } }])
-    );
+    expect(getFilters(query)).toContainEqual({
+      bool: {
+        should: [
+          { terms: { 'kibana.alert.workflow_tags': ['error', 'prod'] } },
+          { terms: { 'kibana.alert.rule.tags': ['error', 'prod'] } },
+        ],
+        minimum_should_match: 1,
+      },
+    });
+  });
+
+  it('adds no tags filter when every selected tag is empty', () => {
+    const query = buildClassicAlertsQuery({ tags: [' '] });
+
+    expect(JSON.stringify(query)).not.toContain('kibana.alert.rule.tags');
   });
 
   it('adds a severity filter for known values', () => {

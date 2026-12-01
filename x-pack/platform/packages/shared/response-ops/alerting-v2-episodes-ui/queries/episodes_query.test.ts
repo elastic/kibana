@@ -110,6 +110,18 @@ describe('buildEpisodesKpisQuery', () => {
       output.indexOf('WHERE @timestamp == last_timestamp')
     );
   });
+
+  it('widens the tags filter with the resolved rule ids', () => {
+    const output = buildEpisodesKpisQuery(
+      SPACE,
+      UID,
+      { tags: ['prod'] },
+      { tagRuleIds: ['rule-1', 'rule-2'] }
+    );
+    expect(output).toContain(
+      'MV_CONTAINS(last_tags, "prod") OR (`rule.id` IN ("rule-1", "rule-2"))'
+    );
+  });
 });
 
 describe('buildEpisodesHistogramQuery', () => {
@@ -158,6 +170,13 @@ describe('buildEpisodesHistogramQuery', () => {
     );
     expect(output).toMatch(/critical/);
     expect(output).toMatch(/prod/);
+  });
+
+  it('widens the tags filter with the resolved rule ids', () => {
+    const output = buildEpisodesHistogramQuery('default', { tags: ['prod'] }, undefined, {
+      tagRuleIds: ['rule-1'],
+    }).print('basic');
+    expect(output).toContain('MV_CONTAINS(last_tags, "prod") OR (`rule.id` IN ("rule-1"))');
   });
 
   it('includes the assigneeUid filter when filterState.assigneeUid is provided', () => {

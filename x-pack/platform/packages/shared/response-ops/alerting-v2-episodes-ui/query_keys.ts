@@ -93,15 +93,26 @@ export const queryKeys = {
     spaceId: string,
     timeRange?: { from: string; to: string } | null,
     additionalSourceId?: string,
-    queryV2Source?: boolean
+    queryV2Source?: boolean,
+    search?: string
   ) =>
-    [...queryKeys.tagOptionsAll(), spaceId, timeRange, additionalSourceId, queryV2Source] as const,
+    [
+      ...queryKeys.tagOptionsAll(),
+      spaceId,
+      timeRange,
+      additionalSourceId,
+      queryV2Source,
+      ...(search ? [search] : []),
+    ] as const,
   connectorSourcesAll: () => [...queryKeys.all, 'connector-sources'] as const,
   connectorSources: (
     spaceId: string,
     timeRange?: { from: string; to: string } | null,
     queryV2Source?: boolean
   ) => [...queryKeys.connectorSourcesAll(), spaceId, timeRange, queryV2Source] as const,
+  tagRuleIdsAll: () => [...queryKeys.all, 'tag-rule-ids'] as const,
+  tagRuleIds: (spaceId: string, normalizedTags: readonly string[]) =>
+    [...queryKeys.tagRuleIdsAll(), spaceId, ...normalizedTags] as const,
   tagSuggestionsAll: () => [...queryKeys.all, 'tag-suggestions'] as const,
   tagSuggestions: (spaceId: string) => [...queryKeys.tagSuggestionsAll(), spaceId] as const,
   conditionFieldNames: (sourceId: string, ruleTypeIds: string[]) =>

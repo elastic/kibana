@@ -42,6 +42,7 @@ export {
 export type {
   AlertEpisodeEsqlRow,
   EpisodesBaseFilterState,
+  EpisodesFilterOptions,
   EpisodesFilterState,
   EpisodesSortState,
 } from './episodes_query';

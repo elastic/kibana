@@ -88,6 +88,12 @@ export interface EpisodesFilterState {
   sources?: string[] | null;
 }
 
+/** Query inputs derived from the filter state that are not persisted with it. */
+export interface EpisodesFilterOptions {
+  /** Rules whose own tags include one of `EpisodesFilterState.tags`; widens the tags filter. */
+  tagRuleIds?: readonly string[];
+}
+
 export interface EpisodesSortState {
   sortField: string;
   sortDirection: 'asc' | 'desc';
@@ -168,17 +174,28 @@ const addEpisodeIdActionStats = (query: ComposerQuery) => {
           BY alert_id`;
 };
 
-const addTagsFilter = (query: ComposerQuery, tags: string[]) => {
+/**
+ * Matches episodes whose latest tags include any selected tag, or whose rule is one of
+ * `tagRuleIds` (the rules whose own tags include a selected tag).
+ */
+const addTagsFilter = (
+  query: ComposerQuery,
+  tags: string[],
+  tagRuleIds: readonly string[] = []
+) => {
   const trimmed = tags.map((t) => t.trim()).filter(Boolean);
   if (trimmed.length === 0) {
     return;
   }
-  if (trimmed.length === 1) {
+  if (trimmed.length === 1 && tagRuleIds.length === 0) {
     query.where`MV_CONTAINS(last_tags, ${trimmed[0]})`;
     return;
   }
-  const clause = trimmed.map((t) => `MV_CONTAINS(last_tags, ${escapeStringValue(t)})`).join(' OR ');
-  query.pipe(`WHERE (${clause})`);
+  const clauses = trimmed.map((t) => `MV_CONTAINS(last_tags, ${escapeStringValue(t)})`);
+  if (tagRuleIds.length > 0) {
+    clauses.push(`\`rule.id\` IN (${tagRuleIds.map((id) => escapeStringValue(id)).join(', ')})`);
+  }
+  query.pipe(`WHERE (${clauses.join(' OR ')})`);
 };
 
 const addStatusFilter = (query: ComposerQuery, statuses: string[]) => {
@@ -251,7 +268,11 @@ const addSourceFilter = (query: ComposerQuery, sources: string[]) => {
  * `ruleId` and `groupHash` are applied before the aggregations by
  * `buildEpisodesBaseQuery` instead.
  */
-export const applyFilterState = (query: ComposerQuery, filterState: EpisodesFilterState): void => {
+export const applyFilterState = (
+  query: ComposerQuery,
+  filterState: EpisodesFilterState,
+  { tagRuleIds }: EpisodesFilterOptions = {}
+): void => {
   const trimmedSearch = filterState.queryString?.trim();
   if (trimmedSearch) {
     query.pipe(`WHERE ${convertKqlToEsqlExpression(trimmedSearch)}`);
@@ -260,7 +281,7 @@ export const applyFilterState = (query: ComposerQuery, filterState: EpisodesFilt
     addStatusFilter(query, filterState.status);
   }
   if (filterState.tags?.length) {
-    addTagsFilter(query, filterState.tags);
+    addTagsFilter(query, filterState.tags, tagRuleIds);
   }
   if (filterState.severity?.length) {
     addSeverityFilter(query, filterState.severity);
@@ -351,7 +372,8 @@ const addDurationLowerBoundFlag = (query: ComposerQuery) => {
 export const buildEpisodesQuery = (
   spaceId: string,
   sortState: EpisodesSortState = { sortField: '@timestamp', sortDirection: 'desc' },
-  filterState?: EpisodesFilterState
+  filterState?: EpisodesFilterState,
+  filterOptions?: EpisodesFilterOptions
 ): TypedEsqlQuery<AlertEpisodeEsqlRow> => {
   const sortDir = sortState.sortDirection.toUpperCase() as 'ASC' | 'DESC';
   const pageSizeParam = esql.par(undefined, PAGE_SIZE_ESQL_VARIABLE);
@@ -359,7 +381,7 @@ export const buildEpisodesQuery = (
   const query = buildEpisodesBaseQuery(spaceId, filterState);
 
   if (filterState) {
-    applyFilterState(query, filterState);
+    applyFilterState(query, filterState, filterOptions);
   }
 
   if (sortState.sortField === 'severity') {
