@@ -32,6 +32,7 @@ export const LayoutGlobalCSS = () => {
     applicationBottomBarHeight,
     applicationMarginTop,
     applicationMarginBottom,
+    applicationMarginLeft,
     applicationMarginRight,
   } = useLayoutState();
 
@@ -40,7 +41,8 @@ export const LayoutGlobalCSS = () => {
   const applicationTop = headerAndBannerHeight + applicationMarginTop;
   const applicationBottom = footerHeight + applicationMarginBottom;
   const applicationRight = applicationMarginRight + sidebarWidth;
-  const applicationHorizontalOffset = navigationWidth + applicationRight;
+  const applicationLeft = navigationWidth + applicationMarginLeft;
+  const applicationHorizontalOffset = applicationLeft + applicationRight;
   const contentTop = applicationTop + applicationTopBarHeight;
   const contentBottom = applicationBottom + applicationBottomBarHeight;
 
@@ -95,10 +97,11 @@ export const LayoutGlobalCSS = () => {
   const application = css`
     ${layoutVarName('application.marginTop')}: ${applicationMarginTop}px;
     ${layoutVarName('application.marginBottom')}: ${applicationMarginBottom}px;
+    ${layoutVarName('application.marginLeft')}: ${applicationMarginLeft}px;
     ${layoutVarName('application.marginRight')}: ${applicationMarginRight}px;
     ${layoutVarName('application.top')}: ${applicationTop}px;
     ${layoutVarName('application.bottom')}: ${applicationBottom}px;
-    ${layoutVarName('application.left')}: ${navigationWidth}px;
+    ${layoutVarName('application.left')}: ${applicationLeft}px;
     ${layoutVarName('application.right')}: ${applicationRight}px;
     ${layoutVarName('application.height')}: calc(100vh - ${applicationTop + applicationBottom}px);
     ${layoutVarName('application.width')}: calc(100vw - ${applicationHorizontalOffset}px);
@@ -107,7 +110,7 @@ export const LayoutGlobalCSS = () => {
   const applicationTopBar = css`
     ${layoutVarName('application.topBar.height')}: ${applicationTopBarHeight}px;
     ${layoutVarName('application.topBar.top')}: ${applicationTop}px;
-    ${layoutVarName('application.topBar.left')}: ${navigationWidth}px;
+    ${layoutVarName('application.topBar.left')}: ${applicationLeft}px;
     ${layoutVarName('application.topBar.right')}: ${applicationRight}px;
     ${layoutVarName('application.topBar.width')}: calc(100vw - ${applicationHorizontalOffset}px);
     ${layoutVarName('application.topBar.bottom')}: calc(
@@ -120,7 +123,7 @@ export const LayoutGlobalCSS = () => {
     ${layoutVarName('application.bottomBar.top')}: calc(
       100vh - ${footerHeight + applicationBottomBarHeight}px
     );
-    ${layoutVarName('application.bottomBar.left')}: ${navigationWidth}px;
+    ${layoutVarName('application.bottomBar.left')}: ${applicationLeft}px;
     ${layoutVarName('application.bottomBar.right')}: ${applicationRight}px;
     ${layoutVarName('application.bottomBar.width')}: calc(100vw - ${applicationHorizontalOffset}px);
     ${layoutVarName('application.bottomBar.bottom')}: ${footerHeight}px;
@@ -132,7 +135,7 @@ export const LayoutGlobalCSS = () => {
   const applicationContent = css`
     ${layoutVarName('application.content.top')}: ${contentTop}px;
     ${layoutVarName('application.content.bottom')}: ${contentBottom}px;
-    ${layoutVarName('application.content.left')}: ${navigationWidth}px;
+    ${layoutVarName('application.content.left')}: ${applicationLeft}px;
     ${layoutVarName('application.content.right')}: ${applicationRight}px;
     ${layoutVarName('application.content.height')}: calc(100vh - ${contentTop + contentBottom}px);
     ${layoutVarName('application.content.width')}: calc(100vw - ${applicationHorizontalOffset}px);
