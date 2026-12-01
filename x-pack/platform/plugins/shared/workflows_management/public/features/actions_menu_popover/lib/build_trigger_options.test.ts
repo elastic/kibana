@@ -80,6 +80,13 @@ describe('build_trigger_options', () => {
 
       expect(result.map((option) => option.id)).toEqual(['manual', 'alert', 'scheduled']);
     });
+
+    it('adds the page trigger last with includePageTrigger', () => {
+      const result = buildBuiltInTriggerOptions(mockEuiTheme, { includePageTrigger: true });
+
+      expect(result.map((option) => option.id)).toEqual(['manual', 'alert', 'scheduled', 'page']);
+      expect(result[3]).toMatchObject({ label: 'Page', iconType: 'link' });
+    });
   });
 
   describe('buildRegisteredTriggerOptions', () => {

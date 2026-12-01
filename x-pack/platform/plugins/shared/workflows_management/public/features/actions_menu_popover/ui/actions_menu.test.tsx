@@ -9,6 +9,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ActionsMenu } from './actions_menu';
+import { triggerSchemas } from '../../../trigger_schemas';
+import { getActionOptions } from '../lib/get_action_options';
 import type { ActionGroup, ActionOption, ActionOptionData } from '../types';
 
 jest.mock('../../../hooks/use_kibana');
@@ -68,6 +70,10 @@ jest.mock('../lib/get_action_options', () => ({
     flatten(options);
     return flat;
   }),
+}));
+
+jest.mock('../../../trigger_schemas', () => ({
+  triggerSchemas: { getTriggerSchemaOptions: jest.fn(() => ({ includePageTrigger: false })) },
 }));
 
 jest.mock('../../../shared/ui/step_icons/step_icon', () => ({
@@ -372,6 +378,21 @@ describe('ActionsMenu', () => {
       expect(getKeyboardActiveLabel()).toBeNull();
       expect(searchInput.value).toBe('tr');
       expect(searchInput.selectionStart).toBe(1);
+    });
+  });
+
+  describe('page trigger', () => {
+    const mockGetTriggerSchemaOptions = triggerSchemas.getTriggerSchemaOptions as jest.Mock;
+    const getIncludePageTrigger = () =>
+      (getActionOptions as jest.Mock).mock.calls.at(-1)?.[2]?.includePageTrigger;
+
+    it.each([
+      { pagesEnabled: true, expected: true },
+      { pagesEnabled: false, expected: false },
+    ])('offers Page = $expected with pages on = $pagesEnabled', ({ pagesEnabled, expected }) => {
+      mockGetTriggerSchemaOptions.mockReturnValue({ includePageTrigger: pagesEnabled });
+      renderComponent();
+      expect(getIncludePageTrigger()).toBe(expected);
     });
   });
 });
