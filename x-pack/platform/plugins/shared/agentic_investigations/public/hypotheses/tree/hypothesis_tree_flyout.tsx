@@ -344,6 +344,33 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     void fitView(FIT_VIEW_OPTIONS);
   }, [fitView, selectedNodeId]);
 
+  // The "+N more" card expands the row and the chip's Show fewer folds it, so each toggle replaces
+  // the other and focus moves to the one that appears.
+  const hypothesesToggleFocusRef = useRef(false);
+  const consumeHypothesesToggleFocus = useCallback((): boolean => {
+    const shouldFocus = hypothesesToggleFocusRef.current;
+    hypothesesToggleFocusRef.current = false;
+    return shouldFocus;
+  }, []);
+
+  const toggleHypotheses = useCallback(() => {
+    const isFoldingOpenHypothesis =
+      isHypothesesExpanded &&
+      selectedNodeId !== null &&
+      !buildHypothesisGraph(input, { isActionsExpanded }).nodes.some(
+        (candidate) => candidate.id === selectedNodeId
+      );
+    if (isFoldingOpenHypothesis) {
+      clearSelection();
+    } else if (selectedNodeId !== null) {
+      toggledFoldIdRef.current = isHypothesesExpanded
+        ? HYPOTHESIS_TREE_NODE_IDS.moreHypotheses
+        : HYPOTHESIS_TREE_NODE_IDS.hypotheses;
+    }
+    hypothesesToggleFocusRef.current = true;
+    setIsHypothesesExpanded(!isHypothesesExpanded);
+  }, [clearSelection, input, isActionsExpanded, isHypothesesExpanded, selectedNodeId]);
+
   const selectNode = useCallback(
     (id: string) => {
       const node = graph.nodes.find((candidate) => candidate.id === id);
@@ -352,18 +379,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         return;
       }
       if (node.data.kind === 'moreHypotheses') {
-        const isFoldingOpenHypothesis =
-          node.data.isExpanded &&
-          selectedNodeId !== null &&
-          !buildHypothesisGraph(input, { isActionsExpanded }).nodes.some(
-            (candidate) => candidate.id === selectedNodeId
-          );
-        if (isFoldingOpenHypothesis) {
-          clearSelection();
-        } else if (selectedNodeId !== null) {
-          toggledFoldIdRef.current = id;
-        }
-        setIsHypothesesExpanded(!node.data.isExpanded);
+        toggleHypotheses();
         return;
       }
       if (selectedNodeId === id) {
@@ -375,7 +391,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       setSelectedActionIndex(node.data.kind === 'actions' ? 0 : null);
       centreOnNode(id);
     },
-    [centreOnNode, clearSelection, graph.nodes, input, isActionsExpanded, selectedNodeId]
+    [centreOnNode, clearSelection, graph.nodes, selectedNodeId, toggleHypotheses]
   );
 
   const handleNodeClick: NodeMouseHandler<HypothesisTreeFlowNode> = useCallback(
@@ -410,14 +426,18 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         }
         setIsActionsExpanded(!isActionsExpanded);
       },
+      onToggleHypotheses: toggleHypotheses,
+      consumeHypothesesToggleFocus,
     }),
     [
       centreOnNode,
       clearSelection,
+      consumeHypothesesToggleFocus,
       isActionsExpanded,
       selectNode,
       selectedActionIndex,
       selectedNodeId,
+      toggleHypotheses,
     ]
   );
 

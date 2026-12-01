@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import React, { createContext, memo, useContext } from 'react';
+import React, { createContext, memo, useContext, useEffect, useRef } from 'react';
 import { css, keyframes } from '@emotion/react';
 import {
   EuiBadge,
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -49,7 +50,6 @@ import {
   SHOW_FEWER_LABEL,
   VIEW_ALERT_LABEL,
   actionsCountLabel,
-  allHypothesesShownLabel,
   getHypothesisStatusLabel,
   hypothesesCountLabel,
   hypothesisStatusCountLabel,
@@ -79,6 +79,13 @@ interface HypothesisTreeActionsContextValue {
   onSelectNode: (nodeId: string) => void;
   /** Unfolds the proposed actions, or folds them again. */
   onToggleActions: () => void;
+  /** Expands the hypothesis row, or folds it again. */
+  onToggleHypotheses: () => void;
+  /**
+   * Whether the control that replaced the one just toggled should take focus, since the toggled
+   * one is gone; reading it resets it.
+   */
+  consumeHypothesesToggleFocus: () => boolean;
 }
 
 /** Lets the nodes and action cards reach the canvas without going through node data. */
@@ -86,7 +93,36 @@ export const HypothesisTreeActionsContext = createContext<HypothesisTreeActionsC
   onSelectAction: () => {},
   onSelectNode: () => {},
   onToggleActions: () => {},
+  onToggleHypotheses: () => {},
+  consumeHypothesesToggleFocus: () => false,
 });
+
+const FOCUS_ATTEMPTS = 10;
+
+/** Focuses the element when it appears in place of the hypotheses toggle that was just used. */
+const useHypothesesToggleFocus = <T extends HTMLElement>(): React.RefObject<T> => {
+  const ref = useRef<T>(null);
+  const { consumeHypothesesToggleFocus } = useContext(HypothesisTreeActionsContext);
+  useEffect(() => {
+    if (!consumeHypothesesToggleFocus()) {
+      return;
+    }
+    // React Flow hides a new node until it is measured, and a hidden element cannot take focus.
+    let attemptsLeft = FOCUS_ATTEMPTS;
+    let frame = 0;
+    const focus = () => {
+      const element = ref.current;
+      element?.focus();
+      attemptsLeft -= 1;
+      if (element && document.activeElement !== element && attemptsLeft > 0) {
+        frame = requestAnimationFrame(focus);
+      }
+    };
+    focus();
+    return () => cancelAnimationFrame(frame);
+  }, [consumeHypothesesToggleFocus]);
+  return ref;
+};
 
 /** Height of the coloured band that carries a node's role label. */
 const OUTER_HEADER_HEIGHT = 40;
@@ -578,28 +614,24 @@ const TriggerLink = ({
 /** How far each card of the collapsed stack sits behind the one in front. */
 const STACK_OFFSET = 4;
 
-/** The card at the end of a long hypothesis row that expands it, or collapses it again. */
+/** The card at the end of a folded hypothesis row that expands it. */
 const MoreHypothesesCard = ({
-  total,
   hiddenCount,
   hiddenCounts,
-  isExpanded,
   isDimmed,
   isRunning,
-  onToggle,
 }: {
-  total: number;
   hiddenCount: number;
   hiddenCounts: Record<HypothesisStatus, number>;
-  isExpanded: boolean;
   isDimmed: boolean;
   isRunning: boolean;
-  onToggle: () => void;
 }): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const { colors } = euiTheme;
   const foldCardCss = useFoldCardCss();
-  const stackOffset = isExpanded ? 0 : STACK_OFFSET * 2;
+  const { onToggleHypotheses } = useContext(HypothesisTreeActionsContext);
+  const focusRef = useHypothesesToggleFocus<HTMLDivElement>();
+  const stackOffset = STACK_OFFSET * 2;
   const hiddenSummary = STATUS_COUNT_BADGES.filter(({ status }) => hiddenCounts[status] > 0)
     .map(({ status }) => hypothesisStatusCountLabel(status, hiddenCounts[status], isRunning))
     .join(' · ');
@@ -612,31 +644,51 @@ const MoreHypothesesCard = ({
 
   return (
     <div
+      ref={focusRef}
       data-test-subj="investigationHypothesisTreeNode-moreHypotheses"
       role="button"
       tabIndex={0}
-      aria-expanded={isExpanded}
-      onKeyDown={onToggleKeyDown(onToggle)}
+      aria-expanded={false}
+      onKeyDown={onToggleKeyDown(onToggleHypotheses)}
       css={[
         foldCardCss,
         css`
           width: ${HYPOTHESIS_TREE_NODE_WIDTH.moreHypotheses - stackOffset}px;
           height: ${HYPOTHESIS_TREE_ESTIMATED_NODE_HEIGHT.moreHypotheses - stackOffset}px;
           padding: ${euiTheme.size.base};
-          box-shadow: ${isExpanded ? 'none' : stackShadow};
+          box-shadow: ${stackShadow};
           opacity: ${isDimmed ? DIMMED_OPACITY : 1};
         `,
       ]}
     >
       <Handle type="target" position={Position.Top} isConnectable={false} css={hiddenHandleCss} />
       <EuiTitle size="s">
-        <span>{isExpanded ? hypothesesCountLabel(total) : moreHypothesesLabel(hiddenCount)}</span>
+        <span>{moreHypothesesLabel(hiddenCount)}</span>
       </EuiTitle>
       <EuiText size="xs" color="subdued">
-        {isExpanded ? allHypothesesShownLabel(total) : hiddenSummary}
+        {hiddenSummary}
       </EuiText>
-      <FoldToggleLabel isExpanded={isExpanded} direction="horizontal" />
+      <FoldToggleLabel isExpanded={false} direction="horizontal" />
     </div>
+  );
+};
+
+/** The chip's button that folds an expanded hypothesis row again. */
+const ShowFewerHypothesesButton = (): React.ReactElement => {
+  const { onToggleHypotheses } = useContext(HypothesisTreeActionsContext);
+  const focusRef = useHypothesesToggleFocus<HTMLButtonElement>();
+  return (
+    <EuiButtonEmpty
+      buttonRef={focusRef}
+      size="xs"
+      flush="left"
+      iconType="chevronSingleLeft"
+      aria-expanded={true}
+      onClick={onToggleHypotheses}
+      data-test-subj="investigationHypothesisTreeShowFewerHypotheses"
+    >
+      {SHOW_FEWER_LABEL}
+    </EuiButtonEmpty>
   );
 };
 
@@ -817,17 +869,20 @@ const HypothesisTreeNodeComponent = ({
           label={hypothesesCountLabel(data.total)}
           {...shellProps}
           footer={
-            <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-              {STATUS_COUNT_BADGES.filter(({ status }) => data.counts[status] > 0).map(
-                ({ status, color, iconType }) => (
-                  <EuiFlexItem grow={false} key={status}>
-                    <EuiBadge color={color} iconType={iconType}>
-                      {hypothesisStatusCountLabel(status, data.counts[status], data.isRunning)}
-                    </EuiBadge>
-                  </EuiFlexItem>
-                )
-              )}
-            </EuiFlexGroup>
+            <>
+              <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+                {STATUS_COUNT_BADGES.filter(({ status }) => data.counts[status] > 0).map(
+                  ({ status, color, iconType }) => (
+                    <EuiFlexItem grow={false} key={status}>
+                      <EuiBadge color={color} iconType={iconType}>
+                        {hypothesisStatusCountLabel(status, data.counts[status], data.isRunning)}
+                      </EuiBadge>
+                    </EuiFlexItem>
+                  )
+                )}
+              </EuiFlexGroup>
+              {data.isRowExpanded && <ShowFewerHypothesesButton />}
+            </>
           }
         />
       );
@@ -867,13 +922,10 @@ const HypothesisTreeNodeComponent = ({
     case 'moreHypotheses':
       return (
         <MoreHypothesesCard
-          total={data.total}
           hiddenCount={data.hiddenCount}
           hiddenCounts={data.hiddenCounts}
-          isExpanded={data.isExpanded}
           isDimmed={isDimmed}
           isRunning={data.isRunning}
-          onToggle={() => onSelectNode(id)}
         />
       );
 

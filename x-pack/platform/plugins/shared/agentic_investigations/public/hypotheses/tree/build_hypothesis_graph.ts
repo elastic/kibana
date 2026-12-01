@@ -39,6 +39,8 @@ export type HypothesisTreeNodeData =
       kind: 'hypotheses';
       total: number;
       counts: HypothesisStatusCounts;
+      /** The row is long enough to fold and shows every hypothesis, so the chip offers to fold it. */
+      isRowExpanded: boolean;
     }
   | {
       kind: 'hypothesis';
@@ -50,11 +52,9 @@ export type HypothesisTreeNodeData =
     }
   | {
       kind: 'moreHypotheses';
-      total: number;
       /** Hypotheses left out of the row while it is collapsed. */
       hiddenCount: number;
       hiddenCounts: HypothesisStatusCounts;
-      isExpanded: boolean;
     }
   | { kind: 'conclusion'; conclusion: string }
   | {
@@ -179,7 +179,8 @@ const createEdge = (source: string, target: string, isHappyPath: boolean): Hypot
  * Builds the hypothesis tree: Trigger → Hypotheses chip → one ranked row of hypotheses →
  * Conclusion → Proposed actions. Only confirmed hypotheses lead to the conclusion. Conclusion and
  * actions are drafts until the run ends, so they are left out while it is still running. A long row
- * shows only its top hypotheses, plus every confirmed one, and a card that expands it.
+ * shows only its top hypotheses, plus every confirmed one, and a card that expands it; the chip
+ * then folds it again.
  */
 export const buildHypothesisGraph = (
   { title, subjects, hypotheses, conclusion, proposals, isRunning }: HypothesisTreeInput,
@@ -205,6 +206,7 @@ export const buildHypothesisGraph = (
         kind: 'hypotheses',
         total: hypotheses.length,
         counts: getHypothesisStatusCounts(hypotheses),
+        isRowExpanded: isCollapsible && !isCollapsed,
       },
     },
   ];
@@ -212,25 +214,7 @@ export const buildHypothesisGraph = (
     createEdge(HYPOTHESIS_TREE_NODE_IDS.trigger, HYPOTHESIS_TREE_NODE_IDS.hypotheses, hasWinner),
   ];
 
-  const moreHypothesesNode: HypothesisGraphNode | undefined = isCollapsible
-    ? {
-        id: HYPOTHESIS_TREE_NODE_IDS.moreHypotheses,
-        data: {
-          kind: 'moreHypotheses',
-          total: hypotheses.length,
-          hiddenCount: hiddenHypotheses.length,
-          hiddenCounts: getHypothesisStatusCounts(hiddenHypotheses),
-          isExpanded: !isCollapsed,
-        },
-      }
-    : undefined;
-
   shownIndexes.forEach((index, rowIndex) => {
-    // Expanded, the card stays where it was clicked and the revealed hypotheses follow it, so it
-    // stays in view and the next Tab reaches the first of them.
-    if (moreHypothesesNode && rowIndex === collapsedCount) {
-      nodes.push(moreHypothesesNode);
-    }
     const id = getHypothesisNodeId(index);
     const isWinner = hasWinner && index === winnerIndex;
     nodes.push({
@@ -240,9 +224,16 @@ export const buildHypothesisGraph = (
     edges.push(createEdge(HYPOTHESIS_TREE_NODE_IDS.hypotheses, id, isWinner));
   });
 
-  // Once expanded, the card only collapses the row again and stands for no hypothesis.
-  if (moreHypothesesNode && isCollapsed) {
-    nodes.push(moreHypothesesNode);
+  // Once expanded, the chip folds the row again, so the card is only drawn while it is folded.
+  if (isCollapsed) {
+    nodes.push({
+      id: HYPOTHESIS_TREE_NODE_IDS.moreHypotheses,
+      data: {
+        kind: 'moreHypotheses',
+        hiddenCount: hiddenHypotheses.length,
+        hiddenCounts: getHypothesisStatusCounts(hiddenHypotheses),
+      },
+    });
     edges.push(
       createEdge(
         HYPOTHESIS_TREE_NODE_IDS.hypotheses,

@@ -185,36 +185,21 @@ describe('buildHypothesisGraph', () => {
       expect(shownHypotheses(graph)).toEqual([2, 1, 0]);
       expect(graph.nodes.find(({ data }) => data.kind === 'moreHypotheses')?.data).toEqual({
         kind: 'moreHypotheses',
-        total: 6,
         hiddenCount: 3,
         hiddenCounts: { confirmed: 0, dismissed: 3, investigating: 0 },
-        isExpanded: false,
       });
+      expect(graph.nodes[1].data).toMatchObject({ kind: 'hypotheses', isRowExpanded: false });
       expect(graph.edges.map(({ id }) => id)).toContain(
         `${HYPOTHESIS_TREE_NODE_IDS.hypotheses}->${HYPOTHESIS_TREE_NODE_IDS.moreHypotheses}`
       );
     });
 
-    it('shows every hypothesis when expanded, keeping the card to collapse it again', () => {
+    it('shows only hypotheses when expanded, and lets the chip fold the row again', () => {
       const graph = buildHypothesisGraph(many, { isHypothesesExpanded: true });
 
       expect(shownHypotheses(graph)).toEqual([2, 1, 0, 4, 3, 5]);
-      // The card stays where it was clicked, ahead of the hypotheses it revealed.
-      expect(kinds(graph).slice(2, 9)).toEqual([
-        'hypothesis',
-        'hypothesis',
-        'hypothesis',
-        'moreHypotheses',
-        'hypothesis',
-        'hypothesis',
-        'hypothesis',
-      ]);
-      expect(graph.nodes.find(({ data }) => data.kind === 'moreHypotheses')?.data).toMatchObject({
-        isExpanded: true,
-      });
-      expect(
-        graph.edges.some(({ target }) => target === HYPOTHESIS_TREE_NODE_IDS.moreHypotheses)
-      ).toBe(false);
+      expect(kinds(graph)).not.toContain('moreHypotheses');
+      expect(graph.nodes[1].data).toMatchObject({ kind: 'hypotheses', isRowExpanded: true });
     });
 
     it('never hides a confirmed hypothesis, so every one still leads to the conclusion', () => {

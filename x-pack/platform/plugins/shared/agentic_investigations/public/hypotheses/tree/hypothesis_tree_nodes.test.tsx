@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
@@ -43,7 +43,13 @@ const flags = { isSelected: false, isDimmed: false, isRunning: false, selectedAc
 
 const renderNode = (
   data: HypothesisTreeFlowNode['data'],
-  actions = { onSelectAction: jest.fn(), onSelectNode: jest.fn(), onToggleActions: jest.fn() },
+  actions = {
+    onSelectAction: jest.fn(),
+    onSelectNode: jest.fn(),
+    onToggleActions: jest.fn(),
+    onToggleHypotheses: jest.fn(),
+    consumeHypothesesToggleFocus: jest.fn(() => false),
+  },
   services: SubjectServices = {},
   onParentClick?: () => void
 ) => {
@@ -359,6 +365,7 @@ describe('HypothesisTreeNode', () => {
       kind: 'hypotheses',
       total: 3,
       counts: { confirmed: 1, dismissed: 2, investigating: 0 },
+      isRowExpanded: false,
       ...flags,
     });
 
@@ -372,10 +379,8 @@ describe('HypothesisTreeNode', () => {
   it('counts the hidden hypotheses on the collapsed card and toggles from the keyboard', () => {
     const actions = renderNode({
       kind: 'moreHypotheses',
-      total: 8,
       hiddenCount: 5,
       hiddenCounts: { confirmed: 0, dismissed: 4, investigating: 1 },
-      isExpanded: false,
       ...flags,
     });
 
@@ -386,23 +391,25 @@ describe('HypothesisTreeNode', () => {
     expect(card).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.keyDown(card, { key: 'Enter' });
-    expect(actions.onSelectNode).toHaveBeenCalledWith('node');
+    expect(actions.onToggleHypotheses).toHaveBeenCalledTimes(1);
   });
 
-  it('offers to collapse the row again once it is expanded', () => {
-    renderNode({
-      kind: 'moreHypotheses',
+  it('offers to fold an expanded row from the chip, and only then', () => {
+    const chip = (isRowExpanded: boolean) => ({
+      kind: 'hypotheses' as const,
       total: 8,
-      hiddenCount: 5,
-      hiddenCounts: { confirmed: 0, dismissed: 5, investigating: 0 },
-      isExpanded: true,
+      counts: { confirmed: 1, dismissed: 7, investigating: 0 },
+      isRowExpanded,
       ...flags,
     });
+    const actions = renderNode(chip(true));
 
-    const card = screen.getByTestId('investigationHypothesisTreeNode-moreHypotheses');
-    expect(card).toHaveTextContent('Showing all 8 hypotheses');
-    expect(card).toHaveTextContent('Show fewer');
-    expect(card).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByTestId('investigationHypothesisTreeShowFewerHypotheses'));
+    expect(actions.onToggleHypotheses).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    renderNode(chip(false));
+    expect(screen.queryByTestId('investigationHypothesisTreeShowFewerHypotheses')).toBeNull();
   });
 
   it('lists every proposed action and selects one on click', () => {
@@ -532,6 +539,7 @@ describe('HypothesisTreeNode', () => {
       kind: 'hypotheses',
       total: 1,
       counts: { confirmed: 1, dismissed: 0, investigating: 0 },
+      isRowExpanded: false,
       ...flags,
     });
 

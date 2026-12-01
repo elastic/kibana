@@ -65,10 +65,12 @@ const hypothesisNode = (candidate: string): HTMLElement =>
     .getAllByTestId('investigationHypothesisTreeNode-hypothesis')
     .find((node) => within(node).queryByText(candidate) !== null) as HTMLElement;
 
-const toggleHypotheses = () =>
-  fireEvent.keyDown(screen.getByTestId('investigationHypothesisTreeNode-moreHypotheses'), {
-    key: 'Enter',
-  });
+const moreHypothesesCard = () =>
+  screen.getByTestId('investigationHypothesisTreeNode-moreHypotheses');
+const showFewerHypotheses = () =>
+  screen.getByTestId('investigationHypothesisTreeShowFewerHypotheses');
+const expandHypotheses = () => fireEvent.keyDown(moreHypothesesCard(), { key: 'Enter' });
+const foldHypotheses = () => fireEvent.click(showFewerHypotheses());
 
 const detail = () => screen.queryByTestId('investigationHypothesisTreeDetail');
 
@@ -91,33 +93,45 @@ describe('HypothesisTreeFlyout', () => {
     renderFlyout();
     expect(screen.getAllByTestId('investigationHypothesisTreeNode-hypothesis')).toHaveLength(3);
 
-    toggleHypotheses();
+    expandHypotheses();
     expect(screen.getAllByTestId('investigationHypothesisTreeNode-hypothesis')).toHaveLength(5);
 
-    toggleHypotheses();
+    foldHypotheses();
     expect(screen.getAllByTestId('investigationHypothesisTreeNode-hypothesis')).toHaveLength(3);
+  });
+
+  it('moves focus between the card and the chip as the row expands and folds', () => {
+    renderFlyout();
+    expect(moreHypothesesCard()).toHaveAttribute('aria-expanded', 'false');
+
+    expandHypotheses();
+    expect(screen.queryByTestId('investigationHypothesisTreeNode-moreHypotheses')).toBeNull();
+    expect(showFewerHypotheses()).toHaveFocus();
+
+    foldHypotheses();
+    expect(moreHypothesesCard()).toHaveFocus();
   });
 
   it('keeps the details of a hypothesis that stays shown when the row folds', () => {
     renderFlyout();
-    toggleHypotheses();
+    expandHypotheses();
     fireEvent.keyDown(hypothesisNode('Stalled controller'), { key: 'Enter' });
     expect(detail()).toBeInTheDocument();
 
-    toggleHypotheses();
+    foldHypotheses();
     expect(detail()).toBeInTheDocument();
   });
 
   it('closes the details of a hypothesis that folding hides', () => {
     renderFlyout();
-    toggleHypotheses();
+    expandHypotheses();
     fireEvent.keyDown(hypothesisNode('Scheduling'), { key: 'Enter' });
     expect(detail()).toBeInTheDocument();
 
-    toggleHypotheses();
+    foldHypotheses();
     expect(detail()).not.toBeInTheDocument();
     // Expanding again shows the hypothesis without reopening its details.
-    toggleHypotheses();
+    expandHypotheses();
     expect(hypothesisNode('Scheduling')).toBeInTheDocument();
     expect(detail()).not.toBeInTheDocument();
   });
