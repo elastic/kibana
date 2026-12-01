@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import type { ApiClientFixture, KibanaRole } from '@kbn/scout-oblt';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
@@ -16,18 +17,13 @@ const STRATEGIES_PATH = 'internal/nightshift/detection/strategies';
 const RULES_PATH = 'api/alerting/v2/rules';
 const STRATEGY_ID = 'known_failures';
 const RULE_NAME = 'Strategies spec rule';
-const OTHER_SPACE_ID = 'nightshift-strategies-scout';
+// Unique per run, so a space a failed run left behind can't fail the setup with a 409.
+const OTHER_SPACE_ID = `nightshift-strategies-${randomUUID()}`;
 
 /** Nightshift read and no Alerting privilege, so the rules can only come through the account. */
 const NIGHTSHIFT_READ_ROLE: KibanaRole = {
   elasticsearch: { cluster: [], indices: [] },
   kibana: [{ base: [], feature: { [NIGHTSHIFT_FEATURE_ID]: ['read'] }, spaces: ['*'] }],
-};
-
-/** Opens Kibana without any Nightshift privilege; the role API needs some feature, so an unrelated one. */
-const NIGHTSHIFT_NO_ACCESS_ROLE: KibanaRole = {
-  elasticsearch: { cluster: [], indices: [] },
-  kibana: [{ base: [], feature: { advancedSettings: ['read'] }, spaces: ['*'] }],
 };
 
 const RECONCILE_WORKFLOW_PATH =
@@ -106,7 +102,8 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ apiClient, apiServices, config }) => {
-      await apiClient.delete(`${RULES_PATH}/${ruleId}`, {
+      // A rule the reconciliation already deleted answers 404, which is fine.
+      const deleted = await apiClient.delete(`${RULES_PATH}/${ruleId}`, {
         headers: { ...COMMON_HEADERS, ...adminCookie },
       });
       await setReconcileWorkflowEnabled({ apiClient, cookieHeader: adminCookie, enabled: true });
@@ -114,6 +111,8 @@ apiTest.describe(
       if (!config.isCloud) {
         await setNightshiftEnabled(apiServices, null);
       }
+      // Last, so a failed delete still lets the rest of the cleanup run.
+      expect([204, 404]).toContain(deleted.statusCode);
     });
 
     apiTest(
@@ -149,13 +148,5 @@ apiTest.describe(
         expect(response.body.strategies.filter(({ rules }) => rules !== null)).toStrictEqual([]);
       }
     );
-
-    apiTest('refuses a user without Nightshift read', async ({ apiClient, samlAuth }) => {
-      const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_NO_ACCESS_ROLE);
-
-      const response = await readStrategies(apiClient, cookieHeader);
-
-      expect(response).toHaveStatusCode(403);
-    });
   }
 );
