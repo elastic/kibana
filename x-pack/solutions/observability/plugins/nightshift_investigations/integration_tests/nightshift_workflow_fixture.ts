@@ -341,14 +341,14 @@ export const createNightshiftWorkflowFixture = ({
       telemetry,
     }),
     resolveModelStepDefinition({
-      getInference: () => ({} as never),
-      getSavedObjects: () => ({} as never),
-      getUiSettings: () => ({} as never),
+      getInference: () => ({}) as never,
+      getSavedObjects: () => ({}) as never,
+      getUiSettings: () => ({}) as never,
       logger,
     }),
     ensureInvestigationAgentStepDefinition({
       getAgentBuilder: () => agentBuilder as unknown as AgentBuilderPluginStart,
-      getAgentAvailability: () => ({} as AgentAvailabilityConfig),
+      getAgentAvailability: () => ({}) as AgentAvailabilityConfig,
     }),
     decisionTreeReinforceStepDefinition({
       getAgentBuilder: () => agentBuilder as unknown as AgentBuilderPluginStart,
@@ -362,8 +362,6 @@ export const createNightshiftWorkflowFixture = ({
       telemetry: { reportOnlineEvalScore },
       logger,
       isEnabled: () => wikiEnabled || memoryEnabled || decisionTreesEnabled,
-      isWikiEnabled: () => wikiEnabled,
-      isDecisionTreesEnabled: () => decisionTreesEnabled,
     }),
   ];
   const byId = new Map(definitions.map((definition) => [definition.id, definition]));

@@ -5,34 +5,9 @@
  * 2.0.
  */
 
-import type { ApiClientFixture } from '@kbn/scout-oblt';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import { apiTest, COMMON_HEADERS, setNightshiftEnabled, TICK_PATH } from '../fixtures';
-
-interface TickResponse {
-  run_id: string;
-  status: 'completed' | 'busy' | 'unavailable';
-  strategies: unknown[];
-}
-
-/** The workflow `_enable` installs ticks every minute and can hold the space for a moment. */
-const MAX_TICK_ATTEMPTS = 5;
-
-/** Ticks until no other run holds the space, so a tick of the engine's own workflow can't fail it. */
-const tickUntilRun = async (apiClient: ApiClientFixture, cookieHeader: Record<string, string>) => {
-  for (let attempt = 1; ; attempt++) {
-    const response = await apiClient.post<TickResponse>(TICK_PATH, {
-      headers: { ...COMMON_HEADERS, ...cookieHeader },
-      body: {},
-      responseType: 'json',
-    });
-    if (response.body?.status !== 'busy' || attempt === MAX_TICK_ATTEMPTS) {
-      return response;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-  }
-};
+import { apiTest, setNightshiftEnabled, tickUntilRun } from '../fixtures';
 
 // The busy case is covered by the run loop and run lock unit tests: a test can't hold the run lock,
 // because Elasticsearch refuses writes to the lock manager's restricted index from any user but
@@ -62,8 +37,13 @@ apiTest.describe(
 
       expect(response).toHaveStatusCode(200);
       expect(response.body.status).toBe('completed');
-      // Phase 1 binds no strategy, so nothing is due.
-      expect(response.body.strategies).toStrictEqual([]);
+      // Known failures is the only strategy; whether it is due depends on the minute. This proves the
+      // tick runs with it bound and without errors. The space holds no knowledge indicator, so a due
+      // run stops before `.rule-events`; the generator's unit tests cover the join and the row read.
+      const unexpected = response.body.strategies.filter(
+        ({ id, error }) => id !== 'known_failures' || error !== undefined
+      );
+      expect(unexpected).toStrictEqual([]);
     });
   }
 );

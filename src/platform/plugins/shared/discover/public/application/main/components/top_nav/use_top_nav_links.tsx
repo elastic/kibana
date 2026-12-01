@@ -191,28 +191,9 @@ export const useTopNavLinks = ({
       items.push(alertsAppMenuItem);
     }
 
-    const { searchSessionsManagement } = services;
-    if (
-      !!appId &&
-      searchSessionsManagement &&
-      services.data.search.isBackgroundSearchEnabled &&
-      services.capabilities.discover_v2.storeSearchSession
-    ) {
-      const backgroundSearchFlyoutMenuItem = getBackgroundSearchFlyout({
-        onClick: ({ context: { onFinishAction } }) => {
-          searchSessionsManagement.openFlyout({
-            appId,
-            trackingProps: { openedFrom: 'background search button' },
-            onBackgroundSearchOpened: ({ session, event }) => {
-              event?.preventDefault();
-              void dispatch(
-                internalStateActions.openSearchSessionInNewTab({ searchSession: session })
-              );
-            },
-            onClose: onFinishAction,
-          });
-        },
-      });
+    const backgroundSearchFlyoutMenuItem = getBackgroundSearchFlyout({ appId, services, dispatch });
+
+    if (backgroundSearchFlyoutMenuItem) {
       items.push(backgroundSearchFlyoutMenuItem);
     }
 
@@ -223,8 +204,8 @@ export const useTopNavLinks = ({
       const locatorParams: DiscoverAppLocatorParams = defaultEsqlState
         ? defaultEsqlState
         : currentDataView.isPersisted()
-        ? { dataViewId: currentDataView.id }
-        : { dataViewSpec: currentDataView.toMinimalSpec() };
+          ? { dataViewId: currentDataView.id }
+          : { dataViewSpec: currentDataView.toMinimalSpec() };
       const newSearchMenuItem = getNewSearchAppMenuItem({
         newSearchUrl: services.locator.getRedirectUrl(locatorParams),
         onNewSearch: () => {
