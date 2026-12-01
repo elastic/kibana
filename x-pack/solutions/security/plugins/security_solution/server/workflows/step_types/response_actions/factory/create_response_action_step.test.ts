@@ -26,7 +26,10 @@ import {
 } from '../poll_settings';
 import { DEFAULT_DISPATCH_ERROR_RULES } from './errors';
 import type { ResponseActionStepState } from './dispatch';
-import type { ResponseActionStepSpec } from './create_response_action_step';
+import type {
+  ResponseActionStepResultFields,
+  ResponseActionStepSpec,
+} from './create_response_action_step';
 import { createResponseActionStepDefinition } from './create_response_action_step';
 
 const inputSchema = buildResponseActionStepCommonInputSchema('retrieve').extend({
@@ -192,8 +195,18 @@ describe('response action step factory', () => {
       }
     );
     it('should reject a rule without the no-action guarantee at construction', () => {
-      expect(() => build({ errorRules: [{ ...rule, message: 'unsafe' }] })).toThrow(definition.id);
+      expect(() => build({ errorRules: [{ ...rule, message: 'unsafe' }] })).toThrow(
+        `${definition.id}: invalid dispatch error rule 0: message must end with "No action was created."`
+      );
     });
+    it.each([{ bodyCode: '' }, { routeMessage: '' }])(
+      'should reject a rule with an empty match value %j at construction',
+      (match) => {
+        expect(() => build({ errorRules: [rule, { ...rule, match }] })).toThrow(
+          `${definition.id}: invalid dispatch error rule 1: match value is empty`
+        );
+      }
+    );
     it('should validate the extended input before pre-flight or dispatch', async () => {
       expect(await start({ ...initialInput, max_items: 1001 })).toMatchObject({
         error: { type: 'ValidationError', details: { code: 'INVALID_INPUT' } },
@@ -370,6 +383,7 @@ describe('response action step factory', () => {
       });
     });
     it('should protect all shared keys including absent optional fields from hook fields', async () => {
+      // The spec type already forbids shared keys; this checks the runtime guard for untyped hooks.
       toResultFields.mockReturnValue({
         endpoint_id: 'spoofed',
         agent_type: 'spoofed',
@@ -378,7 +392,7 @@ describe('response action step factory', () => {
         completed_at: 'spoofed',
         error: { message: 'spoofed' },
         item_count: 1,
-      });
+      } as unknown as ResponseActionStepResultFields<typeof outputSchema>);
       callKibanaApi.mockResolvedValue(reply(terminalDetails));
       const result = await poll(state);
       expect(result?.output).toMatchObject({
@@ -408,9 +422,39 @@ describe('response action step factory', () => {
       expect(context.logger.warn).toHaveBeenCalledTimes(1);
       expect(context.logger.warn).toHaveBeenCalledWith(
         expect.stringContaining(
-          'security.testFactoryStep: action action-1, result fields: hook failed'
+          'security.testFactoryStep: action action-1, result fields for a: hook failed'
         )
       );
+    });
+    it('should drop only the extra fields that fail the output schema and log that host', async () => {
+      toResultFields
+        .mockReturnValueOnce({ item_count: -1 })
+        .mockReturnValueOnce({ item_count: 2 });
+      callKibanaApi.mockResolvedValue(reply(terminalDetails));
+      const result = await poll(state);
+      expect(result?.output).toMatchObject({
+        status: 'partial',
+        results: [
+          { endpoint_id: 'a', status: 'success' },
+          { endpoint_id: 'b', status: 'failed', item_count: 2 },
+        ],
+      });
+      expect(result?.output?.results[0]).not.toHaveProperty('item_count');
+      expect(context.logger.warn).toHaveBeenCalledTimes(1);
+      expect(context.logger.warn).toHaveBeenCalledWith(
+        'security.testFactoryStep: action action-1, result fields for a: invalid fields item_count'
+      );
+    });
+    it('should drop a wrong-typed extra field from an untyped hook', async () => {
+      toResultFields.mockReturnValue({ item_count: 'three' } as unknown as ResponseActionStepResultFields<
+        typeof outputSchema
+      >);
+      callKibanaApi.mockResolvedValue(reply(terminalDetails));
+      const result = await poll(state);
+      for (const endpointResult of result?.output?.results ?? []) {
+        expect(endpointResult).not.toHaveProperty('item_count');
+      }
+      expect(context.logger.warn).toHaveBeenCalledTimes(2);
     });
     it('should support a spec without optional rules or a result hook', async () => {
       step = build({ errorRules: undefined, toResultFields: undefined });

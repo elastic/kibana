@@ -149,3 +149,21 @@ export type ResponseActionStepEndpointResult = z.infer<
   typeof responseActionStepEndpointResultSchema
 >;
 export type ResponseActionStepOutput = z.infer<typeof responseActionStepOutputSchema>;
+
+/** Keys of `responseActionStepEndpointResultSchema`. Step-specific result fields can never set or redefine them. */
+export const RESPONSE_ACTION_STEP_SHARED_RESULT_KEYS = [
+  'endpoint_id',
+  'agent_type',
+  'status',
+  'host_name',
+  'completed_at',
+  'error',
+] as const satisfies ReadonlyArray<keyof ResponseActionStepEndpointResult>;
+
+export type ResponseActionStepSharedResultKey =
+  (typeof RESPONSE_ACTION_STEP_SHARED_RESULT_KEYS)[number];
+
+export const isResponseActionStepSharedResultKey = (
+  key: string
+): key is ResponseActionStepSharedResultKey =>
+  (RESPONSE_ACTION_STEP_SHARED_RESULT_KEYS as readonly string[]).includes(key);

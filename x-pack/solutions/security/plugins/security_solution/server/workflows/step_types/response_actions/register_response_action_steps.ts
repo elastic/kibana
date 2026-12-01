@@ -57,7 +57,7 @@ export const registerResponseActionWorkflowSteps = (
       } catch {
         productFeatureEnabled = undefined;
       }
-      if (!isResponseActionStepRegistrationAllowed({ flagEnabled: true, productFeatureEnabled })) {
+      if (!isResponseActionStepRegistrationAllowed({ productFeatureEnabled })) {
         logger.debug(
           productFeatureEnabled === undefined
             ? 'Skipping response action workflow steps: product feature is unavailable'

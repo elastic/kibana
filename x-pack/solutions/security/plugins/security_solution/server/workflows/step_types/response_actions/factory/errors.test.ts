@@ -11,7 +11,7 @@ import { RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES } from '../../../../../commo
 import { HOST_NOT_ENROLLED } from '../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
 import { mapDispatchError, toResponseActionExecutionError } from './errors';
 
-const options = { stepId: 'security.isolateHost', privilege: 'canIsolateHost' };
+const options = { stepId: 'security.isolateHost', privilege: 'canIsolateHost' } as const;
 const apiError = (status: number, body: object = {}, message = 'HTTP error') =>
   new KibanaApiCallError({ status, body, headers: {}, message });
 

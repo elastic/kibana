@@ -15,6 +15,7 @@ import type { ResponseActionStepKind } from '../../../../../common/workflows/ste
 import type {
   ResponseActionStepCommonInput,
   ResponseActionStepOutput,
+  ResponseActionStepSharedResultKey,
 } from '../../../../../common/workflows/step_types/response_actions/schemas';
 import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
 import {
@@ -28,15 +29,18 @@ import { runResponseActionPreflight } from './preflight';
 import type { DispatchErrorRule } from './errors';
 import { assertValidDispatchErrorRules } from './errors';
 import { dispatchResponseAction, responseActionStepStateSchema } from './dispatch';
-import type { ResponseActionStepResultFields, ResponseActionStepResultFieldsArgs } from './poll';
+import type { ResponseActionStepResultFieldsArgs } from './poll';
 import { pollResponseAction } from './poll';
 
-export type { ResponseActionStepResultFields, ResponseActionStepResultFieldsArgs } from './poll';
+export type { ResponseActionStepResultFieldsArgs } from './poll';
+
+/** The step-specific per-host fields its output schema declares, minus the shared result keys. */
+export type ResponseActionStepResultFields<TOutputSchema extends z.ZodType<ResponseActionStepOutput>> =
+  Partial<Omit<z.infer<TOutputSchema>['results'][number], ResponseActionStepSharedResultKey>>;
 
 export interface ResponseActionStepSpec<
   TInputSchema extends z.ZodType<ResponseActionStepCommonInput>,
   TOutputSchema extends z.ZodType<ResponseActionStepOutput>,
-  TResultFields extends ResponseActionStepResultFields = Record<never, never>,
 > {
   definition: BaseStepDefinition<TInputSchema, TOutputSchema>;
   kind: ResponseActionStepKind;
@@ -44,9 +48,13 @@ export interface ResponseActionStepSpec<
   requirements: ResponseActionRequirements;
   dispatchPrivilege: keyof EndpointAuthz;
   errorRules?: readonly DispatchErrorRule[];
+  /**
+   * Per-host extra fields for terminal outputs. Shared keys are ignored, and a host whose fields fail
+   * `definition.outputSchema` keeps only its shared fields.
+   */
   toResultFields?: (
     args: ResponseActionStepResultFieldsArgs<z.infer<TInputSchema>>
-  ) => TResultFields | undefined;
+  ) => ResponseActionStepResultFields<TOutputSchema> | undefined;
 }
 
 export interface ResponseActionStepFactoryDeps {
@@ -60,9 +68,8 @@ export interface ResponseActionStepFactoryDeps {
 export const createResponseActionStepDefinition = <
   TInputSchema extends z.ZodType<ResponseActionStepCommonInput>,
   TOutputSchema extends z.ZodType<ResponseActionStepOutput>,
-  TResultFields extends ResponseActionStepResultFields = Record<never, never>,
 >(
-  spec: ResponseActionStepSpec<TInputSchema, TOutputSchema, TResultFields>,
+  spec: ResponseActionStepSpec<TInputSchema, TOutputSchema>,
   { endpointAppContextService }: ResponseActionStepFactoryDeps
 ): ServerPollStepDefinition<
   TInputSchema,
@@ -116,7 +123,12 @@ export const createResponseActionStepDefinition = <
       if (outcome.kind === 'rejected') return { error: outcome.error };
       return { output: outcome.output };
     },
-    poll: (context) => pollResponseAction(context, { stepId, toResultFields }),
+    poll: (context) =>
+      pollResponseAction(context, {
+        stepId,
+        outputSchema: definition.outputSchema,
+        toResultFields,
+      }),
   });
   return { ...step, outputSchema: definition.outputSchema };
 };

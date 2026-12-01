@@ -41,7 +41,6 @@ export const registerResponseActionWorkflowSteps = (
       const keys = await firstValueFrom(deps.productFeatureKeys$);
       if (
         !isResponseActionStepRegistrationAllowed({
-          flagEnabled: true,
           productFeatureEnabled:
             keys === null ? undefined : keys.has(RESPONSE_ACTION_STEPS_PRODUCT_FEATURE),
         })

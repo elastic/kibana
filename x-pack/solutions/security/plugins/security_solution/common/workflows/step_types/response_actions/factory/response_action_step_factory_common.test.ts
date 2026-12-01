@@ -11,7 +11,11 @@ import { z } from '@kbn/zod/v4';
 import { BaseActionRequestSchema } from '../../../../api/endpoint/actions/common/base';
 import { MAX_COMMENT_LENGTH } from '../../../../constants';
 import { RESPONSE_ACTION_STEP_KINDS } from '../constants';
-import { buildResponseActionStepCommonInputSchema } from '../schemas';
+import {
+  buildResponseActionStepCommonInputSchema,
+  RESPONSE_ACTION_STEP_SHARED_RESULT_KEYS,
+  responseActionStepEndpointResultSchema,
+} from '../schemas';
 import {
   buildResponseActionStepOutputSchema,
   isResponseActionStepRegistrationAllowed,
@@ -22,19 +26,14 @@ const ids = (count: number): string[] => Array.from({ length: count }, (_, index
 
 describe('response_action_step_factory_common', () => {
   describe('isResponseActionStepRegistrationAllowed', () => {
-    it.each<[boolean, boolean | undefined, boolean]>([
-      [true, true, true],
-      [true, false, false],
-      [true, undefined, false],
-      [false, true, false],
-      [false, false, false],
-      [false, undefined, false],
+    it.each<[boolean | undefined, boolean]>([
+      [true, true],
+      [false, false],
+      [undefined, false],
     ])(
-      'should gate registration for flag=%s and feature=%s as %s',
-      (flagEnabled, productFeatureEnabled, expected) => {
-        expect(
-          isResponseActionStepRegistrationAllowed({ flagEnabled, productFeatureEnabled })
-        ).toBe(expected);
+      'should gate registration for feature=%s as %s',
+      (productFeatureEnabled, expected) => {
+        expect(isResponseActionStepRegistrationAllowed({ productFeatureEnabled })).toBe(expected);
       }
     );
 
@@ -77,6 +76,26 @@ describe('response_action_step_factory_common', () => {
       expect(parsed.error?.issues).toEqual([
         expect.objectContaining({ path: ['results', 0, 'item_count'] }),
       ]);
+    });
+
+    it('should make every extra result field optional', () => {
+      const requiredSchema = buildResponseActionStepOutputSchema({
+        item_count: z.number().int().min(0),
+      });
+      expect(requiredSchema.parse(fallback)).toEqual(fallback);
+    });
+
+    it.each(RESPONSE_ACTION_STEP_SHARED_RESULT_KEYS)(
+      'should refuse an extra result field that redefines shared key %s',
+      (key) => {
+        expect(() => buildResponseActionStepOutputSchema({ [key]: z.string() })).toThrow(key);
+      }
+    );
+
+    it('should list every shared result key', () => {
+      expect([...RESPONSE_ACTION_STEP_SHARED_RESULT_KEYS].sort()).toEqual(
+        Object.keys(responseActionStepEndpointResultSchema.shape).sort()
+      );
     });
 
     it('should preserve the shared result count bound', () => {

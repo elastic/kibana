@@ -7,6 +7,7 @@
 
 import { ExecutionError } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
+import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
 import type { ResponseActionStepExecutionErrorCode } from '../../../../../common/workflows/step_types/response_actions/constants';
 import { RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES } from '../../../../../common/workflows/step_types/response_actions/constants';
 import { HOST_NOT_ENROLLED } from '../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
@@ -56,21 +57,36 @@ export const DEFAULT_DISPATCH_ERROR_RULES: readonly DispatchErrorRule[] = [
   },
 ];
 
+const getInvalidDispatchErrorRuleReason = ({
+  status,
+  match,
+  message,
+}: DispatchErrorRule): string | undefined => {
+  if (!Number.isInteger(status) || status < 400 || status > 499) {
+    return `status ${status} is not a 4xx status`;
+  }
+  if ([401, 403, 408].includes(status)) {
+    return `status ${status} is handled by the fixed dispatch table`;
+  }
+  if (('bodyCode' in match ? match.bodyCode : match.routeMessage).length === 0) {
+    return 'match value is empty';
+  }
+  if (!message.endsWith('No action was created.')) {
+    return 'message must end with "No action was created."';
+  }
+  return undefined;
+};
+
 export const assertValidDispatchErrorRules = (
   rules: readonly DispatchErrorRule[],
   stepId: string
 ): void => {
-  for (const { status, message } of rules) {
-    if (
-      !Number.isInteger(status) ||
-      status < 400 ||
-      status > 499 ||
-      [401, 403, 408].includes(status) ||
-      !message.endsWith('No action was created.')
-    ) {
-      throw new Error(`${stepId}: invalid dispatch error rule`);
+  rules.forEach((rule, index) => {
+    const reason = getInvalidDispatchErrorRuleReason(rule);
+    if (reason) {
+      throw new Error(`${stepId}: invalid dispatch error rule ${index}: ${reason}`);
     }
-  }
+  });
 };
 
 export const mapDispatchError = (
@@ -81,7 +97,7 @@ export const mapDispatchError = (
     rules = [],
   }: {
     stepId: string;
-    privilege: string;
+    privilege: keyof EndpointAuthz;
     rules?: readonly DispatchErrorRule[];
   }
 ): DispatchFailure => {

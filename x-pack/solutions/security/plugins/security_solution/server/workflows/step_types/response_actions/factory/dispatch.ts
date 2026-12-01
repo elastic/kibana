@@ -16,6 +16,7 @@ import { RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH } from '../../../../../common
 import { responseActionStepEndpointResultSchema } from '../../../../../common/workflows/step_types/response_actions/schemas';
 import type { ResponseActionStepOutput } from '../../../../../common/workflows/step_types/response_actions/schemas';
 import type { ActionDetails } from '../../../../../common/endpoint/types/actions';
+import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
 import type { ValidatedResponseActionInput } from './validate_input';
 import type { DispatchErrorRule } from './errors';
 import { mapDispatchError } from './errors';
@@ -63,7 +64,7 @@ export const dispatchResponseAction = async (
   }: {
     path: string;
     stepId: string;
-    privilege: string;
+    privilege: keyof EndpointAuthz;
     input: ValidatedResponseActionInput;
     errorRules?: readonly DispatchErrorRule[];
   }
