@@ -25,6 +25,7 @@ import {
   ContextEngineDisabledError,
   MemoryDisabledError,
   MemoryForbiddenError,
+  NO_PROFILE_READ_MESSAGE,
   RememberCapacityError,
   SessionMemoryNotFoundError,
 } from './errors';
@@ -54,7 +55,9 @@ describe('session memory client', () => {
   let checkPrivileges: jest.Mock;
   let aiIndexService: { get: jest.Mock };
   let sessionEvents: jest.Mocked<Pick<SessionEventsService, 'saveEvents'>>;
-  let sessionMemory: jest.Mocked<Pick<SessionMemoryService, 'get' | 'remember' | 'forget'>>;
+  let sessionMemory: jest.Mocked<
+    Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny'>
+  >;
   let backgroundWrites: BackgroundWriteTracker;
   let logger: ReturnType<typeof loggerMock.create>;
   let auditLog: jest.Mock;
@@ -142,6 +145,7 @@ describe('session memory client', () => {
       })),
       remember: jest.fn(async (_scope, { id }) => ({ id: id ?? 'unused' })),
       forget: jest.fn(),
+      hasAny: jest.fn().mockResolvedValue(true),
     };
     logger = loggerMock.create();
     backgroundWrites = new BackgroundWriteTracker({ logger });
@@ -812,6 +816,56 @@ describe('session memory client', () => {
           kibana: { saved_object: { type: 'session_memory', id: 'b' } },
         }),
       ]);
+    });
+  });
+
+  describe('hasMemories', () => {
+    const hasMemories = () => createClient().hasMemories({ aiIndexId: 'ops' });
+
+    it("asks the store about the caller's memories in the request space", async () => {
+      await expect(hasMemories()).resolves.toBe(true);
+      expect(sessionMemory.hasAny).toHaveBeenCalledWith(
+        { space: 'marketing', userId: 'jdoe' },
+        'ops'
+      );
+    });
+
+    it('returns false when the store has nothing', async () => {
+      sessionMemory.hasAny.mockResolvedValueOnce(false);
+
+      await expect(hasMemories()).resolves.toBe(false);
+    });
+
+    it('needs no Kibana privilege check, so read access is enough, and audits nothing', async () => {
+      grantedPrivileges = new Set();
+
+      await expect(hasMemories()).resolves.toBe(true);
+      expect(checkPrivileges).not.toHaveBeenCalled();
+      expect(aiIndexService.get).not.toHaveBeenCalled();
+      expect(auditLog).not.toHaveBeenCalled();
+    });
+
+    it('throws while Context Engine is turned off in the space', async () => {
+      settings[CONTEXT_ENGINE_ENABLED_SETTING_ID] = false;
+
+      await expect(hasMemories()).rejects.toThrow(ContextEngineDisabledError);
+      expect(sessionMemory.hasAny).not.toHaveBeenCalled();
+    });
+
+    it('throws while memory is turned off', async () => {
+      settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+
+      await expect(hasMemories()).rejects.toThrow(MemoryDisabledError);
+      expect(sessionMemory.hasAny).not.toHaveBeenCalled();
+    });
+
+    it('rejects a caller without a user profile', async () => {
+      callerUserId = null;
+
+      await expect(hasMemories()).rejects.toThrow(
+        new MemoryForbiddenError(NO_PROFILE_READ_MESSAGE)
+      );
+      expect(sessionMemory.hasAny).not.toHaveBeenCalled();
     });
   });
 });

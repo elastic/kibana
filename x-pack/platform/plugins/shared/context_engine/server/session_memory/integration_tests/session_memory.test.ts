@@ -78,6 +78,7 @@ describe('session memory', () => {
     await expect(service.forget(jdoe, ['missing'])).resolves.toEqual([
       { id: 'missing', outcome: 'not_found' },
     ]);
+    await expect(service.hasAny(jdoe, 'ops-memory')).resolves.toBe(false);
   });
 
   it('hides a memory from other users and other spaces', async () => {
@@ -120,5 +121,27 @@ describe('session memory', () => {
     await expect(service.forget(jdoe, ['live'])).resolves.toEqual([
       { id: 'live', outcome: 'already_forgotten' },
     ]);
+  });
+
+  it('knows whether the caller saved a memory for an AI index, even after forgetting it', async () => {
+    const connected = (id: string, scope = jdoe): SeededRevision => ({
+      ...revision(id, '2026-11-08T09:00:00.000Z', scope),
+      ai_index_id: ['connect-check'],
+    });
+    await expect(service.hasAny(jdoe, 'connect-check')).resolves.toBe(false);
+
+    await seed(
+      connected('other-user', { space: 'default', userId: 'asmith' }),
+      connected('other-space', { space: 'marketing', userId: 'jdoe' })
+    );
+    await expect(service.hasAny(jdoe, 'connect-check')).resolves.toBe(false);
+
+    await seed(connected('mine'));
+    await expect(service.hasAny(jdoe, 'connect-check')).resolves.toBe(true);
+    await expect(service.hasAny(jdoe, 'other-index')).resolves.toBe(false);
+
+    await service.forget(jdoe, ['mine']);
+    await refresh();
+    await expect(service.hasAny(jdoe, 'connect-check')).resolves.toBe(true);
   });
 });
