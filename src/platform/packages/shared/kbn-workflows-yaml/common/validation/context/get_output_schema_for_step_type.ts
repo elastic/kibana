@@ -8,7 +8,6 @@
  */
 
 import { getBuiltInStepDefinition, hitlAuditOutputFields } from '@kbn/workflows';
-import { unwrapSchema } from '@kbn/workflows/common/utils/zod';
 import type { GraphNodeUnion, WorkflowExecuteGraphNode } from '@kbn/workflows/graph';
 import { isAtomic, isWorkflowExecute } from '@kbn/workflows/graph';
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
@@ -19,7 +18,6 @@ import { withPropertyReferenceOptions } from './property_reference_options';
 import type { WorkflowContextRegistry } from './registry';
 import { structuralStepOutputSchemas } from './structural_step_output_schemas';
 import { isDynamicValue } from '../../regex';
-import { inferZodType } from '../../zod/infer_zod_type';
 
 const waitForInputFallbackSchema: z.ZodSchema = z.record(z.string(), z.unknown());
 
@@ -190,57 +188,7 @@ const getCalledWorkflowOutputSchema = (
   });
 };
 
-function applyMockOutputSchema(baseSchema: z.ZodSchema, node: GraphNodeUnion): z.ZodSchema {
-  if (!('configuration' in node) || !node.configuration || typeof node.configuration !== 'object') {
-    return baseSchema;
-  }
-  const { mock } = node.configuration as { mock?: unknown };
-  if (!mock || typeof mock !== 'object' || !('output' in mock) || mock.output === undefined) {
-    return baseSchema;
-  }
-  const inferredMock = inferZodType(mock.output);
-  // Mocks only apply to debug runs and may hold unrendered templates, so they must not narrow an open schema.
-  if (baseSchema instanceof z.ZodUnknown || baseSchema instanceof z.ZodAny) {
-    return z.union([inferredMock, baseSchema]);
-  }
-  if (baseSchema instanceof z.ZodObject && inferredMock instanceof z.ZodObject) {
-    const catchall = baseSchema.def.catchall as z.ZodType | undefined;
-    const mockShape = Object.create(null) as Record<string, z.ZodType>;
-    for (const [key, mockFieldSchema] of Object.entries(inferredMock.shape)) {
-      const isDeclared = Object.hasOwn(baseSchema.shape, key);
-      const existingField = isDeclared
-        ? (baseSchema.shape[key] as z.ZodType)
-        : catchall instanceof z.ZodNever
-          ? undefined
-          : catchall;
-      const existingInner = existingField && unwrapSchema(existingField);
-      let fieldSchema: z.ZodType | undefined;
-      if (!existingField) {
-        fieldSchema = mockFieldSchema as z.ZodType;
-      } else if (existingInner instanceof z.ZodUnknown || existingInner instanceof z.ZodAny) {
-        fieldSchema = z.union([mockFieldSchema as z.ZodType, existingField]);
-      } else if (!isDeclared) {
-        fieldSchema = existingField;
-      }
-      if (fieldSchema) {
-        // Keys the connector doesn't declare may be absent from real output.
-        mockShape[key] = isDeclared ? fieldSchema : fieldSchema.optional();
-      }
-    }
-    return baseSchema.safeExtend(mockShape);
-  }
-  return baseSchema;
-}
-
 export const getOutputSchemaForStepType = (
-  registry: WorkflowContextRegistry,
-  node: GraphNodeUnion
-): z.ZodSchema => {
-  const baseSchema = resolveBaseOutputSchemaForStepType(registry, node);
-  return applyMockOutputSchema(baseSchema, node);
-};
-
-const resolveBaseOutputSchemaForStepType = (
   registry: WorkflowContextRegistry,
   node: GraphNodeUnion
 ): z.ZodSchema => {
