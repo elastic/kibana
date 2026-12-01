@@ -2173,7 +2173,7 @@
     "swagger-ui-express": "5.0.1",
     "table": "6.9.0",
     "tape": "5.9.0",
-    "terser": "5.40.0",
+    "terser": "5.51.4",
     "terser-webpack-plugin": "5.3.17",
     "tough-cookie": "6.0.0",
     "trace": "3.2.0",
