@@ -9,13 +9,17 @@ import { tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest, ENDPOINT_MANAGEMENT_AREAS } from '../fixtures';
 
-/** Endpoint Essentials grants these pages through the product tier. */
+/**
+ * Endpoint Essentials grants these pages through the product tier. Endpoint exceptions also needs
+ * the `endpointExceptionsMovedUnderManagement` experimental flag (on by default) to be routed here.
+ */
 const GRANTED_PREFIXES: readonly string[] = [
   'endpoint_list_',
   'policy_management_',
   'trusted_applications_',
   'blocklist_',
   'event_filters_',
+  'endpoint_exceptions_',
 ];
 
 /** The role holds these privileges, but only Endpoint Complete includes the features. */

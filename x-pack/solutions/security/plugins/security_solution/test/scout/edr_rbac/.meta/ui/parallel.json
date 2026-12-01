@@ -1,5 +1,5 @@
 {
-  "sha1": "496a2b67c0e0e416a8ec5032df3a1c57cf4126ed",
+  "sha1": "a868d22c3698f624aa713bd3992ee4fe1a3cb25e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
-        "line": 41,
-        "column": 7
+        "line": 47,
+        "column": 24
       }
     },
     {
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
-        "line": 41,
-        "column": 7
+        "line": 47,
+        "column": 24
       }
     },
     {
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
-        "line": 41,
-        "column": 7
+        "line": 47,
+        "column": 24
       }
     },
     {
@@ -56,8 +56,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
-        "line": 41,
-        "column": 7
+        "line": 47,
+        "column": 24
       }
     },
     {
@@ -70,8 +70,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
-        "line": 41,
-        "column": 7
+        "line": 47,
+        "column": 24
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-4033f05eacfea74",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/endpoint_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 47,
+        "column": 24
       }
     },
     {
@@ -84,8 +98,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
-        "line": 45,
-        "column": 56
+        "line": 51,
+        "column": 15
       }
     },
     {
@@ -98,8 +112,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
-        "line": 45,
-        "column": 56
+        "line": 51,
+        "column": 15
       }
     },
     {
@@ -112,8 +126,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
-        "line": 45,
-        "column": 56
+        "line": 51,
+        "column": 15
       }
     },
     {
@@ -126,8 +140,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
-        "line": 54,
-        "column": 16
+        "line": 58,
+        "column": 69
       }
     },
     {
