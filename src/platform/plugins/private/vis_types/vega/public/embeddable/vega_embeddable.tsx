@@ -27,7 +27,6 @@ import {
   distinctUntilChanged,
   EMPTY,
   filter,
-  firstValueFrom,
   map,
   merge,
   skip,
@@ -66,16 +65,14 @@ import {
   titleComparators,
   useBatchedPublishingSubjects,
 } from '@kbn/presentation-publishing';
-import {
-  VEGA_EMBEDDABLE_TYPE,
-  VEGA_AS_CODE_ENABLED_FLAG,
-  VEGA_SUPPORTED_TRIGGERS,
-} from '../../common/constants';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
+import { getEsqlQueriesFromSpec } from '@kbn/vega-utils';
+import { VEGA_SUPPORTED_TRIGGERS } from '../../common/constants';
 import { VEGA_EVENT_APPLY_FILTER } from '../constants';
 import type { VegaEvent } from '../types';
 import type { VegaPluginStartDependencies, VegaVisualizationDependencies } from '../plugin';
 import type { VegaRenderDescriptor } from '../data_model/types';
-import { parseSpec } from '../lib/editor_spec';
+import { parseSpec } from '../lib/parse_spec';
 import { extractIndexPatternsFromSpec } from '../lib/extract_index_pattern';
 import { getDefaultDataView } from '../lib/get_default_data_view';
 import { isVegaByReferenceState } from '../../common/utils';
@@ -85,7 +82,6 @@ import {
   hasVegaLibraryItemWithTitle,
 } from '../library/vega_library_client';
 import { extractProjectRoutingOverrides } from '../lib/extract_project_routing_overrides';
-import { getEsqlQueriesFromSpec } from '../lib/spec_uses_esql';
 import { reportVegaRender } from '../lib/vega_render_telemetry';
 import { getDataViews } from '../services';
 import { createInspectorAdapters } from '../vega_inspector';
@@ -116,12 +112,9 @@ interface VegaRenderInput {
 /**
  * API of the dedicated Dashboard Vega panel. The panel stores its spec by value, or references a
  * Vega library item.
- *
- * When `vega.asCodeEnabled` is enabled, the server registers a schema for this type so it
- * participates in public dashboards-as-code validation and OpenAPI generation.
  */
 export type VegaEmbeddableApi = DefaultEmbeddableApi<VegaEmbeddableState> &
-  Partial<HasLibraryTransforms<VegaByReferenceState, VegaByValueState>> &
+  HasLibraryTransforms<VegaByReferenceState, VegaByValueState> &
   CanCancelRequests &
   HasDrilldowns &
   HasEditCapabilities &
@@ -176,10 +169,6 @@ export const vegaEmbeddableFactory = (
     parentApi,
     uuid,
   }) => {
-    // Read once per panel, so its library actions and JSON export match the server schema.
-    const asCodeEnabled = await firstValueFrom(
-      core.featureFlags.getBooleanValue$(VEGA_AS_CODE_ENABLED_FLAG, false)
-    );
     const libraryClient = createVegaLibraryClient(core.http);
     // Linking and unlinking replace the panel, so a panel stays by value or by reference.
     const libraryId = isVegaByReferenceState(initialState) ? initialState.ref_id : undefined;
@@ -403,7 +392,7 @@ export const vegaEmbeddableFactory = (
       isEditingEnabled: () => true,
       defaultTitle$,
       defaultDescription$,
-      ...(asCodeEnabled && libraryTransforms),
+      ...libraryTransforms,
       getEditPanel,
       onEdit: async ({ isNewPanel = false, returnFocus } = {}) => {
         if (isByReference) {
@@ -437,9 +426,7 @@ export const vegaEmbeddableFactory = (
         });
       },
       getInspectorAdapters: () => inspectorAdapters,
-      // Only when the flag is on: the public dashboards-as-code schema is registered then, so
-      // exported JSON can be round-tripped through the REST API.
-      supportsJsonExport: asCodeEnabled,
+      supportsJsonExport: true,
     });
 
     // Identities must be stable: `VegaVisComponent` rebuilds its Vega view whenever `fireEvent`
