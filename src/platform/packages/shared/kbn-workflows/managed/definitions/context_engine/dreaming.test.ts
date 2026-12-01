@@ -202,7 +202,9 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       const variables = { started_at: String(startedAt), elapsed_s: 100 };
       const elapsed = Number(evaluate(clock.elapsed_s, { variables }));
       const slowestSoFar = (previous: number) =>
-        Number(evaluate(clock.slowest_page_s, { variables: { ...variables, slowest_page_s: previous } }));
+        Number(
+          evaluate(clock.slowest_page_s, { variables: { ...variables, slowest_page_s: previous } })
+        );
 
       expect(elapsed).toBeGreaterThanOrEqual(300);
       expect(slowestSoFar(0)).toBeGreaterThanOrEqual(200);
@@ -235,12 +237,12 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       const moved = { cursor: 't|9', start_cursor: 't|1' };
       const [queue] = more.steps ?? [];
 
-      expect(evaluate(more.condition, { variables: { resume_after_id: 'm-9', ...moved }, inputs: {} })).toBe(
-        true
-      );
-      expect(evaluate(more.condition, { variables: { resume_after_id: '', ...moved }, inputs: {} })).toBe(
-        false
-      );
+      expect(
+        evaluate(more.condition, { variables: { resume_after_id: 'm-9', ...moved }, inputs: {} })
+      ).toBe(true);
+      expect(
+        evaluate(more.condition, { variables: { resume_after_id: '', ...moved }, inputs: {} })
+      ).toBe(false);
       expect(
         evaluate(more.condition, {
           variables: { resume_after_id: 'm-9', ...moved },
