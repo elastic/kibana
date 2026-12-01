@@ -212,8 +212,21 @@ describe('digital experience mobile scenarios', () => {
       });
 
       const errorKinds = new Set(docs.map((doc) => attributesOf(doc)[ATTR_ERROR_KIND]));
-      expect(errorKinds).toContain(ERROR_KIND_ANR);
       expect(errorKinds).toContain(ERROR_KIND_HANG);
+    });
+
+    it('writes ANRs, rare as they are, mostly on the Galaxy A14', async () => {
+      const day = await run(native, {
+        scenarioOpts: { seed: 'native', platform: 'android' },
+        from,
+        to: from + 24 * 60 * MINUTE_MS,
+      });
+      const anrs = day.filter((doc) => attributesOf(doc)[ATTR_ERROR_KIND] === ERROR_KIND_ANR);
+      const onGalaxyA14 = anrs.filter(
+        (doc) => resourceOf(doc)['device.model.identifier'] === 'SM-A145R'
+      );
+      expect(anrs.length).toBeGreaterThan(0);
+      expect(onGalaxyA14.length).toBeGreaterThan(anrs.length / 2);
     });
 
     it('writes native apps only', () => {

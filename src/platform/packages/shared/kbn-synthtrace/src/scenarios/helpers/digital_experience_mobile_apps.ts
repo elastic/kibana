@@ -44,6 +44,8 @@ export interface DigitalExperienceMobileAppVersion {
   share: number;
   /** Crashes only this version has, on top of the app's. */
   crashes?: EdotReactNativeAppModel['crashes'];
+  /** Where only this version blocks its main thread, on top of the app's. */
+  freezes?: EdotReactNativeAppModel['freezes'];
   /** Overrides the app's health profile for this version, e.g. its crash rate or launch time. */
   health?: Partial<Omit<MobileHealthProfile, 'name'>>;
   /**
@@ -447,7 +449,8 @@ const TRANSIT_API = 'https://api.example-transit.com';
 /**
  * Apps built with the native SDKs, for the proposed signals: no JavaScript runtime, so their
  * crashes are native and every iOS screen has its own title. The newest version of each app crashes
- * more and starts slower than the one before it.
+ * and freezes more, in a new place, and starts slower than the one before it. Their ANR rates are per
+ * screen view, so that a fraction of a percent of the daily users has one, as Google Play expects.
  */
 export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp[] = [
   {
@@ -458,7 +461,7 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         buildNumber: 420,
         share: 0.4,
         rollout: NEWEST_ROLLOUT,
-        health: { crashRate: 0.14, anrRate: 0.08, coldLaunch: { median: 2600, sigma: 0.35 } },
+        health: { crashRate: 0.14, anrRate: 0.00006, coldLaunch: { median: 2600, sigma: 0.35 } },
         crashes: {
           android: [
             {
@@ -467,18 +470,28 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
             },
           ],
         },
+        freezes: {
+          android: [
+            {
+              frames: [
+                'com.example.trailmap.recording.TrackRecorder.flush(TrackRecorder.kt:88)',
+                'com.example.trailmap.recording.RecordingViewModel.stop(RecordingViewModel.kt:54)',
+              ],
+            },
+          ],
+        },
       },
       {
         serviceVersion: '4.1.2',
         buildNumber: 412,
         share: 0.4,
-        health: { crashRate: 0.05, anrRate: 0.02, coldLaunch: { median: 1400, sigma: 0.3 } },
+        health: { crashRate: 0.05, anrRate: 0.000015, coldLaunch: { median: 1400, sigma: 0.3 } },
       },
       {
         serviceVersion: '4.1.0',
         buildNumber: 410,
         share: 0.2,
-        health: { crashRate: 0.06, anrRate: 0.02, coldLaunch: { median: 1500, sigma: 0.3 } },
+        health: { crashRate: 0.06, anrRate: 0.000015, coldLaunch: { median: 1500, sigma: 0.3 } },
       },
     ],
     appId: 'com.example.trailmap',
@@ -534,6 +547,16 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
           },
         ],
       },
+      freezes: {
+        android: [
+          {
+            frames: [
+              'com.example.trailmap.map.TileCache.readTile(TileCache.kt:120)',
+              'com.example.trailmap.map.MapFragment.onResume(MapFragment.kt:73)',
+            ],
+          },
+        ],
+      },
     },
   },
   {
@@ -544,20 +567,23 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         buildNumber: 850,
         share: 0.4,
         rollout: NEWEST_ROLLOUT,
-        health: { crashRate: 0.14, hangRate: 0.08, coldLaunch: { median: 2800, sigma: 0.35 } },
+        health: { crashRate: 0.14, hangRate: 0.02, coldLaunch: { median: 2800, sigma: 0.35 } },
         crashes: { ios: [{ type: 'SIGTRAP', message: 'TRAP_BRKPT' }] },
+        freezes: {
+          ios: [{ frames: ['PricingCache.recompute()', 'QuoteViewController.viewWillAppear(_:)'] }],
+        },
       },
       {
         serviceVersion: '8.4.1',
         buildNumber: 841,
         share: 0.4,
-        health: { crashRate: 0.05, hangRate: 0.02, coldLaunch: { median: 1300, sigma: 0.3 } },
+        health: { crashRate: 0.05, hangRate: 0.006, coldLaunch: { median: 1300, sigma: 0.3 } },
       },
       {
         serviceVersion: '8.4.0',
         buildNumber: 840,
         share: 0.2,
-        health: { crashRate: 0.06, hangRate: 0.02, coldLaunch: { median: 1400, sigma: 0.3 } },
+        health: { crashRate: 0.06, hangRate: 0.006, coldLaunch: { median: 1400, sigma: 0.3 } },
       },
     ],
     appId: 'com.example.rides',
@@ -601,6 +627,18 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         },
       ],
       errorLogs: ['Location permission revoked', 'Payment method declined'],
+      freezes: {
+        ios: [
+          {
+            frames: [
+              'RouteRenderer.drawPolyline(_:)',
+              'TripViewController.viewDidLayoutSubviews()',
+            ],
+          },
+        ],
+      },
+      // Reports any main thread block a user can notice, as Apple's hang detection does
+      hangThresholdMs: 250,
     },
   },
   {
@@ -613,8 +651,8 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         rollout: NEWEST_ROLLOUT,
         health: {
           crashRate: 0.12,
-          anrRate: 0.06,
-          hangRate: 0.06,
+          anrRate: 0.00005,
+          hangRate: 0.008,
           coldLaunch: { median: 2400, sigma: 0.35 },
         },
         crashes: {
@@ -623,6 +661,16 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
           ],
           ios: [{ type: 'SIGTRAP', message: 'TRAP_BRKPT' }],
         },
+        freezes: {
+          android: [
+            {
+              frames: [
+                'com.example.transit.departures.DeparturesAdapter.onBindViewHolder(DeparturesAdapter.kt:61)',
+              ],
+            },
+          ],
+          ios: [{ frames: ['DateFormatter.string(from:)', 'DeparturesCell.configure(with:)'] }],
+        },
       },
       {
         serviceVersion: '2.2.1',
@@ -630,8 +678,8 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         share: 0.4,
         health: {
           crashRate: 0.04,
-          anrRate: 0.015,
-          hangRate: 0.015,
+          anrRate: 0.000015,
+          hangRate: 0.002,
           coldLaunch: { median: 1200, sigma: 0.3 },
         },
       },
@@ -641,8 +689,8 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         share: 0.2,
         health: {
           crashRate: 0.05,
-          anrRate: 0.015,
-          hangRate: 0.015,
+          anrRate: 0.000015,
+          hangRate: 0.002,
           coldLaunch: { median: 1300, sigma: 0.3 },
         },
       },
@@ -805,14 +853,18 @@ const CELLULAR_NETWORKS: Readonly<Record<MobilePlatform, readonly NetworkConnect
   ],
 };
 
-const withVersionCrashes = (
+const withVersionTemplates = (
   model: EdotReactNativeAppModel,
-  crashes: NonNullable<EdotReactNativeAppModel['crashes']>
+  { crashes = {}, freezes = {} }: Pick<DigitalExperienceMobileAppVersion, 'crashes' | 'freezes'>
 ): EdotReactNativeAppModel => ({
   ...model,
   crashes: {
     android: [...(model.crashes?.android ?? []), ...(crashes.android ?? [])],
     ios: [...(model.crashes?.ios ?? []), ...(crashes.ios ?? [])],
+  },
+  freezes: {
+    android: [...(model.freezes?.android ?? []), ...(freezes.android ?? [])],
+    ios: [...(model.freezes?.ios ?? []), ...(freezes.ios ?? [])],
   },
 });
 
@@ -993,7 +1045,7 @@ const generateSessions = (
       }
       const healthProfile = edotReactNative.healthProfiles[health];
       const versionApps = versions.map(
-        ({ serviceVersion, buildNumber, crashes = {}, health: versionHealth }) => ({
+        ({ serviceVersion, buildNumber, crashes, freezes, health: versionHealth }) => ({
           app: edotReactNative.app({
             serviceName,
             serviceVersion,
@@ -1002,7 +1054,7 @@ const generateSessions = (
             environment: withoutEnvironment ? undefined : environment,
             native,
           }),
-          model: withVersionCrashes(model, crashes),
+          model: withVersionTemplates(model, { crashes, freezes }),
           health: proposedSignals
             ? withNativeCaps({ ...healthProfile, ...versionHealth })
             : { ...healthProfile, ...versionHealth },

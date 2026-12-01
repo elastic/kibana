@@ -22,7 +22,11 @@ import { EdotLog } from '../edot_shared/edot_log';
 import { EdotSpan } from '../edot_shared/edot_span';
 import {
   ATTR_APP_START_DURATION,
+  ATTR_ERROR_DURATION,
+  ATTR_ERROR_FATAL,
   ATTR_ERROR_KIND,
+  ATTR_ERROR_THRESHOLD,
+  ATTR_ERROR_USER_PERCEIVED,
   ATTR_SCREEN_NAME,
   ATTR_SESSION_PREVIOUS_ID,
   ATTR_START_TYPE,
@@ -80,6 +84,8 @@ export interface EdotReactNativeClientOptions {
   network?: NetworkConnection;
   /** Multiplies how long the device takes to launch and show screens. */
   slowdown?: number;
+  /** Multiplies how often the device freezes, with proposed signals. */
+  freezeFactor?: number;
 }
 
 export interface HttpRequestOptions {
@@ -108,6 +114,23 @@ export interface HttpRequestOptions {
 export interface FreezeOptions {
   /** How long the main thread was blocked, in milliseconds. */
   durationMs: number;
+  /**
+   * How long the main thread must be blocked for the SDK to report it, in milliseconds: the
+   * system's input timeout on Android, the configured hang threshold on iOS.
+   */
+  thresholdMs: number;
+  /** Whether the app was killed during the freeze. */
+  fatal?: boolean;
+  /**
+   * Android only: whether the user could see the ANR, rather than one in a broadcast receiver or
+   * service running in the background.
+   */
+  userPerceived?: boolean;
+  /**
+   * The app's frames that blocked the main thread, innermost first: `Class.method(File.kt:line)` on
+   * Android, the symbol on iOS. Without them the main thread is idle in its run loop.
+   */
+  frames?: readonly string[];
 }
 
 export interface BackendSpanOptions {
@@ -213,6 +236,10 @@ export abstract class EdotReactNativeClientBase {
 
   public get slowdown(): number {
     return this.options.slowdown ?? 1;
+  }
+
+  public get freezeFactor(): number {
+    return this.options.freezeFactor ?? 1;
   }
 
   protected get network(): NetworkConnection {
@@ -330,7 +357,8 @@ export abstract class EdotReactNativeClientBase {
   protected freezeLog(
     scope: OtelScope,
     kind: FreezeKind,
-    exception: { type: string; message: string; stacktrace: string }
+    exception: { type: string; message: string; stacktrace: string },
+    { durationMs, thresholdMs, fatal = false, userPerceived }: FreezeOptions
   ): EdotLog {
     return this.log(
       scope,
@@ -339,6 +367,10 @@ export abstract class EdotReactNativeClientBase {
         'exception.message': exception.message,
         'exception.stacktrace': exception.stacktrace,
         [ATTR_ERROR_KIND]: kind,
+        [ATTR_ERROR_DURATION]: asFloat(durationMs),
+        [ATTR_ERROR_THRESHOLD]: thresholdMs,
+        [ATTR_ERROR_FATAL]: fatal,
+        ...(userPerceived !== undefined ? { [ATTR_ERROR_USER_PERCEIVED]: userPerceived } : {}),
         ...this.logAttributes,
       },
       { severityNumber: SEVERITY_ERROR }

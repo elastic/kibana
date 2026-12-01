@@ -17,7 +17,7 @@ import {
 } from '../edot_shared/proposed_signals';
 import { between, pick, randomHex } from '../edot_shared/random';
 import { MOBILE_PLATFORM, type MobilePlatform } from './device_profiles';
-import type { EdotReactNativeClient } from './edot_react_native_client';
+import type { EdotReactNativeClient, FreezeOptions } from './edot_react_native_client';
 import { MOBILE_SPAN_KIND, type EdotReactNativeSpanDocument } from './edot_react_native_span';
 import type { MobileHealthProfile } from './health_profiles';
 
@@ -64,6 +64,11 @@ export interface EdotReactNativeCrashTemplate {
   message: string;
 }
 
+/** Where a freeze blocked the main thread, as `FreezeOptions.frames`. */
+export interface EdotReactNativeFreezeTemplate {
+  frames: readonly string[];
+}
+
 export interface EdotReactNativeAppModel {
   /** The first screen is the one the app opens on. */
   screens: readonly EdotReactNativeScreen[];
@@ -73,6 +78,13 @@ export interface EdotReactNativeAppModel {
   crashes?: Partial<Record<MobilePlatform, readonly EdotReactNativeCrashTemplate[]>>;
   /** Exceptions the app catches and reports per platform, on top of common ones. */
   handledErrors?: Partial<Record<MobilePlatform, readonly EdotReactNativeCrashTemplate[]>>;
+  /** Where this app blocks its main thread per platform, on top of common ones. */
+  freezes?: Partial<Record<MobilePlatform, readonly EdotReactNativeFreezeTemplate[]>>;
+  /**
+   * The hang threshold EDOT iOS is configured with, in milliseconds; `DEFAULT_HANG_THRESHOLD_MS`
+   * when unset. A lower one reports shorter, and more, hangs.
+   */
+  hangThresholdMs?: number;
 }
 
 /** Spans the app creates itself, as the SDKs don't record launches or React Native screens. */
@@ -124,11 +136,15 @@ const MIN_DWELL_MS = 1_000;
 // A return to the app takes much less than a cold launch
 const WARM_LAUNCH_FACTOR = 0.25;
 const MAX_TAPS_PER_SCREEN = 2;
-// How long the main thread stays blocked: Android reports an ANR after 5 seconds
-const FREEZE_DURATION_MS: Readonly<Record<MobilePlatform, { min: number; max: number }>> = {
-  [MOBILE_PLATFORM.ANDROID]: { min: 5_000, max: 12_000 },
-  [MOBILE_PLATFORM.IOS]: { min: 2_000, max: 6_000 },
-};
+// Android reports an ANR after its 5-second input timeout
+const ANR_THRESHOLD_MS = 5_000;
+const DEFAULT_HANG_THRESHOLD_MS = 2_000;
+// How far past its threshold the main thread stays blocked, as a share of the threshold
+const FREEZE_OVERRUN: Distribution = { median: 0.6, sigma: 0.8, max: 9 };
+// Share of freezes the user or the system ends by killing the app
+const FATAL_FREEZE_SHARE = 0.05;
+// Share of ANRs in a broadcast receiver or service, which the user doesn't see
+const BACKGROUND_ANR_SHARE = 0.2;
 const JAVASCRIPT_EXCEPTION = 'com.facebook.react.common.JavascriptException';
 const DEFAULT_FAILURE_STATUS_CODES = [500, 502, 503, 504] as const;
 // How often the SDKs' batch processors export what has ended since, in milliseconds. A crash loses
@@ -180,6 +196,47 @@ const COMMON_CRASHES: Readonly<Record<MobilePlatform, readonly EdotReactNativeCr
     { type: 'SIGSEGV', message: 'SEGV_MAPERR' },
     { type: 'SIGBUS', message: 'BUS_ADRERR' },
   ],
+};
+
+const COMMON_FREEZES: Readonly<Record<MobilePlatform, readonly EdotReactNativeFreezeTemplate[]>> = {
+  android: [
+    {
+      frames: [
+        'android.app.SharedPreferencesImpl$EditorImpl.commit(SharedPreferencesImpl.java:604)',
+        'com.example.settings.SettingsStore.save(SettingsStore.kt:42)',
+      ],
+    },
+    {
+      frames: [
+        'android.database.sqlite.SQLiteConnection.nativeExecuteForCursorWindow(Native Method)',
+        'android.database.sqlite.SQLiteQuery.fill(SQLiteQuery.java:67)',
+        'com.example.data.HistoryDao.loadAll(HistoryDao.kt:31)',
+      ],
+    },
+  ],
+  ios: [
+    { frames: ['JSONDecoder.decode<A>(_:from:)', 'FeedStore.loadCachedFeed()'] },
+    { frames: ['NSManagedObjectContext.fetch(_:)', 'HistoryStore.allEntries()'] },
+  ],
+};
+
+/** The freeze of a screen view, as `FreezeOptions` for the platform's SDK. */
+const describeFreeze = ({ client, app, random }: SessionContext): FreezeOptions => {
+  const isAndroid = client.platform === MOBILE_PLATFORM.ANDROID;
+  const thresholdMs = isAndroid
+    ? ANR_THRESHOLD_MS
+    : (app.hangThresholdMs ?? DEFAULT_HANG_THRESHOLD_MS);
+  const { frames } = pick(random, [
+    ...(app.freezes?.[client.platform] ?? []),
+    ...COMMON_FREEZES[client.platform],
+  ]);
+  return {
+    durationMs: thresholdMs * (1 + sample(FREEZE_OVERRUN, random)),
+    thresholdMs,
+    fatal: random() < FATAL_FREEZE_SHARE,
+    ...(isAndroid ? { userPerceived: random() >= BACKGROUND_ANR_SHARE } : {}),
+    frames,
+  };
 };
 
 interface TransportError {
@@ -665,10 +722,9 @@ const viewScreen = (
 
     const freezeRate =
       (client.platform === MOBILE_PLATFORM.ANDROID ? health.anrRate : health.hangRate) ?? 0;
-    if (random() < freezeRate) {
-      const { min, max } = FREEZE_DURATION_MS[client.platform];
+    if (random() < freezeRate * client.freezeFactor) {
       const time = Math.round(between(random, appeared, lastForegroundTime));
-      events.push(client.freeze({ durationMs: between(random, min, max) }).timestamp(time));
+      events.push(client.freeze(describeFreeze(ctx)).timestamp(time));
     }
 
     if (random() < (health.handledErrorRate ?? 0)) {
