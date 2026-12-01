@@ -14,7 +14,7 @@ import {
   EuiHorizontalRule,
   EuiLink,
   EuiSpacer,
-  EuiTitle
+  EuiTitle,
 } from '@elastic/eui';
 
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
@@ -70,50 +70,50 @@ export const IntegratedHomePage = () => {
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiTitle size="xxs">
-            <h2>
-              {i18n.translate('xpack.elasticsearchHome.integratedHome.moreWaysTitle', {
-                defaultMessage: 'More ways to add data',
-              })}
-            </h2>
-          </EuiTitle>
-          <EuiSpacer size="m" />
-          <OnboardingWizardCards />
-          </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiHorizontalRule margin="xs" />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="l" responsive={false} wrap>
-            <EuiFlexItem grow={false}>
-              <EuiLink
-                href={docLinks.links.apiReference}
-                target="_blank"
-                external
-                color="subdued"
-                data-test-subj="elasticsearchHomeApiDocumentationLink"
-                data-telemetry-id={getTelemetryId('apiDocumentationLink')}
-              >
-                {i18n.translate('xpack.elasticsearchHome.integratedHome.apiDocumentationLink', {
-                  defaultMessage: 'API documentation',
+              <h2>
+                {i18n.translate('xpack.elasticsearchHome.integratedHome.moreWaysTitle', {
+                  defaultMessage: 'More ways to add data',
                 })}
-              </EuiLink>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiLink
-                href={docsLink.href}
-                target="_blank"
-                external
-                color="subdued"
-                data-test-subj="elasticsearchHomeDocumentationLink"
-                data-telemetry-id={getTelemetryId('documentationLink')}
-              >
-                {docsLink.label}
-              </EuiLink>
-            </EuiFlexItem>
+              </h2>
+            </EuiTitle>
+            <EuiSpacer size="m" />
+            <OnboardingWizardCards />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiHorizontalRule margin="xs" />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiFlexGroup gutterSize="l" responsive={false} wrap>
+              <EuiFlexItem grow={false}>
+                <EuiLink
+                  href={docLinks.links.apiReference}
+                  target="_blank"
+                  external
+                  color="subdued"
+                  data-test-subj="elasticsearchHomeApiDocumentationLink"
+                  data-telemetry-id={getTelemetryId('apiDocumentationLink')}
+                >
+                  {i18n.translate('xpack.elasticsearchHome.integratedHome.apiDocumentationLink', {
+                    defaultMessage: 'API documentation',
+                  })}
+                </EuiLink>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiLink
+                  href={docsLink.href}
+                  target="_blank"
+                  external
+                  color="subdued"
+                  data-test-subj="elasticsearchHomeDocumentationLink"
+                  data-telemetry-id={getTelemetryId('documentationLink')}
+                >
+                  {docsLink.label}
+                </EuiLink>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFlexItem>
         </EuiFlexGroup>
-      </EuiFlexItem>
-    </EuiFlexGroup>
-  </KibanaPageTemplate.Section>
-</KibanaPageTemplate>
-);
+      </KibanaPageTemplate.Section>
+    </KibanaPageTemplate>
+  );
 };
