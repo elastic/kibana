@@ -25,7 +25,7 @@ export const getConnectorSpecQuerySchema = schema.object({
       maxLength: CONNECTOR_SPEC_VERSION_MAX_LENGTH,
       meta: {
         description:
-          'The connector spec version, as a major (for example, "1") or exact major.minor (for example, "1.3").',
+          'The connector schema version, as a major (for example, "1") or exact major.minor (for example, "1.3").',
       },
     })
   ),
