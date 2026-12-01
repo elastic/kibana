@@ -59,12 +59,22 @@
     {
       "groupName": "@rspack",
       "matchDepNames": [
+        "@rspack/cli",
         "@rspack/core",
         "@rspack/plugin-react-refresh",
         "@rsdoctor/rspack-plugin",
         "@swc/plugin-emotion"
       ],
       "matchUpdateTypes": ["minor", "patch"],
+      "reviewers": ["team:kibana-operations"],
+      "matchBaseBranches": ["main"],
+      "labels": ["Team:Operations", "backport:skip", "release_note:skip"],
+      "minimumReleaseAge": "30 days",
+      "enabled": true
+    },
+    {
+      "groupName": "@rstest",
+      "matchDepNames": ["@rstest/adapter-rspack", "@rstest/core", "happy-dom"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "labels": ["Team:Operations", "backport:skip", "release_note:skip"],

@@ -56,6 +56,7 @@ import {
   renovateValidation,
   responseOpsCasesSteps,
   responseOpsSteps,
+  rstestBenchSteps,
   scoutFleetRealAgentSteps,
   storybooks,
   syncModelLabels,
@@ -757,6 +758,16 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
 
     if (GITHUB_PR_LABELS.includes('ci:bench-jest')) {
       pipeline.push(renderSteps(jestBenchSteps(), cancelOnGate));
+    }
+
+    // Measurement only, so not canceled when a gate check fails. Exact label matches:
+    // `ci:bench-rstest` is a prefix of `ci:bench-rstest-parallel`.
+    const prLabels = GITHUB_PR_LABELS.split(',').map((label) => label.trim());
+    if (prLabels.includes('ci:bench-rstest')) {
+      pipeline.push(renderSteps(rstestBenchSteps('shard')));
+    }
+    if (prLabels.includes('ci:bench-rstest-parallel')) {
+      pipeline.push(renderSteps(rstestBenchSteps('parallel')));
     }
 
     if (GITHUB_PR_LABELS.includes('ci:bench-ftr')) {

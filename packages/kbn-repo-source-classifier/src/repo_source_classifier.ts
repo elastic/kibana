@@ -87,7 +87,7 @@ export class RepoSourceClassifier {
       return true;
     }
 
-    if (path.getFilename() === 'webpack.config') {
+    if (path.getFilename() === 'webpack.config' || path.getFilename() === 'rstest.config') {
       return true;
     }
 
