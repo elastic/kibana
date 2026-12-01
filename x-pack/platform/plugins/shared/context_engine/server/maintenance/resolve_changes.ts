@@ -27,6 +27,7 @@ import {
 import {
   addReferences,
   relationshipContent,
+  relationshipReferences,
   relationshipTitle,
   type BuildDocument,
 } from '../dreaming/apply';
@@ -37,6 +38,7 @@ import {
   type DreamedKiReference,
 } from '../dreaming/dreamed_ki';
 import { relationshipId, relationshipKey } from '../dreaming/ids';
+import { labelOf } from '../dreaming/labels';
 import { derivedPermissions, isVisibleInSpace, samePermissions } from '../dreaming/permissions';
 import { audienceOf, isUserScoped, parseRelationship } from './gather';
 
@@ -111,6 +113,15 @@ const mergedOccurrences = (current: DreamedKi, absorbed: readonly DreamedKi[]): 
   return total;
 };
 
+const supersedesReference = ({ id, title }: DreamedKi): DreamedKiReference => {
+  const description = labelOf(title);
+  return {
+    uri: kiUri(id),
+    relation: 'supersedes',
+    ...(description !== undefined && { description }),
+  };
+};
+
 /** The kept item takes the memories and sightings of the others, and supersedes each. */
 const mergeInto =
   (absorbed: readonly DreamedKi[], text: Text): BuildDocument =>
@@ -135,10 +146,7 @@ const mergeInto =
         ...absorbed.flatMap(({ references }) =>
           (references ?? []).filter(({ relation }) => relation === 'derived_from')
         ),
-        ...absorbed.map(({ id }): DreamedKiReference => ({
-          uri: kiUri(id),
-          relation: 'supersedes',
-        })),
+        ...absorbed.map(supersedesReference),
       ]),
     };
   };
@@ -148,9 +156,7 @@ const supersede =
   (current) =>
     current && {
       ...current,
-      references: addReferences(current.references, [
-        { uri: kiUri(loser.id), relation: 'supersedes' },
-      ]),
+      references: addReferences(current.references, [supersedesReference(loser)]),
     };
 
 const rewrite =
@@ -271,11 +277,9 @@ export const resolveMaintenanceChanges = (
         ...(link.description !== undefined && { description: link.description }),
         content: relationshipContent(title, link.description),
         attributes: { ...link.attributes, [RELATIONSHIP_KEY_ATTRIBUTE]: key },
-        references: addReferences(
-          [
-            { uri: kiUri(fromId), relation: 'relates_to', description: 'from' },
-            { uri: kiUri(toId), relation: 'relates_to', description: 'to' },
-          ],
+        references: relationshipReferences(
+          from,
+          to,
           (link.references ?? []).filter(({ relation }) => relation === 'derived_from')
         ),
         ...(permissions && { permissions }),
@@ -424,6 +428,9 @@ export const resolveMaintenanceChanges = (
       continue;
     }
     claimed.add(id);
+    if (title !== undefined) {
+      retitled.set(id, title);
+    }
     groups.push({
       item,
       writes: [{ id, build: rewrite({ title, content }, lostIds ?? []) }],

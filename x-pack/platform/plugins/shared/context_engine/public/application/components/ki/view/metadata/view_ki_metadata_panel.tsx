@@ -7,7 +7,10 @@
 
 import { EuiHorizontalRule, EuiPanel, EuiSkeletonText } from '@elastic/eui';
 import React, { useMemo } from 'react';
-import type { KiDocument } from '../../../../../../common/http_api/knowledge_indicators';
+import type {
+  KiDocument,
+  KiReferenceTarget,
+} from '../../../../../../common/http_api/knowledge_indicators';
 import { viewKiLoadingPanelCss } from '../view_ki_constants';
 import { ViewKiAttributesSection } from './view_ki_attributes_section';
 import {
@@ -25,18 +28,20 @@ const hasViewKiAttributes = (document: KiDocument): boolean =>
 interface ViewKiMetadataPanelProps {
   kiId: string;
   document?: KiDocument;
+  referenceTargets?: Record<string, KiReferenceTarget>;
   isLoading?: boolean;
 }
 
 export const ViewKiMetadataPanel = ({
   kiId,
   document,
+  referenceTargets,
   isLoading = false,
 }: ViewKiMetadataPanelProps) => {
   const showAttributes = document ? hasViewKiAttributes(document) : false;
   const referenceGroups = useMemo(
-    () => groupKiReferences(document?.references),
-    [document?.references]
+    () => groupKiReferences(document?.references, referenceTargets),
+    [document?.references, referenceTargets]
   );
   const governance = readKiGovernance(document ?? {});
   const listItems = useMemo(

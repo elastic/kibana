@@ -59,6 +59,7 @@ import {
 } from '../../common/constants';
 import { aiIndicesIndexName } from '../ai_indices/storage';
 import { kiIdQuery } from '../ai_indices/ki_get';
+import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 import { apiPrivileges } from '../../common/features';
 import type {
@@ -1736,6 +1737,7 @@ describe('ai indices routes', () => {
             type: 'playbook',
             governance: { lifecycle: { status: 'deleted' } },
           },
+          reference_targets: {},
         },
       });
     });
@@ -1782,7 +1784,78 @@ describe('ai indices routes', () => {
             title: 'Refund playbook',
             content: 'Verify the order first.',
           },
+          reference_targets: {},
         },
+      });
+    });
+
+    it('returns the KIs its ki:// references point at, as seen in the space', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esSearch
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'generated-es-id',
+                _index: kiBackingIndex,
+                _source: {
+                  id: 'relationship-1',
+                  type: 'memory.relationship',
+                  references: [
+                    { uri: 'ki://entity-a', relation: 'relates_to', description: 'from' },
+                    { uri: 'session://conversation-1/turn-1', relation: 'derived_from' },
+                  ],
+                },
+              },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'collapsed',
+                _index: 'other-backing-index',
+                inner_hits: {
+                  revisions: {
+                    hits: {
+                      hits: [
+                        {
+                          _id: 'revision-1',
+                          _index: 'other-backing-index',
+                          sort: [1],
+                          _source: { id: 'entity-a', title: 'Team Search' },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        });
+
+      await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
+        params: { aiIndexId: 'customer_support', kiId: 'relationship-1' },
+        query: { index: kiBackingIndex },
+      });
+
+      expect(esSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [{ terms: { id: ['entity-a'] } }, buildAiIndexSpaceFilter(defaultSpaceId)],
+            },
+          },
+        }),
+        { signal: undefined }
+      );
+      expect(response.ok).toHaveBeenCalledWith({
+        body: expect.objectContaining({
+          reference_targets: {
+            'ki://entity-a': { index: 'other-backing-index', title: 'Team Search' },
+          },
+        }),
       });
     });
 
@@ -1817,6 +1890,7 @@ describe('ai indices routes', () => {
             type: 'playbook',
             governance: { lifecycle: { status: 'deleted' } },
           },
+          reference_targets: {},
         },
       });
     });

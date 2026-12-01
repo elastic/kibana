@@ -159,18 +159,21 @@ describe('groupKiReferences', () => {
         relation: 'derived_from',
         items: [
           { kind: 'other', uri: 'trace://t1' },
-          { kind: 'ki', id: 'm1', uri: 'ki://m1' },
+          { kind: 'ki', id: 'm1', uri: 'ki://m1', linkable: true },
           { kind: 'conversation', id: 'c1', uri: 'conversation://c1' },
         ],
       },
       {
         relation: 'relates_to',
         items: [
-          { kind: 'ki', id: 'a', uri: 'ki://a', description: 'from' },
-          { kind: 'ki', id: 'b', uri: 'ki://b', description: 'to' },
+          { kind: 'ki', id: 'a', uri: 'ki://a', linkable: true },
+          { kind: 'ki', id: 'b', uri: 'ki://b', linkable: true },
         ],
       },
-      { relation: 'supersedes', items: [{ kind: 'ki', id: 'old', uri: 'ki://old' }] },
+      {
+        relation: 'supersedes',
+        items: [{ kind: 'ki', id: 'old', uri: 'ki://old', linkable: true }],
+      },
     ]);
   });
 
@@ -188,11 +191,11 @@ describe('groupKiReferences', () => {
         { uri: 'ki://b', relation: 'relates_to' },
       ])
     ).toEqual([
-      { relation: 'relates_to', items: [{ kind: 'ki', id: 'b', uri: 'ki://b' }] },
+      { relation: 'relates_to', items: [{ kind: 'ki', id: 'b', uri: 'ki://b', linkable: true }] },
       {
         relation: 'other',
         items: [
-          { kind: 'ki', id: 'a', uri: 'ki://a' },
+          { kind: 'ki', id: 'a', uri: 'ki://a', linkable: true },
           { kind: 'other', uri: 'index://logs-*' },
         ],
       },
@@ -207,13 +210,103 @@ describe('groupKiReferences', () => {
     ] as unknown as KiDocument['references'];
 
     expect(groupKiReferences(references)).toEqual([
-      { relation: 'relates_to', items: [{ kind: 'ki', id: 'd', uri: 'ki://d' }] },
+      { relation: 'relates_to', items: [{ kind: 'ki', id: 'd', uri: 'ki://d', linkable: true }] },
     ]);
   });
 
   it('ignores null reference entries', () => {
     expect(groupKiReferences([null, { uri: 'ki://a', relation: 'relates_to' }])).toEqual([
-      { relation: 'relates_to', items: [{ kind: 'ki', id: 'a', uri: 'ki://a' }] },
+      { relation: 'relates_to', items: [{ kind: 'ki', id: 'a', uri: 'ki://a', linkable: true }] },
+    ]);
+  });
+
+  it('labels KIs with the current title of their target, then the stored label', () => {
+    expect(
+      groupKiReferences(
+        [
+          { uri: 'ki://renamed', relation: 'relates_to', description: 'Old name' },
+          { uri: 'ki://untitled', relation: 'relates_to', description: 'Stored name' },
+          { uri: 'ki://legacy', relation: 'relates_to', description: 'to' },
+          { uri: 'ki://fact', relation: 'derived_from', description: 'to' },
+        ],
+        {
+          'ki://renamed': { index: 'backing-2', title: 'New name' },
+          'ki://untitled': { index: 'backing-1' },
+          'ki://legacy': { index: 'backing-1' },
+          'ki://fact': { index: 'backing-1' },
+        }
+      )
+    ).toEqual([
+      {
+        relation: 'derived_from',
+        items: [
+          {
+            kind: 'ki',
+            id: 'fact',
+            uri: 'ki://fact',
+            description: 'to',
+            linkable: true,
+            index: 'backing-1',
+          },
+        ],
+      },
+      {
+        relation: 'relates_to',
+        items: [
+          {
+            kind: 'ki',
+            id: 'renamed',
+            uri: 'ki://renamed',
+            description: 'New name',
+            linkable: true,
+            index: 'backing-2',
+          },
+          {
+            kind: 'ki',
+            id: 'untitled',
+            uri: 'ki://untitled',
+            description: 'Stored name',
+            linkable: true,
+            index: 'backing-1',
+          },
+          { kind: 'ki', id: 'legacy', uri: 'ki://legacy', linkable: true, index: 'backing-1' },
+        ],
+      },
+    ]);
+  });
+
+  it('does not link KIs whose target is deleted or not found', () => {
+    expect(
+      groupKiReferences(
+        [
+          { uri: 'ki://gone', relation: 'supersedes', description: 'Gone' },
+          { uri: 'ki://missing', relation: 'supersedes', description: 'Missing' },
+        ],
+        {
+          'ki://gone': { index: 'backing-1', title: 'Gone', status: 'deleted' },
+        }
+      )
+    ).toEqual([
+      {
+        relation: 'supersedes',
+        items: [
+          {
+            kind: 'ki',
+            id: 'gone',
+            uri: 'ki://gone',
+            description: 'Gone',
+            linkable: false,
+            index: 'backing-1',
+          },
+          {
+            kind: 'ki',
+            id: 'missing',
+            uri: 'ki://missing',
+            description: 'Missing',
+            linkable: false,
+          },
+        ],
+      },
     ]);
   });
 });

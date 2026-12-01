@@ -140,7 +140,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
         },
         references: [
           { uri: 'ki://mem-1', relation: 'derived_from' },
-          { uri: 'ki://mem-2', relation: 'derived_from' },
+          { uri: 'ki://mem-2', relation: 'derived_from', description: 'Prefers mornings' },
         ],
         governance: expect.objectContaining({
           provenance: { created_by: mockKiWriter, updated_by: mockKiWriter },
@@ -149,7 +149,11 @@ describe('getApplyDreamChangesStepDefinition', () => {
     );
     const fact = Object.values(stored).find(({ type }) => type === 'fact.preference');
     expect(fact).toEqual(
-      expect.objectContaining({ references: [{ uri: 'ki://mem-2', relation: 'derived_from' }] })
+      expect.objectContaining({
+        references: [
+          { uri: 'ki://mem-2', relation: 'derived_from', description: 'Prefers mornings' },
+        ],
+      })
     );
   });
 
@@ -281,7 +285,7 @@ describe('getApplyDreamChangesStepDefinition', () => {
       expect.objectContaining({
         references: [
           { uri: 'ki://mem-1', relation: 'derived_from' },
-          { uri: 'ki://mem-2', relation: 'derived_from' },
+          { uri: 'ki://mem-2', relation: 'derived_from', description: 'Prefers mornings' },
         ],
       })
     );
@@ -340,7 +344,10 @@ describe('getApplyDreamChangesStepDefinition', () => {
           'memory.number_of_occurrences': 4,
           'memory.last_seen_at': '2026-11-02T18:40:12.000Z',
         },
-        references: [...survivor.references, { uri: 'ki://mem-2', relation: 'derived_from' }],
+        references: [
+          ...survivor.references,
+          { uri: 'ki://mem-2', relation: 'derived_from', description: 'Montreal' },
+        ],
       })
     );
   });

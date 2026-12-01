@@ -19,6 +19,8 @@ import { AiIndexNotFoundError } from '../ai_indices/errors';
 import { findKiRevision, isKiDeleted } from '../ai_indices/ki_revision';
 import { applyOperations, type PlannedWrite } from '../dreaming/apply';
 import { citedMemoryIds, kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
+import { memoryIdFromUri } from '../dreaming/ids';
+import { memoryLabelsOf } from '../dreaming/labels';
 import { isVisibleInSpace, type KiPermissions } from '../dreaming/permissions';
 import {
   relationshipRefsOf,
@@ -35,6 +37,20 @@ import {
 } from './helpers';
 
 const INACTIVE_STATUSES: ReadonlySet<string> = new Set(['deleted', 'verification_failed']);
+
+/** Maps each memory the given relationship ends cite to the label an end stores for it. */
+export const labelsOfCitedMemories = (ends: Iterable<DreamedKi>): Map<string, string> => {
+  const labels = new Map<string, string>();
+  for (const end of ends) {
+    for (const { uri, relation, description } of end.references ?? []) {
+      const memoryId = relation === 'derived_from' ? memoryIdFromUri(uri) : undefined;
+      if (memoryId !== undefined && description !== undefined && !labels.has(memoryId)) {
+        labels.set(memoryId, description);
+      }
+    }
+  }
+  return labels;
+};
 
 /**
  * Maps each memory the given relationship ends cite to the permissions of the end citing it, for
@@ -197,6 +213,10 @@ export const getApplyDreamRelationshipsStepDefinition = ({
           writer: kiWriterFromContext(stepContext),
           spaceId,
           memoryPermissions,
+          memoryLabels: new Map([
+            ...labelsOfCitedMemories(ends.values()),
+            ...(memories ? memoryLabelsOf(memories) : []),
+          ]),
           abortSignal: context.abortSignal,
           dryRun: plannedWrites,
           skipRefresh: true,

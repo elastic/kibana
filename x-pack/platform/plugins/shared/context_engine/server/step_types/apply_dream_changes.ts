@@ -18,6 +18,7 @@ import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { createVerifyEsql, keepVerifiedPatterns } from '../dreaming/access_patterns';
 import { applyOperations, type PlannedWrite } from '../dreaming/apply';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
+import { memoryLabelsOf } from '../dreaming/labels';
 import { isVisibleInSpace } from '../dreaming/permissions';
 import { referencedIds, resolveChangeSet, vocabularyOf } from '../dreaming/resolve_change_set';
 import { findEntitiesCiting, redirectSupersededEntities } from '../dreaming/superseded_by';
@@ -150,6 +151,7 @@ export const getApplyDreamChangesStepDefinition = ({
           writer: kiWriterFromContext(stepContext),
           spaceId,
           memoryPermissions,
+          memoryLabels: memoryLabelsOf(memories),
           abortSignal: context.abortSignal,
           dryRun: planned,
           written,

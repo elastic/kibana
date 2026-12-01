@@ -543,6 +543,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     const readExisting = findStep(batches.steps ?? [], 'read_existing').with;
 
     expect(readExisting?._source).toEqual(expect.arrayContaining(['description', 'content']));
+    expect(readExisting?._source).not.toContain('references');
     expect(readExisting?.query?.bool?.should).toEqual([
       { prefix: { type: { value: 'fact.' } } },
       { prefix: { type: { value: 'entity.' } } },

@@ -11,7 +11,10 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
-import type { KiDocument } from '../../../../../../common/http_api/knowledge_indicators';
+import type {
+  KiDocument,
+  KiReferenceTarget,
+} from '../../../../../../common/http_api/knowledge_indicators';
 import { useSelectedKi } from '../../../../hooks/use_selected_ki';
 import { groupKiReferences } from './view_ki_document_helpers';
 import { ViewKiReferencesSection } from './view_ki_references_section';
@@ -24,7 +27,10 @@ jest.mock('../../../../hooks/use_selected_ki', () => ({
 
 const mockUseSelectedKi = jest.mocked(useSelectedKi);
 
-const renderSection = (document: KiDocument) => {
+const renderSection = (
+  document: KiDocument,
+  referenceTargets?: Record<string, KiReferenceTarget>
+) => {
   const services = coreMock.createStart();
   jest
     .spyOn(services.application, 'getUrlForApp')
@@ -34,7 +40,9 @@ const renderSection = (document: KiDocument) => {
     <I18nProvider>
       <EuiProvider>
         <KibanaContextProvider services={services}>
-          <ViewKiReferencesSection groups={groupKiReferences(document.references)} />
+          <ViewKiReferencesSection
+            groups={groupKiReferences(document.references, referenceTargets)}
+          />
         </KibanaContextProvider>
       </EuiProvider>
     </I18nProvider>
@@ -158,8 +166,67 @@ describe('ViewKiReferencesSection', () => {
     fireEvent.click(screen.getByTestId('contextViewKiReferenceLink'));
     expect(mockSelectKi).toHaveBeenCalledWith({ id: 'target-ki', index: 'my-index' });
     expect(
-      within(screen.getByTestId('contextViewKiReferenceLink')).getByText('from')
+      within(screen.getByTestId('contextViewKiReferenceLink')).getByText('target-ki')
     ).toBeInTheDocument();
+  });
+
+  it('labels a KI with its current title and opens it in its own index', () => {
+    renderSection(
+      {
+        references: [{ uri: 'ki://target-ki', relation: 'relates_to', description: 'Old name' }],
+      },
+      { 'ki://target-ki': { index: 'other-backing-index', title: 'New name' } }
+    );
+
+    const link = screen.getByTestId('contextViewKiReferenceLink');
+    expect(within(link).getByText('New name')).toBeInTheDocument();
+    fireEvent.click(link);
+    expect(mockSelectKi).toHaveBeenCalledWith({ id: 'target-ki', index: 'other-backing-index' });
+  });
+
+  it('renders KIs that are deleted or not found as plain text', () => {
+    renderSection(
+      {
+        references: [
+          { uri: 'ki://gone', relation: 'supersedes', description: 'Gone fact' },
+          { uri: 'ki://missing', relation: 'supersedes', description: 'Missing fact' },
+        ],
+      },
+      {
+        'ki://gone': { index: 'my-index', title: 'Gone fact', status: 'deleted' },
+      }
+    );
+
+    expect(screen.getByText('Gone fact')).toBeInTheDocument();
+    expect(screen.getByText('Missing fact')).toBeInTheDocument();
+    expect(screen.queryByTestId('contextViewKiReferenceLink')).not.toBeInTheDocument();
+  });
+
+  it('shows a session turn labelled with a date as a conversation turn', () => {
+    renderSection({
+      references: [
+        {
+          uri: 'session://s1/turn-1',
+          relation: 'derived_from',
+          description: '2026-01-15T12:00:00.000Z',
+        },
+      ],
+    });
+
+    const turn = screen.getByTestId('contextViewKiReferenceSessionTurn');
+    expect(turn).toHaveTextContent(/^Conversation turn /);
+    expect(turn).toHaveAttribute('title', 'session://s1/turn-1');
+    expect(screen.queryByText('2026-01-15T12:00:00.000Z')).not.toBeInTheDocument();
+  });
+
+  it('shows the uri of a session turn whose label is not a date', () => {
+    renderSection({
+      references: [{ uri: 'session://s1/turn-1', relation: 'derived_from', description: 'hello' }],
+    });
+
+    expect(screen.queryByTestId('contextViewKiReferenceSessionTurn')).not.toBeInTheDocument();
+    expect(screen.queryByText('hello')).not.toBeInTheDocument();
+    expect(screen.getByText('s1/turn-1')).toBeInTheDocument();
   });
 
   it('falls back to the id when the description is empty', () => {

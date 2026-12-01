@@ -140,6 +140,45 @@ describe('applyOperations', () => {
     );
   });
 
+  it('labels the memories an item cites, keeping a stored label when a memory has none', async () => {
+    stored.set('fact-1', {
+      id: 'fact-1',
+      type: 'fact.preference',
+      title: 'Tom eats vegetarian',
+      references: [{ uri: 'ki://m-1', relation: 'derived_from', description: 'Lunch order' }],
+    });
+
+    await applyOperations(
+      {
+        ...context(),
+        memoryLabels: new Map([
+          ['m-2', 'Dinner order'],
+          ['session:s-1/turn-1', '2026-11-11T13:12:03.357Z'],
+        ]),
+      },
+      [
+        {
+          op: 'upsert_fact',
+          id: 'fact-1',
+          type: 'preference',
+          title: 'Tom eats vegetarian',
+          content: 'Tom always wants vegetarian meals.',
+          sourceMemoryIds: ['m-1', 'm-2', 'session:s-1/turn-1'],
+        },
+      ]
+    );
+
+    expect(written()[0].references).toEqual([
+      { uri: 'ki://m-1', relation: 'derived_from', description: 'Lunch order' },
+      { uri: 'ki://m-2', relation: 'derived_from', description: 'Dinner order' },
+      {
+        uri: 'session://s-1/turn-1',
+        relation: 'derived_from',
+        description: '2026-11-11T13:12:03.357Z',
+      },
+    ]);
+  });
+
   it('counts only memories an item does not cite yet, and keeps the latest sighting', async () => {
     stored.set('entity-person-bob', {
       id: 'entity-person-bob',
@@ -689,12 +728,69 @@ describe('applyOperations', () => {
             'memory.key': 'entity-person--bob|member_of|entity-team--ops',
           },
           references: [
-            { uri: 'ki://entity-person--bob', relation: 'relates_to', description: 'from' },
-            { uri: 'ki://entity-team--ops', relation: 'relates_to', description: 'to' },
+            { uri: 'ki://entity-person--bob', relation: 'relates_to', description: 'Bob' },
+            { uri: 'ki://entity-team--ops', relation: 'relates_to', description: 'Ops' },
             { uri: 'ki://m-1', relation: 'derived_from' },
           ],
         })
       );
+    });
+
+    it('labels the memories a relationship cites', async () => {
+      await applyOperations({ ...context(), memoryLabels: new Map([['m-1', 'Bob moved teams']]) }, [
+        relationship,
+      ]);
+
+      expect(written()[0].references).toContainEqual({
+        uri: 'ki://m-1',
+        relation: 'derived_from',
+        description: 'Bob moved teams',
+      });
+    });
+
+    it('relabels the ends of a stored relationship, dropping their old labels', async () => {
+      stored.set('relationship-1', {
+        id: 'relationship-1',
+        type: 'memory.relationship',
+        title: 'Bob member of Ops',
+        description: 'Bob joined Ops in March.',
+        references: [
+          { uri: 'ki://entity-person--bob', relation: 'relates_to', description: 'from' },
+          { uri: 'ki://entity-team--ops', relation: 'relates_to', description: 'to' },
+          { uri: 'ki://m-1', relation: 'derived_from' },
+        ],
+      });
+
+      const counts = await applyOperations(context(), [relationship]);
+
+      expect(counts).toEqual({ created: 0, updated: 1, deleted: 0, rejected: [] });
+      expect(written()[0].references).toEqual([
+        { uri: 'ki://entity-person--bob', relation: 'relates_to', description: 'Bob' },
+        { uri: 'ki://entity-team--ops', relation: 'relates_to', description: 'Ops' },
+        { uri: 'ki://m-1', relation: 'derived_from' },
+      ]);
+    });
+
+    it('caps a long end title, and does not rewrite the relationship for it again', async () => {
+      const longTitle = `${'a'.repeat(130)}\nsecond line`;
+      const longRelationship = {
+        ...relationship,
+        from: { id: 'entity-person--bob', title: longTitle },
+      };
+
+      await applyOperations(context(), [longRelationship]);
+      const [first] = written();
+      stored.set('relationship-1', first);
+      jest.mocked(putKiRevision).mockClear();
+      const counts = await applyOperations(context(), [longRelationship]);
+
+      expect(first.references?.[0]).toEqual({
+        uri: 'ki://entity-person--bob',
+        relation: 'relates_to',
+        description: `${'a'.repeat(120)} […]`,
+      });
+      expect(counts).toEqual({ created: 0, updated: 0, deleted: 0, rejected: [] });
+      expect(putKiRevision).not.toHaveBeenCalled();
     });
 
     it('leaves a relationship alone when nothing about it changed, and updates it otherwise', async () => {
@@ -948,12 +1044,42 @@ describe('addReferences', () => {
     expect(references).toContainEqual({ uri: 'ki://m-100', relation: 'derived_from' });
   });
 
-  it('keeps stored relates_to references to one target under different descriptions', () => {
-    const relationships = [
-      { uri: 'ki://entity-team--ops', relation: 'relates_to' as const, description: 'member_of' },
-      { uri: 'ki://entity-team--ops', relation: 'relates_to' as const, description: 'manages' },
-    ];
+  it('keeps a reference added again in its place, taking its new label', () => {
+    expect(
+      addReferences(
+        [
+          { uri: 'ki://m-0', relation: 'derived_from', description: 'Old label' },
+          { uri: 'ki://m-1', relation: 'derived_from' },
+        ],
+        [{ uri: 'ki://m-0', relation: 'derived_from', description: 'New label' }]
+      )
+    ).toEqual([
+      { uri: 'ki://m-0', relation: 'derived_from', description: 'New label' },
+      { uri: 'ki://m-1', relation: 'derived_from' },
+    ]);
+  });
 
-    expect(addReferences(relationships, citations(1))).toEqual([...relationships, ...citations(1)]);
+  it('keeps the stored label of a reference added again without one', () => {
+    expect(
+      addReferences(
+        [{ uri: 'ki://m-0', relation: 'derived_from', description: 'A label' }],
+        citations(1)
+      )
+    ).toEqual([{ uri: 'ki://m-0', relation: 'derived_from', description: 'A label' }]);
+  });
+
+  it('keeps one reference per target and relation', () => {
+    expect(
+      addReferences(
+        [{ uri: 'ki://fact-1', relation: 'relates_to', description: 'from' }],
+        [
+          { uri: 'ki://fact-1', relation: 'relates_to', description: 'Prefers email' },
+          { uri: 'ki://fact-1', relation: 'supersedes' },
+        ]
+      )
+    ).toEqual([
+      { uri: 'ki://fact-1', relation: 'relates_to', description: 'Prefers email' },
+      { uri: 'ki://fact-1', relation: 'supersedes' },
+    ]);
   });
 });

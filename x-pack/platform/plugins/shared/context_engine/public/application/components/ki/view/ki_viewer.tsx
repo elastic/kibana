@@ -267,7 +267,12 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
         data-test-subj="contextKiViewerDetails"
       >
         <EuiSpacer size="m" />
-        <ViewKiMetadataPanel kiId={ki?.id ?? kiId} document={document} isLoading={isLoading} />
+        <ViewKiMetadataPanel
+          kiId={ki?.id ?? kiId}
+          document={document}
+          referenceTargets={ki?.reference_targets}
+          isLoading={isLoading}
+        />
       </EuiAccordion>
 
       {showActions ? (

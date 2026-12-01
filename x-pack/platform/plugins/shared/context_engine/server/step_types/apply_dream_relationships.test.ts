@@ -9,7 +9,10 @@ import { ExecutionError } from '@kbn/workflows/server';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
 import { relationshipId, relationshipKey } from '../dreaming/ids';
-import { getApplyDreamRelationshipsStepDefinition } from './apply_dream_relationships';
+import {
+  getApplyDreamRelationshipsStepDefinition,
+  labelsOfCitedMemories,
+} from './apply_dream_relationships';
 import { createMockStepContext, mockKiStepTelemetry } from './test_utils';
 
 const dreaming = {
@@ -62,6 +65,37 @@ const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
   }),
   indices: { refresh: jest.fn(async () => ({})) },
   esql: { query: jest.fn() },
+});
+
+describe('labelsOfCitedMemories', () => {
+  it('maps each memory an end cites to the first label stored for it', () => {
+    expect(
+      labelsOfCitedMemories([
+        {
+          id: 'entity-a',
+          type: 'entity.person',
+          title: 'A',
+          references: [
+            { uri: 'ki://mem-1', relation: 'derived_from', description: 'First' },
+            { uri: 'session://s-1/turn-1', relation: 'derived_from', description: 'A date' },
+            { uri: 'ki://mem-2', relation: 'derived_from' },
+            { uri: 'ki://entity-b', relation: 'relates_to', description: 'Not a memory' },
+          ],
+        },
+        {
+          id: 'entity-b',
+          type: 'entity.person',
+          title: 'B',
+          references: [{ uri: 'ki://mem-1', relation: 'derived_from', description: 'Second' }],
+        },
+      ])
+    ).toEqual(
+      new Map([
+        ['mem-1', 'First'],
+        ['session:s-1/turn-1', 'A date'],
+      ])
+    );
+  });
 });
 
 describe('getApplyDreamRelationshipsStepDefinition', () => {
@@ -133,9 +167,9 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
           'memory.key': `${customer.id}|lives_in|${montreal.id}`,
         },
         references: [
-          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'from' },
-          { uri: `ki://${montreal.id}`, relation: 'relates_to', description: 'to' },
-          { uri: 'ki://mem-1', relation: 'derived_from' },
+          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'Customer 825464' },
+          { uri: `ki://${montreal.id}`, relation: 'relates_to', description: 'Montreal' },
+          { uri: 'ki://mem-1', relation: 'derived_from', description: 'Moved to Montreal' },
         ],
       })
     );
@@ -152,7 +186,13 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
       [customer.id]: {
         ...customer,
         permissions: team,
-        references: [{ uri: 'session://round-1', relation: 'derived_from' }],
+        references: [
+          {
+            uri: 'session://round-1',
+            relation: 'derived_from',
+            description: '2026-11-02T18:40:12.000Z',
+          },
+        ],
       },
       [montreal.id]: {
         ...montreal,
@@ -214,9 +254,13 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
       expect.objectContaining({
         permissions: team,
         references: [
-          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'from' },
-          { uri: `ki://${montreal.id}`, relation: 'relates_to', description: 'to' },
-          { uri: 'session://round-1', relation: 'derived_from' },
+          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'Customer 825464' },
+          { uri: `ki://${montreal.id}`, relation: 'relates_to', description: 'Montreal' },
+          {
+            uri: 'session://round-1',
+            relation: 'derived_from',
+            description: '2026-11-02T18:40:12.000Z',
+          },
         ],
       })
     );
@@ -260,8 +304,8 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
         type: 'memory.relationship',
         permissions: team,
         references: [
-          { uri: `ki://${olderFact.id}`, relation: 'relates_to', description: 'from' },
-          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'to' },
+          { uri: `ki://${olderFact.id}`, relation: 'relates_to', description: 'Prefers email' },
+          { uri: `ki://${customer.id}`, relation: 'relates_to', description: 'Customer 825464' },
           { uri: 'ki://mem-2', relation: 'derived_from' },
           { uri: 'ki://mem-1', relation: 'derived_from' },
         ],

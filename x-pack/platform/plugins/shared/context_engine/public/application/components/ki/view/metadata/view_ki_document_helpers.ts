@@ -15,6 +15,7 @@ import type {
   KiJsonValue,
   KiDocument,
   KiDocumentReference,
+  KiReferenceTarget,
 } from '../../../../../../common/http_api/knowledge_indicators';
 import {
   type KiLifecycleStatus,
@@ -100,9 +101,19 @@ export const formatKiJsonValueAsString = (value: KiJsonValue): string => {
 };
 
 export type KiReferenceItem =
-  | { kind: 'ki'; id: string; uri: string; description?: string }
+  | {
+      kind: 'ki';
+      id: string;
+      uri: string;
+      description?: string;
+      linkable: boolean;
+      index?: string;
+    }
   | { kind: 'conversation'; id: string; uri: string; description?: string }
   | { kind: 'other'; uri: string; description?: string };
+
+/** Older relationships stored only which end a `relates_to` reference is. */
+const LEGACY_END_DESCRIPTIONS: ReadonlySet<string> = new Set(['from', 'to']);
 
 /** Groups references whose relation is missing or not one of the known relations. */
 export const OTHER_REFERENCE_RELATION = 'other';
@@ -112,10 +123,27 @@ export interface KiReferenceGroup {
   items: KiReferenceItem[];
 }
 
-const toKiReferenceItem = (uri: string, description?: string): KiReferenceItem => {
+const toKiReferenceItem = (
+  { uri = '', relation, description }: KiDocumentReference,
+  targets: Record<string, KiReferenceTarget> | undefined
+): KiReferenceItem => {
   const kiId = kiIdFromUri(uri);
   if (kiId !== undefined) {
-    return { kind: 'ki', id: kiId, uri, description };
+    const target = targets?.[uri];
+    const stored =
+      relation === 'relates_to' &&
+      description !== undefined &&
+      LEGACY_END_DESCRIPTIONS.has(description)
+        ? undefined
+        : description;
+    return {
+      kind: 'ki',
+      id: kiId,
+      uri,
+      description: target?.title || stored,
+      linkable: targets === undefined || (target !== undefined && target.status !== 'deleted'),
+      index: target?.index,
+    };
   }
   const conversationId = conversationIdFromUri(uri);
   if (conversationId !== undefined) {
@@ -138,7 +166,8 @@ const isKnownRelation = (relation: string | undefined): boolean =>
  * without a known relation.
  */
 export const groupKiReferences = (
-  references: Array<KiDocumentReference | null> | undefined
+  references: Array<KiDocumentReference | null> | undefined,
+  targets?: Record<string, KiReferenceTarget>
 ): KiReferenceGroup[] => {
   if (!Array.isArray(references)) {
     return [];
@@ -150,12 +179,12 @@ export const groupKiReferences = (
   const knownGroups = REFERENCE_GROUP_ORDER.flatMap((relation) => {
     const items = referencesWithUri
       .filter(({ relation: itemRelation }) => itemRelation === relation)
-      .map(({ uri = '', description }) => toKiReferenceItem(uri, description));
+      .map((reference) => toKiReferenceItem(reference, targets));
     return items.length > 0 ? [{ relation, items }] : [];
   });
   const otherItems = referencesWithUri
     .filter(({ relation }) => !isKnownRelation(relation))
-    .map(({ uri = '', description }) => toKiReferenceItem(uri, description));
+    .map((reference) => toKiReferenceItem(reference, targets));
 
   return otherItems.length > 0
     ? [...knownGroups, { relation: OTHER_REFERENCE_RELATION, items: otherItems }]

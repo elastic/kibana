@@ -7,7 +7,7 @@
 
 import type { KiStatus } from '../ki_lifecycle_status';
 import type { KiTypeCount } from './ai_indices';
-import type { KiReferenceRelation } from '../step_types/ki';
+import type { KiLifecycleStatus, KiReferenceRelation } from '../step_types/ki';
 
 export interface KiListItem {
   id: string;
@@ -112,9 +112,22 @@ export interface KiDocument {
   permissions?: KiDocumentPermissions;
 }
 
+/** A KI a `ki://` reference points at, as it is now. */
+export interface KiReferenceTarget {
+  /** The backing index the KI is stored in. */
+  index: string;
+  title?: string;
+  status?: KiLifecycleStatus;
+}
+
 export interface GetKiResponse {
   id: string;
   document: KiDocument;
+  /**
+   * The KIs the document's `ki://` references point at, by URI. A KI that is missing or not
+   * visible in the current space is left out.
+   */
+  reference_targets?: Record<string, KiReferenceTarget>;
 }
 
 export interface UpdateKiBody {
