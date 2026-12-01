@@ -17,6 +17,23 @@ import { GET_UNREAD_STATUS_PATH } from '../../common/routes';
 import type { NotificationRouteDeps } from './route_deps';
 import { registerGetUnreadStatusRoute } from './get_unread_status';
 
+const registeredHandler = (router: ReturnType<typeof httpServiceMock.createRouter>) => {
+  const call = (router.get as jest.Mock).mock.calls.find(
+    ([config]) => config.path === GET_UNREAD_STATUS_PATH
+  );
+  const handler = call?.[1] as
+    | ((
+        context: unknown,
+        request: ReturnType<typeof httpServerMock.createKibanaRequest>,
+        response: ReturnType<typeof httpServerMock.createResponseFactory>
+      ) => Promise<unknown>)
+    | undefined;
+  if (!handler) {
+    throw new Error('Unread-status route was not registered');
+  }
+  return handler;
+};
+
 describe('GET /internal/notification_center/notifications/_unread_status', () => {
   afterEach(() => {
     jest.useRealTimers();
@@ -35,11 +52,7 @@ describe('GET /internal/notification_center/notifications/_unread_status', () =>
       core: { getStartServices },
       logger: loggingSystemMock.createLogger(),
     } as unknown as NotificationRouteDeps);
-    const route = router.versioned.getRoute('get', GET_UNREAD_STATUS_PATH);
-    const handler = route.versions['1']?.handler;
-    if (!handler) {
-      throw new Error('Unread-status route was not registered');
-    }
+    const handler = registeredHandler(router);
     const response = httpServerMock.createResponseFactory();
 
     await handler({} as never, httpServerMock.createKibanaRequest({ method: 'get' }), response);
@@ -63,11 +76,7 @@ describe('GET /internal/notification_center/notifications/_unread_status', () =>
       core: { getStartServices },
       logger: loggingSystemMock.createLogger(),
     } as unknown as NotificationRouteDeps);
-    const route = router.versioned.getRoute('get', GET_UNREAD_STATUS_PATH);
-    const handler = route.versions['1']?.handler;
-    if (!handler) {
-      throw new Error('Unread-status route was not registered');
-    }
+    const handler = registeredHandler(router);
     const response = httpServerMock.createResponseFactory();
 
     await handler({} as never, httpServerMock.createKibanaRequest({ method: 'get' }), response);
@@ -111,11 +120,7 @@ describe('GET /internal/notification_center/notifications/_unread_status', () =>
       core: { getStartServices },
       logger: loggingSystemMock.createLogger(),
     } as unknown as NotificationRouteDeps);
-    const route = router.versioned.getRoute('get', GET_UNREAD_STATUS_PATH);
-    const handler = route.versions['1']?.handler;
-    if (!handler) {
-      throw new Error('Unread-status route was not registered');
-    }
+    const handler = registeredHandler(router);
     const response = httpServerMock.createResponseFactory();
 
     await handler({} as never, httpServerMock.createKibanaRequest({ method: 'get' }), response);

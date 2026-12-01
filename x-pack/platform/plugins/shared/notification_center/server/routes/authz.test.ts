@@ -29,21 +29,19 @@ interface RegisteredRoute {
 describe('notification route authorization', () => {
   const register = () => {
     const router = httpServiceMock.createRouter();
-    const gets: RegisteredRoute[] = [];
-    const posts: RegisteredRoute[] = [];
-
-    (router.versioned.get as jest.Mock).mockImplementation((config) => ({
-      addVersion: () => gets.push({ config }),
-    }));
-    (router.versioned.post as jest.Mock).mockImplementation((config) => ({
-      addVersion: () => posts.push({ config }),
-    }));
 
     registerNotificationRoutes({
       router,
       core: { getStartServices: jest.fn() },
       logger: loggingSystemMock.createLogger(),
     } as unknown as NotificationRouteDeps);
+
+    const gets: RegisteredRoute[] = (router.get as jest.Mock).mock.calls.map(([config]) => ({
+      config,
+    }));
+    const posts: RegisteredRoute[] = (router.post as jest.Mock).mock.calls.map(([config]) => ({
+      config,
+    }));
 
     return { gets, posts };
   };

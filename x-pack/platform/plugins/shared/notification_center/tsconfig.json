@@ -1,6 +1,7 @@
 {
   "extends": "@kbn/tsconfig-base/tsconfig.json",
   "compilerOptions": {
+    "experimentalDecorators": true,
     "outDir": "target/types"
   },
   "include": ["common/**/*", "scripts/**/*", "server/**/*"],
@@ -8,6 +9,8 @@
   "exclude": ["target/**/*", "scripts/*.js"],
   "kbn_references": [
     "@kbn/core",
+    "@kbn/core-di",
+    "@kbn/core-di-server",
     "@kbn/core-security-server",
     "@kbn/features-plugin",
     "@kbn/spaces-plugin",

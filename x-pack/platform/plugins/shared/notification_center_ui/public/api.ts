@@ -9,7 +9,6 @@ import type { HttpStart } from '@kbn/core/public';
 import {
   GET_NOTIFICATIONS_PATH,
   GET_UNREAD_STATUS_PATH,
-  NOTIFICATION_CENTER_API_VERSION,
 } from '@kbn/notification-center-plugin/common';
 import type {
   NotificationQueryResult,
@@ -18,8 +17,8 @@ import type {
 
 /** Whether the signed-in user has any unread notification. */
 export const fetchUnreadStatus = (http: HttpStart): Promise<NotificationUnreadStatus> =>
-  http.get(GET_UNREAD_STATUS_PATH, { version: NOTIFICATION_CENTER_API_VERSION });
+  http.get(GET_UNREAD_STATUS_PATH);
 
 /** Collapsed notifications for the current user and space. */
 export const fetchNotifications = (http: HttpStart): Promise<NotificationQueryResult> =>
-  http.get(GET_NOTIFICATIONS_PATH, { version: NOTIFICATION_CENTER_API_VERSION });
+  http.get(GET_NOTIFICATIONS_PATH);
