@@ -27,11 +27,7 @@ export type StrategyRunSummary = Pick<
   'id' | 'from' | 'to' | 'signals' | 'breached' | 'skipped_minutes' | 'notes' | 'error'
 >;
 
-/**
- * One document per run in `.nightshift-detection_engine-run_summaries`. The optional counts are
- * filled by the PRs that produce them: outcomes (#2080), events (#2083), judge calls (#2079),
- * tokens and cost (#2089).
- */
+/** One document per run in `.nightshift-detection_engine-run_summaries`. */
 export interface RunSummary {
   /** When the run ended and the summary was written. */
   '@timestamp': string;
