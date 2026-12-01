@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import { isMap, isScalar, isSeq } from 'yaml';
 import { monaco } from '@kbn/code-editor';
-import { getBuiltInStepDefinition } from '@kbn/workflows';
+import { getBuiltInStepDefinition, STEP_CHILD_CONTAINER_KEYS } from '@kbn/workflows';
 import { getSchemaAtPath, getShape } from '@kbn/workflows/common/utils/zod';
 import type { z } from '@kbn/zod/v4';
 import { getCachedAllConnectorsMap } from '../../../../../../../common/schema';
@@ -20,34 +21,93 @@ function resolveStepOutputSchema(stepType: string): z.ZodType | undefined {
   return getBuiltInStepDefinition(stepType)?.outputSchema;
 }
 
+const stepChildContainerKeys = new Set<string>(STEP_CHILD_CONTAINER_KEYS);
+
+/**
+ * The YAML path is empty on blank lines, so resolve the cursor's key path and its step from
+ * the indentation of the keys above it. The focused step can be a parent of that step, e.g.
+ * an `if` whose nested step is followed by another step or an `else`.
+ */
+function getBlankLineStepPath({
+  focusedStepInfo,
+  absoluteOffset,
+  lineUpToCursor,
+  yamlLineCounter,
+}: AutocompleteContext): { stepType?: string; path: string[] } {
+  let stepType = focusedStepInfo?.stepType;
+  let path: string[] = [];
+  if (!yamlLineCounter) {
+    return { stepType, path };
+  }
+  const indent = lineUpToCursor.length;
+  let node: unknown = focusedStepInfo?.stepYamlNode;
+  while (isMap(node)) {
+    const pair = node.items.findLast(
+      ({ key }) => isScalar(key) && key.range && key.range[0] < absoluteOffset
+    );
+    if (!pair || !isScalar(pair.key) || !pair.key.range) {
+      break;
+    }
+    if (indent < yamlLineCounter.linePos(pair.key.range[0]).col) {
+      break;
+    }
+    const key = String(pair.key.value);
+    path.push(key);
+    node = pair.value;
+    if (isSeq(node) && stepChildContainerKeys.has(key)) {
+      node = node.items.findLast(
+        (item) => isMap(item) && item.range && item.range[0] < absoluteOffset
+      );
+      const childType = isMap(node) ? node.get('type') : undefined;
+      if (typeof childType === 'string') {
+        stepType = childType;
+        path = [];
+      }
+    }
+  }
+  return { stepType, path };
+}
+
 /**
  * Suggests property names from a step's `outputSchema` when authoring `mock.output` in YAML.
  */
 export function getStepMockOutputSuggestions(
   autocompleteContext: AutocompleteContext
 ): monaco.languages.CompletionItem[] {
-  const { focusedStepInfo, path, range, line } = autocompleteContext;
-  if (!focusedStepInfo?.stepType || !path?.length) {
-    return [];
-  }
-
-  const mockIndex = path.lastIndexOf('mock');
-  if (mockIndex === -1 || path[mockIndex + 1] !== 'output') {
+  const { focusedStepInfo, range, line } = autocompleteContext;
+  if (!focusedStepInfo?.stepType) {
     return [];
   }
 
   // Only suggest property keys when the cursor is in a key position
-  const trimmedLine = line.trimStart();
+  const trimmedLine = line.trim();
   if (trimmedLine.startsWith('output:') || /^[\w][\w-]*\s*:/.test(trimmedLine)) {
     return [];
   }
 
-  const baseOutputSchema = resolveStepOutputSchema(focusedStepInfo.stepType);
+  let { path: keyPath } = autocompleteContext;
+  let stepType: string | undefined = focusedStepInfo.stepType;
+  if (trimmedLine === '') {
+    ({ stepType, path: keyPath } = getBlankLineStepPath(autocompleteContext));
+  } else if (keyPath.at(-1) === trimmedLine) {
+    // A key being typed below a sibling is parsed as a null-valued key and ends the path
+    keyPath = keyPath.slice(0, -1);
+  }
+
+  const mockIndex = keyPath.lastIndexOf('mock');
+  if (mockIndex === -1 || keyPath[mockIndex + 1] !== 'output') {
+    return [];
+  }
+
+  if (!stepType) {
+    return [];
+  }
+  const baseOutputSchema = resolveStepOutputSchema(stepType);
   if (!baseOutputSchema) {
     return [];
   }
 
-  const subSegments = path
+  const subSegments = keyPath
     .slice(mockIndex + 2)
     .filter((seg): seg is string => typeof seg === 'string' && seg.length > 0);
   const targetSchema =

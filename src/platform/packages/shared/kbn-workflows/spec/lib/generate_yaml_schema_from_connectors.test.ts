@@ -381,6 +381,23 @@ describe('generateYamlSchemaFromConnectors', () => {
       ).toBe(true);
     });
 
+    it('keeps `mock` on workflow.awaitExecutions steps', () => {
+      const mock = { output: { results: [] } };
+      const parsed = schema.parse({
+        ...BASE_WORKFLOW,
+        steps: [
+          {
+            name: 'await',
+            type: 'workflow.awaitExecutions',
+            with: { 'from-steps': ['start'] },
+            mock,
+          },
+        ],
+      }) as { steps: Array<{ mock?: unknown }> };
+
+      expect(parsed.steps[0].mock).toEqual(mock);
+    });
+
     it('does not include `mock` in the shape of structural steps like `if` and `foreach`', () => {
       const parsed = schema.parse({
         ...BASE_WORKFLOW,

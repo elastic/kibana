@@ -1392,6 +1392,7 @@ export const WorkflowAwaitExecutionsStepSchema = lazySchema(() =>
   BaseStepSchema.extend({
     type: z.literal('workflow.awaitExecutions'),
     with: WorkflowAwaitExecutionsStepInputSchema,
+    mock: StepMockSchema.optional(),
     ...TimeoutPropSchema.shape,
   }).merge(StepWithOnFailureSchema)
 );

@@ -57,7 +57,7 @@ export function registerTestWorkflowRoute(deps: RouteDependencies) {
                       },
                     }),
                     breakpoints: schema.maybe(
-                      schema.arrayOf(schema.string({ minLength: 1, maxLength: 512 }), {
+                      schema.arrayOf(schema.boundedString({ minLength: 1, maxLength: 512 }), {
                         maxSize: 200,
                         meta: {
                           description:
