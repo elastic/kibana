@@ -1,0 +1,62 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import type { HttpStart } from '@kbn/core/public';
+import { EXPLAIN_ERROR_ROUTE } from '@kbn/esql-types';
+import { toAiRequestFailure } from '@kbn/esql-utils';
+import { i18n } from '@kbn/i18n';
+
+export interface EsqlErrorExplanation {
+  summary: string;
+  suggestions: string[];
+  query?: string;
+}
+
+interface ExplainErrorResponse {
+  summary: string;
+  suggestions: string[];
+  query: string | null;
+}
+
+const MAX_ERROR_LENGTH = 8000;
+
+/** Asks the AI to explain an error for a query. */
+export async function explainEsqlError({
+  http,
+  query,
+  errorMessage,
+  abortSignal,
+}: {
+  http: Pick<HttpStart, 'post'>;
+  query: string;
+  errorMessage: string;
+  abortSignal: AbortSignal;
+}): Promise<EsqlErrorExplanation> {
+  try {
+    const response = await http.post<ExplainErrorResponse>(EXPLAIN_ERROR_ROUTE, {
+      body: JSON.stringify({
+        queryString: query,
+        errorMessage: errorMessage.slice(0, MAX_ERROR_LENGTH),
+      }),
+      signal: abortSignal,
+    });
+    return {
+      summary: response.summary,
+      suggestions: response.suggestions,
+      query: response.query ?? undefined,
+    };
+  } catch (caught: unknown) {
+    throw toAiRequestFailure(
+      caught,
+      i18n.translate('discover.esqlErrorHelp.failedMessage', {
+        defaultMessage: 'The AI could not explain this error.',
+      })
+    );
+  }
+}

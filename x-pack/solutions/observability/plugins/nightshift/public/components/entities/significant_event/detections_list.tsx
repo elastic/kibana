@@ -28,14 +28,14 @@ import type {
   EventLifecycleResponse,
   SignificantEvent,
 } from '@kbn/significant-events-schema';
-import { useFetchEventLifecycle } from '../../../hooks/use_fetch_event_lifecycle';
+import { useFetchEventLifecycle } from '../../../data/significant_events/use_fetch_event_lifecycle';
 import { getImpactedServices } from '../../../common/impacted_services';
-import { useFormatTimestamp } from '../../../common/format_timestamp';
+import { useFormatTimestamp } from '../../../hooks/use_format_timestamp';
 import {
   filterOccurrencesForDetection,
   getChangePointLabel,
   type OccurrencePoint,
-} from '../detection/change_point';
+} from '../../../common/change_point';
 import { ChangePointSparkline } from '../detection/change_point_visualization';
 import { SkippedDetectionBadge } from '../detection/skipped_detection';
 import { nightshiftBackgroundTransition } from '../../../common/transition';
@@ -126,12 +126,15 @@ function DetectionCard({
       onClick={onClick ? handleClick : undefined}
       onKeyDown={onClick ? handleKeyDown : undefined}
       css={css`
-        background: ${isSelected
-          ? euiTheme.colors.backgroundBaseInteractiveSelect
-          : euiTheme.colors.backgroundBasePlain};
+        background: ${
+          isSelected
+            ? euiTheme.colors.backgroundBaseInteractiveSelect
+            : euiTheme.colors.backgroundBasePlain
+        };
         padding: ${euiTheme.size.m};
-        ${onClick
-          ? `
+        ${
+          onClick
+            ? `
         cursor: pointer;
         transition: ${nightshiftBackgroundTransition(euiTheme)};
 
@@ -148,7 +151,8 @@ function DetectionCard({
           outline-offset: ${euiTheme.border.width.thin};
         }
         `
-          : ''}
+            : ''
+        }
       `}
     >
       <EuiFlexGroup
@@ -500,7 +504,7 @@ export function DetectionsList({
               key={detection.detection_id}
               detection={detection}
               occurrences={filterOccurrencesForDetection(
-                detection.rule_uuid ? occurrencesByRuleUuid?.get(detection.rule_uuid) ?? [] : [],
+                detection.rule_uuid ? (occurrencesByRuleUuid?.get(detection.rule_uuid) ?? []) : [],
                 detection['@timestamp']
               )}
               impactedServiceLabels={impactedServiceLabels}

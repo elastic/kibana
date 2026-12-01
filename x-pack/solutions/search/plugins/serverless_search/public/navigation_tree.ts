@@ -27,8 +27,8 @@ function isEditingFromDashboard(
   return isVizApp && hasOriginatingApp;
 }
 
-const PERFORMANCE_TITLE = i18n.translate('xpack.serverlessSearch.nav.performance', {
-  defaultMessage: 'Performance',
+const MONITOR_PERFORMANCE_TITLE = i18n.translate('xpack.serverlessSearch.nav.monitorPerformance', {
+  defaultMessage: 'Monitor performance',
 });
 const ALERTS_AND_INSIGHTS_TITLE = i18n.translate(
   'xpack.serverlessSearch.nav.mngt.alertsAndInsights',
@@ -59,11 +59,9 @@ const PROJECT_PERFORMANCE_TITLE = i18n.translate(
 
 export function createNavigationTree({
   core,
-  showAiAssistant = true,
   showPerformanceLink = false,
 }: ApplicationStart & {
   core: CoreStart;
-  showAiAssistant?: boolean;
   showPerformanceLink?: boolean;
 }): NavigationTreeDefinition {
   return {
@@ -181,6 +179,7 @@ export function createNavigationTree({
             children: [
               { link: 'management:ingest_pipelines', breadcrumbStatus: 'hidden' },
               { link: 'management:pipelines', breadcrumbStatus: 'hidden' },
+              { link: 'management:content_connectors', breadcrumbStatus: 'hidden' },
             ],
             title: i18n.translate('xpack.serverlessSearch.nav.ingest.pipelines.title', {
               defaultMessage: 'Ingest',
@@ -248,15 +247,6 @@ export function createNavigationTree({
                 id: 'cloudLinkBilling',
                 cloudLink: 'billingAndSub',
               },
-              ...(showPerformanceLink
-                ? [
-                    {
-                      id: 'cloudLinkDeployment',
-                      cloudLink: 'deployment' as const,
-                      title: PERFORMANCE_TITLE,
-                    },
-                  ]
-                : []),
               {
                 cloudLink: 'userAndRoles',
               },
@@ -277,6 +267,15 @@ export function createNavigationTree({
             title: PROJECT_PERFORMANCE_TITLE,
             breadcrumbStatus: 'hidden',
             children: [
+              ...(showPerformanceLink
+                ? [
+                    {
+                      id: 'cloudLinkDeployment',
+                      cloudLink: 'deployment' as const,
+                      title: MONITOR_PERFORMANCE_TITLE,
+                    },
+                  ]
+                : []),
               {
                 link: 'management:queryActivity',
                 breadcrumbStatus: 'hidden',
@@ -321,14 +320,6 @@ export function createNavigationTree({
               { link: 'management:genAiSettings', breadcrumbStatus: 'hidden' },
               { link: 'management:aiAnonymizationSettings', breadcrumbStatus: 'hidden' },
               { link: 'management:evals', breadcrumbStatus: 'hidden' },
-              ...(showAiAssistant
-                ? [
-                    {
-                      link: 'management:observabilityAiAssistantManagement' as const,
-                      breadcrumbStatus: 'hidden' as const,
-                    },
-                  ]
-                : []),
             ],
           },
           {

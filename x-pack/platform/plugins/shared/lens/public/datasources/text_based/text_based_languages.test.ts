@@ -564,6 +564,61 @@ describe('Textbased Data Source', () => {
       ).toBe('Over time');
     });
 
+    it('clears a working trendline when a changed filter also loses time identity', () => {
+      const query =
+        'FROM kibana_sample_data_logs | STATS avg_bytes = AVG(bytes) BY b = BUCKET(@timestamp, 1 hour)';
+      const state: TextBasedPrivateState = {
+        indexPatternRefs: [],
+        layers: {
+          main: {
+            columns: [{ columnId: 'metric', fieldName: 'avg_bytes', meta: { type: 'number' } }],
+            query: { esql: query },
+            index: 'logs',
+            timeField: '@timestamp',
+          },
+          trendline: {
+            columns: [{ columnId: 'time', fieldName: 'b', meta: { type: 'date' } }],
+            query: { esql: query },
+            index: 'logs',
+            timeField: '@timestamp',
+          },
+        },
+      };
+      const sync = (nextState: TextBasedPrivateState) =>
+        TextBasedDatasource.syncColumns({
+          state: nextState,
+          links: [
+            {
+              from: { layerId: 'main', columnId: 'metric', groupId: LENS_METRIC_GROUP_ID.METRIC },
+              to: {
+                layerId: 'trendline',
+                columnId: 'trend_metric',
+                groupId: LENS_METRIC_GROUP_ID.TREND_METRIC,
+              },
+            },
+          ],
+          getDimensionGroups: jest.fn(),
+          indexPatterns: {},
+        });
+      const working = sync(state);
+      expect(working.layers.trendline.columns).not.toHaveLength(0);
+      const changedQuery =
+        query.replace('| STATS', '| WHERE bytes > 1000 | STATS') + ' | EVAL b = "asdf"';
+      const result = sync({
+        ...working,
+        layers: {
+          ...working.layers,
+          main: { ...working.layers.main, query: { esql: changedQuery } },
+        },
+      });
+      expect(result.layers.main.query?.esql).toBe(changedQuery);
+      expect(result.layers.trendline.query).toBeUndefined();
+      expect(result.layers.trendline.columns).toEqual([]);
+      expect(
+        TextBasedDatasource.toExpression(result, 'trendline', {}, dateRange, new Date())
+      ).toBeNull();
+    });
+
     it('rebuilds the trendline query from the main layer time field after an index switch', () => {
       const state = {
         layers: {
@@ -634,6 +689,29 @@ describe('Textbased Data Source', () => {
   });
 
   describe('#initializeDimension', () => {
+    it('does not initialize query reference dimensions with static thresholds', () => {
+      const state: TextBasedPrivateState = {
+        indexPatternRefs: [],
+        layers: { reference: { columns: [], query: { esql: 'FROM logs' } } },
+      };
+      const { initializeDimension } = TextBasedDatasource;
+      if (!initializeDimension) throw new Error('Expected dimension initialization');
+      const nextState = initializeDimension(
+        state,
+        'reference',
+        {},
+        {
+          columnId: 'threshold',
+          groupId: 'yReferenceLineLeft',
+          visualizationGroups: [],
+          staticValue: 42,
+        }
+      );
+      expect(nextState).toBe(state);
+      expect(nextState.layers.reference.columns).toEqual([]);
+      expect(nextState.layers.reference.query).toEqual(state.layers.reference.query);
+    });
+
     it('initializes the trendline time dimension from a TBUCKET alias', () => {
       const query = 'TS metrics-* | STATS avg_cpu = AVG(cpu) BY custom_time = TBUCKET(100)';
       const state = {
@@ -871,6 +949,7 @@ describe('Textbased Data Source', () => {
             operation: {
               dataType: 'number',
               isBucketed: false,
+              scale: 'ratio',
               label: 'bytes',
             },
           },
@@ -879,6 +958,7 @@ describe('Textbased Data Source', () => {
             operation: {
               dataType: 'string',
               isBucketed: true,
+              scale: 'ordinal',
               label: 'dest',
             },
           },
@@ -1014,6 +1094,7 @@ describe('Textbased Data Source', () => {
             operation: {
               dataType: 'date',
               isBucketed: true,
+              scale: 'interval',
               label: '@timestamp',
             },
           },
@@ -1022,6 +1103,7 @@ describe('Textbased Data Source', () => {
             operation: {
               dataType: 'string',
               isBucketed: true,
+              scale: 'ordinal',
               label: 'dest',
             },
           },
@@ -1712,6 +1794,68 @@ describe('Textbased Data Source', () => {
         (c) => c.columnId === 'bucket'
       );
       expect(persistedBucket?.meta?.type).toEqual('string');
+    });
+
+    test('treats numeric ES|QL bucket columns as interval buckets', () => {
+      const state = {
+        layers: {
+          a: {
+            columns: [
+              { columnId: 'count', fieldName: 'count', meta: { type: 'number' } },
+              { columnId: 'b', fieldName: 'b', meta: { type: 'number' } },
+            ],
+            query: { esql: 'FROM numeric_bucket_test' },
+            index: 'foo',
+          },
+        },
+      } as unknown as TextBasedPrivateState;
+
+      const activeData = {
+        a: {
+          type: 'datatable',
+          columns: [
+            { id: 'count', name: 'count', meta: { type: 'number' } },
+            {
+              id: 'b',
+              name: 'b',
+              meta: { type: 'number', esMeta: { bucket: { interval: 1000 } } },
+            },
+          ],
+          rows: [],
+        },
+      } as unknown as Record<string, Datatable>;
+
+      const suggestions = TextBasedDatasource.getDatasourceSuggestionsFromCurrentState(
+        state,
+        indexPatterns,
+        undefined,
+        activeData
+      );
+
+      const unchanged = suggestions.find((s) => s.table.changeType === 'unchanged');
+      expect(unchanged?.table.columns).toEqual([
+        {
+          columnId: 'count',
+          operation: expect.objectContaining({
+            dataType: 'number',
+            isBucketed: false,
+            scale: 'ratio',
+          }),
+        },
+        {
+          columnId: 'b',
+          operation: expect.objectContaining({
+            dataType: 'number',
+            isBucketed: true,
+            scale: 'interval',
+          }),
+        },
+      ]);
+
+      const metricOnly = suggestions.find(
+        (s) => s.table.changeType === 'reduced' && s.table.columns.length === 1
+      );
+      expect(metricOnly?.table.columns.map((c) => c.columnId)).toEqual(['count']);
     });
   });
 

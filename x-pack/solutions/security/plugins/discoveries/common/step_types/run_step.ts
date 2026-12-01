@@ -21,13 +21,20 @@ export const RunStepTypeId = 'security.attack-discovery.run';
  * Input schema for the Run step.
  *
  * All fields are optional. When `connector_id` is omitted, the server tries
- * each `feature_id` in order, then the configured default AI connector
+ * each `feature_id` in order (the `attack_discovery` Model Settings feature when
+ * `feature_id` is omitted), then the configured default AI connector
  * (`genAiSettings:defaultAIConnector`, with an `inference.getDefaultConnector`
  * fallback). Provide `connector_id` to override both.
  */
 export const RunStepInputSchema = lazySchema(() =>
   z.object({
     additional_context: z.string().optional(),
+    /**
+     * Parent feature id the generation model calls' token usage also aggregates
+     * under. Only meaningful with `plugin_id`, which names the caller; omit both
+     * to leave the calls untagged.
+     */
+    aggregate_by: z.string().max(256).optional(),
     alert_retrieval_mode: z
       .enum(['custom_only', 'custom_query', 'esql', 'provided'])
       .optional()
@@ -44,7 +51,9 @@ export const RunStepInputSchema = lazySchema(() =>
      * than having a `connector_id` threaded down to it through `workflow.execute`
      * inputs.
      *
-     * Consulted only when `connector_id` is omitted. Each id is tried in order
+     * Consulted only when `connector_id` is omitted, and defaults to the
+     * `attack_discovery` feature (the Attack Discovery row, which recommends
+     * frontier-class models). Each id is tried in order
      * and the first registered `chat_completion` feature with a configured model
      * wins. An id that is not registered, or that resolves no connector, is
      * skipped — resolution then continues to the next id and finally the
@@ -53,6 +62,13 @@ export const RunStepInputSchema = lazySchema(() =>
      */
     feature_id: z.union([z.string().max(256), z.array(z.string().max(256)).max(8)]).optional(),
     filter: z.record(z.string(), z.unknown()).optional(),
+    /**
+     * Identifies the producer of these attacks. Contributes to the attack hash,
+     * so attacks from one producer never deduplicate against another producer's
+     * attacks built from the same alerts. Omit for Kibana Attack Discovery, whose
+     * existing hashes must not change.
+     */
+    generation_source: z.string().max(256).optional(),
     /**
      * Whether the generation-phase ground-truth gate runs. Defaults to `true`.
      *
@@ -76,6 +92,12 @@ export const RunStepInputSchema = lazySchema(() =>
      */
     include_attack_discoveries: z.boolean().optional().default(true),
     mode: z.enum(['async', 'sync']).optional().default('sync'),
+    /**
+     * Token-usage attribution (`feature_id` in the token-usage index) for the
+     * generation model calls, so a caller can see this run's cost under its own
+     * name. Unset by default, which leaves the calls untagged.
+     */
+    plugin_id: z.string().max(256).optional(),
     size: z.number().int().optional().default(100),
     start: z.string().optional(),
     validation_workflow_id: z.string().optional().default(''),

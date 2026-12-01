@@ -12,6 +12,7 @@ import type {
   PluginInitializerContext,
   Logger,
 } from '@kbn/core/server';
+import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
 import type {
   AgentBuilderDashboardsSetupDependencies,
   AgentBuilderDashboardsStartDependencies,
@@ -23,15 +24,12 @@ import { createDashboardAttachmentType } from './attachment_types';
 import { createDashboardSmlType } from './sml_types';
 import { createDashboardAppStateValidator } from './tools/generate/validate_dashboard_app_state';
 
-export class AgentBuilderDashboardsPlugin
-  implements
-    Plugin<
-      AgentBuilderDashboardsPluginSetup,
-      AgentBuilderDashboardsPluginStart,
-      AgentBuilderDashboardsSetupDependencies,
-      AgentBuilderDashboardsStartDependencies
-    >
-{
+export class AgentBuilderDashboardsPlugin implements Plugin<
+  AgentBuilderDashboardsPluginSetup,
+  AgentBuilderDashboardsPluginStart,
+  AgentBuilderDashboardsSetupDependencies,
+  AgentBuilderDashboardsStartDependencies
+> {
   private readonly logger: Logger;
 
   constructor(initializerContext: PluginInitializerContext) {
@@ -45,9 +43,14 @@ export class AgentBuilderDashboardsPlugin
     >,
     setupDeps: AgentBuilderDashboardsSetupDependencies
   ): AgentBuilderDashboardsPluginSetup {
-    const getDashboardClient = async () => {
-      const [, startDeps] = await coreSetup.getStartServices();
-      return startDeps.dashboard.client;
+    // Read dashboards the way the Dashboard app loads them, so unconvertible panels are kept.
+    const getDashboardClient = async (): Promise<DashboardPluginStart['client']> => {
+      const [, { dashboard }] = await coreSetup.getStartServices();
+      return {
+        ...dashboard.client,
+        read: (savedObjectsClient, id) =>
+          dashboard.client.read(savedObjectsClient, id, { isDashboardAppRequest: true }),
+      };
     };
     const getDashboardValidator = async () => {
       const [, startDeps] = await coreSetup.getStartServices();

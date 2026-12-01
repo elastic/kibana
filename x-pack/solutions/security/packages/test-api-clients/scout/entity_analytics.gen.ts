@@ -83,15 +83,7 @@ import type {
   DeletePrivMonUserResponse,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/users/delete.gen';
 import type { DeleteWatchlistEntitySourceRequestParamsInput } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/delete.gen';
-import type {
-  DeprecatedTriggerRiskScoreCalculationRequestBodyInput,
-  DeprecatedTriggerRiskScoreCalculationResponse,
-  TriggerRiskScoreCalculationRequestBodyInput,
-  TriggerRiskScoreCalculationResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/entity_calculation_route.gen';
 import type { DisableMonitoringEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/engine/disable.gen';
-import type { DisableRiskEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/engine_disable_route.gen';
-import type { EnableRiskEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/engine_enable_route.gen';
 import type {
   EntityDetailsHighlightsRequestBodyInput,
   EntityDetailsHighlightsResponse,
@@ -114,7 +106,6 @@ import type {
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/get_asset_criticality.gen';
 import type { GetAssetCriticalityStatusResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/get_asset_criticality_status.gen';
 import type { GetPrivilegedAccessDetectionPackageStatusResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/privileged_access_detection/status.gen';
-import type { GetRiskEngineStatusResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/engine_status_route.gen';
 import type {
   GetRiskScoreHistoryRequestQueryInput,
   GetRiskScoreHistoryResponse,
@@ -128,7 +119,6 @@ import type {
   GetWatchlistEntitySourceResponse,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/get.gen';
 import type { InitMonitoringEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/engine/init.gen';
-import type { InitRiskEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/engine_init_route.gen';
 import type { InstallPrivilegedAccessDetectionPackageResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/privileged_access_detection/install.gen';
 import type {
   InternalUploadAssetCriticalityV2CsvResponse,
@@ -155,10 +145,6 @@ import type { ReadRiskEngineSettingsResponse } from '@kbn/security-solution-plug
 import type { RiskEngineGetPrivilegesResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/get_risk_engine_privileges.gen';
 import type { RunEntityAnalyticsMigrationsResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/migrations/run_migrations_route.gen';
 import type { ScheduleMonitoringEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/engine/schedule_now.gen';
-import type {
-  ScheduleRiskEngineNowRequestBodyInput,
-  ScheduleRiskEngineNowResponse,
-} from '@kbn/security-solution-plugin/common/api/entity_analytics/risk_engine/engine_schedule_now_route.gen';
 import type {
   SearchPrivilegesIndicesRequestQueryInput,
   SearchPrivilegesIndicesResponse,
@@ -188,6 +174,10 @@ import type {
   UpdateWatchlistEntitySourceResponse,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/update.gen';
 import type {
+  UpdateWatchlistEntitySourceApiKeyRequestParamsInput,
+  UpdateWatchlistEntitySourceApiKeyResponse,
+} from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/update_api_key.gen';
+import type {
   UploadWatchlistCsvRequestParamsInput,
   UploadWatchlistCsvResponse,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/csv_upload/csv_upload.gen';
@@ -200,11 +190,11 @@ export type ScoutResponseType = NonNullable<ApiClientOptions['responseType']>;
  */
 export type ScoutResponseBody<
   TResponseType extends ScoutResponseType,
-  TJsonBody = ApiClientResponse['body']
+  TJsonBody = ApiClientResponse['body'],
 > = TResponseType extends 'text' ? string : TResponseType extends 'buffer' ? Buffer : TJsonBody;
 
 export interface ScoutApiRequestOptions<
-  TResponseType extends ScoutResponseType = ScoutResponseType
+  TResponseType extends ScoutResponseType = ScoutResponseType,
 > {
   /** Extra headers merged on top of the defaults, e.g. an API key or a SAML cookie for auth */
   headers?: Record<string, string>;
@@ -265,10 +255,7 @@ is added to its existing source labels instead.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, AssignWatchlistEntitiesResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entities/assign',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entities/assign', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, AssignWatchlistEntitiesResponse>>(path, {
       headers: {
@@ -313,7 +300,7 @@ If asset criticality records already exist for the specified entities, those rec
     });
   },
   /**
-   * Cleaning up the the Risk Engine by removing the indices, mapping and transforms
+   * Stops risk scoring for the space. Removes the risk score data stream, the lookup index and its template, the risk engine configuration, and the risk score maintainer task, and clears risk fields stored on entity documents.
    */
   async cleanUpRiskEngine<TResponseType extends ScoutResponseType = 'json'>(
     options: ScoutApiRequestOptions<TResponseType> = {}
@@ -501,10 +488,7 @@ Creates a new privileged user to be monitored by the Privilege Monitoring Engine
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, CreateWatchlistEntitySourceResponse>>(
       path,
@@ -562,10 +546,7 @@ Delete an entity source configuration.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/monitoring/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.delete<ScoutResponseBody<TResponseType>>(path, {
       headers: {
@@ -615,10 +596,7 @@ Removes a privileged user from monitoring by their document ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, DeletePrivMonUserResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/monitoring/users/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/monitoring/users/{id}', encodePathParams(props.params))}`;
 
     return apiClient.delete<ScoutResponseBody<TResponseType, DeletePrivMonUserResponse>>(path, {
       headers: {
@@ -637,10 +615,7 @@ Removes a privileged user from monitoring by their document ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.delete<ScoutResponseBody<TResponseType>>(path, {
       headers: {
@@ -650,34 +625,6 @@ Removes a privileged user from monitoring by their document ID.
         ...options.headers,
       },
       body: options.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  /**
-   * Calculates and persists Risk Scores for an entity, returning the calculated risk score.
-   */
-  async deprecatedTriggerRiskScoreCalculation<TResponseType extends ScoutResponseType = 'json'>(
-    props: DeprecatedTriggerRiskScoreCalculationProps,
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<
-    ApiClientResponse<
-      ScoutResponseBody<TResponseType, DeprecatedTriggerRiskScoreCalculationResponse>
-    >
-  > {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/api/risk_scores/calculation/entity`;
-
-    return apiClient.post<
-      ScoutResponseBody<TResponseType, DeprecatedTriggerRiskScoreCalculationResponse>
-    >(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '1',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: props.body,
       responseType: options.responseType ?? 'json',
     });
   },
@@ -695,42 +642,6 @@ Removes a privileged user from monitoring by their document ID.
       headers: {
         'kbn-xsrf': 'true',
         [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: options.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  async disableRiskEngine<TResponseType extends ScoutResponseType = 'json'>(
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, DisableRiskEngineResponse>>> {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/internal/risk_score/engine/disable`;
-
-    return apiClient.post<ScoutResponseBody<TResponseType, DisableRiskEngineResponse>>(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '1',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: options.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  async enableRiskEngine<TResponseType extends ScoutResponseType = 'json'>(
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, EnableRiskEngineResponse>>> {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/internal/risk_score/engine/enable`;
-
-    return apiClient.post<ScoutResponseBody<TResponseType, EnableRiskEngineResponse>>(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '1',
         [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
         ...options.headers,
       },
@@ -793,10 +704,7 @@ Removes a privileged user from monitoring by their document ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetAnomalyOverviewResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/internal/entity_analytics/entities/{entity_type}/{entity_id}/anomaly_overview',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/internal/entity_analytics/entities/{entity_type}/{entity_id}/anomaly_overview', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, GetAnomalyOverviewResponse>>(path, {
       headers: {
@@ -818,10 +726,7 @@ Removes a privileged user from monitoring by their document ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetAnomalySummaryResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/internal/entity_analytics/entities/{entity_type}/{entity_id}/anomaly_summary',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/internal/entity_analytics/entities/{entity_type}/{entity_id}/anomaly_summary', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, GetAnomalySummaryResponse>>(path, {
       headers: {
@@ -900,10 +805,7 @@ Get an entity source configuration by ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetEntitySourceResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/monitoring/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, GetEntitySourceResponse>>(path, {
       headers: {
@@ -936,27 +838,6 @@ Get an entity source configuration by ID.
       headers: {
         'kbn-xsrf': 'true',
         [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: options.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  /**
-   * Returns the status of both the legacy transform-based risk engine, as well as the new risk engine
-   */
-  async getRiskEngineStatus<TResponseType extends ScoutResponseType = 'json'>(
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetRiskEngineStatusResponse>>> {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/internal/risk_score/engine/status`;
-
-    return apiClient.get<ScoutResponseBody<TResponseType, GetRiskEngineStatusResponse>>(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '1',
         [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
         ...options.headers,
       },
@@ -998,10 +879,7 @@ Get an entity source configuration by ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetWatchlistResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{id}', encodePathParams(props.params))}`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, GetWatchlistResponse>>(path, {
       headers: {
@@ -1022,10 +900,7 @@ Get an entity source configuration by ID.
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, GetWatchlistEntitySourceResponse>>(path, {
       headers: {
@@ -1052,27 +927,6 @@ Get an entity source configuration by ID.
       headers: {
         'kbn-xsrf': 'true',
         [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: options.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  /**
-   * Initializes the Risk Engine by creating the necessary indices and mappings, removing old transforms, and starting the new risk engine
-   */
-  async initRiskEngine<TResponseType extends ScoutResponseType = 'json'>(
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, InitRiskEngineResponse>>> {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/internal/risk_score/engine/init`;
-
-    return apiClient.post<ScoutResponseBody<TResponseType, InitRiskEngineResponse>>(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '1',
         [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
         ...options.headers,
       },
@@ -1201,10 +1055,7 @@ Returns a list of all privileged users currently being monitored. Supports optio
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source/list',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source/list', encodePathParams(props.params))}`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, ListWatchlistEntitySourcesResponse>>(
       `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
@@ -1423,28 +1274,6 @@ Check if the current user has all required permissions for Privilege Monitoring.
     );
   },
   /**
-   * Schedule the risk scoring engine to run as soon as possible. You can use this to recalculate entity risk scores after updating their asset criticality.
-   */
-  async scheduleRiskEngineNow<TResponseType extends ScoutResponseType = 'json'>(
-    props: ScheduleRiskEngineNowProps,
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, ScheduleRiskEngineNowResponse>>> {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/api/risk_score/engine/schedule_now`;
-
-    return apiClient.post<ScoutResponseBody<TResponseType, ScheduleRiskEngineNowResponse>>(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: props.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  /**
       * **Deprecated in 9.4.0.** Use the Watchlists APIs instead.
 
 Search Indices for Privileges Monitoring import.
@@ -1478,10 +1307,7 @@ Search Indices for Privileges Monitoring import.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, SyncWatchlistResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/sync',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/sync', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, SyncWatchlistResponse>>(path, {
       headers: {
@@ -1493,33 +1319,6 @@ Search Indices for Privileges Monitoring import.
       body: options.body,
       responseType: options.responseType ?? 'json',
     });
-  },
-  /**
-   * Calculates and persists Risk Scores for an entity, returning the calculated risk score.
-   */
-  async triggerRiskScoreCalculation<TResponseType extends ScoutResponseType = 'json'>(
-    props: TriggerRiskScoreCalculationProps,
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<
-    ApiClientResponse<ScoutResponseBody<TResponseType, TriggerRiskScoreCalculationResponse>>
-  > {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/internal/risk_score/calculation/entity`;
-
-    return apiClient.post<ScoutResponseBody<TResponseType, TriggerRiskScoreCalculationResponse>>(
-      path,
-      {
-        headers: {
-          'kbn-xsrf': 'true',
-          [ELASTIC_HTTP_VERSION_HEADER]: '1',
-          [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-          ...options.headers,
-        },
-        body: props.body,
-        responseType: options.responseType ?? 'json',
-      }
-    );
   },
   /**
       * Unassigns the provided entities from the specified watchlist.
@@ -1536,10 +1335,7 @@ remain on the watchlist.
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entities/unassign',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entities/unassign', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, UnassignWatchlistEntitiesResponse>>(
       path,
@@ -1567,10 +1363,7 @@ Update an entity source configuration.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, UpdateEntitySourceResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/monitoring/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.put<ScoutResponseBody<TResponseType, UpdateEntitySourceResponse>>(path, {
       headers: {
@@ -1595,10 +1388,7 @@ Updates the details of an existing monitored privileged user by their document I
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, UpdatePrivMonUserResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/monitoring/users/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/monitoring/users/{id}', encodePathParams(props.params))}`;
 
     return apiClient.put<ScoutResponseBody<TResponseType, UpdatePrivMonUserResponse>>(path, {
       headers: {
@@ -1620,10 +1410,7 @@ Updates the details of an existing monitored privileged user by their document I
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, UpdateWatchlistResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{id}', encodePathParams(props.params))}`;
 
     return apiClient.put<ScoutResponseBody<TResponseType, UpdateWatchlistResponse>>(path, {
       headers: {
@@ -1644,10 +1431,7 @@ Updates the details of an existing monitored privileged user by their document I
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.put<ScoutResponseBody<TResponseType, UpdateWatchlistEntitySourceResponse>>(
       path,
@@ -1662,6 +1446,32 @@ Updates the details of an existing monitored privileged user by their document I
         responseType: options.responseType ?? 'json',
       }
     );
+  },
+  /**
+   * Replace the API key of an index entity source with a new one owned by the user making this request, for example after the user who created the source is removed or loses access to the index. The new key is created and saved first; the previous key is invalidated only afterwards, so a failure leaves the source with its previous key. The user must be able to read the source's index pattern.
+   */
+  async updateWatchlistEntitySourceApiKey<TResponseType extends ScoutResponseType = 'json'>(
+    props: UpdateWatchlistEntitySourceApiKeyProps,
+    options: ScoutApiRequestOptions<TResponseType> = {}
+  ): Promise<
+    ApiClientResponse<ScoutResponseBody<TResponseType, UpdateWatchlistEntitySourceApiKeyResponse>>
+  > {
+    const basePath =
+      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}/_update_api_key', encodePathParams(props.params))}`;
+
+    return apiClient.post<
+      ScoutResponseBody<TResponseType, UpdateWatchlistEntitySourceApiKeyResponse>
+    >(path, {
+      headers: {
+        'kbn-xsrf': 'true',
+        [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
+        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
+        ...options.headers,
+      },
+      body: options.body,
+      responseType: options.responseType ?? 'json',
+    });
   },
   /**
       * **Deprecated in 9.4.0.** Use `POST /internal/asset_criticality/upload_csv_v2` instead.
@@ -1707,10 +1517,7 @@ Each row will match up to 10,000 entities.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, UploadWatchlistCsvResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/csv_upload',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/csv_upload', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, UploadWatchlistCsvResponse>>(path, {
       headers: {
@@ -1773,9 +1580,6 @@ export interface DeletePrivMonUserProps {
 export interface DeleteWatchlistEntitySourceProps {
   params: DeleteWatchlistEntitySourceRequestParamsInput;
 }
-export interface DeprecatedTriggerRiskScoreCalculationProps {
-  body: DeprecatedTriggerRiskScoreCalculationRequestBodyInput;
-}
 export interface EntityDetailsHighlightsProps {
   body: EntityDetailsHighlightsRequestBodyInput;
 }
@@ -1818,17 +1622,11 @@ export interface ListWatchlistEntitySourcesProps {
 export interface PreviewRiskScoreProps {
   body: PreviewRiskScoreRequestBodyInput;
 }
-export interface ScheduleRiskEngineNowProps {
-  body: ScheduleRiskEngineNowRequestBodyInput;
-}
 export interface SearchPrivilegesIndicesProps {
   query: SearchPrivilegesIndicesRequestQueryInput;
 }
 export interface SyncWatchlistProps {
   params: SyncWatchlistRequestParamsInput;
-}
-export interface TriggerRiskScoreCalculationProps {
-  body: TriggerRiskScoreCalculationRequestBodyInput;
 }
 export interface UnassignWatchlistEntitiesProps {
   params: UnassignWatchlistEntitiesRequestParamsInput;
@@ -1849,6 +1647,9 @@ export interface UpdateWatchlistProps {
 export interface UpdateWatchlistEntitySourceProps {
   params: UpdateWatchlistEntitySourceRequestParamsInput;
   body: UpdateWatchlistEntitySourceRequestBodyInput;
+}
+export interface UpdateWatchlistEntitySourceApiKeyProps {
+  params: UpdateWatchlistEntitySourceApiKeyRequestParamsInput;
 }
 export interface UploadWatchlistCsvProps {
   params: UploadWatchlistCsvRequestParamsInput;

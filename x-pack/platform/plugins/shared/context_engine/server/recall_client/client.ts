@@ -1,0 +1,137 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { CoreStart, KibanaRequest } from '@kbn/core/server';
+import {
+  CONTEXT_ENGINE_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
+} from '@kbn/management-settings-ids';
+import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+import { apiPrivileges } from '../../common/features';
+import type { RecallIncludeEntry, RecallJsonResponse } from '../../common/http_api/recall';
+import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
+import { needsMemoryEnabled } from '../recall/include';
+import type { RecallService } from '../recall/service';
+import {
+  ContextEngineDisabledError,
+  MANAGE_MEMORY_REQUIRED_MESSAGE,
+  MemoryDisabledError,
+  MemoryForbiddenError,
+  NO_PROFILE_MESSAGE,
+  READ_REQUIRED_MESSAGE,
+} from '../session_memory_client/errors';
+import type { GetAiIndexDataReadServiceParams } from '../types';
+import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
+
+export interface RecallInput {
+  /** The question to recall context for. */
+  query: string;
+  /** The user to recall for. Defaults to the caller; another user needs `contextEngine:manage_memory`. */
+  userId?: string;
+  /** The stores to search: `session_events`, `session_memory`, `ai_index:*` or `ai_index:<ai_index_id>`. */
+  include: readonly RecallIncludeEntry[];
+  /** Narrows `session_events` and `session_memory` results to these sessions. */
+  sessionIds?: readonly string[];
+  /** Approximate token budget for the returned context. */
+  tokenBudget?: number;
+}
+
+/**
+ * Recalls context on behalf of one request. It checks that Context Engine is on, that memory is on
+ * when a session store is included, and that the caller may read and may recall for the target
+ * user. AI indices are searched as the caller.
+ */
+export interface RecallClient {
+  /** Returns the recalled results, most relevant first. */
+  recall(input: RecallInput): Promise<RecallJsonResponse>;
+}
+
+export interface RecallClientDeps {
+  core: Pick<
+    CoreStart,
+    'uiSettings' | 'savedObjects' | 'userProfile' | 'security' | 'elasticsearch'
+  >;
+  authz: Pick<SecurityPluginStart['authz'], 'checkPrivilegesDynamicallyWithRequest' | 'actions'>;
+  recallService: RecallService;
+  getAiIndexDataReadService: (params: GetAiIndexDataReadServiceParams) => AiIndexDataReadServiceApi;
+}
+
+/** Creates the recall client for one request. */
+export const createRecallClient = (
+  { core, authz, recallService, getAiIndexDataReadService }: RecallClientDeps,
+  request: KibanaRequest
+): RecallClient => {
+  const readAction = authz.actions.api.get(apiPrivileges.readContextEngine);
+  const manageMemoryAction = authz.actions.api.get(apiPrivileges.manageMemory);
+  // Checks the request's space, or globally without Spaces, like route authorization does.
+  const checkPrivileges = authz.checkPrivilegesDynamicallyWithRequest(request);
+
+  const assertEnabled = async ({ memory }: { memory: boolean }): Promise<void> => {
+    const soClient = core.savedObjects.getScopedClient(request);
+    const contextEngineEnabled = await core.uiSettings
+      .asScopedToClient(soClient)
+      .get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID);
+    if (!contextEngineEnabled) {
+      throw new ContextEngineDisabledError();
+    }
+    const memoryEnabled =
+      !memory ||
+      (await core.uiSettings
+        .globalAsScopedToClient(soClient)
+        .get<boolean>(CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID));
+    if (!memoryEnabled) {
+      throw new MemoryDisabledError();
+    }
+  };
+
+  /** Returns the user to recall for: `requestedUserId`, else the caller. */
+  const resolveTargetUser = async (requestedUserId: string | undefined): Promise<string> => {
+    const { privileges } = await checkPrivileges({ kibana: [readAction, manageMemoryAction] });
+    const hasPrivilege = (action: string) =>
+      privileges.kibana.some(({ privilege, authorized }) => privilege === action && authorized);
+    if (!hasPrivilege(readAction)) {
+      throw new MemoryForbiddenError(READ_REQUIRED_MESSAGE);
+    }
+    if (requestedUserId !== undefined && hasPrivilege(manageMemoryAction)) {
+      return requestedUserId;
+    }
+    const callerUserId = await resolveCallerMemoryId({
+      principal: core.security.authc.getPrincipal(request),
+      getCurrentProfileId: () => core.userProfile.getCurrentProfileId({ request }),
+    });
+    const userId = requestedUserId ?? callerUserId;
+    if (userId === undefined) {
+      throw new MemoryForbiddenError(NO_PROFILE_MESSAGE);
+    }
+    if (userId !== callerUserId) {
+      throw new MemoryForbiddenError(MANAGE_MEMORY_REQUIRED_MESSAGE);
+    }
+    return userId;
+  };
+
+  return {
+    async recall({ query, userId: requestedUserId, include, sessionIds, tokenBudget }) {
+      await assertEnabled({ memory: needsMemoryEnabled(include) });
+      const userId = await resolveTargetUser(requestedUserId);
+
+      const aiIndexDataReadService = getAiIndexDataReadService({
+        esClient: core.elasticsearch.client.asScoped(request).asCurrentUser,
+        request,
+      });
+      return recallService.recall(
+        { aiIndexDataReadService },
+        {
+          query,
+          user_id: userId,
+          include: [...include],
+          ...(sessionIds !== undefined ? { session_ids: [...sessionIds] } : {}),
+          ...(tokenBudget !== undefined ? { token_budget: tokenBudget } : {}),
+        }
+      );
+    },
+  };
+};

@@ -221,7 +221,8 @@ const defaultServices: AgentBuilderInternalService = {
   eventsService: { track: noOp } as never,
   isEarsEnabled: false,
   isEarsExperimentalEnabled: false,
-  openSidebarConversation: () => ({} as never),
+  isServerless: false,
+  openSidebarConversation: () => ({}) as never,
 };
 
 export const createStorybookAgentBuilderServices = (

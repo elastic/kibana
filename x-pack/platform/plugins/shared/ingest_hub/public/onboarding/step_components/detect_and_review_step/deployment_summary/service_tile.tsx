@@ -38,6 +38,7 @@ interface ServiceTileProps {
  */
 const STATUS_ICON: Record<string, { type: string; color: string }> = {
   receiving: { type: 'checkCircle', color: 'success' },
+  unverified: { type: 'info', color: 'subdued' },
   timeout: { type: 'warning', color: 'warning' },
   error: { type: 'errorFill', color: 'danger' },
 };
@@ -55,7 +56,7 @@ export function ServiceTile({
   const isPending = PENDING_STATES.includes(status);
   const icon = STATUS_ICON[status];
   const agentErrorReason: AgentErrorReason | undefined =
-    agentInfo?.health === 'unhealthy' ? agentInfo.issue?.type ?? 'unhealthy' : undefined;
+    agentInfo?.health === 'unhealthy' ? (agentInfo.issue?.type ?? 'unhealthy') : undefined;
 
   return (
     <EuiPanel paddingSize="m" hasBorder data-test-subj={`serviceTile-${entry.id}`}>

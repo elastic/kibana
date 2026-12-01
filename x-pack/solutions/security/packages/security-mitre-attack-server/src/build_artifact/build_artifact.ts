@@ -33,13 +33,13 @@ export interface FrameworkDefinition {
 // Each tag must correspond to the version used for prebuilt rules in
 // https://github.com/elastic/detection-rules.
 // Tags are published at https://github.com/mitre/cti/tags.
-export const MITRE_CONTENT_VERSIONS: readonly string[] = ['ATT&CK-v19.2'];
+export const MITRE_CONTENT_VERSIONS: readonly string[] = ['ATT&CK-v19.2', 'ATT&CK-v20.1'];
 
 // Append a tag here to include an additional MITRE ATLAS version in the artifact.
 // Tags are published at https://github.com/mitre-atlas/atlas-data/releases and must
 // match the ATLAS version used by prebuilt rules in https://github.com/elastic/detection-rules
 // (see detection_rules/etc/atlas-v*.json.gz).
-export const ATLAS_CONTENT_VERSIONS: readonly string[] = ['v2026.08'];
+export const ATLAS_CONTENT_VERSIONS: readonly string[] = ['v2026.08', 'v2026.09'];
 
 /** Strips the 'ATT&CK-v' prefix, e.g. 'ATT&CK-v19.1' -> '19.1'. */
 const toAttackFrameworkVersion = (tag: string): string => tag.replace(/^ATT&CK-v/, '');

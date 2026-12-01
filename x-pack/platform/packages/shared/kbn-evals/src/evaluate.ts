@@ -25,6 +25,7 @@ import { createCorrectnessAnalysisEvaluator } from './evaluators/correctness';
 import { createGroundednessAnalysisEvaluator } from './evaluators/groundedness';
 import {
   createCachedTokensEvaluator,
+  createEstimatedCostEvaluator,
   createInputTokensEvaluator,
   createLatencyEvaluator,
   createOutputTokensEvaluator,
@@ -35,6 +36,7 @@ import { EvalsClient } from './utils/evals_client';
 import { EvaluatorApiClient } from './utils/evaluator_api_client';
 import { getBuildkiteCiMetadataFromEnv } from './utils/ci_metadata';
 import { getSpaceIdsFromEnv } from './utils/space_ids';
+import { reportExperimentLinks, resolveEvalsUiKibanaUrl } from './utils/report_experiment_links';
 import { DEFAULT_EXPERIMENT_CONCURRENCY, getConcurrencyFromEnv } from './utils/concurrency';
 import { buildIngestRequest, toScoreModel } from './utils/build_ingest_request';
 import { buildModelFromConnector } from './utils/build_model_from_connector';
@@ -196,7 +198,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
 
   reportDisplayOptions: [
     async ({ evaluators }, use) => {
-      const { inputTokens, outputTokens, cachedTokens, toolCalls, latency } =
+      const { inputTokens, outputTokens, cachedTokens, estimatedCost, toolCalls, latency } =
         evaluators.traceBasedEvaluators;
 
       await use({
@@ -212,6 +214,10 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
           [
             cachedTokens.name,
             { decimalPlaces: 1, statsToInclude: ['mean', 'median', 'stdDev', 'min', 'max'] },
+          ],
+          [
+            estimatedCost.name,
+            { decimalPlaces: 4, statsToInclude: ['mean', 'median', 'stdDev', 'min', 'max'] },
           ],
           [toolCalls.name, { decimalPlaces: 1, statsToInclude: ['mean', 'median', 'min', 'max'] }],
           [
@@ -283,6 +289,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
     async (
       {
         log,
+        config,
         evalsClient,
         connector,
         evaluationConnector,
@@ -310,6 +317,11 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
 
       const gitMetadata = getGitMetadata();
       const hostName = osHostname();
+
+      // Ingest failures only warn (an eval run is still useful with a score missing), but
+      // a baseline pin is not: the count is published to Buildkite metadata so the pin
+      // step can refuse to bless a partially exported run.
+      let scoreIngestFailures = 0;
 
       const executorClient = new KibanaEvalsClient({
         log,
@@ -351,6 +363,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
             );
             for (const result of results) {
               if (result.failed.length > 0) {
+                scoreIngestFailures += result.failed.length;
                 log.warning(
                   `Score ingest partially failed for example ${event.exampleId}: ${result.failed
                     .map((f) => f.reason)
@@ -359,6 +372,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               }
             }
           } catch (error) {
+            scoreIngestFailures += 1;
             log.warning(`Score ingest failed for example ${event.exampleId}: ${error}`);
           }
         },
@@ -382,6 +396,20 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         }
       }
 
+      reportExperimentLinks({
+        log,
+        kibanaUrl: resolveEvalsUiKibanaUrl({
+          evaluationsKbnUrl: process.env.EVAL_KBN_URL,
+          scoutKibanaUrl: config.hosts.kibana,
+        }),
+        experimentIds: datasetRunResults.map(({ id }) => id),
+        executionId,
+        suiteId,
+        modelId: model.id,
+        shardId: process.env.EVAL_SHARD_ID,
+        spaceId: spaceIds?.[0],
+      });
+
       // Publish the full composite execution ID to Buildkite metadata so the
       // post-comparison step can retrieve it without querying the experiments API.
       // Per-connector key (kbn-evals:execution-id:<suite>:<connector>) is the primary
@@ -396,6 +424,24 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               ['meta-data', 'set', `kbn-evals:execution-id:${suiteId}:${connectorId}`, executionId],
               { stdio: 'ignore' }
             );
+            // Any worker reporting a failure marks the execution unpinnable: the flag's
+            // presence is the signal, so concurrent workers overwriting it is harmless.
+            // Keyed by job so a clean retry of the step starts unmarked (Buildkite
+            // metadata is build-scoped and a key can never be unset).
+            if (scoreIngestFailures > 0) {
+              execFileSync(
+                'buildkite-agent',
+                [
+                  'meta-data',
+                  'set',
+                  `kbn-evals:score-ingest-failures:${suiteId}:${connectorId}:${
+                    process.env.BUILDKITE_JOB_ID ?? ''
+                  }`,
+                  String(scoreIngestFailures),
+                ],
+                { stdio: 'ignore' }
+              );
+            }
           }
           execFileSync(
             'buildkite-agent',
@@ -405,6 +451,17 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         } catch {
           // Not running inside Buildkite; skip silently.
         }
+      }
+
+      // On a baseline-pinning run the exported scores ARE the deliverable: a hole in them
+      // must fail the step itself rather than ride on the metadata marker, whose write or
+      // read could fail and let the pin proceed on an incomplete execution.
+      if (scoreIngestFailures > 0 && process.env.EVAL_PIN_BASELINE === '1') {
+        throw new Error(
+          `${scoreIngestFailures} score(s) failed to export on a baseline-pinning run ` +
+            `(EVAL_PIN_BASELINE=1); failing the run so an incomplete execution cannot be ` +
+            `pinned as the baseline.`
+        );
       }
     },
     {
@@ -461,6 +518,10 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
             log,
           }),
           cachedTokens: createCachedTokensEvaluator({
+            traceEsClient,
+            log,
+          }),
+          estimatedCost: createEstimatedCostEvaluator({
             traceEsClient,
             log,
           }),

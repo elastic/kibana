@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { FieldValue } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
@@ -14,6 +15,7 @@ import {
   persistZeroBaseScore,
   scoreBaseEntities,
 } from './score_base_entities';
+import { createPageStepTimings } from '../instrumentation/page_step_timings';
 import type { ScopedLogger } from '../utils/with_log_context';
 import type { RiskEngineDataWriter } from '../../risk_engine_data_writer';
 
@@ -23,7 +25,7 @@ const buildLogger = (): ScopedLogger =>
     info: jest.fn(),
     warn: jest.fn(),
     error: jest.fn(),
-  } as unknown as ScopedLogger);
+  }) as unknown as ScopedLogger;
 
 const collectPages = async <T>(generator: AsyncGenerator<T>): Promise<T[]> => {
   const pages: T[] = [];
@@ -45,13 +47,15 @@ const baseParams = {
 };
 
 // Build a fake ES|QL row in the column order parseEsqlBaseScoreRow expects:
-// [alert_count, scores, risk_inputs, entity_id]
-const esqlRow = (entityId: string) => [
-  1,
-  0.5,
-  '{"risk_score":"50","time":"2026-01-01T00:00:00.000Z","id":"a"}',
-  entityId,
-];
+// [alert_count, scores, risk_inputs, source_alert_counts, entity_id]
+const esqlRow = (entityId: string, alertCount = 1, sources: string | string[] = '1:okta') =>
+  [
+    alertCount,
+    0.5,
+    '{"risk_score":"50","time":"2026-01-01T00:00:00.000Z","id":"a"}',
+    sources,
+    entityId,
+  ] as FieldValue[];
 
 // Composite agg page: pass entityIds as bucket keys, optional after_key for
 // the next page (omitted means terminal page).
@@ -99,6 +103,7 @@ describe('score_base_entities', () => {
 
     await collectPages(
       calculateBaseEntityScores({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
@@ -134,6 +139,7 @@ describe('score_base_entities', () => {
 
     await collectPages(
       calculateBaseEntityScores({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
@@ -165,6 +171,7 @@ describe('score_base_entities', () => {
 
     await collectPages(
       calculateBaseEntityScores({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
@@ -186,6 +193,7 @@ describe('score_base_entities', () => {
 
     await collectPages(
       calculateBaseEntityScores({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
@@ -206,6 +214,7 @@ describe('score_base_entities', () => {
 
     await collectPages(
       calculateBaseEntityScores({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
@@ -226,6 +235,7 @@ describe('score_base_entities', () => {
     const run = () =>
       collectPages(
         calculateBaseEntityScores({
+          pageTimings: createPageStepTimings(),
           esClient,
           crudClient,
           logger,
@@ -305,6 +315,7 @@ describe('score_base_entities', () => {
 
       await collectPages(
         calculateBaseEntityScores({
+          pageTimings: createPageStepTimings(),
           esClient,
           crudClient,
           logger,
@@ -325,6 +336,7 @@ describe('score_base_entities', () => {
 
       await collectPages(
         calculateBaseEntityScores({
+          pageTimings: createPageStepTimings(),
           esClient,
           crudClient,
           logger,
@@ -347,6 +359,7 @@ describe('score_base_entities', () => {
 
       await collectPages(
         calculateBaseEntityScores({
+          pageTimings: createPageStepTimings(),
           esClient,
           crudClient,
           logger,
@@ -362,6 +375,56 @@ describe('score_base_entities', () => {
     });
   });
 
+  describe('scoreBaseEntities entity store refresh', () => {
+    const scoreOnePage = async (entityStoreRefresh?: false) => {
+      mockCompositeAggPage(esClient, ['user:a@okta']);
+      (esClient.esql.query as jest.Mock).mockResolvedValueOnce({
+        values: [esqlRow('user:a@okta')],
+      });
+      (crudClient.listEntities as jest.Mock).mockResolvedValue({
+        entities: [
+          {
+            entity: {
+              id: 'user:a@okta',
+              attributes: { watchlists: [] },
+              relationships: { resolution: { resolved_to: undefined } },
+            },
+            asset: { criticality: undefined },
+          },
+        ],
+        nextSearchAfter: undefined,
+      });
+
+      await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
+        esClient,
+        crudClient,
+        logger,
+        writer: {
+          bulk: jest.fn().mockResolvedValue({ errors: [], docs_written: 1, took: 1 }),
+        } as unknown as RiskEngineDataWriter,
+        createMissingEntities: false,
+        ...(entityStoreRefresh === undefined ? {} : { entityStoreRefresh }),
+        ...baseParams,
+      });
+    };
+
+    it('leaves the entity store refresh to its default, which waits, unless asked otherwise', async () => {
+      await scoreOnePage();
+
+      expect(crudClient.bulkUpdateEntity).toHaveBeenCalledTimes(1);
+      expect(jest.mocked(crudClient.bulkUpdateEntity).mock.calls[0][0].refresh).toBeUndefined();
+    });
+
+    it('forwards the entity store refresh option', async () => {
+      await scoreOnePage(false);
+
+      expect(crudClient.bulkUpdateEntity).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: false })
+      );
+    });
+  });
+
   describe('scoreBaseEntities not_in_store filter', () => {
     const buildWriter = (): RiskEngineDataWriter =>
       ({
@@ -371,7 +434,7 @@ describe('score_base_entities', () => {
             const [scoresArr] = Object.values(params as Record<string, unknown[]>);
             return { errors: [], docs_written: scoresArr.length, took: 1 };
           }),
-      } as unknown as RiskEngineDataWriter);
+      }) as unknown as RiskEngineDataWriter;
 
     const makeStoreEntity = (entityId: string) => ({
       entity: {
@@ -380,6 +443,43 @@ describe('score_base_entities', () => {
         relationships: { resolution: { resolved_to: undefined } },
       },
       asset: { criticality: undefined },
+    });
+
+    it('retains acknowledged writes when a later page query fails', async () => {
+      mockCompositeAggPage(esClient, ['user:a@okta'], { entity_id: 'user:a@okta' });
+      mockCompositeAggPage(esClient, ['user:b@okta']);
+      const failure = new Error('second page failed');
+      jest
+        .mocked(esClient.esql.query)
+        .mockResolvedValueOnce({ columns: [], values: [esqlRow('user:a@okta')], is_partial: true })
+        .mockRejectedValueOnce(failure);
+      jest.mocked(crudClient.listEntities).mockResolvedValue({
+        entities: [makeStoreEntity('user:a@okta')],
+        nextSearchAfter: undefined,
+      });
+      const writer = buildWriter();
+      const pageTimings = createPageStepTimings({ profile: false });
+      await expect(
+        scoreBaseEntities({
+          ...baseParams,
+          esClient,
+          crudClient,
+          logger,
+          writer,
+          pageTimings,
+          createMissingEntities: false,
+        })
+      ).rejects.toBe(failure);
+      expect(writer.bulk).toHaveBeenCalledTimes(1);
+      expect(pageTimings.summary()).toMatchObject({
+        counters: { riskDocumentsWritten: 1, partialResponses: 1 },
+        laterPages: {
+          steps: expect.arrayContaining([
+            expect.objectContaining({ tags: ['esql'], calls: 1, failures: 1 }),
+          ]),
+        },
+      });
+      expect(jest.mocked(esClient.esql.query).mock.calls[0][0]).not.toHaveProperty('profile');
     });
 
     it('drops scores whose entity_id is not in the entity store before persistence', async () => {
@@ -398,11 +498,11 @@ describe('score_base_entities', () => {
       const writer = buildWriter();
 
       const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: false,
         createMissingEntities: false,
         ...baseParams,
       });
@@ -414,7 +514,7 @@ describe('score_base_entities', () => {
       expect(writtenScores[0].id_value).toBe('user:in-store@okta');
 
       expect(summary.scoresWrittenRiskIndex).toBe(1);
-      expect(summary.scoresWrittenEntityStore).toBe(0);
+      expect(summary.scoresWrittenEntityStore).toBe(1);
       expect(summary.scoresCalculated).toBe(2);
       expect(summary.scoresDroppedNotInStore).toBe(1);
       expect(summary.scoresMissingFromStore).toBe(1);
@@ -422,6 +522,52 @@ describe('score_base_entities', () => {
       expect(summary.entitiesCreated).toBe(0);
       expect(summary.entityCreationsSkipped).toBe(0);
       expect(summary.entityCreationsFailed).toBe(0);
+    });
+
+    it('counts alerts per source, split by whether the entity is in the store', async () => {
+      mockCompositeAggPage(esClient, ['user:a@okta', 'user:b@okta', 'user:phantom@okta']);
+      (esClient.esql.query as jest.Mock).mockResolvedValueOnce({
+        values: [
+          esqlRow('user:a@okta', 3, '3:okta'),
+          esqlRow('user:b@okta', 3, ['2:okta', '1:azure']),
+          esqlRow('user:phantom@okta', 5, '5:azure'),
+        ],
+      });
+      (crudClient.listEntities as jest.Mock).mockResolvedValue({
+        entities: [makeStoreEntity('user:a@okta'), makeStoreEntity('user:b@okta')],
+        nextSearchAfter: undefined,
+      });
+
+      const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
+        esClient,
+        crudClient,
+        logger,
+        writer: buildWriter(),
+        createMissingEntities: false,
+        ...baseParams,
+      });
+
+      expect(summary.alertSources).toEqual({
+        okta: { scored: 5, unmatched: 0 },
+        azure: { scored: 1, unmatched: 5 },
+      });
+    });
+
+    it('reports no alert sources when there are no alerts', async () => {
+      mockCompositeAggPage(esClient, []);
+
+      const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
+        esClient,
+        crudClient,
+        logger,
+        writer: buildWriter(),
+        createMissingEntities: false,
+        ...baseParams,
+      });
+
+      expect(summary.alertSources).toEqual({});
     });
 
     // Root cause of https://github.com/elastic/kibana/issues/280414.
@@ -438,11 +584,11 @@ describe('score_base_entities', () => {
       const writer = buildWriter();
 
       const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: false,
         ...baseParams,
       });
@@ -475,11 +621,11 @@ describe('score_base_entities', () => {
       const writer = buildWriter();
 
       const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: false,
         createMissingEntities: false,
         ...baseParams,
       });
@@ -507,7 +653,7 @@ describe('score_base_entities', () => {
             const [scoresArr] = Object.values(params as Record<string, unknown[]>);
             return { errors: [], docs_written: scoresArr.length, took: 1 };
           }),
-      } as unknown as RiskEngineDataWriter);
+      }) as unknown as RiskEngineDataWriter;
 
     beforeEach(() => {
       crudClient = {
@@ -550,11 +696,11 @@ describe('score_base_entities', () => {
       const writer = buildWriter();
 
       const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: true,
         ...baseParams,
       });
@@ -603,11 +749,11 @@ describe('score_base_entities', () => {
       const writer = buildWriter();
 
       const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: true,
         ...baseParams,
       });
@@ -651,11 +797,11 @@ describe('score_base_entities', () => {
       const writer = buildWriter();
 
       const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: true,
         ...baseParams,
       });
@@ -697,11 +843,11 @@ describe('score_base_entities', () => {
       const writer = buildWriter();
 
       const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: true,
         ...baseParams,
       });
@@ -724,11 +870,11 @@ describe('score_base_entities', () => {
       const writer = buildWriter();
 
       const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
         esClient,
         crudClient,
         logger,
         writer,
-        idBasedRiskScoringEnabled: true,
         createMissingEntities: false,
         ...baseParams,
       });
@@ -755,7 +901,7 @@ describe('score_base_entities', () => {
           const [scoresArr] = Object.values(params as Record<string, unknown[]>);
           return { errors: [], docs_written: scoresArr.length, took: 1 };
         }),
-      } as unknown as RiskEngineDataWriter);
+      }) as unknown as RiskEngineDataWriter;
 
     const zeroScoreParams = {
       entityType: EntityType.user,
@@ -763,7 +909,6 @@ describe('score_base_entities', () => {
       now: baseParams.now,
       watchlistConfigs: baseParams.watchlistConfigs,
       calculationRunId: baseParams.calculationRunId,
-      idBasedRiskScoringEnabled: true,
     };
 
     it('writes a zero score carrying the criticality on the entity record', async () => {

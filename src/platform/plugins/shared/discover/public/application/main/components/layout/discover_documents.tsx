@@ -92,6 +92,7 @@ import {
 import type { CascadedDocumentsContext } from './cascaded_documents';
 import { isCascadedDocumentsVisible } from './cascaded_documents';
 import { SaveDiscoverTableButton } from './save_discover_table_button';
+import { DiscoverSearchErrorCallout } from './discover_search_error_callout';
 import type { RenderViewModeToggle } from '../../../../components/view_mode_toggle';
 
 // export needs for testing
@@ -209,9 +210,9 @@ function DiscoverDocumentsComponent({
   const setExpandedDoc = useCurrentTabAction(internalStateActions.setExpandedDoc);
   const getExpandedDocSetter = useCallback(
     (
-        owner: string,
-        expandedDocCascadePath?: ExpandedDocCascadePath
-      ): NonNullable<UnifiedDataTableProps['setExpandedDoc']> =>
+      owner: string,
+      expandedDocCascadePath?: ExpandedDocCascadePath
+    ): NonNullable<UnifiedDataTableProps['setExpandedDoc']> =>
       (
         doc: DataTableRecord | undefined,
         options?: {
@@ -591,6 +592,13 @@ function DiscoverDocumentsComponent({
     renderViewModeToggle,
   ]);
 
+  if (documentState.fetchStatus === FetchStatus.ERROR && documentState.error) {
+    // displayed in place of the documents if they failed to load while the chart is already displayed
+    return (
+      <DiscoverSearchErrorCallout error={documentState.error} failedQuery={documentState.query} />
+    );
+  }
+
   if (isDataViewLoading || (isEmptyDataResult && isDataLoading)) {
     return (
       // class is used in tests
@@ -628,8 +636,8 @@ function DiscoverDocumentsComponent({
               isDataLoading
                 ? DataLoadingState.loading
                 : isMoreDataLoading
-                ? DataLoadingState.loadingMore
-                : DataLoadingState.loaded
+                  ? DataLoadingState.loadingMore
+                  : DataLoadingState.loaded
             }
             rows={rows}
             sort={(sort as SortOrder[]) || []}
@@ -661,12 +669,10 @@ function DiscoverDocumentsComponent({
             maxDocFieldsDisplayed={uiSettings.get(MAX_DOC_FIELDS_DISPLAYED)}
             externalAdditionalControls={
               approximationApplied ? (
-                <span style={{ marginRight: 4 }}>
-                  <ApproximationBadge
-                    isApproximationApplied
-                    data-test-subj="discoverApproximationApplied"
-                  />
-                </span>
+                <ApproximationBadge
+                  isApproximationApplied
+                  data-test-subj="discoverApproximationApplied"
+                />
               ) : undefined
             }
             renderDocumentView="external"

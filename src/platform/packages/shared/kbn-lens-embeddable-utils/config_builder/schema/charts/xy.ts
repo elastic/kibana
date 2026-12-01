@@ -8,6 +8,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod';
+import { esqlDataSourceSchema } from '@kbn/as-code-data-views-schema';
 import {
   axisTitleSchema,
   collapseBySchema,
@@ -577,6 +578,13 @@ const yMetricOnAxisSchema = lazySchema(() =>
         'The Y axis this metric is plotted on. Values match the root axis configuration keys (axis.y, axis.y2). If omitted, defaults to the Y axis start (leading) side.',
     })
 );
+const yMetricColorSchema = lazySchema(() =>
+  z.union([staticColorSchema, autoColorSchema]).meta({
+    description:
+      'Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.',
+  })
+);
+
 /**
  * Data layer configuration for standard (non-ES|QL) queries with breakdown and metrics
  */
@@ -603,7 +611,7 @@ const xyDataLayerSchemaNoESQL = lazySchema(() =>
           getMetricsWithChartDimensionSchemaWithRefBasedOps('xyY').and(
             z.object({
               axis: yMetricOnAxisSchema.optional(),
-              color: z.union([staticColorSchema, autoColorSchema]).default(AUTO_COLOR).optional(),
+              color: yMetricColorSchema.optional(),
             })
           )
         )
@@ -641,7 +649,7 @@ const xyDataLayerSchemaESQL = lazySchema(() =>
           esqlColumnWithFormatSchema
             .extend({
               axis: yMetricOnAxisSchema.optional(),
-              color: z.union([staticColorSchema, autoColorSchema]).default(AUTO_COLOR).optional(),
+              color: yMetricColorSchema.optional(),
             })
             .strict()
             .meta({ description: 'ES|QL column for Y-axis metric' })
@@ -751,9 +759,9 @@ const referenceLineLayerSchemaNoESQL = lazySchema(() =>
 );
 
 /**
- * Reference line layer for ES|QL queries with column-based thresholds
+ * Reference line layer with thresholds from ES|QL query columns.
  */
-const referenceLineLayerSchemaESQL = lazySchema(() =>
+const esqlReferenceLineLayerSchema = lazySchema(() =>
   z
     .object({
       ...layerSettingsSchema.shape,
@@ -768,8 +776,8 @@ const referenceLineLayerSchemaESQL = lazySchema(() =>
     .strict()
     .meta({
       id: 'visXyReferenceLineLayerESQL',
-      title: 'Reference Line Layer (ES|QL)',
-      description: 'Reference line layer for ES|QL queries',
+      title: 'ES|QL Reference Line Layer',
+      description: 'Reference lines defined by numeric columns from a layer-specific ES|QL query.',
     })
 );
 
@@ -899,6 +907,98 @@ const annotationManualRange = lazySchema(() =>
     })
 );
 
+const annotationEsqlShared = {
+  data_source: esqlDataSourceSchema,
+  time_column: lazySchema(() =>
+    z.string().meta({
+      description:
+        'Result column containing event timestamps. Must be a `date` or `date_nanos` column.',
+    })
+  ),
+  time_field: lazySchema(() =>
+    z.string().optional().meta({
+      description:
+        'Source field used to apply the chart time range. When omitted, the time range is only applied through the [`?_tstart` and `?_tend` query parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#esql-kibana-time-filter).',
+    })
+  ),
+  label: lazySchema(() =>
+    z.string().optional().meta({ description: 'Label text for the annotation' })
+  ),
+  extra_columns: lazySchema(() =>
+    z
+      .array(z.string().meta({ description: 'Result column to include in the tooltip' }))
+      .max(100)
+      .optional()
+      .meta({ description: 'Additional result columns for the annotation tooltip' })
+  ),
+};
+
+/**
+ * Point annotations placed at timestamps returned by an ES|QL query
+ */
+const annotationEsqlPoint = lazySchema(() =>
+  z
+    .object({
+      ...annotationPointShared,
+      ...annotationEsqlShared,
+      type: z.literal('esql'),
+      text: z
+        .object({
+          visible: z.boolean().meta({ description: 'Show text label on the annotation' }),
+          column: z
+            .string()
+            .optional()
+            .meta({ description: 'Result column used as the text label' }),
+        })
+        .strict()
+        .optional()
+        .meta({ description: 'Annotation text label configuration' }),
+    })
+    .strict()
+    .meta({
+      id: 'visXyAnnotationEsqlPoint',
+      description: 'Point annotations from the rows of an ES|QL query',
+      openapi: { availability: { since: '9.7.0' } },
+    })
+);
+
+/**
+ * Range annotations spanning start and end timestamps returned by an ES|QL query
+ */
+const annotationEsqlRange = lazySchema(() =>
+  z
+    .object({
+      ...annotationEventShared,
+      ...annotationEsqlShared,
+      type: z.literal('esql'),
+      end_time_column: z.string().meta({
+        description:
+          'Result column containing range end timestamps. Must be a `date` or `date_nanos` column.',
+      }),
+      fill: z
+        .union([z.literal('inside'), z.literal('outside')])
+        .default('inside')
+        .optional()
+        .meta({
+          description:
+            'Where to draw the range. `inside` fills the chart area between the start and end times. `outside` draws it as a band along the time axis.',
+        }),
+      text: z
+        .object({
+          column: z.string().meta({ description: 'Result column used as the text label' }),
+        })
+        .strict()
+        .optional()
+        .meta({ description: 'Annotation text label configuration' }),
+    })
+    .strict()
+    .meta({
+      id: 'visXyAnnotationEsqlRange',
+      description: 'Range annotations from the rows of an ES|QL query',
+      openapi: { availability: { since: '9.7.0' } },
+    })
+);
+
 /**
  * Annotation layer containing query-based, point, and range annotations (by-value)
  */
@@ -969,11 +1069,9 @@ const xyLayerUnionNoESQL = lazySchema(() =>
 );
 
 /**
- * Annotation layer for ES|QL charts: manual (point/range) annotations only.
- * Query-based annotations require a data view and are hidden in the ES|QL UI,
- * so the API surface matches. This is deliberately narrower than
- * `annotationLayerByValueSchema`; widening it later (e.g. adding an ES|QL-based
- * event type) is an additive, non-breaking change.
+ * Annotation layer for ES|QL charts: manual (point/range) and ES|QL annotations.
+ * DSL query annotations require a data view and are hidden in the ES|QL UI,
+ * so the API surface matches.
  */
 const annotationLayerESQLSchema = lazySchema(() =>
   z
@@ -983,26 +1081,30 @@ const annotationLayerESQLSchema = lazySchema(() =>
       // Lens XY runtime resolves the data view from the chart's data layers
       type: z.literal('annotations'),
       events: z
-        .array(z.union([annotationManualEvent, annotationManualRange]))
+        .array(
+          z.union([
+            annotationManualEvent,
+            annotationManualRange,
+            annotationEsqlPoint,
+            annotationEsqlRange,
+          ])
+        )
         .min(1)
         .max(100)
-        .meta({ description: 'Array of static annotation configurations' }),
+        .meta({ description: 'Array of static and ES|QL annotation configurations' }),
     })
     .strict()
     .meta({
       id: 'visXyAnnotationLayerESQL',
       title: 'Annotation Layer (ES|QL)',
-      description: 'Layer containing annotations (points and ranges)',
+      description: 'Layer containing static and ES|QL annotations (points and ranges)',
     })
 );
 
 /**
- * Reference line layer for ES|QL charts: static value thresholds only.
- * Field-based operations require a data view and are hidden in the ES|QL UI,
- * so the API surface matches. Relaxing this constraint later is an additive,
- * non-breaking change.
+ * Static-value reference line layer for ES|QL charts.
  */
-const referenceLineLayerESQLStaticSchema = lazySchema(() =>
+const staticReferenceLineLayerSchemaForESQLCharts = lazySchema(() =>
   z
     .object({
       ...layerSettingsSchema.shape,
@@ -1017,15 +1119,19 @@ const referenceLineLayerESQLStaticSchema = lazySchema(() =>
     .strict()
     .meta({
       id: 'visXyReferenceLineLayerESQLStatic',
-      title: 'Reference Line Layer (ES|QL, static values)',
-      description:
-        'Reference line layer with static value thresholds. Field-based threshold operations are not supported on ES|QL charts yet.',
+      title: 'Static Reference Line Layer for ES|QL Charts',
+      description: 'Reference lines defined by constant numeric values on ES|QL charts.',
     })
 );
 
 const xyLayerUnionESQL = lazySchema(() =>
   z
-    .union([xyDataLayerSchemaESQL, referenceLineLayerESQLStaticSchema, annotationLayerESQLSchema])
+    .union([
+      xyDataLayerSchemaESQL,
+      staticReferenceLineLayerSchemaForESQLCharts,
+      esqlReferenceLineLayerSchema,
+      annotationLayerESQLSchema,
+    ])
     .meta({
       id: 'visXyLayersESQL',
       description: 'XY chart layer types for ES|QL queries.',
@@ -1053,8 +1159,9 @@ export const xyConfigSchemaNoESQL = lazySchema(() =>
 
 /**
  * XY chart state for ES|QL data layers. Annotation and reference line layers may
- * accompany ES|QL data layers; annotation layers never use the ES|QL datasource
- * (query annotations resolve their own data view, manual annotations need none).
+ * accompany ES|QL data layers; annotation layers never use the chart's ES|QL datasource
+ * (ES|QL annotations carry their own query, manual annotations need none). DSL query
+ * annotations and library annotation groups are DSL-only.
  */
 export const xyConfigSchemaESQL = lazySchema(() =>
   z
@@ -1089,19 +1196,19 @@ export type XYConfigInput = z.input<typeof xyConfigSchema>;
 export type DataLayerTypeESQL = z.output<typeof xyDataLayerSchemaESQL>;
 export type DataLayerTypeNoESQL = z.output<typeof xyDataLayerSchemaNoESQL>;
 export type DataLayerType = DataLayerTypeNoESQL | DataLayerTypeESQL;
-/**
- * @deprecated ES|QL reference lines are not yet supported
- */
-export type ReferenceLineLayerTypeESQL = z.output<typeof referenceLineLayerSchemaESQL>;
+export type ReferenceLineLayerTypeESQL = z.output<typeof esqlReferenceLineLayerSchema>;
 export type ReferenceLineLayerTypeNoESQL = z.output<typeof referenceLineLayerSchemaNoESQL>;
 export type ReferenceLineLayerType = ReferenceLineLayerTypeNoESQL | ReferenceLineLayerTypeESQL;
-export type AnnotationLayerType = z.output<typeof annotationLayerSchema>;
+export type AnnotationLayerESQLType = z.output<typeof annotationLayerESQLSchema>;
+export type AnnotationLayerType = z.output<typeof annotationLayerSchema> | AnnotationLayerESQLType;
 export type AnnotationLayerByRefType = z.output<typeof annotationByRefLayerSchema>;
-export type AnnotationLayerByValueType = z.output<typeof annotationLayerByValueSchema>;
+export type AnnotationLayerByValueType =
+  | z.output<typeof annotationLayerByValueSchema>
+  | AnnotationLayerESQLType;
 /**
  * Layers whose data source is ES|QL. Annotation layers are intentionally excluded
- * even though ES|QL charts may contain them: they never use the ES|QL datasource
- * (query annotations carry their own data-view data source, manual annotations none).
+ * even though ES|QL charts may contain them: they never use the chart's ES|QL datasource
+ * (ES|QL annotations carry their own query, manual annotations none).
  */
 export type LayerTypeESQL = DataLayerTypeESQL | ReferenceLineLayerTypeESQL;
 export type LayerTypeNoESQL =

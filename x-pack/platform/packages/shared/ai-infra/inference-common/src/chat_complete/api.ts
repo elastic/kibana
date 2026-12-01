@@ -191,6 +191,28 @@ export type ChatCompleteOptions = {
 } & ToolOptions;
 
 /**
+ * Options used to call the {@link FeatureChatCompleteAPI}.
+ *
+ * The model and `reasoning` come from the feature's configured endpoints,
+ * so they cannot be passed.
+ */
+export type FeatureChatCompleteOptions = Omit<ChatCompleteOptions, 'connectorId' | 'reasoning'> & {
+  /**
+   * The ID of a `chat_completion` feature registered with the inference feature registry.
+   */
+  featureId: string;
+  connectorId?: never;
+  reasoning?: never;
+};
+
+/**
+ * Calls the {@link ChatCompleteAPI} with the top model and parameters configured for a feature.
+ */
+export type FeatureChatCompleteAPI = <TOptions extends FeatureChatCompleteOptions>(
+  options: TOptions
+) => ChatCompleteCompositeResponse<Overwrite<DefaultChatCompleteOptions, TOptions>>;
+
+/**
  * Cache-control directive for EIS prompt caching.
  */
 export interface ChatCompleteCacheControl {
@@ -237,7 +259,7 @@ export interface ChatCompleteRetryConfiguration {
  * whether API was called with stream mode enabled or not.
  */
 export type ChatCompleteCompositeResponse<
-  TOptions extends ChatCompleteCompositeResponseOptions = ChatCompleteCompositeResponseOptions
+  TOptions extends ChatCompleteCompositeResponseOptions = ChatCompleteCompositeResponseOptions,
 > =
   | (true extends TOptions['stream'] ? ChatCompleteStreamResponse<TOptions> : never)
   | (false extends TOptions['stream'] ? Promise<ChatCompleteResponse<TOptions>> : never);
@@ -248,14 +270,14 @@ export type ChatCompleteCompositeResponse<
  * Observable of {@link ChatCompletionEvent}
  */
 export type ChatCompleteStreamResponse<
-  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions
+  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions,
 > = Observable<ChatCompletionEvent<TOptions>>;
 
 /**
  * Response from the {@link ChatCompleteAPI} when streaming is not enabled.
  */
 export interface ChatCompleteResponse<
-  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions
+  TOptions extends ChatCompleteResponseOptions = ChatCompleteResponseOptions,
 > {
   /**
    * The text content of the LLM response.
