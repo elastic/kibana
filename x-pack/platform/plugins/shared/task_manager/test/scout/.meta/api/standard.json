@@ -1,59 +1,33 @@
 {
-  "sha1": "628687a216e7335b3aaa21ed818e71b5a5639388",
+  "sha1": "1615c1610d39e9688f32d2762bf209b8297d3844",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "eaca21abd201d47-2b1cfb757958fce",
-      "title": "Task Manager ensureScheduled runAt offset spreads out the runAt of tasks scheduled in a burst",
+      "id": "eaca21abd201d47-1dfe3cf198bc04d",
+      "title": "Task Manager ensureScheduled runAt offset does not offset the runAt of tasks scheduled in a burst after startup",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout/api/tests/ensure_scheduled_offset.spec.ts",
-        "line": 78,
-        "column": 75
+        "line": 71,
+        "column": 23
       }
     },
     {
-      "id": "eaca21abd201d47-28dc6c206509d4e",
-      "title": "Task Manager ensureScheduled runAt offset resets the offset once calls are further apart than the threshold",
+      "id": "eaca21abd201d47-e63b7ab36f558b2",
+      "title": "Task Manager ensureScheduled runAt offset does not change an explicit runAt",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout/api/tests/ensure_scheduled_offset.spec.ts",
-        "line": 93,
-        "column": 25
-      }
-    },
-    {
-      "id": "eaca21abd201d47-42af84be5787317",
-      "title": "Task Manager ensureScheduled runAt offset does not change an explicit runAt, but still counts the call",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/task_manager/test/scout/api/tests/ensure_scheduled_offset.spec.ts",
-        "line": 109,
-        "column": 7
-      }
-    },
-    {
-      "id": "eaca21abd201d47-e527be532f9b03e",
-      "title": "Task Manager ensureScheduled runAt offset resets the offset to 0 once it would exceed the maximum",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/task_manager/test/scout/api/tests/ensure_scheduled_offset.spec.ts",
-        "line": 120,
-        "column": 26
+        "line": 81,
+        "column": 49
       }
     },
     {

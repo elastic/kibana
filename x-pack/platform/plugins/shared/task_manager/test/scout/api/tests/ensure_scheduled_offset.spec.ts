@@ -12,13 +12,10 @@ import { apiTest } from '../fixtures';
 import { COMMON_HEADERS, TEST_TASK_TYPE } from '../fixtures/constants';
 import {
   EnsureScheduledOffsetMs,
-  EnsureScheduledResetThresholdSecs,
-  MaxEnsureScheduledOffsetSecs,
+  EnsureScheduledStartupGraceSecs,
 } from '../../../../server/constants';
 
-const THRESHOLD_MS = EnsureScheduledResetThresholdSecs * 1000;
-const MAX_OFFSET_STEPS = (MaxEnsureScheduledOffsetSecs * 1000) / EnsureScheduledOffsetMs;
-const TEST_TIMEOUT_MS = 4 * THRESHOLD_MS + 60_000;
+const STARTUP_GRACE_MS = EnsureScheduledStartupGraceSecs * 1000;
 
 interface ScheduledTask {
   id: string;
@@ -26,13 +23,18 @@ interface ScheduledTask {
   scheduledAt: string;
 }
 
-// The offset is tracked per Kibana node, so requests must all reach the same one; Kibana's own
-// `ensureScheduled` calls are mostly made at startup, which is long over by the time this runs.
+// Offsets are only applied during Kibana startup, which the test server may have finished just
+// before these tests start, so they wait out the startup grace period first.
 apiTest.describe(
   'Task Manager ensureScheduled runAt offset',
   { tag: ['@local-stateful-classic'] },
   () => {
     const taskIdsToCleanup: string[] = [];
+
+    apiTest.beforeAll(async () => {
+      apiTest.setTimeout(STARTUP_GRACE_MS + 60_000);
+      await new Promise((resolve) => setTimeout(resolve, STARTUP_GRACE_MS + 1000));
+    });
 
     apiTest.afterAll(async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
@@ -73,25 +75,8 @@ apiTest.describe(
       return response.body as ScheduledTask;
     }
 
-    // `runAt` is computed slightly before the store stamps `scheduledAt`, so the measured offset
-    // falls a few ms short of the applied one; round it to the nearest offset step. A zero offset
-    // can round to -0, which `toStrictEqual` does not treat as 0, so adding 0 normalizes it.
-    function offsetStepsOf({ runAt, scheduledAt }: ScheduledTask): number {
-      const steps = (Date.parse(runAt) - Date.parse(scheduledAt)) / EnsureScheduledOffsetMs;
-      return Math.round(steps) + 0;
-    }
-
-    async function waitForOffsetReset() {
-      await new Promise((resolve) => setTimeout(resolve, THRESHOLD_MS + 1000));
-    }
-
-    apiTest.beforeEach(async () => {
-      apiTest.setTimeout(TEST_TIMEOUT_MS);
-      await waitForOffsetReset();
-    });
-
     apiTest(
-      'spreads out the runAt of tasks scheduled in a burst',
+      'does not offset the runAt of tasks scheduled in a burst after startup',
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
 
@@ -100,63 +85,21 @@ apiTest.describe(
           tasks.push(await ensureScheduled(apiClient, cookieHeader));
         }
 
-        // Other `ensureScheduled` calls slipping in can only increase the offsets.
-        tasks.forEach((task, i) => {
-          expect(offsetStepsOf(task)).toBeGreaterThanOrEqual(i);
-        });
-      }
-    );
-
-    apiTest(
-      'resets the offset once calls are further apart than the threshold',
-      async ({ apiClient, samlAuth }) => {
-        const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
-
-        const tasks = [
-          await ensureScheduled(apiClient, cookieHeader),
-          await ensureScheduled(apiClient, cookieHeader),
-        ];
-
-        await waitForOffsetReset();
-
-        tasks.push(await ensureScheduled(apiClient, cookieHeader));
-        tasks.push(await ensureScheduled(apiClient, cookieHeader));
-
-        expect(tasks.map(offsetStepsOf)).toStrictEqual([0, 1, 0, 1]);
-      }
-    );
-
-    apiTest(
-      'does not change an explicit runAt, but still counts the call',
-      async ({ apiClient, samlAuth }) => {
-        const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
-        const explicitRunAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
-
-        await ensureScheduled(apiClient, cookieHeader);
-        const explicit = await ensureScheduled(apiClient, cookieHeader, explicitRunAt);
-        const afterExplicit = await ensureScheduled(apiClient, cookieHeader);
-
-        expect(explicit.runAt).toBe(explicitRunAt);
-        expect(offsetStepsOf(afterExplicit)).toBeGreaterThanOrEqual(2);
-      }
-    );
-
-    apiTest(
-      'resets the offset to 0 once it would exceed the maximum',
-      async ({ apiClient, samlAuth }) => {
-        const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
-
-        const steps: number[] = [];
-        for (let i = 0; i < MAX_OFFSET_STEPS + 2; i++) {
-          steps.push(offsetStepsOf(await ensureScheduled(apiClient, cookieHeader)));
+        // Without an offset the store stamps runAt and scheduledAt at (nearly) the same moment.
+        for (const { runAt, scheduledAt } of tasks) {
+          const offsetMs = Math.abs(Date.parse(runAt) - Date.parse(scheduledAt));
+          expect(offsetMs).toBeLessThan(EnsureScheduledOffsetMs);
         }
-
-        // Each call raises the offset by one step until it resets, so more calls than the maximum
-        // allows must include a drop, wherever other calls slipping in moved it.
-        const drops = steps.filter((step, i) => i > 0 && step < steps[i - 1]);
-        expect(Math.max(...steps)).toBeLessThanOrEqual(MAX_OFFSET_STEPS);
-        expect(drops.length).toBeGreaterThan(0);
       }
     );
+
+    apiTest('does not change an explicit runAt', async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+      const explicitRunAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+      const task = await ensureScheduled(apiClient, cookieHeader, explicitRunAt);
+
+      expect(task.runAt).toBe(explicitRunAt);
+    });
   }
 );

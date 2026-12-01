@@ -98,6 +98,8 @@ export interface TaskSchedulingOpts {
   definitions: TaskTypeDictionary;
   taskPollingLifecycle?: TaskPollingLifecycle; // subscribe to task lifecycle events
   claimNudgeService?: TaskManagerClaimNudgeService;
+  // `ensureScheduled` only offsets `runAt` while this returns true; offsets are never applied without it.
+  isStartupWindowOpen?: () => boolean;
 }
 
 /**
@@ -158,6 +160,7 @@ export class TaskScheduling {
   private readonly definitions: TaskTypeDictionary;
   private readonly taskPolling: TaskPollingLifecycle | undefined;
   private readonly claimNudgeService: TaskManagerClaimNudgeService | undefined;
+  private readonly isStartupWindowOpen: () => boolean;
   private lastEnsureScheduledTime = 0;
   private lastEnsuredScheduledOffset = 0;
 
@@ -173,6 +176,7 @@ export class TaskScheduling {
     this.definitions = opts.definitions;
     this.taskPolling = opts.taskPollingLifecycle;
     this.claimNudgeService = opts.claimNudgeService;
+    this.isStartupWindowOpen = opts.isStartupWindowOpen ?? (() => false);
   }
 
   private get claimNudgeEnabled(): boolean {
@@ -521,9 +525,12 @@ export class TaskScheduling {
   /**
    * Sets `runAt` (unless set explicitly or the task has an rrule schedule) to now plus an offset that
    * grows with each call made within `EnsureScheduledResetThresholdSecs` of the previous one, and
-   * resets once calls are further apart.
+   * resets once calls are further apart. Does nothing once the startup window has closed.
    */
   private applyEnsureScheduledOffset(taskInstance: TaskInstanceWithId): TaskInstanceWithId {
+    if (!this.isStartupWindowOpen()) {
+      return taskInstance;
+    }
     const now = Date.now();
     if (now - this.lastEnsureScheduledTime < EnsureScheduledResetThresholdSecs * 1000) {
       this.lastEnsuredScheduledOffset += EnsureScheduledOffsetMs;

@@ -389,6 +389,7 @@ describe('TaskScheduling', () => {
 
   describe('ensureScheduled runAt offset', () => {
     const thresholdMs = EnsureScheduledResetThresholdSecs * 1000;
+    const startupOpts = { ...taskSchedulingOpts, isStartupWindowOpen: () => true };
     function adHocTask(id: string, overrides: Partial<TaskInstance> = {}) {
       return { id, taskType: 'foo', params: {}, state: {}, ...overrides };
     }
@@ -412,7 +413,7 @@ describe('TaskScheduling', () => {
     });
 
     test('adds an offset that grows with each call made within the threshold', async () => {
-      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const taskScheduling = new TaskScheduling(startupOpts);
       const start = Date.now();
 
       await taskScheduling.ensureScheduled(adHocTask('task-1'));
@@ -429,7 +430,7 @@ describe('TaskScheduling', () => {
     });
 
     test('offsets from the time of each call', async () => {
-      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const taskScheduling = new TaskScheduling(startupOpts);
       const firstCall = Date.now();
 
       await taskScheduling.ensureScheduled(adHocTask('task-1'));
@@ -448,7 +449,7 @@ describe('TaskScheduling', () => {
     });
 
     test('keeps growing while each call is within the threshold of the previous one', async () => {
-      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const taskScheduling = new TaskScheduling(startupOpts);
 
       await taskScheduling.ensureScheduled(adHocTask('task-1'));
       fakeTimer.tick(thresholdMs - 1);
@@ -461,7 +462,7 @@ describe('TaskScheduling', () => {
     });
 
     test('resets the offset once a call is at least the threshold after the previous one', async () => {
-      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const taskScheduling = new TaskScheduling(startupOpts);
       const firstCall = Date.now();
 
       await taskScheduling.ensureScheduled(adHocTask('task-1'));
@@ -480,7 +481,7 @@ describe('TaskScheduling', () => {
     });
 
     test('does not change an explicit runAt, but still counts the call', async () => {
-      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const taskScheduling = new TaskScheduling(startupOpts);
       const start = Date.now();
       const explicitRunAt = new Date(start + 60 * 60 * 1000);
 
@@ -496,7 +497,7 @@ describe('TaskScheduling', () => {
     });
 
     test('does not set runAt for an rrule schedule, but still counts the call', async () => {
-      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const taskScheduling = new TaskScheduling(startupOpts);
       const start = Date.now();
       const rrule = { freq: 3, interval: 1, tzid: 'UTC', byhour: [3], byminute: [0] };
 
@@ -512,7 +513,7 @@ describe('TaskScheduling', () => {
     });
 
     test('counts calls for tasks that already exist', async () => {
-      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const taskScheduling = new TaskScheduling(startupOpts);
       mockTaskStore.schedule.mockRejectedValueOnce({ statusCode: 409 });
 
       await taskScheduling.ensureScheduled(adHocTask('existing-task'));
@@ -523,7 +524,7 @@ describe('TaskScheduling', () => {
     });
 
     test('resets the offset to 0 once it would exceed the maximum', async () => {
-      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const taskScheduling = new TaskScheduling(startupOpts);
       const maxSteps = (MaxEnsureScheduledOffsetSecs * 1000) / EnsureScheduledOffsetMs;
       const start = Date.now();
 
@@ -540,7 +541,7 @@ describe('TaskScheduling', () => {
     });
 
     test('never offsets by more than the maximum while called continuously', async () => {
-      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const taskScheduling = new TaskScheduling(startupOpts);
       const maxOffsetMs = MaxEnsureScheduledOffsetSecs * 1000;
       const offsets: number[] = [];
 
@@ -554,14 +555,45 @@ describe('TaskScheduling', () => {
     });
 
     test('tracks the offset separately for each TaskScheduling instance', async () => {
-      const first = new TaskScheduling(taskSchedulingOpts);
-      const second = new TaskScheduling(taskSchedulingOpts);
+      const first = new TaskScheduling(startupOpts);
+      const second = new TaskScheduling(startupOpts);
       const start = Date.now();
 
       await first.ensureScheduled(adHocTask('task-1'));
       await second.ensureScheduled(adHocTask('task-2'));
 
       expect(scheduledRunAts()).toEqual([new Date(start), new Date(start)]);
+    });
+
+    test('does not set runAt when no startup window is provided', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+
+      await taskScheduling.ensureScheduled(adHocTask('task-1'));
+      await taskScheduling.ensureScheduled(adHocTask('task-2'));
+
+      expect(scheduledRunAts()).toEqual([undefined, undefined]);
+    });
+
+    test('stops setting runAt once the startup window closes', async () => {
+      let windowOpen = true;
+      const taskScheduling = new TaskScheduling({
+        ...taskSchedulingOpts,
+        isStartupWindowOpen: () => windowOpen,
+      });
+      const start = Date.now();
+
+      await taskScheduling.ensureScheduled(adHocTask('task-1'));
+      await taskScheduling.ensureScheduled(adHocTask('task-2'));
+      windowOpen = false;
+      await taskScheduling.ensureScheduled(adHocTask('task-3'));
+      await taskScheduling.ensureScheduled(adHocTask('task-4'));
+
+      expect(scheduledRunAts()).toEqual([
+        new Date(start),
+        new Date(start + EnsureScheduledOffsetMs),
+        undefined,
+        undefined,
+      ]);
     });
   });
 

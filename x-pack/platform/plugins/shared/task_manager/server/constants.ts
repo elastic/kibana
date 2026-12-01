@@ -31,6 +31,8 @@ export const CONCURRENCY_ALLOW_LIST_BY_TASK_TYPE: string[] = [
 export const MaxEnsureScheduledOffsetSecs = 30;
 export const EnsureScheduledResetThresholdSecs = 10;
 export const EnsureScheduledOffsetMs = 500;
+// Offsets are only applied until Kibana's overall status is first `available`, plus this many seconds.
+export const EnsureScheduledStartupGraceSecs = 30;
 
 export const EVENT_LOG_PROVIDER = 'taskManager';
 export const EVENT_LOG_ACTIONS = {
