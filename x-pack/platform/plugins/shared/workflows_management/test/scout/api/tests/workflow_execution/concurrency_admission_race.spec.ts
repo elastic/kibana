@@ -209,14 +209,14 @@ const waitForHold = (
 const releaseHold = async (
   workflowsApi: WorkflowsApiService,
   held: WorkflowExecutionDto
-): Promise<void> => {
+): Promise<WorkflowExecutionDto> => {
   const resumeResponse = await workflowsApi.rawResume(
     held.id,
     { ok: true },
     { stepExecutionId: waitingStep(held)?.id }
   );
   expect(resumeResponse.status).toBe(200);
-  await workflowsApi.waitForStatus({
+  return workflowsApi.waitForStatus({
     workflowExecutionId: held.id,
     status: ExecutionStatus.COMPLETED,
     timeout: ADMISSION_SETTLE_TIMEOUT_MS,
@@ -280,9 +280,7 @@ spaceTest.describe(
             .filter(({ group }) => group === 'a')
             .map(({ workflowExecutionId }) => workflowExecutionId)
         );
-        const groupBId = runs.find(({ group }) => group === 'b')?.workflowExecutionId ?? '';
-        await releaseHold(workflowsApi, await waitForHold(workflowsApi, groupBId));
-
+        const drained: WorkflowExecutionDto[] = [];
         for (const [index, execution] of groupA.entries()) {
           const held = await waitForHold(workflowsApi, execution.id);
           const later = await Promise.all(
@@ -291,8 +289,21 @@ spaceTest.describe(
           expect(later.map((next) => next?.status)).toStrictEqual(
             later.map(() => ExecutionStatus.QUEUED)
           );
-          await releaseHold(workflowsApi, held);
+          drained.push(await releaseHold(workflowsApi, held));
         }
+
+        for (const [index, promoted] of drained.slice(1).entries()) {
+          expect(new Date(promoted.startedAt).getTime()).toBeGreaterThanOrEqual(
+            new Date(drained[index].finishedAt).getTime()
+          );
+        }
+
+        // Group B holds its slot for the whole drain, so promotion in group A must ignore it.
+        const [groupBRun] = runs.filter(({ group }) => group === 'b');
+        await releaseHold(
+          workflowsApi,
+          await waitForHold(workflowsApi, groupBRun.workflowExecutionId)
+        );
       }
     );
 
