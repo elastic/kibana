@@ -349,6 +349,15 @@ describe('CoreKibanaRequest', () => {
         first.events.completed$ = NEVER;
         expect(second.events.completed$).not.toBe(NEVER);
 
+        expect(Object.isFrozen(second.events.aborted$)).toBe(true);
+        expect(Object.isFrozen(second.events.completed$)).toBe(true);
+        expect(() => {
+          second.events.aborted$.subscribe = jest.fn();
+        }).toThrow(TypeError);
+        expect(
+          Object.hasOwn(CoreKibanaRequest.fromCached(request).events.aborted$, 'subscribe')
+        ).toBe(false);
+
         response.emit('close');
         expect(firstCompleted).toHaveBeenCalledTimes(1);
         expect(secondCompleted).toHaveBeenCalledTimes(1);
@@ -370,6 +379,7 @@ describe('CoreKibanaRequest', () => {
         expect(second.isFakeRequest).toBe(false);
         expect(second.socket).not.toBe(first.socket);
         expect(second.socket.getPeerCertificate()).toBeNull();
+        expect(second.socket.remoteAddress).toBeUndefined();
         await expect(second.socket.renegotiate({})).rejects.toThrow(
           'Cannot renegotiate a connection when TLS is not enabled.'
         );

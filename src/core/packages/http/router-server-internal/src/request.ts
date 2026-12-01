@@ -459,9 +459,10 @@ export class CoreKibanaRequest<
     // the response's underlying connection was terminated prematurely
     const aborted$ = completed$.pipe(filter(() => !isCompleted(realReq)));
 
+    // Every facade of this request exposes these instances, so freeze them like the shared headers and route.
     return {
-      aborted$,
-      completed$,
+      aborted$: Object.freeze(aborted$),
+      completed$: Object.freeze(completed$),
     };
   }
 
