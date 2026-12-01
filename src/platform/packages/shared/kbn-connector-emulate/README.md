@@ -357,6 +357,16 @@ Others publish a reference rendered by [Aglio](https://github.com/danielgtaylor/
 
 - `threatq-html` ([helpcenter.threatq.com](https://helpcenter.threatq.com/Developer_Resources/ThreatQ_REST_API.htm), one file per release): served from any instance's `/api`, with a bearer token on every action but `POST /token`.
 
+Pages rendered by [raml2html](https://github.com/raml2html/raml2html) from a RAML spec convert to OpenAPI 3.1 with `convertRaml2HtmlReference({ format, html })`. Each method's dialog gives its method and path, its URI, query and header parameters with their types (`one of a, b` becoming an enum), whether they are required and an example, and the statuses and bodies of its requests and responses. Bodies keep the JSON Schema the page embeds, read as 3.1 schemas without their draft-04 `$schema` and `id`; bodies with only examples get schemas inferred from them as above. The format (`RAML2HTML_REFERENCE_FORMATS`) is:
+
+- `otx-html` ([otx.alienvault.com](https://otx.alienvault.com/assets/static/external_api.html)): the page's relative base URI `/api/v1` is repeated in every path, so the server is the host, with an `X-OTX-API-KEY` header.
+
+[Slate](https://github.com/slatedocs/slate) pages are written by hand, so `convertSlateReference({ format, html })` converts the endpoint sections a format names (`h1` ids) to OpenAPI 3.0. Each section's curl example gives the method (`-X`, `-G` for a GET with a query, or POST when it sends data) and the path below the format's server, and its `field` table the parameters: required when its `required` or `default` column says so, and an integer with bounds and a default when its `min`, `max` or `default` is a number. GET and DELETE parameters are sent in the query, others in a form body (multipart with `-F`). Response schemas are inferred from the JSON examples, skipping `...` elisions and examples that only hold `errors`. The format (`SLATE_REFERENCE_FORMATS`) is:
+
+- `abuseipdb-html` ([docs.abuseipdb.com](https://docs.abuseipdb.com/)): the `*-endpoint` sections, served from `https://api.abuseipdb.com/api/v2` with a `Key` header.
+
+`convertHtmlReference({ format, html })` converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its generator's converter.
+
 AWS publishes its APIs as [Smithy](https://smithy.io) models ([`aws/api-models-aws`](https://github.com/aws/api-models-aws)), in the JSON AST that `isSmithyModel` recognizes. `convertSmithy(model)` converts an `aws.protocols#restJson1` service (such as EKS, Lambda and X-Ray) to OpenAPI 3.0; models with several services take `{ service }`.
 
 - Operations bound to the service or to its resources get their method and path from `@http`. Greedy labels such as `{Key+}` may span path segments, and URIs that fix query parameters (`/2018-10-31/layers?find=LayerVersion`) go under `x-ms-paths`.
