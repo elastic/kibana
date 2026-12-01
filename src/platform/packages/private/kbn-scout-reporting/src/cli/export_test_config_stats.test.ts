@@ -83,6 +83,26 @@ describe('exportTestConfigStatsByPipeline', () => {
     expect(written.configs).toHaveLength(1);
   });
 
+  it('fails on partial results instead of publishing incomplete stats', async () => {
+    const { client, esql } = esClientWithPipelines(['kibana-pull-request']);
+
+    await exportTestConfigStatsByPipeline(client, { lookbackDays: 7, outputDir, log });
+
+    expect(esql).toHaveBeenCalledTimes(2);
+    for (const [params] of esql.mock.calls) {
+      expect(params).toEqual(expect.objectContaining({ allow_partial_results: false }));
+    }
+  });
+
+  it.each([0, 8, 1.5])('rejects a lookback of %p days before querying', async (lookbackDays) => {
+    const { client, esql } = esClientWithPipelines(['kibana-pull-request']);
+
+    await expect(
+      exportTestConfigStatsByPipeline(client, { lookbackDays, outputDir, log })
+    ).rejects.toThrow('lookbackDays must be a whole number from 1 to 7');
+    expect(esql).not.toHaveBeenCalled();
+  });
+
   it('skips pipeline slugs that are not safe to use as file names or query values', async () => {
     const { client, esql } = esClientWithPipelines(['../escape', 'a" OR 1==1', 'kibana-on-merge']);
 

@@ -95,7 +95,7 @@ export class ScoutTestConfigStats {
     return new ScoutTestConfigStats(data);
   }
 
-  /** Lists the Buildkite pipelines that reported Scout config runs within the lookback window. */
+  /** Lists the Buildkite pipelines that reported Scout config runs within the lookback window, failing on partial results. */
   static async fetchPipelineSlugs(
     es: ESClient,
     options: { lookbackDays: number }
@@ -110,7 +110,9 @@ export class ScoutTestConfigStats {
       'LIMIT 1000',
     ].join(' | ');
 
-    const { records } = await es.helpers.esql({ query }).toRecords<{ slug: string }>();
+    const { records } = await es.helpers
+      .esql({ query, allow_partial_results: false })
+      .toRecords<{ slug: string }>();
     return records.map(({ slug }) => slug);
   }
 
@@ -123,6 +125,7 @@ export class ScoutTestConfigStats {
         branch?: string;
         pipelineSlug?: string;
       };
+      allowPartialResults?: boolean;
       log?: ToolingLog;
     }
   ): Promise<ScoutTestConfigStats> {
@@ -204,9 +207,14 @@ export class ScoutTestConfigStats {
       p99_ms: number;
     }
 
+    const esqlParams = (query: string) =>
+      options.allowPartialResults === undefined
+        ? { query }
+        : { query, allow_partial_results: options.allowPartialResults };
+
     let records: StatsRecord[];
     try {
-      records = (await es.helpers.esql({ query: buildQuery(true) }).toRecords<StatsRecord>())
+      records = (await es.helpers.esql(esqlParams(buildQuery(true))).toRecords<StatsRecord>())
         .records;
     } catch (e) {
       // The mapping ships with this code but is only applied to the cluster by
@@ -219,7 +227,7 @@ export class ScoutTestConfigStats {
         'Scout test events carry no target attributes yet, so runtime stats cannot be split per' +
           ' attribute set. Run `scout initialize-report-datastream` to update the mapping.'
       );
-      records = (await es.helpers.esql({ query: buildQuery(false) }).toRecords<StatsRecord>())
+      records = (await es.helpers.esql(esqlParams(buildQuery(false))).toRecords<StatsRecord>())
         .records;
     }
 

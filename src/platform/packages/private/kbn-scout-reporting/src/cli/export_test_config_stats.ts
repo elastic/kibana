@@ -17,7 +17,10 @@ import {
   SCOUT_REPORTER_ES_URL,
   SCOUT_REPORTER_ES_VERIFY_CERTS,
 } from '@kbn/scout-info';
-import { ScoutTestConfigStats } from '../reporting/stats/test_config';
+import {
+  ScoutTestConfigStats,
+  ScoutTestConfigStatsDataSchema,
+} from '../reporting/stats/test_config';
 import { getValidatedESClient } from '../helpers/elasticsearch';
 
 const PIPELINE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -28,6 +31,10 @@ export const exportTestConfigStatsByPipeline = async (
   options: { lookbackDays: number; outputDir: string; log: ToolingLog }
 ): Promise<string[]> => {
   const { lookbackDays, outputDir, log } = options;
+
+  if (!ScoutTestConfigStatsDataSchema.shape.lookbackDays.safeParse(lookbackDays).success) {
+    throw createFailError(`lookbackDays must be a whole number from 1 to 7, got ${lookbackDays}`);
+  }
 
   const pipelineSlugs = await ScoutTestConfigStats.fetchPipelineSlugs(es, { lookbackDays });
   const validSlugs = pipelineSlugs.filter((slug) => PIPELINE_SLUG_PATTERN.test(slug));
@@ -48,6 +55,7 @@ export const exportTestConfigStatsByPipeline = async (
       configPaths: [],
       lookbackDays,
       buildkite: { pipelineSlug },
+      allowPartialResults: false,
       log,
     });
 
@@ -79,7 +87,7 @@ export const exportTestConfigStats: Command<void> = {
     --esAPIKey        (required)  Elasticsearch API Key [env: SCOUT_REPORTER_ES_API_KEY]
     --esMaxRetries    (optional)  How many times should Elasticsearch API requests be retried (default: 2)
     --verifyTLSCerts  (optional)  Verify TLS certificates [env: SCOUT_REPORTER_ES_VERIFY_CERTS]
-    --lookbackDays    (optional)  How many days to look back when aggregating stats (default: 7)
+    --lookbackDays    (optional)  How many days to look back when aggregating stats, from 1 to 7 (default: 7)
     `,
   },
   run: async ({ flagsReader, log }) => {

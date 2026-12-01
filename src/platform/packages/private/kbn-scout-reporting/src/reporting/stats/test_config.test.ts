@@ -120,6 +120,27 @@ describe('ScoutTestConfigStats.fromElasticsearch', () => {
     expect(stats.data.configs[1].runtime.estimate).toBe(12000);
   });
 
+  it('leaves partial results to the cluster default unless told otherwise', async () => {
+    const { client, esql } = esClientReturning([statsRecord()]);
+
+    await fetch(client);
+
+    expect(esql.mock.calls[0][0]).not.toHaveProperty('allow_partial_results');
+  });
+
+  it('can refuse partial results', async () => {
+    const { client, esql } = esClientReturning([statsRecord()]);
+
+    await ScoutTestConfigStats.fromElasticsearch(client, {
+      configPaths: [],
+      lookbackDays: 1,
+      buildkite: {},
+      allowPartialResults: false,
+    });
+
+    expect(esql.mock.calls[0][0].allow_partial_results).toBe(false);
+  });
+
   it('drops records carrying attributes this branch does not know about', async () => {
     const { client } = esClientReturning([
       statsRecord({ target_attributes: 'quantum' }),
@@ -178,6 +199,7 @@ describe('ScoutTestConfigStats.fetchPipelineSlugs', () => {
     expect(query).toContain('@timestamp >= NOW() - 7day');
     expect(query).toContain('event.action == "run-end"');
     expect(query).toContain('STATS BY buildkite.pipeline.slug');
+    expect(esql.mock.calls[0][0].allow_partial_results).toBe(false);
     expect(slugs).toEqual(['kibana-batch-testing', 'kibana-pull-request']);
   });
 });
