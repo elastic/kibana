@@ -88,3 +88,6 @@ tabbable
 @rstest/adapter-rspack
 @rstest/core
 happy-dom
+@jest/test-result
+jest-docblock
+jest-runner
