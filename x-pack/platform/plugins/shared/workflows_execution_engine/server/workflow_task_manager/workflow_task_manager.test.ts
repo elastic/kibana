@@ -1049,9 +1049,9 @@ describe('WorkflowTaskManager', () => {
     );
 
     it.each([
-      new TaskAlreadyRunningError('runner'),
-      SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'runner'),
-    ])('persists a request when runSoon cannot consume the wake-up: %s', async (error) => {
+      ['task already running', new TaskAlreadyRunningError('runner')],
+      ['task not found', SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'runner')],
+    ])('persists a request when runSoon cannot consume the wake-up: %s', async (_name, error) => {
       mockTaskManager.runSoon.mockRejectedValueOnce(error);
       await workflowTaskManager.scheduleAndRunImmediateResume({ ...params, fakeRequest });
       expect(mockTaskManager.removeIfExists).not.toHaveBeenCalled();

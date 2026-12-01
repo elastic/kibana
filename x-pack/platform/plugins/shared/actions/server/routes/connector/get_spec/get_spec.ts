@@ -80,7 +80,7 @@ export const getConnectorSpecRoute = (
       verifyAccessAndContext(licenseState, async function (context, req, res) {
         const actionsClient = (await context.actions).getActionsClient();
         const { id }: GetConnectorSpecParamsV1 = req.params;
-        const { spec_version: specVersion }: GetConnectorSpecQueryV1 = req.query;
+        const { version: specVersion }: GetConnectorSpecQueryV1 = req.query;
         const specResult = await actionsClient.getConnectorSpec({
           id,
           configurationUtilities,
