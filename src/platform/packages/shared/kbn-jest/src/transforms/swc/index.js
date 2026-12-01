@@ -67,28 +67,88 @@ const TYPE_ONLY_KEYS = new Set([
 // SWC transform, so files that can't use it skip it.
 const EMOTION_USAGE = /@emotion|\bcss\b|styled|keyframes/;
 
+const SWC_EXTENSIONS = ['.js', '.mjs', '.ts', '.tsx'];
+
+// Lazy-require spike, off by default. KBN_JEST_LAZY_REQUIRE=packages defers the require of each
+// non-relative import until a binding from it is first used; `all` defers relative imports too,
+// so the named re-exports of barrel files become lazy getters. Side-effect imports and
+// `export *` stay eager in both modes. SWC's `module.lazy: true` never defers relative imports,
+// so both modes pass the sources to defer as a list, file by file.
+const LAZY_REQUIRE = process.env.KBN_JEST_LAZY_REQUIRE || 'off';
+if (!['off', 'packages', 'all'].includes(LAZY_REQUIRE)) {
+  throw new Error(
+    `KBN_JEST_LAZY_REQUIRE must be "packages" or "all", got "${process.env.KBN_JEST_LAZY_REQUIRE}"`
+  );
+}
+
+// Test files keep their imports eager, so whatever they import loads while Jest collects the
+// tests, as it does without lazy requires; the modules beneath them load lazily.
+const TEST_FILE = /\.test\.(js|mjs|ts|tsx)$/;
+
+function getSwcConfig(extension, withEmotion, lazy) {
+  const config = getJestSwcConfig(`/__kbn_jest_transformer__${extension}`);
+  const { experimental } = config.jsc;
+  return {
+    ...config,
+    jsc: withEmotion
+      ? config.jsc
+      : { ...config.jsc, experimental: { ...experimental, plugins: [] } },
+    ...(lazy ? { module: { ...config.module, lazy } } : {}),
+  };
+}
+
 const createSwcTransformers = (withEmotion) =>
   new Map(
-    ['.js', '.mjs', '.ts', '.tsx'].map((extension) => {
-      const config = getJestSwcConfig(`/__kbn_jest_transformer__${extension}`);
-      const { experimental } = config.jsc;
-      return [
-        extension,
-        createTransformer(
-          withEmotion
-            ? config
-            : { ...config, jsc: { ...config.jsc, experimental: { ...experimental, plugins: [] } } }
-        ),
-      ];
-    })
+    SWC_EXTENSIONS.map((extension) => [
+      extension,
+      createTransformer(getSwcConfig(extension, withEmotion)),
+    ])
   );
 
 const swcTransformers = createSwcTransformers(true);
 const swcTransformersWithoutEmotion = createSwcTransformers(false);
 
+function getLazyImportSources(code, sourcePath) {
+  const statements = parseSync(code, getNodeRegisterParserConfig(sourcePath)).body.filter(
+    (statement) =>
+      (statement.type === 'ImportDeclaration' || statement.type === 'ExportNamedDeclaration') &&
+      statement.source &&
+      !statement.typeOnly
+  );
+  // SWC 1.15 compiles a lazy `export * as ns from 'x'` to a getter that returns the lazy loader
+  // function instead of the namespace, so those sources stay eager.
+  const namespaceReexports = new Set(
+    statements
+      .filter(({ specifiers }) =>
+        specifiers.some(({ type }) => type === 'ExportNamespaceSpecifier')
+      )
+      .map(({ source }) => source.value)
+  );
+
+  return statements
+    .map(({ source }) => source.value)
+    .filter(
+      (source) =>
+        (LAZY_REQUIRE === 'all' || !source.startsWith('.')) && !namespaceReexports.has(source)
+    );
+}
+
 function getSwcTransformer(sourcePath, code) {
-  const transformers = EMOTION_USAGE.test(code) ? swcTransformers : swcTransformersWithoutEmotion;
-  return transformers.get(Path.extname(sourcePath)) ?? transformers.get('.js');
+  const withEmotion = EMOTION_USAGE.test(code);
+  const extension = Path.extname(sourcePath);
+
+  if (LAZY_REQUIRE !== 'off' && !TEST_FILE.test(sourcePath)) {
+    return createTransformer(
+      getSwcConfig(
+        SWC_EXTENSIONS.includes(extension) ? extension : '.js',
+        withEmotion,
+        getLazyImportSources(code, sourcePath)
+      )
+    );
+  }
+
+  const transformers = withEmotion ? swcTransformers : swcTransformersWithoutEmotion;
+  return transformers.get(extension) ?? transformers.get('.js');
 }
 
 // --- AST helpers -------------------------------------------------------------------------------
@@ -1560,6 +1620,7 @@ const transformer = {
       transformOptions?.instrument ? 'instrument' : 'no-instrument',
       transformOptions?.supportsStaticESM ? 'esm' : 'commonjs',
       process.env.NODE_ENV ?? '',
+      LAZY_REQUIRE,
       process.version,
       sourceText,
     ]) {

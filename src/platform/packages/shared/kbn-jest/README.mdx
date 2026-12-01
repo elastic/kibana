@@ -8,3 +8,5 @@ Use `node scripts/jest <test-file>` for unit tests or `node scripts/jest_integra
 - `@kbn/jest/jest_node` for Node unit tests
 - `@kbn/jest/jest_integration` for browser integration tests
 - `@kbn/jest/jest_integration_node` for Node integration tests
+
+To see which modules a config's test files load, and why, run `node scripts/jest_import_report --config <config-file> [--shard 1/4] [--why <package>]`. It prints the modules each test file loads per package and, with `--why`, the import chain that first loads a package.

@@ -74,6 +74,7 @@
     "@kbn/zod",
     "@kbn/licensing-plugin",
     "@kbn/ui-callout",
+    "@kbn/core-ui-settings-browser-mocks",
   ],
   "exclude": ["target/**/*"]
 }

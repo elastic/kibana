@@ -29,6 +29,7 @@ module.exports = {
   ],
   setupFilesAfterEnv: [
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/disallow_code_generation.js',
+    '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/stack_trace_limit.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/after_env.integration.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.moment_timezone.js',
   ],
