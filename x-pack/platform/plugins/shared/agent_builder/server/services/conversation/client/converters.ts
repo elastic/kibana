@@ -334,10 +334,8 @@ const withPermissions = <T extends ConversationWithoutRounds>({
     permissions: {
       rename: hasConversationRenameAccess({ conversation, user }),
       delete: hasConversationDeleteAccess({ conversation, user }),
-      update_access_control: hasConversationUpdateAccessControlAccess({
-        conversation,
-        user,
-      }),
+      update_access_control:
+        !isThread(conversation) && hasConversationUpdateAccessControlAccess({ conversation, user }),
     },
   };
 };

@@ -162,6 +162,7 @@ import {
 import { currentUserActor } from './rounds_to_events';
 import {
   copyForThread,
+  threadAccessControlError,
   threadCreatedEvent,
   threadStartedEvent,
   threadWithoutParentHistory,
@@ -1624,6 +1625,10 @@ class ConversationClientImpl implements ConversationClient {
       access: 'updateAccessControl',
       source,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadAccessControlError(current.id);
+        }
+
         const previous = normalizeConversationAccessControl(current.access_control);
         const next = this.buildAccessControlUpdate({ current, update });
         return {
@@ -1652,6 +1657,10 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadAccessControlError(current.id);
+        }
+
         // Public conversations use access_mode filtering; ACL entries are not valid on them.
         if (isPublicConversation(current.access_control)) {
           throw skipWrite(current);
@@ -1719,6 +1728,10 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadAccessControlError(current.id);
+        }
+
         // Public conversations use access_mode filtering; ACL entries are not relevant.
         if (isPublicConversation(current.access_control)) {
           throw skipWrite(current);

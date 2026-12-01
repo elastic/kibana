@@ -219,3 +219,9 @@ export const threadCreatedEvent = (
   data,
   ...envelope,
 });
+
+/** Threads store no access control of their own: their parent's decides. */
+export const threadAccessControlError = (conversationId: string) =>
+  createBadRequestError(
+    `Conversation ${conversationId} is a thread: its access control follows its parent`
+  );

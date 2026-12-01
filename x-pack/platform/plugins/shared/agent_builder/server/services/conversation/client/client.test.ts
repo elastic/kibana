@@ -425,6 +425,11 @@ describe('ConversationClient', () => {
 
       expect(thread.events?.[0].type).toBe(TimelineEventType.threadStarted);
       expect(thread.rounds).toEqual([]);
+      expect(thread.permissions).toEqual({
+        rename: true,
+        delete: true,
+        update_access_control: false,
+      });
     });
 
     it('starts a thread of a parent without events at thread_started', async () => {
@@ -3626,6 +3631,23 @@ describe('ConversationClient', () => {
       jest.useRealTimers();
     });
 
+    it('refuses a thread, whose access control follows its parent', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.updateAccessControl(
+          'conversation-1',
+          { access_mode: ConversationAccessControlMode.Private, entries: [newMember] },
+          { source: 'http_api' }
+        )
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
+    });
+
     it('stamps added_at on new entries and persists the requested mode', async () => {
       mockGetDocumentResponse(createConversationDocument());
 
@@ -3870,6 +3892,23 @@ describe('ConversationClient', () => {
 
     afterEach(() => {
       jest.useRealTimers();
+    });
+
+    it('refuses a thread, whose access control follows its parent', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.addAccessControlEntries(
+          'conversation-1',
+          [{ type: 'user', id: 'user-2', role: ConversationAccessControlRole.Member }],
+          { source: 'http_api' }
+        )
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
     });
 
     it('adds new entries on a private conversation, stamping added_at', async () => {
@@ -4127,6 +4166,21 @@ describe('ConversationClient', () => {
 
     afterEach(() => {
       jest.useRealTimers();
+    });
+
+    it('refuses a thread, whose access control follows its parent', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.removeAccessControlEntries('conversation-1', [{ type: 'user', id: 'user-2' }], {
+          source: 'http_api',
+        })
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
     });
 
     it('removes the given principal and keeps others with their original added_at', async () => {
