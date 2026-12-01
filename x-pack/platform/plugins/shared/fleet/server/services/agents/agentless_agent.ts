@@ -108,7 +108,7 @@ export interface AgentlessRumClient {
   publish(policy: AgentlessRumPolicy, options?: AgentlessRumRequestOptions): Promise<void>;
 }
 
-const RUM_API_PATH = '/api/extensions/v1alpha1/rum-config';
+const RUM_API_PATH = '/api/extensions/v1/rum-config';
 
 const RUM_NOT_CONFIGURED = 'AGENTLESS_RUM_NOT_CONFIGURED';
 

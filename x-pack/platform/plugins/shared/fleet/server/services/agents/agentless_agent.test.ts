@@ -2662,7 +2662,7 @@ describe('getDefaultSettings', () => {
 
 describe('createRumClient', () => {
   // The versioned public route. Change the version here when it moves.
-  const RUM_API_PATH = '/api/extensions/v1alpha1/rum-config';
+  const RUM_API_PATH = '/api/extensions/v1/rum-config';
   const token = 'rum_client.SECRET_TOKEN';
   const minted = {
     id: 'rum_client',

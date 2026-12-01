@@ -103,7 +103,7 @@ Example:
 
 # Testing managed RUM policy recovery
 
-Start the Agentless API with its `/api/extensions/v1alpha1/rum-config` RUM endpoints (including `/_validate`), the `RUMConfig` CRD, and mTLS. Point Kibana at that API using the Fleet Agentless settings and enable the APM preview locally:
+Start the Agentless API with its `/api/extensions/v1/rum-config` RUM endpoints (including `/_validate`), the `RUMConfig` CRD, and mTLS. Point Kibana at that API using the Fleet Agentless settings and enable the APM preview locally:
 
 ```yaml
 xpack.apm.managedRumEnabled: true
@@ -121,5 +121,5 @@ Use the default space and a user with APM settings write access in all spaces. S
 
 1. Send `PUT /internal/apm/rum` with `{"enabled":true,"allowed_origins":["https://example.org"]}`. Confirm the response contains `"published":true`. Kibana asks Agentless API to validate the policy before saving it, so an invalid origin such as `"https://example.org/path"` returns 400 and nothing is saved.
 2. Send `POST /internal/apm/rum/client_tokens`. Copy the token from the response. Kibana stores only the digest and token metadata. A response with `"published":false` means the change was saved and Task Manager will retry publication.
-3. Delete the target's Kubernetes `RUMConfig` in the local test cluster. Within the next Task Manager interval (one minute), check that Agentless API again returns the same active token ID from `GET /api/extensions/v1alpha1/rum-config/client-tokens`.
+3. Delete the target's Kubernetes `RUMConfig` in the local test cluster. Within the next Task Manager interval (one minute), check that Agentless API again returns the same active token ID from `GET /api/extensions/v1/rum-config/client-tokens`.
 4. Send `DELETE /internal/apm/rum/client_tokens/{id}` to revoke the token and verify it stays absent after another publish. Send `DELETE /internal/apm/rum` to publish a deletion revision.
