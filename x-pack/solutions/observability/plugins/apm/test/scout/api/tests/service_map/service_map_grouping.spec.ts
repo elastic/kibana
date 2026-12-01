@@ -138,9 +138,13 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ apiServices }) => {
-      // deleting the space deletes the saved groups in it too
-      await apiServices.spaces.delete(SPACE_ID);
-      await removeServiceMapGroupingOverride(apiServices);
+      try {
+        // deleting the space deletes the saved groups in it too
+        await apiServices.spaces.delete(SPACE_ID);
+      } finally {
+        // even if the space wasn't created, so the flag doesn't stay on for later suites
+        await removeServiceMapGroupingOverride(apiServices);
+      }
     });
 
     apiTest(
