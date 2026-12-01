@@ -16,6 +16,3 @@ export const edgeCountsByKey = (
   counts: DecisionTreeCounts | undefined
 ): Map<string, DecisionEdgeCounts> =>
   new Map((counts?.edges ?? []).map((edgeCounts) => [decisionEdgeKey(edgeCounts), edgeCounts]));
-
-/** Reinforced counts are floats; show at most two decimals. */
-export const formatCount = (value: number): string => String(Math.round(value * 100) / 100);

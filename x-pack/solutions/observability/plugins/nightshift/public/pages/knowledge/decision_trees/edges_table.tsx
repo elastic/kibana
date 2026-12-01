@@ -8,12 +8,13 @@
 import React, { useMemo } from 'react';
 import { EuiBasicTable, type EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { FormattedNumber } from '@kbn/i18n-react';
 import {
   decisionEdgeKey,
   type DecisionEdgeView,
   type DecisionTreeCounts,
 } from '@kbn/nightshift-decision-trees';
-import { edgeCountsByKey, formatCount } from './edge_counts';
+import { edgeCountsByKey } from './edge_counts';
 
 interface EdgesTableProps {
   edges: DecisionEdgeView[];
@@ -68,6 +69,7 @@ export function EdgesTable({ edges, counts }: EdgesTableProps) {
       }),
       width: '90px',
       dataType: 'number',
+      render: (visitCount: number) => <FormattedNumber value={visitCount} />,
     },
     {
       field: 'reinforced_count',
@@ -76,7 +78,10 @@ export function EdgesTable({ edges, counts }: EdgesTableProps) {
       }),
       width: '100px',
       dataType: 'number',
-      render: (reinforcedCount: number) => formatCount(reinforcedCount),
+      // Reinforced counts are floats; show at most two decimals.
+      render: (reinforcedCount: number) => (
+        <FormattedNumber value={reinforcedCount} maximumFractionDigits={2} />
+      ),
     },
   ];
 

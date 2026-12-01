@@ -1181,6 +1181,28 @@ describe('nightshift_submit_optimizer_result counts', () => {
       expect(nodeVisits(committedCounts(store)).X1).toBe(1);
     });
 
+    it.each([
+      ['stops short of an end node', ['S1', 'E1'], 'it ends at E1'],
+      ['starts below the symptom node', ['E1', 'D1', 'E2', 'X1'], 'it starts at E1'],
+    ])('rejects a causal path that %s without writing', async (_, causalPath, where) => {
+      const store = createStore(stored(FULL_TREE));
+
+      const { result } = await runSubmit({
+        store,
+        markdown: '',
+        edited: false,
+        traversals: [traversal({ causal_path: causalPath })],
+      });
+
+      expect('results' in result && result.results[0].data).toEqual({
+        message: expect.stringMatching(
+          new RegExp(`causal_path for .* must run from a symptom node to an end node; ${where}$`)
+        ),
+      });
+      expect(store.commit).not.toHaveBeenCalled();
+      expect(store.updateCounts).not.toHaveBeenCalled();
+    });
+
     it('rejects the traversal when the tree disappears before its counts are written', async () => {
       const store = createStore(stored(FULL_TREE));
       store.updateCounts.mockResolvedValue(undefined);
@@ -1712,6 +1734,27 @@ describe('nightshift_submit_optimizer_result counts', () => {
         visit_count: 0,
         reinforced_count: 1,
       });
+    });
+
+    it('rejects a retry of a reinforced tree whose causal path the edited tree lacks', async () => {
+      const store = createStore(stored(FULL_TREE));
+      const { submit, files } = createTool({
+        store,
+        files: { [ABSOLUTE_PATH]: markdownFor(FULL_TREE) },
+      });
+
+      await submit({
+        symptom_trees: [mainSubmission(), otherSubmission],
+        traversals: [traversal({ causal_path: MAIN_PATH })],
+      });
+      files[ABSOLUTE_PATH] = markdownFor(`${FULL_TREE}\n    E2 --> X3((Bad deploy))`);
+      const second = await submit({
+        symptom_trees: [mainSubmission(), otherSubmission],
+        traversals: [traversal({ causal_path: ['S1', 'E1', 'D1', 'E3', 'X1'] })],
+      });
+
+      expect(resultOf(second).data.message).toMatch(/has no edge E3 --> X1/);
+      expect(commitsFor(store, TREE_ID)).toHaveLength(1);
     });
 
     describe('retry bookkeeping', () => {

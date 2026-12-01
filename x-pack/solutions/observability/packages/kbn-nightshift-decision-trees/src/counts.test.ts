@@ -83,21 +83,23 @@ describe('countsForTree', () => {
     expect(edgeCount(counts, 'S1', 'GONE')).toBeUndefined();
   });
 
-  it('matches counts stored under the condition older parsers gave a ✅️ label', () => {
+  it('combines counts older parsers stored under ✅ variants of one condition', () => {
+    const legacyEntry = (condition: string, count: number, at: string) => ({
+      source_node_id: 'D1',
+      target_node_id: 'E2',
+      condition,
+      visit_count: count,
+      last_visited_at: at,
+      reinforced_count: count,
+      last_reinforced_at: at,
+    });
     const counts = countsForTree(TREE, {
       nodes: [],
-      edges: [
-        {
-          source_node_id: 'D1',
-          target_node_id: 'E2',
-          condition: '\uFE0F yes',
-          visit_count: 2,
-          reinforced_count: 3,
-        },
-      ],
+      // `✅️ yes` was stored as `️ yes` and `✅✅️ yes` as `✅️ yes`; both are the edge labeled `yes`.
+      edges: [legacyEntry('\uFE0F yes', 2, T2), legacyEntry('\u2705\uFE0F yes', 3, T1)],
     });
 
-    expect(edgeCount(counts, 'D1', 'E2', 'yes')).toMatchObject({ reinforced_count: 3 });
+    expect(edgeCount(counts, 'D1', 'E2', 'yes')).toEqual(legacyEntry('yes', 5, T2));
   });
 
   it('keeps one entry for an edge line repeated in the Mermaid', () => {
@@ -332,6 +334,21 @@ describe('reinforcedEdgesBetween', () => {
     expect(reinforcedEdgesBetween(previousCounts, carried)).toEqual([]);
     expect(reinforcedEdgesBetween(previousCounts, reinforced)).toEqual([
       expect.objectContaining({ source_node_id: 'S1', target_node_id: 'E1', reinforced_count: 3 }),
+    ]);
+  });
+
+  it('reports a reinforcement stamped earlier than the newest one before it', () => {
+    // A racing submit or a skewed clock can stamp a new reinforcement before the stored ones.
+    const before = reinforcePath({ tree: TREE, path: MAIN_PATH.slice(2), now: T2 });
+    const after = reinforcePath({
+      tree: TREE,
+      counts: before,
+      path: MAIN_PATH.slice(0, 1),
+      now: T1,
+    });
+
+    expect(reinforcedEdgesBetween(before, after)).toEqual([
+      expect.objectContaining({ source_node_id: 'S1', target_node_id: 'E1', reinforced_count: 1 }),
     ]);
   });
 });

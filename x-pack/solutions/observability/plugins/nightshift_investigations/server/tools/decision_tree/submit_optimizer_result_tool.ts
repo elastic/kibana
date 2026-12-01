@@ -27,6 +27,7 @@ import {
   parseStoredDecisionTree,
   recordVisit,
   reinforcePath,
+  resolveEdgeRefs,
   stripCheckmarks,
   symptomFilePath,
   symptomSlugError,
@@ -771,16 +772,46 @@ const edgesOf = (steps: Traversal['visited_path'], treeId: string) => {
 };
 
 /**
+ * A causal path must be edges of `tree` from a symptom node to an end node. It is checked even when
+ * a retry does not count it again, so the tree being saved never names a path it does not have.
+ */
+const assertCausalPath = (tree: DecisionTreeView, { causal_path: causalPath }: Traversal): void => {
+  const { tree_id: treeId, nodes } = tree;
+  const causalEdges = edgesOf(causalPath, treeId);
+  if (causalEdges.length === 0) {
+    return;
+  }
+  resolveEdgeRefs(tree, causalEdges);
+  const nodeTypes = new Map(nodes.map(({ node_id: nodeId, node_type: type }) => [nodeId, type]));
+  const { source_node_id: firstNodeId } = causalEdges[0];
+  const { target_node_id: lastNodeId } = causalEdges[causalEdges.length - 1];
+  const reject = (where: string): never => {
+    throw new DecisionTreeValidationError(
+      treeId,
+      `causal_path for ${treeId} must run from a symptom node to an end node; ${where}`
+    );
+  };
+  if (nodeTypes.get(firstNodeId) !== 'symptom') {
+    reject(`it starts at ${firstNodeId}`);
+  }
+  if (nodeTypes.get(lastNodeId) !== 'end') {
+    reject(`it ends at ${lastNodeId}`);
+  }
+};
+
+/**
  * Records the parts of a traversal `counting` allows on `counts`: a visit along `visited_path`,
- * then reinforcement along `causal_path`. Both paths are validated either way.
+ * then reinforcement along `causal_path`. The causal path is checked either way.
  */
 const applyTraversal = (
   tree: DecisionTreeView,
   counts: DecisionTreeCounts,
-  { visited_path: visitedPath, causal_path: causalPath, tree_id: treeId }: Traversal,
+  traversal: Traversal,
   now: string,
   counting: TraversalCounting
 ): DecisionTreeCounts => {
+  const { visited_path: visitedPath, causal_path: causalPath, tree_id: treeId } = traversal;
+  assertCausalPath(tree, traversal);
   const visitedEdges = edgesOf(visitedPath, treeId);
   const causalEdges = edgesOf(causalPath, treeId);
   const visited =

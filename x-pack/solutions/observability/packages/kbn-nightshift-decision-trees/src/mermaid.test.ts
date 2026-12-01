@@ -182,6 +182,7 @@ ${TREE}
     E2 -- ✅ --> X4((Escalate))
     E2 -->|"✅ retries"| X5((Retry storm))
     E2 -->|✅✅ errors| X6((Error storm))
+    E2 -->|\u00a0✅ timeouts| X7((Timeout))
     E7[Check -- ✅ pods]
 \`\`\`
 `;
@@ -197,6 +198,7 @@ ${TREE}
         .replace('E2 -- ✅ --> X4', 'E2 --> X4')
         .replace('|"✅ retries"|', '|"retries"|')
         .replace('|✅✅ errors|', '|errors|')
+        .replace('|\u00a0✅ timeouts|', '|\u00a0timeouts|')
     );
     expect(parseMermaidDecisionTree(extractMermaid(stripped))).toEqual(
       parseMermaidDecisionTree(extractMermaid(LEGACY))

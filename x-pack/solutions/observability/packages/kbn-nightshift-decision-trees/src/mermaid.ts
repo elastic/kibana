@@ -33,11 +33,16 @@ const NODE_PATTERNS: ReadonlyArray<readonly [DecisionNodeType, RegExp]> = [
 const ARROW_RE =
   /^(?<left>.+?)(?<leftGap>\s*)(?:(?<dashOpen>--\s*"?)(?<dashCondition>[^"|>]+?)(?<dashClose>"?\s*))?(?<arrow>-->|---)(?<arrowGap>\s*)(?:(?<pipeOpen>\|)(?<pipeCondition>[^|]*)(?<pipeClose>\|\s*))?(?<right>.+)$/;
 
-/** Legacy markers older prompts put at the start of edge labels; they carry no meaning now. */
-const CHECKMARK_PREFIX_RE = /^(?:\u2705\uFE0F?\s*)+/;
+/**
+ * The legacy ✅ markers older prompts put at the start of edge labels; they carry no meaning now.
+ * A lone U+FE0F belongs to the run too, as older parsers kept the one a stripped `✅️` left behind.
+ */
+const CHECKMARK_RUN = String.raw`(?:[\u2705\uFE0F]\s*)+`;
 
-/** The legacy ✅ run opening a raw label, after any opening quote, which it keeps. */
-const LABEL_CHECKMARKS_RE = /^([ \t]*["']?[ \t]*)(?:\u2705\uFE0F?[ \t]*)+/;
+const CHECKMARK_PREFIX_RE = new RegExp(`^${CHECKMARK_RUN}`);
+
+/** The ✅ run opening a raw label, after any opening quote, which it keeps. Applied per line. */
+const LABEL_CHECKMARKS_RE = new RegExp(String.raw`^(\s*["']?\s*)${CHECKMARK_RUN}`);
 
 const QUOTES_AND_SPACE_RE = /["'\s]/g;
 
@@ -73,11 +78,14 @@ const splitLinesKeepEnds = (text: string): string[] => {
   return lines;
 };
 
+/** Drops a leading legacy ✅ run from an unquoted condition; nothing left means an unlabeled edge. */
+export const conditionWithoutCheckmarks = (condition: string): string =>
+  condition.replace(CHECKMARK_PREFIX_RE, '').trim() || UNLABELED_EDGE_CONDITION;
+
 /** Cleans a raw edge label into its condition, dropping quotes and any legacy leading ✅. */
 export const parseEdgeCondition = (rawCondition: string): { condition: string } => {
   const unquoted = rawCondition.trim().replace(SURROUNDING_QUOTES_RE, '').trim();
-  const condition = unquoted.replace(CHECKMARK_PREFIX_RE, '').trim();
-  return { condition: condition || UNLABELED_EDGE_CONDITION };
+  return { condition: conditionWithoutCheckmarks(unquoted) };
 };
 
 /** Rebuilds a label without its leading ✅ run; a label that held only ✅ becomes `whenEmpty`. */
