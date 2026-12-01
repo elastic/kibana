@@ -135,6 +135,7 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'workflowsManagement.pages.enabled (boolean?)',
   'xpack.actions.auth.ears.enableExperimental (boolean?)',
   'xpack.actions.auth.ears.enabled (boolean?)',
+  'xpack.actions.catalog.enabled (boolean?|false?)',
   'xpack.actions.email.domain_allowlist (array?)',
   'xpack.actions.email.services.enabled (array?)',
   'xpack.actions.inboundEvents.enabled (boolean?)',
@@ -184,6 +185,8 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'xpack.cloud.create_deployment_url (string?)',
   'xpack.cloud.create_project_url (string?|never)',
   'xpack.cloud.isSaasContainer (boolean?)',
+  'xpack.cloud.isFedrampHigh (boolean?)',
+  'xpack.cloud.isElasticCloudHosted (boolean?)',
   'xpack.cloud.profile_url (string?)',
   'xpack.cloud.performance_url (string?)',
   'xpack.cloud.users_and_roles_url (string?)',
@@ -212,7 +215,6 @@ const EXPECTED_EXPOSED_CONFIG_KEYS = [
   'xpack.fleet.internal.excludeDataStreamTypes (array?)',
   'xpack.fleet.internal.fleetServerStandalone (boolean?)',
   'xpack.fleet.internal.onlyAllowAgentUpgradeToKnownVersions (boolean?)',
-  'xpack.fleet.developer.maxAgentPoliciesWithInactivityTimeout (number?)',
   'xpack.fleet.integrationsHomeOverride (string?)',
   'xpack.fleet.prereleaseEnabledByDefault (boolean?)',
   'xpack.fleet.hideDashboards (boolean?)',
@@ -443,8 +445,6 @@ const EXPECTED_ANONYMOUS_EXPOSED_CONFIG_KEYS = [
   'telemetry.optIn (boolean?)',
   'telemetry.sendUsageFrom (server?|browser?)',
   'telemetry.sendUsageTo (prod?|staging?)',
-  'usageCollection.uiCounters.debug (boolean?)',
-  'usageCollection.uiCounters.enabled (boolean?)',
 ];
 
 /**
