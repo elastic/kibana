@@ -52,7 +52,7 @@ export const EntityInventorySearchBar = () => {
     >
       <EuiFlexItem>
         <SearchBar
-          key={searchBarKey}
+          key={`${entityCategory}:${searchBarKey}`}
           appName={ENTITY_INVENTORY_APP_NAME}
           dataTestSubj="entityInventorySearchBar"
           displayStyle="inPage"
