@@ -12,6 +12,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import {
   RETRY_WAIT_MS,
+  getSettlingPollInterval,
   isDecisionShown,
   isInFlux,
   retryOnTransientError,
@@ -29,6 +30,8 @@ import {
   PROPOSALS_INTERNAL_URL,
   PROPOSALS_API_VERSION,
   MAX_PROPOSALS_PAGE_SIZE,
+  PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_FAST_SETTLING_WINDOW_MS,
   PROPOSAL_SETTLING_POLL_INTERVAL_MS,
 } from '@kbn/proposals-common';
 import { queryKeys } from '../query_keys';
@@ -39,10 +42,11 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
   useKibana: jest.fn(),
 }));
 
-// A short poll interval keeps the polling tests fast. They use real timers.
+// Short poll intervals keep the polling tests that use real timers fast.
 jest.mock('@kbn/proposals-common', () => ({
   ...jest.requireActual('@kbn/proposals-common'),
   PROPOSAL_SETTLING_POLL_INTERVAL_MS: 50,
+  PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS: 10,
 }));
 
 const useKibanaMock = useKibana as jest.MockedFunction<typeof useKibana>;
@@ -254,6 +258,52 @@ describe('isInFlux', () => {
     inFlightDecisions.markUnseen('approve', 'gated-1');
 
     expect(isInFlux({ id: 'gated-1', status: 'pending', gate: 'workflow' })).toBe(true);
+  });
+});
+
+describe('getSettlingPollInterval', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const running = { id: 'run-1', decision: 'approved', status: 'executing' } as const;
+
+  it('does not poll when no proposal is in flux', () => {
+    expect(
+      getSettlingPollInterval([
+        { id: 'p-1', status: 'pending' },
+        { id: 'p-2', decision: 'approved', status: 'succeeded' },
+      ])
+    ).toBe(false);
+  });
+
+  it('polls at the regular interval for a proposal this tab did not approve', () => {
+    expect(getSettlingPollInterval([running])).toBe(PROPOSAL_SETTLING_POLL_INTERVAL_MS);
+  });
+
+  it('polls faster for a proposal this tab approved, until the window ends', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(4_000_000);
+    inFlightDecisions.recordApproval('run-1');
+
+    now.mockReturnValue(4_000_000 + PROPOSAL_FAST_SETTLING_WINDOW_MS - 1);
+    expect(getSettlingPollInterval([running])).toBe(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+
+    now.mockReturnValue(4_000_000 + PROPOSAL_FAST_SETTLING_WINDOW_MS);
+    expect(getSettlingPollInterval([running])).toBe(PROPOSAL_SETTLING_POLL_INTERVAL_MS);
+  });
+
+  it('polls faster when any listed proposal is one this tab approved', () => {
+    inFlightDecisions.recordApproval('run-2');
+
+    expect(
+      getSettlingPollInterval([running, { id: 'run-2', decision: 'approved', status: 'executing' }])
+    ).toBe(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+  });
+
+  it('does not poll for a proposal this tab approved once it has settled', () => {
+    inFlightDecisions.recordApproval('done-1');
+
+    expect(
+      getSettlingPollInterval([{ id: 'done-1', decision: 'approved', status: 'succeeded' }])
+    ).toBe(false);
   });
 });
 
@@ -553,6 +603,34 @@ describe('useProposal', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBeInstanceOf(Error);
+  });
+
+  it('polls a proposal this tab approved at the faster interval, and at the regular one once the window ends', async () => {
+    jest.useFakeTimers();
+    try {
+      const http = makeHttp();
+      http.get.mockResolvedValue({ id: 'run-1', decision: 'approved', status: 'executing' });
+      useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+        typeof useKibana
+      >);
+      inFlightDecisions.recordApproval('run-1');
+
+      const { Wrapper } = createWrapper();
+      renderHook(() => useProposal('run-1'), { wrapper: Wrapper });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS * 3);
+      });
+      expect(http.get).toHaveBeenCalledTimes(4);
+
+      // Only the clock moves. The poll that is already due is the last one at the faster interval.
+      jest.setSystemTime(Date.now() + PROPOSAL_FAST_SETTLING_WINDOW_MS);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(PROPOSAL_SETTLING_POLL_INTERVAL_MS * 2);
+      });
+      expect(http.get).toHaveBeenCalledTimes(6);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   describe('when a later revision loads', () => {
@@ -1422,6 +1500,41 @@ describe('useApproveProposal', () => {
 
     await expect(result.current.mutateAsync({ id: 'p-1', body: {} })).rejects.toThrow('HTTP 409');
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.proposals.all });
+  });
+
+  it('polls the proposal faster once the server accepts the approval', async () => {
+    const http = makeHttp();
+    http.post.mockResolvedValue({ id: 'p-1', status: 'pending' });
+    http.get.mockResolvedValue({ decision: 'approved' });
+    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+      typeof useKibana
+    >);
+
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
+    await result.current.mutateAsync({ id: 'p-1', body: {} });
+
+    expect(
+      getSettlingPollInterval([{ id: 'p-1', decision: 'approved', status: 'executing' }])
+    ).toBe(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+  });
+
+  it('does not poll faster when the server rejects the approval', async () => {
+    const http = makeHttp();
+    http.post.mockRejectedValue(makeHttpFetchError(409));
+    // Another approval won, and its action is running.
+    http.get.mockResolvedValue({ id: 'p-1', decision: 'approved', status: 'executing' });
+    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+      typeof useKibana
+    >);
+
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
+    await expect(result.current.mutateAsync({ id: 'p-1', body: {} })).rejects.toThrow('HTTP 409');
+
+    expect(
+      getSettlingPollInterval([{ id: 'p-1', decision: 'approved', status: 'executing' }])
+    ).toBe(PROPOSAL_SETTLING_POLL_INTERVAL_MS);
   });
 
   it('refetches again once the decision that won is searchable', async () => {
