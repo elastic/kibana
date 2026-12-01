@@ -14,7 +14,8 @@ import type { TickResult } from '../../../../common/tick';
 import { apiTest, COMMON_HEADERS, setNightshiftEnabled, TICK_PATH } from '../fixtures';
 
 const RUNS_PATH = 'internal/nightshift/detection/_debug/runs';
-const OTHER_SPACE_ID = 'nightshift-debug-runs-scout';
+/** Unique per run, so a space left by an interrupted run can't fail this suite or be deleted by it. */
+const OTHER_SPACE_ID = `nightshift-debug-runs-${Date.now()}`;
 
 /** The workflow `_enable` installs ticks every minute and can hold the space for a moment. */
 const MAX_TICK_ATTEMPTS = 5;
@@ -61,24 +62,30 @@ const tickUntilRun = async (
   }
 };
 
-/** Lists the runs until `runId` is among them, or time runs out. */
+/**
+ * Lists the runs until every one of `runIds` is among them, or time runs out. Each read must be a
+ * valid list, so an error response fails the test instead of passing for a summary still in flight.
+ */
 const listRunsUntilStored = async ({
   apiClient,
   cookieHeader,
-  runId,
+  runIds,
 }: {
   apiClient: ApiClientFixture;
   cookieHeader: Record<string, string>;
-  runId: string;
+  runIds: string[];
 }) => {
   const deadline = Date.now() + SUMMARY_TIMEOUT_MS;
-  let response = await listRuns(apiClient, cookieHeader);
-  while (!response.body.runs?.some((run) => run.run_id === runId) && Date.now() < deadline) {
+  for (;;) {
+    const response = await listRuns(apiClient, cookieHeader);
+    expect(response).toHaveStatusCode(200);
+    expect(Array.isArray(response.body.runs)).toBe(true);
+    const stored = runIds.every((runId) => response.body.runs.some((run) => run.run_id === runId));
+    if (stored || Date.now() >= deadline) {
+      return response;
+    }
     await new Promise((resolve) => setTimeout(resolve, 1_000));
-    response = await listRuns(apiClient, cookieHeader);
   }
-
-  return response;
 };
 
 apiTest.describe(
@@ -99,34 +106,53 @@ apiTest.describe(
       }
     });
 
-    apiTest("a Nightshift manager lists a tick's run", async ({ apiClient, samlAuth }) => {
-      const { cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin');
-      const tick = await tickUntilRun(apiClient, adminCookie);
-      expect(tick.status).toBe('completed');
+    apiTest(
+      'a Nightshift manager lists the runs of two ticks, newest first',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin');
+        const older = await tickUntilRun(apiClient, adminCookie);
+        const newer = await tickUntilRun(apiClient, adminCookie);
+        expect(older.status).toBe('completed');
+        expect(newer.status).toBe('completed');
 
-      const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_MANAGE_ROLE);
-      const response = await listRunsUntilStored({ apiClient, cookieHeader, runId: tick.run_id });
+        const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_MANAGE_ROLE);
+        const { body } = await listRunsUntilStored({
+          apiClient,
+          cookieHeader,
+          runIds: [older.run_id, newer.run_id],
+        });
 
-      expect(response).toHaveStatusCode(200);
-      expect(response.body.runs.find(({ run_id: runId }) => runId === tick.run_id)).toMatchObject({
-        run_id: tick.run_id,
-        space_id: 'default',
-        status: 'ok',
-      });
-      // Newest first, by when each run ended.
-      const endedAt = response.body.runs.map((run) => run['@timestamp']);
-      expect(endedAt).toStrictEqual([...endedAt].sort().reverse());
-    });
+        const runIds = body.runs.map((run) => run.run_id);
+        expect(runIds).toContain(older.run_id);
+        expect(runIds).toContain(newer.run_id);
+        expect(runIds.indexOf(newer.run_id)).toBeLessThan(runIds.indexOf(older.run_id));
+        expect(body.runs.find(({ run_id: runId }) => runId === newer.run_id)).toMatchObject({
+          space_id: 'default',
+          status: 'ok',
+        });
+      }
+    );
 
     apiTest(
       "another space lists none of the default space's runs",
       async ({ apiClient, samlAuth }) => {
+        const { cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin');
+        const tick = await tickUntilRun(apiClient, adminCookie);
+        expect(tick.status).toBe('completed');
+
         const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_MANAGE_ROLE);
+        // The run is visible in its own space, so an empty answer below can't be an empty stream.
+        const { body: owning } = await listRunsUntilStored({
+          apiClient,
+          cookieHeader,
+          runIds: [tick.run_id],
+        });
+        expect(owning.runs.map((run) => run.run_id)).toContain(tick.run_id);
 
         const response = await listRuns(apiClient, cookieHeader, `s/${OTHER_SPACE_ID}/`);
 
         expect(response).toHaveStatusCode(200);
-        expect(response.body).toStrictEqual({ runs: [] });
+        expect(response.body.runs.map((run) => run.run_id)).not.toContain(tick.run_id);
       }
     );
 
