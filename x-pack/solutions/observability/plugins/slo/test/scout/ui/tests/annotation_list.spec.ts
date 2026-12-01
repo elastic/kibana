@@ -14,8 +14,7 @@ import {
   uniqueAnnotationNames,
 } from '../fixtures/annotation_helpers';
 
-// Failing: See https://github.com/elastic/kibana/issues/290729
-test.describe.skip(
+test.describe(
   'Annotations List',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
