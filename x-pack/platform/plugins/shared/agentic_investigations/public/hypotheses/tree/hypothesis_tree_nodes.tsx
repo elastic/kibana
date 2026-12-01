@@ -86,7 +86,10 @@ interface HypothesisTreeActionsContextValue {
   onToggleActions: () => void;
   /** Expands the hypothesis row, or folds it again. */
   onToggleHypotheses: () => void;
-  /** Whether the node should take focus because the hypotheses toggle just used is gone. */
+  /**
+   * Whether the node should take focus because the hypotheses toggle just used is gone; the
+   * request lapses after a short while.
+   */
   isHypothesesFocusTarget: (nodeId: string) => boolean;
   /** Called once the focus target has taken focus. */
   onHypothesesFocusTargetFocused: () => void;
@@ -102,9 +105,6 @@ export const HypothesisTreeActionsContext = createContext<HypothesisTreeActionsC
   onHypothesesFocusTargetFocused: () => {},
 });
 
-/** How long a node that should take focus waits for React Flow to measure and show it. */
-const FOCUS_TIMEOUT_MS = 2000;
-
 /** Focuses the node's element when it appears because a hypotheses toggle was just used. */
 const useHypothesesToggleFocus = <T extends HTMLElement>(nodeId: string): React.RefObject<T> => {
   const ref = useRef<T>(null);
@@ -112,7 +112,6 @@ const useHypothesesToggleFocus = <T extends HTMLElement>(nodeId: string): React.
     HypothesisTreeActionsContext
   );
   useEffect(() => {
-    const deadline = performance.now() + FOCUS_TIMEOUT_MS;
     let frame = 0;
     // React Flow hides a new node until it is measured, and a hidden element cannot take focus.
     const focus = () => {
@@ -124,7 +123,7 @@ const useHypothesesToggleFocus = <T extends HTMLElement>(nodeId: string): React.
       element.focus({ preventScroll: true });
       if (document.activeElement === element) {
         onHypothesesFocusTargetFocused();
-      } else if (performance.now() < deadline) {
+      } else {
         frame = requestAnimationFrame(focus);
       }
     };

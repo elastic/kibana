@@ -86,6 +86,8 @@ const DETAIL_PANEL_WIDTH = 380;
 const DETAIL_PANEL_MARGIN = 15;
 const CENTRE_DURATION_MS = 300;
 const DIMMED_OPACITY = 0.45;
+/** How long the node that should take focus after a hypotheses toggle waits to be shown. */
+const HYPOTHESES_FOCUS_TIMEOUT_MS = 2000;
 
 const selectCanvasWidth = ({ width }: ReactFlowState): number => width;
 const selectCanvasHeight = ({ height }: ReactFlowState): number => height;
@@ -347,15 +349,37 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   // Expanding removes the "+N more" card, so focus moves on to the first hypothesis it revealed;
   // folding brings the card back and focus returns to it.
   const hypothesesFocusTargetRef = useRef<string | null>(null);
+  const hypothesesFocusTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const isHypothesesFocusTarget = useCallback(
     (nodeId: string): boolean => hypothesesFocusTargetRef.current === nodeId,
     []
   );
-  const onHypothesesFocusTargetFocused = useCallback(() => {
+  const clearHypothesesFocusTarget = useCallback(() => {
+    clearTimeout(hypothesesFocusTimeoutRef.current);
     hypothesesFocusTargetRef.current = null;
   }, []);
+  // A request the target never took, for example because it was removed before React Flow showed
+  // it, must not steal focus when a later update brings the same node back.
+  const setHypothesesFocusTarget = useCallback(
+    (nodeId: string | null) => {
+      clearHypothesesFocusTarget();
+      hypothesesFocusTargetRef.current = nodeId;
+      hypothesesFocusTimeoutRef.current = setTimeout(
+        clearHypothesesFocusTarget,
+        HYPOTHESES_FOCUS_TIMEOUT_MS
+      );
+    },
+    [clearHypothesesFocusTarget]
+  );
+  useEffect(() => clearHypothesesFocusTarget, [clearHypothesesFocusTarget]);
 
   const toggleHypotheses = useCallback(() => {
+    const focusTargetId = isHypothesesExpanded
+      ? HYPOTHESIS_TREE_NODE_IDS.moreHypotheses
+      : (buildHypothesisGraph(input, { isActionsExpanded, isHypothesesExpanded: true }).nodes.find(
+          ({ id, data }) =>
+            data.kind === 'hypothesis' && !graph.nodes.some((shown) => shown.id === id)
+        )?.id ?? null);
     const isFoldingOpenHypothesis =
       isHypothesesExpanded &&
       selectedNodeId !== null &&
@@ -365,18 +389,20 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     if (isFoldingOpenHypothesis) {
       clearSelection();
     } else if (selectedNodeId !== null) {
-      toggledFoldIdRef.current = isHypothesesExpanded
-        ? HYPOTHESIS_TREE_NODE_IDS.moreHypotheses
-        : HYPOTHESIS_TREE_NODE_IDS.hypotheses;
+      // Keep the node that takes focus in view beside the details panel.
+      toggledFoldIdRef.current = focusTargetId ?? HYPOTHESIS_TREE_NODE_IDS.hypotheses;
     }
-    hypothesesFocusTargetRef.current = isHypothesesExpanded
-      ? HYPOTHESIS_TREE_NODE_IDS.moreHypotheses
-      : (buildHypothesisGraph(input, { isActionsExpanded, isHypothesesExpanded: true }).nodes.find(
-          ({ id, data }) =>
-            data.kind === 'hypothesis' && !graph.nodes.some((shown) => shown.id === id)
-        )?.id ?? null);
+    setHypothesesFocusTarget(focusTargetId);
     setIsHypothesesExpanded(!isHypothesesExpanded);
-  }, [clearSelection, graph.nodes, input, isActionsExpanded, isHypothesesExpanded, selectedNodeId]);
+  }, [
+    clearSelection,
+    graph.nodes,
+    input,
+    isActionsExpanded,
+    isHypothesesExpanded,
+    selectedNodeId,
+    setHypothesesFocusTarget,
+  ]);
 
   const selectNode = useCallback(
     (id: string) => {
@@ -435,17 +461,17 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       },
       onToggleHypotheses: toggleHypotheses,
       isHypothesesFocusTarget,
-      onHypothesesFocusTargetFocused,
+      onHypothesesFocusTargetFocused: clearHypothesesFocusTarget,
     }),
     [
       centreOnNode,
+      clearHypothesesFocusTarget,
       clearSelection,
       isActionsExpanded,
       isHypothesesFocusTarget,
       selectNode,
       selectedActionIndex,
       selectedNodeId,
-      onHypothesesFocusTargetFocused,
       toggleHypotheses,
     ]
   );
