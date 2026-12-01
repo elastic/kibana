@@ -11,9 +11,12 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { render, screen, within } from '@testing-library/react';
 import React from 'react';
+import { EDITED_AT_ATTRIBUTE, EDITED_BY_ATTRIBUTE } from '../../../../../../common/dreaming';
 import type { KiDocument } from '../../../../../../common/http_api/knowledge_indicators';
 import { buildKiMetadataListItems } from './view_ki_metadata_helpers';
 import type { KiGovernanceView } from './view_ki_document_helpers';
+
+const DREAMING_WORKFLOW_ID = 'system-context-engine-dreaming-ai-index-1';
 
 const renderItems = (kiId: string, document: KiDocument, governance: KiGovernanceView = {}) => {
   const items = buildKiMetadataListItems(kiId, document, governance);
@@ -70,6 +73,16 @@ describe('buildKiMetadataListItems', () => {
     expect(screen.getByTestId('title-Updated')).toBeInTheDocument();
   });
 
+  it('does not render an Edited row when edit attributes exist', () => {
+    renderItems('ki-1', {
+      attributes: {
+        [EDITED_AT_ATTRIBUTE]: '2026-03-01T10:00:00.000Z',
+        [EDITED_BY_ATTRIBUTE]: 'workflow://edit-wf',
+      },
+    });
+    expect(screen.queryByTestId('title-Edited')).not.toBeInTheDocument();
+  });
+
   it('includes expires at when set', () => {
     renderItems('ki-1', { expires_at: '2027-01-01T00:00:00.000Z' });
     expect(screen.getByTestId('title-Expires at')).toBeInTheDocument();
@@ -91,5 +104,112 @@ describe('buildKiMetadataListItems', () => {
   it('ignores tags when they are not an array', () => {
     renderItems('ki-1', { tags: 'not-an-array' as unknown as string[] });
     expect(screen.queryByTestId('contextViewKiTagsList')).not.toBeInTheDocument();
+  });
+
+  describe('Visible in spaces', () => {
+    it('shows All spaces when permissions are absent but created by dreaming', () => {
+      renderItems(
+        'ki-1',
+        {},
+        { createdBy: { uri: `workflow://${DREAMING_WORKFLOW_ID}`, metadata: {} } }
+      );
+      expect(screen.getByTestId('title-Visible in spaces')).toBeInTheDocument();
+      expect(screen.getByTestId('contextViewKiVisibleIn')).toHaveTextContent(/^All spaces$/);
+    });
+
+    it('shows All spaces when any privilege space is *', () => {
+      renderItems('ki-1', {
+        permissions: {
+          kibana: { privileges: [{ space: 'default' }, { space: '*' }] },
+        },
+      });
+      expect(screen.getByTestId('contextViewKiVisibleIn')).toHaveTextContent(/^All spaces$/);
+    });
+
+    it('shows All spaces when permissions exist but privileges are empty', () => {
+      renderItems('ki-1', { permissions: { kibana: { privileges: [] } } });
+      expect(screen.getByTestId('contextViewKiVisibleIn')).toHaveTextContent(/^All spaces$/);
+    });
+
+    it('shows one space badge', () => {
+      renderItems('ki-1', {
+        permissions: {
+          kibana: { privileges: [{ space: 'marketing' }] },
+        },
+      });
+      const visibleIn = screen.getByTestId('contextViewKiVisibleIn');
+      expect(within(visibleIn).getByText('marketing')).toBeInTheDocument();
+      expect(within(visibleIn).queryByText('All spaces')).not.toBeInTheDocument();
+    });
+
+    it('shows a badge when privileges is a single object', () => {
+      renderItems('ki-1', {
+        permissions: { kibana: { privileges: { space: 'marketing', name: ['read'] } } },
+      });
+      const visibleIn = screen.getByTestId('contextViewKiVisibleIn');
+      expect(within(visibleIn).getByText('marketing')).toBeInTheDocument();
+      expect(within(visibleIn).queryByText('All spaces')).not.toBeInTheDocument();
+    });
+
+    it('shows a badge per distinct space', () => {
+      renderItems('ki-1', {
+        permissions: {
+          kibana: {
+            privileges: [
+              { space: 'default', name: ['read'] },
+              { space: 'marketing' },
+              { space: 'default', count: 2 },
+            ],
+          },
+        },
+      });
+      const visibleIn = screen.getByTestId('contextViewKiVisibleIn');
+      expect(within(visibleIn).getByText('default')).toBeInTheDocument();
+      expect(within(visibleIn).getByText('marketing')).toBeInTheDocument();
+    });
+
+    it('shows All spaces without permissions and a non-dreaming creator', () => {
+      renderItems('ki-1', {}, { createdBy: { uri: 'workflow://custom-wf', metadata: {} } });
+      expect(screen.getByTestId('title-Visible in spaces')).toBeInTheDocument();
+      expect(screen.getByTestId('contextViewKiVisibleIn')).toHaveTextContent(/^All spaces$/);
+    });
+  });
+
+  describe('Created provenance', () => {
+    it('labels dreaming workflow as Dreaming with workflow link', () => {
+      renderItems(
+        'ki-1',
+        { '@timestamp': '2026-11-25T10:00:00.000Z' },
+        { createdBy: { uri: `workflow://${DREAMING_WORKFLOW_ID}`, metadata: {} } }
+      );
+      const created = screen.getByTestId('desc-Created');
+      expect(within(created).getByRole('link', { name: 'Dreaming' })).toHaveAttribute(
+        'href',
+        `/app/workflows/${DREAMING_WORKFLOW_ID}`
+      );
+      expect(
+        within(created).queryByRole('link', { name: DREAMING_WORKFLOW_ID })
+      ).not.toBeInTheDocument();
+    });
+
+    it('labels the dreaming workflow as Dreaming in the Updated row too', () => {
+      renderItems(
+        'ki-1',
+        { updated_at: '2026-11-25T10:00:00.000Z' },
+        { updatedBy: { uri: `workflow://${DREAMING_WORKFLOW_ID}`, metadata: {} } }
+      );
+      const updated = screen.getByTestId('desc-Updated');
+      expect(within(updated).getByRole('link', { name: 'Dreaming' })).toBeInTheDocument();
+    });
+
+    it('keeps non-dreaming workflow writer label unchanged', () => {
+      renderItems(
+        'ki-1',
+        { '@timestamp': '2026-01-15T12:00:00.000Z' },
+        { createdBy: { uri: 'workflow://custom-wf', metadata: {} } }
+      );
+      expect(screen.getByRole('link', { name: 'custom-wf' })).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Dreaming' })).not.toBeInTheDocument();
+    });
   });
 });
