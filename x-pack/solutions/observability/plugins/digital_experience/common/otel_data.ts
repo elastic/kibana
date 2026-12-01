@@ -23,6 +23,19 @@ export const ENVIRONMENT_FIELDS: readonly string[] = [
 export const OTEL_LOGS_INDEX = 'logs-*.otel-*';
 export const OTEL_TRACES_INDEX = 'traces-*.otel-*';
 
+/**
+ * The session replay records, which `OTEL_LOGS_INDEX` matches too (see `EVENT_REPLAY_EVENT`).
+ */
+export const OTEL_REPLAY_LOGS_INDEX = 'logs-rum.replay.otel-*';
+
+/**
+ * The logs without the replay records, for a query that counts what users did: a replay record
+ * carries the session's id and application but not its sampling rate, so it would count the
+ * session once more as one recorded in full, and outnumbers the telemetry by orders of magnitude.
+ * The `-` leaves an index out of an ES|QL `FROM`.
+ */
+export const OTEL_TELEMETRY_LOGS_INDEX = `${OTEL_LOGS_INDEX},-${OTEL_REPLAY_LOGS_INDEX}`;
+
 /** `telemetry.sdk.language` of the browser SDKs; the OTel indices also hold backend services. */
 export const BROWSER_SDK_LANGUAGE = 'webjs';
 

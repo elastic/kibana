@@ -28,6 +28,14 @@ export const FIELD_VALUE_LABELS: Record<string, Record<string, string>> = Object
 );
 
 /**
+ * The fields whose values a filter reads as pages: the URL without its query string and without
+ * its fragment, unless the fragment is a route (`#/orders/7`). A page is then the same page for
+ * every campaign or tracking parameter, as in Top pages, which would otherwise count each URL
+ * apart. The route the app reports is a page already.
+ */
+export const PAGE_PATH_FIELDS: readonly string[] = [SOURCE_URL_FIELD];
+
+/**
  * The fields each filter reads, in priority order. The session summaries' lists come first, so a
  * browser, OS, device or country means the same in the Overview and the Sessions where they have
  * one; the device then falls back to `browser.mobile`.
@@ -39,7 +47,7 @@ export const FILTER_SOURCE_FIELDS: Record<OverviewFilterName, readonly string[]>
   country: SESSION_ATTRIBUTE_FIELDS.countryIso,
   appVersion: SOURCE_APP_VERSION_FIELDS,
   // The route the app reports, like `/products/{slug}`, groups the URLs of a page; without one, as
-  // with an SDK that doesn't add routes, the page is its URL
+  // with an SDK that doesn't add routes, the page is its URL's path (`PAGE_PATH_FIELDS`)
   pageUrl: [SOURCE_URL_TEMPLATE_FIELD, SOURCE_URL_FIELD],
   // The text of the URL itself, which the route doesn't have
   pageContains: [SOURCE_URL_FIELD],
