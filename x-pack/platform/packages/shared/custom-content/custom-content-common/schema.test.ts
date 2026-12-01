@@ -16,6 +16,7 @@ import {
   customContentStateSchema,
   customContentPanelUpdateSchema,
   customContentDataQueriesSchema,
+  isAddedDataQuery,
 } from './schema';
 
 describe('customContentStateSchema', () => {
@@ -189,6 +190,41 @@ describe('customContentDataQueriesSchema', () => {
     expect(customContentDataQueriesSchema.safeParse([{ index: 'a'.repeat(257) }]).success).toBe(
       false
     );
+  });
+});
+
+describe('isAddedDataQuery', () => {
+  it('counts an entry past the current queries as added, and a removal never', () => {
+    expect(isAddedDataQuery({ esql: 'FROM x' }, 2, 2)).toBe(true);
+    expect(isAddedDataQuery({}, 1, 2)).toBe(false);
+    expect(isAddedDataQuery({ remove: true }, 2, 2)).toBe(false);
+  });
+});
+
+describe('customContentDataQueriesSchema removal entries', () => {
+  it('keeps a removal next to kept and changed queries', () => {
+    const parsed = customContentDataQueriesSchema.safeParse([
+      {},
+      { remove: true },
+      { description: 'totals' },
+    ]);
+    expect(parsed.success && parsed.data).toEqual([
+      {},
+      { remove: true },
+      { description: 'totals' },
+    ]);
+  });
+
+  it.each([
+    [{ remove: true, description: 'totals' }],
+    [{ remove: true, esql: 'FROM logs' }],
+    [{ remove: true, index: 'logs' }],
+  ])('rejects a removal that also carries a query: %j', (entry) => {
+    expect(customContentDataQueriesSchema.safeParse([entry]).success).toBe(false);
+  });
+
+  it('only accepts true as a removal', () => {
+    expect(customContentDataQueriesSchema.safeParse([{ remove: false }]).success).toBe(false);
   });
 });
 
