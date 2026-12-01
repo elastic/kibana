@@ -49,7 +49,7 @@ export interface DataGridVirtualizationOptions {
 
 /** How the grid's scroll viewport gets its height. */
 export type DataGridViewport =
-  /** Fills the height of its container, which needs a height of its own. */
+  /** Fills the height of its container, which needs a height of its own, up to the screen height. */
   | { readonly mode: 'fill' }
   /** Has a fixed height in pixels. */
   | { readonly mode: 'fixed'; readonly height: number };
@@ -194,11 +194,12 @@ export const DataGrid = <TRow extends object>({
       return false;
     }
     try {
-      const offset = rowVirtualizer.getOffsetForIndex(rowIndex, 'auto')?.[0];
-      if (offset === undefined) {
+      if (rowVirtualizer.getOffsetForIndex(rowIndex, 'auto') === undefined) {
         return false;
       }
-      rowVirtualizer.scrollToOffset(offset);
+      // Scrolling to the index, not to its current offset, keeps the row in view while the rows
+      // before it are measured for the first time and change size.
+      rowVirtualizer.scrollToIndex(rowIndex, { align: 'auto' });
       return true;
     } catch {
       return false;
@@ -282,7 +283,7 @@ export const DataGrid = <TRow extends object>({
 
   const activeRowIsMounted = Boolean(
     focus.activeCell &&
-      virtualRows.some(({ index }) => tableRows[index]?.id === focus.activeCell?.rowId)
+    virtualRows.some(({ index }) => tableRows[index]?.id === focus.activeCell?.rowId)
   );
   const onGridFocus = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {

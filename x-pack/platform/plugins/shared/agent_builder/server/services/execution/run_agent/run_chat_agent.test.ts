@@ -15,6 +15,7 @@ import type {
 import {
   AgentExecutionMode,
   ChatEventType,
+  ConversationAccessControlMode,
   ConversationOriginType,
   ConversationRoundStatus,
   ConversationRoundStepType,
@@ -396,6 +397,75 @@ describe('runDefaultAgentMode', () => {
         expect.objectContaining({ additionalSkillIds: [] })
       );
     });
+
+    it("resolves connector skills from the agent's connector ids", async () => {
+      const context = createAgentHandlerContextMock();
+      await setupBase(context);
+
+      context.connectorSkills.resolveSkillIds.mockResolvedValue(['platform.connectors.github']);
+
+      await runDefaultAgentMode(
+        {
+          nextInput: { message: 'hello' },
+          agentConfiguration: { tools: [], connector_ids: ['gh-1', 'pd-1'] } as any,
+        },
+        context
+      );
+
+      expect(context.connectorSkills.resolveSkillIds).toHaveBeenCalledWith(['gh-1', 'pd-1']);
+      expect(selectSkillsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ additionalSkillIds: ['platform.connectors.github'] })
+      );
+    });
+
+    it('passes plugin and connector skill ids together', async () => {
+      const context = createAgentHandlerContextMock();
+      await setupBase(context);
+
+      context.plugins.resolveSkillIds.mockResolvedValue(['skill-a']);
+      context.connectorSkills.resolveSkillIds.mockResolvedValue(['platform.connectors.github']);
+
+      await runDefaultAgentMode(
+        {
+          nextInput: { message: 'hello' },
+          agentConfiguration: {
+            tools: [],
+            plugin_ids: ['plugin-1'],
+            connector_ids: ['gh-1'],
+          } as any,
+        },
+        context
+      );
+
+      expect(selectSkillsMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          additionalSkillIds: ['skill-a', 'platform.connectors.github'],
+        })
+      );
+    });
+
+    it('filters connector skill ids to the override list when skill_ids override is set', async () => {
+      const context = createAgentHandlerContextMock();
+      await setupBase(context);
+
+      context.connectorSkills.resolveSkillIds.mockResolvedValue([
+        'platform.connectors.github',
+        'platform.connectors.pagerduty',
+      ]);
+
+      await runDefaultAgentMode(
+        {
+          nextInput: { message: 'hello' },
+          agentConfiguration: { tools: [], connector_ids: ['gh-1', 'pd-1'] } as any,
+          configurationOverrides: { skill_ids: ['platform.connectors.pagerduty'] },
+        },
+        context
+      );
+
+      expect(selectSkillsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ additionalSkillIds: ['platform.connectors.pagerduty'] })
+      );
+    });
   });
 
   describe('attachment_tools capability', () => {
@@ -435,7 +505,9 @@ describe('runDefaultAgentMode', () => {
       );
 
       expect(selectToolsMock).toHaveBeenCalledWith(
-        expect.objectContaining({ capabilities: { attachmentTools: false, apiTools: true } })
+        expect.objectContaining({
+          capabilities: { attachmentTools: false, apiTools: true, bashTool: true },
+        })
       );
     });
 
@@ -449,7 +521,9 @@ describe('runDefaultAgentMode', () => {
       );
 
       expect(selectToolsMock).toHaveBeenCalledWith(
-        expect.objectContaining({ capabilities: { attachmentTools: true, apiTools: true } })
+        expect.objectContaining({
+          capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
+        })
       );
     });
   });
@@ -648,6 +722,45 @@ describe('runDefaultAgentMode', () => {
       expect(updaterPassedToTools()).toBeUndefined();
       expect(context.conversationClient.patchMetadata).not.toHaveBeenCalled();
     });
+  });
+
+  it('passes the access control of the conversation to the after-execution hooks', async () => {
+    const context = createAgentHandlerContextMock();
+    jest.spyOn(context.modelProvider, 'getDefaultModel').mockResolvedValue({
+      connector: { name: 'test-connector' },
+      chatModel: {} as any,
+    } as any);
+    context.toolManager.getToolIdMapping.mockReturnValue(new Map());
+    context.toolManager.getDynamicToolIds.mockReturnValue([]);
+    getPendingTurnMock.mockReturnValue(undefined);
+    selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+    prepareConversationMock.mockResolvedValue({
+      timeline: [],
+      nextInput: { message: 'hello', attachments: [] },
+      attachments: [],
+      attachmentTypes: [],
+      attachmentStateManager: context.attachmentStateManager,
+    } as any);
+    extractRoundMock.mockResolvedValue(createRound({ id: 'round-1' }));
+    createAgentGraphMock.mockReturnValue({ streamEvents: jest.fn(() => []) } as any);
+    const accessControl = { access_mode: ConversationAccessControlMode.Public, entries: [] };
+
+    await runDefaultAgentMode(
+      {
+        nextInput: { message: 'hello' },
+        agentConfiguration: { tools: [] } as any,
+        conversation: createEmptyConversation({ id: 'conv-1', access_control: accessControl }),
+      },
+      context
+    );
+
+    expect(context.hooks.run).toHaveBeenCalledWith(
+      HookLifecycle.afterExecution,
+      expect.objectContaining({
+        conversationId: 'conv-1',
+        conversationAccessControl: accessControl,
+      })
+    );
   });
 
   it('passes an image resolver built from the attachment state manager to the prompt factory', async () => {

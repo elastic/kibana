@@ -11,6 +11,8 @@ import { alertOutcomeRcaAccuracyJudge } from './alert_outcome_rca_accuracy';
 import { alertOutcomeRcaReportingGapJudge } from './alert_outcome_rca_reporting_gap';
 import { conclusionQualityJudge } from './conclusion_quality';
 import { missingDataJudge } from './missing_data';
+import { decisionTreeInfluenceJudge } from './decision_tree_influence';
+import { memoryInfluenceJudge } from './memory_influence';
 import { wikiPageInfluenceJudge } from './wiki_page_influence';
 import { wikiPagesReadJudge } from './wiki_pages_read';
 import { investigationProcessJudge } from './investigation_process';
@@ -29,6 +31,8 @@ import {
   type MemoryWriteJudgeReferenceData,
 } from './memory_write';
 import { rcaRewardJudge } from './rca_reward';
+import { recoveryDueDiligenceJudges } from './recovery_due_diligence';
+import { toolCallHealthJudge } from './tool_call_health';
 
 export {
   MEMORY_READ_JUDGE_VERSION,
@@ -49,6 +53,7 @@ export const referenceFreeJudges: readonly RegisteredEvaluatorDefinition[] = [
   investigationProcessJudge,
   conclusionQualityJudge,
   missingDataJudge,
+  toolCallHealthJudge,
 ];
 
 /** Reference-based judges ported from Deductive's alert-outcome scoring. */
@@ -58,10 +63,15 @@ export const alertOutcomeJudges: readonly RegisteredEvaluatorDefinition[] = [
   alertOutcomeRcaReportingGapJudge,
 ];
 
-/** Judges of how an investigation used the Wiki pages it read. */
-export const wikiJudges: readonly RegisteredEvaluatorDefinition[] = [
+/** Reference-free judges of the alert-recovery round's own analysis. */
+export { recoveryDueDiligenceJudges };
+
+/** Judges of how an investigation used the Wiki pages, Semantic Memories and Decision Trees it opened. */
+export const knowledgeUseJudges: readonly RegisteredEvaluatorDefinition[] = [
   wikiPagesReadJudge,
   wikiPageInfluenceJudge,
+  memoryInfluenceJudge,
+  decisionTreeInfluenceJudge,
 ];
 
 /** The memory read and write evaluators scored at the end of `agent_optimize`. */
@@ -74,6 +84,7 @@ export const memoryJudges: readonly RegisteredEvaluatorDefinition[] = [
 export const onlineEvalJudges: readonly RegisteredEvaluatorDefinition[] = [
   ...referenceFreeJudges,
   ...alertOutcomeJudges,
-  ...wikiJudges,
+  ...recoveryDueDiligenceJudges,
+  ...knowledgeUseJudges,
   ...memoryJudges,
 ];

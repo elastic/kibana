@@ -17,10 +17,12 @@ project:
   owner: '@elastic/kibana-dashboards'
   sourceRoot: src/platform/plugins/private/vis_types/vega
 dependsOn:
+  - '@kbn/vega-constants'
+  - '@kbn/vega-utils'
+  - '@kbn/vega-schemas'
   - '@kbn/core'
   - '@kbn/core-http-browser'
   - '@kbn/vega-sandbox'
-  - '@kbn/as-code-filters-schema'
   - '@kbn/as-code-filters-transforms'
   - '@kbn/as-code-shared-schemas'
   - '@kbn/as-code-shared-transforms'
@@ -72,7 +74,6 @@ dependsOn:
   - '@kbn/as-code-utils'
   - '@kbn/as-code-filters-constants'
   - '@kbn/core-saved-objects-server'
-  - '@kbn/core-feature-flags-server'
   - '@kbn/core-http-server'
   - '@kbn/visualizations-components'
 tags:
