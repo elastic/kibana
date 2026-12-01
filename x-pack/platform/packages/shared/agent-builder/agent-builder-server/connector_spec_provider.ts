@@ -49,48 +49,46 @@ export interface ConnectorSpecProvider extends ConnectorSpecSummaryProvider {
 const toInputJsonSchema = (input: ZodType): Record<string, unknown> =>
   z.toJSONSchema(input, { unrepresentable: 'any', io: 'input' }) as Record<string, unknown>;
 
-/** Provider backed by the in-tree `@kbn/connector-specs` package (current behavior). */
-export const createPackageConnectorSpecProvider = (): ConnectorSpecProvider => {
-  const toSummary = (spec: ConnectorSpec): ConnectorSpecInfo => ({
-    id: spec.metadata.id,
-    displayName: spec.metadata.displayName,
-    description: spec.metadata.description,
-    isTechnicalPreview: spec.metadata.isTechnicalPreview ?? false,
-    authTypeIds: (spec.auth?.types ?? []).map((authType) =>
-      typeof authType === 'string' ? authType : authType.type
-    ),
-    actions: Object.entries(spec.actions).map(([name, def]) => ({
-      name,
-      ...(def.description !== undefined ? { description: def.description } : {}),
-      isTool: Boolean(def.isTool),
-      scope: resolveActionScope(def),
-    })),
-  });
+const toSummary = (spec: ConnectorSpec): ConnectorSpecInfo => ({
+  id: spec.metadata.id,
+  displayName: spec.metadata.displayName,
+  description: spec.metadata.description,
+  isTechnicalPreview: spec.metadata.isTechnicalPreview ?? false,
+  authTypeIds: (spec.auth?.types ?? []).map((authType) =>
+    typeof authType === 'string' ? authType : authType.type
+  ),
+  actions: Object.entries(spec.actions).map(([name, def]) => ({
+    name,
+    ...(def.description !== undefined ? { description: def.description } : {}),
+    isTool: Boolean(def.isTool),
+    scope: resolveActionScope(def),
+  })),
+});
 
-  const toDetail = (spec: ConnectorSpec): ConnectorSpecDetailInfo => {
-    const { actions: summaryActions, ...summary } = toSummary(spec);
-    return {
-      ...summary,
-      ...(spec.skill !== undefined ? { skill: spec.skill } : {}),
-      actions: summaryActions.map((action) => ({
-        ...action,
-        inputSchema: toInputJsonSchema(spec.actions[action.name].input),
-      })),
-    };
-  };
-
+const toDetail = (spec: ConnectorSpec): ConnectorSpecDetailInfo => {
+  const { actions: summaryActions, ...summary } = toSummary(spec);
   return {
-    getSpec: (connectorTypeId) => {
-      const spec = getConnectorSpec(connectorTypeId);
-      return spec && toSummary(spec);
-    },
-    getSpecDetail: async (connectorTypeId) => {
-      const spec = getConnectorSpec(connectorTypeId);
-      return spec && toDetail(spec);
-    },
-    listSpecs: () => Object.values(connectorsSpecs).map(toSummary),
+    ...summary,
+    ...(spec.skill !== undefined ? { skill: spec.skill } : {}),
+    actions: summaryActions.map((action) => ({
+      ...action,
+      inputSchema: toInputJsonSchema(spec.actions[action.name].input),
+    })),
   };
 };
+
+/** Provider backed by the in-tree `@kbn/connector-specs` package (current behavior). */
+export const createPackageConnectorSpecProvider = (): ConnectorSpecProvider => ({
+  getSpec: (connectorTypeId) => {
+    const spec = getConnectorSpec(connectorTypeId);
+    return spec && toSummary(spec);
+  },
+  getSpecDetail: async (connectorTypeId) => {
+    const spec = getConnectorSpec(connectorTypeId);
+    return spec && toDetail(spec);
+  },
+  listSpecs: () => Object.values(connectorsSpecs).map(toSummary),
+});
 
 /** The slice of the actions plugin start contract that serves summaries without a request. */
 export interface SpecActionsStart {
@@ -107,12 +105,21 @@ export interface SpecActionsClient {
 /** Summary provider backed by the actions plugin; needs no request, so crawls can use it. */
 const createActionsStartConnectorSpecSummaryProvider = (
   actionsStart: SpecActionsStart
-): ConnectorSpecSummaryProvider => ({
-  getSpec: (connectorTypeId) =>
-    actionsStart.listTypes().find(({ id }) => id === connectorTypeId)?.specSummary,
-  listSpecs: () =>
-    actionsStart.listTypes().flatMap(({ specSummary }) => (specSummary ? [specSummary] : [])),
-});
+): ConnectorSpecSummaryProvider => {
+  // One listing per provider, however many lookups follow.
+  let summaries: Map<string, ConnectorSpecInfo> | undefined;
+  const load = () =>
+    (summaries ??= new Map(
+      actionsStart
+        .listTypes()
+        .flatMap(({ id, specSummary }) => (specSummary ? [[id, specSummary] as const] : []))
+    ));
+
+  return {
+    getSpec: (connectorTypeId) => load().get(connectorTypeId),
+    listSpecs: () => [...load().values()],
+  };
+};
 
 /** Provider backed by the actions plugin, so catalog types resolve like in-tree ones. */
 export const createActionsConnectorSpecProvider = ({
@@ -129,15 +136,17 @@ export const createActionsConnectorSpecProvider = ({
       const summary = summaryProvider.getSpec(connectorTypeId);
       if (!summary) return undefined;
 
+      // The served actions already carry every field and their input schema, so none are paired.
       const { skill, actions } = await actionsClient.getConnectorSpec({ id: connectorTypeId });
-      const inputSchemas = new Map(actions.map(({ name, inputSchema }) => [name, inputSchema]));
+      const { id, displayName, description, isTechnicalPreview, authTypeIds } = summary;
       return {
-        ...summary,
+        id,
+        displayName,
+        description,
+        isTechnicalPreview,
+        authTypeIds,
         ...(skill !== undefined ? { skill } : {}),
-        actions: summary.actions.map((action) => ({
-          ...action,
-          inputSchema: inputSchemas.get(action.name) ?? {},
-        })),
+        actions,
       };
     },
   };

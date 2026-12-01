@@ -47,13 +47,15 @@ export const createConnectorAttachmentType = ({
   getActionSavedObjectsClient: (request: KibanaRequest) => Promise<SavedObjectsClientContract>;
   getActionsStart: () => Promise<ActionsPluginStart>;
 }): AttachmentTypeDefinition<AttachmentType.connector, ConnectorAttachmentData> => {
-  const getSpecProvider = async (request: KibanaRequest) => {
-    const actionsStart = await getActionsStart();
-    return createConnectorSpecProvider({
+  const createSpecProvider = (actionsStart: ActionsPluginStart, request: KibanaRequest) =>
+    createConnectorSpecProvider({
       actionsStart,
-      actionsClient: await actionsStart.getActionsClientWithRequest(request),
+      // Created only if the actions-backed provider asks for detail; the package path never does.
+      actionsClient: {
+        getConnectorSpec: async (options) =>
+          (await actionsStart.getActionsClientWithRequest(request)).getConnectorSpec(options),
+      },
     });
-  };
 
   return {
     id: AttachmentType.connector,
@@ -86,7 +88,7 @@ export const createConnectorAttachmentType = ({
       return { valid: false, error: parseResult.error.message };
     },
 
-    format: async (attachment, { request }) => {
+    format: (attachment, { request }) => {
       const {
         connector_id: connectorId,
         connector_name: connectorName,
@@ -94,14 +96,14 @@ export const createConnectorAttachmentType = ({
         selected_actions: selectedActions,
       } = attachment.data;
 
-      const specProvider = await getSpecProvider(request);
-      const spec = await specProvider.getSpecDetail(connectorType);
-      const subActionEntries = spec
-        ? filterSpecActionsBySelection(spec.actions, selectedActions)
-        : [];
-
       return {
-        getRepresentation: () => {
+        getRepresentation: async () => {
+          // Looked up here, not in format(), which tool selection calls for every attachment each turn.
+          const specProvider = createSpecProvider(await getActionsStart(), request);
+          const spec = await specProvider.getSpecDetail(connectorType);
+          const subActionEntries = spec
+            ? filterSpecActionsBySelection(spec.actions, selectedActions)
+            : [];
           const description = spec?.description ?? connectorType;
           const toolId = platformCoreTools.executeConnectorSubAction;
 

@@ -1230,6 +1230,42 @@ describe('actionTypeRegistry', () => {
       );
       expect(types.find(({ id }) => id === 'stack-type')?.specSummary).toBeUndefined();
     });
+
+    describe('with versioned specs', () => {
+      const versionedSpec = (id: string, displayName: string) =>
+        ({ ...spec, metadata: { ...spec.metadata, id, displayName } }) as unknown as ConnectorSpec;
+
+      const setupVersioned = (catalogEnabled: boolean) => {
+        (actionTypeRegistryParams.actionsConfigUtils.isCatalogEnabled as jest.Mock).mockReturnValue(
+          catalogEnabled
+        );
+        mockedLicenseState.isLicenseValidForActionType.mockReturnValue({ isValid: true });
+        const registry = new ActionTypeRegistry(actionTypeRegistryParams);
+        registry.register(
+          getConnectorType({
+            id: 'versioned',
+            specs: new Map([
+              ['1.0', versionedSpec('versioned', 'v1.0')],
+              ['1.2', versionedSpec('versioned', 'v1.2')],
+              ['2.0', versionedSpec('versioned', 'v2.0')],
+            ]),
+          })
+        );
+        return registry;
+      };
+
+      it('summarizes a type with only versioned specs using the latest minor of the default major', () => {
+        const [type] = setupVersioned(true).list();
+
+        expect(type.specSummary?.displayName).toBe('v1.2');
+      });
+
+      it('has no summary for a versioned-only type when the catalog is disabled', () => {
+        const [type] = setupVersioned(false).list();
+
+        expect(type.specSummary).toBeUndefined();
+      });
+    });
   });
 
   describe('register() - optional executor and params', () => {

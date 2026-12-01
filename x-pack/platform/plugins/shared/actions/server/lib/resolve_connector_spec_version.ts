@@ -45,6 +45,33 @@ export const parseSpecVersion = (value: string): { major: number; minor?: number
   return { major: Number(majorPart), minor: Number(minorPart) };
 };
 
+/**
+ * The registered version a selector resolves to: an exact version ("1.3") when registered, or the
+ * latest registered minor of a major ("1"). Undefined when the selector is invalid or matches nothing.
+ */
+export const findSpecVersion = (
+  specs: Map<string, ConnectorSpec> | undefined,
+  requestedVersion: string
+): string | undefined => {
+  const { major, minor } = parseSpecVersion(requestedVersion) ?? {};
+  if (major === undefined) return undefined;
+  if (minor !== undefined) return specs?.has(requestedVersion) ? requestedVersion : undefined;
+
+  let resolvedSpecVersion: string | undefined;
+  let latestMinor: number | undefined;
+  for (const version of specs?.keys() ?? []) {
+    const candidate = parseSpecVersion(version);
+    if (candidate?.minor === undefined || candidate.major !== major) {
+      continue;
+    }
+    if (latestMinor === undefined || candidate.minor > latestMinor) {
+      resolvedSpecVersion = version;
+      latestMinor = candidate.minor;
+    }
+  }
+  return resolvedSpecVersion;
+};
+
 export const resolveConnectorSpecVersion = ({
   actionType,
   specVersion,
@@ -65,9 +92,8 @@ export const resolveConnectorSpecVersion = ({
     return { resolvedSpecVersion: undefined, actionTypeForValidation: actionType };
   }
 
-  let resolvedSpecVersion: string | undefined;
   const requestedVersion = specVersion ?? DEFAULT_CONNECTOR_SPEC_VERSION;
-  const { major, minor } = parseSpecVersion(requestedVersion) ?? {};
+  const { major } = parseSpecVersion(requestedVersion) ?? {};
 
   if (major === undefined) {
     throw Boom.badRequest(
@@ -79,21 +105,7 @@ export const resolveConnectorSpecVersion = ({
     );
   }
 
-  if (minor !== undefined) {
-    resolvedSpecVersion = specs?.has(requestedVersion) ? requestedVersion : undefined;
-  } else {
-    let latestMinor: number | undefined;
-    for (const version of specs?.keys() ?? []) {
-      const candidate = parseSpecVersion(version);
-      if (candidate?.minor === undefined || candidate.major !== major) {
-        continue;
-      }
-      if (latestMinor === undefined || candidate.minor > latestMinor) {
-        resolvedSpecVersion = version;
-        latestMinor = candidate.minor;
-      }
-    }
-  }
+  const resolvedSpecVersion = findSpecVersion(specs, requestedVersion);
 
   const selectedSpec = resolvedSpecVersion ? specs?.get(resolvedSpecVersion) : undefined;
   if (!selectedSpec) {

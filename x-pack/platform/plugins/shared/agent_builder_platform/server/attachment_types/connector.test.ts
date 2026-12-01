@@ -53,10 +53,16 @@ const formatContext = {
 
 describe('connector attachment type', () => {
   const soClient = { get: jest.fn() };
+  const getActionsClientWithRequestMock = jest.fn(async () => ({}));
+  const getActionsStartMock = jest.fn(
+    async () =>
+      ({
+        getActionsClientWithRequest: getActionsClientWithRequestMock,
+      }) as unknown as ActionsPluginStart
+  );
   const connectorType = createConnectorAttachmentType({
     getActionSavedObjectsClient: async () => soClient as never,
-    getActionsStart: async () =>
-      ({ getActionsClientWithRequest: async () => ({}) }) as unknown as ActionsPluginStart,
+    getActionsStart: getActionsStartMock,
   });
 
   beforeEach(() => {
@@ -89,6 +95,28 @@ describe('connector attachment type', () => {
   });
 
   describe('format', () => {
+    it('does no spec lookup and creates no actions client until a representation is requested', async () => {
+      getConnectorSpecMock.mockReturnValue(undefined);
+
+      await connectorType.format(createAttachment(validData), formatContext);
+
+      expect(getActionsStartMock).not.toHaveBeenCalled();
+      expect(getActionsClientWithRequestMock).not.toHaveBeenCalled();
+      expect(getConnectorSpecMock).not.toHaveBeenCalled();
+    });
+
+    it('never creates an actions client for the package-backed spec lookup', async () => {
+      getConnectorSpecMock.mockReturnValue(undefined);
+      const formatted = (await connectorType.format(
+        createAttachment(validData),
+        formatContext
+      )) as AgentFormattedAttachment;
+
+      await formatted.getRepresentation!();
+
+      expect(getActionsClientWithRequestMock).not.toHaveBeenCalled();
+    });
+
     describe('getRepresentation', () => {
       it('returns text with connector name and description when no spec is found', async () => {
         getConnectorSpecMock.mockReturnValue(undefined);
@@ -98,7 +126,7 @@ describe('connector attachment type', () => {
           attachment,
           formatContext
         )) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!();
+        const representation = await formatted.getRepresentation!();
 
         expect(representation).toEqual({
           type: 'text',
@@ -130,7 +158,7 @@ describe('connector attachment type', () => {
           attachment,
           formatContext
         )) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain('Generic GitHub connector');
         expect(representation.value).toContain('platform.core.execute_connector_sub_action');
@@ -144,7 +172,7 @@ describe('connector attachment type', () => {
           attachment,
           formatContext
         )) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain('Description: .github');
         expect(representation.value).toContain('"connectorId":"connector-123"');
@@ -197,7 +225,7 @@ describe('connector attachment type', () => {
           attachment,
           formatContext
         )) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain('execute_connector_sub_action');
         expect(representation.value).toContain('searchMessages: Search Slack messages');
@@ -256,7 +284,7 @@ describe('connector attachment type', () => {
           attachment,
           formatContext
         )) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain('sendMessage: Send a message to a channel');
         expect(representation.value).not.toContain('internalAction');
@@ -295,7 +323,7 @@ describe('connector attachment type', () => {
           attachment,
           formatContext
         )) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain(
           'Always resolve channel ID before sending a message.'
@@ -336,7 +364,7 @@ describe('connector attachment type', () => {
           attachment,
           formatContext
         )) as AgentFormattedAttachment;
-        const representation = formatted.getRepresentation!() as { value: string };
+        const representation = (await formatted.getRepresentation!()) as { value: string };
 
         expect(representation.value).toContain(
           'Note: not every action may be available on this instance.'
@@ -387,7 +415,7 @@ describe('connector attachment type', () => {
             attachment,
             formatContext
           )) as AgentFormattedAttachment;
-          const representation = formatted.getRepresentation!() as { value: string };
+          const representation = (await formatted.getRepresentation!()) as { value: string };
 
           expect(representation.value).toContain(
             'sendMessage [WRITE]: Send a message to a channel'
@@ -422,7 +450,7 @@ describe('connector attachment type', () => {
             attachment,
             formatContext
           )) as AgentFormattedAttachment;
-          const representation = formatted.getRepresentation!() as { value: string };
+          const representation = (await formatted.getRepresentation!()) as { value: string };
 
           expect(representation.value).toContain('deleteMessage [DESTROY]: Delete a message');
         });
@@ -453,7 +481,7 @@ describe('connector attachment type', () => {
             attachment,
             formatContext
           )) as AgentFormattedAttachment;
-          const representation = formatted.getRepresentation!() as { value: string };
+          const representation = (await formatted.getRepresentation!()) as { value: string };
 
           expect(representation.value).toMatch(/- searchMessages: Search messages/);
           expect(representation.value).not.toContain('searchMessages [');

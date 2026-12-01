@@ -20,24 +20,29 @@ interface FieldDescription {
  * Used to describe connector sub-action parameters to the agent LLM.
  */
 export function describeSchema(jsonSchema: Record<string, unknown>): FieldDescription[] {
-  const resolved = inlineRootJsonSchemaRef(jsonSchema);
-  if (resolved.type !== 'object' || !resolved.properties) {
+  // Fail soft: a malformed schema from the actions plugin must not break a connector's listing.
+  try {
+    const resolved = inlineRootJsonSchemaRef(jsonSchema);
+    if (resolved.type !== 'object' || !resolved.properties) {
+      return [];
+    }
+
+    const properties = resolved.properties as Record<
+      string,
+      { type?: string; description?: string; default?: unknown }
+    >;
+    const required = new Set((resolved.required as string[]) ?? []);
+
+    return Object.entries(properties).map(([name, prop]) => ({
+      name,
+      type: prop.type ?? 'unknown',
+      // A field is required for the caller only if it's in `required` AND has no default value
+      required: required.has(name) && !('default' in prop),
+      description: prop.description ?? undefined,
+    }));
+  } catch {
     return [];
   }
-
-  const properties = resolved.properties as Record<
-    string,
-    { type?: string; description?: string; default?: unknown }
-  >;
-  const required = new Set((resolved.required as string[]) ?? []);
-
-  return Object.entries(properties).map(([name, prop]) => ({
-    name,
-    type: prop.type ?? 'unknown',
-    // A field is required for the caller only if it's in `required` AND has no default value
-    required: required.has(name) && !('default' in prop),
-    description: prop.description ?? undefined,
-  }));
 }
 
 /**

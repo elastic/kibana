@@ -25,6 +25,10 @@ import type {
   ActionTypeSecrets,
   InMemoryConnector,
 } from './types';
+import {
+  DEFAULT_CONNECTOR_SPEC_VERSION,
+  findSpecVersion,
+} from './lib/resolve_connector_spec_version';
 import { serializeSpecSummary } from './specs_client/lib/serialize_spec_summary';
 import { isSandboxCapableConnectorType } from './application/connector/lib/is_sandbox_capable_connector';
 
@@ -342,7 +346,7 @@ export class ActionTypeRegistry {
         isTestable: Boolean(actionType.isTestable),
       }))
       .map((type) => {
-        const spec = this.getSpec(type.id);
+        const spec = this.getDefaultSpec(type.id);
         return spec ? { ...type, specSummary: serializeSpecSummary({ spec, type }) } : type;
       });
   }
@@ -372,5 +376,17 @@ export class ActionTypeRegistry {
     }
 
     return actionType?.spec;
+  }
+
+  /**
+   * The spec served when no version is requested: the default version's spec when the catalog is
+   * enabled and the type has versioned specs, otherwise the legacy spec. Matches `getConnectorSpec`.
+   */
+  private getDefaultSpec(id: string): ConnectorSpec | undefined {
+    const actionType = this.actionTypes.get(id);
+    const version = this.actionsConfigUtils.isCatalogEnabled()
+      ? findSpecVersion(actionType?.specs, DEFAULT_CONNECTOR_SPEC_VERSION)
+      : undefined;
+    return version ? actionType?.specs?.get(version) : actionType?.spec;
   }
 }

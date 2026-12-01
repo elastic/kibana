@@ -39,6 +39,13 @@ describe('describeSchema', () => {
     expect(fields).toEqual([{ name: 'name', type: 'string', required: true }]);
   });
 
+  it('returns an empty array for a malformed schema instead of throwing', () => {
+    expect(describeSchema({ type: 'object', properties: { broken: null } })).toEqual([]);
+    expect(formatSchemaForLlm({ type: 'object', properties: { broken: null } })).toBe(
+      'No parameters'
+    );
+  });
+
   it('treats a required field with a default as optional', () => {
     const fields = describeSchema({
       type: 'object',
