@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { SavedObjectsClientContract } from '@kbn/core/server';
+import type {
+  KibanaRequest,
+  SavedObjectsClientContract,
+  StartServicesAccessor,
+} from '@kbn/core/server';
 import type {
   DashboardMigrationDashboard,
   UpdateMigrationDashboard,
@@ -13,10 +17,20 @@ import type {
 import { getErrorMessage } from '../../../../../utils/error_helpers';
 import { initPromisePool } from '../../../../../utils/promise_pool';
 import type { SecuritySolutionApiRequestHandlerContext } from '../../../../..';
+import type { StartPlugins } from '../../../../../plugin';
 import { getVendorTag } from '../../../common/api/util/tags';
 import { findOrCreateTagReferences } from './tag_utils';
 
 const MAX_DASHBOARDS_TO_CREATE_IN_PARALLEL = 10;
+
+type DashboardCreateState = Parameters<StartPlugins['dashboard']['client']['create']>[1];
+
+interface StoredDashboardState {
+  title?: string;
+  description?: string;
+  panels?: DashboardCreateState['panels'];
+  tags?: string[];
+}
 
 interface InstallTranslatedProps {
   /**
@@ -41,9 +55,14 @@ interface InstallTranslatedProps {
   savedObjectsClient: SavedObjectsClientContract;
 
   /**
-   * The space id
+   * The request the dashboard is created on behalf of
    */
-  spaceId: string;
+  request: KibanaRequest;
+
+  /**
+   * Start services, used to reach the Dashboard plugin client
+   */
+  getStartServices: StartServicesAccessor<StartPlugins>;
 }
 
 export const installTranslated = async ({
@@ -51,7 +70,8 @@ export const installTranslated = async ({
   ids,
   savedObjectsClient,
   securitySolutionContext,
-  spaceId,
+  request,
+  getStartServices,
 }: InstallTranslatedProps): Promise<number> => {
   const dashboardMigrationsClient = securitySolutionContext.siemMigrations.getDashboardsClient();
 
@@ -68,7 +88,8 @@ export const installTranslated = async ({
     const { dashboardsToUpdate, errors } = await installDashboards(
       dashboardsToInstall,
       savedObjectsClient,
-      spaceId
+      request,
+      getStartServices
     );
     installedCount += dashboardsToUpdate.length;
     installationErrors.push(...errors);
@@ -84,58 +105,84 @@ export const installTranslated = async ({
   return installedCount;
 };
 
+const isStoredDashboardState = (value: unknown): value is StoredDashboardState =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+/** Dashboard schema registers Lens panels as `vis`. */
+const withVisPanelType = (panels: unknown[]): DashboardCreateState['panels'] =>
+  panels.map((widget) => {
+    if (!isRecord(widget)) {
+      return widget;
+    }
+    if (Array.isArray(widget.panels)) {
+      return { ...widget, panels: withVisPanelType(widget.panels) };
+    }
+    if (widget.type === 'lens') {
+      return { ...widget, type: 'vis' };
+    }
+    return widget;
+  }) as DashboardCreateState['panels'];
+
 const installDashboards = async (
   dashboardsToInstall: DashboardMigrationDashboard[],
   savedObjectsClient: SavedObjectsClientContract,
-  spaceId: string
+  request: KibanaRequest,
+  getStartServices: StartServicesAccessor<StartPlugins>
 ): Promise<{
   dashboardsToUpdate: Array<UpdateMigrationDashboard>;
   errors: Error[];
 }> => {
   const errors: Error[] = [];
   const dashboardsToUpdate: Array<UpdateMigrationDashboard> = [];
+  const [, { dashboard }] = await getStartServices();
 
   const createDashboardsOutcome = await initPromisePool({
     concurrency: MAX_DASHBOARDS_TO_CREATE_IN_PARALLEL,
     items: dashboardsToInstall,
-    executor: async (dashboard) => {
+    executor: async (dashboardToInstall) => {
       try {
         // Check if dashboard data exists
-        if (!dashboard.elastic_dashboard?.data) {
+        if (!dashboardToInstall.elastic_dashboard?.data) {
           throw new Error('Invalid Dashboard: No data to install');
         }
 
-        // Parse the dashboard data (assuming it's JSON)
-        const dashboardData = JSON.parse(dashboard.elastic_dashboard.data);
-        const tagNames = [getVendorTag(dashboard.original_dashboard.vendor)];
+        const parsedDashboard: unknown = JSON.parse(dashboardToInstall.elastic_dashboard.data);
+        if (!isStoredDashboardState(parsedDashboard)) {
+          throw new Error('Invalid Dashboard: data is not a dashboard state');
+        }
 
-        // Find or create tag references
+        const tagNames = [getVendorTag(dashboardToInstall.original_dashboard.vendor)];
         const tagReferences = await findOrCreateTagReferences(savedObjectsClient, tagNames);
+        const tagIds = tagReferences.map((tag) => tag.id);
+        const title =
+          parsedDashboard.title ||
+          dashboardToInstall.original_dashboard.title ||
+          'Untitled Dashboard';
 
-        const result = await savedObjectsClient.create(
-          'dashboard',
-          {
-            title: dashboard.original_dashboard.title,
-            description: dashboard.original_dashboard.description,
-            // Add other dashboard attributes as needed
-            ...dashboardData.attributes,
-          },
-          {
-            id: dashboard.id,
-            references: tagReferences,
-            initialNamespaces: [spaceId],
-          }
-        );
+        const createBody: DashboardCreateState = {
+          title,
+          description:
+            parsedDashboard.description ?? dashboardToInstall.original_dashboard.description,
+          panels: withVisPanelType(parsedDashboard.panels ?? []),
+          tags: [...new Set([...(parsedDashboard.tags ?? []), ...tagIds])],
+        };
+
+        const created = await dashboard.client.create(request, createBody);
 
         dashboardsToUpdate.push({
-          id: dashboard.id,
+          id: dashboardToInstall.id,
           elastic_dashboard: {
-            id: result.id,
+            id: created.id,
           },
         });
       } catch (error) {
         errors.push(
-          new Error(`Error installing dashboard ${dashboard.id}: ${getErrorMessage(error)}`)
+          new Error(
+            `Error installing dashboard ${dashboardToInstall.id}: ${getErrorMessage(error)}`
+          )
         );
       }
     },

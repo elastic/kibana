@@ -5,23 +5,25 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
+import type { Logger, StartServicesAccessor } from '@kbn/core/server';
 import { registerSiemRuleMigrationsRoutes } from './rules/api';
 import { registerSiemDashboardMigrationsRoutes } from './dashboards/api';
 import { registerSiemWorkflowMigrationsRoutes } from './workflows/api';
 import type { SecuritySolutionPluginRouter } from '../../types';
 import type { ConfigType } from '../../config';
+import type { StartPlugins } from '../../plugin';
 
 export const registerSiemMigrationsRoutes = (
   router: SecuritySolutionPluginRouter,
   config: ConfigType,
-  logger: Logger
+  logger: Logger,
+  getStartServices: StartServicesAccessor<StartPlugins>
 ) => {
   if (!config.experimentalFeatures.siemMigrationsDisabled) {
     registerSiemRuleMigrationsRoutes(router, config, logger);
 
     if (config.experimentalFeatures.automaticDashboardsMigration) {
-      registerSiemDashboardMigrationsRoutes(router, config, logger);
+      registerSiemDashboardMigrationsRoutes(router, config, logger, getStartServices);
     }
 
     registerSiemWorkflowMigrationsRoutes(router, config, logger);

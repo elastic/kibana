@@ -8,42 +8,56 @@
 import type { ParsedPanel } from '../../../../../../../../common/siem_migrations/parsers/types';
 import { generateAssistantComment } from '../../../../../common/task/util/comments';
 import { MigrationTranslationResult } from '../../../../../../../../common/siem_migrations/constants';
-import type { GraphNode } from '../../types';
-import dashboardTemplate from './dashboard.json';
+import type { GraphNode, TranslatedPanels } from '../../types';
+import type { MigrationDashboardPanel } from '../../sub_graphs/translate_panel/nodes/translation_result/panel_builders';
 
-interface DashboardSection {
-  collapsed: boolean;
+interface DashboardSectionState {
+  id: string;
   title: string;
-  gridData: {
-    y: number;
-    i: string;
-  };
+  collapsed: boolean;
+  grid: { y: number };
+  panels: MigrationDashboardPanel[];
 }
 
-interface DashboardData {
-  attributes: {
-    title: string;
-    description: string;
-    panelsJSON: string;
-    sections?: Array<DashboardSection>;
-  };
+type DashboardWidget = MigrationDashboardPanel | DashboardSectionState;
+
+interface DashboardStatePayload {
+  title: string;
+  description: string;
+  panels: DashboardWidget[];
 }
 
-const processSections = (panels: ParsedPanel[]) => {
-  const sections: Record<string, DashboardSection> = {};
-  panels.forEach((panel) => {
-    if (panel.section && !sections[panel.section.id]) {
-      sections[panel.section.id] = {
-        collapsed: true,
-        title: panel.section.title,
-        gridData: {
-          y: 16,
-          i: panel.section.id,
-        },
-      };
+const buildDashboardPanels = (
+  translatedPanels: TranslatedPanels,
+  originalPanels: ParsedPanel[]
+): DashboardWidget[] => {
+  const sections = new Map<string, DashboardSectionState>();
+  const widgets: DashboardWidget[] = [];
+
+  for (const translated of translatedPanels) {
+    const sectionInfo = originalPanels[translated.index]?.section;
+    if (!sectionInfo) {
+      widgets.push(translated.data);
+    } else {
+      const existing = sections.get(sectionInfo.id);
+      if (existing) {
+        existing.panels.push(translated.data);
+        existing.grid.y = Math.min(existing.grid.y, translated.data.grid.y);
+      } else {
+        const section: DashboardSectionState = {
+          id: sectionInfo.id,
+          title: sectionInfo.title,
+          collapsed: true,
+          grid: { y: translated.data.grid.y },
+          panels: [translated.data],
+        };
+        sections.set(sectionInfo.id, section);
+        widgets.push(section);
+      }
     }
-  });
-  return Object.values(sections);
+  }
+
+  return widgets;
 };
 
 export const getAggregateDashboardNode = (): GraphNode => {
@@ -73,12 +87,11 @@ export const getAggregateDashboardNode = (): GraphNode => {
       );
     }
 
-    // Create the dashboard object
-    const dashboardData: DashboardData = structuredClone(dashboardTemplate);
-    dashboardData.attributes.title = title;
-    dashboardData.attributes.description = description;
-    dashboardData.attributes.panelsJSON = JSON.stringify(panels.map(({ data }) => data));
-    dashboardData.attributes.sections = processSections(state.parsed_original_dashboard.panels);
+    const dashboardState: DashboardStatePayload = {
+      title,
+      description,
+      panels: buildDashboardPanels(panels, state.parsed_original_dashboard.panels),
+    };
 
     let translationResult: MigrationTranslationResult;
 
@@ -110,7 +123,7 @@ export const getAggregateDashboardNode = (): GraphNode => {
       elastic_dashboard: {
         title,
         description,
-        data: JSON.stringify(dashboardData),
+        data: JSON.stringify(dashboardState),
       },
       translation_result: translationResult,
       comments,

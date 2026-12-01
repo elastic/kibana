@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-import fs from 'fs';
-import path from 'path';
 import type { Logger } from '@kbn/core/server';
 import { generateAssistantComment } from '../../../../../../../common/task/util/comments';
 import { MISSING_INDEX_PATTERN_PLACEHOLDER } from '../../../../../../../common/constants';
@@ -14,8 +12,8 @@ import { TRANSLATION_INDEX_PATTERN } from '../../../../constants';
 import { hasValidIndexPattern } from '../../../../helpers/has_valid_index_pattern';
 import { MigrationTranslationResult } from '../../../../../../../../../../common/siem_migrations/constants';
 import type { GraphNode } from '../../types';
-import { processPanel } from './process_panel';
 import { createMarkdownPanel } from '../../../../helpers/markdown_panel/create_markdown_panel';
+import { buildLensPanel } from './panel_builders';
 
 interface GetTranslationResultNodeParams {
   logger: Logger;
@@ -62,40 +60,24 @@ export const getTranslationResultNode = (params: GetTranslationResultNodeParams)
     }
 
     const vizType = state.parsed_panel?.viz_type;
-    let panel: object;
     try {
       if (!vizType) {
         throw new Error('Panel visualization type could not be extracted');
       }
-      panel = readVisualizationTemplate(vizType);
+      const panel = buildLensPanel(query, state.esql_query_columns ?? [], state.parsed_panel);
+      return {
+        elastic_panel: panel,
+        translation_result: translationResult,
+        comments: [
+          generateAssistantComment(`## Final ES|QL Query\n\n\`\`\`esql\n${query}\n\`\`\``),
+        ],
+      };
     } catch (error) {
-      params.logger.error(`Error retrieving visualization template: ${error}`);
+      params.logger.error(`Error building visualization panel: ${error}`);
       return {
         translation_result: MigrationTranslationResult.UNTRANSLATABLE,
-        comments: [generateAssistantComment(`Error retrieving visualization template: ${error}`)],
+        comments: [generateAssistantComment(`Error building visualization panel: ${error}`)],
       };
     }
-
-    const panelJSON = processPanel(
-      panel,
-      query,
-      state.esql_query_columns ?? [],
-      state.parsed_panel
-    );
-
-    return {
-      elastic_panel: panelJSON,
-      translation_result: translationResult,
-      comments: [generateAssistantComment(`## Final ES|QL Query\n\n\`\`\`esql\n${query}\n\`\`\``)],
-    };
   };
 };
-
-function readVisualizationTemplate(vizType: string): object {
-  const templatePath = path.join(__dirname, `./templates/${vizType}.viz.json`);
-  const template = fs.readFileSync(templatePath, 'utf-8');
-  if (!template) {
-    throw new Error(`Template not found for visualization type "${vizType}"`);
-  }
-  return JSON.parse(template);
-}

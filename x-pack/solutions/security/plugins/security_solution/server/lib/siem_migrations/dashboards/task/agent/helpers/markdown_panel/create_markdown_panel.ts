@@ -6,43 +6,16 @@
  */
 
 import type { ParsedPanel } from '../../../../../../../../common/siem_migrations/parsers/types';
-import markdownTemplate from './markdown.viz.json';
+import { buildGrid } from '../../sub_graphs/translate_panel/nodes/translation_result/panel_builders';
+import type { MigrationDashboardPanel } from '../../sub_graphs/translate_panel/nodes/translation_result/panel_builders';
 
-interface MarkdownPanelJSON {
-  title?: string;
-  gridData?: { x: number; y: number; w: number; h: number; i: string; sectionId?: string };
-  panelIndex?: string;
-  embeddableConfig?: {
-    savedVis?: {
-      params?: {
-        markdown?: string;
-      };
-    };
-  };
-}
-
-// Create markdown panel with a specific message
-export const createMarkdownPanel = (message: string, parsedPanel: ParsedPanel) => {
-  const panelJSON: MarkdownPanelJSON = structuredClone(markdownTemplate);
-  // Set panel basic properties
-  panelJSON.title = parsedPanel.title;
-
-  // Set position from parsed_panel.position
-  if (parsedPanel.position) {
-    panelJSON.gridData = {
-      x: parsedPanel.position.x,
-      y: parsedPanel.position.y,
-      w: parsedPanel.position.w,
-      h: parsedPanel.position.h,
-      i: parsedPanel.id,
-      sectionId: parsedPanel.section?.id,
-    };
-    panelJSON.panelIndex = parsedPanel.id;
-  }
-
-  if (panelJSON.embeddableConfig?.savedVis?.params) {
-    panelJSON.embeddableConfig.savedVis.params.markdown = message;
-  }
-
-  return panelJSON;
-};
+/** Builds a markdown dashboard panel from the panel position and message. */
+export const createMarkdownPanel = (
+  message: string,
+  parsedPanel: ParsedPanel
+): MigrationDashboardPanel => ({
+  id: parsedPanel.id,
+  type: 'markdown',
+  grid: buildGrid(parsedPanel),
+  config: { content: message },
+});
