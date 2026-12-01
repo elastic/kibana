@@ -30,14 +30,17 @@ beforeEach(() => {
 
 const renderFlyout = (props: Partial<React.ComponentProps<typeof TrailFlyout>> = {}) => {
   const onClose = jest.fn();
-  const utils = renderWithProviders(<TrailFlyout onClose={onClose} {...props} />);
-  return { ...utils, onClose };
+  const onViewChange = jest.fn();
+  const utils = renderWithProviders(
+    <TrailFlyout onClose={onClose} view="summary" onViewChange={onViewChange} {...props} />
+  );
+  return { ...utils, onClose, onViewChange };
 };
 
 describe('trail_flyout', () => {
   it('loads the trail by batch id and renders the graph', async () => {
     mockUseTrailByBatch.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
-    renderFlyout({ batchExecutionId: 'batch-exec-1', alertId: 'a1' });
+    renderFlyout({ batchExecutionId: 'batch-exec-1', alertId: 'a1', view: 'graph' });
 
     expect(mockUseTrailByBatch).toHaveBeenCalledWith('batch-exec-1', 'a1');
     expect(mockUseTrailByAlert).toHaveBeenCalledWith(undefined);
@@ -50,7 +53,7 @@ describe('trail_flyout', () => {
 
   it('loads the trail by alert id when only an alert is given', async () => {
     mockUseTrailByAlert.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
-    renderFlyout({ alertId: 'a1' });
+    renderFlyout({ alertId: 'a1', view: 'graph' });
 
     expect(mockUseTrailByAlert).toHaveBeenCalledWith('a1');
     expect(mockUseTrailByBatch).toHaveBeenCalledWith(undefined, 'a1');
@@ -74,7 +77,7 @@ describe('trail_flyout', () => {
         },
       })
     );
-    renderFlyout({ batchExecutionId: 'batch-exec-1' });
+    renderFlyout({ batchExecutionId: 'batch-exec-1', view: 'graph' });
 
     await waitFor(() => expect(screen.getAllByTestId(/^trailNode-/).length).toBeGreaterThan(0));
     expect(screen.getByTestId('trailFlyoutTitle')).toHaveTextContent('Alert triage trail');
@@ -165,6 +168,108 @@ describe('trail_flyout', () => {
     expect(screen.getByTestId('trailFlyoutError')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('trailFlyoutRetry'));
     expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe('tabs', () => {
+    const tabs = ['summary', 'graph'] as const;
+
+    it('opens on the summary and renders the summary of the one resolved trail', () => {
+      mockUseTrailByBatch.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
+      renderFlyout({ batchExecutionId: 'batch-exec-1', alertId: 'a1' });
+
+      expect(screen.getByTestId('trailFlyoutTab-summary')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('trailFlyoutTab-graph')).toHaveAttribute('aria-selected', 'false');
+      expect(screen.getByTestId('trailFlyoutTab-summary')).toHaveTextContent('Summary');
+      expect(screen.getByTestId('trailFlyoutTab-graph')).toHaveTextContent('Full trail');
+      expect(screen.getByTestId('trailSummary')).toBeInTheDocument();
+      expect(screen.queryByTestId('trailGraph')).not.toBeInTheDocument();
+    });
+
+    it('asks for the graph view when Full trail is clicked, and does not switch by itself', () => {
+      mockUseTrailByBatch.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
+      const { onViewChange } = renderFlyout({ batchExecutionId: 'batch-exec-1' });
+
+      fireEvent.click(screen.getByTestId('trailFlyoutTab-graph'));
+
+      expect(onViewChange).toHaveBeenCalledTimes(1);
+      expect(onViewChange).toHaveBeenCalledWith('graph');
+      expect(screen.getByTestId('trailSummary')).toBeInTheDocument();
+    });
+
+    it('asks for the summary view when Summary is clicked on the graph view', async () => {
+      mockUseTrailByBatch.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
+      const { onViewChange } = renderFlyout({ batchExecutionId: 'batch-exec-1', view: 'graph' });
+      await waitFor(() => expect(screen.getAllByTestId(/^trailNode-/).length).toBeGreaterThan(0));
+
+      fireEvent.click(screen.getByTestId('trailFlyoutTab-summary'));
+
+      expect(onViewChange).toHaveBeenCalledWith('summary');
+    });
+
+    it('shows the graph and selects Full trail for view graph', async () => {
+      mockUseTrailByBatch.mockReturnValue(loaded({ kind: 'trail', trail: forkedTrail('a1') }));
+      renderFlyout({ batchExecutionId: 'batch-exec-1', alertId: 'a1', view: 'graph' });
+
+      expect(screen.getByTestId('trailFlyoutTab-graph')).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('trailFlyoutTab-summary')).toHaveAttribute(
+        'aria-selected',
+        'false'
+      );
+      expect(await screen.findByTestId('trailGraph')).toBeInTheDocument();
+      expect(screen.queryByTestId('trailSummary')).not.toBeInTheDocument();
+    });
+
+    it.each(tabs)(
+      'labels the tab panel by the selected %s tab and ties both tabs to it',
+      (view) => {
+        renderFlyout({ batchExecutionId: 'batch-exec-1', view });
+
+        const panel = screen.getByRole('tabpanel');
+        const selectedTab = screen.getByTestId(`trailFlyoutTab-${view}`);
+        expect(selectedTab.id).not.toBe('');
+        expect(panel).toHaveAttribute('aria-labelledby', selectedTab.id);
+        tabs.forEach((tab) => {
+          expect(screen.getByTestId(`trailFlyoutTab-${tab}`)).toHaveAttribute(
+            'aria-controls',
+            panel.id
+          );
+        });
+        expect(screen.getByRole('tabpanel', { name: selectedTab.textContent ?? '' })).toBe(panel);
+      }
+    );
+
+    it.each(tabs)('shows the loading state on the %s view', (view) => {
+      mockUseTrailByBatch.mockReturnValue({ ...idle, isLoading: true });
+      renderFlyout({ batchExecutionId: 'batch-exec-1', view });
+
+      expect(screen.getByTestId('trailFlyoutLoading')).toBeInTheDocument();
+      expect(screen.queryByTestId('trailSummary')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailGraph')).not.toBeInTheDocument();
+      expect(screen.getByTestId(`trailFlyoutTab-${view}`)).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it.each(tabs)('shows the error state and retries on the %s view', (view) => {
+      const refetch = jest.fn();
+      mockUseTrailByBatch.mockReturnValue({ ...idle, error: new Error('boom'), refetch });
+      renderFlyout({ batchExecutionId: 'batch-exec-1', view });
+
+      expect(screen.getByTestId('trailFlyoutError')).toBeInTheDocument();
+      expect(screen.queryByTestId('trailSummary')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailGraph')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('trailFlyoutRetry'));
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(tabs)('shows the unavailable prompt on the %s view', (view) => {
+      mockUseTrailByAlert.mockReturnValue(loaded({ kind: 'unavailable', reason: 'not_triaged' }));
+      renderFlyout({ alertId: 'a1', view });
+
+      expect(screen.getByTestId('trailFlyoutUnavailable')).toHaveTextContent(
+        'This alert has not been triaged'
+      );
+      expect(screen.queryByTestId('trailSummary')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailGraph')).not.toBeInTheDocument();
+    });
   });
 
   it('calls onClose from the close button', () => {

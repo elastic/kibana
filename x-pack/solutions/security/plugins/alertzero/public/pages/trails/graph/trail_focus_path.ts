@@ -26,7 +26,10 @@ interface ConnectedLink extends TrailLink {
  * topology as it was before links were nodes. An edge between two plain nodes is a link as it is;
  * an edge to or from a connector that has no counterpart on the other side is dropped.
  */
-const foldConnectors = ({ nodes, edges }: Pick<Trail, 'nodes' | 'edges'>): ConnectedLink[] => {
+export const foldConnectors = ({
+  nodes,
+  edges,
+}: Pick<Trail, 'nodes' | 'edges'>): ConnectedLink[] => {
   const connectorIds = new Set(
     nodes.filter(({ type }) => type === 'connector').map(({ id }) => id)
   );

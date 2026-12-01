@@ -1,0 +1,265 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { Trail, TrailNode } from '@kbn/alertzero-common';
+import {
+  alertRef,
+  alertsNode,
+  batchNode,
+  classificationNode,
+  connect,
+  connectLinks,
+  creationTrail,
+  decisionNode,
+  edge,
+  forkedTrail,
+  investigationNode,
+  outcomeNode,
+  proposalNode,
+  reviewNode,
+  twoCandidateTrail,
+} from '../graph/__fixtures__/trail_fixtures';
+import { getNodeContent } from '../graph/trail_node_content';
+import { GRAPH_DECISION_LABELS, GRAPH_OUTCOME_LABELS, labelOrRaw } from '../translations';
+import { buildTrailExplanation } from './trail_explanation';
+
+/**
+ * The Summary must never contradict the graph drawn from the same trail. These tests read the
+ * graph's own nodes (the cards `getNodeContent` words) and check that the Summary has one group for
+ * each group the graph draws, and that each group means what the graph's cards say.
+ */
+
+const NOW = Date.parse('2026-11-30T12:00:00.000Z');
+const FUTURE = '2026-12-01T12:00:00.000Z';
+const PAST = '2026-11-29T12:00:00.000Z';
+
+type NodeOf<T extends TrailNode['type']> = Extract<TrailNode, { type: T }>;
+
+interface GraphGroup {
+  groupId: string;
+  decision?: NodeOf<'triage_decision'>;
+  outcome?: NodeOf<'outcome'>;
+  proposal?: NodeOf<'proposal'>;
+}
+
+/** The groups the graph draws: a decision node each, plus an outcome node with no decision (no verdict). */
+const getGraphGroups = ({ nodes }: Trail): GraphGroup[] => {
+  const decisions = nodes.filter(
+    (node): node is NodeOf<'triage_decision'> => node.type === 'triage_decision'
+  );
+  const outcomes = nodes.filter((node): node is NodeOf<'outcome'> => node.type === 'outcome');
+  const proposals = nodes.filter((node): node is NodeOf<'proposal'> => node.type === 'proposal');
+  const decidedGroupIds = new Set(decisions.map(({ details }) => details.groupId));
+
+  return [
+    ...decisions.map((decision) => ({
+      groupId: decision.details.groupId,
+      decision,
+      outcome: outcomes.find(({ details }) => details.groupId === decision.details.groupId),
+      // The graph draws a proposal only for a proposal candidate, whatever tag the alerts carry.
+      proposal:
+        decision.details.outcome === 'proposal_candidate'
+          ? proposals.find(
+              ({ details }) =>
+                decision.details.proposalId !== undefined &&
+                details.rootProposalId === decision.details.proposalId
+            )
+          : undefined,
+    })),
+    ...outcomes
+      .filter(({ details }) => !decidedGroupIds.has(details.groupId))
+      .map((outcome) => ({ groupId: outcome.details.groupId, outcome })),
+  ];
+};
+
+const statusCellOf = (node: TrailNode): string | undefined =>
+  getNodeContent(node, NOW).details.find(({ key }) => key === 'status')?.value;
+
+const hasPastExpiryHint = (node: TrailNode): boolean =>
+  getNodeContent(node, NOW).details.some(
+    ({ key, hint }) => key === 'expires' && hint !== undefined
+  );
+
+/** What the graph's cards say a group means, read from its nodes and nothing else. */
+const getGraphMeaning = ({ decision, outcome, proposal }: GraphGroup): string => {
+  const decided = decision?.details.outcome;
+  if (decided === 'below_floor' || decided === 'not_a_false_positive') return decided;
+  // A failed decision or a group with no verdict ends at its outcome node.
+  if (outcome && outcome.details.outcome !== 'awaiting_decision') return outcome.details.outcome;
+  if (!proposal) return 'no_proposal_node';
+  if (proposal.status === 'unavailable') return 'unavailable';
+  if (proposal.status === 'pending_creation') return 'proposal_pending_creation';
+  const status = statusCellOf(proposal);
+  if (status === 'pending')
+    return hasPastExpiryHint(proposal) ? 'awaiting_expired' : 'awaiting_decision';
+  return status ?? 'no_status';
+};
+
+const expectAgreement = (trail: Trail): void => {
+  const graphGroups = getGraphGroups(trail);
+  const { groups } = buildTrailExplanation(trail, NOW);
+
+  expect(graphGroups.length).toBeGreaterThan(0);
+  expect(groups).toHaveLength(graphGroups.length);
+  expect(groups.map(({ groupId }) => groupId).sort()).toEqual(
+    graphGroups.map(({ groupId }) => groupId).sort()
+  );
+
+  graphGroups.forEach((graphGroup) => {
+    const group = groups.find(({ groupId }) => groupId === graphGroup.groupId);
+
+    expect(group?.meaning.kind).toBe(getGraphMeaning(graphGroup));
+
+    // The graph's own words agree with the kind the Summary words: its outcome card, its decision card.
+    const { decision, outcome } = graphGroup;
+    const kind = group?.meaning.kind ?? '';
+    if (decision && kind === decision.details.outcome) {
+      expect(labelOrRaw(GRAPH_DECISION_LABELS, kind)).toBe(getNodeContent(decision, NOW).title);
+    } else if (outcome && kind === outcome.details.outcome) {
+      expect(labelOrRaw(GRAPH_OUTCOME_LABELS, kind)).toBe(getNodeContent(outcome, NOW).title);
+    }
+  });
+};
+
+/** One confident false-positive group whose proposal node is the given one. */
+const singleCandidateTrail = (proposal: TrailNode, extraNodes: TrailNode[] = []): Trail => {
+  const alerts = [alertRef('a1', 'false_positive', { confidence: 0.9 })];
+  return connectLinks({
+    batchExecutionId: 'batch-exec-1',
+    nodes: [
+      alertsNode(),
+      batchNode(),
+      classificationNode(alerts),
+      decisionNode('g1', alerts, { mode: 'mint', confidenceFloor: 0.85, proposalId: 'prop-1' }),
+      investigationNode('inv-1'),
+      proposal,
+      ...extraNodes,
+    ],
+    edges: [
+      edge('alerts', 'triaged_in', 'batch'),
+      edge('batch', 'classified_as', 'class:false_positive'),
+      edge('class:false_positive', 'evaluated', 'decision:g1'),
+      edge('decision:g1', 'recorded_in', 'investigation:inv-1'),
+      edge('investigation:inv-1', 'opened', proposal.id),
+    ],
+  });
+};
+
+const recordedProposal = (proposalStatus: string, expiresAt?: string): TrailNode =>
+  proposalNode('prop-1', {
+    details: {
+      proposalId: 'prop-1',
+      rootProposalId: 'prop-1',
+      proposalStatus,
+      category: 'false_positive',
+      expiresAt,
+    },
+  });
+
+/** The forked trail plus alerts that got no verdict: an outcome node and no decision. */
+const withNoVerdictGroup = (trail: Trail): Trail => {
+  const link = connect('batch', 'resulted_in', 'outcome:nv');
+  return {
+    ...trail,
+    nodes: [...trail.nodes, outcomeNode('nv', 'triage_failed', 2), link.node],
+    edges: [...trail.edges, ...link.edges],
+  };
+};
+
+describe('the Summary agrees with the graph', () => {
+  describe.each([
+    ['forkedTrail', () => forkedTrail()],
+    ['forkedTrail with a focus alert', () => forkedTrail('a3')],
+    ['twoCandidateTrail', () => twoCandidateTrail()],
+    ['creationTrail', () => creationTrail()],
+  ])('on the fixture %s', (_name, makeTrail) => {
+    it('has one group for each group the graph draws, each meaning what the graph says', () => {
+      expectAgreement(makeTrail());
+    });
+  });
+
+  it('counts the alerts with no verdict, which have an outcome node and no decision', () => {
+    const trail = withNoVerdictGroup(forkedTrail());
+
+    expect(getGraphGroups(trail)).toHaveLength(4);
+    expectAgreement(trail);
+    expect(
+      buildTrailExplanation(trail, NOW).groups.find(({ groupId }) => groupId === 'nv')?.meaning.kind
+    ).toBe('triage_failed');
+  });
+
+  it('agrees on a below-floor group whose alerts still carry the tag of a proposal', () => {
+    const belowAlerts = [alertRef('a2', 'false_positive', { confidence: 0.4 })];
+    const trail = singleCandidateTrail(recordedProposal('pending', FUTURE), [
+      reviewNode('review-1'),
+      decisionNode('g-below', belowAlerts, {
+        outcome: 'below_floor',
+        confidenceFloor: 0.85,
+        proposalId: 'prop-1',
+      }),
+      outcomeNode('g-below', 'no_action'),
+    ]);
+    const graphGroups = getGraphGroups(trail);
+
+    expectAgreement(trail);
+    expect(graphGroups.find(({ groupId }) => groupId === 'g-below')?.proposal).toBeUndefined();
+    expect(
+      buildTrailExplanation(trail, NOW).groups.find(({ groupId }) => groupId === 'g-below')
+        ?.proposal
+    ).toBeUndefined();
+  });
+
+  it('agrees on a proposal that is tagged on the alerts but not created yet', () => {
+    const trail = singleCandidateTrail(
+      proposalNode('prop-1', {
+        status: 'pending_creation',
+        details: { proposalId: 'prop-1', rootProposalId: 'prop-1' },
+      })
+    );
+
+    expectAgreement(trail);
+    expect(buildTrailExplanation(trail, NOW).groups[0].meaning.kind).toBe(
+      'proposal_pending_creation'
+    );
+  });
+
+  it('agrees on an approved proposal whose action is executing, which has no outcome node', () => {
+    const trail = singleCandidateTrail(recordedProposal('executing'), [reviewNode('review-1')]);
+
+    expectAgreement(trail);
+    expect(buildTrailExplanation(trail, NOW).groups[0].meaning.kind).toBe('executing');
+  });
+
+  it('agrees on an unavailable proposal', () => {
+    const trail = singleCandidateTrail(
+      proposalNode('prop-1', {
+        status: 'unavailable',
+        unavailableReason: 'unrecognized_proposal_status',
+        unavailableDetail: 'foo',
+        details: { proposalId: 'prop-1', rootProposalId: 'prop-1' },
+      })
+    );
+
+    expectAgreement(trail);
+    expect(buildTrailExplanation(trail, NOW).groups[0].meaning.kind).toBe('unavailable');
+  });
+
+  it.each([
+    ['awaiting_decision', FUTURE],
+    ['awaiting_expired', PAST],
+  ])(
+    'agrees on a pending proposal read as %s, by the expiry hint of the graph',
+    (kind, expiresAt) => {
+      const trail = singleCandidateTrail(recordedProposal('pending', expiresAt), [
+        reviewNode('review-1'),
+      ]);
+
+      expectAgreement(trail);
+      expect(buildTrailExplanation(trail, NOW).groups[0].meaning.kind).toBe(kind);
+    }
+  );
+});

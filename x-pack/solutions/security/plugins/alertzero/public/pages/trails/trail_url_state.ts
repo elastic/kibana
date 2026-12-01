@@ -16,6 +16,11 @@ export const MAX_TRAIL_URL_ID_LENGTH = 128;
 /** The server's last servable page: `page * perPage` stays inside Elasticsearch's result window. */
 const MAX_TRAIL_URL_PAGE = 200;
 
+/** What the open flyout shows: the plain-language summary of the run, or its full graph. */
+export type TrailView = 'summary' | 'graph';
+
+const DEFAULT_TRAIL_VIEW: TrailView = 'summary';
+
 export interface TrailUrlState {
   range: TrailRange;
   /** Batch execution id of the trail whose flyout is open. */
@@ -23,6 +28,7 @@ export interface TrailUrlState {
   /** Alert id whose trail is open; resolved to its batch by the server. */
   alert?: string;
   page: number;
+  view: TrailView;
 }
 
 const isTrailRange = (value: string | null): value is TrailRange =>
@@ -51,23 +57,28 @@ export const parseTrailUrlState = (search: string): TrailUrlState => {
     ...(trail ? { trail } : {}),
     ...(alert ? { alert } : {}),
     page: toPage(params.get('page')),
+    // The view belongs to an open trail: without one, a stale `view=graph` must not outlive it.
+    view: (trail || alert) && params.get('view') === 'graph' ? 'graph' : DEFAULT_TRAIL_VIEW,
   };
 };
 
 /**
  * The query string for a Trails page state, without the leading `?` and empty for the defaults.
- * Keys come out as range, page, trail, alert.
+ * Keys come out as range, page, trail, alert, view.
+ * `view` is written only for the graph and only while a trail or an alert is open.
  */
 export const buildTrailUrlSearch = ({
   range = DEFAULT_TRAIL_RANGE,
   trail,
   alert,
   page = 1,
+  view = DEFAULT_TRAIL_VIEW,
 }: {
   range?: TrailRange;
   trail?: string;
   alert?: string;
   page?: number;
+  view?: TrailView;
 }): string => {
   const params = new URLSearchParams();
   const boundedTrail = toBoundedId(trail);
@@ -77,6 +88,7 @@ export const buildTrailUrlSearch = ({
   if (page !== 1) params.set('page', String(page));
   if (boundedTrail) params.set('trail', boundedTrail);
   if (boundedAlert) params.set('alert', boundedAlert);
+  if (view === 'graph' && (boundedTrail || boundedAlert)) params.set('view', view);
 
   return params.toString();
 };

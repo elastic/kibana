@@ -23,7 +23,7 @@ import { TrailFlyout } from './trail_flyout';
 import { TrailList } from './trail_list';
 import { TrailRangePanel } from './trail_range_panel';
 import { buildTrailUrlSearch, parseTrailUrlState } from './trail_url_state';
-import type { TrailUrlState } from './trail_url_state';
+import type { TrailUrlState, TrailView } from './trail_url_state';
 import {
   MISSING_PROPOSALS_PRIVILEGES_DESCRIPTION,
   MISSING_PROPOSALS_PRIVILEGES_TITLE,
@@ -36,6 +36,8 @@ const TRAILS_PER_PAGE = 20;
 export interface TrailsFlyoutProps {
   batchExecutionId?: string;
   alertId?: string;
+  view: TrailView;
+  onViewChange: (view: TrailView) => void;
   onClose: () => void;
 }
 
@@ -77,14 +79,14 @@ const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
 
   const history = useHistory();
   const { pathname, search } = useLocation();
-  const { range, trail, alert, page } = useMemo(() => parseTrailUrlState(search), [search]);
+  const { range, trail, alert, page, view } = useMemo(() => parseTrailUrlState(search), [search]);
 
   const navigate = useCallback(
     (next: Partial<TrailUrlState>) => {
-      const nextSearch = buildTrailUrlSearch({ range, trail, alert, page, ...next });
+      const nextSearch = buildTrailUrlSearch({ range, trail, alert, page, view, ...next });
       history.push({ pathname, search: nextSearch ? `?${nextSearch}` : '' });
     },
-    [alert, history, page, pathname, range, trail]
+    [alert, history, page, pathname, range, trail, view]
   );
 
   const getTrailHref = useCallback(
@@ -103,6 +105,10 @@ const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
   const onPageChange = useCallback((nextPage: number) => navigate({ page: nextPage }), [navigate]);
   const onSelect = useCallback(
     (batchExecutionId: string) => navigate({ trail: batchExecutionId, alert: undefined }),
+    [navigate]
+  );
+  const onViewChange = useCallback(
+    (nextView: TrailView) => navigate({ view: nextView }),
     [navigate]
   );
   const onClose = useCallback(() => navigate({ trail: undefined, alert: undefined }), [navigate]);
@@ -144,9 +150,21 @@ const TrailsPageContent: React.FC<TrailsPageProps> = ({ renderFlyout }) => {
         </EuiFlexItem>
       </EuiFlexGroup>
       {trail || alert
-        ? renderFlyout?.({ batchExecutionId: trail, alertId: alert, onClose }) ?? (
-            <TrailFlyout batchExecutionId={trail} alertId={alert} onClose={onClose} />
-          )
+        ? (renderFlyout?.({
+            batchExecutionId: trail,
+            alertId: alert,
+            view,
+            onViewChange,
+            onClose,
+          }) ?? (
+            <TrailFlyout
+              batchExecutionId={trail}
+              alertId={alert}
+              view={view}
+              onViewChange={onViewChange}
+              onClose={onClose}
+            />
+          ))
         : null}
     </AlertZeroPageSection>
   );

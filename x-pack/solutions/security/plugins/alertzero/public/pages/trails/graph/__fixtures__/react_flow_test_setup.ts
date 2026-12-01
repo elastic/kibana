@@ -16,8 +16,20 @@ class MockResizeObserver {
     // Report asynchronously: React Flow registers its container only after its children mounted
     // and ignores size updates received before that.
     setTimeout(() => {
+      const contentRect = target.getBoundingClientRect();
+      // EUI callouts read `borderBoxSize` from the entry; a timer that fires after a test ended
+      // would otherwise throw inside whichever test runs next.
+      const size = [{ inlineSize: contentRect.width, blockSize: contentRect.height }];
       this.callback(
-        [{ target, contentRect: target.getBoundingClientRect() } as ResizeObserverEntry],
+        [
+          {
+            target,
+            contentRect,
+            borderBoxSize: size,
+            contentBoxSize: size,
+            devicePixelContentBoxSize: size,
+          },
+        ],
         this
       );
     }, 0);

@@ -124,7 +124,7 @@ const cell = (
 });
 
 /** True while a pending proposal has outlived its expiry; `now` is passed in to keep this pure. */
-const isPastExpiry = (
+export const isPastExpiry = (
   { proposalStatus, expiresAt }: Extract<TrailNode, { type: 'proposal' }>['details'],
   now: number
 ): boolean => {

@@ -12,6 +12,8 @@ import {
   EuiFlyoutBody,
   EuiFlyoutHeader,
   EuiLoadingSpinner,
+  EuiTab,
+  EuiTabs,
   EuiText,
   EuiTitle,
   useGeneratedHtmlId,
@@ -20,11 +22,16 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { Trail, TrailResolution } from '@kbn/alertzero-common';
 import { useTrailByAlert, useTrailByBatch } from '../../hooks/use_trails_api';
 import { TrailGraph } from './graph/trail_graph';
+import { TrailSummaryPanel } from './summary/trail_summary_panel';
+import type { TrailView } from './trail_url_state';
 import {
   FLYOUT_ERROR_BODY,
   FLYOUT_ERROR_TITLE,
   FLYOUT_LOADING,
   FLYOUT_RETRY,
+  FLYOUT_TAB_GRAPH,
+  FLYOUT_TAB_SUMMARY,
+  FLYOUT_TABS_ARIA_LABEL,
   FLYOUT_TITLE,
   FLYOUT_UNAVAILABLE,
   FLYOUT_UNAVAILABLE_BATCH,
@@ -37,6 +44,8 @@ import {
 interface TrailFlyoutProps {
   batchExecutionId?: string;
   alertId?: string;
+  view: TrailView;
+  onViewChange: (view: TrailView) => void;
   onClose: () => void;
 }
 
@@ -54,8 +63,8 @@ const UnavailablePrompt: React.FC<{ reason: string; isBatch: boolean }> = ({ rea
     isBatch && hasCopyFor(FLYOUT_UNAVAILABLE_BATCH, reason)
       ? FLYOUT_UNAVAILABLE_BATCH[reason as keyof typeof FLYOUT_UNAVAILABLE_BATCH]
       : hasCopyFor(FLYOUT_UNAVAILABLE, reason)
-      ? FLYOUT_UNAVAILABLE[reason as keyof typeof FLYOUT_UNAVAILABLE]
-      : FLYOUT_UNAVAILABLE_UNKNOWN;
+        ? FLYOUT_UNAVAILABLE[reason as keyof typeof FLYOUT_UNAVAILABLE]
+        : FLYOUT_UNAVAILABLE_UNKNOWN;
 
   return (
     <EuiEmptyPrompt
@@ -72,9 +81,10 @@ const FlyoutContent: React.FC<{
   resolution?: TrailResolution;
   isLoading: boolean;
   isBatch: boolean;
+  view: TrailView;
   error: Error | null;
   onRetry: () => void;
-}> = ({ resolution, isLoading, isBatch, error, onRetry }) => {
+}> = ({ resolution, isLoading, isBatch, view, error, onRetry }) => {
   if (error) {
     return (
       <KbnDangerCallout
@@ -103,10 +113,14 @@ const FlyoutContent: React.FC<{
     );
   }
 
-  return resolution.kind === 'trail' ? (
+  if (resolution.kind !== 'trail') {
+    return <UnavailablePrompt reason={resolution.reason} isBatch={isBatch} />;
+  }
+
+  return view === 'graph' ? (
     <TrailGraph trail={resolution.trail} />
   ) : (
-    <UnavailablePrompt reason={resolution.reason} isBatch={isBatch} />
+    <TrailSummaryPanel trail={resolution.trail} />
   );
 };
 
@@ -114,8 +128,17 @@ const FlyoutContent: React.FC<{
  * The trail of one triage run, or of the run that triaged one alert. With a run and an alert the
  * run is loaded and the alert is highlighted along its path.
  */
-export const TrailFlyout: React.FC<TrailFlyoutProps> = ({ batchExecutionId, alertId, onClose }) => {
+export const TrailFlyout: React.FC<TrailFlyoutProps> = ({
+  batchExecutionId,
+  alertId,
+  view,
+  onViewChange,
+  onClose,
+}) => {
   const titleId = useGeneratedHtmlId();
+  const summaryTabId = useGeneratedHtmlId({ prefix: 'trailFlyoutTab', suffix: 'summary' });
+  const graphTabId = useGeneratedHtmlId({ prefix: 'trailFlyoutTab', suffix: 'graph' });
+  const tabPanelId = useGeneratedHtmlId({ prefix: 'trailFlyoutTabPanel' });
   const byBatch = useTrailByBatch(batchExecutionId, alertId);
   const byAlert = useTrailByAlert(batchExecutionId ? undefined : alertId);
   const { data, isLoading, error, refetch } = batchExecutionId ? byBatch : byAlert;
@@ -143,17 +166,45 @@ export const TrailFlyout: React.FC<TrailFlyoutProps> = ({ batchExecutionId, aler
         <EuiText size="xs" color="subdued" data-test-subj="trailFlyoutReference">
           {references.join(' · ')}
         </EuiText>
+        <EuiTabs bottomBorder={false} aria-label={FLYOUT_TABS_ARIA_LABEL}>
+          <EuiTab
+            id={summaryTabId}
+            aria-controls={tabPanelId}
+            isSelected={view === 'summary'}
+            onClick={() => onViewChange('summary')}
+            data-test-subj="trailFlyoutTab-summary"
+          >
+            {FLYOUT_TAB_SUMMARY}
+          </EuiTab>
+          <EuiTab
+            id={graphTabId}
+            aria-controls={tabPanelId}
+            isSelected={view === 'graph'}
+            onClick={() => onViewChange('graph')}
+            data-test-subj="trailFlyoutTab-graph"
+          >
+            {FLYOUT_TAB_GRAPH}
+          </EuiTab>
+        </EuiTabs>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        <FlyoutContent
-          resolution={data}
-          isLoading={isLoading}
-          isBatch={Boolean(batchExecutionId)}
-          error={error}
-          onRetry={() => {
-            void refetch();
-          }}
-        />
+        <div
+          role="tabpanel"
+          id={tabPanelId}
+          aria-labelledby={view === 'graph' ? graphTabId : summaryTabId}
+          data-test-subj="trailFlyoutTabPanel"
+        >
+          <FlyoutContent
+            resolution={data}
+            isLoading={isLoading}
+            isBatch={Boolean(batchExecutionId)}
+            view={view}
+            error={error}
+            onRetry={() => {
+              void refetch();
+            }}
+          />
+        </div>
       </EuiFlyoutBody>
     </EuiFlyout>
   );

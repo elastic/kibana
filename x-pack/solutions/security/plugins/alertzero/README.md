@@ -323,7 +323,29 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   explaining that each row is one triage run. Columns: Triage run (start time as the link; rule name and the first 8
   characters of the run id under it), Alerts, Verdicts (a badge per non-zero count, a dash for none) and Status. An
   empty range shows an empty state.
-- **Flyout**: selecting a row opens the trail graph (`@kbn/alertzero-graph`). Group cards list their alerts and a
+- **Flyout tabs**: the flyout has two tabs over the one trail it loaded: **Summary** (the default) and **Full trail**
+  (the graph below). The selected tab is the optional `view` URL parameter: `view=graph` selects Full trail, and any
+  other value or none selects Summary, so existing links open on the Summary. The parameter is written only for the
+  graph and only while a trail or an alert is open, so closing the flyout drops it; it stays while another trail is
+  opened from the list. "View trail" in the queue and the list rows open on the Summary.
+- **Summary**: built in the browser from the trail alone (`summary/trail_explanation.ts`: `buildTrailExplanation`), with no
+  model call, no extra request and no change to the trail payload. It has one block per group of alerts, the group of
+  the focus alert first. A block gives the verdict and the lowest confidence against the group's confidence floor, why
+  (the top two contributing factors, and the rationale), what it means for the analyst (awaiting a decision with the
+  proposal's expiry, past its expiry, closed, dismissed, rejected, expired, the action failed, below the floor so no
+  proposal, not a false positive, triage failed, the proposed action is running, the proposal was replaced by a newer
+  revision, a proposal tagged on the alerts with no record yet, or not yet known), and the proposal's category, the
+  number of alerts it covers and its action (the known close-as-false-positive action by name, any other as "an
+  action"); a proposal that has no record yet has none of these. A group says when its alerts have different
+  confidences (the server groups by verdict, so verdicts never differ in a group). A run whose batch could not be read
+  or was skipped says so at the top instead of listing groups, and a run in progress or failed has no groups. A collapsed
+  Details section holds the floor, autonomy, run start and duration, earlier attempts, the group's alerts, the parts
+  of the trail that could not be read (the block also says so, apart from a proposal its result line already names) and,
+  apart, the parts that were never recorded (no Investigation tag, no proposal tag), which are not a failed read. A
+  proposal is read only for a group the graph draws one for (a proposal candidate). Alerts that got no verdict form a group of their own, as in the graph. The
+  Summary never says who decided: the outcome node does not record it. Its wording is in `summary/translations.ts`;
+  a kind or verdict it does not know (a newer server) is shown as it is.
+- **Full trail**: the trail graph (`@kbn/alertzero-graph`). Group cards list their alerts and a
   below-floor group shows the compared confidence and floor. Nodes link to the batch run, Investigation and
   review run where the id is known and the user can open it. Execution links (batch and review) appear only when
   managed workflows are shown and the user can read workflow executions; the Investigation and Alerts links do not
@@ -396,6 +418,8 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
 
 ### Known approximations
 
+- The Summary has no model-written text and no "decided by": the recorded trail does not carry the decider, so an
+  audit of who approved a proposal needs a later change to what the outcome node records.
 - A re-triaged alert's older batch trail shows the newest tagged Investigation and proposal chain: only the latest
   chain of each alert is read. The alert route picks the latest batch, so it is right there; opening an older batch
   directly (`?trail=`) can mix the older verdict with the newer chain.

@@ -684,6 +684,21 @@ export const getFlyoutAlertReference = (alertId: string): string =>
     values: { alertId },
   });
 
+export const FLYOUT_TABS_ARIA_LABEL = i18n.translate(
+  'xpack.alertzero.trails.flyout.tabsAriaLabel',
+  {
+    defaultMessage: 'Trail views',
+  }
+);
+
+export const FLYOUT_TAB_SUMMARY = i18n.translate('xpack.alertzero.trails.flyout.tabSummary', {
+  defaultMessage: 'Summary',
+});
+
+export const FLYOUT_TAB_GRAPH = i18n.translate('xpack.alertzero.trails.flyout.tabGraph', {
+  defaultMessage: 'Full trail',
+});
+
 export const FLYOUT_LOADING = i18n.translate('xpack.alertzero.trails.flyout.loading', {
   defaultMessage: 'Loading trail…',
 });

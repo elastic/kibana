@@ -23,14 +23,25 @@ jest.mock('./trail_flyout', () => ({
   TrailFlyout: ({
     batchExecutionId,
     alertId,
+    view,
     onClose,
+    onViewChange,
   }: {
     batchExecutionId?: string;
     alertId?: string;
+    view: 'summary' | 'graph';
     onClose: () => void;
+    onViewChange: (next: 'summary' | 'graph') => void;
   }) => (
-    <div data-test-subj="trailFlyoutStub" data-trail={batchExecutionId} data-alert={alertId}>
+    <div
+      data-test-subj="trailFlyoutStub"
+      data-trail={batchExecutionId}
+      data-alert={alertId}
+      data-view={view}
+    >
       <button data-test-subj="trailFlyoutStubClose" onClick={onClose} />
+      <button data-test-subj="trailFlyoutStubGraph" onClick={() => onViewChange('graph')} />
+      <button data-test-subj="trailFlyoutStubSummary" onClick={() => onViewChange('summary')} />
     </div>
   ),
 }));
@@ -258,6 +269,79 @@ describe('trails_page', () => {
     expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-alert', 'alert-9');
     act(() => first.history.push('/trails'));
     expect(screen.queryByTestId('trailFlyoutStub')).not.toBeInTheDocument();
+  });
+
+  describe('the flyout view', () => {
+    it('opens on the summary and gives the flyout the view of the URL', () => {
+      renderPage('/trails?trail=exec-1');
+      expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-view', 'summary');
+    });
+
+    it('opens the graph for view=graph and falls back to the summary for view=bogus', () => {
+      const first = renderPage('/trails?trail=exec-1&view=graph');
+      expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-view', 'graph');
+      act(() => first.history.push('/trails?trail=exec-1&view=bogus'));
+      expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-view', 'summary');
+    });
+
+    it('passes view and onViewChange to an injected renderFlyout', () => {
+      const renderFlyout = jest.fn(({ onViewChange }: { onViewChange: (v: 'graph') => void }) => (
+        <button data-test-subj="flyout" onClick={() => onViewChange('graph')} />
+      ));
+      const { history } = renderPage('/trails?trail=exec-1', renderFlyout);
+
+      expect(renderFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({ view: 'summary', onViewChange: expect.any(Function) })
+      );
+      fireEvent.click(screen.getByTestId('flyout'));
+      expect(history.location.search).toBe('?trail=exec-1&view=graph');
+    });
+
+    it('pushes view=graph to the URL when the tab changes, keeping the rest of the state', () => {
+      const { history } = renderPage('/trails?range=7d&page=2&trail=exec-1&alert=alert-9');
+      const lengthBefore = history.length;
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubGraph'));
+
+      expect(history.location.search).toBe(
+        '?range=7d&page=2&trail=exec-1&alert=alert-9&view=graph'
+      );
+      expect(history.length).toBe(lengthBefore + 1);
+      expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-view', 'graph');
+    });
+
+    it('drops view=graph from the URL when the summary tab is chosen', () => {
+      const { history } = renderPage('/trails?trail=exec-1&view=graph');
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubSummary'));
+
+      expect(history.location.search).toBe('?trail=exec-1');
+    });
+
+    it('drops view when the flyout closes', () => {
+      const { history } = renderPage('/trails?range=7d&trail=exec-1&view=graph');
+
+      fireEvent.click(screen.getByTestId('trailFlyoutStubClose'));
+
+      expect(history.location.search).toBe('?range=7d');
+    });
+
+    it('opens a trail on the summary when the URL held a view=graph with no trail open', () => {
+      const { history } = renderPage('/trails?view=graph');
+
+      fireEvent.click(screen.getByTestId('trailListRow-exec-1'));
+
+      expect(history.location.search).toBe('?trail=exec-1');
+      expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-view', 'summary');
+    });
+
+    it('keeps the chosen view when another trail is opened from the list', () => {
+      const { history } = renderPage('/trails?trail=exec-0&view=graph');
+
+      fireEvent.click(screen.getByTestId('trailListRow-exec-1'));
+
+      expect(history.location.search).toBe('?trail=exec-1&view=graph');
+    });
   });
 
   it('keeps an injected renderFlyout in place of TrailFlyout', () => {

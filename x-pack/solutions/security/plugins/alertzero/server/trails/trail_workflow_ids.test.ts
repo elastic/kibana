@@ -6,8 +6,12 @@
  */
 
 import { parse } from 'yaml';
-import { TRAIL_PROPOSAL_CREATION_WORKFLOW_ID } from '@kbn/alertzero-common';
 import {
+  TRAIL_CLOSE_ALERTS_ACTION_WORKFLOW_ID,
+  TRAIL_PROPOSAL_CREATION_WORKFLOW_ID,
+} from '@kbn/alertzero-common';
+import {
+  ALERTZERO_ACTION_CLOSE_ALERTS_FP_WORKFLOW_ID,
   ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
   ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
   getManagedWorkflowDefinition,
@@ -19,6 +23,12 @@ import { CLASSIFY_ALERTS_STEP_ID } from './readers/executions_reader';
 describe('trail workflow and step ids', () => {
   it('the browser copy of the proposal creation workflow id is the managed workflow id', () => {
     expect(TRAIL_PROPOSAL_CREATION_WORKFLOW_ID).toBe(ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID);
+  });
+
+  it('the browser copy of the close-alerts action workflow id is the managed workflow id', () => {
+    expect(TRAIL_CLOSE_ALERTS_ACTION_WORKFLOW_ID).toBe(
+      ALERTZERO_ACTION_CLOSE_ALERTS_FP_WORKFLOW_ID
+    );
   });
 
   it('the classification step id is a step of the managed batch workflow', () => {
