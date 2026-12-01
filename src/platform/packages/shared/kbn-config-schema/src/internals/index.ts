@@ -46,21 +46,34 @@ const sizeRules = {
 
 /**
  * Returns the `[type].min` / `[type].max` error (exposing the actual `size` and the `limit`) when
- * the input entry count is out of bounds.
+ * the input entry count is out of bounds. `getSize` is only called when a bound is set.
  */
 const checkSize = (
   type: 'record' | 'map',
-  size: number,
+  getSize: () => number,
   { error, schema }: Pick<CustomHelpers, 'error' | 'schema'>
 ) => {
   const maxSize: number | undefined = schema.$_getFlag('maxSize');
+  const minSize: number | undefined = schema.$_getFlag('minSize');
+  if (maxSize === undefined && minSize === undefined) {
+    return;
+  }
+  const size = getSize();
   if (maxSize !== undefined && size > maxSize) {
     return error(`${type}.max`, { limit: maxSize, size });
   }
-  const minSize: number | undefined = schema.$_getFlag('minSize');
   if (minSize !== undefined && size < minSize) {
     return error(`${type}.min`, { limit: minSize, size });
   }
+};
+
+/** Converts a plain object into a `Map`, checking the size bounds first to skip copying oversized input. */
+const plainObjectToMap = (
+  value: Record<string, unknown>,
+  helpers: Pick<CustomHelpers, 'error' | 'schema'>
+) => {
+  const sizeError = checkSize('map', () => Object.keys(value).length, helpers);
+  return sizeError ? { value, errors: [sizeError] } : { value: new Map(Object.entries(value)) };
 };
 
 export const internals: JoiRoot = Joi.extend(
@@ -328,18 +341,19 @@ export const internals: JoiRoot = Joi.extend(
   },
   {
     type: 'map',
-    coerce(value, { error, prefs }) {
+    coerce(value, helpers) {
+      const { error, prefs } = helpers;
       if (value === undefined) {
         return { value };
       }
       if (isPlainObject(value)) {
-        return { value: new Map(Object.entries(value)) };
+        return plainObjectToMap(value, helpers);
       }
       if (prefs.convert && typeof value === 'string') {
         try {
           const parsed = JSON.parse(value);
           if (isPlainObject(parsed)) {
-            return { value: new Map(Object.entries(parsed)) };
+            return plainObjectToMap(parsed, helpers);
           }
           return {
             value: parsed,
@@ -359,7 +373,7 @@ export const internals: JoiRoot = Joi.extend(
         };
       }
 
-      const sizeError = checkSize('map', value.size, helpers);
+      const sizeError = checkSize('map', () => value.size, helpers);
       return sizeError ? { value, errors: [sizeError] } : { value };
     },
     rules: {
@@ -438,7 +452,7 @@ export const internals: JoiRoot = Joi.extend(
         };
       }
 
-      const sizeError = checkSize('record', Object.keys(value).length, helpers);
+      const sizeError = checkSize('record', () => Object.keys(value).length, helpers);
       return sizeError ? { value, errors: [sizeError] } : { value };
     },
     rules: {

@@ -415,10 +415,13 @@ describe('#maxSize', () => {
     expect(validateValue).not.toHaveBeenCalled();
   });
 
-  test('rejects an invalid limit', () => {
+  test('rejects an invalid limit when building the schema', () => {
     expect(() =>
-      schema.recordOf(schema.string(), schema.string(), { maxSize: -1 }).validate({})
-    ).toThrow();
+      schema.recordOf(schema.string(), schema.string(), { maxSize: -1 }).getSchema()
+    ).toThrow(/maxSize/);
+    expect(() =>
+      schema.recordOf(schema.string(), schema.string(), { minSize: 1.5 }).getSchema()
+    ).toThrow(/minSize/);
   });
 
   test('applies to records parsed from a JSON string', () => {
