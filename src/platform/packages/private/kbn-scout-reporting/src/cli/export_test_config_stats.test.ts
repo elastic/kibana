@@ -94,6 +94,27 @@ describe('exportTestConfigStatsByPipeline', () => {
     }
   });
 
+  it('aborts the whole export when a pipeline query fails', async () => {
+    const shardFailure = new Error('search_phase_execution_exception: all shards failed');
+    const esql = jest.fn(({ query }: { query: string }) => ({
+      toRecords: query.includes('STATS BY buildkite.pipeline.slug')
+        ? jest.fn().mockResolvedValue({
+            records: [{ slug: 'kibana-batch-testing' }, { slug: 'kibana-pull-request' }],
+          })
+        : query.includes('"kibana-pull-request"')
+          ? jest.fn().mockRejectedValue(shardFailure)
+          : jest.fn().mockResolvedValue({ records: [statsRecord] }),
+    }));
+
+    await expect(
+      exportTestConfigStatsByPipeline({ helpers: { esql } } as never, {
+        lookbackDays: 7,
+        outputDir,
+        log,
+      })
+    ).rejects.toThrow(shardFailure);
+  });
+
   it.each([0, 8, 1.5])('rejects a lookback of %p days before querying', async (lookbackDays) => {
     const { client, esql } = esClientWithPipelines(['kibana-pull-request']);
 
