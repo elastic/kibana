@@ -55,7 +55,7 @@ export const parseEsqlBaseScoreRow =
       number,
       string | string[],
       string | string[] | null | undefined,
-      string
+      string,
     ];
     const zetaValue = getRiemannZetaValue(sampleSize);
 
