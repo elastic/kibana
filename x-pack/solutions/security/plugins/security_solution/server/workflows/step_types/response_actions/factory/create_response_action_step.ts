@@ -1,0 +1,120 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { z } from '@kbn/zod/v4';
+import type { BaseStepDefinition } from '@kbn/workflows';
+import { ExecutionError } from '@kbn/workflows/server';
+import type { ServerPollStepDefinition } from '@kbn/workflows-extensions/server';
+import { createPollServerStepDefinition } from '@kbn/workflows-extensions/server';
+import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
+import type { ResponseActionStepKind } from '../../../../../common/workflows/step_types/response_actions/constants';
+import type {
+  ResponseActionStepCommonInput,
+  ResponseActionStepOutput,
+} from '../../../../../common/workflows/step_types/response_actions/schemas';
+import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
+import {
+  RESPONSE_ACTION_STEP_POLL_POLICY,
+  RESPONSE_ACTION_STEP_POLL_CEILINGS,
+} from '../poll_settings';
+import type { ValidatedResponseActionInput } from './validate_input';
+import { validateResponseActionInput } from './validate_input';
+import type { ResponseActionRequirements } from './preflight';
+import { runResponseActionPreflight } from './preflight';
+import type { DispatchErrorRule } from './errors';
+import { assertValidDispatchErrorRules } from './errors';
+import { dispatchResponseAction, responseActionStepStateSchema } from './dispatch';
+import type { ResponseActionStepResultFields, ResponseActionStepResultFieldsArgs } from './poll';
+import { pollResponseAction } from './poll';
+
+export type { ResponseActionStepResultFields, ResponseActionStepResultFieldsArgs } from './poll';
+
+export interface ResponseActionStepSpec<
+  TInputSchema extends z.ZodType<ResponseActionStepCommonInput>,
+  TOutputSchema extends z.ZodType<ResponseActionStepOutput>,
+  TResultFields extends ResponseActionStepResultFields = Record<never, never>,
+> {
+  definition: BaseStepDefinition<TInputSchema, TOutputSchema>;
+  kind: ResponseActionStepKind;
+  route: string;
+  requirements: ResponseActionRequirements;
+  dispatchPrivilege: keyof EndpointAuthz;
+  errorRules?: readonly DispatchErrorRule[];
+  toResultFields?: (
+    args: ResponseActionStepResultFieldsArgs<z.infer<TInputSchema>>
+  ) => TResultFields | undefined;
+}
+
+export interface ResponseActionStepFactoryDeps {
+  endpointAppContextService: Pick<
+    EndpointAppContextService,
+    'getEndpointAuthz' | 'getLicenseService' | 'getProductFeaturesService'
+  >;
+}
+
+/** Builds a response action step with shared validation, dispatch and polling guarantees. */
+export const createResponseActionStepDefinition = <
+  TInputSchema extends z.ZodType<ResponseActionStepCommonInput>,
+  TOutputSchema extends z.ZodType<ResponseActionStepOutput>,
+  TResultFields extends ResponseActionStepResultFields = Record<never, never>,
+>(
+  spec: ResponseActionStepSpec<TInputSchema, TOutputSchema, TResultFields>,
+  { endpointAppContextService }: ResponseActionStepFactoryDeps
+): ServerPollStepDefinition<
+  TInputSchema,
+  z.ZodType<ResponseActionStepOutput>,
+  z.ZodObject,
+  typeof responseActionStepStateSchema
+> & { outputSchema: TOutputSchema } => {
+  const { definition, kind, route, requirements, dispatchPrivilege, errorRules, toResultFields } =
+    spec;
+  const { id: stepId, inputSchema } = definition;
+  assertValidDispatchErrorRules(errorRules ?? [], stepId);
+
+  const step = createPollServerStepDefinition<
+    TInputSchema,
+    z.ZodType<ResponseActionStepOutput>,
+    z.ZodObject,
+    typeof responseActionStepStateSchema
+  >({
+    ...definition,
+    stateSchema: responseActionStepStateSchema,
+    policy: { ...RESPONSE_ACTION_STEP_POLL_POLICY },
+    ceilings: { ...RESPONSE_ACTION_STEP_POLL_CEILINGS[kind] },
+    start: async (context) => {
+      let input: ValidatedResponseActionInput | ExecutionError;
+      try {
+        input = validateResponseActionInput(context.input, { inputSchema, kind, stepId });
+        if (input instanceof ExecutionError) return { error: input };
+        const error = await runResponseActionPreflight(
+          endpointAppContextService,
+          context.contextManager.getFakeRequest(),
+          requirements
+        );
+        if (error) return { error };
+      } catch (error) {
+        return {
+          error: ExecutionError.fromError(
+            error instanceof Error ? error : new Error('Response action pre-flight failed')
+          ),
+        };
+      }
+      const outcome = await dispatchResponseAction(context, {
+        path: route,
+        stepId,
+        privilege: dispatchPrivilege,
+        input,
+        errorRules,
+      });
+      if (outcome.kind === 'dispatched') return { state: outcome.state };
+      if (outcome.kind === 'rejected') return { error: outcome.error };
+      return { output: outcome.output };
+    },
+    poll: (context) => pollResponseAction(context, { stepId, toResultFields }),
+  });
+  return { ...step, outputSchema: definition.outputSchema };
+};
