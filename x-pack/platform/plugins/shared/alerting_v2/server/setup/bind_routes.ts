@@ -28,6 +28,7 @@ import { UpdateApiKeyByQueryRoute } from '../routes/rules/update_api_key_by_quer
 import { GetRuleTagsRoute } from '../routes/rules/get_rule_tags_route';
 import { GetRuleRoutingTagsRoute } from '../routes/rules/get_rule_routing_tags_route';
 import { MatchRulesRoute } from '../routes/rules/match_rules_route';
+import { ResolveRuleIdsByTagsRoute } from '../routes/rules/resolve_rule_ids_by_tags_route';
 import { BulkTagEpisodeActionRoute } from '../routes/alert_actions/episodes/bulk_tag_episode_action_route';
 import { BulkSnoozeSeriesActionRoute } from '../routes/alert_actions/series/bulk_snooze_series_action_route';
 import { BulkUnsnoozeSeriesActionRoute } from '../routes/alert_actions/series/bulk_unsnooze_series_action_route';
@@ -101,6 +102,7 @@ export function bindRoutes({ bind }: ContainerModuleLoadOptions) {
   bind(Route).toConstantValue(GetRuleTagsRoute);
   bind(Route).toConstantValue(GetRuleRoutingTagsRoute);
   bind(Route).toConstantValue(MatchRulesRoute);
+  bind(Route).toConstantValue(ResolveRuleIdsByTagsRoute);
   bind(Route).toConstantValue(CreateTagEpisodeActionRoute);
   bind(Route).toConstantValue(CreateSnoozeSeriesActionRoute);
   bind(Route).toConstantValue(CreateUnsnoozeSeriesActionRoute);

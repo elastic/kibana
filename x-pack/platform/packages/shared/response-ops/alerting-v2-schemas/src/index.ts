@@ -48,6 +48,7 @@ export * from './match_action_policies_schema';
 export * from './action_policy_test_schema';
 export * from './action_policy_routing_tags_schema';
 export * from './match_rules_schema';
+export * from './resolve_rule_ids_by_tags_schema';
 export * from './severity';
 export * from './alert_event_schema';
 export * from './alert_events_mappings';

@@ -7,7 +7,11 @@
 
 import Boom from '@hapi/boom';
 import { ByteSizeValue } from '@kbn/config-schema';
-import { BULK_FILTER_MAX_RESOURCES, BULK_QUERY_SAMPLE_SIZE } from '@kbn/alerting-v2-schemas';
+import {
+  BULK_FILTER_MAX_RESOURCES,
+  BULK_QUERY_SAMPLE_SIZE,
+  RULE_TAG_RESOLUTION_MAX_IDS,
+} from '@kbn/alerting-v2-schemas';
 import type { RuleChangeHistorySnapshot } from '@kbn/alerting-v2-schemas';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
@@ -3171,6 +3175,75 @@ describe('RulesClient', () => {
         filter: undefined,
         size: 10000,
       });
+    });
+  });
+
+  describe('getRuleIdsByTags', () => {
+    const kindFilter = `${RULE_SAVED_OBJECT_TYPE}.attributes.kind: alert`;
+    const tagsField = `${RULE_SAVED_OBJECT_TYPE}.attributes.metadata.tags`;
+
+    it('returns the ids of alert rules with any of the tags', async () => {
+      const client = createClient();
+      rulesSavedObjectService.countByQuery.mockResolvedValueOnce(2);
+      rulesSavedObjectService.getRuleIdsByQuery.mockResolvedValueOnce(['rule-1', 'rule-2']);
+
+      const ids = await client.getRuleIdsByTags(['prod', 'payments']);
+
+      const expectedQuery = {
+        filter: `(${kindFilter} AND (${tagsField}: "prod" OR ${tagsField}: "payments"))`,
+        search: undefined,
+        searchFields: undefined,
+      };
+      expect(ids).toEqual(['rule-1', 'rule-2']);
+      expect(rulesSavedObjectService.countByQuery).toHaveBeenCalledWith(expectedQuery);
+      expect(rulesSavedObjectService.getRuleIdsByQuery).toHaveBeenCalledWith({
+        ...expectedQuery,
+        maxItems: RULE_TAG_RESOLUTION_MAX_IDS,
+      });
+    });
+
+    it('quotes tags so KQL syntax in a tag matches literally', async () => {
+      const client = createClient();
+      rulesSavedObjectService.countByQuery.mockResolvedValueOnce(0);
+
+      await client.getRuleIdsByTags(['a or b']);
+
+      expect(rulesSavedObjectService.countByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ filter: `(${kindFilter} AND ${tagsField}: "a or b")` })
+      );
+    });
+
+    it('returns no ids without querying when no tags are given', async () => {
+      const client = createClient();
+
+      await expect(client.getRuleIdsByTags([])).resolves.toEqual([]);
+
+      expect(rulesSavedObjectService.countByQuery).not.toHaveBeenCalled();
+      expect(rulesSavedObjectService.getRuleIdsByQuery).not.toHaveBeenCalled();
+    });
+
+    it('returns no ids without opening the id stream when no rule matches', async () => {
+      const client = createClient();
+      rulesSavedObjectService.countByQuery.mockResolvedValueOnce(0);
+
+      await expect(client.getRuleIdsByTags(['prod'])).resolves.toEqual([]);
+
+      expect(rulesSavedObjectService.getRuleIdsByQuery).not.toHaveBeenCalled();
+    });
+
+    it('rejects with 400 instead of truncating when too many rules match', async () => {
+      const client = createClient();
+      const overCapTotal = RULE_TAG_RESOLUTION_MAX_IDS + 1;
+      rulesSavedObjectService.countByQuery.mockResolvedValueOnce(overCapTotal);
+
+      await expect(client.getRuleIdsByTags(['prod'])).rejects.toMatchObject({
+        output: { statusCode: 400 },
+        data: {
+          code: 'RULE_TAG_RESOLUTION_LIMIT_EXCEEDED',
+          details: { match_count: overCapTotal, limit: RULE_TAG_RESOLUTION_MAX_IDS },
+        },
+      });
+      expect(rulesSavedObjectService.getRuleIdsByQuery).not.toHaveBeenCalled();
     });
   });
 

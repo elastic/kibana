@@ -15,6 +15,7 @@ import {
   FIND_DEFAULT_PER_PAGE,
   isStateTransitionAllowed,
   putRuleDataSchema,
+  RULE_TAG_RESOLUTION_MAX_IDS,
   updateRuleDataSchema,
   type BulkCreateError,
   type BulkGetRulesResponse,
@@ -81,7 +82,11 @@ import type { PluginConfig } from '../../config';
 import { ConfigService } from '../services/config_service/config_service';
 import { convertEveryToSchedulesPerMinute, parseDurationToMs } from '../duration';
 import type { RulesClientEventOrigin } from './types';
-import { buildMatchingRulesFilter, buildRuleSoFilter } from './build_rule_filter';
+import {
+  buildMatchingRulesFilter,
+  buildRuleSoFilter,
+  buildRuleTagsFilter,
+} from './build_rule_filter';
 import { buildSoSearch, RULE_SEARCH_FIELDS } from './build_so_search';
 import { RulesClientEventOriginToken } from './tokens';
 import type {
@@ -1168,6 +1173,39 @@ export class RulesClient {
       search: params.search,
       size: params.size,
       field: 'routing_tags',
+    });
+  }
+
+  /**
+   * Returns the IDs of every alert rule whose `metadata.tags` include at least one of the given
+   * tags. Rejects instead of truncating when more than `RULE_TAG_RESOLUTION_MAX_IDS` rules match.
+   */
+  @withApm
+  public async getRuleIdsByTags(tags: string[]): Promise<string[]> {
+    if (tags.length === 0) {
+      return [];
+    }
+
+    const soParams = this.buildSoQueryParams({ filter: buildRuleTagsFilter(tags) });
+    const total = await this.rulesSavedObjectService.countByQuery(soParams);
+
+    if (total > RULE_TAG_RESOLUTION_MAX_IDS) {
+      throw Boom.badRequest(
+        `Tags match ${total} rules, exceeding the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}. Select more specific tags.`,
+        {
+          code: ALERTING_ERROR_CODES.RULE_TAG_RESOLUTION_LIMIT_EXCEEDED,
+          details: { match_count: total, limit: RULE_TAG_RESOLUTION_MAX_IDS },
+        }
+      );
+    }
+
+    if (total === 0) {
+      return [];
+    }
+
+    return this.rulesSavedObjectService.getRuleIdsByQuery({
+      ...soParams,
+      maxItems: RULE_TAG_RESOLUTION_MAX_IDS,
     });
   }
 

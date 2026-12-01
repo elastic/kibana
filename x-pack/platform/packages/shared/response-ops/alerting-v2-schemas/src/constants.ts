@@ -35,6 +35,9 @@ export const DEFAULT_MINIMUM_SCHEDULE_INTERVAL = '1m';
 /** Maximum resources processed in one filter-based bulk operation (select-all). */
 export const BULK_FILTER_MAX_RESOURCES = 10_000;
 
+/** Maximum rule IDs one tags-to-rule-IDs resolution may return before it is rejected. */
+export const RULE_TAG_RESOLUTION_MAX_IDS = 10_000;
+
 /**
  * Maximum length for entity identifiers (rule, action policy, episode, insight,
  * workflow connector). Aligned with other Kibana saved-object identifier limits.
