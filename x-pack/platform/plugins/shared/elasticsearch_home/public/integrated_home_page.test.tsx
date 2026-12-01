@@ -26,9 +26,11 @@ describe('IntegratedHomePage', () => {
       config: { docsLink: { href: DOCS_URL, label: DOCS_LABEL } },
     });
 
-  it('renders the header and the onboarding wizard cards', () => {
+  it('renders the project name and logo, the header, and the onboarding wizard cards', () => {
     renderPage();
 
+    expect(screen.getByTestId('elasticsearchHomeProjectBadge')).toBeInTheDocument();
+    expect(screen.getByTestId('elasticsearchHomeProjectName')).toHaveTextContent('Your project');
     expect(screen.getByTestId('integratedHomeHeader')).toBeInTheDocument();
     expect(screen.getByTestId('onboardingWizardCards')).toBeInTheDocument();
   });
