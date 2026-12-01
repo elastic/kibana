@@ -69,7 +69,8 @@ export const FTR_EXCLUDED_MODULES: ReadonlySet<string> = new Set([
 
 /**
  * Platform-contract FTR configs that assert global plugin registrations (features, privileges,
- * spaces, and task manager task types) across all installed Kibana plugins.
+ * spaces, task manager task types, alerting rule/connector types, and cases attachments) across
+ * all installed Kibana plugins.
  */
 export const FTR_PLUGIN_CONTRACT_CONFIGS: ReadonlySet<string> = new Set([
   'x-pack/platform/test/api_integration/apis/features/config.ts',
@@ -84,6 +85,11 @@ export const FTR_PLUGIN_CONTRACT_CONFIGS: ReadonlySet<string> = new Set([
   'x-pack/platform/test/spaces_api_integration/deployment_agnostic/security_and_spaces/stateful.config_basic.ts',
   'x-pack/platform/test/spaces_api_integration/deployment_agnostic/security_and_spaces/stateful.config_trial.ts',
   'x-pack/platform/test/spaces_api_integration/deployment_agnostic/security_and_spaces/serverless.config.ts',
+  'x-pack/platform/test/alerting_api_integration/spaces_only/tests/alerting/group4/config.ts',
+  'x-pack/platform/test/alerting_api_integration/spaces_only/tests/actions/config.ts',
+  'x-pack/platform/test/alerting_api_integration/security_and_spaces/group2/config.ts',
+  'x-pack/platform/test/cases_api_integration/security_and_spaces/config_trial.ts',
+  'x-pack/platform/test/cases_api_integration/security_and_spaces/config_basic.ts',
 ]);
 
 /** Always keep FTR on when these paths change. */
