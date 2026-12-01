@@ -323,7 +323,8 @@ describe('forget tool', () => {
         {
           type: ToolResultType.error,
           data: {
-            message: "Failed to forget memory: AI index 'support' does not have dreaming turned on, so it does not take memories.",
+            message:
+              "Failed to forget memory: AI index 'support' does not have dreaming turned on, so it does not take memories.",
           },
         },
       ],

@@ -205,7 +205,8 @@ describe('remember tool', () => {
         {
           type: ToolResultType.error,
           data: {
-            message: "Failed to store memory: AI index 'support' does not have dreaming turned on, so it does not take memories.",
+            message:
+              "Failed to store memory: AI index 'support' does not have dreaming turned on, so it does not take memories.",
           },
         },
       ],

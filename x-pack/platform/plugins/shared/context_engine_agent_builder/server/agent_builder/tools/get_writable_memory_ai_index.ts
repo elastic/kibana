@@ -38,7 +38,9 @@ export const getWritableMemoryAiIndex = async ({
     throw new Error('Context Engine memory is not enabled.');
   }
   if (!isDreamingOn(aiIndex.dreaming)) {
-    throw new Error(`AI index '${aiIndexId}' does not have dreaming turned on, so it does not take memories.`);
+    throw new Error(
+      `AI index '${aiIndexId}' does not have dreaming turned on, so it does not take memories.`
+    );
   }
   if (isIndexPattern(aiIndex.dest.value)) {
     throw new Error(
