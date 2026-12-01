@@ -15,7 +15,7 @@ import { ENABLE_ESQL, escapeStringValue } from '@kbn/esql-utils';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import moment from 'moment';
 
-/** Same window as Observability alert details “View in Discover” (+-15 minutes). */
+/** Half-width of the default time window Discover opens around an alert start. */
 export const DISCOVER_CONTEXT_HALF_WINDOW_MINUTES = 15;
 
 /** Subset of the Discover locator params used to open Discover in data view (classic) mode. */
@@ -135,7 +135,7 @@ export function getDiscoverHrefForAlertEventsHistory({
 }
 
 /**
- * Discover URL for a rule’s ES|QL in a ±30m window around an alert row timestamp.
+ * Discover URL for a rule’s ES|QL in a window centered on an alert row timestamp.
  */
 export function getDiscoverHrefForRuleAndAlertTimestamp({
   share,
