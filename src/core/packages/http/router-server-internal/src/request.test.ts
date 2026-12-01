@@ -188,6 +188,13 @@ describe('CoreKibanaRequest', () => {
         const afterDelete = CoreKibanaRequest.fromCached(request);
         expect(afterDelete.headers.custom).toBeUndefined();
         expect(afterDelete.headers).not.toBe(afterAdd.headers);
+
+        delete request.headers['x-added'];
+        request.headers['x-undefined'] = undefined;
+        const afterSwapToUndefined = CoreKibanaRequest.fromCached(request);
+        expect(afterSwapToUndefined.headers).not.toBe(afterDelete.headers);
+        expect(afterSwapToUndefined.headers).not.toHaveProperty('x-added');
+        expect(afterSwapToUndefined.headers).toHaveProperty('x-undefined');
       });
 
       it('rebuilds route metadata when route, path, method, socket timeout, or security changes', () => {

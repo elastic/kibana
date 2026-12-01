@@ -75,16 +75,6 @@ interface RequestCache {
 
 const requestCache = new WeakMap<Request, RequestCache>();
 
-const countOwnKeys = (obj: Record<string, unknown>): number => {
-  let count = 0;
-  for (const key in obj) {
-    if (Object.prototype.hasOwnProperty.call(obj, key)) {
-      count += 1;
-    }
-  }
-  return count;
-};
-
 const areHeadersUnchanged = (
   cached: Headers,
   cachedCount: number,
@@ -93,20 +83,18 @@ const areHeadersUnchanged = (
   if (!raw) {
     return false;
   }
-  let count = 0;
-  for (const key in raw) {
-    if (!Object.prototype.hasOwnProperty.call(raw, key)) {
-      continue;
-    }
-    count += 1;
-    if (count > cachedCount || !Object.prototype.hasOwnProperty.call(cached, key)) {
-      return false;
-    }
-    if ((cached as Record<string, unknown>)[key] !== raw[key]) {
+  const keys = Object.keys(raw);
+  if (keys.length !== cachedCount) {
+    return false;
+  }
+  for (const key of keys) {
+    const value = raw[key];
+    // An `undefined` value can't prove the key exists in the cached copy, so treat it as a change.
+    if (value === undefined || (cached as Record<string, unknown>)[key] !== value) {
       return false;
     }
   }
-  return count === cachedCount;
+  return true;
 };
 
 const isRouteSecurityGetter = (
@@ -421,7 +409,7 @@ export class CoreKibanaRequest<
 
     const frozenHeaders = deepFreeze({ ...request.headers }) as unknown as Headers;
     cache.headers = frozenHeaders;
-    cache.headerCount = countOwnKeys(frozenHeaders as Record<string, unknown>);
+    cache.headerCount = Object.keys(frozenHeaders).length;
     return frozenHeaders;
   }
 

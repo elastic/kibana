@@ -1343,7 +1343,7 @@ describe('Versioned route', () => {
   });
 
   describe('#getSecurity memoization', () => {
-    it('returns a stable security reference per version, invalidates default on addVersion, and skips unknown versions', () => {
+    it('returns a stable security reference per version, invalidates default on addVersion, and shares one entry for unknown versions', () => {
       let registeredSecurity: ((req?: any) => RouteSecurity | undefined) | undefined;
       (router.registerRoute as jest.Mock).mockImplementation((opts) => {
         registeredSecurity = opts.security;
@@ -1382,9 +1382,11 @@ describe('Versioned route', () => {
       expect(defaultBefore).toBe(registeredSecurity!(reqDefault));
       expect(defaultBefore?.authz).toEqual({ requiredPrivileges: ['v1-priv'] });
 
-      // Unknown versions should not be memoized (returns a fresh object each call).
-      const reqUnknown = createRequest({ version: '2099-01-01' });
-      expect(registeredSecurity!(reqUnknown)).not.toBe(registeredSecurity!(reqUnknown));
+      // Unknown versions all resolve to the route-level security through a single shared entry.
+      const unknownSecurity = registeredSecurity!(createRequest({ version: '2099-01-01' }));
+      expect(unknownSecurity?.authz).toEqual({ requiredPrivileges: ['default-priv'] });
+      expect(registeredSecurity!(createRequest({ version: '2099-01-01' }))).toBe(unknownSecurity);
+      expect(registeredSecurity!(createRequest({ version: '2100-12-31' }))).toBe(unknownSecurity);
 
       route.addVersion(
         {

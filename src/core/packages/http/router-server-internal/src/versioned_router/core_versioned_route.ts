@@ -326,7 +326,13 @@ export class CoreVersionedRoute implements VersionedRoute {
       return this.defaultSecurityConfig;
     }
 
-    const version = this.getVersion(req);
+    const requestedVersion = this.getVersion(req);
+    // Unregistered versions resolve to the default security, so they share the `undefined` entry.
+    // This keeps the cache bounded to registered versions even with arbitrary version headers.
+    const version =
+      requestedVersion !== undefined && this.handlers.has(requestedVersion)
+        ? requestedVersion
+        : undefined;
     if (this.cachedSecurityByVersion.has(version)) {
       return this.cachedSecurityByVersion.get(version);
     }
@@ -341,10 +347,7 @@ export class CoreVersionedRoute implements VersionedRoute {
       ? { authz: security.authz, authc: this.defaultSecurityConfig?.authc }
       : undefined;
 
-    // Only cache known versions (and undefined) to prevent unbounded growth from arbitrary headers.
-    if (version === undefined || this.handlers.has(version)) {
-      this.cachedSecurityByVersion.set(version, merged);
-    }
+    this.cachedSecurityByVersion.set(version, merged);
     return merged;
   };
 }
