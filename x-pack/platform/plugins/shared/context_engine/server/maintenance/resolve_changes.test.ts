@@ -577,18 +577,11 @@ describe('resolveMaintenanceChanges', () => {
 
     const resolved = resolve(
       kis,
-      {
-        rewrites: [
-          {
-            id: 'f-1',
-            content: renderContent('A customer is on Pro.', patterns) ?? '',
-            reason: 'm-1 deleted',
-          },
-        ],
-      },
+      { rewrites: [{ id: 'f-1', content: 'A customer is on Pro.', reason: 'm-1 deleted' }] },
       { extra: { 'f-1': { lost_source_ids: ['m-1'] } } }
     );
 
+    expect(resolved.rejected).toEqual([]);
     expect(build(resolved, kis)).toEqual(
       expect.objectContaining({
         content: 'A customer is on Pro.',
@@ -597,7 +590,7 @@ describe('resolveMaintenanceChanges', () => {
     );
   });
 
-  it('keeps the access patterns of an entity summarized because its facts changed, once', () => {
+  it('keeps the access patterns of an entity summarized because its facts changed', () => {
     const patterns = [
       {
         question_type: 'owner',
@@ -614,15 +607,10 @@ describe('resolveMaintenanceChanges', () => {
     ];
 
     const resolved = resolve(kis, {
-      summaries: [
-        {
-          id: 'e-1',
-          content: renderContent('Bob runs on-call.', patterns) ?? '',
-          reason: 'New facts',
-        },
-      ],
+      summaries: [{ id: 'e-1', content: 'Bob runs on-call.', reason: 'New facts' }],
     });
 
+    expect(resolved.rejected).toEqual([]);
     expect(build(resolved, kis)).toEqual(
       expect.objectContaining({
         content: renderContent('Bob runs on-call.', patterns),

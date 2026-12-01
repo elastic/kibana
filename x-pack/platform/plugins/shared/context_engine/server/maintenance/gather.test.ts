@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { accessPatternAttributes, renderContent } from '../dreaming/access_patterns';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
 import { gatherMaintenance, type GatherOptions } from './gather';
 import type { ChangedPage, MaintenanceReader } from './reader';
@@ -615,6 +616,28 @@ describe('gatherMaintenance', () => {
     const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[1]] }), options);
 
     expect(output.batches[0].items[0].person_edited).toBe(true);
+  });
+
+  it('shows the content of items without their access patterns', async () => {
+    const patterns = [
+      {
+        question_type: 'preference',
+        esql_template: 'FROM prefs | WHERE user == ?',
+        esql_example: 'FROM prefs | WHERE user == "Bob"',
+        returns: 'Bob prefers tea',
+      },
+    ];
+    const stored = [
+      memory('m-1'),
+      fact('fact-a', {
+        content: renderContent('Bob prefers tea.', patterns),
+        attributes: accessPatternAttributes(patterns),
+      }),
+    ];
+
+    const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[1]] }), options);
+
+    expect(output.batches[0].items[0].content).toBe('Bob prefers tea.');
   });
 
   it('never shows an entity the facts about it that its audience cannot see', async () => {

@@ -38,7 +38,7 @@ import {
 } from '../dreaming/dreamed_ki';
 import { memoryUri, relationshipId, relationshipKey } from '../dreaming/ids';
 import { derivedPermissions, isVisibleInSpace, samePermissions } from '../dreaming/permissions';
-import { audienceOf, isUserScoped, parseRelationship } from './gather';
+import { audienceOf, isUserScoped, parseRelationship, toMaintenanceItem } from './gather';
 
 /** The writes of one change, in order: they stand or fall together. */
 export interface MaintenanceGroup {
@@ -126,19 +126,6 @@ const latestSeen = (kis: readonly DreamedKi[]): string | undefined => {
   return newest > 0 ? new Date(newest).toISOString() : undefined;
 };
 
-/** Content without the access patterns block rendered from the item's stored patterns. */
-const withoutRenderedPatterns = (content: string, current: DreamedKi): string => {
-  const block = renderContent(undefined, accessPatternsOf(current));
-  if (block === undefined) {
-    return content;
-  }
-  if (content === block) {
-    return '';
-  }
-  const suffix = `\n\n${block}`;
-  return content.endsWith(suffix) ? content.slice(0, -suffix.length) : content;
-};
-
 const withText = (
   current: DreamedKi,
   { title, description, content }: Text,
@@ -146,9 +133,7 @@ const withText = (
 ) => ({
   ...(title !== undefined && { title }),
   ...(description !== undefined && { description }),
-  ...(content !== undefined && {
-    content: renderContent(withoutRenderedPatterns(content, current), patterns),
-  }),
+  ...(content !== undefined && { content: renderContent(content, patterns) }),
 });
 
 const sameText = (a: Text, b: Text): boolean =>
@@ -267,7 +252,7 @@ export const resolveMaintenanceChanges = (
       if (isUserScoped(ki)) {
         return `${id} belongs to one user`;
       }
-      if (!sameText(ki, shownItem)) {
+      if (!sameText(toMaintenanceItem(ki), shownItem)) {
         return `${id} changed after it was reviewed`;
       }
     }

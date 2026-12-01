@@ -6,8 +6,10 @@
  */
 
 import {
+  accessPatternAttributes,
   accessPatternsOf,
   baseContent,
+  contentWithoutPatterns,
   keepVerifiedPatterns,
   renderContent,
 } from './access_patterns';
@@ -29,6 +31,31 @@ describe('access patterns', () => {
     );
     expect(baseContent(rendered)).toBe('Bob is an SRE.');
     expect(renderContent('Plain.', [])).toBe('Plain.');
+  });
+
+  it('leaves out of a KI content only the section rendered from its stored patterns', () => {
+    const patterns = [pattern('FROM a | LIMIT 1')];
+    const ki = {
+      id: 'e',
+      type: 'entity.person',
+      title: 'Bob',
+      attributes: accessPatternAttributes(patterns),
+    };
+
+    expect(
+      contentWithoutPatterns({ ...ki, content: renderContent('Bob is an SRE.', patterns) })
+    ).toBe('Bob is an SRE.');
+    expect(contentWithoutPatterns({ ...ki, content: renderContent(undefined, patterns) })).toBe('');
+    expect(
+      contentWithoutPatterns({ ...ki, content: 'Bob.\n\n## Access patterns\nAsk Bob first.' })
+    ).toBe('Bob.\n\n## Access patterns\nAsk Bob first.');
+    expect(
+      contentWithoutPatterns({
+        ...ki,
+        attributes: {},
+        content: renderContent('Bob is an SRE.', patterns),
+      })
+    ).toBe(renderContent('Bob is an SRE.', patterns));
   });
 
   it('reads the patterns a KI carries, skipping malformed ones', () => {

@@ -30,6 +30,7 @@ import {
 import { kiUri } from '../../common/ki_uri';
 import { isKiDeleted } from '../ai_indices/ki_revision';
 import { isPersonEdited } from '../ai_indices/ki_write';
+import { contentWithoutPatterns } from '../dreaming/access_patterns';
 import { kindOf, occurrencesOf, type DreamedKi } from '../dreaming/dreamed_ki';
 import { isMemoryKiId, memoryUri } from '../dreaming/ids';
 import {
@@ -77,13 +78,14 @@ export const parseRelationship = (ki: DreamedKi): ParsedRelationship | undefined
 
 export const toMaintenanceItem = (ki: DreamedKi): MaintenanceItem => {
   const lastSeenAt = ki.attributes?.[LAST_SEEN_AT_ATTRIBUTE];
+  const content = contentWithoutPatterns(ki);
   return {
     id: ki.id,
     kind: kindOf(ki) ?? 'fact',
     type: ki.type,
     title: ki.title,
     ...(ki.description !== undefined && { description: ki.description }),
-    ...(ki.content !== undefined && { content: ki.content }),
+    ...(content !== undefined && { content }),
     occurrences: occurrencesOf(ki),
     ...(typeof lastSeenAt === 'string' && { last_seen_at: lastSeenAt }),
     ...(isPersonEdited(ki) && { person_edited: true }),
