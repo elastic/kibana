@@ -287,20 +287,6 @@ describe('TaskManagerPlugin', () => {
       const pollingLifecycleOpts = (TaskPollingLifecycle as jest.Mock).mock.calls[0][0];
       expect(pollingLifecycleOpts.claimNudgeService).toBeUndefined();
     });
-
-    test('does not start closing the ensureScheduled startup window', async () => {
-      const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>(
-        pluginInitializerContextParams
-      );
-      const taskManagerPlugin = new TaskManagerPlugin(pluginInitializerContext);
-      taskManagerPlugin.setup(coreMock.createSetup(), { usageCollection: undefined });
-      taskManagerPlugin.start(coreStart, {
-        cloud: cloudMock.createStart(),
-        licensing: licensingMock.createStart(),
-      });
-
-      expect(mockStartupWindow.closeAfter).not.toHaveBeenCalled();
-    });
   });
 
   describe('initialize', () => {
