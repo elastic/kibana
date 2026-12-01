@@ -73,6 +73,26 @@ describe('cutIndexForThread', () => {
     expect(cutIndexForThread([...twoRounds, standalone])).toBe(twoRounds.length + 1);
   });
 
+  it('extends the default cut over the attachment events of a trailing message', () => {
+    const message = { ...userMessageEvent('no-run'), id: 'no-run-message' };
+    const attachment = {
+      id: 'attachment-added',
+      type: TimelineEventType.attachmentAdded,
+      created_at: '2026-01-01T00:00:00.000Z',
+      actor: { type: EventActorType.user, id: 'user-1' },
+      trigger_event_id: message.id,
+      data: {
+        attachment_id: 'att-1',
+        attachment_type: 'text',
+        current_version: 1,
+        render_inline: false,
+        source: 'chat_input',
+      },
+    } as unknown as TimelineEvent;
+
+    expect(cutIndexForThread([...twoRounds, message, attachment])).toBe(twoRounds.length + 2);
+  });
+
   it('leaves a running round out by default, even after a steer sent into it', () => {
     const running = completedRoundTimeline('r2').filter(
       (event) => event.type !== TimelineEventType.executionTerminated

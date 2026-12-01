@@ -47,27 +47,39 @@ const roundIdOf = (executionId: string): string =>
   parseExecutionId(executionId)?.roundId ?? executionId;
 
 const defaultCutIndex = (events: ConversationEvent[]): number => {
-  const triggerIds = new Set(
-    events.flatMap((event) => (event.trigger_event_id ? [event.trigger_event_id] : []))
+  // Messages a run started from. An attachment event also points at its message, but starts nothing.
+  const runTriggerIds = new Set(
+    events.flatMap((event) =>
+      event.execution_id && event.trigger_event_id ? [event.trigger_event_id] : []
+    )
   );
 
-  let cut = 0;
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index];
+
+    if (isExecutionTerminalEvent(event)) {
+      return index + 1;
+    }
+
     // No run owns it, started from it or received it as a steer.
     const isMessageOutsideRuns =
       !event.execution_id &&
-      !triggerIds.has(event.id) &&
+      !runTriggerIds.has(event.id) &&
       isMessageEvent(event) &&
       !isSteerMessageEvent(event);
 
-    if (isExecutionTerminalEvent(event) || isMessageOutsideRuns) {
-      cut = index + 1;
-      break;
+    if (isMessageOutsideRuns) {
+      // Its attachment events are stored right after it, pointing back to it.
+      let end = index + 1;
+      while (events[end]?.trigger_event_id === event.id) {
+        end++;
+      }
+
+      return end;
     }
   }
 
-  return cut;
+  return 0;
 };
 
 const pausedRoundStart = (events: ConversationEvent[], pause: ExecutionTerminatedEvent): number => {
