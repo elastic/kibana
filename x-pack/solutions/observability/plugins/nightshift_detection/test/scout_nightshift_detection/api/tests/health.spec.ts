@@ -20,7 +20,8 @@ import {
   tickUntilRun,
 } from '../fixtures';
 
-const OTHER_SPACE_ID = 'nightshift-health-scout';
+/** Unique per run, so a space a crashed run left behind is never created over or deleted. */
+const OTHER_SPACE_ID = `nightshift-health-${Date.now()}`;
 
 /** A run's summary is stored without a refresh, so it shows up a moment after the tick. */
 const SUMMARY_TIMEOUT_MS = 20_000;
@@ -50,7 +51,8 @@ const readHealthAfterRun = async ({
     lastRunAt !== null && Date.parse(lastRunAt) >= since - 1_000;
   const deadline = Date.now() + SUMMARY_TIMEOUT_MS;
   let response = await readHealth(apiClient, cookieHeader);
-  while (!ranSince(response.body) && Date.now() < deadline) {
+  // A non-200 stops the polling, so the caller reports its status instead of waiting it out.
+  while (response.statusCode === 200 && !ranSince(response.body) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     response = await readHealth(apiClient, cookieHeader);
   }
@@ -70,9 +72,12 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ apiServices, config }) => {
-      await apiServices.spaces.delete(OTHER_SPACE_ID);
-      if (!config.isCloud) {
-        await setNightshiftEnabled(apiServices, null);
+      try {
+        await apiServices.spaces.delete(OTHER_SPACE_ID);
+      } finally {
+        if (!config.isCloud) {
+          await setNightshiftEnabled(apiServices, null);
+        }
       }
     });
 
