@@ -19,10 +19,10 @@ import {
   sendVerifyCloudConnectorIacKey,
 } from '../../../../../../../hooks/use_request/cloud_connector';
 
-import { sendGetPackagePolicies, useConfig } from '../../../../../hooks';
+import { sendBulkInstallPackages, sendGetPackagePolicies, useConfig } from '../../../../../hooks';
 import { SelectedPolicyTab } from '../../components';
 
-import { useOnSubmit, updateAgentlessCloudConnectorConfig } from './form';
+import { createAgentPolicyIfNeeded, useOnSubmit, updateAgentlessCloudConnectorConfig } from './form';
 import { useAwsOnboardingTelemetry } from './aws_onboarding_telemetry';
 
 type MockFn = jest.MockedFunction<any>;
@@ -62,6 +62,7 @@ jest.mock('../../../../../hooks', () => {
       .fn()
       .mockResolvedValue({ data: { isReady: true, missing_requirements: [] } }),
     useConfig: jest.fn(),
+    sendBulkInstallPackages: jest.fn().mockResolvedValue({}),
   };
 });
 
@@ -1805,5 +1806,31 @@ describe('useOnSubmit', () => {
       expect(mockReportCredentialsAdded).not.toHaveBeenCalled();
       expect(mockReportDeployClicked).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('createAgentPolicyIfNeeded', () => {
+  const awsPackageInfo = { name: 'aws', version: '8.17.0', type: 'integration' } as PackageInfo;
+
+  beforeEach(() => {
+    jest.mocked(sendBulkInstallPackages).mockClear();
+  });
+
+  it('pre-installs nothing for an agentless policy, which the managed integrations API creates', async () => {
+    const created = await createAgentPolicyIfNeeded({
+      selectedPolicyTab: SelectedPolicyTab.NEW,
+      withSysMonitoring: true,
+      newAgentPolicy: {
+        name: 'Agentless policy for aws-1',
+        namespace: 'default',
+        supports_agentless: true,
+        monitoring_enabled: ['logs', 'metrics'],
+      } as NewAgentPolicy,
+      packagePolicy: { name: 'aws-1' } as never,
+      packageInfo: awsPackageInfo,
+    });
+
+    expect(created).toBeUndefined();
+    expect(sendBulkInstallPackages).not.toHaveBeenCalled();
   });
 });

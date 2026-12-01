@@ -139,6 +139,14 @@ export const createAgentPolicyIfNeeded = async ({
   packageInfo?: PackageInfo;
 }): Promise<AgentPolicy | undefined> => {
   if (selectedPolicyTab === SelectedPolicyTab.NEW) {
+    // Skip policy creation for agentless as it's done through the managed integrations API, which
+    // also installs the integration. An agentless policy has no monitoring, so nothing needs
+    // pre-installing either; doing it anyway made the save wait for the system and elastic_agent
+    // installs.
+    if (newAgentPolicy.supports_agentless) {
+      return;
+    }
+
     if ((withSysMonitoring || newAgentPolicy.monitoring_enabled?.length) ?? 0 > 0) {
       const packagesToPreinstall: Array<string | { name: string; version: string }> = [];
       // skip preinstall of input package, to be able to rollback when package policy creation fails
@@ -155,11 +163,6 @@ export const createAgentPolicyIfNeeded = async ({
       if (packagesToPreinstall.length > 0) {
         await sendBulkInstallPackages([...new Set(packagesToPreinstall)]);
       }
-    }
-
-    // Skip policy creation for agentless as it's done through the managed integrations API
-    if (newAgentPolicy.supports_agentless) {
-      return;
     }
 
     return await createAgentPolicy({
