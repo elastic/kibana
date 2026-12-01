@@ -20,7 +20,6 @@
 - [Box](/reference/connectors-kibana/box-action-type.md): Search files and folders, read content, and query enterprise content using Box AI.
 - [Brave Search](/reference/connectors-kibana/brave-search-action-type.md): Search the web using the Brave Search API.
 - [Buildkite](/reference/connectors-kibana/buildkite-action-type.md): Trigger, observe, retry, and cancel builds, unblock deploy gates, and post annotations.
-- [Cisco Duo](/reference/connectors-kibana/cisco-duo-action-type.md): Manage users, groups, phones, and bypass codes, and investigate authentication, administrator, and telephony logs via the Duo Admin and Auth APIs.
 - [Confluence Cloud](/reference/connectors-kibana/confluence-cloud-action-type.md): Search and retrieve Confluence Cloud pages and spaces using the REST API v2.
 - [Databricks](/reference/connectors-kibana/databricks-action-type.md): Execute SQL queries, discover tables and schemas, and poll async query results in Databricks.
 - [Datadog](/reference/connectors-kibana/datadog-action-type.md): List and mute monitors, manage downtimes and incidents, post events, query metrics and logs, and start a workflow from a monitor webhook.
@@ -80,6 +79,7 @@
 **Identity management**
 
 - [1Password](/reference/connectors-kibana/one-password-action-type.md): Manage users in 1Password Enterprise Password Manager — list, get, suspend, and reactivate users.
+- [Cisco Duo](/reference/connectors-kibana/cisco-duo-action-type.md): Manage users, groups, phones, and bypass codes, and investigate authentication, administrator, and telephony logs via the Duo Admin and Auth APIs.
 - [Okta](/reference/connectors-kibana/okta-action-type.md): Contain compromised identities — suspend users, revoke sessions, reset MFA, manage group membership, and query System Log events.
 - [PingOne](/reference/connectors-kibana/pingone-action-type.md): Look up users, sessions, group memberships, MFA devices, and audit activity, and contain compromised identities.
 - [Google Cloud IAM](/reference/connectors-kibana/gcp-iam-action-type.md): Disable service accounts, revoke leaked keys, and grant or revoke IAM role bindings.

@@ -1,9 +1,7 @@
 ---
 navigation_title: "Cisco Duo"
 type: reference
-description: "Manage Cisco Duo users, groups, phones, bypass codes, and investigate authentication, administrator, and telephony logs via the Duo Admin API and Auth API connector."
-mapped_pages:
-  - https://www.elastic.co/guide/en/kibana/current/cisco-duo-action-type.html
+description: "Use the Cisco Duo connector to manage users, groups, phones, and bypass codes, and to investigate authentication, administrator, and telephony logs through the Duo Admin API and Auth API."
 applies_to:
   stack: preview 9.7
   serverless: preview
@@ -11,27 +9,39 @@ applies_to:
 
 # Cisco Duo connector [cisco-duo-action-type]
 
-The Cisco Duo connector communicates with Cisco Duo via the Admin API and Auth API. It supports user lifecycle management, group membership, phone and token investigation, bypass code generation, authentication and administrator and telephony log retrieval, and step-up authentication challenges.
+The Cisco Duo connector lets you manage users, groups, phones, and bypass codes in Cisco Duo, and investigate authentication, administrator, and telephony logs. It uses the Duo Admin API, and the Duo Auth API for step-up authentication challenges.
 
 You can use this connector in **Agent Builder** and **Workflows**.
+
+## Prerequisites [cisco-duo-prerequisites]
+
+Before you create a Cisco Duo connector:
+
+- You need an Elastic subscription with Enterprise or higher (or an Elastic serverless project).
+- You need a Cisco Duo account with **Owner** role privileges to create API applications in the Duo Admin Panel.
 
 ## Create connectors in {{kib}} [define-cisco-duo-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
-### Connector networking configuration [cisco-duo-connector-networking-configuration]
+### Get API credentials [cisco-duo-api-credentials]
 
-Use the [Action configuration settings](https://www.elastic.co/guide/en/kibana/current/action-settings.html) to customize connector networking, such as proxies, certificates, or TLS settings.
+1. Sign in to the [Duo Admin Panel](https://admin.duosecurity.com).
+2. Navigate to **Applications** → **Protect an Application**.
+3. Find **Admin API** and select **Protect**.
+4. Copy the **Integration key**, **Secret key**, and **API hostname**.
+5. Under Permissions, enable **Grant resource - Read**, **Grant resource - Write**, **Grant read log**, and **Grant read information**.
+6. For the `authenticate` and `preauthUser` actions, repeat steps 2-4 for **Auth API** and copy its integration key and secret key.
 
 ### Connector configuration [cisco-duo-connector-configuration]
 
 Cisco Duo connectors have the following configuration properties:
 
 Duo API hostname
-:   Your tenant-specific Duo API hostname with `https` (for example `https://api-XXXXXXXX.duosecurity.com`). Obtain from the Duo Admin Panel when creating the API application. HTTPS is required; HTTP is accepted only on loopback addresses for testing.
+:   Your tenant-specific Duo API hostname, including `https` (for example `https://api-XXXXXXXX.duosecurity.com`). Copy it from the Duo Admin Panel when you create the API application. {{kib}} requires HTTPS.
 
 Admin API integration key
-:   The integration key (ikey) from the Admin API application in the Duo Admin Panel. The application needs **Grant resource - Read**, **Grant resource - Write**, **Grant read log**, and **Grant read information** permissions.
+:   The integration key (ikey) from the Admin API application in the Duo Admin Panel.
 
 Admin API secret key
 :   The secret key (skey) from the Admin API application. Shown only once when the application is created.
@@ -42,25 +52,20 @@ Auth API integration key (optional)
 Auth API secret key (optional)
 :   The secret key (skey) from the Auth API application. Required for the `authenticate` and `preauthUser` actions.
 
-### Get API credentials [cisco-duo-api-credentials]
+### Connector networking configuration [cisco-duo-connector-networking-configuration]
 
-1. Sign in to the [Duo Admin Panel](https://admin.duosecurity.com).
-2. Navigate to **Applications** → **Protect an Application**.
-3. Find **Admin API** and click **Protect**.
-4. Copy the **Integration key**, **Secret key**, and **API hostname**.
-5. Under Permissions, enable **Grant resource - Read**, **Grant resource - Write**, **Grant read log**, and **Grant read information**.
-6. For the `authenticate` and `preauthUser` actions, repeat steps 2-4 for **Auth API** and copy its integration key and secret key.
+Use the [Action configuration settings](https://www.elastic.co/guide/en/kibana/current/action-settings.html) to customize connector networking, such as proxies, certificates, or TLS settings.
 
 ### Test connectors [cisco-duo-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test verifies connectivity by calling the Duo Admin API account info summary endpoint and confirming the response.
+You can test connectors when you create or edit the connector in {{kib}}. The test checks that {{kib}} can reach Duo and that the Admin API credentials work. It doesn't check the Auth API credentials.
 
 ## Connector actions [cisco-duo-connector-actions]
 
 The Cisco Duo connector exposes the following actions:
 
 `listUsers`
-:   List Duo users, optionally filtered by exact username or email. Returns user IDs, status, and enrollment state. Use to resolve an alert identity to a Duo user_id before performing lifecycle actions. Offset-based pagination: pass `offset` and `limit`.
+:   List Duo users, optionally filtered by exact username, exact email, or account status. Returns user IDs, status, and enrollment state. Use to resolve an alert identity to a Duo user_id before performing lifecycle actions. Offset-based pagination: pass `offset` and `limit`.
 
 `getUser`
 :   Get full details for a Duo user by user_id: status, phones, tokens, groups, and last login. Use for identity triage after resolving a user_id via `listUsers`.
@@ -81,7 +86,7 @@ The Cisco Duo connector exposes the following actions:
 :   List phones associated with a Duo user. Use to identify attacker-registered or lost devices that may need removal. Offset-based pagination: pass `offset` and `limit`.
 
 `deleteUserPhone`
-:   Remove a phone from a Duo user as a device containment step. Only removes the user-phone association; the phone record remains in Duo.
+:   Remove a phone from a Duo user as a device containment step. This removes only the link between the user and the phone. The phone record remains in Duo.
 
 `getPhone`
 :   Get full details for a phone device: type, number, platform, model, activation status, and OS version.
@@ -102,7 +107,7 @@ The Cisco Duo connector exposes the following actions:
 :   Retrieve administrator activity log events. Use to investigate configuration changes during an incident. Returns cursor-paginated results. Pass `next_offset` from `metadata.next_offset` to retrieve subsequent pages. Requires a 13-digit Unix timestamp in milliseconds for `mintime`. Rate limit: 2 requests per minute.
 
 `authenticate`
-:   Send a second-factor authentication challenge to a Duo user via the Auth API. The connector always sends in async mode and polls for the result. Returns `allow` or `deny`. Requires Auth API credentials (authIntegrationKey and authSecretKey) to be configured. Either `username` or `user_id` is required.
+:   Send a second-factor authentication challenge to a Duo user via the Auth API. The connector waits for the user to respond and returns `allow` or `deny`. If Duo doesn't return a result before the timeout, the action fails. In a workflow, handle that case on the error path. Requires the **Auth API integration key** and **Auth API secret key** in the connector configuration. Either `username` or `user_id` is required.
 
 `preauthUser`
 :   Check a Duo user's enrollment state and available authentication factors and devices. Call before `authenticate` to determine available options. Requires Auth API credentials. Either `username` or `user_id` is required.
