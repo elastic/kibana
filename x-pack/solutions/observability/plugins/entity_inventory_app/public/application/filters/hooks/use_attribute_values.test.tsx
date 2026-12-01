@@ -128,7 +128,8 @@ describe('useAttributeValues', () => {
             indexPattern: 'metrics-system.*',
             status: null,
             kind: 'partial',
-            reason: 'partial result: some shards or clusters did not answer, so values may be missing',
+            reason:
+              'partial result: some shards or clusters did not answer, so values may be missing',
           },
         ],
       })
