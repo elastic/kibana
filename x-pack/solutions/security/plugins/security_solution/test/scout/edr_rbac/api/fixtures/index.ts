@@ -6,3 +6,5 @@
  */
 
 export { apiTest, tags } from '@kbn/scout-security';
+export { responseActionRequests } from './response_action_requests';
+export type { ResponseActionRequest } from './response_action_requests';
