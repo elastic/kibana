@@ -22166,7 +22166,7 @@ paths:
       summary: Get all field definitions
       tags:
         - cases
-      x-state: Technical preview
+      x-state: Generally available; added in 9.5.0
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -22256,7 +22256,7 @@ paths:
       summary: Create a field definition
       tags:
         - cases
-      x-state: Technical preview
+      x-state: Generally available; added in 9.5.0
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -22316,7 +22316,7 @@ paths:
       summary: Delete a field definition
       tags:
         - cases
-      x-state: Technical preview
+      x-state: Generally available; added in 9.5.0
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -22372,7 +22372,7 @@ paths:
       summary: Get a field definition by ID
       tags:
         - cases
-      x-state: Technical preview
+      x-state: Generally available; added in 9.5.0
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -22502,7 +22502,7 @@ paths:
       summary: Update a field definition
       tags:
         - cases
-      x-state: Technical preview
+      x-state: Generally available; added in 9.5.0
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -22799,7 +22799,7 @@ paths:
       summary: Create a case template
       tags:
         - cases
-      x-state: Technical preview
+      x-state: Generally available; added in 9.5.0
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -22849,7 +22849,7 @@ paths:
       summary: Delete a case template
       tags:
         - cases
-      x-state: Technical preview
+      x-state: Generally available; added in 9.5.0
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -22991,7 +22991,7 @@ paths:
       summary: Update a case template
       tags:
         - cases
-      x-state: Technical preview
+      x-state: Generally available; added in 9.5.0
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -152377,7 +152377,7 @@ components:
       maxProperties: 500
       title: Case extended fields
       type: object
-      x-state: Technical preview; added in 9.5.0
+      x-state: Generally available; added in 9.5.0
     Cases_case_extended_fields_labels:
       additionalProperties:
         type: string
@@ -152557,7 +152557,7 @@ components:
           description: |
             The case's stored field values, keyed by storage key (for example `priority_as_keyword`).
           type: object
-          x-state: Technical preview; added in 9.5.0
+          x-state: Generally available; added in 9.5.0
         extended_fields_labels:
           $ref: '#/components/schemas/Cases_case_extended_fields_labels'
         external_service:
@@ -152743,7 +152743,7 @@ components:
           description: |
             The case's stored field values, keyed by storage key (for example `priority_as_keyword`).
           type: object
-          x-state: Technical preview; added in 9.5.0
+          x-state: Generally available; added in 9.5.0
         extended_fields_labels:
           $ref: '#/components/schemas/Cases_case_extended_fields_labels'
         external_service:
@@ -153280,7 +153280,7 @@ components:
               type: integer
           required:
             - id
-          x-state: Technical preview
+          x-state: Generally available; added in 9.5.0
         title:
           $ref: '#/components/schemas/Cases_case_title'
       required:
@@ -154847,7 +154847,7 @@ components:
                 required:
                   - id
                   - version
-                x-state: Technical preview
+                x-state: Generally available; added in 9.5.0
               title:
                 $ref: '#/components/schemas/Cases_case_title'
               version:

@@ -48,7 +48,7 @@ properties:
         template:
           type: object
           nullable: true
-          x-state: Technical preview
+          x-state: Generally available; added in 9.5.0
           description: >
             The case template to apply, clear, or leave unchanged. Requires the
             `xpack.cases.templates.enabled` setting. Omit to keep the current template; set to

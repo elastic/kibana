@@ -1407,7 +1407,7 @@
         "summary": "Create a case template",
         "operationId": "createCaseTemplateDefaultSpace",
         "description": "Creates a case template from a YAML definition. You must have the \"Manage templates\" sub-privilege for the Cases feature of the owning solution. Set `dry_run=true` to run the full validation (body, YAML definition, name uniqueness, authorization) without creating anything. Requires the Cases feature to be enabled in the space.\n",
-        "x-state": "Technical preview",
+        "x-state": "Generally available; added in 9.5.0",
         "tags": [
           "cases"
         ],
@@ -1595,7 +1595,7 @@
         "summary": "Update a case template",
         "operationId": "updateCaseTemplateDefaultSpace",
         "description": "Fully replaces a case template. Every accepted update creates a new template version; previous versions stay retrievable with the `version` query parameter of the get template API, and cases keep the version they were created with. You must have the \"Manage templates\" sub-privilege for the Cases feature of the owning solution. Set `dry_run=true` to run the full validation without writing. Requires the Cases feature to be enabled in the space.\n",
-        "x-state": "Technical preview",
+        "x-state": "Generally available; added in 9.5.0",
         "tags": [
           "cases"
         ],
@@ -1736,7 +1736,7 @@
         "summary": "Delete a case template",
         "operationId": "deleteCaseTemplateDefaultSpace",
         "description": "Soft-deletes a case template (all versions). Existing cases keep their pinned template reference; the template stops appearing in the case creation flow and in find responses. You must have the \"Manage templates\" sub-privilege for the Cases feature of the owning solution. Requires the Cases feature to be enabled in the space.\n",
-        "x-state": "Technical preview",
+        "x-state": "Generally available; added in 9.5.0",
         "tags": [
           "cases"
         ],
@@ -1802,7 +1802,7 @@
         "summary": "Get all field definitions",
         "operationId": "getCaseFieldDefinitionsDefaultSpace",
         "description": "Returns a paginated list of field definitions (field library entries) for the given owner. Requires the Cases feature to be enabled in the space.\n",
-        "x-state": "Technical preview",
+        "x-state": "Generally available; added in 9.5.0",
         "tags": [
           "cases"
         ],
@@ -1940,7 +1940,7 @@
         "summary": "Create a field definition",
         "operationId": "createCaseFieldDefinitionDefaultSpace",
         "description": "Creates a field definition in the field library. You must have the \"Manage templates\" sub-privilege for the Cases feature of the owning solution. Requires the Cases feature to be enabled in the space. Use `dry_run=true` to validate the request without writing anything.\n",
-        "x-state": "Technical preview",
+        "x-state": "Generally available; added in 9.5.0",
         "tags": [
           "cases"
         ],
@@ -2070,7 +2070,7 @@
         "summary": "Get a field definition by ID",
         "operationId": "getCaseFieldDefinitionDefaultSpace",
         "description": "Returns a single field definition by its ID. Requires the Cases feature to be enabled in the space.\n",
-        "x-state": "Technical preview",
+        "x-state": "Generally available; added in 9.5.0",
         "tags": [
           "cases"
         ],
@@ -2146,7 +2146,7 @@
         "summary": "Update a field definition",
         "operationId": "updateCaseFieldDefinitionDefaultSpace",
         "description": "Updates editable attributes of a field definition. Server-managed attributes (`displayOrder`, `legacyKey`) are preserved. You must have the \"Manage templates\" sub-privilege for the Cases feature of the owning solution. A field's `name` and YAML `type` are immutable after creation — an attempt to change either returns `409` with `attributes.code = \"field_identity_immutable\"` and `attributes.changed` listing which identity attributes were modified. Setting `isGlobal` to `false` when the field is linked to an active custom field in the Cases configuration returns `409`; otherwise demotion is allowed. Requires the Cases feature to be enabled in the space. Use `dry_run=true` to validate the request without writing anything.\n",
-        "x-state": "Technical preview",
+        "x-state": "Generally available; added in 9.5.0",
         "tags": [
           "cases"
         ],
@@ -2338,7 +2338,7 @@
         "summary": "Delete a field definition",
         "operationId": "deleteCaseFieldDefinitionDefaultSpace",
         "description": "Deletes a field definition. You must have the \"Manage templates\" sub-privilege for the Cases feature of the owning solution. A field definition cannot be deleted while it is referenced by an active template or linked to an active custom field in the Cases configuration. Requires the Cases feature to be enabled in the space.\n",
-        "x-state": "Technical preview",
+        "x-state": "Generally available; added in 9.5.0",
         "tags": [
           "cases"
         ],
@@ -4803,7 +4803,7 @@
       "case_extended_fields": {
         "title": "Case extended fields",
         "type": "object",
-        "x-state": "Technical preview; added in 9.5.0",
+        "x-state": "Generally available; added in 9.5.0",
         "description": "Case field values keyed by storage key (for example, `priority_as_keyword`). Keys are validated against the fields exposed by the case's active template and global field library. On update, provided keys are merged into the stored map; unlisted keys are left untouched. Template-linked fields require the `xpack.cases.templates.enabled` setting (enabled by default); global fields are always available. Use the get case fields API to discover valid keys.\n",
         "maxProperties": 500,
         "additionalProperties": {
@@ -4927,7 +4927,7 @@
           "template": {
             "type": "object",
             "nullable": true,
-            "x-state": "Technical preview",
+            "x-state": "Generally available; added in 9.5.0",
             "description": "A case template to create the case from. Requires the `xpack.cases.templates.enabled` setting. The server applies the template's case defaults (severity, category, tags, assignees, settings, connector) and its field defaults into `extended_fields`; any value explicitly provided in the request wins over the template default. When `version` is omitted, the latest version of the template is resolved and pinned on the case. To discover a template's fields before creating a case, use the get case fields API (`GET /api/cases/fields`).\n",
             "required": [
               "id"
@@ -5643,7 +5643,7 @@
           },
           "extended_fields": {
             "type": "object",
-            "x-state": "Technical preview; added in 9.5.0",
+            "x-state": "Generally available; added in 9.5.0",
             "description": "The case's stored field values, keyed by storage key (for example `priority_as_keyword`).\n",
             "additionalProperties": {
               "type": "string"
@@ -5860,7 +5860,7 @@
                 "template": {
                   "type": "object",
                   "nullable": true,
-                  "x-state": "Technical preview",
+                  "x-state": "Generally available; added in 9.5.0",
                   "description": "The case template to apply, clear, or leave unchanged. Requires the `xpack.cases.templates.enabled` setting. Omit to keep the current template; set to `null` to clear it; set to `{ id, version }` to switch. Switching is an explicit versioned action: both `id` and `version` are required. If `extended_fields` is also provided in the same request, those values are validated against the new template's fields. Use the get case fields API to see what fields the new template exposes.\n",
                   "required": [
                     "id",
@@ -6989,7 +6989,7 @@
           },
           "extended_fields": {
             "type": "object",
-            "x-state": "Technical preview; added in 9.5.0",
+            "x-state": "Generally available; added in 9.5.0",
             "description": "The case's stored field values, keyed by storage key (for example `priority_as_keyword`).\n",
             "additionalProperties": {
               "type": "string"

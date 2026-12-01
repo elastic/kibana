@@ -56,7 +56,7 @@ properties:
   template:
     type: object
     nullable: true
-    x-state: Technical preview
+    x-state: Generally available; added in 9.5.0
     description: >
       A case template to create the case from. Requires the `xpack.cases.templates.enabled`
       setting. The server applies the template's case defaults (severity, category, tags,

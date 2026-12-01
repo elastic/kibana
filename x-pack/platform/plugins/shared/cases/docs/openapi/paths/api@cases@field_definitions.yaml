@@ -4,7 +4,7 @@ get:
   description: >
     Returns a paginated list of field definitions (field library entries) for the given
     owner. Requires the Cases feature to be enabled in the space.
-  x-state: Technical preview
+  x-state: Generally available; added in 9.5.0
   tags:
     - cases
   parameters:
@@ -100,7 +100,7 @@ post:
     Creates a field definition in the field library. You must have the "Manage templates"
     sub-privilege for the Cases feature of the owning solution. Requires the Cases feature to be
     enabled in the space. Use `dry_run=true` to validate the request without writing anything.
-  x-state: Technical preview
+  x-state: Generally available; added in 9.5.0
   tags:
     - cases
   parameters:
