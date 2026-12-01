@@ -23,6 +23,7 @@ export const createObservablesListMock = (
   hasNextPage: false,
   isLoading: false,
   isFetching: false,
+  isPreviousData: false,
   isError: false,
   goToPreviousPage: jest.fn(),
   goToNextPage: jest.fn(),

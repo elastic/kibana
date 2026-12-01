@@ -28,7 +28,7 @@ export interface ObservablesList {
   total: number;
   /**
    * A search is set and matched no observable. Not while a type filter is set, so the table that
-   * holds the filter stays on screen and it can be cleared.
+   * holds the filter stays on screen and it can be cleared, and not when the request failed.
    */
   searchMatchesNone: boolean;
   pageIndex: number;
@@ -41,6 +41,8 @@ export interface ObservablesList {
   isLoading: boolean;
   /** Loading, including while the previous page stays on screen. */
   isFetching: boolean;
+  /** The observables on screen belong to the page before, while the requested one loads. */
+  isPreviousData: boolean;
   isError: boolean;
   goToPreviousPage: () => void;
   goToNextPage: () => void;
@@ -93,8 +95,13 @@ export const useObservablesList = ({
   const queryKey = useMemo(() => JSON.stringify({ caseId, query }), [caseId, query]);
 
   const [pages, setPages] = useState<Pages>({ queryKey, cursors: FIRST_PAGE });
-  // Read in the same render as the change, so no request goes out with a cursor of another query.
-  const cursors = pages.queryKey === queryKey ? pages.cursors : FIRST_PAGE;
+  const isNewQuery = pages.queryKey !== queryKey;
+  // Back to the first page in the same render as the change, so no request goes out with a cursor
+  // of another query, and forget the old cursors, so going back to that query starts over too.
+  if (isNewQuery) {
+    setPages({ queryKey, cursors: FIRST_PAGE });
+  }
+  const cursors = isNewQuery ? FIRST_PAGE : pages.cursors;
   const pageIndex = cursors.length - 1;
   const cursor = cursors[pageIndex];
 
@@ -133,7 +140,11 @@ export const useObservablesList = ({
     observables: hasResults ? data.observables : [],
     total,
     searchMatchesNone:
-      search.length > 0 && selectedTypeKeys.length === 0 && !isInitialLoading && total === 0,
+      search.length > 0 &&
+      selectedTypeKeys.length === 0 &&
+      !isInitialLoading &&
+      !isError &&
+      total === 0,
     pageIndex,
     pageSize,
     sort,
@@ -142,6 +153,7 @@ export const useObservablesList = ({
     hasNextPage: !isPreviousData && nextCursor != null,
     isLoading: isInitialLoading,
     isFetching,
+    isPreviousData,
     isError,
     goToPreviousPage,
     goToNextPage,

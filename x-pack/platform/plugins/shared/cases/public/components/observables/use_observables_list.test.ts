@@ -144,6 +144,32 @@ describe('useObservablesList', () => {
     expect(lastParams().params.cursor).toBeUndefined();
   });
 
+  it('starts from the first page again when going back to an earlier search', () => {
+    const { result, rerender } = renderHook(
+      ({ searchTerm }: { searchTerm: string }) =>
+        useObservablesList({ caseId: CASE_ID, searchTerm, enabled: true }),
+      { initialProps: { searchTerm: '' } }
+    );
+    act(() => result.current.goToNextPage());
+    act(() => result.current.goToNextPage());
+
+    rerender({ searchTerm: '10.' });
+    rerender({ searchTerm: '' });
+
+    expect(result.current.pageIndex).toBe(0);
+    expect(lastParams().params.cursor).toBeUndefined();
+  });
+
+  it('starts from the first page again when going back to an earlier sort', () => {
+    const { result } = renderHook(() => useObservablesList({ caseId: CASE_ID, enabled: true }));
+    act(() => result.current.goToNextPage());
+
+    act(() => result.current.setSort({ field: 'value', direction: 'asc' }));
+    act(() => result.current.setSort({ field: 'createdAt', direction: 'desc' }));
+
+    expect(result.current.pageIndex).toBe(0);
+  });
+
   it('steps back a page when a later page comes back empty', () => {
     const { result, rerender } = renderHook(() =>
       useObservablesList({ caseId: CASE_ID, enabled: true })
@@ -209,6 +235,15 @@ describe('useObservablesList', () => {
       useFindCaseObservablesMock.mockReturnValue(
         queryResult(undefined, { isInitialLoading: true, isFetching: true })
       );
+      const { result } = renderHook(() =>
+        useObservablesList({ caseId: CASE_ID, searchTerm: 'foobar', enabled: true })
+      );
+
+      expect(result.current.searchMatchesNone).toBe(false);
+    });
+
+    it('is not set when the search failed, so the error stays on screen', () => {
+      useFindCaseObservablesMock.mockReturnValue(queryResult(undefined, { isError: true }));
       const { result } = renderHook(() =>
         useObservablesList({ caseId: CASE_ID, searchTerm: 'foobar', enabled: true })
       );

@@ -267,6 +267,17 @@ describe('findObservables', () => {
     );
   });
 
+  it('matches the case field one character at a time, as the case-insensitive search of the type does', async () => {
+    caseService.getCase.mockResolvedValue(
+      caseWithField([observable('field-greek', HOSTNAME, 'ΟΔΟΣΑ', '2026-11-01T00:00:00.000Z')])
+    );
+    holdInType([]);
+
+    const result = await findObservables(mockCases[0].id, { search: 'ΟΔΟΣ' }, clientArgs);
+
+    expect(ids(result.observables)).toEqual(['field-greek']);
+  });
+
   it('treats an empty type list and an empty search as no filter', async () => {
     const result = await findObservables(mockCases[0].id, { typeKeys: [], search: '' }, clientArgs);
 

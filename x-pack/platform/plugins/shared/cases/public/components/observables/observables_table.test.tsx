@@ -99,7 +99,7 @@ describe('ObservablesTable', () => {
     renderTable({ list: createObservablesListMock({ observables: [], total: 0, isError: true }) });
 
     expect(
-      screen.getByText('Observables could not be loaded. Refresh the page to try again.')
+      screen.getByText("We couldn't load the observables. Select Refresh to try again.")
     ).toBeInTheDocument();
   });
 
@@ -121,6 +121,21 @@ describe('ObservablesTable', () => {
 
     expect(screen.getByText('No observables match the selected types')).toBeInTheDocument();
     expect(screen.queryByTestId('cases-observables-table-empty')).not.toBeInTheDocument();
+  });
+
+  it('keeps the way back when a later page fails to load', async () => {
+    const list = createObservablesListMock({
+      observables: [],
+      total: 0,
+      isError: true,
+      pageIndex: 1,
+      hasPreviousPage: true,
+    });
+    renderTable({ list });
+
+    await userEvent.click(screen.getByTestId('cases-observables-table-previous-page'));
+
+    expect(list.goToPreviousPage).toHaveBeenCalled();
   });
 
   it('moves to the next page', async () => {
