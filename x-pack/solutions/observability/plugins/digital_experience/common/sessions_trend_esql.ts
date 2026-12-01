@@ -8,7 +8,7 @@
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { applicationConditions } from './application_esql';
 import { cleanedValue, TIME_BUCKETS } from './esql_values';
-import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
+import { OTEL_TELEMETRY_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
 import { NULLIFY_UNMAPPED_FIELDS, SOURCE_SESSION_ID_FIELD } from './otel_source_fields';
 import {
   esqlDocumentConditions,
@@ -44,7 +44,7 @@ export const sessionsTrendQuery = ({
   return [
     // OTel attributes that some index doesn't map read as null instead of failing the query.
     NULLIFY_UNMAPPED_FIELDS,
-    `FROM ${OTEL_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
+    `FROM ${OTEL_TELEMETRY_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
     `| WHERE ${applicationConditions({ serviceName, environment }).join(' AND ')}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),

@@ -36,7 +36,8 @@ export const sessionsTrendConfig = ({
         {
           column: SESSIONS_TREND_COLUMNS.sessions,
           label: title,
-          format: { type: 'number', decimals: 0, compact: true },
+          // One decimal, so 1,500 reads as 1.5k and not as a second 2k beside 2,000.
+          format: { type: 'number', decimals: 1, compact: true },
           color: { type: 'static', color },
         },
       ],

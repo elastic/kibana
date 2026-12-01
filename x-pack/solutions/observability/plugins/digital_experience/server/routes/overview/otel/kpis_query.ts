@@ -12,7 +12,7 @@ import type { OverviewFilters, OverviewPercentile } from '../../../../common/ove
 import {
   EVENT_EXCEPTION,
   EVENT_NAVIGATION_TIMING,
-  OTEL_LOGS_INDEX,
+  OTEL_TELEMETRY_LOGS_INDEX,
   OTEL_TRACES_INDEX,
 } from '../../../../common/otel_data';
 import {
@@ -76,7 +76,7 @@ const kpisDocuments = (filters: OverviewFilters): string[] => {
   ].join(' AND ');
 
   return [
-    `FROM ${OTEL_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
+    `FROM ${OTEL_TELEMETRY_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
     // Spans have no event name.

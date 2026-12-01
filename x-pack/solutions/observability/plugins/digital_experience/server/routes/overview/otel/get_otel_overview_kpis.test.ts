@@ -194,6 +194,27 @@ describe('getOtelOverviewKpis', () => {
     expect(kpis.loadTime.value).toBe(1800);
   });
 
+  it('leaves the session replay records out of every count', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });
+
+    await getOtelOverviewKpis({
+      esClient,
+      serviceName: 'storefront-web',
+      start: 2 * HOUR,
+      end: 3 * HOUR,
+    });
+
+    const queries = client.esql.query.mock.calls.map(
+      ([request]) => (request as unknown as EsqlRequest).query
+    );
+    // They carry the session's id but not its sampling rate, so they would count it once more.
+    expect(queries).toHaveLength(4);
+    queries.forEach((query) => {
+      expect(query).toContain('FROM logs-*.otel-*, -logs-rum.replay.otel-*, traces-*.otel-*');
+    });
+  });
+
   it('reads the previous period with the same queries, application and environment', async () => {
     const { client, esClient } = createTracedEsClientMock();
     mockKpis(client, { current: [CURRENT_ROW], currentCounts: [CURRENT_COUNTS] });

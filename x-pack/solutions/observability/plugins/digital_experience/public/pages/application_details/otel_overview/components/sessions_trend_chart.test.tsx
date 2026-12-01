@@ -82,6 +82,12 @@ describe('SessionsTrend', () => {
     expect(state).toContain('filter_browser IN (\\"Chrome\\")');
   });
 
+  it('draws the axis with one decimal, so 1,500 is not a second 2k', () => {
+    renderPanel();
+
+    expect(JSON.stringify(lastProps().attributes.state)).toContain('"decimals":1');
+  });
+
   it('keeps the buckets at the edges of the range, which the newest sessions fall in', () => {
     renderPanel();
 

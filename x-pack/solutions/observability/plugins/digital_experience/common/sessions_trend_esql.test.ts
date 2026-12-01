@@ -12,7 +12,8 @@ describe('sessionsTrendQuery', () => {
   it('counts the distinct sessions of the application per bucket of the range', () => {
     const query = sessionsTrendQuery({ serviceName: 'shop' });
 
-    expect(query).toContain('FROM logs-*.otel-*, traces-*.otel-*');
+    // Replay records carry no sampling rate, so they would count a sampled session once more.
+    expect(query).toContain('FROM logs-*.otel-*,-logs-rum.replay.otel-*, traces-*.otel-*');
     expect(query).toContain('resource.attributes.service.name == "shop"');
     expect(query).toContain(
       'STATS sessions = COUNT_DISTINCT(session_id) BY time = BUCKET(@timestamp, 50, ?_tstart, ?_tend), session_rate'

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiButtonGroup, EuiInMemoryTable, EuiLink } from '@elastic/eui';
+import { EuiButtonGroup, EuiInMemoryTable, EuiLink, EuiTextColor } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -52,10 +52,21 @@ const SEGMENT_LEGEND = i18n.translate('xpack.digitalExperience.overview.segments
   defaultMessage: 'Segment',
 });
 
-const JS_ERRORS_PER_LOAD_LABEL = i18n.translate(
-  'xpack.digitalExperience.overview.segments.jsErrorsPerLoadLabel',
-  { defaultMessage: 'JS errors per page load' }
-);
+const JS_ERRORS_LABEL = i18n.translate('xpack.digitalExperience.overview.segments.jsErrorsLabel', {
+  defaultMessage: 'JS errors',
+});
+
+/** The unit of the errors of a segment over its page loads: a ratio, which can pass 1, not a share. */
+const PER_LOAD_UNIT = i18n.translate('xpack.digitalExperience.overview.segments.perLoadUnit', {
+  defaultMessage: '/ load',
+});
+
+const errorsPerLoadTitle = (jsErrors: string, errors: number, pageLoads: string, loads: number) =>
+  i18n.translate('xpack.digitalExperience.overview.segments.errorsPerLoadTitle', {
+    defaultMessage:
+      '{errors, plural, one {{jsErrors} JS error} other {{jsErrors} JS errors}} in {loads, plural, one {{pageLoads} page load} other {{pageLoads} page loads}}',
+    values: { jsErrors, errors, pageLoads, loads },
+  });
 
 const SEGMENTS: Array<{
   id: BreakdownFilterName;
@@ -175,13 +186,23 @@ export function SegmentsPanel({
     vitalColumn('inpP75Ms', CORE_WEB_VITAL.inp),
     {
       field: 'jsErrors',
-      name: JS_ERRORS_PER_LOAD_LABEL,
+      name: JS_ERRORS_LABEL,
       ...metricColumnPreset<BreakdownItem>(),
       render: (jsErrors: number | null, { pageLoads }: BreakdownItem) => {
         return jsErrors === null || pageLoads === 0 || isNarrowedByUrlText ? (
           <EmptyCellValue />
         ) : (
-          <span title={String(jsErrors)}>{formatErrorRate(jsErrors / pageLoads)}</span>
+          <span
+            title={errorsPerLoadTitle(
+              formatNumber(jsErrors),
+              jsErrors,
+              formatNumber(pageLoads),
+              pageLoads
+            )}
+          >
+            {formatErrorRate(jsErrors / pageLoads)}{' '}
+            <EuiTextColor color="subdued">{PER_LOAD_UNIT}</EuiTextColor>
+          </span>
         );
       },
     },

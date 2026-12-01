@@ -73,8 +73,23 @@ describe('SegmentsPanel', () => {
     expect(chrome.getByText('30')).toBeInTheDocument();
     expect(chrome.getByTestId('digitalExperienceSegmentVital-lcp')).toHaveTextContent('2.10 s');
     expect(chrome.getByTestId('digitalExperienceSegmentVital-inp')).toHaveTextContent('150 ms');
-    // 3 errors in 30 page loads.
+    // 3 errors in 30 page loads, a ratio: it says so, and its hover names the counts.
     expect(chrome.getByText('0.10')).toBeInTheDocument();
+    expect(chrome.getByText('/ load')).toBeInTheDocument();
+    expect(chrome.getByTitle('3 JS errors in 30 page loads')).toBeInTheDocument();
+  });
+
+  it('formats the counts of the hover, and says one for one', () => {
+    renderPanel({
+      ...BREAKDOWNS,
+      browsers: [
+        { name: 'Edge', pageLoads: 9467, lcpP75Ms: 2100, inpP75Ms: 150, jsErrors: 2272 },
+        { name: 'Opera', pageLoads: 1, lcpP75Ms: 2100, inpP75Ms: 150, jsErrors: 1 },
+      ],
+    });
+
+    expect(screen.getByTitle('2,272 JS errors in 9,467 page loads')).toBeInTheDocument();
+    expect(screen.getByTitle('1 JS error in 1 page load')).toBeInTheDocument();
   });
 
   it('rates the vitals of a segment, so the slow one stands out', () => {
