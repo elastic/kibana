@@ -25,7 +25,8 @@ interface UseRuleWithFallback {
   /**
    * True once the rule request has completed since the hook started observing it, whether it succeeded or failed.
    * Cached data that is still being revalidated does not count. It only goes from false to true, also while the alert
-   * fallback loads and during later background refetches of the same rule.
+   * fallback loads and during later background refetches of the same rule. True right away when the rule is not
+   * fetched at all (no rule id, or no rules read privilege).
    */
   isSettled: boolean;
   isExistingRule: boolean;
@@ -128,7 +129,8 @@ export const useRuleWithFallback = (ruleId: string): UseRuleWithFallback => {
   return {
     error,
     loading: ruleLoading || alertsLoading,
-    isSettled: isRuleFetchedAfterMount,
+    // A disabled rule query (no rule id, or no rules read privilege) never fetches, so it is settled right away.
+    isSettled: isRuleFetchedAfterMount || !ruleLoading,
     refresh: refetch,
     rule: rule ?? null,
     isExistingRule,

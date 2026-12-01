@@ -25,8 +25,9 @@ jest.mock('../../../detections/containers/detection_engine/alerts/use_query');
 jest.mock('../../../common/hooks/use_app_toasts', () => ({
   useAppToasts: () => ({ addError: jest.fn() }),
 }));
+let mockCanReadRules = true;
 jest.mock('../../../common/components/user_privileges', () => ({
-  useUserPrivileges: () => ({ rulesPrivileges: { rules: { read: true } } }),
+  useUserPrivileges: () => ({ rulesPrivileges: { rules: { read: mockCanReadRules } } }),
 }));
 
 export const getMockAlertSearchResponse = (rule: Rule) => ({
@@ -181,6 +182,30 @@ describe('use_rule_with_fallback', () => {
 
     afterEach(() => {
       mockUseRule.mockReset();
+      mockCanReadRules = true;
+    });
+
+    const renderWithQueryClient = (id: string) =>
+      renderHook(() => useRuleWithFallback(id), {
+        wrapper: ({ children }: { children?: React.ReactNode }) =>
+          React.createElement(QueryClientProvider, { client: new QueryClient() }, children),
+      });
+
+    // Otherwise the Prevalence panel of a non-alert event waits for the rule forever
+    it('is true right away for an event without a rule id, as no rule is fetched', () => {
+      const { result } = renderWithQueryClient('');
+
+      expect(mockFetchRuleById).not.toHaveBeenCalled();
+      expect(result.current.isSettled).toBe(true);
+    });
+
+    it('is true right away when the user cannot read rules, as no rule is fetched', () => {
+      mockCanReadRules = false;
+
+      const { result } = renderWithQueryClient('rule-A');
+
+      expect(mockFetchRuleById).not.toHaveBeenCalled();
+      expect(result.current.isSettled).toBe(true);
     });
 
     it('is false for a cached rule until it has been refetched, also when switching back to it', async () => {
