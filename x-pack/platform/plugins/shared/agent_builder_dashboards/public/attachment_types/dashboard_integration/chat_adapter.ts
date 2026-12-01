@@ -11,7 +11,7 @@ import type {
   AgentBuilderPluginStart,
   BrowserChatEvent,
 } from '@kbn/agent-builder-browser';
-import { getLatestVersion } from '@kbn/agent-builder-common/attachments';
+import { getLatestVersion, isAttachmentActive } from '@kbn/agent-builder-common/attachments';
 import {
   isToolUiEvent,
   type ToolUiEvent,
@@ -62,6 +62,7 @@ const toDashboardAttachments = (
 ): ConversationDashboardAttachment[] =>
   (conversation?.attachments ?? [])
     .filter(isDashboardAttachment)
+    .filter(isAttachmentActive)
     .flatMap((attachment): ConversationDashboardAttachment[] => {
       const { id, type, origin } = attachment;
       const latestVersion = getLatestVersion(attachment);

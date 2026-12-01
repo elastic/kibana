@@ -363,7 +363,7 @@ export const createDashboardAddToChatAction = (
         const link = resolveDashboardAttachmentLink({
           api: dashboardApi,
           canWriteDashboards,
-          attachments: conversationDashboards,
+          attachments: conversationDashboards.filter(isAttachmentActive),
           isStagedFromSavedDashboard: stagedDashboards.isStagedFromSavedDashboard,
         });
         // the chat skips a staged dashboard whose content it already stores, also a deleted one,
