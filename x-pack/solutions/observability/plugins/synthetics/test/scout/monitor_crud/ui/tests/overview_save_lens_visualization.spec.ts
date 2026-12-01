@@ -14,10 +14,10 @@ test.describe(
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     test.beforeAll(async ({ syntheticsServices }) => {
-      await syntheticsServices.cleanUp();
       // The viewer can't enable Synthetics, and on serverless the overview then has no date
       // picker, so enable it up front (same as filter_monitors).
       await syntheticsServices.enable();
+      await syntheticsServices.cleanUp();
     });
 
     test.afterAll(async ({ syntheticsServices }) => {
