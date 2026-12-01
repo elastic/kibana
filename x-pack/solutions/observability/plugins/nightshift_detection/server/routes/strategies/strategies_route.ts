@@ -77,12 +77,12 @@ export class StrategiesRoute extends BaseEngineRoute {
    * failed read still leaves the strategies and their health worth answering with.
    */
   private async readRules(spaceId: string): Promise<ManagedRule[] | RulesUnavailableReason> {
-    // From the binding, not from the health status, which a paused space would hide.
-    if ((await this.account.getDetectionEngineAccountId({ spaceId })) === undefined) {
-      return 'not_set_up';
-    }
-
     try {
+      // From the binding, not from the health status, which a paused space would hide.
+      if ((await this.account.getDetectionEngineAccountId({ spaceId })) === undefined) {
+        return 'not_set_up';
+      }
+
       return await this.account.asDetectionEngineAccount({
         request: this.request,
         spaceId,
