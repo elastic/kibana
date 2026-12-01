@@ -5,8 +5,10 @@
  * 2.0.
  */
 
+import { loggerMock } from '@kbn/logging-mocks';
 import type { JsonValue } from '@kbn/utility-types';
 import { executionIoId } from '@kbn/workflows/server';
+import type { ExecutionsIoClient } from '../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { StepIoRef } from '../step_io_service';
 import { StepIoService } from '../step_io_service';
 
@@ -27,7 +29,15 @@ const buildService = (
     getStepExecutionsByIds: jest.fn().mockResolvedValue(docs),
   };
   return {
-    service: new StepIoService({ maxBytes, maxEntryBytes }),
+    service: new StepIoService({
+      ioClient: {
+        getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
+        bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+      } as unknown as ExecutionsIoClient,
+      logger: loggerMock.create(),
+      maxBytes,
+      maxEntryBytes,
+    }),
     stepRepository,
   };
 };

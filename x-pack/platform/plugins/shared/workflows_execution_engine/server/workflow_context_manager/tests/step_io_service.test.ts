@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { loggerMock } from '@kbn/logging-mocks';
 import type { JsonValue } from '@kbn/utility-types';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { EsWorkflowExecution, EsWorkflowStepExecution } from '@kbn/workflows';
@@ -46,6 +47,11 @@ function buildHarness(opts: { maxBytes?: number } = {}) {
     stepExecutionRepository
   );
   const service = new StepIoService({
+    ioClient: {
+      getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
+      bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+    } as unknown as ExecutionsIoClient,
+    logger: loggerMock.create(),
     maxBytes: opts.maxBytes ?? Infinity,
   });
 
@@ -144,6 +150,7 @@ describe('StepIoService', () => {
       } as unknown as ExecutionsIoClient;
       const service = new StepIoService({
         ioClient,
+        logger: loggerMock.create(),
       });
 
       const result = await readOutputs(service, ['step-1', 'missing']);
@@ -513,6 +520,7 @@ describe('StepIoService flush', () => {
           return { items: [], errors: false };
         }),
       } as unknown as ExecutionsIoClient,
+      logger: loggerMock.create(),
     });
 
     write(service, 'first');
@@ -535,6 +543,7 @@ describe('StepIoService flush', () => {
           return { items: [], errors: true };
         }),
       } as unknown as ExecutionsIoClient,
+      logger: loggerMock.create(),
     });
 
     write(service, 'first');

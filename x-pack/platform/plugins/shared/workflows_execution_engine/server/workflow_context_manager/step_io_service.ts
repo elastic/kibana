@@ -7,7 +7,6 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { JsonValue } from '@kbn/utility-types';
-import type { SerializedError } from '@kbn/workflows';
 import { executionIoId } from '@kbn/workflows/server';
 import { StepIoCache } from './step_io_cache';
 import type { OutputSizeStats } from '../lib/telemetry/events/workflows_execution/types';
@@ -17,7 +16,7 @@ import { safeOutputSize } from '../step/errors';
 
 export type { StepIoType } from './step_io_cache';
 
-export type StepIoBatchValue = JsonValue | SerializedError | null | undefined;
+export type StepIoBatchValue = JsonValue | null | undefined;
 
 /** Durable id + accessibility id for a step IO read or write. */
 export interface StepIoRef {
@@ -39,8 +38,8 @@ export interface StepIoWriteArgs {
 }
 
 export interface StepIoServiceInit {
-  /** When set, payloads are stored on the executions IO stream as well as the step record. */
-  ioClient?: ExecutionsIoClient;
+  /** Payloads are stored on the executions IO stream. */
+  ioClient: ExecutionsIoClient;
   /** Maximum total byte size for the output LRU cache. `Infinity` disables eviction entirely. */
   maxBytes?: number;
   /**
@@ -48,7 +47,7 @@ export interface StepIoServiceInit {
    * (`eviction.minPayloadSize`). `Infinity` admits any size that fits the budget.
    */
   maxEntryBytes?: number;
-  logger?: Logger;
+  logger: Logger;
 }
 
 /**
@@ -92,13 +91,13 @@ export const composeStepIoCacheKey = (
  * executions IO stream; `WorkflowExecutionState` writes the step record.
  */
 export class StepIoService implements StepIoWriter, StepIoLifecycle {
-  private readonly ioClient?: ExecutionsIoClient;
+  private readonly ioClient: ExecutionsIoClient;
   private readonly cache: StepIoCache;
   /** Payloads waiting for the executions IO stream. The step record is flushed separately. */
   private pendingIo = new Map<string, EsExecutionIo>();
   private readonly maxBytes: number;
   private readonly maxEntryBytes: number;
-  private readonly logger?: Logger;
+  private readonly logger: Logger;
   /** Execution-wide sizes of outputs written with a measured byte count, for telemetry. */
   private readonly measuredSizes = new Map<string, number>();
   private measuredTotalBytes = 0;
@@ -179,10 +178,6 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     if (this.pendingIo.size === 0) {
       return;
     }
-    const ioClient = this.ioClient;
-    if (!ioClient) {
-      throw new Error('Executions IO client is not configured');
-    }
 
     while (this.pendingIo.size > 0) {
       // Drop the batch before the call so a write during bulkCreate stays queued.
@@ -190,7 +185,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       this.pendingIo = new Map();
 
       try {
-        const response = await ioClient.bulkCreate({
+        const response = await this.ioClient.bulkCreate({
           documents: Array.from(batch.values()),
         });
         if (response.errors) {
@@ -198,7 +193,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         }
       } catch (err) {
         const error = err instanceof Error ? err : new Error(String(err));
-        this.logger?.error('Failed to flush pending IO', { error });
+        this.logger.error('Failed to flush pending IO', { error });
         throw error;
       }
     }
@@ -286,10 +281,10 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     return unique;
   }
 
-  /** Reads from the executions IO client when configured, otherwise from the step record. */
+  /** Reads stored payloads from the executions IO client. */
   private async fetchStoredValues(ids: string[]): Promise<Array<EsExecutionIo>> {
-    const resp = await this.ioClient?.getByIds(ids);
-    const items = resp?.items ?? [];
+    const resp = await this.ioClient.getByIds(ids);
+    const items = resp.items;
     const found = new Map<string, EsExecutionIo>();
     for (const item of items) {
       found.set(item.document.id, item.document);
