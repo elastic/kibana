@@ -12,7 +12,9 @@ import {
   k8sDeploymentOtelAndAgentFixture,
   k8sNodeFixture,
 } from '../inventory/__fixtures__/definitions';
+import { CLASSIC_ALERT_INDICES, MAX_ALERT_COUNT_ROWS } from '../inventory/alerts';
 import { buildColumns, getDynamicBlock } from '../inventory/generator';
+import { alertCountLimitReason } from '../inventory/reasons';
 import { InventoryService } from './inventory_service';
 
 jest.mock('../inventory/generator', () => {
@@ -1270,6 +1272,64 @@ describe('InventoryService.list with includeAlertCounts', () => {
     expect(alertCounts?.errors).toEqual([
       expect.objectContaining({ reason: expect.stringContaining('partial result') }),
     ]);
+    expect(errors).toEqual([]);
+  });
+
+  it('reports reaching the alert count row limit and keeps the counts of the listed entities', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    const unlisted = Array.from(
+      { length: MAX_ALERT_COUNT_ROWS - 1 },
+      (_, index): [number, string] => [1, `k8s.deployment:scout-cluster/other/unlisted-${index}`]
+    );
+    answer(esClient, alertResponse([[7, CART], ...unlisted]));
+
+    const { alertCounts, errors } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(alertCounts?.errors).toContainEqual(
+      expect.objectContaining({ reason: alertCountLimitReason(MAX_ALERT_COUNT_ROWS) })
+    );
+    expect(alertCounts?.byEntityId).toEqual({ [CART]: 7 });
+    expect(errors).toEqual([]);
+  });
+
+  it('reports an identity with fieldEvaluations in alertCounts.errors without querying the alerts', async () => {
+    const { identityField } = k8sDeploymentOtelAndAgentFixture;
+    const withFieldEvaluations = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      identityField: {
+        ...identityField,
+        fieldEvaluations: [
+          {
+            destination: 'entity.namespace',
+            sources: [{ field: 'event.module' }],
+            fallbackValue: 'local',
+            whenClauses: [],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withFieldEvaluations]);
+    answer(esClient, alertResponse([[2, CART]]));
+
+    const { rows, alertCounts, errors } = await service.list({
+      type: 'k8s.deployment',
+      window: WINDOW,
+      limit: 10,
+      includeAlertCounts: true,
+    });
+
+    expect(rows.length).toBeGreaterThan(0);
+    expect(alertCounts?.query).toBeNull();
+    expect(alertCounts?.errors).toHaveLength(1);
+    expect(alertCounts?.errors[0]).toMatchObject({ indexPattern: CLASSIC_ALERT_INDICES });
+    expect(
+      esClient.esql.query.mock.calls.some(([{ query }]) => query.includes(CLASSIC_ALERT_INDICES))
+    ).toBe(false);
     expect(errors).toEqual([]);
   });
 });
