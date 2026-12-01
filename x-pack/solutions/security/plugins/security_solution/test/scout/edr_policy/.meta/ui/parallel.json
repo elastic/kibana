@@ -1,5 +1,5 @@
 {
-  "sha1": "b5ad701d55f120f0582de8ded9f9c320f1c06a76",
+  "sha1": "3d916add1e10904d5ef5669396873fd98417c689",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -30,19 +30,17 @@
       }
     },
     {
-      "id": "e37bb1f0da89caf-982241f4054dffc",
-      "title": "Policy details - policy settings unsaved changes guard",
+      "id": "01301501e0f7473-a6f27bc3cbef268",
+      "title": "Agent policy settings tamper protection on Security Essentials shows the tamper protection upsell instead of the controls",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
       ],
       "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_settings_unsaved_changes.spec.ts",
-        "line": 16,
-        "column": 25
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/agent_policy_tamper_protection_essentials.spec.ts",
+        "line": 15,
+        "column": 15
       }
     },
     {
