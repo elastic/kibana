@@ -51,6 +51,7 @@ const renderCenter = (overrides: Partial<React.ComponentProps<typeof Notificatio
   const onMarkRead = jest.fn();
   const onMarkAllRead = jest.fn();
   const onOpen = jest.fn();
+  const onOpenSettings = jest.fn();
   renderWithI18n(
     <NotificationCenter
       items={[warning, info, read]}
@@ -65,10 +66,12 @@ const renderCenter = (overrides: Partial<React.ComponentProps<typeof Notificatio
       onMarkRead={onMarkRead}
       onMarkAllRead={onMarkAllRead}
       onOpen={onOpen}
+      settingsHref="/security/account"
+      onOpenSettings={onOpenSettings}
       {...overrides}
     />
   );
-  return { onOpenChange, onMarkRead, onMarkAllRead, onOpen };
+  return { onOpenChange, onMarkRead, onMarkAllRead, onOpen, onOpenSettings };
 };
 
 const user = userEvent.setup({ pointerEventsCheck: 0 });
@@ -95,10 +98,27 @@ describe('NotificationCenter', () => {
   });
 
   it('opens the list from the bell and marks a row read', async () => {
-    const { onMarkRead, onOpen, onMarkAllRead } = renderCenter({ isOpen: true });
+    const { onMarkRead, onOpen, onMarkAllRead, onOpenSettings } = renderCenter({ isOpen: true });
 
-    expect(screen.getByRole('heading', { name: '2 New notifications' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /ELSER v2 is deprecated/ })).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { name: '2 New notifications' });
+    const dialog = screen.getByRole('dialog');
+    expect(heading).toBeInTheDocument();
+    expect(dialog).toHaveAccessibleName('2 New notifications');
+    expect(screen.getByRole('list')).toHaveAttribute('aria-labelledby', heading.id);
+    expect(screen.getByTestId('notificationCenterBellButton')).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+    expect(
+      screen.getByRole('button', { name: 'Actions for ELSER v2 is deprecated' })
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('link', { name: /ELSER v2 is deprecated/ })).toHaveAccessibleName(
+      /Unread\. Warning\. Model lifecycle ELSER v2 is deprecated/
+    );
+    const preview = screen.getByRole('button', {
+      name: /Unread\. Info\. Reranking is available in preview/,
+    });
+    expect(preview).toHaveAccessibleName(/Mark as read\./);
     expect(screen.getByText(/Warning\./)).toBeInTheDocument();
     expect(screen.getByText(/Critical\./)).toBeInTheDocument();
     expect(screen.getAllByTestId('notificationCenterListItem')[0]).toHaveAttribute(
@@ -109,11 +129,16 @@ describe('NotificationCenter', () => {
     await user.click(screen.getByRole('link', { name: /ELSER v2 is deprecated/ }));
     expect(onOpen).toHaveBeenCalledWith(warning.id);
 
-    await user.click(screen.getByRole('button', { name: /Reranking is available in preview/ }));
+    await user.click(preview);
     expect(onMarkRead).toHaveBeenCalledWith(info.id);
 
     await user.click(screen.getByTestId('notificationCenterMarkAllRead'));
     expect(onMarkAllRead).toHaveBeenCalled();
+
+    const settings = screen.getByRole('link', { name: 'User settings' });
+    expect(settings).toHaveAttribute('href', '/security/account');
+    await user.click(settings);
+    expect(onOpenSettings).toHaveBeenCalled();
   });
 
   it('hides mark-read when the caller cannot update', async () => {
@@ -126,6 +151,15 @@ describe('NotificationCenter', () => {
     await user.click(screen.getByRole('link', { name: /ELSER v2 is deprecated/ }));
     expect(onOpen).toHaveBeenCalledWith(warning.id);
     expect(onMarkRead).not.toHaveBeenCalled();
+  });
+
+  it('shows a capped unread count in the bell tooltip', async () => {
+    renderCenter({ unreadCount: 99, unreadCountCapped: true });
+    const button = screen.getByTestId('notificationCenterBellButton');
+
+    expect(button).toHaveAccessibleName('Notifications, 99 or more unread');
+    await user.hover(button);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('99+ new notifications');
   });
 
   it('shows a dot without a count before the list has loaded', async () => {
@@ -142,10 +176,16 @@ describe('NotificationCenter', () => {
 
   it('announces an empty list', () => {
     renderCenter({ items: [], isOpen: true, hasUnread: false, unreadCount: 0 });
-    expect(screen.getByText('No notifications')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('No notifications');
     const button = screen.getByTestId('notificationCenterBellButton');
     expect(button).toHaveAccessibleName('Notifications');
     expect(button.querySelector('.euiHeaderSectionItemButton__notification--dot')).toBeNull();
+  });
+
+  it('announces that notifications are loading', () => {
+    renderCenter({ items: [], isOpen: true, isLoading: true, hasUnread: false, unreadCount: 0 });
+    expect(screen.getByRole('status')).toHaveTextContent('Loading notifications');
+    expect(screen.getByTestId('notificationCenterLoading')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('announces a load error', () => {

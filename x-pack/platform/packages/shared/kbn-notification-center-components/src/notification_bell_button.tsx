@@ -12,13 +12,24 @@ import React from 'react';
 export interface NotificationBellButtonProps {
   isOpen: boolean;
   hasUnread: boolean;
-  /** Unread count once the list has loaded. Omit while only the boolean status is known. */
+  /** Unread count from the status poll, or from the list once it has loaded. */
   unreadCount?: number;
-  controlsId: string;
+  /** True when `unreadCount` stopped at the server cap and more unread notifications exist. */
+  unreadCountCapped?: boolean;
   onClick: () => void;
 }
 
-const buttonAriaLabel = (hasUnread: boolean, unreadCount?: number): string => {
+const buttonAriaLabel = (
+  hasUnread: boolean,
+  unreadCount?: number,
+  unreadCountCapped = false
+): string => {
+  if (typeof unreadCount === 'number' && unreadCountCapped) {
+    return i18n.translate('xpack.notificationCenterComponents.bell.cappedButtonAriaLabel', {
+      defaultMessage: 'Notifications, {unreadCount} or more unread',
+      values: { unreadCount },
+    });
+  }
   if (typeof unreadCount === 'number') {
     return i18n.translate('xpack.notificationCenterComponents.bell.buttonAriaLabel', {
       defaultMessage:
@@ -32,8 +43,21 @@ const buttonAriaLabel = (hasUnread: boolean, unreadCount?: number): string => {
   });
 };
 
-const tooltipContent = (hasUnread: boolean, unreadCount?: number): string => {
+const tooltipContent = (
+  hasUnread: boolean,
+  unreadCount?: number,
+  unreadCountCapped = false
+): string => {
   if (typeof unreadCount === 'number' && unreadCount > 0) {
+    if (unreadCountCapped) {
+      return i18n.translate('xpack.notificationCenterComponents.bell.cappedUnreadCountTooltip', {
+        defaultMessage:
+          '{unreadCount, plural, one {#+ new notification} other {#+ new notifications}}',
+        values: { unreadCount },
+        description:
+          'Hover text on the notification bell when the unread count reached its cap. # is the cap.',
+      });
+    }
     return i18n.translate('xpack.notificationCenterComponents.bell.unreadCountTooltip', {
       defaultMessage: '{unreadCount, plural, one {# new notification} other {# new notifications}}',
       values: { unreadCount },
@@ -54,22 +78,21 @@ export const NotificationBellButton = ({
   isOpen,
   hasUnread,
   unreadCount,
-  controlsId,
+  unreadCountCapped = false,
   onClick,
 }: NotificationBellButtonProps) => {
   const showDot = typeof unreadCount === 'number' ? unreadCount > 0 : hasUnread;
 
   return (
     <EuiToolTip
-      content={isOpen ? null : tooltipContent(hasUnread, unreadCount)}
+      content={isOpen ? null : tooltipContent(hasUnread, unreadCount, unreadCountCapped)}
       position="bottom"
       disableScreenReaderOutput
     >
       <EuiHeaderSectionItemButton
-        aria-label={buttonAriaLabel(hasUnread, unreadCount)}
+        aria-label={buttonAriaLabel(hasUnread, unreadCount, unreadCountCapped)}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
-        aria-controls={controlsId}
         data-test-subj="notificationCenterBellButton"
         notification={showDot || undefined}
         notificationColor="primary"

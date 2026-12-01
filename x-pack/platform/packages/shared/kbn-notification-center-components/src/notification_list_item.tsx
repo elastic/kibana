@@ -29,23 +29,26 @@ export interface NotificationListItemProps {
   onOpen: (id: string) => void;
 }
 
-const severityLabel = (severity: NotificationSeverity): string => {
+const severityStatusLabel = (severity: NotificationSeverity): string => {
   switch (severity) {
     case 'warning':
-      return i18n.translate('xpack.notificationCenterComponents.listItem.warningSeverityLabel', {
-        defaultMessage: 'Warning',
-      });
+      return i18n.translate(
+        'xpack.notificationCenterComponents.listItem.warningSeverityStatusLabel',
+        { defaultMessage: 'Warning.' }
+      );
     case 'error':
-      return i18n.translate('xpack.notificationCenterComponents.listItem.errorSeverityLabel', {
-        defaultMessage: 'Error',
-      });
+      return i18n.translate(
+        'xpack.notificationCenterComponents.listItem.errorSeverityStatusLabel',
+        { defaultMessage: 'Error.' }
+      );
     case 'critical':
-      return i18n.translate('xpack.notificationCenterComponents.listItem.criticalSeverityLabel', {
-        defaultMessage: 'Critical',
-      });
+      return i18n.translate(
+        'xpack.notificationCenterComponents.listItem.criticalSeverityStatusLabel',
+        { defaultMessage: 'Critical.' }
+      );
     case 'info':
-      return i18n.translate('xpack.notificationCenterComponents.listItem.infoSeverityLabel', {
-        defaultMessage: 'Info',
+      return i18n.translate('xpack.notificationCenterComponents.listItem.infoSeverityStatusLabel', {
+        defaultMessage: 'Info.',
       });
   }
 };
@@ -99,9 +102,24 @@ const useStyles = (severity: NotificationSeverity) => {
         text-align: start;
         text-decoration: none;
         cursor: pointer;
+
+        &:focus {
+          outline: none;
+        }
+
+        &:focus-visible {
+          outline: ${euiTheme.focus.width} solid ${euiTheme.focus.color};
+          outline-offset: -${euiTheme.focus.width};
+        }
       `,
       copy: css`
         min-width: 0;
+      `,
+      sender: css`
+        font-weight: ${euiTheme.font.weight.bold};
+      `,
+      unreadTitle: css`
+        font-weight: ${euiTheme.font.weight.semiBold};
       `,
       time: css`
         color: ${euiTheme.colors.textSubdued};
@@ -118,11 +136,6 @@ const useStyles = (severity: NotificationSeverity) => {
 const isModifiedClick = (event: React.MouseEvent): boolean =>
   event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;
 
-const actionsLabel = i18n.translate(
-  'xpack.notificationCenterComponents.listItem.actionsButtonAriaLabel',
-  { defaultMessage: 'Notification actions' }
-);
-
 const NotificationRowActions = ({
   notification,
   canUpdate,
@@ -136,6 +149,13 @@ const NotificationRowActions = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const close = () => setIsOpen(false);
+  const actionsLabel = i18n.translate(
+    'xpack.notificationCenterComponents.listItem.actionsButtonAriaLabel',
+    {
+      defaultMessage: 'Actions for {title}',
+      values: { title: notification.title },
+    }
+  );
   if (!canUpdate && !notification.ctaLabel) {
     return null;
   }
@@ -154,6 +174,8 @@ const NotificationRowActions = ({
             color="text"
             size="xs"
             aria-label={actionsLabel}
+            aria-expanded={isOpen}
+            aria-haspopup="dialog"
             data-test-subj="notificationCenterListItemActions"
             onClick={() => setIsOpen((open) => !open)}
           />
@@ -207,6 +229,14 @@ export const NotificationListItemView = ({
   onOpen,
 }: NotificationListItemProps) => {
   const styles = useStyles(notification.severity);
+  const title = (
+    <span css={notification.isRead ? undefined : styles.unreadTitle}>{notification.title}</span>
+  );
+  const time = (
+    <span css={styles.time}>
+      <FormattedRelative value={notification.timestamp} />
+    </span>
+  );
   const content = (
     <>
       <NotificationAvatar
@@ -226,22 +256,42 @@ export const NotificationListItemView = ({
           </EuiScreenReaderOnly>
         )}
         <EuiScreenReaderOnly>
-          <span>
-            <FormattedMessage
-              id="xpack.notificationCenterComponents.listItem.severityStatusLabel"
-              defaultMessage="{severity}."
-              values={{ severity: severityLabel(notification.severity) }}
-            />
-          </span>
+          <span>{severityStatusLabel(notification.severity)}</span>
         </EuiScreenReaderOnly>
-        <FormattedMessage
-          id="xpack.notificationCenterComponents.listItem.titleWithTimeLabel"
-          defaultMessage="{title} • {time}"
-          values={{
-            title: notification.title,
-            time: <FormattedRelative value={notification.timestamp} />,
-          }}
-        />
+        {notification.senderLabel ? (
+          <FormattedMessage
+            id="xpack.notificationCenterComponents.listItem.senderTitleWithTimeLabel"
+            defaultMessage="{sender} {title} • {time}"
+            description="Bold sender name, then the notification title, then when it arrived."
+            values={{
+              sender: <strong css={styles.sender}>{notification.senderLabel}</strong>,
+              title,
+              time,
+            }}
+          />
+        ) : (
+          <FormattedMessage
+            id="xpack.notificationCenterComponents.listItem.titleWithTimeLabel"
+            defaultMessage="{title} • {time}"
+            description="Notification title, then when it arrived. Keep the separator between them."
+            values={{ title, time }}
+          />
+        )}
+        {!notification.href && !notification.ctaLabel && !notification.isRead ? (
+          <EuiScreenReaderOnly>
+            <span>
+              <FormattedMessage
+                id="xpack.notificationCenterComponents.listItem.markReadRowActionLabel"
+                defaultMessage="Mark as read."
+              />
+            </span>
+          </EuiScreenReaderOnly>
+        ) : null}
+        {!notification.href && notification.ctaLabel ? (
+          <EuiScreenReaderOnly>
+            <span>{notification.ctaLabel}</span>
+          </EuiScreenReaderOnly>
+        ) : null}
       </span>
     </>
   );

@@ -8,11 +8,14 @@
 import { css } from '@emotion/react';
 import {
   EuiButtonEmpty,
+  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
+  EuiScreenReaderOnly,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -23,7 +26,6 @@ import { NotificationListItemView } from './notification_list_item';
 
 export interface NotificationPopoverProps {
   titleId: string;
-  panelId: string;
   items: NotificationViewItem[];
   isLoading: boolean;
   hasError: boolean;
@@ -33,6 +35,9 @@ export interface NotificationPopoverProps {
   onMarkAllRead: () => void;
   onMarkRead: (id: string) => void;
   onOpen: (id: string) => void;
+  /** Account page, `{appUrl}/security/account`. */
+  settingsHref: string;
+  onOpenSettings: () => void;
 }
 
 const useStyles = () => {
@@ -67,14 +72,9 @@ const useStyles = () => {
   );
 };
 
-const loadingLabel = i18n.translate('xpack.notificationCenterComponents.popover.loadingAriaLabel', {
-  defaultMessage: 'Loading notifications',
-});
-
 /** Recent notifications, clear-all, and the empty and error states. */
 export const NotificationPopover = ({
   titleId,
-  panelId,
   items,
   isLoading,
   hasError,
@@ -83,17 +83,22 @@ export const NotificationPopover = ({
   onMarkAllRead,
   onMarkRead,
   onOpen,
+  settingsHref,
+  onOpenSettings,
 }: NotificationPopoverProps) => {
   const styles = useStyles();
   const unreadCount = items.filter((item) => !item.isRead).length;
+  const loadingLabel = i18n.translate(
+    'xpack.notificationCenterComponents.popover.loadingAriaLabel',
+    { defaultMessage: 'Loading notifications' }
+  );
+  const settingsLabel = i18n.translate(
+    'xpack.notificationCenterComponents.popover.settingsLinkLabel',
+    { defaultMessage: 'User settings' }
+  );
 
   return (
-    <div
-      css={styles.panel}
-      id={panelId}
-      aria-labelledby={titleId}
-      data-test-subj="notificationCenterPopover"
-    >
+    <div css={styles.panel} data-test-subj="notificationCenterPopover">
       <EuiFlexGroup
         alignItems="center"
         justifyContent="spaceBetween"
@@ -120,28 +125,60 @@ export const NotificationPopover = ({
           </EuiTitle>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiButtonEmpty
-            size="s"
-            color="primary"
-            disabled={!canUpdate || unreadCount === 0 || isMarkingAll}
-            isLoading={isMarkingAll}
-            data-test-subj="notificationCenterMarkAllRead"
-            onClick={onMarkAllRead}
-          >
-            <FormattedMessage
-              id="xpack.notificationCenterComponents.popover.clearAllButtonLabel"
-              defaultMessage="Clear all"
-            />
-          </EuiButtonEmpty>
+          <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="s"
+                color="primary"
+                disabled={!canUpdate || unreadCount === 0 || isMarkingAll}
+                isLoading={isMarkingAll}
+                data-test-subj="notificationCenterMarkAllRead"
+                onClick={onMarkAllRead}
+              >
+                <FormattedMessage
+                  id="xpack.notificationCenterComponents.popover.clearAllButtonLabel"
+                  defaultMessage="Clear all"
+                />
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiToolTip content={settingsLabel} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  iconType="gear"
+                  size="s"
+                  color="text"
+                  href={settingsHref}
+                  aria-label={settingsLabel}
+                  data-test-subj="notificationCenterSettings"
+                  onClick={(event) => {
+                    if (
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey ||
+                      event.button !== 0
+                    ) {
+                      return;
+                    }
+                    event.preventDefault();
+                    onOpenSettings();
+                  }}
+                />
+              </EuiToolTip>
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </EuiFlexItem>
       </EuiFlexGroup>
       {isLoading ? (
-        <div css={styles.status}>
+        <div css={styles.status} role="status">
           <EuiLoadingSpinner
             size="m"
-            aria-label={loadingLabel}
+            aria-hidden={true}
             data-test-subj="notificationCenterLoading"
           />
+          <EuiScreenReaderOnly>
+            <p>{loadingLabel}</p>
+          </EuiScreenReaderOnly>
         </div>
       ) : null}
       {!isLoading && hasError ? (
@@ -153,7 +190,7 @@ export const NotificationPopover = ({
         </EuiText>
       ) : null}
       {!isLoading && !hasError && items.length === 0 ? (
-        <EuiText size="s" color="subdued" css={styles.status}>
+        <EuiText size="s" color="subdued" css={styles.status} role="status">
           <FormattedMessage
             id="xpack.notificationCenterComponents.popover.emptyDescription"
             defaultMessage="No notifications"
@@ -161,7 +198,7 @@ export const NotificationPopover = ({
         </EuiText>
       ) : null}
       {!isLoading && !hasError && items.length > 0 ? (
-        <ul css={styles.list} aria-busy={isMarkingAll}>
+        <ul css={styles.list} aria-labelledby={titleId} aria-busy={isMarkingAll}>
           {items.map((notification) => (
             <li key={notification.id}>
               <NotificationListItemView
