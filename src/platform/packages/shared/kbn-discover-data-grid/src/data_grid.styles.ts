@@ -11,13 +11,26 @@ import { css } from '@emotion/react';
 import type { UseEuiTheme } from '@elastic/eui';
 import { euiFontSize, euiScreenReaderOnly, mathWithUnits } from '@elastic/eui';
 
+import {
+  DATA_GRID_COLUMNS_PROPERTY,
+  DATA_GRID_INLINE_SIZE_PROPERTY,
+} from './use_data_grid_column_layout';
+
 export const DEFAULT_DATA_GRID_ROW_HEIGHT = 34;
+
+const CELL_PADDING_PROPERTY = '--kbn-data-grid-cell-padding';
+const LINE_HEIGHT_PROPERTY = '--kbn-data-grid-line-height';
 
 export const getDataGridStyles = (themeContext: UseEuiTheme) => {
   const { euiTheme } = themeContext;
-  const { fontSize, lineHeight } = euiFontSize(themeContext, 'xs');
-  const cellPadding = mathWithUnits(euiTheme.size.m, (size) => size / 2);
+  const cellPadding = `var(${CELL_PADDING_PROPERTY})`;
   const cellOutlineBorderRadius = mathWithUnits(euiTheme.border.radius.inline, (size) => size / 2);
+  const rowBorder = `${euiTheme.border.width.thin} solid ${euiTheme.components.dataGridBorderColor}`;
+  const fontSizeS = euiFontSize(themeContext, 'xs');
+  const fontSizeM = {
+    fontSize: euiFontSize(themeContext, 's').fontSize,
+    lineHeight: euiFontSize(themeContext, 'm').lineHeight,
+  };
 
   return {
     tabGuard: css(euiScreenReaderOnly()),
@@ -35,24 +48,38 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       color: euiTheme.colors.textParagraph,
       backgroundColor: euiTheme.components.dataGridRowBackground,
       fontFamily: euiTheme.font.family,
-      fontSize,
-      lineHeight,
       '&:focus-visible': {
         outline: `${euiTheme.focus.width} solid ${euiTheme.colors.primary}`,
         outlineOffset: `calc(-1 * ${euiTheme.focus.width})`,
       },
     }),
+    cellPadding: {
+      s: css({ [CELL_PADDING_PROPERTY]: euiTheme.size.xs }),
+      m: css({ [CELL_PADDING_PROPERTY]: mathWithUnits(euiTheme.size.m, (size) => size / 2) }),
+      l: css({ [CELL_PADDING_PROPERTY]: euiTheme.size.s }),
+    },
+    fontSize: {
+      s: css({ ...fontSizeS, [LINE_HEIGHT_PROPERTY]: fontSizeS.lineHeight }),
+      m: css({ ...fontSizeM, [LINE_HEIGHT_PROPERTY]: fontSizeM.lineHeight }),
+    },
     headerRowGroup: css({
       position: 'sticky',
       insetBlockStart: 0,
       zIndex: 1,
+      minInlineSize: `var(${DATA_GRID_INLINE_SIZE_PROPERTY})`,
     }),
+    // Hides the header visually but keeps its column names, counts and indexes for assistive
+    // technology. Its height is not observed, so the rows start at the top of the viewport.
+    hiddenHeaderRowGroup: css(euiScreenReaderOnly()),
     headerRow: css({
       display: 'grid',
+      gridTemplateColumns: `var(${DATA_GRID_COLUMNS_PROPERTY})`,
       backgroundColor: euiTheme.colors.emptyShade,
-      borderBlockEnd: euiTheme.border.thin,
     }),
+    headerRowUnderline: css({ borderBlockEnd: euiTheme.border.thin }),
+    headerRowShade: css({ backgroundColor: euiTheme.colors.lightestShade }),
     headerCell: css({
+      position: 'relative',
       display: 'flex',
       alignItems: 'center',
       boxSizing: 'border-box',
@@ -70,25 +97,67 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap',
     }),
+    // A pointer-only hit area at the inline end of a header cell, with a line that shows while it is
+    // hovered or dragged.
+    resizeHandle: css({
+      position: 'absolute',
+      insetBlock: 0,
+      insetInlineEnd: 0,
+      zIndex: 2,
+      inlineSize: euiTheme.size.m,
+      cursor: 'col-resize',
+      touchAction: 'none',
+      '&::after': {
+        content: '""',
+        position: 'absolute',
+        insetBlock: 0,
+        insetInlineEnd: 0,
+        inlineSize: mathWithUnits(
+          [euiTheme.border.width.thin, euiTheme.border.width.thick],
+          (thin, thick) => thin + thick
+        ),
+        backgroundColor: euiTheme.colors.primary,
+        opacity: 0,
+      },
+      '&:hover::after, &:active::after': {
+        opacity: 1,
+      },
+    }),
     virtualCanvas: css({
       position: 'relative',
       inlineSize: '100%',
+      minInlineSize: `var(${DATA_GRID_INLINE_SIZE_PROPERTY})`,
     }),
+    // The virtualizer moves each row from the top of the canvas with a transform.
     row: css({
       position: 'absolute',
+      insetBlockStart: 0,
       insetInlineStart: 0,
       display: 'grid',
+      gridTemplateColumns: `var(${DATA_GRID_COLUMNS_PROPERTY})`,
       boxSizing: 'border-box',
       inlineSize: '100%',
       backgroundColor: euiTheme.components.dataGridRowBackground,
-      borderBlockEnd: `${euiTheme.border.width.thin} solid ${euiTheme.components.dataGridBorderColor}`,
+    }),
+    // Lines separate rows, so none is drawn above the first row or below the last one.
+    rowBorder: css({
+      borderBlockStart: rowBorder,
+      '&[data-index="0"]': {
+        borderBlockStart: 'none',
+      },
+    }),
+    rowStripes: css({
       '&[data-striped="true"]': {
         backgroundColor: euiTheme.components.dataGridRowStripesBackgroundStriped,
       },
+    }),
+    rowHover: css({
       '&:hover': {
         backgroundColor: euiTheme.components.dataGridRowBackground,
         backgroundImage: `linear-gradient(${euiTheme.components.dataGridRowBackgroundHover}, ${euiTheme.components.dataGridRowBackgroundHover})`,
       },
+    }),
+    rowStripesHover: css({
       '&[data-striped="true"]:hover': {
         backgroundColor: euiTheme.components.dataGridRowStripesBackgroundStripedHover,
         backgroundImage: 'none',
@@ -98,7 +167,7 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       position: 'relative',
       boxSizing: 'border-box',
       minInlineSize: 0,
-      minBlockSize: `calc(${lineHeight} + ${cellPadding} * 2)`,
+      minBlockSize: `calc(var(${LINE_HEIGHT_PROPERTY}) + ${cellPadding} * 2)`,
       padding: cellPadding,
       overflowWrap: 'break-word',
       whiteSpace: 'pre-wrap',

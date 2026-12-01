@@ -36,10 +36,17 @@ export interface TableGridCellActionDefinition<TRow> {
   resolve: (context: TableGridCellContext<TRow>) => TableGridCellAction | undefined;
 }
 
+export interface TableGridColumnSizing {
+  minWidth?: number;
+  maxWidth?: number;
+  /** Share of the table's width, relative to the other columns. */
+  grow: number;
+}
+
 export interface TableGridColumn<TRow> {
   id: TableGridColumnId;
   label: string;
-  initialWidth?: number;
+  sizing: TableGridColumnSizing;
   visibleCellActions?: number;
   actions?: readonly TableGridCellActionDefinition<TRow>[];
   renderCell: (context: TableGridCellContext<TRow>) => ReactNode;

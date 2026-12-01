@@ -10,6 +10,8 @@ The package currently provides:
 - required stable row identity;
 - a fixed header and contained vertical scroll owner;
 - bounded row virtualization with dynamic measurement support;
+- declarative column sizing, pointer column resizing, and controlled or uncontrolled column widths;
+- density and appearance options;
 - grid markup styled with EUI design tokens;
 - stable logical cell focus, a single composite tab stop, and baseline grid keyboard navigation;
 - semantic focus and scroll commands addressed by row and column ID.
@@ -92,6 +94,62 @@ Cells take their accessible name from their rendered content, so links, images, 
 in `renderCell` output stay exposed to assistive technology. Content without visible text, such as an
 icon, must provide its own accessible name.
 
+## Column sizing and resizing
+
+The grid computes every column's width in whole CSS pixels from its own inline size, before layout.
+Declare how a column shares that width with its optional `sizing`:
+
+```tsx
+columnHelper.accessor({
+  id: 'name',
+  header: 'Field',
+  // 30% of the grid, within 150–350px, when the other column has `grow: 7` (Given a two columns grid).
+  sizing: { minWidth: 150, maxWidth: 350, grow: 3 },
+  // …
+});
+```
+
+- `defaultWidth` (default 0) is the width a column starts at. The space left over is shared by
+  `grow` (default 1), and a column with `grow: 0` keeps its default width.
+- `minWidth` and `maxWidth` bound the computed width. Without `minWidth`, a column computes no
+  narrower than 100px, or than its `defaultWidth` or `maxWidth` when smaller. When the minimums do
+  not fit, the grid scrolls horizontally rather than shrinking columns below them.
+- Without any `sizing`, columns share the width equally.
+
+Every column whose `resizable` is not `false` can be resized with a pointer by dragging the inline
+end of its header cell.
+
+A resized width takes precedence over the column's sizing, bounded only by a 40px minimum. The grid
+keeps resized widths itself, by column ID, for as long as it is mounted; a column that is removed
+and added back keeps its width. A drag previews its width without rendering anything, and
+`onColumnWidthsChange` receives the widths of every resized column once the drag ends. The grid does
+not yet accept widths from its consumer, so it cannot restore saved widths.
+
+Keep `sizing` independent of the container's size: the grid follows its own width, so the columns do
+not need to change when their container does.
+
+## Density and appearance
+
+`density` sets the cell padding and the text size from the same EUI tokens as EuiDataGrid's
+`cellPadding` and `fontSize`. It defaults to `{ cellPadding: 's', fontSize: 's' }`. Rows take the
+height of their content, at least one line plus the cell padding, and are measured again when the
+density changes.
+
+`appearance` defaults to lines between rows, striped rows, a highlighted row on hover, and an
+underlined header:
+
+```tsx
+<DataGrid
+  // …
+  density={{ cellPadding: 'm', fontSize: 's' }}
+  appearance={{ border: 'horizontal', stripes: false, rowHover: 'none', header: 'hidden' }}
+/>
+```
+
+`header: 'hidden'` hides the header visually but keeps it for assistive technology: the column
+headers still name their cells, and the row count and row indexes do not change. A hidden header has
+no resize handles.
+
 ## Keyboard and focus behavior
 
 The first body cell is the initial tab stop. The last surviving logical cell is restored on later
@@ -132,11 +190,12 @@ failures preserve the current active cell and focus.
 
 ## Testing
 
-JSDOM has no layout, so a grid rendered in Jest sees an empty viewport and mounts no rows, and the
-focusable content of its cells looks hidden, so Enter cannot move into it. Call `mockDataGridLayout`
-from `@kbn/discover-data-grid/mocks` before rendering to give every grid a viewport, fixed row
-heights, and displayed cell content, so that its rows virtualize and its cells' focusable content is
-found as they would be in a browser. Elements outside a grid keep JSDOM's behavior. It returns a
+JSDOM has no layout, so a grid rendered in Jest sees an empty viewport and mounts no rows, its
+columns have no width to share, and the focusable content of its cells looks hidden, so Enter cannot
+move into it. Call `mockDataGridLayout` from `@kbn/discover-data-grid/mocks` before rendering to give
+every grid a viewport, a width, fixed row heights, and displayed cell content, so that its rows
+virtualize, its columns share its width, and its cells' focusable content is found as they would be
+in a browser. Elements outside a grid keep JSDOM's behavior. It returns a
 function that restores JSDOM's layout.
 
 ```tsx
@@ -154,6 +213,7 @@ yourself.
 
 ## Intentional initial limits
 
-This foundation slice does not yet expose sorting, pagination, column resizing, density controls,
-cell actions, cell details, editing, arbitrary pinning, external scroll ownership, or low-level body,
-row, cell, table, and virtualizer escape hatches.
+This foundation slice does not yet expose sorting, pagination, keyboard column resizing, controlled
+or restored column widths, a width reset, a density selector, cell actions, cell details, editing, arbitrary pinning, horizontal
+virtualization, external scroll ownership, or low-level body, row, cell, table, and virtualizer
+escape hatches.

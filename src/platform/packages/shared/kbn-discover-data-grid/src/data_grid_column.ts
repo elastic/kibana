@@ -9,6 +9,9 @@
 
 import type { ReactNode } from 'react';
 
+import type { ResolvedDataGridColumnSizing } from './data_grid_column_sizing';
+import { resolveDataGridColumnSizing } from './data_grid_column_sizing';
+
 export interface DataGridCellContext<TRow extends object, TValue> {
   row: TRow;
   rowId: string;
@@ -17,10 +20,25 @@ export interface DataGridCellContext<TRow extends object, TValue> {
   value: TValue;
 }
 
+/** How a column's width is computed. All widths are CSS pixels. */
+export interface DataGridColumnSizing {
+  /** Lower bound for the computed width. Defaults to 100, or to `defaultWidth` or `maxWidth` when smaller. */
+  readonly minWidth?: number;
+  /** Upper bound for the computed width. Defaults to no bound. */
+  readonly maxWidth?: number;
+  /** Width before the remaining space is shared. Defaults to 0. */
+  readonly defaultWidth?: number;
+  /** Share of the remaining space, relative to the other columns. 0 keeps `defaultWidth`. Defaults to 1. */
+  readonly grow?: number;
+  /** Whether a pointer can resize the column from its header. Defaults to true. */
+  readonly resizable?: boolean;
+}
+
 export interface DataGridColumnOptions<TRow extends object, TValue> {
   id: string;
   header: ReactNode;
   ariaLabel?: string;
+  sizing?: DataGridColumnSizing;
   getValue: (row: TRow) => TValue;
   getTextValue: (context: DataGridCellContext<TRow, TValue>) => string;
   renderCell: (context: DataGridCellContext<TRow, TValue>) => ReactNode;
@@ -34,6 +52,7 @@ interface InternalDataGridCellContext<TRow extends object> {
 }
 
 interface InternalDataGridColumn<TRow extends object> {
+  sizing: ResolvedDataGridColumnSizing;
   getValue: (row: TRow) => unknown;
   getTextValue: (context: InternalDataGridCellContext<TRow>, value: unknown) => string;
   renderCell: (context: InternalDataGridCellContext<TRow>, value: unknown) => ReactNode;
@@ -56,6 +75,7 @@ const createDataGridColumn = <TRow extends object, TValue>({
   id,
   header,
   ariaLabel,
+  sizing,
   getValue,
   getTextValue,
   renderCell,
@@ -64,6 +84,7 @@ const createDataGridColumn = <TRow extends object, TValue>({
   header,
   ariaLabel,
   [internalColumnDefinition]: {
+    sizing: resolveDataGridColumnSizing(id, sizing),
     getValue,
     getTextValue: ({ row, ...context }, value) =>
       getTextValue({
@@ -84,6 +105,10 @@ const createDataGridColumn = <TRow extends object, TValue>({
 export const createDataGridColumnHelper = <TRow extends object>(): DataGridColumnHelper<TRow> => ({
   accessor: createDataGridColumn,
 });
+
+export const getDataGridColumnSizing = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): ResolvedDataGridColumnSizing => column[internalColumnDefinition].sizing;
 
 export const getDataGridColumnValue = <TRow extends object>(
   column: DataGridColumn<TRow>,

@@ -12,14 +12,16 @@
  * `@kbn/discover-data-grid`, selected through the internal
  * `discover.kbnDataGridEnabled` feature flag.
  *
- * The new renderer is intentionally incomplete (no cell actions or details,
- * resizing, density, pin control, or scroll restoration yet), so this spec only
- * covers what the foundation owns: grid semantics, bounded virtualization,
- * keyboard navigation to off-screen rows and accessibility.
+ * The new renderer is intentionally incomplete (no cell actions or details, pin
+ * control, or scroll restoration yet), so this spec only covers what the
+ * foundation owns: grid semantics, bounded virtualization, keyboard navigation
+ * to off-screen rows, column sizing and pointer resizing, density and
+ * accessibility.
  *
  * These tests will be moved to the parallel datagrid tests when the feature flag is removed.
  */
 
+import type { Locator } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../fixtures';
 
@@ -28,6 +30,14 @@ const FIELDS_GRID_TEST_SUBJ = 'UnifiedDocViewerTableGrid';
 const DOC_VIEWER_TEST_SUBJ = 'kbnDocViewer';
 // The grid's default number of rows rendered beyond each edge of its viewport.
 const ROW_OVERSCAN = 5;
+// Column edges are whole pixels, so a measured width may differ from its expected value by rounding.
+const PIXEL_TOLERANCE = 1;
+
+const getBox = (locator: Locator) =>
+  locator.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return { x, y, width, height };
+  });
 
 test.describe(
   'Discover doc viewer - fields table rendered by the Kibana data grid foundation',
@@ -93,6 +103,54 @@ test.describe(
         .getByRole('gridcell')
         .filter({ has: page.testSubj.locator('tableDocViewRow-xss-value') });
       await expect(lastCell).toBeFocused();
+    });
+
+    test('sizes the field column like the legacy table, and resizes it with a pointer', async ({
+      page,
+    }) => {
+      const grid = page.testSubj.locator(FIELDS_GRID_TEST_SUBJ);
+      const fieldHeader = grid.getByRole('columnheader', { name: 'Field' });
+      const valueHeader = grid.getByRole('columnheader', { name: 'Value' });
+      const fieldCell = grid.getByRole('gridcell', { name: /@timestamp/ });
+      await expect(fieldHeader).toBeVisible();
+
+      // The field column takes 30% of the grid's content box, within 150–350px, and cells have the
+      // legacy renderer's `cellPadding: 'm'`.
+      const availableWidth = await grid.evaluate(
+        (element: HTMLElement) =>
+          element.getBoundingClientRect().width - (element.offsetWidth - element.clientWidth)
+      );
+      const start = await getBox(fieldHeader);
+      expect(
+        Math.abs(start.width - Math.min(Math.max(availableWidth * 0.3, 150), 350))
+      ).toBeLessThanOrEqual(PIXEL_TOLERANCE);
+      expect(
+        await fieldCell.evaluate((element) => getComputedStyle(element).paddingInlineStart)
+      ).toBe('6px');
+
+      // Dragging the pointer-only handle at the inline end of the header widens the column, keeps
+      // the body aligned with the header, and leaves the active cell focused.
+      await fieldCell.click();
+      await expect(fieldCell).toBeFocused();
+      const handleX = start.x + start.width - 4;
+      const handleY = start.y + start.height / 2;
+      await page.mouse.move(handleX, handleY);
+      await page.mouse.down();
+      await page.mouse.move(handleX + 60, handleY, { steps: 6 });
+      await page.mouse.up();
+
+      const [fieldHeaderBox, valueHeaderBox, fieldCellBox] = await Promise.all([
+        getBox(fieldHeader),
+        getBox(valueHeader),
+        getBox(fieldCell),
+      ]);
+      expect(Math.abs(fieldHeaderBox.width - (start.width + 60))).toBeLessThanOrEqual(
+        PIXEL_TOLERANCE
+      );
+      expect(fieldCellBox.x).toBe(fieldHeaderBox.x);
+      expect(fieldCellBox.width).toBe(fieldHeaderBox.width);
+      expect(valueHeaderBox.x).toBe(fieldHeaderBox.x + fieldHeaderBox.width);
+      await expect(fieldCell).toBeFocused();
     });
 
     test('has no accessibility violations in the doc viewer', async ({ page }) => {

@@ -20,6 +20,7 @@ import { buildHitMock, mockUnifiedDocViewerServices } from '../../../__mocks__';
 import { setUnifiedDocViewerServices } from '../../../plugin';
 import { FieldRow } from '../field_row';
 import { GRID_COLUMN_FIELD_VALUE, TableGrid, type TableGridProps } from '../table_grid';
+import type { TableGridCellContext } from './model';
 
 setUnifiedDocViewerServices(mockUnifiedDocViewerServices);
 
@@ -113,6 +114,18 @@ describe('KbnDataGridAdapter', () => {
       renderGrid({ renderCell: ({ row }) => <span>{`Custom ${row.name}`}</span> });
 
       expect(screen.getAllByText('Custom field0')).toHaveLength(2);
+    });
+  });
+
+  describe('re-rendering', () => {
+    it('does not render the cells again when only the container width changes', () => {
+      const renderCell = jest.fn(({ row }: TableGridCellContext<FieldRow>) => row.name);
+      const { rerender } = renderGrid({ renderCell });
+      renderCell.mockClear();
+
+      rerender(<TableGrid {...defaultProps} renderCell={renderCell} containerWidth={1000} />);
+
+      expect(renderCell).not.toHaveBeenCalled();
     });
   });
 

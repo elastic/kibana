@@ -80,6 +80,14 @@ describe('mockDataGridLayout', () => {
     expect(screen.queryByRole('link', { name: 'Open row-999' })).toBeNull();
   });
 
+  it('gives every grid a width that its columns share', () => {
+    renderGrid();
+
+    const grid = screen.getByRole('grid');
+    expect(grid.getBoundingClientRect().width).toBe(600);
+    expect(grid.style.getPropertyValue('--kbn-data-grid-columns')).toBe('300px 300px');
+  });
+
   it('lets Enter move focus to focusable content inside the active cell', async () => {
     const user = userEvent.setup();
     renderGrid();
@@ -98,12 +106,14 @@ describe('mockDataGridLayout', () => {
 
     expect(outsideButton.getClientRects()).toHaveLength(0);
     expect(outsideButton.offsetHeight).toBe(0);
+    expect(outsideButton.getBoundingClientRect().width).toBe(0);
     expect(grid.clientHeight).toBe(VIEWPORT_HEIGHT);
     expect(link.getClientRects()).toHaveLength(1);
 
     restoreLayout();
 
     expect(grid.clientHeight).toBe(0);
+    expect(grid.getBoundingClientRect().width).toBe(0);
     expect(link.getClientRects()).toHaveLength(0);
   });
 });

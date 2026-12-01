@@ -9,6 +9,8 @@
 
 export {
   DataGrid,
+  type DataGridAppearance,
+  type DataGridCellDensity,
   type DataGridProps,
   type DataGridViewport,
   type DataGridVirtualizationOptions,
@@ -26,4 +28,6 @@ export {
   type DataGridColumn,
   type DataGridColumnHelper,
   type DataGridColumnOptions,
+  type DataGridColumnSizing,
 } from './src/data_grid_column';
+export { type DataGridColumnWidths } from './src/data_grid_column_sizing';

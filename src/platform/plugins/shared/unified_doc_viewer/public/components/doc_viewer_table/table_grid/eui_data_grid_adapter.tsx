@@ -25,6 +25,7 @@ import type {
   TableGridCellActionDefinition,
   TableGridCellAddress,
   TableGridCellContext,
+  TableGridColumn,
   TableGridModel,
 } from './model';
 
@@ -54,6 +55,20 @@ const getGridStyle = <TRow,>(model: TableGridModel<TRow>): EuiDataGridStyle => (
   cellPadding: 'm',
   fontSize: 's',
 });
+
+// EuiDataGrid fills its remaining width with the columns that have no initial width, so every column
+// but the last gets its share of the container, within its bounds, and the last fills the rest.
+const getInitialWidths = <TRow,>(
+  columns: ReadonlyArray<TableGridColumn<TRow>>,
+  containerWidth: number
+): Array<number | undefined> => {
+  const totalGrow = columns.reduce((total, { sizing }) => total + sizing.grow, 0);
+  return columns.map(({ sizing: { minWidth = 0, maxWidth = Infinity, grow } }, index) =>
+    index === columns.length - 1 || totalGrow === 0
+      ? undefined
+      : Math.min(Math.max(Math.round((containerWidth * grow) / totalGrow), minWidth), maxWidth)
+  );
+};
 
 type EuiCellActions = NonNullable<EuiDataGridProps['columns'][number]['cellActions']>;
 
@@ -93,6 +108,7 @@ export const getEuiCellActions = <TRow,>({
 
 export interface EuiDataGridAdapterProps<TRow> {
   model: TableGridModel<TRow>;
+  containerWidth: number;
 }
 
 interface PendingFocus {
@@ -100,7 +116,7 @@ interface PendingFocus {
   fallbackRowIndex: number;
 }
 
-export function EuiDataGridAdapter<TRow>({ model }: EuiDataGridAdapterProps<TRow>) {
+export function EuiDataGridAdapter<TRow>({ model, containerWidth }: EuiDataGridAdapterProps<TRow>) {
   const styles = useMemoCss(componentStyles);
   const dataGridRef = useRef<EuiDataGridRefProps>(null);
   const modelRef = useRef(model);
@@ -138,23 +154,24 @@ export function EuiDataGridAdapter<TRow>({ model }: EuiDataGridAdapterProps<TRow
     pendingFocusRef.current = null;
   }, [columns, getRowId, modelLeadingControlColumns, rows]);
 
-  const gridColumns = useMemo<EuiDataGridProps['columns']>(
-    () =>
-      model.columns.map((column) => ({
-        id: column.id,
-        displayAsText: column.label,
-        initialWidth: column.initialWidth,
-        actions: false,
-        visibleCellActions: column.visibleCellActions,
-        cellActions: getEuiCellActions({
-          definitions: column.actions,
-          rows: model.rows,
-          getRowId: model.getRowId,
-          columnId: column.id,
-        }),
-      })),
-    [model]
-  );
+  // A new initial width makes EuiDataGrid reset every column's width, which keeps the columns'
+  // shares as the container resizes.
+  const gridColumns = useMemo<EuiDataGridProps['columns']>(() => {
+    const initialWidths = getInitialWidths(model.columns, containerWidth);
+    return model.columns.map((column, index) => ({
+      id: column.id,
+      displayAsText: column.label,
+      initialWidth: initialWidths[index],
+      actions: false,
+      visibleCellActions: column.visibleCellActions,
+      cellActions: getEuiCellActions({
+        definitions: column.actions,
+        rows: model.rows,
+        getRowId: model.getRowId,
+        columnId: column.id,
+      }),
+    }));
+  }, [containerWidth, model]);
 
   const renderCellValue: EuiDataGridProps['renderCellValue'] = useCallback(
     ({ rowIndex, columnId }) => {

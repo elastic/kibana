@@ -9,9 +9,16 @@
 
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
-import { EuiButton, EuiLink, EuiSpacer } from '@elastic/eui';
+import { EuiButton, EuiCode, EuiLink, EuiSpacer, EuiText } from '@elastic/eui';
 
-import { createDataGridColumnHelper, DataGrid, type DataGridProps } from '../..';
+import {
+  createDataGridColumnHelper,
+  DataGrid,
+  type DataGridAppearance,
+  type DataGridCellDensity,
+  type DataGridColumnWidths,
+  type DataGridProps,
+} from '../..';
 
 interface ExampleRow {
   id: string;
@@ -258,4 +265,127 @@ export const InlineLinks: StoryObj<typeof LinkDataGrid> = {
     },
   },
   render: (args) => <LinkDataGrid {...args} />,
+};
+
+// The field column takes 30% of the width within 150–350px, and the value column takes the rest.
+const sizedColumns = [
+  columnHelper.accessor({
+    id: 'field',
+    header: 'Field',
+    sizing: { minWidth: 150, maxWidth: 350, grow: 3 },
+    getValue: (row) => row.field,
+    getTextValue: ({ value }) => value,
+    renderCell: ({ value }) => value,
+  }),
+  columnHelper.accessor({
+    id: 'value',
+    header: 'Value',
+    sizing: { minWidth: 100, grow: 7 },
+    getValue: (row) => row.value,
+    getTextValue: ({ value }) => value,
+    renderCell: ({ value }) => value,
+  }),
+];
+
+export const ColumnSizing: StoryObj<typeof meta> = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "The field column takes 30% of the grid within 150–350px. Drag the container's bottom-right corner to resize it, or drag the inline end of a header cell to resize a column. A dragged width replaces the computed one and is bounded only by the 40px resize minimum.",
+      },
+    },
+  },
+  decorators: [
+    (Story) => (
+      <div css={{ inlineSize: 640, minInlineSize: 200, resize: 'horizontal', overflow: 'hidden' }}>
+        <Story />
+      </div>
+    ),
+  ],
+  render: (args) => <ExampleDataGrid {...args} columns={sizedColumns} />,
+};
+
+const ReportedWidthsDataGrid = (props: ExampleDataGridProps) => {
+  const [columnWidths, setColumnWidths] = React.useState<DataGridColumnWidths>({});
+  return (
+    <>
+      <EuiText size="s">
+        Resized widths: <EuiCode>{JSON.stringify(columnWidths)}</EuiCode>
+      </EuiText>
+      <EuiSpacer size="s" />
+      <DataGrid {...props} columns={sizedColumns} onColumnWidthsChange={setColumnWidths} />
+    </>
+  );
+};
+
+export const ResizedColumnWidths: StoryObj<typeof meta> = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'The grid keeps resized widths itself. A drag previews its width and reports the widths of every resized column once, when it ends.',
+      },
+    },
+  },
+  render: (args) => <ReportedWidthsDataGrid {...args} />,
+};
+
+interface PresentationDataGridProps {
+  cellPadding: DataGridCellDensity['cellPadding'];
+  fontSize: DataGridCellDensity['fontSize'];
+  border: NonNullable<DataGridAppearance['border']>;
+  stripes: boolean;
+  rowHover: NonNullable<DataGridAppearance['rowHover']>;
+  header: NonNullable<DataGridAppearance['header']>;
+}
+
+const PresentationDataGrid = ({
+  cellPadding,
+  fontSize,
+  border,
+  stripes,
+  rowHover,
+  header,
+}: PresentationDataGridProps) => (
+  <DataGrid
+    ariaLabel="Example fields"
+    columns={sizedColumns}
+    rows={rows}
+    getRowId={(row) => row.id}
+    viewport={{ mode: 'fixed', height: 480 }}
+    density={{ cellPadding, fontSize }}
+    appearance={{ border, stripes, rowHover, header }}
+  />
+);
+
+export const DensityAndAppearance: StoryObj<typeof PresentationDataGrid> = {
+  args: {
+    cellPadding: 's',
+    fontSize: 's',
+    border: 'horizontal',
+    stripes: true,
+    rowHover: 'highlight',
+    header: 'underline',
+  },
+  argTypes: {
+    cellPadding: { control: 'inline-radio', options: ['s', 'm', 'l'] },
+    fontSize: { control: 'inline-radio', options: ['s', 'm'] },
+    border: { control: 'inline-radio', options: ['horizontal', 'none'] },
+    stripes: { control: 'boolean' },
+    rowHover: { control: 'inline-radio', options: ['highlight', 'none'] },
+    header: { control: 'inline-radio', options: ['underline', 'shade', 'hidden'] },
+  },
+  parameters: {
+    controls: {
+      include: ['cellPadding', 'fontSize', 'border', 'stripes', 'rowHover', 'header'],
+    },
+    docs: {
+      description: {
+        story:
+          'Density sets the cell padding and text size; rows take the height of their content, and the virtualizer measures them again. A hidden header stays available to assistive technology.',
+      },
+    },
+  },
+  render: (args) => <PresentationDataGrid {...args} />,
 };

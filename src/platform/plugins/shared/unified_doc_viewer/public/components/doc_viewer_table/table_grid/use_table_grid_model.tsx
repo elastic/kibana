@@ -27,14 +27,16 @@ import type {
   TableGridAppearance,
   TableGridCellContext,
   TableGridColumn,
+  TableGridColumnSizing,
   TableGridModel,
 } from './model';
 
 export const GRID_COLUMN_FIELD_NAME = 'name';
 export const GRID_COLUMN_FIELD_VALUE = 'value';
 
-const MIN_NAME_COLUMN_WIDTH = 150;
-const MAX_NAME_COLUMN_WIDTH = 350;
+// The field column takes 30% of the table's width, within 150–350px.
+const NAME_COLUMN_SIZING: TableGridColumnSizing = { minWidth: 150, maxWidth: 350, grow: 3 };
+const VALUE_COLUMN_SIZING: TableGridColumnSizing = { minWidth: 100, grow: 7 };
 
 const defaultAppearance: TableGridAppearance = {
   border: 'horizontal',
@@ -45,7 +47,6 @@ const defaultAppearance: TableGridAppearance = {
 
 export interface UseTableGridModelParams {
   id: string;
-  containerWidth: number;
   rows: readonly FieldRow[];
   isEsqlMode: boolean;
   filter?: DocViewFilterFn;
@@ -67,7 +68,6 @@ const getRowId = (row: FieldRow) => row.name;
 
 export const useTableGridModel = ({
   id,
-  containerWidth,
   rows,
   isEsqlMode,
   filter,
@@ -147,10 +147,7 @@ export const useTableGridModel = ({
         label: i18n.translate('unifiedDocViewer.fieldChooser.discoverField.name', {
           defaultMessage: 'Field',
         }),
-        initialWidth: Math.min(
-          Math.max(Math.round(containerWidth * 0.3), MIN_NAME_COLUMN_WIDTH),
-          MAX_NAME_COLUMN_WIDTH
-        ),
+        sizing: NAME_COLUMN_SIZING,
         visibleCellActions: 3,
         actions: fieldCellActions,
         renderCell: (context) =>
@@ -170,6 +167,7 @@ export const useTableGridModel = ({
         label: i18n.translate('unifiedDocViewer.fieldChooser.discoverField.value', {
           defaultMessage: 'Value',
         }),
+        sizing: VALUE_COLUMN_SIZING,
         visibleCellActions: 3,
         actions: fieldValueCellActions,
         renderCell: (context) =>
@@ -185,7 +183,6 @@ export const useTableGridModel = ({
       },
     ];
   }, [
-    containerWidth,
     fieldCellActions,
     fieldValueCellActions,
     filter,
