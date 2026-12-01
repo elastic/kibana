@@ -56,8 +56,8 @@ apiTest.describe(
         // The loader creates the agent policy before the package policy, so a failed setup can leave it.
         await deleteAgentPoliciesNamed(apiServices, setupPolicyName);
       } catch (error) {
+        // Playwright runs afterAll under the last test, so rethrowing would fail it even when every assertion passed.
         log.error(`Failed to clean up agent policy "${setupPolicyName}": ${error}`);
-        throw error;
       }
     });
 
