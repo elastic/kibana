@@ -1911,7 +1911,7 @@ class AgentPolicyService {
       agentVersions?: string[];
       spaceId?: string;
     }
-  ) {
+  ): Promise<string[]> {
     return withActiveSpan(
       'deploy-policies',
       { attributes: { 'transaction.type': 'fleet' } },
@@ -1935,7 +1935,7 @@ class AgentPolicyService {
           if (options?.throwOnAnyError) {
             throw new Error(message);
           }
-          return;
+          return [];
         }
 
         for (const policyId of agentPolicyIds) {
@@ -2058,14 +2058,22 @@ class AgentPolicyService {
                 ...(agentVersionsByPolicy.get(policy.id) ?? []),
               ]),
             ];
-            const versionSpecificPolicies = await getVersionSpecificPolicies(
-              soClient,
-              fleetServerPolicy,
-              fullPolicy,
-              agentVersionsToUse,
-              options?.spaceId ? { spaceId: options.spaceId } : {}
-            );
-            fleetServerPolicies.push(...versionSpecificPolicies);
+            try {
+              const versionSpecificPolicies = await getVersionSpecificPolicies(
+                soClient,
+                fleetServerPolicy,
+                fullPolicy,
+                agentVersionsToUse,
+                options?.spaceId ? { spaceId: options.spaceId } : {}
+              );
+              fleetServerPolicies.push(...versionSpecificPolicies);
+            } catch (err) {
+              // Like a failed full agent policy build above: skip this policy's variants rather than
+              // failing the deployment of every other policy in the batch.
+              logger.warn(
+                `Error building version-specific policies for [${policy.id}], skipping their deployment: ${err.message}`
+              );
+            }
           }
         }
 
@@ -2087,6 +2095,8 @@ class AgentPolicyService {
           },
           fleetServerPolicy,
         ]);
+
+        const failedPolicyIds = new Set<string>();
 
         // Skip the bulk write if there is nothing to index — an empty bulk request
         // is rejected by Elasticsearch with a 400. Agentless handling below still runs.
@@ -2139,6 +2149,12 @@ class AgentPolicyService {
 
             if (options?.throwOnAnyError) {
               throw new Error(errorMessage);
+            }
+
+            for (const { policyId } of erroredDocuments) {
+              if (policyId) {
+                failedPolicyIds.add(policyId);
+              }
             }
           }
         }
@@ -2219,15 +2235,24 @@ class AgentPolicyService {
         );
         t.end();
 
+        // Policy ids written to `.fleet-policies`, so callers only reassign agents to policies that exist
+        const writtenPolicyIds = [
+          ...new Set(
+            fleetServerPolicies.map((fsp) => fsp.policy_id).filter((id) => !failedPolicyIds.has(id))
+          ),
+        ];
+
         if (appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-          const versionSpecificAgentPolicyIds = fleetServerPolicies
-            .map((fsp) => fsp.policy_id)
-            .filter((id) => hasAgentVersionSuffix(id));
+          const versionSpecificAgentPolicyIds = writtenPolicyIds.filter((id) =>
+            hasAgentVersionSuffix(id)
+          );
           await scheduleReassignAgentsToVersionSpecificPoliciesTask(
             appContextService.getTaskManagerStart()!,
             versionSpecificAgentPolicyIds
           );
         }
+
+        return writtenPolicyIds;
       }
     );
   }

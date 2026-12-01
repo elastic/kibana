@@ -3709,20 +3709,28 @@ describe('Agent policy', () => {
     });
 
     describe('sentinel policy version', () => {
-      const deploy = async ({
+      const deployWithResult = async ({
         sentinelVersionFlag,
         options,
         policyAttributes,
         fullAgentPolicy,
+        versionSpecificPolicyError,
+        bulkResponse = { errors: false, items: [] },
       }: {
         sentinelVersionFlag: boolean;
         options?: Parameters<typeof agentPolicyService.deployPolicies>[3];
         policyAttributes?: Record<string, unknown>;
         fullAgentPolicy?: Error | Record<string, unknown>;
+        // Error thrown when re-building the full agent policy for a version-specific policy
+        versionSpecificPolicyError?: Error;
+        bulkResponse?: Record<string, unknown>;
       }) => {
         const soClient = createSavedObjectClientMock();
         const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
-        esClient.bulk.mockResolvedValue({ errors: false, items: [] } as any);
+        esClient.bulk.mockResolvedValue(bulkResponse as any);
+        mockedAppContextService.getTaskManagerStart.mockReturnValue({
+          ensureScheduled: jest.fn(),
+        } as any);
         esClient.search.mockResolvedValue({ hits: { hits: [] }, aggregations: {} } as any);
         mockedAppContextService.getInternalUserESClient.mockReturnValue(esClient);
         mockedAppContextService.getExperimentalFeatures.mockReturnValue({
@@ -3735,13 +3743,19 @@ describe('Agent policy', () => {
         if (fullAgentPolicy instanceof Error) {
           mockedGetFullAgentPolicy.mockRejectedValue(fullAgentPolicy);
         } else {
-          mockedGetFullAgentPolicy.mockResolvedValue({
+          const basePolicy = {
             id: 'policy-1',
             revision: 2,
             namespaces: ['default'],
             inputs: [],
             ...fullAgentPolicy,
-          } as any);
+          } as any;
+          mockedGetFullAgentPolicy.mockResolvedValue(basePolicy);
+          if (versionSpecificPolicyError) {
+            mockedGetFullAgentPolicy
+              .mockResolvedValueOnce(basePolicy)
+              .mockRejectedValueOnce(versionSpecificPolicyError);
+          }
         }
         soClient.bulkGet.mockResolvedValue({
           saved_objects: [
@@ -3764,12 +3778,21 @@ describe('Agent policy', () => {
           .spyOn(agentlessAgentService, 'createAgentlessAgent')
           .mockResolvedValue(undefined as any);
 
-        await agentPolicyService.deployPolicies(soClient, ['policy-1'], undefined, options);
+        const result = await agentPolicyService.deployPolicies(
+          soClient,
+          ['policy-1'],
+          undefined,
+          options
+        );
 
-        return esClient.bulk.mock.calls.flatMap(([request]) =>
+        const docs = esClient.bulk.mock.calls.flatMap(([request]) =>
           (request.operations as any[]).filter((op) => op.policy_id)
         );
+        return { docs, result };
       };
+
+      const deploy = async (args: Parameters<typeof deployWithResult>[0]) =>
+        (await deployWithResult(args)).docs;
 
       it('deploys the base and the #sentinel policy when the flag is enabled', async () => {
         const docs = await deploy({ sentinelVersionFlag: true });
@@ -3848,6 +3871,74 @@ describe('Agent policy', () => {
         });
 
         expect(docs).toEqual([]);
+      });
+
+      // https://github.com/elastic/kibana/issues/307864
+      describe('returned policy ids', () => {
+        const systemInput = { id: 'system-logs', type: 'logfile' };
+
+        it('returns the ids of the written policies', async () => {
+          const { docs, result } = await deployWithResult({
+            sentinelVersionFlag: true,
+            options: { spaceId: '*' },
+          });
+
+          expect(docs.map((doc) => doc.policy_id)).toEqual(['policy-1', 'policy-1#sentinel']);
+          expect(result).toEqual(['policy-1', 'policy-1#sentinel']);
+        });
+
+        it('returns the ids of the written version-specific policies', async () => {
+          const { result } = await deployWithResult({
+            sentinelVersionFlag: false,
+            options: { agentVersions: ['9.4', '9.5'], spaceId: '*' },
+            policyAttributes: { has_agent_version_conditions: true },
+            fullAgentPolicy: { inputs: [systemInput] },
+          });
+
+          expect(result).toEqual(['policy-1#9.4', 'policy-1#9.5']);
+        });
+
+        it('skips the version-specific policies of a policy that fails to build, without throwing', async () => {
+          const { docs, result } = await deployWithResult({
+            sentinelVersionFlag: false,
+            options: { agentVersions: ['9.4'], spaceId: '*' },
+            policyAttributes: { has_agent_version_conditions: true },
+            fullAgentPolicy: { inputs: [systemInput] },
+            versionSpecificPolicyError: new Error('no package policies were found'),
+          });
+
+          expect(docs).toEqual([]);
+          expect(result).toEqual([]);
+          expect(mockedLogger.warn).toHaveBeenCalledWith(
+            'Error building version-specific policies for [policy-1], skipping their deployment: no package policies were found'
+          );
+        });
+
+        it('does not return the ids of policies that failed to index', async () => {
+          const { result } = await deployWithResult({
+            sentinelVersionFlag: false,
+            options: { agentVersions: ['9.4', '9.5'], spaceId: '*' },
+            policyAttributes: { has_agent_version_conditions: true },
+            fullAgentPolicy: { inputs: [systemInput] },
+            bulkResponse: {
+              errors: true,
+              items: [
+                { index: { status: 201 } },
+                { index: { status: 500, error: { type: 'error', reason: 'failed' } } },
+              ],
+            },
+          });
+
+          expect(result).toEqual(['policy-1#9.4']);
+        });
+
+        it('returns no ids when the deployment is canceled', async () => {
+          mockedOutputService.getDefaultDataOutputId.mockResolvedValue(null);
+
+          await expect(
+            agentPolicyService.deployPolicies(createSavedObjectClientMock(), ['policy-1'])
+          ).resolves.toEqual([]);
+        });
       });
     });
   });
