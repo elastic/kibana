@@ -26,6 +26,9 @@ const OTHER_SPACE_ID = `nightshift-health-${Date.now()}`;
 /** A run's summary is stored without a refresh, so it shows up a moment after the tick. */
 const SUMMARY_TIMEOUT_MS = 20_000;
 
+/** Health only reads the last hour of runs, so an older run could age out between two reads. */
+const RECENT_RUN_MS = 30 * 60_000;
+
 const readHealth = (
   apiClient: ApiClientFixture,
   cookieHeader: Record<string, string>,
@@ -109,14 +112,20 @@ apiTest.describe(
         const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_READ_ROLE);
 
         // The default space needs a visible run, or a missing space filter would also read as null.
-        // Any run counts, so a tick is only started when there is none yet.
+        // A recent run counts, so a tick is only started when there is none yet.
+        const recentSince = Date.now() - RECENT_RUN_MS;
         const defaultSpace = await readHealth(apiClient, cookieHeader);
         expect(defaultSpace).toHaveStatusCode(200);
-        if (!defaultSpace.body.last_run_at) {
+        const { last_run_at: lastRunAt } = defaultSpace.body;
+        if (!lastRunAt || Date.parse(lastRunAt) < recentSince) {
           const { cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin');
           await tickUntilRun(apiClient, adminCookie);
         }
-        const { ranSince } = await readHealthAfterRun({ apiClient, cookieHeader, since: 0 });
+        const { ranSince } = await readHealthAfterRun({
+          apiClient,
+          cookieHeader,
+          since: recentSince,
+        });
         expect(ranSince).toBe(true);
 
         const response = await readHealth(apiClient, cookieHeader, `s/${OTHER_SPACE_ID}/`);
