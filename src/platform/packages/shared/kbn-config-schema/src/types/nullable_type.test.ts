@@ -81,6 +81,13 @@ test('does not expose the null shortcut in describe()', () => {
   expect(serialize(joiSchema)).toBe(serialize(withoutShortcut));
 });
 
+test('keeps rejecting null when the underlying schema explicitly forbids it', () => {
+  const joiSchema = schema.nullable(schema.string()).getSchema().invalid(null);
+
+  expect(joiSchema.validate(null).error).toBeDefined();
+  expect(joiSchema.validate('foo').error).toBeUndefined();
+});
+
 test('keeps the validate callback of a conditional that selects the nullable type', () => {
   const type = schema.object({
     a: schema.boolean(),
