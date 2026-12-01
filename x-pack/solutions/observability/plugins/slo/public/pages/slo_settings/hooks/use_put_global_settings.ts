@@ -34,6 +34,8 @@ export function usePutGlobalSettings(): UseMutationResult<
         params: { body },
       }),
     {
+      // A read still in flight would overwrite the saved settings when it lands after the save.
+      onMutate: () => queryClient.cancelQueries({ queryKey: GLOBAL_SETTINGS_QUERY_KEY }),
       onSuccess: (data) => {
         queryClient.setQueryData(GLOBAL_SETTINGS_QUERY_KEY, data);
         toasts.addSuccess({

@@ -41,7 +41,7 @@ test.describe(
   'SLO global settings',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
-    let original: SliRetention;
+    let original: SliRetention | undefined;
 
     test.beforeAll(async ({ kbnClient }) => {
       original = await getSliRetention(kbnClient);
@@ -57,7 +57,9 @@ test.describe(
 
     // The API cannot delete the settings: restore the values found, saved if they were defaults.
     test.afterAll(async ({ kbnClient }) => {
-      await putSliRetention(kbnClient, original);
+      if (original) {
+        await putSliRetention(kbnClient, original);
+      }
     });
 
     test('saves the SLI retention and shows it after a reload', async ({ page, pageObjects }) => {
