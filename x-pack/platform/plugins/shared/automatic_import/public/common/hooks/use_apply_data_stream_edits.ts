@@ -79,13 +79,14 @@ export function useApplyDataStreamEdits(): UseApplyDataStreamEditsResult {
       notifications.toasts.addSuccess({ title: i18n.SAVE_EDITS_SUCCESS });
     },
     onError: (error, variables) => {
-      if (variables.dryRun) return;
-      queryClient.invalidateQueries({ queryKey: ['integration', variables.integrationId] });
+      // A conflict means the data stream changed elsewhere, so refetch it, even for a preview.
       if (isDataStreamEditsConflict(error)) {
         queryClient.invalidateQueries({
           queryKey: ['dataStreamResults', variables.integrationId, variables.dataStreamId],
         });
       }
+      if (variables.dryRun) return;
+      queryClient.invalidateQueries({ queryKey: ['integration', variables.integrationId] });
       notifications.toasts.addDanger({
         title: i18n.SAVE_EDITS_ERROR,
         text: error.message,

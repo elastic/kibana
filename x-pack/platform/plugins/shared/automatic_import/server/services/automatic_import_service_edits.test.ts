@@ -324,6 +324,15 @@ describe('AutomaticImportService data stream edits', () => {
       );
     });
 
+    it('keeps the stored approved types when saving a data stream that is not approved', async () => {
+      dataStreamAttributes.approved_field_types = [{ name: 'bytes', type: 'keyword' }];
+
+      const result = await applyEdits({ changes: [{ name: 'code', type: 'keyword' }] });
+
+      expect(result.status).toBe('saved');
+      expect(getSaved().approvedFieldTypes).toEqual([{ name: 'bytes', type: 'keyword' }]);
+    });
+
     it('rejects field type changes, including for fields added since approval', async () => {
       approve([{ name: 'code', type: 'long' }]);
 

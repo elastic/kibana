@@ -93,6 +93,11 @@ describe('getFieldTypeCompatibility', () => {
     );
   });
 
+  it('only reads hexadecimal values that a convert processor parses', () => {
+    expect(getFieldTypeCompatibility('long', ['0x1F']).issue).toBe('not_numeric');
+    expect(getFieldTypeCompatibility('double', ['-0x1F']).issue).toBe('not_numeric');
+  });
+
   it('accepts dates in the default strict_date_optional_time or epoch_millis format', () => {
     expect(
       getFieldTypeCompatibility('date', [

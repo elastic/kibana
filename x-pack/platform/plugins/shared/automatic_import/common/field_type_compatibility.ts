@@ -116,22 +116,25 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 
 const HEX_INTEGER_PATTERN = /^(-?)0x([0-9a-fA-F]+)$/;
 
-const toInteger = (value: unknown): bigint | undefined => {
+// The `convert` processor also reads `0x` hexadecimal whole numbers. Mappings don't.
+const toInteger = (value: unknown, allowHex = false): bigint | undefined => {
   if (typeof value === 'number') return Number.isInteger(value) ? BigInt(value) : undefined;
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   if (/^-?\d+$/.test(trimmed)) return BigInt(trimmed);
-  // The `convert` processor also reads `0x` hexadecimal whole numbers.
+  if (!allowHex) return undefined;
   const [, sign, digits] = HEX_INTEGER_PATTERN.exec(trimmed) ?? [];
   if (digits === undefined) return undefined;
   const magnitude = BigInt(`0x${digits}`);
   return sign ? -magnitude : magnitude;
 };
 
-const toNumber = (value: unknown): number | undefined => {
+const toNumber = (value: unknown, allowHex = false): number | undefined => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
   if (typeof value !== 'string' || value.trim() === '') return undefined;
-  if (HEX_INTEGER_PATTERN.test(value.trim())) return Number(toInteger(value));
+  if (HEX_INTEGER_PATTERN.test(value.trim())) {
+    return allowHex ? Number(toInteger(value, true)) : undefined;
+  }
   const parsed = Number(value.trim());
   return Number.isFinite(parsed) ? parsed : undefined;
 };
@@ -158,19 +161,19 @@ const findValueIssue = (type: string, value: unknown, isConverted: boolean): Val
   if (isPlainObject(value)) return 'object_value';
 
   if (type in INTEGER_RANGES || type === 'unsigned_long' || type in FLOAT_MAXIMUMS) {
-    if (toNumber(value) === undefined) return 'not_numeric';
+    if (toNumber(value, isConverted) === undefined) return 'not_numeric';
   }
 
   if (type in INTEGER_RANGES) {
     if (isConverted && !isIntegerConvertValue(value)) return 'not_integer';
-    const integer = toInteger(value);
+    const integer = toInteger(value, isConverted);
     if (integer === undefined) return undefined;
     const [minimum, maximum] = INTEGER_RANGES[type];
     return integer < minimum || integer > maximum ? 'out_of_range' : undefined;
   }
 
   if (type === 'unsigned_long') {
-    const integer = toInteger(value);
+    const integer = toInteger(value, isConverted);
     if (integer === undefined) return undefined;
     if (integer < 0n) return 'negative_value';
     return integer > UNSIGNED_LONG_MAX ? 'out_of_range' : undefined;

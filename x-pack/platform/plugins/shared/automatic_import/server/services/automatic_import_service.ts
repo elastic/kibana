@@ -580,26 +580,21 @@ export class AutomaticImportService {
       );
       stampedVersions.set(dataStreamId, stampedVersion);
     }
-    await this.savedObjectService.updateIntegration(updateData, version);
-
-    // An edit opened after a stamp still saw the integration as unapproved, and may have replaced
-    // the stamp. If any data stream changed, undo the approval.
+    // An edit opened after a stamp still saw the integration as unapproved. Check that nothing
+    // changed before approving, so the approval matches the stamped field types.
     for (const [dataStreamId, stampedVersion] of stampedVersions) {
       const { version: currentVersion } = await this.savedObjectService.getDataStream(
         dataStreamId,
         integrationId
       );
       if (stampedVersion !== undefined && currentVersion !== stampedVersion) {
-        await this.savedObjectService.updateIntegration(
-          existing,
-          existing.metadata?.version || '0.1.0'
-        );
         throw SavedObjectsErrorHelpers.createConflictError(
           DATA_STREAM_SAVED_OBJECT_TYPE,
           dataStreamId
         );
       }
     }
+    await this.savedObjectService.updateIntegration(updateData, version);
   }
 
   public async buildIntegrationPackage(
@@ -1156,7 +1151,11 @@ export class AutomaticImportService {
         pipelineDocs,
         fieldMapping,
         fieldTypeOverrides: overrides,
-        approvedFieldTypes,
+        // Only approval and reanalysis change the stored approved types, so an edit racing an
+        // approval can't clear its stamp.
+        approvedFieldTypes: isApproved
+          ? approvedFieldTypes
+          : (dataStreamSO.attributes.approved_field_types ?? []),
         status: TASK_STATUSES.completed,
       });
     } catch (error) {

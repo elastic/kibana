@@ -271,12 +271,7 @@ describe('AutomaticImportSetupService', () => {
       );
     });
 
-    it('restores the integration when a data stream is edited after its stamp', async () => {
-      const existing = {
-        integration_id: 'integration-123',
-        status: 'completed',
-        metadata: { title: 't', version: '0.0.1' },
-      };
+    it('does not approve when a data stream changes after its stamp', async () => {
       const mockUpdateIntegration = jest.fn().mockResolvedValue({});
       const getDataStream = jest
         .fn()
@@ -290,7 +285,11 @@ describe('AutomaticImportSetupService', () => {
         });
 
       asPrivate(service).savedObjectService = {
-        getIntegration: jest.fn().mockResolvedValue(existing),
+        getIntegration: jest.fn().mockResolvedValue({
+          integration_id: 'integration-123',
+          status: 'completed',
+          metadata: { title: 't', version: '0.0.1' },
+        }),
         getAllDataStreams: jest
           .fn()
           .mockResolvedValue([{ data_stream_id: 'ds-1', job_info: { status: 'completed' } }]),
@@ -299,17 +298,17 @@ describe('AutomaticImportSetupService', () => {
         updateDataStreamApprovedFieldTypes: jest.fn().mockResolvedValue('stamped-ds-1'),
       } as unknown as AutomaticImportSavedObjectService;
 
-      const approval = service.approveIntegration({
-        integrationId: 'integration-123',
-        authenticatedUser: { username: 'approver-user' } as AuthenticatedUser,
-        version: '1.2.3',
-        categories: ['security'],
-      });
+      const error = await service
+        .approveIntegration({
+          integrationId: 'integration-123',
+          authenticatedUser: { username: 'approver-user' } as AuthenticatedUser,
+          version: '1.2.3',
+          categories: ['security'],
+        })
+        .catch((err: Error) => err);
 
-      const error = await approval.catch((err: Error) => err);
       expect(SavedObjectsErrorHelpers.isConflictError(error)).toBe(true);
-      expect(mockUpdateIntegration).toHaveBeenCalledTimes(2);
-      expect(mockUpdateIntegration.mock.calls[1][0]).toEqual(existing);
+      expect(mockUpdateIntegration).not.toHaveBeenCalled();
     });
 
     it('leaves the integration unapproved when a data stream changed since it was read', async () => {

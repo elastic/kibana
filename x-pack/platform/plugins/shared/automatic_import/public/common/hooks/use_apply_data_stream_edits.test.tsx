@@ -154,4 +154,23 @@ describe('useApplyDataStreamEdits', () => {
       expect.objectContaining({ text: 'The data stream changed after it was opened.' })
     );
   });
+
+  it('refetches the data stream results without a toast when a preview conflicts', async () => {
+    mockApplyDataStreamEdits.mockRejectedValue({
+      body: { message: 'The data stream changed after it was opened.' },
+      response: { status: 409 },
+    });
+    const { result } = renderHook(() => useApplyDataStreamEdits(), { wrapper: createWrapper() });
+
+    await act(async () => {
+      await result.current.applyDataStreamEditsMutation
+        .mutateAsync({ ...REQUEST, dryRun: true })
+        .catch(() => undefined);
+    });
+
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['dataStreamResults', 'int-1', 'ds-1'],
+    });
+    expect(mockToastsAddDanger).not.toHaveBeenCalled();
+  });
 });
