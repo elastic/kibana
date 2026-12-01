@@ -275,7 +275,11 @@ describe('RuleEventsSignalStore', () => {
           },
         },
         collapse: { field: 'group_hash' },
-        sort: [{ scheduled_timestamp: 'desc' }, { group_hash: 'asc' }],
+        sort: [
+          { scheduled_timestamp: 'desc' },
+          { 'data.bucket_start': 'desc' },
+          { group_hash: 'asc' },
+        ],
       });
     });
   });

@@ -280,9 +280,15 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
           },
         },
         // One hit per series, so `limit` spans that many series; it also drops the copies a window
-        // re-read after a crash writes.
+        // re-read after a crash writes. A tick writes one signal per minute of a series, all with
+        // its schedule time, so the bucket start picks the newest minute. `data` is `flattened`, so
+        // it sorts as a string: epoch milliseconds keep the same length, so that is numeric order.
         collapse: { field: 'group_hash' },
-        sort: [{ scheduled_timestamp: 'desc' }, { group_hash: 'asc' }],
+        sort: [
+          { scheduled_timestamp: 'desc' },
+          { 'data.bucket_start': 'desc' },
+          { group_hash: 'asc' },
+        ],
       },
       { signal: abortSignal }
     );

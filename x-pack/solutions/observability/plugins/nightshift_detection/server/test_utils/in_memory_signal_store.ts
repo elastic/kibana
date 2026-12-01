@@ -44,6 +44,7 @@ export class InMemorySignalStore implements DetectionSignalStore {
       .sort(
         (a, b) =>
           (b.scheduled_timestamp ?? '').localeCompare(a.scheduled_timestamp ?? '') ||
+          b.data.bucket_start - a.data.bucket_start ||
           a.group_hash.localeCompare(b.group_hash)
       )
       .filter(({ group_hash: groupHash }) => {
