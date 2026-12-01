@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { esql } from '@elastic/esql';
+import { esql, Parser } from '@elastic/esql';
 import {
   ESQL_QUERY_ROW_LIMIT,
   ESQL_IN_CLAUSE_LITERAL_BUDGET_BYTES,
@@ -1049,6 +1049,64 @@ describe('getAlreadyNotifiedQueries', () => {
     expect(requests.length).toBeGreaterThanOrEqual(2);
     for (const request of requests) {
       expect(request.query.length).toBeLessThan(1_000_000);
+    }
+  });
+});
+
+// Re-parsing budget-sized IN lists blocks the event loop for most of a dispatcher tick, so list
+// values must reach the request without going through the ES|QL parser. Checking the parser input
+// guards this without a timing threshold.
+describe('IN-list values bypass the ES|QL parser', () => {
+  const MARKER = 'in-list-marker';
+  const BOUNDS = { gte: '2026-01-22T07:00:00.000Z', lte: '2026-01-22T07:10:00.000Z' };
+
+  const parserInputs = (build: () => Array<{ query: string }>) => {
+    const parseQuery = jest.spyOn(Parser, 'parseQuery');
+    const parseExpression = jest.spyOn(Parser, 'parseExpression');
+    try {
+      const requests = build();
+      const inputs = [...parseQuery.mock.calls, ...parseExpression.mock.calls].map(([src]) => src);
+      return { queries: requests.map(({ query }) => query), inputs };
+    } finally {
+      parseQuery.mockRestore();
+      parseExpression.mockRestore();
+    }
+  };
+
+  it.each([
+    [
+      'getAlertSuppressionsQueries',
+      () => getAlertSuppressionsQueries([createAlert({ alert_id: MARKER })]),
+    ],
+    [
+      'getSeriesSuppressionsQueries',
+      () =>
+        getSeriesSuppressionsQueries([
+          createAlert({ source: 'internal', rule_id: `${MARKER}-rule`, group_hash: MARKER }),
+          createAlert({
+            source: `${MARKER}-source`,
+            rule_id: null,
+            space_id: `${MARKER}-space`,
+            group_hash: `${MARKER}-hash`,
+          }),
+        ]),
+    ],
+    ['getLastNotifiedTimestampsQueries', () => getLastNotifiedTimestampsQueries([MARKER])],
+    [
+      'getAlreadyNotifiedQueries',
+      () =>
+        getAlreadyNotifiedQueries([
+          createActionGroup({ id: `${MARKER}-group`, alerts: [createAlert({ alert_id: MARKER })] }),
+        ]),
+    ],
+    ['getAlertDataQuery', () => [getAlertDataQuery([MARKER], BOUNDS)]],
+  ])('%s puts list values in the request without parsing them', (_, build) => {
+    const { queries, inputs } = parserInputs(build);
+
+    expect(inputs.length).toBeGreaterThan(0);
+    expect(queries.join('\n')).toContain(MARKER);
+    for (const input of inputs) {
+      expect(input).not.toContain(MARKER);
     }
   });
 });
