@@ -1198,11 +1198,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "0e9f7908fe9ba177d8e9b28b62eade91124af3e5d0a921d905e203ed0e0a7098"
+      "sha256": "307205d8f20d7c6ad4c1785fffccacd82d126d626d1da1b2677a953f2cbc9c9e"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "52a3b4568df11ebe153c41bc18529e5914a0a835d7dd861bb7c1a84164fbf79f"
+      "sha256": "fa249a771c535657548b7ace2fbe8164746657178cc62850ffe4b63a330defb6"
     }
   }
 }
