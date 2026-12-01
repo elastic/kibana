@@ -38,7 +38,7 @@ const GenerateApiKeyButton = ({
   <EuiButton
     color="text"
     iconType="plusCircle"
-    size="s"
+    size="m"
     onClick={() => openWiredConnectionDetails({ props: { options: { defaultTabId: 'apiKeys' } } })}
     data-test-subj={testSubj}
     data-telemetry-id={telemetryId}
@@ -76,7 +76,6 @@ export const ConnectionDetails = () => {
         {(isLoading || url) && (
           <EuiFlexItem grow={false} css={endpointUrlFieldItem}>
             <EuiFieldText
-              compressed
               fullWidth
               isLoading={isLoading}
               value={url ?? ''}
