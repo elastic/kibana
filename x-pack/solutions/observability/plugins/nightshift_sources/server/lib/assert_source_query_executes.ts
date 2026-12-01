@@ -90,7 +90,7 @@ const runLimitZero = async ({
   } catch (error) {
     if (isEsqlUnknownIndexError(error)) {
       if (hasMultipleSourceIndices(esql)) {
-        throw toBoom(error, getQueryNotExecutableMessage());
+        throw toBoom(error, getQueryNotExecutableMessage);
       }
       return { indexExists: false, columns: [] };
     }
@@ -100,9 +100,9 @@ const runLimitZero = async ({
           return { indexExists: false, columns: [] };
         }
       } catch (probeError) {
-        throw toBoom(probeError, getQueryNotExecutableMessage());
+        throw toBoom(probeError, getQueryNotExecutableMessage);
       }
     }
-    throw toBoom(error, getQueryNotExecutableMessage());
+    throw toBoom(error, getQueryNotExecutableMessage);
   }
 };

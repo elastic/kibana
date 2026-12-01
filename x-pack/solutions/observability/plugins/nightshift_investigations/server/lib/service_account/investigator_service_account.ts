@@ -259,7 +259,8 @@ export const createInvestigatorServiceAccountService = ({
           'xpack.nightshiftInvestigations.serviceAccount.automationsRequireManageSecurity',
           {
             defaultMessage:
-              'Automations run as the nightshift automations service account, so changing them requires the manage_security cluster privilege.',
+              'Automations run as the nightshift automations service account, so changing them requires the {privilege} cluster privilege.',
+            values: { privilege: 'manage_security' },
           }
         )
       );
@@ -565,7 +566,8 @@ export const createInvestigatorServiceAccountService = ({
       throw Boom.badRequest(
         i18n.translate('xpack.nightshiftInvestigations.serviceAccount.disabledCannotUnbind', {
           defaultMessage:
-            'Service accounts are disabled, so the nightshift agents cannot be unbound. Set xpack.security.serviceAccounts.enabled: true, then remove the setup.',
+            'Service accounts are disabled, so the nightshift agents cannot be unbound. Set {setting}: true, then remove the setup.',
+          values: { setting: 'xpack.security.serviceAccounts.enabled' },
         })
       );
     }
@@ -614,8 +616,8 @@ export const createInvestigatorServiceAccountService = ({
     if (!core.security.serviceAccounts.isEnabled()) {
       throw Boom.badRequest(
         i18n.translate('xpack.nightshiftInvestigations.serviceAccount.disabled', {
-          defaultMessage:
-            'Service accounts are disabled. Set xpack.security.serviceAccounts.enabled: true.',
+          defaultMessage: 'Service accounts are disabled. Set {setting}: true.',
+          values: { setting: 'xpack.security.serviceAccounts.enabled' },
         })
       );
     }
@@ -627,7 +629,8 @@ export const createInvestigatorServiceAccountService = ({
           'xpack.nightshiftInvestigations.serviceAccount.setupRequiresManageSecurity',
           {
             defaultMessage:
-              'Setting up the nightshift service accounts requires the manage_security cluster privilege.',
+              'Setting up the nightshift service accounts requires the {privilege} cluster privilege.',
+            values: { privilege: 'manage_security' },
           }
         )
       );
@@ -708,7 +711,8 @@ export const createInvestigatorServiceAccountService = ({
           'xpack.nightshiftInvestigations.serviceAccount.removeRequiresManageSecurity',
           {
             defaultMessage:
-              'Removing the nightshift service account setup requires the manage_security cluster privilege.',
+              'Removing the nightshift service account setup requires the {privilege} cluster privilege.',
+            values: { privilege: 'manage_security' },
           }
         )
       );

@@ -71,7 +71,7 @@ export class EsqlViewsClient {
         this.retryBaseDelayMs
       );
     } catch (error) {
-      throw toBoom(error, getViewWriteFailedMessage(name));
+      throw toBoom(error, (reason) => getViewWriteFailedMessage(name, reason));
     }
   }
 
@@ -84,7 +84,7 @@ export class EsqlViewsClient {
       const { views } = await this.userEsClient.esql.getView({ name }, { ignore: [404] });
       return Array.isArray(views) ? views.find((view) => view.name === name) : undefined;
     } catch (error) {
-      throw toBoom(error, getViewReadFailedMessage(name));
+      throw toBoom(error, (reason) => getViewReadFailedMessage(name, reason));
     }
   }
 
@@ -95,7 +95,7 @@ export class EsqlViewsClient {
         this.retryBaseDelayMs
       );
     } catch (error) {
-      throw toBoom(error, getViewDeleteFailedMessage(name));
+      throw toBoom(error, (reason) => getViewDeleteFailedMessage(name, reason));
     }
   }
 }

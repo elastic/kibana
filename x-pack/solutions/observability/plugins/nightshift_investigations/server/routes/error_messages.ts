@@ -74,7 +74,8 @@ export const getInvestigationQuotaCheckUnavailableMessage = () =>
 export const getServiceAccountRequiredMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.serviceAccountRequired', {
     defaultMessage:
-      'Nightshift is not set up in this space. An admin with manage_security must enable the nightshift service account.',
+      'Nightshift is not set up in this space. An admin with {privilege} must enable the nightshift service account.',
+    values: { privilege: 'manage_security' },
   });
 
 export const getNotRunAsInvestigatorMessage = () =>
@@ -160,4 +161,19 @@ export const getAutomationWorkflowMismatchMessage = () =>
 export const getManualRunSubjectMessage = () =>
   i18n.translate('xpack.nightshiftInvestigations.routes.manualRunSubject', {
     defaultMessage: 'Manual automation runs require a manual question subject.',
+  });
+
+export const getNoAvailableAlertTriggerMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.noAvailableAlertTrigger', {
+    defaultMessage: 'The selected alert sources have no available trigger. Select another source.',
+  });
+
+export const getSlackFiltersTooLongMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.slackFiltersTooLong', {
+    defaultMessage: 'The Slack filters are too long. Remove some channels, users or apps.',
+  });
+
+export const getAlertSourceFiltersTooLongMessage = () =>
+  i18n.translate('xpack.nightshiftInvestigations.routes.alertSourceFiltersTooLong', {
+    defaultMessage: 'The alert source filters are too long. Remove some sources.',
   });

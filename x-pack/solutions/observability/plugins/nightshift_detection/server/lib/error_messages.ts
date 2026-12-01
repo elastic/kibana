@@ -21,8 +21,8 @@ export const getInstallWorkflowFailedMessage = ({
   statusCode >= RETRY_STATUS_CODE
     ? i18n.translate('xpack.nightshiftDetection.installWorkflowFailedRetry', {
         defaultMessage:
-          'Installing workflow [{workflowId}] failed: {reason}. Call _enable again to retry.',
-        values: { workflowId, reason },
+          'Installing workflow [{workflowId}] failed: {reason}. Call {action} again to retry.',
+        values: { workflowId, reason, action: '_enable' },
       })
     : i18n.translate('xpack.nightshiftDetection.installWorkflowFailed', {
         defaultMessage: 'Installing workflow [{workflowId}] failed: {reason}.',
@@ -41,8 +41,8 @@ export const getEnableWorkflowFailedMessage = ({
   statusCode >= RETRY_STATUS_CODE
     ? i18n.translate('xpack.nightshiftDetection.enableWorkflowFailedRetry', {
         defaultMessage:
-          'Turning on workflow [{workflowId}] failed: {reason}. Call _enable again to retry.',
-        values: { workflowId, reason },
+          'Turning on workflow [{workflowId}] failed: {reason}. Call {action} again to retry.',
+        values: { workflowId, reason, action: '_enable' },
       })
     : i18n.translate('xpack.nightshiftDetection.enableWorkflowFailed', {
         defaultMessage: 'Turning on workflow [{workflowId}] failed: {reason}.',
@@ -60,8 +60,8 @@ export const getWorkflowNotBoundMessage = ({
 }) =>
   i18n.translate('xpack.nightshiftDetection.workflowNotBound', {
     defaultMessage:
-      'Setting up space [{spaceId}] did not bind [{workflowId}] to [{serviceAccountId}]. Call _enable again to retry.',
-    values: { spaceId, workflowId, serviceAccountId },
+      'Setting up space [{spaceId}] did not bind [{workflowId}] to [{serviceAccountId}]. Call {action} again to retry.',
+    values: { spaceId, workflowId, serviceAccountId, action: '_enable' },
   });
 
 export const getNotDetectionAccountMessage = (serviceAccountId: string) =>
@@ -73,21 +73,22 @@ export const getNotDetectionAccountMessage = (serviceAccountId: string) =>
 
 export const getServiceAccountsDisabledMessage = () =>
   i18n.translate('xpack.nightshiftDetection.serviceAccountsDisabled', {
-    defaultMessage:
-      'Service accounts are disabled. Set xpack.security.serviceAccounts.enabled: true.',
+    defaultMessage: 'Service accounts are disabled. Set {setting}: true.',
+    values: { setting: 'xpack.security.serviceAccounts.enabled' },
   });
 
 export const getSetupRequiresManageSecurityMessage = () =>
   i18n.translate('xpack.nightshiftDetection.setupRequiresManageSecurity', {
     defaultMessage:
-      'Setting up the detection engine service account requires the manage_security cluster privilege.',
+      'Setting up the detection engine service account requires the {privilege} cluster privilege.',
+    values: { privilege: 'manage_security' },
   });
 
 export const getSetupInProgressMessage = (spaceId: string) =>
   i18n.translate('xpack.nightshiftDetection.setupInProgress', {
     defaultMessage:
-      'Another setup of space [{spaceId}] is in progress. Call _enable again once it has finished.',
-    values: { spaceId },
+      'Another setup of space [{spaceId}] is in progress. Call {action} again once it has finished.',
+    values: { spaceId, action: '_enable' },
   });
 
 export const getConcurrentEnableMessage = ({
@@ -101,8 +102,13 @@ export const getConcurrentEnableMessage = ({
 }) =>
   i18n.translate('xpack.nightshiftDetection.concurrentEnable', {
     defaultMessage:
-      'The detection engine of space [{spaceId}] is now bound to [{currentAccountId}] instead of [{serviceAccountId}], so a concurrent _enable replaced this one. Call _enable again with the account you want.',
-    values: { spaceId, currentAccountId: String(currentAccountId), serviceAccountId },
+      'The detection engine of space [{spaceId}] is now bound to [{currentAccountId}] instead of [{serviceAccountId}], so a concurrent {action} replaced this one. Call {action} again with the account you want.',
+    values: {
+      spaceId,
+      currentAccountId: String(currentAccountId),
+      serviceAccountId,
+      action: '_enable',
+    },
   });
 
 export const getSpaceNotFoundMessage = (spaceId: string) =>
@@ -114,8 +120,8 @@ export const getSpaceNotFoundMessage = (spaceId: string) =>
 export const getRoleNotFoundMessage = (role: string) =>
   i18n.translate('xpack.nightshiftDetection.roleNotFound', {
     defaultMessage:
-      'The role [{role}] of the detection engine service account does not exist. Create it (see the plugin README, "Setting up a space"), then call _enable again.',
-    values: { role },
+      'The role [{role}] of the detection engine service account does not exist. Create it (see the plugin README, "Setting up a space"), then call {action} again.',
+    values: { role, action: '_enable' },
   });
 
 export const getServiceAccountNotFoundMessage = ({
@@ -176,13 +182,18 @@ export const getTooManySourcesMessage = ({ total, max }: { total: number; max: n
 export const getNotSetUpMessage = () =>
   i18n.translate('xpack.nightshiftDetection.notSetUp', {
     defaultMessage:
-      'Nightshift is not set up in this space. A user with the manage_security cluster privilege and the Nightshift manage privilege must set it up: POST /internal/nightshift/detection/service_account/_enable in this space.',
+      'Nightshift is not set up in this space. A user with the {privilege} cluster privilege and the Nightshift manage privilege must set it up: {command} in this space.',
+    values: {
+      command: 'POST /internal/nightshift/detection/service_account/_enable',
+      privilege: 'manage_security',
+    },
   });
 
 export const getNotSetUpServiceAccountsDisabledMessage = () =>
   i18n.translate('xpack.nightshiftDetection.notSetUpServiceAccountsDisabled', {
     defaultMessage:
-      'Nightshift is not set up in this space: service accounts are disabled in this deployment. Set xpack.security.serviceAccounts.enabled: true, then set the space up.',
+      'Nightshift is not set up in this space: service accounts are disabled in this deployment. Set {setting}: true, then set the space up.',
+    values: { setting: 'xpack.security.serviceAccounts.enabled' },
   });
 
 export const getDetectionUnavailableMessage = () =>

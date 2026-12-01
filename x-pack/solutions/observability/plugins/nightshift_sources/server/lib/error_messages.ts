@@ -37,27 +37,28 @@ export const getSourceNotFoundMessage = (id: string) =>
     values: { id },
   });
 
-export const getViewWriteFailedMessage = (name: string) =>
+export const getViewWriteFailedMessage = (name: string, reason: string) =>
   i18n.translate('xpack.nightshiftSources.viewWriteFailed', {
-    defaultMessage: 'Failed to write ES|QL view "{name}"',
-    values: { name },
+    defaultMessage: 'Failed to write ES|QL view "{name}": {reason}',
+    values: { name, reason },
   });
 
-export const getViewReadFailedMessage = (name: string) =>
+export const getViewReadFailedMessage = (name: string, reason: string) =>
   i18n.translate('xpack.nightshiftSources.viewReadFailed', {
-    defaultMessage: 'Failed to read ES|QL view "{name}"',
-    values: { name },
+    defaultMessage: 'Failed to read ES|QL view "{name}": {reason}',
+    values: { name, reason },
   });
 
-export const getViewDeleteFailedMessage = (name: string) =>
+export const getViewDeleteFailedMessage = (name: string, reason: string) =>
   i18n.translate('xpack.nightshiftSources.viewDeleteFailed', {
-    defaultMessage: 'Failed to delete ES|QL view "{name}"',
-    values: { name },
+    defaultMessage: 'Failed to delete ES|QL view "{name}": {reason}',
+    values: { name, reason },
   });
 
-export const getQueryNotExecutableMessage = () =>
+export const getQueryNotExecutableMessage = (reason: string) =>
   i18n.translate('xpack.nightshiftSources.queryNotExecutable', {
-    defaultMessage: 'ES|QL query cannot be executed',
+    defaultMessage: 'ES|QL query cannot be executed: {reason}',
+    values: { reason },
   });
 
 export const getUnsupportedSpaceMessage = () =>
