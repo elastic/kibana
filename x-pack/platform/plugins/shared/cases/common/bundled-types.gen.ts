@@ -1301,7 +1301,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
           .array(
             z.object({
               /**
-      * The name of the alert or event field. The value is not trimmed. It cannot be only whitespace. Auto-extraction matches this name against the flattened document. Nested objects are flattened into dotted names, so `threat.enrichments.matched.atomic` matches when each part is an ordinary object. Arrays of objects are not traversed, so the same path does not match when `threat.enrichments` is an array of objects. Auto-extraction reads only a non-blank string, or an array of strings, at the matched name.
+      * The name of the alert or event field. The value is not trimmed. It cannot be only whitespace. Auto-extraction matches this name against the flattened `_source` of the document. It does not read every field that Kibana shows for an alert or an event. A runtime field, or a field that only the `fields` option of a search returns, is not in `_source` and never produces an observable. Nested objects are flattened into dotted names, so `threat.enrichments.matched.atomic` matches when each part is an ordinary object. Arrays of objects are not traversed, so the same path does not match when `threat.enrichments` is an array of objects. Auto-extraction reads only a non-blank string, or an array of strings, at the matched name.
 
       */
               path: z
@@ -1309,7 +1309,7 @@ export const ObservableTypeSettingsRequest = lazySchema(() =>
                 .min(1)
                 .max(256)
                 .describe(
-                  'The name of the alert or event field. The value is not trimmed. It cannot be only whitespace. Auto-extraction matches this name against the flattened document. Nested objects are flattened into dotted names, so `threat.enrichments.matched.atomic` matches when each part is an ordinary object. Arrays of objects are not traversed, so the same path does not match when `threat.enrichments` is an array of objects. Auto-extraction reads only a non-blank string, or an array of strings, at the matched name.\n'
+                  'The name of the alert or event field. The value is not trimmed. It cannot be only whitespace. Auto-extraction matches this name against the flattened `_source` of the document. It does not read every field that Kibana shows for an alert or an event. A runtime field, or a field that only the `fields` option of a search returns, is not in `_source` and never produces an observable. Nested objects are flattened into dotted names, so `threat.enrichments.matched.atomic` matches when each part is an ordinary object. Arrays of objects are not traversed, so the same path does not match when `threat.enrichments` is an array of objects. Auto-extraction reads only a non-blank string, or an array of strings, at the matched name.\n'
                 ),
               /**
                * When `false`, auto-extraction skips this field.
