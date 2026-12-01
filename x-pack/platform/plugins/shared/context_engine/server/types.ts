@@ -25,6 +25,7 @@ import type { AiIndexProperties } from '../common/http_api/ai_indices';
 import type { AiIndexDataReadServiceApi } from './ai_indices/data_read_service';
 import type { AiIndexService } from './ai_indices/service';
 import type { ImprovementsServiceApi } from './improvements/service';
+import type { RecallClient } from './recall_client/client';
 import type { SessionMemoryClient } from './session_memory_client/client';
 import type { SignalsServiceApi } from './signals/service';
 
@@ -59,6 +60,11 @@ export interface ContextEnginePluginStart {
    * the space, and audits every write.
    */
   getSessionMemoryClient: (request: KibanaRequest) => SessionMemoryClient;
+  /**
+   * Recalls context on behalf of `request`: checks the Context Engine and memory settings and the
+   * caller's privileges, and searches AI indices as the caller.
+   */
+  getRecallClient: (request: KibanaRequest) => RecallClient;
 }
 
 /** Duck-typed so Context Engine does not depend on `@kbn/workflows-management-plugin` (Moon cycle). */

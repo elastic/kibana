@@ -22,6 +22,12 @@ export type {
   SaveSessionEventsInput,
   SessionMemoryClient,
 } from './session_memory_client/client';
+export type { RecallClient, RecallInput } from './recall_client/client';
+export type {
+  RecallIncludeEntry,
+  RecallJsonResponse,
+  RecallResult,
+} from '../common/http_api/recall';
 export {
   ContextEngineDisabledError,
   MemoryDisabledError,

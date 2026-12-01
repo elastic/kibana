@@ -399,21 +399,6 @@ function TrialInvestigationCard({
             )}
           </EuiText>
         </EuiFlexItem>
-        {!isActive && (
-          <EuiFlexItem grow={false}>
-            <EuiButton
-              size="s"
-              color="success"
-              isDisabled={isSelected}
-              onClick={() => onOpenInvestigation(investigation)}
-              data-test-subj="nightshiftOnboardingTrialInvestigationOpen"
-            >
-              {i18n.translate('xpack.nightshift.onboarding.automate.viewResultsButton', {
-                defaultMessage: 'View results',
-              })}
-            </EuiButton>
-          </EuiFlexItem>
-        )}
       </EuiFlexGroup>
     </div>
   );
