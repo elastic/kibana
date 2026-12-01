@@ -6,7 +6,7 @@
  */
 
 import type { Document } from 'yaml';
-import { isScalar, parseDocument, Scalar } from 'yaml';
+import { isAlias, isScalar, parseDocument, Scalar } from 'yaml';
 import type { AuthTypeDef } from '@kbn/connector-specs';
 import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import { authTypeSpecs } from '@kbn/connector-specs/server';
@@ -420,9 +420,11 @@ const formatIssues = (error: ZodError): string =>
     .map((issue) => `${issue.path.length > 0 ? issue.path.join('.') : '(root)'}: ${issue.message}`)
     .join(', ');
 
-// An unquoted `version: 1.10` is a YAML float that loads as 1.1, so the version is read as written.
+// An unquoted `version: 1.10` is a YAML float that loads as 1.1, so the version is read as written,
+// following an alias (`version: *v`) to the scalar it points to.
 const withVersionAsWritten = (document: Document, parsed: unknown): unknown => {
-  const versionNode = document.get('version', true);
+  const node = document.get('version', true);
+  const versionNode = isAlias(node) ? node.resolve(document) : node;
   if (
     !isScalar(versionNode) ||
     versionNode.type !== Scalar.PLAIN ||

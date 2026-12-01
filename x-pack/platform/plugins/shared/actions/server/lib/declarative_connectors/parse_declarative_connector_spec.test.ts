@@ -93,6 +93,14 @@ describe('parseDeclarativeConnectorSpec', () => {
       expect(parseDeclarativeConnectorSpec(withVersion(version)).version).toBe(expected);
     });
 
+    it('reads an aliased unquoted version as written', () => {
+      const raw = `${minimalSpec(`${pingRequest}
+      query:
+        v: &v 1.10`).replace('version: 1.0\n', '')}version: *v\n`;
+
+      expect(parseDeclarativeConnectorSpec(raw).version).toBe('1.10');
+    });
+
     it.each(['1.1.0', '"1.1.0"', '1', '0.1', '01.1', '1.01', '1.x', 'v1.1', '[1.1]', '""'])(
       'rejects version %s and names the expected format',
       (version) => {
