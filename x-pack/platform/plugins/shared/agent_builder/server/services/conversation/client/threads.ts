@@ -151,8 +151,9 @@ export const copyForThread = (parent: Conversation, cutEventId?: string): Thread
   const parentEvents = parent.events ?? [];
   const events = parentEvents.slice(0, cutIndexForThread(parentEvents, cutEventId));
 
-  const copiedRoundIds = new Set(eventsToRounds(events).map(({ id }) => id));
-  const rounds = parent.rounds.filter(({ id }) => copiedRoundIds.has(id));
+  // Built from the copied events, so a round never carries steps past the cut.
+  const rounds = eventsToRounds(events);
+  const copiedRoundIds = new Set(rounds.map(({ id }) => id));
 
   const summary = parent.state?.compaction_summary;
   const keepSummary =

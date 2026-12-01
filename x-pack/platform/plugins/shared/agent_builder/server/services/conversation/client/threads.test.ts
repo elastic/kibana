@@ -177,6 +177,21 @@ describe('copyForThread', () => {
     expect(copy.cutEventId).toBe(terminalOf(twoRounds, 'r1').id);
   });
 
+  it('builds the rounds from the copied events, not from the stored rounds of the parent', () => {
+    const parent = conversationOf(twoRounds);
+    const stale = {
+      ...parent,
+      rounds: parent.rounds.map((round) => ({
+        ...round,
+        response: { message: 'written after the cut' },
+      })),
+    };
+
+    const copy = copyForThread(stale, 'r2::user_message');
+
+    expect(copy.rounds).toEqual(eventsToRounds(completedRoundTimeline('r1')));
+  });
+
   it('copies nothing from a parent without events', () => {
     expect(copyForThread(conversationOf([]))).toEqual({ events: [], rounds: [] });
   });
