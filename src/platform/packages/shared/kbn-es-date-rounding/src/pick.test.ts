@@ -340,6 +340,22 @@ describe('fitsInBuckets', () => {
   });
 });
 
+describe('pickDateRounding with a fixed UTC offset', () => {
+  // 100 hours minus 1 ms from a UTC hour: 100 hourly buckets in UTC, but 101 in +05:30, where
+  // hours start at half past the UTC hour.
+  const from = Date.UTC(2024, 0, 1);
+  const to = from + 100 * 36e5 - 1;
+
+  it('rejects 1h when the offset adds a bucket', () => {
+    expect(pickDateRounding(100, { from, to, timeZone: ianaTimeZone('UTC') }).expression).toBe(
+      '1h'
+    );
+    expect(pickDateRounding(100, { from, to, timeZone: ianaTimeZone('+05:30') }).expression).toBe(
+      '3h'
+    );
+  });
+});
+
 describe('ianaTimeZone', () => {
   it('rejects Browser', () => {
     expect(() => ianaTimeZone('Browser')).toThrow();

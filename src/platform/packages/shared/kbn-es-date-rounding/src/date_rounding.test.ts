@@ -8,7 +8,7 @@
  */
 
 import type { DateRounding } from '..';
-import { ianaTimeZone, nextBucketKey, roundToBucketKey, toDateRounding } from '..';
+import { bucketEnd, ianaTimeZone, nextBucketKey, roundToBucketKey, toDateRounding } from '..';
 
 const utc = ianaTimeZone('UTC');
 const rome = ianaTimeZone('Europe/Rome');
@@ -73,6 +73,20 @@ describe('fixed intervals', () => {
     });
   });
 
+  it('aligns hours to local time for a fixed UTC offset', () => {
+    expectBucket('1h', ianaTimeZone('+05:30'), '2026-06-29T10:37:00.000Z', {
+      key: '2026-06-29T10:30:00.000Z',
+      next: '2026-06-29T11:30:00.000Z',
+    });
+  });
+
+  it('rounds days to local midnight for a fixed UTC offset', () => {
+    expectBucket('1d', ianaTimeZone('-08:00'), '2026-06-29T05:00:00.000Z', {
+      key: '2026-06-28T08:00:00.000Z',
+      next: '2026-06-29T08:00:00.000Z',
+    });
+  });
+
   describe('when clocks go back (Europe/Rome, 2026-10-25 at 01:00Z)', () => {
     it('keeps the first occurrence of the repeated hour as its own bucket', () => {
       expectBucket('1h', rome, '2026-10-25T00:30:00.000Z', {
@@ -131,6 +145,30 @@ describe('fixed intervals', () => {
         next: '2026-03-29T10:00:00.000Z',
       });
     });
+  });
+});
+
+describe('bucketEnd', () => {
+  const newYork = ianaTimeZone('America/New_York');
+
+  it('ends a fixed 3h bucket that a forward clock jump shortens after two elapsed hours', () => {
+    // On 2024-03-10 New York skips from 02:00 to 03:00 local, so the bucket from local midnight
+    // ends at 03:00 EDT, which is 07:00Z.
+    expect(bucketEnd(at('2024-03-10T05:00:00.000Z'), rounding('3h'), newYork)).toBe(
+      at('2024-03-10T07:00:00.000Z')
+    );
+  });
+
+  it('ends a calendar day that a backward clock jump lengthens after 25 elapsed hours', () => {
+    expect(bucketEnd(at('2024-11-03T04:00:00.000Z'), rounding('1d'), newYork)).toBe(
+      at('2024-11-04T05:00:00.000Z')
+    );
+  });
+
+  it('ends a fixed bucket one width later when the offset does not change', () => {
+    expect(bucketEnd(at('2026-06-29T10:30:00.000Z'), rounding('1h'), kolkata)).toBe(
+      at('2026-06-29T11:30:00.000Z')
+    );
   });
 });
 

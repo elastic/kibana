@@ -181,8 +181,17 @@ const skipAlignedBuckets = (
   return start + Math.max(buckets - 1, 0) * widthMs;
 };
 
-/** First instant after the Elasticsearch date bucket that contains `timestamp`. */
-const bucketEnd = (timestamp: number, rounding: DateRounding, timeZone: IanaTimeZone): number => {
+/**
+ * First instant after the Elasticsearch date bucket that contains `timestamp`, in UTC epoch
+ * milliseconds: the exclusive upper bound of that bucket. Unlike adding the interval in elapsed
+ * time, it follows the zone's offset changes, so a fixed `3h` bucket that a forward clock jump
+ * shortens ends after two elapsed hours, as in Elasticsearch.
+ */
+export const bucketEnd = (
+  timestamp: number,
+  rounding: DateRounding,
+  timeZone: IanaTimeZone
+): number => {
   const periods = offsetPeriods(timeZone);
   if (rounding.kind === 'fixed') {
     const width = rounding.widthMs;
