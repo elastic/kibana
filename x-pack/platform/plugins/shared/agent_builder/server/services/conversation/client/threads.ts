@@ -45,9 +45,6 @@ export interface ThreadCopy {
 const roundIdOf = (executionId: string): string =>
   parseExecutionId(executionId)?.roundId ?? executionId;
 
-const isStandaloneMessage = (event: ConversationEvent, triggerIds: ReadonlySet<string>) =>
-  !event.execution_id && !triggerIds.has(event.id) && isMessageEvent(event);
-
 const defaultCutIndex = (events: ConversationEvent[]): number => {
   const triggerIds = new Set(
     events.flatMap((event) => (event.trigger_event_id ? [event.trigger_event_id] : []))
@@ -56,8 +53,14 @@ const defaultCutIndex = (events: ConversationEvent[]): number => {
   let cut = 0;
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index];
+    // No run owns it, started from it or received it as a steer.
+    const isMessageOutsideRuns =
+      !event.execution_id &&
+      !triggerIds.has(event.id) &&
+      isMessageEvent(event) &&
+      !isSteerMessageEvent(event);
 
-    if (isExecutionTerminalEvent(event) || isStandaloneMessage(event, triggerIds)) {
+    if (isExecutionTerminalEvent(event) || isMessageOutsideRuns) {
       cut = index + 1;
       break;
     }
@@ -79,8 +82,9 @@ const pausedRoundStart = (events: ConversationEvent[], pause: ExecutionTerminate
 /**
  * The number of parent events a thread copies. Without an id: everything up to the last terminal
  * event or trailing standalone message, leaving out a round paused on a prompt. A `user_message`
- * id cuts just before it, unless it is a steer sent during a run; an `execution_terminated` id
- * just after it, unless that round is paused on a prompt. Any other id is a bad request.
+ * id cuts just before it, unless it is a steer sent during a run; the end of a run (terminated,
+ * failed or aborted) just after it, unless that round is paused on a prompt. Any other id is a bad
+ * request.
  */
 export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: string): number => {
   if (cutEventId === undefined) {
@@ -103,7 +107,7 @@ export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: stri
     return index;
   }
 
-  if (event?.type === TimelineEventType.executionTerminated) {
+  if (event && isExecutionTerminalEvent(event)) {
     if (pendingPromptRequest(events.slice(0, index + 1))) {
       throw createBadRequestError('Cannot start a thread at a round paused on a prompt');
     }
@@ -112,7 +116,7 @@ export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: stri
   }
 
   throw createBadRequestError(
-    `Event ${cutEventId} is not a user message or a terminated execution of this conversation`
+    `Event ${cutEventId} is not a user message or the end of a run of this conversation`
   );
 };
 

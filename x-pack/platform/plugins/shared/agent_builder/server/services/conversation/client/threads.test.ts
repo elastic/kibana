@@ -10,6 +10,7 @@ import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
 import {
   completedRoundTimeline,
   eventsNativeConversation,
+  abortedExec0Timeline,
   failedExec0Timeline,
   pausedRoundTimeline,
   userMessageEvent,
@@ -72,6 +73,20 @@ describe('cutIndexForThread', () => {
     expect(cutIndexForThread([...twoRounds, standalone])).toBe(twoRounds.length + 1);
   });
 
+  it('leaves a running round out by default, even after a steer sent into it', () => {
+    const running = completedRoundTimeline('r2').filter(
+      (event) => event.type !== TimelineEventType.executionTerminated
+    );
+    const steer = {
+      ...userMessageEvent('steer'),
+      id: 'steer-message',
+      data: { message: 'focus on errors', steer: { execution_id: 'r2::execution' } },
+    } as TimelineEvent;
+    const r1 = completedRoundTimeline('r1');
+
+    expect(cutIndexForThread([...r1, ...running, steer])).toBe(r1.length);
+  });
+
   it('cuts a failed turn in by default, since it ended', () => {
     const events = [...completedRoundTimeline('r1'), ...failedExec0Timeline('r2')];
 
@@ -94,6 +109,16 @@ describe('cutIndexForThread', () => {
     const terminal = terminalOf(twoRounds, 'r1');
 
     expect(cutIndexForThread(twoRounds, terminal.id)).toBe(twoRounds.indexOf(terminal) + 1);
+  });
+
+  it.each([
+    ['failed', failedExec0Timeline('r2')],
+    ['aborted', abortedExec0Timeline('r2')],
+  ])('cuts just after a %s run', (_, round) => {
+    const events = [...completedRoundTimeline('r1'), ...round, ...completedRoundTimeline('r3')];
+    const end = round[round.length - 1];
+
+    expect(cutIndexForThread(events, end.id)).toBe(events.indexOf(end) + 1);
   });
 
   it('refuses a cut at a turn paused on a prompt', () => {
