@@ -41,6 +41,8 @@ export interface PricingInfo {
 /** Spend of one automation workflow of an AI index. */
 export interface WorkflowSpend {
   workflow_id: string;
+  /** The workflow's name as read when the spend is loaded; the only name there is for a deleted workflow. */
+  workflow_name?: string;
   /** The workflow is no longer attached to the AI index; its spend from while it was attached remains. */
   removed: boolean;
   spend: SpendTotals;

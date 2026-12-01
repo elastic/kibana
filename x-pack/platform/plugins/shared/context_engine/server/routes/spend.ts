@@ -104,14 +104,17 @@ export const registerSpendRoutes = ({
           const authorized = await authorizeWorkflowSpend(spend, async (workflowIds) => {
             const workflowsManagement = await getWorkflowsManagement();
             if (!workflowsManagement || !(await canReadWorkflows(request, spaceId))) {
-              return new Set();
+              return new Map();
             }
-            const readable = await workflowsManagement.getWorkflowsByIds(
+            // Deleted workflows are included, so a removed and deleted automation keeps its row.
+            const readable = await workflowsManagement.getWorkflowsSourceByIds(
               workflowIds,
               spaceId,
-              request
+              ['id', 'name'],
+              request,
+              { includeDeleted: true }
             );
-            return new Set(readable.map(({ id }) => id));
+            return new Map(readable.map(({ id, name }) => [id, name]));
           });
           const body: AiIndexSpendResponse = {
             ...spend,

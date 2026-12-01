@@ -436,6 +436,24 @@ describe('WorkflowsManagementApi', () => {
     expect(mockWorkflowsService.getWorkflowsByIds).not.toHaveBeenCalled();
   });
 
+  it('reads soft-deleted workflows under the same access control when asked to', async () => {
+    const access = await mockWorkflowsService.getAccessControl();
+    const filter = { term: { 'access_control.access_mode': 'public' } };
+    jest.mocked(access.readFilter).mockResolvedValue(filter);
+    mockWorkflowsService.getWorkflowsSourceByIds.mockResolvedValue([]);
+
+    await api.getWorkflowsSourceByIds(['workflow-123'], 'default', ['id'], mockRequest, {
+      includeDeleted: true,
+    });
+
+    expect(mockWorkflowsService.getWorkflowsSourceByIds).toHaveBeenCalledWith(
+      ['workflow-123'],
+      'default',
+      ['id'],
+      { accessControlFilter: filter, includeDeleted: true }
+    );
+  });
+
   it.each([false, true])(
     'redacts reads and bulk overwrite responses for manage=%s',
     async (manage) => {

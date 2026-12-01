@@ -24,7 +24,10 @@ const spend = (ids: string[]): AiIndexSpend => ({
 
 describe('authorizeWorkflowSpend', () => {
   it('keeps readable workflows and folds the others so the rows still add up', async () => {
-    const result = await authorizeWorkflowSpend(spend(['a', 'b', 'c']), async () => new Set(['b']));
+    const result = await authorizeWorkflowSpend(
+      spend(['a', 'b', 'c']),
+      async () => new Map([['b', undefined]])
+    );
 
     expect(result.workflows.map(({ workflow_id: id }) => id)).toEqual(['b']);
     expect(result.other_workflows).toEqual({
@@ -37,8 +40,23 @@ describe('authorizeWorkflowSpend', () => {
     });
   });
 
+  it('keeps the name the lookup returns on the entry', async () => {
+    const result = await authorizeWorkflowSpend(
+      spend(['a', 'b']),
+      async () => new Map([['a', 'Alpha']])
+    );
+
+    expect(result.workflows).toEqual([
+      expect.objectContaining({ workflow_id: 'a', workflow_name: 'Alpha' }),
+    ]);
+    expect(result.workflows[0].workflow_id).toBe('a');
+  });
+
   it('reports no other workflows when all are readable', async () => {
-    const result = await authorizeWorkflowSpend(spend(['a', 'b']), async (ids) => new Set(ids));
+    const result = await authorizeWorkflowSpend(
+      spend(['a', 'b']),
+      async (ids) => new Map(ids.map((id) => [id, undefined]))
+    );
 
     expect(result.workflows).toHaveLength(2);
     expect(result).not.toHaveProperty('other_workflows');

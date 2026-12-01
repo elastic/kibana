@@ -208,6 +208,23 @@ describe('SpendPanel', () => {
       expect(screen.queryByTestId('contextAiIndexSpendWorkflowRemovedBadge')).toBeNull();
     });
 
+    it('names a deleted workflow by the name the server returned, falling back to its id', () => {
+      mockSpend(
+        spendResponse({
+          workflows: [
+            { ...workflowSpend('wf-deleted', totals(3), true), workflow_name: 'Old nightly' },
+            workflowSpend('wf-deleted-nameless', totals(2), true),
+          ],
+        })
+      );
+
+      renderPanel();
+
+      const rows = screen.getAllByTestId('contextAiIndexSpendWorkflowRow');
+      expect(rows[0]).toHaveTextContent('Old nightly');
+      expect(rows[1]).toHaveTextContent('wf-deleted-nameless');
+    });
+
     it('badges a removed automation', () => {
       mockSpend(spendResponse({ workflows: [workflowSpend('wf-gone', totals(3), true)] }));
 

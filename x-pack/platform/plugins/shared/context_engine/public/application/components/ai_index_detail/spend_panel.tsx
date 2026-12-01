@@ -198,7 +198,7 @@ const WorkflowBreakdown = ({
             <EuiFlexItem key={entry.workflow_id}>
               <WorkflowRow
                 entry={entry}
-                name={names.get(entry.workflow_id) ?? entry.workflow_id}
+                name={names.get(entry.workflow_id) ?? entry.workflow_name ?? entry.workflow_id}
                 hasPrices={hasPrices}
               />
             </EuiFlexItem>

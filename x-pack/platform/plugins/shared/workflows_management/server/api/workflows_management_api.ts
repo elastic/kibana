@@ -586,11 +586,13 @@ export class WorkflowsManagementApi {
     ids: string[],
     spaceId: string,
     source: string[] | undefined,
-    request: KibanaRequest
+    request: KibanaRequest,
+    options?: { includeDeleted?: boolean }
   ): Promise<WorkflowPartialDetailDto[]> {
     const access = await this.workflowsService.getAccessControl();
     return this.workflowsService.getWorkflowsSourceByIds(ids, spaceId, source, {
       accessControlFilter: await access.readFilter(request),
+      ...(options?.includeDeleted && { includeDeleted: true }),
     });
   }
 

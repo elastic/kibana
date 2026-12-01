@@ -68,12 +68,17 @@ export interface ContextEnginePluginStart {
 
 /** Duck-typed so Context Engine does not depend on `@kbn/workflows-management-plugin` (Moon cycle). */
 export interface ReadWorkflowsApi {
-  /** The workflows among `ids` that the request may read. */
-  getWorkflowsByIds(
+  /**
+   * The workflows among `ids`, including soft-deleted ones, that the request may read. `source`
+   * limits the fields returned.
+   */
+  getWorkflowsSourceByIds(
     ids: string[],
     spaceId: string,
-    request: KibanaRequest
-  ): Promise<Array<{ id: string }>>;
+    source: string[] | undefined,
+    request: KibanaRequest,
+    options?: { includeDeleted?: boolean }
+  ): Promise<Array<{ id: string; name?: string }>>;
 }
 
 /** Duck-typed so Context Engine does not depend on `@kbn/workflows-management-plugin` (Moon cycle). */
