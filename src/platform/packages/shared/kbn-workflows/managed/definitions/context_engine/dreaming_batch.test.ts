@@ -121,7 +121,9 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
       'consolidate',
       'apply_changes',
     ]);
-    expect(evaluate(dream.condition, { steps: { load: { output: { memories: [] } } } })).toBe(false);
+    expect(evaluate(dream.condition, { steps: { load: { output: { memories: [] } } } })).toBe(
+      false
+    );
     expect(
       evaluate(dream.condition, { steps: { load: { output: { memories: [{ id: 'm-1' }] } } } })
     ).toBe(true);

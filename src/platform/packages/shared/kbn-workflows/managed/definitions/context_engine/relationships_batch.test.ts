@@ -174,7 +174,10 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
   it('links only the items still active and in the audience the batch was planned for', () => {
     const steps = batchSteps();
     const other = { kibana: { privileges: [{ space: 'other' }] } };
-    const evaluateItems = (inputItems: Array<Record<string, unknown>>, loaded: Array<Record<string, unknown>>) => {
+    const evaluateItems = (
+      inputItems: Array<Record<string, unknown>>,
+      loaded: Array<Record<string, unknown>>
+    ) => {
       const { audience: planned } = findStep(steps, 'audience').with as { audience: string };
       return evaluate(findStep(steps, 'items').with?.items, {
         variables: { audience: evaluate(planned, { inputs: { items: inputItems } }) },
@@ -182,14 +185,16 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
       });
     };
     const deleted = { ...bob, id: 'gone', governance: { lifecycle: { status: 'deleted' } } };
-    const failed = { ...bob, id: 'failed', governance: { lifecycle: { status: 'verification_failed' } } };
+    const failed = {
+      ...bob,
+      id: 'failed',
+      governance: { lifecycle: { status: 'verification_failed' } },
+    };
     const moved = { ...bob, id: 'moved', permissions: other };
 
     expect(evaluateItems([bob, fact], [bob, deleted, failed, moved, fact])).toEqual([bob, fact]);
     expect(evaluateItems([bob], [deleted, moved])).toEqual('');
-    expect(
-      evaluate(findStep(steps, 'link').condition, { variables: { items: '' } })
-    ).toBe(false);
+    expect(evaluate(findStep(steps, 'link').condition, { variables: { items: '' } })).toBe(false);
   });
 
   it('runs its steps in order and totals what it wrote', () => {
