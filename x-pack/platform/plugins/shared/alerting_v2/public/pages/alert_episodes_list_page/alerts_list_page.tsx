@@ -129,6 +129,11 @@ export const AlertsListPage = () => {
     return options;
   }, [rulesCache, episodesData]);
 
+  const ruleTags = useMemo(
+    () => [...new Set(Object.values(rulesCache).flatMap((rule) => rule.metadata?.tags ?? []))],
+    [rulesCache]
+  );
+
   const assigneeUids = useMemo(
     () => [
       ...new Set(
@@ -203,6 +208,7 @@ export const AlertsListPage = () => {
             timeRange={timeRange}
             onTimeChange={handleTimeChange}
             ruleOptions={ruleOptions}
+            ruleTags={ruleTags}
             assigneeUids={assigneeUids}
             onRefresh={invalidateEpisodeQueries}
             isLoading={isLoading}

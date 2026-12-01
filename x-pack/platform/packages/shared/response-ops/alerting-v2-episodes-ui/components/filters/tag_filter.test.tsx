@@ -171,5 +171,28 @@ describe('TagFilter', () => {
         { label: 'prod-alert', value: 'prod-alert' },
       ]);
     });
+
+    it('lists the given rule tags after the alert tags without a search', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} ruleTags={['prod-alert', 'team-a']} />);
+      await openPopover();
+
+      expect(lastOptions()).toEqual([
+        { label: 'alpha', value: 'alpha' },
+        { label: 'prod-alert', value: 'prod-alert' },
+        { label: 'team-a', value: 'team-a' },
+      ]);
+      expect(screen.getByTestId('test-tag-filter-button')).toHaveTextContent('3');
+    });
+
+    it('matches the given rule tags locally while searching', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} ruleTags={['Team-A', 'team-b']} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.('team-a');
+      });
+
+      expect(lastOptions()).toEqual([{ label: 'Team-A', value: 'Team-A' }]);
+    });
   });
 });

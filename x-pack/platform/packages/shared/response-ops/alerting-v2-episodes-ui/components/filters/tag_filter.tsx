@@ -23,6 +23,8 @@ const TAG_SEARCH_DEBOUNCE_MS = 250;
 interface AlertEpisodesTagFilterProps {
   selectedTags?: string[] | null;
   onTagsChange: (tags: string[] | undefined) => void;
+  /** Rule tags already known to the host, such as those of the rules behind the listed alerts. */
+  ruleTags?: string[];
   services: { expressions: ExpressionsStart; http: HttpStart; spaces: SpacesPluginStart };
   timeRange: TimeRange;
   'data-test-subj'?: string;
@@ -30,9 +32,12 @@ interface AlertEpisodesTagFilterProps {
 
 const toOptions = (tags: string[]) => tags.map((tag) => ({ label: tag, value: tag }));
 
+const NO_RULE_TAGS: string[] = [];
+
 export function AlertEpisodesTagFilter({
   selectedTags,
   onTagsChange,
+  ruleTags = NO_RULE_TAGS,
   services,
   timeRange,
   'data-test-subj': dataTestSubj = 'tagFilter',
@@ -50,9 +55,14 @@ export function AlertEpisodesTagFilter({
 
   const selectedValues = useMemo(() => selectedTags ?? [], [selectedTags]);
 
+  const knownTags = useMemo(
+    () => mergeTagOptions([...tagOptions, ...ruleTags]),
+    [tagOptions, ruleTags]
+  );
+
   const defaultTags = useMemo(
-    () => mergeTagOptions([...selectedValues, ...tagOptions]),
-    [selectedValues, tagOptions]
+    () => mergeTagOptions([...selectedValues, ...knownTags]),
+    [selectedValues, knownTags]
   );
 
   const options = useMemo(() => {
@@ -62,11 +72,11 @@ export function AlertEpisodesTagFilter({
     }
     // Remote results can lag one debounce behind the input, so both lists are re-matched.
     const remoteTags = debouncedSearch ? searchedTags : [];
-    const matches = mergeTagOptions([...tagOptions, ...remoteTags])
+    const matches = mergeTagOptions([...knownTags, ...remoteTags])
       .filter((tag) => tag.toLowerCase().includes(query))
       .slice(0, TAG_FILTER_SEARCH_LIMIT);
     return toOptions(mergeTagOptions([...selectedValues, ...matches]));
-  }, [search, debouncedSearch, defaultTags, tagOptions, searchedTags, selectedValues]);
+  }, [search, debouncedSearch, defaultTags, knownTags, searchedTags, selectedValues]);
 
   const handleSelectionChange = useCallback(
     (values: string[]) => {
