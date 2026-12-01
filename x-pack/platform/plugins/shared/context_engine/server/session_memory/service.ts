@@ -201,6 +201,24 @@ export const createSessionMemoryService = (
     return uniqueIds.map((id) => toForgetResult(id, latestById.get(id), errorsById.get(id)));
   },
 
+  hasAny: async (scope, aiIndexId) => {
+    assertScope(scope);
+    const response = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      // The data stream does not exist before the first write.
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: 0,
+      terminate_after: 1,
+      track_total_hits: 1,
+      query: {
+        bool: { filter: [...scopeFilter(scope), { term: { ai_index_id: aiIndexId } }] },
+      },
+    });
+    const { total = 0 } = response.hits;
+    return (typeof total === 'number' ? total : total.value) > 0;
+  },
+
   readRevised: async ({ space, aiIndexId, since, after, size }) => {
     assertReadSpace(space);
     const afterCursor: QueryDslQueryContainer[] = [{ range: { '@timestamp': { gt: since } } }];

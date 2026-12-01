@@ -109,6 +109,11 @@ export interface SessionMemoryService {
    */
   forget(scope: SessionMemoryScope, ids: readonly string[]): Promise<ForgetResult[]>;
   /**
+   * Whether any revision in scope lists the AI index. A forgotten memory still counts, and so does
+   * a memory whose latest revision no longer lists the AI index.
+   */
+  hasAny(scope: SessionMemoryScope, aiIndexId: string): Promise<boolean>;
+  /**
    * Reads what was remembered or revised since a time, oldest first, across all users of a space.
    * A memory whose latest revision no longer lists the AI index, or is a tombstone, is left out.
    */

@@ -41,6 +41,7 @@ export const KI_HISTOGRAM_DAYS = 30;
 export const SESSION_EVENTS_SAVE_PATH = `${PUBLIC_API_PATH}/memory/_save_event`;
 export const SESSION_MEMORY_FORGET_PATH = `${PUBLIC_API_PATH}/memory/_forget`;
 export const SESSION_MEMORY_REMEMBER_PATH = `${PUBLIC_API_PATH}/memory/_remember`;
+export const AI_INDEX_SESSION_MEMORY_EXISTS_PATH = `${INTERNAL_API_PATH}/ai_index/{aiIndexId}/session_memory/_exists`;
 export const RECALL_PATH = `${PUBLIC_API_PATH}/_recall`;
 
 /** Shared bounds for session memory and session events HTTP routes. */
