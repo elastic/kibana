@@ -7,12 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import {
-  ACCOUNT_SAVED_FILTERS,
-  ListAccountsInputSchema,
-  MIXED_FILTER_OPERATORS_MESSAGE,
-  TOO_MANY_FILTER_CONDITIONS_MESSAGE,
-} from './types';
+import { ACCOUNT_SAVED_FILTERS, ListAccountsInputSchema } from './types';
 import { createContext, run, sent, ACCOUNT } from './test_helpers';
 
 describe('Idira Privilege Cloud connector', () => {
@@ -65,7 +60,7 @@ describe('Idira Privilege Cloud connector', () => {
     });
   });
 
-  describe('listAccounts filter operators', () => {
+  describe('listAccounts filter', () => {
     it.each([
       [{ filter: 'userName contains admin AND address contains 10.0.0' }],
       [{ filter: 'userName contains admin OR address contains 10.0.0' }],
@@ -82,42 +77,24 @@ describe('Idira Privilege Cloud connector', () => {
           platformId: 'P1',
         },
       ],
+      [{ filter: 'a eq 1 AND b eq 2 OR c eq 3' }],
+      [
+        {
+          filter: 'a eq 1 AND b eq 2 AND c eq 3 AND d eq 4 AND e eq 5 AND f eq 6 AND g eq 7',
+          safeName: 'S1',
+          platformId: 'P1',
+        },
+      ],
     ])('accepts %j', (input) => {
       expect(ListAccountsInputSchema.safeParse(input).success).toBe(true);
     });
 
-    it.each([
-      [{ filter: 'a eq 1 AND b eq 2 OR c eq 3' }],
-      [{ filter: 'a eq 1 OR b eq 2', platformId: 'P1' }],
-    ])('rejects mixed AND and OR in %j', (input) => {
-      const result = ListAccountsInputSchema.safeParse(input);
-      expect(result.success).toBe(false);
-      expect(result.error?.issues[0]).toMatchObject({
-        path: ['filter'],
-        message: MIXED_FILTER_OPERATORS_MESSAGE,
-      });
-    });
-
-    it('rejects more than eight conditions, counting safeName and platformId', () => {
-      const result = ListAccountsInputSchema.safeParse({
-        filter: 'a eq 1 AND b eq 2 AND c eq 3 AND d eq 4 AND e eq 5 AND f eq 6 AND g eq 7',
-        safeName: 'S1',
-        platformId: 'P1',
-      });
-      expect(result.success).toBe(false);
-      expect(result.error?.issues[0]).toMatchObject({
-        path: ['filter'],
-        message: TOO_MANY_FILTER_CONDITIONS_MESSAGE,
-      });
-    });
-
-    it('sends no request for a rejected filter', async () => {
+    it('leaves the filter grammar to Privilege Cloud and sends the filter joined with AND', async () => {
       const { ctx, request } = createContext();
+      request.mockResolvedValue({ status: 200, data: { value: [], count: 0 } });
 
-      await expect(async () =>
-        run('listAccounts', ctx, { filter: 'a eq 1 OR b eq 2', safeName: 'S1' })
-      ).rejects.toThrow(MIXED_FILTER_OPERATORS_MESSAGE);
-      expect(request).not.toHaveBeenCalled();
+      await run('listAccounts', ctx, { filter: 'a eq 1 OR b eq 2', safeName: 'S1' });
+      expect(sent(request).params.filter).toBe('safeName eq S1 AND a eq 1 OR b eq 2');
     });
   });
 });

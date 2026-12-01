@@ -17,14 +17,14 @@ The connector for Idira Privilege Cloud (formerly CyberArk Privilege Cloud) uses
 - Spot risky privileged sessions.
 
 ::::{note}
-This connector is currently available in **Agent Builder** only. Actions marked _(API only)_ aren't exposed to agents. You can run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ aren't exposed to agents. You can run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
-## Overview [idira-overview]
-
-The connector signs in as a Privilege Cloud service user. It requests an OAuth 2.0 access token from your Idira identity tenant with the service user's client credentials, and sends every API request to your tenant's Privilege Cloud address. The two addresses are different hosts: the token URL is on `id.cyberark.cloud`, and the Privilege Cloud URL is on `privilegecloud.cyberark.cloud`. In {{kib}}, you need an Enterprise license.
-
 The connector doesn't support self-hosted Privileged Access Manager, Endpoint Privilege Manager, or Identity directory administration.
+
+## Prerequisites [idira-prerequisites]
+
+To use this connector, you need an Enterprise license in {{kib}}.
 
 ## Create connectors in {{kib}} [define-idira-ui]
 
@@ -37,10 +37,9 @@ The connector uses a service user that is an OAuth confidential client. To creat
 1. In Identity Administration, select **Core Services** → **Users** and add a user, for example `kibana-svc`.
 2. Select **Is OAuth confidential client** and **Is service user**.
 3. In the **Password** field, enter a strong password. The user name is the client ID and the password is the client secret.
-4. Add the user to a role that gives it access to Privilege Cloud, for example **Privilege Cloud Users**. To use `suspendUser` and `activateUser`, the role also needs the vault authorization to manage users. To use `listUsers` and `getVaultUser`, it needs the **Audit users** vault authorization.
+4. Add the user to a role that gives it access to Privilege Cloud, for example **Privilege Cloud Users**. To use `disableUser` and `enableUser`, the role also needs the vault authorization to manage users. To use `listUsers` and `getVaultUser`, it needs the **Audit users** vault authorization.
 5. In Privilege Cloud, add the user as a member of each safe the connector acts on, with the safe permissions listed in [Required permissions](#idira-required-permissions).
 6. Note your identity tenant ID, shown in the identity tenant URL (`https://your-tenant-id.id.cyberark.cloud`), and your Privilege Cloud URL.
-7. In {{kib}}, create the connector with the Privilege Cloud URL, the token URL `https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken`, and the service user's name and password as the client ID and client secret.
 
 #### Required permissions [idira-required-permissions]
 
@@ -58,17 +57,19 @@ Privilege Cloud sets permissions per safe, so an action can succeed on one safe 
 | View Safe members | `listSafeMembers` |
 | Manage Safe members | `addSafeMember`, `removeSafeMember` |
 
-`suspendUser` and `activateUser` need the vault authorization to manage users rather than a safe permission, and `listUsers` and `getVaultUser` need the **Audit users** vault authorization. The Privilege Cloud docs don't name the permission that `listRiskySessions` needs; it returns only the sessions the service user is allowed to see. On tenants that manage users in Identity Administration, an Identity-managed user can't be changed through the vault Users API, and these actions return HTTP 403 or 404 for that user.
+`disableUser` and `enableUser` need the vault authorization to manage users rather than a safe permission. `listUsers` and `getVaultUser` need the **Audit users** vault authorization. `listRiskySessions` returns only the sessions the service user is allowed to see.
+
+On tenants that manage users in Identity Administration, the vault Users API can't change an Identity-managed user. For that user, `disableUser` and `enableUser` return HTTP 403 or 404.
 
 ### Connector configuration [idira-connector-configuration]
 
 Idira Privilege Cloud connectors have the following configuration properties:
 
 Privilege Cloud URL
-:   Your tenant's Privilege Cloud address, for example `https://your-subdomain.privilegecloud.cyberark.cloud`. Tenants that haven't moved to Shared Services use `https://your-subdomain.privilegecloud.cyberark.com`. The connector adds `/PasswordVault/API` itself; a URL that already ends with `/PasswordVault` or `/PasswordVault/API` also works. The URL must use `https`; `http` is accepted only for `localhost`, such as a local proxy or test server. The URL can't contain a query string (`?`) or a fragment (`#`).
+:   Your tenant's Privilege Cloud address, for example `https://your-subdomain.privilegecloud.cyberark.cloud`. Tenants that haven't moved to Shared Services use `https://your-subdomain.privilegecloud.cyberark.com`. The connector adds `/PasswordVault/API` itself; a URL that already ends with `/PasswordVault` or `/PasswordVault/API` also works. The URL must be an `https` address on `privilegecloud.cyberark.cloud` or `privilegecloud.cyberark.com`, and can't contain a query string (`?`) or a fragment (`#`).
 
 Token URL
-:   Your identity tenant's platform token endpoint, `https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken`. Replace `your-tenant-id` with your identity tenant ID. The URL must use `https`; `http` is accepted only for `localhost`. You can't save the connector with any other token URL, because {{kib}} sends the client secret to it.
+:   Your identity tenant's platform token endpoint, `https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken`. Replace `your-tenant-id` with your identity tenant ID. The URL must be an `https` address on `id.cyberark.cloud`. You can't save the connector with any other token URL, because {{kib}} sends the client secret to it.
 
 Client ID
 :   The user name of the service user, for example `kibana-svc@cyberark.cloud.12345`.
@@ -95,8 +96,8 @@ Account IDs look like `12_3` and come from `listAccounts`. Safe names come from 
     - `search` (optional): Space-separated keywords matched against account name, address, and user name, for example `svc-backup 192.0.2.5`.
     - `searchType` (optional): `contains` (default) or `startswith`.
     - `safeName` (optional): Only accounts in this safe.
-    - `platformId` (optional): Only accounts on this platform, for example `WinServerLocal`. Sent as the filter condition `platformId eq`.
-    - `filter` (optional): A filter expression, for example `modificationTime gte 1700000000` or `userName contains admin AND address contains 192.0.2`. Use only `AND` or only `OR` between conditions, in uppercase, with at most eight conditions in all. A lowercase `and` or `or` inside a value isn't read as an operator. The connector joins `safeName` and `platformId` to the filter with `AND`, so a filter that uses `OR` can't be combined with them.
+    - `platformId` (optional): Only accounts on this platform, for example `WinServerLocal`.
+    - `filter` (optional): A filter expression, for example `modificationTime gte 1700000000` or `userName contains admin AND address contains 192.0.2`. The connector joins `safeName` and `platformId` to the filter with `AND`.
     - `savedFilter` (optional): A saved filter: `Regular`, `Recently`, `New`, `Link`, `Deleted`, `PolicyFailures`, `AccessedByUsers`, `ModifiedByUsers`, `ModifiedByCPM`, `DisabledPasswordByUser`, `DisabledPasswordByCPM`, `ScheduledForChange`, `ScheduledForVerify`, `ScheduledForReconcile`, `SuccessfullyReconciled`, `FailedChange`, `FailedVerify`, `FailedReconcile`, `LockedOrNew`, `Locked` (only accounts locked by the service user), or `Favorites`. Can be combined with the other search and filter parameters.
     - `sort` (optional): Property and direction, for example `userName asc`.
     - `offset` (optional): Index of the first result. To read the next page, pass `nextOffset` from the previous result.
@@ -107,12 +108,12 @@ Account IDs look like `12_3` and come from `listAccounts`. Safe names come from 
     - `accountId` (required): The account ID, for example `12_3`.
 
 `getAccountActivity`
-:   Get the newest audit activity of an account. Returns `Activities` (at most `limit`, newest first by `Date`; each with `Date`, `User`, `Action`, `ActionID`, `ClientID`, `MoreInfo`, `Reason`, and `Alert`; `Date` is returned as Privilege Cloud sends it, in epoch seconds or as a UTC date-time), `total` (the number of activities Privilege Cloud reports), `truncated` (`true` when older activities were left out), and `newestFirst` (`false` when a `Date` could not be read, in which case the Privilege Cloud order is kept). The endpoint has no paging, so activities older than the `limit` newest cannot be read.
+:   Get the newest audit activity of an account. The endpoint has no paging, so you can read only the `limit` newest activities. Returns up to `limit` entries in `Activities`, newest first by `Date`. Each entry has `Date`, `User`, `Action`, `ActionID`, `ClientID`, `MoreInfo`, `Reason`, and `Alert`. `Date` comes as Privilege Cloud sends it, in epoch seconds or as a UTC date-time. The result also has `total`, the number of activities Privilege Cloud reports, and `truncated`, which is `true` when older activities were left out. `newestFirst` is `false` when a `Date` couldn't be read, and the activities then keep the Privilege Cloud order.
     - `accountId` (required): The account ID.
     - `limit` (optional): The most activities to return, from 1 to 1000. Defaults to 100.
 
 `addAccount` _(API only)_
-:   Add a privileged account to a safe. Returns the new account record, without the secret. When the account is already in the safe, the action fails with an `Already exists` error that names the account and the safe.
+:   Add a privileged account to a safe. Returns the new account's `id`, `name`, `address`, `userName`, `platformId`, `safeName`, `secretType`, `platformAccountProperties`, `secretManagement`, and `createdTime`, never the secret. When the account is already in the safe, the action fails with an `Already exists` error that names the account and the safe.
     - `safeName` (required): The safe, at most 28 characters. Safe names can't contain `\ / : * < > " . | ? % & +`.
     - `platformId` (required): The platform that manages the account.
     - `address`, `userName`, `name` (optional): The target address, the account's user name, and the account name in the vault. The vault generates a name when you omit it.
@@ -133,7 +134,7 @@ The CPM runs these operations in the background. Each action returns `accountId`
 `changeAccountPassword`
 :   Change the credential to a new random value on the target system and in the vault. Only this account changes unless `changeEntireGroup` is `true`. Accounts in an account group share one credential: to contain a compromised credential of a grouped account, set `changeEntireGroup` to `true`, or the other accounts in the group keep the old value. When the operation completes, `lastModifiedTime` updates.
     - `accountId` (required): The account ID.
-    - `changeEntireGroup` (optional): Only matters for an account in an account group. Defaults to `false`, which changes only this account. The connector always sends the value, as both `ChangeEntireGroup` and `ChangeCredsForGroup`, because the Privilege Cloud docs use both names and the default is `true`. Set `true` to change every account in the group.
+    - `changeEntireGroup` (optional): Only matters for an account in an account group. Defaults to `false`, which changes only this account, even though Privilege Cloud itself defaults to `true`. Set `true` to change every account in the group.
 
 `reconcileAccountCredentials`
 :   Reconcile the account with the platform's reconcile account, so the target system and the vault match again after someone changes the credential outside Privilege Cloud. When the operation completes, `lastReconciledTime` updates.
@@ -161,7 +162,11 @@ The CPM runs these operations in the background. Each action returns `accountId`
     - `limit` (optional): Page size, 1–1,000 (a limit of the connector). Defaults to 25.
 
 `addSafeMember` _(API only)_
-:   Give an existing user, group, or role access to a safe. Always returns `safeName`, `memberName`, `memberType`, `permissions`, `membershipExpirationDate`, `added`, and `alreadyMember`. For a new member, these values come from the member record that Privilege Cloud returns, or from the request when Privilege Cloud answers with an empty body, with `added: true` and `alreadyMember: false`. Other fields of the member record, such as `memberId`, aren't returned; use `listSafeMembers` to read them. When the member is already in the safe (Privilege Cloud answers with HTTP 409 or reports `UserAlreadyMemberException`), the connector doesn't change or read the membership: it returns `added: false`, `alreadyMember: true`, and `null` for `permissions` and `membershipExpirationDate`, so you can run it again without an error. Compare with `listSafeMembers` when the permissions matter. With `membershipExpirationDate`, Privilege Cloud removes the membership by itself at that time, which suits just-in-time access.
+:   Give an existing user, group, or role access to a safe. With `membershipExpirationDate`, Privilege Cloud removes the membership by itself at that time, which suits just-in-time access.
+
+    Always returns `safeName`, `memberName`, `memberType`, `permissions`, `membershipExpirationDate`, `added`, and `alreadyMember`. For a new member, `added` is `true` and `alreadyMember` is `false`. The other values come from the member record that Privilege Cloud returns, or from the request when Privilege Cloud answers with an empty body. To read other fields of the record, such as `memberId`, use `listSafeMembers`.
+
+    When the member is already in the safe, the connector doesn't change or read the membership, so you can run the action again without an error. It returns `added: false`, `alreadyMember: true`, and `null` for `permissions` and `membershipExpirationDate`. If the permissions matter, compare them with `listSafeMembers`.
     - `safeName` (required): The safe name.
     - `memberName` (required): The user, group, or role to add. Can't be `.` or `..`.
     - `memberType` (required): `User`, `Group`, or `Role`.
@@ -170,7 +175,7 @@ The CPM runs these operations in the background. Each action returns `accountId`
     - `membershipExpirationDate` (optional): When the membership ends, in epoch seconds. Must be in the future.
 
 `removeSafeMember` _(API only)_
-:   Remove a member and all of its permissions from a safe. Returns `safeName`, `memberName`, `removed: true`, `alreadyAbsent: false`, and `detail: null`. When Privilege Cloud answers not found (HTTP 404), returns `removed: false`, `alreadyAbsent: true`, and a `detail` that quotes the answer, so you can run it again without an error. Privilege Cloud also answers not found when the safe doesn't exist, so check the safe with `listSafeMembers` when it matters.
+:   Remove a member and all of its permissions from a safe. Returns `safeName`, `memberName`, and `removed: true`. Fails with a `Not found` error when the member isn't in the safe or the safe doesn't exist.
     - `safeName` (required): The safe name.
     - `memberName` (required): The member name, as `listSafeMembers` returns it.
 
@@ -191,11 +196,11 @@ The security events API of Privileged Threat Analytics (PTA) is available only f
 
 ### Vault users [idira-vault-users]
 
-The vault user actions take a numeric user ID. To find it from the user name that an alert carries, use `listUsers`. The `enabled` value in the result of `suspendUser` and `activateUser` repeats what the action requested. To confirm the user's state, read the user with `getVaultUser`, or with `listUsers` and `extendedDetails` set to `true`.
+The vault user actions take a numeric user ID. To find it from the user name that an alert carries, use `listUsers`. The `enabled` value in the result of `disableUser` and `enableUser` repeats what the action requested. To confirm the user's state, read the user with `getVaultUser`, or with `listUsers` and `extendedDetails` set to `true`.
 
 `listUsers`
-:   Find vault users. Returns one page: `value` (the users as Privilege Cloud returns them, each with `id`, `username`, `source`, `userType`, `componentUser`, and `location`), `count` (the `Total` that Privilege Cloud reports), and `nextOffset` when another page follows. If Privilege Cloud ignores the paging parameters and returns every matching user, the connector returns the requested page of that list and calculates `nextOffset` itself. Covers vault users only, not Identity directory accounts. Needs the **Audit users** vault authorization.
-    - `userName` (optional): The exact vault user name, for example `jsmith@corp.example.com`. Sent as the filter condition `userName eq`.
+:   Find vault users. Returns one page: `value` (the users as Privilege Cloud returns them, each with `id`, `username`, `source`, `userType`, `componentUser`, and `location`), `count` (the `Total` that Privilege Cloud reports), and `nextOffset` when another page follows. Covers vault users only, not Identity directory accounts. Needs the **Audit users** vault authorization.
+    - `userName` (optional): The exact vault user name, for example `jsmith@corp.example.com`.
     - `search` (optional): Keywords matched against the user name, first name, and last name.
     - `userType` (optional): Only users of this type, for example `EPVUser`.
     - `componentUser` (optional): `true` returns only component (application) users; `false` returns only personal users.
@@ -204,27 +209,24 @@ The vault user actions take a numeric user ID. To find it from the user name tha
     - `offset` (optional): Index of the first result. To read the next page, pass `nextOffset` from the previous result.
     - `limit` (optional): Page size, 1–1,000. Defaults to 100.
 
-`suspendUser` _(API only)_
-:   Disable a vault user, so the user can no longer sign in to the vault. Privilege Cloud has no manual suspend; disabling is the equivalent. This doesn't change the user's Identity directory account. Returns `userId` and `enabled: false`.
+`disableUser` _(API only)_
+:   Disable a vault user, so the user can no longer sign in to the vault. This doesn't change the user's Identity directory account. Returns `userId` and `enabled: false`.
     - `userId` (required): The numeric vault user ID.
 
-`activateUser` _(API only)_
+`enableUser` _(API only)_
 :   Enable a disabled vault user. It doesn't clear a lockout after failed sign-ins. Returns `userId` and `enabled: true`.
     - `userId` (required): The numeric vault user ID.
 
 `getVaultUser`
-:   Get a vault user as Privilege Cloud returns it, with `id`, `username`, `source`, `userType`, `componentUser`, `location`, `vaultAuthorization`, `authenticationMethod`, and the user's state, such as `enableUser` and `suspended`. The connector adds `enabled`, the user's state read from `enableUser` or, when that is absent, from `enabled` (the Privilege Cloud docs use both names); it is `null` when neither is returned. Use it to confirm `suspendUser` (`enabled` is `false`) and `activateUser` (`enabled` is `true`). `suspended` is `true` after too many failed sign-ins. Needs the **Audit users** vault authorization.
+:   Get a vault user as Privilege Cloud returns it, with `id`, `username`, `source`, `userType`, `componentUser`, `location`, `vaultAuthorization`, `authenticationMethod`, and the user's state, such as `enableUser` and `suspended`. The connector adds `enabled`, which is `true` for an enabled user, `false` for a disabled one, and `null` when Privilege Cloud doesn't return the state. Use it to confirm `disableUser` (`enabled` is `false`) and `enableUser` (`enabled` is `true`). `suspended` is `true` after too many failed sign-ins. Needs the **Audit users** vault authorization.
     - `userId` (required): The numeric vault user ID.
 
 ## Usage notes [idira-usage-notes]
 
-- When Privilege Cloud rate-limits a request (HTTP 429), the connector retries it, for every action: a rate-limited request isn't processed, so a retry can't apply a change twice. Before each retry it waits for the `Retry-After` time when Privilege Cloud sends one, and otherwise for 1, 2, and then 4 seconds. It sends at most 4 requests per action call and waits at most 30 seconds in total. When the limit persists, or the requested wait is longer, the action fails with an error that gives the `Retry-After` wait. Run the action again after that wait. The connector doesn't retry any other error.
+- When Privilege Cloud rate-limits a request (HTTP 429), the action fails with an error that gives the `Retry-After` wait when Privilege Cloud sends one. Run the action again after that wait. The connector doesn't retry any request.
 - Each request times out after 30 seconds, or after the {{kib}} Actions timeout (`xpack.actions.responseTimeout`) when that's shorter.
-- When a request that changes data was sent and then times out, loses its connection, or gets HTTP 500 or higher, Privilege Cloud might have applied the change, and the error says so. A request that was never sent, for example because the host isn't in `xpack.actions.allowedHosts`, the TLS handshake failed, or the host name didn't resolve, doesn't get that note. Check the current state before you run the action again, for example with `getAccountDetails` after a credential operation or `listSafeMembers` after a membership change, so that a rotation isn't queued twice.
-- After HTTP 401, the connector discards its cached access token, and the next call requests a new one.
+- When a request that changes data times out, loses its connection, or gets HTTP 500 or higher, Privilege Cloud might have applied the change, and the error says so. To avoid queuing a rotation twice, check the current state before you run the action again. For example, use `getAccountDetails` after a credential operation, or `listSafeMembers` after a membership change. An error for a request that was never sent doesn't carry that note. This happens, for example, when the host isn't in `xpack.actions.allowedHosts`, the TLS handshake fails, or the host name doesn't resolve.
 - A response larger than `xpack.actions.maxResponseContentLength` (1 MB by default) fails with an error that says so. Request a smaller page with `limit`, narrow the search, or raise the setting.
 - An HTTP 403 error names the permission that the action needs.
-- `listAccounts`, `listSafeMembers`, `listRiskySessions`, `listUsers`, and `getAccountActivity` fail when Privilege Cloud answers with something other than a list, such as an HTML sign-in page or an empty body, and the error quotes what came back. An empty list is a valid answer and returns no items.
-- `getAccountDetails`, `addAccount`, `updateAccount`, and `getVaultUser` fail the same way when the answer isn't a record with an `id`. `addSafeMember` fails when the answer is neither a member record nor an empty body with HTTP 201 or 204.
-- `changeAccountPassword`, `reconcileAccountCredentials`, `verifyAccountCredentials`, `setAccountPassword`, `suspendUser`, `activateUser`, and `removeSafeMember` succeed on an empty body or a JSON answer. They fail when Privilege Cloud answers with text or an HTML page, such as a sign-in page, and the error quotes what came back.
+- When Privilege Cloud answers with something an action doesn't expect, such as an HTML sign-in page, the action fails and the error quotes what came back. For `addAccount` and `setAccountPassword`, which send a secret, the error doesn't quote the answer. An empty list is a valid answer and returns no items.
 - The connector removes leading and trailing spaces from text inputs such as `search`, `filter`, `sort`, and `userName` before it checks them. A value of only spaces counts as not set.

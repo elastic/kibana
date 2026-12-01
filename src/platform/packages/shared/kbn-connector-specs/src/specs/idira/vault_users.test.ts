@@ -18,8 +18,8 @@ describe('Idira Privilege Cloud connector', () => {
 
   describe('vault users', () => {
     it.each([
-      ['suspendUser', 'disable', false],
-      ['activateUser', 'enable', true],
+      ['disableUser', 'disable', false],
+      ['enableUser', 'enable', true],
     ] as const)('%s posts to /Users/{id}/%s', async (name, route, enabled) => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({ status: 200, data: '' });
@@ -37,14 +37,14 @@ describe('Idira Privilege Cloud connector', () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(httpError(status));
 
-      await expect(run('suspendUser', ctx, { userId: 42 })).rejects.toThrow(
+      await expect(run('disableUser', ctx, { userId: 42 })).rejects.toThrow(
         'Identity Administration'
       );
     });
 
     it('explains the 403 and 404 answers for Identity-managed users in both descriptions', () => {
-      expect(Idira.actions.suspendUser.description).toContain('answer 403 or 404');
-      expect(Idira.actions.activateUser.description).toContain('answer 403 or 404');
+      expect(Idira.actions.disableUser.description).toContain('answer 403 or 404');
+      expect(Idira.actions.enableUser.description).toContain('answer 403 or 404');
     });
 
     it.each([
@@ -107,22 +107,22 @@ describe('Idira Privilege Cloud connector', () => {
       expect(user).toMatchObject({ ...state, enabled });
     });
 
-    it('reads back the state that suspendUser set, by the userId it returned', async () => {
+    it('reads back the state that disableUser set, by the userId it returned', async () => {
       const { ctx, request } = createContext();
       request
         .mockResolvedValueOnce({ status: 200, data: '' })
         .mockResolvedValueOnce({ status: 200, data: USER });
 
-      const suspended = (await run('suspendUser', ctx, { userId: 42 })) as { userId: number };
+      const suspended = (await run('disableUser', ctx, { userId: 42 })) as { userId: number };
       const user = (await run('getVaultUser', ctx, { userId: suspended.userId })) as typeof USER;
       expect(user.enableUser).toBe(false);
       expect((user as unknown as { enabled: boolean }).enabled).toBe(false);
       expect(sent(request, 1).url).toBe(`${BASE}/Users/42`);
     });
 
-    it('uses the same user ID check as suspendUser and activateUser', () => {
-      expect(Idira.actions.getVaultUser.input).toBe(Idira.actions.suspendUser.input);
-      expect(Idira.actions.getVaultUser.input).toBe(Idira.actions.activateUser.input);
+    it('uses the same user ID check as disableUser and enableUser', () => {
+      expect(Idira.actions.getVaultUser.input).toBe(Idira.actions.disableUser.input);
+      expect(Idira.actions.getVaultUser.input).toBe(Idira.actions.enableUser.input);
     });
 
     it('is an agent tool with scope read that confirms a disable or enable', () => {
@@ -130,7 +130,7 @@ describe('Idira Privilege Cloud connector', () => {
       expect(action.isTool).toBe(true);
       expect(action.scope).toBe('read');
       expect(action.description).toContain('confirm that a vault user was disabled or enabled');
-      expect(action.description).toContain('enableUser');
+      expect(action.description).toContain('plus enabled: the user state');
       expect(action.description).toContain('Audit users');
     });
 
@@ -155,7 +155,7 @@ describe('Idira Privilege Cloud connector', () => {
     it.each([
       ['<html><title>Sign in</title></html>', 'an HTML page titled "Sign in"'],
       ['', 'an empty body'],
-      [{ username: 'jdoe' }, 'a JSON body without an id'],
+      [{ username: 'jdoe' }, 'a JSON body without the id'],
     ])('fails on a 200 whose body is not a user record: %j', async (data, described) => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({ status: 200, data });
@@ -168,8 +168,8 @@ describe('Idira Privilege Cloud connector', () => {
 
   describe('repeat calls and unknown users', () => {
     it.each([
-      ['suspendUser', 'disable', false],
-      ['activateUser', 'enable', true],
+      ['disableUser', 'disable', false],
+      ['enableUser', 'enable', true],
     ] as const)(
       '%s called twice posts /%s again and returns the same state',
       async (name, route, enabled) => {
@@ -185,11 +185,11 @@ describe('Idira Privilege Cloud connector', () => {
       }
     );
 
-    it('activateUser of an unknown user fails with a not-found error naming the user, after one request', async () => {
+    it('enableUser of an unknown user fails with a not-found error naming the user, after one request', async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(httpError(404));
 
-      await expect(run('activateUser', ctx, { userId: 999 })).rejects.toThrow('vault user 999');
+      await expect(run('enableUser', ctx, { userId: 999 })).rejects.toThrow('vault user 999');
       expect(request).toHaveBeenCalledTimes(1);
     });
   });

@@ -28,33 +28,44 @@ export class IdiraApiError extends Error {
   }
 }
 
-export const isNotFound = (error: unknown): boolean =>
-  error instanceof IdiraApiError && error.status === 404;
+/** Privilege Cloud tenant hosts: <subdomain>.privilegecloud.cyberark.cloud, or .com before Shared Services. */
+const PRIVILEGE_CLOUD_HOST_SUFFIXES = [
+  '.privilegecloud.cyberark.cloud',
+  '.privilegecloud.cyberark.com',
+] as const;
 
-/** Hosts the Privilege Cloud URL may reach over plain http: a proxy or test server on this host only. */
-const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** Identity tenant hosts, which issue the platform token: <tenant-id>.id.cyberark.cloud. */
+const IDENTITY_HOST_SUFFIXES = ['.id.cyberark.cloud'] as const;
 
 /**
- * Whether a URL is safe to send a credential to: https, or http to a loopback host only.
- * Unparseable values pass here; the URL schemas reject them.
+ * Whether a URL is https on a subdomain of one of the hosts. Unparseable values pass here; the URL
+ * schemas reject them.
  */
-export const isSecureApiUrl = (url: string): boolean => {
+const isHttpsOnHost = (url: string, suffixes: readonly string[]): boolean => {
   try {
     const { protocol, hostname } = new URL(url);
-    if (protocol !== 'https:') {
-      return protocol === 'http:' && LOOPBACK_HOSTS.has(hostname);
-    }
-    return true;
+    return (
+      protocol === 'https:' &&
+      suffixes.some((suffix) => hostname.endsWith(suffix) && hostname.length > suffix.length)
+    );
   } catch {
     return true;
   }
 };
 
+/** Whether a URL is an https Privilege Cloud tenant address, the only host that gets the access token. */
+export const isSecureApiUrl = (url: string): boolean =>
+  isHttpsOnHost(url, PRIVILEGE_CLOUD_HOST_SUFFIXES);
+
+/** Whether a URL is an https identity tenant address, the only host that gets the client secret. */
+export const isSecureTokenUrl = (url: string): boolean =>
+  isHttpsOnHost(url, IDENTITY_HOST_SUFFIXES);
+
 export const INSECURE_API_URL_MESSAGE =
-  'The Privilege Cloud URL must use https (http is accepted only for localhost), because every request carries the access token.';
+  'The Privilege Cloud URL must be an https address on privilegecloud.cyberark.cloud or privilegecloud.cyberark.com, for example https://your-subdomain.privilegecloud.cyberark.cloud, because every request carries the access token.';
 
 export const INSECURE_TOKEN_URL_MESSAGE =
-  'The token URL must use https (http is accepted only for localhost), because the token request carries the client secret. Enter the https token URL of your identity tenant, and rotate the client secret if it was sent over http.';
+  'The token URL must be an https address on id.cyberark.cloud, for example https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken, because the token request carries the client secret.';
 
 /**
  * Whether a URL has no query string or fragment. The connector appends the API path to the
@@ -76,9 +87,10 @@ export const API_URL_QUERY_MESSAGE =
 /**
  * The configured Privilege Cloud URL without trailing slashes and without a trailing
  * /PasswordVault or /PasswordVault/API, which users often paste from the portal address.
- * Refuses a Privilege Cloud URL that is not https (http only for loopback) or that has a query
- * string or fragment. The token URL is refused when the connector is saved; the check here
- * covers a connector saved before that rule existed.
+ * Refuses a Privilege Cloud URL that is not an https Privilege Cloud address or that has a query
+ * string or fragment, and a token URL that is not an https identity tenant address. Both are
+ * refused when the connector is saved; the check here covers a connector saved before that rule
+ * existed.
  */
 export const getApiUrl = (ctx: ActionContext): string => {
   const raw = ctx.config?.apiUrl;
@@ -93,7 +105,7 @@ export const getApiUrl = (ctx: ActionContext): string => {
     throw new IdiraApiError(API_URL_QUERY_MESSAGE);
   }
   const tokenUrl = ctx.secrets?.tokenUrl;
-  if (typeof tokenUrl === 'string' && !isSecureApiUrl(tokenUrl.trim())) {
+  if (typeof tokenUrl === 'string' && !isSecureTokenUrl(tokenUrl.trim())) {
     throw new IdiraApiError(INSECURE_TOKEN_URL_MESSAGE);
   }
   return configured.replace(/\/+$/, '').replace(/\/passwordvault(\/api)?$/i, '');
@@ -184,25 +196,6 @@ const waitHint = (headers: unknown): string => {
       )} s before the next request (Retry-After).`;
 };
 
-/** Most requests one call sends when Privilege Cloud keeps answering 429: the first and 3 retries. */
-export const MAX_ATTEMPTS = 4;
-/**
- * Longest total time one call waits between attempts, a Retry-After included. A wait that would go
- * past it fails the call at once with the rate-limit error, so an action never hangs for minutes.
- */
-export const MAX_TOTAL_RETRY_WAIT_MS = 30_000;
-/** First backoff without a Retry-After; it doubles on each retry (1 s, 2 s, 4 s). */
-export const INITIAL_BACKOFF_MS = 1_000;
-
-/** Indirection so tests can skip the real waits. */
-export const retryTiming = {
-  sleep: (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms)),
-};
-
-/** The wait before retry `attempt` (1-based): the Retry-After when given, else exponential backoff. */
-export const retryDelay = (retryAfterHeader: unknown, attempt: number): number =>
-  parseRetryAfter(retryAfterHeader) ?? INITIAL_BACKOFF_MS * 2 ** (attempt - 1);
-
 export interface IdiraRequestOptions {
   method: Method;
   /** Path below /PasswordVault/API, starting with "/". Every interpolated value must already be encoded. */
@@ -253,12 +246,7 @@ const withoutShortSecrets = (text: string, secrets: Array<string | undefined> = 
  * then timed out, lost its connection or got a 5xx answer, the message says the change may have been
  * applied; a request that was never sent does not get that note.
  */
-export const formatIdiraError = (
-  error: unknown,
-  options: IdiraRequestOptions,
-  /** Requests sent for this call, retries included; used in the 429 message. */
-  attempts = 1
-): IdiraApiError => {
+export const formatIdiraError = (error: unknown, options: IdiraRequestOptions): IdiraApiError => {
   const label = `${options.method.toUpperCase()} ${API_BASE_PATH}${options.path}`;
   const isWrite = options.method.toUpperCase() !== 'GET';
   if (isResponseTooLarge(error)) {
@@ -304,13 +292,7 @@ export const formatIdiraError = (
   } else if (status === 409) {
     message = `Already exists: ${options.conflictTarget ?? options.target} (${detail}).`;
   } else if (status === 429) {
-    const retried =
-      attempts > 1
-        ? ` Still rate limited after ${attempts} attempts.`
-        : ` The connector did not retry, because the wait is longer than the ${
-            MAX_TOTAL_RETRY_WAIT_MS / 1000
-          } s it waits per call.`;
-    message = `Rate limited by Privilege Cloud on ${label} (${detail}).${retried}${
+    message = `Rate limited by Privilege Cloud on ${label} (${detail}).${
       wait || ' Wait, then run the action again.'
     }`;
   } else if (status >= 500) {
@@ -329,12 +311,8 @@ export const formatIdiraError = (
 };
 
 /**
- * Sends one request to the Privilege Cloud API. Only a 429 is retried, for every method: a
- * rate-limited request was not processed, so resending it cannot apply a change twice. Each retry
- * waits the Retry-After when Privilege Cloud sends one, else 1 s, 2 s, then 4 s; after MAX_ATTEMPTS
- * requests, or when the next wait would pass MAX_TOTAL_RETRY_WAIT_MS in total, the action fails with
- * the vendor's answer and its Retry-After hint. Every other error, 5xx included, is never retried, so
- * a write that may have been applied is never sent twice. Each request times out after
+ * Sends one request to the Privilege Cloud API. Nothing is retried: an error, a 429 included, fails
+ * the action with the vendor's answer and its Retry-After hint. Each request times out after
  * requestTimeout(ctx). The access token comes from the auth type, which caches it and drops it after
  * a 401, so the next call requests a fresh one.
  */
@@ -343,37 +321,20 @@ export const idiraRequest = async <T>(
   options: IdiraRequestOptions
 ): Promise<{ status: number; data: T }> => {
   const url = `${getApiUrl(ctx)}${API_BASE_PATH}${options.path}`;
-  let waitedMs = 0;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const response = await ctx.client.request<T>({
-        method: options.method,
-        url,
-        params: options.params,
-        data: options.data,
-        timeout: requestTimeout(ctx),
-        // Never follow a redirect: the API does not send one, and following it would send the
-        // request to another host.
-        maxRedirects: 0,
-      });
-      return { status: response.status, data: response.data };
-    } catch (error) {
-      const response = isAxiosError(error) ? error.response : undefined;
-      if (response?.status !== 429 || attempt >= MAX_ATTEMPTS) {
-        throw formatIdiraError(error, options, attempt);
-      }
-      const delay = retryDelay(response.headers?.['retry-after'], attempt);
-      if (waitedMs + delay > MAX_TOTAL_RETRY_WAIT_MS) {
-        throw formatIdiraError(error, options, attempt);
-      }
-      waitedMs += delay;
-      ctx.log?.debug?.(
-        `Privilege Cloud ${options.method.toUpperCase()} ${API_BASE_PATH}${
-          options.path
-        } answered 429; retrying in ${delay} ms (attempt ${attempt + 1} of ${MAX_ATTEMPTS})`
-      );
-      await retryTiming.sleep(delay);
-    }
+  try {
+    const response = await ctx.client.request<T>({
+      method: options.method,
+      url,
+      params: options.params,
+      data: options.data,
+      timeout: requestTimeout(ctx),
+      // Never follow a redirect: the API does not send one, and following it would send the
+      // request to another host.
+      maxRedirects: 0,
+    });
+    return { status: response.status, data: response.data };
+  } catch (error) {
+    throw formatIdiraError(error, options);
   }
 };
 
@@ -405,13 +366,6 @@ export const isEmptyBody = (data: unknown): boolean =>
   data === undefined || data === null || (typeof data === 'string' && data.trim() === '');
 
 /**
- * The article for a field name, by its sound: "an" before a vowel sound (an id, an Activities
- * list), "a" before a consonant sound, including a "u" or "eu" read as "you" (a Users list).
- */
-export const articleFor = (word: string): 'a' | 'an' =>
-  /^[aeiou]/i.test(word) && !/^(us|uni|eu)/i.test(word) ? 'an' : 'a';
-
-/**
  * What a response body that is not the expected JSON list contains, quoting the upstream text: the
  * vendor's error, an HTML page title, or the start of a text body.
  */
@@ -433,7 +387,7 @@ export const describeUnexpectedBody = (data: unknown, field = 'value', noun = 'l
       body.ErrorMessage
     }`;
   }
-  return `a JSON body without ${articleFor(field)} ${field}${noun ? ` ${noun}` : ''}`;
+  return `a JSON body without the ${field}${noun ? ` ${noun}` : ''}`;
 };
 
 /**
@@ -468,19 +422,22 @@ export const isRecordBody = (data: unknown, field = 'id'): data is Record<string
 
 /**
  * The error for an answer whose body is not the record an action returns (an HTML page, a text, an
- * empty body, an object without the record's ID), so it is never reported as a success.
+ * empty body, an object without the record's ID), so it is never reported as a success. When the
+ * call sent a secret, the body is not quoted at all, because the answer may echo the secret.
  */
 export const unexpectedRecordBodyError = (
-  options: Pick<IdiraRequestOptions, 'method' | 'path' | 'target'>,
+  options: Pick<IdiraRequestOptions, 'method' | 'path' | 'target' | 'redact'>,
   status: number,
   data: unknown,
   record: string,
   field = 'id'
 ): IdiraApiError =>
   new IdiraApiError(
-    `Privilege Cloud answered ${options.method} ${API_BASE_PATH}${
-      options.path
-    } with HTTP ${status} and ${describeUnexpectedBody(data, field, '')} instead of ${record} (${
+    `Privilege Cloud answered ${options.method} ${API_BASE_PATH}${options.path} with HTTP ${status} and ${
+      options.redact?.some(Boolean)
+        ? 'an unexpected body (not quoted, because the request carried a secret)'
+        : describeUnexpectedBody(data, field, '')
+    } instead of ${record} (${
       options.target
     }). Check the Privilege Cloud URL: enter the tenant's Privilege Cloud address, not the portal or identity tenant address.`
   );
@@ -501,7 +458,7 @@ export const idiraRecord = async (
 /**
  * Sends one write request whose answer is an empty body or JSON (the record or value the API
  * documents). A text or HTML body on a 2xx answer, such as a sign-in or proxy page, is an error,
- * never a success. The quoted body is redacted like an error message.
+ * never a success. The body is not quoted when the call sent a secret.
  */
 export const idiraWrite = async (
   ctx: ActionContext,
@@ -509,14 +466,7 @@ export const idiraWrite = async (
 ): Promise<{ status: number; data: unknown }> => {
   const answer = await idiraRequest<unknown>(ctx, options);
   if (typeof answer.data === 'string' && !isEmptyBody(answer.data)) {
-    const body = withoutShortSecrets(answer.data, options.redact);
-    const { message } = unexpectedRecordBodyError(
-      options,
-      answer.status,
-      body,
-      'an empty or JSON answer'
-    );
-    throw new IdiraApiError(redactSecrets(message, options.redact));
+    throw unexpectedRecordBodyError(options, answer.status, answer.data, 'an empty or JSON answer');
   }
   return answer;
 };
@@ -599,7 +549,7 @@ export const nextOffsetFromTotal = (
 
 /**
  * Reads one page of an offset/limit collection whose items are in `field` and whose size is in
- * Total, with no nextLink (LiveSessions). Returns the same shape as idiraPage.
+ * Total, with no nextLink (LiveSessions, Users). Returns the same shape as idiraPage.
  */
 export const idiraTotalPage = async <T>(
   ctx: ActionContext,
@@ -607,31 +557,15 @@ export const idiraTotalPage = async <T>(
     offset: number;
     limit: number;
     field: string;
-    /**
-     * The API may ignore the paging parameters and return every item (Get users documents
-     * pageOffset and pageSize for self-hosted vaults only). When more than `limit` items come
-     * back, the answer is read as the whole list: the connector returns the page at `offset` of it
-     * and the next offset itself.
-     */
-    pageLocallyWhenUnpaged?: boolean;
   }
 ): Promise<PageResult<T>> => {
-  const { field, offset, limit, pageLocallyWhenUnpaged, ...request } = options;
+  const { field, offset, limit, ...request } = options;
   const { status, data } = await idiraRequest<Record<string, unknown>>(ctx, request);
   if (!isListBody(data, field)) {
     throw unexpectedListBodyError(request, status, data, field);
   }
   const items = data[field] as T[];
   const total = data.Total ?? data.total;
-  if (pageLocallyWhenUnpaged && items.length > limit) {
-    const value = items.slice(offset, offset + limit);
-    const next = offset + limit;
-    return {
-      value,
-      count: typeof total === 'number' ? total : items.length,
-      ...(next < items.length ? { nextOffset: next } : {}),
-    };
-  }
   const value = items;
   const nextOffset = nextOffsetFromTotal(total, offset, value.length, limit);
   return {

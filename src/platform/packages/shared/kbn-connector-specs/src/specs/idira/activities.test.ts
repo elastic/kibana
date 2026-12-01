@@ -206,7 +206,7 @@ describe('Idira Privilege Cloud connector', () => {
     it.each([
       ['<html><head><title>Sign In</title></head></html>', 'an HTML page titled "Sign In"'],
       ['', 'an empty body'],
-      [{ count: 3 }, 'a JSON body without an Activities list'],
+      [{ count: 3 }, 'a JSON body without the Activities list'],
     ])('fails on HTTP 200 with %p instead of reporting no activity', async (data, what) => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({ status: 200, data });

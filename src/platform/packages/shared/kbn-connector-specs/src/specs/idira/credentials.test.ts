@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { retryTiming } from './client';
 import { Idira } from './idira';
 import { ChangeAccountPasswordInputSchema, SetAccountPasswordInputSchema } from './types';
 import { BASE, httpError, createContext, run, sent } from './test_helpers';
@@ -102,30 +101,14 @@ describe('Idira Privilege Cloud connector', () => {
       expect(request).toHaveBeenCalledTimes(1);
     });
 
-    it('retries a rate-limited CPM operation, which was not queued, and reports the wait when it persists', async () => {
-      const sleep = jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
+    it('sends a rate-limited CPM operation once and reports the wait', async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(httpError(429, {}, { 'retry-after': '30' }));
 
       await expect(run('verifyAccountCredentials', ctx, { accountId: '12_3' })).rejects.toThrow(
-        'Still rate limited after 2 attempts. Privilege Cloud asks to wait 30 s before the next request (Retry-After).'
+        'Privilege Cloud asks to wait 30 s before the next request (Retry-After).'
       );
-      expect(request).toHaveBeenCalledTimes(2);
-      expect(sleep).toHaveBeenCalledWith(30_000);
-    });
-
-    it('queues a CPM operation once the rate limit clears', async () => {
-      jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-      const { ctx, request } = createContext();
-      request
-        .mockRejectedValueOnce(httpError(429))
-        .mockResolvedValueOnce({ status: 200, data: '' });
-
-      await expect(run('changeAccountPassword', ctx, { accountId: '12_3' })).resolves.toEqual({
-        accountId: '12_3',
-        queued: true,
-      });
-      expect(request).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenCalledTimes(1);
     });
   });
 

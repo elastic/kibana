@@ -38,10 +38,10 @@ import {
   INSECURE_TOKEN_URL_MESSAGE,
   isListBody,
   isEmptyBody,
-  isNotFound,
   membersPath,
   memberPath,
   isSecureApiUrl,
+  isSecureTokenUrl,
   pathSegment,
   unexpectedListBodyError,
   unexpectedRecordBodyError,
@@ -114,6 +114,20 @@ const queueCpmOperation = async (
   return { accountId, queued: true };
 };
 
+/** The account fields addAccount returns; anything else the API echoes, such as the secret, is left out. */
+const NEW_ACCOUNT_FIELDS = [
+  'id',
+  'name',
+  'address',
+  'userName',
+  'platformId',
+  'safeName',
+  'secretType',
+  'platformAccountProperties',
+  'secretManagement',
+  'createdTime',
+] as const;
+
 /** The account addAccount creates, for the 409 message: its name, or user name and address, and its safe. */
 const describeNewAccount = (input: AddAccountInput): string => {
   const account = input.name ?? [input.userName, input.address].filter(Boolean).join('@');
@@ -137,7 +151,7 @@ const setUserEnabled = async (ctx: ActionContext, userId: number, enabled: boole
  * client secret, before any action handler runs, so a check inside a handler would come too late.
  */
 const TokenUrlSchema = lazySchema(() =>
-  z.url().max(2048).refine(isSecureApiUrl, INSECURE_TOKEN_URL_MESSAGE)
+  z.url().max(2048).refine(isSecureTokenUrl, INSECURE_TOKEN_URL_MESSAGE)
 );
 
 export const Idira: ConnectorSpec = {
@@ -213,7 +227,7 @@ export const Idira: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Search privileged accounts in the vault. Use it first to turn what an alert carries (an account user name, a host address) into an account ID: pass those as search keywords, and narrow with safeName, platformId, a raw filter (only AND or only OR between conditions, at most 8 in all) or a savedFilter such as FailedChange or Recently. Returns one page: value (accounts with id, name, address, userName, platformId, safeName, secretType and secretManagement), count (matching accounts), and nextOffset when another page follows; call again with offset set to nextOffset. Only covers safes where the service user has List accounts.',
+        'Search privileged accounts in the vault. Use it first to turn what an alert carries (an account user name, a host address) into an account ID: pass those as search keywords, and narrow with safeName, platformId, a raw filter or a savedFilter such as FailedChange or Recently. Returns one page: value (accounts with id, name, address, userName, platformId, safeName, secretType and secretManagement), count (matching accounts), and nextOffset when another page follows; call again with offset set to nextOffset. Only covers safes where the service user has List accounts.',
       input: ListAccountsInputSchema,
       handler: async (ctx, input: ListAccountsInput) => {
         const offset = input.offset ?? 0;
@@ -376,10 +390,10 @@ export const Idira: ConnectorSpec = {
       isTool: false,
       scope: 'write',
       description:
-        'Onboard a privileged account into a safe so the vault stores and the CPM manages its credential. safeName and platformId are required; address, userName, name, secretType, secret (initial credential, passed straight to Privilege Cloud and never stored, logged or returned by the connector), platformAccountProperties and secretManagement are optional. Returns the new account record, including its id, without the secret. Fails with "Already exists" when the account is already in the safe. Needs Add accounts on the safe (and Update account properties when setting properties).',
+        'Onboard a privileged account into a safe so the vault stores and the CPM manages its credential. safeName and platformId are required; address, userName, name, secretType, secret (initial credential, passed straight to Privilege Cloud and never stored, logged or returned by the connector), platformAccountProperties and secretManagement are optional. Returns the id, name, address, userName, platformId, safeName, secretType, platformAccountProperties, secretManagement and createdTime of the new account, never the secret. Fails with "Already exists" when the account is already in the safe. Needs Add accounts on the safe (and Update account properties when setting properties).',
       input: AddAccountInputSchema,
-      handler: async (ctx, input: AddAccountInput) =>
-        idiraRecord(
+      handler: async (ctx, input: AddAccountInput) => {
+        const account = await idiraRecord(
           ctx,
           {
             method: 'POST',
@@ -391,7 +405,14 @@ export const Idira: ConnectorSpec = {
             redact: [input.secret],
           },
           'the new account record'
-        ),
+        );
+        return Object.fromEntries(
+          NEW_ACCOUNT_FIELDS.filter((field) => field in account).map((field) => [
+            field,
+            account[field],
+          ])
+        );
+      },
     },
 
     updateAccount: {
@@ -500,8 +521,11 @@ export const Idira: ConnectorSpec = {
           memberName: member.memberName ?? input.memberName,
           memberType: member.memberType ?? input.memberType,
           permissions: member.permissions ?? input.permissions,
+          // An explicit null from the vault means the membership does not expire: keep it.
           membershipExpirationDate:
-            member.membershipExpirationDate ?? input.membershipExpirationDate ?? null,
+            member.membershipExpirationDate !== undefined
+              ? member.membershipExpirationDate
+              : (input.membershipExpirationDate ?? null),
           added: true,
           alreadyMember: false,
         };
@@ -513,51 +537,30 @@ export const Idira: ConnectorSpec = {
       isTool: false,
       scope: 'destroy',
       description:
-        'Remove a member, and all of its permissions, from a safe: the fastest way to cut access to the accounts in it without touching the credentials. Returns safeName, memberName, removed: true, alreadyAbsent: false and detail: null. When the API answers not found, returns removed: false, alreadyAbsent: true and detail, which quotes the answer, so a repeated call is safe; the API also answers not found when the safe does not exist, so confirm with listSafeMembers when it matters. Record the permissions with listSafeMembers first: addSafeMember restores them. Needs Manage Safe members on the safe.',
+        'Remove a member, and all of its permissions, from a safe: the fastest way to cut access to the accounts in it without touching the credentials. Returns safeName, memberName and removed: true. Fails with "Not found" when the member is not in the safe or the safe does not exist. Record the permissions with listSafeMembers first: addSafeMember restores them. Needs Manage Safe members on the safe.',
       input: RemoveSafeMemberInputSchema,
       handler: async (ctx, input: RemoveSafeMemberInput) => {
-        try {
-          await idiraWrite(ctx, {
-            method: 'DELETE',
-            path: memberPath(input.safeName, input.memberName),
-            permission: MANAGE_MEMBERS,
-            target: `member ${input.memberName} of safe ${input.safeName}`,
-          });
-        } catch (error) {
-          if (isNotFound(error)) {
-            return {
-              safeName: input.safeName,
-              memberName: input.memberName,
-              removed: false,
-              alreadyAbsent: true,
-              detail: `${
-                (error as Error).message
-              } The member is not in the safe, or the safe does not exist.`,
-            };
-          }
-          throw error;
-        }
-        return {
-          safeName: input.safeName,
-          memberName: input.memberName,
-          removed: true,
-          alreadyAbsent: false,
-          detail: null,
-        };
+        await idiraWrite(ctx, {
+          method: 'DELETE',
+          path: memberPath(input.safeName, input.memberName),
+          permission: MANAGE_MEMBERS,
+          target: `member ${input.memberName} of safe ${input.safeName}`,
+        });
+        return { safeName: input.safeName, memberName: input.memberName, removed: true };
       },
     },
 
-    suspendUser: {
+    disableUser: {
       // Not offered to agents: disabling a vault user cuts production access at once.
       isTool: false,
       scope: 'destroy',
       description:
-        'Disable a vault user by numeric user ID so it can no longer log on to the vault (Privilege Cloud has no manual suspend; disable is the equivalent). Acts on vault users only, never on the Identity directory account; users managed in Identity Administration answer 403 or 404. Returns userId and enabled: false. Reverse with activateUser.',
+        'Disable a vault user by numeric user ID so it can no longer log on to the vault. Acts on vault users only, never on the Identity directory account; users managed in Identity Administration answer 403 or 404. Returns userId and enabled: false. Reverse with enableUser.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) => setUserEnabled(ctx, input.userId, false),
     },
 
-    activateUser: {
+    enableUser: {
       // Not offered to agents: it lifts the containment of a disabled user.
       isTool: false,
       scope: 'destroy',
@@ -590,7 +593,6 @@ export const Idira: ConnectorSpec = {
             pageOffset: offset,
             pageSize: limit,
           },
-          pageLocallyWhenUnpaged: true,
           permission: AUDIT_USERS,
           target: 'vault users',
         });
@@ -601,7 +603,7 @@ export const Idira: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Get one vault user by numeric user ID, as Privilege Cloud returns it (id, username, source, userType, componentUser, location, vaultAuthorization, authenticationMethod, and state fields such as enableUser and suspended, true after too many failed logons), plus enabled: the user state read from enableUser or, when absent, enabled (false while the user is disabled, true once it is enabled again, null when neither is returned). Use it to confirm that a vault user was disabled or enabled. Vault users only, not Identity directory accounts. Needs the Audit users vault authorization.',
+        'Get one vault user by numeric user ID, as Privilege Cloud returns it (id, username, source, userType, componentUser, location, vaultAuthorization, authenticationMethod, and state fields such as suspended, true after too many failed logons), plus enabled: the user state (false while the user is disabled, true once it is enabled again, null when Privilege Cloud returns no state). Use it to confirm that a vault user was disabled or enabled. Vault users only, not Identity directory accounts. Needs the Audit users vault authorization.',
       input: UserIdInputSchema,
       handler: async (ctx, input: UserIdInput) =>
         withEnabledState(

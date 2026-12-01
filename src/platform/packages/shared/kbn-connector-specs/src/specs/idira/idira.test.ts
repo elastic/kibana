@@ -36,8 +36,8 @@ describe('Idira Privilege Cloud connector', () => {
           'listSafeMembers',
           'addSafeMember',
           'removeSafeMember',
-          'suspendUser',
-          'activateUser',
+          'disableUser',
+          'enableUser',
           'getVaultUser',
           'listRiskySessions',
           'listUsers',
@@ -58,8 +58,8 @@ describe('Idira Privilege Cloud connector', () => {
       'updateAccount',
       'addSafeMember',
       'removeSafeMember',
-      'suspendUser',
-      'activateUser',
+      'disableUser',
+      'enableUser',
     ];
     const TOOLS = Object.keys(Idira.actions).filter((name) => !NOT_TOOLS.includes(name));
 
@@ -114,11 +114,11 @@ describe('Idira Privilege Cloud connector', () => {
       ['setAccountPassword', 'destroy'],
       ['updateAccount', 'destroy'],
       ['removeSafeMember', 'destroy'],
-      ['suspendUser', 'destroy'],
+      ['disableUser', 'destroy'],
       // Both change existing state: a failed verification marks the account as failed, and
       // enabling a user changes the user's state.
       ['verifyAccountCredentials', 'destroy'],
-      ['activateUser', 'destroy'],
+      ['enableUser', 'destroy'],
       ['addAccount', 'write'],
       ['addSafeMember', 'write'],
     ] as const)('%s has scope %s', (name, scope) => {
@@ -139,16 +139,19 @@ describe('Idira Privilege Cloud connector', () => {
       expect(authType.overrides?.meta?.tokenEndpointAuthMethod).toEqual({ hidden: true });
     });
 
-    it('rejects a Privilege Cloud URL over plain http to a remote host', () => {
+    it.each([
+      [API_URL, true],
+      ['https://acme.privilegecloud.cyberark.com', true],
+      ['http://acme.privilegecloud.cyberark.cloud', false],
+      ['http://localhost:18080', false],
+      ['https://evil.example.com', false],
+      ['https://acme.privilegecloud.cyberark.cloud.evil.example.com', false],
+    ])('accepts the Privilege Cloud URL %s: %s', (apiUrl, accepted) => {
       const schema = Idira.schema;
       if (!schema) {
         throw new Error('the connector defines no config schema');
       }
-      expect(schema.safeParse({ apiUrl: API_URL }).success).toBe(true);
-      expect(schema.safeParse({ apiUrl: 'http://localhost:18080' }).success).toBe(true);
-      expect(
-        schema.safeParse({ apiUrl: 'http://acme.privilegecloud.cyberark.cloud' }).success
-      ).toBe(false);
+      expect(schema.safeParse({ apiUrl }).success).toBe(accepted);
     });
 
     it.each(['?tenant=acme', '#portal', '?'])(
@@ -173,11 +176,13 @@ describe('Idira Privilege Cloud connector', () => {
         clientSecret: 'client-secret',
       };
 
-      it.each([
-        'https://abc1234.id.cyberark.cloud/oauth2/platformtoken',
-        'http://localhost:18080/oauth2/platformtoken',
-      ])('accepts %s', (tokenUrl) => {
-        expect(secretsSchema.schema.safeParse({ ...secrets, tokenUrl }).success).toBe(true);
+      it('accepts the https token URL of an identity tenant', () => {
+        expect(
+          secretsSchema.schema.safeParse({
+            ...secrets,
+            tokenUrl: 'https://abc1234.id.cyberark.cloud/oauth2/platformtoken',
+          }).success
+        ).toBe(true);
       });
 
       it('caps the token URL at 2048 characters', () => {
@@ -192,13 +197,17 @@ describe('Idira Privilege Cloud connector', () => {
         ).toBe(false);
       });
 
-      it('rejects plain http to a remote host and says why', () => {
-        const result = secretsSchema.schema.safeParse({
-          ...secrets,
-          tokenUrl: 'http://abc1234.id.cyberark.cloud/oauth2/platformtoken',
-        });
+      it.each([
+        'http://abc1234.id.cyberark.cloud/oauth2/platformtoken',
+        'http://localhost:18080/oauth2/platformtoken',
+        'https://token.example.com/oauth2/platformtoken',
+        'https://acme.privilegecloud.cyberark.cloud/oauth2/platformtoken',
+      ])('rejects the token URL %s and says why', (tokenUrl) => {
+        const result = secretsSchema.schema.safeParse({ ...secrets, tokenUrl });
         expect(result.success).toBe(false);
-        expect(JSON.stringify(result.error?.issues)).toContain('The token URL must use https');
+        expect(JSON.stringify(result.error?.issues)).toContain(
+          'The token URL must be an https address on id.cyberark.cloud'
+        );
       });
 
       it('keeps the help text and the allowed-hosts check of the token URL field', () => {
@@ -306,7 +315,7 @@ describe('Idira Privilege Cloud connector', () => {
         'the error PASWS006E: Unauthorized',
       ],
       [{ ErrorMessage: 'Bad host' }, 'the error Bad host'],
-      [{ accounts: [] }, 'a JSON body without a value list'],
+      [{ accounts: [] }, 'a JSON body without the value list'],
     ])('describeUnexpectedBody(%p) -> %p', (data, expected) => {
       expect(describeUnexpectedBody(data)).toBe(expected);
     });
@@ -335,7 +344,7 @@ describe('Idira Privilege Cloud connector', () => {
         'an HTML page titled "Privilege Cloud Sign In"',
       ],
       ['an empty body', '', 'an empty body'],
-      ['a JSON body without a value list', {}, 'a JSON body without a value list'],
+      ['a JSON body without the value list', {}, 'a JSON body without the value list'],
       [
         'a vendor error with status 200',
         { ErrorCode: 'PASWS006E', ErrorMessage: 'Session expired' },

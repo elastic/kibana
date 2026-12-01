@@ -21,9 +21,9 @@ describe('Idira Privilege Cloud connector', () => {
       ['<html><head><title>Sign in</title></head></html>', 'an HTML page titled "Sign in"'],
       ['OK', 'the text "OK"'],
       ['', 'an empty body'],
-      [{ name: 'x' }, 'a JSON body without an id'],
-      [[ACCOUNT], 'a JSON body without an id'],
-      [{ ...ACCOUNT, id: '' }, 'a JSON body without an id'],
+      [{ name: 'x' }, 'a JSON body without the id'],
+      [[ACCOUNT], 'a JSON body without the id'],
+      [{ ...ACCOUNT, id: '' }, 'a JSON body without the id'],
     ])('fails on a 200 whose body is not an account record: %j', async (data, described) => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({ status: 200, data });
@@ -36,12 +36,24 @@ describe('Idira Privilege Cloud connector', () => {
 
   describe('addAccount response body', () => {
     it.each([
-      [201, '<html><title>Portal</title></html>', 'an HTML page titled "Portal"'],
-      [201, '', 'an empty body'],
-      [200, { safeName: 'SOC-Servers' }, 'a JSON body without an id'],
+      [201, '<html><title>Portal</title></html>', undefined, 'an HTML page titled "Portal"'],
+      [201, '', undefined, 'an empty body'],
+      [200, { safeName: 'SOC-Servers' }, undefined, 'a JSON body without the id'],
+      [
+        201,
+        '<html><title>Portal</title></html>',
+        'Initial-Canary-1',
+        'an unexpected body (not quoted, because the request carried a secret)',
+      ],
+      [
+        200,
+        { safeName: 'SOC-Servers' },
+        'Initial-Canary-1',
+        'an unexpected body (not quoted, because the request carried a secret)',
+      ],
     ])(
-      'does not report an account for HTTP %s with a body that is not an account record (%j)',
-      async (status, data, described) => {
+      'does not report an account for HTTP %s with a body that is not an account record (%j, secret %p)',
+      async (status, data, secret, described) => {
         const { ctx, request } = createContext();
         request.mockResolvedValue({ status, data });
 
@@ -49,7 +61,7 @@ describe('Idira Privilege Cloud connector', () => {
           run('addAccount', ctx, {
             safeName: 'SOC-Servers',
             platformId: 'WinServerLocal',
-            secret: 'Initial-Canary-1',
+            ...(secret ? { secret } : {}),
           })
         ).rejects.toThrow(
           `Privilege Cloud answered POST /PasswordVault/API/Accounts with HTTP ${status} and ${described} instead of the new account record`
@@ -109,7 +121,7 @@ describe('Idira Privilege Cloud connector', () => {
       [200, '<html><head><title>Sign in</title></head></html>', 'an HTML page titled "Sign in"'],
       [201, 'Created', 'the text "Created"'],
       [200, '', 'an empty body'],
-      [201, [], 'a JSON body without a memberName'],
+      [201, [], 'a JSON body without the memberName'],
     ])(
       'does not report a grant for HTTP %s with a body that is not a member record (%j)',
       async (status, data, described) => {
@@ -167,7 +179,7 @@ describe('Idira Privilege Cloud connector', () => {
         QUEUED,
       ],
       [
-        'suspendUser',
+        'disableUser',
         { userId: 101 },
         'POST',
         '/Users/101/disable',
@@ -175,7 +187,7 @@ describe('Idira Privilege Cloud connector', () => {
         { userId: 101, enabled: false },
       ],
       [
-        'activateUser',
+        'enableUser',
         { userId: 101 },
         'POST',
         '/Users/101/enable',
@@ -188,7 +200,7 @@ describe('Idira Privilege Cloud connector', () => {
         'DELETE',
         '/Safes/SOC-Servers/Members/jsmith',
         'member jsmith of safe SOC-Servers',
-        { removed: true, alreadyAbsent: false },
+        { removed: true },
       ],
     ] as const;
 
@@ -198,8 +210,13 @@ describe('Idira Privilege Cloud connector', () => {
         const { ctx, request } = createContext();
         request.mockResolvedValue({ status: 200, data: '<html><title>Sign in</title></html>' });
 
+        // setAccountPassword sends a password, so its error never quotes the answer.
+        const described =
+          name === 'setAccountPassword'
+            ? 'an unexpected body (not quoted, because the request carried a secret)'
+            : 'an HTML page titled "Sign in"';
         await expect(run(name, ctx, input)).rejects.toThrow(
-          `Privilege Cloud answered ${method} /PasswordVault/API${path} with HTTP 200 and an HTML page titled "Sign in" instead of an empty or JSON answer (${target}).`
+          `Privilege Cloud answered ${method} /PasswordVault/API${path} with HTTP 200 and ${described} instead of an empty or JSON answer (${target}).`
         );
       }
     );
@@ -220,7 +237,7 @@ describe('Idira Privilege Cloud connector', () => {
     );
 
     it.each([
-      ['suspendUser', { userId: 101 }, { id: 101, enableUser: false }],
+      ['disableUser', { userId: 101 }, { id: 101, enableUser: false }],
       ['changeAccountPassword', ACCOUNT_ID, true],
     ] as const)('%s succeeds on HTTP 200 with a JSON answer', async (name, input, data) => {
       const { ctx, request } = createContext();
@@ -229,22 +246,44 @@ describe('Idira Privilege Cloud connector', () => {
       await expect(run(name, ctx, input)).resolves.toBeDefined();
     });
 
+    // The secret sits at the start of the text, at the 100-character cut, and is short: no part
+    // of it may reach the message.
     it.each([
-      ['New-Canary-Value-1', 'the text "Accepted [REDACTED]"'],
-      ['abc1', 'the text "(message left out because it contains a value the call sent)"'],
+      ['New-Canary-Value-1', (secret: string) => `Accepted ${secret}`],
+      ['Cut-Canary-Value-2', (secret: string) => `${'x'.repeat(92)}${secret}`],
+      ['abc1', (secret: string) => `Accepted ${secret}`],
     ])(
-      'setAccountPassword never quotes the password %s from a text body',
-      async (secret, described) => {
+      'setAccountPassword never quotes any part of the password %s from a text body',
+      async (secret, body) => {
         const { ctx, request } = createContext();
-        request.mockResolvedValue({ status: 200, data: `Accepted ${secret}` });
+        request.mockResolvedValue({ status: 200, data: body(secret) });
 
         const error = await run('setAccountPassword', ctx, {
           accountId: '12_3',
           newCredentials: secret,
         }).catch((e: Error) => e);
-        expect((error as Error).message).toContain(`HTTP 200 and ${described} instead of`);
-        expect((error as Error).message).not.toContain(secret);
+        expect((error as Error).message).toContain(
+          'HTTP 200 and an unexpected body (not quoted, because the request carried a secret) instead of'
+        );
+        expect((error as Error).message).not.toContain(secret.slice(0, 4));
+        expect((error as Error).message).not.toContain('xxxx');
       }
     );
+
+    it('addAccount never returns a secret that Privilege Cloud echoes in the new account record', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValue({
+        status: 201,
+        data: { ...ACCOUNT, secret: 'Initial-Canary-1', password: 'Initial-Canary-1' },
+      });
+
+      const result = await run('addAccount', ctx, {
+        safeName: 'SOC-Servers',
+        platformId: 'WinServerLocal',
+        secret: 'Initial-Canary-1',
+      });
+      expect(result).toEqual(ACCOUNT);
+      expect(JSON.stringify(result)).not.toContain('Initial-Canary-1');
+    });
   });
 });

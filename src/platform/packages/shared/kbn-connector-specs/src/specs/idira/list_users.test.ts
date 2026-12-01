@@ -108,44 +108,14 @@ describe('Idira Privilege Cloud connector', () => {
       expect(ListUsersInputSchema.safeParse({ sort }).success).toBe(false);
     });
 
-    describe('when the tenant ignores pageOffset and pageSize', () => {
+    it('returns the users as Privilege Cloud sends them, without paging them itself', async () => {
       const all = Array.from({ length: 5 }, (_, index) => user(index + 1));
+      const { ctx, request } = createContext();
+      request.mockResolvedValue({ status: 200, data: { Users: all, Total: 5 } });
 
-      it('returns the first page of the whole list and the next offset', async () => {
-        const { ctx, request } = createContext();
-        request.mockResolvedValue({ status: 200, data: { Users: all, Total: 5 } });
-
-        await expect(run('listUsers', ctx, { limit: 2 })).resolves.toEqual({
-          value: [user(1), user(2)],
-          count: 5,
-          nextOffset: 2,
-        });
-      });
-
-      it('returns the page at offset, and no next offset on the last page', async () => {
-        const { ctx, request } = createContext();
-        request.mockResolvedValue({ status: 200, data: { Users: all, Total: 5 } });
-
-        await expect(run('listUsers', ctx, { offset: 2, limit: 2 })).resolves.toEqual({
-          value: [user(3), user(4)],
-          count: 5,
-          nextOffset: 4,
-        });
-        await expect(run('listUsers', ctx, { offset: 4, limit: 2 })).resolves.toEqual({
-          value: [user(5)],
-          count: 5,
-        });
-      });
-
-      it('counts the list when Total is missing', async () => {
-        const { ctx, request } = createContext();
-        request.mockResolvedValue({ status: 200, data: { Users: all } });
-
-        await expect(run('listUsers', ctx, { limit: 3 })).resolves.toEqual({
-          value: [user(1), user(2), user(3)],
-          count: 5,
-          nextOffset: 3,
-        });
+      await expect(run('listUsers', ctx, { offset: 2, limit: 2 })).resolves.toEqual({
+        value: all,
+        count: 5,
       });
     });
 
@@ -173,7 +143,7 @@ describe('Idira Privilege Cloud connector', () => {
     it.each([
       ['an HTML page', '<html><title>Sign in</title></html>', /an HTML page titled "Sign in"/],
       ['an empty body', '', /an empty body/],
-      ['an object without Users', { Total: 3 }, /a JSON body without a Users list/],
+      ['an object without Users', { Total: 3 }, /a JSON body without the Users list/],
     ])('fails on %s instead of the Users list', async (_label, data, message) => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({ status: 200, data });

@@ -136,90 +136,55 @@ export const ACCOUNT_SAVED_FILTERS = [
   'Favorites',
 ] as const;
 
-/** The Get accounts API accepts up to eight fields and values in one search query. */
-export const MAX_ACCOUNT_FILTER_CONDITIONS = 8;
-
-export const MIXED_FILTER_OPERATORS_MESSAGE =
-  'The account filter can use only AND operators or only OR operators, not both. safeName and platformId are joined to the filter with AND, so a filter that uses OR cannot be combined with them.';
-export const TOO_MANY_FILTER_CONDITIONS_MESSAGE = `The account filter can have at most ${MAX_ACCOUNT_FILTER_CONDITIONS} conditions, counting safeName and platformId.`;
-
-/**
- * The AND and OR operators of a filter expression: whole words in upper case, as the Get accounts
- * API writes them, so a lower-case "and" or "or" inside a value is not read as an operator.
- */
-const filterOperators = (filter: string): string[] =>
-  (filter.match(/\s(AND|OR)\s/g) ?? []).map((operator) => operator.trim());
-
 export const ListAccountsInputSchema = lazySchema(() =>
-  z
-    .object({
-      search: z
-        .string()
-        .trim()
-        .max(500)
-        .optional()
-        .describe(
-          'Space-separated keywords matched against account name, address and user name, for example "svc-backup 10.0.0.5". Take them from the alert (user name, host address).'
-        ),
-      searchType: z
-        .enum(['contains', 'startswith'])
-        .optional()
-        .describe('How keywords match: "contains" (vendor default) or "startswith".'),
-      safeName: SafeNameSchema.optional().describe(
-        'Only accounts in this safe, for example "SOC-Servers". Sent as the filter condition safeName eq <value>.'
+  z.object({
+    search: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .describe(
+        'Space-separated keywords matched against account name, address and user name, for example "svc-backup 10.0.0.5". Take them from the alert (user name, host address).'
       ),
-      platformId: PlatformIdSchema.optional().describe(
-        'Only accounts managed by this platform, for example "WinServerLocal" or "UnixSSH". Sent as the filter condition platformId eq <value> (platformId is one of the advanced search properties the filter accepts).'
+    searchType: z
+      .enum(['contains', 'startswith'])
+      .optional()
+      .describe('How keywords match: "contains" (vendor default) or "startswith".'),
+    safeName: SafeNameSchema.optional().describe(
+      'Only accounts in this safe, for example "SOC-Servers". Sent as the filter condition safeName eq <value>.'
+    ),
+    platformId: PlatformIdSchema.optional().describe(
+      'Only accounts managed by this platform, for example "WinServerLocal" or "UnixSSH". Sent as the filter condition platformId eq <value> (platformId is one of the advanced search properties the filter accepts).'
+    ),
+    filter: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .describe(
+        'Raw filter expression, for example "modificationTime gte 1700000000" or "userName contains admin AND address contains 10.0.0". Joined with AND to the safeName and platformId conditions.'
       ),
-      filter: z
-        .string()
-        .trim()
-        .max(500)
-        .optional()
-        .describe(
-          `Raw filter expression, for example "modificationTime gte 1700000000" or "userName contains admin AND address contains 10.0.0". Use only AND or only OR (in upper case) between conditions, at most ${MAX_ACCOUNT_FILTER_CONDITIONS} conditions in all. Joined with AND to the safeName and platformId conditions, so use OR only without them.`
-        ),
-      savedFilter: z
-        .enum(ACCOUNT_SAVED_FILTERS)
-        .optional()
-        .describe(
-          'A vault saved filter, sent as savedfilter, for example "Recently", "FailedChange", "ScheduledForChange" or "Locked" (Locked returns only accounts locked by the service user). Can be combined with search, filter, safeName and platformId.'
-        ),
-      sort: z
-        .string()
-        .trim()
-        .max(100)
-        .optional()
-        .describe('Property and direction, for example "userName asc" or "address desc".'),
-      offset: OffsetSchema,
-      limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(MAX_PAGE_SIZE)
-        .optional()
-        .describe(`Page size, 1 to ${MAX_PAGE_SIZE} (default ${ACCOUNTS_DEFAULT_LIMIT}).`),
-    })
-    .superRefine((value, ctx) => {
-      // Checked after trimming: a whitespace-only filter counts as not set.
-      if (!value.filter) {
-        return;
-      }
-      const operators = filterOperators(value.filter);
-      const joinedWithAnd = Boolean(value.safeName || value.platformId);
-      if (new Set(operators).size > 1 || (joinedWithAnd && operators.includes('OR'))) {
-        ctx.addIssue({ code: 'custom', message: MIXED_FILTER_OPERATORS_MESSAGE, path: ['filter'] });
-      }
-      const conditions =
-        operators.length + 1 + (value.safeName ? 1 : 0) + (value.platformId ? 1 : 0);
-      if (conditions > MAX_ACCOUNT_FILTER_CONDITIONS) {
-        ctx.addIssue({
-          code: 'custom',
-          message: TOO_MANY_FILTER_CONDITIONS_MESSAGE,
-          path: ['filter'],
-        });
-      }
-    })
+    savedFilter: z
+      .enum(ACCOUNT_SAVED_FILTERS)
+      .optional()
+      .describe(
+        'A vault saved filter, sent as savedfilter, for example "Recently", "FailedChange", "ScheduledForChange" or "Locked" (Locked returns only accounts locked by the service user). Can be combined with search, filter, safeName and platformId.'
+      ),
+    sort: z
+      .string()
+      .trim()
+      .max(100)
+      .optional()
+      .describe('Property and direction, for example "userName asc" or "address desc".'),
+    offset: OffsetSchema,
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_PAGE_SIZE)
+      .optional()
+      .describe(`Page size, 1 to ${MAX_PAGE_SIZE} (default ${ACCOUNTS_DEFAULT_LIMIT}).`),
+  })
 );
 export type ListAccountsInput = z.infer<typeof ListAccountsInputSchema>;
 

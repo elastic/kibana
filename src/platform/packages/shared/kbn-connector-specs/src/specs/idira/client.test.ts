@@ -10,21 +10,17 @@
 import type { ActionContext } from '../../connector_spec';
 import {
   IdiraApiError,
-  articleFor,
   REQUEST_TIMEOUT_MS,
   buildAccountsFilter,
   getApiUrl,
   idiraPage,
   idiraRequest,
   isSecureApiUrl,
-  MAX_ATTEMPTS,
-  MAX_TOTAL_RETRY_WAIT_MS,
+  isSecureTokenUrl,
   nextOffsetFrom,
   parseRetryAfter,
   pathSegment,
   requestTimeout,
-  retryDelay,
-  retryTiming,
 } from './client';
 import type { IdiraRequestOptions } from './client';
 
@@ -65,22 +61,6 @@ describe('Idira client', () => {
     jest.restoreAllMocks();
   });
 
-  describe('articleFor', () => {
-    it.each([
-      ['id', 'an'],
-      ['Activities', 'an'],
-      ['offset', 'an'],
-      ['Users', 'a'],
-      ['user', 'a'],
-      ['unique', 'a'],
-      ['value', 'a'],
-      ['LiveSessions', 'a'],
-      ['memberName', 'a'],
-    ])('%s takes "%s"', (word, article) => {
-      expect(articleFor(word)).toBe(article);
-    });
-  });
-
   describe('getApiUrl', () => {
     it.each([
       [API_URL, API_URL],
@@ -89,7 +69,6 @@ describe('Idira client', () => {
       [`${API_URL}/PasswordVault/API/`, API_URL],
       [`${API_URL}/passwordvault/api`, API_URL],
       ['  https://acme.privilegecloud.cyberark.com  ', 'https://acme.privilegecloud.cyberark.com'],
-      ['http://localhost:18080', 'http://localhost:18080'],
     ])('normalizes %s to %s', (configured, expected) => {
       const { ctx } = createContext({ apiUrl: configured });
       expect(getApiUrl(ctx)).toBe(expected);
@@ -102,20 +81,36 @@ describe('Idira client', () => {
 
     it('refuses plain http to a remote host, because the token would travel in clear text', () => {
       const { ctx } = createContext({ apiUrl: 'http://acme.privilegecloud.cyberark.cloud' });
-      expect(() => getApiUrl(ctx)).toThrow('must use https');
+      expect(() => getApiUrl(ctx)).toThrow(
+        'must be an https address on privilegecloud.cyberark.cloud'
+      );
     });
+
+    it.each(['https://evil.example.com', 'http://localhost:18080'])(
+      'refuses %s, because the access token may go only to a Privilege Cloud host',
+      async (apiUrl) => {
+        const { ctx, request } = createContext({ apiUrl });
+        await expect(idiraRequest(ctx, get())).rejects.toThrow(
+          'must be an https address on privilegecloud.cyberark.cloud'
+        );
+        expect(request).not.toHaveBeenCalled();
+      }
+    );
 
     it.each([
       ['http://abc1234.id.cyberark.cloud/oauth2/platformtoken', false],
       ['https://abc1234.id.cyberark.cloud/oauth2/platformtoken', true],
-      ['http://localhost:18080/oauth2/platformtoken', true],
+      ['http://localhost:18080/oauth2/platformtoken', false],
+      ['https://token.example.com/oauth2/platformtoken', false],
     ])('token URL %s is accepted: %s', (tokenUrl, accepted) => {
       const { ctx } = createContext();
       (ctx.secrets as Record<string, unknown>).tokenUrl = tokenUrl;
       if (accepted) {
         expect(getApiUrl(ctx)).toBe(API_URL);
       } else {
-        expect(() => getApiUrl(ctx)).toThrow('The token URL must use https');
+        expect(() => getApiUrl(ctx)).toThrow(
+          'The token URL must be an https address on id.cyberark.cloud'
+        );
       }
     });
 
@@ -132,7 +127,9 @@ describe('Idira client', () => {
     it('sends no request when the token URL is plain http to a remote host', async () => {
       const { ctx, request } = createContext();
       (ctx.secrets as Record<string, unknown>).tokenUrl = 'http://abc1234.id.cyberark.cloud/token';
-      await expect(idiraRequest(ctx, get())).rejects.toThrow('The token URL must use https');
+      await expect(idiraRequest(ctx, get())).rejects.toThrow(
+        'The token URL must be an https address on id.cyberark.cloud'
+      );
       expect(request).not.toHaveBeenCalled();
     });
   });
@@ -140,14 +137,34 @@ describe('Idira client', () => {
   describe('isSecureApiUrl', () => {
     it.each([
       ['https://acme.privilegecloud.cyberark.cloud', true],
-      ['http://localhost:18080', true],
-      ['http://127.0.0.1:18080', true],
+      ['https://acme.privilegecloud.cyberark.com', true],
+      ['https://ACME.PrivilegeCloud.CyberArk.Cloud:443', true],
       ['http://acme.privilegecloud.cyberark.cloud', false],
-      ['http://10.0.0.5', false],
+      ['http://localhost:18080', false],
+      ['http://127.0.0.1:18080', false],
+      ['https://privilegecloud.cyberark.cloud', false],
+      ['https://acme.privilegecloud.cyberark.cloud.evil.example.com', false],
+      ['https://evilprivilegecloud.cyberark.cloud', false],
+      ['https://acme.privilegecloud.cyberark.cloud@evil.example.com', false],
+      ['https://abc1234.id.cyberark.cloud', false],
       // Not a URL: left to the URL schema, which rejects it with its own message.
       ['not a url', true],
     ])('%s -> %s', (url, expected) => {
       expect(isSecureApiUrl(url)).toBe(expected);
+    });
+  });
+
+  describe('isSecureTokenUrl', () => {
+    it.each([
+      ['https://abc1234.id.cyberark.cloud/oauth2/platformtoken', true],
+      ['http://abc1234.id.cyberark.cloud/oauth2/platformtoken', false],
+      ['https://localhost:18080/oauth2/platformtoken', false],
+      ['https://id.cyberark.cloud/oauth2/platformtoken', false],
+      ['https://abc1234.id.cyberark.cloud.evil.example.com/oauth2/platformtoken', false],
+      ['https://acme.privilegecloud.cyberark.cloud/oauth2/platformtoken', false],
+      ['not a url', true],
+    ])('%s -> %s', (url, expected) => {
+      expect(isSecureTokenUrl(url)).toBe(expected);
     });
   });
 
@@ -170,12 +187,7 @@ describe('Idira client', () => {
       });
     });
 
-    describe('retries a 429 with backoff', () => {
-      let sleep: jest.SpyInstance;
-      beforeEach(() => {
-        sleep = jest.spyOn(retryTiming, 'sleep').mockResolvedValue(undefined);
-      });
-
+    describe('a 429 is not retried', () => {
       const tooMany = (headers: Record<string, string> = {}) =>
         httpError(
           429,
@@ -183,87 +195,46 @@ describe('Idira client', () => {
           headers
         );
 
-      it('retries after the Retry-After wait and returns the next answer', async () => {
+      it('fails after one request and gives the Retry-After wait', async () => {
         const { ctx, request } = createContext();
         request
           .mockRejectedValueOnce(tooMany({ 'retry-after': '7' }))
           .mockResolvedValueOnce({ status: 200, data: { id: '12_3' } });
 
-        await expect(idiraRequest(ctx, get())).resolves.toEqual({
-          status: 200,
-          data: { id: '12_3' },
-        });
-        expect(request).toHaveBeenCalledTimes(2);
-        expect(sleep).toHaveBeenCalledWith(7_000);
-        expect(ctx.log.debug).toHaveBeenCalledWith(
-          'Privilege Cloud GET /PasswordVault/API/Accounts/12_3 answered 429; retrying in 7000 ms (attempt 2 of 4)'
-        );
-      });
-
-      it('backs off 1 s, 2 s, then 4 s without a Retry-After and fails after 4 attempts', async () => {
-        const { ctx, request } = createContext();
-        request.mockRejectedValue(tooMany());
-
         const error = await idiraRequest(ctx, get()).catch((e) => e);
         expect(error).toBeInstanceOf(IdiraApiError);
         expect(error.status).toBe(429);
         expect(error.message).toBe(
-          'Rate limited by Privilege Cloud on GET /PasswordVault/API/Accounts/12_3 (HTTP 429 TOO_MANY_REQUESTS: Too many requests). Still rate limited after 4 attempts. Wait, then run the action again.'
+          'Rate limited by Privilege Cloud on GET /PasswordVault/API/Accounts/12_3 (HTTP 429 TOO_MANY_REQUESTS: Too many requests). Privilege Cloud asks to wait 7 s before the next request (Retry-After).'
         );
-        expect(request).toHaveBeenCalledTimes(MAX_ATTEMPTS);
-        expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([1_000, 2_000, 4_000]);
+        expect(request).toHaveBeenCalledTimes(1);
       });
 
-      it('stops when the next wait would pass the total cap, and reports the Retry-After', async () => {
+      it('says to wait and run the action again when there is no Retry-After', async () => {
         const { ctx, request } = createContext();
-        request.mockRejectedValue(tooMany({ 'retry-after': '20' }));
+        request.mockRejectedValue(tooMany());
 
         const error = await idiraRequest(ctx, get()).catch((e) => e);
         expect(error.message).toBe(
-          'Rate limited by Privilege Cloud on GET /PasswordVault/API/Accounts/12_3 (HTTP 429 TOO_MANY_REQUESTS: Too many requests). Still rate limited after 2 attempts. Privilege Cloud asks to wait 20 s before the next request (Retry-After).'
+          'Rate limited by Privilege Cloud on GET /PasswordVault/API/Accounts/12_3 (HTTP 429 TOO_MANY_REQUESTS: Too many requests). Wait, then run the action again.'
         );
-        expect(request).toHaveBeenCalledTimes(2);
-        expect(sleep).toHaveBeenCalledTimes(1);
-      });
-
-      it('does not retry when the first Retry-After is longer than the cap', async () => {
-        const { ctx, request } = createContext();
-        const inNinetySeconds = new Date(Date.now() + 90_000).toUTCString();
-        request.mockRejectedValue(tooMany({ 'retry-after': inNinetySeconds }));
-
-        const error = await idiraRequest(ctx, get()).catch((e) => e);
-        expect(error.message).toContain(
-          `The connector did not retry, because the wait is longer than the ${
-            MAX_TOTAL_RETRY_WAIT_MS / 1000
-          } s it waits per call.`
-        );
-        expect(error.message).toMatch(/asks to wait (89|90) s before the next request/);
         expect(request).toHaveBeenCalledTimes(1);
-        expect(sleep).not.toHaveBeenCalled();
       });
 
-      it('retries a rate-limited write too, because it was not processed', async () => {
-        const { ctx, request } = createContext();
-        request
-          .mockRejectedValueOnce(tooMany({ 'retry-after': '3' }))
-          .mockResolvedValueOnce({ status: 200, data: '' });
+      it.each(['POST', 'PATCH', 'DELETE'] as const)(
+        'sends a rate-limited %s once and gives the Retry-After wait',
+        async (method) => {
+          const { ctx, request } = createContext();
+          request.mockRejectedValue(tooMany({ 'retry-after': '3' }));
 
-        await expect(
-          idiraRequest(ctx, get({ method: 'POST', path: '/Accounts/12_3/Change' }))
-        ).resolves.toEqual({ status: 200, data: '' });
-        expect(request).toHaveBeenCalledTimes(2);
-        expect(sleep).toHaveBeenCalledWith(3_000);
-      });
-
-      it.each([
-        [1, undefined, 1_000],
-        [2, undefined, 2_000],
-        [3, undefined, 4_000],
-        [1, '5', 5_000],
-        [3, '0', 0],
-      ])('retryDelay(attempt %p, Retry-After %p) is %p ms', (attempt, header, delay) => {
-        expect(retryDelay(header, attempt)).toBe(delay);
-      });
+          const error = await idiraRequest(ctx, get({ method })).catch((e) => e);
+          expect(error.message).toContain(
+            'Privilege Cloud asks to wait 3 s before the next request (Retry-After).'
+          );
+          expect(error.message).not.toContain('may have applied');
+          expect(request).toHaveBeenCalledTimes(1);
+        }
+      );
     });
 
     describe('every other error is sent once', () => {

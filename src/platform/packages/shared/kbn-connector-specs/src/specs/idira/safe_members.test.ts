@@ -75,7 +75,7 @@ describe('Idira Privilege Cloud connector', () => {
     it.each([
       ['<html><head><title>Sign In</title></head></html>', 'an HTML page titled "Sign In"'],
       ['', 'an empty body'],
-      [{ count: 3 }, 'a JSON body without a value list'],
+      [{ count: 3 }, 'a JSON body without the value list'],
     ])('fails on HTTP 200 with %p instead of reporting no members', async (data, what) => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({ status: 200, data });
@@ -223,6 +223,24 @@ describe('Idira Privilege Cloud connector', () => {
         added: true,
         alreadyMember: false,
       });
+    });
+
+    it('keeps an explicit null expiration from the vault instead of the requested one', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValue({
+        status: 201,
+        data: { memberName: 'jsmith', memberType: 'User', membershipExpirationDate: null },
+      });
+
+      const result = (await run('addSafeMember', ctx, {
+        safeName: 'SOC-Servers',
+        memberName: 'jsmith',
+        memberType: 'User',
+        membershipExpirationDate: future(),
+        permissions: { listAccounts: true },
+      })) as Record<string, unknown>;
+
+      expect(result.membershipExpirationDate).toBeNull();
     });
 
     it('keeps the safeName the API returned', async () => {
@@ -381,11 +399,9 @@ describe('Idira Privilege Cloud connector', () => {
         safeName: 'SOC-Servers',
         memberName: 'jsmith@corp.example',
         removed: true,
-        alreadyAbsent: false,
-        detail: null,
       });
       // The vendor needs a trailing slash when the URL contains a dot; without it the API
-      // answers 404, which would be reported as "already absent" while the access stays.
+      // answers 404.
       expect(sent(request)).toEqual({
         method: 'DELETE',
         url: `${BASE}/Safes/SOC-Servers/Members/jsmith%40corp.example/`,
@@ -492,22 +508,7 @@ describe('Idira Privilege Cloud connector', () => {
       );
     });
 
-    it('returns alreadyAbsent on a 404, so a repeated call is safe', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(404, { ErrorCode: 'ITATS982I' }));
-
-      await expect(
-        run('removeSafeMember', ctx, { safeName: 'SOC-Servers', memberName: 'jsmith' })
-      ).resolves.toEqual({
-        safeName: 'SOC-Servers',
-        memberName: 'jsmith',
-        removed: false,
-        alreadyAbsent: true,
-        detail: expect.any(String),
-      });
-    });
-
-    it('says in detail and in the description that a 404 can also mean a missing safe', async () => {
+    it('fails on a 404, which can also mean a wrong safe name, after one request', async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(
         httpError(404, {
@@ -516,28 +517,15 @@ describe('Idira Privilege Cloud connector', () => {
         })
       );
 
-      const result = (await run('removeSafeMember', ctx, {
-        safeName: 'No-Such-Safe',
-        memberName: 'jsmith',
-      })) as Record<string, unknown>;
-      expect(result.detail).toBe(
-        'Not found: member jsmith of safe No-Such-Safe (HTTP 404 ITATS982I: The requested object was not found). The member is not in the safe, or the safe does not exist.'
+      await expect(
+        run('removeSafeMember', ctx, { safeName: 'No-Such-Safe', memberName: 'jsmith' })
+      ).rejects.toThrow(
+        'Not found: member jsmith of safe No-Such-Safe (HTTP 404 ITATS982I: The requested object was not found).'
       );
+      expect(request).toHaveBeenCalledTimes(1);
       expect(Idira.actions.removeSafeMember.description).toContain(
-        'the API also answers not found when the safe does not exist'
+        'Fails with "Not found" when the member is not in the safe or the safe does not exist.'
       );
-    });
-
-    it('returns the same keys on the removed and the already-absent branch', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce({ status: 204, data: '' })
-        .mockRejectedValueOnce(httpError(404, { ErrorCode: 'ITATS982I' }));
-      const input = { safeName: 'S1', memberName: 'jsmith' };
-
-      const removed = await run('removeSafeMember', ctx, input);
-      const absent = await run('removeSafeMember', ctx, input);
-      expect(Object.keys(removed as object).sort()).toEqual(Object.keys(absent as object).sort());
     });
 
     it('still fails on a 403', async () => {
