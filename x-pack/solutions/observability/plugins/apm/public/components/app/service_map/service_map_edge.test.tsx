@@ -174,4 +174,31 @@ describe('ServiceMapEdge', () => {
     const { container } = renderServiceMapEdge(createEdgeData({ isIntraGroup: false }));
     expect(container.querySelector('path')?.style.opacity).toBe('');
   });
+
+  describe('subscription to the hover of the map', () => {
+    const renderWithSubscribeSpy = (data: ServiceMapEdgeData) => {
+      const hoverStore = createServiceMapHoverStore();
+      const subscribe = jest.spyOn(hoverStore, 'subscribe');
+      renderServiceMapEdge(data, false, hoverStore);
+      return subscribe;
+    };
+
+    it('subscribes a call inside an open group', () => {
+      const subscribe = renderWithSubscribeSpy(createEdgeData({ isIntraGroup: true }));
+
+      expect(subscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not subscribe a call that is not inside an open group, so the pointer moving costs it nothing', () => {
+      const subscribe = renderWithSubscribeSpy(createEdgeData({ isIntraGroup: false }));
+
+      expect(subscribe).not.toHaveBeenCalled();
+    });
+
+    it('does not subscribe a call that has no group flag', () => {
+      const subscribe = renderWithSubscribeSpy(createEdgeData());
+
+      expect(subscribe).not.toHaveBeenCalled();
+    });
+  });
 });
