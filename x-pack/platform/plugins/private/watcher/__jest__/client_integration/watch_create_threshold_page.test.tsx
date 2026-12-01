@@ -558,6 +558,15 @@ describe('<ThresholdWatchEditPage /> create route', () => {
         target: { value: PASSWORD },
       });
 
+      expect(within(accordion).getByTestId('webhookUsernameInput')).toHaveAttribute(
+        'autocomplete',
+        'off'
+      );
+      expect(within(accordion).getByTestId('webhookPasswordInput')).toHaveAttribute(
+        'autocomplete',
+        'new-password'
+      );
+
       await waitFor(() => {
         expect(simulateButton).not.toBeDisabled();
       });
