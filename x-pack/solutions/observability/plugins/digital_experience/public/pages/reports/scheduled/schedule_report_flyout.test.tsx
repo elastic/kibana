@@ -68,7 +68,7 @@ describe('ScheduleReportFlyout', () => {
     jest.mocked(useKibanaServices).mockReturnValue({
       application: {
         getUrlForApp: jest.fn(
-          () => '/app/management/insightsAndAlerting/triggersActions/connectors'
+          (_appId: string, options?: { path?: string }) => `/app/management${options?.path ?? ''}`
         ),
       },
       notifications: { toasts: { addSuccess, addError: jest.fn() } },
@@ -179,6 +179,9 @@ describe('ScheduleReportFlyout', () => {
     renderFlyout();
 
     expect(screen.getByTestId('digitalExperienceScheduleReportNoConnectors')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('digitalExperienceScheduleReportFlyoutOpenConnectorsLink')
+    ).toHaveAttribute('href', '/app/management/insightsAndAlerting/triggersActionsConnectors');
     expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeDisabled();
   });
 
@@ -259,6 +262,30 @@ describe('ScheduleReportFlyout', () => {
         }),
       })
     );
+  });
+
+  it('keeps a typed environment selected when known environments load later', () => {
+    const { rerender } = renderFlyout({ environments: undefined });
+
+    fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportEnvironment'), {
+      target: { value: 'qa' },
+    });
+
+    rerender(
+      <I18nProvider>
+        <EuiProvider>
+          <ScheduleReportFlyout
+            serviceName="shop"
+            environments={['production', 'staging']}
+            onClose={jest.fn()}
+          />
+        </EuiProvider>
+      </I18nProvider>
+    );
+
+    const envSelect = screen.getByTestId('digitalExperienceScheduleReportEnvironment');
+    expect(envSelect.tagName).toBe('SELECT');
+    expect(envSelect).toHaveValue('qa');
   });
 
   it('validates empty recipients before calling the API', () => {

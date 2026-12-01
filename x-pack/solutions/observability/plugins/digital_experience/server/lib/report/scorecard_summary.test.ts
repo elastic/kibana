@@ -274,4 +274,20 @@ describe('buildScorecardSummary', () => {
     );
     expect(buildScorecardSummary(report())).not.toContain('View full scorecard in Kibana');
   });
+
+  it('escapes backslashes before pipes in table measure labels', () => {
+    const summary = buildScorecardSummary(
+      report({
+        sections: [
+          {
+            id: 'traffic',
+            title: 'Traffic',
+            measures: [measure({ label: 'Path \\| segment' })],
+          },
+        ],
+      })
+    );
+
+    expect(summary).toContain('| Path \\\\\\| segment |');
+  });
 });

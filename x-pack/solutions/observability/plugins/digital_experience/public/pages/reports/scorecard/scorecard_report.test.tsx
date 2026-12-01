@@ -34,8 +34,19 @@ jest.mock('./schedule_report_button', () => ({
 }));
 jest.mock('../../../components/application_tab_toolbar', () => {
   return {
-    ApplicationTabToolbar: ({ actions }: { actions?: React.ReactNode }) => {
-      return <div data-test-subj="toolbar">{actions}</div>;
+    ApplicationTabToolbar: ({
+      actions,
+      onRefresh,
+    }: {
+      actions?: React.ReactNode;
+      onRefresh: () => void;
+    }) => {
+      return (
+        <div data-test-subj="toolbar">
+          <button data-test-subj="toolbarRefresh" onClick={onRefresh} />
+          {actions}
+        </div>
+      );
     },
   };
 });
@@ -288,6 +299,24 @@ describe('ScorecardReport', () => {
       </I18nProvider>
     );
     expect(screen.queryByTestId('schedule')).not.toBeInTheDocument();
+  });
+
+  it('keeps Schedule report available and retries connector lookup on refresh when lookup fails', () => {
+    const refreshConnectors = jest.fn();
+    jest.mocked(useEmailConnectors).mockReturnValue({
+      available: undefined,
+      emailConnectors: [],
+      isLoading: false,
+      error: new Error('transient error'),
+      refresh: refreshConnectors,
+    });
+
+    renderReport();
+
+    expect(screen.getByTestId('schedule')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('toolbarRefresh'));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refreshConnectors).toHaveBeenCalledTimes(1);
   });
 
   it('shows a spinner while the report loads', () => {

@@ -66,4 +66,30 @@ describe('useScheduledReports', () => {
 
     await waitFor(() => expect(result.current.error?.message).toBe('network failed'));
   });
+
+  it('does not expose rows from the previous application while switching serviceName', async () => {
+    let resolveCheckout!: (value: { available: boolean; reports: ScheduledReport[] }) => void;
+    fetchMock.mockResolvedValueOnce({ available: true, reports: [REPORT] }).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveCheckout = resolve;
+      })
+    );
+
+    const { result, rerender } = renderHook(
+      ({ serviceName }: { serviceName: string }) => useScheduledReports(serviceName),
+      { initialProps: { serviceName: 'shop' } }
+    );
+
+    await waitFor(() => expect(result.current.reports).toEqual([REPORT]));
+
+    rerender({ serviceName: 'checkout' });
+
+    expect(result.current.reports).toBeUndefined();
+    expect(result.current.available).toBeUndefined();
+    expect(result.current.isLoading).toBe(true);
+
+    resolveCheckout({ available: true, reports: [] });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.reports).toEqual([]);
+  });
 });

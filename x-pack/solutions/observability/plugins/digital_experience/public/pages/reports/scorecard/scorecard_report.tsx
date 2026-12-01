@@ -250,8 +250,19 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
   const environments = useLastEnvironments(serviceName, response);
   const { environment } = useEnvironment();
   const canManage = canManageReports(application.capabilities);
-  const { available: schedulesAvailable } = useEmailConnectors(canManage);
+  const {
+    available: schedulesAvailable,
+    error: connectorsError,
+    refresh: refreshConnectors,
+  } = useEmailConnectors(canManage);
   const formatters = useFormatters();
+
+  const handleRefresh = () => {
+    refresh();
+    if (connectorsError) {
+      refreshConnectors();
+    }
+  };
 
   return (
     <div data-test-subj="digitalExperienceScorecardReport">
@@ -259,9 +270,9 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
       <ApplicationTabToolbar
         environments={environments}
         isLoading={isLoading}
-        onRefresh={refresh}
+        onRefresh={handleRefresh}
         actions={
-          canManage && schedulesAvailable ? (
+          canManage && (schedulesAvailable || Boolean(connectorsError)) ? (
             <ScheduleReportButton
               serviceName={serviceName}
               environment={environment}

@@ -187,6 +187,9 @@ export function ScheduleReportFlyout({
     if (defaultEnvironment) {
       known.add(defaultEnvironment);
     }
+    if (environment) {
+      known.add(environment);
+    }
     return [
       {
         value: '',
@@ -196,7 +199,7 @@ export function ScheduleReportFlyout({
       },
       ...[...known].sort().map((value) => ({ value, text: value })),
     ];
-  }, [environments, report?.environment, defaultEnvironment]);
+  }, [environments, report?.environment, defaultEnvironment, environment]);
 
   const lookbackOptions = useMemo(() => {
     const values = new Set<number>(BASE_LOOKBACK_DAYS);
@@ -238,7 +241,7 @@ export function ScheduleReportFlyout({
   }, [emailConnectors, connectorId, missingSavedConnector]);
 
   const connectorsUrl = application.getUrlForApp('management', {
-    path: '/insightsAndAlerting/triggersActions/connectors',
+    path: '/insightsAndAlerting/triggersActionsConnectors',
   });
 
   const nameError =

@@ -11,6 +11,7 @@ import {
   EuiBadge,
   EuiBasicTable,
   EuiButton,
+  EuiButtonEmpty,
   EuiConfirmModal,
   EuiFlexGroup,
   EuiFlexItem,
@@ -40,6 +41,10 @@ const SCHEDULE_BUTTON_LABEL = i18n.translate(
   'xpack.digitalExperience.reports.scheduled.scheduleButton',
   { defaultMessage: 'Schedule report' }
 );
+
+const REFRESH_LABEL = i18n.translate('xpack.digitalExperience.reports.scheduled.refresh', {
+  defaultMessage: 'Refresh',
+});
 
 const ALL_ENVIRONMENTS = i18n.translate(
   'xpack.digitalExperience.reports.scheduled.allEnvironments',
@@ -220,11 +225,16 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
         canManage ? (
           <EuiLink
             data-test-subj="digitalExperienceScheduledReportName"
+            disabled={pendingIds.has(report.id)}
             {...getEbtProps({
               action: DIGITAL_EXPERIENCE_EBT_ACTIONS.EDIT_SCHEDULED_REPORT,
               element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_EDIT,
             })}
-            onClick={() => setFlyout({ mode: 'edit', report })}
+            onClick={() => {
+              if (!pendingIds.has(report.id)) {
+                setFlyout({ mode: 'edit', report });
+              }
+            }}
           >
             {name}
           </EuiLink>
@@ -285,7 +295,7 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
         const badge = STATUS_BADGES[lastRun.status];
         return (
           <>
-            {formatDate(lastRun.startedAt)}{' '}
+            {lastRun.startedAt && <>{formatDate(lastRun.startedAt)} </>}
             {badge && <EuiBadge color={badge.color}>{badge.label}</EuiBadge>}
           </>
         );
@@ -302,20 +312,41 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
             <h3>{TITLE}</h3>
           </EuiTitle>
         </EuiFlexItem>
-        {canManage && available && (
+        {available && (
           <EuiFlexItem grow={false}>
-            <EuiButton
-              size="s"
-              iconType="calendar"
-              data-test-subj="digitalExperienceScheduledReportsCreate"
-              {...getEbtProps({
-                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SCHEDULE_REPORT,
-                element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CREATE,
-              })}
-              onClick={() => setFlyout({ mode: 'create' })}
-            >
-              {SCHEDULE_BUTTON_LABEL}
-            </EuiButton>
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  size="s"
+                  iconType="refresh"
+                  isLoading={isLoading}
+                  data-test-subj="digitalExperienceScheduledReportsRefresh"
+                  {...getEbtProps({
+                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.RETRY_LOAD,
+                    element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORTS_REFRESH,
+                  })}
+                  onClick={refresh}
+                >
+                  {REFRESH_LABEL}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+              {canManage && (
+                <EuiFlexItem grow={false}>
+                  <EuiButton
+                    size="s"
+                    iconType="calendar"
+                    data-test-subj="digitalExperienceScheduledReportsCreate"
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SCHEDULE_REPORT,
+                      element: REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CREATE,
+                    })}
+                    onClick={() => setFlyout({ mode: 'create' })}
+                  >
+                    {SCHEDULE_BUTTON_LABEL}
+                  </EuiButton>
+                </EuiFlexItem>
+              )}
+            </EuiFlexGroup>
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
@@ -340,10 +371,14 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
           noItemsMessage={
             isLoading
               ? undefined
-              : i18n.translate('xpack.digitalExperience.reports.scheduled.empty', {
-                  defaultMessage:
-                    'No scheduled reports for this application. Select Schedule report to create one.',
-                })
+              : canManage
+                ? i18n.translate('xpack.digitalExperience.reports.scheduled.empty', {
+                    defaultMessage:
+                      'No scheduled reports for this application. Select Schedule report to create one.',
+                  })
+                : i18n.translate('xpack.digitalExperience.reports.scheduled.emptyReadOnly', {
+                    defaultMessage: 'No scheduled reports for this application.',
+                  })
           }
         />
       )}

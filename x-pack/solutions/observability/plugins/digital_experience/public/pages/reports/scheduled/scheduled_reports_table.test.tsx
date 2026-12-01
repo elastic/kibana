@@ -182,5 +182,65 @@ describe('ScheduledReports', () => {
     expect(screen.queryByTestId('digitalExperienceScheduledReportsCreate')).not.toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceScheduledReportEdit')).not.toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceScheduledReportDelete')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceScheduledReportsRefresh')).toBeInTheDocument();
+  });
+
+  it('refreshes the scheduled reports list when Refresh is clicked', () => {
+    renderTable();
+
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduledReportsRefresh'));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not open the edit flyout from the report name while a row action is pending', async () => {
+    let resolveToggle!: () => void;
+    actions.setEnabled.mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveToggle = resolve;
+      })
+    );
+    renderTable();
+
+    fireEvent.click(screen.getByTestId('euiCollapsedItemActionsButton'));
+    fireEvent.click(screen.getByTestId('digitalExperienceScheduledReportToggle'));
+
+    const nameLink = screen.getByTestId('digitalExperienceScheduledReportName');
+    expect(nameLink).toBeDisabled();
+    fireEvent.click(nameLink);
+    expect(screen.queryByTestId('mockScheduleFlyout')).not.toBeInTheDocument();
+
+    resolveToggle();
+    await waitFor(() => expect(nameLink).not.toBeDisabled());
+  });
+
+  it('omits the timestamp when a pending execution has no startedAt', () => {
+    jest.mocked(useScheduledReports).mockReturnValue({
+      available: true,
+      reports: [{ ...REPORT, lastRun: { status: 'pending', startedAt: '' } }],
+      isLoading: false,
+      error: undefined,
+      refresh,
+    });
+
+    renderTable();
+
+    expect(screen.getByText('Pending')).toBeInTheDocument();
+    expect(screen.queryByText(/date\(/)).not.toBeInTheDocument();
+  });
+
+  it('shows a read-only empty state without prompting to schedule a report', () => {
+    setCapabilities(false);
+    jest.mocked(useScheduledReports).mockReturnValue({
+      available: true,
+      reports: [],
+      isLoading: false,
+      error: undefined,
+      refresh,
+    });
+
+    renderTable();
+
+    expect(screen.getByText('No scheduled reports for this application.')).toBeInTheDocument();
+    expect(screen.queryByText(/Select Schedule report/)).not.toBeInTheDocument();
   });
 });

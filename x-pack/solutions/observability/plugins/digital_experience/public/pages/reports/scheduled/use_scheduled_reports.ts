@@ -25,18 +25,22 @@ export const useScheduledReports = (
   const apiClient = useApiClient();
 
   const { value, loading, error, refresh } = useAbortableAsync(
-    ({ signal }) =>
-      apiClient.fetch(SCHEDULED_REPORTS_LIST_ENDPOINT, {
+    async ({ signal }) => {
+      const response = await apiClient.fetch(SCHEDULED_REPORTS_LIST_ENDPOINT, {
         signal,
         params: { path: { serviceName } },
-      }),
+      });
+      return { serviceName, ...response };
+    },
     [apiClient, serviceName]
   );
 
+  const scopedValue = value?.serviceName === serviceName ? value : undefined;
+
   return {
-    available: value?.available,
-    reports: value?.reports,
-    isLoading: loading,
+    available: scopedValue?.available,
+    reports: scopedValue?.reports,
+    isLoading: loading || (!scopedValue && !error),
     error,
     refresh,
   };

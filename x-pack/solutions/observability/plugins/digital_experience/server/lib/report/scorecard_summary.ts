@@ -171,7 +171,10 @@ const escapeMarkdown = (value: string): string =>
 // Trusted i18n labels (like "Page load time (p75)") keep parentheses unescaped for plain-text
 // email readability, while still stripping line breaks and escaping table column separators.
 const escapeTableCell = (value: string): string =>
-  value.replace(/[\r\n]+/g, ' ').replace(/\|/g, '\\|');
+  value
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|');
 
 // Parentheses and whitespace break Markdown `[text](url)` syntax even when percent-encoded earlier.
 const escapeMarkdownUrl = (url: string): string =>

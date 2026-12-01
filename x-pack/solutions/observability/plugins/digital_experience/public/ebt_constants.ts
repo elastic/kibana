@@ -172,6 +172,7 @@ export const REPORTS_EBT_ELEMENTS = {
   SCHEDULED_REPORT_CREATE: 'reportsScheduledReportCreate',
   SCHEDULED_REPORT_EDIT: 'reportsScheduledReportEdit',
   SCHEDULED_REPORTS_RETRY: 'reportsScheduledReportsRetry',
+  SCHEDULED_REPORTS_REFRESH: 'reportsScheduledReportsRefresh',
   SCHEDULED_REPORT_ENVIRONMENT: 'reportsScheduledReportEnvironment',
   SCHEDULED_REPORT_LOOKBACK: 'reportsScheduledReportLookback',
   SCHEDULED_REPORT_FREQUENCY: 'reportsScheduledReportFrequency',
