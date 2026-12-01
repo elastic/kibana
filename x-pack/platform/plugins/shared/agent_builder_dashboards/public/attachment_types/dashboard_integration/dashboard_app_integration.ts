@@ -124,8 +124,13 @@ export const registerDashboardAppIntegration = ({
     });
     const isNewConversation = !conversationId;
     const { current } = draftAttachmentId;
-    // another dashboard staged under the draft id keeps it, e.g. for a panel pointer to it, and
-    // this dashboard keeps the draft its own panel pointer points at
+    // The draft id this dashboard is staged under when it has no attachment in the conversation:
+    // - if a panel pointer in the chat input points at an earlier draft of this dashboard, that
+    //   draft's id, so the pointer keeps pointing at it
+    // - else, in a new conversation, a new id when another dashboard staged under the current draft
+    //   id has a panel pointer to it, so that dashboard stays in the chat input
+    // - else the current draft id
+    // A dashboard linked to an attachment is staged under the attachment's id, not a draft id.
     const getDraftId = (): string => {
       if (dashboardAttachment) {
         return current;
@@ -135,8 +140,8 @@ export const registerDashboardAppIntegration = ({
         : (stagedDashboards.getPointedDraftId(api) ?? current);
     };
     const draftId = getDraftId();
-    // this dashboard returns to its own draft, which replaces the one staged under the current
-    // draft by a dashboard opened in between, unless a panel pointer points at that one
+    // when this dashboard goes back to its earlier draft, the dashboard opened in between and
+    // staged under the current draft id leaves the chat input, unless a panel pointer points at it
     if (
       draftId !== current &&
       !stagedDashboards.isPointerTarget(current) &&

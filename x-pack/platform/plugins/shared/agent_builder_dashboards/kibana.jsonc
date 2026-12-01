@@ -19,7 +19,6 @@
       "share",
       "uiActions",
       "unifiedSearch"
-    ],
-    "requiredBundles": ["discover", "maps"]
+    ]
   }
 }

@@ -9,7 +9,12 @@
 
 import type { SearchEmbeddableState } from '../../common/embeddable/types';
 
-export { LEGACY_LOG_STREAM_EMBEDDABLE, SEARCH_EMBEDDABLE_TYPE } from '@kbn/discover-utils';
+export { SEARCH_EMBEDDABLE_TYPE } from '@kbn/discover-utils';
+
+//
+// Do not change constant value - part of public REST APIs
+//
+export const LEGACY_LOG_STREAM_EMBEDDABLE = 'log_stream';
 
 export const ACTION_VIEW_SAVED_SEARCH = 'ACTION_VIEW_SAVED_SEARCH';
 

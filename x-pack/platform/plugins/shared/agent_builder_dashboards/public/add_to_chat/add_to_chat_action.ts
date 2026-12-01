@@ -36,11 +36,6 @@ import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
 import { getAbsoluteTimeRange } from '@kbn/data-plugin/common';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import { MARKDOWN_EMBEDDABLE_TYPE } from '@kbn/dashboard-markdown-schemas';
-import { CHANGE_POINT_GRID_EMBEDDABLE_TYPE } from '@kbn/discover-plugin/common';
-import { LEGACY_LOG_STREAM_EMBEDDABLE, SEARCH_EMBEDDABLE_TYPE } from '@kbn/discover-utils';
-import { MAP_SAVED_OBJECT_TYPE } from '@kbn/maps-plugin/common';
-import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
-import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import type { DashboardApi, DashboardStart } from '@kbn/dashboard-plugin/public';
 import { ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
@@ -149,24 +144,11 @@ const getPointerLabel = (
   );
 };
 
-/** Panel types that query the time slider's selection; others, e.g. ML charts, query the full range. */
-const TIMESLICE_PANEL_TYPES: ReadonlySet<string> = new Set([
-  LENS_EMBEDDABLE_TYPE,
-  VISUALIZE_EMBEDDABLE_TYPE,
-  VEGA_EMBEDDABLE_TYPE,
-  SEARCH_EMBEDDABLE_TYPE,
-  LEGACY_LOG_STREAM_EMBEDDABLE,
-  CHANGE_POINT_GRID_EMBEDDABLE_TYPE,
-  MAP_SAVED_OBJECT_TYPE,
-]);
-
-const appliesTimeslice = ({ type }: HasType): boolean => TIMESLICE_PANEL_TYPES.has(type);
-
 /**
- * The bounds the panel showed, absolute so the agent reads the same data however late the message
- * is sent: the panel's own time range, which overrides the time slider, else the slider's selection
- * for panels that apply it, else the dashboard's time range. Relative ranges resolve against the
- * same `now` as the panel's search.
+ * The bounds the panel's fetch context holds, absolute so the agent reads the same data however late
+ * the message is sent: the panel's own time range, which overrides the time slider, else the
+ * slider's selection, else the dashboard's time range. Relative ranges resolve against the same
+ * `now` as the panel's search.
  */
 const getShownTimeRange = ({
   dashboardApi,
@@ -174,7 +156,7 @@ const getShownTimeRange = ({
   now,
 }: {
   dashboardApi: DashboardApi;
-  embeddable: HasType;
+  embeddable: unknown;
   now: Date;
 }): { from: string; to: string } | undefined => {
   const panelTimeRange = apiPublishesTimeRange(embeddable)
@@ -183,10 +165,9 @@ const getShownTimeRange = ({
   if (panelTimeRange) {
     return getAbsoluteTimeRange(panelTimeRange, { forceNow: now });
   }
-  const timeslice =
-    appliesTimeslice(embeddable) && apiPublishesTimeslice(dashboardApi)
-      ? dashboardApi.timeslice$.getValue()
-      : undefined;
+  const timeslice = apiPublishesTimeslice(dashboardApi)
+    ? dashboardApi.timeslice$.getValue()
+    : undefined;
   if (timeslice) {
     const [from, to] = timeslice;
     return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
