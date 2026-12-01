@@ -1,5 +1,5 @@
 {
-  "sha1": "27e723610062de88a1e08a562e6bac2c0d1d125f",
+  "sha1": "0c3867a23e0720e9ba455f05cf1f9ceda6f23289",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -60,8 +60,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_access_control.spec.ts",
-        "line": 62,
-        "column": 17
+        "line": 70,
+        "column": 20
       }
     },
     {
@@ -74,8 +74,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_access_control.spec.ts",
-        "line": 123,
-        "column": 27
+        "line": 129,
+        "column": 7
       }
     },
     {
@@ -88,8 +88,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_access_control.spec.ts",
-        "line": 123,
-        "column": 27
+        "line": 129,
+        "column": 7
       }
     },
     {

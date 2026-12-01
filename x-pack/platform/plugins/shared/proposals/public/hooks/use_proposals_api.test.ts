@@ -12,6 +12,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import {
   RETRY_WAIT_MS,
+  getSettlingPollInterval,
   isDecisionShown,
   isInFlux,
   retryOnTransientError,
@@ -29,6 +30,8 @@ import {
   PROPOSALS_INTERNAL_URL,
   PROPOSALS_API_VERSION,
   MAX_PROPOSALS_PAGE_SIZE,
+  PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS,
+  PROPOSAL_FAST_SETTLING_WINDOW_MS,
   PROPOSAL_SETTLING_POLL_INTERVAL_MS,
 } from '@kbn/proposals-common';
 import { queryKeys } from '../query_keys';
@@ -39,10 +42,11 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
   useKibana: jest.fn(),
 }));
 
-// A short poll interval keeps the polling tests fast. They use real timers.
+// Short poll intervals keep the polling tests that use real timers fast.
 jest.mock('@kbn/proposals-common', () => ({
   ...jest.requireActual('@kbn/proposals-common'),
   PROPOSAL_SETTLING_POLL_INTERVAL_MS: 50,
+  PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS: 10,
 }));
 
 const useKibanaMock = useKibana as jest.MockedFunction<typeof useKibana>;
@@ -69,6 +73,8 @@ const makeHttpFetchError = (status: number): IHttpFetchError => {
   });
   return err as unknown as IHttpFetchError;
 };
+
+const RELEASED_AT = '2026-01-01T00:00:00.000Z';
 
 afterEach(() => inFlightDecisions.reset());
 
@@ -193,10 +199,170 @@ describe('isInFlux', () => {
     expect(isInFlux({ id: 'fail-a', decision: 'approved', status: 'failed' })).toBe(false);
   });
 
+  it('is false for a failed gateless action, which is never retried', () => {
+    jest.spyOn(Date, 'now').mockReturnValue(3_000_000);
+
+    expect(
+      isInFlux({ id: 'fail-gateless', decision: 'approved', status: 'failed', gate: 'none' })
+    ).toBe(false);
+  });
+
   it('is false once the new action (retry) has replaced the failed action', () => {
     expect(
       isInFlux({ id: 'fail-2', decision: 'approved', status: 'failed', supersededBy: 'retry' })
     ).toBe(false);
+  });
+
+  it('is true for a gateless proposal someone approved whose decision is not written yet', () => {
+    expect(
+      isInFlux({
+        id: 'released-1',
+        status: 'pending',
+        gate: 'none',
+        gateReleasedAt: '2026-01-01T00:00:00.000Z',
+      })
+    ).toBe(true);
+  });
+
+  it('is false for a gated proposal that keeps its mark while its gate waits again', () => {
+    expect(
+      isInFlux({
+        id: 'reparked-1',
+        status: 'pending',
+        gate: 'workflow',
+        gateReleasedAt: '2026-01-01T00:00:00.000Z',
+      })
+    ).toBe(false);
+  });
+
+  it('stops tracking a gateless approval once the server lifts its mark undecided', () => {
+    inFlightDecisions.markUnseen('approve', 'lifted-1', RELEASED_AT);
+
+    expect(
+      isInFlux({
+        id: 'lifted-1',
+        status: 'pending',
+        gate: 'none',
+        liftedGateReleasedAt: RELEASED_AT,
+      })
+    ).toBe(false);
+  });
+
+  it('keeps tracking a gateless approval a read from before it does not show yet', () => {
+    inFlightDecisions.markUnseen('approve', 'stale-1', RELEASED_AT);
+
+    expect(isInFlux({ id: 'stale-1', status: 'pending', gate: 'none' })).toBe(true);
+  });
+
+  it('keeps tracking a gated approval the proposal does not show yet', () => {
+    inFlightDecisions.markUnseen('approve', 'gated-1');
+
+    expect(isInFlux({ id: 'gated-1', status: 'pending', gate: 'workflow' })).toBe(true);
+  });
+});
+
+describe('getSettlingPollInterval', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  const running = { id: 'run-1', decision: 'approved', status: 'executing' } as const;
+
+  it('does not poll when no proposal is in flux', () => {
+    expect(
+      getSettlingPollInterval([
+        { id: 'p-1', status: 'pending' },
+        { id: 'p-2', decision: 'approved', status: 'succeeded' },
+      ])
+    ).toBe(false);
+  });
+
+  it('polls at the regular interval for a proposal this tab did not approve', () => {
+    expect(getSettlingPollInterval([running])).toBe(PROPOSAL_SETTLING_POLL_INTERVAL_MS);
+  });
+
+  it('polls faster for a proposal this tab approved, until the window ends', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(4_000_000);
+    inFlightDecisions.recordApproval('run-1');
+
+    now.mockReturnValue(4_000_000 + PROPOSAL_FAST_SETTLING_WINDOW_MS - 1);
+    expect(getSettlingPollInterval([running])).toBe(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+
+    now.mockReturnValue(4_000_000 + PROPOSAL_FAST_SETTLING_WINDOW_MS);
+    expect(getSettlingPollInterval([running])).toBe(PROPOSAL_SETTLING_POLL_INTERVAL_MS);
+  });
+
+  it('polls faster when any listed proposal is one this tab approved', () => {
+    inFlightDecisions.recordApproval('run-2');
+
+    expect(
+      getSettlingPollInterval([running, { id: 'run-2', decision: 'approved', status: 'executing' }])
+    ).toBe(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+  });
+
+  it('does not poll for a proposal this tab approved once it has settled', () => {
+    inFlightDecisions.recordApproval('done-1');
+
+    expect(
+      getSettlingPollInterval([{ id: 'done-1', decision: 'approved', status: 'succeeded' }])
+    ).toBe(false);
+  });
+});
+
+describe('isDecisionShown', () => {
+  it('is true for a gateless proposal whose unseen approval the server lifted', () => {
+    inFlightDecisions.markUnseen('approve', 'g-1', RELEASED_AT);
+
+    expect(
+      isDecisionShown({
+        id: 'g-1',
+        status: 'pending',
+        gate: 'none',
+        liftedGateReleasedAt: RELEASED_AT,
+      })
+    ).toBe(true);
+  });
+
+  it('is false for a read of a gateless proposal from before its unseen approval', () => {
+    inFlightDecisions.markUnseen('approve', 'g-1', RELEASED_AT);
+
+    expect(isDecisionShown({ id: 'g-1', status: 'pending', gate: 'none' })).toBe(false);
+  });
+
+  it('is true when the server lifted a later approval than the unseen one', () => {
+    inFlightDecisions.markUnseen('approve', 'g-1', RELEASED_AT);
+
+    expect(
+      isDecisionShown({
+        id: 'g-1',
+        status: 'pending',
+        gate: 'none',
+        liftedGateReleasedAt: '2026-01-01T00:10:00.000Z',
+      })
+    ).toBe(true);
+  });
+
+  it('is false when the server lifted an earlier approval than the unseen one', () => {
+    inFlightDecisions.markUnseen('approve', 'g-1', RELEASED_AT);
+
+    expect(
+      isDecisionShown({
+        id: 'g-1',
+        status: 'pending',
+        gate: 'none',
+        liftedGateReleasedAt: '2025-12-31T00:00:00.000Z',
+      })
+    ).toBe(false);
+  });
+
+  it('is false for a gateless proposal whose approval is being resolved', () => {
+    inFlightDecisions.markUnseen('approve', 'g-1', RELEASED_AT);
+
+    expect(
+      isDecisionShown({ id: 'g-1', status: 'pending', gate: 'none', gateReleasedAt: RELEASED_AT })
+    ).toBe(false);
+  });
+
+  it('is false for an undecided gated proposal', () => {
+    expect(isDecisionShown({ id: 'p-1', status: 'pending', gate: 'workflow' })).toBe(false);
   });
 });
 
@@ -437,6 +603,34 @@ describe('useProposal', () => {
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(result.current.error).toBeInstanceOf(Error);
+  });
+
+  it('polls a proposal this tab approved at the faster interval, and at the regular one once the window ends', async () => {
+    jest.useFakeTimers();
+    try {
+      const http = makeHttp();
+      http.get.mockResolvedValue({ id: 'run-1', decision: 'approved', status: 'executing' });
+      useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+        typeof useKibana
+      >);
+      inFlightDecisions.recordApproval('run-1');
+
+      const { Wrapper } = createWrapper();
+      renderHook(() => useProposal('run-1'), { wrapper: Wrapper });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS * 3);
+      });
+      expect(http.get).toHaveBeenCalledTimes(4);
+
+      // Only the clock moves. The poll that is already due is the last one at the faster interval.
+      jest.setSystemTime(Date.now() + PROPOSAL_FAST_SETTLING_WINDOW_MS);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(PROPOSAL_SETTLING_POLL_INTERVAL_MS * 2);
+      });
+      expect(http.get).toHaveBeenCalledTimes(6);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   describe('when a later revision loads', () => {
@@ -1197,6 +1391,87 @@ describe('useApproveProposal', () => {
     expect(isInFlux({ id: 'lag-1', decision: 'approved', status: 'succeeded' })).toBe(false);
   });
 
+  it('rejects a gateless approval the server lifts once the proposal on screen is refetched, and leaves nothing unseen', async () => {
+    const pending = { id: 'g-1', status: 'pending', gate: 'none' } as const;
+    const lifted = { ...pending, liftedGateReleasedAt: RELEASED_AT };
+    const http = makeHttp();
+    http.post.mockResolvedValue({ ...pending, gateReleasedAt: RELEASED_AT });
+    http.get.mockResolvedValueOnce(pending);
+    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+      typeof useKibana
+    >);
+
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(
+      () => ({ proposal: useProposal('g-1'), approve: useApproveProposal() }),
+      { wrapper: Wrapper }
+    );
+    await waitFor(() => expect(result.current.proposal.data).toEqual(pending));
+
+    // The settle read shows the lift; the refetch of the proposal on screen is held.
+    let releaseRefetch: (proposal: typeof lifted) => void = () => {};
+    http.get
+      .mockResolvedValueOnce(lifted)
+      .mockImplementationOnce(() => new Promise((resolve) => (releaseRefetch = resolve)));
+    let rejection: unknown;
+    const approval = result.current.approve
+      .mutateAsync({ id: 'g-1', body: {} })
+      .catch((error: unknown) => {
+        rejection = error;
+      });
+
+    await waitFor(() => expect(http.get).toHaveBeenCalledTimes(3));
+    expect(rejection).toBeUndefined();
+
+    await act(async () => {
+      releaseRefetch(lifted);
+      await approval;
+    });
+    expect((rejection as Error).message).toContain('did not go through');
+    await waitFor(() => expect(result.current.proposal.data).toEqual(lifted));
+    expect(inFlightDecisions.hasUnseen('g-1')).toBe(false);
+  });
+
+  it('keeps a gateless approval in flux through reads from before it, until one shows its lift', async () => {
+    jest.useFakeTimers();
+    try {
+      const http = makeHttp();
+      http.post.mockResolvedValue({
+        id: 'g-2',
+        status: 'pending',
+        gate: 'none',
+        gateReleasedAt: RELEASED_AT,
+      });
+      http.get.mockResolvedValue({ status: 'pending', gate: 'none', gateReleasedAt: RELEASED_AT });
+      useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+        typeof useKibana
+      >);
+
+      const { Wrapper } = createWrapper();
+      const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
+
+      const approval = result.current.mutateAsync({ id: 'g-2', body: {} });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+      await act(async () => {
+        await approval;
+      });
+
+      expect(isInFlux({ id: 'g-2', status: 'pending', gate: 'none' })).toBe(true);
+      expect(
+        isInFlux({
+          id: 'g-2',
+          status: 'pending',
+          gate: 'none',
+          liftedGateReleasedAt: RELEASED_AT,
+        })
+      ).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('surfaces the error when the API call rejects', async () => {
     const http = makeHttp();
     http.post.mockRejectedValue(new Error('Server error'));
@@ -1212,7 +1487,7 @@ describe('useApproveProposal', () => {
     );
   });
 
-  it('refetches the proposal when the API answers 409, so the card shows the settled state', async () => {
+  it('refetches the proposals when someone else decided first, before rejecting', async () => {
     const http = makeHttp();
     http.post.mockRejectedValue(makeHttpFetchError(409));
     useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
@@ -1224,11 +1499,129 @@ describe('useApproveProposal', () => {
     const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
 
     await expect(result.current.mutateAsync({ id: 'p-1', body: {} })).rejects.toThrow('HTTP 409');
-
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.proposals.all });
   });
 
-  it('does not refetch for other failures', async () => {
+  it('polls the proposal faster once the server accepts the approval', async () => {
+    const http = makeHttp();
+    http.post.mockResolvedValue({ id: 'p-1', status: 'pending' });
+    http.get.mockResolvedValue({ decision: 'approved' });
+    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+      typeof useKibana
+    >);
+
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
+    await result.current.mutateAsync({ id: 'p-1', body: {} });
+
+    expect(
+      getSettlingPollInterval([{ id: 'p-1', decision: 'approved', status: 'executing' }])
+    ).toBe(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+  });
+
+  it('does not poll faster when the server rejects the approval', async () => {
+    const http = makeHttp();
+    http.post.mockRejectedValue(makeHttpFetchError(409));
+    // Another approval won, and its action is running.
+    http.get.mockResolvedValue({ id: 'p-1', decision: 'approved', status: 'executing' });
+    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+      typeof useKibana
+    >);
+
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
+    await expect(result.current.mutateAsync({ id: 'p-1', body: {} })).rejects.toThrow('HTTP 409');
+
+    expect(
+      getSettlingPollInterval([{ id: 'p-1', decision: 'approved', status: 'executing' }])
+    ).toBe(PROPOSAL_SETTLING_POLL_INTERVAL_MS);
+  });
+
+  it('refetches again once the decision that won is searchable', async () => {
+    jest.useFakeTimers();
+    try {
+      const http = makeHttp();
+      http.post.mockRejectedValue(makeHttpFetchError(409));
+      // The write that won is not searchable at first, so the proposal still reads as decidable.
+      http.get
+        .mockResolvedValueOnce({ id: 'p-1', status: 'pending', gate: 'none' })
+        .mockResolvedValue({
+          id: 'p-1',
+          status: 'pending',
+          gate: 'none',
+          gateReleasedAt: '2026-01-01T00:00:00.000Z',
+        });
+      useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+        typeof useKibana
+      >);
+
+      const { Wrapper, queryClient } = createWrapper();
+      const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+      const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
+
+      await act(async () => {
+        await expect(result.current.mutateAsync({ id: 'p-1', body: {} })).rejects.toThrow(
+          'HTTP 409'
+        );
+      });
+      expect(invalidateSpy).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+
+      expect(http.get).toHaveBeenCalledTimes(2);
+      expect(invalidateSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps polling a gated proposal whose mark shows before its decision', async () => {
+    jest.useFakeTimers();
+    try {
+      const http = makeHttp();
+      http.post.mockRejectedValue(makeHttpFetchError(409));
+      // The gate stamps its mark first; its post-gate step writes the decision afterwards.
+      http.get
+        .mockResolvedValueOnce({
+          id: 'p-1',
+          status: 'pending',
+          gate: 'workflow',
+          gateReleasedAt: '2026-01-01T00:00:00.000Z',
+        })
+        .mockResolvedValue({
+          id: 'p-1',
+          status: 'pending',
+          gate: 'workflow',
+          gateReleasedAt: '2026-01-01T00:00:00.000Z',
+          decision: 'approved',
+        });
+      useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+        typeof useKibana
+      >);
+
+      const { Wrapper, queryClient } = createWrapper();
+      const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+      const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
+
+      await act(async () => {
+        await expect(result.current.mutateAsync({ id: 'p-1', body: {} })).rejects.toThrow(
+          'HTTP 409'
+        );
+      });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+
+      expect(http.get).toHaveBeenCalledTimes(2);
+      expect(invalidateSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not refetch the proposals for a failure that is not a conflict', async () => {
     const http = makeHttp();
     http.post.mockRejectedValue(makeHttpFetchError(500));
     useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
@@ -1240,7 +1633,6 @@ describe('useApproveProposal', () => {
     const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
 
     await expect(result.current.mutateAsync({ id: 'p-1', body: {} })).rejects.toThrow('HTTP 500');
-
     expect(invalidateSpy).not.toHaveBeenCalled();
   });
 });
@@ -1360,7 +1752,7 @@ describe('useDismissProposal', () => {
     ).rejects.toThrow('Conflict');
   });
 
-  it('refetches the proposal when the API answers 409, so the card shows the settled state', async () => {
+  it('refetches the proposals when someone else decided first, before rejecting', async () => {
     const http = makeHttp();
     http.post.mockRejectedValue(makeHttpFetchError(409));
     useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
@@ -1374,7 +1766,6 @@ describe('useDismissProposal', () => {
     await expect(
       result.current.mutateAsync({ id: 'p-1', body: { dismissReason: 'no_reason' } })
     ).rejects.toThrow('HTTP 409');
-
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.proposals.all });
   });
 });
@@ -1571,6 +1962,58 @@ describe('useReopenProposal', () => {
     });
 
     expect(inFlightDecisions.hasUnseen('p-1')).toBe(false);
+  });
+
+  it('refetches the proposals when the proposal can no longer be reopened, before rejecting', async () => {
+    const http = makeHttp();
+    http.post.mockRejectedValue(makeHttpFetchError(409));
+    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+      typeof useKibana
+    >);
+
+    const { Wrapper, queryClient } = createWrapper();
+    const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+    const { result } = renderHook(() => useReopenProposal(), { wrapper: Wrapper });
+
+    await expect(result.current.mutateAsync({ id: 'p-1' })).rejects.toThrow('HTTP 409');
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.proposals.all });
+  });
+
+  it('keeps polling a lost reopen until the to-do links to its successor', async () => {
+    jest.useFakeTimers();
+    try {
+      const http = makeHttp();
+      http.post.mockRejectedValue(makeHttpFetchError(409));
+      // Already approved and terminal before either reopen, so only the link shows the winner.
+      const appliedTodo = {
+        id: 'p-1',
+        status: 'executed',
+        decision: 'approved',
+        category: 'todo',
+      };
+      http.get
+        .mockResolvedValueOnce(appliedTodo)
+        .mockResolvedValue({ ...appliedTodo, supersededBy: 'p-2' });
+      useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+        typeof useKibana
+      >);
+
+      const { Wrapper, queryClient } = createWrapper();
+      const invalidateSpy = jest.spyOn(queryClient, 'invalidateQueries');
+      const { result } = renderHook(() => useReopenProposal(), { wrapper: Wrapper });
+
+      await act(async () => {
+        await expect(result.current.mutateAsync({ id: 'p-1' })).rejects.toThrow('HTTP 409');
+      });
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+
+      expect(http.get).toHaveBeenCalledTimes(2);
+      expect(invalidateSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 

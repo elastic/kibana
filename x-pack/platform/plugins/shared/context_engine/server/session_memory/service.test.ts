@@ -264,6 +264,58 @@ describe('createSessionMemoryService', () => {
     });
   });
 
+  describe('hasAny', () => {
+    const countResponse = (total: number): SearchResponse<StoredSessionMemory> => ({
+      took: 1,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, failed: 0 },
+      hits: { total: { value: total, relation: 'eq' }, hits: [] },
+    });
+
+    it("looks for one revision of the caller's that lists the AI index, and stops at the first", async () => {
+      esClient.search.mockResolvedValue(countResponse(1));
+
+      await expect(service.hasAny(scope, 'ops-memory')).resolves.toBe(true);
+      expect(esClient.search).toHaveBeenCalledWith({
+        index: SESSION_MEMORY_DATA_STREAM,
+        ignore_unavailable: true,
+        allow_partial_search_results: false,
+        size: 0,
+        terminate_after: 1,
+        track_total_hits: 1,
+        query: {
+          bool: {
+            filter: [
+              { term: { space: 'default' } },
+              { term: { user_id: 'jdoe' } },
+              { term: { ai_index_id: 'ops-memory' } },
+            ],
+          },
+        },
+      });
+    });
+
+    it('returns false when no revision matches, also before the data stream exists', async () => {
+      esClient.search.mockResolvedValue(countResponse(0));
+
+      await expect(service.hasAny(scope, 'ops-memory')).resolves.toBe(false);
+    });
+
+    it('reads a plain number total', async () => {
+      esClient.search.mockResolvedValue({ ...countResponse(0), hits: { total: 1, hits: [] } });
+
+      await expect(service.hasAny(scope, 'ops-memory')).resolves.toBe(true);
+    });
+
+    it('throws when the search fails', async () => {
+      esClient.search.mockRejectedValue(new Error('search_phase_execution_exception'));
+
+      await expect(service.hasAny(scope, 'ops-memory')).rejects.toThrow(
+        'search_phase_execution_exception'
+      );
+    });
+  });
+
   describe('scope validation', () => {
     it.each([
       ['empty space', { space: '', userId: 'jdoe' }, /space/],
@@ -271,7 +323,7 @@ describe('createSessionMemoryService', () => {
       ['empty userId', { space: 'default', userId: '' }, /userId/],
       ['blank userId', { space: 'default', userId: '   ' }, /userId/],
     ])(
-      'rejects %s on remember, get, and forget before calling Elasticsearch',
+      'rejects %s on remember, get, forget, and hasAny before calling Elasticsearch',
       async (_, invalidScope, pattern) => {
         await expect(
           service.remember(invalidScope, { sessionId: 'session-1', content: 'note' })
@@ -279,6 +331,7 @@ describe('createSessionMemoryService', () => {
         await expect(service.get(invalidScope, 'memory-1')).rejects.toThrow(pattern);
         await expect(service.forget(invalidScope, ['memory-1'])).rejects.toThrow(pattern);
         await expect(service.forget(invalidScope, [])).rejects.toThrow(pattern);
+        await expect(service.hasAny(invalidScope, 'ops-memory')).rejects.toThrow(pattern);
 
         expect(esClient.index).not.toHaveBeenCalled();
         expect(esClient.search).not.toHaveBeenCalled();
@@ -395,6 +448,27 @@ describe('createSessionMemoryService', () => {
 
       expect(memories).toEqual([]);
       expect(next).toEqual({ revisedAt: '2026-11-09T01:00:00.000Z', id: 'memory-2' });
+    });
+
+    it('leaves a memory revised again past the cursor for the read that reaches that revision', async () => {
+      esClient.search
+        .mockResolvedValueOnce(
+          searchResponse([
+            revision('memory-1', '2026-11-09T01:00:00.000Z'),
+            revision('memory-2', '2026-11-09T01:01:00.000Z'),
+          ])
+        )
+        .mockResolvedValueOnce(
+          searchResponse([
+            revision('memory-1', '2026-11-09T05:00:00.000Z'),
+            revision('memory-2', '2026-11-09T01:01:00.000Z'),
+          ])
+        );
+
+      const { memories, next } = await service.readRevised({ ...input, size: 2 });
+
+      expect(memories.map(({ id }) => id)).toEqual(['memory-2']);
+      expect(next).toEqual({ revisedAt: '2026-11-09T01:01:00.000Z', id: 'memory-2' });
     });
 
     it('reads nothing more when nothing was revised', async () => {

@@ -5321,6 +5321,12 @@
           "inference_id": "",
           "inference_text": "",
           "field": "",
+          "allow_rerank_failures": {
+            "__one_of": [
+              true,
+              false
+            ]
+          },
           "chunk_rescorer": {
             "size": "",
             "chunking_settings": {

@@ -72,6 +72,9 @@ export const findSpecVersion = (
   return resolvedSpecVersion;
 };
 
+export const isExactSpecVersion = (value: string): boolean =>
+  parseSpecVersion(value)?.minor !== undefined;
+
 export const resolveConnectorSpecVersion = ({
   actionType,
   specVersion,

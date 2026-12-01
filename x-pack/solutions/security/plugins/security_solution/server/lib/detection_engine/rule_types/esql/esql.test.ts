@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { errors } from '@elastic/elasticsearch';
 import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
 import moment from 'moment';
 
@@ -141,6 +142,23 @@ describe('esqlExecutor', () => {
 
       expect(result).not.toHaveProperty('userError');
       expect(result).toHaveProperty('errors', ['Unknown Error']);
+    });
+
+    it('should return an actionable user error when the response is too large', async () => {
+      (
+        ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
+      ).mockRejectedValue(
+        new errors.RequestAbortedError(
+          'The content length (104864532) is bigger than the maximum allowed string (104857600)'
+        )
+      );
+
+      const result = await esqlExecutor(mockedArguments);
+
+      expect(result).toHaveProperty('userError', true);
+      expect(result.errors).toEqual([
+        expect.stringContaining('The ES|QL query returned a response that is too large to process'),
+      ]);
     });
   });
 
