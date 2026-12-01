@@ -28,13 +28,26 @@ interface Step {
   };
 }
 
+const findStepIn = (steps: Step[], name: string): Step | undefined => {
+  for (const step of steps) {
+    const found = step.name === name ? step : findStepIn(step.steps ?? [], name);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
 const findStep = (steps: Step[], name: string): Step => {
-  const step = steps.find((candidate) => candidate.name === name);
+  const step = findStepIn(steps, name);
   if (!step) {
     throw new Error(`No step named '${name}'`);
   }
   return step;
 };
+
+const evaluate = (expression: unknown, scope: Record<string, unknown>) =>
+  createWorkflowLiquidEngine().evalValueSync(String(expression).slice(3, -2).trim(), scope);
 
 const values: ContextEngineDreamingBatchWorkflowTemplateValues = {
   aiIndexId: 'support-cases',
@@ -99,14 +112,19 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
     const steps = render().steps as Step[];
     const apply = findStep(steps, 'apply_changes');
 
-    expect(steps.map(({ name }) => name)).toEqual([
-      'load',
+    const dream = findStep(steps, 'dream');
+
+    expect(steps.map(({ name }) => name)).toEqual(['load', 'dream', 'batch_output']);
+    expect((dream.steps ?? []).map(({ name }) => name)).toEqual([
       'rank_existing',
       'read_existing',
       'consolidate',
       'apply_changes',
-      'batch_output',
     ]);
+    expect(evaluate(dream.condition, { steps: { load: { output: { memories: [] } } } })).toBe(false);
+    expect(
+      evaluate(dream.condition, { steps: { load: { output: { memories: [{ id: 'm-1' }] } } } })
+    ).toBe(true);
     expect(apply.with).toEqual({
       ai_index_id: '{{ consts.ai_index_id }}',
       memories: '${{ steps.load.output.memories }}',
@@ -291,14 +309,14 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
 
     expect(readExisting?._source).toEqual(expect.arrayContaining(['description', 'content']));
     expect(rankExisting?.size).toBe(300);
-    expect(rankExisting?.sort).toBeUndefined();
+    expect(rankExisting?.sort).toEqual([{ _score: 'desc' }, { updated_at: 'desc' }]);
     expect(rankExisting?.collapse).toEqual({ field: 'id' });
     expect(readExisting?.size).toBe(300);
     expect(readExisting?.sort).toEqual([{ updated_at: 'desc' }]);
     expect(readExisting?.collapse).toEqual({ field: 'id' });
     expect(
       engine.evalValueSync(
-        String((readExisting?.query?.bool?.filter as any[])[0].terms.id)
+        String((readExisting?.query?.bool?.filter as Array<{ terms: { id: string } }>)[0].terms.id)
           .slice(3, -2)
           .trim(),
         {

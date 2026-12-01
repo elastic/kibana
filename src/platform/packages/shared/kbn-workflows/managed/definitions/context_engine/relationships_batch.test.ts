@@ -27,8 +27,18 @@ interface Step {
   };
 }
 
+const findStepIn = (steps: Step[], name: string): Step | undefined => {
+  for (const step of steps) {
+    const found = step.name === name ? step : findStepIn(step.steps ?? [], name);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+};
+
 const findStep = (steps: Step[], name: string): Step => {
-  const step = steps.find((candidate) => candidate.name === name);
+  const step = findStepIn(steps, name);
   if (!step) {
     throw new Error(`No step named '${name}'`);
   }
@@ -143,7 +153,7 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     const steps = batchSteps();
     const read = findStep(steps, 'read_items').with;
 
-    expect(steps.slice(0, 2).map(({ name }) => name)).toEqual(['read_items', 'items']);
+    expect(steps.slice(0, 3).map(({ name }) => name)).toEqual(['read_items', 'audience', 'items']);
     expect(read?._source).toEqual(expect.arrayContaining(['title', 'description', 'content']));
     expect(read?.size).toBe(100);
     expect(read?.collapse).toEqual({ field: 'id' });
@@ -155,9 +165,31 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     ).toEqual([bob.id, fact.id]);
     expect(
       evaluate(findStep(steps, 'items').with?.items, {
+        variables: { audience: JSON.stringify(audience) },
         steps: { read_items: hits([bob, fact]) },
       })
     ).toEqual([bob, fact]);
+  });
+
+  it('links only the items still active and in the audience the batch was planned for', () => {
+    const steps = batchSteps();
+    const other = { kibana: { privileges: [{ space: 'other' }] } };
+    const evaluateItems = (inputItems: Array<Record<string, unknown>>, loaded: Array<Record<string, unknown>>) => {
+      const { audience: planned } = findStep(steps, 'audience').with as { audience: string };
+      return evaluate(findStep(steps, 'items').with?.items, {
+        variables: { audience: evaluate(planned, { inputs: { items: inputItems } }) },
+        steps: { read_items: hits(loaded) },
+      });
+    };
+    const deleted = { ...bob, id: 'gone', governance: { lifecycle: { status: 'deleted' } } };
+    const failed = { ...bob, id: 'failed', governance: { lifecycle: { status: 'verification_failed' } } };
+    const moved = { ...bob, id: 'moved', permissions: other };
+
+    expect(evaluateItems([bob, fact], [bob, deleted, failed, moved, fact])).toEqual([bob, fact]);
+    expect(evaluateItems([bob], [deleted, moved])).toEqual('');
+    expect(
+      evaluate(findStep(steps, 'link').condition, { variables: { items: '' } })
+    ).toBe(false);
   });
 
   it('runs its steps in order and totals what it wrote', () => {
@@ -165,7 +197,12 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
 
     expect(steps.map(({ name }) => name)).toEqual([
       'read_items',
+      'audience',
       'items',
+      'link',
+      'batch_output',
+    ]);
+    expect((findStep(steps, 'link').steps ?? []).map(({ name }) => name)).toEqual([
       'rank_entities',
       'read_entities',
       'read_relationships',
@@ -174,17 +211,16 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
       'read_facts',
       'relate',
       'apply_relationships',
-      'batch_output',
     ]);
     expect(findStep(steps, 'apply_relationships').with).toEqual({
       ai_index_id: '{{ consts.ai_index_id }}',
-      items: '${{ inputs.items | map: "id" }}',
+      items: '${{ variables.items | map: "id" }}',
       changes: '${{ steps.relate.output.content }}',
       dry_run: '${{ inputs.dry_run == true }}',
     });
     expect(
       evaluate(findStep(steps, 'apply_relationships').with?.items, {
-        inputs: { items: [bob, fact] },
+        variables: { items: [bob, fact] },
       })
     ).toEqual([bob.id, fact.id]);
     expect(findStep(steps, 'batch_output').with).toEqual(
@@ -203,7 +239,7 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     const long = 'word '.repeat(2000);
 
     expect(rank?.size).toBe(300);
-    expect(rank?.sort).toBeUndefined();
+    expect(rank?.sort).toEqual([{ _score: 'desc' }, { updated_at: 'desc' }]);
     expect(rank?.collapse).toEqual({ field: 'id' });
     expect(rank?.query?.bool?.filter).toEqual(
       expect.arrayContaining([{ prefix: { type: { value: 'entity.' } } }])
@@ -211,7 +247,7 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     expect(read?.sort).toEqual([{ updated_at: 'desc' }]);
     expect(read?.collapse).toEqual({ field: 'id' });
     expect(
-      evaluate(read?.query?.bool?.filter?.[0]?.terms?.id, {
+      evaluate((read?.query?.bool?.filter as Array<{ terms: { id: string } }>)[0].terms.id, {
         steps: {
           rank_entities: { output: { hits: { hits: [{ fields: { id: { first: 'e-1' } } }] } } },
         },

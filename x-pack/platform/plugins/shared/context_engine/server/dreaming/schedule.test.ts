@@ -230,7 +230,7 @@ describe('createDreamingScheduleService', () => {
       });
 
       expect(transcriptDreamingWorkflowIdFor('support', SPACE)).toBe(traceWorkflowId);
-      const [[dreamingId, dreamingInstall], , [batchId, batchInstall], [traceId, traceInstall]] =
+      const [, [dreamingId, dreamingInstall], [batchId, batchInstall], [traceId, traceInstall]] =
         client.install.mock.calls;
       expect([dreamingId, batchId, traceId]).toEqual([
         CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
@@ -312,8 +312,8 @@ describe('createDreamingScheduleService', () => {
       const relationshipsWorkflowId = relationshipsWorkflowIdFor('support', SPACE);
       expect(relationshipsWorkflowId).toBe(`${CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID}-${suffix}`);
       expect(client.install.mock.calls.map(([definitionId]) => definitionId)).toEqual([
-        CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
         CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
+        CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
         CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
         CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
         CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
@@ -476,7 +476,7 @@ describe('createDreamingScheduleService', () => {
     });
 
     expect(workflowsManagement.cancelAllActiveWorkflowExecutions).toHaveBeenCalledWith(
-      WORKFLOW_ID,
+      dreamingBatchWorkflowIdFor('support', SPACE),
       SPACE,
       request
     );
