@@ -561,6 +561,39 @@ describe('knowledge use judges', () => {
       );
     });
 
+    it('resolves search hits against a directory the command changed into', async () => {
+      const { scores } = await runWithScore([
+        {
+          tool_id: 'nightshift_sandbox_bash',
+          arguments: {
+            command: 'cd memories && grep -Rn baseline .',
+            working_directory: '/workspace',
+          },
+          result: [
+            {
+              type: 'other',
+              data: { stdout: './gateway.md:3:Treat gateway-5xx-rate as a baseline.' },
+            },
+          ],
+        },
+      ]);
+
+      expect(scores[0]).toEqual(
+        expect.objectContaining({ metadata: { item_ids: [], items_opened: 1 } })
+      );
+    });
+
+    it('does not count a search hit outside the knowledge folders', async () => {
+      const result = await runTree([
+        bash(
+          'grep -Rn baseline /workspace/scratch',
+          '/workspace/scratch/decision_tree_gateway.md:3:baseline'
+        ),
+      ]);
+
+      expect(result.notApplicable).toBeDefined();
+    });
+
     it('does not count a search that only listed file names or counted hits', async () => {
       const result = await run([
         bash('grep -Rl baseline /workspace/memories', '/workspace/memories/gateway.md'),

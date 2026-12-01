@@ -14,7 +14,11 @@ import {
   type RawRoundResult,
   type RawRoundStep,
 } from '../../investigation_round/round_loader';
+import { splitBashSegmentsWithCwd } from '../../investigation_round/seeded_filter';
 import { extractWorkspaceReads } from '../../investigation_round/workspace_reads';
+import { DECISION_TREE_WORKSPACE_ROOT } from '../../decision_trees/materialize';
+import { MEMORY_WORKSPACE_ROOT } from '../../memory/materialize';
+import { WIKI_WORKSPACE_ROOT } from '../../wiki/materialize';
 import { slugFromMemoryId } from '../../memory/page_store';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
 
@@ -184,6 +188,7 @@ const idsOpenedBy = (step: ToolStep): Record<KnowledgeKind, string[]> => {
 const SEARCH_VERB_RE = /\b(?:grep|egrep|fgrep|rg|ag|ack)\b/;
 const SEARCH_HIT_RE = /^([^\s:]+\.md):(.*)$/;
 const COUNT_ONLY_RE = /^\d+$/;
+const KNOWLEDGE_ROOTS = [WIKI_WORKSPACE_ROOT, MEMORY_WORKSPACE_ROOT, DECISION_TREE_WORKSPACE_ROOT];
 
 /**
  * What a recursive search printed from each item: `grep -Rn x /workspace/memories` names no file
@@ -192,7 +197,6 @@ const COUNT_ONLY_RE = /^\d+$/;
 const searchExcerpts = (step: ToolStep): Map<string, string> => {
   const excerpts = new Map<string, string[]>();
   const { command, working_directory: workingDirectory } = step.params;
-  const baseDir = typeof workingDirectory === 'string' ? workingDirectory : '/workspace';
   if (
     !step.toolId.endsWith('bash') ||
     typeof command !== 'string' ||
@@ -200,12 +204,20 @@ const searchExcerpts = (step: ToolStep): Map<string, string> => {
   ) {
     return new Map();
   }
+  // A search prints paths relative to the directory it ran in, which a `cd` earlier in the command
+  // can change: `cd memories && grep -Rn x .` prints `./gateway.md`.
+  const baseDir =
+    splitBashSegmentsWithCwd(
+      command,
+      typeof workingDirectory === 'string' ? workingDirectory : undefined
+    ).find(({ segment }) => SEARCH_VERB_RE.test(segment))?.cwd ?? '/workspace';
   for (const line of (printedOutput(step) || step.resultText || '').split('\n')) {
     const [, hitPath, text] = SEARCH_HIT_RE.exec(line.trim()) ?? [];
     if (hitPath && text && !COUNT_ONLY_RE.test(text)) {
-      // A search run from a directory prints paths relative to it, such as `memories/gateway.md`.
       const path = Path.posix.resolve(baseDir, hitPath);
-      excerpts.set(path, [...(excerpts.get(path) ?? []), line.trim()]);
+      if (KNOWLEDGE_ROOTS.some((root) => path.startsWith(`${root}/`))) {
+        excerpts.set(path, [...(excerpts.get(path) ?? []), line.trim()]);
+      }
     }
   }
   return new Map([...excerpts].map(([path, lines]) => [path, lines.join('\n')]));
