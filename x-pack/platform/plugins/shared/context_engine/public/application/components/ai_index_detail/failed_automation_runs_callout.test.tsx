@@ -13,7 +13,8 @@ import React from 'react';
 import type { WorkflowYaml } from '@kbn/workflows';
 import type { FailedAutomationRun } from '../../hooks/use_failed_automation_runs';
 import type { WorkflowSummary } from '../../hooks/use_workflow_summaries';
-import { AUTOMATIONS_HEADING_ID, AUTOMATIONS_PANEL_ID } from './automations_panel_id';
+import { CONTEXT_ENGINE_APP_ID } from '../../../../common/features';
+import { getAiIndexAutomationsPath } from '../../paths';
 import { FailedAutomationRunsCallout } from './failed_automation_runs_callout';
 
 jest.mock('../../hooks/use_failed_automation_runs');
@@ -21,11 +22,13 @@ jest.mock('../../hooks/use_workflow_summaries', () => ({
   ...jest.requireActual('../../hooks/use_workflow_summaries'),
   useWorkflowSummaries: jest.fn(),
 }));
+const mockNavigateToApp = jest.fn();
 jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {
       application: {
         getUrlForApp: (appId: string, { path }: { path: string }) => `/app/${appId}${path}`,
+        navigateToApp: mockNavigateToApp,
       },
     },
   }),
@@ -57,7 +60,7 @@ const renderCallout = (workflowIds: string[] = ['wf-1', 'wf-2', 'wf-3']) =>
   render(
     <I18nProvider>
       <EuiProvider>
-        <FailedAutomationRunsCallout workflowIds={workflowIds} />
+        <FailedAutomationRunsCallout aiIndexId="my-ai-index" workflowIds={workflowIds} />
       </EuiProvider>
     </I18nProvider>
   );
@@ -135,55 +138,24 @@ describe('FailedAutomationRunsCallout', () => {
     expect(message.textContent?.length).toBeLessThan(250);
   });
 
-  it('links to the automations list instead of one run when several runs failed', () => {
+  it('links to the automations on the Settings tab instead of one run when several runs failed', () => {
     mockUseFailedAutomationRuns.mockReturnValue([
       failedRun('wf-1', 'connect ECONNREFUSED'),
       failedRun('wf-2', 'Timed out'),
     ]);
-    const automationsPanel = document.createElement('div');
-    automationsPanel.id = AUTOMATIONS_PANEL_ID;
-    automationsPanel.scrollIntoView = jest.fn();
-    const automationsHeading = document.createElement('h2');
-    automationsHeading.id = AUTOMATIONS_HEADING_ID;
-    automationsHeading.tabIndex = -1;
-    automationsPanel.appendChild(automationsHeading);
-    document.body.appendChild(automationsPanel);
 
     renderCallout();
 
     expect(screen.queryByTestId('contextOverviewFailedRunsViewRunLink')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('contextOverviewFailedRunsViewAutomationsLink'));
-    expect(automationsPanel.scrollIntoView).toHaveBeenCalledWith({
-      behavior: 'smooth',
-      block: 'start',
-    });
-    expect(automationsHeading).toHaveFocus();
-
-    automationsPanel.remove();
-  });
-
-  it('uses the given automations link instead of scrolling when one is passed', () => {
-    mockUseFailedAutomationRuns.mockReturnValue([
-      failedRun('wf-1', 'connect ECONNREFUSED'),
-      failedRun('wf-2', 'Timed out'),
-    ]);
-    const onClick = jest.fn();
-
-    render(
-      <I18nProvider>
-        <EuiProvider>
-          <FailedAutomationRunsCallout
-            workflowIds={['wf-1', 'wf-2']}
-            automationsLink={{ href: '/settings#automations', onClick }}
-          />
-        </EuiProvider>
-      </I18nProvider>
-    );
-
     const link = screen.getByTestId('contextOverviewFailedRunsViewAutomationsLink');
-    expect(link).toHaveAttribute('href', '/settings#automations');
+    expect(link).toHaveAttribute(
+      'href',
+      `/app/${CONTEXT_ENGINE_APP_ID}${getAiIndexAutomationsPath('my-ai-index')}`
+    );
     fireEvent.click(link);
-    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(mockNavigateToApp).toHaveBeenCalledWith(CONTEXT_ENGINE_APP_ID, {
+      path: getAiIndexAutomationsPath('my-ai-index'),
+    });
   });
 
   it('shows only the automation name when the run has no error message', () => {
