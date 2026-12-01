@@ -409,6 +409,57 @@ describe('useTopNavLinks', () => {
     });
   });
 
+  describe('delete session item', () => {
+    const persistedDiscoverSession = {
+      id: 'test-session-id',
+      title: 'Test Session',
+      description: 'Test Description',
+      tags: [],
+      managed: false,
+      tabs: [],
+      timeRestore: false,
+    };
+
+    const findDeleteItem = (appMenuConfig: Awaited<ReturnType<typeof setup>>) =>
+      appMenuConfig.items?.find((item) => item.id === AppMenuActionId.deleteSession);
+
+    it('should include a destructive overflow item for a persisted session', async () => {
+      const appMenuConfig = await setup({ persistedDiscoverSession });
+
+      expect(findDeleteItem(appMenuConfig)).toEqual(
+        expect.objectContaining({
+          label: 'Delete session',
+          overflow: true,
+          isDestructive: true,
+          separator: 'above',
+          testId: 'discoverDeleteSessionButton',
+        })
+      );
+    });
+
+    it('should not include the item when the session is not persisted', async () => {
+      const appMenuConfig = await setup({ persistedDiscoverSession: undefined });
+
+      expect(findDeleteItem(appMenuConfig)).toBeUndefined();
+    });
+
+    it('should not include the item when the session is managed', async () => {
+      const appMenuConfig = await setup({
+        persistedDiscoverSession: { ...persistedDiscoverSession, managed: true },
+      });
+
+      expect(findDeleteItem(appMenuConfig)).toBeUndefined();
+    });
+
+    it('should not include the item without the save capability', async () => {
+      const services = createTestServices();
+      services.capabilities.discover_v2 = { save: false, storeSearchSession: true };
+      const appMenuConfig = await setup({ persistedDiscoverSession, services });
+
+      expect(findDeleteItem(appMenuConfig)).toBeUndefined();
+    });
+  });
+
   describe('save button with unsaved changes', () => {
     it('should show notification indicator when there are unsaved changes', async () => {
       const appMenuConfig = await setup({ hasUnsavedChanges: true });
