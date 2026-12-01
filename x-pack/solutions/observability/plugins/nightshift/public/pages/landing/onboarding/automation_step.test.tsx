@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import {
@@ -167,7 +167,10 @@ describe('OnboardingAutomationStep', () => {
     expect(
       screen.queryByTestId('nightshiftOnboardingTrialCreateAutomation')
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
+    // Card is the only open control in the trial shell (no status-row button).
+    expect(
+      within(screen.getByTestId('nightshiftOnboardingTrialInvestigation')).getAllByRole('button')
+    ).toHaveLength(1);
     fireEvent.click(screen.getByTestId('investigationCard'));
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
 
@@ -193,7 +196,9 @@ describe('OnboardingAutomationStep', () => {
     expect(screen.getByTestId('nightshiftOnboardingTrialInvestigationStatus')).toHaveTextContent(
       'Investigation results are ready'
     );
-    expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('nightshiftOnboardingTrialInvestigation')).getAllByRole('button')
+    ).toHaveLength(1);
 
     fireEvent.click(screen.getByTestId('investigationCard'));
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
