@@ -204,19 +204,19 @@ describe('OnboardingAutomationStep', () => {
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
   });
 
-  it('shows loaders while the investigation card is still loading', () => {
+  it('shows a card shimmer while the investigation card is still loading', () => {
     mockUseKibana.mockReturnValue(mockKibanaServices(undefined));
     renderStep();
 
     expect(
       screen.getByTestId('nightshiftOnboardingTrialInvestigationCardLoading')
     ).toBeInTheDocument();
-    expect(
-      screen.getByTestId('nightshiftOnboardingTrialInvestigationStatusLoading')
-    ).toBeInTheDocument();
     expect(screen.getByTestId('nightshiftOnboardingTrialInvestigationStatus')).toHaveTextContent(
       'Investigation results are ready'
     );
+    expect(
+      screen.queryByTestId('nightshiftOnboardingTrialInvestigationStatusLoading')
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
   });
 

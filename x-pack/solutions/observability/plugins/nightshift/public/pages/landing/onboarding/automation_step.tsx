@@ -18,6 +18,8 @@ import {
   EuiIcon,
   EuiIllustration,
   EuiLoadingSpinner,
+  EuiSkeletonRectangle,
+  EuiSkeletonText,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -231,6 +233,51 @@ function useOnboardingAutomationPermissions(): {
   return { canManage, editDisabledReason };
 }
 
+/** Shimmer placeholder while lazy-loaded InvestigationCard mounts (matches card padding/layout). */
+function TrialInvestigationCardSkeleton(): React.ReactElement {
+  const { euiTheme } = useEuiTheme();
+  return (
+    <div
+      data-test-subj="nightshiftOnboardingTrialInvestigationCardLoading"
+      aria-busy={true}
+      aria-label={i18n.translate(
+        'xpack.nightshift.onboarding.automate.trialInvestigationCardLoadingAria',
+        { defaultMessage: 'Loading investigation' }
+      )}
+      css={css`
+        padding: ${euiTheme.size.l} ${euiTheme.size.base} ${euiTheme.size.l} ${euiTheme.size.l};
+      `}
+    >
+      <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiSkeletonRectangle width={72} height={14} borderRadius="m" />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiSkeletonText
+            lines={1}
+            css={css`
+              max-inline-size: 85%;
+            `}
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiSkeletonText lines={2} />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+            <EuiFlexItem grow={false}>
+              <EuiSkeletonRectangle width={112} height={22} borderRadius="m" />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiSkeletonRectangle width={96} height={22} borderRadius="m" />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    </div>
+  );
+}
+
 function TrialInvestigationCard({
   investigation,
   isSelected = false,
@@ -315,30 +362,10 @@ function TrialInvestigationCard({
                 `
               : ''
           }
-          ${
-            isCardLoading
-              ? css`
-                  display: flex;
-                  align-items: center;
-                  justify-content: center;
-                  min-block-size: ${euiTheme.size.xxl};
-                `
-              : ''
-          }
         `}
-        {...(isCardLoading
-          ? {
-              'data-test-subj': 'nightshiftOnboardingTrialInvestigationCardLoading',
-              'aria-busy': true,
-              'aria-label': i18n.translate(
-                'xpack.nightshift.onboarding.automate.trialInvestigationCardLoadingAria',
-                { defaultMessage: 'Loading investigation' }
-              ),
-            }
-          : {})}
       >
         {isCardLoading ? (
-          <EuiLoadingSpinner size="l" />
+          <TrialInvestigationCardSkeleton />
         ) : (
           <InvestigationCard
             borderless
@@ -366,24 +393,14 @@ function TrialInvestigationCard({
         `}
       >
         <EuiFlexItem grow={false}>
-          {isActive || isCardLoading ? (
+          {isActive ? (
             <EuiLoadingSpinner
               size="m"
-              data-test-subj={
-                isCardLoading ? 'nightshiftOnboardingTrialInvestigationStatusLoading' : undefined
-              }
-              color={
-                isActive
-                  ? {
-                      // Kibana AI label end token (textPrimary → textAssistance).
-                      highlight: euiTheme.colors.textAssistance,
-                      border: euiTheme.colors.borderBasePlain,
-                    }
-                  : {
-                      highlight: euiTheme.colors.success,
-                      border: euiTheme.colors.borderBasePlain,
-                    }
-              }
+              color={{
+                // Kibana AI label end token (textPrimary → textAssistance).
+                highlight: euiTheme.colors.textAssistance,
+                border: euiTheme.colors.borderBasePlain,
+              }}
             />
           ) : (
             <EuiIcon
