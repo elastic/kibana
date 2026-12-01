@@ -211,6 +211,7 @@ run(
     let backingIndexAttempted = false;
     let apiKeyAttempted = false;
     let aiIndexGone = false;
+    let backingIndexShared = false;
     const apiKeyName = `memory-smoke-${scenario.runId}`;
     let forgottenId: string | undefined;
     let sessionMemoryCleanedFor: string | undefined | null = null;
@@ -222,6 +223,10 @@ run(
       response.status === 404 &&
       (response.body as { message?: string } | null)?.message ===
         `AI index '${scenario.aiIndexId}' not found`;
+
+    // Kibana keeps a backing store that other AI indices still use, and says so in the 200 body.
+    const keptSharedBackingStore = (errors: string[] | undefined): boolean =>
+      (errors ?? []).some((message) => message.startsWith('Did not delete the backing store'));
 
     // One pass removes what exists now and is safe to repeat, so a resource that finishes being
     // created after an earlier pass is removed by the next one. Only what the scenario created is touched.
@@ -260,6 +265,9 @@ run(
           }
           const errors =
             deleted.status === 200 ? (deleted.body as { errors?: string[] }).errors : [];
+          if (keptSharedBackingStore(errors)) {
+            backingIndexShared = true;
+          }
           if (isAiIndexNotFound(deleted)) {
             aiIndexAbsent = true;
             return;
@@ -283,6 +291,8 @@ run(
         log.warning(
           `Keeping backing index ${scenario.backingIndex}: AI index ${scenario.aiIndexId} may still use it.`
         );
+      } else if (backingIndexAttempted && backingIndexShared) {
+        // Already warned about with the delete result: Kibana kept it on purpose.
       } else if (backingIndexAttempted) {
         await step('delete the backing index', () =>
           esClient.indices.delete({ index: scenario.backingIndex }, { ignore: [404] })
