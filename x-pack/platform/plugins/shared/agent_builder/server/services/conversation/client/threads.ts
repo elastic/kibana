@@ -42,31 +42,6 @@ export interface ThreadCopy {
   cutEventId?: string;
 }
 
-/** When and by whom a thread event was written. */
-export interface ThreadEventEnvelope {
-  created_at: string;
-  actor: EventActor;
-}
-
-/** The event that starts a thread's own history, after the events copied from its parent. */
-export const threadStartedEvent = (envelope: ThreadEventEnvelope): ThreadStartedEvent => ({
-  id: uuidv4(),
-  type: TimelineEventType.threadStarted,
-  data: {},
-  ...envelope,
-});
-
-/** The event that records a thread on its parent, one per thread. */
-export const threadCreatedEvent = (
-  data: ThreadCreatedEventData,
-  envelope: ThreadEventEnvelope
-): ThreadCreatedEvent => ({
-  id: `thread_created-${data.conversation_id}`,
-  type: TimelineEventType.threadCreated,
-  data,
-  ...envelope,
-});
-
 const roundIdOf = (executionId: string): string =>
   parseExecutionId(executionId)?.roundId ?? executionId;
 
@@ -130,7 +105,7 @@ export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: stri
 
   if (event?.type === TimelineEventType.executionTerminated) {
     if (pendingPromptRequest(events.slice(0, index + 1))) {
-      throw createBadRequestError(`Cannot start a thread at a turn paused on a prompt`);
+      throw createBadRequestError('Cannot start a thread at a round paused on a prompt');
     }
 
     return index + 1;
@@ -219,3 +194,28 @@ export const threadWithoutParentHistory = <T extends Pick<Conversation, 'events'
     rounds: thread.rounds.filter(({ id }) => ownRoundIds.has(id)),
   };
 };
+
+/** When and by whom a thread event was written. */
+export interface ThreadEventEnvelope {
+  created_at: string;
+  actor: EventActor;
+}
+
+/** The event that starts a thread's own history, after the events copied from its parent. */
+export const threadStartedEvent = (envelope: ThreadEventEnvelope): ThreadStartedEvent => ({
+  id: uuidv4(),
+  type: TimelineEventType.threadStarted,
+  data: {},
+  ...envelope,
+});
+
+/** The event that records a thread on its parent, one per thread. */
+export const threadCreatedEvent = (
+  data: ThreadCreatedEventData,
+  envelope: ThreadEventEnvelope
+): ThreadCreatedEvent => ({
+  id: `thread_created-${data.conversation_id}`,
+  type: TimelineEventType.threadCreated,
+  data,
+  ...envelope,
+});
