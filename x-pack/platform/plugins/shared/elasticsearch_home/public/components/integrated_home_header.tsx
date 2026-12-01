@@ -26,70 +26,63 @@ export const IntegratedHomeHeader = () => {
   const { ideSetup } = useHomeConfig();
   const getTelemetryId = useTelemetryId();
   const [isPromptModalOpen, setIsPromptModalOpen] = useState(false);
-  const projectName = cloud?.serverless.projectName;
   const isServerless = cloud?.isServerlessEnabled === true;
 
   return (
     <EuiPanel hasBorder paddingSize="l" data-test-subj="elasticsearchHomeHeader">
-      {projectName && (
-        <>
-          <EuiText size="s" data-test-subj="elasticsearchHomeHeaderProjectName">
-            <p>{projectName}</p>
-          </EuiText>
-          <EuiSpacer size="m" />
-        </>
-      )}
-      <EuiTitle size="m">
-        <h1>
-          {isServerless
-            ? i18n.translate('xpack.elasticsearchHome.integratedHome.header.projectTitle', {
-                defaultMessage: 'Your project is ready for data.',
-              })
-            : i18n.translate('xpack.elasticsearchHome.integratedHome.header.clusterTitle', {
-                defaultMessage: 'Your cluster is ready for data.',
+      <EuiPanel color="transparent" hasBorder={false} paddingSize="l">
+        <EuiTitle size="m">
+          <h1>
+            {isServerless
+              ? i18n.translate('xpack.elasticsearchHome.integratedHome.header.projectTitle', {
+                  defaultMessage: 'Your project is ready for data.',
+                })
+              : i18n.translate('xpack.elasticsearchHome.integratedHome.header.clusterTitle', {
+                  defaultMessage: 'Your cluster is ready for data.',
+                })}
+          </h1>
+        </EuiTitle>
+        <EuiSpacer size="m" />
+        <ConnectionDetails />
+        <EuiSpacer size="m" />
+        <EuiText size="m">
+          <p>
+            {i18n.translate('xpack.elasticsearchHome.integratedHome.header.description', {
+              defaultMessage:
+                'Start by connecting your application to add data and build your search experience.',
+            })}
+          </p>
+        </EuiText>
+        <EuiSpacer size="m" />
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+          <EuiFlexItem grow={false}>
+            <EuiButton
+              fill
+              iconType="sparkles"
+              onClick={() => setIsPromptModalOpen(true)}
+              data-test-subj="elasticsearchHomeHeaderPromptAgentButton"
+              data-telemetry-id={getTelemetryId('header-promptAgent')}
+            >
+              {i18n.translate('xpack.elasticsearchHome.integratedHome.header.promptAgent', {
+                defaultMessage: 'Prompt your agent',
               })}
-        </h1>
-      </EuiTitle>
-      <EuiSpacer size="m" />
-      <ConnectionDetails />
-      <EuiSpacer size="m" />
-      <EuiText size="m">
-        <p>
-          {i18n.translate('xpack.elasticsearchHome.integratedHome.header.description', {
-            defaultMessage:
-              'Start by connecting your application to add data and build your search experience.',
-          })}
-        </p>
-      </EuiText>
-      <EuiSpacer size="m" />
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-        <EuiFlexItem grow={false}>
-          <EuiButton
-            fill
-            iconType="sparkles"
-            onClick={() => setIsPromptModalOpen(true)}
-            data-test-subj="elasticsearchHomeHeaderPromptAgentButton"
-            data-telemetry-id={getTelemetryId('header-promptAgent')}
-          >
-            {i18n.translate('xpack.elasticsearchHome.integratedHome.header.promptAgent', {
-              defaultMessage: 'Prompt your agent',
-            })}
-          </EuiButton>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiButtonEmpty
-            color="text"
-            href={docLinks.links.agentBuilder.mcpServer}
-            target="_blank"
-            data-test-subj="elasticsearchHomeHeaderInstallMcpButton"
-            data-telemetry-id={getTelemetryId('header-installMcp')}
-          >
-            {i18n.translate('xpack.elasticsearchHome.integratedHome.header.installMcp', {
-              defaultMessage: 'Install the MCP',
-            })}
-          </EuiButtonEmpty>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+            </EuiButton>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              color="text"
+              href={docLinks.links.agentBuilder.mcpServer}
+              target="_blank"
+              data-test-subj="elasticsearchHomeHeaderInstallMcpButton"
+              data-telemetry-id={getTelemetryId('header-installMcp')}
+            >
+              {i18n.translate('xpack.elasticsearchHome.integratedHome.header.installMcp', {
+                defaultMessage: 'Install the MCP',
+              })}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiPanel>
       {isPromptModalOpen && (
         <PromptModal prompt={ideSetup.prompt} onClose={() => setIsPromptModalOpen(false)} />
       )}

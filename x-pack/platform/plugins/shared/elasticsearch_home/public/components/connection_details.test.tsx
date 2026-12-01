@@ -40,6 +40,22 @@ describe('ConnectionDetails', () => {
     expect(screen.getByTestId('elasticsearchHomeCopyEndpointUrl')).toBeInTheDocument();
   });
 
+  it('shows the endpoint url in a field with prepend and append actions', async () => {
+    renderWithHomeContext(<ConnectionDetails />);
+
+    expect(screen.getByTestId('elasticsearchHomeEndpointUrlField')).toHaveValue(ES_URL);
+    expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByTestId('elasticsearchHomeEndpointUrlConnectionDetailsButton')
+    );
+
+    expect(mockOpenConnectionDetails).toHaveBeenCalledWith();
+  });
+
   // self-managed deployments have no cloud endpoint, but can still create API keys
   it('keeps the API key and connection details buttons when cloud reports no endpoint', () => {
     mockUseElasticsearchUrl.mockReturnValue({ url: null, isLoading: false });
@@ -47,6 +63,10 @@ describe('ConnectionDetails', () => {
     renderWithHomeContext(<ConnectionDetails />);
 
     expect(screen.queryByTestId('elasticsearchHomeCopyEndpointUrl')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('elasticsearchHomeEndpointUrlField')).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')
+    ).toBeInTheDocument();
     expect(screen.getByTestId('elasticsearchHomeGenerateApiKeyButton')).toBeInTheDocument();
     expect(screen.getByTestId('elasticsearchHomeConnectionDetailsButton')).toBeInTheDocument();
   });
@@ -54,8 +74,10 @@ describe('ConnectionDetails', () => {
   it('opens the connection details flyout on the API keys tab', async () => {
     renderWithHomeContext(<ConnectionDetails />);
 
+    await userEvent.click(screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton'));
     await userEvent.click(screen.getByTestId('elasticsearchHomeGenerateApiKeyButton'));
 
+    expect(mockOpenConnectionDetails).toHaveBeenCalledTimes(2);
     expect(mockOpenConnectionDetails).toHaveBeenCalledWith({
       props: { options: { defaultTabId: 'apiKeys' } },
     });
@@ -89,6 +111,10 @@ describe('ConnectionDetails', () => {
     expect(screen.getByTestId('elasticsearchHomeGenerateApiKeyButton')).toHaveAttribute(
       'data-telemetry-id',
       'testHost-home-connectionDetails-apiKeys'
+    );
+    expect(screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')).toHaveAttribute(
+      'data-telemetry-id',
+      'testHost-home-endpointUrlField-apiKeys'
     );
   });
 });
