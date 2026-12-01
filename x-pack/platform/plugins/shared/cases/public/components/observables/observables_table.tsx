@@ -6,11 +6,19 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
-import type { EuiBasicTableColumn, EuiTableSelectionType } from '@elastic/eui';
+import type { Criteria, EuiBasicTableColumn, EuiTableSelectionType } from '@elastic/eui';
 
-import { EuiInMemoryTable, EuiSkeletonText, EuiSpacer, EuiEmptyPrompt } from '@elastic/eui';
+import {
+  EuiBasicTable,
+  EuiEmptyPrompt,
+  EuiFilterGroup,
+  EuiSkeletonText,
+  EuiSpacer,
+  EuiText,
+} from '@elastic/eui';
 
 import { OBSERVABLE_TYPES_BUILTIN } from '../../../common/constants';
+import type { ObservableSortField } from '../../../common/types/api';
 import type { Observable, ObservableType } from '../../../common/types/domain';
 import type { CaseUI } from '../../../common/ui';
 import * as i18n from './translations';
@@ -18,8 +26,42 @@ import { AddObservable } from './add_observable';
 import { ObservableActionsPopoverButton } from './observable_actions_popover_button';
 import { useGetCaseConfiguration } from '../../containers/configure/use_get_case_configuration';
 import { ObservablesUtilityBar } from './observables_utility_bar';
+import { ObservablesPagination } from './observables_pagination';
+import type { ObservablesList } from './use_observables_list';
 import { useCanRunCaseWorkflow } from '../workflows/use_run_case_workflow';
 import { useCasesContext } from '../cases_context/use_cases_context';
+import { MultiSelectFilter } from '../all_cases/components/multi_select_filter';
+
+const SORT_FIELDS: ReadonlySet<string> = new Set<ObservableSortField>([
+  'createdAt',
+  'value',
+  'typeKey',
+]);
+
+const isSortField = (field: string): field is ObservableSortField => SORT_FIELDS.has(field);
+
+const TYPE_FILTER_ID = 'observableType';
+
+/** A custom type deleted from the case settings leaves its observables with an unknown key. */
+const ObservableTypeLabel = ({
+  typeKey,
+  observableTypes,
+}: {
+  typeKey: string;
+  observableTypes: ObservableType[];
+}) => {
+  const label = observableTypes.find(({ key }) => key === typeKey)?.label;
+
+  return label != null ? (
+    <>{label}</>
+  ) : (
+    <EuiText size="s" color="subdued" data-test-subj="cases-observables-table-deleted-type">
+      {i18n.DELETED_OBSERVABLE_TYPE}
+    </EuiText>
+  );
+};
+
+ObservableTypeLabel.displayName = 'ObservableTypeLabel';
 
 const getColumns = (
   caseData: CaseUI,
@@ -29,14 +71,17 @@ const getColumns = (
   {
     name: i18n.OBSERVABLE_VALUE,
     field: 'value',
+    sortable: true,
     'data-test-subj': 'cases-observables-table-value',
   },
   {
     name: i18n.OBSERVABLE_TYPE,
     field: 'typeKey',
+    sortable: true,
     'data-test-subj': 'cases-observables-table-type',
-    render: (typeKey: string) =>
-      observableTypes.find((observableType) => observableType.key === typeKey)?.label || '-',
+    render: (typeKey: string) => (
+      <ObservableTypeLabel typeKey={typeKey} observableTypes={observableTypes} />
+    ),
   },
   {
     name: i18n.OBSERVABLE_DESCRIPTION,
@@ -46,6 +91,7 @@ const getColumns = (
   {
     name: i18n.DATE_ADDED,
     field: 'createdAt',
+    sortable: true,
     'data-test-subj': 'cases-observables-table-date-added',
     dataType: 'date',
   },
@@ -84,34 +130,41 @@ EmptyObservablesTable.displayName = 'EmptyObservablesTable';
 
 export interface ObservablesTableProps {
   caseData: CaseUI;
-  isLoading: boolean;
+  /** A page of the case's observables and the controls that move it. */
+  list: ObservablesList;
   onExtractObservablesChanged: (isOn: boolean) => void;
 }
 
+/**
+ * The case's observables a page at a time from the server, which sorts, filters by type and
+ * searches them. Observables of a deleted type are listed too, so they can be deleted.
+ */
 export const ObservablesTable = ({
   caseData,
-  isLoading,
+  list,
   onExtractObservablesChanged,
 }: ObservablesTableProps) => {
   const canRunWorkflow = useCanRunCaseWorkflow();
   const { permissions } = useCasesContext();
   const canSelectObservables = canRunWorkflow || permissions.update;
 
+  const { observables, sort, setSort, selectedTypeKeys, setSelectedTypeKeys } = list;
+
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
 
-  // `caseData.observables` is the search-filtered list. Drop ids that leave it so a hidden
-  // observable does not come back selected, and become a bulk target, when the search is cleared.
+  // Only the current page can be selected. Drop ids that leave it, so an observable that is no
+  // longer shown does not stay a bulk target.
   useEffect(() => {
     setSelectedIds((previous) => {
-      const displayedIds = new Set(caseData.observables.map(({ id }) => id));
+      const displayedIds = new Set(observables.map(({ id }) => id));
       const next = new Set([...previous].filter((id) => displayedIds.has(id)));
       return next.size === previous.size ? previous : next;
     });
-  }, [caseData.observables]);
+  }, [observables]);
 
   const selected = useMemo(
-    () => caseData.observables.filter(({ id }) => selectedIds.has(id)),
-    [caseData.observables, selectedIds]
+    () => observables.filter(({ id }) => selectedIds.has(id)),
+    [observables, selectedIds]
   );
 
   const onSelectionChange = useCallback(
@@ -126,7 +179,16 @@ export const ObservablesTable = ({
     [canSelectObservables, onSelectionChange, selected]
   );
 
-  const filesTableRowProps = useCallback(
+  const onTableChange = useCallback(
+    ({ sort: nextSort }: Criteria<Observable>) => {
+      if (nextSort != null && isSortField(nextSort.field)) {
+        setSort({ field: nextSort.field, direction: nextSort.direction });
+      }
+    },
+    [setSort]
+  );
+
+  const observablesTableRowProps = useCallback(
     (observable: Observable) => ({
       'data-test-subj': `cases-observables-table-row-${observable.id}`,
     }),
@@ -139,12 +201,22 @@ export const ObservablesTable = ({
     () => [...OBSERVABLE_TYPES_BUILTIN, ...currentConfiguration.observableTypes],
     [currentConfiguration.observableTypes]
   );
+  const typeFilterOptions = useMemo(
+    () => observableTypes.map(({ key, label }) => ({ key, label })),
+    [observableTypes]
+  );
+  const onTypeFilterChange = useCallback(
+    ({ selectedOptionKeys }: { selectedOptionKeys: string[] }) =>
+      setSelectedTypeKeys(selectedOptionKeys),
+    [setSelectedTypeKeys]
+  );
+
   const columns = useMemo(
     () => getColumns(caseData, observableTypes, canRunWorkflow),
     [caseData, observableTypes, canRunWorkflow]
   );
 
-  return isLoading || loadingCaseConfigure ? (
+  return loadingCaseConfigure || list.isLoading ? (
     <>
       <EuiSpacer size="l" />
       <EuiSkeletonText data-test-subj="cases-observables-table-loading" lines={10} />
@@ -153,24 +225,60 @@ export const ObservablesTable = ({
     <>
       <ObservablesUtilityBar
         caseData={caseData}
-        isLoading={isLoading}
+        totalObservables={list.total}
+        isLoading={loadingCaseConfigure}
         onExtractObservablesChanged={onExtractObservablesChanged}
         selectedObservables={selected}
         canRunWorkflow={canRunWorkflow}
         onBulkActionSuccess={onBulkActionSuccess}
+        filters={
+          <EuiFilterGroup compressed>
+            <MultiSelectFilter
+              id={TYPE_FILTER_ID}
+              buttonLabel={i18n.FILTER_OBSERVABLES_BY_TYPE}
+              options={typeFilterOptions}
+              selectedOptionKeys={selectedTypeKeys}
+              onChange={onTypeFilterChange}
+              isLoading={loadingCaseConfigure}
+            />
+          </EuiFilterGroup>
+        }
       />
       <EuiSpacer size="xs" />
-      <EuiInMemoryTable
+      <EuiBasicTable
         tableCaption={i18n.OBSERVABLES_TABLE}
-        items={caseData.observables}
+        items={observables}
         itemId="id"
         rowHeader="id"
         columns={columns}
+        loading={list.isFetching}
+        error={list.isError ? i18n.OBSERVABLES_LOAD_ERROR : undefined}
+        sorting={{ sort }}
+        onChange={onTableChange}
         data-test-subj="cases-observables-table"
-        noItemsMessage={<EmptyObservablesTable caseData={caseData} />}
-        rowProps={filesTableRowProps}
+        noItemsMessage={
+          selectedTypeKeys.length > 0 ? (
+            i18n.NO_MATCHING_OBSERVABLES
+          ) : (
+            <EmptyObservablesTable caseData={caseData} />
+          )
+        }
+        rowProps={observablesTableRowProps}
         selection={selection}
       />
+      {list.total > 0 && (
+        <ObservablesPagination
+          pageIndex={list.pageIndex}
+          pageSize={list.pageSize}
+          total={list.total}
+          pageItemCount={observables.length}
+          hasPreviousPage={list.hasPreviousPage}
+          hasNextPage={list.hasNextPage}
+          goToPreviousPage={list.goToPreviousPage}
+          goToNextPage={list.goToNextPage}
+          setPageSize={list.setPageSize}
+        />
+      )}
     </>
   );
 };
