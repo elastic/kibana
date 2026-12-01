@@ -24,7 +24,6 @@
     "@kbn/react-kibana-context-render",
     "@kbn/doc-links",
     "@kbn/console-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/features-plugin",
     "@kbn/ui-theme",
     "@kbn/deeplinks-management",
@@ -60,7 +59,8 @@
     "@kbn/ui-callout",
     "@kbn/core-http-server-mocks",
     "@kbn/core-test-helpers-model-versions",
-    "@kbn/std"
+    "@kbn/std",
+    "@kbn/kibana-utils-common"
   ],
   "exclude": ["target/**/*"]
 }

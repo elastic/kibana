@@ -64,7 +64,6 @@ dependsOn:
   - '@kbn/inspector-plugin'
   - '@kbn/json-schemas'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/lens-plugin'
   - '@kbn/license-management-plugin'
   - '@kbn/licensing-plugin'
@@ -168,6 +167,8 @@ dependsOn:
   - '@kbn/ui-callout'
   - '@kbn/date-range-picker'
   - '@kbn/date-range-picker-presets'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

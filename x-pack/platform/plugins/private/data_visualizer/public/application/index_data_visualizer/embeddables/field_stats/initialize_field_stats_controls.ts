@@ -9,7 +9,7 @@ import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import { ENABLE_ESQL } from '@kbn/esql-utils';
 import { RequestCancellationManager } from '@kbn/ml-cancellable-search';
 import type { StateComparators } from '@kbn/presentation-publishing';
-import type { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import type { AbortReason } from '@kbn/kibana-utils-common';
 import { BehaviorSubject, map, merge, skip } from 'rxjs';
 import type { FieldStatsInitialState } from '../../../../../common/embeddables/types';
 import { FieldStatsInitializerViewType } from '../../../../../common/embeddables/types';

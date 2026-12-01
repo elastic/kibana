@@ -10,7 +10,7 @@ import type {
   QueryRulesQueryRuleCriteria,
   QueryRulesQueryRuleset,
 } from '@elastic/elasticsearch/lib/api/types';
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/common';
+import type { KibanaServerError } from '@kbn/kibana-utils-common';
 import type { SearchQueryRulesQueryRule, SearchQueryRulesQueryRuleset } from '../types';
 
 export const isPermissionError = (error: { body: KibanaServerError }) => {

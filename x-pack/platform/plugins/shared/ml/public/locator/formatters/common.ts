@@ -6,7 +6,7 @@
  */
 
 import { isEmpty } from 'lodash';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { MlGenericUrlState } from '@kbn/ml-common-types/locator';
 
 export function extractParams<UrlState>(urlState: UrlState) {

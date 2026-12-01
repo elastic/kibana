@@ -49,7 +49,6 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/i18n'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/lens-plugin'
   - '@kbn/licensing-plugin'
   - '@kbn/logging'
@@ -97,6 +96,8 @@ dependsOn:
   - '@kbn/cps'
   - '@kbn/zod'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
