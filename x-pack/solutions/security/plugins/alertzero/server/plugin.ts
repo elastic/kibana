@@ -82,6 +82,7 @@ import { registerAttachments } from './agent_builder/attachments/register_attach
 import type { StoryProposal } from './services/investigation_summary/format_story';
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
+import { getPocRecallLearnedKnowledgeStepDefinition } from './step_types/poc_recall_learned_knowledge/poc_recall_learned_knowledge_step';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
 import {
@@ -130,6 +131,7 @@ export class AlertZeroPlugin implements Plugin<
   private searchInferenceEndpoints?: AlertZeroStartDependencies['searchInferenceEndpoints'];
   private inference?: AlertZeroStartDependencies['inference'];
   private mitreDataClient?: MitreAttackDataClient;
+  private contextEngineStart?: AlertZeroStartDependencies['contextEngine'];
   private fleetAgentService?: AgentService;
   private coreStart?: CoreStart;
   private readonly workerFeatureFlagValues = createWorkerFeatureFlagValues(
@@ -231,6 +233,11 @@ export class AlertZeroPlugin implements Plugin<
     registerOwner({ workflowsExtensions });
     if (contextEngine) {
       registerAiIndices({ contextEngine });
+      workflowsExtensions.registerStepDefinition(
+        getPocRecallLearnedKnowledgeStepDefinition({
+          getContextEngine: () => this.contextEngineStart,
+        })
+      );
     }
     // Outside the optional-plugin guard below: the browser offers this step whenever AlertZero is
     // enabled, and an unregistered step type fails the run before `on-failure: continue` applies.
@@ -375,6 +382,7 @@ export class AlertZeroPlugin implements Plugin<
       core.featureFlags
     );
     this.fleetAgentService = plugins.fleet?.agentService;
+    this.contextEngineStart = plugins.contextEngine;
     this.proposals = plugins.proposals;
     this.agentBuilderConversations = plugins.agentBuilder?.conversations;
     this.agentBuilderAttachments = plugins.agentBuilder?.attachments;
