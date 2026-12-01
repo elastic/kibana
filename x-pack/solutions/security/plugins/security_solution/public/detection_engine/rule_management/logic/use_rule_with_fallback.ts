@@ -22,6 +22,12 @@ import { useRule } from './use_rule';
 interface UseRuleWithFallback {
   error: unknown;
   loading: boolean;
+  /**
+   * True once the rule request has completed since the hook started observing it, whether it succeeded or failed.
+   * Cached data that is still being revalidated does not count. It only goes from false to true, also while the alert
+   * fallback loads and during later background refetches of the same rule.
+   */
+  isSettled: boolean;
   isExistingRule: boolean;
   refresh: () => void;
   rule: RuleResponse | null;
@@ -84,6 +90,7 @@ const buildLastAlertQuery = (ruleId: string) => ({
 export const useRuleWithFallback = (ruleId: string): UseRuleWithFallback => {
   const {
     isFetching: ruleLoading,
+    isFetchedAfterMount: isRuleFetchedAfterMount,
     data: ruleData,
     error,
     refetch,
@@ -121,6 +128,7 @@ export const useRuleWithFallback = (ruleId: string): UseRuleWithFallback => {
   return {
     error,
     loading: ruleLoading || alertsLoading,
+    isSettled: isRuleFetchedAfterMount,
     refresh: refetch,
     rule: rule ?? null,
     isExistingRule,

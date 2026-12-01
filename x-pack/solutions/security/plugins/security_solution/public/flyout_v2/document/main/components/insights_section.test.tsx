@@ -173,6 +173,7 @@ describe('InsightsSection', () => {
           field_names: ['host.name'],
         },
       },
+      isSettled: true,
     } as unknown as ReturnType<typeof useRuleWithFallback>);
     mockGetColumns.mockReturnValue([]);
     mockOpenSystemFlyout.mockReturnValue({ onClose: Promise.resolve(), close: jest.fn() });
@@ -208,7 +209,7 @@ describe('InsightsSection', () => {
   it('makes prevalence wait for the rule, so the investigation fields are known before it queries', () => {
     mockUseRuleWithFallback.mockReturnValue({
       rule: null,
-      loading: true,
+      isSettled: false,
     } as unknown as ReturnType<typeof useRuleWithFallback>);
 
     const { getByTestId } = renderInsightsSection();
@@ -219,10 +220,10 @@ describe('InsightsSection', () => {
     );
   });
 
-  it('keeps prevalence waiting while a cached rule is being refetched on mount, so it does not query with outdated fields', () => {
+  it('keeps prevalence waiting while a cached rule is being revalidated, so it does not query with outdated fields', () => {
     mockUseRuleWithFallback.mockReturnValue({
       rule: { investigation_fields: { field_names: ['host.name'] } },
-      loading: true,
+      isSettled: false,
     } as unknown as ReturnType<typeof useRuleWithFallback>);
 
     const { getByTestId, rerender } = renderInsightsSection();
@@ -234,7 +235,7 @@ describe('InsightsSection', () => {
 
     mockUseRuleWithFallback.mockReturnValue({
       rule: { investigation_fields: { field_names: ['host.name', 'user.name'] } },
-      loading: false,
+      isSettled: true,
     } as unknown as ReturnType<typeof useRuleWithFallback>);
     // a new hit reference makes the memoized section render again
     rerender(insightsSection({ ...alertMockHit }));
@@ -245,30 +246,10 @@ describe('InsightsSection', () => {
     );
   });
 
-  it('does not hold prevalence back again when the rule is refetched in the background', () => {
+  it('lets prevalence query once the rule is settled', () => {
     mockUseRuleWithFallback.mockReturnValue({
       rule: { investigation_fields: { field_names: ['host.name'] } },
-      loading: false,
-    } as unknown as ReturnType<typeof useRuleWithFallback>);
-
-    const { getByTestId, rerender } = renderInsightsSection();
-
-    mockUseRuleWithFallback.mockReturnValue({
-      rule: { investigation_fields: { field_names: ['host.name'] } },
-      loading: true,
-    } as unknown as ReturnType<typeof useRuleWithFallback>);
-    rerender(insightsSection({ ...alertMockHit }));
-
-    expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
-      'data-loading-investigation-fields',
-      'false'
-    );
-  });
-
-  it('lets prevalence query once the rule is loaded', () => {
-    mockUseRuleWithFallback.mockReturnValue({
-      rule: { investigation_fields: { field_names: ['host.name'] } },
-      loading: false,
+      isSettled: true,
     } as unknown as ReturnType<typeof useRuleWithFallback>);
 
     const { getByTestId } = renderInsightsSection();

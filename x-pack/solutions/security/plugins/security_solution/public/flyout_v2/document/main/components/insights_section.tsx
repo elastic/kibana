@@ -11,7 +11,6 @@ import { EVENT_KIND } from '@kbn/rule-data-utils';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { type CellActionRenderer } from '../../../shared/components/cell_actions';
 import { EventKind } from '../constants/event_kinds';
-import { useHasSettled } from '../hooks/use_has_settled';
 import { useRuleWithFallback } from '../../../../detection_engine/rule_management/logic/use_rule_with_fallback';
 import { FLYOUT_STORAGE_KEYS } from '../constants/local_storage';
 import { PREFIX } from '../../../shared/test_ids';
@@ -75,11 +74,10 @@ export const InsightsSection = memo(
           : (getFieldValue(hit, 'signal.rule.id') as string),
       [hit, isAlert]
     );
-    const { rule, loading: isRuleLoading } = useRuleWithFallback(ruleId);
     // A cached rule is returned right away while it is refetched. Wait for that first fetch so prevalence does not run with
     // outdated investigation fields, but not for later background refetches of the same rule (for example after saving an
     // exception), as disabling and re-enabling the prevalence query would refetch the stale entry.
-    const hasRuleSettled = useHasSettled({ key: ruleId, isLoading: isRuleLoading });
+    const { rule, isSettled: hasRuleSettled } = useRuleWithFallback(ruleId);
     const investigationFields = useMemo(
       () => rule?.investigation_fields?.field_names ?? [],
       [rule?.investigation_fields?.field_names]
