@@ -23,13 +23,20 @@ const makeTransformOptions = (rootDir = process.cwd(), overrides = {}) => ({
   ...overrides,
 });
 
-const getCode = (source, filename = '/repo/example.ts') => {
-  const result = transformer.process(source, filename, makeTransformOptions());
+const getCode = (source, filename = '/repo/example.ts', overrides = {}) => {
+  const result = transformer.process(
+    source,
+    filename,
+    makeTransformOptions(process.cwd(), overrides)
+  );
   return typeof result === 'string' ? result : result.code;
 };
 
 // Evaluates transformed CommonJS output with a minimal module environment.
-const evaluate = (source, { modules = {}, filename = '/repo/example.ts', jestObject } = {}) => {
+const evaluate = (
+  source,
+  { modules = {}, filename = '/repo/example.ts', jestObject, transformOptions } = {}
+) => {
   const module = { exports: {} };
   const requireModule = (name) => {
     if (!(name in modules)) {
@@ -38,7 +45,7 @@ const evaluate = (source, { modules = {}, filename = '/repo/example.ts', jestObj
     return typeof modules[name] === 'function' ? modules[name](module.exports) : modules[name];
   };
   const run = vm.runInThisContext(
-    `(function (exports, require, module, jest) {\n${getCode(source, filename)}\n})`,
+    `(function (exports, require, module, jest) {\n${getCode(source, filename, transformOptions)}\n})`,
     { filename }
   );
   run(module.exports, requireModule, module, jestObject ?? { mock: jest.fn() });
@@ -894,6 +901,42 @@ export function update() {
         });
         expect(helperLoaded).toEqual(['./helper']);
       }
+    });
+
+    it('keeps imports eager and varies cache keys when lazyBarrels is false', () => {
+      const source = `
+        import { dep } from './dep';
+        export { reexported } from './reexported';
+        export const read = () => dep;
+      `;
+      const loaded = [];
+      evaluate(source, {
+        filename: '/repo/public/index.ts',
+        transformOptions: { transformerConfig: { lazyBarrels: false } },
+        modules: {
+          './dep': () => {
+            loaded.push('./dep');
+            return { __esModule: true, dep: 1 };
+          },
+          './reexported': () => {
+            loaded.push('./reexported');
+            return { __esModule: true, reexported: 2 };
+          },
+        },
+      });
+      expect(loaded).toEqual(['./dep', './reexported']);
+
+      const defaultKey = transformer.getCacheKey(
+        source,
+        '/repo/public/index.ts',
+        makeTransformOptions()
+      );
+      const eagerKey = transformer.getCacheKey(
+        source,
+        '/repo/public/index.ts',
+        makeTransformOptions(process.cwd(), { transformerConfig: { lazyBarrels: false } })
+      );
+      expect(eagerKey).not.toBe(defaultKey);
     });
   });
 });

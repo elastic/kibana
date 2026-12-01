@@ -20,6 +20,15 @@ module.exports = {
     ...preset.setupFilesAfterEnv,
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/after_env.integration.js',
   ],
+  // Integration suites can run async cleanup after Jest tears down the environment, where a
+  // deferred require() fails with "import after teardown".
+  transform: {
+    ...preset.transform,
+    '^.+\\.(js|mjs|tsx?)$': [
+      '<rootDir>/src/platform/packages/shared/kbn-jest/src/transforms/swc/index.js',
+      { lazyBarrels: false },
+    ],
+  },
   reporters: [
     'default',
     [

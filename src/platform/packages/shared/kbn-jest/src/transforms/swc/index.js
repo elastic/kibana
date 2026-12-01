@@ -1049,6 +1049,7 @@ function prepareSource(sourceText, sourcePath, transformOptions) {
   const checkDefaultExport = DEFAULT_EXPORT.test(sourceText);
   const isBarrel = BARREL_MODULE_PATH.test(sourcePath);
   const collectLazy =
+    transformOptions?.transformerConfig?.lazyBarrels !== false &&
     !transformOptions?.supportsStaticESM &&
     !EAGER_MODULE_PATH.test(sourcePath) &&
     (isBarrel ? /\b(?:import|export)\b/.test(sourceText) : REEXPORT_FROM.test(sourceText));
@@ -1674,6 +1675,7 @@ const transformer = {
       DEPENDENCY_VERSIONS,
       JSON.stringify(getJestSwcConfig(sourcePath)),
       serializeJestTransformConfig(config),
+      JSON.stringify(transformOptions?.transformerConfig ?? {}),
       rootDir,
       Path.relative(rootDir, Path.resolve(sourcePath)),
       transformOptions?.instrument ? 'instrument' : 'no-instrument',
