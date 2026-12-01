@@ -19,8 +19,8 @@ const ThemeProbe = () => {
     <div
       data-test-subj="agentIllustrationThemeProbe"
       data-primary={euiTheme.colors.primary}
-      data-ink={euiTheme.colors.darkestShade}
-      data-dark-ink={euiTheme.colors.darkShade}
+      data-ink={euiTheme.colors.borderBasePlain}
+      data-muted={euiTheme.colors.borderBaseSubdued}
     />
   );
 };
@@ -30,7 +30,7 @@ const illustrationColors = () => {
   return {
     primary: probe.getAttribute('data-primary'),
     ink: probe.getAttribute('data-ink'),
-    darkInk: probe.getAttribute('data-dark-ink'),
+    muted: probe.getAttribute('data-muted'),
   };
 };
 
@@ -44,16 +44,16 @@ describe('AgentIllustration', () => {
     );
 
     const platform = screen.getByTestId('elasticsearchHomeAgentIllustrationPlatform');
-    const { primary, ink } = illustrationColors();
+    const illustration = screen.getByTestId('elasticsearchHomeAgentIllustration');
+    const { primary, ink, muted } = illustrationColors();
 
     expect(platform).toHaveAttribute('fill', primary);
     expect(platform).toHaveAttribute('stroke', ink);
-    expect(screen.getByTestId('elasticsearchHomeAgentIllustration').innerHTML).not.toMatch(
-      /#(?:343741|36C2AE|2F62DA|E2528F|1E3A8A)/i
-    );
+    expect(illustration.innerHTML).toContain(`stroke="${muted}"`);
+    expect(illustration.innerHTML).not.toMatch(/#(?:343741|36C2AE|2F62DA|E2528F|1E3A8A)/i);
   });
 
-  it('switches the ink color in dark mode', () => {
+  it('paints outlines with the dark theme plain border', () => {
     render(
       <EuiThemeProvider colorMode="dark">
         <I18nProvider>
@@ -64,10 +64,12 @@ describe('AgentIllustration', () => {
     );
 
     const platform = screen.getByTestId('elasticsearchHomeAgentIllustrationPlatform');
-    const { primary, ink, darkInk } = illustrationColors();
+    const illustration = screen.getByTestId('elasticsearchHomeAgentIllustration');
+    const { primary, ink, muted } = illustrationColors();
 
     expect(platform).toHaveAttribute('fill', primary);
-    expect(platform).toHaveAttribute('stroke', darkInk);
-    expect(darkInk).not.toBe(ink);
+    expect(platform).toHaveAttribute('stroke', ink);
+    expect(illustration.innerHTML).not.toContain(`stroke="${muted}"`);
+    expect(ink).not.toBe(muted);
   });
 });

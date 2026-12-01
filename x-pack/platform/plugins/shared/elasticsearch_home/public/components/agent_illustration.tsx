@@ -50,20 +50,23 @@ export const AgentIllustration = ({
   const shadowOpacity = (lightOpacity: number) =>
     isDarkMode ? Number((lightOpacity * DARK_SHADOW_OPACITY_SCALE).toFixed(3)) : lightOpacity;
 
-  // Faces are ordered lightest to darkest. Tokens differ by color mode because the
-  // shade scale flips, and the lit face still has to stay lighter than the side faces.
+  // Faces stay ordered lightest to darkest, so a few tokens still switch with
+  // color mode. Outlines use the plain border; quieter rules use subdued, except
+  // in dark mode where subdued matches the lit face.
   const palette = {
-    ink: isDarkMode ? colors.darkShade : colors.darkestShade,
-    faceLit: isDarkMode ? colors.backgroundLightText : colors.emptyShade,
-    faceTop: isDarkMode ? colors.lightShade : colors.backgroundBaseSubdued,
-    faceCard: isDarkMode ? colors.backgroundBaseDisabled : colors.lightestShade,
-    faceLight: isDarkMode ? colors.lightestShade : colors.backgroundLightText,
-    faceCardDark: isDarkMode ? colors.backgroundBaseHighlighted : colors.lightShade,
-    faceMid: isDarkMode ? colors.emptyShade : colors.borderBaseProminent,
-    lineMuted: isDarkMode ? colors.mediumShade : colors.textDisabled,
-    dot: isDarkMode ? colors.mediumShade : colors.lightShade,
-    shadowFill: isDarkMode ? colors.backgroundBaseSubdued : colors.darkestShade,
-    underside: isDarkMode ? colors.body : colors.textHeading,
+    ink: colors.borderBasePlain,
+    faceLit: isDarkMode ? colors.backgroundLightText : colors.backgroundBasePlain,
+    faceTop: isDarkMode ? colors.backgroundBaseFormsPrepend : colors.backgroundBaseSubdued,
+    faceCard: colors.backgroundBaseDisabled,
+    faceLight: isDarkMode ? colors.backgroundBaseHighlighted : colors.backgroundLightText,
+    faceCardDark: isDarkMode
+      ? colors.backgroundBaseHighlighted
+      : colors.backgroundBaseFormsControlDisabled,
+    faceMid: isDarkMode ? colors.backgroundBasePlain : colors.borderBaseProminent,
+    lineMuted: isDarkMode ? colors.borderBasePlain : colors.borderBaseSubdued,
+    dot: isDarkMode ? colors.borderBasePlain : colors.borderBaseSubdued,
+    shadowFill: isDarkMode ? colors.backgroundBaseSubdued : colors.textParagraph,
+    underside: isDarkMode ? colors.backgroundBaseRecessed : colors.textHeading,
     ground: transparentize(colors.shadow, isDarkMode ? 0.35 : 0.08),
     accentSoft: colors.backgroundLightAccent,
     primary: colors.primary,
@@ -1498,7 +1501,7 @@ export const AgentIllustration = ({
           points="310.4,183.5 348.5,205.5 310.4,227.5 272.3,205.5"
           fill={palette.shadowFill}
           fillOpacity={shadowOpacity(0.158)}
-         />
+        />
         <polygon
           points="371.9,202.0 388.3,211.5 371.9,221.0 355.4,211.5"
           fill={palette.shadowFill}
