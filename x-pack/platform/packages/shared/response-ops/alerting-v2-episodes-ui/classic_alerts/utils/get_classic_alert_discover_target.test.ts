@@ -10,6 +10,7 @@ import {
   ALERT_INSTANCE_ID,
   ALERT_RULE_PARAMETERS,
   ALERT_RULE_TYPE_ID,
+  ALERT_START,
   ALERT_URL,
   ES_QUERY_ID,
   INDEX_THRESHOLD_ID,
@@ -106,12 +107,38 @@ describe('getClassicAlertDiscoverTarget', () => {
       });
     });
 
-    it('leaves the time range to the caller', () => {
+    const ALERT_STARTED = '2026-11-20T12:00:00.000Z';
+
+    it('covers the rule lookback before the alert start, anchored at the start once recovered', () => {
       const target = resolve({
         [ALERT_RULE_TYPE_ID]: INDEX_THRESHOLD_ID,
-        [TIMESTAMP]: '2026-11-20T12:00:00.000Z',
+        [ALERT_START]: ALERT_STARTED,
+        [TIMESTAMP]: '2026-11-20T14:00:00.000Z',
         [ALERT_END]: '2026-11-20T13:30:00.000Z',
         [ALERT_RULE_PARAMETERS]: { ...baseParams, timeWindowSize: 1, timeWindowUnit: 'h' },
+      });
+
+      expect(target).toMatchObject({
+        locatorParams: {
+          timeRange: { from: '2026-11-20T11:00:00.000Z', to: '2026-11-20T12:15:00.000Z' },
+        },
+      });
+    });
+
+    it.each([
+      ['fits the default window', { timeWindowSize: 15, timeWindowUnit: 'm' }, ALERT_STARTED],
+      ['has an unknown unit', { timeWindowSize: 1, timeWindowUnit: 'w' }, ALERT_STARTED],
+      ['has no size', { timeWindowUnit: 'h' }, ALERT_STARTED],
+      [
+        'comes from an alert without a start',
+        { timeWindowSize: 1, timeWindowUnit: 'h' },
+        undefined,
+      ],
+    ])('leaves the time range to the caller when the lookback %s', (_, window, start) => {
+      const target = resolve({
+        [ALERT_RULE_TYPE_ID]: INDEX_THRESHOLD_ID,
+        [ALERT_START]: start,
+        [ALERT_RULE_PARAMETERS]: { ...baseParams, ...window },
       });
 
       expect(target).toBeDefined();

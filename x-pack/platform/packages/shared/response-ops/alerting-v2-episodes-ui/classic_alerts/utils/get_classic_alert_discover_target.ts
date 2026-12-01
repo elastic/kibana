@@ -5,28 +5,47 @@
  * 2.0.
  */
 
-import { buildPhraseFilter, type Filter } from '@kbn/es-query';
+import moment, { type unitOfTime } from 'moment';
+import { buildPhraseFilter, type Filter, type TimeRange } from '@kbn/es-query';
 import type { IndexThresholdRuleParams } from '@kbn/response-ops-rule-params/index_threshold';
 import {
   ALERT_INSTANCE_ID,
   ALERT_RULE_PARAMETERS,
+  ALERT_START,
   ALERT_RULE_TYPE_ID,
   ALERT_URL,
   ES_QUERY_ID,
   INDEX_THRESHOLD_ID,
 } from '@kbn/rule-data-utils';
 import type { ClassicAlertFields } from '../types';
-import type {
-  AlertDiscoverLinkResolver,
-  AlertDiscoverLinkResolvers,
-  AlertDiscoverTarget,
+import {
+  DISCOVER_CONTEXT_HALF_WINDOW_MINUTES,
+  type AlertDiscoverLinkResolver,
+  type AlertDiscoverLinkResolvers,
+  type AlertDiscoverTarget,
 } from '../../utils/discover_href_for_alert';
 
 export const INDEX_THRESHOLD_ADHOC_DATA_VIEW_ID = 'index_threshold_rule_adhoc_data_view';
 
 type IndexThresholdAlertParams = Partial<
-  Pick<IndexThresholdRuleParams, 'index' | 'timeField' | 'groupBy' | 'termField' | 'filterKuery'>
+  Pick<
+    IndexThresholdRuleParams,
+    | 'index'
+    | 'timeField'
+    | 'groupBy'
+    | 'termField'
+    | 'filterKuery'
+    | 'timeWindowSize'
+    | 'timeWindowUnit'
+  >
 >;
+
+const LOOKBACK_UNITS: Readonly<Record<string, unitOfTime.DurationConstructor>> = {
+  s: 'seconds',
+  m: 'minutes',
+  h: 'hours',
+  d: 'days',
+};
 
 const toList = (value: string | string[] | undefined): string[] =>
   (Array.isArray(value) ? value : [value]).filter(
@@ -50,9 +69,35 @@ const getIndexThresholdGroupFilters = (
   return [buildPhraseFilter({ name: termFields[0], type: 'string' }, instanceId, dataView)];
 };
 
+/**
+ * Covers the rule lookback before the alert start, so the documents that triggered the alert are
+ * in range. `undefined` when the lookback fits the default window around the start.
+ */
+const getLookbackTimeRange = (
+  { timeWindowSize, timeWindowUnit }: IndexThresholdAlertParams,
+  start: unknown
+): TimeRange | undefined => {
+  if (typeof start !== 'string' || Number.isNaN(Date.parse(start))) return undefined;
+  if (typeof timeWindowSize !== 'number' || timeWindowSize <= 0) return undefined;
+  if (typeof timeWindowUnit !== 'string' || !Object.hasOwn(LOOKBACK_UNITS, timeWindowUnit)) {
+    return undefined;
+  }
+
+  const lookback = moment.duration(timeWindowSize, LOOKBACK_UNITS[timeWindowUnit]);
+  const padding = moment.duration(DISCOVER_CONTEXT_HALF_WINDOW_MINUTES, 'minutes');
+  if (lookback.asMilliseconds() <= padding.asMilliseconds()) return undefined;
+
+  const startMoment = moment(start);
+  return {
+    from: startMoment.clone().subtract(lookback).toISOString(),
+    to: startMoment.clone().add(padding).toISOString(),
+  };
+};
+
 const resolveIndexThresholdTarget: AlertDiscoverLinkResolver = ({
   [ALERT_RULE_PARAMETERS]: rawParams,
   [ALERT_INSTANCE_ID]: instanceId,
+  [ALERT_START]: start,
 }) => {
   if (rawParams == null || typeof rawParams !== 'object') return undefined;
 
@@ -62,6 +107,7 @@ const resolveIndexThresholdTarget: AlertDiscoverLinkResolver = ({
   if (indices.length === 0 || typeof timeField !== 'string' || !timeField) return undefined;
 
   const dataView = { id: INDEX_THRESHOLD_ADHOC_DATA_VIEW_ID, title: indices.join(',') };
+  const timeRange = getLookbackTimeRange(params, start);
 
   return {
     locatorParams: {
@@ -70,6 +116,7 @@ const resolveIndexThresholdTarget: AlertDiscoverLinkResolver = ({
         ? { query: { query: filterKuery, language: 'kuery' } }
         : {}),
       filters: getIndexThresholdGroupFilters(params, instanceId, dataView),
+      ...(timeRange ? { timeRange } : {}),
     },
   };
 };
