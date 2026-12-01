@@ -46,9 +46,18 @@ const mockInvestigationCard = ({
   />
 );
 
-const mockKibanaServices = (investigationCard?: typeof mockInvestigationCard) => ({
+jest.mock('@kbn/agentic-investigations-plugin/public', () => ({
+  InvestigationCard: (props: {
+    investigation: InvestigationSummary;
+    onClick?: (value: InvestigationSummary) => void;
+  }) => mockInvestigationCard(props),
+}));
+
+const mockKibanaServices = ({
+  agenticInvestigations = {},
+}: { agenticInvestigations?: object | null } = {}) => ({
   services: {
-    agenticInvestigations: investigationCard ? { InvestigationCard: investigationCard } : {},
+    agenticInvestigations,
     application: { capabilities: { nightshift: { manage: true } } },
   },
 });
@@ -158,10 +167,10 @@ describe('OnboardingAutomationStep', () => {
     mockUseDeleteAutomation.mockReturnValue({ mutate: jest.fn(), isLoading: false });
     mockUseCreateAutomation.mockReturnValue({ mutate: jest.fn(), isLoading: false });
     mockServiceAccount();
-    mockUseKibana.mockReturnValue(mockKibanaServices(mockInvestigationCard));
+    mockUseKibana.mockReturnValue(mockKibanaServices());
   });
 
-  it('keeps the trial result banner, and offers one first-automation card', () => {
+  it('keeps the trial result banner, and offers one first-automation card', async () => {
     const onInvestigationClick = jest.fn();
     renderStep([], onInvestigationClick);
 
@@ -173,7 +182,7 @@ describe('OnboardingAutomationStep', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftOnboardingTrialInvestigation')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('investigationCard'));
+    fireEvent.click(await screen.findByTestId('investigationCard'));
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
 
     expect(screen.getByTestId('nightshiftOnboardingFirstAutomationIllustration')).toContainHTML(
@@ -191,7 +200,7 @@ describe('OnboardingAutomationStep', () => {
     expect(screen.getByTestId('createAutomationFlyout')).toBeInTheDocument();
   });
 
-  it('keeps the trial card openable without a view results button while the flyout is open', () => {
+  it('keeps the trial card openable without a view results button while the flyout is open', async () => {
     const onInvestigationClick = jest.fn();
     renderStep([], onInvestigationClick, true);
 
@@ -200,12 +209,12 @@ describe('OnboardingAutomationStep', () => {
       'Investigation results are ready'
     );
     expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('investigationCard'));
+    fireEvent.click(await screen.findByTestId('investigationCard'));
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
   });
 
   it('shows a card shimmer while the investigation card is still loading', () => {
-    mockUseKibana.mockReturnValue(mockKibanaServices(undefined));
+    mockUseKibana.mockReturnValue(mockKibanaServices({ agenticInvestigations: null }));
     renderStep();
 
     expect(
@@ -214,9 +223,12 @@ describe('OnboardingAutomationStep', () => {
     expect(screen.getByTestId('nightshiftOnboardingTrialInvestigationStatus')).toHaveTextContent(
       'Investigation results are ready'
     );
+    // Completed trial keeps the success checkmark (not a status-row spinner) while the card loads.
     expect(
-      screen.queryByTestId('nightshiftOnboardingTrialInvestigationStatusLoading')
-    ).not.toBeInTheDocument();
+      screen
+        .getByTestId('nightshiftOnboardingTrialInvestigation')
+        .querySelector('[data-euiicon-type="checkCircleFill"]')
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
   });
 

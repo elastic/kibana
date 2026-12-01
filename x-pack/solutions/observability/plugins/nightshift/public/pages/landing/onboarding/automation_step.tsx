@@ -6,7 +6,7 @@
  */
 
 import { css } from '@emotion/react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiBanner,
@@ -19,7 +19,6 @@ import {
   EuiIllustration,
   EuiLoadingSpinner,
   EuiSkeletonRectangle,
-  EuiSkeletonText,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -30,6 +29,7 @@ import { connectedPowerPlug } from '@elastic/eui-illustrations';
 import { i18n } from '@kbn/i18n';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
+import type { InvestigationCardProps } from '@kbn/agentic-investigations-plugin/public';
 import { NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { InvestigationCardActions } from '../../../components/entities/investigation/investigation_card_actions';
 import { useInvestigationAssignees } from '../../../components/entities/investigation/use_investigation_assignees';
@@ -245,35 +245,32 @@ function TrialInvestigationCardSkeleton(): React.ReactElement {
         { defaultMessage: 'Loading investigation' }
       )}
       css={css`
+        box-sizing: border-box;
+        /* Same padding as InvestigationCard (borderless in this shell). */
         padding: ${euiTheme.size.l} ${euiTheme.size.base} ${euiTheme.size.l} ${euiTheme.size.l};
       `}
     >
-      <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiSkeletonRectangle width={72} height={14} borderRadius="m" />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiSkeletonText
-            lines={1}
-            css={css`
-              max-inline-size: 85%;
-            `}
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiSkeletonText lines={2} />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
-            <EuiFlexItem grow={false}>
-              <EuiSkeletonRectangle width={112} height={22} borderRadius="m" />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiSkeletonRectangle width={96} height={22} borderRadius="m" />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      {/* Age row (top-left) + title/summary lines — mirrors InvestigationCard height. */}
+      <div
+        css={css`
+          display: flex;
+          flex-direction: column;
+          /* Extra space under the age line so shell height matches the loaded card. */
+          gap: calc(${euiTheme.size.base} + ${euiTheme.size.xs});
+        `}
+      >
+        <EuiSkeletonRectangle width={96} height={euiTheme.size.m} borderRadius="m" />
+        <div
+          css={css`
+            display: flex;
+            flex-direction: column;
+            gap: ${euiTheme.size.s};
+          `}
+        >
+          <EuiSkeletonRectangle width="88%" height={euiTheme.size.base} borderRadius="m" />
+          <EuiSkeletonRectangle width="72%" height={euiTheme.size.m} borderRadius="m" />
+        </div>
+      </div>
     </div>
   );
 }
@@ -288,7 +285,31 @@ function TrialInvestigationCard({
   onOpenInvestigation: (investigation: InvestigationSummary) => void;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
-  const InvestigationCard = useKibana().services.agenticInvestigations?.InvestigationCard;
+  const hasAgenticInvestigations = useKibana().services.agenticInvestigations != null;
+  const [InvestigationCardComponent, setInvestigationCardComponent] =
+    useState<React.ComponentType<InvestigationCardProps> | null>(null);
+
+  useEffect(() => {
+    if (!hasAgenticInvestigations) {
+      setInvestigationCardComponent(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const { InvestigationCard } = await import('@kbn/agentic-investigations-plugin/public');
+      // One frame so the shimmer is painted before swapping to the real card (chunk is often cached).
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      if (!cancelled) {
+        setInvestigationCardComponent(() => InvestigationCard);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [hasAgenticInvestigations, investigation.id]);
+
+  const showCardSkeleton = !hasAgenticInvestigations || InvestigationCardComponent == null;
+
   const { in_progress: isActive } = investigation;
   const investigations = useMemo(() => [investigation], [investigation]);
   const renderAssignees = useInvestigationAssignees(investigations);
@@ -306,8 +327,6 @@ function TrialInvestigationCard({
   const selectedBorder = isActive
     ? euiTheme.colors.borderStrongAssistance
     : euiTheme.colors.borderStrongSuccess;
-  const isCardLoading = InvestigationCard == null;
-
   return (
     <div
       data-test-subj="nightshiftOnboardingTrialInvestigation"
@@ -364,10 +383,10 @@ function TrialInvestigationCard({
           }
         `}
       >
-        {isCardLoading ? (
+        {showCardSkeleton ? (
           <TrialInvestigationCardSkeleton />
         ) : (
-          <InvestigationCard
+          <InvestigationCardComponent
             borderless
             investigation={investigation}
             /* Outline-only selection: skip InvestigationCard's blue selected fill. */
