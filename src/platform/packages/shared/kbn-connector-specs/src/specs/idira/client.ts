@@ -239,9 +239,17 @@ const withoutShortSecrets = (text: string, secrets: Array<string | undefined> = 
     ? '(message left out because it contains a value the call sent)'
     : text;
 
+/** Whether the call sends a secret: its errors then never quote what Privilege Cloud answered. */
+const sendsSecret = (options: Pick<IdiraRequestOptions, 'redact'>): boolean =>
+  options.redact?.some(Boolean) ?? false;
+
+const NOT_QUOTED_TEXT =
+  "Privilege Cloud's message is not quoted, because the request carried a secret";
+
 /**
  * Turns an Axios error into a message that says what failed and what to do. It quotes only the
- * vendor's ErrorCode and ErrorMessage, never the request body, and redacts any secret the call sent.
+ * vendor's ErrorCode and ErrorMessage, never the request body, and for a call that sends a secret
+ * not even those: only the HTTP status.
  * A Retry-After hint is reported for every method. When a request that changes data was sent and
  * then timed out, lost its connection or got a 5xx answer, the message says the change may have been
  * applied; a request that was never sent does not get that note.
@@ -271,11 +279,13 @@ export const formatIdiraError = (error: unknown, options: IdiraRequestOptions): 
   const body = (typeof data === 'object' && data !== null ? data : undefined) as
     | IdiraErrorBody
     | undefined;
-  const code = typeof body?.ErrorCode === 'string' ? body.ErrorCode : undefined;
-  const vendorMessage = withoutShortSecrets(
-    typeof body?.ErrorMessage === 'string' ? body.ErrorMessage : error.message,
-    options.redact
-  );
+  const quoted = !sendsSecret(options);
+  const code = quoted && typeof body?.ErrorCode === 'string' ? body.ErrorCode : undefined;
+  const vendorMessage = quoted
+    ? typeof body?.ErrorMessage === 'string'
+      ? body.ErrorMessage
+      : error.message
+    : NOT_QUOTED_TEXT;
   const detail = `HTTP ${status}${code ? ` ${code}` : ''}: ${vendorMessage}`;
   const hint = options.accessHint ? ` ${options.accessHint}` : '';
   const wait = waitHint(headers);
@@ -302,12 +312,7 @@ export const formatIdiraError = (error: unknown, options: IdiraRequestOptions): 
   } else {
     message = `Privilege Cloud error ${status} on ${label} (${detail}).${wait}`;
   }
-  return new IdiraApiError(
-    redactSecrets(message, options.redact),
-    status,
-    code,
-    redactSecrets(vendorMessage, options.redact)
-  );
+  return new IdiraApiError(message, status, code, quoted ? vendorMessage : undefined);
 };
 
 /**
@@ -434,7 +439,7 @@ export const unexpectedRecordBodyError = (
 ): IdiraApiError =>
   new IdiraApiError(
     `Privilege Cloud answered ${options.method} ${API_BASE_PATH}${options.path} with HTTP ${status} and ${
-      options.redact?.some(Boolean)
+      sendsSecret(options)
         ? 'an unexpected body (not quoted, because the request carried a secret)'
         : describeUnexpectedBody(data, field, '')
     } instead of ${record} (${

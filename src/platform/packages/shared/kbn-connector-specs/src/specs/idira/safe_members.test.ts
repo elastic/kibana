@@ -346,11 +346,8 @@ describe('Idira Privilege Cloud connector', () => {
       const example = /Example for read-only access: (\{[^}]*\})/.exec(description)?.[1];
       expect(example).toBeDefined();
       const permissions = JSON.parse(example as string);
-      expect(permissions).toEqual({
-        listAccounts: true,
-        useAccounts: true,
-        retrieveAccounts: true,
-      });
+      // Read-only: see the accounts, never use them or retrieve their credentials.
+      expect(permissions).toEqual({ listAccounts: true });
       expect(
         AddSafeMemberInputSchema.safeParse({
           safeName: 'SOC-Servers',

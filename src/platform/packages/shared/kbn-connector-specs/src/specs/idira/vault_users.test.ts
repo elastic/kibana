@@ -33,14 +33,22 @@ describe('Idira Privilege Cloud connector', () => {
       });
     });
 
-    it.each([403, 404])('explains that a %s can mean an Identity-managed user', async (status) => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(status));
+    it.each([
+      [403, 'disableUser', 'disable'],
+      [404, 'disableUser', 'disable'],
+      [403, 'enableUser', 'enable'],
+      [404, 'enableUser', 'enable'],
+    ] as const)(
+      'explains that a %s on %s can mean an Identity-managed user, and says to %s it there',
+      async (status, action, verb) => {
+        const { ctx, request } = createContext();
+        request.mockRejectedValue(httpError(status));
 
-      await expect(run('disableUser', ctx, { userId: 42 })).rejects.toThrow(
-        'Identity Administration'
-      );
-    });
+        await expect(run(action, ctx, { userId: 42 })).rejects.toThrow(
+          `${verb} that user in Identity Administration instead.`
+        );
+      }
+    );
 
     it('explains the 403 and 404 answers for Identity-managed users in both descriptions', () => {
       expect(Idira.actions.disableUser.description).toContain('answer 403 or 404');

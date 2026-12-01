@@ -424,10 +424,35 @@ describe('Idira client', () => {
         ctx,
         get({ method: 'POST', data: { NewCredentials: secret }, redact: [secret] })
       ).catch((e) => e);
-      expect(error.message).toContain('[REDACTED] does not meet the policy');
-      expect(error.message).not.toContain(secret);
+      expect(error.message).toBe(
+        `Privilege Cloud rejected the request POST /PasswordVault/API/Accounts/12_3 (HTTP 400: Privilege Cloud's message is not quoted, because the request carried a secret).`
+      );
+      expect(error.status).toBe(400);
+      expect(error.code).toBeUndefined();
+      expect(error.vendorMessage).toBeUndefined();
       expect(JSON.stringify(error)).not.toContain(secret);
     });
+
+    it.each([
+      ['an escaped echo', 'Password Canary\\"Pa55 is too weak', 'Canary"Pa55'],
+      ['a partial echo', 'Password starting with Canary-Pa is too weak', 'Canary-Pa55-7f3e'],
+    ])(
+      'quotes no vendor text or code for a call that sends a secret (%s)',
+      async (_label, text, secret) => {
+        const { ctx, request } = createContext();
+        request.mockRejectedValue(httpError(400, { ErrorCode: 'PASWS013E', ErrorMessage: text }));
+
+        const error = await idiraRequest(
+          ctx,
+          get({ method: 'POST', data: { NewCredentials: secret }, redact: [secret] })
+        ).catch((e) => e);
+        expect(error.message).toContain(
+          "(HTTP 400: Privilege Cloud's message is not quoted, because the request carried a secret)"
+        );
+        expect(error.message).not.toContain('Canary');
+        expect(error.message).not.toContain('PASWS013E');
+      }
+    );
 
     it('explains a response cut at the maximum response size instead of a network failure', async () => {
       const { ctx, request } = createContext();

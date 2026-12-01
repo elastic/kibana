@@ -165,7 +165,7 @@ describe('Idira Privilege Cloud connector', () => {
       expect(rejected.message).toContain('Privilege Cloud rejected the request');
       expect(failed.message).toContain('Privilege Cloud may have applied the change');
       for (const error of [rejected, failed]) {
-        expect(error.message).toContain('[REDACTED]');
+        expect(error.message).toContain("Privilege Cloud's message is not quoted");
         expect(error.message).not.toContain(CANARY);
       }
       expect(JSON.stringify(debug.mock.calls)).not.toContain(CANARY);

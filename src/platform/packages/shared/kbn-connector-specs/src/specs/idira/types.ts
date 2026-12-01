@@ -472,7 +472,7 @@ export const AddSafeMemberInputSchema = lazySchema(() =>
     permissions: SafeMemberPermissionsSchema.describe(
       `Permissions to grant, as booleans; unknown keys are rejected. Accepted keys: ${SAFE_MEMBER_PERMISSIONS.join(
         ', '
-      )}. Example for read-only access: {"listAccounts": true, "useAccounts": true, "retrieveAccounts": true}.`
+      )}. Example for read-only access: {"listAccounts": true}.`
     ),
   })
 );

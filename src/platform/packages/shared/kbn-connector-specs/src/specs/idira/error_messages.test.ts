@@ -74,52 +74,35 @@ describe('Idira client error messages', () => {
   });
 
   describe('short secrets and the 409 target', () => {
-    it('leaves out a vendor message that contains a short secret instead of cutting the secret out', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(
-        httpError(400, {
-          ErrorCode: 'PASWS013E',
-          ErrorMessage: 'Password e does not meet the password policy',
-        })
-      );
-
-      const error = await idiraRequest(
-        ctx,
-        get({ method: 'POST', data: { NewCredentials: 'e' }, redact: ['e'] })
-      ).catch((e) => e);
-      expect(error.message).toBe(
-        'Privilege Cloud rejected the request POST /PasswordVault/API/Accounts/12_3 (HTTP 400 PASWS013E: (message left out because it contains a value the call sent)).'
-      );
-      expect(error.message).not.toContain('REDACTED');
-      expect(error.message).not.toContain('Password e');
-    });
-
-    it.each(['z', 'zq1', 'Pass12!'])(
-      'keeps the vendor message when a short secret (%s) is not in it',
+    it.each(['e', 'Pass123!'])(
+      'quotes no vendor message or code for a call that sends a secret (%s)',
       async (secret) => {
         const { ctx, request } = createContext();
-        request.mockRejectedValue(httpError(400, { ErrorMessage: 'Bad request body' }));
+        request.mockRejectedValue(
+          httpError(400, {
+            ErrorCode: 'PASWS013E',
+            ErrorMessage: `Password ${secret} does not meet the password policy`,
+          })
+        );
 
         const error = await idiraRequest(
           ctx,
           get({ method: 'POST', data: { NewCredentials: secret }, redact: [secret] })
         ).catch((e) => e);
-        expect(error.message).toContain('(HTTP 400: Bad request body)');
-        expect(error.message).not.toContain('REDACTED');
+        expect(error.message).toBe(
+          `Privilege Cloud rejected the request POST /PasswordVault/API/Accounts/12_3 (HTTP 400: Privilege Cloud's message is not quoted, because the request carried a secret).`
+        );
       }
     );
 
-    it('cuts out a secret of 8 characters and keeps the rest of the vendor message', async () => {
+    it('keeps the vendor message and code of a call that sends no secret', async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(
-        httpError(400, { ErrorMessage: 'Password Pass123! does not meet the policy' })
+        httpError(400, { ErrorCode: 'PASWS013E', ErrorMessage: 'Bad request body' })
       );
 
-      const error = await idiraRequest(
-        ctx,
-        get({ method: 'POST', data: { NewCredentials: 'Pass123!' }, redact: ['Pass123!'] })
-      ).catch((e) => e);
-      expect(error.message).toContain('(HTTP 400: Password [REDACTED] does not meet the policy)');
+      const error = await idiraRequest(ctx, get({ method: 'POST' })).catch((e) => e);
+      expect(error.message).toContain('(HTTP 400 PASWS013E: Bad request body)');
     });
 
     it('leaves out a network message that contains a short secret', async () => {

@@ -90,8 +90,11 @@ const MANAGE_USERS = 'the vault authorization to manage users';
 const AUDIT_USERS = 'the Audit users vault authorization';
 // The Get active sessions API documents no required permission, so the message names none.
 const MONITOR_SESSIONS = 'the permission to view the sessions of the safe';
-const IDENTITY_MANAGED_HINT =
-  'On tenants that manage users in Identity Administration, an Identity-managed user cannot be changed through the vault Users API and answers 403 or 404: disable that user in Identity Administration instead.';
+/** The 403 and 404 hint of disableUser and enableUser: an Identity-managed user is changed in Identity Administration. */
+const identityManagedHint = (enabled: boolean) =>
+  `On tenants that manage users in Identity Administration, an Identity-managed user cannot be changed through the vault Users API and answers 403 or 404: ${
+    enabled ? 'enable' : 'disable'
+  } that user in Identity Administration instead.`;
 
 const accountPath = (accountId: string, suffix = '') =>
   `/Accounts/${pathSegment(accountId)}${suffix}`;
@@ -141,7 +144,7 @@ const setUserEnabled = async (ctx: ActionContext, userId: number, enabled: boole
     path: userPath(userId, `/${enabled ? 'enable' : 'disable'}`),
     permission: MANAGE_USERS,
     target: `vault user ${userId}`,
-    accessHint: IDENTITY_MANAGED_HINT,
+    accessHint: identityManagedHint(enabled),
   });
   return { userId, enabled };
 };
