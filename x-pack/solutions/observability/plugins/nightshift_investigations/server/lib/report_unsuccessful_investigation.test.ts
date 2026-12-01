@@ -5,16 +5,23 @@
  * 2.0.
  */
 
-import { httpServerMock } from '@kbn/core/server/mocks';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { httpServerMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { ExecutionStatus } from '@kbn/workflows';
 import { sendInvestigationNotificationsForExecution } from './notifications/send_investigation_notifications';
 import { reportUnsuccessfulInvestigation } from './report_unsuccessful_investigation';
+import { notifyInvestigationNotCreated } from './notifications/notify_investigation_not_created';
 
 jest.mock('./notifications/send_investigation_notifications', () => ({
   sendInvestigationNotificationsForExecution: jest.fn(),
 }));
+jest.mock('./notifications/notify_investigation_not_created', () => ({
+  ...jest.requireActual('./notifications/notify_investigation_not_created'),
+  notifyInvestigationNotCreated: jest.fn(),
+}));
 const sendNotifications = jest.mocked(sendInvestigationNotificationsForExecution);
+const notifyNotCreated = jest.mocked(notifyInvestigationNotCreated);
 
 interface Execution {
   id: string;
@@ -22,14 +29,30 @@ interface Execution {
   error?: { type: string; message: string };
 }
 
-const report = async (execution: Execution, cause: Execution) => {
+const report = async (
+  execution: Execution,
+  cause: Execution,
+  { ensureError, reported = false }: { ensureError?: Error; reported?: boolean } = {}
+) => {
   const client = {
     getUnsuccessfulRun: jest.fn().mockResolvedValue({ execution, investigationId: 'inv-1', cause }),
-    ensureForFailure: jest.fn().mockResolvedValue('inv-1'),
+    ensureForFailure: ensureError
+      ? jest.fn().mockRejectedValue(ensureError)
+      : jest.fn().mockResolvedValue('inv-1'),
     isLatestInvestigationRun: jest.fn().mockResolvedValue(false),
   };
+  const soClient = savedObjectsClientMock.create();
+  if (reported) {
+    soClient.get.mockResolvedValue({} as never);
+  } else {
+    soClient.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+  }
   await reportUnsuccessfulInvestigation(
-    { getInvestigationsClient: () => client, getTriggerEmitter: jest.fn() } as never,
+    {
+      getInvestigationsClient: () => client,
+      getAutomationsSoClient: () => soClient,
+      getTriggerEmitter: jest.fn(),
+    } as never,
     {
       request: httpServerMock.createKibanaRequest(),
       spaceId: 'default',
@@ -62,7 +85,10 @@ const failedChild = {
 };
 
 describe('reportUnsuccessfulInvestigation', () => {
-  beforeEach(() => sendNotifications.mockReset().mockResolvedValue({} as never));
+  beforeEach(() => {
+    sendNotifications.mockReset().mockResolvedValue({} as never);
+    notifyNotCreated.mockReset().mockResolvedValue(undefined);
+  });
 
   it.each([
     [
@@ -86,5 +112,22 @@ describe('reportUnsuccessfulInvestigation', () => {
       expect.objectContaining({ executionId: 'child-1' }),
       expect.objectContaining({ phase: 'failed', reason })
     );
+  });
+
+  it('reports a run whose investigation cannot be created and keeps the recovery error', async () => {
+    const ensureError = new Error('Conversation creation unavailable');
+    sendNotifications.mockRejectedValue(new Error('Investigation not found'));
+    await expect(report(failedChild, failedChild, { ensureError })).rejects.toBe(ensureError);
+    expect(notifyNotCreated).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ executionId: 'child-1' }),
+      { investigationId: 'inv-1', reason: 'Step failed' }
+    );
+  });
+
+  it('does not resend once a not-created notice reported the run', async () => {
+    await report(failedChild, failedChild, { reported: true });
+    expect(notifyNotCreated).not.toHaveBeenCalled();
+    expect(sendNotifications).not.toHaveBeenCalled();
   });
 });

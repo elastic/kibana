@@ -9,6 +9,8 @@ import { MockUrlService } from '@kbn/share-plugin/common/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { brandSpaceId } from '@kbn/core-spaces-common';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { decompressFromBase64 } from 'lz-string';
 import { InvestigationLocatorDefinition } from '../../common/locators';
 import {
@@ -63,8 +65,22 @@ const setup = (
     source_workflow_execution_id: 'discovery-execution-1',
   }));
   const emitter = jest.fn();
+  const getNotCreatedNoticeContext = jest.fn(
+    async (): Promise<
+      | {
+          workflowId: string;
+          notificationDestinations: Array<{
+            type: string;
+            connector_id: string;
+            params: Record<string, unknown>;
+          }>;
+        }
+      | undefined
+    > => undefined
+  );
   const getInvestigationsClient = jest.fn(() => ({
     getInvestigationExecutionContext,
+    getNotCreatedNoticeContext,
     ensureForFailure,
     reportRunEnded,
     getLifecycleSubject,
@@ -73,6 +89,8 @@ const setup = (
     claimSlackThread,
   })) as never;
   const getRoutingClient = jest.fn(async () => routing.client);
+  const automationsSoClient = savedObjectsClientMock.create();
+  automationsSoClient.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
   const definition = sendNotificationsStepDefinition({
     investigationLocator,
     getInvestigationsClient,
@@ -86,6 +104,7 @@ const setup = (
     getActions: () => ({ getActionsClientWithRequestInSpace }) as never,
     getIsomerRuntime: getTestIsomerRuntime,
     getRoutingClient,
+    getAutomationsSoClient: () => automationsSoClient as never,
     getTriggerEmitter: () => emitter,
   });
   const controller = new AbortController();
@@ -116,6 +135,8 @@ const setup = (
     execute,
     getActionsClientWithRequestInSpace,
     getInvestigationExecutionContext,
+    getNotCreatedNoticeContext,
+    automationsSoClient,
     recordSlackThreadStatusMessage,
     claimSlackThread,
     getRoutingClient,
@@ -483,6 +504,77 @@ describe('nightshift.handleInvestigationFailure step', () => {
     ensureForFailure.mockRejectedValue(new Error('Invalid execution'));
     await expect(failureDefinition.handler(context())).rejects.toThrow('Invalid execution');
     expect(getRoutingClient).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('posts a not-created notice and keeps the error when the investigation cannot be created', async () => {
+    const {
+      failureDefinition,
+      context,
+      ensureForFailure,
+      getNotCreatedNoticeContext,
+      automationsSoClient,
+      getRoutingClient,
+      execute,
+    } = setup();
+    const error = new Error('Conversation creation unavailable');
+    ensureForFailure.mockRejectedValue(error);
+    getNotCreatedNoticeContext.mockResolvedValue({
+      workflowId: 'system-nightshift-investigation',
+      notificationDestinations: [
+        { type: 'slack', connector_id: 'slack-1', params: { channel: '#alerts' } },
+        // Thread-mode destinations have no thread to reply under without an investigation.
+        { type: 'slack', connector_id: 'slack-1', params: { channel: '#ops', thread_ts: '1.1' } },
+      ],
+    });
+
+    await expect(failureDefinition.handler(context('failed'))).rejects.toBe(error);
+
+    expect(getNotCreatedNoticeContext).toHaveBeenCalledWith('inv-1', 'exec-follow-up');
+    expect(automationsSoClient.create).toHaveBeenCalledWith(
+      'nightshift-automation-budget',
+      expect.anything(),
+      { id: 'investigation-not-created-notice:exec-follow-up', overwrite: false }
+    );
+    expect(getRoutingClient).not.toHaveBeenCalled();
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionId: 'slack-1',
+        params: {
+          subAction: 'sendMessage',
+          subActionParams: {
+            channel: '#alerts',
+            text: expect.stringContaining('could not start an investigation: Model unavailable.'),
+          },
+        },
+      })
+    );
+  });
+
+  it('does not repeat a not-created notice another handler already claimed', async () => {
+    const {
+      failureDefinition,
+      context,
+      ensureForFailure,
+      getNotCreatedNoticeContext,
+      automationsSoClient,
+      execute,
+    } = setup();
+    ensureForFailure.mockRejectedValue(new Error('Conversation creation unavailable'));
+    getNotCreatedNoticeContext.mockResolvedValue({
+      workflowId: 'system-nightshift-investigation',
+      notificationDestinations: [
+        { type: 'slack', connector_id: 'slack-1', params: { channel: '#alerts' } },
+      ],
+    });
+    automationsSoClient.create.mockRejectedValue(
+      SavedObjectsErrorHelpers.createConflictError('nightshift-automation-budget', 'id')
+    );
+
+    await expect(failureDefinition.handler(context('failed'))).rejects.toThrow(
+      'Conversation creation unavailable'
+    );
     expect(execute).not.toHaveBeenCalled();
   });
 

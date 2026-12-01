@@ -13,12 +13,12 @@ import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import { InvestigationQuotaDeniedError } from '../client/errors';
 import type { GetInvestigationsClient } from '../routes/types';
 import { fetchInvestigationAlertSnapshots } from '../lib/alert_snapshot';
-import { notifyInvestigationLimitReached } from '../lib/notifications/notify_investigation_quota_reached';
+import { notifyInvestigationNotStarted } from '../lib/notifications/notify_investigation_not_started';
 import { triggerInvestigationStepDefinition } from './trigger_investigation';
 
-jest.mock('../lib/notifications/notify_investigation_quota_reached', () => ({
-  ...jest.requireActual('../lib/notifications/notify_investigation_quota_reached'),
-  notifyInvestigationLimitReached: jest.fn().mockResolvedValue(undefined),
+jest.mock('../lib/notifications/notify_investigation_not_started', () => ({
+  ...jest.requireActual('../lib/notifications/notify_investigation_not_started'),
+  notifyInvestigationNotStarted: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('../lib/alert_snapshot', () => ({ fetchInvestigationAlertSnapshots: jest.fn() }));
@@ -572,7 +572,7 @@ describe('investigation quota notice', () => {
   };
   const alertInput = { subject_type: 'alert', subject_id: 'alert-1', context: { alerts: [] } };
 
-  beforeEach(() => jest.mocked(notifyInvestigationLimitReached).mockClear());
+  beforeEach(() => jest.mocked(notifyInvestigationNotStarted).mockClear());
 
   it('passes the denying limit, the workflow space and its saved objects client', async () => {
     const error = new InvestigationQuotaDeniedError('all', 5);
@@ -586,13 +586,13 @@ describe('investigation quota notice', () => {
       output: { skip_reason: 'investigation_limit' },
     });
 
-    const [params] = jest.mocked(notifyInvestigationLimitReached).mock.calls[0];
+    const [params] = jest.mocked(notifyInvestigationNotStarted).mock.calls[0];
     expect(params).toEqual(
       expect.objectContaining({
         getActions,
         spaceId: 'test-space',
         kibanaUrl: 'https://kibana.example.com',
-        reason: { type: 'quota', deniedBy: 'all', limit: 5 },
+        notice: { type: 'limit_reached', reason: { type: 'quota', deniedBy: 'all', limit: 5 } },
       })
     );
     expect(params.getSoClient()).toBe(soClient);
@@ -627,7 +627,7 @@ describe('investigation quota notice', () => {
 
     await definition.handler(createContext(input));
 
-    expect(notifyInvestigationLimitReached).toHaveBeenCalledWith(
+    expect(notifyInvestigationNotStarted).toHaveBeenCalledWith(
       expect.objectContaining({ targets })
     );
   });
@@ -638,7 +638,7 @@ describe('investigation quota notice', () => {
 
     await expect(definition.handler(createContext(slackInput))).rejects.toBe(error);
 
-    expect(notifyInvestigationLimitReached).not.toHaveBeenCalled();
+    expect(notifyInvestigationNotStarted).not.toHaveBeenCalled();
   });
 });
 
@@ -690,7 +690,7 @@ it.each([
 });
 
 describe('automation budget enforcement before dispatch', () => {
-  beforeEach(() => jest.mocked(notifyInvestigationLimitReached).mockClear());
+  beforeEach(() => jest.mocked(notifyInvestigationNotStarted).mockClear());
 
   const input = { automation_id: 'a1', subject_type: 'manual', message: 'Review errors.' };
   const setup = (limit: number, used: number) => {
@@ -751,14 +751,17 @@ describe('automation budget enforcement before dispatch', () => {
       expect(logger.info).toHaveBeenCalledWith(
         expect.stringContaining('for automation a1: daily limit of 2 reached')
       );
-      expect(notifyInvestigationLimitReached).toHaveBeenCalledWith(
+      expect(notifyInvestigationNotStarted).toHaveBeenCalledWith(
         expect.objectContaining({
           targets: [{ connectorId: 'slack-connector', channel: 'C2' }],
-          reason: {
-            type: 'automation',
-            automationId: 'a1',
-            automationName: 'Checkout errors',
-            limit: 2,
+          notice: {
+            type: 'limit_reached',
+            reason: {
+              type: 'automation',
+              automationId: 'a1',
+              automationName: 'Checkout errors',
+              limit: 2,
+            },
           },
         })
       );

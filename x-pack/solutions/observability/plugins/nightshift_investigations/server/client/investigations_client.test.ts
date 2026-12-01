@@ -2440,6 +2440,72 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
     }
   );
 
+  describe('getNotCreatedNoticeContext', () => {
+    const notificationDestinations = [
+      { type: 'slack', connector_id: 'slack-1', params: { channel: '#alerts' } },
+    ];
+
+    it('returns the validated destinations when no conversation exists or existed', async () => {
+      withExecution({
+        status: ExecutionStatus.FAILED,
+        inputs: {
+          investigation_id: 'inv-1',
+          subjects,
+          notificationDestinations,
+          context: { nightshift_automation_id: 'automation-1' },
+        },
+      });
+      withConversations();
+
+      await expect(makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')).resolves.toEqual({
+        workflowId: NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+        automationId: 'automation-1',
+        notificationDestinations,
+      });
+    });
+
+    it('treats a failed conversation lookup as no conversation', async () => {
+      withExecution({ inputs: { investigation_id: 'inv-1', notificationDestinations } });
+      conversations.bulkGet.mockRejectedValueOnce(new Error('Conversations unavailable'));
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toMatchObject({ notificationDestinations });
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Conversations unavailable')
+      );
+    });
+
+    it('returns undefined when the conversation exists', async () => {
+      withExecution();
+      withConversations(makeConversation({ id: 'inv-1' }));
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+    });
+
+    it('returns undefined for a run that had a conversation, so deletion stays not-found', async () => {
+      withExecution({
+        inputs: { investigation_id: 'inv-1', subjects, context: { is_follow_up: false } },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+      expect(conversations.bulkGet).not.toHaveBeenCalled();
+    });
+
+    it('rejects a run that does not name the investigation', async () => {
+      withExecution({ inputs: { investigation_id: 'inv-other', notificationDestinations } });
+
+      await expect(makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')).rejects.toThrow(
+        InvestigationNotFoundError
+      );
+    });
+  });
+
   it('materializes an early failure and allows failed-run replay', async () => {
     withExecution({ status: ExecutionStatus.FAILED });
     await makeClient().ensureForFailure('inv-1', 'exec-1', 'Permission denied');

@@ -184,6 +184,24 @@ export interface UnsuccessfulInvestigationRun {
 /** How an investigation run started, recorded as `inputs.context.entry_point`. */
 export type InvestigationEntryPoint = 'start_api' | 'automation' | 'slack' | 'alert_recovery';
 
+/**
+ * API-started and ensured runs already have conversations, so recovery must not recreate them
+ * after deletion.
+ */
+const hadInvestigationConversation = ({
+  context,
+  stepExecutions,
+}: WorkflowExecutionDto): boolean => {
+  const inputs = isPlainObject(context) && isPlainObject(context.inputs) ? context.inputs : {};
+  return (
+    (isPlainObject(inputs.context) && typeof inputs.context.is_follow_up === 'boolean') ||
+    (stepExecutions ?? []).some(
+      ({ stepId, status }) =>
+        stepId === 'persist_investigation_started' && status === ExecutionStatus.COMPLETED
+    )
+  );
+};
+
 const isAlertRecoveredFollowUp = (inputs: Record<string, unknown> | undefined): boolean => {
   const context = inputs?.context;
   return isPlainObject(context) && context.follow_up === ALERT_RECOVERED_FOLLOW_UP;
@@ -1070,13 +1088,7 @@ export class NightshiftInvestigationsClient {
     });
     // API-started and ensured runs already have conversations; recovery must not recreate them
     // after deletion. Alert recovery follow-ups also require the conversation to remain open.
-    const hadConversation =
-      (isPlainObject(inputs?.context) && typeof inputs.context.is_follow_up === 'boolean') ||
-      execution.stepExecutions?.some(
-        ({ stepId, status }) =>
-          stepId === 'persist_investigation_started' && status === ExecutionStatus.COMPLETED
-      );
-    if (isAlertRecoveredFollowUp(inputs) || (!reopen && hadConversation)) {
+    if (isAlertRecoveredFollowUp(inputs) || (!reopen && hadInvestigationConversation(execution))) {
       const found = await findInvestigationConversation(conversations, investigationId);
       if (!found || (isAlertRecoveredFollowUp(inputs) && found.status !== 'open')) {
         throw new InvestigationNotFoundError(investigationId);
@@ -1205,6 +1217,57 @@ export class NightshiftInvestigationsClient {
       );
       return error instanceof Error ? error : new Error(String(error));
     }
+  }
+
+  /**
+   * What a notice needs for a failed run whose investigation was never created: no conversation
+   * exists and the run never had one. Resolves to undefined otherwise, so a deleted or inaccessible
+   * conversation keeps its not-found handling. A failed lookup counts as no conversation, because
+   * it usually fails for the same reason creation did.
+   */
+  async getNotCreatedNoticeContext(
+    investigationId: string,
+    executionId: string
+  ): Promise<
+    | {
+        workflowId: string;
+        automationId?: string;
+        notificationDestinations: InvestigationNotificationDestination[];
+      }
+    | undefined
+  > {
+    const { agentBuilder } = this.requireWriteDeps();
+    const { execution, inputs } = await this.readInvestigationExecution(
+      investigationId,
+      executionId
+    );
+    if (hadInvestigationConversation(execution)) return undefined;
+    const exists = await agentBuilder.conversations
+      .getScopedClient({ request: this.request })
+      .then((conversations) => findInvestigationConversation(conversations, investigationId))
+      .then((found) => found !== undefined)
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `Could not look up investigation "${investigationId}": ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        return false;
+      });
+    if (exists) return undefined;
+    const notificationDestinations =
+      investigationNotificationDestinationsSchema
+        .optional()
+        .parse(inputs?.notificationDestinations) ?? [];
+    notificationDestinations.forEach(validateNotificationDestination);
+    const automationId = isPlainObject(inputs?.context)
+      ? asString(inputs.context.nightshift_automation_id)
+      : undefined;
+    return {
+      workflowId: execution.workflowId ?? NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+      ...(automationId ? { automationId } : {}),
+      notificationDestinations,
+    };
   }
 
   /**

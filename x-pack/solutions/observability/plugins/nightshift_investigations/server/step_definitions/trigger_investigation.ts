@@ -19,10 +19,10 @@ import type { KibanaRequest } from '@kbn/core/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { NightshiftSettingsLocator } from '../../common/locators';
 import {
-  getLimitNoticeTargets,
-  notifyInvestigationLimitReached,
+  getNotStartedNoticeTargets,
+  notifyInvestigationNotStarted,
   type LimitNoticeReason,
-} from '../lib/notifications/notify_investigation_quota_reached';
+} from '../lib/notifications/notify_investigation_not_started';
 import { DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID, toSlackThreadSubjectId } from '../../common';
 import {
   triggerInvestigationStepCommonDefinition,
@@ -196,16 +196,16 @@ export const triggerInvestigationStepDefinition = (
       const title =
         input.title && input.title !== subjectId ? input.title : (alertTitle ?? input.title);
       const notifyLimitReached = (reason: LimitNoticeReason) =>
-        notifyInvestigationLimitReached({
+        notifyInvestigationNotStarted({
           getSoClient: () => getAutomationsSoClient(request, spaceId),
           getActions,
           request,
           spaceId,
-          targets: getLimitNoticeTargets({
+          targets: getNotStartedNoticeTargets({
             slackThread: input.slack_thread,
             notificationDestinations: input.notificationDestinations,
           }),
-          reason,
+          notice: { type: 'limit_reached', reason },
           settingsLocator,
           kibanaUrl,
           signal: context.abortSignal,

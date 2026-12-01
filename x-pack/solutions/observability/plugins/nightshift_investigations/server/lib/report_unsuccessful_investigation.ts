@@ -14,13 +14,19 @@ import {
   type InvestigationNotificationDeps,
   type InvestigationNotificationSource,
 } from './notifications/send_investigation_notifications';
+import {
+  notifyInvestigationNotCreated,
+  wasReportedAsNotCreated,
+  type NotCreatedNoticeDeps,
+} from './notifications/notify_investigation_not_created';
 
 /**
  * Reconciles a persisted failed, timed-out or cancelled run using its original context and
  * destinations.
  */
 export const reportUnsuccessfulInvestigation = async (
-  deps: InvestigationNotificationDeps & { getTriggerEmitter: GetTriggerEmitter },
+  deps: InvestigationNotificationDeps &
+    NotCreatedNoticeDeps & { getTriggerEmitter: GetTriggerEmitter },
   source: InvestigationNotificationSource
 ): Promise<void> => {
   if (source.abortSignal.aborted) return;
@@ -55,6 +61,14 @@ export const reportUnsuccessfulInvestigation = async (
         error instanceof Error ? error.message : String(error)
       }`
     );
+    await notifyInvestigationNotCreated(deps, runSource, { investigationId, reason });
+  }
+  // A not-created notice already reported this execution, even if the investigation exists now.
+  if (!recoveryError && (await wasReportedAsNotCreated(deps, runSource))) {
+    source.logger.warn(
+      `Skipping the failure notification for investigation ${investigationId}: execution ${execution.id} was reported before its investigation existed`
+    );
+    return;
   }
   let latestRun = false;
   try {
