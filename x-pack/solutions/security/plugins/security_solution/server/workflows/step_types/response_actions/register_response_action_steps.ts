@@ -6,12 +6,23 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
-import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
+import type {
+  ServerStepDefinition,
+  WorkflowsExtensionsServerPluginSetup,
+} from '@kbn/workflows-extensions/server';
+import {
+  RESPONSE_ACTION_STEPS_PRODUCT_FEATURE,
+  isResponseActionStepRegistrationAllowed,
+} from '../../../../common/workflows/step_types/response_actions/factory/response_action_step_factory_common';
 import type { ExperimentalFeatures } from '../../../../common/experimental_features';
 import type { EndpointAppContextService } from '../../../endpoint/endpoint_app_context_services';
 import type { ProductFeaturesService } from '../../../lib/product_features_service/product_features_service';
+import type { ResponseActionStepFactoryDeps } from './factory/create_response_action_step';
 import { createIsolateHostStepDefinition } from './isolate_host/isolate_host_step';
+
+const RESPONSE_ACTION_SERVER_STEPS: ReadonlyArray<
+  (deps: ResponseActionStepFactoryDeps) => ServerStepDefinition
+> = [createIsolateHostStepDefinition];
 
 export interface RegisterResponseActionWorkflowStepsDeps {
   experimentalFeatures: Pick<ExperimentalFeatures, 'responseActionsWorkflowStepsEnabled'>;
@@ -34,19 +45,28 @@ export const registerResponseActionWorkflowSteps = (
   } = deps;
   if (!experimentalFeatures.responseActionsWorkflowStepsEnabled) return;
 
-  workflowsExtensions.registerStepDefinition(async () => {
-    await getStartServices();
+  for (const createStepDefinition of RESPONSE_ACTION_SERVER_STEPS) {
+    workflowsExtensions.registerStepDefinition(async () => {
+      await getStartServices();
 
-    try {
-      if (!productFeaturesService.isEnabled(ProductFeatureSecurityKey.endpointResponseActions)) {
-        logger.debug('Skipping response action workflow steps: product feature is disabled');
+      let productFeatureEnabled: boolean | undefined;
+      try {
+        productFeatureEnabled = productFeaturesService.isEnabled(
+          RESPONSE_ACTION_STEPS_PRODUCT_FEATURE
+        );
+      } catch {
+        productFeatureEnabled = undefined;
+      }
+      if (!isResponseActionStepRegistrationAllowed({ flagEnabled: true, productFeatureEnabled })) {
+        logger.debug(
+          productFeatureEnabled === undefined
+            ? 'Skipping response action workflow steps: product feature is unavailable'
+            : 'Skipping response action workflow steps: product feature is disabled'
+        );
         return undefined;
       }
-    } catch {
-      logger.debug('Skipping response action workflow steps: product feature is unavailable');
-      return undefined;
-    }
 
-    return createIsolateHostStepDefinition({ endpointAppContextService });
-  });
+      return createStepDefinition({ endpointAppContextService });
+    });
+  }
 };
