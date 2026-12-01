@@ -90,6 +90,23 @@ describe('computePendingInsertOrigin', () => {
     });
   });
 
+  it('hangs a prepend draft without a source id after the last trigger, like its connector', () => {
+    const workflow = wf([{ name: 'a', type: 'console' }]);
+    const points = computeInsertionPoints(workflow, transformWorkflowToGraph(workflow));
+    const nodes = layoutNodes([
+      { id: 'manual', x: 0, y: 0, type: 'trigger' },
+      { id: 'a', x: 0, y: 200 },
+    ]);
+    const context = { mode: 'step' as const };
+
+    const origin = computePendingInsertOrigin(context, nodes, points, 'TB');
+
+    expect(origin).toEqual({ x: 0, y: PENDING_NODE_HEIGHT + WORKFLOW_RANK_SEP });
+    expect(
+      origin && computePendingInsertConnector(context, origin, nodes, points, 'TB')
+    ).toBeDefined();
+  });
+
   it('places an error-path card as undefined (known deviation #4)', () => {
     // No ghost card for error-path inserts until the reservedLanes-based
     // placement is wired up (ADR-0012 + known deviation #4).
