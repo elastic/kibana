@@ -20,14 +20,17 @@ import { StorageServiceInternalToken } from '../services/storage_service/tokens'
 import {
   MAX_STALENESS_HORIZON_MS,
   MAX_WINDOW_MINUTES,
+  MAX_WINDOW_SHRINK_LEVEL,
   OVERLAP_WINDOW_MINUTES,
   PRE_FETCH_STUCK_ADVANCE_LAG_MS,
   SETTLE_BUFFER_SECONDS,
   STUCK_TICK_LIMIT,
+  getScanWindowMs,
   getTickDeadlineMs,
 } from './constants';
 import { DispatcherPipeline, type DispatcherPipelineContract } from './execution_pipeline';
 import { AlertScan } from './state';
+import { FETCH_ALERTS_STEP_NAME } from './steps/fetch_alerts_step';
 import { toAction } from './steps/utils/action_documents';
 import type {
   DispatcherExecutionParams,
@@ -41,6 +44,29 @@ const NEVER_ABORTED = new AbortController().signal;
 
 const isValidDate = (d: Date | undefined): d is Date =>
   d instanceof Date && !Number.isNaN(d.getTime());
+
+// Growing back on a tick a later step aborted would retry the same watermark
+// with a larger window, so only a tick that runs to an outcome grows it. Later
+// steps scale with `dispatcher.run.alerts.max`, not with the window.
+const getNextWindowShrinkLevel = ({
+  windowShrinkLevel,
+  pipelineResult,
+  deadlineExceeded,
+}: {
+  windowShrinkLevel: number;
+  pipelineResult: DispatcherPipelineResult;
+  deadlineExceeded: boolean;
+}): number => {
+  const { haltReason, abortedStep, finalState } = pipelineResult;
+  if (haltReason === 'aborted' || haltReason === 'commit_failed') {
+    return deadlineExceeded && abortedStep === FETCH_ALERTS_STEP_NAME
+      ? Math.min(windowShrinkLevel + 1, MAX_WINDOW_SHRINK_LEVEL)
+      : windowShrinkLevel;
+  }
+  return finalState.scan !== undefined || haltReason === 'no_alerts'
+    ? Math.max(windowShrinkLevel - 1, 0)
+    : windowShrinkLevel;
+};
 
 // AbortSignal.timeout / AbortSignal.any are unavailable in the jsdom test env,
 // so the deadline is wired manually.
@@ -95,6 +121,7 @@ export class DispatcherService implements DispatcherServiceContract {
     eventWatermark,
     stuckTicks = 0,
     backoffTicks = 0,
+    windowShrinkLevel = 0,
     signal = NEVER_ABORTED,
     taskId,
   }: DispatcherExecutionParams): Promise<DispatcherExecutionResult> {
@@ -107,8 +134,10 @@ export class DispatcherService implements DispatcherServiceContract {
       logger,
     });
     const baseStuckTicks = resetStuckTicks ? 0 : stuckTicks;
-    const windowStart = new Date(resolvedWatermark.getTime() - OVERLAP_WINDOW_MINUTES * 60_000);
-    const maxEnd = new Date(windowStart.getTime() + MAX_WINDOW_MINUTES * 60_000);
+    const currentShrinkLevel = Math.min(windowShrinkLevel, MAX_WINDOW_SHRINK_LEVEL);
+    const { overlapMs, spanMs } = getScanWindowMs(currentShrinkLevel);
+    const windowStart = new Date(resolvedWatermark.getTime() - overlapMs);
+    const maxEnd = new Date(windowStart.getTime() + spanMs);
     const settled = new Date(startedAt.getTime() - SETTLE_BUFFER_SECONDS * 1_000);
     const windowEnd = maxEnd < settled ? maxEnd : settled;
 
@@ -128,14 +157,23 @@ export class DispatcherService implements DispatcherServiceContract {
         signal: tickSignal,
       };
       const pipelineResult = await this.pipeline.execute(input, logger);
+      const deadlineHit = deadlineExceeded();
+      const nextWindowShrinkLevel = getNextWindowShrinkLevel({
+        windowShrinkLevel: currentShrinkLevel,
+        pipelineResult,
+        deadlineExceeded: deadlineHit,
+      });
 
       if (pipelineResult.haltReason === 'aborted') {
-        if (deadlineExceeded()) {
+        if (deadlineHit) {
           logger.warn({
             code: ALERTING_LOG_CODES.DISPATCHER_TICK_DEADLINE_EXCEEDED,
             message: () =>
-              `tick deadline (${this.tickDeadlineMs}ms) exceeded; pipeline stopped early. ` +
-              `Watermark is safe.`,
+              `tick deadline (${this.tickDeadlineMs}ms) exceeded ` +
+              `(step: ${pipelineResult.abortedStep ?? 'none in flight'}); pipeline stopped early. ` +
+              `Watermark is safe. Next scan window: ` +
+              `${getScanWindowMs(nextWindowShrinkLevel).spanMs}ms ` +
+              `(shrink level ${nextWindowShrinkLevel}/${MAX_WINDOW_SHRINK_LEVEL}).`,
           });
         } else {
           logger.debug({
@@ -165,17 +203,19 @@ export class DispatcherService implements DispatcherServiceContract {
             `alert_count=${scan.alerts.length}`,
             `stuck_ticks=${nextStuckTicks}`,
             `backoff_ticks=${nextBackoffTicks}`,
+            `window_shrink_level=${nextWindowShrinkLevel}`,
           ].join(' ');
         },
       });
 
       if (!isTransientHalt && nextStuckTicks >= STUCK_TICK_LIMIT) {
-        return await this.escapeStuckWatermark({
+        const escaped = await this.escapeStuckWatermark({
           input,
           pipelineResult,
           backoffTicks,
           logger,
         });
+        return { ...escaped, nextWindowShrinkLevel };
       }
 
       return {
@@ -183,6 +223,7 @@ export class DispatcherService implements DispatcherServiceContract {
         nextWatermark,
         nextStuckTicks,
         nextBackoffTicks,
+        nextWindowShrinkLevel,
         pipelineResult,
       };
     } finally {
@@ -203,7 +244,7 @@ export class DispatcherService implements DispatcherServiceContract {
       const stalenessFloor = new Date(startedAt.getTime() - MAX_STALENESS_HORIZON_MS);
       if (eventWatermark < stalenessFloor) {
         // Set resolvedWatermark OVERLAP_WINDOW_MINUTES ahead of stalenessFloor so
-        // windowStart (resolvedWatermark - OVERLAP) equals startedAt - 24h exactly
+        // an unshrunk windowStart (resolvedWatermark - OVERLAP) equals startedAt - 24h
         // and subsequent halted retry ticks have 10m of hysteresis without re-warning.
         const clampedWatermark = new Date(
           stalenessFloor.getTime() + OVERLAP_WINDOW_MINUTES * 60_000
@@ -252,7 +293,7 @@ export class DispatcherService implements DispatcherServiceContract {
     pipelineResult: DispatcherPipelineResult;
     backoffTicks: number;
     logger: LoggerServiceContract;
-  }): Promise<DispatcherExecutionResult> {
+  }): Promise<Omit<DispatcherExecutionResult, 'nextWindowShrinkLevel'>> {
     const { startedAt, eventWatermark, windowEnd } = input;
     const blockingAlerts = pipelineResult.finalState.scan?.alerts ?? [];
     const lagMs = startedAt.getTime() - eventWatermark.getTime();

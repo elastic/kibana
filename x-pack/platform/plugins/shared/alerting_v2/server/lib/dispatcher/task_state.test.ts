@@ -157,34 +157,38 @@ describe('stateSchemaByVersion[2]', () => {
 
 describe('stateSchemaByVersion[3]', () => {
   describe('up()', () => {
-    it('preserves eventWatermark and stuckTicks and defaults backoffTicks to 0 when absent', () => {
+    it('preserves eventWatermark and stuckTicks and defaults backoffTicks and windowShrinkLevel to 0 when absent', () => {
       const result = v3.up({ eventWatermark: '2026-01-22T07:30:00.000Z', stuckTicks: 4 });
       expect(result).toEqual({
         eventWatermark: '2026-01-22T07:30:00.000Z',
         stuckTicks: 4,
         backoffTicks: 0,
+        windowShrinkLevel: 0,
       });
     });
 
-    it('preserves a numeric backoffTicks value (idempotent re-application)', () => {
+    it('preserves numeric backoffTicks and windowShrinkLevel values (idempotent re-application)', () => {
       const state = {
         eventWatermark: '2026-01-22T07:30:00.000Z',
         stuckTicks: 2,
         backoffTicks: 6,
+        windowShrinkLevel: 3,
       };
       expect(v3.up(v3.up(state))).toEqual(state);
     });
 
-    it('defaults stuckTicks and backoffTicks to 0 when values are not numbers', () => {
+    it('defaults stuckTicks, backoffTicks, and windowShrinkLevel to 0 when values are not numbers', () => {
       const result = v3.up({
         eventWatermark: '2026-01-22T07:30:00.000Z',
         stuckTicks: 'bad',
         backoffTicks: 'bad',
+        windowShrinkLevel: 'bad',
       });
       expect(result).toEqual({
         eventWatermark: '2026-01-22T07:30:00.000Z',
         stuckTicks: 0,
         backoffTicks: 0,
+        windowShrinkLevel: 0,
       });
     });
 
@@ -199,6 +203,7 @@ describe('stateSchemaByVersion[3]', () => {
         eventWatermark: undefined,
         stuckTicks: 0,
         backoffTicks: 0,
+        windowShrinkLevel: 0,
       });
 
       expect(
@@ -206,11 +211,13 @@ describe('stateSchemaByVersion[3]', () => {
           eventWatermark: '2026-01-22T07:30:00.000Z',
           stuckTicks: Number.POSITIVE_INFINITY,
           backoffTicks: 3.9,
+          windowShrinkLevel: 1.5,
         })
       ).toEqual({
         eventWatermark: '2026-01-22T07:30:00.000Z',
         stuckTicks: 0,
         backoffTicks: 3,
+        windowShrinkLevel: 1,
       });
     });
 
@@ -219,6 +226,7 @@ describe('stateSchemaByVersion[3]', () => {
         eventWatermark: undefined,
         stuckTicks: 0,
         backoffTicks: 0,
+        windowShrinkLevel: 0,
       });
     });
   });
@@ -229,23 +237,27 @@ describe('stateSchemaByVersion[3]', () => {
         eventWatermark: '2026-01-22T07:30:00.000Z',
         stuckTicks: 3,
         backoffTicks: 5,
+        windowShrinkLevel: 2,
       });
       expect(result).toEqual({
         eventWatermark: '2026-01-22T07:30:00.000Z',
         stuckTicks: 3,
         backoffTicks: 5,
+        windowShrinkLevel: 2,
       });
     });
 
-    it('defaults stuckTicks and backoffTicks to 0 when absent', () => {
+    it('defaults stuckTicks, backoffTicks, and windowShrinkLevel to 0 when absent', () => {
       const result = v3.schema.validate({ eventWatermark: '2026-01-22T07:30:00.000Z' });
       expect(result.stuckTicks).toBe(0);
       expect(result.backoffTicks).toBe(0);
+      expect(result.windowShrinkLevel).toBe(0);
     });
 
-    it('rejects negative backoffTicks or stuckTicks', () => {
+    it('rejects negative backoffTicks, stuckTicks, or windowShrinkLevel', () => {
       expect(() => v3.schema.validate({ backoffTicks: -1 })).toThrow();
       expect(() => v3.schema.validate({ stuckTicks: -1 })).toThrow();
+      expect(() => v3.schema.validate({ windowShrinkLevel: -1 })).toThrow();
     });
 
     it('validates chained migration from previousStartedAt (v1 → v2 → v3)', () => {
@@ -257,6 +269,7 @@ describe('stateSchemaByVersion[3]', () => {
         eventWatermark: '2026-01-22T07:30:00.000Z',
         stuckTicks: 0,
         backoffTicks: 0,
+        windowShrinkLevel: 0,
       });
     });
 
@@ -269,6 +282,7 @@ describe('stateSchemaByVersion[3]', () => {
         eventWatermark: '2026-01-22T07:30:00.000Z',
         stuckTicks: 7,
         backoffTicks: 0,
+        windowShrinkLevel: 0,
       });
     });
   });

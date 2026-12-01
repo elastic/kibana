@@ -6,7 +6,7 @@
  */
 
 export { WaitForResourcesStep } from './wait_for_resources_step';
-export { FetchAlertsStep } from './fetch_alerts_step';
+export { FetchAlertsStep, FETCH_ALERTS_STEP_NAME } from './fetch_alerts_step';
 export { FetchSuppressionsStep } from './fetch_suppressions_step';
 export { ApplySuppressionStep } from './apply_suppression_step';
 export { HydrateAlertDataStep } from './hydrate_alert_data_step';

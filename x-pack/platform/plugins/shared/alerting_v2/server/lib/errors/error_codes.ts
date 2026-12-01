@@ -470,6 +470,10 @@ export const ALERTING_LOG_CODES = {
    * `xpack.alerting_v2.dispatcher.run.timeout`) fired before the pipeline
    * completed. The pipeline was aborted cooperatively; the returned watermark
    * is safe. This is expected under sustained high load — it is not an error.
+   * The message names the interrupted step and the next scan window: when the
+   * step is `fetch_alerts`, the window was halved (`windowShrinkLevel`). The
+   * same message repeating at shrink level `MAX_WINDOW_SHRINK_LEVEL` means even
+   * the smallest scan does not fit in the deadline.
    */
   DISPATCHER_TICK_DEADLINE_EXCEEDED: 'DISPATCHER_TICK_DEADLINE_EXCEEDED',
   /**

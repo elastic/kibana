@@ -56,13 +56,14 @@ describe('DispatcherTaskRunner', () => {
   });
 
   describe('run', () => {
-    it('maps task state to dispatcher params (eventWatermark, stuckTicks, backoffTicks)', async () => {
+    it('maps task state to dispatcher params (eventWatermark, stuckTicks, backoffTicks, windowShrinkLevel)', async () => {
       const instanceWithCounters: ConcreteTaskInstance = {
         ...taskInstance,
         state: {
           eventWatermark: '2026-01-22T07:30:00.000Z',
           stuckTicks: 3,
           backoffTicks: 2,
+          windowShrinkLevel: 4,
         },
       };
 
@@ -71,6 +72,7 @@ describe('DispatcherTaskRunner', () => {
         nextWatermark: new Date('2026-01-22T07:45:00.000Z'),
         nextStuckTicks: 0,
         nextBackoffTicks: 0,
+        nextWindowShrinkLevel: 0,
         pipelineResult: createMockPipelineResult(),
       });
 
@@ -81,14 +83,16 @@ describe('DispatcherTaskRunner', () => {
       expect(params.eventWatermark?.toISOString()).toBe('2026-01-22T07:30:00.000Z');
       expect(params.stuckTicks).toBe(3);
       expect(params.backoffTicks).toBe(2);
+      expect(params.windowShrinkLevel).toBe(4);
     });
 
-    it('defaults stuckTicks and backoffTicks to 0 when absent from task state', async () => {
+    it('defaults stuckTicks, backoffTicks, and windowShrinkLevel to 0 when absent from task state', async () => {
       dispatcherService.run.mockResolvedValue({
         startedAt: new Date('2026-01-22T07:45:00.000Z'),
         nextWatermark: new Date('2026-01-22T07:45:00.000Z'),
         nextStuckTicks: 0,
         nextBackoffTicks: 0,
+        nextWindowShrinkLevel: 0,
         pipelineResult: createMockPipelineResult(),
       });
 
@@ -97,16 +101,18 @@ describe('DispatcherTaskRunner', () => {
       const [params] = dispatcherService.run.mock.calls[0];
       expect(params.stuckTicks).toBe(0);
       expect(params.backoffTicks).toBe(0);
+      expect(params.windowShrinkLevel).toBe(0);
       expect(params.signal).toBe(signal);
       expect(params.taskId).toBe(taskInstance.id);
     });
 
-    it('returns updated eventWatermark, stuckTicks, and backoffTicks without runAt when nextBackoffTicks is 0', async () => {
+    it('returns updated eventWatermark, stuckTicks, backoffTicks, and windowShrinkLevel without runAt when nextBackoffTicks is 0', async () => {
       dispatcherService.run.mockResolvedValue({
         startedAt: new Date('2026-01-22T07:45:00.000Z'),
         nextWatermark: new Date('2026-01-22T07:45:00.000Z'),
         nextStuckTicks: 2,
         nextBackoffTicks: 0,
+        nextWindowShrinkLevel: 3,
         pipelineResult: createMockPipelineResult(),
       });
 
@@ -117,6 +123,7 @@ describe('DispatcherTaskRunner', () => {
           eventWatermark: '2026-01-22T07:45:00.000Z',
           stuckTicks: 2,
           backoffTicks: 0,
+          windowShrinkLevel: 3,
         },
       });
       expect(result).not.toHaveProperty('runAt');
@@ -142,6 +149,7 @@ describe('DispatcherTaskRunner', () => {
             nextWatermark: new Date('2026-01-22T07:30:00.000Z'),
             nextStuckTicks: 1,
             nextBackoffTicks,
+            nextWindowShrinkLevel: 0,
             pipelineResult: createMockPipelineResult(),
           });
 
@@ -152,6 +160,7 @@ describe('DispatcherTaskRunner', () => {
               eventWatermark: '2026-01-22T07:30:00.000Z',
               stuckTicks: 1,
               backoffTicks: nextBackoffTicks,
+              windowShrinkLevel: 0,
             },
             runAt: new Date(now.getTime() + expectedBackoffMs),
           });
@@ -167,6 +176,7 @@ describe('DispatcherTaskRunner', () => {
         nextWatermark: new Date('2026-01-22T07:45:00.000Z'),
         nextStuckTicks: 0,
         nextBackoffTicks: 0,
+        nextWindowShrinkLevel: 0,
         pipelineResult: createMockPipelineResult(),
       });
 
@@ -202,6 +212,7 @@ describe('DispatcherTaskRunner', () => {
               eventWatermark: '2026-01-22T07:30:00.000Z',
               stuckTicks: 2,
               backoffTicks: 2,
+              windowShrinkLevel: 2,
             },
           },
           signal,
@@ -211,6 +222,7 @@ describe('DispatcherTaskRunner', () => {
           eventWatermark: '2026-01-22T07:30:00.000Z',
           stuckTicks: 2,
           backoffTicks: 3,
+          windowShrinkLevel: 2,
         });
         expect(result.runAt).toEqual(new Date(now.getTime() + 40_000));
         expect(result.taskRunError).toBeInstanceOf(Error);
@@ -245,6 +257,7 @@ describe('DispatcherTaskRunner', () => {
         nextWatermark: new Date('2026-01-22T07:45:00.000Z'),
         nextStuckTicks: 0,
         nextBackoffTicks: 1,
+        nextWindowShrinkLevel: 0,
         pipelineResult: createMockPipelineResult(),
       });
 
@@ -255,6 +268,7 @@ describe('DispatcherTaskRunner', () => {
             eventWatermark: 'x'.repeat(80),
             stuckTicks: -5,
             backoffTicks: 'bad',
+            windowShrinkLevel: Number.NaN,
           },
         },
         signal,
@@ -264,6 +278,7 @@ describe('DispatcherTaskRunner', () => {
       expect(params.eventWatermark).toBeUndefined();
       expect(params.stuckTicks).toBe(0);
       expect(params.backoffTicks).toBe(0);
+      expect(params.windowShrinkLevel).toBe(0);
     });
   });
 
@@ -278,7 +293,7 @@ describe('DispatcherTaskRunner', () => {
       );
     });
 
-    it('skips the tick and holds watermark, stuckTicks, and backoffTicks without runAt', async () => {
+    it('skips the tick and holds watermark, stuckTicks, backoffTicks, and windowShrinkLevel without runAt', async () => {
       const result = await pausedRunner.run({
         taskInstance: {
           ...taskInstance,
@@ -286,6 +301,7 @@ describe('DispatcherTaskRunner', () => {
             eventWatermark: '2026-01-22T07:30:00.000Z',
             stuckTicks: 3,
             backoffTicks: 4,
+            windowShrinkLevel: 1,
           },
         },
         signal,
@@ -297,6 +313,7 @@ describe('DispatcherTaskRunner', () => {
           eventWatermark: '2026-01-22T07:30:00.000Z',
           stuckTicks: 3,
           backoffTicks: 4,
+          windowShrinkLevel: 1,
         },
       });
       expect(result).not.toHaveProperty('runAt');
@@ -310,7 +327,7 @@ describe('DispatcherTaskRunner', () => {
 
       expect(dispatcherService.run).not.toHaveBeenCalled();
       expect(result).toEqual({
-        state: { eventWatermark: undefined, stuckTicks: 0, backoffTicks: 0 },
+        state: { eventWatermark: undefined, stuckTicks: 0, backoffTicks: 0, windowShrinkLevel: 0 },
       });
       expect(result).not.toHaveProperty('runAt');
     });
@@ -323,13 +340,14 @@ describe('DispatcherTaskRunner', () => {
             eventWatermark: 'x'.repeat(80),
             stuckTicks: -3,
             backoffTicks: 'bad',
+            windowShrinkLevel: -1,
           },
         },
         signal,
       });
 
       expect(result).toEqual({
-        state: { eventWatermark: undefined, stuckTicks: 0, backoffTicks: 0 },
+        state: { eventWatermark: undefined, stuckTicks: 0, backoffTicks: 0, windowShrinkLevel: 0 },
       });
     });
   });

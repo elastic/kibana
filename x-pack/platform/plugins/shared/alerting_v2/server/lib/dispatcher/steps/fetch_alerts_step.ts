@@ -41,9 +41,11 @@ interface RawAlert {
   severity: AlertEventSeverity | null;
 }
 
+export const FETCH_ALERTS_STEP_NAME = 'fetch_alerts';
+
 @injectable()
 export class FetchAlertsStep implements DispatcherStep {
-  public readonly name = 'fetch_alerts';
+  public readonly name = FETCH_ALERTS_STEP_NAME;
   private readonly alertsPerTick: number;
 
   constructor(

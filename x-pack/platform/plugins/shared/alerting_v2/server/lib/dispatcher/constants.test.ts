@@ -10,11 +10,13 @@ import {
   MAX_STALENESS_HORIZON_HOURS,
   MAX_STALENESS_HORIZON_MS,
   MAX_WINDOW_MINUTES,
+  MAX_WINDOW_SHRINK_LEVEL,
   OVERLAP_WINDOW_MINUTES,
   PRE_FETCH_STUCK_ADVANCE_LAG_MS,
   TICK_BACKOFF_BASE_MS,
   TICK_BACKOFF_MAX_MS,
   TICK_DEADLINE_MARGIN_MS,
+  getScanWindowMs,
   getTickBackoffMs,
   getTickDeadlineMs,
 } from './constants';
@@ -57,6 +59,29 @@ describe('dispatcher constants invariants', () => {
     expect(TICK_BACKOFF_BASE_MS).toBe(5_000);
     expect(TICK_BACKOFF_MAX_MS).toBe(60_000);
     expect(getTickBackoffMs(backoffTicks)).toBe(expectedMs);
+  });
+
+  it.each([
+    [0, 600_000, 900_000],
+    [1, 300_000, 450_000],
+    [2, 150_000, 225_000],
+    [3, 75_000, 112_500],
+    [4, 37_500, 56_250],
+    [5, 18_750, 28_125],
+  ])(
+    'getScanWindowMs(%i) returns overlap %ims and span %ims',
+    (windowShrinkLevel, overlapMs, spanMs) => {
+      expect(getScanWindowMs(windowShrinkLevel)).toEqual({ overlapMs, spanMs });
+    }
+  );
+
+  it('keeps forward progress (span > overlap) and whole milliseconds at every shrink level', () => {
+    for (let level = 0; level <= MAX_WINDOW_SHRINK_LEVEL; level++) {
+      const { overlapMs, spanMs } = getScanWindowMs(level);
+      expect(spanMs).toBeGreaterThan(overlapMs);
+      expect(Number.isInteger(overlapMs)).toBe(true);
+      expect(Number.isInteger(spanMs)).toBe(true);
+    }
   });
 
   it('DISPATCH_CHUNK_SIZE is 250', () => {

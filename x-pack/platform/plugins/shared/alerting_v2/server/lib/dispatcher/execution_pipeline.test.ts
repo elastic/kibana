@@ -173,8 +173,46 @@ describe('DispatcherPipeline', () => {
 
       expect(result.completed).toBe(false);
       expect(result.haltReason).toBe('aborted');
+      expect(result.abortedStep).toBeUndefined();
       expect(step1.execute).toHaveBeenCalledTimes(1);
       expect(step2.execute).not.toHaveBeenCalled();
+    });
+
+    it('reports the interrupted step as abortedStep when a step throws after the signal fired', async () => {
+      const controller = new AbortController();
+
+      const step1 = createMockDispatcherStep('step1', async () => ({ type: 'continue' }));
+      const step2 = createMockDispatcherStep('step2', async () => {
+        controller.abort();
+        throw new Error('Request aborted');
+      });
+      const step3 = createMockDispatcherStep('step3', async () => ({ type: 'continue' }));
+
+      const pipeline = new DispatcherPipeline([step1, step2, step3]);
+      const input = createDispatcherPipelineInput({ signal: controller.signal });
+
+      const result = await pipeline.execute(input, createLoggerService().loggerService);
+
+      expect(result.completed).toBe(false);
+      expect(result.haltReason).toBe('aborted');
+      expect(result.abortedStep).toBe('step2');
+      expect(step3.execute).not.toHaveBeenCalled();
+    });
+
+    it('leaves abortedStep unset when a step halts on its own', async () => {
+      const step1 = createMockDispatcherStep('step1', async () => ({
+        type: 'halt',
+        reason: 'aborted',
+      }));
+
+      const pipeline = new DispatcherPipeline([step1]);
+      const result = await pipeline.execute(
+        createDispatcherPipelineInput(),
+        createLoggerService().loggerService
+      );
+
+      expect(result.haltReason).toBe('aborted');
+      expect(result.abortedStep).toBeUndefined();
     });
   });
 });

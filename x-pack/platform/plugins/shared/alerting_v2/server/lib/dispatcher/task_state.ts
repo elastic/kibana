@@ -53,15 +53,18 @@ export const stateSchemaByVersion = {
   3: {
     // Adds backoffTicks: counts consecutive transient halts (`aborted` or
     // `commit_failed`) independently of `stuckTicks` to drive `runAt` backoff.
+    // Adds windowShrinkLevel: how many times alert scan timeouts halved the scan window.
     up: (state: Record<string, unknown>) => ({
       eventWatermark: sanitizeWatermark(state.eventWatermark),
       stuckTicks: sanitizeCounter(state.stuckTicks),
       backoffTicks: sanitizeCounter(state.backoffTicks),
+      windowShrinkLevel: sanitizeCounter(state.windowShrinkLevel),
     }),
     schema: schema.object({
       eventWatermark: schema.maybe(schema.string({ maxLength: MAX_WATERMARK_LENGTH })),
       stuckTicks: schema.number({ defaultValue: 0, min: 0 }),
       backoffTicks: schema.number({ defaultValue: 0, min: 0 }),
+      windowShrinkLevel: schema.number({ defaultValue: 0, min: 0 }),
     }),
   },
 };

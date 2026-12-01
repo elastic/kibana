@@ -57,7 +57,12 @@ export class DispatcherPipeline implements DispatcherPipelineContract {
         // dispatcher.run() can persist the watermark rather than throwing.
         if (input.signal.aborted) {
           logger.debug({ message: 'Step threw while signal was aborted; treating as abort' });
-          return { completed: false, haltReason: 'aborted', finalState: pipelineState };
+          return {
+            completed: false,
+            haltReason: 'aborted',
+            abortedStep: step.name,
+            finalState: pipelineState,
+          };
         }
 
         logger.error({

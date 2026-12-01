@@ -41,9 +41,11 @@ import {
   DISPATCH_CHUNK_SIZE,
   MAX_STALENESS_HORIZON_MS,
   MAX_WINDOW_MINUTES,
+  MAX_WINDOW_SHRINK_LEVEL,
   OVERLAP_WINDOW_MINUTES,
   PRE_FETCH_STUCK_ADVANCE_LAG_MS,
   STUCK_TICK_LIMIT,
+  getScanWindowMs,
   getTickDeadlineMs,
 } from './constants';
 import { DispatcherService } from './dispatcher';
@@ -79,6 +81,7 @@ import {
   FetchPoliciesStep,
   FetchRulesStep,
   FetchSuppressionsStep,
+  FETCH_ALERTS_STEP_NAME,
   HydrateAlertDataStep,
 } from './steps';
 import type {
@@ -2199,6 +2202,189 @@ describe('DispatcherService', () => {
       expect(calls[1][0].eventWatermark).toEqual(expectedSeed);
       const warnCodes = mockLogger.warn.mock.calls.map(([, meta]) => meta?.labels?.code);
       expect(warnCodes).toEqual(['DISPATCHER_INVALID_WATERMARK']);
+    });
+  });
+
+  describe('adaptive scan window (windowShrinkLevel)', () => {
+    const lagWatermark = new Date(FIXED_NOW.getTime() - 60 * 60_000);
+
+    const buildPipeline = (
+      execute: DispatcherPipelineContract['execute']
+    ): jest.Mocked<DispatcherPipelineContract> => ({ execute: jest.fn(execute) });
+
+    const buildHaltingPipeline = (haltReason: DispatcherHaltReason, scan?: AlertScan) =>
+      buildPipeline(async (input) => ({ completed: false, haltReason, finalState: { input, scan } }));
+
+    const buildAbortedOnSignalPipeline = (abortedStep: string | undefined, scan?: AlertScan) =>
+      buildPipeline(
+        (input) =>
+          new Promise((resolve) => {
+            input.signal.addEventListener('abort', () =>
+              resolve({
+                completed: false,
+                haltReason: 'aborted',
+                abortedStep,
+                finalState: { input, scan },
+              })
+            );
+          })
+      );
+
+    const createService = (pipeline: jest.Mocked<DispatcherPipelineContract>) => {
+      const { loggerService, mockLogger } = createLoggerService();
+      const service = new DispatcherService(
+        pipeline,
+        storageService,
+        loggerService,
+        createDispatcherConfigService()
+      );
+      return { service, mockLogger };
+    };
+
+    const runPastDeadline = (
+      service: DispatcherService,
+      params: Parameters<DispatcherService['run']>[0]
+    ) => {
+      const resultPromise = service.run(params);
+      jest.advanceTimersByTime(getTickDeadlineMs('1m'));
+      return resultPromise;
+    };
+
+    beforeEach(() => {
+      jest.useRealTimers();
+      jest.useFakeTimers({ now: FIXED_NOW });
+    });
+
+    it.each([0, 1, 2, MAX_WINDOW_SHRINK_LEVEL])(
+      'halves overlap and span together at shrink level %i',
+      async (windowShrinkLevel) => {
+        const pipeline = buildHaltingPipeline('no_alerts');
+        const { service } = createService(pipeline);
+        const { overlapMs, spanMs } = getScanWindowMs(windowShrinkLevel);
+
+        const result = await service.run({
+          eventWatermark: lagWatermark,
+          windowShrinkLevel,
+          taskId: 'task-1',
+        });
+
+        const [[executedInput]] = pipeline.execute.mock.calls;
+        expect(executedInput.windowStart).toEqual(new Date(lagWatermark.getTime() - overlapMs));
+        expect(executedInput.windowEnd).toEqual(
+          new Date(lagWatermark.getTime() - overlapMs + spanMs)
+        );
+        expect(result.nextWatermark).toEqual(executedInput.windowEnd);
+        expect(result.nextWindowShrinkLevel).toBe(Math.max(windowShrinkLevel - 1, 0));
+      }
+    );
+
+    it('shrinks one level, holds the watermark, and backs off when the alert scan hits the soft deadline', async () => {
+      const pipeline = buildAbortedOnSignalPipeline(FETCH_ALERTS_STEP_NAME);
+      const { service, mockLogger } = createService(pipeline);
+
+      const result = await runPastDeadline(service, {
+        eventWatermark: lagWatermark,
+        stuckTicks: 3,
+        windowShrinkLevel: 1,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextWindowShrinkLevel).toBe(2);
+      expect(result.nextWatermark).toEqual(lagWatermark);
+      expect(result.nextStuckTicks).toBe(3);
+      expect(result.nextBackoffTicks).toBe(1);
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.any(Function),
+        expect.objectContaining({
+          labels: expect.objectContaining({ code: 'DISPATCHER_TICK_DEADLINE_EXCEEDED' }),
+        })
+      );
+    });
+
+    it('caps the shrink level at MAX_WINDOW_SHRINK_LEVEL and clamps corrupt persisted levels', async () => {
+      const pipeline = buildAbortedOnSignalPipeline(FETCH_ALERTS_STEP_NAME);
+      const { service } = createService(pipeline);
+      const { overlapMs } = getScanWindowMs(MAX_WINDOW_SHRINK_LEVEL);
+
+      const result = await runPastDeadline(service, {
+        eventWatermark: lagWatermark,
+        windowShrinkLevel: 1_000,
+        taskId: 'task-1',
+      });
+
+      expect(pipeline.execute.mock.calls[0][0].windowStart).toEqual(
+        new Date(lagWatermark.getTime() - overlapMs)
+      );
+      expect(result.nextWindowShrinkLevel).toBe(MAX_WINDOW_SHRINK_LEVEL);
+    });
+
+    it.each([
+      ['a step before the scan', 'wait_for_resources', undefined],
+      ['between steps before the scan', undefined, undefined],
+      ['a step after the completed scan', 'apply_throttling', AlertScan.empty()],
+    ])(
+      'holds the shrink level when the soft deadline aborts %s',
+      async (_label, abortedStep, scan) => {
+        const pipeline = buildAbortedOnSignalPipeline(abortedStep, scan);
+        const { service } = createService(pipeline);
+
+        const result = await runPastDeadline(service, {
+          eventWatermark: lagWatermark,
+          windowShrinkLevel: 2,
+          taskId: 'task-1',
+        });
+
+        expect(result.nextWindowShrinkLevel).toBe(2);
+        expect(result.nextWatermark).toEqual(lagWatermark);
+      }
+    );
+
+    it('holds the shrink level when a Task Manager signal (not the deadline) aborts the scan', async () => {
+      const pipeline = buildAbortedOnSignalPipeline(FETCH_ALERTS_STEP_NAME);
+      const { service } = createService(pipeline);
+      const tmController = new AbortController();
+
+      const resultPromise = service.run({
+        eventWatermark: lagWatermark,
+        windowShrinkLevel: 2,
+        signal: tmController.signal,
+        taskId: 'task-1',
+      });
+      tmController.abort();
+      const result = await resultPromise;
+
+      expect(result.nextWindowShrinkLevel).toBe(2);
+    });
+
+    it.each<[DispatcherHaltReason, AlertScan | undefined]>([
+      ['inline_stats_too_large', undefined],
+      ['commit_failed', AlertScan.empty()],
+    ])('holds the shrink level on a %s halt', async (haltReason, scan) => {
+      const pipeline = buildHaltingPipeline(haltReason, scan);
+      const { service } = createService(pipeline);
+
+      const result = await service.run({
+        eventWatermark: lagWatermark,
+        windowShrinkLevel: 2,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextWindowShrinkLevel).toBe(2);
+    });
+
+    it('carries the next shrink level through the escape hatch', async () => {
+      const pipeline = buildHaltingPipeline('inline_stats_too_large');
+      const { service } = createService(pipeline);
+
+      const result = await service.run({
+        eventWatermark: lagWatermark,
+        stuckTicks: STUCK_TICK_LIMIT - 1,
+        windowShrinkLevel: 2,
+        taskId: 'task-1',
+      });
+
+      expect(result.nextStuckTicks).toBe(0);
+      expect(result.nextWindowShrinkLevel).toBe(2);
     });
   });
 });

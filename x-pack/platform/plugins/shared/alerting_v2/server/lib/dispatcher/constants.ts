@@ -26,6 +26,22 @@ export const OVERLAP_WINDOW_MINUTES = 10;
 export const MAX_WINDOW_MINUTES = 15;
 
 /**
+ * Maximum number of times consecutive alert scan timeouts halve the scan window
+ * (`15m` → `~28s`). Overlap and span shrink together so each level keeps
+ * forward progress (`5m` → `~9s`) and whole-millisecond bounds.
+ */
+export const MAX_WINDOW_SHRINK_LEVEL = 5;
+
+/** Computes the scan overlap and span in ms for a shrink level in `[0, MAX_WINDOW_SHRINK_LEVEL]`. */
+export const getScanWindowMs = (windowShrinkLevel: number): { overlapMs: number; spanMs: number } => {
+  const divisor = 2 ** windowShrinkLevel;
+  return {
+    overlapMs: (OVERLAP_WINDOW_MINUTES * 60_000) / divisor,
+    spanMs: (MAX_WINDOW_MINUTES * 60_000) / divisor,
+  };
+};
+
+/**
  * Excludes the most recent slice so in-flight indexing is not scanned
  * mid-write. Must exceed the `.rule-events` refresh interval: ES sets
  * `@timestamp` at ingest, so a doc is searchable at most one refresh after

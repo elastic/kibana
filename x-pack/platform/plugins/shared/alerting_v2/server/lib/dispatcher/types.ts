@@ -72,6 +72,8 @@ export interface DispatcherExecutionParams {
   stuckTicks?: number;
   /** Current count of consecutive transient halts (`aborted` or `commit_failed`). */
   backoffTicks?: number;
+  /** Current number of times the scan window is halved after alert scan timeouts. */
+  windowShrinkLevel?: number;
   signal?: AbortSignal;
   taskId: string;
 }
@@ -83,6 +85,8 @@ export interface DispatcherExecutionResult {
   nextStuckTicks: number;
   /** Updated transient-halt backoff counter (incremented on `aborted` or `commit_failed`, reset to 0 otherwise). */
   nextBackoffTicks: number;
+  /** Updated window shrink level (incremented on an alert scan timeout, decremented when the scan completes, held otherwise). */
+  nextWindowShrinkLevel: number;
   pipelineResult: DispatcherPipelineResult;
 }
 
@@ -90,11 +94,14 @@ export interface DispatcherTaskState {
   eventWatermark?: string;
   stuckTicks?: number;
   backoffTicks?: number;
+  windowShrinkLevel?: number;
 }
 
 export interface DispatcherPipelineResult {
   readonly completed: boolean;
   readonly haltReason?: DispatcherHaltReason;
+  /** Name of the step whose in-flight work the tick signal interrupted (unset when the abort landed between steps). */
+  readonly abortedStep?: string;
   readonly finalState: DispatcherPipelineState;
 }
 
