@@ -39,7 +39,8 @@
     "@kbn/usage-collection-plugin",
     "@kbn/analytics",
     "@kbn/scout",
-    "@kbn/react-field"
+    "@kbn/react-field",
+    "@kbn/charts-theme"
   ],
   "exclude": [
     "target/**/*",
