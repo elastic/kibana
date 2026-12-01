@@ -72,15 +72,16 @@ export function FileExclusionsField({ control }: { control: Control<CreateDatase
           data-test-subj="createDatasetSettingsFileExclusionsMode"
         />
       </EuiFormRow>
-      {isCustom ? (
-        <EuiFormRow
-          label={createDatasetWizardStrings.settingsFileExclusionsPatternsLabel}
-          helpText={createDatasetWizardStrings.settingsFileExclusionsCustomHelpText}
-          fullWidth
-        >
-          <FileExclusionsSelect control={control} />
-        </EuiFormRow>
-      ) : null}
+      <EuiFormRow
+        label={createDatasetWizardStrings.settingsFileExclusionsPatternsLabel}
+        helpText={
+          isCustom ? createDatasetWizardStrings.settingsFileExclusionsCustomHelpText : undefined
+        }
+        isDisabled={!isCustom}
+        fullWidth
+      >
+        <FileExclusionsSelect control={control} isDisabled={!isCustom} />
+      </EuiFormRow>
     </>
   );
 }

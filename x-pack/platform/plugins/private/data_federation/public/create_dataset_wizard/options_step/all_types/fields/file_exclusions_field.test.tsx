@@ -48,11 +48,25 @@ const renderField = (settings: Partial<CreateDatasetSettingsFormValues> = {}) =>
 };
 
 describe('FileExclusionsField', () => {
-  it('shows the default patterns and no list in default mode', () => {
-    const { getByText, queryByTestId } = renderField();
+  const getPatternsInput = (getByTestId: ReturnType<typeof render>['getByTestId']) =>
+    within(getByTestId('createDatasetSettingsFileExclusions')).getByRole('combobox');
+
+  it('shows the default patterns in an inactive list in default mode', () => {
+    const { getByTestId, getByText, queryByText } = renderField();
 
     expect(getByText(/by default/)).toHaveTextContent(DEFAULT_FILE_EXCLUSIONS[0]);
-    expect(queryByTestId('createDatasetSettingsFileExclusions')).toBeNull();
+    expect(getPatternsInput(getByTestId)).toBeDisabled();
+    expect(getByTestId('createDatasetSettingsFileExclusions')).toHaveTextContent(
+      DEFAULT_FILE_EXCLUSIONS.join('')
+    );
+    expect(queryByText(createDatasetWizardStrings.settingsFileExclusionsCustomHelpText)).toBeNull();
+  });
+
+  it('shows the default patterns rather than the kept custom list in default mode', () => {
+    const { getByTestId, getValue } = renderField({ file_exclusions: ['**/tmp/**'] });
+
+    expect(getByTestId('createDatasetSettingsFileExclusions')).not.toHaveTextContent('**/tmp/**');
+    expect(getValue()).toEqual({ mode: 'default', list: ['**/tmp/**'] });
   });
 
   it('starts a custom list from the default patterns', () => {
@@ -60,7 +74,7 @@ describe('FileExclusionsField', () => {
 
     selectMode(createDatasetWizardStrings.settingsFileExclusionsCustomModeLabel);
 
-    expect(getByTestId('createDatasetSettingsFileExclusions')).toBeInTheDocument();
+    expect(getPatternsInput(getByTestId)).toBeEnabled();
     expect(getValue()).toEqual({ mode: 'custom', list: [...DEFAULT_FILE_EXCLUSIONS] });
   });
 
@@ -97,14 +111,14 @@ describe('FileExclusionsField', () => {
   });
 
   it('restores the defaults from an empty custom list', () => {
-    const { queryByTestId, getValue, selectMode } = renderField({
+    const { getByTestId, getValue, selectMode } = renderField({
       file_exclusions_mode: 'custom',
       file_exclusions: [],
     });
 
     selectMode(createDatasetWizardStrings.settingsFileExclusionsDefaultModeLabel);
 
-    expect(queryByTestId('createDatasetSettingsFileExclusions')).toBeNull();
+    expect(getPatternsInput(getByTestId)).toBeDisabled();
     expect(getValue()).toEqual({ mode: 'default', list: [] });
   });
 

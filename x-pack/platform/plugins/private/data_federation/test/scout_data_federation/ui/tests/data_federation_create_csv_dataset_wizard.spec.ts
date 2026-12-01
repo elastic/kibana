@@ -292,7 +292,7 @@ test.describe(
           optionText: settings.trimSpaces,
         });
 
-        // The patterns combo box is only shown for a custom list, which starts from the defaults.
+        // The patterns combo box is only editable for a custom list, which starts from the defaults.
         await page
           .getByTestId('createDatasetSettingsFileExclusionsMode')
           .getByRole('button', { name: 'Custom' })
