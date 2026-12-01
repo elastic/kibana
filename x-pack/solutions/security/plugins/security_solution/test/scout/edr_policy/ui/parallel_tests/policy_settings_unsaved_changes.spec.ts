@@ -61,6 +61,15 @@ spaceTest.describe(
         });
         await expect(policySettings.saveButton).toBeDisabled();
       });
+
+      await spaceTest.step('the discarded change was not saved to the policy', async () => {
+        // Switching tabs reuses the cached policy; a fresh load reads it back from Fleet.
+        await policySettings.goto(endpointPolicy.id);
+        await expect(policySettings.malwareProtectionSwitch).toBeChecked({
+          checked: initialMalwareChecked,
+        });
+        await expect(policySettings.saveButton).toBeDisabled();
+      });
     });
   }
 );
