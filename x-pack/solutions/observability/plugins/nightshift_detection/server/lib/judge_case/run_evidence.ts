@@ -17,7 +17,8 @@ import {
   EVIDENCE_MAX_ROWS,
   EVIDENCE_TIMEOUT_MS,
 } from './evidence_types';
-import type { EvidenceCell, EvidenceResult, EvidenceRow } from './evidence_types';
+import type { EvidenceCell, EvidenceResult, EvidenceRow, FoundEvidence } from './evidence_types';
+import { isDocumentQuery } from './document_query';
 
 /** The largest delay `timeoutSignal` accepts; a larger one throws a `RangeError`. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
@@ -85,7 +86,7 @@ const shapeCell = (value: EsqlCell | undefined): { cell: EvidenceCell; cut: bool
   return { cell: text, cut };
 };
 
-const toResult = (table: EsqlTable): EvidenceResult => {
+const toResult = (table: EsqlTable, kind: FoundEvidence['kind']): EvidenceResult => {
   const { columns, values, is_partial: isPartial } = table;
   // A skipped remote cluster or linked project does not fail the query, even with
   // `allow_partial_results: false`: the response is marked partial instead.
@@ -110,6 +111,7 @@ const toResult = (table: EsqlTable): EvidenceResult => {
     }
     return {
       result: 'found',
+      kind,
       rows: keptValues.map((): EvidenceRow => Object.create(null)),
       rows_truncated: values.length > EVIDENCE_MAX_ROWS,
       cells_truncated: false,
@@ -130,6 +132,7 @@ const toResult = (table: EsqlTable): EvidenceResult => {
 
   return {
     result: 'found',
+    kind,
     rows,
     rows_truncated: values.length > EVIDENCE_MAX_ROWS,
     cells_truncated: cellsTruncated,
@@ -141,7 +144,8 @@ const toResult = (table: EsqlTable): EvidenceResult => {
  * rows, with cells cut at {@link EVIDENCE_MAX_CELL_LENGTH}. It never throws: a failure, a timeout
  * and an abort are results. The query asks for one row more than is kept, and a shard failure or
  * a partial response fails it, so a result with fewer rows than the query matched never passes
- * for the whole.
+ * for the whole. The query runs as stored; a `found` result is `documents` when the query only
+ * reads documents ({@link isDocumentQuery}), and `computed` otherwise.
  */
 export const runEvidence = async ({
   esClient,
@@ -157,6 +161,7 @@ export const runEvidence = async ({
   if (syntaxErrors.length > 0) {
     return queryFailed(`the evidence query is not valid ES|QL: ${syntaxErrors[0].message}`);
   }
+  const kind: FoundEvidence['kind'] = isDocumentQuery(query) ? 'documents' : 'computed';
   const effectiveTimeoutMs = resolveTimeoutMs(timeoutMs);
 
   // The timeout is its own signal, so a timeout and a cancelled run tell apart by which one fired.
@@ -181,7 +186,7 @@ export const runEvidence = async ({
       },
       { signal: controller.signal }
     );
-    return toResult(response);
+    return toResult(response, kind);
   } catch (error) {
     // By which signal fired, not by the error: an abort and a response too large are both
     // `RequestAbortedError`. A cancelled run wins over a timeout.

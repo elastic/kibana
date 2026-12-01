@@ -47,7 +47,10 @@ export type JudgeCaseReplayEntry = JudgeCaseReplaySignalRef &
     | {
         case: JudgeCase;
         evidence_status: EvidenceStatusCounts;
-        /** Characters of the case serialized as JSON. */
+        /**
+         * Characters of the case serialized as JSON. A `documents` item lists its columns and row
+         * count; its rows are read with a tool by the judge, so they are not in the case or this size.
+         */
         size_chars: number;
       }
     | { error: string }

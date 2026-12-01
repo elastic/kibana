@@ -15,6 +15,7 @@ import type {
   CaseAlert,
   CaseCandidate,
   CaseEvent,
+  CaseEvidence,
   CaseMember,
   CaseSignal,
 } from './judge_case_types';
@@ -26,10 +27,18 @@ const runEvidenceMock = jest.mocked(runEvidence);
 
 const FOUND: ReadEvidenceResult = {
   result: 'found',
+  kind: 'computed',
   rows: [{ n: 1 }],
   rows_truncated: false,
   cells_truncated: false,
 };
+
+/** {@link FOUND} as the case shows it. */
+const FOUND_ITEM = { ...FOUND, row_count: 1, columns: ['n'] };
+
+/** The rows of a computed item, or `false` for any other. */
+const rowsOf = (item: CaseEvidence) =>
+  item.result === 'found' && item.kind === 'computed' && item.rows;
 
 const signal = {
   group_hash: 'own',
@@ -89,6 +98,7 @@ describe('buildCase', () => {
     runEvidenceMock.mockReset();
     runEvidenceMock.mockResolvedValue({
       result: 'found',
+      kind: 'computed',
       rows: [{ n: 1 }],
       rows_truncated: false,
       cells_truncated: false,
@@ -104,7 +114,7 @@ describe('buildCase', () => {
     expect(result.signal).toBe(signal);
     expect(result.candidates).toEqual([]);
     expect(result.evidence).toEqual([
-      { id: 'E1', title: 'signal title', query: 'FROM signal', ...FOUND },
+      { id: 'E1', title: 'signal title', query: 'FROM signal', ...FOUND_ITEM },
     ]);
     expect(result.skipped_evidence).toEqual({ query_cap: 0, case_budget: 0 });
     expect(result.budget).toMatchObject({
@@ -206,6 +216,7 @@ describe('buildCase', () => {
     const answers: Record<string, ReadEvidenceResult> = {
       'FROM a': {
         result: 'found',
+        kind: 'computed',
         rows: [
           { text: null },
           { text: null },
@@ -225,16 +236,14 @@ describe('buildCase', () => {
       candidates: [candidate(event('ev', [member('a')]))],
     });
 
-    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([
-      { text: 'three' },
-      { text: 'four' },
-    ]);
+    expect(rowsOf(evidence[1])).toEqual([{ text: 'three' }, { text: 'four' }]);
   });
 
   it('flags the cut when an empty row is left out of a member that fits in 2 rows', async () => {
     const answers: Record<string, ReadEvidenceResult> = {
       'FROM a': {
         result: 'found',
+        kind: 'computed',
         rows: [{ text: null }, { text: 'two' }],
         rows_truncated: false,
         cells_truncated: false,
@@ -248,7 +257,7 @@ describe('buildCase', () => {
       candidates: [candidate(event('ev', [member('a')]))],
     });
 
-    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([{ text: 'two' }]);
+    expect(rowsOf(evidence[1])).toEqual([{ text: 'two' }]);
     expect(evidence[1].result === 'found' && evidence[1].rows_truncated).toBe(true);
   });
 
@@ -256,6 +265,7 @@ describe('buildCase', () => {
     const answers: Record<string, ReadEvidenceResult> = {
       'FROM a': {
         result: 'found',
+        kind: 'computed',
         rows: [{ text: null }, { text: null }, { text: null }],
         rows_truncated: false,
         cells_truncated: false,
@@ -269,7 +279,7 @@ describe('buildCase', () => {
       candidates: [candidate(event('ev', [member('a')]))],
     });
 
-    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([{}, {}]);
+    expect(rowsOf(evidence[1])).toEqual([{}, {}]);
   });
 
   it('still reports the query cap when the budget then drops the skipped item', async () => {
@@ -294,6 +304,7 @@ describe('buildCase', () => {
     const answers: Record<string, ReadEvidenceResult> = {
       'FROM a': {
         result: 'found',
+        kind: 'computed',
         rows: [
           { text: 'one', late: null, extra: null },
           { text: 'two', late: 'value', extra: null },
@@ -311,7 +322,7 @@ describe('buildCase', () => {
     });
 
     expect(evidence[1].result).toBe('found');
-    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([
+    expect(rowsOf(evidence[1])).toEqual([
       { text: 'one', late: null },
       { text: 'two', late: 'value' },
     ]);
@@ -322,6 +333,7 @@ describe('buildCase', () => {
     const answers: Record<string, ReadEvidenceResult> = {
       'FROM a': {
         result: 'found',
+        kind: 'computed',
         rows: [
           { text: 'one', extra: null },
           { text: 'two', extra: null },
@@ -341,10 +353,7 @@ describe('buildCase', () => {
     });
 
     expect(evidence[1].result).toBe('found');
-    expect(evidence[1].result === 'found' && evidence[1].rows).toEqual([
-      { text: 'one' },
-      { text: 'two' },
-    ]);
+    expect(rowsOf(evidence[1])).toEqual([{ text: 'one' }, { text: 'two' }]);
   });
 
   it('cuts the title of E1 and leaves the signal’s own title whole', async () => {
@@ -490,12 +499,13 @@ describe('buildCase', () => {
 
   const fiveRows: ReadEvidenceResult = {
     result: 'found',
+    kind: 'computed',
     rows: Array.from({ length: 5 }, (_, n) => ({ n, text: 'x'.repeat(100) })),
     rows_truncated: false,
     cells_truncated: false,
   };
 
-  it('keeps 2 rows of a member’s evidence and all rows of the signal’s own, and flags the cut', async () => {
+  it('keeps 2 rows of a member’s computed evidence and all rows of the signal’s own, and flags the cut', async () => {
     const reader = fakeReader({ 'FROM signal': fiveRows, 'FROM a': fiveRows });
     const candidates = [candidate(event('ev', [member('a')]))];
 
@@ -509,9 +519,9 @@ describe('buildCase', () => {
     const [own, memberEvidence] = evidence;
     expect(own.result).toBe('found');
     expect(memberEvidence.result).toBe('found');
-    expect(own.result === 'found' && own.rows).toHaveLength(5);
+    expect(rowsOf(own)).toHaveLength(5);
     expect(own.result === 'found' && own.rows_truncated).toBe(false);
-    expect(memberEvidence.result === 'found' && memberEvidence.rows).toHaveLength(2);
+    expect(rowsOf(memberEvidence)).toHaveLength(2);
     expect(memberEvidence.result === 'found' && memberEvidence.rows_truncated).toBe(true);
   });
 
@@ -530,6 +540,65 @@ describe('buildCase', () => {
     expect(evidence[1].result === 'found' && evidence[1].rows_truncated).toBe(false);
   });
 
+  describe('documents evidence', () => {
+    // As the reader holds them: every row has every column with a value in some row.
+    const documents: ReadEvidenceResult = {
+      result: 'found',
+      kind: 'documents',
+      rows: Array.from({ length: 5 }, (_, n) => ({
+        message: `seeded message ${n}`,
+        'service.name': 'seeded-service',
+        'error.type': n === 4 ? 'seeded-error' : null,
+      })),
+      rows_truncated: false,
+      cells_truncated: true,
+    };
+
+    it('lists the count and columns of the reader’s rows for a member too, and keeps a computed item’s rows', async () => {
+      const reader = fakeReader({ 'FROM signal': documents, 'FROM a': documents });
+
+      const { evidence } = await buildCase({
+        ...base,
+        kind: 'join',
+        reader,
+        candidates: [candidate(event('ev', [member('a'), member('b')]))],
+      });
+
+      expect(evidence).toEqual([
+        {
+          id: 'E1',
+          title: 'signal title',
+          query: 'FROM signal',
+          result: 'found',
+          kind: 'documents',
+          row_count: 5,
+          rows_truncated: false,
+          columns: ['error.type', 'message', 'service.name'],
+        },
+        {
+          id: 'E2',
+          title: 'member a',
+          query: 'FROM a',
+          result: 'found',
+          kind: 'documents',
+          row_count: 5,
+          rows_truncated: false,
+          columns: ['error.type', 'message', 'service.name'],
+        },
+        { id: 'E3', title: 'member b', query: 'FROM b', ...FOUND_ITEM },
+      ]);
+    });
+
+    it('holds a documents item’s column names and none of its values in the serialized case', async () => {
+      const reader = fakeReader({ 'FROM signal': documents });
+
+      const serialized = JSON.stringify(await buildCase({ ...base, kind: 'new_event', reader }));
+
+      expect(serialized).toContain('"columns":["error.type","message","service.name"]');
+      expect(serialized).not.toContain('seeded');
+    });
+  });
+
   it('drops members from the last to fit the evidence budget and reports it', async () => {
     const answers = {
       'FROM signal': fiveRows,
@@ -543,9 +612,9 @@ describe('buildCase', () => {
       reader: fakeReader(answers),
       candidates,
     });
-    // One character under the whole case (719 + 355 + 355): dropping E3 alone is enough to fit.
-    expect(whole.budget.evidence_chars).toBe(1_429);
-    const maxEvidenceChars = 1_428;
+    // One character under the whole case (774 + 410 + 410): dropping E3 alone is enough to fit.
+    expect(whole.budget.evidence_chars).toBe(1_594);
+    const maxEvidenceChars = 1_593;
 
     const result = await buildCase({
       ...base,
@@ -565,7 +634,7 @@ describe('buildCase', () => {
       max_evidence_chars: maxEvidenceChars,
       over_budget: false,
     });
-    // E1 719 characters, E2 355, and the stub of E3 72.
-    expect(result.budget.evidence_chars).toBe(1_146);
+    // E1 774 characters, E2 410, and the stub of E3 72.
+    expect(result.budget.evidence_chars).toBe(1_256);
   });
 });

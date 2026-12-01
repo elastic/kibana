@@ -14,6 +14,7 @@ import { replayCases } from './replay_cases';
 
 const FOUND: ReadEvidenceResult = {
   result: 'found',
+  kind: 'computed',
   rows: [{ n: 1 }],
   rows_truncated: false,
   cells_truncated: false,
@@ -137,6 +138,26 @@ describe('replayCases', () => {
       { found: 0, empty: 0, error: 1, skipped: 0 },
       { found: 0, empty: 0, error: 0, skipped: 1 },
     ]);
+  });
+
+  it('writes a documents item with its column names and no values, and counts it as found', async () => {
+    const [entry] = await replayCases({
+      signals: [createSignal('checkout')],
+      reader: createReader(async () => ({
+        result: 'found',
+        kind: 'documents',
+        rows: [{ '@timestamp': '2026-11-30T10:00:59.123Z', message: 'seeded message' }],
+        rows_truncated: false,
+        cells_truncated: false,
+      })),
+      now,
+    });
+
+    expect(entry).toMatchObject({ evidence_status: { found: 1, empty: 0, error: 0, skipped: 0 } });
+    const serialized = JSON.stringify(entry);
+    expect(serialized).toContain('"columns":["@timestamp","message"]');
+    expect(serialized).not.toContain('seeded');
+    expect(serialized).not.toContain('2026-11-30T10:00:59.123Z');
   });
 
   it('leaves the age out when the signal has no timestamp that parses', async () => {

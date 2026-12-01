@@ -7,7 +7,7 @@
 
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { EvidenceReader } from './evidence_reader';
-import type { EmptyEvidence, ErroredEvidence, FoundEvidence } from './evidence_types';
+import type { EmptyEvidence, ErroredEvidence, FoundComputedEvidence } from './evidence_types';
 
 /** The signal the judge decides on: a reading as stored, with its query in `data.evidence_esql`. */
 export type CaseSignal = DetectionSignal;
@@ -85,8 +85,32 @@ interface CaseEvidenceBase {
 }
 
 /**
+ * A `documents` result as the case lists it: how many rows the reader holds and their columns,
+ * never their values. The judge reads the rows with a tool, by the item's id.
+ */
+export interface FoundDocumentsCaseEvidence {
+  result: 'found';
+  kind: 'documents';
+  /** The rows the reader holds for the item, at most `EVIDENCE_MAX_ROWS`: the same rows the judge's tool returns. */
+  row_count: number;
+  /** The reader's flag: the query matched more rows than `row_count`. */
+  rows_truncated: boolean;
+  /** The sorted names of the columns with a value in those rows. */
+  columns: string[];
+}
+
+/** A `computed` result as the case shows it: its rows, which are the measurement itself. */
+export type FoundComputedCaseEvidence = FoundComputedEvidence & {
+  /** How many rows `rows` holds. */
+  row_count: number;
+  /** The sorted names of the columns with a value in `rows`. */
+  columns: string[];
+};
+
+/**
  * One evidence item, by status:
- * - `found`: the query returned rows, a sample of at most 5 for E1 and fewer for a member.
+ * - `found`: the query returned rows, at most `EVIDENCE_MAX_ROWS`. A `documents` item lists their count and columns,
+ *   and the judge reads them with a tool; a `computed` item holds them, fewer for a member.
  * - `empty`: the query ran and returned nothing to read. No evidence, never a refutation.
  * - `error`: the query failed, timed out or was aborted. No evidence.
  * - `skipped`: the query was not read, for the run's query cap, or dropped for the case's size
@@ -95,7 +119,12 @@ interface CaseEvidenceBase {
  */
 export type CaseEvidence = CaseEvidenceBase &
   (
-    | ({ query: string } & (FoundEvidence | EmptyEvidence | ErroredEvidence))
+    | ({ query: string } & (
+        | FoundDocumentsCaseEvidence
+        | FoundComputedCaseEvidence
+        | EmptyEvidence
+        | ErroredEvidence
+      ))
     | { query?: string; result: 'skipped'; reason: 'query_cap' }
     | { result: 'skipped'; reason: 'case_budget' }
   );

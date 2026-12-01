@@ -21,8 +21,11 @@ export const JUDGE_CASE_SETTINGS = {
   max_candidates: 3,
   /** Members of one event whose evidence is read, so a large event does not fill the case. */
   members_per_event: 2,
-  /** Rows kept of a member's evidence: it is context for a join, so it needs fewer than the signal's own. */
-  member_rows: 2,
+  /**
+   * Rows the case keeps of a member's `computed` evidence: it is context for a join, so it needs
+   * fewer than the signal's own. A `documents` member is listed uncut; its rows are not in the case.
+   */
+  member_computed_rows: 2,
   /** Reasons kept per candidate. */
   max_reasons: 5,
   /** Breached alerts kept in a case. */

@@ -7,7 +7,12 @@
 
 import { cutText } from '../../utils/string_utils';
 import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from './constants';
-import type { EvidenceRow, ReadEvidenceResult } from './evidence_types';
+import type {
+  EvidenceRow,
+  FoundComputedEvidence,
+  FoundEvidence,
+  ReadEvidenceResult,
+} from './evidence_types';
 import type {
   BuildCaseParams,
   CaseAlert,
@@ -20,6 +25,8 @@ import type {
   CaseOmitted,
   CaseSignal,
   CaseSkippedEvidence,
+  FoundComputedCaseEvidence,
+  FoundDocumentsCaseEvidence,
   JudgeCase,
 } from './judge_case_types';
 import { trimToBudget } from './trim_to_budget';
@@ -27,7 +34,7 @@ import { trimToBudget } from './trim_to_budget';
 const {
   max_candidates: MAX_CANDIDATES,
   members_per_event: MEMBERS_PER_EVENT,
-  member_rows: MEMBER_ROWS,
+  member_computed_rows: MEMBER_COMPUTED_ROWS,
   max_reasons: MAX_REASONS,
   max_alerts: MAX_ALERTS,
   max_notes: MAX_NOTES,
@@ -43,6 +50,12 @@ interface PlannedItem {
   /** Evidence of an event's member, not of the signal itself. */
   member: boolean;
 }
+
+/** A read result as an evidence item carries it. */
+type CaseReadResult =
+  | FoundDocumentsCaseEvidence
+  | FoundComputedCaseEvidence
+  | Exclude<ReadEvidenceResult, FoundEvidence>;
 
 /** An event as the case shows it, and what reading its members asks for. */
 interface PlannedEvent {
@@ -134,19 +147,16 @@ const hasValue = (row: EvidenceRow): boolean => Object.values(row).some((cell) =
  * rows that do. When no row has a value, the first rows stay: the query matched, with empty cells.
  */
 const pickMemberRows = (rows: EvidenceRow[]): EvidenceRow[] => {
-  const withValue = rows.filter(hasValue).slice(0, MEMBER_ROWS);
-  return withValue.length > 0 ? withValue : rows.slice(0, MEMBER_ROWS);
+  const withValue = rows.filter(hasValue).slice(0, MEMBER_COMPUTED_ROWS);
+  return withValue.length > 0 ? withValue : rows.slice(0, MEMBER_COMPUTED_ROWS);
 };
 
 /**
- * A member's evidence is context for a join, so it keeps fewer rows than the signal's own, and only
- * the columns that have a value in the kept rows. `cells_truncated` keeps describing the sample the
- * query returned, before this cut.
+ * A member's `computed` evidence is context for a join, so the case holds fewer of its rows than
+ * the signal's own, and only the columns that have a value in the kept rows. `cells_truncated`
+ * keeps describing the sample the query returned, before this cut.
  */
-const limitMemberRows = (result: ReadEvidenceResult): ReadEvidenceResult => {
-  if (result.result !== 'found') {
-    return result;
-  }
+const limitMemberRows = (result: FoundComputedEvidence): FoundComputedEvidence => {
   const picked = pickMemberRows(result.rows);
   return {
     ...result,
@@ -155,12 +165,47 @@ const limitMemberRows = (result: ReadEvidenceResult): ReadEvidenceResult => {
   };
 };
 
+/** The sorted names of the rows' columns: a kept row holds only columns with a value in some row. */
+const toColumns = (rows: EvidenceRow[]): string[] =>
+  [...new Set(rows.flatMap((row) => Object.keys(row)))].sort();
+
+/**
+ * A read result as the case shows it. A `documents` item lists the count and columns of the rows
+ * the reader holds, uncut, never their values: the judge reads those same rows with a tool. A
+ * `computed` item holds its rows, a member's cut to fewer than E1's first.
+ */
+const toCaseResult = (result: ReadEvidenceResult, member: boolean): CaseReadResult => {
+  if (result.result !== 'found') {
+    return result;
+  }
+  if (result.kind === 'documents') {
+    return {
+      result: 'found',
+      kind: 'documents',
+      row_count: result.rows.length,
+      rows_truncated: result.rows_truncated,
+      columns: toColumns(result.rows),
+    };
+  }
+  const kept = member ? limitMemberRows(result) : result;
+  const { rows, rows_truncated: rowsTruncated } = kept;
+  return {
+    result: 'found',
+    kind: 'computed',
+    row_count: rows.length,
+    rows,
+    rows_truncated: rowsTruncated,
+    cells_truncated: kept.cells_truncated,
+    columns: toColumns(rows),
+  };
+};
+
 const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence => ({
   id: item.id,
   ...(item.earlierEpisode ? { earlier_episode: true } : {}),
   title: item.title,
   query: item.query,
-  ...(item.member ? limitMemberRows(result) : result),
+  ...toCaseResult(result, item.member),
 });
 
 /** How many items were not read, by why. */

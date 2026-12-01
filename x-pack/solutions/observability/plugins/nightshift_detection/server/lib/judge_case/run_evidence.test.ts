@@ -10,7 +10,10 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { EVIDENCE_MAX_CELL_LENGTH } from './evidence_types';
 import { runEvidence } from './run_evidence';
 
-const QUERY = 'FROM logs | WHERE message : "timeout" | LIMIT 100 | KEEP message, count';
+/** A computed query: the shared shaping of a response is tested through it. */
+const QUERY = 'FROM logs | WHERE message : "timeout" | STATS count = COUNT(*) BY message';
+/** A document query: only `FROM`, `WHERE`, `LIMIT` and `KEEP`. */
+const DOCUMENT_QUERY = 'FROM logs | WHERE message : "timeout" | LIMIT 100 | KEEP message';
 
 type TestClient = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
 
@@ -50,6 +53,7 @@ describe('runEvidence', () => {
 
       expect(await runEvidence({ esClient, query: QUERY })).toEqual({
         result: 'found',
+        kind: 'computed',
         rows: [{ message: 'timeout calling cart', count: 3 }],
         rows_truncated: false,
         cells_truncated: false,
@@ -72,6 +76,7 @@ describe('runEvidence', () => {
 
       expect(await runEvidence({ esClient, query: QUERY })).toEqual({
         result: 'found',
+        kind: 'computed',
         rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }],
         rows_truncated: true,
         cells_truncated: false,
@@ -213,6 +218,7 @@ describe('runEvidence', () => {
 
         expect(await runEvidence({ esClient, query: QUERY })).toEqual({
           result: 'found',
+          kind: 'computed',
           rows: Array.from({ length: rowCount }, () => ({})),
           rows_truncated: rowsTruncated,
           cells_truncated: false,
@@ -422,6 +428,29 @@ describe('runEvidence', () => {
       expect(await runEvidence({ esClient, query: QUERY })).toMatchObject({
         reason: 'query_failed',
       });
+    });
+  });
+
+  describe('documents', () => {
+    it('sends a document query as stored and reports its rows as documents', async () => {
+      const esClient = createClient();
+      respondWith(esClient, table(['message'], [['timeout calling cart']]));
+
+      expect(await runEvidence({ esClient, query: DOCUMENT_QUERY })).toEqual({
+        result: 'found',
+        kind: 'documents',
+        rows: [{ message: 'timeout calling cart' }],
+        rows_truncated: false,
+        cells_truncated: false,
+      });
+      expect(esClient.esql.query).toHaveBeenCalledWith(
+        {
+          query: `${DOCUMENT_QUERY} | LIMIT 6`,
+          allow_partial_results: false,
+          drop_null_columns: true,
+        },
+        { signal: expect.any(AbortSignal) }
+      );
     });
   });
 

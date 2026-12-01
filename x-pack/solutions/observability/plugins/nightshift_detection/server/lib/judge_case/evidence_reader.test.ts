@@ -15,6 +15,7 @@ jest.mock('./run_evidence');
 const runEvidenceMock = jest.mocked(runEvidence);
 const FOUND: EvidenceResult = {
   result: 'found',
+  kind: 'computed',
   rows: [{ n: 1 }],
   rows_truncated: false,
   cells_truncated: false,

@@ -42,8 +42,8 @@ export type EvidenceCell = string | number | boolean | null;
  */
 export type EvidenceRow = Record<string, EvidenceCell>;
 
-/** The query returned rows. */
-export interface FoundEvidence {
+/** The rows a query returned, whatever its kind. */
+interface FoundRows {
   result: 'found';
   /** At most {@link EVIDENCE_MAX_ROWS} rows, the first ones the query returned. */
   rows: EvidenceRow[];
@@ -55,6 +55,19 @@ export interface FoundEvidence {
   /** A cell was cut at {@link EVIDENCE_MAX_CELL_LENGTH} code units, so a value in `rows` is clipped. */
   cells_truncated: boolean;
 }
+
+/** A query that only filters, sorts and limits documents returned rows: its rows are documents. */
+export interface FoundDocumentsEvidence extends FoundRows {
+  kind: 'documents';
+}
+
+/** Any other query returned rows: its rows are a measurement, not documents. */
+export interface FoundComputedEvidence extends FoundRows {
+  kind: 'computed';
+}
+
+/** The query returned rows; `kind` says whether they are documents or computed. */
+export type FoundEvidence = FoundDocumentsEvidence | FoundComputedEvidence;
 
 /**
  * The query ran and returned nothing to read: no rows, or one row whose every cell was null (an
