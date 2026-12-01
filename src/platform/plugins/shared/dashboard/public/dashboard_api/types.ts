@@ -210,7 +210,6 @@ export type DashboardApi = CanExpandPanels &
     anyStateChange$: Observable<void>;
     asyncResetToLastSavedState: () => Promise<void>;
     canCancel$: PublishingSubject<boolean>;
-    replayCacheLastFetched$: PublishingSubject<string | undefined>;
     cancelAllRequests: () => void;
     fullScreenMode$: PublishingSubject<boolean>;
     focusedPanelId$: PublishingSubject<string | undefined>;
@@ -303,6 +302,8 @@ export type DashboardInternalApi = ReturnType<
     dashboardContainerRef$: BehaviorSubject<HTMLElement | null>;
     setDashboardContainerRef: (ref: HTMLElement | null) => void;
     publishedEsqlVariables$: PublishingSubject<ESQLControlVariable[]>;
+    /** When the replayed session's responses were fetched; undefined unless the load is a replay. */
+    replayCacheLastFetched$: BehaviorSubject<string | undefined>;
     unpublishedEsqlVariables$: PublishingSubject<ESQLControlVariable[]>;
     publishVariables: () => void;
   };

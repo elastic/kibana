@@ -29,18 +29,15 @@ const isSameTimeRange = (left: TimeRange, right: TimeRange) =>
 export function initializeSearchSessionManager(
   searchSessionSettings: DashboardCreationOptions['searchSessionSettings'],
   incomingEmbeddables: EmbeddablePackageState[] | undefined,
-  dashboardApi: Omit<
-    DashboardApi,
-    'searchSessionId$' | 'replayCacheLastFetched$' | 'resolvedTimeRange$' | 'resolveTimeRange'
-  >,
+  dashboardApi: Omit<DashboardApi, 'searchSessionId$' | 'resolvedTimeRange$' | 'resolveTimeRange'>,
   dashboardInternalApi: DashboardInternalApi,
   skipReplay = false
 ) {
   const searchSessionId$ = new BehaviorSubject<string | undefined>(undefined);
-  const replayCacheLastFetched$ = new BehaviorSubject<string | undefined>(undefined);
   // The range the session's requests are built from. Panels fetch with it instead of `timeRange$`.
   const resolvedTimeRange$ = new BehaviorSubject<TimeRange | undefined>(undefined);
   const searchSessionGenerationInProgress$ = new BehaviorSubject<boolean>(false);
+  const { replayCacheLastFetched$ } = dashboardInternalApi;
   const { replayCache, search, query } = dataService;
   const { session } = search;
   const { timefilter } = query.timefilter;
@@ -105,7 +102,6 @@ export function initializeSearchSessionManager(
     const api = {
       ...dashboardApi,
       searchSessionId$,
-      replayCacheLastFetched$,
       resolvedTimeRange$,
       resolveTimeRange,
     };
@@ -181,7 +177,6 @@ export function initializeSearchSessionManager(
   return {
     api: {
       searchSessionId$,
-      replayCacheLastFetched$,
       resolvedTimeRange$,
       resolveTimeRange,
       requestSearchSessionId,

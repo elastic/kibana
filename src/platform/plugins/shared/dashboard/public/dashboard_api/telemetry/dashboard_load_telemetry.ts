@@ -22,7 +22,7 @@ import {
 import { coreServices } from '../../services/kibana_services';
 import { DASHBOARD_LOADED_EVENT } from '../../utils/telemetry_constants';
 import { DASHBOARD_DURATION_START_MARK } from './dashboard_duration_start_mark';
-import type { DashboardApi } from '../types';
+import type { DashboardApi, DashboardInternalApi } from '../types';
 
 type DashboardLoadType = 'sessionFirstLoad' | 'dashboardFirstLoad' | 'dashboardSubsequentLoad';
 
@@ -43,6 +43,7 @@ const loadTypesMapping: { [key in DashboardLoadType]: number } = {
 
 export function startTrackingDashboardLoadTelemetry(
   dashboard: DashboardApi,
+  dashboardInternalApi: DashboardInternalApi,
   performanceState: PerformanceState
 ) {
   return dashboard.children$
@@ -124,7 +125,7 @@ export function startTrackingDashboardLoadTelemetry(
           // Only the load that opens the dashboard replays; later loads in the session fetch.
           isReplayedLoad:
             loadType !== 'dashboardSubsequentLoad' &&
-            dashboard.replayCacheLastFetched$.value !== undefined,
+            dashboardInternalApi.replayCacheLastFetched$.value !== undefined,
           children: Object.values(dashboard.children$.getValue()),
         });
       }

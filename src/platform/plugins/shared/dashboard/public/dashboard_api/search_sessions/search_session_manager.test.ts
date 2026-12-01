@@ -113,12 +113,12 @@ describe('Dashboard search sessions', () => {
 
   test('continues a compatible session without registering or changing the relative selection', async () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
-    const { api, cleanup } = setup();
+    const { api, internalApi, cleanup } = setup();
 
     expect(session.continue).toHaveBeenCalledWith('cached-session');
     expect(await api.requestSearchSessionId?.()).toBe('cached-session');
     expect(api.timeRange$.value).toEqual(timeRange);
-    expect(api.replayCacheLastFetched$.value).toBe(replay.lastFetched);
+    expect(internalApi.replayCacheLastFetched$.value).toBe(replay.lastFetched);
     // the cached range, not one resolved again
     expect(api.resolvedTimeRange$.value).toEqual(replay.timeRange);
     expect(nowProvider.get).not.toHaveBeenCalled();
@@ -132,11 +132,11 @@ describe('Dashboard search sessions', () => {
 
   test('starts and registers a new session when navigation skips replay', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
-    const { api } = setup({ skipReplay: true });
+    const { api, internalApi } = setup({ skipReplay: true });
 
     expect(session.continue).not.toHaveBeenCalled();
     expect(api.searchSessionId$.value).toBe('fresh-session');
-    expect(api.replayCacheLastFetched$.value).toBeUndefined();
+    expect(internalApi.replayCacheLastFetched$.value).toBeUndefined();
     expect(replayCache.set).toHaveBeenCalledWith(
       'dashboard:dashboard-id',
       expect.objectContaining({ sessionId: 'fresh-session' })
@@ -145,14 +145,14 @@ describe('Dashboard search sessions', () => {
 
   test('Refresh replaces a replay with one newly registered session', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
-    const { api } = setup();
+    const { api, internalApi } = setup();
     api.forceRefresh();
 
     expect(session.start).toHaveBeenCalledTimes(1);
     expect(replayCache.set).toHaveBeenCalledTimes(1);
     expect(api.searchSessionId$.value).toBe('fresh-session');
     expect(api.resolvedTimeRange$.value).toEqual({ ...freshTimeRange, mode: 'absolute' });
-    expect(api.replayCacheLastFetched$.value).toBeUndefined();
+    expect(internalApi.replayCacheLastFetched$.value).toBeUndefined();
     expect(getStorageAvailability()).toEqual({ disabled: false });
   });
 
@@ -258,11 +258,11 @@ describe('Dashboard search sessions', () => {
 
   test('Cancel invalidates responses while keeping a replay unavailable for background saving', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
-    const { api } = setup();
+    const { api, internalApi } = setup();
     api.cancelAllRequests();
 
     expect(replayCache.delete).toHaveBeenCalledWith('dashboard:dashboard-id');
-    expect(api.replayCacheLastFetched$.value).toBe(replay.lastFetched);
+    expect(internalApi.replayCacheLastFetched$.value).toBe(replay.lastFetched);
     expect(getStorageAvailability()?.disabled).toBe(true);
     expect(replayCache.set).not.toHaveBeenCalled();
   });
@@ -277,11 +277,11 @@ describe('Dashboard search sessions', () => {
 
   test('restores a background search on load without registering it for replay', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
-    const { api } = setup({ sessionIdToRestore: 'background-session' });
+    const { api, internalApi } = setup({ sessionIdToRestore: 'background-session' });
 
     expect(session.restore).toHaveBeenCalledWith('background-session');
     expect(api.searchSessionId$.value).toBe('background-session');
-    expect(api.replayCacheLastFetched$.value).toBeUndefined();
+    expect(internalApi.replayCacheLastFetched$.value).toBeUndefined();
     expect(session.continue).not.toHaveBeenCalled();
     expect(session.start).not.toHaveBeenCalled();
     expect(replayCache.set).not.toHaveBeenCalled();
@@ -290,13 +290,13 @@ describe('Dashboard search sessions', () => {
 
   test('restores a background session from a changed URL without registering it for replay', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
-    const { api, settings } = setup();
+    const { api, internalApi, settings } = setup();
     settings.getSearchSessionIdFromURL.mockReturnValue('background-session');
     api.forceRefresh();
 
     expect(session.restore).toHaveBeenCalledWith('background-session');
     expect(api.searchSessionId$.value).toBe('background-session');
-    expect(api.replayCacheLastFetched$.value).toBeUndefined();
+    expect(internalApi.replayCacheLastFetched$.value).toBeUndefined();
     expect(replayCache.delete).toHaveBeenCalledWith('dashboard:dashboard-id');
     expect(replayCache.set).not.toHaveBeenCalled();
     expect(session.start).not.toHaveBeenCalled();

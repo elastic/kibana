@@ -42,7 +42,7 @@ export function startDashboardSearchSessionIntegration(
     createSessionRestorationDataProvider(dashboardApi, dashboardInternalApi),
     {
       isDisabled: () => {
-        if (dashboardApi.replayCacheLastFetched$.value !== undefined) {
+        if (dashboardInternalApi.replayCacheLastFetched$.value !== undefined) {
           return { disabled: true, reasonText: '' };
         }
         if (!getDashboardCapabilities().storeSearchSession) {

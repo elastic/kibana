@@ -290,10 +290,14 @@ describe('loadDashboardApi', () => {
         DASHBOARD_DURATION_START_MARK,
         'mark'
       );
-      expect(startTrackingDashboardLoadTelemetry).toHaveBeenCalledWith(expect.any(Object), {
-        firstLoad: true,
-        creationStartTime: 12345,
-      });
+      expect(startTrackingDashboardLoadTelemetry).toHaveBeenCalledWith(
+        expect.any(Object),
+        expect.any(Object),
+        {
+          firstLoad: true,
+          creationStartTime: 12345,
+        }
+      );
     });
   });
 

@@ -201,7 +201,7 @@ export function InternalDashboardTopNav({
     dashboardInternalApi.unpublishedEsqlVariables$,
     dashboardApi.dataLoading$,
     dashboardApi.canCancel$,
-    dashboardApi.replayCacheLastFetched$
+    dashboardInternalApi.replayCacheLastFetched$
   );
 
   const hasUnpublishedFilters = useMemo(() => {

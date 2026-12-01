@@ -435,10 +435,7 @@ export function getDashboardApi({
     accessControl$: accessControlManager.api.accessControl$,
     changeAccessMode: accessControlManager.api.changeAccessMode,
     isAccessControlEnabled: Boolean(isAccessControlEnabled),
-  } as Omit<
-    DashboardApi,
-    'searchSessionId$' | 'replayCacheLastFetched$' | 'resolvedTimeRange$' | 'resolveTimeRange'
-  >;
+  } as Omit<DashboardApi, 'searchSessionId$' | 'resolvedTimeRange$' | 'resolveTimeRange'>;
 
   const internalApi: DashboardInternalApi = {
     ...historyManager.internalApi,
@@ -446,6 +443,7 @@ export function getDashboardApi({
     ...unifiedSearchManager.internalApi,
     ...unsavedChangesManager.internalApi,
     ...esqlVariablesManager.api,
+    replayCacheLastFetched$: new BehaviorSubject<string | undefined>(undefined),
     dashboardContainerRef$,
     setDashboardContainerRef: (ref: HTMLElement | null) => dashboardContainerRef$.next(ref),
   };

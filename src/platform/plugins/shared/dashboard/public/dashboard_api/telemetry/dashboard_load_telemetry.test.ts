@@ -17,7 +17,7 @@ import { BehaviorSubject } from 'rxjs';
 import type { PerformanceState } from './dashboard_load_telemetry';
 import { startTrackingDashboardLoadTelemetry } from './dashboard_load_telemetry';
 import { DASHBOARD_DURATION_START_MARK } from './dashboard_duration_start_mark';
-import type { DashboardApi } from '../types';
+import type { DashboardApi, DashboardInternalApi } from '../types';
 import { buildMockDashboardApi } from '../../mocks';
 
 const mockMetricEvent = jest.fn();
@@ -32,12 +32,14 @@ const mockDashboard = (
   children: {} = {}
 ): {
   dashboard: DashboardApi;
+  internalApi: DashboardInternalApi;
   performanceState: PerformanceState;
   children$: BehaviorSubject<{ [key: string]: unknown }>;
 } => {
   const children$ = new BehaviorSubject<{ [key: string]: unknown }>(children);
-  const { api: dashboardApi } = buildMockDashboardApi();
+  const { api: dashboardApi, internalApi } = buildMockDashboardApi();
   return {
+    internalApi,
     dashboard: {
       ...dashboardApi,
       children$,
@@ -78,15 +80,15 @@ describe('startTrackingDashboardLoadTelemetry', () => {
         phase$: new BehaviorSubject<PhaseEvent>({ status: 'loading', id: '', timeToEvent: 0 }),
       },
     };
-    const { dashboard, performanceState } = mockDashboard(children);
-    startTrackingDashboardLoadTelemetry(dashboard, performanceState);
+    const { dashboard, internalApi, performanceState } = mockDashboard(children);
+    startTrackingDashboardLoadTelemetry(dashboard, internalApi, performanceState);
 
     expect(performanceState.lastLoadStartTime).toBeDefined();
   });
 
   it('sets creation end time when no children are present', async () => {
-    const { dashboard, performanceState } = mockDashboard();
-    startTrackingDashboardLoadTelemetry(dashboard, performanceState);
+    const { dashboard, internalApi, performanceState } = mockDashboard();
+    startTrackingDashboardLoadTelemetry(dashboard, internalApi, performanceState);
     expect(performanceState.creationEndTime).toBeDefined();
   });
 
@@ -99,8 +101,8 @@ describe('startTrackingDashboardLoadTelemetry', () => {
         phase$: new BehaviorSubject<PhaseEvent>({ status: 'loading', id: '', timeToEvent: 0 }),
       },
     };
-    const { dashboard, performanceState } = mockDashboard(children);
-    startTrackingDashboardLoadTelemetry(dashboard, performanceState);
+    const { dashboard, internalApi, performanceState } = mockDashboard(children);
+    startTrackingDashboardLoadTelemetry(dashboard, internalApi, performanceState);
     setChildrenStatus(children, 'rendered');
     await waitFor(() => {
       expect(performanceState.creationEndTime).toBeDefined();
@@ -116,8 +118,8 @@ describe('startTrackingDashboardLoadTelemetry', () => {
         phase$: new BehaviorSubject<PhaseEvent>({ status: 'loading', id: '', timeToEvent: 0 }),
       },
     };
-    const { dashboard, performanceState } = mockDashboard(children);
-    startTrackingDashboardLoadTelemetry(dashboard, performanceState);
+    const { dashboard, internalApi, performanceState } = mockDashboard(children);
+    startTrackingDashboardLoadTelemetry(dashboard, internalApi, performanceState);
 
     expect(mockMetricEvent).not.toHaveBeenCalled();
     setChildrenStatus(children, 'rendered');
@@ -146,8 +148,8 @@ describe('startTrackingDashboardLoadTelemetry', () => {
       panel3: { wow: 'wow' },
       panel4: { wow: 'wow' },
     };
-    const { dashboard, performanceState } = mockDashboard(children);
-    startTrackingDashboardLoadTelemetry(dashboard, performanceState);
+    const { dashboard, internalApi, performanceState } = mockDashboard(children);
+    startTrackingDashboardLoadTelemetry(dashboard, internalApi, performanceState);
     setChildrenStatus(children, 'rendered');
 
     expect(mockMetricEvent).toHaveBeenCalledWith(
@@ -174,8 +176,8 @@ describe('startTrackingDashboardLoadTelemetry', () => {
       panel3: { wow: 'wow' },
       panel4: { wow: 'wow' },
     };
-    const { dashboard, performanceState } = mockDashboard(children);
-    startTrackingDashboardLoadTelemetry(dashboard, performanceState);
+    const { dashboard, internalApi, performanceState } = mockDashboard(children);
+    startTrackingDashboardLoadTelemetry(dashboard, internalApi, performanceState);
     setChildrenStatus(children, 'rendered');
 
     await waitFor(() => {
@@ -209,8 +211,8 @@ describe('startTrackingDashboardLoadTelemetry', () => {
         phase$: new BehaviorSubject<PhaseEvent>({ status: 'loading', id: '', timeToEvent: 0 }),
       },
     };
-    const { dashboard, performanceState, children$ } = mockDashboard(children);
-    startTrackingDashboardLoadTelemetry(dashboard, performanceState);
+    const { dashboard, internalApi, performanceState, children$ } = mockDashboard(children);
+    startTrackingDashboardLoadTelemetry(dashboard, internalApi, performanceState);
     setChildrenStatus(children, 'rendered');
     expect(mockMetricEvent).toHaveBeenCalledTimes(1);
 
@@ -240,8 +242,8 @@ describe('startTrackingDashboardLoadTelemetry', () => {
         approximationApplied$: new BehaviorSubject<boolean | undefined>(false),
       },
     };
-    const { dashboard, performanceState } = mockDashboard(children);
-    startTrackingDashboardLoadTelemetry(dashboard, performanceState);
+    const { dashboard, internalApi, performanceState } = mockDashboard(children);
+    startTrackingDashboardLoadTelemetry(dashboard, internalApi, performanceState);
     setChildrenStatus(children, 'rendered');
 
     expect(mockMetricEvent).toHaveBeenCalledWith(
@@ -264,8 +266,8 @@ describe('startTrackingDashboardLoadTelemetry', () => {
         approximationApplied$: new BehaviorSubject<boolean | undefined>(false),
       },
     };
-    const { dashboard, performanceState } = mockDashboard(children);
-    startTrackingDashboardLoadTelemetry(dashboard, performanceState);
+    const { dashboard, internalApi, performanceState } = mockDashboard(children);
+    startTrackingDashboardLoadTelemetry(dashboard, internalApi, performanceState);
     setChildrenStatus(children, 'rendered');
 
     expect(mockMetricEvent).toHaveBeenCalledWith(
@@ -281,11 +283,12 @@ describe('startTrackingDashboardLoadTelemetry', () => {
         phase$: new BehaviorSubject<PhaseEvent>({ status: 'loading', id: '', timeToEvent: 0 }),
       },
     };
-    const { dashboard, performanceState } = mockDashboard(children);
+    const { dashboard, internalApi, performanceState } = mockDashboard(children);
     const replayCacheLastFetched$ = new BehaviorSubject<string | undefined>('2026-11-26T10:00:00Z');
 
     startTrackingDashboardLoadTelemetry(
-      { ...dashboard, replayCacheLastFetched$ },
+      dashboard,
+      { ...internalApi, replayCacheLastFetched$ },
       performanceState
     );
     setChildrenStatus(children, 'rendered');
@@ -305,8 +308,8 @@ describe('startTrackingDashboardLoadTelemetry', () => {
 
   it('ensures the duration is at least as long as the time to data', async () => {
     // start an empty Dashboard. This will set the creation end time to some short value
-    const { dashboard, children$, performanceState } = mockDashboard();
-    startTrackingDashboardLoadTelemetry(dashboard, performanceState);
+    const { dashboard, internalApi, children$, performanceState } = mockDashboard();
+    startTrackingDashboardLoadTelemetry(dashboard, internalApi, performanceState);
     expect(performanceState.creationEndTime).toBeDefined();
 
     // add a panel that takes a long time to load

@@ -122,7 +122,7 @@ export async function loadDashboardApi({
   });
   const userActivityService = getDashboardUserActivityService(api);
 
-  const telemetrySubscription = startTrackingDashboardLoadTelemetry(api, {
+  const telemetrySubscription = startTrackingDashboardLoadTelemetry(api, internalApi, {
     firstLoad: true,
     creationStartTime: performance.getEntriesByName(DASHBOARD_DURATION_START_MARK, 'mark')[0]
       ?.startTime,
