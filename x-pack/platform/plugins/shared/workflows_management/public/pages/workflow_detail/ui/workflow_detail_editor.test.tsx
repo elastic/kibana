@@ -304,6 +304,18 @@ describe('WorkflowDetailEditor', () => {
       expect(getByTestId('workflowBottomBarDocumentation')).toBeInTheDocument();
     });
 
+    it('hides the bottom-bar actions menu in graph view, where it would drive the hidden YAML editor', () => {
+      mockUseWorkflowUrlState.mockReturnValue({
+        ...mockUseWorkflowUrlState(),
+        editorView: 'graph',
+      });
+
+      const { queryByTestId, getByTestId } = renderEditor();
+
+      expect(queryByTestId('workflowBottomBarActionsMenu')).not.toBeInTheDocument();
+      expect(getByTestId('workflowBottomBarDocumentation')).toBeInTheDocument();
+    });
+
     it('shows the read-only badge for managed workflows', () => {
       mockUseSelector.mockImplementation((selector: any) => {
         if (selector === selectWorkflow) return { managed: true };
