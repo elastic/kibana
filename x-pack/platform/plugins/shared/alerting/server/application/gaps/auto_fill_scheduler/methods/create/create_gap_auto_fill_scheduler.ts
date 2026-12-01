@@ -146,6 +146,9 @@ Payload summary: ${JSON.stringify(otherParams, (key, value) =>
           },
           {
             request: params.request,
+            // An orphaned task with this id (its saved object was deleted directly) is kept by
+            // ensureScheduled, so refresh its API key to this caller's credentials
+            regenerateApiKey: true,
           }
         );
       } catch (e) {
