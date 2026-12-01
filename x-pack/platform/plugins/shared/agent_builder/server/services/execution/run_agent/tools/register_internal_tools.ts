@@ -29,6 +29,7 @@ import { createReadFileTool } from './read_file';
 import { createListFilesTool } from './list_files';
 import { createBashTool } from './bash';
 import { createExecuteDynamicTool } from './execute_dynamic_tool';
+import { createRecallTool } from './recall';
 import {
   createDiscoverApisTool,
   createDescribeApiTool,
@@ -73,13 +74,15 @@ export interface RegisterInternalToolsParams {
   agentConfiguration: AgentConfiguration;
   /** Built-in capabilities this agent has on. `apiTools` gates the API tools. */
   capabilities: ResolvedCapabilities;
+  /** Whether this run offers memory tools, as decided by `areMemoryToolsEnabled`. Gates `recall`. */
+  memoryToolsEnabled: boolean;
 }
 
 /**
- * Registers internal builtin tools (sub-agent, sleep, load_skill, API tools) into the
+ * Registers internal builtin tools (sub-agent, sleep, load_skill, API tools, recall) into the
  * active ToolManager, gated by their respective experimental-features flags, the agent's
- * capabilities, execution-mode constraints and, for the skill tools, the run having at least
- * one skill.
+ * capabilities, execution-mode constraints, for the skill tools, the run having at least
+ * one skill and, for recall, the run offering memory tools.
  */
 export const registerInternalTools = async ({
   context,
@@ -96,6 +99,7 @@ export const registerInternalTools = async ({
   conversationExists,
   agentConfiguration,
   capabilities,
+  memoryToolsEnabled,
 }: RegisterInternalToolsParams): Promise<void> => {
   const {
     toolManager,
@@ -115,6 +119,7 @@ export const registerInternalTools = async ({
     selfClient,
     parentExecutionId,
     conversationAccess,
+    contextEngine,
   } = context;
 
   // Sub-agent spawning is reserved for top-level, non-standalone runs
@@ -231,6 +236,13 @@ export const registerInternalTools = async ({
   if (relevantSkillsEnabled && filteredSkills.length > 0) {
     tools.push(
       createSearchRelevantSkillsTool({ modelProvider, filteredSkills, logger, abortSignal })
+    );
+  }
+
+  // recall — searches the agent's own AI indices only.
+  if (memoryToolsEnabled) {
+    tools.push(
+      createRecallTool({ contextEngine, aiIndexIds: agentConfiguration.ai_indices ?? [] })
     );
   }
 

@@ -148,7 +148,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     conversationTemplates,
     plugins: createPluginsService({ pluginsServiceStart, request }),
     connectorSkills: createConnectorSkillsService({ actions, request, logger }),
-    contextEngine: createContextEngineService({ contextEngine, request }),
+    contextEngine: createContextEngineService({ contextEngine, request, logger }),
     toolManager,
     events: createAgentEventEmitter({ eventHandler: onEvent, context: manager.context }),
     hooks: manager.deps.hooks,

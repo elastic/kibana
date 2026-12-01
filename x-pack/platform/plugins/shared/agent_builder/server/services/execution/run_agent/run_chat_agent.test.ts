@@ -1238,6 +1238,36 @@ describe('runDefaultAgentMode', () => {
       expect(context.conversationClient.patchMetadata).not.toHaveBeenCalled();
     });
 
+    describe('memory tools', () => {
+      const memoryToolsOffered = async (accessMode: ConversationAccessControlMode) => {
+        const { context } = setup();
+        context.experimentalFeatures = { ...context.experimentalFeatures, memoryTools: true };
+        context.contextEngine.isAvailable.mockReturnValue(true);
+
+        await runDefaultAgentMode(
+          {
+            nextInput: { message: 'Who is on call?' },
+            agentConfiguration: { tools: [], ai_indices: ['runbooks'] },
+            conversation: createEmptyConversation({
+              id: 'conversation-1',
+              access_control: { access_mode: accessMode, entries: [] },
+            }),
+          },
+          context
+        );
+
+        return registerInternalToolsMock.mock.calls[0][0].memoryToolsEnabled;
+      };
+
+      it('offers them in a private conversation of an agent with an AI index', async () => {
+        await expect(memoryToolsOffered(ConversationAccessControlMode.Private)).resolves.toBe(true);
+      });
+
+      it('does not offer them in a shared conversation', async () => {
+        await expect(memoryToolsOffered(ConversationAccessControlMode.Public)).resolves.toBe(false);
+      });
+    });
+
     it('passes the storage flags to both agent hooks', async () => {
       const { context } = setup();
       context.conversationAccess = 'readOnly';

@@ -476,6 +476,7 @@ describe('runAgent', () => {
     expect(createContextEngineServiceMock).toHaveBeenCalledWith({
       contextEngine,
       request: runnerDeps.request,
+      logger: runnerDeps.logger,
     });
   });
 

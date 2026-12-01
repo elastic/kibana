@@ -44,6 +44,7 @@ import {
 } from './utils';
 import { registerInternalTools } from './tools/register_internal_tools';
 import { resolveConfiguration } from './utils/configuration';
+import { areMemoryToolsEnabled } from './utils/memory_tools';
 import { ensureValidInput } from './utils/preflight_checks';
 import { buildResumeInitialization } from './utils/resume_initialization';
 import { DEFAULT_MAX_TOOL_RESULT_TOKENS } from './utils/tool_result_guardrail';
@@ -216,6 +217,14 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     ],
   });
 
+  // Decided once: the `recall` tool and the prompt section that points at it must agree.
+  const memoryToolsEnabled = areMemoryToolsEnabled({
+    experimentalFeatures,
+    contextEngine: context.contextEngine,
+    agentConfiguration,
+    conversationAccessControl: conversation?.access_control,
+  });
+
   logger.debug(`Running chat agent with connector: ${model.connector.name}, runId: ${runId}`);
 
   // Holds what LangGraph does not: the seed, the latest streamed state (for persistence when the
@@ -381,6 +390,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       conversationExists: (id: string) => conversationClient.exists(id),
       agentConfiguration,
       capabilities: resolvedConfiguration.capabilities,
+      memoryToolsEnabled,
     });
 
     // Then add the dynamic tools

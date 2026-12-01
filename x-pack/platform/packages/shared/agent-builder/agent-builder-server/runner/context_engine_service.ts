@@ -27,6 +27,7 @@ export interface ContextEngineService {
   isAvailable(): boolean;
   /**
    * Searches the given AI Indices for context that answers the query, most relevant first.
+   * Rejects with an error whose message is safe to show to the model.
    */
   recall(params: { query: string; aiIndexIds: string[] }): Promise<ContextEngineRecallResult[]>;
 }

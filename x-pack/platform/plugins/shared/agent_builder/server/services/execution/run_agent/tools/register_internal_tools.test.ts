@@ -13,6 +13,7 @@ import { registerInternalTools, type RegisterInternalToolsParams } from './regis
 import { createSubagentTool } from './run_subagent';
 import { createSendMessageTool } from './send_message';
 import { createExecuteDynamicTool } from './execute_dynamic_tool';
+import { createRecallTool } from './recall';
 import type { ResolvedCapabilities } from '../types';
 
 jest.mock('../../../agents/utils/resolve_allowed_subagents', () => ({
@@ -40,6 +41,9 @@ jest.mock('./search_relevant_skills', () => ({
 }));
 jest.mock('./execute_dynamic_tool', () => ({
   createExecuteDynamicTool: jest.fn(() => ({ id: 'execute_dynamic_tool' })),
+}));
+jest.mock('./recall', () => ({
+  createRecallTool: jest.fn(() => ({ id: 'recall' })),
 }));
 jest.mock('./api', () => ({
   createDiscoverApisTool: () => ({ id: 'discover_apis' }),
@@ -105,6 +109,7 @@ const register = async (
     backgroundExecutionService: {},
     filteredSkills: [],
     relevantSkillsEnabled: false,
+    memoryToolsEnabled: false,
     subagentTracker: {},
     conversationExists: jest.fn(),
     agentConfiguration: { subagent_ids: subagentIds },
@@ -352,5 +357,42 @@ describe('registerInternalTools - skill tools', () => {
     expect(addedToolIds(toolManager)).toEqual(
       expect.arrayContaining(['load_skill', 'search_relevant_skills'])
     );
+  });
+});
+
+describe('registerInternalTools - recall', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    resolveAllowedSubagentsMock.mockResolvedValue([]);
+  });
+
+  const registerWith = async (overrides: Record<string, unknown>) => {
+    const contextEngine = { isAvailable: jest.fn(), recall: jest.fn() };
+    const { context, toolManager } = createContext({ contextEngine });
+    await register(context, [], overrides);
+    return { contextEngine, toolManager };
+  };
+
+  it("is registered, limited to the agent's AI indices, when the run offers memory tools", async () => {
+    const { contextEngine, toolManager } = await registerWith({
+      memoryToolsEnabled: true,
+      agentConfiguration: { subagent_ids: [], ai_indices: ['runbooks', 'elastic'] },
+    });
+
+    expect(addedToolIds(toolManager)).toContain('recall');
+    expect(createRecallTool).toHaveBeenCalledWith({
+      contextEngine,
+      aiIndexIds: ['runbooks', 'elastic'],
+    });
+  });
+
+  it('is not registered when the run does not offer memory tools', async () => {
+    const { toolManager } = await registerWith({
+      memoryToolsEnabled: false,
+      agentConfiguration: { subagent_ids: [], ai_indices: ['runbooks'] },
+    });
+
+    expect(addedToolIds(toolManager)).not.toContain('recall');
+    expect(createRecallTool).not.toHaveBeenCalled();
   });
 });
