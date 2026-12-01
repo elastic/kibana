@@ -11,6 +11,7 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { HttpStart } from '@kbn/core-http-browser';
 import type { TimeRange } from '@kbn/es-query';
 import { fetchEpisodeTagOptions } from '../apis/fetch_episode_tag_options';
+import { fetchRuleTagsSearch } from '../apis/fetch_rule_tags_search';
 import { fetchFromV2AndSource } from '../utils/fetch_from_sources';
 import {
   useAdditionalEpisodesDataSource,
@@ -23,32 +24,56 @@ import { useSpaceId } from './use_space_id';
 export interface UseFetchEpisodeTagOptionsParams {
   services: { expressions: ExpressionsStart; spaces: SpacesPluginStart; http: HttpStart };
   timeRange?: TimeRange | null;
+  /**
+   * Text typed in the tags filter. Without it, the hook lists the tags set on alerts. With it,
+   * the hook searches alert and rule tags that start with the text.
+   */
+  search?: string;
 }
 
 export const useFetchEpisodeTagOptions = ({
   services,
   timeRange,
+  search,
 }: UseFetchEpisodeTagOptionsParams) => {
   const additionalEpisodesDataSource = useAdditionalEpisodesDataSource();
   const queryV2Source = useQueryV2Source();
   const spaceId = useSpaceId(services.spaces);
+  const trimmedSearch = search?.trim() || undefined;
+
   return useQuery({
     queryKey: queryKeys.tagOptions(
       spaceId,
       timeRange ?? undefined,
       additionalEpisodesDataSource?.id,
-      queryV2Source
+      queryV2Source,
+      trimmedSearch
     ),
     queryFn: async ({ signal }) => {
       const { v2, additional } = await fetchFromV2AndSource({
-        v2: () => fetchEpisodeTagOptions({ spaceId, services, abortSignal: signal }),
+        v2: async () => {
+          if (trimmedSearch) {
+            return fetchRuleTagsSearch({
+              http: services.http,
+              search: trimmedSearch,
+              abortSignal: signal,
+            });
+          }
+          const rows = await fetchEpisodeTagOptions({ spaceId, services, abortSignal: signal });
+          return rows.map(({ tags }) => tags);
+        },
         source: additionalEpisodesDataSource,
         fromSource: (source) =>
-          source.fetchTagOptions?.({ services, timeRange, abortSignal: signal }),
+          source.fetchTagOptions?.({
+            services,
+            timeRange,
+            search: trimmedSearch,
+            abortSignal: signal,
+          }),
         queryV2Source,
       });
 
-      return [...(v2 ?? []).map(({ tags }) => tags), ...additional.flat()];
+      return [...(v2 ?? []), ...additional.flat()];
     },
     select: mergeTagOptions,
   });

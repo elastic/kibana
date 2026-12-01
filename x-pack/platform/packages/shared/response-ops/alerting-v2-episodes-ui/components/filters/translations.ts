@@ -18,26 +18,32 @@ export const INLINE_FILTER_POPOVER_ARIA_LABEL = i18n.translate(
 
 /** --- Tag filter --- */
 export const TAG_FILTER_ARIA_LABEL = i18n.translate(
-  'xpack.alertingV2EpisodesUi.tagFilter.ariaLabel',
+  'xpack.alertingV2EpisodesUi.tagFilter.allTagsAriaLabel',
   {
-    defaultMessage: 'Alert tags filter',
+    defaultMessage: 'Tags filter',
   }
 );
 
-export const TAG_FILTER_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.tagFilter.label', {
-  defaultMessage: 'Alert tags',
-});
+export const TAG_FILTER_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.tagFilter.allTagsLabel',
+  {
+    defaultMessage: 'Tags',
+  }
+);
 
 export const TAG_FILTER_SEARCH_PLACEHOLDER = i18n.translate(
-  'xpack.alertingV2EpisodesUi.tagFilter.searchPlaceholder',
+  'xpack.alertingV2EpisodesUi.tagFilter.alertAndRuleTagsSearchPlaceholder',
   {
-    defaultMessage: 'Search alert tags…',
+    defaultMessage: 'Search alert and rule tags…',
   }
 );
 
-export const TAG_FILTER_NO_MATCH = i18n.translate('xpack.alertingV2EpisodesUi.tagFilter.noMatch', {
-  defaultMessage: 'No alert tags in this time range',
-});
+export const TAG_FILTER_NO_MATCH = i18n.translate(
+  'xpack.alertingV2EpisodesUi.tagFilter.noMatchingTags',
+  {
+    defaultMessage: 'No matching tags',
+  }
+);
 
 /** --- Rule filter --- */
 export const RULE_FILTER_ARIA_LABEL = i18n.translate(

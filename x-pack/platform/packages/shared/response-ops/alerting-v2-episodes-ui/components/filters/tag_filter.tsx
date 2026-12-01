@@ -7,13 +7,18 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { EuiFilterButton, EuiPopover } from '@elastic/eui';
+import { useDebouncedValue } from '@kbn/react-hooks';
 import type { HttpStart } from '@kbn/core-http-browser';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { TimeRange } from '@kbn/es-query';
 import { useFetchEpisodeTagOptions } from '../../hooks/use_fetch_episode_tag_options';
+import { mergeTagOptions } from '../../utils/merge_tag_options';
+import { TAG_FILTER_SEARCH_LIMIT } from '../../constants';
 import { InlineFilterPopover } from './inline_filter_popover';
 import * as i18n from './translations';
+
+const TAG_SEARCH_DEBOUNCE_MS = 250;
 
 interface AlertEpisodesTagFilterProps {
   selectedTags?: string[] | null;
@@ -22,6 +27,8 @@ interface AlertEpisodesTagFilterProps {
   timeRange: TimeRange;
   'data-test-subj'?: string;
 }
+
+const toOptions = (tags: string[]) => tags.map((tag) => ({ label: tag, value: tag }));
 
 export function AlertEpisodesTagFilter({
   selectedTags,
@@ -32,25 +39,34 @@ export function AlertEpisodesTagFilter({
 }: AlertEpisodesTagFilterProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const { data: tagOptions = [], isLoading } = useFetchEpisodeTagOptions({ services, timeRange });
+  const debouncedSearch = useDebouncedValue(search, TAG_SEARCH_DEBOUNCE_MS).trim();
 
-  const allOptions = useMemo(() => {
-    const fromApi = tagOptions.map((t) => ({ label: t, value: t }));
-    const selected = selectedTags ?? [];
-    const apiValues = new Set(tagOptions);
-    const missingSelected = selected
-      .filter((t) => !apiValues.has(t))
-      .map((t) => ({ label: t, value: t }));
-    return [...missingSelected, ...fromApi];
-  }, [tagOptions, selectedTags]);
+  const { data: tagOptions = [], isLoading } = useFetchEpisodeTagOptions({ services, timeRange });
+  const { data: searchedTags = [], isLoading: isSearchLoading } = useFetchEpisodeTagOptions({
+    services,
+    timeRange,
+    search: debouncedSearch,
+  });
+
+  const selectedValues = useMemo(() => selectedTags ?? [], [selectedTags]);
+
+  const defaultTags = useMemo(
+    () => mergeTagOptions([...selectedValues, ...tagOptions]),
+    [selectedValues, tagOptions]
+  );
 
   const options = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) {
-      return allOptions;
+    const query = search.trim().toLowerCase();
+    if (!query) {
+      return toOptions(defaultTags);
     }
-    return allOptions.filter((o) => o.label.toLowerCase().includes(q));
-  }, [allOptions, search]);
+    // Remote results can lag one debounce behind the input, so both lists are re-matched.
+    const remoteTags = debouncedSearch ? searchedTags : [];
+    const matches = mergeTagOptions([...tagOptions, ...remoteTags])
+      .filter((tag) => tag.toLowerCase().includes(query))
+      .slice(0, TAG_FILTER_SEARCH_LIMIT);
+    return toOptions(mergeTagOptions([...selectedValues, ...matches]));
+  }, [search, debouncedSearch, defaultTags, tagOptions, searchedTags, selectedValues]);
 
   const handleSelectionChange = useCallback(
     (values: string[]) => {
@@ -59,7 +75,6 @@ export function AlertEpisodesTagFilter({
     [onTagsChange]
   );
 
-  const selectedValues = selectedTags ?? [];
   const activeCount = selectedValues.length;
 
   return (
@@ -72,7 +87,7 @@ export function AlertEpisodesTagFilter({
           onClick={() => setIsOpen(!isOpen)}
           isSelected={isOpen}
           hasActiveFilters={activeCount > 0}
-          numFilters={allOptions.length}
+          numFilters={defaultTags.length}
           numActiveFilters={activeCount > 0 ? activeCount : undefined}
           data-test-subj={`${dataTestSubj}-button`}
         >
@@ -94,7 +109,7 @@ export function AlertEpisodesTagFilter({
         onSearchChange={setSearch}
         searchPlaceholder={i18n.TAG_FILTER_SEARCH_PLACEHOLDER}
         emptyMessage={i18n.TAG_FILTER_NO_MATCH}
-        isLoading={isLoading}
+        isLoading={isLoading || isSearchLoading}
         data-test-subj={`${dataTestSubj}-popover`}
       />
     </EuiPopover>

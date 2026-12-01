@@ -126,8 +126,8 @@ export const createClassicEpisodeSource = ({
       abortSignal,
     }),
 
-  fetchTagOptions: ({ services, timeRange, abortSignal }) =>
-    fetchClassicAlertsTags({ ruleTypeIds, services, timeRange, abortSignal }),
+  fetchTagOptions: ({ services, timeRange, search, abortSignal }) =>
+    fetchClassicAlertsTags({ ruleTypeIds, services, timeRange, search, abortSignal }),
 
   resolveRules: ({ services, ids }) => resolveClassicRules({ ids, services }),
 

@@ -20,4 +20,11 @@ describe('buildEpisodeTagOptionsQuery', () => {
     expect(queryString).toContain('STATS BY tags');
     expect(queryString).toContain('LIMIT 500');
   });
+
+  it('should only list each alert latest tags so removed tags are dropped', () => {
+    const queryString = buildEpisodeTagOptionsQuery(SPACE_ID).print('basic');
+
+    expect(queryString).toContain('STATS tags = LAST(tags, @timestamp) BY alert_id');
+    expect(queryString.indexOf('BY alert_id')).toBeLessThan(queryString.indexOf('MV_EXPAND tags'));
+  });
 });

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, waitFor } from '@testing-library/react';
 import { AlertEpisodesTagFilter } from './tag_filter';
 import * as inlineFilterPopoverModule from './inline_filter_popover';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
@@ -51,7 +51,7 @@ describe('TagFilter', () => {
   describe('rendering', () => {
     it('renders the filter button with correct label', () => {
       render(<AlertEpisodesTagFilter {...defaultProps} />);
-      expect(screen.getByText('Alert tags')).toBeInTheDocument();
+      expect(screen.getByText('Tags')).toBeInTheDocument();
     });
 
     it('shows hasActiveFilters when tags are selected', () => {
@@ -103,6 +103,73 @@ describe('TagFilter', () => {
       });
 
       expect(onTagsChange).toHaveBeenCalledWith(undefined);
+    });
+  });
+
+  describe('search', () => {
+    const lastOptions = () => InlineFilterPopoverSpy.mock.lastCall?.[0].options;
+
+    beforeEach(() => {
+      mockUseFetchEpisodeTagOptions.mockImplementation(
+        ({ search }) =>
+          ({
+            data: search ? ['prod-rule', 'production'] : ['alpha', 'prod-alert'],
+            isLoading: false,
+          }) as unknown as ReturnType<
+            typeof useFetchEpisodeTagOptionsModule.useFetchEpisodeTagOptions
+          >
+      );
+    });
+
+    it('searches alert and rule tags with the debounced text', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.(' prod ');
+      });
+
+      await waitFor(() =>
+        expect(mockUseFetchEpisodeTagOptions).toHaveBeenCalledWith(
+          expect.objectContaining({ search: 'prod' })
+        )
+      );
+      await waitFor(() =>
+        expect(lastOptions()).toEqual([
+          { label: 'prod-alert', value: 'prod-alert' },
+          { label: 'prod-rule', value: 'prod-rule' },
+          { label: 'production', value: 'production' },
+        ])
+      );
+    });
+
+    it('keeps selected tags listed while searching', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} selectedTags={['alpha']} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.('prod');
+      });
+
+      await waitFor(() =>
+        expect(lastOptions()).toEqual([
+          { label: 'alpha', value: 'alpha' },
+          { label: 'prod-alert', value: 'prod-alert' },
+          { label: 'prod-rule', value: 'prod-rule' },
+          { label: 'production', value: 'production' },
+        ])
+      );
+    });
+
+    it('keeps a selected tag listed when it is not among the default options', async () => {
+      render(<AlertEpisodesTagFilter {...defaultProps} selectedTags={['rule-only']} />);
+      await openPopover();
+
+      expect(lastOptions()).toEqual([
+        { label: 'rule-only', value: 'rule-only' },
+        { label: 'alpha', value: 'alpha' },
+        { label: 'prod-alert', value: 'prod-alert' },
+      ]);
     });
   });
 });

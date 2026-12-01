@@ -67,6 +67,8 @@ export interface ClassicHistogramAggregations extends ClassicHistogramOverlapAgg
 
 export interface ClassicTagsAggregations {
   tags: estypes.AggregationsStringTermsAggregate;
+  /** Only requested when searching tags. */
+  rule_tags?: estypes.AggregationsStringTermsAggregate;
 }
 
 export const toTimeRangeParam = (

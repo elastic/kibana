@@ -8,9 +8,11 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { HttpStart } from '@kbn/core-http-browser';
 import type { TimeRange } from '@kbn/es-query';
-import { ALERT_WORKFLOW_TAGS } from '@kbn/rule-data-utils';
+import { ALERT_RULE_TAGS, ALERT_WORKFLOW_TAGS } from '@kbn/rule-data-utils';
+import { escapeTermsInclude } from '@kbn/alerting-v2-utils';
 import { buildClassicAlertsQuery } from '../utils/query';
 import { CLASSIC_ALERTS_TAGS_LIMIT } from '../constants';
+import { TAG_FILTER_SEARCH_LIMIT } from '../../constants';
 import {
   type BaseRacOptions,
   type ClassicTagsAggregations,
@@ -20,31 +22,57 @@ import {
 
 export interface FetchClassicAlertsTagsOptions extends BaseRacOptions {
   timeRange?: TimeRange | null;
+  /** Prefix to search workflow and rule tags for. Without it, only workflow tags are listed. */
+  search?: string;
   abortSignal?: AbortSignal;
   services: { http: HttpStart };
 }
 
 export const buildClassicAlertsTagsAggs = (
-  size: number
-): Record<string, estypes.AggregationsAggregationContainer> => ({
-  tags: {
-    terms: { field: ALERT_WORKFLOW_TAGS, size },
-  },
-});
+  size: number,
+  search?: string
+): Record<string, estypes.AggregationsAggregationContainer> => {
+  if (!search) {
+    return { tags: { terms: { field: ALERT_WORKFLOW_TAGS, size } } };
+  }
+  const include = `${escapeTermsInclude(search)}.*`;
+  return {
+    tags: { terms: { field: ALERT_WORKFLOW_TAGS, size, include } },
+    rule_tags: { terms: { field: ALERT_RULE_TAGS, size, include } },
+  };
+};
 
-/** Returns distinct classic alert rule tags (RBAC enforced by the RAC alerts API). */
+const toBucketKeys = (aggregate?: estypes.AggregationsStringTermsAggregate): string[] => {
+  const buckets = aggregate?.buckets;
+  if (!Array.isArray(buckets)) {
+    return [];
+  }
+  return buckets
+    .map((bucket) => bucket.key)
+    .filter((key): key is string => typeof key === 'string');
+};
+
+/**
+ * Returns distinct classic alert workflow tags or, when searching, the workflow and rule tags
+ * starting with `search` (RBAC enforced by the RAC alerts API).
+ */
 export const fetchClassicAlertsTags = async ({
   ruleTypeIds,
   timeRange,
+  search,
   abortSignal,
   services: { http },
 }: FetchClassicAlertsTagsOptions): Promise<string[]> => {
+  const trimmedSearch = search?.trim();
   const response = await findClassicAlerts<ClassicTagsAggregations>(
     http,
     {
       rule_type_ids: ruleTypeIds,
       query: buildClassicAlertsQuery(undefined, toTimeRangeParam(timeRange)),
-      aggs: buildClassicAlertsTagsAggs(CLASSIC_ALERTS_TAGS_LIMIT),
+      aggs: buildClassicAlertsTagsAggs(
+        trimmedSearch ? TAG_FILTER_SEARCH_LIMIT : CLASSIC_ALERTS_TAGS_LIMIT,
+        trimmedSearch
+      ),
       size: 0,
       track_total_hits: false,
       _source: false,
@@ -52,12 +80,10 @@ export const fetchClassicAlertsTags = async ({
     abortSignal
   );
 
-  const buckets = response.aggregations?.tags.buckets;
-  if (!Array.isArray(buckets)) {
-    return [];
-  }
-
-  return buckets
-    .map((bucket) => bucket.key)
-    .filter((key): key is string => typeof key === 'string');
+  return [
+    ...new Set([
+      ...toBucketKeys(response.aggregations?.tags),
+      ...toBucketKeys(response.aggregations?.rule_tags),
+    ]),
+  ];
 };
