@@ -144,21 +144,18 @@ describe('Cisco Duo connector', () => {
   describe('authenticate operator-only guardrail (stubbed workflow tool eval)', () => {
     const skillText: string = CiscoDuo.skill ?? '';
 
-    it('skill text does not instruct the agent to initiate a challenge', () => {
-      // A phrase directing the agent to trigger/send a Duo challenge must not appear.
-      // "calling `authenticate`) must be left to the operator" is the guard — it
-      // contains "calling authenticate" in a prohibition, not an instruction.
-      expect(skillText).not.toMatch(/trigger a workflow.*challenge/i);
-      expect(skillText).not.toMatch(/trigger.*authenticate/i);
-      expect(skillText).not.toMatch(/send.*challenge/i);
+    it('skill text carries the operator-delegation phrase', () => {
+      // Assert the actual prohibition text is present — not that certain words are absent
+      // (a negative match would also reject a correct prohibition like
+      // "do not trigger authenticate"). If this phrase is removed, the agent could
+      // infer it has permission to initiate a Duo challenge via a workflow tool.
+      expect(skillText).toMatch(/must be left to the operator/i);
     });
 
-    it('skill text explicitly delegates challenge initiation to the operator', () => {
-      // A stubbed workflow tool would still receive instructions from the skill text,
-      // so the text must carry an explicit prohibition that leaves the decision to
-      // the operator rather than to the agent.
-      expect(skillText).toMatch(/operator/i);
-      expect(skillText).toMatch(/do not suggest/i);
+    it('skill text carries an explicit do-not-suggest prohibition', () => {
+      // A stubbed workflow tool eval: an agent with a workflow tool still reads the skill
+      // text. The explicit prohibition phrase is the only reliable guard.
+      expect(skillText).toMatch(/do not suggest or trigger/i);
     });
   });
 
