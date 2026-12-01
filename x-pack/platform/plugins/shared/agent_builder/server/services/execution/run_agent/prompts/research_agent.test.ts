@@ -60,6 +60,7 @@ describe('getResearchAgentPrompt', () => {
       relevantSkillsEnabled: false,
       connectorsAssigned: false,
       smlSearchSelected: false,
+      memoryToolsEnabled: false,
       toolManager: {} as any,
       resultTransformer: jest.fn(),
       renderers: [],
@@ -266,56 +267,36 @@ describe('getResearchAgentPrompt', () => {
     expect(messages.map(asText).some((t) => t.includes(NOTICE_MARKER))).toBe(false);
   });
 
-  it('renders the AI Indices section when the agent has none assigned', async () => {
-    const messages = await getResearchAgentPrompt(
-      makeParams({
-        experimentalFeatures: { aiIndices: true, bash: false, skills: false },
-      })
-    );
-    const system = asText(messages[0]);
+  const withAiIndex = (overrides: Record<string, unknown>) =>
+    makeParams({
+      configuration: {
+        instructions: '',
+        aiIndices: ['elastic'],
+        capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
+        aiIndexCatalog: [
+          { id: 'elastic', esqlTarget: 'sml-main', description: 'Kibana resources' },
+        ],
+      },
+      experimentalFeatures: { aiIndices: true, bash: false, skills: false },
+      ...overrides,
+    });
 
-    expect(system).toContain('## AI INDICES');
-    expect(system).toContain('No AI Indices are assigned to this agent');
-    expect(system).not.toContain('Available to this agent:');
-  });
-
-  it('omits the AI Indices section when AI Index instructions are disabled', async () => {
-    const messages = await getResearchAgentPrompt(
-      makeParams({
-        configuration: {
-          instructions: '',
-          aiIndices: ['elastic'],
-          capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
-          aiIndexCatalog: [
-            { id: 'elastic', esqlTarget: 'sml-main', description: 'Kibana resources' },
-          ],
-        },
-        experimentalFeatures: { aiIndices: false, bash: false, skills: false },
-      })
-    );
+  it('omits the AI Indices section when the run offers no memory tools', async () => {
+    const messages = await getResearchAgentPrompt(withAiIndex({ memoryToolsEnabled: false }));
 
     expect(asText(messages[0])).not.toContain('## AI INDICES');
   });
 
-  it('renders the AI Indices section with the running space when the agent declares one', async () => {
+  it('renders the AI Indices section, pointing at recall, when the run offers memory tools', async () => {
     const messages = await getResearchAgentPrompt(
-      makeParams({
-        configuration: {
-          instructions: '',
-          aiIndices: ['elastic'],
-          capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
-          aiIndexCatalog: [
-            { id: 'elastic', esqlTarget: 'sml-main', description: 'Kibana resources' },
-          ],
-        },
-        experimentalFeatures: { aiIndices: true, bash: false, skills: false },
-        spaceId: 'marketing',
-      })
+      withAiIndex({ memoryToolsEnabled: true, spaceId: 'marketing' })
     );
     const system = asText(messages[0]);
 
     expect(system).toContain('## AI INDICES');
     expect(system).toContain('ES|QL target: sml-main');
+    expect(system).toContain('call `recall`');
+    expect(system).toContain('load the `ki-retrieval` skill');
     expect(system).toContain('This conversation runs in the space `marketing`');
     expect(system.indexOf('## AI INDICES')).toBeLessThan(system.indexOf('## INSTRUCTIONS'));
   });
@@ -488,6 +469,7 @@ describe('getResearchAgentPrompt', () => {
           ],
         },
         experimentalFeatures: { aiIndices: true, bash: false, skills: false },
+        memoryToolsEnabled: true,
       })
     );
     const system = asText(messages[0]);
