@@ -15,7 +15,11 @@ import type {
 import type { DataViewsService } from '@kbn/data-views-plugin/common/data_views';
 import type { AlertsClient } from '@kbn/rule-registry-plugin/server/alert_data_client/alerts_client';
 import type { DefaultRouteHandlerResources } from '@kbn/server-route-repository';
-import type { SLODefinitionRepository, TransformManager } from '../../services';
+import type {
+  ResourceInstallState,
+  SLODefinitionRepository,
+  TransformManager,
+} from '../../services';
 import type { CompositeSLORepository } from '../../services/composites/composite_slo_repository';
 import type {
   SLOConfig,
@@ -66,7 +70,7 @@ export interface SLORoutesDependencies {
   };
   corePlugins: CoreSetup;
   getScopedClients: GetScopedClients;
-  commonResourcesInstalled: Promise<void>;
+  resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;
   config: {
     isServerless: boolean;
     isCpsEnabled: boolean;
