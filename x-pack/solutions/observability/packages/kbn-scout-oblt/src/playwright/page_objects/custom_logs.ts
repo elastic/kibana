@@ -80,9 +80,11 @@ export class CustomLogsPage {
     );
 
     this.exploreLogsButton = this.page.testSubj.locator('obltOnboardingExploreLogs');
+    // EuiSteps renders the title as a paragraph by default
     this.checkLogsStepMessage = this.page.testSubj
       .locator('obltOnboardingCheckLogsStep')
-      .locator(`.euiStep__title`);
+      .getByRole('paragraph')
+      .first();
   }
 
   async goto() {
