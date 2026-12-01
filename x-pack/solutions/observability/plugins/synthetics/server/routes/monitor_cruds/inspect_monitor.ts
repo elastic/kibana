@@ -17,6 +17,7 @@ import { ConfigKey } from '../../../common/runtime_types';
 import { SYNTHETICS_API_URLS } from '../../../common/constants';
 import { DEFAULT_FIELDS } from '../../../common/constants/monitor_defaults';
 import { validateMonitor } from './monitor_validation';
+import { validatePermissions } from './edit_monitor';
 import { getPrivateLocationsForMonitor } from './add_monitor/utils';
 import { AddEditMonitorAPI } from './add_monitor/add_monitor_api';
 import type { PackagePolicyLink } from '../../../common/types';
@@ -63,6 +64,15 @@ export const inspectSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () =
     }
 
     const normalizedMonitor = validationResult.decodedMonitor;
+
+    const permissionError = await validatePermissions(routeContext, normalizedMonitor.locations);
+    if (permissionError) {
+      return response.forbidden({
+        body: {
+          message: permissionError,
+        },
+      });
+    }
 
     const privateLocations: PrivateLocationAttributes[] = await getPrivateLocationsForMonitor(
       savedObjectsClient,
