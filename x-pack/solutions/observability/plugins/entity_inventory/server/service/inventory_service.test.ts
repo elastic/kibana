@@ -272,7 +272,7 @@ const esqlResponse = (
 ) => ({
   columns: names.map((name) => ({
     name,
-    type: nullTyped.includes(name) ? 'null' : COLUMN_TYPES[name] ?? 'keyword',
+    type: nullTyped.includes(name) ? 'null' : (COLUMN_TYPES[name] ?? 'keyword'),
   })),
   values: rows.map((row) => names.map((name) => row[name] ?? null)),
   is_partial: isPartial ?? false,
@@ -402,7 +402,7 @@ describe('InventoryService.list', () => {
     ]);
   });
 
-  it('reports a failed probe in errors and runs no plan of that source', async () => {
+  it('reports a failed probe on the probe and runs no plan of that source', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(
       esClient,
@@ -417,8 +417,15 @@ describe('InventoryService.list', () => {
 
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
-    expect(response.errors).toEqual([
-      { indexPattern: STATE_PATTERN, status: 503, reason: 'timeout_exception: timed out' },
+    expect(response.probes.map(({ indexPattern, error }) => ({ indexPattern, error }))).toEqual([
+      {
+        indexPattern: STATE_PATTERN,
+        error: { kind: 'failed', status: 503, reason: 'timeout_exception: timed out' },
+      },
+      { indexPattern: OTEL_PATTERN, error: null },
+    ]);
+    expect(response.queries.map(({ indexPattern, error }) => ({ indexPattern, error }))).toEqual([
+      { indexPattern: OTEL_PATTERN, error: null },
     ]);
     expect(response.rows).toHaveLength(1);
     expect(response).toMatchObject({ truncated: false });
@@ -451,9 +458,10 @@ describe('InventoryService.list', () => {
     expect(response.columns.map(({ name }) => name)).toEqual(ALL_COLUMNS);
     expect(response).toMatchObject({
       truncated: false,
-      errors: [],
       unavailableColumns: [],
+      unsupportedMetrics: [],
     });
+    expect(response.queries.map(({ error }) => error)).toEqual([null, null]);
   });
 
   it('returns the same columns as listTypes for the type, without the labels', async () => {
@@ -472,7 +480,50 @@ describe('InventoryService.list', () => {
       types: [type],
     } = await service.listTypes();
 
-    expect(columns).toEqual(type.columns.map(({ name, kind }) => ({ name, kind })));
+    expect(columns).toEqual(type.columns.map(({ label, ...rest }) => rest));
+  });
+
+  it('returns metric columns in definition order when a filtered metric is declared before an unfiltered one', async () => {
+    const withFilteredMetricFirst = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: OTEL_PATTERN,
+            metrics: [
+              {
+                name: 'cpu_idle',
+                field: 'system.cpu.utilization',
+                agg: 'last' as const,
+                filter: 'state == "idle"',
+              },
+              { name: 'memory', field: 'system.memory.utilization', agg: 'last' as const },
+            ],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withFilteredMetricFirst]);
+    answerByPattern(esClient, {
+      [OTEL_PATTERN]: esqlResponse(
+        ['entity.id', 'kubernetes.node.name', 'cpu_idle', 'memory', 'last_seen'],
+        []
+      ),
+    });
+
+    const { columns } = await service.list({
+      type: withFilteredMetricFirst.type,
+      window: WINDOW,
+      limit: 10,
+    });
+    const {
+      types: [type],
+    } = await service.listTypes();
+
+    const metricNames = (names: Array<{ name: string; kind: string }>) =>
+      names.filter(({ kind }) => kind === 'metric').map(({ name }) => name);
+    expect(metricNames(type.columns)).toEqual(['cpu_idle', 'memory']);
+    expect(metricNames(columns)).toEqual(['cpu_idle', 'memory']);
   });
 
   it.each([
@@ -494,7 +545,7 @@ describe('InventoryService.list', () => {
     expect(response.rows.map((row) => row['entity.id'])).toEqual([
       'k8s.deployment:scout-cluster/checkout/cart-api',
     ]);
-    expect(response).toMatchObject({ errors: [] });
+    expect(response.queries.map(({ error }) => error)).toEqual([null, null]);
   });
 
   it('starts every list query before any resolves', async () => {
@@ -517,7 +568,7 @@ describe('InventoryService.list', () => {
     await expect(listing).resolves.toMatchObject({ rows: [] });
   });
 
-  it('reports a failed query in errors with its status and reason and returns the other source', async () => {
+  it('reports a failed query on the query with its status and reason and returns the other source', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(esClient, {
       [STATE_PATTERN]: esError(400, 'verification_exception', 'Unknown column [x]'),
@@ -527,14 +578,11 @@ describe('InventoryService.list', () => {
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
     expect(response.rows).toHaveLength(1);
-    expect(response.errors).toEqual([
-      {
-        indexPattern: STATE_PATTERN,
-        status: 400,
-        reason: 'verification_exception: Unknown column [x]',
-      },
+    expect(response.queries.map(({ error }) => error)).toEqual([
+      { kind: 'failed', status: 400, reason: 'verification_exception: Unknown column [x]' },
+      null,
     ]);
-    expect(JSON.stringify(response.errors)).not.toContain('at ');
+    expect(JSON.stringify(response.queries[0].error)).not.toContain('at ');
     expect(response).toMatchObject({ truncated: false });
   });
 
@@ -548,14 +596,14 @@ describe('InventoryService.list', () => {
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
     expect(response.rows).toEqual([]);
-    expect(response.errors).toEqual([
+    expect(response.queries.map(({ error }) => error)).toEqual([
       {
-        indexPattern: STATE_PATTERN,
+        kind: 'unusable',
         status: null,
         reason: `no readable index behind "${STATE_PATTERN}" maps @timestamp`,
       },
       {
-        indexPattern: OTEL_PATTERN,
+        kind: 'unusable',
         status: null,
         reason: expect.stringContaining(`no index behind "${OTEL_PATTERN}" maps every field`),
       },
@@ -572,7 +620,8 @@ describe('InventoryService.list', () => {
 
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
-    expect(response).toMatchObject({ rows: [], truncated: false, errors: [] });
+    expect(response).toMatchObject({ rows: [], truncated: false });
+    expect(response.queries.map(({ error }) => error)).toEqual([null, null]);
     expect(response.columns).toHaveLength(13);
   });
 
@@ -588,9 +637,15 @@ describe('InventoryService.list', () => {
     expect(response).toMatchObject({
       rows: [],
       truncated: false,
-      errors: [
-        { indexPattern: STATE_PATTERN, status: 403, reason: 'security_exception: unauthorized' },
-        { indexPattern: OTEL_PATTERN, status: null, reason: 'connect ECONNREFUSED' },
+      queries: [
+        {
+          indexPattern: STATE_PATTERN,
+          error: { kind: 'failed', status: 403, reason: 'security_exception: unauthorized' },
+        },
+        {
+          indexPattern: OTEL_PATTERN,
+          error: { kind: 'failed', status: null, reason: 'connect ECONNREFUSED' },
+        },
       ],
     });
   });
@@ -615,6 +670,97 @@ describe('InventoryService.list', () => {
     expect(response.columns.find(({ name }) => name === 'resource_id')).toEqual({
       name: 'resource_id',
       kind: 'attribute',
+    });
+  });
+
+  it('lists only the computed metric in unavailableColumns when a rate omitted under FROM shares its unmapped field', async () => {
+    const withRateOnSharedField = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: OTEL_PATTERN,
+            metrics: [
+              { name: 'network_bytes', field: 'host.network.bytes', agg: 'last' as const },
+              { name: 'network_rate', field: 'host.network.bytes', agg: 'sum_rate' as const },
+            ],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withRateOnSharedField]);
+    answerByPattern(esClient, {
+      [OTEL_PATTERN]: esqlResponse(
+        ['entity.id', 'kubernetes.node.name', 'network_bytes', 'last_seen'],
+        [],
+        { nullTyped: ['network_bytes'] }
+      ),
+    });
+
+    const response = await service.list({
+      type: withRateOnSharedField.type,
+      window: WINDOW,
+      limit: 10,
+    });
+
+    expect(response.unsupportedMetrics).toEqual([
+      {
+        indexPattern: OTEL_PATTERN,
+        engine: 'FROM',
+        column: 'network_rate',
+        field: 'host.network.bytes',
+        agg: 'sum_rate',
+      },
+    ]);
+    expect(response.unavailableColumns).toEqual([
+      { column: 'network_bytes', indexPattern: OTEL_PATTERN, field: 'host.network.bytes' },
+    ]);
+  });
+
+  it('lists rates omitted under FROM in unsupportedMetrics on list and plan', async () => {
+    const withRate = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: OTEL_PATTERN,
+            metrics: [
+              { name: 'cpu', field: 'system.cpu.pct', agg: 'last' as const },
+              { name: 'network_bytes', field: 'host.network.bytes', agg: 'sum_rate' as const },
+            ],
+          },
+        ],
+      },
+    };
+    const { service, esClient } = createService([withRate]);
+    answerByPattern(
+      esClient,
+      {
+        [OTEL_PATTERN]: esqlResponse(
+          ['entity.id', 'kubernetes.node.name', 'cpu', 'network_bytes', 'last_seen'],
+          []
+        ),
+      },
+      { timeSeries: [OTEL_PATTERN] }
+    );
+
+    const list = await service.list({ type: withRate.type, window: WINDOW, limit: 10 });
+    const plan = await service.plan({ type: withRate.type, window: WINDOW, limit: 10 });
+
+    expect(list.unsupportedMetrics).toEqual([
+      {
+        indexPattern: OTEL_PATTERN,
+        engine: 'FROM',
+        column: 'network_bytes',
+        field: 'host.network.bytes',
+        agg: 'sum_rate',
+      },
+    ]);
+    expect(plan.unsupportedMetrics).toEqual(list.unsupportedMetrics);
+    expect(list.columns.find(({ name }) => name === 'network_bytes')).toEqual({
+      name: 'network_bytes',
+      kind: 'metric',
+      agg: 'sum_rate',
     });
   });
 
@@ -651,7 +797,7 @@ describe('InventoryService.list', () => {
     expect(response).toMatchObject({ truncated: true });
   });
 
-  it('reports a partial result in errors, keeping its rows and not truncating', async () => {
+  it('marks a partial result partial, keeping its rows, not truncating and with no error', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(esClient, {
       [STATE_PATTERN]: esqlResponse(
@@ -667,17 +813,64 @@ describe('InventoryService.list', () => {
     const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
     expect(response.rows).toHaveLength(2);
-    expect(response).toMatchObject({
-      truncated: false,
-      errors: [
-        {
-          indexPattern: STATE_PATTERN,
-          status: null,
-          reason: 'partial result: some shards or clusters did not answer, so rows may be missing',
-        },
-      ],
+    expect(response).toMatchObject({ truncated: false });
+    expect(response.queries[0]).toMatchObject({
+      indexPattern: STATE_PATTERN,
+      isPartial: true,
+      error: null,
     });
-    expect(response.queries[0]).toMatchObject({ indexPattern: STATE_PATTERN, isPartial: true });
+  });
+
+  it('marks a partial result that is also unusable partial, with an unusable error', async () => {
+    const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
+    answerByPattern(esClient, {
+      [STATE_PATTERN]: esqlResponse(STATE_COLUMNS, [], {
+        nullTyped: STATE_COLUMNS,
+        isPartial: true,
+      }),
+      [OTEL_PATTERN]: esqlResponse(OTEL_COLUMNS, []),
+    });
+
+    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    expect(response.queries[0]).toMatchObject({
+      isPartial: true,
+      error: { kind: 'unusable', status: null, reason: expect.any(String) },
+    });
+  });
+
+  it('puts each query error on its own query when one pattern backs two sources', async () => {
+    const [stateSource, otelSource] = k8sDeploymentOtelAndAgentFixture.dynamic?.sources ?? [];
+    const legacyFilter = 'metricset.name == "state_deployment_legacy"';
+    const definition = {
+      ...k8sDeploymentOtelAndAgentFixture,
+      dynamic: { sources: [stateSource, otelSource, { ...stateSource, filter: legacyFilter }] },
+    };
+    const { service, esClient } = createService([definition]);
+    esClient.esql.query.mockImplementation(async ({ query }) => {
+      if (isProbe(query)) {
+        return probeResponse(false);
+      }
+      if (query.includes('state_deployment_legacy')) {
+        throw esError(403, 'security_exception', 'unauthorized').throws;
+      }
+      return patternOf(query) === STATE_PATTERN
+        ? esqlResponse(STATE_COLUMNS, [stateRow('payments', '2026-11-01T10:01:00.000Z')])
+        : esqlResponse(OTEL_COLUMNS, []);
+    });
+
+    const response = await service.list({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
+
+    const failed = response.queries.filter(({ error }) => error !== null);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({
+      indexPattern: STATE_PATTERN,
+      rowCount: 0,
+      error: { kind: 'failed', status: 403, reason: 'security_exception: unauthorized' },
+    });
+    expect(failed[0].esql).toContain('state_deployment_legacy');
+    expect(response.queries[0]).toMatchObject({ indexPattern: STATE_PATTERN, error: null });
+    expect(response.rows).toHaveLength(1);
   });
 
   it.each([
@@ -821,6 +1014,7 @@ describe('InventoryService.list diagnostics', () => {
       shards: null,
       isPartial: false,
       rowCount: 1,
+      error: null,
     });
   });
 
@@ -953,6 +1147,7 @@ describe('InventoryService.list diagnostics', () => {
       bytesRead: null,
       shards: null,
       isPartial: false,
+      error: null,
     });
   });
 
@@ -1077,10 +1272,10 @@ describe('InventoryService.plan', () => {
       { indexPattern: OTEL_PATTERN, engine: 'TS' },
       { indexPattern: OTEL_PATTERN, engine: 'FROM' },
     ]);
-    expect(plan.errors).toEqual([]);
+    expect(plan.probes.map(({ error }) => error)).toEqual([null, null]);
   });
 
-  it('reports a failed probe in errors, with no time-series answer and none of its queries', async () => {
+  it('reports a failed probe on the probe, with no time-series answer and none of its queries', async () => {
     const { service, esClient } = createService([k8sDeploymentOtelAndAgentFixture]);
     answerByPattern(esClient, answers, {
       timeSeries: [OTEL_PATTERN],
@@ -1090,13 +1285,18 @@ describe('InventoryService.plan', () => {
     const plan = await service.plan({ type: 'k8s.deployment', window: WINDOW, limit: 10 });
 
     expect(
-      plan.probes.map(({ indexPattern, hasTimeSeries }) => ({ indexPattern, hasTimeSeries }))
+      plan.probes.map(({ indexPattern, hasTimeSeries, error }) => ({
+        indexPattern,
+        hasTimeSeries,
+        error,
+      }))
     ).toEqual([
-      { indexPattern: STATE_PATTERN, hasTimeSeries: null },
-      { indexPattern: OTEL_PATTERN, hasTimeSeries: true },
-    ]);
-    expect(plan.errors).toEqual([
-      { indexPattern: STATE_PATTERN, status: 503, reason: 'timeout_exception: timed out' },
+      {
+        indexPattern: STATE_PATTERN,
+        hasTimeSeries: null,
+        error: { kind: 'failed', status: 503, reason: 'timeout_exception: timed out' },
+      },
+      { indexPattern: OTEL_PATTERN, hasTimeSeries: true, error: null },
     ]);
     expect(plan.queries.map(({ indexPattern, engine }) => ({ indexPattern, engine }))).toEqual([
       { indexPattern: OTEL_PATTERN, engine: 'TS' },
