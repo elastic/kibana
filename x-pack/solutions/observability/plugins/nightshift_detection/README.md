@@ -8,10 +8,13 @@ what they find as detection signals. The server is built with Kibana DI (`server
 `public/` holds one hidden page for the engine's developers, `/app/nightshiftDetectionDebug`. It
 calls `_tick` and `_reconcile` in the current space and shows what they return. **Set up this
 space** finds or creates the `nightshift_detection` service account as the current user and calls
-`_enable` with it; on stateful the account's role must exist first (`ensureNightshiftServiceAccountRoles`). It has no nav link
-and no gate besides the plugin being enabled, so it is deleted, with `public/` and the
-`nightshiftDetection` entry in `packages/kbn-rspack-optimizer/limits.yml`, before the plugin is
-turned on in any shipped config.
+`_enable` with it; on stateful the account's role must exist first (`ensureNightshiftServiceAccountRoles`). The header shows
+the engine's health (`/health`); **Runs** lists the space's newest run summaries through
+`GET /internal/nightshift/detection/_debug/runs` (`manage_nightshift`), and a run opens what each
+strategy did and noted. It has no nav link
+and no gate besides the plugin being enabled, so it is deleted, with `public/`, the `_debug` routes
+and the `nightshiftDetection` entry in `packages/kbn-rspack-optimizer/limits.yml`, before the plugin
+is turned on in any shipped config.
 
 ## Availability
 
