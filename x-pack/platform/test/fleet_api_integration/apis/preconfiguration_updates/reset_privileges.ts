@@ -12,6 +12,7 @@ import { setupTestUsers, testUsers } from '../test_users';
 
 const PRECONFIGURED_POLICY_ID = 'preconfigured-reset-policy';
 const RESET_ONE_PATH = `/internal/fleet/reset_preconfigured_agent_policies/${PRECONFIGURED_POLICY_ID}`;
+const DELETION_RECORD_TYPE = 'fleet-preconfiguration-deletion-record';
 
 // The reset routes run full Fleet setup and cleanup through the internal saved-object client, so a
 // role that holds the route's required privileges (Agents: All + Agent policies: All + Settings:
@@ -27,6 +28,14 @@ export default function (providerContext: FtrProviderContext) {
   const fleetAndAgents = getService('fleetAndAgents');
 
   const user = testUsers.fleet_reset_preconfig_role;
+
+  const resetAsRestrictedRole = () =>
+    supertestWithoutAuth
+      .post(RESET_ONE_PATH)
+      .set('kbn-xsrf', 'xxxx')
+      .set('elastic-api-version', '2023-10-31')
+      .set('x-elastic-internal-origin', 'Kibana')
+      .auth(user.username, user.password);
 
   describe('reset preconfigured agent policies privileges', function () {
     before(async () => {
@@ -49,6 +58,17 @@ export default function (providerContext: FtrProviderContext) {
       expect(res.item.is_preconfigured).to.be(true);
     });
 
+    it('lets a role with the reset-route privileges reset an existing preconfigured policy', async () => {
+      // Reset while the policy still exists exercises the handler's cleanup of the existing policy,
+      // its agents and its enrollment keys (the path Fleet's debug UI uses).
+      await resetAsRestrictedRole().expect(200);
+
+      const { body: res } = await supertest
+        .get(`/api/fleet/agent_policies/${PRECONFIGURED_POLICY_ID}`)
+        .expect(200);
+      expect(res.item.is_preconfigured).to.be(true);
+    });
+
     it('lets a role with the reset-route privileges restore a deleted preconfigured policy', async () => {
       // Delete the preconfigured policy first (as superuser). This writes a preconfiguration
       // deletion record, which normally stops setup from recreating the policy.
@@ -59,18 +79,23 @@ export default function (providerContext: FtrProviderContext) {
         .expect(200);
       await supertest.get(`/api/fleet/agent_policies/${PRECONFIGURED_POLICY_ID}`).expect(404);
 
+      // Confirm the deletion marker was written, so the reset below genuinely exercises deleting it.
+      const markersBefore = await kibanaServer.savedObjects.find({ type: DELETION_RECORD_TYPE });
+      expect(
+        markersBefore.saved_objects.some((so: any) => so.attributes.id === PRECONFIGURED_POLICY_ID)
+      ).to.be(true);
+
       // Reset as the restricted role. Restoring the policy requires deleting the deletion record and
       // re-running setup through the internal client — writes this role cannot perform directly via
       // the saved-objects API.
-      await supertestWithoutAuth
-        .post(RESET_ONE_PATH)
-        .set('kbn-xsrf', 'xxxx')
-        .set('elastic-api-version', '2023-10-31')
-        .set('x-elastic-internal-origin', 'Kibana')
-        .auth(user.username, user.password)
-        .expect(200);
+      await resetAsRestrictedRole().expect(200);
 
       // The deletion record was cleaned up and the preconfigured policy is back.
+      const markersAfter = await kibanaServer.savedObjects.find({ type: DELETION_RECORD_TYPE });
+      expect(
+        markersAfter.saved_objects.some((so: any) => so.attributes.id === PRECONFIGURED_POLICY_ID)
+      ).to.be(false);
+
       const { body: res } = await supertest
         .get(`/api/fleet/agent_policies/${PRECONFIGURED_POLICY_ID}`)
         .expect(200);
