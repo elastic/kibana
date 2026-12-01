@@ -16,11 +16,12 @@ import {
 import type { ToolingLog } from '@kbn/tooling-log';
 import { getConnectionConfig } from '../seed_ki_sample_data/lib/connection_config';
 import type { FlowResponse, FlowSend } from './flow';
+import type { SavedSetting } from './cleanup';
+import { createCleanup, createCleanupState, describeError, settleAttempt } from './cleanup';
 import { createMemorySmokeFlow, FlowTimeoutError } from './flow';
 import { basicAuthorization, createKibanaSend } from './kibana';
 import { createMemorySmokeScenario } from './scenario';
 
-const SESSION_MEMORY_DATA_STREAM = '.context-engine-session-memory';
 const DEFAULT_TIMEOUT_SECONDS = 180;
 const REMEMBERED_VISIBLE_TIMEOUT_MS = 60_000;
 const ES_REQUEST_TIMEOUT_MS = 30_000;
@@ -47,23 +48,10 @@ interface ConnectorSummary {
   config?: { provider?: string; taskType?: string };
 }
 
-interface SavedSetting {
-  path: string;
-  id: string;
-  previous: boolean | undefined;
-}
-
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const scopedPath = (spaceId: string, path: string) =>
   spaceId === 'default' ? path : `/s/${encodeURIComponent(spaceId)}${path}`;
-
-const describeError = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
-/** A 4xx other than a timeout means the server refused the request, so nothing was created. */
-const isDefinitiveRejection = (status: number | undefined): boolean =>
-  status !== undefined && status >= 400 && status < 500 && status !== 408;
 
 const readSetting = async (send: FlowSend, path: string, id: string): Promise<SavedSetting> => {
   const response = (await send({
@@ -202,157 +190,27 @@ run(
       maxRetries: 0,
     });
 
-    const savedSettings: SavedSetting[] = [];
-    let apiKeyId: string | undefined;
-    let rememberId: string | undefined;
-    // Set before the request is sent, so a create that Elasticsearch or Kibana commits after the
-    // response deadline is still removed. The names are unique to this run.
-    let aiIndexAttempted = false;
-    let backingIndexAttempted = false;
-    let apiKeyAttempted = false;
-    let aiIndexGone = false;
-    let backingIndexShared = false;
+    // The flags are set before each request is sent, so a create that Elasticsearch or Kibana
+    // commits after the response deadline is still removed. The names are unique to this run.
+    const state = createCleanupState();
     const apiKeyName = `memory-smoke-${scenario.runId}`;
-    let forgottenId: string | undefined;
-    let sessionMemoryCleanedFor: string | undefined | null = null;
-    let cleanupRun: Promise<void> = Promise.resolve();
-
-    // Only this message proves the AI index is gone. A bare 404 is also what the routes answer
-    // while Context Engine is off in the space, with the AI index still there.
-    const isAiIndexNotFound = (response: FlowResponse): boolean =>
-      response.status === 404 &&
-      (response.body as { message?: string } | null)?.message ===
-        `AI index '${scenario.aiIndexId}' not found`;
-
-    // Kibana keeps a backing store that other AI indices still use, and says so in the 200 body.
-    const keptSharedBackingStore = (errors: string[] | undefined): boolean =>
-      (errors ?? []).some((message) => message.startsWith('Did not delete the backing store'));
-
-    // One pass removes what exists now and is safe to repeat, so a resource that finishes being
-    // created after an earlier pass is removed by the next one. Only what the scenario created is touched.
-    // Once the scenario has settled and its last pass is done, nothing can be created late any more.
-    let esClosed = false;
-
-    const runCleanup = async () => {
-      if (esClosed) {
-        return;
-      }
-      const step = async (name: string, action: () => Promise<unknown>) => {
-        try {
-          await action();
-        } catch (error) {
-          log.warning(`Cleanup step "${name}" failed: ${describeError(error)}`);
-        }
-      };
-
-      if (rememberId && forgottenId !== rememberId) {
-        const id = rememberId;
-        forgottenId = id;
-        await step('forget the memory', () => cleanupFlow.forget([id]));
-      }
-      let aiIndexAbsent = aiIndexGone;
-      if (aiIndexAttempted && !aiIndexGone) {
-        await step('delete the AI index', async () => {
-          const deleted = await cleanupFlow.deleteAiIndex(scenario.aiIndexId, {
-            deleteKnowledgeIndicators: true,
-            deleteAutomations: true,
-          });
-          if (deleted.status === 200) {
-            // A confirmed delete is final, so later passes skip this step. A not-found answer is
-            // not: the registration may still be in flight and finish after this pass.
-            aiIndexGone = true;
-            aiIndexAbsent = true;
-          }
-          const errors =
-            deleted.status === 200 ? (deleted.body as { errors?: string[] }).errors : [];
-          if (keptSharedBackingStore(errors)) {
-            backingIndexShared = true;
-          }
-          if (isAiIndexNotFound(deleted)) {
-            aiIndexAbsent = true;
-            return;
-          }
-          if (deleted.status === 200 && !errors?.length) {
-            return;
-          }
-          log.warning(
-            `Deleting AI index ${scenario.aiIndexId} did not finish cleanly: HTTP ${
-              deleted.status
-            } ${JSON.stringify(deleted.body)}. Check for a leftover AI index, backing index or dreaming workflows.`
-          );
-          if (deleted.status !== 200) {
-            // The route removes the entry before it looks at the backing index, so a failure
-            // after that point leaves the entry gone. Ask, while Context Engine is still on.
-            aiIndexAbsent = isAiIndexNotFound(await cleanupFlow.getAiIndex(scenario.aiIndexId));
-          }
-        });
-      }
-      if (backingIndexAttempted && aiIndexAttempted && !aiIndexAbsent) {
-        log.warning(
-          `Keeping backing index ${scenario.backingIndex}: AI index ${scenario.aiIndexId} may still use it.`
-        );
-      } else if (backingIndexAttempted && backingIndexShared) {
-        // Already warned about with the delete result: Kibana kept it on purpose.
-      } else if (backingIndexAttempted) {
-        await step('delete the backing index', () =>
-          esClient.indices.delete({ index: scenario.backingIndex }, { ignore: [404] })
-        );
-      }
-      if (sessionMemoryCleanedFor !== (rememberId ?? undefined)) {
-        sessionMemoryCleanedFor = rememberId ?? undefined;
-        // Only these requests need to present themselves as Kibana to reach the system data stream.
-        const headers = { 'x-elastic-product-origin': 'kibana' };
-        // The tombstone from `_forget` is not searchable until the stream is refreshed.
-        await step('refresh the session memory stream', () =>
-          esClient.indices.refresh(
-            { index: SESSION_MEMORY_DATA_STREAM },
-            { ignore: [404], headers }
-          )
-        );
-        try {
-          await esClient.deleteByQuery(
-            {
-              index: SESSION_MEMORY_DATA_STREAM,
-              query: { term: { session_id: scenario.sessionId } },
-              refresh: true,
-            },
-            { ignore: [404], headers }
-          );
-        } catch (error) {
-          log.warning(
-            `Could not delete the session memory documents (${describeError(error)}). ` +
-              `Leftovers in ${SESSION_MEMORY_DATA_STREAM}: session ${scenario.sessionId}, memory ${
-                rememberId ?? 'none'
-              }.`
-          );
-        }
-      }
-      for (const setting of savedSettings.splice(0).reverse()) {
-        await step(`restore ${setting.id}`, () =>
-          writeSetting(
-            createKibanaSend({
-              kibanaUrl: config.kibanaUrl,
-              getAuthorization: () => basicAuthorization(detected.username, detected.password),
-            }),
-            setting,
-            setting.previous ?? null
-          )
-        );
-      }
-      if (apiKeyAttempted) {
-        const keyId = apiKeyId;
-        await step('invalidate the API key', () =>
-          esClient.security.invalidateApiKey(
-            keyId ? { ids: [keyId] } : { name: apiKeyName, owner: true }
-          )
-        );
-      }
-    };
-
-    const cleanup = () => {
-      cleanupRun = cleanupRun.then(runCleanup);
-      return cleanupRun;
-    };
+    const { cleanup, markClosed } = createCleanup({
+      state,
+      scenario,
+      apiKeyName,
+      log,
+      flow: cleanupFlow,
+      esClient,
+      restoreSetting: (setting: SavedSetting) =>
+        writeSetting(
+          createKibanaSend({
+            kibanaUrl: config.kibanaUrl,
+            getAuthorization: () => basicAuthorization(detected.username, detected.password),
+          }),
+          setting,
+          setting.previous ?? null
+        ),
+    });
 
     let markSettled: () => void = () => {};
     const mainSettled = new Promise<void>((resolve) => {
@@ -385,7 +243,7 @@ run(
       log.info(`Dreaming connector: ${connectorId}`);
 
       const spaceSettingsPath = scopedPath(spaceId, '/internal/kibana/settings');
-      savedSettings.push(
+      state.savedSettings.push(
         await readSetting(send, spaceSettingsPath, CONTEXT_ENGINE_ENABLED_SETTING_ID),
         await readSetting(
           send,
@@ -393,7 +251,7 @@ run(
           CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID
         )
       );
-      for (const setting of savedSettings) {
+      for (const setting of state.savedSettings) {
         await writeSetting(send, setting, true);
       }
       await sleep(SETTINGS_CACHE_WAIT_MS);
@@ -404,17 +262,17 @@ run(
         username: detected.username,
         password: detected.password,
       });
-      apiKeyAttempted = true;
+      state.apiKeyAttempted = true;
       const apiKey = await esClient.security
         .createApiKey({
           name: apiKeyName,
           expiration: '1h',
         })
         .catch((error: { statusCode?: number }) => {
-          apiKeyAttempted = !isDefinitiveRejection(error.statusCode);
+          settleAttempt(state, 'apiKeyAttempted', error.statusCode);
           throw error;
         });
-      apiKeyId = apiKey.id;
+      state.apiKeyId = apiKey.id;
       const { api_keys: keys } = await esClient.security.getApiKey({
         id: apiKey.id,
         with_profile_uid: true,
@@ -426,19 +284,19 @@ run(
       ensureActive();
       authorization = `ApiKey ${apiKey.encoded}`;
 
-      backingIndexAttempted = true;
+      state.backingIndexAttempted = true;
       await esClient.indices
         .create({ index: scenario.backingIndex })
         .catch((error: { statusCode?: number }) => {
           // A name that already exists is not this run's to delete.
-          backingIndexAttempted = !isDefinitiveRejection(error.statusCode);
+          settleAttempt(state, 'backingIndexAttempted', error.statusCode);
           throw error;
         });
       ensureActive();
-      aiIndexAttempted = true;
+      state.aiIndexAttempted = true;
       const registered = await flow.registerAiIndex(scenario.aiIndexId, scenario.backingIndex);
       if (registered.status !== 201) {
-        aiIndexAttempted = !isDefinitiveRejection(registered.status);
+        settleAttempt(state, 'aiIndexAttempted', registered.status);
         throw createFailError(
           `Registering the AI index failed: HTTP ${registered.status} ${JSON.stringify(registered.body)}`
         );
@@ -485,12 +343,12 @@ run(
           `_remember failed: HTTP ${remembered.status} ${JSON.stringify(remembered.body)}`
         );
       }
-      rememberId = remembered.body.id;
-      log.info(`Remembered memory ${rememberId} in session ${scenario.sessionId}`);
+      state.rememberId = remembered.body.id;
+      log.info(`Remembered memory ${state.rememberId} in session ${scenario.sessionId}`);
 
       try {
         await flow.waitUntilRememberedVisible({
-          rememberId,
+          rememberId: remembered.body.id,
           body,
           timeoutMs: REMEMBERED_VISIBLE_TIMEOUT_MS,
         });
@@ -535,7 +393,7 @@ run(
       log.error(failure);
     } finally {
       await cleanup();
-      esClosed = true;
+      markClosed();
       await esClient.close().catch(() => undefined);
       removeExitHook();
       markSettled();
