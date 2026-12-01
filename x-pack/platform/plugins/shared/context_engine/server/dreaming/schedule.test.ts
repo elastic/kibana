@@ -76,7 +76,12 @@ describe('createDreamingScheduleService', () => {
   let client: jest.Mocked<
     Pick<
       PluginScopedManagedWorkflowsApi,
-      'install' | 'uninstall' | 'execute' | 'ready' | 'listInstalledWorkflowStates'
+      | 'install'
+      | 'uninstall'
+      | 'execute'
+      | 'ready'
+      | 'listInstalledWorkflowStates'
+      | 'getInstalledWorkflowState'
     >
   >;
   let workflowsManagement: {
@@ -103,6 +108,7 @@ describe('createDreamingScheduleService', () => {
       execute: jest.fn(),
       ready: jest.fn().mockResolvedValue(undefined),
       listInstalledWorkflowStates: jest.fn().mockResolvedValue([]),
+      getInstalledWorkflowState: jest.fn().mockResolvedValue(null),
     };
     workflowsManagement = {
       updateWorkflow: jest.fn().mockResolvedValue(undefined),
@@ -776,13 +782,41 @@ describe('createDreamingScheduleService', () => {
       const options = { spaceId: SPACE, workflowIdSuffix: suffix, values };
       expect(client.install.mock.calls).toEqual([
         [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, options],
-        [CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID, options],
         [CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID, options],
       ]);
       expect(client.ready).toHaveBeenCalledTimes(1);
-      expect(client.install.mock.invocationCallOrder[2]).toBeLessThan(
+      expect(client.install.mock.invocationCallOrder[1]).toBeLessThan(
         client.ready.mock.invocationCallOrder[0]
       );
+    });
+
+    it('leaves a batch workflow that is already installed as it is', async () => {
+      client.listInstalledWorkflowStates.mockResolvedValue([
+        state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, { instanceKey: suffix }),
+      ]);
+      client.getInstalledWorkflowState.mockResolvedValue(
+        state(CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, { instanceKey: suffix })
+      );
+
+      await createService(workflowsManagement).upgradeInstalled();
+
+      expect(client.getInstalledWorkflowState).toHaveBeenCalledWith(
+        `${CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID}-${suffix}`,
+        SPACE
+      );
+      expect(client.install).not.toHaveBeenCalled();
+      expect(client.ready).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries the listing of installed workflows', async () => {
+      client.listInstalledWorkflowStates
+        .mockRejectedValueOnce(new Error('es down'))
+        .mockResolvedValue([]);
+
+      await createService(workflowsManagement).upgradeInstalled();
+
+      expect(client.listInstalledWorkflowStates).toHaveBeenCalledTimes(2);
+      expect(client.ready).toHaveBeenCalledTimes(1);
     });
 
     it('upgrades the installed workflows when none dream', async () => {

@@ -47,7 +47,6 @@ import { managedWorkflowIdSuffixFor } from '../utils/managed_workflow_suffix';
 
 type DreamingBatchDefinitionId =
   | typeof CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID
-  | typeof CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID
   | typeof CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID;
 
 /** Params for listing workflow runs during a manual dreaming trigger. */
@@ -100,9 +99,10 @@ export interface DreamingScheduleService {
     request: KibanaRequest;
   }): Promise<void>;
   /**
-   * Installs the batch workflows of every dreaming workflow already installed, from the values it
-   * was installed with, then upgrades the installed workflows of the plugin to their current
-   * versions. The batch workflows come first so no upgraded workflow runs without one.
+   * Installs the dreaming and relationships batch workflows that an installed workflow lacks, from
+   * the values it was installed with, then upgrades the installed workflows of the plugin to their
+   * current versions. The batch workflows come first so no upgraded workflow runs without one.
+   * A batch workflow that is already installed is left as it is.
    */
   upgradeInstalled(): Promise<void>;
   /** Removes the dreaming and maintenance workflows of an AI index. */
@@ -190,12 +190,11 @@ export const dreamingTemplateValuesFor = (
 
 const BATCH_DEFINITION_ID_BY_PARENT: ReadonlyMap<string, DreamingBatchDefinitionId> = new Map([
   [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID],
-  [
-    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
-    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
-  ],
   [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID],
 ]);
+
+const LISTING_RETRIES = 5;
+const LISTING_RETRY_MS = 2000;
 
 const DREAMING_WORKFLOWS = [
   {
@@ -500,7 +499,10 @@ export const createDreamingScheduleService = ({
 
     async upgradeInstalled() {
       const client = await getManagedWorkflowsClient();
-      const states = await client.listInstalledWorkflowStates();
+      const states = await pRetry(() => client.listInstalledWorkflowStates(), {
+        retries: LISTING_RETRIES,
+        minTimeout: LISTING_RETRY_MS,
+      });
       for (const { definitionId, spaceId, templateValues } of states) {
         const batchDefinitionId = definitionId
           ? BATCH_DEFINITION_ID_BY_PARENT.get(definitionId)
@@ -509,6 +511,10 @@ export const createDreamingScheduleService = ({
           continue;
         }
         const values = templateValues as unknown as ContextEngineDreamingWorkflowTemplateValues;
+        const batchWorkflowId = `${batchDefinitionId}-${values.instanceKey}`;
+        if (await client.getInstalledWorkflowState(batchWorkflowId, spaceId)) {
+          continue;
+        }
         await client.install(batchDefinitionId, {
           spaceId,
           workflowIdSuffix: values.instanceKey,
