@@ -923,7 +923,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
                 });
 
-                if (retryAt) return { runAt: retryAt, state: {} };
+                // A parked runner rests at Standard; interactive wake-ups raise it through runSoon.
+                if (retryAt) return { runAt: retryAt, state: {}, priority: TaskPriority.Standard };
 
                 if (taskAbortController.signal.aborted) {
                   stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
@@ -953,7 +954,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 }
                 if (execution && !isTerminalStatus(execution.status)) {
                   // Recreating the runner on the next wake-up would grant a new API key.
-                  // A parked runner rests at Standard; interactive wake-ups raise it through runSoon.
                   return {
                     runAt: new Date(Date.now() + WORKFLOW_PARKED_RUNNER_DELAY_MS),
                     state: {},

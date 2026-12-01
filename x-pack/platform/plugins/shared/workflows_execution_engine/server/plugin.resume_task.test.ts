@@ -522,7 +522,11 @@ describe('workflow:resume task runner event fields', () => {
 
     const result = await runner.run();
 
-    expect(result).toEqual({ runAt: idleTimeoutResumeAt, state: {} });
+    expect(result).toEqual({
+      runAt: idleTimeoutResumeAt,
+      state: {},
+      priority: TaskPriority.Standard,
+    });
     expect(setCustomTaskRunEventFields).not.toHaveBeenCalled();
   });
 
