@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import type { EsClient } from '@kbn/scout-oblt';
+import { expect } from '@kbn/scout-oblt/api';
 
 /**
  * The stack alerts-as-data write target Kibana provisions at boot: an alias over a concrete index on
@@ -14,32 +16,38 @@ import type { EsClient } from '@kbn/scout-oblt';
  */
 const STACK_ALERTS_INDEX = '.alerts-stack.alerts-default';
 
+// Kibana provisions the target asynchronously, so a cold run can reach the seeding before it exists.
+const ALERTS_TARGET_TIMEOUT_MS = 60_000;
+
 const ALERT_TIMESTAMP = '2026-11-01T10:00:00.000Z';
+
+const DEFAULT_SPACE_ID = 'default';
 
 interface SeededAlert {
   uuid: string;
   status: 'active' | 'recovered';
-  spaceIds: string[];
+  spaceId: string;
+}
+
+/** The alerts one run wrote, which is all its cleanup may remove. */
+export interface SeededEntityAlerts {
+  uuids: string[];
 }
 
 /**
- * Alerts grouped by the namespace and name of the archive's `checkout/cart-api` deployment: one
- * active in the default space, one recovered and one active in another space. Only the first one
- * counts for that deployment in the default space.
+ * Alerts grouped by the namespace and name of the archive's `checkout/cart-api` deployment. The test
+ * space gets one active and one recovered alert, so it counts 1 there. The default space is the
+ * control: it gets two active alerts, a different count, so a route that ignored the request's space
+ * would read 2 in the test space.
  */
-const SEEDED_ALERTS: SeededAlert[] = [
-  { uuid: 'entity-inventory-scout-active-default', status: 'active', spaceIds: ['default'] },
-  { uuid: 'entity-inventory-scout-recovered-default', status: 'recovered', spaceIds: ['default'] },
-  {
-    uuid: 'entity-inventory-scout-active-other-space',
-    status: 'active',
-    spaceIds: ['other-space'],
-  },
+const buildSeededAlerts = (testSpaceId: string, runId: string): SeededAlert[] => [
+  { uuid: `${runId}-test-space-active`, status: 'active', spaceId: testSpaceId },
+  { uuid: `${runId}-test-space-recovered`, status: 'recovered', spaceId: testSpaceId },
+  { uuid: `${runId}-default-active-1`, status: 'active', spaceId: DEFAULT_SPACE_ID },
+  { uuid: `${runId}-default-active-2`, status: 'active', spaceId: DEFAULT_SPACE_ID },
 ];
 
-const SEEDED_ALERT_UUIDS = SEEDED_ALERTS.map(({ uuid }) => uuid);
-
-const buildAlertDoc = ({ uuid, status, spaceIds }: SeededAlert) => ({
+const buildAlertDoc = ({ uuid, status, spaceId }: SeededAlert) => ({
   '@timestamp': ALERT_TIMESTAMP,
   'event.action': status === 'active' ? 'active' : 'close',
   'event.kind': 'signal',
@@ -59,27 +67,40 @@ const buildAlertDoc = ({ uuid, status, spaceIds }: SeededAlert) => ({
   'kibana.alert.grouping': {
     kubernetes: { namespace: 'checkout', deployment: { name: 'cart-api' } },
   },
-  'kibana.space_ids': spaceIds,
+  'kibana.space_ids': [spaceId],
   'kibana.version': '8.0.0',
 });
 
-/** Removes the seeded alerts, wherever a previous run left them. */
-export const cleanEntityAlerts = async (esClient: EsClient): Promise<void> => {
+/** Removes the alerts a run seeded, by the ids it generated. */
+export const cleanEntityAlerts = async (
+  esClient: EsClient,
+  { uuids }: SeededEntityAlerts
+): Promise<void> => {
   await esClient.deleteByQuery({
     index: '.alerts-stack.*',
-    query: { terms: { 'kibana.alert.uuid': SEEDED_ALERT_UUIDS } },
+    query: { terms: { 'kibana.alert.uuid': uuids } },
     conflicts: 'proceed',
     refresh: true,
     ignore_unavailable: true,
   });
 };
 
-/** Writes the seeded alerts, replacing any a previous run left behind. */
-export const seedEntityAlerts = async (esClient: EsClient): Promise<void> => {
-  await cleanEntityAlerts(esClient);
+/** Writes this run's alerts, with ids unique to it, once the alerts target exists. */
+export const seedEntityAlerts = async (
+  esClient: EsClient,
+  testSpaceId: string
+): Promise<SeededEntityAlerts> => {
+  await expect
+    .poll(() => esClient.indices.exists({ index: STACK_ALERTS_INDEX }), {
+      timeout: ALERTS_TARGET_TIMEOUT_MS,
+      message: `${STACK_ALERTS_INDEX} was not created`,
+    })
+    .toBe(true);
+
+  const alerts = buildSeededAlerts(testSpaceId, `entity-inventory-scout-${randomUUID()}`);
   // `create` rather than `index`: on serverless the target is a data stream, which only accepts
   // `create` write operations.
-  const operations = SEEDED_ALERTS.flatMap((alert) => [
+  const operations = alerts.flatMap((alert) => [
     { create: { _index: STACK_ALERTS_INDEX, _id: alert.uuid } },
     buildAlertDoc(alert),
   ]);
@@ -90,4 +111,5 @@ export const seedEntityAlerts = async (esClient: EsClient): Promise<void> => {
     );
     throw new Error(`Failed to seed the entity inventory alerts: ${failures.join('; ')}`);
   }
+  return { uuids: alerts.map(({ uuid }) => uuid) };
 };

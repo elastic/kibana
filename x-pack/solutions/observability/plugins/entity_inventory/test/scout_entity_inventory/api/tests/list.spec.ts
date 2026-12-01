@@ -10,12 +10,10 @@ import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import {
   apiTest,
-  cleanEntityAlerts,
   INTERNAL_HEADERS,
   K8S_FIXTURE_READER_ROLE,
   K8S_FIXTURE_READER_WITHOUT_AGENT_TSDS_ROLE,
   listPath,
-  seedEntityAlerts,
   TYPES_PATH,
 } from '../fixtures';
 
@@ -88,10 +86,6 @@ interface ListResponse {
     field: string;
     agg: string;
   }>;
-  alertCounts?: {
-    byEntityId: Record<string, number>;
-    errors: Array<{ indexPattern: string; kind: string; status: number | null; reason: string }>;
-  };
 }
 
 apiTest.describe(
@@ -100,17 +94,9 @@ apiTest.describe(
   () => {
     let adminCookieHeader: Record<string, string>;
 
-    apiTest.beforeAll(async ({ samlAuth, esClient }) => {
-      // Internal routes are called by the browser with a session cookie, not an API key.
+    // Internal routes are called by the browser with a session cookie, not an API key.
+    apiTest.beforeAll(async ({ samlAuth }) => {
       ({ cookieHeader: adminCookieHeader } = await samlAuth.asInteractiveUser('admin'));
-      // One active alert in the default space, one recovered alert and one active alert in another
-      // space, all grouped by cart-api's namespace and name; see `fixtures/alerts.ts`. Only a
-      // request with `includeAlertCounts` reads them.
-      await seedEntityAlerts(esClient);
-    });
-
-    apiTest.afterAll(async ({ esClient }) => {
-      await cleanEntityAlerts(esClient);
     });
 
     const postList = (
@@ -863,24 +849,5 @@ apiTest.describe(
         expect(truncated).toBe(false);
       }
     );
-
-    apiTest(
-      'counts only the active alerts of the current space for an entity whose identity they reproduce',
-      async ({ apiClient }) => {
-        const response = await postList(apiClient, { ...WINDOW, includeAlertCounts: true });
-
-        expect(response).toHaveStatusCode(200);
-        const { alertCounts }: ListResponse = response.body;
-        expect(alertCounts?.byEntityId[CART_API_ID]).toBe(1);
-        expect(alertCounts?.errors).toStrictEqual([]);
-      }
-    );
-
-    apiTest('returns no alert counts without includeAlertCounts', async ({ apiClient }) => {
-      const response = await postList(apiClient, WINDOW);
-
-      expect(response).toHaveStatusCode(200);
-      expect('alertCounts' in response.body).toBe(false);
-    });
   }
 );
