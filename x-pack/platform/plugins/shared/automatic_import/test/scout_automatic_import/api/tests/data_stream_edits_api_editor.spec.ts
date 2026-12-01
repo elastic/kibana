@@ -111,6 +111,10 @@ apiTest.describe(
           ({ name }: { name: string }) => name === 'scout.bytes'
         );
         expect(bytesMapping?.type).toBe('long');
+        const portMapping = after.body.field_mapping.find(
+          ({ name }: { name: string }) => name === 'scout.rules.port'
+        );
+        expect(portMapping?.type).toBe('long');
         const bytes = after.body.results.map(
           (document: { scout?: { bytes?: unknown } }) => document.scout?.bytes
         );

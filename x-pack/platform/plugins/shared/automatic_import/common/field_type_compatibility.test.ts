@@ -167,6 +167,15 @@ describe('getFieldTypeCompatibility', () => {
     expect(getFieldTypeCompatibility('date', ['2024-13-01']).issue).toBe('not_date');
     expect(getFieldTypeCompatibility('date', ['2024-03-05T25:00']).issue).toBe('not_date');
     expect(getFieldTypeCompatibility('date', ['2024-02-29T23:59:59Z']).status).toBe('compatible');
+    expect(getFieldTypeCompatibility('date', ['2024-03-05T10:15:30+99:99']).issue).toBe('not_date');
+    expect(getFieldTypeCompatibility('date', ['2024-03-05T10:15:30+19:00']).issue).toBe('not_date');
+    expect(
+      getFieldTypeCompatibility('date', [
+        '2024-03-05T10:15:30+05:30',
+        '2024-03-05T10:15:30-18:00',
+        '2024-03-05T10:15+0100',
+      ]).status
+    ).toBe('compatible');
     expect(getFieldTypeCompatibility('date', [true]).issue).toBe('not_date');
   });
 

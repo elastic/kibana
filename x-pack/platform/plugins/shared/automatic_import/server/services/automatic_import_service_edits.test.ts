@@ -854,6 +854,29 @@ describe('AutomaticImportService data stream edits', () => {
       });
     });
 
+    it('looks up the failing processor for at most 20 samples and blames the rest by value', async () => {
+      parsedSamples = parsedSamples.map((sample) => ({ ...sample, bytes: '+7' }));
+      samplesIndexService.getSamplesForDataStream.mockResolvedValue(
+        Array.from({ length: 25 }, (_, index) => `s${index + 1}`)
+      );
+
+      const result = await applyEdits({
+        processors: [USER_PROCESSOR, generatedConvert('bytes', 'long')],
+      });
+
+      const verboseCalls = esClient.ingest.simulate.mock.calls.filter(
+        ([request]) => request.verbose
+      );
+      expect(verboseCalls).toHaveLength(1);
+      expect(verboseCalls[0][0].docs).toHaveLength(20);
+      expect(result).toEqual({
+        status: 'failure',
+        field_errors: [
+          { name: 'bytes', issue: 'convert_failed', failing_documents: 25, total_documents: 25 },
+        ],
+      });
+    });
+
     it.each(['tagless', 'none'] as const)(
       'reports samples the generated convert fails on when on_failure is %s',
       async (mode) => {
@@ -1224,6 +1247,46 @@ describe('AutomaticImportService data stream edits', () => {
   });
 
   describe('telemetry for rejected saves', () => {
+    it('reports an approval-lock rejection as approved, with the attempted type change', async () => {
+      integrationAttributes = {
+        integration_id: 'int_1',
+        status: 'approved',
+        metadata: { last_approved_data_stream_ids: ['ds_1'] },
+      };
+      (dataStreamAttributes.result as Doc).field_mapping = [
+        { name: 'bytes', type: 'keyword', is_ecs: false },
+      ];
+
+      await expect(applyEdits({ changes: [{ name: 'bytes', type: 'long' }] })).rejects.toThrow(
+        "can't be edited after it is approved"
+      );
+      expect(getReportedEdits()).toEqual(
+        expect.objectContaining({
+          outcome: 'field_errors',
+          dataStreamApproved: true,
+          fieldTypeChangeCount: 1,
+          typeChanges: ['keyword:long'],
+        })
+      );
+    });
+
+    it('reports the attempted type changes of a save rejected for its values', async () => {
+      (dataStreamAttributes.result as Doc).field_mapping = [
+        { name: 'port', type: 'keyword', is_ecs: false },
+      ];
+
+      const result = await applyEdits({ changes: [{ name: 'port', type: 'long' }] });
+
+      expect(result.status).toBe('failure');
+      expect(getReportedEdits()).toEqual(
+        expect.objectContaining({
+          outcome: 'field_errors',
+          fieldTypeChangeCount: 1,
+          typeChanges: ['keyword:long'],
+        })
+      );
+    });
+
     it('reports an invalid pipeline once, and not for a preview', async () => {
       esClient.ingest.simulate.mockRejectedValue(
         new Error('No processor type exists with name [x]')

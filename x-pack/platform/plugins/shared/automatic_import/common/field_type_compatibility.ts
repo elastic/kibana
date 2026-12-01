@@ -108,6 +108,16 @@ const EPOCH_MILLIS_PATTERN = /^-?\d+(\.\d+)?$/;
 const DATE_PARTS_PATTERN =
   /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2})(?::(\d{2})(?::(\d{2}))?)?)?)?)?/;
 
+// A UTC offset after the time, such as `+05:30`. Offsets range from -18:00 to +18:00.
+const OFFSET_PATTERN = /T.*[+-](\d{2}):?(\d{2})?$/;
+
+const hasValidOffset = (value: string): boolean => {
+  const [, hours, minutes = '00'] = OFFSET_PATTERN.exec(value) ?? [];
+  if (hours === undefined) return true;
+  const totalMinutes = Number(hours) * 60 + Number(minutes);
+  return Number(minutes) < 60 && totalMinutes <= 18 * 60;
+};
+
 /** Checks that the month, day, and time exist, for example rejecting `2024-02-30`. */
 const hasValidDateParts = (value: string): boolean => {
   const [, year, month = '01', day = '01', hour = '00', minute = '00', second = '00'] =
@@ -122,7 +132,8 @@ const hasValidDateParts = (value: string): boolean => {
     dayNumber <= daysInMonth &&
     Number(hour) < 24 &&
     Number(minute) < 60 &&
-    Number(second) < 60
+    Number(second) < 60 &&
+    hasValidOffset(value)
   );
 };
 

@@ -101,6 +101,9 @@ const MAX_PIPELINE_ERROR_GROUPS = 10;
 // A verbose simulate returns a copy of the document after every processor, so its size grows with
 // the processor count.
 const MAX_PROCESSORS_FOR_FAILING_TAGS = 500;
+// Verbose simulation returns a document per processor and sample, so it only runs for a few
+// samples. The others are blamed by which converted values they left unconverted.
+const MAX_SAMPLES_FOR_FAILING_TAGS = 20;
 
 /**
  * Derives the integration status from its data streams.
@@ -987,17 +990,9 @@ export class AutomaticImportService {
     params: ApplyDataStreamEditsParams,
     telemetry: EditsTelemetry
   ): Promise<ApplyDataStreamEditsResponse> {
-    const { setContext, report } = telemetry;
+    const { report } = telemetry;
     const pipeline = parseIngestPipeline(params.ingestPipeline);
-    const loaded = await this.loadEditableDataStream(params);
-    setContext({
-      dataStreamApproved: loaded.isApproved,
-      pipelineChanged: !isEqual(
-        stripFieldTypeProcessors(pipeline),
-        stripFieldTypeProcessors(loaded.savedPipeline)
-      ),
-      fieldTypeOverrideCount: loaded.savedOverrides.length,
-    });
+    const loaded = await this.loadEditableDataStream(params, pipeline, telemetry);
     const fail = (response: DataStreamEditsFailure): DataStreamEditsFailure => {
       const issues = response.field_errors.map(({ issue }) => issue ?? 'unknown');
       report(response.pipeline_errors ? 'pipeline_errors' : 'field_errors', {
@@ -1019,21 +1014,45 @@ export class AutomaticImportService {
   }
 
   /**
-   * Reads the data stream and checks the edit is allowed. The version is checked first, so a
-   * draft opened before reanalysis gets a conflict and reloads.
+   * Reads the data stream and checks the edit is allowed. The telemetry context is set first, so
+   * rejections are reported with it. The version is checked before the status, so a draft opened
+   * before reanalysis gets a conflict and reloads.
    */
-  private async loadEditableDataStream({
-    integrationId,
-    dataStreamId,
-    changes,
-    version,
-  }: ApplyDataStreamEditsParams): Promise<LoadedDataStream> {
+  private async loadEditableDataStream(
+    { integrationId, dataStreamId, changes, version }: ApplyDataStreamEditsParams,
+    pipeline: Pipeline,
+    { setContext }: EditsTelemetry
+  ): Promise<LoadedDataStream> {
     assert(this.savedObjectService, 'Saved Objects service not initialized.');
     const dataStreamSO = await this.savedObjectService.getDataStream(dataStreamId, integrationId);
     assert(
       dataStreamSO.version,
       `Data stream ${dataStreamId} is missing its saved object version.`
     );
+    const { isApproved, approvedFieldTypes } = await this.getApproval(
+      integrationId,
+      dataStreamSO.attributes
+    );
+    const savedResult = dataStreamSO.attributes.result;
+    const savedTypes = new Map(
+      (savedResult?.field_mapping ?? []).map(({ name, type }) => [name, type])
+    );
+    const attemptedTypeChanges = changes
+      .filter(({ name, type }) => savedTypes.get(name) !== type)
+      .map(({ name, type }) => `${savedTypes.get(name) ?? 'unknown'}:${type}`);
+    setContext({
+      dataStreamApproved: isApproved,
+      pipelineChanged:
+        savedResult?.ingest_pipeline !== undefined &&
+        !isEqual(
+          stripFieldTypeProcessors(pipeline),
+          stripFieldTypeProcessors(savedResult.ingest_pipeline as Pipeline)
+        ),
+      fieldTypeOverrideCount: (dataStreamSO.attributes.field_type_overrides ?? []).length,
+      fieldTypeChangeCount: attemptedTypeChanges.length,
+      typeChanges: attemptedTypeChanges.slice(0, MAX_TELEMETRY_TYPE_CHANGES),
+    });
+
     // Previews and saves without changes never reach the versioned write, so check here too.
     if (version !== dataStreamSO.version) {
       throw SavedObjectsErrorHelpers.createConflictError(
@@ -1045,10 +1064,6 @@ export class AutomaticImportService {
     if (jobInfo?.status !== TASK_STATUSES.completed || !result?.ingest_pipeline) {
       throw new Error(`Data stream ${dataStreamId} has not completed yet`);
     }
-    const { isApproved, approvedFieldTypes } = await this.getApproval(
-      integrationId,
-      dataStreamSO.attributes
-    );
     if (isApproved && changes.length > 0) {
       throw new InvalidFieldTypeChangeError(
         `Field types of data stream ${dataStreamId} can't be edited after it is approved`
@@ -1264,7 +1279,7 @@ export class AutomaticImportService {
     // mapping isn't compared: it can differ from the stored one (field order, or fields from
     // documents analysis left out) without any edit.
     if (isEqual(finalPipeline, savedPipeline) && isEqual(overrides, savedOverrides)) {
-      report('saved');
+      report('saved', { fieldTypeChangeCount: 0, typeChanges: [] });
       return {
         status: 'saved',
         ...(await this.getDataStreamResults(integrationId, dataStreamId)),
@@ -1417,12 +1432,14 @@ export class AutomaticImportService {
     );
     if (failedIndexes.length === 0) return new Map();
 
+    const lookedUpIndexes = failedIndexes.slice(0, MAX_SAMPLES_FOR_FAILING_TAGS);
     const tags = await this.getFailingProcessorTags(
       esClient,
       finalPipeline,
-      failedIndexes.map((index) => samples[index]),
+      lookedUpIndexes.map((index) => samples[index]),
       abortSignal
     );
+    // An undefined tag means the failing processor is unknown, so the value check decides.
     return new Map(failedIndexes.map((index, position) => [index, tags[position]]));
   }
 

@@ -100,6 +100,12 @@ apiTest.describe(
         });
         expect(after.body.version).not.toBe(before.body.version);
         expect(after.body.ingest_pipeline).toStrictEqual(BREAKING_PIPELINE);
+        // The data stream stays locked to the approved types, including the removed field.
+        expect(after.body.data_stream_approved).toBe(true);
+        const removedApprovedType = after.body.approved_field_types.find(
+          ({ name }: { name: string }) => name === 'scout.bytes'
+        );
+        expect(removedApprovedType?.type).toBe('keyword');
 
         // A saved change sends the integration back for approval.
         const integration = await apiClient.get(
