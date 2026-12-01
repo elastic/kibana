@@ -88,7 +88,12 @@ const planAttributeValues = async (
         const probeErrors: AttributeValuesSourceError[] = [];
         probes.forEach((probe, indexPattern) => {
           if (probe.failed) {
-            probeErrors.push({ indexPattern, status: probe.status, reason: probe.reason });
+            probeErrors.push({
+              indexPattern,
+              kind: 'failed',
+              status: probe.status,
+              reason: probe.reason,
+            });
           }
         });
         const failedPatterns = new Set(probeErrors.map(({ indexPattern }) => indexPattern));
@@ -172,7 +177,11 @@ export const listAttributeValues = async (
   outcomes.forEach((outcome, position) => {
     const { plan } = runnable[position];
     if (outcome.status === 'rejected') {
-      errors.push({ indexPattern: plan.indexPattern, ...toErrorDetail(outcome.reason) });
+      errors.push({
+        indexPattern: plan.indexPattern,
+        kind: 'failed',
+        ...toErrorDetail(outcome.reason),
+      });
       return;
     }
     // `last_seen` is `MAX(@timestamp)`: typed `null` when no readable index behind the pattern maps
@@ -181,6 +190,7 @@ export const listAttributeValues = async (
     if (lastSeen === undefined || lastSeen.type === 'null') {
       errors.push({
         indexPattern: plan.indexPattern,
+        kind: 'noReadableIndex',
         status: null,
         reason: noReadableIndexReason(plan.indexPattern),
       });
@@ -189,6 +199,7 @@ export const listAttributeValues = async (
     if (outcome.value.isPartial) {
       errors.push({
         indexPattern: plan.indexPattern,
+        kind: 'partial',
         status: null,
         reason: partialValuesReason(),
       });

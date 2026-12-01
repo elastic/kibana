@@ -407,7 +407,11 @@ describe('listAttributeValues', () => {
 
       expect(response.values).toEqual(['eu']);
       expect(response.errors).toEqual([
-        expect.objectContaining({ indexPattern: STATE, reason: expect.stringContaining('shard') }),
+        expect.objectContaining({
+          indexPattern: STATE,
+          kind: 'failed',
+          reason: expect.stringContaining('shard'),
+        }),
       ]);
     });
 
@@ -423,6 +427,7 @@ describe('listAttributeValues', () => {
       expect(response.errors).toEqual([
         expect.objectContaining({
           indexPattern: KUBELET,
+          kind: 'failed',
           reason: expect.stringContaining('probe failure'),
         }),
       ]);
@@ -443,6 +448,7 @@ describe('listAttributeValues', () => {
       expect(response.errors).toEqual([
         {
           indexPattern: KUBELET,
+          kind: 'noReadableIndex',
           status: null,
           reason: `no readable index behind "${KUBELET}" maps @timestamp`,
         },
@@ -459,6 +465,7 @@ describe('listAttributeValues', () => {
       expect(response.errors).toEqual([
         expect.objectContaining({
           indexPattern: KUBELET,
+          kind: 'partial',
           reason: expect.stringContaining('partial'),
         }),
       ]);

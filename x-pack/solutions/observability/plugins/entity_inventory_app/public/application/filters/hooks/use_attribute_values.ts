@@ -63,7 +63,7 @@ export const useAttributeValues = (params: AttributeValuesParams) => {
       )
       .then(({ values, invalidSelections, truncated, errors }) => {
         if (!controller.signal.aborted) {
-          const isComplete = !truncated && errors.length === 0;
+          const isComplete = !truncated && errors.every(({ kind }) => kind === 'noReadableIndex');
           setState({
             values,
             invalidSelections: isComplete ? invalidSelections : [],

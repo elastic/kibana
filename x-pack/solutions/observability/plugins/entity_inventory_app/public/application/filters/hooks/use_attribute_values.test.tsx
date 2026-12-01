@@ -86,7 +86,9 @@ describe('useAttributeValues', () => {
   it('does not report a selection as invalid when a source failed', async () => {
     mockGetFilterValues.mockResolvedValue(
       response(['linux'], ['windows'], {
-        errors: [{ indexPattern: 'metrics-system.*', status: 403, reason: 'no readable index' }],
+        errors: [
+          { indexPattern: 'metrics-system.*', kind: 'failed', status: 403, reason: 'forbidden' },
+        ],
       })
     );
 
@@ -94,6 +96,47 @@ describe('useAttributeValues', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.values).toEqual(['linux']);
+    expect(result.current.invalidSelections).toEqual([]);
+  });
+
+  it('still reports a selection as invalid when a source has no readable index', async () => {
+    mockGetFilterValues.mockResolvedValue(
+      response(['linux'], ['windows'], {
+        errors: [
+          {
+            indexPattern: 'metrics-hostmetricsreceiver.otel-*',
+            status: null,
+            kind: 'noReadableIndex',
+            reason: 'no readable index behind "metrics-hostmetricsreceiver.otel-*" maps @timestamp',
+          },
+        ],
+      })
+    );
+
+    const { result } = render({ ...params, selected: ['windows'] });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.values).toEqual(['linux']);
+    expect(result.current.invalidSelections).toEqual(['windows']);
+  });
+
+  it('does not report a selection as invalid when the values are partial', async () => {
+    mockGetFilterValues.mockResolvedValue(
+      response(['linux'], ['windows'], {
+        errors: [
+          {
+            indexPattern: 'metrics-system.*',
+            status: null,
+            kind: 'partial',
+            reason: 'partial result: some shards or clusters did not answer, so values may be missing',
+          },
+        ],
+      })
+    );
+
+    const { result } = render({ ...params, selected: ['windows'] });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
     expect(result.current.invalidSelections).toEqual([]);
   });
 
