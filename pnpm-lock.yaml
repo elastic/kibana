@@ -2951,6 +2951,9 @@ importers:
       '@kbn/node-libs-browser-webpack-plugin':
         specifier: workspace:*
         version: link:src/platform/packages/private/kbn-node-libs-browser-webpack-plugin
+      '@kbn/notification-center-components':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-notification-center-components
       '@kbn/notification-center-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/notification_center
@@ -9311,6 +9314,8 @@ importers:
   x-pack/platform/packages/shared/kbn-mcp-client: {}
 
   x-pack/platform/packages/shared/kbn-nightshift-ai: {}
+
+  x-pack/platform/packages/shared/kbn-notification-center-components: {}
 
   x-pack/platform/packages/shared/kbn-profiler-cli: {}
 
