@@ -128,6 +128,8 @@ export function buildIndexPatternField(
           standard_deviation: true,
         }
       : undefined,
+    // Time zones a date field allows for aggregations; a date histogram on it must use UTC if listed.
+    ...(field.timeZone ? { timeZone: field.timeZone } : {}),
   };
 
   // Simplifies tests by hiding optional properties instead of undefined

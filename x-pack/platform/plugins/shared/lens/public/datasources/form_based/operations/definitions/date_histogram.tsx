@@ -37,6 +37,7 @@ import {
 import { updateColumnParam } from '../layer_helpers';
 import type { FieldBasedOperationErrorMessage, OperationDefinition, ParamEditorProps } from '.';
 import { getInvalidFieldMessage } from './helpers';
+import { getDateHistogramTimeZone } from '../../get_date_histogram_time_zone';
 import { TIME_SHIFT_MULTIPLE_DATE_HISTOGRAMS } from '../../../../user_messages_ids';
 
 const { isValidInterval } = search.aggs;
@@ -185,8 +186,20 @@ export const dateHistogramOperation: OperationDefinition<
     dateRange,
     data,
     indexPattern,
+    uiSettings,
   }: ParamEditorProps<DateHistogramIndexPatternColumn>) {
     const field = currentColumn && indexPattern.getFieldByName(currentColumn.sourceField);
+    const autoInterval =
+      data.search.aggs.calculateAutoTimeExpression(
+        { from: dateRange.fromDate, to: dateRange.toDate },
+        AUTO_INTERVAL,
+        true,
+        getDateHistogramTimeZone(
+          indexPattern,
+          currentColumn.sourceField,
+          uiSettings.get(UI_SETTINGS.DATEFORMAT_TZ)
+        )
+      ) || '1h';
     const intervalIsRestricted =
       field!.aggregationRestrictions && field!.aggregationRestrictions.date_histogram;
 
@@ -254,11 +267,7 @@ export const dateHistogramOperation: OperationDefinition<
       label: i18n.translate('xpack.lens.indexPattern.autoIntervalLabel', {
         defaultMessage: 'Auto ({interval})',
         values: {
-          interval:
-            data.search.aggs.calculateAutoTimeExpression({
-              from: dateRange.fromDate,
-              to: dateRange.toDate,
-            }) || '1h',
+          interval: autoInterval,
         },
       }),
       key: AUTO_INTERVAL,
@@ -356,10 +365,7 @@ export const dateHistogramOperation: OperationDefinition<
                   const newFixedInterval =
                     !currentColumn.params.ignoreTimeRange &&
                     currentColumn.params.interval === AUTO_INTERVAL
-                      ? data.search.aggs.calculateAutoTimeExpression({
-                          from: dateRange.fromDate,
-                          to: dateRange.toDate,
-                        }) || '1h'
+                      ? autoInterval
                       : undefined;
 
                   if (newFixedInterval) {

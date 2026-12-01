@@ -16,12 +16,12 @@ export const getDateHistogramTimeZone = (
   sourceField: string | undefined,
   configuredTimeZone: string | undefined
 ): string | undefined => {
-  if (!sourceField) {
+  const field = sourceField ? indexPattern.getFieldByName(sourceField) : undefined;
+  if (!field) {
     return configuredTimeZone;
   }
-  const { fields, typeMeta } = indexPattern.spec;
-  if (fields?.[sourceField]?.timeZone?.includes('UTC')) {
+  if (field.timeZone?.includes('UTC')) {
     return 'UTC';
   }
-  return typeMeta?.aggs?.date_histogram?.[sourceField]?.time_zone ?? configuredTimeZone;
+  return field.aggregationRestrictions?.date_histogram?.time_zone ?? configuredTimeZone;
 };

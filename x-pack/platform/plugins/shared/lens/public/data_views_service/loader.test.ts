@@ -356,6 +356,17 @@ describe('loader', () => {
       );
       expect(field.meta).toEqual(true);
     });
+    it('should keep the time zones a date field allows', async () => {
+      const field = buildIndexPatternField({
+        name: 'timestamp',
+        displayName: 'timestamp',
+        type: 'date',
+        aggregatable: true,
+        searchable: true,
+        timeZone: ['UTC'],
+      } as DataViewField);
+      expect(field.timeZone).toEqual(['UTC']);
+    });
   });
 
   describe('ensureESQLTimeFieldOnAdHocDataViews', () => {

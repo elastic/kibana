@@ -5,16 +5,20 @@
  * 2.0.
  */
 
-import type { IndexPattern } from '@kbn/lens-common';
+import type { IndexPattern, IndexPatternField } from '@kbn/lens-common';
 import { getDateHistogramTimeZone } from './get_date_histogram_time_zone';
 
-const indexPatternWith = (spec: object): IndexPattern => ({ spec } as unknown as IndexPattern);
+const indexPatternWith = (field: Partial<IndexPatternField>): IndexPattern =>
+  ({
+    getFieldByName: (name: string) =>
+      name === '@timestamp' ? { name, type: 'date', ...field } : undefined,
+  }) as unknown as IndexPattern;
 
 describe('getDateHistogramTimeZone', () => {
   it('uses the configured time zone by default', () => {
-    expect(
-      getDateHistogramTimeZone(indexPatternWith({ fields: {} }), '@timestamp', 'Asia/Kolkata')
-    ).toBe('Asia/Kolkata');
+    expect(getDateHistogramTimeZone(indexPatternWith({}), '@timestamp', 'Asia/Kolkata')).toBe(
+      'Asia/Kolkata'
+    );
   });
 
   it('uses the configured time zone without a source field', () => {
@@ -24,17 +28,15 @@ describe('getDateHistogramTimeZone', () => {
   });
 
   it('forces UTC for a field that requires it', () => {
-    const indexPattern = indexPatternWith({ fields: { '@timestamp': { timeZone: ['UTC'] } } });
+    const indexPattern = indexPatternWith({ timeZone: ['UTC'] });
 
     expect(getDateHistogramTimeZone(indexPattern, '@timestamp', 'Asia/Kolkata')).toBe('UTC');
   });
 
   it('uses the rollup time zone of the field', () => {
     const indexPattern = indexPatternWith({
-      typeMeta: {
-        aggs: {
-          date_histogram: { '@timestamp': { agg: 'date_histogram', time_zone: 'Europe/Rome' } },
-        },
+      aggregationRestrictions: {
+        date_histogram: { agg: 'date_histogram', time_zone: 'Europe/Rome' },
       },
     });
 

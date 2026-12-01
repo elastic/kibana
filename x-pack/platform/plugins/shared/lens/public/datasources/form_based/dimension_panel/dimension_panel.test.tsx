@@ -237,7 +237,7 @@ describe('FormBasedDimensionEditor', () => {
       uniqueLabel: 'stuff',
       filterOperations: () => true,
       storage: {} as IStorageWrapper,
-      uiSettings: {} as IUiSettingsClient,
+      uiSettings: { get: jest.fn() } as unknown as IUiSettingsClient,
       http: {} as HttpSetup,
       fieldFormats: fieldFormatsServiceMock.createStartContract(),
       unifiedSearch: unifiedSearchPluginMock.createStartContract(),

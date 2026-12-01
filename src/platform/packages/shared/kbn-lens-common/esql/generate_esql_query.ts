@@ -9,7 +9,6 @@
 
 import { esql } from '@elastic/esql';
 import { UI_SETTINGS, convertIntervalToEsInterval } from '@kbn/data-plugin/common';
-import { getAutoDateBucketTarget } from '@kbn/data-service';
 import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import { TIME_SYSTEM_PARAMS, escapeEsqlColumnName } from '@kbn/esql-language';
 import moment from 'moment';
@@ -257,7 +256,8 @@ export function generateEsqlQuery(
     queryParts.push(timeFilter);
   }
 
-  const histogramBarsTarget = getAutoDateBucketTarget((key) => uiSettings.get(key));
+  // ES|QL BUCKET aligns in dateFormat:tz with a fixed target, so time shifts round the same way.
+  const timeZone = ianaTimeZoneOrUtc(uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ));
   const absDateRange = convertToAbsoluteDateRange(dateRange, nowInstant);
 
   const hasDateHistogram = esAggEntries.some(([, col]) => col.operationType === 'date_histogram');
@@ -360,12 +360,11 @@ export function generateEsqlQuery(
     const rawResult = toESQL(
       {
         ...col,
-        timeShift: resolveTimeShift(
-          col.timeShift,
-          absDateRange,
-          histogramBarsTarget,
-          hasDateHistogram
-        ),
+        timeShift: resolveTimeShift(col.timeShift, absDateRange, {
+          targetBars: AUTO_TARGET_NUMBER_OF_BUCKETS,
+          timeZone,
+          hasDateHistogram,
+        }),
       },
       wrapInFilter || wrapInTimeFilter ? `${colId}-metric` : colId,
       indexPattern,
@@ -533,7 +532,7 @@ export function generateEsqlQuery(
               ? pickDateRounding(AUTO_TARGET_NUMBER_OF_BUCKETS, {
                   from,
                   to,
-                  timeZone: ianaTimeZoneOrUtc(uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ)),
+                  timeZone,
                 }).nominalMs
               : DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
         } else {
@@ -557,12 +556,11 @@ export function generateEsqlQuery(
     const rawResult = toESQL(
       {
         ...col,
-        timeShift: resolveTimeShift(
-          col.timeShift,
-          absDateRange,
-          histogramBarsTarget,
-          hasDateHistogram
-        ),
+        timeShift: resolveTimeShift(col.timeShift, absDateRange, {
+          targetBars: AUTO_TARGET_NUMBER_OF_BUCKETS,
+          timeZone,
+          hasDateHistogram,
+        }),
       },
       wrapInFilter || wrapInTimeFilter ? `${colId}-metric` : colId,
       indexPattern,

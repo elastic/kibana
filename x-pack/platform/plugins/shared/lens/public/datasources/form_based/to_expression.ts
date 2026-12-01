@@ -13,8 +13,7 @@ import type {
   EsaggsExpressionFunctionDefinition,
   IndexPatternLoadExpressionFunctionDefinition,
 } from '@kbn/data-plugin/public';
-import { UI_SETTINGS } from '@kbn/data-plugin/public';
-import { queryToAst } from '@kbn/data-plugin/common';
+import { getAutoDateBucketTarget, queryToAst } from '@kbn/data-plugin/common';
 import type {
   ExpressionAstExpression,
   ExpressionAstExpressionBuilder,
@@ -158,12 +157,22 @@ function getExpressionForLayer(
   if (referenceEntries.length || esAggEntries.length) {
     let aggs: ExpressionAstExpressionBuilder[] = [];
     const expressions: ExpressionAstFunction[] = [];
-    const histogramBarsTarget = uiSettings.get(UI_SETTINGS.HISTOGRAM_BAR_TARGET);
+    const histogramBarsTarget = getAutoDateBucketTarget((key) => uiSettings.get(key));
     const dateHistogramColumn = firstDateHistogramColumn?.[1];
     const dateHistogramField =
       (dateHistogramColumn && 'sourceField' in dateHistogramColumn
         ? dateHistogramColumn.sourceField
         : undefined) || indexPattern.timeFieldName;
+    const dateHistogramTimeZone = getDateHistogramTimeZone(
+      indexPattern,
+      dateHistogramField,
+      uiSettings.get('dateFormat:tz')
+    );
+    const timeShiftRounding = {
+      targetBars: histogramBarsTarget,
+      timeZone: dateHistogramTimeZone,
+      hasDateHistogram,
+    };
 
     sortedReferences(referenceEntries).forEach((colId) => {
       const col = columns[colId];
@@ -174,11 +183,7 @@ function getExpressionForLayer(
             dateRange,
             now: nowInstant,
             targetBars: histogramBarsTarget,
-            timeZone: getDateHistogramTimeZone(
-              indexPattern,
-              dateHistogramField,
-              uiSettings.get('dateFormat:tz')
-            ),
+            timeZone: dateHistogramTimeZone,
           })
         );
       }
@@ -216,12 +221,7 @@ function getExpressionForLayer(
           let aggAst = def.toEsAggsFn(
             {
               ...col,
-              timeShift: resolveTimeShift(
-                col.timeShift,
-                absDateRange,
-                histogramBarsTarget,
-                hasDateHistogram
-              ),
+              timeShift: resolveTimeShift(col.timeShift, absDateRange, timeShiftRounding),
             },
             wrapInFilter || wrapInTimeFilter ? `${aggId}-metric` : aggId,
             indexPattern,
@@ -244,21 +244,11 @@ function getExpressionForLayer(
                     schema: 'bucket',
                     filter: col.filter && queryToAst(col.filter),
                     timeWindow: wrapInTimeFilter ? col.reducedTimeRange : undefined,
-                    timeShift: resolveTimeShift(
-                      col.timeShift,
-                      absDateRange,
-                      histogramBarsTarget,
-                      hasDateHistogram
-                    ),
+                    timeShift: resolveTimeShift(col.timeShift, absDateRange, timeShiftRounding),
                   }),
                 ]),
                 customMetric: buildExpression({ type: 'expression', chain: [aggAst] }),
-                timeShift: resolveTimeShift(
-                  col.timeShift,
-                  absDateRange,
-                  histogramBarsTarget,
-                  hasDateHistogram
-                ),
+                timeShift: resolveTimeShift(col.timeShift, absDateRange, timeShiftRounding),
               }
             ).toAst();
           }
