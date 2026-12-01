@@ -10,3 +10,4 @@
 export type * from './src/types';
 export * from './src/schemas';
 export * from './src/yaml';
+export { getInstallFormConnectorTypes } from './src/install_form/connector_types';

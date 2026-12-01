@@ -115,7 +115,8 @@ on serverless and stateful.
   never moves the page. The filters are in the URL, so a reload or a shared link keeps them; the
   router drops a value longer than the KPI route accepts (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
-  URL, so a reload or Share keeps it) and the KPI row (sessions, users, error rate). The crash-free card and the sections of the sibling issues
+  URL, so a reload or Share keeps it) and the KPI row (sessions, users, error rate, average cold
+  start, average warm start; see **App start** below). The crash-free card and the sections of the sibling issues
   (health summary, release health, stability, users, performance, views) join the page as those
   issues fill them, rather than showing placeholders. Every KPI uses `ComparedKpiPanel`: the current
   value and a tooltip with the calculation and, with Compare on, its change against the previous
@@ -171,8 +172,36 @@ on serverless and stateful.
   the filter off. Each chart has a one-line header (an `h3` and an info tip with the
   calculation), so both plots line up, and a legend below it (hover a release to spotlight it,
   click to hide it); dragging over one narrows the time range. Session shares show one decimal at
-  most (`formatKpiPercent`). The crash rate (#64) and the cold start (#68) join the table's columns and
-  the charts later.
+  most (`formatKpiPercent`). The table also shows each release's average cold start (see **App
+  start**). The crash rate (#64) joins the table's columns and the charts later.
+- **App start** (`common/mobile/app_starts.ts`). Our definition: the duration the SDK reports in
+  the `elastic.app.start` log event (`attributes.elastic.app.start.duration`, in milliseconds), from
+  the launch to the first frame. A **cold** start (`start.type: cold`) starts the app's process; a
+  **warm** start (`warm`) brings back an app whose process was still running. The two differ by
+  about 10×, so they are never averaged together. `hot` is reserved by the SDKs and left out, and
+  so is a start without a type. Starts above **60 seconds** (`MAX_APP_START_MS`), or below 0, are
+  left out too: a process started in the background (by a push, a background fetch or iOS prewarm)
+  draws its first frame only when the user opens the app, and a few of those would pull an average
+  far up. EDOT iOS doesn't flag prewarmed starts yet, so one that finishes under 60 seconds still
+  counts; once it does, they are left out too. The duration is read with `TO_DOUBLE`, as dynamic
+  mapping makes it a `long` in a backing index whose first value was whole. `withAppStartDurations`
+  adds a `cold_start_ms` and a `warm_start_ms` column (null on any other document) and
+  `appStartStats()` their `AVG` and `COUNT`, in the same `STATS` as the KPIs and the release
+  stats, so the tiles and the release column need no query of their own; `kpiStats()` stays as it
+  is for the applications list. Every value comes with the starts it averages, shown in its
+  tooltip. The **Health summary** tiles show the averages against the previous period (a rise is
+  red, but a change under 2%, `NEGLIGIBLE_RELATIVE_CHANGE`, stays neutral, as on every compared
+  KPI) and read "No data" when no start of the type counts in the readable data (older SDKs, EDOT
+  React Native before its native SDKs send it, or logs the user can't read); while comparing, the
+  tooltip still names the previous period's starts. The release table's **Avg. cold start** holds back a release under 100
+  sessions, as its error rate, and shows a dash without cold starts. The **Performance** section
+  (`mobile_overview/performance/`), below the release health, draws each average over time from
+  `GET .../mobile_applications/{serviceName}/app_starts` (the releases route's params): every
+  bucket of the range (the empty ones from the same date histogram, `getBucketTimestamps`), with a
+  gap where a bucket had no starts and the count in its tooltip. It has its own error state with a
+  retry, and the toolbar's refresh reloads it. Start and end points differ between tools, so these
+  numbers won't match the Play Console's or Xcode Organizer's, and an SDK started late in the app's
+  launch shortens cold starts or turns them into warm ones.
 
 ## Pages
 
@@ -545,7 +574,10 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   error click opens to its uncaught exception (type, message and stack trace when the event has
   them) and, like an error, a **View trace** link when the event has a trace id.
   Every page view opens a visit, so loading the same URL again is a visit of its own with the web
-  vitals it measured, and the visits add up to the summary's `page_view_count`.
+  vitals it measured, and the visits add up to the summary's `page_view_count`. A page load's
+  visit starts with its `documentLoad` span, when the navigation started, as EDOT Browser logs its
+  `browser.navigation` (with `same_document: false`) only at `DOMContentLoaded`: the errors the
+  loading page throws stay on it.
 - **States:** a 404 leads back to the list; a timeline cut at the event limit is flagged.
 
 ## Sessions
@@ -630,7 +662,10 @@ it never left the page it landed on, counted from the distinct pages it saw rath
 views, as a browser can report more than one of those for the same page. Sessions without a captured
 page (only clicks or errors) aren't bounces, and the bounce rate is over sessions with at least one
 page view. `page_view_count` counts
-page loads and in-app navigations (`documentLoad`, `browser.navigation`); `page_load_count`,
+page loads and in-app navigations, which EDOT Browser both logs as `browser.navigation`. Its
+`documentLoad` span is left out: since 1.0 it is sent for every page load, so counting it too
+would count each load twice. Summaries built before this change keep the double count until their
+session gets new events, as it didn't bump `SESSIONS_VERSION`. `page_load_count`,
 `js_error_count` and the HTTP request counts use the applications list's own definitions. The
 summary also keeps a lowercased `search` field (`wildcard`) of the session id, user, browser, OS,
 country, city and pages, which the list's search matches anywhere in.
@@ -766,7 +801,9 @@ Mobile events arrive late more often than browser ones: both SDKs buffer them on
 device is offline, and send a crash on the next launch, with that launch's resource. A crash so
 ranks below every other event for the attributes. EDOT iOS gives it the send time as its
 `@timestamp` and the crash time as its `observed_timestamp`, so a crash counts at the earlier of
-the two. As events have no ingest time to query by, every
+the two; `common/mobile/crash_time.ts` is the only code that reads `observed_timestamp`, for the
+summaries and the Crashes tab alike, until EDOT iOS sets `@timestamp` to the crash time
+([rum-dev#107](https://github.com/elastic/rum-dev/issues/107)). As events have no ingest time to query by, every
 hour, once the regular run has caught up, the task also rebuilds every session with an event in the
 24 hours before its checkpoint, with what is left of the run's time; a pass that doesn't finish
 carries on from where it stopped on the next runs, and one that fails keeps the regular run's
@@ -775,7 +812,13 @@ its own window, so it never drops events the regular run has already summarized.
 session is rebuilt from 48 hours before its window rather than 24, the longest session and the
 latest crash, so a crash sent up to 24 hours late still sees all of its session; one sent later is
 left out, as its session's rebuild could miss its other events and replace the full summary with a
-partial one. The session ids decide what is read, so the range barely matters: 2 to 24 hours took
+partial one, and the Crashes tab leaves it out too, so both count the same crashes. It still
+shows that its group crashed on its release, so a group's history keeps it, dated when it happened,
+for "New in" and "First seen", reading reports sent up to 30 days after the range. An observed time more than 30 days before `@timestamp`, such as an exporter's zero, is
+unset rather than late: that crash counts at its `@timestamp`, as in the Crashes tab. Discover
+filters its time field on its range before the query runs, so the Crashes tab's Discover links use
+`@timestamp`, which every crash has: until rum-dev#107, they leave out the iOS crashes of a past
+range sent after it ended. The session ids decide what is read, so the range barely matters: 2 to 24 hours took
 the same time. Events
 that arrive more than 24 hours late are only summarized when another event of their session arrives.
 

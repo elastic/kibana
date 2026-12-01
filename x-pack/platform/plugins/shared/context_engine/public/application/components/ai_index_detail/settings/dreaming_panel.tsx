@@ -54,6 +54,7 @@ import { useSaveDreamingConfig } from '../../../hooks/use_save_dreaming_config';
 import {
   draftBuildsAnything,
   draftOf,
+  isDreamingSetUp,
   typesOfDraft,
   type DreamingConfigDraft,
 } from '../../dreaming_config/dreaming_config_editor';
@@ -85,7 +86,10 @@ const notSetUpDescription = i18n.translate(
 );
 const scheduleDescription = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.dreaming.scheduleDescription',
-  { defaultMessage: 'How often dreaming runs.' }
+  {
+    defaultMessage:
+      'How often dreaming runs when it is caught up. While memories are waiting, the next run is queued as soon as the previous one ends, and runs after any other dreaming workflow already queued for this AI index.',
+  }
 );
 const intervalPrependLabel = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.dreaming.intervalLabel',
@@ -410,7 +414,7 @@ export const DreamingPanel = ({ aiIndex }: DreamingPanelProps) => {
     onAwaitedObserved: clearStartedExecutionIds,
   });
   const dreaming = savedDreaming ?? DREAMING_DISABLED;
-  const isSetUp = dreaming.enabled || draftBuildsAnything(draftOf(dreaming));
+  const isSetUp = isDreamingSetUp(dreaming);
 
   const renderContent = () => {
     if (isLoading) {
