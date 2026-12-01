@@ -51,6 +51,15 @@ describe('renderBoundedMustache', () => {
       );
     });
 
+    it('charges missed lookups for every enclosing context they walk through', () => {
+      const misses = Array.from({ length: 1000 }, (_, i) => `{{m${i}}}`).join('');
+      const a = Array.from({ length: 20 }, () => ({}));
+      const deep = `{{#a}}${'{{#b}}'.repeat(99)}${misses}${'{{/b}}'.repeat(99)}{{/a}}`;
+
+      expect(() => renderBoundedMustache(`{{#a}}${misses}{{/a}}`, { a })).not.toThrow();
+      expect(() => renderBoundedMustache(deep, { a, b: {} })).toThrow(MustacheRenderLimitError);
+    });
+
     it('charges for iterating a section over an array even when the body emits nothing', () => {
       const a = Array.from({ length: 100 }, () => ({}));
       expect(() => renderBoundedMustache('{{#a}}{{/a}}', { a }, { maxOperations: 20 })).toThrow(

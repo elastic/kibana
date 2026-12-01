@@ -26,9 +26,10 @@ const DEFAULT_LIMITS: Required<MustacheRenderLimits> = {
 
 const LOOKUP_TOKEN_TYPES = new Set(['name', '&', '#', '^']);
 
-// Mustache steps into the data once per dotted segment, so a long name costs more than one.
-const tokenCost = ([type, value]: string[]): number =>
-  LOOKUP_TOKEN_TYPES.has(type) ? value.split('.').length : 1;
+// Mustache steps into the data once per dotted segment, and a missed lookup retries in every
+// enclosing context. Each lookup is charged that worst case up front, so hits are overcharged.
+const tokenCost = ([type, value]: string[], contextDepth: number): number =>
+  LOOKUP_TOKEN_TYPES.has(type) ? value.split('.').length * contextDepth : 1;
 
 class BoundedWriter extends Mustache.Writer {
   private operations = 0;
@@ -40,7 +41,8 @@ class BoundedWriter extends Mustache.Writer {
   }
 
   private chargeOperations(tokens: string[][]): void {
-    this.operations += tokens.reduce((sum, token) => sum + tokenCost(token), 1);
+    const contextDepth = this.depth + 1;
+    this.operations += tokens.reduce((sum, token) => sum + tokenCost(token, contextDepth), 1);
     if (this.operations > this.limits.maxOperations) {
       throw new MustacheRenderLimitError(
         `Template exceeds the maximum render complexity of ${this.limits.maxOperations} operations.`
