@@ -14,6 +14,7 @@ import {
   getNotUpgradeableMessage,
   isAgentUpgradeAvailable,
   isAgentUpgradeableToVersion,
+  differsOnlyInPatch,
 } from './is_agent_upgradeable';
 
 const getAgent = ({
@@ -532,5 +533,39 @@ describe('isAgentUpgrading', () => {
         })
       )
     ).toBe(true);
+  });
+});
+
+describe('differsOnlyInPatch', () => {
+  it('compares double-digit patches numerically', () => {
+    expect(differsOnlyInPatch('9.4.10', '9.4.2')).toBe(true);
+    expect(differsOnlyInPatch('9.4.10', '9.4.9')).toBe(true);
+    expect(differsOnlyInPatch('9.4.2', '9.4.10')).toBe(false);
+    expect(differsOnlyInPatch('9.4.10', '9.4.2', false)).toBe(true);
+  });
+
+  it('handles equal patches based on allowEqualPatch', () => {
+    expect(differsOnlyInPatch('9.4.2', '9.4.2')).toBe(true);
+    expect(differsOnlyInPatch('9.4.2', '9.4.2', false)).toBe(false);
+  });
+
+  it('returns false when major or minor differ', () => {
+    expect(differsOnlyInPatch('9.5.0', '9.4.2')).toBe(false);
+    expect(differsOnlyInPatch('10.4.2', '9.4.2')).toBe(false);
+  });
+
+  it('ignores suffixes when comparing patch numbers', () => {
+    expect(differsOnlyInPatch('9.4.10-SNAPSHOT', '9.4.2')).toBe(true);
+    expect(differsOnlyInPatch('9.4.10+build202612010000', '9.4.9')).toBe(true);
+  });
+
+  it('orders +build versions of the same patch above the plain patch', () => {
+    expect(differsOnlyInPatch('9.4.1+build202612010000', '9.4.1', false)).toBe(true);
+    expect(differsOnlyInPatch('9.4.1', '9.4.1+build202612010000', false)).toBe(false);
+  });
+
+  it('returns false when a patch is missing', () => {
+    expect(differsOnlyInPatch('9.4', '9.4.2')).toBe(false);
+    expect(differsOnlyInPatch('9.4', '9.4')).toBe(false);
   });
 });
