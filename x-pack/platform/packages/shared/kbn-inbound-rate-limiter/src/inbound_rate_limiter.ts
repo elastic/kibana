@@ -75,7 +75,16 @@ const retryAfterSeconds = (
 export class InboundRateLimiter<Budget extends string> {
   private readonly windows = new Map<Budget, Map<string, WindowState>>();
 
-  constructor(private readonly config: InboundRateLimitConfig<Budget>) {}
+  constructor(private readonly config: InboundRateLimitConfig<Budget>) {
+    for (const [budget, { windowMs }] of Object.entries<InboundRateLimitBudgetConfig>(
+      config.budgets
+    )) {
+      // A zero window makes the estimate NaN, and a NaN count never denies.
+      if (!Number.isFinite(windowMs) || windowMs <= 0) {
+        throw new Error(`[${budget}] windowMs must be a positive number, got ${windowMs}`);
+      }
+    }
+  }
 
   /** Returns denied when the key is already over the budget. Does not increment. */
   peek(budget: Budget, key: string): InboundRateLimitDecision {

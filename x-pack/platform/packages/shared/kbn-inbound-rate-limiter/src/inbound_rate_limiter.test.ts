@@ -173,12 +173,17 @@ describe('InboundRateLimiter', () => {
   });
 
   it('allows a peek for an untracked key when the map is full of live keys', () => {
-    const limiter = new InboundRateLimiter(config({ maxKeys: 1 }));
+    const limiter = new InboundRateLimiter(
+      config({ maxKeys: 1, remoteAddress: { limit: 1, windowMs: WINDOW_MS } })
+    );
 
     limiter.record('remoteAddress', 'ip-1');
+    // The map is full, so this failure is dropped and ip-2 stays allowed.
     limiter.record('remoteAddress', 'ip-2');
-
-    expect(limiter.peek('remoteAddress', 'ip-1')).toEqual({ allowed: true });
+    expect(limiter.peek('remoteAddress', 'ip-1')).toEqual({
+      allowed: false,
+      retryAfterSeconds: 60,
+    });
     expect(limiter.peek('remoteAddress', 'ip-2')).toEqual({ allowed: true });
     expect(limiter.peek('remoteAddress', 'ip-3')).toEqual({ allowed: true });
   });
@@ -218,6 +223,15 @@ describe('InboundRateLimiter', () => {
     });
     expect(limiter.consume('target', 'c1')).toEqual({ allowed: true });
   });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rejects a window of %p ms',
+    (windowMs) => {
+      expect(() => new InboundRateLimiter(config({ target: { limit: 1, windowMs } }))).toThrow(
+        `[target] windowMs must be a positive number, got ${windowMs}`
+      );
+    }
+  );
 
   it('reads each budget name the caller passes', () => {
     const limiter = new InboundRateLimiter<'socket' | 'page' | 'workflow'>({

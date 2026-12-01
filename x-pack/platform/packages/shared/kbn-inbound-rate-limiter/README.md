@@ -21,7 +21,14 @@ limiter.record('remoteAddress', ip); // counts a failed attempt
 limiter.consume('page', pageKey); // counts an accepted request and returns the decision
 ```
 
-A denied decision has `retryAfterSeconds`, from 1 second up to the window. A full key map denies a new key until old windows expire. A peek of an unknown key is always allowed.
+A denied decision has `retryAfterSeconds`, from 1 second up to the window. A peek of an unknown key is always allowed.
+
+Each budget keeps at most `maxKeys` keys. Keys whose windows ended are removed only when the map is full. While the map is full of live keys:
+
+- `consume` denies a new key.
+- `record` drops the attempt for a new key, and a later `peek` of that key stays allowed. So the `peek` and `record` pattern does not limit failed attempts for new keys until old windows end. Choose a `maxKeys` above the number of keys you expect in two windows.
+
+`windowMs` must be a positive number. The constructor throws otherwise.
 
 ## `InboundAdmission`
 
