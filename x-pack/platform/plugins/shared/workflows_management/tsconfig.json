@@ -53,7 +53,6 @@
     "@kbn/features-plugin",
     "@kbn/workflows-execution-engine",
     "@kbn/task-manager-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/core-application-common",
     "@kbn/security-plugin-types-server",
     "@kbn/spaces-plugin",
@@ -150,6 +149,7 @@
     "@kbn/recently-accessed",
     "@kbn/crypto-browser",
     "@kbn/usage-collection-plugin",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": ["target/**/*"]
 }

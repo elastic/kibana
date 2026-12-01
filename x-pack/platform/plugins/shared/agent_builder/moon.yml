@@ -72,7 +72,6 @@ dependsOn:
   - '@kbn/safer-lodash-set'
   - '@kbn/core-http-server-mocks'
   - '@kbn/cloud-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/inference-common'
   - '@kbn/core-ui-settings-server-mocks'
   - '@kbn/core-saved-objects-server-mocks'
@@ -162,6 +161,7 @@ dependsOn:
   - '@kbn/core-http-browser-mocks'
   - '@kbn/projects-solutions-groups'
   - '@kbn/flyout-template'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

@@ -23,10 +23,10 @@ dependsOn:
   - '@kbn/code-editor'
   - '@kbn/core'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/security-plugin-types-common'
   - '@kbn/security-plugin-types-server'
   - '@kbn/ui-theme'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package

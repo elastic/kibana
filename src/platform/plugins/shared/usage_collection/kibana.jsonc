@@ -16,8 +16,6 @@
     "requiredPlugins": [
       "screenshotMode"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ]
+    "requiredBundles": []
   }
 }

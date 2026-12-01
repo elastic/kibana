@@ -19,9 +19,7 @@
       "home",
       "security"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ],
+    "requiredBundles": [],
     "enabledOnAnonymousPages": true,
     "extraPublicDirs": [
       "common/constants"

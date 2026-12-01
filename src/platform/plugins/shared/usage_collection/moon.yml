@@ -18,7 +18,6 @@ project:
   sourceRoot: src/platform/plugins/shared/usage_collection
 dependsOn:
   - '@kbn/core'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/analytics'
   - '@kbn/config-schema'
   - '@kbn/screenshot-mode-plugin'
@@ -34,6 +33,7 @@ dependsOn:
   - '@kbn/core-saved-objects-utils-server'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/lazy-object'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

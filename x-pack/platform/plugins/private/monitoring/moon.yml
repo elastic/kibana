@@ -22,7 +22,6 @@ dependsOn:
   - '@kbn/home-plugin'
   - '@kbn/navigation-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/alerting-plugin'
   - '@kbn/app-header'
@@ -70,6 +69,7 @@ dependsOn:
   - '@kbn/kql'
   - '@kbn/cloud-connect-plugin'
   - '@kbn/scout'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
