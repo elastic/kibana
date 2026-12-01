@@ -253,6 +253,25 @@ describe('collectEsqlDiagnostics', () => {
         }),
       ]);
     });
+
+    it('reports a parser error after a Liquid span that spans several lines', async () => {
+      // Masking turns the span's newline into a space, so the parser sees LIMIT
+      // on line 3. Line 3 of the original text is inside the span.
+      const { diagnostics } = await collectEsqlDiagnostics(
+        workflow(
+          esqlStep(
+            'multiline_liquid',
+            'FROM logs-app\n| WHERE host.name == "{{ inputs\n.host }}"\nLIMIT 10'
+          )
+        ),
+        {}
+      );
+      expect(diagnostics).toEqual([
+        expect.objectContaining({
+          message: expect.stringMatching(/mismatched input 'LIMIT'.*\(line 12, column 9\)$/),
+        }),
+      ]);
+    });
   });
 
   describe('quoted scalars with escapes', () => {
