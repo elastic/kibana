@@ -119,7 +119,7 @@ For ECH deployments pinned to a different Agentless host, set `xpack.fleet.agent
 
 Use the default space and a user with APM settings write access in all spaces. Send requests through Kibana’s internal HTTP client, which sets the required headers.
 
-1. Send `PUT /internal/apm/rum` with `{"enabled":true,"allowed_origins":["https://example.org"]}`. Confirm the response contains `"published":true`.
+1. Send `PUT /internal/apm/rum` with `{"enabled":true,"allowed_origins":["https://example.org"]}`. Confirm the response contains `"published":true`. Kibana asks Agentless API to validate the policy before saving it, so an invalid origin such as `"https://example.org/path"` returns 400 and nothing is saved.
 2. Send `POST /internal/apm/rum/client_tokens`. Copy the token from the response. Kibana stores only the digest and token metadata. A response with `"published":false` means the change was saved and Task Manager will retry publication.
-3. Delete the target's Kubernetes `RUMConfig` in the local test cluster. Within the next Task Manager interval (one minute), check that Agentless API again returns the same active token ID from `GET /api/v2/rum/client_tokens`.
+3. Delete the target's Kubernetes `RUMConfig` in the local test cluster. Within the next Task Manager interval (one minute), check that Agentless API again returns the same active token ID from `GET /api/extensions/v1alpha1/rum-config/client-tokens`.
 4. Send `DELETE /internal/apm/rum/client_tokens/{id}` to revoke the token and verify it stays absent after another publish. Send `DELETE /internal/apm/rum` to publish a deletion revision.

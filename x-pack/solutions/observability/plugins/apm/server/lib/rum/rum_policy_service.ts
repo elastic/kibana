@@ -106,30 +106,20 @@ export class RumPolicyService {
   }
 
   public async updateSettings(settings: RumSettings): Promise<boolean> {
-    const origins = new Set(settings.allowed_origins);
-    if (
-      origins.size !== settings.allowed_origins.length ||
-      settings.allowed_origins.some((origin) => {
-        if (origin === '*') {
-          return false;
-        }
-        if (origin.includes('*')) {
-          return true;
-        }
-        try {
-          const url = new URL(origin);
-          return (
-            (url.protocol !== 'http:' && url.protocol !== 'https:') ||
-            (!url.hostname.startsWith('[') && !/^[a-z0-9._-]+$/.test(url.hostname)) ||
-            url.origin !== origin
-          );
-        } catch {
-          return true;
-        }
-      })
-    ) {
+    // Agentless API owns the policy rules. Ask it before saving so Kibana never stores a policy
+    // that publishing would reject. Revoking tokens and deleting the policy skip this check, so
+    // they still work when Agentless API is down.
+    const saved = this.read();
+    const current = (await saved)?.attributes ?? emptyPolicy;
+    const valid = await this.agentless
+      .validate({ ...current, ...settings, deleted: false, revision: current.revision + 1 })
+      .catch(() => {
+        throw Boom.badGateway('Could not validate the RUM policy');
+      });
+    if (!valid) {
       throw Boom.badRequest('Allowed origins must be unique HTTP(S) origins or a literal wildcard');
     }
+    const origins = new Set(settings.allowed_origins);
     await this.save((policy) => {
       if (
         !policy.deleted &&
@@ -140,7 +130,7 @@ export class RumPolicyService {
         return policy;
       }
       return { ...policy, ...settings, deleted: false };
-    });
+    }, saved);
     return this.publishLatest();
   }
 

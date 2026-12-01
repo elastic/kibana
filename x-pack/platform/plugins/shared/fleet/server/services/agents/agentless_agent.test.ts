@@ -2734,11 +2734,11 @@ describe('createRumClient', () => {
     configure({ url: 'https://agentless.example/api/v1/ess', rumUrl: 'https://rum.example', tls });
     jest.mocked(axios).mockResolvedValue({ status: 204 });
     await agentlessAgentService.createRumClient().publish(policy);
-    expect(lastRequest().url).toBe('https://rum.example/api/v2/rum');
+    expect(lastRequest().url).toBe('https://rum.example/api/extensions/v1alpha1/rum-config');
 
     configure({ url: 'https://agentless.example/api/v1/ess', tls });
     await agentlessAgentService.createRumClient().publish(policy);
-    expect(lastRequest().url).toBe('https://agentless.example/api/v2/rum');
+    expect(lastRequest().url).toBe('https://agentless.example/api/extensions/v1alpha1/rum-config');
   });
 
   it('uses the current config on every request', async () => {
@@ -2750,7 +2750,7 @@ describe('createRumClient', () => {
     configure({ rumUrl: 'https://rum.example', tls: { ...tls, key: '/path/to/new-key' } });
     expect(client.isConfigured()).toBe(true);
     await client.publish(policy);
-    expect(lastRequest().url).toBe('https://rum.example/api/v2/rum');
+    expect(lastRequest().url).toBe('https://rum.example/api/extensions/v1alpha1/rum-config');
     expect(lastRequest().httpsAgent.options.key).toBe('/path/to/new-key');
 
     configure({ tls });
@@ -2817,7 +2817,7 @@ describe('createRumClient', () => {
     await expect(agentlessAgentService.createRumClient().mintToken()).resolves.toEqual(minted);
     expect(lastRequest()).toMatchObject({
       method: 'POST',
-      url: 'https://agentless.example/api/v2/rum/client_tokens',
+      url: 'https://agentless.example/api/extensions/v1alpha1/rum-config/client-tokens',
       headers: { 'X-Request-ID': traceId },
     });
   });
@@ -2866,6 +2866,54 @@ describe('createRumClient', () => {
     );
     expect(`${error.message} ${JSON.stringify(error)} ${loggedCalls()}`).not.toContain(
       'SECRET_TOKEN'
+    );
+  });
+
+  it('validates a policy: 204 is valid and 400 is invalid', async () => {
+    configure({ url: 'https://agentless.example', tls });
+    const client = agentlessAgentService.createRumClient();
+
+    jest.mocked(axios).mockResolvedValueOnce({ status: 204 });
+    await expect(client.validate(policy)).resolves.toBe(true);
+    expect(lastRequest()).toMatchObject({
+      method: 'POST',
+      url: 'https://agentless.example/api/extensions/v1alpha1/rum-config/_validate',
+      data: policy,
+      headers: { 'X-Request-ID': traceId },
+    });
+
+    jest.mocked(axios).mockResolvedValueOnce({ status: 400 });
+    await expect(client.validate(policy)).resolves.toBe(false);
+  });
+
+  it('treats only 204 and 400 as answers to a validate request', async () => {
+    configure({ url: 'https://agentless.example', tls });
+    jest.mocked(axios).mockResolvedValueOnce({ status: 204 });
+    await agentlessAgentService.createRumClient().validate(policy);
+    const { validateStatus } = lastRequest();
+    expect([204, 400, 200, 409, 500].map((code) => validateStatus?.(code))).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it('fails when Agentless API cannot validate the policy', async () => {
+    configure({ url: 'https://agentless.example', tls });
+    jest
+      .mocked(axios)
+      .mockRejectedValueOnce(
+        new AxiosError('Request failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
+          status: 503,
+        } as any)
+      );
+    await expect(agentlessAgentService.createRumClient().validate(policy)).rejects.toThrow(
+      'Failed to validate the RUM policy in Agentless API'
+    );
+    expect(mockedLogger.warn).toHaveBeenCalledWith(
+      `[Agentless API] Validating the RUM policy failed [status: 503, code: ERR_BAD_RESPONSE] [Request Id: ${traceId}]`
     );
   });
 
