@@ -81,6 +81,7 @@ export const persistRecordedIacTemplate = async ({
     onError(thrown instanceof Error ? thrown : new Error(String(thrown)));
     return;
   }
-  // With the new key stored the check answers `matches` and the server records `up_to_date`.
-  await sendVerifyCloudConnectorIacKey(cloudConnectorId, {}).catch(() => undefined);
+  // With the new key stored the check answers `matches` and the server records `up_to_date`. The
+  // result is not used, so the save does not wait for it.
+  sendVerifyCloudConnectorIacKey(cloudConnectorId, {}).catch(() => undefined);
 };

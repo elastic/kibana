@@ -132,4 +132,17 @@ describe('persistRecordedIacTemplate', () => {
     expect(mockUpdate).toHaveBeenCalledTimes(1);
     expect(onError).not.toHaveBeenCalled();
   });
+
+  it('does not wait for the re-check before resolving', async () => {
+    mockVerify.mockReturnValue(new Promise(() => {}) as any);
+
+    await persistRecordedIacTemplate({
+      recorded,
+      cloudConnectorId: 'connector-1',
+      integrationsKey: guardDutyKey,
+      onError: jest.fn(),
+    });
+
+    expect(mockVerify).toHaveBeenCalledWith('connector-1', {});
+  });
 });
