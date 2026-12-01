@@ -9,7 +9,7 @@
  * The engine's health in a space, worst first:
  * - `paused`: the space is paused (#2086); nothing runs, on purpose.
  * - `not_set_up`: the space has no detection service account, so nothing runs.
- * - `stalled`: no run in the last 5 minutes.
+ * - `stalled`: no run in the last 7 minutes.
  * - `degraded`: a strategy is far behind or keeps failing.
  * - `healthy`: none of the above.
  */
@@ -30,7 +30,10 @@ export interface StrategyHealth {
   lag_minutes: number | null;
   /** Failed runs in a row, newest first, within the last hour. */
   consecutive_failures: number;
-  /** The newest error within the last hour. */
+  /**
+   * The newest error within the last hour. It can predate a recovery: a strategy that runs again
+   * without failing keeps it, with `consecutive_failures` at 0.
+   */
   last_error: string | null;
   signals_last_hour: number;
   /** What the strategy's last run within the hour noted, such as a source it could not read. */

@@ -53,4 +53,17 @@ describe('createRunSummary', () => {
   it('reads as ok when the abort came after every strategy stored its signals', () => {
     expect(summarize([createStrategyResult('a')], true).status).toBe('ok');
   });
+
+  it('reads a run that threw as failed, even when the caller went away meanwhile', () => {
+    const summary = createRunSummary({
+      runId: 'run-1',
+      spaceId: 'default',
+      startedAt: STARTED_AT,
+      endedAt: STARTED_AT + 1_500,
+      error: new Error('availability check failed'),
+      isAborted: true,
+    });
+
+    expect(summary).toMatchObject({ status: 'failed', error: 'availability check failed' });
+  });
 });

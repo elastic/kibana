@@ -152,18 +152,21 @@ describe('computeHealth', () => {
     });
   });
 
-  it('is stalled when no run ended in the last 5 minutes, and keeps the degraded reasons', () => {
+  it('is stalled when no run ended in the last 7 minutes, and keeps the degraded reasons', () => {
+    // A run that took the workflow's whole timeout, one minute after the last one ended.
+    const atSeven = healthyInputs({ summaries: [createSummary({ minutesAgo: 7 })] });
     const health = computeHealth(
       healthyInputs({
-        summaries: [createSummary({ minutesAgo: 6 })],
+        summaries: [createSummary({ minutesAgo: 8 })],
         processedUntil: new Map([[DESCRIPTOR.id, NOW - 30 * MINUTE_MS]]),
       })
     );
 
+    expect(computeHealth(atSeven).status).toBe('healthy');
     expect(health).toMatchObject({
       status: 'stalled',
       reasons: [
-        'No run in the last 5 minutes; the last one ended at 2026-11-26T09:54:00.000Z.',
+        'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z.',
         'Known failures is 29 minutes behind, more than 3 of its 5-minute cadences.',
       ],
     });
@@ -178,14 +181,14 @@ describe('computeHealth', () => {
 
     expect(
       computeHealth(
-        healthyInputs({ summaries: [busy(1), busy(2), createSummary({ minutesAgo: 6 })] })
+        healthyInputs({ summaries: [busy(1), busy(2), createSummary({ minutesAgo: 8 })] })
       )
     ).toMatchObject({
       status: 'stalled',
       reasons: [
-        'No run in the last 5 minutes; the last one ended at 2026-11-26T09:54:00.000Z. 2 tick(s) since found the space held by a run that has not ended.',
+        'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z. 2 tick(s) since found the space held by a run that has not ended.',
       ],
-      last_run_at: '2026-11-26T09:54:00.000Z',
+      last_run_at: '2026-11-26T09:52:00.000Z',
     });
   });
 

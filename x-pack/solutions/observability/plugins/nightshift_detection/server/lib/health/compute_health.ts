@@ -10,8 +10,11 @@ import type { HealthRunSummary } from '../runs/run_summary_store';
 import type { DetectionStrategyDescriptor } from '../strategies/types';
 
 const ONE_MINUTE_MS = 60_000;
-/** A space whose last run ended longer ago than this is stalled. */
-const STALLED_AFTER_MINUTES = 5;
+/**
+ * A space whose last run ended longer ago than this is stalled: a tick starts within a minute of
+ * the last run ending and may take the workflow's whole five-minute timeout, plus a minute of margin.
+ */
+const STALLED_AFTER_MINUTES = 7;
 /** A strategy behind by more than this many of its cadences degrades the engine. */
 const LAGGING_CADENCES = 3;
 /** A strategy, or the whole run, failing this many runs in a row degrades the engine. */
@@ -135,10 +138,7 @@ const getStatus = ({
   return isDegraded ? 'degraded' : 'healthy';
 };
 
-/**
- * The engine's health in a space, from its recent runs, its strategies' generator states and
- * whether the space is set up. Pure, so every rule is a unit test.
- */
+/** The engine's health in a space, from its recent runs, its strategies' generator states and whether the space is set up. */
 export const computeHealth = ({
   now,
   descriptors,
