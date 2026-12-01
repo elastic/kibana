@@ -2902,13 +2902,10 @@ describe('createRumClient', () => {
 
   it('fails when Agentless API cannot validate the policy', async () => {
     configure({ url: 'https://agentless.example', tls });
-    jest
-      .mocked(axios)
-      .mockRejectedValueOnce(
-        new AxiosError('Request failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
-          status: 503,
-        } as any)
-      );
+    const error = new AxiosError('Request failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
+      status: 503,
+    } as any);
+    jest.mocked(axios).mockRejectedValueOnce(error);
     await expect(agentlessAgentService.createRumClient().validate(policy)).rejects.toThrow(
       'Failed to validate the RUM policy in Agentless API'
     );
