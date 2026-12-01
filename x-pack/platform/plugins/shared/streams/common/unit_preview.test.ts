@@ -181,14 +181,12 @@ describe('unitPreviewSimulateRequestSchema', () => {
     );
   });
 
-  it(`accepts records nested up to ${UNIT_PREVIEW_MAX_DEPTH} levels, the record included`, () => {
+  it('limits the depth of the draft but not of the records, which the service returned', () => {
     const withRecord = (value: unknown) => acceptsSimulate({ ...sampleRequest, records: [value] });
 
-    expect(withRecord({ id: '0-1-0', otlp: nested(127) })).toBe(true);
-    expect(withRecord({ id: '0-1-0', otlp: nested(128) })).toBe(false);
-    expect(withRecord({ id: '0-1-0', otlp: {}, extra: nested(128) })).toBe(false);
-    expect(withRecord({ id: '0-1-0', otlp: nested(100000) })).toBe(false);
     expect(acceptsSimulate({ ...simulateRequest, unit: nested(129) })).toBe(false);
+    expect(withRecord({ id: '0-1-0', otlp: nested(500) })).toBe(true);
+    expect(withRecord({ id: '0-1-0', otlp: {}, extra: nested(500) })).toBe(true);
   });
 
   it('addresses output_at by a step position', () => {

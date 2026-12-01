@@ -287,19 +287,24 @@ describe('preview request limits', () => {
     expect(simulateValidation.body.safeParse(withRecords(1001)).success).toBe(false);
   });
 
-  it('rejects a body nested deep enough to overflow the stack, without throwing', () => {
+  it('rejects a draft nested deep enough to overflow the stack, without throwing', () => {
     const deep = JSON.parse(`${'{"a":'.repeat(100000)}1${'}'.repeat(100000)}`);
-    const sampleResult = sampleValidation.body.safeParse({ ...sampleBody, unit: deep });
-    const simulateResult = simulateValidation.body.safeParse({
-      ...simulateBody,
-      records: [{ id: '0-1-0', otlp: deep }],
-    });
 
-    expect(sampleResult.success).toBe(false);
-    expect(sampleResult.error?.issues[0].message).toBe('unit must not nest deeper than 128 levels');
-    expect(simulateResult.success).toBe(false);
-    expect(simulateResult.error?.issues[0].message).toBe(
-      'a record must not nest deeper than 128 levels'
-    );
+    for (const result of [
+      sampleValidation.body.safeParse({ ...sampleBody, unit: deep }),
+      simulateValidation.body.safeParse({ ...simulateBody, unit: deep }),
+    ]) {
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0].message).toBe('unit must not nest deeper than 128 levels');
+    }
+  });
+
+  it('accepts a record nested deeper than a draft can be, as the service may return one', () => {
+    const deep = JSON.parse(`${'{"a":'.repeat(200)}1${'}'.repeat(200)}`);
+
+    expect(
+      simulateValidation.body.safeParse({ ...simulateBody, records: [{ id: '0-1-0', otlp: deep }] })
+        .success
+    ).toBe(true);
   });
 });
