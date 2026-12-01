@@ -30,6 +30,14 @@ const renderButton = (props: Partial<React.ComponentProps<typeof ApplyToMapButto
 };
 
 describe('ApplyToMapButton', () => {
+  it('applies when there is something to apply', async () => {
+    const { onClick, button } = renderButton();
+
+    await userEvent.click(button);
+
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
   it('explains that the processor being edited has to be finished first', async () => {
     const { button } = renderButton({ isDisabled: true, isEditing: true });
 

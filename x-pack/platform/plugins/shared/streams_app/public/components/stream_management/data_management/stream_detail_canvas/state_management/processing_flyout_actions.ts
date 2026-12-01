@@ -126,6 +126,14 @@ const getProcessingDraft = (
 export const canApplyProcessingDraft = ({ context, event }: CanvasActionArgs): boolean =>
   event.type === 'processing.save' && getProcessingDraft(context, event).ok;
 
+export const processingDraftChangesUnit = ({ context, event }: CanvasActionArgs): boolean => {
+  if (event.type !== 'processing.save') {
+    return false;
+  }
+  const draft = getProcessingDraft(context, event);
+  return draft.ok && !isEqual(draft.unit, context.nextUnit);
+};
+
 export const getProcessingStageUpdate = ({
   context,
   event,

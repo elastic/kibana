@@ -101,6 +101,12 @@ export interface DestinationKeyRef {
   apiKeyId: string;
 }
 
+export interface CanvasSaveResult {
+  unit: Unit;
+  /** Replaced keys whose delete failed. */
+  undeletedDestinationKeys: DestinationKeyRef[];
+}
+
 export interface CanvasRoutingFlyout {
   /** A new routing node on a line, or an existing routing node. */
   target: RoutingFlyoutTarget;
@@ -125,6 +131,10 @@ export interface CanvasState {
   heldDestinationKeys?: Record<string, HeldDestinationKey>;
   /** Held keys a retry replaced. Deleted once a save succeeds, as a saved destination may use one until then. */
   supersededDestinationKeys?: DestinationKeyRef[];
+  /** Ids that were on the Map since the last save or load, see `getReservedIds`. */
+  reservedIds?: readonly string[];
+  /** A Save failed without a Kibana response. A source create would PUT the older saved unit over it. */
+  saveOutcomeUnknown?: boolean;
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;
   error?: Error;
@@ -156,7 +166,7 @@ export type CanvasUrlEvent =
   | { type: 'xstate.error.actor.loadUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.validateUnitDefinition'; output: void }
   | { type: 'xstate.error.actor.validateUnitDefinition'; error: unknown }
-  | { type: 'xstate.done.actor.persistUnitDefinition'; output: Unit }
+  | { type: 'xstate.done.actor.persistUnitDefinition'; output: CanvasSaveResult }
   | { type: 'xstate.error.actor.persistUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.persistSourceCreate'; output: Unit }
   | { type: 'xstate.error.actor.persistSourceCreate'; error: unknown }

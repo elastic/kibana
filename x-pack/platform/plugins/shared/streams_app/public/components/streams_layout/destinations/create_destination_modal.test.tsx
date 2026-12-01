@@ -50,7 +50,7 @@ const renderModal = (overrides: Partial<ModalDestinations> = {}) => {
         destinations={{
           createDestination,
           reservedUnitDefinition,
-          draftDestinationIds: [],
+          reservedIds: [],
           isUnitSaving: false,
           isCreatingDestination: false,
           isCreateFailed: false,

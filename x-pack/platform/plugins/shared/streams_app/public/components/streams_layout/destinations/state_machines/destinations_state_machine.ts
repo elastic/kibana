@@ -126,8 +126,8 @@ export interface ResolvedIndicesError {
 export interface DestinationsStateContext {
   unitDefinition: Unit;
   persistedUnitDefinition: Unit;
-  /** Ids of destinations created on the Map since the last save, kept so a re-create cannot reuse their secrets. */
-  draftDestinationIds: readonly string[];
+  /** Ids that were on the Map since the last save or load, kept so a re-create cannot reuse their secrets. */
+  reservedIds: readonly string[];
   creationContext?: DestinationCreationContext;
   selectedDestinationId?: string;
   persistenceError?: string;
@@ -156,7 +156,7 @@ export type DestinationsStateEvent =
       type: 'unit.loaded';
       unitDefinition: Unit;
       persistedUnitDefinition?: Unit;
-      draftDestinationIds?: readonly string[];
+      reservedIds?: readonly string[];
     }
   | { type: 'unit.staged' }
   | { type: 'unit.save.started' }
@@ -196,7 +196,7 @@ const allocateDestinationId = (context: DestinationsStateContext, name: string):
     name,
     existingIds: [
       ...collectUnitComponentIds(getReservedUnitDefinition(context).unit),
-      ...context.draftDestinationIds,
+      ...context.reservedIds,
     ],
   });
 
@@ -424,7 +424,7 @@ export const destinationsStateMachine = setup({
       return {
         unitDefinition: event.unitDefinition,
         persistedUnitDefinition: event.persistedUnitDefinition ?? event.unitDefinition,
-        draftDestinationIds: (event.type === 'unit.loaded' && event.draftDestinationIds) || [],
+        reservedIds: (event.type === 'unit.loaded' && event.reservedIds) || [],
         hasReceivedUnit: true,
         persistenceError: undefined,
         selectedDestinationId:
@@ -676,7 +676,7 @@ export const destinationsStateMachine = setup({
       canSubmitDestinationForm({
         formData: event.formData,
         unitDefinition: getReservedUnitDefinition(context),
-        reservedIds: context.draftDestinationIds,
+        reservedIds: context.reservedIds,
       }),
     isCreatedDestination: ({ context, event }) => {
       const createdDestinationId = context.creationContext?.createdDestination?.id;
@@ -716,7 +716,7 @@ export const destinationsStateMachine = setup({
   context: ({ input }) => ({
     unitDefinition: input.unitDefinition,
     persistedUnitDefinition: input.unitDefinition,
-    draftDestinationIds: [],
+    reservedIds: [],
     hasReceivedUnit: false,
     parentRef: input.parentRef,
     stageOnMap: input.stageOnMap,

@@ -371,6 +371,19 @@ describe('canvas processing flyout', () => {
     ]);
   });
 
+  it('adds no Undo step when the applied processing changes nothing', async () => {
+    const history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() };
+    const { canvas } = startCanvas(async (unit) => unit, loadedUnit(), history);
+    await waitForUnitReady(canvas);
+    openFlyout(canvas);
+
+    canvas.send({ type: 'processing.save', slot: sourceSlot, processors: [] });
+
+    expect(history.record).not.toHaveBeenCalled();
+    expect(canvas.getSnapshot().context.processingFlyout).toBeUndefined();
+    canvas.stop();
+  });
+
   it('closes the flyout without touching the unit', async () => {
     const { canvas } = startCanvas(async (unit) => unit);
     await waitForUnitReady(canvas);
@@ -693,6 +706,43 @@ describe('canvas id allocation', () => {
   });
 });
 
+describe('canvas id allocation after Undo', () => {
+  it('keeps a new source off the id of an undone processor that Redo can restore', async () => {
+    const staged = loadedUnit();
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas } = startCanvas(persist, staged);
+    await waitForUnitReady(canvas);
+    const { sourcesRef } = canvas.getSnapshot().context;
+    await waitFor(sourcesRef, (snapshot) => snapshot.matches({ environment: 'ready' }));
+    const processed = loadedUnit();
+    processed.unit.processors = [
+      { id: 'add-fields-1', type: 'add_fields', supported_telemetry: ['logs'] },
+    ];
+    processed.unit.pipelines[0].config = [
+      { name: 'sources', value: ['src'] },
+      { name: 'processors', value: ['add-fields-1'] },
+      { name: 'destinations', value: ['es'] },
+    ];
+    canvas.send({ type: 'unit.stage', unitDefinition: processed });
+    canvas.send({ type: 'unit.stage', unitDefinition: staged });
+
+    sourcesRef.send({ type: 'modal.openCreate' });
+    sourcesRef.send({
+      type: 'source.create',
+      formData: { sourceType: 'otlp', sourceName: 'Add fields 1', signals: ['logs'] },
+    });
+    await waitFor(sourcesRef, (snapshot) => !snapshot.matches({ configuring: 'persisting' }));
+    await waitForUnitReady(canvas);
+
+    expect(persist).toHaveBeenCalledTimes(1);
+    const created = getUnitSources(persist.mock.calls[0][0]).find(
+      ({ name }) => name === 'Add fields 1'
+    );
+    expect(created?.id).not.toBe('add-fields-1');
+    canvas.stop();
+  });
+});
+
 describe('canvas save', () => {
   const archive: UnitDestination = {
     id: 'archive',
@@ -828,6 +878,34 @@ describe('canvas save', () => {
     expect(history.record).not.toHaveBeenCalled();
     expect(history.reset).not.toHaveBeenCalled();
     expect(history.rebase).not.toHaveBeenCalled();
+    canvas.stop();
+  });
+
+  it('refuses a source create while the last Save may have landed', async () => {
+    const persist = jest.fn(async (): Promise<Unit> => {
+      throw new TypeError('Failed to fetch');
+    });
+    const saved = withArchive(loadedUnit());
+    const { canvas } = startCanvas(persist, saved);
+    await waitForUnitReady(canvas);
+    const { sourcesRef } = canvas.getSnapshot().context;
+    await waitFor(sourcesRef, (snapshot) => snapshot.matches({ environment: 'ready' }));
+    canvas.send({ type: 'unit.stage', unitDefinition: connectSourceToArchive(saved) });
+    canvas.send({ type: 'unit.save' });
+    await waitFor(canvas, (snapshot) => snapshot.matches({ ready: { unit: 'saveFailed' } }));
+
+    sourcesRef.send({ type: 'modal.openCreate' });
+    sourcesRef.send({
+      type: 'source.create',
+      formData: { sourceType: 'otlp', sourceName: 'New intake', signals: ['logs'] },
+    });
+    await waitFor(sourcesRef, (snapshot) => snapshot.matches({ configuring: 'failed' }));
+
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(sourcesRef.getSnapshot().context.apiKeyError?.message).toBe(
+      'The last save may have gone through. Save the map again or reload it before adding a source.'
+    );
+    expect(sourceIds(canvas.getSnapshot().context.nextUnit)).not.toContain('new-intake');
     canvas.stop();
   });
 
@@ -1348,6 +1426,7 @@ describe('canvas destination keys', () => {
   let fetch: jest.Mock;
   let persist: jest.Mock;
   let load: jest.Mock;
+  let core: ReturnType<typeof coreMock.createStart>;
   let actor: CanvasActor;
   let now: number;
 
@@ -1364,8 +1443,9 @@ describe('canvas destination keys', () => {
     });
     persist = jest.fn(async (unitDefinition: Unit) => unitDefinition);
     load = jest.fn(async () => unit);
+    core = coreMock.createStart();
     const implementations = createCanvasMachineImplementations({
-      core: coreMock.createStart(),
+      core,
       urlStateStorageContainer: {
         get: () => undefined,
         set: jest.fn(),
@@ -1459,6 +1539,65 @@ describe('canvas destination keys', () => {
     expect(deletedKeyIds()).toEqual([]);
   });
 
+  it('keeps the key for the retry when a gateway answers in place of Kibana', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(kibanaError(503));
+
+    await save(failed);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(deletedKeyIds()).toEqual([]);
+
+    await save(ready);
+    expect(mintCount()).toBe(1);
+    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-1' });
+  });
+
+  it('deletes the held key of a destination removed before the retry once a save lands', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(lostResponse());
+    await save(failed);
+
+    const withoutLocal = withUnitSources(unit, [
+      ...getUnitSources(unit),
+      { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
+    ]);
+    actor.send({ type: 'unit.stage', unitDefinition: withoutLocal });
+    await save(ready);
+
+    expect(persist).toHaveBeenLastCalledWith(withoutLocal, undefined);
+    expect(deletedKeyIds()).toEqual(['key-1']);
+  });
+
+  it('warns and deletes a replaced key again on the next save when its delete fails', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(lostResponse());
+    await save(failed);
+    now += 6 * 60 * 1000;
+    const respond = fetch.getMockImplementation();
+    fetch.mockImplementation(async (endpoint: string, options: unknown) => {
+      if (endpoint === DELETE && deletedKeyIds().length === 1) {
+        throw lostResponse();
+      }
+      return respond?.(endpoint, options);
+    });
+
+    await save(ready);
+    expect(deletedKeyIds()).toEqual(['key-1']);
+    expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Some API keys may still be active' })
+    );
+
+    actor.send({
+      type: 'unit.stage',
+      unitDefinition: withUnitSources(unitWithLocal, [
+        ...getUnitSources(unitWithLocal),
+        { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
+      ]),
+    });
+    await save(ready);
+    expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
+  });
+
   it('keeps the key when the destination is stored despite the error', async () => {
     stageLocal(unitWithLocal, 'local-es');
     persist.mockRejectedValueOnce(kibanaError(500));
@@ -1510,9 +1649,10 @@ describe('canvas destination keys', () => {
     expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
   });
 
-  it('mints a new key for the retry after a source save replaced what the lost save stored', async () => {
+  it('mints a new key for the retry after a source save replaced what the failed save stored', async () => {
     stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(lostResponse());
+    persist.mockRejectedValueOnce(kibanaError(500));
+    load.mockResolvedValueOnce(unitWithLocal);
     await save(failed);
 
     actor.send({

@@ -18,7 +18,7 @@ import {
 import { useCanvasHistory } from './use_canvas_history';
 import { useSyncCanvasGraph } from './use_sync_canvas_graph';
 
-const UNIT = { unit: { sources: [], destinations: [], pipelines: [] } } as unknown as Unit;
+const UNIT: Unit = { unit: { sources: [], destinations: [], pipelines: [] }, ui_metadata: {} };
 
 const buildNode = (id: string, x: number): DestinationNode => ({
   id,
