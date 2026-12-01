@@ -55,15 +55,24 @@ function getNodeConditionString(node: GraphNodeUnion): string | undefined {
  * retries — memoising keyed by node reference removes the redundant scans
  * without retaining anything once the graph is GC'd.
  */
-const referencedStepIdsCache = new WeakMap<GraphNodeUnion, Set<string> | null>();
+const nodeReferencesCache = new WeakMap<GraphNodeUnion, ContextReferences>();
+
+/** Step ids plus every other referenced context path. `null` means the scan could not tell. */
+export interface ContextReferences {
+  /** `null` when a `steps` path is dynamic or the scan threw. Caller loads every predecessor output. */
+  stepIds: ReadonlySet<string> | null;
+  /** Paths whose root is not `steps`. `null` when the scan threw. */
+  contextPaths: ReadonlySet<string> | null;
+}
+
+const UNKNOWN_REFERENCES: ContextReferences = { stepIds: null, contextPaths: null };
 
 /**
- * Extracts the set of step IDs referenced by a node's template expressions.
+ * Step ids and other context paths referenced by a node's template expressions.
  *
- * Returns:
- * - `Set<string>` of referenced step IDs when all references can be statically resolved
- * - `null` when static analysis is ambiguous (e.g. dynamic bracket access like
- *    `steps[variables.x].output`) — caller should fall back to all predecessors
+ * `stepIds` is `null` when a `steps` path is dynamic (for example
+ * `steps[variables.x].output`): the caller loads every predecessor output.
+ * Context paths found on the same node are still returned.
  *
  * For condition-bearing nodes (enter-if, enter-while, exit-while, enter-continue,
  * condition branches), condition strings are also analyzed via `extractPropertyPathsFromKql`
@@ -71,77 +80,60 @@ const referencedStepIdsCache = new WeakMap<GraphNodeUnion, Set<string> | null>()
  * `configuration`, because some graph nodes render top-level fields or declare
  * `templateDependencies` for values rendered by their implementation.
  *
- * Result is memoised per-node — see {@link referencedStepIdsCache}.
+ * Result is memoised per-node — see {@link nodeReferencesCache}.
  */
-export function extractReferencedStepIds(node: GraphNodeUnion): Set<string> | null {
-  if (referencedStepIdsCache.has(node)) {
-    return referencedStepIdsCache.get(node) as Set<string> | null;
+export function analyzeNodeReferences(node: GraphNodeUnion): ContextReferences {
+  const cached = nodeReferencesCache.get(node);
+  if (cached) {
+    return cached;
   }
-  const result = computeReferencedStepIds(node);
-  referencedStepIdsCache.set(node, result);
+  const result = computeNodeReferences(node);
+  nodeReferencesCache.set(node, result);
   return result;
 }
-
-const referencesVariablesCache = new WeakMap<GraphNodeUnion, boolean>();
 
 /**
  * Whether a node may read the `variables` context root (written by `data.set`).
- * Conservative: returns `true` when static analysis fails or hits a dynamic
- * bracket access, since the variable name could be hidden in the truncated path.
+ * True when the scan threw, or a context path is rooted at `variables`.
  */
 export function nodeMayReferenceVariables(node: GraphNodeUnion): boolean {
-  const cached = referencesVariablesCache.get(node);
-  if (cached !== undefined) {
-    return cached;
-  }
-  let result: boolean;
-  try {
-    result = pathsMayReferenceVariables(collectNodeVariables(node));
-  } catch {
-    result = true;
-  }
-  referencesVariablesCache.set(node, result);
-  return result;
+  return referencesContextRoot(analyzeNodeReferences(node).contextPaths, 'variables');
 }
 
-export interface ConditionReferences {
-  /** `null` when the condition cannot be analyzed and every predecessor may be read. */
-  stepIds: Set<string> | null;
-  mayReferenceVariables: boolean;
+/** True when `contextPaths` is unknown, or any path is rooted at `root`. */
+export function referencesContextRoot(
+  contextPaths: ReadonlySet<string> | null,
+  root: string
+): boolean {
+  if (contextPaths === null) {
+    return true;
+  }
+  for (const path of contextPaths) {
+    if (parseJsPropertyAccess(path)[0] === root) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
- * Step and variable references in a condition evaluated on some other node's context.
- * Covers Liquid and bare KQL. A parse failure is ambiguous.
+ * Step ids and context paths in a condition evaluated on some other node's context.
+ * Covers Liquid and bare KQL. A parse failure leaves both fields `null`.
  */
-export function analyzeConditionString(condition: string): ConditionReferences {
+export function analyzeConditionString(condition: string): ContextReferences {
   try {
-    const variables = extractPropertyPathsFromKql(condition);
-    return {
-      stepIds: extractReferencedStepIdsFromVariables(variables),
-      mayReferenceVariables: pathsMayReferenceVariables(variables),
-    };
+    return extractReferencedStepIdsFromVariables(extractPropertyPathsFromKql(condition));
   } catch {
-    return { stepIds: null, mayReferenceVariables: true };
+    return UNKNOWN_REFERENCES;
   }
 }
 
-function pathsMayReferenceVariables(variables: string[]): boolean {
-  return variables.some(
-    (variable) =>
-      variable === 'steps' ||
-      variable === 'variables' ||
-      variable.startsWith('variables.') ||
-      variable.startsWith('variables[')
-  );
-}
-
-function computeReferencedStepIds(node: GraphNodeUnion): Set<string> | null {
+function computeNodeReferences(node: GraphNodeUnion): ContextReferences {
   try {
     return extractReferencedStepIdsFromVariables(collectNodeVariables(node));
   } catch {
-    // If template parsing fails for any reason, fall back to all predecessors
-    return null;
+    // If template parsing fails for any reason, fall back to all predecessors.
+    return UNKNOWN_REFERENCES;
   }
 }
 
@@ -182,21 +174,29 @@ function stepIdFromStepsPath(variable: string): string | undefined {
   return parts[1] || undefined;
 }
 
-export function extractReferencedStepIdsFromVariables(variables: string[]): Set<string> | null {
+export function extractReferencedStepIdsFromVariables(variables: string[]): ContextReferences {
   const referencedStepIds = new Set<string>();
+  const contextPaths = new Set<string>();
+  let stepsAmbiguous = false;
 
   for (const variable of variables) {
+    // Bare `steps` means the path was truncated at a dynamic bracket access
+    // (e.g. `steps[variables.name].output`). The step id is not known.
+    // Keep collecting context paths from the rest of the node.
     if (variable === 'steps') {
-      // Bare `steps` reference means the path was truncated at a dynamic bracket access
-      // (e.g. `steps[variables.name].output`). We cannot determine the step ID statically.
-      return null;
-    }
-
-    const stepId = stepIdFromStepsPath(variable);
-    if (stepId) {
-      referencedStepIds.add(stepId);
+      stepsAmbiguous = true;
+    } else {
+      const stepId = stepIdFromStepsPath(variable);
+      if (stepId) {
+        referencedStepIds.add(stepId);
+      } else if (parseJsPropertyAccess(variable)[0] !== 'steps') {
+        contextPaths.add(variable);
+      }
     }
   }
 
-  return referencedStepIds;
+  return {
+    stepIds: stepsAmbiguous ? null : referencedStepIds,
+    contextPaths,
+  };
 }

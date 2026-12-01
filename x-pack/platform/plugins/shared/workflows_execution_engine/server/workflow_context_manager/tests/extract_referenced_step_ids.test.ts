@@ -6,7 +6,18 @@
  */
 
 import type { GraphNodeUnion } from '@kbn/workflows/graph';
-import { analyzeConditionString, extractReferencedStepIds } from '../extract_referenced_step_ids';
+import { analyzeConditionString, analyzeNodeReferences } from '../extract_referenced_step_ids';
+
+const expectRefs = (
+  node: GraphNodeUnion,
+  stepIds: string[] | null,
+  contextPaths: string[] = []
+) => {
+  expect(analyzeNodeReferences(node)).toEqual({
+    stepIds: stepIds === null ? null : new Set(stepIds),
+    contextPaths: new Set(contextPaths),
+  });
+};
 
 const makeAtomicNode = (configuration: Record<string, unknown>): GraphNodeUnion =>
   ({
@@ -37,12 +48,12 @@ const makeForeachNode = (foreachExpr: string): GraphNodeUnion =>
     configuration: { foreach: foreachExpr },
   }) as unknown as GraphNodeUnion;
 
-describe('extractReferencedStepIds', () => {
+describe('analyzeNodeReferences', () => {
   it('should extract a single step ID from a connector step with template', () => {
     const node = makeAtomicNode({
       with: { message: '{{steps.step_a.output}}' },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['step_a']));
+    expectRefs(node, ['step_a']);
   });
 
   it('should extract multiple step IDs from different template expressions', () => {
@@ -52,7 +63,7 @@ describe('extractReferencedStepIds', () => {
         second: '{{steps.s2.output.value}}',
       },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['s1', 's2']));
+    expectRefs(node, ['s1', 's2']);
   });
 
   it('should extract step IDs from nested object values', () => {
@@ -65,7 +76,7 @@ describe('extractReferencedStepIds', () => {
         },
       },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['deep_step']));
+    expectRefs(node, ['deep_step']);
   });
 
   it('should extract step IDs from array values', () => {
@@ -74,37 +85,36 @@ describe('extractReferencedStepIds', () => {
         items: ['{{steps.arr_step.output.a}}', '{{steps.arr_step2.output.b}}'],
       },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['arr_step', 'arr_step2']));
+    expectRefs(node, ['arr_step', 'arr_step2']);
   });
 
   it('should extract step ID from an enter-if node KQL condition', () => {
     const node = makeIfNode('steps.check.output.value: true');
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['check']));
+    expectRefs(node, ['check']);
   });
 
   it('should extract step ID from an enter-if node with template condition', () => {
     const node = makeIfNode('{{steps.check.output.value}} > 5');
-    const result = extractReferencedStepIds(node);
-    expect(result).toContain('check');
+    expectRefs(node, ['check'], ['__TEMPLATE_PLACEHOLDER__']);
   });
 
   it('should extract step ID from a foreach node expression', () => {
     const node = makeForeachNode('{{steps.fetch_all.output.items}}');
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['fetch_all']));
+    expectRefs(node, ['fetch_all']);
   });
 
   it('should return null for dynamic bracket access (steps[variables.name])', () => {
     const node = makeAtomicNode({
       with: { message: '{{steps[variables.step_name].output}}' },
     });
-    expect(extractReferencedStepIds(node)).toBeNull();
+    expectRefs(node, null, ['variables.step_name']);
   });
 
   it('should extract a step ID from a literal bracket reference', () => {
     const node = makeAtomicNode({
       with: { message: '{{ steps["produce"].output.payload }}' },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['produce']));
+    expectRefs(node, ['produce']);
   });
 
   it('should extract a dotted step ID from a literal bracket reference', () => {
@@ -113,17 +123,17 @@ describe('extractReferencedStepIds', () => {
     const node = makeAtomicNode({
       with: { message: '{{ steps["my.produce"].output.payload }}' },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['my.produce']));
+    expectRefs(node, ['my.produce']);
   });
 
   it('should return empty set when no template expressions are present', () => {
     const node = makeAtomicNode({
       with: { message: 'static text', count: 42 },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set());
+    expectRefs(node, []);
   });
 
-  it('should return empty set when only non-step variables are referenced', () => {
+  it('reports context paths when no step is referenced', () => {
     const node = makeAtomicNode({
       with: {
         message: '{{variables.counter}}',
@@ -131,17 +141,17 @@ describe('extractReferencedStepIds', () => {
         id: '{{workflow.id}}',
       },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set());
+    expectRefs(node, [], ['variables.counter', 'foreach.item', 'workflow.id']);
   });
 
-  it('should extract only step references from mixed variable references', () => {
+  it('reports step ids and context paths from the same node', () => {
     const node = makeAtomicNode({
       with: {
         message: '{{variables.prefix}}: {{steps.data_step.output.name}}',
         item: '{{foreach.item}}',
       },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['data_step']));
+    expectRefs(node, ['data_step'], ['variables.prefix', 'foreach.item']);
   });
 
   it('should deduplicate step IDs referenced multiple times', () => {
@@ -151,7 +161,7 @@ describe('extractReferencedStepIds', () => {
         b: '{{steps.same_step.output.field2}}',
       },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['same_step']));
+    expectRefs(node, ['same_step']);
   });
 
   it('should handle nodes without configuration gracefully', () => {
@@ -162,7 +172,7 @@ describe('extractReferencedStepIds', () => {
       stepType: 'if',
       startNodeId: 'start',
     } as unknown as GraphNodeUnion;
-    expect(extractReferencedStepIds(node)).toEqual(new Set());
+    expectRefs(node, []);
   });
 
   it('should extract step ID when dynamic access is within a known step output (steps.X[dynamic])', () => {
@@ -170,7 +180,7 @@ describe('extractReferencedStepIds', () => {
     const node = makeAtomicNode({
       with: { value: '{{steps.my_step[variables.field_name].value}}' },
     });
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['my_step']));
+    expectRefs(node, ['my_step'], ['variables.field_name']);
   });
 
   it('should extract step ID from an enter-while node condition', () => {
@@ -182,7 +192,7 @@ describe('extractReferencedStepIds', () => {
       exitNodeId: 'exit-while',
       configuration: { condition: '{{steps.check.output.done}}' },
     } as unknown as GraphNodeUnion;
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['check']));
+    expectRefs(node, ['check']);
   });
 
   it('should extract step ID from an exit-while node condition', () => {
@@ -194,7 +204,7 @@ describe('extractReferencedStepIds', () => {
       startNodeId: 'enter-while',
       condition: '{{steps.check.output.done}}',
     } as unknown as GraphNodeUnion;
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['check']));
+    expectRefs(node, ['check']);
   });
 
   it('should extract step ID from an enter-while node with a bare KQL condition', () => {
@@ -209,7 +219,7 @@ describe('extractReferencedStepIds', () => {
       exitNodeId: 'exit-while',
       configuration: { condition: 'steps.check.output.done: false' },
     } as unknown as GraphNodeUnion;
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['check']));
+    expectRefs(node, ['check']);
   });
 
   it('should extract step ID from an exit-while node with a bare KQL condition', () => {
@@ -224,7 +234,7 @@ describe('extractReferencedStepIds', () => {
       startNodeId: 'enter-while',
       condition: 'steps.check.output.status: "running"',
     } as unknown as GraphNodeUnion;
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['check']));
+    expectRefs(node, ['check']);
   });
 
   it('should extract step IDs from node template dependencies', () => {
@@ -237,7 +247,7 @@ describe('extractReferencedStepIds', () => {
       configuration: { expression: '{{steps.expression_source.output}}' },
       templateDependencies: ['{{steps.match_source.output}}'],
     } as unknown as GraphNodeUnion;
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['expression_source', 'match_source']));
+    expectRefs(node, ['expression_source', 'match_source']);
   });
 
   it('should extract step ID from an enter-continue node condition', () => {
@@ -249,7 +259,7 @@ describe('extractReferencedStepIds', () => {
       exitNodeId: 'exit-continue',
       configuration: { condition: '{{steps.failed_step.error}}' },
     } as unknown as GraphNodeUnion;
-    expect(extractReferencedStepIds(node)).toEqual(new Set(['failed_step']));
+    expectRefs(node, ['failed_step']);
   });
 
   it('should return null when mixing static and dynamic step access', () => {
@@ -260,25 +270,43 @@ describe('extractReferencedStepIds', () => {
         b: '{{steps[variables.dynamic_name].output}}',
       },
     });
-    expect(extractReferencedStepIds(node)).toBeNull();
+    expectRefs(node, null, ['variables.dynamic_name']);
+  });
+
+  it('keeps foreach.item when a dynamic steps path makes step ids unknown', () => {
+    const node = makeAtomicNode({
+      with: {
+        a: '{{steps[variables.dynamic_name].output}}',
+        b: '{{foreach.item}}',
+      },
+    });
+    expectRefs(node, null, ['variables.dynamic_name', 'foreach.item']);
   });
 });
 
 describe('analyzeConditionString', () => {
   it('reads a Liquid step reference and a bare KQL field', () => {
-    expect(analyzeConditionString('{{ steps.producer.output }} == "ok"')).toMatchObject({
+    expect(analyzeConditionString('{{ steps.producer.output }} == "ok"')).toEqual({
       stepIds: new Set(['producer']),
-      mayReferenceVariables: false,
+      contextPaths: new Set(),
     });
-    expect(analyzeConditionString('steps.producer.output.status: "done"').stepIds).toEqual(
-      new Set(['producer'])
-    );
+    expect(analyzeConditionString('steps.producer.output.status: "done"')).toEqual({
+      stepIds: new Set(['producer']),
+      contextPaths: new Set(),
+    });
   });
 
-  it('marks variables references', () => {
-    expect(analyzeConditionString('{{ variables.connector_id }} == "abc"')).toMatchObject({
+  it('reports a variables context path', () => {
+    expect(analyzeConditionString('{{ variables.connector_id }} == "abc"')).toEqual({
       stepIds: new Set(),
-      mayReferenceVariables: true,
+      contextPaths: new Set(['variables.connector_id']),
+    });
+  });
+
+  it('reports a foreach context path', () => {
+    expect(analyzeConditionString('{{ foreach.item }} == "a"')).toEqual({
+      stepIds: new Set(),
+      contextPaths: new Set(['foreach.item']),
     });
   });
 });

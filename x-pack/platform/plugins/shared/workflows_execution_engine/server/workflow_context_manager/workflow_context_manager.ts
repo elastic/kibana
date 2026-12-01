@@ -19,8 +19,9 @@ import { executionIoId } from '@kbn/workflows/server';
 import { buildWorkflowRenderContext } from './build_workflow_context';
 import {
   analyzeConditionString,
-  extractReferencedStepIds,
+  analyzeNodeReferences,
   nodeMayReferenceVariables,
+  referencesContextRoot,
 } from './extract_referenced_step_ids';
 import {
   areParallelBranchesCompatible,
@@ -57,12 +58,14 @@ const toStepIoRef = (exec: {
  * Resolves the step IO refs whose outputs must be loaded before the upcoming
  * context build for `node`. Combines:
  *
- * 1. Template-referenced steps (static analysis via `extractReferencedStepIds`).
- *    Falls back to all predecessors only when analysis is ambiguous (`null`).
+ * 1. Template-referenced steps (static analysis via `analyzeNodeReferences`).
+ *    Falls back to all predecessors only when step analysis is ambiguous (`stepIds === null`).
  *    A node with no step references needs none, so nothing is fetched for it.
- * 2. All `data.set` executions — needed by `getVariables`, only when the node or
- *    `condition` may reference `variables`.
+ * 2. All `data.set` executions — needed by `getVariables`, only when a context
+ *    path reads `variables`.
  * 3. Steps named by `condition`, when a handler evaluates that string on this node.
+ * 4. Inputs of open foreach and dynamic-parallel scopes, when a context path is
+ *    rooted at `foreach`.
  *
  * Each ref carries `contextId` from the target execution's own `stepId` + `scopeStack`.
  * Open scope frames are not included: they have no output until they leave the stack.
@@ -76,7 +79,7 @@ export function resolveRehydrationTargets(
   condition?: string
 ): StepIoRef[] {
   const byExecutionId = new Map<string, StepIoRef>();
-  const referencedStepIds = extractReferencedStepIds(node);
+  const nodeRefs = analyzeNodeReferences(node);
   const conditionRefs = condition ? analyzeConditionString(condition) : undefined;
 
   const addExecution = (exec: StepExecutionMetadata | undefined): void => {
@@ -89,24 +92,68 @@ export function resolveRehydrationTargets(
     }
   };
 
-  if (referencedStepIds === null || conditionRefs?.stepIds === null) {
+  if (nodeRefs.stepIds === null || conditionRefs?.stepIds === null) {
     for (const pred of predecessors) {
       addExecution(state.getLatestStepExecution(pred.stepId, stackFrames));
     }
   }
-  if (referencedStepIds) addStepIds(referencedStepIds);
+  if (nodeRefs.stepIds) addStepIds(nodeRefs.stepIds);
   if (conditionRefs?.stepIds) addStepIds(conditionRefs.stepIds);
 
   // `getVariables()` reads every `data.set` output, so those must be resident when the
   // node or the handler condition can read `variables`. Skipping them otherwise avoids
   // re-fetching (and thrashing the LRU with) a potentially huge set of outputs on every node run.
-  if (nodeMayReferenceVariables(node) || conditionRefs?.mayReferenceVariables) {
+  const conditionReadsVariables =
+    conditionRefs !== undefined && referencesContextRoot(conditionRefs.contextPaths, 'variables');
+  if (nodeMayReferenceVariables(node) || conditionReadsVariables) {
     for (const step of state.getDataSetStepExecutions()) {
       addExecution(step);
     }
   }
 
-  return [...byExecutionId.values()];
+  const outputRefs = [...byExecutionId.values()];
+  const conditionReadsForeach =
+    conditionRefs !== undefined && referencesContextRoot(conditionRefs.contextPaths, 'foreach');
+  if (!referencesContextRoot(nodeRefs.contextPaths, 'foreach') && !conditionReadsForeach) {
+    return outputRefs;
+  }
+  return [...outputRefs, ...openScopeInputRefs(stackFrames ?? [], state)];
+}
+
+/**
+ * Input refs for open foreach scopes and dynamic parallel scopes.
+ * `{{foreach.item}}` is `input.items[index]` on those steps. Static parallel
+ * branches have no item.
+ */
+export function openScopeInputRefs(
+  stackFrames: readonly StackFrame[],
+  state: WorkflowExecutionState
+): StepIoRef[] {
+  const refs: StepIoRef[] = [];
+  let scopeStack = WorkflowScopeStack.fromStackFrames([...stackFrames]);
+  const workflowExecutionId = state.getWorkflowExecution().id;
+
+  while (!scopeStack.isEmpty()) {
+    const topFrame = scopeStack.getCurrentScope();
+    scopeStack = scopeStack.exitScope();
+    const stepExecution = state.getStepExecution(
+      buildStepExecutionId(workflowExecutionId, topFrame.stepId, scopeStack.stackFrames)
+    );
+    const isDynamicParallel =
+      stepExecution?.stepType === 'parallel' && stepExecution.state?.static !== true;
+    if (stepExecution && (stepExecution.stepType === 'foreach' || isDynamicParallel)) {
+      refs.push({
+        executionId: stepExecution.id,
+        contextId: buildStepIoContextId(
+          stepExecution.stepId ?? topFrame.stepId,
+          stepExecution.scopeStack ?? []
+        ),
+        type: 'input',
+      });
+    }
+  }
+
+  return refs;
 }
 
 export interface ContextManagerInit {
@@ -160,9 +207,9 @@ export class WorkflowContextManager {
   private snapshot: StepContext | undefined;
 
   /**
-   * Output values from the `readBatch` that built `snapshot`. Set only while
-   * `buildContext` runs. Oversized outputs live here and then on the snapshot.
-   * Foreach `input.items` is read from the live map, not from this batch.
+   * Values from the `readBatch` that built `snapshot`. Set only while
+   * `buildContext` runs. Holds referenced outputs and, when the node reads
+   * `foreach`, the inputs of open foreach and dynamic-parallel scopes.
    */
   private outputBatch: ReadonlyMap<string, StepIoBatchValue> | undefined;
 
@@ -879,8 +926,7 @@ export class WorkflowContextManager {
 
   /**
    * Outputs prefer the batch captured for this snapshot, then the live map.
-   * Inputs are never batched into the snapshot; open-loop foreach reads them
-   * from the live map only.
+   * Inputs are read from that batch only.
    */
   private readIoValue(
     id: string | undefined,
@@ -889,7 +935,10 @@ export class WorkflowContextManager {
     if (id === undefined) {
       return undefined;
     }
-    if (type === 'output' && this.outputBatch?.has(executionIoId('output', id))) {
+    if (type === 'input') {
+      return this.outputBatch?.get(executionIoId('input', id));
+    }
+    if (this.outputBatch?.has(executionIoId('output', id))) {
       return this.outputBatch.get(executionIoId('output', id));
     }
     return this.workflowExecutionState.getStepIo(id, type);

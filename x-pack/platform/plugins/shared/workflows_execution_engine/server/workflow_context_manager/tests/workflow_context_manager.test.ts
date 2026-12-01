@@ -68,11 +68,16 @@ describe('WorkflowContextManager', () => {
     stepType: 'fake_type',
     configuration: {},
   };
+  /** References `foreach.item`, so prepareContext loads open foreach inputs. */
+  const foreachNode: AtomicGraphNode = {
+    ...fakeNode,
+    configuration: { message: '{{ foreach.item }}' },
+  };
   const fakeStackFrames: StackFrame[] = [];
 
   function createTestContainer(
     workflow: WorkflowYaml,
-    options: { stackFrames?: StackFrame[] } = {}
+    options: { stackFrames?: StackFrame[]; node?: AtomicGraphNode } = {}
   ) {
     const stackFrames = options.stackFrames ?? fakeStackFrames;
     const workflowExecutionGraph = WorkflowGraph.fromWorkflowDefinition(workflow);
@@ -164,7 +169,7 @@ describe('WorkflowContextManager', () => {
 
     const underTest = new WorkflowContextManager({
       templateEngine: templatingEngineMock,
-      node: fakeNode as AtomicGraphNode,
+      node: options.node ?? fakeNode,
       stackFrames,
       workflowExecutionGraph,
       workflowExecutionState,
@@ -626,7 +631,7 @@ describe('WorkflowContextManager', () => {
       testContainer = createTestContainer(workflow);
     });
 
-    it('should have foreach equal to the inner foreach step state for step innerLogStep', () => {
+    it('should have foreach equal to the inner foreach step state for step innerLogStep', async () => {
       const stackFrames: StackFrame[] = [
         {
           stepId: 'outerForeachStep',
@@ -637,7 +642,7 @@ describe('WorkflowContextManager', () => {
           nestedScopes: [{ nodeId: 'enterForeach_innerForeachStep', nodeType: 'enter-foreach' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -670,6 +675,7 @@ describe('WorkflowContextManager', () => {
           return undefined;
         });
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
       expect(context.foreach).toEqual({
         items: ['1', '2', '3', '4'],
@@ -679,17 +685,18 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should have foreach scope undefined for step lastLogStep', () => {
+    it('should have foreach scope undefined for step lastLogStep', async () => {
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         scopeStack: [] as StackFrame[],
       } as EsWorkflowExecution);
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
       expect(context.foreach).toBeUndefined();
     });
 
-    it('should override foreach context', () => {
+    it('should override foreach context', async () => {
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         scopeStack: [] as StackFrame[],
@@ -708,6 +715,7 @@ describe('WorkflowContextManager', () => {
         } as Record<string, any>,
       } as EsWorkflowExecution);
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
       expect(context.foreach).toEqual({
         item: 'fake',
@@ -716,14 +724,14 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should not override foreach context if contextOverride.foreach is not present', () => {
+    it('should not override foreach context if contextOverride.foreach is not present', async () => {
       const stackFrames: StackFrame[] = [
         {
           stepId: 'outerForeachStep',
           nestedScopes: [{ nodeId: 'enterForeach_outerForeachStep', nodeType: 'enter-foreach' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
         context: {
@@ -753,6 +761,7 @@ describe('WorkflowContextManager', () => {
           return undefined;
         });
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
       expect(context.foreach).toEqual({
         items: ['item1', 'item2', 'item3'],
@@ -762,14 +771,14 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('should populate steps[foreachStepId] with item, items, index, total for a single foreach', () => {
+    it('should populate steps[foreachStepId] with item, items, index, total for a single foreach', async () => {
       const stackFrames: StackFrame[] = [
         {
           stepId: 'outerForeachStep',
           nestedScopes: [{ nodeId: 'enterForeach_outerForeachStep', nodeType: 'enter-foreach' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -788,6 +797,7 @@ describe('WorkflowContextManager', () => {
           return undefined;
         });
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
 
       expect(context.steps.outerForeachStep).toEqual(
@@ -800,14 +810,14 @@ describe('WorkflowContextManager', () => {
       );
     });
 
-    it('prefers snapshotted input.items over re-evaluating the foreach expression', () => {
+    it('prefers snapshotted input.items over re-evaluating the foreach expression', async () => {
       const stackFrames: StackFrame[] = [
         {
           stepId: 'outerForeachStep',
           nestedScopes: [{ nodeId: 'enterForeach_outerForeachStep', nodeType: 'enter-foreach' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -834,6 +844,7 @@ describe('WorkflowContextManager', () => {
       ]);
       (testContainer.templatingEngineMock.render as jest.Mock).mockReturnValue(['x', 'y']);
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
 
       expect(context.foreach).toEqual({
@@ -844,7 +855,7 @@ describe('WorkflowContextManager', () => {
       });
     });
 
-    it('reads a dynamic parallel branch item from snapshotted input.items', () => {
+    it('reads a dynamic parallel branch item from snapshotted input.items', async () => {
       const stackFrames: StackFrame[] = [
         {
           stepId: 'fan',
@@ -857,7 +868,7 @@ describe('WorkflowContextManager', () => {
           ],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         id: 'exec-1',
         workflowDefinition: workflow,
@@ -885,6 +896,7 @@ describe('WorkflowContextManager', () => {
       ]);
       (testContainer.templatingEngineMock.render as jest.Mock).mockReturnValue(['x', 'y']);
 
+      await testContainer.underTest.prepareContext();
       const context = testContainer.underTest.getContext();
 
       expect(context.foreach).toEqual({
@@ -915,7 +927,7 @@ describe('WorkflowContextManager', () => {
             nestedScopes: [{ nodeId: 'enterForeach_innerForeachStep', nodeType: 'enter-foreach' }],
           },
         ];
-        testContainer = createTestContainer(workflow, { stackFrames });
+        testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
         testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
           workflowDefinition: workflow,
         } as EsWorkflowExecution);
@@ -944,7 +956,7 @@ describe('WorkflowContextManager', () => {
           });
       });
 
-      it('should resolve inner foreach items from outer current item when inner expression is {{foreach.item}}', () => {
+      it('should resolve inner foreach items from outer current item when inner expression is {{foreach.item}}', async () => {
         (testContainer.templatingEngineMock.evaluateExpression as jest.Mock).mockImplementation(
           (expr: string, ctx: Record<string, unknown>) => {
             if (expr.includes('foreach.item')) {
@@ -957,6 +969,7 @@ describe('WorkflowContextManager', () => {
           (...args: unknown[]) => args[0]
         );
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.foreach).toEqual({
@@ -967,7 +980,7 @@ describe('WorkflowContextManager', () => {
         });
       });
 
-      it('should expose innermost foreach as context.foreach (current loop)', () => {
+      it('should expose innermost foreach as context.foreach (current loop)', async () => {
         (testContainer.templatingEngineMock.evaluateExpression as jest.Mock).mockImplementation(
           (expr: string, ctx: Record<string, unknown>) => {
             if (expr.includes('foreach.item')) {
@@ -980,6 +993,7 @@ describe('WorkflowContextManager', () => {
           (...args: unknown[]) => args[0]
         );
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.foreach?.item).toBe('innerB');
@@ -988,7 +1002,7 @@ describe('WorkflowContextManager', () => {
         expect(context.foreach?.items).toEqual(['innerA', 'innerB']);
       });
 
-      it('should populate steps[outerForeachStep] with item, items, index, total', () => {
+      it('should populate steps[outerForeachStep] with item, items, index, total', async () => {
         (testContainer.templatingEngineMock.evaluateExpression as jest.Mock).mockImplementation(
           (expr: string, ctx: Record<string, unknown>) => {
             if (expr.includes('foreach.item')) {
@@ -1001,6 +1015,7 @@ describe('WorkflowContextManager', () => {
           (...args: unknown[]) => args[0]
         );
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.steps.outerForeachStep).toEqual(
@@ -1013,7 +1028,7 @@ describe('WorkflowContextManager', () => {
         );
       });
 
-      it('should populate steps[innerForeachStep] with item, items, index, total', () => {
+      it('should populate steps[innerForeachStep] with item, items, index, total', async () => {
         (testContainer.templatingEngineMock.evaluateExpression as jest.Mock).mockImplementation(
           (expr: string, ctx: Record<string, unknown>) => {
             if (expr.includes('foreach.item')) {
@@ -1026,6 +1041,7 @@ describe('WorkflowContextManager', () => {
           (...args: unknown[]) => args[0]
         );
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.steps.innerForeachStep).toEqual(
@@ -1038,7 +1054,7 @@ describe('WorkflowContextManager', () => {
         );
       });
 
-      it('should not overwrite existing step output/input when merging foreach context', () => {
+      it('should not overwrite existing step output/input when merging foreach context', async () => {
         (testContainer.templatingEngineMock.evaluateExpression as jest.Mock).mockImplementation(
           (expr: string, ctx: Record<string, unknown>) => {
             if (expr.includes('foreach.item')) {
@@ -1078,6 +1094,7 @@ describe('WorkflowContextManager', () => {
             return previousGetStepExecution(executionId);
           });
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.steps.outerForeachStep).toEqual(
@@ -1116,7 +1133,7 @@ describe('WorkflowContextManager', () => {
             nestedScopes: [{ nodeId: 'enterForeach_deepForeachStep', nodeType: 'enter-foreach' }],
           },
         ];
-        testContainer = createTestContainer(workflow, { stackFrames });
+        testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
         testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
           workflowDefinition: workflow,
         } as EsWorkflowExecution);
@@ -1154,7 +1171,8 @@ describe('WorkflowContextManager', () => {
           });
       });
 
-      it('should populate steps for all three foreach levels', () => {
+      it('should populate steps for all three foreach levels', async () => {
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.steps.outerForeachStep).toEqual(
@@ -1183,7 +1201,8 @@ describe('WorkflowContextManager', () => {
         );
       });
 
-      it('should set foreach to the innermost loop context', () => {
+      it('should set foreach to the innermost loop context', async () => {
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.foreach).toEqual({
@@ -1200,14 +1219,14 @@ describe('WorkflowContextManager', () => {
         testContainer = createTestContainer(workflow);
       });
 
-      it('should produce empty items when foreach step input is null', () => {
+      it('should produce empty items when foreach step input is null', async () => {
         const stackFrames: StackFrame[] = [
           {
             stepId: 'outerForeachStep',
             nestedScopes: [{ nodeId: 'enterForeach_outerForeachStep', nodeType: 'enter-foreach' }],
           },
         ];
-        testContainer = createTestContainer(workflow, { stackFrames });
+        testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
         testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
           workflowDefinition: workflow,
         } as EsWorkflowExecution);
@@ -1225,20 +1244,21 @@ describe('WorkflowContextManager', () => {
             return undefined;
           });
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.foreach?.items).toEqual([]);
         expect(context.foreach?.item).toBeUndefined();
       });
 
-      it('should produce empty items when foreach step input has no foreach key', () => {
+      it('should produce empty items when foreach step input has no foreach key', async () => {
         const stackFrames: StackFrame[] = [
           {
             stepId: 'outerForeachStep',
             nestedScopes: [{ nodeId: 'enterForeach_outerForeachStep', nodeType: 'enter-foreach' }],
           },
         ];
-        testContainer = createTestContainer(workflow, { stackFrames });
+        testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
         testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
           workflowDefinition: workflow,
         } as EsWorkflowExecution);
@@ -1256,6 +1276,7 @@ describe('WorkflowContextManager', () => {
             return undefined;
           });
 
+        await testContainer.underTest.prepareContext();
         const context = testContainer.underTest.getContext();
 
         expect(context.foreach?.items).toEqual([]);
@@ -1300,7 +1321,7 @@ describe('WorkflowContextManager', () => {
           nestedScopes: [{ nodeId: 'enterWhile_poll_loop', nodeType: 'enter-while' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -1331,7 +1352,7 @@ describe('WorkflowContextManager', () => {
           nestedScopes: [{ nodeId: 'enterWhile_poll_loop', nodeType: 'enter-while' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -1362,7 +1383,7 @@ describe('WorkflowContextManager', () => {
           nestedScopes: [{ nodeId: 'enterWhile_poll_loop', nodeType: 'enter-while' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
@@ -1407,7 +1428,7 @@ describe('WorkflowContextManager', () => {
           nestedScopes: [{ nodeId: 'enterWhile_inner_loop', nodeType: 'enter-while' }],
         },
       ];
-      testContainer = createTestContainer(workflow, { stackFrames });
+      testContainer = createTestContainer(workflow, { stackFrames, node: foreachNode });
       testContainer.workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
         workflowDefinition: workflow,
       } as EsWorkflowExecution);
