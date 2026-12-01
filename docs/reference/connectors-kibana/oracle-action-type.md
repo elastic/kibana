@@ -43,6 +43,8 @@ If the listener doesn't support TCPS, set **TLS** to **Disabled** in the connect
 
 You can't route the connector through an HTTP proxy. If `xpack.actions.proxyUrl` applies to the listener, the connector refuses to connect instead of bypassing the proxy. Add the host name to `xpack.actions.proxyBypassHosts` to allow a direct connection.
 
+{{kib}} checks the host you configure against `xpack.actions.allowedHosts` and the proxy settings, but not the addresses the listener hands back. An Oracle listener, such as a RAC SCAN listener, can redirect the driver to another host and port, up to two times, and the driver follows the redirect. If you need to strictly control where {{kib}} connects, also restrict outbound traffic at the network level.
+
 ## Create connectors in {{kib}} [define-oracle-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
