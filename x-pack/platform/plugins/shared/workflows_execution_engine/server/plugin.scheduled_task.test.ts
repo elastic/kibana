@@ -372,6 +372,74 @@ describe('workflow:scheduled task runner', () => {
     }
   );
 
+  describe('schedules created before revisions existed', () => {
+    // Neither the task nor the document carries a revision. Before revisions, every save of an
+    // enabled scheduled workflow replaced the task key with the editor's, so the key owner is the
+    // last editor unless a failed refresh left an older key behind.
+    const runLegacyTask = async ({
+      lastUpdatedBy,
+      identity,
+    }: {
+      lastUpdatedBy: string | undefined;
+      identity: { username: string } | undefined;
+    }) => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        valid: true,
+        yaml: 'name: test',
+        ...(lastUpdatedBy ? { lastUpdatedBy } : {}),
+        definition: { name: 'test', enabled: true, triggers: [{ type: 'scheduled' }], steps: [] },
+      });
+      (getAuthenticatedUser as jest.Mock).mockResolvedValue(
+        identity && {
+          executedBy: identity.username,
+          user: { name: 'n', username: identity.username },
+        }
+      );
+      mockCreateWorkflowExecution.mockImplementation(async (execution: { id: string }) => {
+        mockGetWorkflowExecutionById.mockResolvedValue({
+          id: execution.id,
+          workflowId,
+          spaceId,
+          status: ExecutionStatus.COMPLETED,
+        });
+      });
+      const taskInstance = createTaskInstance();
+      delete taskInstance.params.scheduledRevision;
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+        taskManagerMock.createRunContext({ taskInstance, fakeRequest: {} as KibanaRequest })
+      );
+      await runner.run();
+    };
+
+    afterEach(() => {
+      (getAuthenticatedUser as jest.Mock).mockResolvedValue({
+        executedBy: 'test-user',
+        user: { name: 'Test User', username: 'test-user' },
+      });
+    });
+
+    it('runs when the task key belongs to the user who last saved the workflow', async () => {
+      await runLegacyTask({ lastUpdatedBy: 'alice', identity: { username: 'alice' } });
+
+      expect(mockCreateWorkflowExecution).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a different user saved last', 'alice', { username: 'bob' }],
+      ['no editor is recorded', undefined, { username: 'bob' }],
+      ['the last editor is the system actor', 'system', { username: 'system' }],
+      ['the key owner cannot be resolved', 'alice', undefined],
+    ])('skips when %s', async (_name, lastUpdatedBy, identity) => {
+      await runLegacyTask({ lastUpdatedBy, identity });
+
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockRunWorkflow).not.toHaveBeenCalled();
+    });
+  });
+
   it('stamps skipped when concurrency drop marks execution skipped', async () => {
     setupPlugin();
     mockGetWorkflow.mockResolvedValue({

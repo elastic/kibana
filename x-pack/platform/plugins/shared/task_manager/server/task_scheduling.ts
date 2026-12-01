@@ -14,6 +14,7 @@ import { isEqual } from 'lodash';
 import type { Middleware } from './lib/middleware';
 import { parseIntervalAsMillisecond } from './lib/intervals';
 import {
+  DEFAULT_TIMEOUT,
   TaskStatus,
   type TaskPriority,
   type ApiKeyOptions,
@@ -379,8 +380,17 @@ export class TaskScheduling {
           taskParams !== undefined ||
           !isEqual(task.schedule, schedule)),
       map: (task) => {
-        const updatedTask = taskParams === undefined ? task : { ...task, params: taskParams };
         const restarting = task.status === TaskStatus.Failed;
+        // A claim that loses the race against this write is dropped by the claimer and leaves the
+        // task owned until `retryAt`, which can be as far away as the schedule interval. A live
+        // run keeps pushing `retryAt` forward with its heartbeat, so only an abandoned claim
+        // is reclaimed.
+        const reclaimable =
+          !restarting && task.status !== TaskStatus.Idle
+            ? { retryAt: new Date(Date.now() + parseIntervalAsMillisecond(DEFAULT_TIMEOUT)) }
+            : {};
+        const updatedTask =
+          taskParams === undefined ? task : { ...task, params: taskParams, ...reclaimable };
         if (!restarting && isEqual(task.schedule, schedule)) {
           return updatedTask;
         }

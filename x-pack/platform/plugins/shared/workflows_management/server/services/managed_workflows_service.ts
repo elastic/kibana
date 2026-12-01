@@ -372,6 +372,12 @@ export class ManagedWorkflowsService {
       spaceId,
       now,
       existing: stored.source,
+      keepScheduleBinding: this.keepsScheduleBinding(
+        definition,
+        stored.source,
+        managedTemplateValues,
+        request
+      ),
     });
     if (this.shouldAbortManagedWrite(`install update '${id}'`)) {
       // Keep track so orphan cleanup (if it ran) would preserve working v1; mark incomplete
@@ -642,6 +648,9 @@ export class ManagedWorkflowsService {
       spaceId,
       now,
       existing: previous?.source,
+      keepScheduleBinding:
+        previous !== undefined &&
+        this.keepsScheduleBinding(definition, previous.source, plan.managedTemplateValues),
     });
     // Static workflows install without a user request, and a binding can only change with one.
     // This is the main guard, with a clear error per workflow. The check in
@@ -1353,8 +1362,27 @@ export class ManagedWorkflowsService {
   }
 
   /** Builds the versioned document an install writes, keeping `enabled`, `created_at`, and `workflowUid` on update. */
+  /**
+   * Whether an upgrade of a stored managed workflow may keep its schedule binding: registered code
+   * replaces the definition without a user request and with the stored template values. Anything a
+   * user supplied gets a new revision, so a schedule only runs a definition an editor saved.
+   */
+  private keepsScheduleBinding(
+    definition: ManagedWorkflowDefinition,
+    existing: WorkflowProperties,
+    managedTemplateValues: ManagedWorkflowTemplateValues | null,
+    request?: KibanaRequest
+  ): boolean {
+    return (
+      !request &&
+      definition.management.versionStrategy === 'auto' &&
+      this.areTemplateValuesEqual(existing.managedTemplateValues, managedTemplateValues)
+    );
+  }
+
   private async buildManagedInstallDocument({
     existing,
+    keepScheduleBinding = false,
     ...params
   }: {
     definition: ManagedWorkflowDefinition;
@@ -1365,6 +1393,7 @@ export class ManagedWorkflowsService {
     spaceId: string;
     now: Date;
     existing?: WorkflowProperties;
+    keepScheduleBinding?: boolean;
   }): Promise<WorkflowProperties> {
     const document = await this.prepareManagedWorkflowDocument({
       ...params,
@@ -1377,6 +1406,13 @@ export class ManagedWorkflowsService {
           }
         : {}),
     });
+    if (existing && keepScheduleBinding) {
+      // Preparing the document generated a revision. Restore the stored one, or none.
+      delete document.scheduledRevision;
+      if (existing.scheduledRevision) {
+        document.scheduledRevision = existing.scheduledRevision;
+      }
+    }
     return applyWorkflowVersion(document, existing);
   }
 

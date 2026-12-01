@@ -1690,6 +1690,32 @@ describe('TaskScheduling', () => {
       expect(bulkUpdatePayload[0].runAt).toBe(runAt);
     });
 
+    test.each([TaskStatus.Running, TaskStatus.Claiming])(
+      'shortens the retry of a %s task whose parameters are replaced, so an abandoned claim is not stranded',
+      async (status) => {
+        // A claim that loses the race against this write is dropped by the claimer and leaves the
+        // task owned until `retryAt`, which for a daily task would be about a day away.
+        const task = taskManagerMock.createTask({
+          id,
+          schedule: { interval: '24h' },
+          status,
+          retryAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        });
+        mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
+        const before = Date.now();
+
+        await new TaskScheduling(taskSchedulingOpts).bulkUpdateSchedules(
+          [id],
+          { interval: '1m' },
+          { includeRunningTasks: true, taskParams: { scheduledRevision: 'saved-revision' } }
+        );
+
+        const [{ retryAt }] = mockTaskStore.bulkUpdate.mock.calls[0][0];
+        expect(retryAt!.getTime()).toBeGreaterThanOrEqual(before + 5 * 60 * 1000);
+        expect(retryAt!.getTime()).toBeLessThanOrEqual(Date.now() + 5 * 60 * 1000);
+      }
+    );
+
     test('should not update failed task even if includeRunningTasks is true', async () => {
       const task = taskManagerMock.createTask({
         id,

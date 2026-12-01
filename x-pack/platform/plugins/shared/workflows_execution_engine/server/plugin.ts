@@ -185,6 +185,11 @@ const WORKFLOW_RUN_TASK_MAX_ATTEMPTS = 3;
 const WORKFLOW_RESUME_TASK_MAX_ATTEMPTS = 3;
 
 const WORKFLOW_SCHEDULED_TASK_MAX_ATTEMPTS = 3;
+/**
+ * Values the management plugin records as `lastUpdatedBy` when no user saved the workflow: its
+ * fallback and its managed-workflow actor. They never identify the owner of a task key.
+ */
+const RESERVED_WORKFLOW_ACTORS: ReadonlySet<string> = new Set(['system', 'elastic/kibana']);
 
 /**
  * A runAs task whose binding request fails to mint for a transient reason runs again later rather
@@ -1142,12 +1147,30 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     state: taskInstance.state,
                   };
                 }
-                if (
-                  !workflow.valid ||
-                  !workflow.definition?.triggers?.some(({ type }) => type === 'scheduled') ||
-                  !scheduledRevision ||
-                  scheduledRevision !== workflow.scheduledRevision
-                ) {
+                const isSchedulable =
+                  workflow.valid &&
+                  workflow.definition?.triggers?.some(({ type }) => type === 'scheduled');
+                // A schedule created before revisions existed has none on either side. Every save
+                // then replaced the task key with the editor's, so it is bound when its key belongs
+                // to the user who saved the workflow last.
+                const isLegacyBinding = !scheduledRevision && !workflow.scheduledRevision;
+                const legacyIdentity =
+                  isSchedulable && isLegacyBinding
+                    ? await getAuthenticatedUser(
+                        fakeRequest,
+                        coreStart.security,
+                        coreStart.elasticsearch.client
+                      )
+                    : undefined;
+                const legacyKeyOwner = legacyIdentity?.user?.username;
+                const isBound = isLegacyBinding
+                  ? Boolean(
+                      legacyKeyOwner &&
+                      legacyKeyOwner === workflow.lastUpdatedBy &&
+                      !RESERVED_WORKFLOW_ACTORS.has(workflow.lastUpdatedBy)
+                    )
+                  : scheduledRevision === workflow.scheduledRevision;
+                if (!isSchedulable || !isBound) {
                   logger.warn(
                     `Skipping scheduled workflow ${workflowId}: the schedule needs to be refreshed.`
                   );
@@ -1233,11 +1256,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   'workflow',
                   'execution'
                 );
-                const executedBy = await getAuthenticatedUser(
-                  fakeRequest,
-                  coreStart.security,
-                  coreStart.elasticsearch.client
-                );
+                const executedBy =
+                  legacyIdentity ??
+                  (await getAuthenticatedUser(
+                    fakeRequest,
+                    coreStart.security,
+                    coreStart.elasticsearch.client
+                  ));
                 span?.end();
 
                 const workflowExecution = buildWorkflowExecutionDocument({

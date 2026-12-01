@@ -325,13 +325,8 @@ export const applyFieldUpdates = (
   }
   if (workflow.enabled !== undefined) {
     if (workflow.enabled && existingSource?.definition) {
-      const scheduleErrors = validateSchedules(existingSource.definition);
-      if (scheduleErrors.length > 0) {
-        validationErrors.push(...scheduleErrors);
-      } else {
-        patch.enabled = true;
-        yamlUpdated = true;
-      }
+      patch.enabled = true;
+      yamlUpdated = true;
     } else if (!workflow.enabled) {
       patch.enabled = false;
       yamlUpdated = true;

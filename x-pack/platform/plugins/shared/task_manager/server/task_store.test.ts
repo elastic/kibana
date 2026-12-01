@@ -2080,6 +2080,63 @@ describe('TaskStore', () => {
       expect(invalidationSoClientMock.bulkCreate).not.toHaveBeenCalled();
     });
 
+    test('updates the task without requiring a new key when security is disabled', async () => {
+      // No key can be granted without security, and a task cannot run as a user there anyway.
+      const securityDisabledStore = new TaskStore({
+        logger,
+        index: 'tasky',
+        taskManagerId: '',
+        serializer,
+        esClient: elasticsearchServiceMock.createClusterClient().asInternalUser,
+        definitions: taskDefinitions,
+        savedObjectsRepository: savedObjectsClient,
+        adHocTaskCounter,
+        allowReadingInvalidState: false,
+        savedObjectsService: {
+          getScopedClient: mockGetScopedClient,
+          getUnsafeInternalClient: jest.fn().mockReturnValue(invalidationSoClientMock),
+        } as unknown as SavedObjectsServiceStart,
+        security: coreStart.security,
+        getIsSecurityEnabled: () => false,
+        executionContext: mockExecutionContextStart,
+        apiKeyStrategy: new EsApiKeyStrategy(),
+      });
+      securityDisabledStore.registerEncryptedSavedObjectsClient(esoClient);
+      savedObjectsClient.bulkUpdate.mockResolvedValue({
+        saved_objects: [
+          {
+            id: 'task:324242',
+            type: 'task',
+            attributes: {
+              ...bulkUpdateTask,
+              state: '{"foo":"bar"}',
+              params: '{"scheduledRevision":"new-revision"}',
+            },
+            references: [],
+            version: '124',
+          },
+        ],
+      });
+
+      const [result] = await securityDisabledStore.bulkUpdate(
+        [{ ...bulkUpdateTask, params: { scheduledRevision: 'new-revision' } }],
+        {
+          validate: false,
+          mergeAttributes: false,
+          options: { request: mockRequest, regenerateApiKey: true, requireNewApiKey: true },
+        }
+      );
+
+      expect(result).toMatchObject(asOk({ id: 'task:324242' }));
+      // The mocked response above is canned, so assert on what was actually written.
+      expect(savedObjectsClient.bulkUpdate).toHaveBeenCalledWith(
+        [expect.objectContaining({ id: 'task:324242' })],
+        { refresh: false }
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(getApiKeyAndUserScope).not.toHaveBeenCalled();
+    });
+
     test('ties the replaced API key to the current run when regenerating the key of a running task', async () => {
       const startedAt = mockedDate;
       const runningTask = {
@@ -4910,13 +4967,14 @@ describe('TaskStore', () => {
             },
           });
 
-          expect(await decryptingStore.bulkGet(['task1'])).toEqual([
+          // The task changed after it was read, so callers that retry on conflicts read it again.
+          expect((await decryptingStore.bulkGet(['task1']))[0]).toEqual(
             asErr({
               id: 'task1',
               type: 'task',
-              error: expect.objectContaining({ statusCode: 500 }),
-            }),
-          ]);
+              error: expect.objectContaining({ statusCode: 409 }),
+            })
+          );
         }
       );
 
@@ -4952,14 +5010,43 @@ describe('TaskStore', () => {
         expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
       });
 
-      test('fails the affected read when decryption returned metadata without the stored key', async () => {
+      test('returns the stored task when decryption returned metadata without a key for it', async () => {
+        // A decrypting finder strips the key of an object it could not decrypt. That is a failure
+        // to decrypt, not a credential from another snapshot, so there is nothing to pair.
         mockDecryptedApiKeys([{ task1: 'decryptedKey1', task2: '' }]);
         esoClient.getDecryptedAsInternalUser.mockRejectedValueOnce(new Error('decryption failed'));
 
         const result = await decryptingStore.bulkGet(['task1', 'task2']);
 
         expect(result[0]).toMatchObject(asOk({ id: 'task1', apiKey: 'decryptedKey1' }));
-        expect(result[1]).toMatchObject(asErr({ id: 'task2', error: { statusCode: 500 } }));
+        expect(result[1]).toMatchObject(asOk({ id: 'task2', apiKey: 'encryptedKey2' }));
+      });
+
+      test('still fails the read when the finder returned a different credential and the re-read fails', async () => {
+        mockDecryptedApiKeys([{ task1: 'staleKey' }], 'a-different-key-id');
+        esoClient.getDecryptedAsInternalUser.mockRejectedValueOnce(new Error('decryption failed'));
+
+        const result = await decryptingStore.bulkGet(['task1', 'task2']);
+
+        expect(result[0]).toEqual(
+          asErr({
+            id: 'task1',
+            type: 'task',
+            error: expect.objectContaining({ statusCode: 500 }),
+          })
+        );
+      });
+
+      test('returns the stored task unchanged when no decrypted credential exists for it at all', async () => {
+        // Nothing decrypted is available (for example the encryption key was lost), so there is no
+        // credential from another snapshot that could be paired with this task.
+        mockDecryptedApiKeys([{ task1: 'decryptedKey1' }]);
+        esoClient.getDecryptedAsInternalUser.mockRejectedValueOnce(new Error('decryption failed'));
+
+        const result = await decryptingStore.bulkGet(['task1', 'task2']);
+
+        expect(result[0]).toMatchObject(asOk({ id: 'task1', apiKey: 'decryptedKey1' }));
+        expect(result[1]).toMatchObject(asOk({ id: 'task2', apiKey: 'encryptedKey2' }));
       });
 
       test('returns all API keys when the first search misses a key, but finds it after refresh', async () => {
@@ -4984,7 +5071,7 @@ describe('TaskStore', () => {
 
         expect(apiKeysOf(await decryptingStore.bulkGet(['task1', 'task2']))).toEqual([
           'decryptedKey1',
-          undefined,
+          'encryptedKey2',
         ]);
         expect(esClient.indices.refresh).toHaveBeenCalledWith({ index: 'tasky' });
         expect(logger.error).toHaveBeenCalledWith(
@@ -4998,7 +5085,7 @@ describe('TaskStore', () => {
 
         expect(apiKeysOf(await decryptingStore.bulkGet(['task1', 'task2']))).toEqual([
           'decryptedKey1',
-          undefined,
+          'encryptedKey2',
         ]);
         expect(logger.warn).toHaveBeenCalledWith(
           'Refreshing index to get recently created API keys for tasks'

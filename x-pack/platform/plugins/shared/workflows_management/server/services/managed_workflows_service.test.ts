@@ -681,6 +681,52 @@ describe('ManagedWorkflowsService', () => {
       expect(audit.logWorkflowDeleted).toHaveBeenCalledWith(request, expect.any(Object));
     });
 
+    describe('schedule binding on upgrade', () => {
+      // Preparing a document generates a fresh revision. A task bound to the stored revision stops
+      // running when the document gets another one, and nothing re-schedules a managed upgrade.
+      const upgradeWith = async (
+        request?: ReturnType<typeof httpServerMock.createKibanaRequest>
+      ) => {
+        mockManagedWorkflowDefinitions = [createDefinition()];
+        const { crudService, service } = createService();
+        const prepareImpl = crudService.prepareWorkflowDocumentForStorage.getMockImplementation()!;
+        crudService.prepareWorkflowDocumentForStorage.mockImplementation(async (params) => {
+          const prepared = await prepareImpl(params);
+          return {
+            ...prepared,
+            workflowData: { ...prepared.workflowData, scheduledRevision: 'fresh-revision' },
+          };
+        });
+        crudService.getWorkflowDocumentWithVersion.mockResolvedValue(
+          createVersionedDocument(
+            createWorkflowSource({
+              definitionHash: 'old-hash',
+              scheduledRevision: 'bound-revision',
+            })
+          )
+        );
+
+        await service.installManagedWorkflow(
+          WORKFLOW_ID,
+          { spaceId: SPACE_ID },
+          PLUGIN_ID,
+          request
+        );
+
+        return crudService.writeWorkflowDocumentWithOcc.mock.calls.at(-1)![2].document;
+      };
+
+      it('keeps the stored revision when registered code upgrades the definition', async () => {
+        expect((await upgradeWith()).scheduledRevision).toBe('bound-revision');
+      });
+
+      it('rotates the revision when a user request installs the upgrade', async () => {
+        const document = await upgradeWith(httpServerMock.createKibanaRequest());
+
+        expect(document.scheduledRevision).toBe('fresh-revision');
+      });
+    });
+
     it('creates a new managed workflow document', async () => {
       const definition = createDefinition();
       mockManagedWorkflowDefinitions = [definition];

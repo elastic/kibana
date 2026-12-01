@@ -158,6 +158,9 @@ type DecryptedTaskApiKeys = Pick<
   'apiKey' | 'uiamApiKey' | 'userScope'
 > & { version?: string };
 
+const hasDecryptedCredential = (decrypted?: DecryptedTaskApiKeys): boolean =>
+  Boolean(decrypted?.apiKey || decrypted?.uiamApiKey);
+
 const hasMatchingDecryptedKeys = (
   task: ConcreteTaskInstance,
   decrypted?: DecryptedTaskApiKeys
@@ -604,7 +607,7 @@ export class TaskStore {
 
   private async bulkGetAndMergeTasksWithDecryptedApiKey(
     tasks: ConcreteTaskInstance[],
-    onError?: (taskId: string, error: Error) => void
+    onError?: (taskId: string, error: Error, changedSinceRead: boolean) => void
   ) {
     const ids: string[] = [];
 
@@ -628,6 +631,9 @@ export class TaskStore {
         let decrypted = decryptedKeysMap.get(task.id);
         // The finder can see a different credential from the one on the task snapshot.
         if (!hasMatchingDecryptedKeys(task, decrypted)) {
+          // A result without a key means decryption failed for that task, not that another
+          // snapshot's credential was seen.
+          const finderCandidate = hasDecryptedCredential(decrypted) ? decrypted : undefined;
           try {
             const latest =
               await this.esoClient?.getDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
@@ -639,6 +645,11 @@ export class TaskStore {
             this.errors$.next(error);
             decrypted = undefined;
           }
+          // Neither read produced a credential (for example the encryption key was lost), so none
+          // from another snapshot can be paired with this task. Return it as stored.
+          if (!finderCandidate && !hasDecryptedCredential(decrypted)) {
+            return task;
+          }
           if (!hasMatchingDecryptedKeys(task, decrypted)) {
             const error = new Error(
               'Unable to decrypt the task API keys for the requested snapshot'
@@ -646,7 +657,8 @@ export class TaskStore {
             if (!onError) {
               throw error;
             }
-            onError(task.id, error);
+            // A credential that still does not match means the task changed after it was read.
+            onError(task.id, error, hasDecryptedCredential(decrypted));
             return undefined;
           }
         }
@@ -1128,7 +1140,9 @@ export class TaskStore {
             validate,
           });
           const updatedFields = apiKeySOFieldsMap.get(taskInstance.id);
-          const requireNewApiKey = options?.requireNewApiKey === true;
+          // Without security no key can be granted, and a task cannot run as a user there.
+          const requireNewApiKey =
+            options?.requireNewApiKey === true && this.getIsSecurityEnabled();
           if (requireNewApiKey && !updatedFields?.apiKey && !updatedFields?.uiamApiKey) {
             throw new Error('Could not refresh the task credentials');
           }
@@ -1668,11 +1682,12 @@ export class TaskStore {
     try {
       tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(
         tasks,
-        (id, error) =>
+        (id, error, changedSinceRead) =>
+          // A 409 lets callers that retry on conflicts read the task again.
           taskErrors.set(id, {
-            error: 'Internal Server Error',
+            error: changedSinceRead ? 'Conflict' : 'Internal Server Error',
             message: error.message,
-            statusCode: 500,
+            statusCode: changedSinceRead ? 409 : 500,
           })
       );
     } catch (e) {
