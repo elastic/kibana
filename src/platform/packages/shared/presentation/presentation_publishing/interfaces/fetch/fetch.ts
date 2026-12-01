@@ -65,10 +65,6 @@ function filterByMetaData<FilterType extends ESQLControlVariable | Filter>(
   );
 }
 
-function hasLocalTimeRange(api: unknown) {
-  return apiPublishesTimeRange(api) ? typeof api.timeRange$.value === 'object' : false;
-}
-
 function getParentTimeRange$(parentApi: PublishesTimeRange): Observable<TimeRange | undefined> {
   // resolved time range is the absolute range used during a replayed (cached) load.
   // it comes from the replay cache and needs to be used in requests to hit the response cache.
@@ -82,33 +78,24 @@ function getParentTimeRange$(parentApi: PublishesTimeRange): Observable<TimeRang
 }
 
 /**
- * A panel's own time range wins over the parent's. While the parent publishes a resolved range,
- * the panel's range is resolved against the same reference time, so it is stable for a session.
+ * While the parent publishes a resolved range, a panel's own range is resolved against the same
+ * reference time, so it is stable for a session.
  */
-function getTimeRange$(api: unknown): Observable<TimeRange | undefined> {
-  const local$ = apiPublishesTimeRange(api) ? api.timeRange$ : of(undefined);
-  if (!apiHasParentApi(api) || !apiPublishesTimeRange(api.parentApi)) return local$;
-
-  const { parentApi } = api;
-  return combineLatest({ local: local$, parent: getParentTimeRange$(parentApi) }).pipe(
-    map(({ local, parent }) => {
-      if (!local) return parent;
-      return apiPublishesResolvedTimeRange(parentApi) && parentApi.resolvedTimeRange$.value
-        ? parentApi.resolveTimeRange(local)
-        : local;
-    })
-  );
+function resolveLocalTimeRange(parentApi: PublishesTimeRange, local: TimeRange): TimeRange {
+  return apiPublishesResolvedTimeRange(parentApi) && parentApi.resolvedTimeRange$.value
+    ? parentApi.resolveTimeRange(local)
+    : local;
 }
 
 function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload'>> {
   const observables: {
-    [key in keyof Omit<FetchContext, 'isReload'>]: Observable<FetchContext[key]>;
+    [key in keyof Omit<FetchContext, 'isReload' | 'timeRange' | 'timeslice'>]: Observable<
+      FetchContext[key]
+    >;
   } = {
     filters: of(undefined),
     query: of(undefined),
     searchSessionId: of(undefined),
-    timeRange: of(undefined),
-    timeslice: of(undefined),
     esqlVariables: of(undefined),
     projectRouting: of(undefined),
     isApproximate: of(false),
@@ -130,15 +117,23 @@ function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload
     observables.projectRouting = api.parentApi.projectRouting$;
   }
 
-  observables.timeRange = getTimeRange$(api);
-
-  if (apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi) && api.parentApi.timeslice$) {
-    observables.timeslice = api.parentApi.timeslice$.pipe(
-      map((timeslice) => {
-        return hasLocalTimeRange(api) ? undefined : timeslice;
-      })
-    );
-  }
+  const parentTimeRange =
+    apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi) ? api.parentApi : undefined;
+  // Derived together, so setting or clearing a panel's own time range changes both in one context:
+  // a panel with its own time range ignores the dashboard's slice.
+  const time$ = combineLatest({
+    local: apiPublishesTimeRange(api) ? api.timeRange$ : of(undefined),
+    parent: parentTimeRange ? getParentTimeRange$(parentTimeRange) : of(undefined),
+    timeslice: parentTimeRange?.timeslice$ ?? of(undefined),
+  }).pipe(
+    map(({ local, parent, timeslice }) => ({
+      timeRange:
+        local && parentTimeRange
+          ? resolveLocalTimeRange(parentTimeRange, local)
+          : (local ?? parent),
+      timeslice: local ? undefined : timeslice,
+    }))
+  );
 
   if (apiHasParentApi(api) && apiPublishesESQLVariables(api.parentApi)) {
     observables.esqlVariables = combineLatest([api.parentApi.esqlVariables$, sectionId$]).pipe(
@@ -150,7 +145,9 @@ function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload
     observables.isApproximate = api.parentApi.isApproximate$;
   }
 
-  return combineLatest(observables);
+  return combineLatest({ ...observables, time: time$ }).pipe(
+    map(({ time, ...context }) => ({ ...context, ...time }))
+  );
 }
 
 export function fetch$(api: unknown): Observable<FetchContext> {

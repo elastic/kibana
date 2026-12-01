@@ -5,40 +5,33 @@
  * 2.0.
  */
 
-import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
+import type { SearchRequest, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
-import { BROWSER_SDK_LANGUAGE } from '../../../common/otel_data';
 import {
   SOURCE_SERVICE_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
 import {
-  SESSION_TIMELINE_SIZE,
+  SESSION_MARKERS_SIZE,
+  SESSION_MAX_VISITS,
+  SESSION_SKELETON_SIZE,
+  SESSION_VISIT_EVENTS_SIZE,
+  SESSION_VISIT_REQUESTS_SIZE,
   buildPageVisits,
+  buildPageVisitsWithEvents,
   buildTimeline,
   getSession,
+  getSessionVisitMatches,
+  getSessionVisits,
   type OtelEventFields,
 } from './get_session';
 import type { StoredSessionDocument } from './list_sessions';
-import { SESSION_REQUESTS_SIZE } from './session_requests';
 
 const START = '2026-10-20T10:00:00.000Z';
 const startMs = Date.parse(START);
 const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
-const DAY_MS = 24 * 60 * 60 * 1000;
-const JOURNEY_EVENT_NAMES = [
-  'browser.navigation',
-  'documentLoad',
-  'click',
-  'browser.user_action.click',
-  'exception',
-  'browser.web_vital',
-  'elastic.frustration.rage_click',
-  'elastic.frustration.dead_click',
-  'elastic.frustration.error_click',
-];
 
 /** Raw events as the `fields` option returns them: arrays of values by dotted name. */
 const events: OtelEventFields[] = [
@@ -329,6 +322,9 @@ describe('buildPageVisits', () => {
         frustrationCount: 0,
         webVitals: { lcp: 1200, inp: null, cls: null, fcp: null, ttfb: null },
         load: null,
+        requestCount: 0,
+        failedRequestCount: 0,
+        transferSize: 0,
       },
       {
         page: '/cart',
@@ -341,6 +337,9 @@ describe('buildPageVisits', () => {
         frustrationCount: 0,
         webVitals: { lcp: null, inp: null, cls: null, fcp: null, ttfb: null },
         load: null,
+        requestCount: 0,
+        failedRequestCount: 0,
+        transferSize: 0,
       },
     ]);
   });
@@ -481,295 +480,674 @@ describe('buildPageVisits', () => {
   });
 });
 
-describe('getSession', () => {
+describe('buildPageVisitsWithEvents', () => {
+  const lcp = (offsetMs: number, value: number, url?: string): OtelEventFields => ({
+    '@timestamp': [at(offsetMs)],
+    event_name: ['browser.web_vital'],
+    'attributes.browser.web_vital.name': ['lcp'],
+    'attributes.browser.web_vital.value': [value],
+    ...(url ? { 'attributes.url.full': [url] } : {}),
+  });
+  const view = (offsetMs: number, url: string): OtelEventFields => ({
+    '@timestamp': [at(offsetMs)],
+    event_name: ['browser.navigation'],
+    'attributes.url.full': [url],
+  });
+
+  it('holds the page views and web vitals of each visit, which its details start from', () => {
+    const { visits, events: held } = buildPageVisitsWithEvents(
+      [
+        view(0, 'https://shop.example.com/'),
+        lcp(1_000, 1200),
+        view(5_000, 'https://shop.example.com/cart'),
+      ],
+      startMs,
+      at(8_000)
+    );
+
+    expect(visits.map(({ page }) => page)).toEqual(['/', '/cart']);
+    expect(held.map((visitEvents) => visitEvents.map(({ kind }) => kind))).toEqual([
+      ['page_view', 'web_vital'],
+      ['page_view'],
+    ]);
+  });
+
+  it('gives a web vital that names an earlier page to the visit of that page', () => {
+    const { events: held } = buildPageVisitsWithEvents(
+      [
+        view(0, 'https://shop.example.com/'),
+        view(5_000, 'https://shop.example.com/cart'),
+        lcp(5_200, 900, 'https://shop.example.com/'),
+      ],
+      startMs,
+      at(8_000)
+    );
+
+    expect(held.map((visitEvents) => visitEvents.map(({ kind }) => kind))).toEqual([
+      ['page_view', 'web_vital'],
+      ['page_view'],
+    ]);
+  });
+
+  it('starts every visit with no requests, which are counted by the details', () => {
+    const { visits } = buildPageVisitsWithEvents(
+      [view(0, 'https://shop.example.com/')],
+      startMs,
+      at(1_000)
+    );
+
+    expect(visits[0]).toEqual(
+      expect.objectContaining({ requestCount: 0, failedRequestCount: 0, transferSize: 0 })
+    );
+  });
+});
+
+const baseResponse = {
+  took: 1,
+  timed_out: false,
+  _shards: { total: 1, successful: 1, failed: 0 },
+};
+
+interface Rollup {
+  clicks?: number;
+  errors?: number;
+  frustration?: number;
+  requests?: number;
+  failed?: number;
+  bytes?: number;
+}
+
+const requestCounts = (requests = 0) => ({
+  doc_count: requests,
+  linked: { value: requests },
+  unlinked: { doc_count: 0 },
+});
+
+const rollupResponse = (
+  buckets: Rollup[],
+  counts: {
+    request?: number;
+    click?: number;
+    error?: number;
+    frustration?: number;
+    web_vital?: number;
+  } = {}
+): SearchResponse => ({
+  ...baseResponse,
+  hits: { hits: [] },
+  aggregations: {
+    counts: {
+      buckets: {
+        click: { doc_count: counts.click ?? 0 },
+        error: { doc_count: counts.error ?? 0 },
+        frustration: { doc_count: counts.frustration ?? 0 },
+        web_vital: { doc_count: counts.web_vital ?? 0 },
+      },
+    },
+    requests: requestCounts(counts.request),
+    visits: {
+      buckets: buckets.map((bucket) => ({
+        doc_count: 0,
+        clicks: { doc_count: bucket.clicks ?? 0 },
+        errors: { doc_count: bucket.errors ?? 0 },
+        frustration: { doc_count: bucket.frustration ?? 0 },
+        requests: { ...requestCounts(bucket.requests), bytes: { value: bucket.bytes ?? null } },
+        failed: { doc_count: bucket.failed ?? 0 },
+      })),
+    },
+  },
+});
+
+const latestResponse = (latestMs?: number): SearchResponse => ({
+  ...baseResponse,
+  hits: { hits: [] },
+  aggregations: { latest: { value: latestMs ?? null } },
+});
+
+describe('getSession and getSessionVisits', () => {
   let client: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
 
   beforeEach(() => {
     client = elasticsearchServiceMock.createElasticsearchClient();
   });
 
-  it('returns null when the session is not in the sessions index', async () => {
-    client.search.mockResolvedValueOnce(summaryResponse());
+  interface Responses {
+    summary?: SearchResponse<StoredSessionDocument>;
+    /** The page views, page load spans and web vitals. */
+    skeleton?: SearchResponse;
+    /** The newest event of the session, in milliseconds. */
+    latestMs?: number;
+    markers?: SearchResponse;
+    pageLoads?: SearchResponse;
+    rollups?: SearchResponse;
+  }
 
-    expect(await getSession(client, { serviceName: 'web', sessionId: 'abc' })).toBeNull();
-    expect(client.search).toHaveBeenCalledTimes(1);
-    expect(client.search).toHaveBeenCalledWith({
-      index: SESSIONS_INDEX_PATTERN,
-      ignore_unavailable: true,
-      allow_no_indices: true,
-      size: 1,
-      sort: [{ end_time: 'desc' }],
-      query: {
-        bool: { filter: [{ term: { 'service.name': 'web' } }, { term: { 'session.id': 'abc' } }] },
-      },
+  /** Answers each search by what it asks for, as the skeleton's run side by side. */
+  const answer = ({
+    summary = summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) })),
+    skeleton = eventsResponse([]),
+    latestMs,
+    markers = eventsResponse([]),
+    pageLoads = eventsResponse([]),
+    rollups = rollupResponse([]),
+  }: Responses) =>
+    client.search.mockImplementation(async (request?: SearchRequest) => {
+      if (request?.index === SESSIONS_INDEX_PATTERN) {
+        return summary;
+      }
+      if (request?.aggs && 'latest' in request.aggs) {
+        return latestResponse(latestMs);
+      }
+      if (request?.aggs && ('counts' in request.aggs || 'visits' in request.aggs)) {
+        return rollups;
+      }
+      const query = JSON.stringify(request?.query);
+      if (query.includes('browser.navigation_timing')) {
+        return pageLoads;
+      }
+      return query.includes('documentLoad') ? skeleton : markers;
+    });
+
+  const skeletonEvents = [events[0], events[1], events[2], events[4]];
+  const params = { serviceName: 'web', sessionId: 'abc' };
+
+  describe('getSession', () => {
+    it('returns null when the session is not in the sessions index', async () => {
+      client.search.mockResolvedValueOnce(summaryResponse());
+
+      expect(await getSession(client, params)).toBeNull();
+      expect(client.search).toHaveBeenCalledTimes(1);
+      expect(client.search).toHaveBeenCalledWith({
+        index: SESSIONS_INDEX_PATTERN,
+        ignore_unavailable: true,
+        allow_no_indices: true,
+        size: 1,
+        sort: [{ end_time: 'desc' }],
+        query: {
+          bool: {
+            filter: [{ term: { 'service.name': 'web' } }, { term: { 'session.id': 'abc' } }],
+          },
+        },
+      });
+    });
+
+    it('builds the visits from the page views and web vitals alone, with what each did counted', async () => {
+      answer({
+        skeleton: eventsResponse(skeletonEvents),
+        markers: eventsResponse([events[5]]),
+        rollups: rollupResponse(
+          [
+            { clicks: 1, requests: 12, bytes: 2048.4 },
+            { errors: 1, requests: 3, failed: 1 },
+          ],
+          { request: 15, click: 1, error: 1, web_vital: 1 }
+        ),
+      });
+
+      const detail = await getSession(client, params);
+
+      expect(detail?.session.sessionId).toBe('abc');
+      expect(detail?.pageVisits).toEqual([
+        expect.objectContaining({
+          page: '/',
+          webVitals: expect.objectContaining({ lcp: 1200 }),
+          clickCount: 1,
+          requestCount: 12,
+          failedRequestCount: 0,
+          transferSize: 2048,
+        }),
+        expect.objectContaining({
+          page: '/cart',
+          errorCount: 1,
+          requestCount: 3,
+          failedRequestCount: 1,
+        }),
+      ]);
+      expect(detail?.pageVisitsTruncated).toBe(false);
+      expect(detail?.counts).toEqual({
+        request: 15,
+        click: 1,
+        error: 1,
+        frustration: 0,
+        web_vital: 1,
+      });
+      expect(detail?.markers.map(({ kind, name }) => [kind, name])).toEqual([
+        ['error', 'TypeError'],
+      ]);
+      expect(detail?.markersTruncated).toBe(false);
+    });
+
+    it('loads only the names the visits are built from, and counts over the time between visits', async () => {
+      answer({ skeleton: eventsResponse(skeletonEvents), rollups: rollupResponse([{}, {}]) });
+
+      await getSession(client, params);
+
+      const calls = client.search.mock.calls.map(([request]) => request);
+      const skeleton = calls.find((request) => JSON.stringify(request).includes('documentLoad'));
+      expect(skeleton).toEqual(
+        expect.objectContaining({
+          index: ['traces-*.otel-*', 'logs-*.otel-*'],
+          size: SESSION_SKELETON_SIZE,
+          track_total_hits: SESSION_SKELETON_SIZE + 1,
+          sort: [{ '@timestamp': 'asc' }],
+          _source: false,
+        })
+      );
+      expect(JSON.stringify(skeleton?.query)).toContain('browser.web_vital');
+      // Not the clicks, which a visit loads when it is opened.
+      expect(JSON.stringify(skeleton?.query)).not.toContain('browser.user_action.click');
+      expect(JSON.stringify(skeleton?.query)).toContain(SOURCE_SESSION_ID_FIELD);
+      expect(JSON.stringify(skeleton?.query)).toContain(SOURCE_SERVICE_NAME_FIELD);
+      expect(JSON.stringify(skeleton?.query)).toContain(TELEMETRY_SDK_LANGUAGE);
+
+      const rollups = calls.find((request) => request?.aggs && 'counts' in request.aggs);
+      expect(rollups).toEqual(expect.objectContaining({ size: 0 }));
+      // The first visit takes what came before it, the last what comes after.
+      expect(rollups?.aggs?.visits).toEqual(
+        expect.objectContaining({
+          date_range: expect.objectContaining({
+            ranges: [{ to: at(5_000) }, { from: at(5_000) }],
+          }),
+        })
+      );
+    });
+
+    it('asks for no visits to count when the session has no page views', async () => {
+      answer({ skeleton: eventsResponse([]) });
+
+      const detail = await getSession(client, params);
+
+      expect(detail?.pageVisits).toEqual([]);
+      const rollups = client.search.mock.calls
+        .map(([request]) => request)
+        .find((request) => request?.aggs && 'counts' in request.aggs);
+      expect(rollups?.aggs).not.toHaveProperty('visits');
+    });
+
+    it('counts clicks, errors and frustration by event name or span name, as the journey lists them', async () => {
+      answer({ skeleton: eventsResponse(skeletonEvents), rollups: rollupResponse([{}, {}]) });
+
+      await getSession(client, params);
+
+      const rollups = client.search.mock.calls
+        .map(([request]) => request)
+        .find((request) => request?.aggs && 'counts' in request.aggs);
+      const clickFilters = JSON.stringify([
+        rollups?.aggs?.counts,
+        rollups?.aggs?.visits?.aggs?.clicks,
+      ]);
+      expect(clickFilters).toContain('"event_name"');
+      expect(clickFilters).toMatch(/"terms":\{"name":\[[^\]]*browser\.user_action\.click/);
+    });
+
+    it('starts a visit with the first activity when there are no page views or web vitals', async () => {
+      answer({
+        skeleton: eventsResponse([]),
+        markers: eventsResponse([events[3]]),
+        rollups: rollupResponse([{ clicks: 1 }]),
+      });
+
+      const detail = await getSession(client, params);
+
+      expect(detail?.pageVisits).toHaveLength(1);
+      expect(detail?.pageVisits[0]).toEqual(
+        expect.objectContaining({ page: '/', startTime: at(2_000), clickCount: 1 })
+      );
+    });
+
+    it('puts a page load on the visit it started', async () => {
+      answer({
+        skeleton: eventsResponse(skeletonEvents),
+        rollups: rollupResponse([{}, {}]),
+        pageLoads: eventsResponse([
+          {
+            '@timestamp': [at(1_800)],
+            event_name: ['browser.navigation_timing'],
+            'attributes.url.full': ['https://shop.example.com/?ref=ad'],
+            'attributes.browser.resource_timing.fetch_start': [2],
+            'attributes.browser.resource_timing.response_end': [300],
+            'attributes.browser.navigation_timing.load_event_end': [1_800],
+          },
+        ]),
+      });
+
+      const detail = await getSession(client, params);
+
+      expect(detail?.pageVisits.map(({ load }) => load?.loadMs ?? null)).toEqual([1_800, null]);
+    });
+
+    it('flags page views cut off at their size, and ends the last visit at its last event', async () => {
+      answer({
+        skeleton: {
+          ...eventsResponse(skeletonEvents, SESSION_SKELETON_SIZE + 1),
+        },
+        // Newer than the cut-off events, which is no sign the last visit lasted until then.
+        latestMs: startMs + 9_000,
+        rollups: rollupResponse([{}, {}]),
+      });
+
+      const detail = await getSession(client, params);
+
+      expect(detail?.pageVisitsTruncated).toBe(true);
+      expect(detail?.pageVisits.at(-1)).toEqual(
+        expect.objectContaining({ page: '/cart', endTime: at(5_000), durationMs: 0 })
+      );
+    });
+
+    it('cuts the visits to the most it shows', async () => {
+      const manyViews = Array.from({ length: SESSION_MAX_VISITS + 2 }, (_, index) => ({
+        '@timestamp': [at(index * 1_000)],
+        event_name: ['browser.navigation'],
+        'attributes.url.full': [`https://shop.example.com/p${index}`],
+      }));
+      answer({ skeleton: eventsResponse(manyViews) });
+
+      const detail = await getSession(client, params);
+
+      expect(detail?.pageVisits).toHaveLength(SESSION_MAX_VISITS);
+      expect(detail?.pageVisitsTruncated).toBe(true);
+    });
+
+    it('flags markers cut off at their size', async () => {
+      answer({
+        skeleton: eventsResponse(skeletonEvents),
+        markers: eventsResponse([events[5]], SESSION_MARKERS_SIZE + 1),
+        rollups: rollupResponse([{}, {}]),
+      });
+
+      expect((await getSession(client, params))?.markersTruncated).toBe(true);
+    });
+
+    it('keeps the last page visit open until the newest raw event', async () => {
+      answer({
+        summary: summaryResponse(sessionSource({ start_time: START, end_time: at(3_000) })),
+        skeleton: eventsResponse(skeletonEvents),
+        latestMs: startMs + 6_000,
+        rollups: rollupResponse([{}, {}]),
+      });
+
+      const detail = await getSession(client, params);
+
+      // The summary ends at 3s, but the task has not summarized the events at 5s and 6s yet.
+      expect(detail?.pageVisits.at(-1)).toEqual(
+        expect.objectContaining({ page: '/cart', endTime: at(6_000), durationMs: 1_000 })
+      );
+    });
+
+    it('opens a visit per page view, so reloading a page does not merge it into the last one', async () => {
+      const load = (offsetMs: number) => ({
+        '@timestamp': [at(offsetMs)],
+        event_name: ['browser.navigation'],
+        'attributes.url.full': ['https://shop.example.com/'],
+      });
+      const vital = (offsetMs: number, value: number) => ({
+        '@timestamp': [at(offsetMs)],
+        event_name: ['browser.web_vital'],
+        'attributes.browser.web_vital.name': ['lcp'],
+        'attributes.browser.web_vital.value': [value],
+      });
+      answer({
+        summary: summaryResponse(sessionSource({ start_time: START, end_time: at(21_000) })),
+        skeleton: eventsResponse([load(0), vital(1_000, 1200), load(20_000), vital(21_000, 2400)]),
+        rollups: rollupResponse([{}, {}]),
+      });
+
+      const detail = await getSession(client, params);
+
+      // Two loads of the same URL are two visits, each keeping the vitals it measured.
+      expect(detail?.pageVisits.map(({ page, durationMs }) => ({ page, durationMs }))).toEqual([
+        { page: '/', durationMs: 20_000 },
+        { page: '/', durationMs: 1_000 },
+      ]);
+      expect(detail?.pageVisits.map(({ webVitals }) => webVitals.lcp)).toEqual([1200, 2400]);
+    });
+
+    it('does not throw when the summary has no start or end time', async () => {
+      answer({
+        summary: summaryResponse(sessionSource({})),
+        skeleton: eventsResponse(skeletonEvents),
+        rollups: rollupResponse([{}, {}]),
+      });
+
+      const detail = await getSession(client, params);
+
+      expect(detail?.pageVisits.at(-1)?.endTime).toBe(at(5_000));
+      const eventsRequest = client.search.mock.calls
+        .map(([request]) => request)
+        .find((request) => JSON.stringify(request?.query).includes('documentLoad'));
+      expect(JSON.stringify(eventsRequest?.query?.bool?.filter)).not.toContain('range');
     });
   });
 
-  it('loads the summary and only the fields the timeline uses of the raw events', async () => {
-    client.search
-      .mockResolvedValueOnce(
-        summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
-      )
-      .mockResolvedValueOnce(eventsResponse(events.slice(0, 6)))
-      .mockResolvedValueOnce(eventsResponse([]));
+  describe('getSessionVisits', () => {
+    const clickEvent = events[3];
+    const eventsFor = (...hits: OtelEventFields[]) => eventsResponse(hits);
+    /** The header and body of every search a call of msearch sent. */
+    const searchesOfCall = (call: number) => client.msearch.mock.calls[call][0].searches ?? [];
+    const msearchResponses = (...responses: SearchResponse[]) =>
+      client.msearch.mockResolvedValue({
+        took: 1,
+        responses: responses.map((response) => ({ ...response, status: 200 })),
+      });
 
-    const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
+    it('returns null when the session is not in the sessions index', async () => {
+      client.search.mockResolvedValueOnce(summaryResponse());
 
-    expect(detail?.session.sessionId).toBe('abc');
-    expect(detail?.timeline).toHaveLength(5);
-    expect(detail?.timelineTruncated).toBe(false);
-    expect(detail?.pageVisits.map(({ page }) => page)).toEqual(['/', '/cart']);
+      expect(await getSessionVisits(client, params, [at(0)])).toBeNull();
+    });
 
-    const [eventsRequest] = client.search.mock.calls[1];
-    expect(eventsRequest).toEqual(
-      expect.objectContaining({
+    it('loads the events and requests of the visits asked for, between their starts', async () => {
+      answer({ skeleton: eventsResponse(skeletonEvents) });
+      msearchResponses(eventsFor(clickEvent), eventsFor());
+
+      const response = await getSessionVisits(client, params, [at(0)]);
+
+      expect(client.msearch).toHaveBeenCalledTimes(1);
+      const searches = searchesOfCall(0);
+      expect(searches).toHaveLength(4);
+      const [header, eventsBody] = searches;
+      expect(header).toEqual({
         index: ['traces-*.otel-*', 'logs-*.otel-*'],
-        size: SESSION_TIMELINE_SIZE,
-        track_total_hits: SESSION_TIMELINE_SIZE + 1,
-        sort: [{ '@timestamp': 'asc' }],
-        _source: false,
-        query: {
-          bool: {
-            filter: [
-              { term: { [SOURCE_SESSION_ID_FIELD]: 'abc' } },
-              { term: { [SOURCE_SERVICE_NAME_FIELD]: 'web' } },
-              // No other SDK's events, so a backend sharing the service name stays out, while
-              // events that name no SDK are kept.
-              {
-                bool: {
-                  should: [
-                    { term: { [TELEMETRY_SDK_LANGUAGE]: BROWSER_SDK_LANGUAGE } },
-                    { bool: { must_not: { exists: { field: TELEMETRY_SDK_LANGUAGE } } } },
-                  ],
-                  minimum_should_match: 1,
-                },
-              },
-              // From just before the summary starts to the longest a session lasts, so events
-              // newer than the summary still show.
-              {
-                range: {
-                  '@timestamp': {
-                    gte: startMs - 60_000,
-                    lte: startMs + DAY_MS,
-                    format: 'epoch_millis',
-                  },
-                },
-              },
-              // Only what the journey shows, so that requests can't push it out.
-              {
-                bool: {
-                  should: [
-                    { terms: { event_name: JOURNEY_EVENT_NAMES } },
-                    { terms: { name: JOURNEY_EVENT_NAMES } },
-                  ],
-                  minimum_should_match: 1,
-                },
-              },
-            ],
-          },
-        },
-      })
-    );
-    expect(eventsRequest?.fields).toEqual(
-      expect.arrayContaining([
-        '@timestamp',
-        'name',
-        'event_name',
-        'trace_id',
-        'span_id',
-        'attributes.url.full',
-        'resource.attributes.url.full',
-        'attributes.browser.web_vital.value',
-        'attributes.exception.message',
-        'resource.attributes.exception.message',
-        'attributes.elastic.frustration.click_count',
-      ])
-    );
-  });
+        ignore_unavailable: true,
+        allow_no_indices: true,
+      });
+      expect(eventsBody).toEqual(
+        expect.objectContaining({
+          size: SESSION_VISIT_EVENTS_SIZE,
+          sort: [{ '@timestamp': 'asc' }],
+        })
+      );
+      // The first visit has no lower bound, and ends where the next one starts.
+      expect(JSON.stringify(eventsBody)).toContain(`"lt":"${at(5_000)}"`);
+      const eventsQuery = JSON.stringify((eventsBody as { query?: unknown }).query);
+      expect(eventsQuery).toContain('browser.user_action.click');
+      // Not the page views and web vitals, which the visits were built from.
+      expect(eventsQuery).not.toContain('browser.web_vital');
+      expect(eventsQuery).not.toContain('browser.navigation');
+      expect((searches[3] as { size?: number }).size).toBe(SESSION_VISIT_REQUESTS_SIZE);
 
-  it('loads the requests with a query of their own, and the page load on the visit it started', async () => {
-    client.search
-      .mockResolvedValueOnce(
-        summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
-      )
-      .mockResolvedValueOnce(eventsResponse(events.slice(0, 6)))
-      .mockResolvedValueOnce(
+      // Its page view and web vital, which the visits were built from, and the click it loaded.
+      expect(response?.visits).toEqual([
+        expect.objectContaining({
+          startTime: at(0),
+          events: [
+            expect.objectContaining({ kind: 'page_view' }),
+            expect.objectContaining({ kind: 'web_vital' }),
+            expect.objectContaining({ kind: 'click' }),
+          ],
+          eventsTruncated: false,
+          requests: [],
+          requestsTruncated: false,
+        }),
+      ]);
+    });
+
+    it('bounds the last visit by nothing after it, and leaves out visits that are gone', async () => {
+      answer({ skeleton: eventsResponse(skeletonEvents) });
+      msearchResponses(eventsFor(), eventsFor());
+
+      const response = await getSessionVisits(client, params, [at(5_000), at(1)]);
+
+      expect(response?.visits.map(({ startTime }) => startTime)).toEqual([at(5_000)]);
+      const [, eventsBody] = searchesOfCall(0);
+      expect(JSON.stringify(eventsBody)).toContain(`"gte":"${at(5_000)}"`);
+      expect(JSON.stringify(eventsBody)).not.toContain('"lt"');
+    });
+
+    it('loads nothing when none of the visits exists', async () => {
+      answer({ skeleton: eventsResponse(skeletonEvents) });
+
+      expect(await getSessionVisits(client, params, [at(1)])).toEqual({ visits: [] });
+      expect(client.msearch).not.toHaveBeenCalled();
+    });
+
+    it('places a request on the visit it started in, and flags a visit cut off at its size', async () => {
+      answer({ skeleton: eventsResponse(skeletonEvents) });
+      const fetchRecord = (offsetMs: number, url: string): OtelEventFields => ({
+        '@timestamp': [at(offsetMs)],
+        event_name: ['browser.resource_timing'],
+        'attributes.url.full': [url],
+        'attributes.browser.resource_timing.initiator_type': ['fetch'],
+        'attributes.browser.resource_timing.fetch_start': [100],
+        'attributes.browser.resource_timing.response_end': [300],
+      });
+      msearchResponses(
+        eventsResponse([], SESSION_VISIT_EVENTS_SIZE + 1),
         eventsResponse(
           [
-            {
-              '@timestamp': [at(1_800)],
-              event_name: ['browser.navigation_timing'],
-              'attributes.url.full': ['https://shop.example.com/?ref=ad'],
-              'attributes.browser.resource_timing.fetch_start': [2],
-              'attributes.browser.resource_timing.response_end': [300],
-              'attributes.browser.navigation_timing.load_event_end': [1_800],
-            },
+            fetchRecord(2_300, 'https://shop.example.com/api/a'),
+            fetchRecord(5_800, 'https://shop.example.com/api/b'),
           ],
-          SESSION_REQUESTS_SIZE + 1
+          SESSION_VISIT_REQUESTS_SIZE + 1
         )
       );
 
-    const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
+      const response = await getSessionVisits(client, params, [at(0)]);
 
-    expect(detail?.requests).toEqual([
-      expect.objectContaining({ initiatorType: 'navigation', startTime: at(2), visitIndex: 0 }),
-    ]);
-    expect(detail?.requestsTruncated).toBe(true);
-    expect(detail?.pageVisits.map(({ load }) => load?.loadMs ?? null)).toEqual([1_800, null]);
-
-    const [requestsRequest] = client.search.mock.calls[2];
-    expect(requestsRequest).toEqual(
-      expect.objectContaining({ size: SESSION_REQUESTS_SIZE, sort: [{ '@timestamp': 'asc' }] })
-    );
-    expect(requestsRequest?.fields).toEqual(
-      expect.arrayContaining(['attributes.browser.resource_timing.fetch_start', 'span_id'])
-    );
-  });
-
-  it('flags a timeline cut off at its size', async () => {
-    client.search
-      .mockResolvedValueOnce(
-        summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
-      )
-      .mockResolvedValueOnce(eventsResponse(events.slice(0, 6), SESSION_TIMELINE_SIZE + 1))
-      .mockResolvedValueOnce(eventsResponse([]));
-
-    const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
-
-    expect(detail?.timelineTruncated).toBe(true);
-  });
-
-  describe('with a timeline cut off at its size', () => {
-    const lateRequest: OtelEventFields = {
-      '@timestamp': [at(20_000)],
-      event_name: ['browser.resource_timing'],
-      'attributes.url.full': ['https://shop.example.com/api/late'],
-      'attributes.browser.resource_timing.initiator_type': ['fetch'],
-      'attributes.browser.resource_timing.fetch_start': [100],
-      'attributes.browser.resource_timing.response_end': [300],
-    };
-    const urlsOf = (detail: Awaited<ReturnType<typeof getSession>>) =>
-      detail?.requests.map(({ url }) => url) ?? [];
-
-    const run = async (timelineTotal: number) => {
-      client.search
-        .mockResolvedValueOnce(
-          summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
-        )
-        .mockResolvedValueOnce(eventsResponse(events.slice(0, 6), timelineTotal))
-        .mockResolvedValueOnce(eventsResponse([lateRequest]));
-      return getSession(client, { serviceName: 'web', sessionId: 'abc' });
-    };
-
-    it('leaves out the requests after its last event, which no visit it holds made', async () => {
-      expect(urlsOf(await run(SESSION_TIMELINE_SIZE + 1))).toEqual([]);
-    });
-
-    it('keeps a request that started on a retained visit but was reported after it', async () => {
-      client.search
-        .mockResolvedValueOnce(
-          summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
-        )
-        .mockResolvedValueOnce(eventsResponse(events.slice(0, 6), SESSION_TIMELINE_SIZE + 1))
-        .mockResolvedValueOnce(
-          eventsResponse([
-            {
-              '@timestamp': [at(8_000)],
-              event_name: ['browser.navigation_timing'],
-              'attributes.url.full': ['https://shop.example.com/?ref=ad'],
-              'attributes.browser.resource_timing.fetch_start': [2],
-              'attributes.browser.resource_timing.response_end': [300],
-              'attributes.browser.navigation_timing.load_event_end': [8_000],
-            },
-          ])
-        );
-
-      const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
-
-      expect(detail?.requests).toEqual([
-        expect.objectContaining({ initiatorType: 'navigation', visitIndex: 0 }),
+      // The second request started in the next visit, though the first one's window reaches it.
+      expect(response?.visits[0].requests.map(({ url }) => url)).toEqual([
+        'https://shop.example.com/api/a',
       ]);
-      expect(detail?.pageVisits[0].load).not.toBeNull();
+      expect(response?.visits[0].eventsTruncated).toBe(true);
+      expect(response?.visits[0].requestsTruncated).toBe(true);
     });
 
-    it('keeps them when the timeline is complete', async () => {
-      expect(urlsOf(await run(5))).toEqual(['https://shop.example.com/api/late']);
+    describe('getSessionVisitMatches', () => {
+      const matchesResponse = (...counts: number[]): SearchResponse => ({
+        ...baseResponse,
+        hits: { hits: [] },
+        aggregations: { visits: { buckets: counts.map((count) => ({ doc_count: count })) } },
+      });
+      /** The search that counts matches: the one that has no events of its own to return. */
+      const matchSearch = () =>
+        client.search.mock.calls
+          .map(([request]) => request)
+          .find((request) => request?.size === 0 && request.aggs && 'visits' in request.aggs);
+
+      it('returns null when the session is not in the sessions index', async () => {
+        client.search.mockResolvedValueOnce(summaryResponse());
+
+        expect(
+          await getSessionVisitMatches(client, params, { search: 'cart', kinds: ['request'] })
+        ).toBeNull();
+      });
+
+      it('lists the visits with a match, over the time between each start and the next', async () => {
+        answer({ skeleton: eventsResponse(skeletonEvents), rollups: matchesResponse(0, 3) });
+
+        const response = await getSessionVisitMatches(client, params, {
+          search: 'cart',
+          kinds: ['request', 'click'],
+        });
+
+        expect(response).toEqual({ startTimes: [at(5_000)] });
+        expect(matchSearch()?.aggs?.visits).toEqual(
+          expect.objectContaining({
+            date_range: expect.objectContaining({
+              ranges: [{ to: at(5_000) }, { from: at(5_000) }],
+            }),
+          })
+        );
+      });
+
+      it('looks for the text, whatever its case, in the kinds asked for only', async () => {
+        answer({ skeleton: eventsResponse(skeletonEvents), rollups: matchesResponse(1, 0) });
+
+        await getSessionVisitMatches(client, params, { search: 'Pay*Now?', kinds: ['error'] });
+
+        const query = JSON.stringify(matchSearch()?.query);
+        // The wildcard characters of what was typed are text, not wildcards.
+        expect(query).toContain('*Pay\\\\*Now\\\\?*');
+        expect(query).toContain('"case_insensitive":true');
+        expect(query).toContain('"match_phrase_prefix"');
+        expect(query).toContain('"exception"');
+        expect(query).not.toContain('browser.user_action.click');
+        expect(query).toContain(SOURCE_SESSION_ID_FIELD);
+      });
+
+      it('looks in what the journey shows of each kind, so a visit found has rows that match', async () => {
+        answer({ skeleton: eventsResponse(skeletonEvents), rollups: matchesResponse(1, 0) });
+
+        await getSessionVisitMatches(client, params, { search: 'cart', kinds: ['click'] });
+        const clickQuery = JSON.stringify(matchSearch()?.query);
+        // A click is searched by its name and selector, not by the page it was on.
+        expect(clickQuery).toContain('attributes.browser.css_selector');
+        expect(clickQuery).not.toContain('url.full');
+
+        client.search.mockClear();
+        await getSessionVisitMatches(client, params, { search: 'cart', kinds: ['request'] });
+        expect(JSON.stringify(matchSearch()?.query)).toContain('url.full');
+      });
+
+      it('finds a web vital on the visit of the page it measured, not the one open when it was reported', async () => {
+        // LCP of the first page, reported just after the navigation to the second.
+        const lateVital: OtelEventFields = {
+          '@timestamp': [at(5_500)],
+          event_name: ['browser.web_vital'],
+          'attributes.browser.web_vital.name': ['lcp'],
+          'attributes.browser.web_vital.value': [900],
+          'attributes.url.full': ['https://shop.example.com/'],
+        };
+        answer({ skeleton: eventsResponse(skeletonEvents), markers: eventsResponse([lateVital]) });
+
+        const response = await getSessionVisitMatches(client, params, {
+          search: 'lcp',
+          kinds: ['web_vital'],
+        });
+
+        expect(response).toEqual({ startTimes: [at(0)] });
+        // Not found by when it was reported: no counts over the time between visits.
+        expect(matchSearch()).toBeUndefined();
+      });
+
+      it('matches nothing without a kind, or without visits, and asks no search', async () => {
+        answer({ skeleton: eventsResponse(skeletonEvents) });
+        expect(await getSessionVisitMatches(client, params, { search: 'cart', kinds: [] })).toEqual(
+          {
+            startTimes: [],
+          }
+        );
+        expect(matchSearch()).toBeUndefined();
+
+        answer({ skeleton: eventsResponse([]) });
+        expect(
+          await getSessionVisitMatches(client, params, { search: 'cart', kinds: ['click'] })
+        ).toEqual({ startTimes: [] });
+        expect(matchSearch()).toBeUndefined();
+      });
     });
-  });
 
-  it('skips hits without fields', async () => {
-    client.search
-      .mockResolvedValueOnce(
-        summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }))
-      )
-      .mockResolvedValueOnce(eventsResponse([events[0], undefined]))
-      .mockResolvedValueOnce(eventsResponse([]));
+    it('fails when a search of the visits fails', async () => {
+      answer({ skeleton: eventsResponse(skeletonEvents) });
+      client.msearch.mockResolvedValue({
+        took: 1,
+        responses: [
+          { error: { type: 'search_phase_execution_exception', reason: 'boom' }, status: 500 },
+          { ...eventsResponse([]), status: 200 },
+        ],
+      });
 
-    const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
-
-    expect(detail?.timeline).toHaveLength(1);
-  });
-
-  it('keeps the last page visit open until the newest raw event', async () => {
-    client.search
-      .mockResolvedValueOnce(
-        summaryResponse(sessionSource({ start_time: START, end_time: at(3_000) }))
-      )
-      .mockResolvedValueOnce(eventsResponse(events.slice(0, 6)))
-      .mockResolvedValueOnce(eventsResponse([]));
-
-    const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
-
-    // The summary ends at 3s, but the task has not summarized the events at 5s and 6s yet.
-    expect(detail?.pageVisits.at(-1)).toEqual(
-      expect.objectContaining({ page: '/cart', endTime: at(6_000), durationMs: 1_000 })
-    );
-  });
-
-  it('opens a visit per page view, so reloading a page does not merge it into the last one', async () => {
-    const load = (offsetMs: number) => ({
-      '@timestamp': [at(offsetMs)],
-      event_name: ['browser.navigation'],
-      'attributes.url.full': ['https://shop.example.com/'],
+      await expect(getSessionVisits(client, params, [at(0)])).rejects.toThrow('boom');
     });
-    const lcp = (offsetMs: number, value: number) => ({
-      '@timestamp': [at(offsetMs)],
-      event_name: ['browser.web_vital'],
-      'attributes.browser.web_vital.name': ['lcp'],
-      'attributes.browser.web_vital.value': [value],
-    });
-    client.search
-      .mockResolvedValueOnce(
-        summaryResponse(sessionSource({ start_time: START, end_time: at(21_000) }))
-      )
-      .mockResolvedValueOnce(
-        eventsResponse([load(0), lcp(1_000, 1200), load(20_000), lcp(21_000, 2400)])
-      )
-      .mockResolvedValueOnce(eventsResponse([]));
-
-    const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
-
-    // Two loads of the same URL are two visits, each keeping the vitals it measured.
-    expect(detail?.pageVisits.map(({ page, durationMs }) => ({ page, durationMs }))).toEqual([
-      { page: '/', durationMs: 20_000 },
-      { page: '/', durationMs: 1_000 },
-    ]);
-    expect(detail?.pageVisits.map(({ webVitals }) => webVitals.lcp)).toEqual([1200, 2400]);
-  });
-
-  it('does not throw when the summary has no start or end time', async () => {
-    client.search
-      .mockResolvedValueOnce(summaryResponse(sessionSource({})))
-      .mockResolvedValueOnce(eventsResponse(events.slice(0, 6)))
-      .mockResolvedValueOnce(eventsResponse([]));
-
-    const detail = await getSession(client, { serviceName: 'web', sessionId: 'abc' });
-
-    expect(detail?.timeline.map(({ offsetMs }) => offsetMs)).toEqual([
-      0, 1_000, 2_000, 5_000, 6_000,
-    ]);
-    expect(detail?.pageVisits.at(-1)?.endTime).toBe(at(6_000));
-    const eventsQuery = client.search.mock.calls[1][0]?.query?.bool?.filter;
-    expect(JSON.stringify(eventsQuery)).not.toContain('range');
   });
 });
