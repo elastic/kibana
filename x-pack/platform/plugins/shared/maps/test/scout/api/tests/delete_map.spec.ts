@@ -25,8 +25,11 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
       ids.map(async (id) => {
         try {
           await kbnClient.savedObjects.delete({ type: 'map', id });
-        } catch {
-          // map was already deleted by the test
+        } catch (error) {
+          // Tolerate only a confirmed not-found (map already deleted by the test)
+          if ((error as { status?: number }).status !== 404) {
+            throw error;
+          }
         }
       })
     );
@@ -57,6 +60,9 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
       headers: { ...testData.INTERNAL_HEADERS, ...editorCookieHeader },
     });
     expect(getResponse).toHaveStatusCode(404);
+
+    // Deletion is verified, so skip the afterEach cleanup (deleting a missing map retries on 404).
+    createdMapIds.splice(createdMapIds.indexOf(mapId), 1);
   });
 
   apiTest('should return 404 for a non-existing map', async ({ apiClient }) => {
