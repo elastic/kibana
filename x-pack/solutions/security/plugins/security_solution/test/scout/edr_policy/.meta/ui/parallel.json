@@ -1,5 +1,5 @@
 {
-  "sha1": "2deb9a7c2ee4e636e55e24cb650be99abf71423c",
+  "sha1": "acdd1a52f9df93647cdac5bacf07d4a2a177023f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -55,7 +55,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_os_settings.spec.ts",
-        "line": 19,
+        "line": 20,
         "column": 25
       }
     },
@@ -72,7 +72,7 @@
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_os_settings.spec.ts",
         "line": 48,
-        "column": 32
+        "column": 15
       }
     },
     {

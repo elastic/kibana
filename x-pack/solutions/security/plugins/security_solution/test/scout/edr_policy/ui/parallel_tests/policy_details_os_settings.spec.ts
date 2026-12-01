@@ -10,6 +10,7 @@ import { ProtectionModes } from '../../../../../common/endpoint/types';
 import { spaceTest, tags } from '../fixtures';
 
 const DETECT_LABEL = 'Detect';
+const DISABLE_LABEL = 'Disable';
 
 spaceTest.describe(
   'Policy details - OS settings',
@@ -24,19 +25,14 @@ spaceTest.describe(
       async ({ pageObjects, endpointPolicy }) => {
         const { policySettings } = pageObjects;
 
-        const { macBefore, linuxBefore } = await spaceTest.step(
-          'Windows malware protection starts disabled',
-          async () => {
-            await policySettings.goto(endpointPolicy.id);
-            // A policy created without a preset has every protection off.
-            await expect(policySettings.malwareModeSelect('windows')).toHaveText('Disable');
-            await expect(policySettings.saveButton).toBeDisabled();
-            return {
-              macBefore: await policySettings.malwareModeSelect('mac').innerText(),
-              linuxBefore: await policySettings.malwareModeSelect('linux').innerText(),
-            };
-          }
-        );
+        await spaceTest.step('malware protection starts disabled on every OS', async () => {
+          await policySettings.goto(endpointPolicy.id);
+          // A policy created without a preset has every protection off.
+          await expect(policySettings.malwareModeSelect('windows')).toHaveText(DISABLE_LABEL);
+          await expect(policySettings.malwareModeSelect('mac')).toHaveText(DISABLE_LABEL);
+          await expect(policySettings.malwareModeSelect('linux')).toHaveText(DISABLE_LABEL);
+          await expect(policySettings.saveButton).toBeDisabled();
+        });
 
         await spaceTest.step('selecting Detect on Windows enables the save button', async () => {
           await policySettings.selectMalwareMode('windows', ProtectionModes.detect);
@@ -54,8 +50,8 @@ spaceTest.describe(
           async () => {
             await policySettings.goto(endpointPolicy.id);
             await expect(policySettings.malwareModeSelect('windows')).toHaveText(DETECT_LABEL);
-            await expect(policySettings.malwareModeSelect('mac')).toHaveText(macBefore);
-            await expect(policySettings.malwareModeSelect('linux')).toHaveText(linuxBefore);
+            await expect(policySettings.malwareModeSelect('mac')).toHaveText(DISABLE_LABEL);
+            await expect(policySettings.malwareModeSelect('linux')).toHaveText(DISABLE_LABEL);
           }
         );
       }
