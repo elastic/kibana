@@ -105,6 +105,34 @@ describe('AgentDetailsIntegrationInputs', () => {
     ).toBeInTheDocument();
   });
 
+  it('renders the status label when a healthy unit reports an empty message', () => {
+    agent.components = [
+      {
+        id: 'endpoint-default',
+        type: 'endpoint',
+        status: 'HEALTHY',
+        message: 'Healthy',
+        units: [
+          {
+            id: `endpoint-default-${packageMock.id}`,
+            type: 'input',
+            status: 'HEALTHY',
+            message: '',
+          },
+        ],
+      },
+    ];
+
+    const component = renderComponent();
+    fireEvent.click(component.getByTestId('agentIntegrationsInputsTitle'));
+    fireEvent.click(component.container.querySelector('#endpoint')!);
+    expect(
+      component.getByTestId('agentDetailsIntegrationsInputStatusHealthSuccess')
+    ).toBeInTheDocument();
+    expect(component.getByText('Healthy')).toBeInTheDocument();
+    expect(component.queryByText('Not available')).not.toBeInTheDocument();
+  });
+
   it('does not render when there is no units array', () => {
     agent.components = [
       {
