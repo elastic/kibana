@@ -619,7 +619,7 @@ describe('registerInternalConversationRoutes - _thread', () => {
     expect(createThread).not.toHaveBeenCalled();
   });
 
-  it('creates an empty thread without a run when there is no input', async () => {
+  it('creates the thread without starting a run', async () => {
     const response = await routeHandler(
       createMockContext() as any,
       createRequest({ cut_event_id: 'r1::user_message' }),
@@ -634,21 +634,6 @@ describe('registerInternalConversationRoutes - _thread', () => {
     expect(response.payload).toEqual({ conversation: thread });
   });
 
-  it('records the input as a preview and never starts a run', async () => {
-    const response = await routeHandler(
-      createMockContext() as any,
-      createRequest({ input: 'Why this host?' }),
-      kibanaResponseFactory
-    );
-
-    expect(createThread).toHaveBeenCalledWith(
-      { parentId: 'parent-1', threadId: THREAD_ID, input: 'Why this host?' },
-      { source: 'http_api' }
-    );
-    expect(executeAgent).not.toHaveBeenCalled();
-    expect(response.payload).toEqual({ conversation: thread });
-  });
-
   it('answers conflict on a resend', async () => {
     createThread.mockRejectedValue(
       createConversationAlreadyExistsError({ conversationId: THREAD_ID })
@@ -656,7 +641,7 @@ describe('registerInternalConversationRoutes - _thread', () => {
 
     const response = await routeHandler(
       createMockContext() as any,
-      createRequest({ input: 'Why this host?' }),
+      createRequest(),
       kibanaResponseFactory
     );
 

@@ -1208,7 +1208,7 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async createThread(
-    { parentId, threadId, cutEventId, input, title }: CreateThreadRequest,
+    { parentId, threadId, cutEventId, title }: CreateThreadRequest,
     { source }: ConversationWriteOptions
   ): Promise<ConversationWithPermissions> {
     const parent = fromEs(
@@ -1241,7 +1241,6 @@ class ConversationClientImpl implements ConversationClient {
       {
         conversation_id: threadId,
         ...(copy.cutEventId ? { cut_event_id: copy.cutEventId } : {}),
-        ...(input ? { input } : {}),
       },
       { created_at: thread.created_at, actor: currentUserActor(this.getUser()) }
     );

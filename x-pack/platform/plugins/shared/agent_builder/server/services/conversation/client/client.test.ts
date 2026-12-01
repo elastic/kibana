@@ -460,7 +460,6 @@ describe('ConversationClient', () => {
           parentId: PARENT_ID,
           threadId: THREAD_ID,
           title: 'Side question',
-          input: 'Why is the disk full?',
         },
         { source: 'http_api' }
       );
@@ -474,7 +473,6 @@ describe('ConversationClient', () => {
       expect(threadCreated?.data).toEqual({
         conversation_id: THREAD_ID,
         cut_event_id: 'r2::execution_terminated',
-        input: 'Why is the disk full?',
       });
       expect(indexedDocument(THREAD_ID)?.title).toBe('Side question');
       expect(mockEsClient.index).toHaveBeenCalledWith(

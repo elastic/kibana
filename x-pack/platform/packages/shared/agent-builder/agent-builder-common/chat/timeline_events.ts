@@ -235,8 +235,6 @@ export interface ThreadCreatedEventData {
   conversation_id: string;
   /** The last parent event the thread copied, absent when it copied none. */
   cut_event_id?: string;
-  /** The thread's first user message. */
-  input?: string;
 }
 /** Written on the parent when a thread is started from it. */
 export type ThreadCreatedEvent = BaseTimelineEvent<
