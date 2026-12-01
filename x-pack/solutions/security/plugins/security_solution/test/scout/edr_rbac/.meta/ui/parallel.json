@@ -1,9 +1,135 @@
 {
-  "sha1": "eda84f298b70f272f0bf5c97fcc42a4d267b12e9",
+  "sha1": "496a2b67c0e0e416a8ec5032df3a1c57cf4126ed",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "f484b5f5672c0c3-420318a066f2a98",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/endpoints",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 41,
+        "column": 7
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-a4023ccd91c5ff3",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 41,
+        "column": 7
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-02a2f9b2f4e23f3",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/trusted_apps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 41,
+        "column": 7
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-e85604fe0525d17",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/event_filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 41,
+        "column": 7
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-cae95a62ae94fc5",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens /administration/blocklist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 41,
+        "column": 7
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-15e902cceb23527",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials shows no privileges on /administration/trusted_devices",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 45,
+        "column": 56
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-986eb57dea0630b",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials shows no privileges on /administration/host_isolation_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 45,
+        "column": 56
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-16da926eaa548c6",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials shows no privileges on /administration/response_actions_history",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 45,
+        "column": 56
+      }
+    },
+    {
+      "id": "f484b5f5672c0c3-8253bc3695a957e",
+      "title": "Endpoint management page access on Security Essentials with Endpoint Essentials opens the Fleet agent list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_essentials.spec.ts",
+        "line": 54,
+        "column": 16
+      }
+    },
     {
       "id": "928b5411b7ac550-1b2ffbe892d8e38",
       "title": "Endpoint management navigation RBAC grants no management area to a role holding only the base privilege",
