@@ -22,6 +22,20 @@ const scoutReporter = [
   { name: 'Jest tests (unit)', configCategory: 'unit-test' },
 ];
 
+const lazyRequire = ['packages', 'all'].includes(process.env.KBN_JEST_LAZY_REQUIRE);
+
+// `node scripts/jest_import_report` records the modules each test file loads; its runtime builds
+// on the lazy-require runtime when KBN_JEST_LAZY_REQUIRE is set
+const getRuntime = () => {
+  if (process.env.KBN_JEST_IMPORT_REPORT_DIR) {
+    return '<rootDir>/src/platform/packages/shared/kbn-jest/src/import_report/import_report_runtime.js';
+  }
+  if (lazyRequire) {
+    return '<rootDir>/src/platform/packages/shared/kbn-jest/src/lazy_require_runtime.js';
+  }
+};
+const runtime = getRuntime();
+
 /** @type {import("@jest/types").Config.InitialOptions} */
 module.exports = {
   retryTimes: process.env.CI ? 3 : 0,
@@ -83,9 +97,7 @@ module.exports = {
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.kbn_i18n_react.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.vega.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.pdfmake.js',
-    ['packages', 'all'].includes(process.env.KBN_JEST_LAZY_REQUIRE)
-      ? '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/lazy_require.js'
-      : [],
+    lazyRequire ? '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/lazy_require.js' : [],
     process.env.CI
       ? '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/disable_console_logs.js'
       : [],
@@ -154,13 +166,7 @@ module.exports = {
 
   resolver: '<rootDir>/src/platform/packages/shared/kbn-jest/src/resolver.js',
 
-  // `node scripts/jest_import_report` records the modules each test file loads
-  ...(process.env.KBN_JEST_IMPORT_REPORT_DIR
-    ? {
-        runtime:
-          '<rootDir>/src/platform/packages/shared/kbn-jest/src/import_report/import_report_runtime.js',
-      }
-    : {}),
+  ...(runtime ? { runtime } : {}),
 
   testResultsProcessor:
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/result_processors/logging_result_processor.js',

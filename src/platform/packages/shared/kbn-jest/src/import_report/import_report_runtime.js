@@ -19,7 +19,9 @@
 const Crypto = require('crypto');
 const Fs = require('fs');
 const Path = require('path');
-const { default: Runtime } = require('jest-runtime');
+const Runtime = ['packages', 'all'].includes(process.env.KBN_JEST_LAZY_REQUIRE)
+  ? require('../lazy_require_runtime')
+  : require('jest-runtime').default;
 
 class ImportReportRuntime extends Runtime {
   /** @type {Map<string, string | null>} module path -> path of the module that first loaded it */
