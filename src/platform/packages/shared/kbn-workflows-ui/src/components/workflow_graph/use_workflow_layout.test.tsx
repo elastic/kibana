@@ -285,7 +285,7 @@ describe('useWorkflowLayout', () => {
           (e.data as Record<string, unknown> | undefined)?.branchType === branchType
       );
 
-    it('highlights only the taken (true) branch and greys the empty else lane', () => {
+    it('highlights the taken branch through the join and greys the empty else lane', () => {
       const workflow = minimal({
         steps: [
           {
@@ -313,9 +313,57 @@ describe('useWorkflowLayout', () => {
       // then-step -> join is green; the empty else lane (bypass -> join) is grey.
       const thenLeafEdge = edges.find((e) => e.source === 'then-step' && e.target === 'gate-join');
       expect(traversedOf(thenLeafEdge)).toBe(true);
+      const joinExit = edges.find((e) => e.source === 'gate-join' && e.target === 'after');
+      expect(traversedOf(joinExit)).toBe(true);
       const bypassId = elseEdge!.target;
       const bypassLeafEdge = edges.find((e) => e.source === bypassId && e.target === 'gate-join');
       expect(traversedOf(bypassLeafEdge)).toBe(false);
+    });
+
+    it('highlights parallel branch entries and the join exit only once the gate completes', () => {
+      const workflow = minimal({
+        steps: [
+          {
+            name: 'fan',
+            type: 'parallel',
+            branches: [
+              { name: 'first', steps: [{ name: 'first_step', type: 'http' }] },
+              { name: 'second', steps: [{ name: 'second_step', type: 'http' }] },
+            ],
+          },
+          { name: 'after', type: 'http' },
+        ],
+      });
+      const { result, rerender } = renderHook(
+        ({ stepExecutions }) => useWorkflowLayout({ workflow, stepExecutions }),
+        {
+          initialProps: {
+            stepExecutions: [
+              stepExec('fan', ExecutionStatus.RUNNING),
+              stepExec('first_step', ExecutionStatus.COMPLETED),
+              stepExec('second_step', ExecutionStatus.RUNNING),
+            ],
+          },
+        }
+      );
+      const traversal = (source: string, target: string) =>
+        traversedOf(result.current.edges.find((e) => e.source === source && e.target === target));
+
+      expect(traversal('fan', 'first-step')).toBe(false);
+      expect(traversal('fan', 'second-step')).toBe(false);
+      expect(traversal('fan-join', 'after')).toBe(false);
+
+      rerender({
+        stepExecutions: [
+          stepExec('fan', ExecutionStatus.COMPLETED),
+          stepExec('first_step', ExecutionStatus.COMPLETED),
+          stepExec('second_step', ExecutionStatus.COMPLETED),
+        ],
+      });
+
+      expect(traversal('fan', 'first-step')).toBe(true);
+      expect(traversal('fan', 'second-step')).toBe(true);
+      expect(traversal('fan-join', 'after')).toBe(true);
     });
 
     it('highlights the empty else lane via elimination when the false path is taken', () => {
