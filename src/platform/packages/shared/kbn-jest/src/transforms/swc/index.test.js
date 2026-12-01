@@ -16,6 +16,17 @@ import vm from 'vm';
 delete process.env.KBN_JEST_LAZY_REQUIRE;
 const transformer = require('.');
 
+// Loads a separate transformer instance with lazy requires turned on.
+const loadLazyTransformer = () => {
+  let lazyTransformer;
+  jest.isolateModules(() => {
+    process.env.KBN_JEST_LAZY_REQUIRE = 'all';
+    lazyTransformer = require('.');
+    delete process.env.KBN_JEST_LAZY_REQUIRE;
+  });
+  return lazyTransformer;
+};
+
 const makeTransformOptions = (rootDir = process.cwd(), overrides = {}) => ({
   config: {
     rootDir,
@@ -629,13 +640,7 @@ throw new Error('after');`,
     });
 
     it('delimits Emotion labels when lazy requires defer the Emotion import', () => {
-      let lazyTransformer;
-      jest.isolateModules(() => {
-        process.env.KBN_JEST_LAZY_REQUIRE = 'all';
-        lazyTransformer = require('.');
-        delete process.env.KBN_JEST_LAZY_REQUIRE;
-      });
-      const { code } = lazyTransformer.process(
+      const { code } = loadLazyTransformer().process(
         `
           import { css } from '@emotion/react';
           export const noSemi = (width: number) => css\`width: ${'${width}'}px\`;
@@ -646,6 +651,21 @@ throw new Error('after');`,
 
       expect(code).toContain('_react().css');
       expect(code).toMatch(/"px",\s*";label:noSemi"/);
+    });
+
+    it('keeps a side-effect import eager when the file also imports the module by name', () => {
+      const { code } = loadLazyTransformer().process(
+        `
+          import './theming';
+          export { THEME_ID } from './theming';
+          export { other } from './other';
+        `,
+        '/repo/imports.ts',
+        makeTransformOptions()
+      );
+
+      expect(code).toMatch(/^const _theming = require\("\.\/theming"\);$/m);
+      expect(code).toContain('function _other()');
     });
 
     it('labels styled components', () => {

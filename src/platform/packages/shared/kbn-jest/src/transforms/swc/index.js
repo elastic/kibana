@@ -124,11 +124,15 @@ function getLazyImportSources(code, sourcePath) {
       !statement.typeOnly
   );
   // SWC 1.15 compiles a lazy `export * as ns from 'x'` to a getter that returns the lazy loader
-  // function instead of the namespace, so those sources stay eager.
-  const namespaceReexports = new Set(
+  // function instead of the namespace, so those sources stay eager. So do sources the file also
+  // imports for their side effects (`import 'x'`): SWC's list is per source, so listing one would
+  // defer that import too.
+  const eagerSources = new Set(
     statements
-      .filter(({ specifiers }) =>
-        specifiers.some(({ type }) => type === 'ExportNamespaceSpecifier')
+      .filter(
+        ({ type, specifiers }) =>
+          (type === 'ImportDeclaration' && specifiers.length === 0) ||
+          specifiers.some((specifier) => specifier.type === 'ExportNamespaceSpecifier')
       )
       .map(({ source }) => source.value)
   );
@@ -138,7 +142,7 @@ function getLazyImportSources(code, sourcePath) {
     .filter(
       (source) =>
         (LAZY_REQUIRE === 'all' || !source.startsWith('.')) &&
-        !namespaceReexports.has(source) &&
+        !eagerSources.has(source) &&
         !EAGER_IMPORTS.has(source)
     );
 }
