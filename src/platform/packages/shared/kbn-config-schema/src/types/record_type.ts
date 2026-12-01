@@ -12,9 +12,19 @@ import { SchemaTypeError, SchemaTypesError } from '../errors';
 import { internals } from '../internals';
 import type { TypeOptions, ExtendsDeepOptions, UnknownOptions } from './type';
 import { Type } from './type';
-import { META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES } from '../oas_meta_fields';
+import {
+  META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES,
+  META_FIELD_X_OAS_MAX_PROPERTIES,
+  META_FIELD_X_OAS_MIN_PROPERTIES,
+} from '../oas_meta_fields';
 
-export type RecordOfOptions<K extends string, V> = TypeOptions<Record<K, V>> & UnknownOptions;
+export type RecordOfOptions<K extends string, V> = TypeOptions<Record<K, V>> &
+  UnknownOptions & {
+    /** Minimum number of entries the record must have. */
+    minSize?: number;
+    /** Maximum number of entries the record can have. Checked before validating any entry. */
+    maxSize?: number;
+  };
 
 export class RecordOfType<K extends string, V> extends Type<Record<K, V>> {
   private readonly keyType: Type<K>;
@@ -24,12 +34,20 @@ export class RecordOfType<K extends string, V> extends Type<Record<K, V>> {
   constructor(keyType: Type<K>, valueType: Type<V>, options: RecordOfOptions<K, V> = {}) {
     options = { ...options };
     super(() => {
-      let schema = internals
-        .record()
-        .entries(keyType.getSchema(), valueType.getSchema())
-        .meta({
-          [META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES]: () => valueType.getSchema(),
-        });
+      const { minSize, maxSize } = options;
+      let schema = internals.record();
+
+      if (maxSize !== undefined) {
+        schema = schema.max(maxSize).meta({ [META_FIELD_X_OAS_MAX_PROPERTIES]: maxSize });
+      }
+
+      if (minSize !== undefined) {
+        schema = schema.min(minSize).meta({ [META_FIELD_X_OAS_MIN_PROPERTIES]: minSize });
+      }
+
+      schema = schema.entries(keyType.getSchema(), valueType.getSchema()).meta({
+        [META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES]: () => valueType.getSchema(),
+      });
 
       // Only set stripUnknown if we have an explicit value of unknowns
       const { unknowns } = options;
@@ -54,7 +72,7 @@ export class RecordOfType<K extends string, V> extends Type<Record<K, V>> {
 
   protected handleError(
     type: string,
-    { entryKey, reason, value }: Record<string, any>,
+    { entryKey, reason, value, limit, size }: Record<string, any>,
     path: string[]
   ) {
     switch (type) {
@@ -63,6 +81,10 @@ export class RecordOfType<K extends string, V> extends Type<Record<K, V>> {
         return `expected value of type [object] but got [${typeDetect(value)}]`;
       case 'record.parse':
         return `could not parse record value from json input`;
+      case 'record.min':
+        return `record size is [${size}], but cannot be smaller than [${limit}]`;
+      case 'record.max':
+        return `record size is [${size}], but cannot be greater than [${limit}]`;
       case 'record.key':
       case 'record.value':
         const childPathWithIndex = path.slice();

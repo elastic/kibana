@@ -365,6 +365,65 @@ test('meta', () => {
   expect(result).toBe(stringSchema.getSchema());
 });
 
+describe('#minSize', () => {
+  test('returns value when enough entries', () => {
+    expect(
+      schema.recordOf(schema.string(), schema.string(), { minSize: 1 }).validate({ a: 'foo' })
+    ).toEqual({ a: 'foo' });
+  });
+
+  test('returns error when fewer entries', () => {
+    expect(() =>
+      schema.recordOf(schema.string(), schema.string(), { minSize: 2 }).validate({ a: 'foo' })
+    ).toThrowErrorMatchingInlineSnapshot(`"record size is [1], but cannot be smaller than [2]"`);
+  });
+});
+
+describe('#maxSize', () => {
+  test('returns value when few enough entries', () => {
+    expect(
+      schema.recordOf(schema.string(), schema.string(), { maxSize: 2 }).validate({ a: 'foo' })
+    ).toEqual({ a: 'foo' });
+  });
+
+  test('returns error when more entries', () => {
+    expect(() =>
+      schema
+        .recordOf(schema.string(), schema.string(), { maxSize: 1 })
+        .validate({ a: 'foo', b: 'bar' })
+    ).toThrowErrorMatchingInlineSnapshot(`"record size is [2], but cannot be greater than [1]"`);
+  });
+
+  test('rejects an oversized record before validating any entry', () => {
+    const validateValue = jest.fn();
+    const type = schema.recordOf(schema.string(), schema.string({ validate: validateValue }), {
+      maxSize: 1,
+    });
+
+    expect(() => type.validate({ a: 'foo', b: 'bar' })).toThrow();
+    expect(validateValue).not.toHaveBeenCalled();
+  });
+
+  test('applies to records parsed from a JSON string', () => {
+    expect(() =>
+      schema
+        .recordOf(schema.string(), schema.string(), { maxSize: 1 })
+        .validate('{"a":"1","b":"2"}')
+    ).toThrowErrorMatchingInlineSnapshot(`"record size is [2], but cannot be greater than [1]"`);
+  });
+
+  test('includes the path when nested', () => {
+    const type = schema.object({
+      nested: schema.recordOf(schema.string(), schema.string(), { maxSize: 1 }),
+    });
+    expect(() =>
+      type.validate({ nested: { a: 'foo', b: 'bar' } })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[nested]: record size is [2], but cannot be greater than [1]"`
+    );
+  });
+});
+
 test('handles references', () => {
   const type = schema.recordOf(
     schema.string(),

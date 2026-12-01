@@ -10,11 +10,21 @@
 import typeDetect from 'type-detect';
 import { SchemaTypeError, SchemaTypesError } from '../errors';
 import { internals } from '../internals';
-import { META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES } from '../oas_meta_fields';
+import {
+  META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES,
+  META_FIELD_X_OAS_MAX_PROPERTIES,
+  META_FIELD_X_OAS_MIN_PROPERTIES,
+} from '../oas_meta_fields';
 import type { TypeOptions, ExtendsDeepOptions, UnknownOptions } from './type';
 import { Type } from './type';
 
-export type MapOfOptions<K, V> = TypeOptions<Map<K, V>> & UnknownOptions;
+export type MapOfOptions<K, V> = TypeOptions<Map<K, V>> &
+  UnknownOptions & {
+    /** Minimum number of entries the map must have. */
+    minSize?: number;
+    /** Maximum number of entries the map can have. Checked before validating any entry. */
+    maxSize?: number;
+  };
 
 export class MapOfType<K, V> extends Type<Map<K, V>> {
   private readonly keyType: Type<K>;
@@ -25,12 +35,20 @@ export class MapOfType<K, V> extends Type<Map<K, V>> {
     const defaultValue = options.defaultValue;
     super(
       () => {
-        let schema = internals
-          .map()
-          .entries(keyType.getSchema(), valueType.getSchema())
-          .meta({
-            [META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES]: () => valueType.getSchema(),
-          });
+        const { minSize, maxSize } = options;
+        let schema = internals.map();
+
+        if (maxSize !== undefined) {
+          schema = schema.max(maxSize).meta({ [META_FIELD_X_OAS_MAX_PROPERTIES]: maxSize });
+        }
+
+        if (minSize !== undefined) {
+          schema = schema.min(minSize).meta({ [META_FIELD_X_OAS_MIN_PROPERTIES]: minSize });
+        }
+
+        schema = schema.entries(keyType.getSchema(), valueType.getSchema()).meta({
+          [META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES]: () => valueType.getSchema(),
+        });
 
         // Only set stripUnknown if we have an explicit value of unknowns
         const { unknowns } = options;
@@ -63,7 +81,7 @@ export class MapOfType<K, V> extends Type<Map<K, V>> {
 
   protected handleError(
     type: string,
-    { entryKey, reason, value }: Record<string, any>,
+    { entryKey, reason, value, limit, size }: Record<string, any>,
     path: string[]
   ) {
     switch (type) {
@@ -72,6 +90,10 @@ export class MapOfType<K, V> extends Type<Map<K, V>> {
         return `expected value of type [Map] or [object] but got [${typeDetect(value)}]`;
       case 'map.parse':
         return `could not parse map value from json input`;
+      case 'map.min':
+        return `map size is [${size}], but cannot be smaller than [${limit}]`;
+      case 'map.max':
+        return `map size is [${size}], but cannot be greater than [${limit}]`;
       case 'map.key':
       case 'map.value':
         const childPathWithIndex = path.slice();

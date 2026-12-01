@@ -365,6 +365,49 @@ describe('nested unknowns', () => {
   });
 });
 
+describe('#minSize', () => {
+  test('returns value when enough entries', () => {
+    expect(
+      schema.mapOf(schema.string(), schema.string(), { minSize: 1 }).validate({ a: 'foo' })
+    ).toEqual(new Map([['a', 'foo']]));
+  });
+
+  test('returns error when fewer entries', () => {
+    expect(() =>
+      schema.mapOf(schema.string(), schema.string(), { minSize: 2 }).validate({ a: 'foo' })
+    ).toThrowErrorMatchingInlineSnapshot(`"map size is [1], but cannot be smaller than [2]"`);
+  });
+});
+
+describe('#maxSize', () => {
+  test('returns value when few enough entries', () => {
+    expect(
+      schema.mapOf(schema.string(), schema.string(), { maxSize: 2 }).validate({ a: 'foo' })
+    ).toEqual(new Map([['a', 'foo']]));
+  });
+
+  test('returns error when more entries', () => {
+    expect(() =>
+      schema.mapOf(schema.string(), schema.string(), { maxSize: 1 }).validate(
+        new Map([
+          ['a', 'foo'],
+          ['b', 'bar'],
+        ])
+      )
+    ).toThrowErrorMatchingInlineSnapshot(`"map size is [2], but cannot be greater than [1]"`);
+  });
+
+  test('rejects an oversized map before validating any entry', () => {
+    const validateValue = jest.fn();
+    const type = schema.mapOf(schema.string(), schema.string({ validate: validateValue }), {
+      maxSize: 1,
+    });
+
+    expect(() => type.validate({ a: 'foo', b: 'bar' })).toThrow();
+    expect(validateValue).not.toHaveBeenCalled();
+  });
+});
+
 test('handles references', () => {
   const type = schema.mapOf(
     schema.string(),

@@ -8,7 +8,7 @@
  */
 
 import Joi from 'joi';
-import type { JoiRoot, CustomHelpers } from 'joi';
+import type { AnySchema, JoiRoot, CustomHelpers } from 'joi';
 import { isPlainObject } from 'lodash';
 import { isDuration } from 'moment';
 import { Stream } from 'stream';
@@ -22,6 +22,36 @@ function isOverMaxLength(value: unknown, maxLength: number | undefined): boolean
 function isMap<K, V>(o: any): o is Map<K, V> {
   return o instanceof Map;
 }
+
+/**
+ * Builds the `min` / `max` entry-count rules for a collection type. The `[type].min` / `[type].max`
+ * errors expose the actual `size` and the `limit`.
+ */
+const sizeRules = (type: 'record' | 'map', getSize: (value: any) => number) => {
+  const limitArg = { name: 'limit', assert: Joi.number().integer().min(0).required() };
+  return {
+    min: {
+      args: [limitArg],
+      method(this: AnySchema, limit: number) {
+        return this.$_addRule({ name: 'min', args: { limit } });
+      },
+      validate(value: unknown, { error }: CustomHelpers, { limit }: { limit: number }) {
+        const size = getSize(value);
+        return size < limit ? error(`${type}.min`, { limit, size }) : value;
+      },
+    },
+    max: {
+      args: [limitArg],
+      method(this: AnySchema, limit: number) {
+        return this.$_addRule({ name: 'max', args: { limit } });
+      },
+      validate(value: unknown, { error }: CustomHelpers, { limit }: { limit: number }) {
+        const size = getSize(value);
+        return size > limit ? error(`${type}.max`, { limit, size }) : value;
+      },
+    },
+  };
+};
 
 export const internals: JoiRoot = Joi.extend(
   {
@@ -366,6 +396,7 @@ export const internals: JoiRoot = Joi.extend(
           return result;
         },
       },
+      ...sizeRules('map', (value: Map<unknown, unknown>) => value.size),
     },
   },
   {
@@ -443,6 +474,7 @@ export const internals: JoiRoot = Joi.extend(
           return result;
         },
       },
+      ...sizeRules('record', (value: Record<string, unknown>) => Object.keys(value).length),
     },
   }
 );
