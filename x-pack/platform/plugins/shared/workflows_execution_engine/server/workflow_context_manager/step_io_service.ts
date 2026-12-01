@@ -144,7 +144,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         result.set(executionId, live.value);
       } else {
         const cached = this.cache.get(composeStepIoCacheKey(type, contextId));
-        if (cached !== undefined) {
+        if (cached !== undefined && cached.executionId === executionId) {
           result.set(executionId, cached.value);
         } else {
           missing.push({ executionId, contextId, type });
@@ -156,7 +156,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     }
 
     const docs = await this.fetchStoredValues(
-      missing.map((ref) => executionIoId('output', ref.executionId))
+      missing.map((ref) => executionIoId(ref.type, ref.executionId))
     );
     const docsMap = new Map(docs.map((doc) => [doc.id, doc]));
 
@@ -164,7 +164,10 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       const doc = docsMap.get(executionIoId(type, executionId));
       if (doc !== undefined) {
         result.set(executionId, doc.value);
-        this.cache.set(composeStepIoCacheKey(type, contextId), doc);
+        const size = doc.size ?? safeOutputSize(doc.value) ?? undefined;
+        if (this.outputFitsCache(size)) {
+          this.cache.set(composeStepIoCacheKey(type, contextId), doc);
+        }
       }
     }
     return result;
@@ -188,22 +191,51 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
    * copy of the payload, is flushed by `WorkflowExecutionState`.
    */
   public async flush(): Promise<boolean> {
-    const drained = Array.from(this.pendingIo.values());
-
-    try {
-      const response = await this.ioClient?.bulkCreate({
-        documents: drained,
-      })
-      response?.items.forEach(item => {
-        if (!item.error) {
-          this.pendingIo.delete(item.id);
-        }
-      });
-    } catch (err) {
-      this.logger?.error('Failed to flush pending IO', { error: err instanceof Error ? err : new Error(String(err)) });
+    if (this.pendingIo.size === 0) {
       return false;
     }
-    return true;
+    const ioClient = this.ioClient;
+    if (!ioClient) {
+      return true;
+    }
+    // Drop the batch before the call so a write during bulkCreate stays queued.
+    const batch = this.pendingIo;
+    this.pendingIo = new Map();
+
+    try {
+      const response = await ioClient.bulkCreate({
+        documents: Array.from(batch.values()),
+      });
+      if (response.errors) {
+        this.restorePending(batch, response.items);
+      }
+      return response.errors;
+    } catch (err) {
+      this.restorePending(batch);
+      this.logger?.error('Failed to flush pending IO', {
+        error: err instanceof Error ? err : new Error(String(err)),
+      });
+      return true;
+    }
+  }
+
+  /**
+   * Puts documents this flush did not store back into the queue.
+   * A write that arrived during the call stays in front of the snapshot.
+   */
+  private restorePending(
+    batch: ReadonlyMap<string, EsExecutionIo>,
+    items?: ReadonlyArray<{ id: string; error?: unknown }>
+  ): void {
+    const failedIds = items
+      ? new Set(items.filter((item) => item.error).map((item) => item.id))
+      : undefined;
+    for (const [id, document] of batch) {
+      if ((failedIds !== undefined && !failedIds.has(id)) || this.pendingIo.has(id)) {
+        continue;
+      }
+      this.pendingIo.set(id, document);
+    }
   }
 
   public write({ executionId, contextId, type, value, sizeBytes }: StepIoWriteArgs): EsExecutionIo {
@@ -289,7 +321,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     const items = resp?.items ?? [];
     const found = new Map<string, EsExecutionIo>();
     for (const item of items) {
-      found.set(item.document.executionId, item.document);
+      found.set(item.document.id, item.document);
     }
     return ids.filter((id) => found.has(id)).map((id) => found.get(id) as EsExecutionIo);
   }
