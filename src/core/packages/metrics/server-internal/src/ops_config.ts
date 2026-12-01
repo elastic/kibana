@@ -42,7 +42,6 @@ export interface OpsConfigEventLoopWatchdog {
     blockThreshold?: Duration;
     profiling: Partial<OpsConfigEventLoopWatchdogProfiling>;
   };
-  statsInterval: Duration;
 }
 
 /** @internal */
@@ -70,7 +69,7 @@ const configSchema = schema.object({
     // Fallback value of the `core.eventLoopWatchdog.enabled` feature flag, read at startup.
     // It has no effect where a flag provider or a `feature_flags.overrides` entry sets the flag.
     enabled: schema.boolean({ defaultValue: false }),
-    // Minimum block length to report, for blocks that start in the `running` phase.
+    // Minimum block length to detect in the `running` phase.
     blockThreshold: schema.duration({ defaultValue: '200ms', ...blockThresholdBounds }),
     // CPU profiling settings for long blocks that begin after startup. A role-specific feature
     // flag enables profiling.
@@ -98,7 +97,6 @@ const configSchema = schema.object({
         cooldown: schema.maybe(schema.duration(cooldownBounds)),
       }),
     }),
-    statsInterval: schema.duration({ defaultValue: '10m', min: '1m', max: '24h' }),
   }),
 });
 
