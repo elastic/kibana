@@ -57,6 +57,7 @@ dependsOn:
   - '@kbn/test'
   - '@kbn/product-doc-common'
   - '@kbn/inference-common'
+  - '@kbn/setup-node-env'
 tags:
   - tooling
   - package

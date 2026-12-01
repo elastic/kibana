@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+/** @type {typeof import('./browser') & typeof import('./node')} */
 module.exports = {
   ...require('./browser'),
   ...require('./node'),

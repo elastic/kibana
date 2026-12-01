@@ -302,10 +302,8 @@ export async function createSingleCompileConfig(
     optimization: {
       moduleIds: dist ? 'deterministic' : 'named',
       chunkIds: dist ? 'deterministic' : 'named',
-      // Skip sideEffects analysis in dev mode.
-      // In dev, tree shaking overhead is wasted since bundles aren't minified.
-      // In dist, defaults to true (rspack default).
-      sideEffects: dist,
+      // Use declared side effects in dev to prune unused barrel branches.
+      sideEffects: dist ? true : 'flag',
       usedExports: dist,
       concatenateModules: dist,
       // Chunk splitting strategy for the single-compilation build.

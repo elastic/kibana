@@ -7,4 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+/** @type {typeof import('./src/node_register')} */
 module.exports = require('./src/node_register');

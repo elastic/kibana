@@ -1766,5 +1766,9 @@ packages:
   - 'x-pack/solutions/vectordb/test'
 # END GENERATED PACKAGES
 
+# Rstest 0.12.6: fix file cleanup, Jest snapshot/environment handling, and missing mock/clock APIs.
+patchedDependencies:
+  '@rstest/core@0.12.6': patches/@rstest__core@0.12.6.patch
+
 # Keep a last field entry, because a trailing comment might be removed by some parsers.
 lockfile: true

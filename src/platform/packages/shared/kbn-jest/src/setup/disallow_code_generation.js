@@ -51,6 +51,8 @@ const ALLOWED_CALLERS = [
   /i18n_eui_mapping.*\.test/,
   // Jest's own mock system (jest-mock) uses new Function() to create mock. Dev-only, this is OK.
   /jest-mock/,
+  // Rstest creates mock wrappers in the test realm to preserve function identity.
+  /^\s*at wrapRealmMock \([^\n)]*[\\/]@rstest[\\/]core[\\/]dist[\\/][^\n)]+\.js:\d+:\d+\)$/m,
   // Jest's own runtime uses new Function() for code generation. Dev-only, this is OK.
   /jest-runtime/,
   // Jest's own snapshot system uses new Function() for code generation. Dev-only, this is OK.

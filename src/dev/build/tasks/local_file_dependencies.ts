@@ -24,6 +24,7 @@ export function getLocalFileDependencyPaths(
 ): string[] {
   const workspace = parse(workspaceYaml) as {
     overrides?: Record<string, string>;
+    patchedDependencies?: Record<string, string>;
   };
   const specifiers = [
     ...Object.values(pkg.dependencies ?? {}),
@@ -31,6 +32,7 @@ export function getLocalFileDependencyPaths(
     ...Object.values(pkg.optionalDependencies ?? {}),
     ...Object.values(pkg.resolutions ?? {}),
     ...Object.values(workspace.overrides ?? {}),
+    ...Object.values(workspace.patchedDependencies ?? {}).map((patchPath) => `file:${patchPath}`),
   ];
 
   return [

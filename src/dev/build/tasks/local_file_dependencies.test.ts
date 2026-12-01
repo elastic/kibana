@@ -12,6 +12,9 @@ import { getLocalFileDependencyPaths } from './local_file_dependencies';
 const workspaceYaml = `
 overrides:
   from-workspace: file:./archives/workspace.tgz
+patchedDependencies:
+  dependency@1.0.0: patches/dependency.patch
+  other-dependency@1.0.0: ./patches/dependency.patch
 `;
 
 it('finds unique local dependency files from package manifests and pnpm overrides', () => {
@@ -32,6 +35,7 @@ it('finds unique local dependency files from package manifests and pnpm override
     'archives/dependency.tgz',
     'archives/resolution.tgz',
     'archives/workspace.tgz',
+    'patches/dependency.patch',
   ]);
 });
 
@@ -47,5 +51,14 @@ it.each(['file:../outside.tgz', 'file:/outside.tgz'])(
     expect(() => getLocalFileDependencyPaths(pkg, 'overrides: {}')).toThrow(
       `local dependency must reference a file inside the repository: ${specifier}`
     );
+  }
+);
+
+it.each(['../outside.patch', '/outside.patch', ''])(
+  'rejects patch files outside the repository: %s',
+  (patchPath) => {
+    expect(() =>
+      getLocalFileDependencyPaths({}, `patchedDependencies:\n  dependency@1.0.0: '${patchPath}'`)
+    ).toThrow(`local dependency must reference a file inside the repository: file:${patchPath}`);
   }
 );

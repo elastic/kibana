@@ -229,7 +229,7 @@ export async function pickTestGroupRunOrder() {
     unit.count > 0 &&
       buildJestStep({
         command: requireVariable(config.jestUnitScript, 'JEST_UNIT_SCRIPT'),
-        label: 'Jest Tests',
+        label: 'Jest Tests (Rstest)',
         parallelism: unit.count,
         key: STEP_KEYS.JEST_UNIT,
         agent: JEST_AGENTS.UNIT,
@@ -241,7 +241,7 @@ export async function pickTestGroupRunOrder() {
     integration.count > 0 &&
       buildJestStep({
         command: requireVariable(config.jestIntegrationScript, 'JEST_INTEGRATION_SCRIPT'),
-        label: 'Jest Integration Tests',
+        label: 'Jest Integration Tests (Rstest)',
         parallelism: integration.count,
         key: STEP_KEYS.JEST_INTEGRATION,
         agent: JEST_AGENTS.INTEGRATION,

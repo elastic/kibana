@@ -51,6 +51,8 @@ echo "
 # Flatten configs (newline separated) into comma-separated list for flag usage.
 CONFIGS_CSV=$(echo "$configs" | tr '\n' ',' | sed 's/,$//')
 
+bash src/dev/rstest_bench/prepare_dependencies.sh
+
 echo "--- Running combined jest_all for configs ($TEST_TYPE)"
 echo "$configs"
 echo "JEST_MAX_PARALLEL is set to: $JEST_MAX_PARALLEL"
@@ -60,7 +62,7 @@ if should_enable_fips; then
   node_opts="$node_opts --enable-fips --openssl-config=$HOME/nodejs.cnf"
 fi
 
-full_command="NODE_OPTIONS=\"$node_opts\" node ./scripts/jest_all --configs=\"$CONFIGS_CSV\" --coverage=false --passWithNoTests --maxParallel=\"$JEST_MAX_PARALLEL\""
+full_command="NODE_OPTIONS=\"$node_opts\" node ./scripts/jest_all --runner=rstest --configs=\"$CONFIGS_CSV\" --coverage=false --passWithNoTests --maxParallel=\"$JEST_MAX_PARALLEL\""
 
 echo "Actual full command is:"
 echo "$full_command"

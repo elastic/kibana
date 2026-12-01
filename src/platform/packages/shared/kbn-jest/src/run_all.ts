@@ -49,7 +49,7 @@ interface FailedTest {
 //   --maxParallel   Maximum concurrent Jest config processes (optional, defaults to env JEST_MAX_PARALLEL or 3)
 export async function runJestAll() {
   const argv = getopts(process.argv.slice(2), {
-    string: ['configs', 'maxParallel'],
+    string: ['configs', 'maxParallel', 'runner'],
     alias: {},
     default: {},
   });
@@ -57,6 +57,10 @@ export async function runJestAll() {
   const log = new ToolingLog({ level: 'info', writeTo: process.stdout });
   const reporter = getTimeReporter(log, 'scripts/jest_all');
   const startAll = Date.now();
+  const runner = argv.runner || 'jest';
+  if (runner !== 'jest' && runner !== 'rstest') {
+    throw new Error(`Unsupported test runner: ${runner}`);
+  }
 
   const configsArg: string | undefined = argv.configs;
   const maxParallelRaw: string | undefined = argv.maxParallel || process.env.JEST_MAX_PARALLEL;
@@ -128,7 +132,9 @@ export async function runJestAll() {
   }
 
   log.info(
-    `Launching up to ${maxParallel} parallel Jest config processes (forcing --runInBand per process).`
+    `Launching up to ${maxParallel} parallel ${
+      runner === 'rstest' ? 'Rstest' : 'Jest'
+    } config processes (forcing --runInBand per process).`
   );
 
   if (!hasAnyConfigs) {
@@ -136,7 +142,7 @@ export async function runJestAll() {
     process.exit(1);
   }
 
-  const results = configs.length ? await runConfigs(configs, maxParallel, log) : [];
+  const results = configs.length ? await runConfigs(configs, maxParallel, log, runner) : [];
 
   const hasFailures = results.some((r) => r.code !== 0);
   const globalExit = hasFailures ? 10 : 0;
@@ -164,7 +170,8 @@ export async function runJestAll() {
 async function runConfigs(
   allConfigs: string[],
   maxParallel: number,
-  log: ToolingLog
+  log: ToolingLog,
+  runner: 'jest' | 'rstest'
 ): Promise<JestConfigResult[]> {
   const skippedResults: JestConfigResult[] = [];
   let configs = allConfigs;
@@ -269,6 +276,7 @@ async function runConfigs(
           '--runInBand',
           '--coverage=false',
           '--passWithNoTests',
+          ...(runner === 'rstest' ? ['--runner', './src/dev/rstest_bench/ci_runner.ts'] : []),
           ...(shard ? [`--shard=${shard}`] : []),
         ];
 

@@ -31,7 +31,6 @@ const Path = require('path');
 const MagicString = require('magic-string');
 const remapping = require('@ampproject/remapping');
 const { parseSync } = require('@swc/core');
-const { createTransformer } = require('@swc/jest');
 const { getJestSwcConfig } = require('@kbn/swc-config/jest');
 const { getNodeRegisterParserConfig } = require('@kbn/swc-config/node_register');
 
@@ -67,28 +66,29 @@ const TYPE_ONLY_KEYS = new Set([
 // SWC transform, so files that can't use it skip it.
 const EMOTION_USAGE = /@emotion|\bcss\b|styled|keyframes/;
 
-const createSwcTransformers = (withEmotion) =>
-  new Map(
-    ['.js', '.mjs', '.ts', '.tsx'].map((extension) => {
-      const config = getJestSwcConfig(`/__kbn_jest_transformer__${extension}`);
-      const { experimental } = config.jsc;
-      return [
-        extension,
-        createTransformer(
-          withEmotion
-            ? config
-            : { ...config, jsc: { ...config.jsc, experimental: { ...experimental, plugins: [] } } }
-        ),
-      ];
-    })
-  );
-
-const swcTransformers = createSwcTransformers(true);
-const swcTransformersWithoutEmotion = createSwcTransformers(false);
+const swcTransformers = new Map();
 
 function getSwcTransformer(sourcePath, code) {
-  const transformers = EMOTION_USAGE.test(code) ? swcTransformers : swcTransformersWithoutEmotion;
-  return transformers.get(Path.extname(sourcePath)) ?? transformers.get('.js');
+  const sourceExtension = Path.extname(sourcePath);
+  const extension = ['.js', '.mjs', '.ts', '.tsx'].includes(sourceExtension)
+    ? sourceExtension
+    : '.js';
+  const withEmotion = EMOTION_USAGE.test(code);
+  const key = `${extension}:${withEmotion}`;
+  if (!swcTransformers.has(key)) {
+    const { createTransformer } = require('@swc/jest');
+    const config = getJestSwcConfig(`/__kbn_jest_transformer__${extension}`);
+    const { experimental } = config.jsc;
+    swcTransformers.set(
+      key,
+      createTransformer(
+        withEmotion
+          ? config
+          : { ...config, jsc: { ...config.jsc, experimental: { ...experimental, plugins: [] } } }
+      )
+    );
+  }
+  return swcTransformers.get(key);
 }
 
 // --- AST helpers -------------------------------------------------------------------------------
@@ -98,7 +98,7 @@ function visitAst(node, visitor) {
     return;
   }
 
-  visitor(node);
+  if (visitor(node) === false) return;
 
   for (const [key, value] of Object.entries(node)) {
     if (key === 'span') {
@@ -221,7 +221,7 @@ function isJestCallee(callee) {
 
 // Returns the jest.mock() calls in a statement expression such as `jest.mock('a').mock('b', f)`,
 // or an empty list when the chain is not rooted at the `jest` object.
-function getJestMockCalls(expression) {
+function getJestMockCalls(expression, isJestIdentifier) {
   const calls = [];
   let current = expression;
 
@@ -237,7 +237,9 @@ function getJestMockCalls(expression) {
     }
 
     if (object.type === 'Identifier') {
-      return object.value === 'jest' ? calls : [];
+      return object.value === 'jest' && (!isJestIdentifier || isJestIdentifier(object))
+        ? calls
+        : [];
     }
 
     current = object;
@@ -288,8 +290,10 @@ function getUtf8ByteLength(codePoint) {
  */
 class ParsedSource {
   constructor(text, sourcePath) {
+    let unresolvedName = `${SOURCE_SENTINEL}_GLOBAL`;
+    while (text.includes(unresolvedName)) unresolvedName += '_';
     const ast = parseSync(
-      `${text}\nconst ${SOURCE_SENTINEL} = 0;`,
+      `${text}\nconst ${SOURCE_SENTINEL} = ${unresolvedName};`,
       getNodeRegisterParserConfig(sourcePath)
     );
     const sentinelIndex = ast.body.findLastIndex(
@@ -308,6 +312,7 @@ class ParsedSource {
 
     this.text = text;
     this.ast = ast;
+    this.globalContext = sentinel.declarations[0].init.ctxt;
     this.buffer = Buffer.from(text);
     this.sourceStart = sentinel.span.start - this.buffer.length - 1;
     this.byteToIndex = this.buffer.length === text.length ? undefined : this.buildByteIndex();
@@ -346,6 +351,10 @@ class ParsedSource {
 
   slice(node) {
     return this.text.slice(this.start(node), this.end(node));
+  }
+
+  isUnboundIdentifier(node, name) {
+    return node?.type === 'Identifier' && node.value === name && node.ctxt === this.globalContext;
   }
 }
 
@@ -708,7 +717,7 @@ function moveVariableDeclarators(parsed, source, declaration, declarators, inser
  * constant nor lets a declaration precede the requires, so block-level constants are moved to the
  * top of their block here, and module-level constants are moved in the generated output.
  */
-function rewriteJestMocks(parsed, source) {
+function rewriteJestMocks(parsed, source, isJestIdentifier) {
   const { isPure, isConstantBinding } = createPurityChecker(parsed);
   const hoistedModuleNames = new Set();
   const movedDeclarators = new Set();
@@ -759,7 +768,7 @@ function rewriteJestMocks(parsed, source) {
         continue;
       }
 
-      for (const call of getJestMockCalls(statement.expression)) {
+      for (const call of getJestMockCalls(statement.expression, isJestIdentifier)) {
         const moduleName = call.arguments[0]?.expression;
         if (moduleName?.type === 'Identifier') {
           const declarations = moduleNameDeclarations.get(getIdentifierKey(moduleName));
@@ -948,16 +957,33 @@ const JEST_MOCK_CALL = /\bjest\s*\.\s*mock\s*\(/;
 const LAZY_OBJECT_CALL = /\blazyObject\s*\(/;
 const DEFAULT_EXPORT = /\bexport\s+default\b|\bas\s+default\b|\bexport\s*\{[^}]*\bdefault\b/;
 
-function prepareSource(sourceText, sourcePath) {
+function prepareSource(
+  sourceText,
+  sourcePath,
+  {
+    sourceMaps = true,
+    checkDefaultExport = true,
+    forceParse = false,
+    globalJestOnly = false,
+    onParsedSource,
+  } = {}
+) {
   // .ts files can't contain JSX
   const normalizeJsx =
     Path.extname(sourcePath) !== '.ts' && JSX_MULTILINE_STRING_ATTRIBUTE.test(sourceText);
   const inlineEnums = ENUM_KEYWORD.test(sourceText);
   const rewriteMocks = JEST_MOCK_CALL.test(sourceText);
   const rewriteLazy = sourceText.includes(LAZY_OBJECT_MODULE) && LAZY_OBJECT_CALL.test(sourceText);
-  const checkDefaultExport = DEFAULT_EXPORT.test(sourceText);
+  const hasDefaultExport = checkDefaultExport && DEFAULT_EXPORT.test(sourceText);
 
-  if (!normalizeJsx && !inlineEnums && !rewriteMocks && !rewriteLazy && !checkDefaultExport) {
+  if (
+    !forceParse &&
+    !normalizeJsx &&
+    !inlineEnums &&
+    !rewriteMocks &&
+    !rewriteLazy &&
+    !hasDefaultExport
+  ) {
     return { code: sourceText, hoistedModuleNames: new Set(), soleDefaultExport: false };
   }
 
@@ -974,27 +1000,36 @@ function prepareSource(sourceText, sourcePath) {
   }
 
   if (rewriteMocks) {
-    hoistedModuleNames = rewriteJestMocks(parsed, source);
+    hoistedModuleNames = rewriteJestMocks(
+      parsed,
+      source,
+      globalJestOnly ? (identifier) => parsed.isUnboundIdentifier(identifier, 'jest') : undefined
+    );
   }
 
   if (rewriteLazy) {
     rewriteLazyObjects(parsed, source);
   }
 
-  const soleDefaultExport = checkDefaultExport && hasSoleDefaultExport(parsed.ast);
+  const soleDefaultExport = hasDefaultExport && hasSoleDefaultExport(parsed.ast);
+  const finish = () => {
+    if (!source.hasChanged()) {
+      return { code: sourceText, hoistedModuleNames, soleDefaultExport };
+    }
 
-  if (!source.hasChanged()) {
-    return { code: sourceText, hoistedModuleNames, soleDefaultExport };
-  }
-
-  return {
-    code: source.toString(),
-    map: JSON.parse(
-      source.generateMap({ hires: true, includeContent: true, source: sourcePath }).toString()
-    ),
-    hoistedModuleNames,
-    soleDefaultExport,
+    return {
+      code: source.toString(),
+      map: sourceMaps
+        ? JSON.parse(
+            source.generateMap({ hires: true, includeContent: true, source: sourcePath }).toString()
+          )
+        : undefined,
+      hoistedModuleNames,
+      soleDefaultExport,
+    };
   };
+  const pending = onParsedSource?.(parsed, source, hoistedModuleNames);
+  return pending?.then ? pending.then(finish) : finish();
 }
 
 // --- Generated code rewrites -------------------------------------------------------------------
@@ -1522,6 +1557,12 @@ function serializeJestTransformConfig(config) {
 
 const transformer = {
   canInstrument: false,
+  prepareSource,
+  visitAst,
+  getJestMockCalls,
+  getStringLiteralValue,
+  getBindingIdentifiers,
+  getDeclarationIdentifiers,
 
   process(sourceText, sourcePath, transformOptions) {
     const prepared = prepareSource(sourceText, sourcePath);

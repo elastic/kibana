@@ -59,12 +59,22 @@
     {
       "groupName": "@rspack",
       "matchDepNames": [
+        "@rspack/cli",
         "@rspack/core",
         "@rspack/plugin-react-refresh",
         "@rsdoctor/rspack-plugin",
         "@swc/plugin-emotion"
       ],
       "matchUpdateTypes": ["minor", "patch"],
+      "reviewers": ["team:kibana-operations"],
+      "matchBaseBranches": ["main"],
+      "labels": ["Team:Operations", "backport:skip", "release_note:skip"],
+      "minimumReleaseAge": "30 days",
+      "enabled": true
+    },
+    {
+      "groupName": "@rstest",
+      "matchDepNames": ["@rstest/adapter-rspack", "@rstest/core", "happy-dom"],
       "reviewers": ["team:kibana-operations"],
       "matchBaseBranches": ["main"],
       "labels": ["Team:Operations", "backport:skip", "release_note:skip"],
@@ -1959,6 +1969,7 @@
         "@jest/console",
         "@ampproject/remapping",
         "@jest/reporters",
+        "@jest/test-result",
         "@jest/transform",
         "@jest/types",
         "@swc/jest",
@@ -1968,9 +1979,11 @@
         "jest-canvas-mock",
         "jest-config",
         "jest-diff",
+        "jest-docblock",
         "jest-environment-jsdom",
         "jest-matcher-utils",
         "jest-mock",
+        "jest-runner",
         "jest-runtime",
         "jest-snapshot",
         "jest-styled-components",
