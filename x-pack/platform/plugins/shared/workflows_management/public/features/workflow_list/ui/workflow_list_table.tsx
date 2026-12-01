@@ -309,7 +309,7 @@ export const WorkflowListTable = ({
         name: i18n.translate('workflows.workflowList.column.tags', {
           defaultMessage: 'Tags',
         }),
-        width: '11em',
+        width: '8em',
         render: (value: unknown, item: WorkflowListItemDto) => (
           <WorkflowTagsCell tags={item.definition?.tags} isManaged={item.managed === true} />
         ),
@@ -319,7 +319,7 @@ export const WorkflowListTable = ({
         name: i18n.translate('workflows.workflowList.column.triggersAndSteps', {
           defaultMessage: 'Triggers and Steps',
         }),
-        width: '220px',
+        width: '130px',
         render: (value: unknown, item: WorkflowListItemDto) => {
           const triggers = item.definition?.triggers ?? EMPTY_TRIGGERS;
           const steps = item.definition?.steps ?? EMPTY_STEPS;
