@@ -111,7 +111,7 @@ describe('AgentDetailsIntegrationInputs', () => {
         id: 'endpoint-default',
         type: 'endpoint',
         status: 'HEALTHY',
-        message: 'Healthy',
+        message: 'Running',
         units: [
           {
             id: `endpoint-default-${packageMock.id}`,
@@ -131,6 +131,32 @@ describe('AgentDetailsIntegrationInputs', () => {
     ).toBeInTheDocument();
     expect(component.getByText('Healthy')).toBeInTheDocument();
     expect(component.queryByText('Not available')).not.toBeInTheDocument();
+  });
+
+  it('renders a no-details message in the error callout when a failed unit reports an empty message', () => {
+    agent.components = [
+      {
+        id: 'endpoint-default',
+        type: 'endpoint',
+        status: 'FAILED',
+        message: 'Running',
+        units: [
+          {
+            id: `endpoint-default-${packageMock.id}`,
+            type: 'input',
+            status: 'FAILED',
+            message: '',
+          },
+        ],
+      },
+    ];
+
+    const component = renderComponent();
+    fireEvent.click(component.getByTestId('agentIntegrationsInputsTitle'));
+    fireEvent.click(component.container.querySelector('#endpoint')!);
+    expect(component.getByTestId('integrationInputErrorDescription')).toHaveTextContent(
+      'The agent did not report any error details.'
+    );
   });
 
   it('does not render when there is no units array', () => {

@@ -16,9 +16,12 @@ import type {
 const getStatusDescription = (status?: FleetServerAgentComponentStatus): string => {
   switch (status) {
     case 'STARTING':
-      return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.starting', {
-        defaultMessage: 'Starting',
-      });
+      return i18n.translate(
+        'xpack.fleet.agentDetailsIntegrations.inputStatusDescription.starting',
+        {
+          defaultMessage: 'Starting',
+        }
+      );
     case 'CONFIGURING':
       return i18n.translate(
         'xpack.fleet.agentDetailsIntegrations.inputStatusDescription.configuring',
@@ -28,18 +31,13 @@ const getStatusDescription = (status?: FleetServerAgentComponentStatus): string 
       return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.healthy', {
         defaultMessage: 'Healthy',
       });
-    case 'DEGRADED':
-      return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.degraded', {
-        defaultMessage: 'Degraded',
-      });
-    case 'FAILED':
-      return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.failed', {
-        defaultMessage: 'Failed',
-      });
     case 'STOPPING':
-      return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.stopping', {
-        defaultMessage: 'Stopping',
-      });
+      return i18n.translate(
+        'xpack.fleet.agentDetailsIntegrations.inputStatusDescription.stopping',
+        {
+          defaultMessage: 'Stopping',
+        }
+      );
     case 'STOPPED':
       return i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.stopped', {
         defaultMessage: 'Stopped',
@@ -51,6 +49,11 @@ const getStatusDescription = (status?: FleetServerAgentComponentStatus): string 
   }
 };
 
+const getNoErrorDetailsDescription = (): string =>
+  i18n.translate('xpack.fleet.agentDetailsIntegrations.inputStatusDescription.noErrorDetails', {
+    defaultMessage: 'The agent did not report any error details.',
+  });
+
 export class InputStatusFormatter {
   public status?: FleetServerAgentComponentStatus;
   public description?: string;
@@ -58,10 +61,12 @@ export class InputStatusFormatter {
 
   constructor(status?: FleetServerAgentComponentStatus, message?: string) {
     this.status = status;
+    this.hasError = status === 'FAILED' || status === 'DEGRADED';
     // An empty message is valid (e.g. beats receivers report healthy units with message: ""),
     // so fall back to the reported status; "Not available" only when no status was reported.
-    this.description = message || getStatusDescription(status);
-    this.hasError = status === 'FAILED' || status === 'DEGRADED';
+    // Error callouts already show the status as their title, so say no details were reported instead.
+    this.description =
+      message || (this.hasError ? getNoErrorDetailsDescription() : getStatusDescription(status));
   }
 
   getErrorTitleFromStatus(): string | undefined {

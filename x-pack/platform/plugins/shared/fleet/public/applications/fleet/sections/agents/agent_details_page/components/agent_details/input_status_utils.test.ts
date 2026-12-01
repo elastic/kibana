@@ -225,13 +225,23 @@ describe('InputStatusFormatter', () => {
     ['STARTING', 'Starting'],
     ['CONFIGURING', 'Configuring'],
     ['HEALTHY', 'Healthy'],
-    ['DEGRADED', 'Degraded'],
-    ['FAILED', 'Failed'],
     ['STOPPING', 'Stopping'],
     ['STOPPED', 'Stopped'],
-  ] as const)('derives the description from status %s when the message is empty', (status, label) => {
-    expect(new InputStatusFormatter(status, '').description).toBe(label);
-  });
+  ] as const)(
+    'derives the description from status %s when the message is empty',
+    (status, label) => {
+      expect(new InputStatusFormatter(status, '').description).toBe(label);
+    }
+  );
+
+  it.each(['DEGRADED', 'FAILED'] as const)(
+    'says no error details were reported for status %s when the message is empty',
+    (status) => {
+      expect(new InputStatusFormatter(status, '').description).toBe(
+        'The agent did not report any error details.'
+      );
+    }
+  );
 
   it('shows "Not available" when no status was reported', () => {
     expect(new InputStatusFormatter().description).toBe('Not available');
