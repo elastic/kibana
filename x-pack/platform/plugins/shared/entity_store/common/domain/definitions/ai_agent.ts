@@ -31,6 +31,27 @@ const agentOwnEventCondition = {
   ],
 };
 
+/**
+ * Documents Defend and the osquery integration make: the agent's name, host and OS user.
+ */
+const hostAgentGate = {
+  and: [
+    isNotEmptyCondition('process.ai_agent.name'),
+    isNotEmptyCondition('host.id'),
+    isNotEmptyCondition('user.name'),
+    agentOwnEventCondition,
+  ],
+};
+
+/**
+ * Claude Code's own telemetry. The vendor sees the install by its ID and the signed-in account,
+ * and doesn't report the host or the OS user. The gate names the session ID, a field no Defend
+ * document has, so a document matches one branch by the fields it has and never by its source.
+ */
+const claudeCodeTelemetryGate = {
+  and: [isNotEmptyCondition('claude_code.events.session.id'), isNotEmptyCondition('user.id')],
+};
+
 export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
   managedBy: EntityDefinitionManagedBy;
 } = {
@@ -40,17 +61,12 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
   description:
     'A local install of an AI agent product for one OS user on one host. Identified by process.ai_agent.name, host.id and user.name.',
   identityField: {
-    documentsFilter: {
-      and: [
-        isNotEmptyCondition('process.ai_agent.name'),
-        isNotEmptyCondition('host.id'),
-        isNotEmptyCondition('user.name'),
-        agentOwnEventCondition,
-      ],
-    },
+    documentsFilter: { or: [hostAgentGate, claudeCodeTelemetryGate] },
     euidRanking: {
       branches: [
         {
+          // Matches every document that made an ID before the telemetry branch existed.
+          when: hostAgentGate,
           ranking: [
             [
               { field: 'process.ai_agent.name' },
@@ -60,6 +76,13 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
               { field: 'user.name' },
             ],
           ],
+        },
+        {
+          // The ID reads <install ID>@claude_code. The compiler rejects a literal first part, so the
+          // agent name can't lead, and the trailing literal is the namespace that keeps the ID apart
+          // from Defend's. The name is set on the row by the extraction below.
+          when: claudeCodeTelemetryGate,
+          ranking: [[{ field: 'user.id' }, { sep: '@claude_code' }]],
         },
       ],
     },
@@ -78,8 +101,24 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
           'entity.relationships.acts_on_behalf_of.user.email': { source: 'process.ai_agent.email' },
         },
       },
+      {
+        condition: claudeCodeTelemetryGate,
+        fields: {
+          'process.ai_agent.name': 'claude_code',
+          'entity.relationships.acts_on_behalf_of.user.email': { source: 'user.email' },
+        },
+      },
     ],
     whenConditionTrueSetFieldsAfterStats: [
+      {
+        // Runs after STATS, so it can only read retained fields. The telemetry has no OS user.
+        condition: { not: isNotEmptyCondition('user.name') },
+        fields: {
+          'entity.name': {
+            composition: { prefix: 'claude_code@', fields: ['user.email'], sep: '' },
+          },
+        },
+      },
       {
         condition: isNotEmptyCondition('host.name'),
         fields: {
@@ -89,7 +128,9 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
         },
       },
       {
-        condition: { not: isNotEmptyCondition('host.name') },
+        condition: {
+          and: [{ not: isNotEmptyCondition('host.name') }, isNotEmptyCondition('user.name')],
+        },
         fields: {
           'entity.name': {
             composition: { fields: ['process.ai_agent.name', 'user.name'], sep: '@' },
@@ -103,6 +144,8 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
       newestValue({ source: 'host.id' }),
       newestValue({ source: 'host.name' }),
       newestValue({ source: 'user.name' }),
+      newestValue({ source: 'user.id' }),
+      newestValue({ source: 'user.email' }),
       newestValue({ source: 'process.executable' }),
       newestValue({ source: 'process.ai_agent.api_key_auth', mapping: { type: 'boolean' } }),
       ...getCommonFieldDescriptions('entity'),
