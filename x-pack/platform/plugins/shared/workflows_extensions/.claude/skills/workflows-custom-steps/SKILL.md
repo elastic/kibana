@@ -129,7 +129,7 @@ These are easy to miss during implementation or review — they are not always s
 | Public async loader | Prefer async import to keep zod + step module out of the plugin's main bundle. A plugin with several steps registers them with one `registerStepDefinitions` loader: each `import()` adds its own chunk-loading code to the page load bundle. Loaders that reject (or throw inside the registry) are caught and logged; one broken loader does NOT prevent other steps from registering — verify the log when a step is silently missing |
 | Conditional registration | Loaders run once. Return `undefined` (or, in a `registerStepDefinitions` loader, leave the step out of the list) only for a decision that cannot change after startup. Feature flags must be subscribed to in `start()` and checked in the handler — do not snapshot them with `firstValueFrom` |
 | Server + client registration | Every step id registered on the server must also be registered on the client, and vice versa. A server-only step runs but the editor flags it as an unknown type; a client-only step shows in the editor but fails at run time. A server-only plugin must add a browser side (`"browser": true`) to register the public definition. Conditional loaders must apply the same condition on both sides. Enforced by the Scout UI test in `test/scout/ui/tests/step_definitions_client_registration.spec.ts`, for the steps registered with the default configuration only: for a step behind a flag that is off by default, run the check locally in the PR that turns the flag on |
-| Registration timing | All `registerStepDefinition` calls happen in `setup()`, never `start()`. Engine and UI both `await workflowsExtensions.isReady()` before reading the registry |
+| Registration timing | All `registerStepDefinition` and `registerStepDefinitions` calls happen in `setup()`, never `start()`. Engine and UI both `await workflowsExtensions.isReady()` before reading the registry |
 | `exposure` | Optional field on the common definition, `open` by default. Restrict it for steps that only exist to support the owner's managed workflows. `internal`: not suggested, warning in workflows that aren't managed. `managed_only`: not suggested, error in workflows that aren't managed, and hidden from the AI authoring tools. The server also checks it whenever it saves or runs YAML: those workflows are stored invalid when saved, and test runs and inline runs are refused. Workflows saved before a step became `managed_only` keep running until their YAML is saved again. Any managed workflow passes, whichever plugin installed it. Never change it on another team's step: the step owner decides. Restricting an existing step affects user workflows that already use it |
 | Loops over user data | A loop with no I/O never frees the event loop, and concurrent runs add up to one long block (health checks fail, the pod restarts). Use a `for` loop (not `.map` / `.forEach` / `.reduce`), `await yieldToEventLoop()` from `@kbn/workflows/server` at the top of each iteration, then check `context.abortSignal.aborted`. Make helpers with loops `async` and `return await` them inside `try` |
 
@@ -204,7 +204,7 @@ When adding a new step:
    - [ ] Local [Server and Client Registration Check](../../dev_docs/STEPS.md#server-and-client-registration-check) passes
    - [ ] Public side uses async loader (`() => import('./...').then(...)`) to keep zod + step module out of the main bundle; several steps share one `registerStepDefinitions` loader
    - [ ] Feature flags are subscribed to in `start()` and checked in the handler. Loaders do not snapshot them with `firstValueFrom`. `undefined` from a loader, or a step left out of a `registerStepDefinitions` list, is only for a decision that cannot change after startup
-   - [ ] All `registerStepDefinition` calls happen in `setup()`, never `start()`
+   - [ ] All `registerStepDefinition` and `registerStepDefinitions` calls happen in `setup()`, never `start()`
 
 6. **Approval gate** — see [STEPS.md Step Definition Approval Process](../../dev_docs/STEPS.md#step-definition-approval-process)
    - [ ] The step schema generation check was run locally (see STEPS.md); it printed an `echo … > approved_step_definitions/<step.id>.txt` command per offending step
@@ -233,7 +233,7 @@ When reviewing a PR that adds or modifies a custom step:
 - [ ] A change to an existing step's `exposure` is made by the step's owning team, and the PR says whether user workflows already use the step
 - [ ] Public registration uses an async loader unless the step module is trivially small, and several steps share one `registerStepDefinitions` loader
 - [ ] Conditional registration paths return `undefined`, not `null` or a rejected promise; with `registerStepDefinitions`, they leave the step out of the list
-- [ ] No `registerStepDefinition` call moved into `start()`
+- [ ] No `registerStepDefinition` or `registerStepDefinitions` call moved into `start()`
 - [ ] Per-step approval file `approved_step_definitions/<step.id>.txt` is added or updated with the new `definitionHash`; workflows-eng review requested
 
 ## Reference implementations

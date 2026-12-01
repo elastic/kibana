@@ -10,6 +10,7 @@ import { StepCategory } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
 import { PublicStepRegistry } from './step_registry';
 import type { PublicStepDefinition } from './types';
+import { createPublicStepDefinition } from './types';
 
 const stepId = 'custom.myStep';
 const defaultDefinition: PublicStepDefinition = {
@@ -244,7 +245,25 @@ describe('PublicStepRegistry', () => {
 
   describe('registerMany', () => {
     const def1: PublicStepDefinition = { ...defaultDefinition, id: 'custom.step1' };
-    const def2: PublicStepDefinition = { ...defaultDefinition, id: 'custom.step2' };
+    // Not annotated, with handlers typed for its own schemas: the type check covers that such a
+    // definition can be passed to `registerMany` next to others.
+    const def2 = createPublicStepDefinition({
+      ...defaultDefinition,
+      id: 'custom.step2',
+      inputSchema: z.object({ agentId: z.string(), limit: z.number() }),
+      configSchema: z.object({ connectorId: z.string() }),
+      editorHandlers: {
+        input: {
+          agentId: {
+            selection: {
+              search: async (_query, { values }) => [{ value: String(values.input.limit) }],
+              resolve: async (value) => ({ value }),
+              getDetails: async () => ({ message: '' }),
+            },
+          },
+        },
+      },
+    });
 
     it('should not run the loader until whenReady is called', async () => {
       const loader = jest.fn().mockResolvedValue([def1, def2]);
