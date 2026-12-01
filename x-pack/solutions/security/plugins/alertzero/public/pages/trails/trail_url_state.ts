@@ -10,6 +10,10 @@ import type { TrailRange } from '@kbn/alertzero-common';
 
 export const DEFAULT_TRAIL_RANGE: TrailRange = '24h';
 
+/** Names of the URL params the trail flyout uses, on the Trails page and on the home page. */
+export const TRAIL_ALERT_PARAM = 'alert';
+export const TRAIL_VIEW_PARAM = 'view';
+
 /** Ids are bounded like the server's `trailIdSchema`, so a hand-edited URL cannot grow a request. */
 export const MAX_TRAIL_URL_ID_LENGTH = 128;
 
@@ -50,7 +54,7 @@ export const parseTrailUrlState = (search: string): TrailUrlState => {
   const params = new URLSearchParams(search);
   const rangeParam = params.get('range');
   const trail = toBoundedId(params.get('trail'));
-  const alert = toBoundedId(params.get('alert'));
+  const alert = toBoundedId(params.get(TRAIL_ALERT_PARAM));
 
   return {
     range: isTrailRange(rangeParam) ? rangeParam : DEFAULT_TRAIL_RANGE,
@@ -58,7 +62,8 @@ export const parseTrailUrlState = (search: string): TrailUrlState => {
     ...(alert ? { alert } : {}),
     page: toPage(params.get('page')),
     // The view belongs to an open trail: without one, a stale `view=graph` must not outlive it.
-    view: (trail || alert) && params.get('view') === 'graph' ? 'graph' : DEFAULT_TRAIL_VIEW,
+    view:
+      (trail || alert) && params.get(TRAIL_VIEW_PARAM) === 'graph' ? 'graph' : DEFAULT_TRAIL_VIEW,
   };
 };
 
@@ -87,8 +92,8 @@ export const buildTrailUrlSearch = ({
   if (range !== DEFAULT_TRAIL_RANGE) params.set('range', range);
   if (page !== 1) params.set('page', String(page));
   if (boundedTrail) params.set('trail', boundedTrail);
-  if (boundedAlert) params.set('alert', boundedAlert);
-  if (view === 'graph' && (boundedTrail || boundedAlert)) params.set('view', view);
+  if (boundedAlert) params.set(TRAIL_ALERT_PARAM, boundedAlert);
+  if (view === 'graph' && (boundedTrail || boundedAlert)) params.set(TRAIL_VIEW_PARAM, view);
 
   return params.toString();
 };

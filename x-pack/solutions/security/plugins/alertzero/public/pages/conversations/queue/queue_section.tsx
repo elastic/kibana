@@ -29,6 +29,8 @@ export interface QueueSectionProps {
   selectedProposalId?: string;
   onClickAction: BaseActionsProps['onClickAction'];
   onClickCard: (id: Investigation['id']) => void;
+  /** Opens the trail of an alert in a flyout on this page. */
+  onViewTrail: (alertId: string) => void;
   onOpenChat: (id: Investigation['id']) => void;
   canOpenInvestigationDetails?: boolean;
   getChatHref: (id: Investigation['id']) => string | undefined;
@@ -46,6 +48,7 @@ export const QueueSection = ({
   entityFilter,
   selectedProposalId,
   onClickCard,
+  onViewTrail,
   ...handlers
 }: QueueSectionProps) => {
   const {
@@ -92,10 +95,15 @@ export const QueueSection = ({
       const alertId = getFirstAlertId(proposal?.actionInput);
       // Nothing, not an empty control: the row then renders exactly as without the slot.
       return proposal && alertId ? (
-        <ViewTrailLink proposalId={proposal.id} proposalTitle={proposal.title} alertId={alertId} />
+        <ViewTrailLink
+          proposalId={proposal.id}
+          proposalTitle={proposal.title}
+          alertId={alertId}
+          onViewTrail={onViewTrail}
+        />
       ) : null;
     },
-    [proposalsById]
+    [onViewTrail, proposalsById]
   );
 
   useReportErrorShown({

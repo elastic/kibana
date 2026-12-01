@@ -44,6 +44,34 @@ jest.mock('./queue/use_drop_decided_proposal', () => ({
   useDropDecidedProposal: () => mockDropDecided,
 }));
 
+// The flyout itself is covered by its own tests: here only what the page hands it matters.
+jest.mock('../trails/trail_flyout', () => ({
+  TrailFlyout: ({
+    alertId,
+    view,
+    onViewChange,
+    onClose,
+  }: {
+    alertId?: string;
+    view: string;
+    onViewChange: (view: 'summary' | 'graph') => void;
+    onClose: () => void;
+  }) => (
+    <div data-test-subj="trailFlyoutStub" data-alert-id={alertId} data-view={view}>
+      <button
+        type="button"
+        data-test-subj="trailFlyoutStubGraph"
+        onClick={() => onViewChange('graph')}
+      >
+        graph
+      </button>
+      <button type="button" data-test-subj="trailFlyoutStubClose" onClick={onClose}>
+        close
+      </button>
+    </div>
+  ),
+}));
+
 jest.mock('../../components/scan_failure_callout/scan_failure_callout', () => ({
   ScanFailureCallout: () => <div data-test-subj="alertZeroScanFailureCallout" />,
 }));
@@ -1651,5 +1679,61 @@ describe('ConversationsPage telemetry', () => {
         'secret-index'
       );
     });
+  });
+});
+
+describe('ConversationsPage View trail', () => {
+  const withAlert: ProposalItem = {
+    ...proposal,
+    actionInput: { alertIds: ['alert-9', 'alert-10'] },
+  };
+
+  it('opens the trail flyout on the page the user is on, on the Summary, for the first alert', () => {
+    mockProposals({ investigate: [withAlert] });
+    const { history } = renderPage('/');
+
+    expect(screen.queryByTestId('trailFlyoutStub')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('View trail'));
+
+    const flyout = screen.getByTestId('trailFlyoutStub');
+    expect(flyout).toHaveAttribute('data-alert-id', 'alert-9');
+    expect(flyout).toHaveAttribute('data-view', 'summary');
+    expect(history.location.pathname).toBe('/');
+    expect(history.location.search).toBe('?alert=alert-9');
+  });
+
+  it('keeps the view the user picks in the URL, closes, and opens again on the Summary', () => {
+    mockProposals({ investigate: [withAlert] });
+    const { history } = renderPage('/');
+
+    fireEvent.click(screen.getByText('View trail'));
+    fireEvent.click(screen.getByTestId('trailFlyoutStubGraph'));
+    expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-view', 'graph');
+    expect(history.location.search).toBe('?alert=alert-9&view=graph');
+
+    fireEvent.click(screen.getByTestId('trailFlyoutStubClose'));
+    expect(screen.queryByTestId('trailFlyoutStub')).not.toBeInTheDocument();
+    expect(history.location.search).toBe('');
+
+    fireEvent.click(screen.getByText('View trail'));
+    expect(screen.getByTestId('trailFlyoutStub')).toHaveAttribute('data-view', 'summary');
+    expect(history.location.search).toBe('?alert=alert-9');
+  });
+
+  it('opens the trail from a link, on the view the link names', () => {
+    mockProposals({ investigate: [withAlert] });
+    renderPage('/?alert=alert-9&view=graph');
+
+    const flyout = screen.getByTestId('trailFlyoutStub');
+    expect(flyout).toHaveAttribute('data-alert-id', 'alert-9');
+    expect(flyout).toHaveAttribute('data-view', 'graph');
+  });
+
+  it('opens no flyout for a view with no alert in the URL', () => {
+    mockProposals({ investigate: [withAlert] });
+    renderPage('/?view=graph');
+
+    expect(screen.queryByTestId('trailFlyoutStub')).not.toBeInTheDocument();
   });
 });

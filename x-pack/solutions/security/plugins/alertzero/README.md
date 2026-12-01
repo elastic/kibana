@@ -412,7 +412,12 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   they settle. The flyout words `not_found` and `forbidden` for the run when opened by `?trail=`, for the alert when
   opened by `?alert=`.
 - **Queue link**: proposal cards in the queue have a "View trail" link, rendered through the `renderRowActions` slot
-  of `@kbn/agentic-investigations-common`. It opens the trail of the first alert in the proposal's action input.
+  of `@kbn/agentic-investigations-common`. A plain click opens the trail of the first alert in the proposal's action
+  input in the same flyout (Summary first) on the page the user is on, without navigating. As on the Trails page the
+  open trail is in the URL (`?alert=<alertId>`, and `view=graph` for the graph; `useConversationsUrlParams` reads and
+  writes them with `parseTrailUrlState`), so it survives a reload, can be shared and Back closes it; on the home page
+  only an alert opens a trail, and `trail` alone or `view` alone open nothing. The link's `href` is the Trails page
+  with that alert open, so a modified click (a new tab or window) lands there.
 - **Direct URL**: `/app/alertzero/trails?alert=<alertId>` opens the flyout for that alert, centered on its group
   and with the alert marked in the group cards (`?trail=<batchExecutionId>` opens a batch without a focus alert).
 

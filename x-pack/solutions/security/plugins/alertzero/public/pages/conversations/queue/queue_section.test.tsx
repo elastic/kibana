@@ -30,7 +30,7 @@ const proposal = (overrides: Partial<ProposalItem> = {}): ProposalItem =>
     conversationAssignees: [],
     actionInput: { alertIds: ['alert-1', 'alert-2'] },
     ...overrides,
-  } as ProposalItem);
+  }) as ProposalItem;
 
 const sectionOf = (id: RecommendedAction, proposals: ProposalItem[]): QueueSectionState => ({
   id,
@@ -56,6 +56,7 @@ const sectionOf = (id: RecommendedAction, proposals: ProposalItem[]): QueueSecti
 const renderSection = (id: RecommendedAction, proposals: ProposalItem[]) => {
   const history = createMemoryHistory({ initialEntries: ['/'] });
   const onClickCard = jest.fn();
+  const onViewTrail = jest.fn();
   renderWithKibanaRenderContext(
     <KibanaContextProvider services={{ analytics: { reportEvent: jest.fn() } }}>
       <Router history={history}>
@@ -64,6 +65,7 @@ const renderSection = (id: RecommendedAction, proposals: ProposalItem[]) => {
           entityFilter={null}
           onClickAction={jest.fn()}
           onClickCard={onClickCard}
+          onViewTrail={onViewTrail}
           onOpenChat={jest.fn()}
           getChatHref={() => undefined}
           renderAssignees={() => null}
@@ -72,7 +74,7 @@ const renderSection = (id: RecommendedAction, proposals: ProposalItem[]) => {
       </Router>
     </KibanaContextProvider>
   );
-  return { history, onClickCard };
+  return { history, onClickCard, onViewTrail };
 };
 
 describe.each([
@@ -100,21 +102,23 @@ describe.each([
     expect(screen.queryByText('View trail')).not.toBeInTheDocument();
   });
 
-  it('navigates inside the app on a plain click without opening the card', () => {
-    const { history, onClickCard } = renderSection(id, [proposal({ status })]);
+  it('opens the trail where the user is on a plain click, without navigating or opening the card', () => {
+    const { history, onClickCard, onViewTrail } = renderSection(id, [proposal({ status })]);
 
     fireEvent.click(screen.getByText('View trail'));
 
-    expect(history.location.pathname).toBe('/trails');
-    expect(history.location.search).toBe('?alert=alert-1');
+    expect(onViewTrail).toHaveBeenCalledTimes(1);
+    expect(onViewTrail).toHaveBeenCalledWith('alert-1');
+    expect(history.location.pathname).toBe('/');
     expect(onClickCard).not.toHaveBeenCalled();
   });
 
-  it('leaves a modified click to the browser', () => {
-    const { history } = renderSection(id, [proposal({ status })]);
+  it('leaves a modified click to the browser, which opens the Trails page in a new tab', () => {
+    const { history, onViewTrail } = renderSection(id, [proposal({ status })]);
 
     fireEvent.click(screen.getByText('View trail'), { ctrlKey: true });
 
+    expect(onViewTrail).not.toHaveBeenCalled();
     expect(history.location.pathname).toBe('/');
   });
 });

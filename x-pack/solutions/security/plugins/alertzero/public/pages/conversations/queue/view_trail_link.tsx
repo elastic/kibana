@@ -17,10 +17,20 @@ interface ViewTrailLinkProps {
   proposalTitle: string;
   /** The alert whose trail opens: the first alert of the proposal's action input. */
   alertId: string;
+  /** Opens the trail where the user is, so a plain click leaves the page as it is. */
+  onViewTrail: (alertId: string) => void;
 }
 
-/** Opens the trail of one alert on the Trails page, inside the app and without a reload. */
-export const ViewTrailLink = ({ proposalId, proposalTitle, alertId }: ViewTrailLinkProps) => {
+/**
+ * Opens the trail of one alert in a flyout on the current page. The link still points at the Trails
+ * page, so a modified click (a new tab or window) lands there with the same trail open.
+ */
+export const ViewTrailLink = ({
+  proposalId,
+  proposalTitle,
+  alertId,
+  onViewTrail,
+}: ViewTrailLinkProps) => {
   const history = useHistory();
   const { euiTheme } = useEuiTheme();
   const path = buildTrailPath(alertId);
@@ -30,9 +40,9 @@ export const ViewTrailLink = ({ proposalId, proposalTitle, alertId }: ViewTrailL
       // Leave modified clicks to the browser: they open the href in a new tab or window.
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      history.push(path);
+      onViewTrail(alertId);
     },
-    [history, path]
+    [alertId, onViewTrail]
   );
 
   return (

@@ -7,6 +7,12 @@
 
 import { useCallback, useMemo } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
+import {
+  TRAIL_ALERT_PARAM,
+  TRAIL_VIEW_PARAM,
+  parseTrailUrlState,
+  type TrailView,
+} from '../trails/trail_url_state';
 
 export const SELECTED_CONVERSATION_ID_PARAM = 'selectedConversationId';
 export const SELECTED_PROPOSAL_ID_PARAM = 'selectedProposalId';
@@ -19,10 +25,19 @@ export interface ConversationsUrlParams {
   selectConversation: (id: string, proposalId?: string) => void;
   /** Closes the flyout, leaving a history entry so Back reopens it. */
   clearSelectedConversation: () => void;
+  /** Alert whose trail flyout is open, from the URL (`alert`, as on the Trails page). */
+  trailAlertId?: string;
+  /** What the open trail flyout shows (`view=graph` for the graph, else the summary). */
+  trailView: TrailView;
+  /** Opens the trail of an alert on its summary; Back closes it. */
+  openTrail: (alertId: string) => void;
+  /** Switches the open trail between the summary and the graph. */
+  setTrailView: (view: TrailView) => void;
+  closeTrail: () => void;
 }
 
 /**
- * Keeps the details flyout in the URL so it survives a reload and a shared link.
+ * Keeps the details flyout, and the trail flyout, in the URL so they survive a reload and a shared link.
  *
  * The URL is the only source of truth for which flyout is open: opening one is a navigation, and
  * the flyout itself is opened by an effect watching this value, so a click and a cold landing on
@@ -45,6 +60,12 @@ export const useConversationsUrlParams = (): ConversationsUrlParams => {
     () => new URLSearchParams(search).get(SELECTED_PROPOSAL_ID_PARAM) ?? undefined,
     [search]
   );
+
+  // The Trails page reads the same params with the same parser, so a trail link means the same on both.
+  const { trailAlertId, trailView } = useMemo(() => {
+    const { alert, view } = parseTrailUrlState(search);
+    return { trailAlertId: alert, trailView: alert ? view : ('summary' as const) };
+  }, [search]);
 
   const navigate = useCallback(
     (mutate: (params: URLSearchParams) => void) => {
@@ -79,10 +100,48 @@ export const useConversationsUrlParams = (): ConversationsUrlParams => {
     [navigate]
   );
 
+  const openTrail = useCallback(
+    (alertId: string) =>
+      navigate((params) => {
+        params.set(TRAIL_ALERT_PARAM, alertId);
+        params.delete(TRAIL_VIEW_PARAM);
+      }),
+    [navigate]
+  );
+
+  const setTrailView = useCallback(
+    (view: TrailView) => {
+      // The view is only written while a trail is open, as on the Trails page.
+      if (!trailAlertId) return;
+      navigate((params) => {
+        if (view === 'graph') {
+          params.set(TRAIL_VIEW_PARAM, view);
+        } else {
+          params.delete(TRAIL_VIEW_PARAM);
+        }
+      });
+    },
+    [navigate, trailAlertId]
+  );
+
+  const closeTrail = useCallback(
+    () =>
+      navigate((params) => {
+        params.delete(TRAIL_ALERT_PARAM);
+        params.delete(TRAIL_VIEW_PARAM);
+      }),
+    [navigate]
+  );
+
   return {
     selectedConversationId,
     selectedProposalId,
     selectConversation,
     clearSelectedConversation,
+    trailAlertId,
+    trailView,
+    openTrail,
+    setTrailView,
+    closeTrail,
   };
 };
