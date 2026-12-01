@@ -282,8 +282,8 @@ describe('run_all.ts', () => {
   describe('Jest process execution', () => {
     // Increase timeout for this suite as it involves async process mocking
     jest.setTimeout(15000);
-    it.each(['jest', 'rstest'] as const)(
-      'should spawn %s processes with correct arguments',
+    it.each([undefined, '', 'jest', 'rstest'] as const)(
+      'should spawn processes with correct arguments for runner %p',
       async (runner) => {
         mockGetopts.mockReturnValue({
           configs: 'config1.js',

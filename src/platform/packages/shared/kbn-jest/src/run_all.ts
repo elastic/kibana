@@ -57,7 +57,7 @@ export async function runJestAll() {
   const log = new ToolingLog({ level: 'info', writeTo: process.stdout });
   const reporter = getTimeReporter(log, 'scripts/jest_all');
   const startAll = Date.now();
-  const runner = argv.runner ?? 'jest';
+  const runner = argv.runner || 'jest';
   if (runner !== 'jest' && runner !== 'rstest') {
     throw new Error(`Unsupported test runner: ${runner}`);
   }
