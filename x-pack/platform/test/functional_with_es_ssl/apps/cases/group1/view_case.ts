@@ -872,8 +872,10 @@ export default ({ getPageObject, getService }: FtrProviderContext) => {
       });
 
       it('filters by type', async () => {
-        await testSubjects.click('options-filter-popover-button-observableType');
-        await testSubjects.click(`options-filter-popover-item-${OBSERVABLE_TYPE_IPV4.key}`);
+        await testSubjects.click('cases-observables-type-filter-button');
+        await testSubjects.click(
+          `cases-observables-type-filter-option-${OBSERVABLE_TYPE_IPV4.key}`
+        );
         await browser.pressKeys(browser.keys.ESCAPE);
 
         await retry.try(async () => {

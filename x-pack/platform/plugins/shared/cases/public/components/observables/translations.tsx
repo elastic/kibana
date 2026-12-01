@@ -234,6 +234,53 @@ export const FILTER_OBSERVABLES_BY_TYPE = i18n.translate(
   }
 );
 
+export const OBSERVABLE_TYPE_FILTER_BUTTON = (selection: string) =>
+  i18n.translate('xpack.cases.caseView.observables.typeFilter.button', {
+    values: { selection },
+    defaultMessage: 'Type: {selection}',
+  });
+
+export const OBSERVABLE_TYPE_FILTER_ALL = i18n.translate(
+  'xpack.cases.caseView.observables.typeFilter.all',
+  {
+    defaultMessage: 'All',
+  }
+);
+
+export const OBSERVABLE_TYPE_FILTER_MORE = (labels: string, count: number) =>
+  i18n.translate('xpack.cases.caseView.observables.typeFilter.more', {
+    values: { labels, count },
+    defaultMessage: '{labels} +{count}',
+  });
+
+export const OBSERVABLE_TYPE_FILTER_SEARCH = i18n.translate(
+  'xpack.cases.caseView.observables.typeFilter.search',
+  {
+    defaultMessage: 'Search types',
+  }
+);
+
+export const OBSERVABLE_TYPE_FILTER_BUILT_IN_GROUP = i18n.translate(
+  'xpack.cases.caseView.observables.typeFilter.builtInGroup',
+  {
+    defaultMessage: 'Built-in',
+  }
+);
+
+export const OBSERVABLE_TYPE_FILTER_CUSTOM_GROUP = i18n.translate(
+  'xpack.cases.caseView.observables.typeFilter.customGroup',
+  {
+    defaultMessage: 'Custom',
+  }
+);
+
+export const OBSERVABLE_TYPE_FILTER_CLEAR = i18n.translate(
+  'xpack.cases.caseView.observables.typeFilter.clear',
+  {
+    defaultMessage: 'Clear',
+  }
+);
+
 export const NO_MATCHING_OBSERVABLES = i18n.translate(
   'xpack.cases.caseView.observables.noMatchingObservables',
   {
