@@ -499,14 +499,16 @@ const extractPackagePolicyVars = (
       vars[AZURE_CREDENTIALS_CLOUD_CONNECTOR_ID] ||
       vars[AZURE_CREDENTIALS_CLOUD_CONNECTOR_ID_VAR_NAME];
 
-    if (tenantId && clientId && azureCredentials) {
+    if (tenantId && clientId) {
       // Type assertions are needed because PackagePolicyConfigRecordEntry in packagePolicy.inputs.streams[0].vars has loose types (type?: string, value?: any)
       // while CloudConnectorSecretVar/CloudConnectorVar in CloudConnectorVars expect specific literal types (type?: 'password' | 'text').
       // Runtime validation occurs in cloudConnectorService.validateCloudConnectorDetails()
       const azureCloudConnectorVars: AzureCloudConnectorVars = {
         tenant_id: tenantId as CloudConnectorSecretVar,
         client_id: clientId as CloudConnectorSecretVar,
-        azure_credentials_cloud_connector_id: azureCredentials as CloudConnectorVar,
+        ...(azureCredentials
+          ? { azure_credentials_cloud_connector_id: azureCredentials as CloudConnectorVar }
+          : {}),
       };
 
       logger.debug(
@@ -515,9 +517,7 @@ const extractPackagePolicyVars = (
 
       return azureCloudConnectorVars;
     } else {
-      logger.error(
-        `Missing required Azure vars: tenant_id=${!!tenantId}, client_id=${!!clientId}, azure_credentials=[REDACTED]`
-      );
+      logger.error(`Missing required Azure vars: tenant_id=${!!tenantId}, client_id=${!!clientId}`);
     }
   }
 

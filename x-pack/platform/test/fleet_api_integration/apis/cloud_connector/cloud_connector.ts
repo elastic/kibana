@@ -1753,7 +1753,7 @@ export default function (providerContext: FtrProviderContext) {
         expect(body.message).to.match(/client_id must be a valid secret reference/);
       });
 
-      it('should validate that azure_credentials_cloud_connector_id is required when updating Azure vars', async () => {
+      it('should accept Azure vars without azure_credentials_cloud_connector_id', async () => {
         const updateData = {
           vars: {
             tenant_id: {
@@ -1774,16 +1774,11 @@ export default function (providerContext: FtrProviderContext) {
           },
         };
 
-        const { body } = await supertest
+        await supertest
           .put(`/api/fleet/cloud_connectors/${createdAzureConnectorId}`)
           .set('kbn-xsrf', 'xxxx')
           .send(updateData)
-          .expect(400);
-
-        expect(body).to.have.property('message');
-        expect(body.message).to.match(
-          /azure_credentials_cloud_connector_id must be a valid string/
-        );
+          .expect(200);
       });
 
       it('should return 400 for non-existent cloud connector id', async () => {

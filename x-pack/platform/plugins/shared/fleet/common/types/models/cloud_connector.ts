@@ -67,7 +67,7 @@ export interface AwsCloudConnectorVars {
 export interface AzureCloudConnectorVars {
   tenant_id: CloudConnectorSecretVar;
   client_id: CloudConnectorSecretVar;
-  azure_credentials_cloud_connector_id: CloudConnectorVar;
+  azure_credentials_cloud_connector_id?: CloudConnectorVar;
 }
 
 export interface GcpCloudConnectorVars {

@@ -106,13 +106,13 @@ describe('cloud_connector_helpers', () => {
       expect(isAzureCloudConnectorVars(partialVars)).toBe(false);
     });
 
-    it('should return false for partial Azure cloud connector vars (missing azure_credentials_cloud_connector_id)', () => {
-      const partialVars = {
+    it('should return true for Azure vars without azure_credentials_cloud_connector_id', () => {
+      const varsWithoutConnectorId = {
         tenant_id: mockSecretVar,
         client_id: mockSecretVar,
       };
 
-      expect(isAzureCloudConnectorVars(partialVars)).toBe(false);
+      expect(isAzureCloudConnectorVars(varsWithoutConnectorId)).toBe(true);
     });
 
     it('should return false for AWS cloud connector vars', () => {
