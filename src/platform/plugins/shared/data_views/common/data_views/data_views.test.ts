@@ -765,7 +765,8 @@ describe('IndexPatterns', () => {
       expect(indexPatterns.refreshFields).not.toHaveBeenCalled();
       // make sure we're not pulling from cache
       expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
-      expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
+      // a configured default is a single get, no listing
+      expect(savedObjectsClient.find).not.toHaveBeenCalled();
     });
 
     test('gets default data view lazy', async () => {
@@ -794,7 +795,8 @@ describe('IndexPatterns', () => {
         await indexPatterns.getDefaultDataView({ refreshFields, displayErrors })
       ).toBeInstanceOf(DataView);
       expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
-      expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
+      // a configured default is a single get, no listing
+      expect(savedObjectsClient.find).not.toHaveBeenCalled();
 
       expect(indexPatterns.get).toHaveBeenCalledWith(
         indexPatternObj.id,
@@ -815,7 +817,8 @@ describe('IndexPatterns', () => {
 
       expect(await indexPatterns.getDefaultDataView()).toBeInstanceOf(DataView);
       expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
-      expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
+      // a configured default is a single get, no listing
+      expect(savedObjectsClient.find).not.toHaveBeenCalled();
 
       expect(indexPatterns.get).toHaveBeenCalledWith(indexPatternObj.id, true, undefined);
       expect(indexPatterns.refreshFields).not.toHaveBeenCalled();
@@ -824,6 +827,9 @@ describe('IndexPatterns', () => {
     test('returns undefined if no data views exist', async () => {
       uiSettings.get = jest.fn().mockResolvedValue('foo');
       savedObjectsClient.find = jest.fn().mockResolvedValue([]);
+      savedObjectsClient.get = jest
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('Not found'), { statusCode: 404 }));
 
       expect(await indexPatterns.getDefaultDataView()).toBeNull();
     });
@@ -908,7 +914,8 @@ describe('IndexPatterns', () => {
 
       // make sure we're not pulling from cache
       expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
-      expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
+      // a configured default is a single get, no listing
+      expect(savedObjectsClient.find).not.toHaveBeenCalled();
       expect(uiSettings.remove).toHaveBeenCalledTimes(0);
       expect(uiSettings.set).toHaveBeenCalledTimes(0);
     });

@@ -1430,7 +1430,8 @@ export class DataViewsService {
     return this.savedObjectsClient.delete(indexPatternId);
   }
 
-  private async getDefaultDataViewId() {
+  // skipConfigured: the caller already tried the configured default and it wasn't found
+  private async getDefaultDataViewId(skipConfigured = false) {
     if (!this.savedObjectsCache) {
       await this.refreshSavedObjectsCache();
     }
@@ -1440,7 +1441,7 @@ export class DataViewsService {
       return null;
     }
     const configuredDefaultId = await this.getDefaultId();
-    if (configuredDefaultId) {
+    if (configuredDefaultId && !skipConfigured) {
       if (savedObjects.some((obj) => obj.id === configuredDefaultId)) return configuredDefaultId;
       // not listed verbatim, but a legacy saved object alias may still resolve to a valid view
       try {
@@ -1508,7 +1509,16 @@ export class DataViewsService {
     } = {}
   ): Promise<DataView | null> {
     const { displayErrors = true, refreshFields } = options;
-    const defaultId = await this.getDefaultDataViewId();
+    // a single get for the configured default; only list all data views when it's unset or missing
+    const configuredDefaultId = await this.getDefaultId();
+    if (configuredDefaultId) {
+      try {
+        return await this.get(configuredDefaultId, displayErrors, refreshFields);
+      } catch (e) {
+        if (!isNotFoundError(e)) throw e;
+      }
+    }
+    const defaultId = await this.getDefaultDataViewId(Boolean(configuredDefaultId));
 
     if (defaultId) {
       return this.get(defaultId, displayErrors, refreshFields);
