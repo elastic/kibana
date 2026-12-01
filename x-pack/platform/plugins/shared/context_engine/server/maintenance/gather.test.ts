@@ -198,25 +198,29 @@ describe('gatherMaintenance', () => {
     expect(output.batches[0].neighbors).toEqual([]);
   });
 
-  it('never shows as a neighbor an item the run rewrites', async () => {
+  it('never shows an item the run rewrites as a neighbor, nor neighbors of it', async () => {
     const stored = [
       memory('m-1'),
       memory('m-gone', { governance: deleted }),
       fact('fact-a'),
       fact('fact-partial', { references: derivedFrom('m-1', 'm-gone') }),
+      fact('fact-b'),
     ];
 
     const output = await gatherMaintenance(
       fakeReader(stored, {
         changed: [stored[1], stored[2]],
-        similar: { 'fact-a': ['fact-partial'] },
+        similar: { 'fact-a': ['fact-partial'], 'fact-partial': ['fact-a', 'fact-b'] },
       }),
       options
     );
 
     const items = output.batches.flatMap((batch) => batch.items);
     expect(items.map(({ id }) => id)).toEqual(['fact-a', 'fact-partial']);
-    expect(items[0].neighbor_ids).toBeUndefined();
+    expect(items.map(({ neighbor_ids: neighborIds }) => neighborIds)).toEqual([
+      undefined,
+      undefined,
+    ]);
     expect(output.batches.flatMap(({ neighbors }) => neighbors)).toEqual([]);
   });
 

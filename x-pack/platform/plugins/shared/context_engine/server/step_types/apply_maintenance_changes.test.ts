@@ -136,7 +136,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       ],
       needs_review: [],
       rejected: [],
-      plans: [{ batch, changes: { ...noChanges, ...changes } }],
+      plans: [{ batch, changes: { ...noChanges, ...changes }, rejected: [] }],
     });
   });
 
@@ -159,11 +159,11 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
       changes: [],
       needs_review: [],
       rejected: [],
-      plans: [{ batch, changes: noChanges }],
+      plans: [{ batch, changes: noChanges, rejected: [] }],
     });
   });
 
-  it('rejects a change that names an item an earlier batch plans, and leaves it out of the plan', async () => {
+  it('rejects a change that names an item an earlier batch plans, keeping the rejection for apply', async () => {
     const context = createMockStepContext({
       input: {
         ai_index_id: 'support',
@@ -177,17 +177,18 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
 
     const { output } = await definition().handler(context);
 
+    const rejected = [
+      {
+        item: 'contradiction between f-old and f-new',
+        reason: 'f-old is already changed by another change',
+      },
+    ];
     expect(output).toEqual({
       written: 0,
       changes: [],
       needs_review: [],
-      rejected: [
-        {
-          item: 'contradiction between f-old and f-new',
-          reason: 'f-old is already changed by another change',
-        },
-      ],
-      plans: [{ batch, changes: noChanges }],
+      rejected,
+      plans: [{ batch, changes: noChanges, rejected }],
     });
   });
 

@@ -364,6 +364,19 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       batch: '${{ foreach.item.batch }}',
       changes: '${{ foreach.item.changes }}',
     });
+    const planRejection = { item: 'merge into fact-1', reason: 'fact-2 is already changed' };
+    const applyRejection = { item: 'summary of entity-1', reason: 'entity-1 changed' };
+    expect(
+      renderWith(findStep(plans.steps ?? [], 'tally_applied').with, {
+        foreach: { item: { batch, changes: { merges: [] }, rejected: [planRejection] } },
+        variables: { written: 0, changes: [], needs_review: [], rejected: [] },
+        steps: {
+          apply_batch: {
+            output: { written: 0, changes: [], needs_review: [], rejected: [applyRejection] },
+          },
+        },
+      })
+    ).toEqual(expect.objectContaining({ rejected: [planRejection, applyRejection] }));
     expect(findStep(steps(), 'record').with?.mode).toBe('apply');
     expect(findStep(steps(), 'output_result').with).toEqual(
       expect.objectContaining({

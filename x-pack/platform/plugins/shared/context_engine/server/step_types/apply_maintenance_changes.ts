@@ -22,7 +22,7 @@ import { parseMaintenanceChanges } from '../maintenance/parse_changes';
 import { createMaintenanceReader } from '../maintenance/reader';
 import {
   resolveMaintenanceChanges,
-  withoutPlanned,
+  splitByPlanned,
   withoutRepeats,
   type MaintenanceGroup,
 } from '../maintenance/resolve_changes';
@@ -94,6 +94,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         });
       }
       const changeSet = batch ? withoutRepeats(parsed.changeSet, plannedIds) : EMPTY_CHANGE_SET;
+      const { unplanned, overlapping } = splitByPlanned(changeSet, plannedIds);
 
       const aiIndex = await resolveDreamingAiIndex(getAiIndexService, aiIndexId, spaceId);
       assertWritableDest(aiIndexId, aiIndex.dest);
@@ -142,9 +143,14 @@ export const getApplyMaintenanceChangesStepDefinition = ({
           (ki): ki is DreamedKi =>
             ki !== undefined && !isKiDeleted(ki) && audienceOf(ki) === batch.audience
         );
-      const resolved = batch
-        ? resolveMaintenanceChanges(changeSet, { batch, kis, links, spaceId, plannedIds })
+      const resolveContext = batch && { batch, kis, links, spaceId, plannedIds };
+      const resolved = resolveContext
+        ? resolveMaintenanceChanges(unplanned, resolveContext)
         : { groups: [], needsReview: [], rejected: [] };
+      const unreplayed = [
+        ...(batch ? parsed.rejected : []),
+        ...(resolveContext ? resolveMaintenanceChanges(overlapping, resolveContext).rejected : []),
+      ];
       if (batch && !audienceKi) {
         resolved.rejected.push(
           ...resolved.groups.map(({ item }) => ({
@@ -184,11 +190,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         result
       );
 
-      const rejected = [
-        ...(batch ? parsed.rejected : []),
-        ...resolved.rejected,
-        ...result.rejected,
-      ];
+      const rejected = [...unreplayed, ...resolved.rejected, ...result.rejected];
       logger.debug(
         `${planOnly ? 'Plan: maintenance' : 'Maintenance'} of AI index '${aiIndexId}' wrote ${
           result.written
@@ -204,7 +206,7 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         ...(planOnly &&
           batch &&
           context.input.changes && {
-            plans: [{ batch, changes: withoutPlanned(changeSet, plannedIds) }],
+            plans: [{ batch, changes: unplanned, rejected: unreplayed }],
           }),
       };
       return { output };

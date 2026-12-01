@@ -16,7 +16,7 @@ import { relationshipId, relationshipKey } from '../dreaming/ids';
 import { toMaintenanceItem } from './gather';
 import {
   resolveMaintenanceChanges,
-  withoutPlanned,
+  splitByPlanned,
   withoutRepeats,
   type ResolvedMaintenance,
 } from './resolve_changes';
@@ -631,6 +631,17 @@ describe('resolveMaintenanceChanges', () => {
     );
   });
 
+  it('keeps an access patterns heading in the text of an item with no stored patterns', () => {
+    const content = 'Bob runs on-call.\n\n## Access patterns\nAsk Bob first.';
+    const kis = [entity('e-1')];
+
+    const resolved = resolve(kis, {
+      summaries: [{ id: 'e-1', content, reason: 'New facts' }],
+    });
+
+    expect(build(resolved, kis)).toEqual(expect.objectContaining({ content }));
+  });
+
   it('drops the session memories an item lost from its sources when it is rewritten', () => {
     const fromSessionMemories = [
       { uri: 'session-memory://sm-1', relation: 'derived_from' as const },
@@ -803,8 +814,8 @@ describe('withoutRepeats', () => {
   });
 });
 
-describe('withoutPlanned', () => {
-  it('leaves out every change that names a planned item', () => {
+describe('splitByPlanned', () => {
+  it('splits off every change that names a planned item', () => {
     const changes = changeSet({
       merges: [
         { survivor: 'f-1', absorbed: ['f-3'], reason: 'Names a planned item' },
@@ -828,12 +839,21 @@ describe('withoutPlanned', () => {
       ],
     });
 
-    expect(withoutPlanned(changes, new Set(['f-1', 'e-1', 'relationship-1']))).toEqual({
-      merges: [changes.merges[1]],
-      contradictions: [changes.contradictions[1]],
-      rewrites: [changes.rewrites[1]],
-      summaries: [changes.summaries[1]],
-      relationships: [changes.relationships[1]],
+    expect(splitByPlanned(changes, new Set(['f-1', 'e-1', 'relationship-1']))).toEqual({
+      unplanned: {
+        merges: [changes.merges[1]],
+        contradictions: [changes.contradictions[1]],
+        rewrites: [changes.rewrites[1]],
+        summaries: [changes.summaries[1]],
+        relationships: [changes.relationships[1]],
+      },
+      overlapping: {
+        merges: [changes.merges[0]],
+        contradictions: [changes.contradictions[0]],
+        rewrites: [changes.rewrites[0]],
+        summaries: [changes.summaries[0]],
+        relationships: [changes.relationships[0]],
+      },
     });
   });
 });

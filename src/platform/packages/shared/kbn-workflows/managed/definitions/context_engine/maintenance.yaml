@@ -425,7 +425,7 @@ steps:
               written: '${{ variables.written | plus: steps.apply_batch.output.written }}'
               changes: '${{ variables.changes | concat: steps.apply_batch.output.changes }}'
               needs_review: '${{ variables.needs_review | concat: steps.apply_batch.output.needs_review }}'
-              rejected: '${{ variables.rejected | concat: steps.apply_batch.output.rejected }}'
+              rejected: '${{ variables.rejected | concat: foreach.item.rejected | concat: steps.apply_batch.output.rejected }}'
 
   - name: record
     type: context-engine.recordMaintenanceRun

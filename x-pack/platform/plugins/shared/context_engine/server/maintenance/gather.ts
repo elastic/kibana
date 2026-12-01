@@ -284,8 +284,9 @@ export const gatherMaintenance = async (
   }
   const reviewed = [...chunksOf.values()].flat(2);
   const fixedIds = new Set(fixes.map(({ id }) => id));
-  const similar = reviewed.length
-    ? await reader.similar(reviewed, neighbors)
+  const comparable = reviewed.filter(({ id }) => !rewrites.has(id));
+  const similar = comparable.length
+    ? await reader.similar(comparable, neighbors)
     : new Map<string, DreamedKi[]>();
   const neighborsOf = new Map<string, DreamedKi[]>(
     reviewed.map((ki) => [

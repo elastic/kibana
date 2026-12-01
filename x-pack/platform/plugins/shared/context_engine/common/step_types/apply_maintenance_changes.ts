@@ -136,7 +136,15 @@ export const applyMaintenanceChangesOutputSchema = lazySchema(() =>
       .describe('Changes not made because a person must decide, each with why'),
     rejected: z.array(rejectedItemSchema).describe('Changes that broke a rule, each with why'),
     plans: z
-      .array(z.object({ batch: maintenanceBatchSchema, changes: maintenanceChangeSetSchema }))
+      .array(
+        z.object({
+          batch: maintenanceBatchSchema,
+          changes: maintenanceChangeSetSchema,
+          rejected: z
+            .array(rejectedItemSchema)
+            .describe('Changes the plan rejected that applying it will not see again'),
+        })
+      )
       .max(1)
       .optional()
       .describe(

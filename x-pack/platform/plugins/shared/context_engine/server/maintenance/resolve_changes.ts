@@ -21,7 +21,6 @@ import { isKiDeleted } from '../ai_indices/ki_revision';
 import { isPersonEdited } from '../ai_indices/ki_write';
 import {
   accessPatternsOf,
-  baseContent,
   renderContent,
   withoutAccessPatternAttributes,
 } from '../dreaming/access_patterns';
@@ -79,20 +78,26 @@ export const withoutRepeats = (
   };
 };
 
-/** Leaves out every change that names an item earlier batches already change. */
-export const withoutPlanned = (
+const changesNaming = (
+  changeSet: MaintenanceChangeSet,
+  keep: (ids: readonly string[]) => boolean
+): MaintenanceChangeSet => ({
+  merges: changeSet.merges.filter(({ survivor, absorbed }) => keep([survivor, ...absorbed])),
+  contradictions: changeSet.contradictions.filter(({ ids }) => keep(ids)),
+  rewrites: changeSet.rewrites.filter(({ id }) => keep([id])),
+  summaries: changeSet.summaries.filter(({ id }) => keep([id])),
+  relationships: changeSet.relationships.filter(({ id }) => keep([id])),
+});
+
+/** Splits off the changes that name an item earlier batches already change. */
+export const splitByPlanned = (
   changeSet: MaintenanceChangeSet,
   plannedIds: ReadonlySet<string>
-): MaintenanceChangeSet => {
+): { unplanned: MaintenanceChangeSet; overlapping: MaintenanceChangeSet } => {
   const isUnplanned = (ids: readonly string[]) => ids.every((id) => !plannedIds.has(id));
   return {
-    merges: changeSet.merges.filter(({ survivor, absorbed }) =>
-      isUnplanned([survivor, ...absorbed])
-    ),
-    contradictions: changeSet.contradictions.filter(({ ids }) => isUnplanned(ids)),
-    rewrites: changeSet.rewrites.filter(({ id }) => isUnplanned([id])),
-    summaries: changeSet.summaries.filter(({ id }) => isUnplanned([id])),
-    relationships: changeSet.relationships.filter(({ id }) => isUnplanned([id])),
+    unplanned: changesNaming(changeSet, isUnplanned),
+    overlapping: changesNaming(changeSet, (ids) => !isUnplanned(ids)),
   };
 };
 
@@ -121,6 +126,19 @@ const latestSeen = (kis: readonly DreamedKi[]): string | undefined => {
   return newest > 0 ? new Date(newest).toISOString() : undefined;
 };
 
+/** Content without the access patterns block rendered from the item's stored patterns. */
+const withoutRenderedPatterns = (content: string, current: DreamedKi): string => {
+  const block = renderContent(undefined, accessPatternsOf(current));
+  if (block === undefined) {
+    return content;
+  }
+  if (content === block) {
+    return '';
+  }
+  const suffix = `\n\n${block}`;
+  return content.endsWith(suffix) ? content.slice(0, -suffix.length) : content;
+};
+
 const withText = (
   current: DreamedKi,
   { title, description, content }: Text,
@@ -128,7 +146,9 @@ const withText = (
 ) => ({
   ...(title !== undefined && { title }),
   ...(description !== undefined && { description }),
-  ...(content !== undefined && { content: renderContent(baseContent(content), patterns) }),
+  ...(content !== undefined && {
+    content: renderContent(withoutRenderedPatterns(content, current), patterns),
+  }),
 });
 
 const sameText = (a: Text, b: Text): boolean =>
