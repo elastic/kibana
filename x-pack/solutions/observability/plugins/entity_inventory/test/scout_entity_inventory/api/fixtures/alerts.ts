@@ -25,31 +25,36 @@ const ALERT_TIMESTAMP = '2026-11-01T10:00:00.000Z';
 
 const DEFAULT_SPACE_ID = 'default';
 
-interface SeededAlert {
+export interface PlannedAlert {
   uuid: string;
   status: 'active' | 'recovered';
   spaceId: string;
 }
 
-/** The alerts one run wrote, which is all its cleanup may remove. */
-export interface SeededEntityAlerts {
+/** The alerts one run will write, planned before any write so its cleanup always has their ids. */
+export interface PlannedEntityAlerts {
   uuids: string[];
+  alerts: PlannedAlert[];
 }
 
 /**
- * Alerts grouped by the namespace and name of the archive's `checkout/cart-api` deployment. The test
- * space gets one active and one recovered alert, so it counts 1 there. The default space is the
- * control: it gets two active alerts, a different count, so a route that ignored the request's space
- * would read 2 in the test space.
+ * Plans alerts grouped by the namespace and name of the archive's `checkout/cart-api` deployment,
+ * with ids unique to this run. The test space gets one active and one recovered alert, so it counts 1
+ * there. The default space is the control: it gets two active alerts, a different count, so a route
+ * that ignored the request's space would read 2 in the test space.
  */
-const buildSeededAlerts = (testSpaceId: string, runId: string): SeededAlert[] => [
-  { uuid: `${runId}-test-space-active`, status: 'active', spaceId: testSpaceId },
-  { uuid: `${runId}-test-space-recovered`, status: 'recovered', spaceId: testSpaceId },
-  { uuid: `${runId}-default-active-1`, status: 'active', spaceId: DEFAULT_SPACE_ID },
-  { uuid: `${runId}-default-active-2`, status: 'active', spaceId: DEFAULT_SPACE_ID },
-];
+export const planEntityAlerts = (testSpaceId: string): PlannedEntityAlerts => {
+  const runId = `entity-inventory-scout-${randomUUID()}`;
+  const alerts: PlannedAlert[] = [
+    { uuid: `${runId}-test-space-active`, status: 'active', spaceId: testSpaceId },
+    { uuid: `${runId}-test-space-recovered`, status: 'recovered', spaceId: testSpaceId },
+    { uuid: `${runId}-default-active-1`, status: 'active', spaceId: DEFAULT_SPACE_ID },
+    { uuid: `${runId}-default-active-2`, status: 'active', spaceId: DEFAULT_SPACE_ID },
+  ];
+  return { uuids: alerts.map(({ uuid }) => uuid), alerts };
+};
 
-const buildAlertDoc = ({ uuid, status, spaceId }: SeededAlert) => ({
+const buildAlertDoc = ({ uuid, status, spaceId }: PlannedAlert) => ({
   '@timestamp': ALERT_TIMESTAMP,
   'event.action': status === 'active' ? 'active' : 'close',
   'event.kind': 'signal',
@@ -73,10 +78,10 @@ const buildAlertDoc = ({ uuid, status, spaceId }: SeededAlert) => ({
   'kibana.version': '8.0.0',
 });
 
-/** Removes the alerts a run seeded, by the ids it generated. */
+/** Removes the alerts a run planned, by their ids, whether or not they were all written. */
 export const cleanEntityAlerts = async (
   esClient: EsClient,
-  { uuids }: SeededEntityAlerts
+  { uuids }: PlannedEntityAlerts
 ): Promise<void> => {
   await esClient.deleteByQuery({
     index: '.alerts-stack.*',
@@ -87,11 +92,11 @@ export const cleanEntityAlerts = async (
   });
 };
 
-/** Writes this run's alerts, with ids unique to it, once the alerts target exists. */
+/** Writes the planned alerts once the alerts target exists. */
 export const seedEntityAlerts = async (
   esClient: EsClient,
-  testSpaceId: string
-): Promise<SeededEntityAlerts> => {
+  { alerts }: PlannedEntityAlerts
+): Promise<void> => {
   await expect
     .poll(() => esClient.indices.exists({ index: STACK_ALERTS_INDEX }), {
       timeout: ALERTS_TARGET_TIMEOUT_MS,
@@ -99,26 +104,17 @@ export const seedEntityAlerts = async (
     })
     .toBe(true);
 
-  const alerts = buildSeededAlerts(testSpaceId, `entity-inventory-scout-${randomUUID()}`);
   // `create` rather than `index`: on serverless the target is a data stream, which only accepts
   // `create` write operations.
   const operations = alerts.flatMap((alert) => [
     { create: { _index: STACK_ALERTS_INDEX, _id: alert.uuid } },
     buildAlertDoc(alert),
   ]);
-  const seeded = { uuids: alerts.map(({ uuid }) => uuid) };
-  // The caller only gets the ids when seeding succeeds, so a partial write is removed here.
-  try {
-    const { errors, items } = await esClient.bulk({ operations, refresh: 'wait_for' });
-    if (errors) {
-      const failures = items.flatMap(({ create }) =>
-        create?.error ? [`${create._id}: ${create.error.reason}`] : []
-      );
-      throw new Error(`Failed to seed the entity inventory alerts: ${failures.join('; ')}`);
-    }
-  } catch (error) {
-    await cleanEntityAlerts(esClient, seeded);
-    throw error;
+  const { errors, items } = await esClient.bulk({ operations, refresh: 'wait_for' });
+  if (errors) {
+    const failures = items.flatMap(({ create }) =>
+      create?.error ? [`${create._id}: ${create.error.reason}`] : []
+    );
+    throw new Error(`Failed to seed the entity inventory alerts: ${failures.join('; ')}`);
   }
-  return seeded;
 };

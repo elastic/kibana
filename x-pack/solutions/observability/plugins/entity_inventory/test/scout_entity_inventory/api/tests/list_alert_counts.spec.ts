@@ -9,12 +9,13 @@ import { randomUUID } from 'crypto';
 import type { ApiClientFixture } from '@kbn/scout-oblt';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import type { SeededEntityAlerts } from '../fixtures';
+import type { PlannedEntityAlerts } from '../fixtures';
 import {
   apiTest,
   cleanEntityAlerts,
   INTERNAL_HEADERS,
   listPath,
+  planEntityAlerts,
   seedEntityAlerts,
 } from '../fixtures';
 
@@ -42,19 +43,21 @@ apiTest.describe(
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     let adminCookieHeader: Record<string, string>;
-    let seededAlerts: SeededEntityAlerts;
+    let plannedAlerts: PlannedEntityAlerts | undefined;
 
     apiTest.beforeAll(async ({ samlAuth, apiServices, esClient }) => {
       // Internal routes are called by the browser with a session cookie, not an API key.
       ({ cookieHeader: adminCookieHeader } = await samlAuth.asInteractiveUser('admin'));
       await apiServices.spaces.create({ id: SPACE_ID });
-      seededAlerts = await seedEntityAlerts(esClient, SPACE_ID);
+      // Planned before the write, so teardown can remove the alerts even if the write fails part way.
+      plannedAlerts = planEntityAlerts(SPACE_ID);
+      await seedEntityAlerts(esClient, plannedAlerts);
     });
 
     apiTest.afterAll(async ({ apiServices, esClient }) => {
       try {
-        if (seededAlerts) {
-          await cleanEntityAlerts(esClient, seededAlerts);
+        if (plannedAlerts) {
+          await cleanEntityAlerts(esClient, plannedAlerts);
         }
       } finally {
         await apiServices.spaces.delete(SPACE_ID);
