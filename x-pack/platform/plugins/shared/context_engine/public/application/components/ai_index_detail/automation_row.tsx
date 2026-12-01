@@ -30,7 +30,10 @@ import { useKibana } from '../../hooks/use_kibana';
 import { useLatestWorkflowExecution } from '../../hooks/use_latest_workflow_execution';
 import { useRefreshKnowledgeDocumentsAfterRun } from '../../hooks/use_refresh_knowledge_documents_after_run';
 import { useRunAutomation } from '../../hooks/use_run_automation';
-import { getWorkflowExecutionPath } from '../../utils/get_workflow_execution_path';
+import {
+  getWorkflowExecutionPath,
+  getWorkflowExecutionsPath,
+} from '../../utils/get_workflow_execution_path';
 import { hasReadableWorkflow, type WorkflowSummary } from '../../hooks/use_workflow_summaries';
 import { ItemRow } from '../item_row';
 import { ItemRowIcon } from '../item_row_icon';
@@ -100,6 +103,10 @@ export const AutomationRow = ({
         path: getWorkflowExecutionPath(automation.value, latestExecution.id),
       })
     : undefined;
+
+  const executionHistoryHref = application.getUrlForApp(WORKFLOWS_APP_ID, {
+    path: getWorkflowExecutionsPath(automation.value),
+  });
 
   const actionsAriaLabel = i18n.translate(
     'xpack.contextEngine.aiIndexDetail.automations.actionsAriaLabel',
@@ -252,6 +259,18 @@ export const AutomationRow = ({
               />
             </EuiFlexItem>
           ) : null}
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs">
+              <EuiLink
+                href={executionHistoryHref}
+                data-test-subj="contextAutomationExecutionHistoryLink"
+              >
+                {i18n.translate('xpack.contextEngine.aiIndexDetail.automations.executionHistory', {
+                  defaultMessage: 'Execution history',
+                })}
+              </EuiLink>
+            </EuiText>
+          </EuiFlexItem>
         </EuiFlexGroup>
       </ItemRow>
       {isPreviewOpen ? (

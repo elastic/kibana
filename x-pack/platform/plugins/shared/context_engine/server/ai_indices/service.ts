@@ -41,6 +41,8 @@ import type {
   StoredDreamingConfig,
 } from './storage';
 import { buildManagedAiIndexDocId, createAiIndexStorageClient } from './storage';
+import { deriveAutomationHistory } from './automation_history';
+import type { AiIndexAutomationInterval } from './automation_history';
 import { buildTraceQueries } from './trace_queries';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 
@@ -104,10 +106,36 @@ const keptFields = (
 
 const ADD_AUTOMATION_CONFLICT_RETRIES = 2;
 
+/** A period during which a workflow was attached to an AI index; open ends are unset. */
+export interface AiIndexSpendAutomation {
+  workflowId: string;
+  attachedAt?: string;
+  removedAt?: string;
+}
+
 export interface AiIndexSpendTarget {
   id: string;
-  automationWorkflowIds: string[];
+  automations: AiIndexSpendAutomation[];
 }
+
+const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[] => {
+  const history = (document.automation_history ?? []).filter(({ type }) => type === 'workflow');
+  const legacy = document.automations
+    .filter(
+      ({ type, value }) =>
+        type === 'workflow' &&
+        !history.some((entry) => entry.value === value && entry.removed_at === undefined)
+    )
+    .map(({ value }): AiIndexSpendAutomation => ({ workflowId: value }));
+  return [
+    ...history.map((entry: AiIndexAutomationInterval): AiIndexSpendAutomation => ({
+      workflowId: entry.value,
+      ...(entry.attached_at !== undefined && { attachedAt: entry.attached_at }),
+      ...(entry.removed_at !== undefined && { removedAt: entry.removed_at }),
+    })),
+    ...legacy,
+  ];
+};
 
 export interface AiIndexManagedBootstrap {
   isManaged: (id: string) => boolean;
@@ -262,9 +290,16 @@ export class AiIndexService {
     existing: Awaited<ReturnType<typeof this.findDocument>>,
     options?: { docId?: string }
   ): Promise<'created' | 'updated'> {
-    const now = new Date().toISOString();
+    const nowDate = new Date();
+    const now = nowDate.toISOString();
     const fullDocument: AiIndexDocument = {
       ...document,
+      automation_history: deriveAutomationHistory({
+        history: existing?.document.automation_history,
+        previousAutomations: existing?.document.automations,
+        nextAutomations: document.automations,
+        now: nowDate,
+      }),
       date_created: existing?.document.date_created ?? now,
       date_modified: now,
     };
@@ -355,7 +390,7 @@ export class AiIndexService {
     return dreaming;
   }
 
-  /** Every AI index in the space with the workflow ids of its automations, for spend attribution. */
+  /** Every AI index in the space with the attachment periods of its workflow automations, for spend attribution. */
   async listSpendTargets(spaceId: string): Promise<AiIndexSpendTarget[]> {
     const response = await this.storageClient.search({
       size: MAX_AI_INDICES,
@@ -370,9 +405,7 @@ export class AiIndexService {
       return [
         {
           id: document.id,
-          automationWorkflowIds: document.automations
-            .filter(({ type }) => type === 'workflow')
-            .map(({ value }) => value),
+          automations: toSpendAutomations(document),
         },
       ];
     });

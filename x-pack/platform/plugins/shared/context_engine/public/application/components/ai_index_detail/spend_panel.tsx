@@ -5,75 +5,253 @@
  * 2.0.
  */
 
-import { EuiPanel, EuiSkeletonText, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLink,
+  EuiPanel,
+  EuiSkeletonText,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+} from '@elastic/eui';
+import { DASHBOARD_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import React from 'react';
-import type { AiIndexSpendResponse } from '../../../../common/spend';
+import React, { useMemo } from 'react';
+import {
+  TOKEN_USAGE_DASHBOARD_ID,
+  type AiIndexSpendResponse,
+  type SpendTotals,
+  type TokenTotals,
+  type WorkflowSpend,
+} from '../../../../common/spend';
 import { useAiIndexSpend } from '../../hooks/use_ai_index_spend';
-import { formatPeriodStart, formatTokens, formatUsd } from '../../utils/spend';
+import { useCloudBillingUrl } from '../../hooks/use_cloud_billing_url';
+import { useKibana } from '../../hooks/use_kibana';
+import { useWorkflowSummaries } from '../../hooks/use_workflow_summaries';
+import { formatPeriodDates, formatTokens, formatUsd } from '../../utils/spend';
 import { AiIndexDetailPanelDescription } from './ai_index_detail_panel_description';
 
+const totalTokens = ({ input_tokens: input, output_tokens: output }: TokenTotals) => input + output;
+
+/** Prices are available but none of the tokens could be priced, so a cost would read as zero. */
+const hasOnlyUnpricedTokens = (spend: SpendTotals) =>
+  totalTokens(spend.tokens) > 0 && spend.unpriced_tokens >= totalTokens(spend.tokens);
+
+const TokenBreakdown = ({ tokens }: { tokens: TokenTotals }) => (
+  <>
+    {tokens.cached_tokens > 0
+      ? i18n.translate('xpack.contextEngine.aiIndexDetail.spend.inputWithCached', {
+          defaultMessage: 'Input {input} ({cached} cached)',
+          values: {
+            input: formatTokens(tokens.input_tokens),
+            cached: formatTokens(tokens.cached_tokens),
+          },
+        })
+      : i18n.translate('xpack.contextEngine.aiIndexDetail.spend.input', {
+          defaultMessage: 'Input {input}',
+          values: { input: formatTokens(tokens.input_tokens) },
+        })}
+    {' · '}
+    {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.output', {
+      defaultMessage: 'Output {output}',
+      values: { output: formatTokens(tokens.output_tokens) },
+    })}
+  </>
+);
+
+const Headline = ({ spend, hasPrices }: { spend: SpendTotals; hasPrices: boolean }) => {
+  if (!hasPrices || hasOnlyUnpricedTokens(spend)) {
+    return (
+      <>
+        {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.headlineTokens', {
+          defaultMessage: '{total} tokens',
+          values: { total: formatTokens(totalTokens(spend.tokens)) },
+        })}
+      </>
+    );
+  }
+  return (
+    <>
+      {spend.unpriced_tokens > 0
+        ? i18n.translate('xpack.contextEngine.aiIndexDetail.spend.headlineCostPartial', {
+            defaultMessage: 'At least {cost}',
+            values: { cost: formatUsd(spend.cost_usd) },
+          })
+        : formatUsd(spend.cost_usd)}
+    </>
+  );
+};
+
+const WorkflowRow = ({
+  entry,
+  name,
+  hasPrices,
+}: {
+  entry: WorkflowSpend;
+  name: string;
+  hasPrices: boolean;
+}) => (
+  <EuiFlexGroup
+    alignItems="center"
+    gutterSize="s"
+    responsive={false}
+    data-test-subj="contextAiIndexSpendWorkflowRow"
+  >
+    <EuiFlexItem css={{ minWidth: 0 }}>
+      <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+        <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
+          <EuiText size="s" className="eui-textTruncate">
+            <strong>{name}</strong>
+          </EuiText>
+        </EuiFlexItem>
+        {entry.removed && (
+          <EuiFlexItem grow={false}>
+            <EuiBadge color="hollow" data-test-subj="contextAiIndexSpendWorkflowRemovedBadge">
+              {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.removedBadge', {
+                defaultMessage: 'Removed',
+              })}
+            </EuiBadge>
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+      <EuiText size="xs" color="subdued">
+        <TokenBreakdown tokens={entry.spend.tokens} />
+      </EuiText>
+    </EuiFlexItem>
+    <EuiFlexItem grow={false}>
+      <EuiText size="s" data-test-subj="contextAiIndexSpendWorkflowCost">
+        <Headline spend={entry.spend} hasPrices={hasPrices} />
+      </EuiText>
+    </EuiFlexItem>
+  </EuiFlexGroup>
+);
+
+const WorkflowBreakdown = ({
+  workflows,
+  hasPrices,
+}: {
+  workflows: WorkflowSpend[];
+  hasPrices: boolean;
+}) => {
+  const workflowIds = useMemo(() => workflows.map(({ workflow_id: id }) => id), [workflows]);
+  const { summaries } = useWorkflowSummaries(workflowIds);
+
+  return (
+    <div data-test-subj="contextAiIndexSpendBreakdown">
+      <EuiTitle size="xxs">
+        <h3>
+          {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.breakdownTitle', {
+            defaultMessage: 'By automation',
+          })}
+        </h3>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      {workflows.length === 0 ? (
+        <EuiText size="s" color="subdued" data-test-subj="contextAiIndexSpendBreakdownEmpty">
+          {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.breakdownEmpty', {
+            defaultMessage: 'No automation run has used tokens in this period yet.',
+          })}
+        </EuiText>
+      ) : (
+        <EuiFlexGroup direction="column" gutterSize="s">
+          {workflows.map((entry) => (
+            <EuiFlexItem key={entry.workflow_id}>
+              <WorkflowRow
+                entry={entry}
+                name={summaries.get(entry.workflow_id)?.name ?? entry.workflow_id}
+                hasPrices={hasPrices}
+              />
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
+      )}
+    </div>
+  );
+};
+
+const SpendLinks = ({ dashboardReadable }: { dashboardReadable: boolean }) => {
+  const {
+    services: { share },
+  } = useKibana();
+  const billingUrl = useCloudBillingUrl();
+  const dashboardHref = useMemo(
+    () =>
+      dashboardReadable
+        ? share.url.locators
+            .get<{ dashboardId: string }>(DASHBOARD_APP_LOCATOR)
+            ?.getRedirectUrl({ dashboardId: TOKEN_USAGE_DASHBOARD_ID })
+        : undefined,
+    [dashboardReadable, share.url.locators]
+  );
+
+  if (!dashboardHref && !billingUrl) {
+    return null;
+  }
+  return (
+    <EuiFlexGroup gutterSize="l" responsive={false} wrap data-test-subj="contextAiIndexSpendLinks">
+      {dashboardHref && (
+        <EuiFlexItem grow={false}>
+          <EuiLink href={dashboardHref} data-test-subj="contextAiIndexSpendDashboardLink">
+            {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.dashboardLink', {
+              defaultMessage: 'Token usage across Kibana',
+            })}
+          </EuiLink>
+        </EuiFlexItem>
+      )}
+      {billingUrl && (
+        <EuiFlexItem grow={false}>
+          <EuiLink
+            href={billingUrl}
+            target="_blank"
+            external
+            data-test-subj="contextAiIndexSpendBillingLink"
+          >
+            {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.billingLink', {
+              defaultMessage: 'Cloud billing',
+            })}
+          </EuiLink>
+        </EuiFlexItem>
+      )}
+    </EuiFlexGroup>
+  );
+};
+
 const SpendSummary = ({ spend }: { spend: AiIndexSpendResponse }) => {
-  const { ai_index: aiIndex, space } = spend;
-  const totalTokens = aiIndex.tokens.input_tokens + aiIndex.tokens.output_tokens;
-  const spaceTokens = space.tokens.input_tokens + space.tokens.output_tokens;
+  const { ai_index: aiIndex } = spend;
   const hasPrices = spend.pricing.source !== 'unavailable';
-  const isPartial = (totals: { unpriced_tokens: number }) =>
-    hasPrices && totals.unpriced_tokens > 0;
 
   return (
     <div data-test-subj="contextAiIndexSpendSummary">
-      {hasPrices && (
-        <>
-          <EuiText size="s">
-            <strong>
-              {isPartial(aiIndex)
-                ? i18n.translate('xpack.contextEngine.aiIndexDetail.spend.aiIndexSpendPartial', {
-                    defaultMessage: 'This AI index: at least {spent}',
-                    values: { spent: formatUsd(aiIndex.cost_usd) },
-                  })
-                : i18n.translate('xpack.contextEngine.aiIndexDetail.spend.aiIndexSpend', {
-                    defaultMessage: 'This AI index: {spent}',
-                    values: { spent: formatUsd(aiIndex.cost_usd) },
-                  })}
-            </strong>
-          </EuiText>
-          <EuiText size="xs" color="subdued">
-            {isPartial(space)
-              ? i18n.translate('xpack.contextEngine.aiIndexDetail.spend.spaceSpendPartial', {
-                  defaultMessage: 'All AI indices in this space: at least {spent}',
-                  values: { spent: formatUsd(space.cost_usd) },
-                })
-              : i18n.translate('xpack.contextEngine.aiIndexDetail.spend.spaceSpend', {
-                  defaultMessage: 'All AI indices in this space: {spent}',
-                  values: { spent: formatUsd(space.cost_usd) },
-                })}
-          </EuiText>
-        </>
-      )}
-      <EuiText size="xs" color="subdued">
-        {hasPrices && aiIndex.unpriced_tokens > 0
-          ? i18n.translate('xpack.contextEngine.aiIndexDetail.spend.tokensWithUnpriced', {
-              defaultMessage: '{total} tokens, {unpriced} from models without a known price',
-              values: {
-                total: formatTokens(totalTokens),
-                unpriced: formatTokens(aiIndex.unpriced_tokens),
-              },
-            })
-          : i18n.translate('xpack.contextEngine.aiIndexDetail.spend.tokens', {
-              defaultMessage: '{total} tokens',
-              values: { total: formatTokens(totalTokens) },
-            })}
+      <EuiText>
+        <h3 data-test-subj="contextAiIndexSpendHeadline">
+          <Headline spend={aiIndex} hasPrices={hasPrices} />
+        </h3>
       </EuiText>
-      {!hasPrices && (
-        <EuiText size="xs" color="subdued">
-          {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.spaceTokens', {
-            defaultMessage: 'All AI indices in this space: {total} tokens',
-            values: { total: formatTokens(spaceTokens) },
+      <EuiText size="s" color="subdued" data-test-subj="contextAiIndexSpendTokens">
+        <TokenBreakdown tokens={aiIndex.tokens} />
+      </EuiText>
+      {hasPrices && aiIndex.unpriced_tokens > 0 && (
+        <EuiText size="xs" color="subdued" data-test-subj="contextAiIndexSpendUnpriced">
+          {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.unpricedTokens', {
+            defaultMessage: '{unpriced} tokens are from models without a known price.',
+            values: { unpriced: formatTokens(aiIndex.unpriced_tokens) },
           })}
         </EuiText>
       )}
+      <EuiSpacer size="s" />
+      <EuiText size="xs" color="subdued" data-test-subj="contextAiIndexSpendEstimateNote">
+        {i18n.translate('xpack.contextEngine.aiIndexDetail.spend.estimateNote', {
+          defaultMessage:
+            'The cost is an estimate based on list prices. Setup agent conversations and test runs are not included.',
+        })}
+      </EuiText>
+      <EuiSpacer size="m" />
+      <SpendLinks dashboardReadable={spend.token_usage_dashboard_readable} />
+      <EuiSpacer size="l" />
+      <WorkflowBreakdown workflows={spend.workflows} hasPrices={hasPrices} />
     </div>
   );
 };
@@ -82,9 +260,10 @@ interface SpendPanelProps {
   aiIndexId: string | undefined;
 }
 
-/** Month-to-date AI spend of the AI index's automation runs, next to the space total. */
+/** AI spend of the AI index's automation runs in the current budget window, in total and per automation. */
 export const SpendPanel = ({ aiIndexId }: SpendPanelProps) => {
   const { spend, isLoading, error } = useAiIndexSpend(aiIndexId);
+  const dates = spend ? formatPeriodDates(spend.period) : undefined;
 
   return (
     <EuiPanel hasBorder paddingSize="l" data-test-subj="contextAiIndexSpendPanel">
@@ -96,11 +275,11 @@ export const SpendPanel = ({ aiIndexId }: SpendPanelProps) => {
         </h2>
       </EuiTitle>
       <AiIndexDetailPanelDescription>
-        {spend
+        {dates
           ? i18n.translate('xpack.contextEngine.aiIndexDetail.spend.descriptionWithPeriod', {
               defaultMessage:
-                'Estimated cost of the AI models this AI index’s automations used since {periodStart}.',
-              values: { periodStart: formatPeriodStart(spend.period.start) },
+                'Estimated cost of the AI models this AI index’s automations used from {start} to {end} (UTC). The period resets on {reset}.',
+              values: { start: dates.start, end: dates.end, reset: dates.reset },
             })
           : i18n.translate('xpack.contextEngine.aiIndexDetail.spend.description', {
               defaultMessage:

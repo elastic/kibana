@@ -6,13 +6,13 @@
  */
 
 import type { IRouter, RequestHandler } from '@kbn/core/server';
-import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { httpServerMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { registerSpendRoutes } from './spend';
 import { AI_INDEX_SPEND_PATH, SPACE_SPEND_PATH } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { SpendServiceApi } from '../spend';
-import type { SpaceSpendResponse, SpendTotals } from '../../common/spend';
+import type { AiIndexSpend, SpaceSpendResponse, SpendTotals } from '../../common/spend';
 
 interface RegisteredRoute {
   config: {
@@ -35,9 +35,12 @@ describe('spend routes', () => {
   let featureFlagEnabled: boolean;
   let spendService: jest.Mocked<SpendServiceApi>;
 
+  let savedObjectsClient: ReturnType<typeof savedObjectsClientMock.create>;
+
   const createContext = () =>
     ({
       core: Promise.resolve({
+        savedObjects: { client: savedObjectsClient },
         uiSettings: {
           client: { get: jest.fn().mockImplementation(async () => featureFlagEnabled) },
         },
@@ -56,6 +59,7 @@ describe('spend routes', () => {
   beforeEach(() => {
     routes = {};
     featureFlagEnabled = true;
+    savedObjectsClient = savedObjectsClientMock.create();
     response = httpServerMock.createResponseFactory();
     spendService = {
       getSpaceSpend: jest.fn(),
@@ -112,6 +116,46 @@ describe('spend routes', () => {
 
     expect(spendService.getSpaceSpend).toHaveBeenCalledWith('default');
     expect(response.ok).toHaveBeenCalledWith({ body: spend });
+  });
+
+  it('returns the AI index spend with whether the user can read the token usage dashboard', async () => {
+    const spend: AiIndexSpend = {
+      ai_index_id: 'tickets',
+      period: { start: '2026-10-01T00:00:00.000Z', end: '2026-11-01T00:00:00.000Z' },
+      pricing: { source: 'unavailable' },
+      ai_index: emptySpend,
+      workflows: [],
+    };
+    spendService.getAiIndexSpend.mockResolvedValue(spend);
+    savedObjectsClient.get.mockResolvedValue({
+      id: 'kibana-inference-token-usage',
+      type: 'dashboard',
+      attributes: {},
+      references: [],
+    });
+
+    await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+
+    expect(response.ok).toHaveBeenCalledWith({
+      body: { ...spend, token_usage_dashboard_readable: true },
+    });
+  });
+
+  it('reports the dashboard as not readable when the lookup fails, without failing the request', async () => {
+    spendService.getAiIndexSpend.mockResolvedValue({
+      ai_index_id: 'tickets',
+      period: { start: '2026-10-01T00:00:00.000Z', end: '2026-11-01T00:00:00.000Z' },
+      pricing: { source: 'unavailable' },
+      ai_index: emptySpend,
+      workflows: [],
+    });
+    savedObjectsClient.get.mockRejectedValue(new Error('forbidden'));
+
+    await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+
+    expect(response.ok).toHaveBeenCalledWith({
+      body: expect.objectContaining({ token_usage_dashboard_readable: false }),
+    });
   });
 
   it('maps a missing AI index to 404', async () => {

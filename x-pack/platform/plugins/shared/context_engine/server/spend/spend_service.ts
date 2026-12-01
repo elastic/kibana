@@ -8,11 +8,12 @@
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import {
   getSpendPeriod,
-  type AiIndexSpendResponse,
+  type AiIndexSpend,
   type PricingInfo,
   type SpaceSpendResponse,
   type SpendPeriod,
   type SpendTotals,
+  type WorkflowSpend,
 } from '../../common/spend';
 import type { AiIndexService, AiIndexSpendTarget } from '../ai_indices/service';
 import type { PriceCatalog, PriceSnapshot } from './pricing/price_catalog';
@@ -21,7 +22,7 @@ import type { SpendSource, UsageRecord } from './spend_sources/types';
 
 export interface SpendServiceApi {
   getSpaceSpend: (spaceId: string) => Promise<SpaceSpendResponse>;
-  getAiIndexSpend: (spaceId: string, aiIndexId: string) => Promise<AiIndexSpendResponse>;
+  getAiIndexSpend: (spaceId: string, aiIndexId: string) => Promise<AiIndexSpend>;
 }
 
 const DEFAULT_USAGE_CACHE_TTL_MS = 60_000;
@@ -51,11 +52,37 @@ interface SpaceSpend {
   targets: AiIndexSpendTarget[];
   space: SpendTotals;
   byAiIndex: Map<string, SpendTotals>;
+  byAiIndexWorkflow: Map<string, Map<string, SpendTotals>>;
 }
 
+const toWorkflowSpends = (
+  target: AiIndexSpendTarget,
+  byWorkflow: Map<string, SpendTotals> | undefined
+): WorkflowSpend[] => {
+  const attached = new Set(
+    target.automations
+      .filter(({ removedAt }) => removedAt === undefined)
+      .map(({ workflowId }) => workflowId)
+  );
+  return [...(byWorkflow ?? [])]
+    .map(([workflowId, spend]) => ({
+      workflow_id: workflowId,
+      removed: !attached.has(workflowId),
+      spend,
+    }))
+    .sort(
+      (a, b) =>
+        b.spend.cost_usd - a.spend.cost_usd ||
+        b.spend.tokens.input_tokens +
+          b.spend.tokens.output_tokens -
+          (a.spend.tokens.input_tokens + a.spend.tokens.output_tokens) ||
+        a.workflow_id.localeCompare(b.workflow_id)
+    );
+};
+
 /**
- * Month-to-date AI spend of the automation workflows attached to AI indices, per space and per
- * AI index. Usage is cached per space briefly, since every read aggregates the producers' ledgers.
+ * Month-to-date AI spend of the automation workflows attached to AI indices, per space, per
+ * AI index and per workflow. Usage is cached per space briefly, since every read aggregates the producers' ledgers.
  */
 export class SpendService implements SpendServiceApi {
   private readonly usageCache = new Map<
@@ -86,9 +113,10 @@ export class SpendService implements SpendServiceApi {
     };
   }
 
-  async getAiIndexSpend(spaceId: string, aiIndexId: string): Promise<AiIndexSpendResponse> {
+  async getAiIndexSpend(spaceId: string, aiIndexId: string): Promise<AiIndexSpend> {
     const spend = await this.loadSpaceSpend(spaceId);
-    if (!spend.targets.some(({ id }) => id === aiIndexId)) {
+    const target = spend.targets.find(({ id }) => id === aiIndexId);
+    if (!target) {
       throw new AiIndexNotFoundError(aiIndexId);
     }
     return {
@@ -96,7 +124,7 @@ export class SpendService implements SpendServiceApi {
       period: spend.period,
       pricing: spend.pricing,
       ai_index: spend.byAiIndex.get(aiIndexId) ?? emptySpend(),
-      space: spend.space,
+      workflows: toWorkflowSpends(target, spend.byAiIndexWorkflow.get(aiIndexId)),
     };
   }
 
@@ -111,11 +139,18 @@ export class SpendService implements SpendServiceApi {
 
     const space = emptySpend();
     const byAiIndex = new Map<string, SpendTotals>();
+    const byAiIndexWorkflow = new Map<string, Map<string, SpendTotals>>();
     for (const record of usage) {
       addUsage(space, record, prices);
       const indexSpend = byAiIndex.get(record.aiIndexId) ?? emptySpend();
       addUsage(indexSpend, record, prices);
       byAiIndex.set(record.aiIndexId, indexSpend);
+
+      const workflows = byAiIndexWorkflow.get(record.aiIndexId) ?? new Map<string, SpendTotals>();
+      const workflowSpend = workflows.get(record.workflowId) ?? emptySpend();
+      addUsage(workflowSpend, record, prices);
+      workflows.set(record.workflowId, workflowSpend);
+      byAiIndexWorkflow.set(record.aiIndexId, workflows);
     }
 
     return {
@@ -126,6 +161,7 @@ export class SpendService implements SpendServiceApi {
       targets,
       space,
       byAiIndex,
+      byAiIndexWorkflow,
     };
   }
 
@@ -165,7 +201,14 @@ export class SpendService implements SpendServiceApi {
       spaceId,
       from: new Date(period.start),
       to: new Date(period.end),
-      aiIndices: targets,
+      aiIndices: targets.map(({ id, automations }) => ({
+        id,
+        automations: automations.map(({ workflowId, attachedAt, removedAt }) => ({
+          workflowId,
+          ...(attachedAt !== undefined && { attachedAt: new Date(attachedAt) }),
+          ...(removedAt !== undefined && { removedAt: new Date(removedAt) }),
+        })),
+      })),
     };
     const usage = await Promise.all(this.deps.sources.map((source) => source.getUsage(query)));
     return usage.flat();

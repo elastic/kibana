@@ -20,8 +20,14 @@ const prices: PriceSnapshot = {
   stale: false,
 };
 
-const usage = (aiIndexId: string, usd: number, connectorId: string = HAIKU): UsageRecord => ({
+const usage = (
+  aiIndexId: string,
+  usd: number,
+  connectorId: string = HAIKU,
+  workflowId: string = `wf-${aiIndexId}`
+): UsageRecord => ({
   aiIndexId,
+  workflowId,
   connectorId,
   inputTokens: usd * 1_000_000,
   outputTokens: 0,
@@ -56,12 +62,12 @@ const createService = ({
 
 const target = (id: string): AiIndexSpendTarget => ({
   id,
-  automationWorkflowIds: [`wf-${id}`],
+  automations: [{ workflowId: `wf-${id}` }],
 });
 
 describe('SpendService', () => {
   describe('getAiIndexSpend', () => {
-    it('reports month-to-date spend for the index and the space', async () => {
+    it('reports month-to-date spend for the index', async () => {
       const { service, source } = createService({
         targets: [target('tickets'), target('docs')],
         records: [usage('tickets', 5), usage('docs', 36)],
@@ -74,13 +80,53 @@ describe('SpendService', () => {
         end: '2026-11-01T00:00:00.000Z',
       });
       expect(spend.ai_index.cost_usd).toBe(5);
-      expect(spend.space.cost_usd).toBe(41);
+      expect(spend).not.toHaveProperty('space');
       expect(source.getUsage).toHaveBeenCalledWith({
         spaceId: 'default',
         from: new Date('2026-10-01T00:00:00.000Z'),
         to: new Date('2026-11-01T00:00:00.000Z'),
         aiIndices: [target('tickets'), target('docs')],
       });
+    });
+
+    it('hands the attachment periods to the sources as dates', async () => {
+      const { service, source } = createService({
+        targets: [
+          {
+            id: 'tickets',
+            automations: [
+              { workflowId: 'wf-a', attachedAt: '2026-10-05T00:00:00.000Z' },
+              {
+                workflowId: 'wf-b',
+                attachedAt: '2026-10-02T00:00:00.000Z',
+                removedAt: '2026-10-09T00:00:00.000Z',
+              },
+              { workflowId: 'wf-c' },
+            ],
+          },
+        ],
+      });
+
+      await service.getAiIndexSpend('default', 'tickets');
+
+      expect(source.getUsage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aiIndices: [
+            {
+              id: 'tickets',
+              automations: [
+                { workflowId: 'wf-a', attachedAt: new Date('2026-10-05T00:00:00.000Z') },
+                {
+                  workflowId: 'wf-b',
+                  attachedAt: new Date('2026-10-02T00:00:00.000Z'),
+                  removedAt: new Date('2026-10-09T00:00:00.000Z'),
+                },
+                { workflowId: 'wf-c' },
+              ],
+            },
+          ],
+        })
+      );
     });
 
     it('rejects an AI index that does not exist in the space', async () => {
@@ -104,7 +150,7 @@ describe('SpendService', () => {
         cost_usd: 0,
         unpriced_tokens: 0,
       });
-      expect(spend.space.cost_usd).toBe(4);
+      expect(spend.workflows).toEqual([]);
     });
 
     it('counts unpriced tokens separately from cost', async () => {
@@ -159,6 +205,123 @@ describe('SpendService', () => {
     const spend = await service.getSpaceSpend('default');
 
     expect(spend.space.cost_usd).toBe(3);
+  });
+
+  describe('per-workflow breakdown', () => {
+    it('reports one entry per workflow that adds up to the AI index totals', async () => {
+      const { service } = createService({
+        targets: [
+          {
+            id: 'tickets',
+            automations: [{ workflowId: 'wf-a' }, { workflowId: 'wf-b' }],
+          },
+        ],
+        records: [
+          usage('tickets', 2, HAIKU, 'wf-a'),
+          usage('tickets', 3, 'my-openai', 'wf-a'),
+          usage('tickets', 7, HAIKU, 'wf-b'),
+        ],
+      });
+
+      const { ai_index: aiIndex, workflows } = await service.getAiIndexSpend('default', 'tickets');
+
+      expect(workflows.map(({ workflow_id: id }) => id)).toEqual(['wf-b', 'wf-a']);
+      expect(workflows.find(({ workflow_id: id }) => id === 'wf-a')?.spend).toEqual({
+        tokens: { input_tokens: 5_000_000, output_tokens: 0, cached_tokens: 0 },
+        cost_usd: 2,
+        unpriced_tokens: 3_000_000,
+      });
+      const sum = (pick: (spend: typeof aiIndex) => number) =>
+        workflows.reduce((total, { spend }) => total + pick(spend), 0);
+      expect(sum((spend) => spend.cost_usd)).toBe(aiIndex.cost_usd);
+      expect(sum((spend) => spend.unpriced_tokens)).toBe(aiIndex.unpriced_tokens);
+      expect(sum((spend) => spend.tokens.input_tokens)).toBe(aiIndex.tokens.input_tokens);
+    });
+
+    it('only lists the workflows of the requested AI index', async () => {
+      const { service } = createService({
+        targets: [target('tickets'), target('docs')],
+        records: [usage('tickets', 2), usage('docs', 9)],
+      });
+
+      const { workflows } = await service.getAiIndexSpend('default', 'tickets');
+
+      expect(workflows.map(({ workflow_id: id }) => id)).toEqual(['wf-tickets']);
+    });
+
+    it('counts a workflow shared by two AI indices in full on each', async () => {
+      const shared = (id: string) => ({ id, automations: [{ workflowId: 'wf-shared' }] });
+      const { service } = createService({
+        targets: [shared('tickets'), shared('docs')],
+        records: [usage('tickets', 4, HAIKU, 'wf-shared'), usage('docs', 4, HAIKU, 'wf-shared')],
+      });
+
+      const tickets = await service.getAiIndexSpend('default', 'tickets');
+      const docs = await service.getAiIndexSpend('default', 'docs');
+
+      expect(tickets.ai_index.cost_usd).toBe(4);
+      expect(docs.ai_index.cost_usd).toBe(4);
+    });
+
+    it('flags a workflow that is no longer attached, and not one that was re-attached', async () => {
+      const { service } = createService({
+        targets: [
+          {
+            id: 'tickets',
+            automations: [
+              {
+                workflowId: 'wf-gone',
+                attachedAt: '2026-10-01T00:00:00.000Z',
+                removedAt: '2026-10-05T00:00:00.000Z',
+              },
+              {
+                workflowId: 'wf-back',
+                attachedAt: '2026-10-01T00:00:00.000Z',
+                removedAt: '2026-10-05T00:00:00.000Z',
+              },
+              { workflowId: 'wf-back', attachedAt: '2026-10-08T00:00:00.000Z' },
+            ],
+          },
+        ],
+        records: [usage('tickets', 5, HAIKU, 'wf-gone'), usage('tickets', 1, HAIKU, 'wf-back')],
+      });
+
+      const { workflows } = await service.getAiIndexSpend('default', 'tickets');
+
+      expect(workflows.map(({ workflow_id: id, removed }) => [id, removed])).toEqual([
+        ['wf-gone', true],
+        ['wf-back', false],
+      ]);
+    });
+  });
+
+  it('covers only the new window after the month boundary', async () => {
+    let now = new Date('2026-12-31T23:59:00.000Z');
+    const getUsage = jest.fn().mockResolvedValue([]);
+    const service = new SpendService({
+      aiIndexService: { listSpendTargets: jest.fn().mockResolvedValue([target('tickets')]) },
+      priceCatalog: { getPrices: jest.fn().mockResolvedValue(prices) },
+      sources: [{ id: 'workflow_executions', getUsage }],
+      getNow: () => now,
+    });
+
+    await service.getAiIndexSpend('default', 'tickets');
+    now = new Date('2027-01-01T00:01:00.000Z');
+    const spend = await service.getAiIndexSpend('default', 'tickets');
+
+    expect(getUsage).toHaveBeenCalledTimes(2);
+    expect(getUsage.mock.calls[0][0]).toMatchObject({
+      from: new Date('2026-12-01T00:00:00.000Z'),
+      to: new Date('2027-01-01T00:00:00.000Z'),
+    });
+    expect(getUsage.mock.calls[1][0]).toMatchObject({
+      from: new Date('2027-01-01T00:00:00.000Z'),
+      to: new Date('2027-02-01T00:00:00.000Z'),
+    });
+    expect(spend.period).toEqual({
+      start: '2027-01-01T00:00:00.000Z',
+      end: '2027-02-01T00:00:00.000Z',
+    });
   });
 
   it('lists every AI index of the space with its spend', async () => {

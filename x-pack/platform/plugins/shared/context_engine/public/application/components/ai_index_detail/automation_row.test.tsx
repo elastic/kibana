@@ -254,6 +254,18 @@ describe('AutomationRow', () => {
     );
   });
 
+  it('links to the execution history of the workflow', () => {
+    renderAutomationRow({
+      automation: { type: 'workflow', value: 'wf id/1' },
+      workflowSummary: createWorkflowSummary({ id: 'wf id/1' }),
+    });
+
+    expect(screen.getByTestId('contextAutomationExecutionHistoryLink')).toHaveAttribute(
+      'href',
+      '/app/workflows/wf%20id%2F1?tab=executions'
+    );
+  });
+
   it('renders an Enabled badge when enabled is true', () => {
     renderAutomationRow({ workflowSummary: createWorkflowSummary({ enabled: true }) });
 

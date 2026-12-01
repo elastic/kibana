@@ -17,6 +17,7 @@ import {
 import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { SpendServiceApi } from '../spend';
+import { isTokenUsageDashboardReadable } from '../spend/token_usage_dashboard';
 import { formatErrorMessage } from '../utils/format_es_error';
 import { resolveSpaceId } from '../utils/resolve_space_id';
 import { aiIndexIdParamsSchema } from './schemas/ai_indices_schema';
@@ -74,20 +75,26 @@ export const registerSpendRoutes = ({
       access: 'internal',
       summary: 'Get the AI spend of an AI Index',
       description:
-        'Returns the month-to-date AI spend of an AI Index next to the totals of its space.',
+        'Returns the month-to-date AI spend of an AI Index, in total and per automation workflow.',
     })
     .addVersion(
       {
         version: AI_INDEX_INTERNAL_API_VERSION,
         validate: { request: { params: aiIndexIdParamsSchema } },
       },
-      withContextEngineFeatureFlag(async (_ctx, request, response) => {
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
         const spaceId = resolveSpaceId(await getSpaces(), request);
         try {
-          const body: AiIndexSpendResponse = await getSpendService().getAiIndexSpend(
-            spaceId,
-            request.params.aiIndexId
-          );
+          const { savedObjects } = await ctx.core;
+          // Not part of the cached space usage, since the answer depends on the user.
+          const [spend, tokenUsageDashboardReadable] = await Promise.all([
+            getSpendService().getAiIndexSpend(spaceId, request.params.aiIndexId),
+            isTokenUsageDashboardReadable(savedObjects.client),
+          ]);
+          const body: AiIndexSpendResponse = {
+            ...spend,
+            token_usage_dashboard_readable: tokenUsageDashboardReadable,
+          };
           return response.ok({ body });
         } catch (error) {
           return handleSpendError(error, response, logger);
