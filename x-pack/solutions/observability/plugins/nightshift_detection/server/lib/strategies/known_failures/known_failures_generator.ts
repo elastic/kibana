@@ -138,10 +138,14 @@ async function judgeMeasuredFailures({
         return { ...failure, ...guarded };
       } catch (error) {
         // Fail open: a check that found something reports it, though it may be a source warming up.
-        notes.push(
-          `could not tell when the data of knowledge indicator [${
+        // The note reaches readers without Elasticsearch privileges, so the raw error stays in the log.
+        context.logger.warn(
+          `Could not tell when the data of knowledge indicator [${
             knowledgeIndicator.query.id
           }] begins: ${getErrorMessage(error)}`
+        );
+        notes.push(
+          `could not tell when the data of knowledge indicator [${knowledgeIndicator.query.id}] begins, see the Kibana server log`
         );
         return { ...failure, ...unguarded };
       }

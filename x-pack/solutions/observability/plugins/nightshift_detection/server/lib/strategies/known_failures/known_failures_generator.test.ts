@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { QueryLink } from '@kbn/significant-events-schema';
 import { MAX_ROWS, type RuleRow } from '../../rules/managed_rule_reader';
 import { getSeriesKey } from '../series_key';
@@ -79,6 +80,7 @@ const createContext = ({
     window: WINDOW,
     sources: [{ id: 'source-1', title: 'Checkout logs', enabled: true }],
     cpsEnabled: false,
+    logger: loggingSystemMock.createLogger(),
     abortSignal: new AbortController().signal,
     esClient: { esql: { query: readDataStart } },
     knowledge: {
@@ -355,6 +357,7 @@ describe('KnownFailuresGenerator', () => {
 
     expect(result.readings).toEqual([expect.objectContaining({ value: 40 })]);
     expect(result.notes).toEqual([expect.stringMatching(/could not tell when the data .* begins/)]);
+    expect(result.notes.join()).not.toContain('index_not_found_exception');
   });
 
   it('reports what it found, with a note, when the data start lookup finds no data', async () => {
@@ -366,7 +369,7 @@ describe('KnownFailuresGenerator', () => {
     );
 
     expect(result.readings).toEqual([expect.objectContaining({ value: 40 })]);
-    expect(result.notes).toEqual([expect.stringMatching(/found no data/)]);
+    expect(result.notes).toEqual([expect.stringMatching(/could not tell when the data .* begins/)]);
   });
 
   it('reads when the source’s data begins only when a check found something', async () => {
