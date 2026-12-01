@@ -77,6 +77,8 @@ export interface DigitalExperienceMobileApp {
   withoutEnvironment?: boolean;
   /** Overrides the default weights of the listed devices only; a weight of 0 leaves one out. */
   deviceWeights?: Partial<Record<DeviceProfileId, number>>;
+  /** Overrides how often the app freezes on the listed devices, as a multiple of its rates. */
+  freezeFactors?: Partial<Record<DeviceProfileId, number>>;
   model: EdotReactNativeAppModel;
   /** Whether the app creates its own `app.launch` and screen spans. */
   manualSpans?: { launch?: boolean; screens?: boolean };
@@ -446,6 +448,9 @@ const TRAILS_API = 'https://api.trailmap.example.com';
 const RIDES_API = 'https://api.example-rides.com';
 const TRANSIT_API = 'https://api.example-transit.com';
 
+// At the native apps' low ANR rates, the Galaxy A14 crosses Google Play's 8% threshold for a device
+const NATIVE_FREEZE_FACTORS: Partial<Record<DeviceProfileId, number>> = { galaxyA14Android13: 50 };
+
 /**
  * Apps built with the native SDKs, for the proposed signals: no JavaScript runtime, so their
  * crashes are native and every iOS screen has its own title. The newest version of each app crashes
@@ -499,6 +504,7 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
     health: 'healthy',
     sessionsPerMinute: 4,
     deviceWeights: ANDROID_ONLY,
+    freezeFactors: NATIVE_FREEZE_FACTORS,
     native: true,
     model: {
       screens: [
@@ -712,6 +718,7 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
     appId: 'com.example.transit',
     health: 'healthy',
     sessionsPerMinute: 6,
+    freezeFactors: NATIVE_FREEZE_FACTORS,
     native: true,
     model: {
       screens: [
@@ -1048,6 +1055,7 @@ const generateSessions = (
         installations: installationCount,
         withoutEnvironment,
         deviceWeights,
+        freezeFactors = {},
         model,
         manualSpans = {},
         native,
@@ -1132,7 +1140,13 @@ const generateSessions = (
             ? randomUuid(createSeededRandom(`${seed}:${serviceName}:${previousIndex}`))
             : undefined;
         return edotReactNative.session({
-          client: app.client(profile, { installationId, sessionId, deviceId, network }),
+          client: app.client(profile, {
+            installationId,
+            sessionId,
+            deviceId,
+            network,
+            freezeFactor: freezeFactors[profile.id],
+          }),
           app: versionModel,
           health: versionHealth,
           screenViews,

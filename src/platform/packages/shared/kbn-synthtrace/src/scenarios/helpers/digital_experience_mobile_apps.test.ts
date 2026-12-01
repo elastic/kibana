@@ -589,16 +589,6 @@ describe('digital experience mobile apps', () => {
           expect(doc.attributes?.[ATTR_SCREEN_NAME]).toBe('Quote');
         });
       });
-
-      it('writes ANRs mostly on the Galaxy A14', () => {
-        const anrs = freezes.filter(
-          ({ attributes }) => attributes?.[ATTR_ERROR_KIND] === ERROR_KIND_ANR
-        );
-        const onGalaxyA14 = anrs.filter(
-          ({ resource }) => resource?.attributes?.['device.model.identifier'] === 'SM-A145R'
-        );
-        expect(onGalaxyA14.length).toBeGreaterThan(anrs.length / 2);
-      });
     });
 
     it('generates the apps it is given as native apps', () => {

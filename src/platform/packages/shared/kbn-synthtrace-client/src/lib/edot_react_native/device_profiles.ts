@@ -121,7 +121,7 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
     platform: MOBILE_PLATFORM.ANDROID,
     weight: 15,
     slowdown: 1.8,
-    freezeFactor: 50,
+    freezeFactor: 3,
     resourceAttributes: androidAttributes({
       version: '13',
       apiLevel: 33,
