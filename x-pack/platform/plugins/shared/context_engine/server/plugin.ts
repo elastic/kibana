@@ -60,6 +60,9 @@ import { AiIndexService } from './ai_indices/service';
 import { AiIndexRegistry } from './ai_indices/registry';
 import { ImprovementsService } from './improvements/service';
 import { installImprovementsIndexTemplate } from './improvements/storage';
+import { createRecallService } from './recall/service';
+import type { RecallClientDeps } from './recall_client/client';
+import { createRecallClient } from './recall_client/client';
 import { BackgroundWriteTracker } from './session_memory/background_write_tracker';
 import { createSessionMemoryService } from './session_memory/service';
 import { createSessionEventsService } from './session_events/service';
@@ -80,15 +83,12 @@ const CONTEXT_ENGINE_WORKFLOW_OWNER = 'contextEngine';
 
 const DEFAULT_PRICE_CATALOG_BASE_URL = 'https://cloud.elastic.co';
 
-export class ContextEnginePlugin
-  implements
-    Plugin<
-      ContextEnginePluginSetup,
-      ContextEnginePluginStart,
-      ContextEngineSetupDependencies,
-      ContextEngineStartDependencies
-    >
-{
+export class ContextEnginePlugin implements Plugin<
+  ContextEnginePluginSetup,
+  ContextEnginePluginStart,
+  ContextEngineSetupDependencies,
+  ContextEngineStartDependencies
+> {
   private logger: Logger;
   private aiIndexService?: AiIndexService;
   private signalsService?: SignalsService;
@@ -588,6 +588,13 @@ export class ContextEnginePlugin
       });
     const createAiIndexDataReadService = this.createAiIndexDataReadService;
 
+    const recallClientDeps: RecallClientDeps = {
+      core: coreStart,
+      authz: startDeps.security.authz,
+      recallService: createRecallService(),
+      getAiIndexDataReadService: createAiIndexDataReadService,
+    };
+
     // Installed as Kibana, with the cluster privilege it already holds. The index is left for the
     // first user write to create from it, so the store needs no grant on the internal user.
     installImprovementsIndexTemplate({
@@ -642,6 +649,7 @@ export class ContextEnginePlugin
       getImprovementsService: (esClient, spaceId) => createImprovementsService(esClient, spaceId),
       getSessionMemoryClient: (request) =>
         createSessionMemoryClient(sessionMemoryClientDeps, request),
+      getRecallClient: (request) => createRecallClient(recallClientDeps, request),
     };
   }
 

@@ -66,7 +66,6 @@ packages/kbn-cli-dev-mode @elastic/kibana-operations
 packages/kbn-dependency-ownership @elastic/kibana-security
 packages/kbn-dependency-usage @elastic/kibana-security
 packages/kbn-docs-utils @elastic/kibana-operations
-packages/kbn-eslint-config @elastic/kibana-operations
 packages/kbn-eslint-plugin-alerting-v2 @elastic/rna-project-team
 packages/kbn-eslint-plugin-compat @elastic/kibana-operations
 packages/kbn-eslint-plugin-disable @elastic/kibana-operations
@@ -657,6 +656,9 @@ src/platform/packages/shared/kbn-io-ts-utils @elastic/observability-ui
 src/platform/packages/shared/kbn-jest @elastic/kibana-operations
 src/platform/packages/shared/kbn-jest-benchmarks @elastic/observability-ui
 src/platform/packages/shared/kbn-kbn-client @elastic/kibana-operations @elastic/appex-qa
+src/platform/packages/shared/kbn-kibana-utils-browser @elastic/appex-sharedux
+src/platform/packages/shared/kbn-kibana-utils-common @elastic/appex-sharedux
+src/platform/packages/shared/kbn-kibana-utils-server @elastic/appex-sharedux
 src/platform/packages/shared/kbn-lazy-object @elastic/kibana-operations @elastic/observability-ui
 src/platform/packages/shared/kbn-lens-common @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-lens-common-2 @elastic/kibana-dashboards
@@ -695,6 +697,7 @@ src/platform/packages/shared/kbn-opentelemetry-utils @elastic/kibana-core
 src/platform/packages/shared/kbn-osquery-io-ts-types @elastic/security-defend-workflows
 src/platform/packages/shared/kbn-otel-demo @elastic/streams-ui
 src/platform/packages/shared/kbn-otel-semantic-conventions @elastic/streams-ui
+src/platform/packages/shared/kbn-oxfmt @elastic/kibana-operations
 src/platform/packages/shared/kbn-palettes @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-palettes-components @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-profiler @elastic/observability-ui
@@ -874,6 +877,9 @@ src/platform/packages/shared/shared-ux/router/types @elastic/appex-sharedux
 src/platform/packages/shared/shared-ux/storybook/mock @elastic/appex-sharedux
 src/platform/packages/shared/shared-ux/table_persist @elastic/appex-sharedux
 src/platform/packages/shared/shared-ux/toolbar_selector @elastic/obs-signals-metrics-team
+src/platform/packages/shared/vega/vega-constants @elastic/kibana-dashboards
+src/platform/packages/shared/vega/vega-schemas @elastic/kibana-dashboards
+src/platform/packages/shared/vega/vega-utils @elastic/kibana-dashboards
 src/platform/plugins/private/advanced_settings @elastic/kibana-management
 src/platform/plugins/private/dev_comments @elastic/appex-sharedux
 src/platform/plugins/private/developer_toolbar_profilers @elastic/response-ops
@@ -1349,6 +1355,7 @@ x-pack/platform/plugins/shared/streams_app @elastic/streams-ui
 x-pack/platform/plugins/shared/task_manager @elastic/response-ops
 x-pack/platform/plugins/shared/triggers_actions_ui @elastic/response-ops
 x-pack/platform/plugins/shared/usage_api @elastic/kibana-core
+x-pack/platform/plugins/shared/web_crawler @elastic/search-ml-ux
 x-pack/platform/plugins/shared/workflows_execution_engine @elastic/workflows-eng
 x-pack/platform/plugins/shared/workflows_extensions @elastic/workflows-eng
 x-pack/platform/plugins/shared/workflows_management @elastic/workflows-eng
@@ -2211,7 +2218,6 @@ x-pack/platform/plugins/shared/ml/server/models/data_recognizer/modules/security
 /x-pack/dev-tools @elastic/kibana-operations
 /catalog-info.yaml @elastic/kibana-operations @elastic/kibana-tech-leads
 /.devcontainer/ @elastic/kibana-operations
-/.eslintrc.js @elastic/kibana-operations
 /.eslintignore @elastic/kibana-operations
 /src/platform/packages/shared/kbn-lazy-object @elastic/kibana-operations @elastic/observability-ui
 
@@ -2457,6 +2463,7 @@ x-pack/platform/test/plugin_api_integration/test_suites/platform/ @elastic/kiban
 /src/platform/packages/shared/kbn-jest/src/setup/mocks.kbn_i18n_react.js @elastic/kibana-core
 /packages/kbn-eslint-plugin-imports/src/helpers/core_private_importers.ts @elastic/kibana-core
 /src/platform/packages/shared/kbn-jest/src/setup/mocks.vega.js @elastic/kibana-dashboards
+/src/platform/packages/shared/kbn-jest/src/setup/mocks.pdfmake.js @elastic/kibana-reporting-services
 /x-pack/platform/test/saved_objects_field_count/ @elastic/kibana-core
 /x-pack/platform/test/serverless/**/test_suites/saved_objects_management/ @elastic/kibana-core
 /x-pack/platform/test/serverless/api_integration/test_suites/telemetry/ @elastic/kibana-core
@@ -2535,7 +2542,7 @@ packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-securi
 /.github/workflows/codeql-pr.yml @elastic/kibana-security
 /.github/workflows/evaluate-dependency-health.yml @elastic/kibana-security
 /.github/workflows/index-dependency-usage.yml @elastic/kibana-security
-/src/dev/eslint/security_eslint_rule_tests.ts @elastic/kibana-security
+/src/dev/oxlint/security_lint_rule_tests.ts @elastic/kibana-security
 /src/core/packages/core/server/integration_tests/config/check_dynamic_config.test.ts @elastic/kibana-security
 /src/core/packages/core/server/integration_tests/exposed_config_keys/ @elastic/kibana-security
 /src/platform/plugins/shared/telemetry/server/config/telemetry_labels.ts @elastic/kibana-security
@@ -2543,6 +2550,9 @@ packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-securi
 /src/platform/packages/shared/kbn-std/src/is_internal_url.ts @elastic/kibana-core @elastic/kibana-security
 /src/platform/packages/shared/kbn-std/src/parse_next_url.test.ts @elastic/kibana-core @elastic/kibana-security
 /src/platform/packages/shared/kbn-std/src/parse_next_url.ts @elastic/kibana-core @elastic/kibana-security
+/src/platform/packages/shared/kbn-ols/src/acl/acl_mapping.ts @elastic/kibana-security @elastic/kibana-core
+/src/platform/packages/shared/kbn-ols/src/acl/acl_source.ts @elastic/kibana-security @elastic/kibana-core
+/src/platform/packages/shared/kbn-ols/src/acl/types.ts @elastic/kibana-security @elastic/kibana-core
 /src/platform/test/plugin_functional/plugins/hardening @elastic/kibana-security
 /src/platform/test/plugin_functional/test_suites/hardening @elastic/kibana-security
 /x-pack/platform/test/accessibility/apps/group1/login_page.ts @elastic/kibana-security
@@ -2700,6 +2710,8 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/kubernetes_* @el
 # Connector Specs
 src/platform/packages/shared/kbn-connector-specs/src/specs_allowed_events.ts @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/scripts/connector_emulate.ts @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/scripts/connector_vendor_api.ts @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/README.md @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/all_specs.ts
 src/platform/packages/shared/kbn-connector-specs/src/connector_icons_map.ts
 src/platform/packages/shared/kbn-connector-specs/src/lib/clients/** @elastic/workchat-eng
@@ -2725,10 +2737,12 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/azure_monitor/** @ela
 src/platform/packages/shared/kbn-connector-specs/src/specs/azure_sql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/bigquery/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/bitbucket/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/bitdefender_gravityzone/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/box/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/brave_search/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/buildkite/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/censys/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/crowdstrike2/** @elastic/security-defend-workflows
 src/platform/packages/shared/kbn-connector-specs/src/specs/databricks/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/dropbox/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/elasticsearch/** @elastic/workflows-eng
@@ -2754,6 +2768,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/inbound_webhook/** @e
 src/platform/packages/shared/kbn-connector-specs/src/specs/jenkins/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/jina/** @elastic/jinastic
 src/platform/packages/shared/kbn-connector-specs/src/specs/kubernetes/** @elastic/nightshift
+src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_defender_xdr/** @elastic/security-defend-workflows
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_defender_for_endpoint/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_sql_server/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/microsoft_teams/** @elastic/workchat-eng
@@ -2769,6 +2784,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/one_password/** @elas
 src/platform/packages/shared/kbn-connector-specs/src/specs/opensearch_aws_opensearch_service/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/outlook/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/pagerduty/** @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/pingone/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/prometheus/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/redis/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/salesforce/** @elastic/workchat-eng
@@ -2780,6 +2796,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/shodan/** @elastic/wo
 src/platform/packages/shared/kbn-connector-specs/src/specs/slack/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/snowflake/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/solarwinds_platform/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/sophos_central/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/ssf/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/sublime_security/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/tavily/** @elastic/workchat-eng
@@ -2795,7 +2812,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/zendesk/** @elastic/w
 src/platform/packages/shared/kbn-connector-specs/src/specs/zoom/** @elastic/workchat-eng
 
 # Connector Agent Skills
-src/platform/packages/shared/kbn-connector-specs/.claude/skills @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/.claude/skills @elastic/workchat-eng @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/posthog/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/ansible_controller/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/new_relic/** @elastic/nightshift
@@ -2959,6 +2976,7 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 /x-pack/solutions/security/plugins/security_solution/public/assistant @elastic/security-investigations
 /x-pack/solutions/security/plugins/discoveries @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/attack_discovery @elastic/security-investigations
+/x-pack/solutions/security/plugins/security_solution/server/lib/attack_discovery_inference_feature @elastic/security-investigations
 /x-pack/solutions/security/test/security_solution_cypress/cypress/e2e/ai_assistant @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution_ess/public/upselling/pages/attack_discovery @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/configurations @elastic/security-investigations
@@ -3144,7 +3162,6 @@ x-pack/platform/plugins/shared/entity_store/common/domain/definitions/dynamic @e
 /x-pack/solutions/security/plugins/security_solution/public/detections/pages @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/detections/utils @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/flyout/document_details @elastic/security-investigations
-/x-pack/solutions/security/plugins/security_solution/public/flyout/attack_details @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/flyout/shared @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/flyout/rule_details @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/flyout_v2 @elastic/security-investigations
@@ -3256,6 +3273,9 @@ src/platform/packages/shared/kbn-workflows/managed/definitions/nightshift_detect
 
 # Context Engine managed workflows
 src/platform/packages/shared/kbn-workflows/managed/definitions/context_engine @elastic/context-eng
+
+# Digital Experience managed workflows
+src/platform/packages/shared/kbn-workflows/managed/definitions/digital_experience @elastic/obs-signals-rum-team
 
 # AlertZero managed workflows (shared files: index, constants, template values)
 src/platform/packages/shared/kbn-workflows/managed/definitions/alertzero @elastic/alertzero-common-layer
@@ -3675,6 +3695,7 @@ x-pack/solutions/security/plugins/security_solution/public/flyout_v2/document/to
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/entity_inventory @elastic/obs-signals-metrics-team
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/cloud_trial @elastic/appex-sharedux
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/streams_v2 @elastic/streams-ui
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/secrets @elastic/workflows-eng
 # /security_solution/common/endpoint/ and /security_solution/server/endpoint/ children overrides
 /x-pack/solutions/security/plugins/security_solution/common/endpoint/schema/resolver.ts @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/server/endpoint/routes/resolver.ts @elastic/security-investigations
@@ -3696,9 +3717,13 @@ x-pack/solutions/security/plugins/security_solution/public/common/hooks/use_reso
 x-pack/solutions/security/plugins/security_solution/public/common/hooks/use_resolved_latest_entities_index_name.test.ts @elastic/security-entity-analytics
 x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/ @elastic/security-entity-analytics
 x-pack/solutions/security/plugins/security_solution/public/explore @elastic/security-entity-analytics
-x-pack/solutions/security/plugins/security_solution/public/flyout/entity_details @elastic/security-entity-analytics
 x-pack/solutions/security/plugins/security_solution/public/flyout_v2/entity @elastic/security-entity-analytics
 x-pack/solutions/security/plugins/security_solution/public/flyout_v2/document/tools/entities @elastic/security-entity-analytics
+x-pack/solutions/security/plugins/security_solution/public/flyout_v2/shared/hooks/use_entity_from_store.ts @elastic/security-entity-analytics
+x-pack/solutions/security/plugins/security_solution/public/flyout_v2/shared/hooks/use_entity_from_store.test.ts @elastic/security-entity-analytics
+x-pack/solutions/security/plugins/security_solution/public/flyout_v2/shared/utils/entity_store_risk_utils.ts @elastic/security-entity-analytics
+x-pack/solutions/security/plugins/security_solution/public/flyout_v2/shared/utils/entity_store_risk_utils.test.ts @elastic/security-entity-analytics
+x-pack/solutions/security/plugins/security_solution/public/flyout_v2/shared/components/left_panel_header.tsx @elastic/security-entity-analytics
 
 x-pack/solutions/security/packages/navigation/src/navigation_tree/entity_analytics_navigation_tree.ts @elastic/security-entity-analytics
 
@@ -3727,7 +3752,6 @@ x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_su
 /x-pack/solutions/security/packages/test-api-clients/scout/entity_analytics.gen.ts @elastic/security-entity-analytics
 
 ## Security Solution sub teams - Entity Store / Maintainers / Entity Details
-x-pack/solutions/security/plugins/security_solution/public/flyout/entity_details @elastic/security-entity-analytics
 x-pack/solutions/security/plugins/security_solution/public/flyout_v2/entity @elastic/security-entity-analytics
 x-pack/solutions/security/plugins/security_solution/public/entity_analytics/components/home @elastic/security-entity-analytics
 x-pack/solutions/security/plugins/security_solution/public/entity_analytics/components/entity_details_flyout @elastic/security-entity-analytics
@@ -3923,6 +3947,8 @@ docs/reference                                @elastic/ski-docs
 docs/release-notes                            @elastic/ski-docs
 docs/docset.yml                               @elastic/ski-docs
 docs/redirects.yml                            @elastic/ski-docs
+docs/api-preview                              @elastic/ski-docs @elastic/docs-engineering
+docs/api                                      @elastic/ski-docs @elastic/docs-engineering
 
 # Internal developer docs, published to codex.elastic.dev only. Only the shared scaffolding is
 # owned here; teams adding a subject own its directory and add that entry below, rather than in
@@ -4034,6 +4060,8 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.github/workflows/failed-backport-resolver.* @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/shared/flaky-fix-guidelines.md @elastic/kibana-operations @elastic/appex-qa
 /.github/workflows/shared/agent-router.md @elastic/kibana-operations @elastic/appex-qa
+/.github/workflows/docs-build.yml @elastic/ski-docs @elastic/docs-engineering
+/.github/workflows/docs-deploy.yml @elastic/ski-docs @elastic/docs-engineering
 /.github/scripts/ @elastic/apps-dx
 /.github/scripts/bundle_size_limits_comment* @elastic/kibana-operations
 /.github/aw/ @elastic/kibana-operations

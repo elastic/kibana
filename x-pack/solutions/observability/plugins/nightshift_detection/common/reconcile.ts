@@ -31,5 +31,9 @@ export type RuleOperation = 'create' | 'delete' | 'enable' | 'disable';
 
 /** What a `_reconcile` call did: the reconciliation, or nothing because another one holds the space. */
 export type ReconcileRulesResponse =
-  | ({ status: 'completed' } & ReconcileRulesResult)
+  | ({
+      status: 'completed';
+      /** The reconciliation's own run id, which its activity log entries carry. */
+      run_id: string;
+    } & ReconcileRulesResult)
   | { status: 'busy' };
