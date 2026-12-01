@@ -49,24 +49,24 @@ const slackToken = createSecret({ name: 'slack_token', description: 'Posts to th
 
 const renderTable = ({
   secrets = [githubToken, slackToken],
-  userProfiles = [jane, alex],
+  authors = [jane, alex],
   dateFormat,
-}: { secrets?: SecretMetadata[]; userProfiles?: UserProfile[]; dateFormat?: string } = {}) => {
-  const { Wrapper, bulkGet } = createSecretsUiWrapper({
-    api: createSecretsApiMock(),
-    userProfiles,
-    dateFormat,
-  });
+}: { secrets?: SecretMetadata[]; authors?: UserProfile[]; dateFormat?: string } = {}) => {
+  const { Wrapper } = createSecretsUiWrapper({ api: createSecretsApiMock(), dateFormat });
   const onCreate = jest.fn();
   const onEdit = jest.fn();
   const onDelete = jest.fn();
   render(
-    <SecretsTable secrets={secrets} onCreate={onCreate} onEdit={onEdit} onDelete={onDelete} />,
-    {
-      wrapper: Wrapper,
-    }
+    <SecretsTable
+      secrets={secrets}
+      authors={authors}
+      onCreate={onCreate}
+      onEdit={onEdit}
+      onDelete={onDelete}
+    />,
+    { wrapper: Wrapper }
   );
-  return { bulkGet, onCreate, onEdit, onDelete };
+  return { onCreate, onEdit, onDelete };
 };
 
 const getRowNames = () =>
@@ -94,11 +94,11 @@ describe('SecretsTable', () => {
   });
 
   describe('the authors', () => {
-    it('shows who created the secret and who updated it last', async () => {
+    it('shows who created the secret and who updated it last', () => {
       renderTable({ secrets: [githubToken] });
 
       const row = screen.getByRole('row', { name: /github_token/ });
-      expect(await within(row).findByText('Alex Smith')).toBeInTheDocument();
+      expect(within(row).getByText('Alex Smith')).toBeInTheDocument();
       expect(within(row).getByText('Jane Doe')).toBeInTheDocument();
     });
 
@@ -108,26 +108,10 @@ describe('SecretsTable', () => {
       expect(screen.getAllByText('—')).toHaveLength(2);
     });
 
-    it('does not look up profiles when no secret has an author', () => {
-      const { bulkGet } = renderTable({ secrets: [slackToken] });
+    it('says so when the profile of an author could not be resolved', () => {
+      renderTable({ secrets: [githubToken], authors: [] });
 
-      expect(bulkGet).not.toHaveBeenCalled();
-    });
-
-    it('looks up the creators as well as the last editors', async () => {
-      const { bulkGet } = renderTable({ secrets: [githubToken] });
-
-      await screen.findByText('Alex Smith');
-      expect(bulkGet).toHaveBeenCalledWith({
-        uids: new Set([ALEX_PROFILE_ID, JANE_PROFILE_ID]),
-        dataPath: 'avatar',
-      });
-    });
-
-    it('says so when the profile of an author cannot be found', async () => {
-      renderTable({ secrets: [githubToken], userProfiles: [] });
-
-      expect(await screen.findAllByText('Unknown user')).toHaveLength(2);
+      expect(screen.getAllByText('Unknown user')).toHaveLength(2);
     });
   });
 

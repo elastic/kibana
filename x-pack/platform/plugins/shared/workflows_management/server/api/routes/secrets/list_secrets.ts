@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { SecretsListResponse } from '@kbn/secrets';
+import { resolveSecretAuthors } from './resolve_secret_authors';
 import { toSecretsRouteErrorResponse } from './secrets_route_error_response';
 import type { SecretsRouteDependencies } from './types';
 import { SECRETS_PATH } from '../../../../common/lib/api_constants';
@@ -14,6 +16,8 @@ import { withAvailabilityCheck } from '../utils/with_availability_check';
 
 export const registerListSecretsRoute = ({
   router,
+  workflowsService,
+  logger,
   getSecretsClient,
 }: SecretsRouteDependencies) => {
   router.versioned
@@ -22,7 +26,8 @@ export const registerListSecretsRoute = ({
       access: 'internal',
       security: SECRETS_LIST_SECURITY,
       summary: 'List the secrets of the space',
-      description: 'Returns the name and description of each secret, never its value.',
+      description:
+        'Returns the name and description of each secret, never its value, and the profiles of their authors.',
     })
     .addVersion(
       { version: INTERNAL_API_VERSION, validate: false },
@@ -30,7 +35,10 @@ export const registerListSecretsRoute = ({
         async (_context, request, response) => {
           try {
             const client = await getSecretsClient(request);
-            return response.ok({ body: { secrets: await client.list() } });
+            const secrets = await client.list();
+            const authors = await resolveSecretAuthors({ workflowsService, logger }, secrets);
+            const body: SecretsListResponse = { secrets, authors };
+            return response.ok({ body });
           } catch (error) {
             return toSecretsRouteErrorResponse({ response, error });
           }

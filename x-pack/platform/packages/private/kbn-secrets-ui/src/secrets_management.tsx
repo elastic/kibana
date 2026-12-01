@@ -112,7 +112,9 @@ export const SecretsManagement = () => {
               onClick={createSecret}
               data-test-subj="secretCreateButton"
             >
-              {i18n.translate('xpack.secretsUi.createButtonLabel', { defaultMessage: 'Create secret' })}
+              {i18n.translate('xpack.secretsUi.createButtonLabel', {
+                defaultMessage: 'Create secret',
+              })}
             </EuiButton>
           }
           data-test-subj="secretsEmptyState"
@@ -120,6 +122,7 @@ export const SecretsManagement = () => {
       ) : (
         <SecretsTable
           secrets={secrets}
+          authors={data?.authors ?? []}
           onCreate={createSecret}
           onEdit={(secret) => setFlyout({ mode: 'edit', secret })}
           onDelete={setSecretToDelete}

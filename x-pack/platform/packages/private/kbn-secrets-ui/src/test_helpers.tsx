@@ -10,7 +10,6 @@ import type { PropsWithChildren } from 'react';
 import { notificationServiceMock } from '@kbn/core-notifications-browser-mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import type { UserProfile } from '@kbn/user-profile-components';
 import type { SecretsApi } from './api';
 import { SecretsUiProvider } from './services';
 
@@ -23,7 +22,7 @@ export const createTestQueryClient = () =>
 
 /** A `SecretsApi` whose calls succeed with nothing, for a test to set up what it needs. */
 export const createSecretsApiMock = (): jest.Mocked<SecretsApi> => ({
-  listSecrets: jest.fn().mockResolvedValue({ secrets: [] }),
+  listSecrets: jest.fn().mockResolvedValue({ secrets: [], authors: [] }),
   createSecret: jest.fn(),
   updateSecret: jest.fn(),
   deleteSecret: jest.fn(),
@@ -36,31 +35,22 @@ export const createSecretsApiMock = (): jest.Mocked<SecretsApi> => ({
 export const createSecretsUiWrapper = ({
   api,
   queryClient = createTestQueryClient(),
-  userProfiles = [],
   dateFormat = 'MMM D, YYYY @ HH:mm:ss.SSS',
 }: {
   api: SecretsApi;
   queryClient?: QueryClient;
-  /** The profiles that the authors of the secrets resolve to. */
-  userProfiles?: UserProfile[];
   dateFormat?: string;
 }) => {
   const notifications = notificationServiceMock.createStartContract();
-  const bulkGet = jest.fn().mockResolvedValue(userProfiles);
   const uiSettings = { get: jest.fn().mockReturnValue(dateFormat) };
   const Wrapper = ({ children }: PropsWithChildren<{}>) => (
     <I18nProvider>
       <QueryClientProvider client={queryClient}>
-        <SecretsUiProvider
-          api={api}
-          notifications={notifications}
-          uiSettings={uiSettings}
-          userProfile={{ bulkGet }}
-        >
+        <SecretsUiProvider api={api} notifications={notifications} uiSettings={uiSettings}>
           {children}
         </SecretsUiProvider>
       </QueryClientProvider>
     </I18nProvider>
   );
-  return { Wrapper, notifications, bulkGet };
+  return { Wrapper, notifications };
 };

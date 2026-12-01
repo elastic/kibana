@@ -9,8 +9,6 @@ import React, { createContext, useContext } from 'react';
 import type { PropsWithChildren } from 'react';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
-import type { UserProfileServiceStart } from '@kbn/core-user-profile-browser';
-import { UserProfilesKibanaProvider } from '@kbn/content-management-user-profiles';
 import type { SecretsApi } from './api';
 
 export interface SecretsUiServices {
@@ -19,8 +17,6 @@ export interface SecretsUiServices {
   readonly notifications: NotificationsStart;
   /** Gives the date format of the user. */
   readonly uiSettings: Pick<IUiSettingsClient, 'get'>;
-  /** Resolves the profile ids of the authors of a secret to their names. */
-  readonly userProfile: Pick<UserProfileServiceStart, 'bulkGet'>;
 }
 
 const SecretsUiContext = createContext<SecretsUiServices | null>(null);
@@ -30,11 +26,7 @@ export const SecretsUiProvider = ({
   children,
   ...services
 }: PropsWithChildren<SecretsUiServices>) => (
-  <SecretsUiContext.Provider value={services}>
-    <UserProfilesKibanaProvider core={{ userProfile: services.userProfile }}>
-      {children}
-    </UserProfilesKibanaProvider>
-  </SecretsUiContext.Provider>
+  <SecretsUiContext.Provider value={services}>{children}</SecretsUiContext.Provider>
 );
 
 export const useSecretsUiServices = (): SecretsUiServices => {

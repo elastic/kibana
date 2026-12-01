@@ -324,6 +324,10 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
           updatedBy: updaterId,
         });
       }
+      // The creator cannot look up profiles, so the list resolves the authors on the server.
+      const listedAuthorIds = listed.body.authors.map(({ uid }: { uid: string }) => uid);
+      expect(listedAuthorIds).toContain(creatorId);
+      expect(listedAuthorIds).toContain(updaterId);
       // No response has a value field, nor contains a value anywhere else in its body.
       for (const secret of [created.body, updated.body, listedSecret]) {
         expect(secret.value).toBeUndefined();

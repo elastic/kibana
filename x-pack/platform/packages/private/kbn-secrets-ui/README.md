@@ -1,8 +1,8 @@
 # @kbn/secrets-ui
 
-The browser side of managing named secrets. A feature that uses secrets registers its own secrets routes, implements `SecretsApi` for them, and passes it to `SecretsUiProvider` with the notifications service, the UI settings client and the user profile service.
+The browser side of managing named secrets. A feature that uses secrets registers its own secrets routes, implements `SecretsApi` for them, and passes it to `SecretsUiProvider` with the notifications service and the UI settings client.
 
-- `SecretsApi` calls the routes of one feature. No call returns the value of a secret.
+- `SecretsApi` calls the routes of one feature. No call returns the value of a secret. The list route returns the authors of the secrets alongside them, resolved on the server, so that users who may manage secrets see who changed them without needing to look up user profiles themselves.
 - `SecretsManagement` lists the secrets, and creates, edits and deletes them. It must be rendered within a `SecretsUiProvider`.
 - `useSecrets`, `useCreateSecret`, `useUpdateSecret` and `useDeleteSecret` are the react-query hooks over it. They must be used within a `SecretsUiProvider` and a `QueryClientProvider`.
 

@@ -18,10 +18,9 @@ project:
   sourceRoot: x-pack/platform/packages/private/kbn-secrets-ui
 dependsOn:
   - '@kbn/core-http-browser'
-  - '@kbn/content-management-user-profiles'
   - '@kbn/core-notifications-browser'
   - '@kbn/core-notifications-browser-mocks'
-  - '@kbn/core-user-profile-browser'
+  - '@kbn/core-ui-settings-browser'
   - '@kbn/i18n'
   - '@kbn/i18n-react'
   - '@kbn/react-query'

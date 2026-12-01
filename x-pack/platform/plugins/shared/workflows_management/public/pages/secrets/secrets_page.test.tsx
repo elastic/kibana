@@ -47,7 +47,7 @@ const renderPage = ({ canManageSecrets }: { canManageSecrets: boolean }) => {
       },
     },
   };
-  services.http.get.mockResolvedValue({ secrets: [secret] });
+  services.http.get.mockResolvedValue({ secrets: [secret], authors: [] });
   services.http.post.mockResolvedValue(secret);
   services.http.delete.mockResolvedValue(undefined);
   render(

@@ -9,7 +9,7 @@ import '@testing-library/jest-dom';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import type { SecretMetadata } from '@kbn/secrets';
+import type { SecretMetadata, SecretsListResponse } from '@kbn/secrets';
 import { SecretsManagement } from './secrets_management';
 import {
   createSecretsApiMock,
@@ -32,7 +32,7 @@ const httpError = ({ status, message }: { status: number; message: string }) =>
 
 const renderManagement = (secrets: SecretMetadata[] = []) => {
   const api = createSecretsApiMock();
-  api.listSecrets.mockResolvedValue({ secrets });
+  api.listSecrets.mockResolvedValue({ secrets, authors: [] });
   const { Wrapper } = createSecretsUiWrapper({ api });
   render(<SecretsManagement />, { wrapper: Wrapper });
   return { api };
@@ -41,7 +41,7 @@ const renderManagement = (secrets: SecretMetadata[] = []) => {
 describe('SecretsManagement', () => {
   it('shows a spinner while the secrets load, and the secrets once they have', async () => {
     const api = createSecretsApiMock();
-    let loadSecrets: (response: { secrets: SecretMetadata[] }) => void = () => {};
+    let loadSecrets: (response: SecretsListResponse) => void = () => {};
     api.listSecrets.mockReturnValue(
       new Promise((resolve) => {
         loadSecrets = resolve;
@@ -52,7 +52,7 @@ describe('SecretsManagement', () => {
     render(<SecretsManagement />, { wrapper: Wrapper });
     expect(screen.getByTestId('secretsLoading')).toBeInTheDocument();
 
-    loadSecrets({ secrets: [secret] });
+    loadSecrets({ secrets: [secret], authors: [] });
 
     expect(await screen.findByRole('row', { name: /api_key/ })).toBeInTheDocument();
     expect(screen.queryByTestId('secretsLoading')).not.toBeInTheDocument();
@@ -86,7 +86,7 @@ describe('SecretsManagement', () => {
 
   it('keeps the loaded secrets when a refresh fails, and warns that they may be out of date', async () => {
     const api = createSecretsApiMock();
-    api.listSecrets.mockResolvedValue({ secrets: [secret] });
+    api.listSecrets.mockResolvedValue({ secrets: [secret], authors: [] });
     const queryClient = createTestQueryClient();
     const { Wrapper } = createSecretsUiWrapper({ api, queryClient });
     render(<SecretsManagement />, { wrapper: Wrapper });

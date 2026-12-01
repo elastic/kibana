@@ -16,10 +16,9 @@ import {
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import moment from 'moment';
 import React, { useMemo } from 'react';
-import { useUserProfiles } from '@kbn/content-management-user-profiles';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
-import type { SecretMetadata } from '@kbn/secrets';
+import type { SecretMetadata, SecretsListResponse } from '@kbn/secrets';
 import { UserAvatar, getUserDisplayName } from '@kbn/user-profile-components';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { useSecretsUiServices } from './services';
@@ -38,7 +37,9 @@ const AuthorCell = ({ profileId, profiles }: AuthorCellProps) => {
   if (!profile) {
     return (
       <EuiText size="s" color="subdued">
-        {i18n.translate('xpack.secretsUi.table.unknownUserLabel', { defaultMessage: 'Unknown user' })}
+        {i18n.translate('xpack.secretsUi.table.unknownUserLabel', {
+          defaultMessage: 'Unknown user',
+        })}
       </EuiText>
     );
   }
@@ -56,30 +57,24 @@ const AuthorCell = ({ profileId, profiles }: AuthorCellProps) => {
 
 interface SecretsTableProps {
   secrets: SecretMetadata[];
+  authors: SecretsListResponse['authors'];
   onCreate: () => void;
   onEdit: (secret: SecretMetadata) => void;
   onDelete: (secret: SecretMetadata) => void;
 }
 
-export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTableProps) => {
+export const SecretsTable = ({
+  secrets,
+  authors,
+  onCreate,
+  onEdit,
+  onDelete,
+}: SecretsTableProps) => {
   const { uiSettings } = useSecretsUiServices();
   const dateFormat = uiSettings.get<string>('dateFormat');
-  const profileIds = useMemo(
-    // Sorted, so that the same authors always give the same query key, whatever the list order.
-    () =>
-      [
-        ...new Set(
-          secrets.flatMap(({ createdBy, updatedBy }) =>
-            [createdBy, updatedBy].filter((profileId) => profileId !== null)
-          )
-        ),
-      ].sort(),
-    [secrets]
-  );
-  const { data: profilesList } = useUserProfiles(profileIds, { enabled: profileIds.length > 0 });
   const profiles = useMemo(
-    () => new Map((profilesList ?? []).map((profile) => [profile.uid, profile])),
-    [profilesList]
+    () => new Map(authors.map((profile) => [profile.uid, profile])),
+    [authors]
   );
 
   const columns: Array<EuiBasicTableColumn<SecretMetadata>> = [
@@ -125,7 +120,9 @@ export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTab
       ),
     },
     {
-      name: i18n.translate('xpack.secretsUi.table.actionsColumnTitle', { defaultMessage: 'Actions' }),
+      name: i18n.translate('xpack.secretsUi.table.actionsColumnTitle', {
+        defaultMessage: 'Actions',
+      }),
       actions: [
         {
           name: i18n.translate('xpack.secretsUi.table.editActionLabel', { defaultMessage: 'Edit' }),
@@ -139,7 +136,9 @@ export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTab
           'data-test-subj': 'secretEditAction',
         },
         {
-          name: i18n.translate('xpack.secretsUi.table.deleteActionLabel', { defaultMessage: 'Delete' }),
+          name: i18n.translate('xpack.secretsUi.table.deleteActionLabel', {
+            defaultMessage: 'Delete',
+          }),
           description: i18n.translate('xpack.secretsUi.table.deleteActionDescription', {
             defaultMessage: 'Delete the secret',
           }),

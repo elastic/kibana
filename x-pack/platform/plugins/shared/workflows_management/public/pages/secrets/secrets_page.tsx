@@ -24,7 +24,7 @@ const pageTitle = i18n.translate('workflows.secretsPage.pageTitle', {
  * page sends users who may not manage secrets back to the workflows list.
  */
 export const SecretsPage = React.memo(() => {
-  const { notifications, uiSettings, userProfile } = useKibana().services;
+  const { notifications, uiSettings } = useKibana().services;
   const secretsApi = useSecretsApi();
   const canManageSecrets = useCanManageSecrets();
 
@@ -38,12 +38,7 @@ export const SecretsPage = React.memo(() => {
     <EuiPageTemplate offset={0} restrictWidth={false} data-test-subj="workflowSecretsPage">
       <AppHeader title={pageTitle} spacing="compact" />
       <EuiPageTemplate.Section restrictWidth={false}>
-        <SecretsUiProvider
-          api={secretsApi}
-          notifications={notifications}
-          uiSettings={uiSettings}
-          userProfile={userProfile}
-        >
+        <SecretsUiProvider api={secretsApi} notifications={notifications} uiSettings={uiSettings}>
           <SecretsManagement />
         </SecretsUiProvider>
       </EuiPageTemplate.Section>

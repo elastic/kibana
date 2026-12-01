@@ -26,7 +26,7 @@ const httpError = (message: string) =>
 /** The list next to the mutation, to see whether a change refreshes it. */
 const setup = () => {
   const api = createSecretsApiMock();
-  api.listSecrets.mockResolvedValue({ secrets: [secret] });
+  api.listSecrets.mockResolvedValue({ secrets: [secret], authors: [] });
   const { Wrapper, notifications } = createSecretsUiWrapper({ api });
   return { api, notifications, Wrapper };
 };
@@ -37,7 +37,9 @@ describe('useSecrets', () => {
 
     const { result } = renderHook(() => useSecrets(), { wrapper: Wrapper });
 
-    await waitFor(() => expect(result.current.data).toStrictEqual({ secrets: [secret] }));
+    await waitFor(() =>
+      expect(result.current.data).toStrictEqual({ secrets: [secret], authors: [] })
+    );
   });
 
   it('reports a failed load without retrying it', async () => {
