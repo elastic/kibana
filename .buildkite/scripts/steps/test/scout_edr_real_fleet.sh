@@ -28,7 +28,8 @@ source .buildkite/scripts/steps/functional/ensure_virtualbox.sh
 
 # shared_host UI drives the browser and shared_host API talks to Kibana over HTTP; both run
 # on every target. tamper_protection API runs on stateful only: its specs have no serverless
-# tag, so a serverless run would find no tests. Each config boots its own stack and VM.
+# tag, so a serverless run would find no tests. All configs run against the same Elasticsearch
+# and Kibana; each starts its own Fleet Server and VM.
 # Keep all of them out of default Scout (excluded_configs).
 CONFIGS=(
   "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/playwright.config.ts"
@@ -40,6 +41,80 @@ STATEFUL_ONLY_CONFIGS=(
 if [[ "$TARGET" == "stateful" ]]; then
   CONFIGS+=("${STATEFUL_ONLY_CONFIGS[@]}")
 fi
+
+# All configs use the `edr_real_fleet` server config set, so one Elasticsearch and Kibana serve them all.
+SCOUT_SERVER_CONFIG_SET="edr_real_fleet"
+SCOUT_SERVER_LOG=".scout/server_${SCOUT_SERVER_CONFIG_SET}.log"
+SCOUT_SERVER_START_TIMEOUT_SECONDS=300
+SCOUT_SERVER_PID=""
+PLAYWRIGHT_GREP_TAG="@local-${ARCH}-${DOMAIN}"
+
+upload_test_server_log() {
+  if [[ ! -f "$SCOUT_SERVER_LOG" ]]; then
+    echo "No server log found at $SCOUT_SERVER_LOG, skipping upload"
+    return
+  fi
+
+  echo "--- Uploading test server log"
+  buildkite-agent artifact upload "$SCOUT_SERVER_LOG"
+}
+
+# Start Elasticsearch and Kibana in the background and wait for them to become ready
+start_server() {
+  mkdir -p "$(dirname "$SCOUT_SERVER_LOG")"
+
+  echo "--- Starting test server (timeout: ${SCOUT_SERVER_START_TIMEOUT_SECONDS}s)"
+
+  node scripts/scout start-server \
+    --location local \
+    --arch "$ARCH" \
+    --domain "$DOMAIN" \
+    --serverConfigSet "$SCOUT_SERVER_CONFIG_SET" \
+    --kibanaInstallDir "$KIBANA_BUILD_LOCATION" \
+    > "$SCOUT_SERVER_LOG" 2>&1 &
+  SCOUT_SERVER_PID=$!
+
+  local ready_marker="Elasticsearch and Kibana are ready for functional testing"
+
+  for _ in $(seq 1 "$SCOUT_SERVER_START_TIMEOUT_SECONDS"); do
+    if grep -q "$ready_marker" "$SCOUT_SERVER_LOG" 2>/dev/null; then
+      echo "Test server is ready (PID: $SCOUT_SERVER_PID)"
+      return
+    fi
+    if ! kill -0 "$SCOUT_SERVER_PID" 2>/dev/null; then
+      echo "Test server exited unexpectedly. Last 50 lines of log:"
+      tail -n 50 "$SCOUT_SERVER_LOG" 2>/dev/null || true
+      wait "$SCOUT_SERVER_PID" || true
+      SCOUT_SERVER_PID=""
+      upload_test_server_log
+      exit 1
+    fi
+    sleep 1
+  done
+
+  echo "Timed out waiting for test server to be ready. Last 50 lines of log:"
+  tail -n 50 "$SCOUT_SERVER_LOG" 2>/dev/null || true
+  upload_test_server_log
+  exit 1
+}
+
+# Stop the test server if it is still running and upload its log if any config failed
+stop_server() {
+  if [[ -z "$SCOUT_SERVER_PID" ]]; then
+    return
+  fi
+
+  if kill -0 "$SCOUT_SERVER_PID" 2>/dev/null; then
+    echo "--- Stopping test server (PID: $SCOUT_SERVER_PID)"
+    kill "$SCOUT_SERVER_PID" 2>/dev/null || true
+    wait "$SCOUT_SERVER_PID" 2>/dev/null || true
+  fi
+  SCOUT_SERVER_PID=""
+
+  if [[ $SUITE_EXIT_CODE -ne 0 ]]; then
+    upload_test_server_log
+  fi
+}
 
 upload_events_if_available() {
   if [[ "${SCOUT_REPORTER_ENABLED:-}" =~ ^(1|true)$ ]]; then
@@ -72,6 +147,9 @@ upload_events_if_available() {
 
 SUITE_EXIT_CODE=0
 
+trap stop_server EXIT
+start_server
+
 for CONFIG_PATH in "${CONFIGS[@]}"; do
   echo "--- Scout EDR Real Fleet Tests"
   echo "Config: $CONFIG_PATH"
@@ -80,7 +158,8 @@ for CONFIG_PATH in "${CONFIGS[@]}"; do
   start=$(date +%s)
 
   set +e
-  node scripts/scout run-tests --location local --arch "$ARCH" --domain "$DOMAIN" --config "$CONFIG_PATH" --kibanaInstallDir "$KIBANA_BUILD_LOCATION"
+  SCOUT_TARGET_LOCATION=local SCOUT_TARGET_ARCH="$ARCH" SCOUT_TARGET_DOMAIN="$DOMAIN" SCOUT_LOG_LEVEL=debug \
+    node scripts/playwright test --config="$CONFIG_PATH" --grep="$PLAYWRIGHT_GREP_TAG" --project=local
   EXIT_CODE=$?
   set -e
 
@@ -95,12 +174,8 @@ for CONFIG_PATH in "${CONFIGS[@]}"; do
 
   upload_events_if_available
 
-  if [[ $EXIT_CODE -eq 2 ]]; then
-    echo "No tests found for EDR Real Fleet ($CONFIG_PATH, ${ARCH}/${DOMAIN})"
-    echo "^^^ +++"
-    SUITE_EXIT_CODE=10
-  elif [[ $EXIT_CODE -ne 0 ]]; then
-    echo "Scout test exited with code $EXIT_CODE for EDR Real Fleet ($CONFIG_PATH, ${ARCH}/${DOMAIN}, ${duration})"
+  if [[ $EXIT_CODE -ne 0 ]]; then
+    echo "Playwright exited with code $EXIT_CODE for EDR Real Fleet ($CONFIG_PATH, ${ARCH}/${DOMAIN}, ${duration})"
     echo "^^^ +++"
     SUITE_EXIT_CODE=10
   else
