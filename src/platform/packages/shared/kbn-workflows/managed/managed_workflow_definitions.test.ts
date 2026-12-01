@@ -26,9 +26,11 @@ import {
   ALERTZERO_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_WORKFLOW_ID,
   CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
   CONTEXT_ENGINE_FEEDBACK_ANALYSIS_WORKFLOW_ID,
+  CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID,
+  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+  DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID,
   EXAMPLE_MANAGED_WORKFLOW_ID,
   EXAMPLE_SERVICE_ACCOUNT_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_AGENT_OPTIMIZE_WORKFLOW_ID,
@@ -36,16 +38,29 @@ import {
   NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID,
   NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW_ID,
+  NIGHTSHIFT_CONTINUOUS_DETECTION_WORKFLOW_ID,
+  NIGHTSHIFT_DETECTION_RECONCILE_WORKFLOW_ID,
   SECURITY_ALERT_ANALYSIS_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW_ID,
   SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW_ID,
 } from './definitions';
 import CONTEXT_ENGINE_DREAMING_YAML from './definitions/context_engine/dreaming.yaml';
-import CONTEXT_ENGINE_TRACE_DREAMING_YAML from './definitions/context_engine/dreaming_traces.yaml';
-import CONTEXT_ENGINE_TRACE_DREAMING_BATCH_YAML from './definitions/context_engine/dreaming_traces_batch.yaml';
+import CONTEXT_ENGINE_TRANSCRIPT_DREAMING_YAML from './definitions/context_engine/dreaming_transcripts.yaml';
+import CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_YAML from './definitions/context_engine/dreaming_transcripts_batch.yaml';
+import CONTEXT_ENGINE_MAINTENANCE_YAML from './definitions/context_engine/maintenance.yaml';
 import CONTEXT_ENGINE_RELATIONSHIPS_YAML from './definitions/context_engine/relationships.yaml';
 import type { ManagedWorkflowDefinition, ManagedWorkflowTemplateValues } from './types';
-import { WorkflowSchemaBase } from '../spec/schema';
+import { isIssueOnTemplateValue } from '../common/utils';
+import { visitNestedSteps } from '../definition/definition_utils';
+import type { VisitNestedStepEntry, WorkflowStep } from '../definition/definition_utils';
+import { getElasticsearchConnectors } from '../spec/elasticsearch';
+import { getKibanaConnectors } from '../spec/kibana';
+import { resolveKibanaStepTypeAlias } from '../spec/kibana/aliases';
+import {
+  ElasticsearchRequestStepInputSchema,
+  KibanaRequestStepInputSchema,
+  WorkflowSchemaBase,
+} from '../spec/schema';
 
 const ManagedWorkflowSchema = WorkflowSchemaBase.extend({
   triggers: z.array(z.object({ type: z.string().min(1) }).passthrough()).min(1),
@@ -74,6 +89,12 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     serviceAccountId: 'kibana/nightshift_agent',
   },
   [NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW_ID]: { serviceAccountId: 'kibana/nightshift_agent' },
+  [NIGHTSHIFT_CONTINUOUS_DETECTION_WORKFLOW_ID]: {
+    serviceAccountId: 'kibana/nightshift_detection',
+  },
+  [NIGHTSHIFT_DETECTION_RECONCILE_WORKFLOW_ID]: {
+    serviceAccountId: 'kibana/nightshift_detection',
+  },
   [EXAMPLE_MANAGED_WORKFLOW_ID]: {
     recipient: 'World',
   },
@@ -92,7 +113,7 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     entityTypes: [{ type: 'customer', attributes: ['tier'] }, { type: 'city' }],
     relationshipTypes: [{ type: 'lives_in', description: 'A customer lives in a city.' }],
   },
-  [CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID]: {
+  [CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID]: {
     aiIndexId: 'my-ai-index',
     instanceKey: 'my-ai-index-0123456789abcdef',
     memoriesIndex: 'ai-index-idx-my-ai-index',
@@ -114,7 +135,15 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     entityTypes: [{ type: 'customer', attributes: ['tier'] }, { type: 'city' }],
     relationshipTypes: [{ type: 'lives_in', description: 'A customer lives in a city.' }],
   },
-  [CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID]: {
+  [CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID]: {
+    aiIndexId: 'my-ai-index',
+    instanceKey: 'my-ai-index-0123456789abcdef',
+    connectorId: 'my-connector',
+    instructions: 'Remember what customers "prefer".\nIgnore {{ small talk }}.',
+    maintenanceIntervalMinutes: 1440,
+    maintenanceMode: 'report',
+  },
+  [CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID]: {
     aiIndexId: 'my-ai-index',
     instanceKey: 'my-ai-index-0123456789abcdef',
     memoriesIndex: 'ai-index-idx-my-ai-index',
@@ -178,6 +207,19 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     flakyRuleProbeAfterMinutes: 360,
     flakyRuleExemptSeverityScore: 80,
   },
+  [DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID]: {
+    name: 'Weekly scorecard: checkout-web',
+    serviceName: 'checkout-web',
+    environment: 'production',
+    lookbackDays: 7,
+    frequency: 'WEEKLY',
+    weekday: 'MO',
+    hour: 9,
+    minute: 0,
+    timeZone: 'UTC',
+    connectorId: 'email-connector-1',
+    recipients: ['team@example.com'],
+  },
 };
 
 const templateValuesLookup = templateRepresentativeValuesById as Record<
@@ -222,6 +264,35 @@ function hasYaml(
   return typeof definition.yaml === 'string';
 }
 
+const connectorsByType = new Map(
+  [...getElasticsearchConnectors(), ...getKibanaConnectors()].map((connector) => [
+    connector.type,
+    connector,
+  ])
+);
+
+// The generic request steps have no package connector: the editor checks them against these.
+const requestStepParamsSchemas = new Map<string, z.ZodType>([
+  ['elasticsearch.request', ElasticsearchRequestStepInputSchema],
+  ['kibana.request', KibanaRequestStepInputSchema],
+]);
+
+const SCHEMA_GAP_HINT =
+  'Hint: if Elasticsearch accepts this body, the generated schema is missing a case from the spec. Fix it in the OAS preprocessors (`kbn-workflows/scripts/shared/oas_*.ts`) and run `node scripts/generate_workflow_es_contracts.js`.';
+
+const KIBANA_REQUEST_HINT =
+  'Hint: a `kibana.request` step takes `method`, `path`, `headers` and `query` directly under `with`, not nested under `request`.';
+
+const KIBANA_SCHEMA_HINT =
+  'Hint: the editor validates `with` against the generated connector schema for this step type. If the API accepts this body, fix the connector contract (`kbn-workflows/spec/kibana`).';
+
+const getFailureHint = (stepType: string): string => {
+  if (stepType === 'kibana.request') {
+    return KIBANA_REQUEST_HINT;
+  }
+  return stepType.startsWith('kibana.') ? KIBANA_SCHEMA_HINT : SCHEMA_GAP_HINT;
+};
+
 function renderWorkflowYaml(definition: ManagedWorkflowDefinition): string {
   const { id } = definition;
 
@@ -255,13 +326,18 @@ function createContentFingerprint(content: string): string {
 }
 
 it.each([
-  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '5:2fc422ee'],
-  [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_YAML, '1:a86208ac'],
-  [CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_TRACE_DREAMING_YAML, '5:53938616'],
+  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_YAML, '9:e43b46dc'],
+  [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_YAML, '4:8a38fbe6'],
+  [CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID, CONTEXT_ENGINE_MAINTENANCE_YAML, '1:0ba262e3'],
   [
-    CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID,
-    CONTEXT_ENGINE_TRACE_DREAMING_BATCH_YAML,
-    '5:85da232f',
+    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_YAML,
+    '7:342b0877',
+  ],
+  [
+    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_YAML,
+    '6:7dd0638a',
   ],
 ] as const)(
   'requires bumping %s definition.version together with the fingerprint of its render inputs',
@@ -430,6 +506,74 @@ describe('managedWorkflowDefinitions', () => {
     (id, definition) => {
       const renderedYaml = renderWorkflowYaml(definition);
       assertWorkflowYamlIsValid(id, renderedYaml);
+    }
+  );
+
+  // Mirrors the editor's Run validation (POST /api/workflows/test): every elasticsearch.* and kibana.*
+  // step's `with` must satisfy the connector paramsSchema from spec/elasticsearch or spec/kibana; a
+  // stored `valid: true` does not cover it. Issues that only come from whole-string {{ }} / ${{ }}
+  // values or {% %} tags are skipped, as parseWorkflowYamlToJSON does, including a union that one
+  // branch satisfies once those are set aside. The generic request steps have no package connector,
+  // so they are checked against the input schema their editor contract uses.
+  it.each(managedDefinitionsById)(
+    '%s elasticsearch and kibana steps satisfy the connector params schema',
+    (_id, definition) => {
+      // The raw parse is walked (not ManagedWorkflowSchema.parse) so zod stripping cannot hide a
+      // `with` key, and because the schema types settings.on-failure.fallback as BaseStep[], which
+      // visitNestedSteps does not accept.
+      const parsed = parse(renderWorkflowYaml(definition)) as {
+        steps: WorkflowStep[];
+        settings?: { 'on-failure'?: { fallback?: WorkflowStep[] } };
+      };
+      const failures: Array<{ path: string; issuePaths: string[]; error: string }> = [];
+
+      const visitor = ({ step, path }: VisitNestedStepEntry) => {
+        if (!step.type.startsWith('elasticsearch.') && !step.type.startsWith('kibana.')) {
+          return;
+        }
+        // The editor accepts the legacy Kibana type names, such as `kibana.getCaseDefaultSpace`.
+        const stepType = resolveKibanaStepTypeAlias(step.type);
+        const paramsSchema =
+          requestStepParamsSchemas.get(stepType) ?? connectorsByType.get(stepType)?.paramsSchema;
+        if (!paramsSchema) {
+          failures.push({
+            path,
+            issuePaths: [],
+            error: `Unknown step type '${step.type}': add a package connector, or an entry to requestStepParamsSchemas for a generic request step`,
+          });
+          return;
+        }
+
+        const params = (step as { with?: unknown }).with;
+        // An absent `with` is `{}`, but an explicit `with: null` is kept: the editor rejects it for
+        // schemas that accept `{}`.
+        const result = paramsSchema.safeParse(params === undefined ? {} : params);
+        if (result.success) {
+          return;
+        }
+
+        // An empty issue path is `with` itself, so a template that supplies the whole `with`
+        // (`with: "${{ inputs.request }}"`) is skipped, as in the editor.
+        const survivingIssues = result.error.issues.filter(
+          (issue) => !isIssueOnTemplateValue(issue, params)
+        );
+
+        if (survivingIssues.length > 0) {
+          failures.push({
+            path,
+            issuePaths: survivingIssues.map((issue) => issue.path.map(String).join('.')),
+            error: `${z.prettifyError(new z.ZodError(survivingIssues))}\n${getFailureHint(stepType)}`,
+          });
+        }
+      };
+
+      visitNestedSteps(parsed.steps, visitor);
+      const fallback = parsed.settings?.['on-failure']?.fallback;
+      if (Array.isArray(fallback)) {
+        visitNestedSteps(fallback, visitor);
+      }
+
+      expect(failures).toEqual([]);
     }
   );
 
