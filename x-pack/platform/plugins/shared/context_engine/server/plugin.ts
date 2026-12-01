@@ -556,13 +556,14 @@ export class ContextEnginePlugin implements Plugin<
       sources: [createWorkflowExecutionsSpendSource({ getEsClient: () => internalEsClient })],
     });
 
+    const sessionMemory = createSessionMemoryService(this.esClient);
     const sessionMemoryClientDeps: SessionMemoryClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
       spaces: startDeps.spaces,
       aiIndexService,
       sessionEvents: createSessionEventsService(this.esClient),
-      sessionMemory: createSessionMemoryService(this.esClient),
+      sessionMemory,
       backgroundWrites: this.rememberWriteTracker,
       logger: this.logger.get('session_memory'),
     };
@@ -591,7 +592,8 @@ export class ContextEnginePlugin implements Plugin<
     const recallClientDeps: RecallClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
-      recallService: createRecallService(),
+      spaces: startDeps.spaces,
+      recallService: createRecallService({ sessionMemoryService: sessionMemory }),
       getAiIndexDataReadService: createAiIndexDataReadService,
     };
 
