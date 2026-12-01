@@ -332,7 +332,7 @@ describe('SlackChannelsSection', () => {
     // Click telemetry collects the remove button's aria-label.
     expect(within(chip).getByRole('button')).toHaveAttribute(
       'aria-label',
-      'Remove channel from selection'
+      'Remove channel 1 from selection'
     );
     expect(bindBtn).toHaveTextContent('Connect (1)');
 
@@ -410,6 +410,27 @@ describe('SlackChannelsSection', () => {
       expect.stringContaining('G0123456789'),
     ]);
     expect(screen.getByTestId('streamsSlackAppBindChannelButton')).toHaveTextContent('Connect (2)');
+
+    // The bindings still lack #alerts here, as after a failed refetch.
+    fireEvent.click(input);
+    expect(screen.queryByRole('option', { name: '#alerts' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove channel 2 from selection' }));
+    expect(screen.getByTestId('streamsSlackAppBindFailure')).toHaveTextContent(
+      'Invite @Elastic to the channel'
+    );
+  });
+
+  it('reopens the list when the still-focused field is clicked after Enter', async () => {
+    availableChannels([{ channel: 'C0ALERTS01', displayName: 'alerts' }]);
+    setup();
+
+    const input = await openConnectChannel();
+    enterChannel(input, 'C0123456789');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    fireEvent.click(input);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
   });
 
   it('rejects a pasted id that is already connected without counting it', async () => {
@@ -481,6 +502,23 @@ describe('SlackChannelsSection', () => {
     );
     fireEvent.click(screen.getByTestId('streamsSlackAppRefreshAvailableChannels'));
     expect(refetchChannels).toHaveBeenCalled();
+  });
+
+  it('says the channel list could not load, so a failed refresh is not mistaken for no news', async () => {
+    mockUseAvailableChannels.mockReturnValue({
+      channels: [{ channel: 'C0ALERTS01', displayName: 'alerts' }],
+      isLoading: false,
+      isFetching: false,
+      isError: true,
+      isTruncated: false,
+      refetch: refetchChannels,
+    });
+    setup();
+
+    await openConnectChannel();
+    expect(screen.getByTestId('streamsSlackAppChannelInputHelp')).toHaveTextContent(
+      'Couldn’t load the channel list'
+    );
   });
 
   it('shows an Unbind button for a connected channel and opens a confirm modal', async () => {

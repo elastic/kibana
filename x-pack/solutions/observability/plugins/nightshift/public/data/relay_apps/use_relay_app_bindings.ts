@@ -26,6 +26,7 @@ const UNBIND_CHANNEL_ROUTE = `/internal/significant_events/apps/slack/bindings/{
 
 export const RELAY_APP_BINDINGS_QUERY_KEY = ['relayAppConnectionBindings'] as const;
 export const RELAY_APP_AVAILABLE_CHANNELS_QUERY_KEY = ['relayAppAvailableChannels'] as const;
+const ALL_BINDINGS_QUERY_KEY = [...RELAY_APP_BINDINGS_QUERY_KEY, 'all'] as const;
 
 /** Stable reference for the loading/empty state so the table `items` prop stays referentially equal. */
 const EMPTY_BINDINGS: SlackChannelBinding[] = [];
@@ -65,7 +66,7 @@ export function useAllRelayAppBindings({
   } = useKibana();
 
   const query = useQuery({
-    queryKey: [...RELAY_APP_BINDINGS_QUERY_KEY, 'all'],
+    queryKey: ALL_BINDINGS_QUERY_KEY,
     queryFn: async ({ signal }) => {
       const bindings: SlackChannelBinding[] = [];
       let cursor: string | undefined;
@@ -212,40 +213,57 @@ export function useBindChannels(): UseBindChannels {
   } = useKibana();
   const queryClient = useQueryClient();
 
-  const mutation = useMutation<ChannelBindFailure[], Error, ChannelToBind[]>({
+  const mutation = useMutation<
+    { connected: ChannelToBind[]; failures: ChannelBindFailure[] },
+    Error,
+    ChannelToBind[]
+  >({
     mutationFn: async (channels) => {
-      const connected: string[] = [];
+      const connected: ChannelToBind[] = [];
       const failures: ChannelBindFailure[] = [];
       for (const channel of channels) {
         try {
           await http.post<SlackAppBindChannelResponse>(
             buildPath(BIND_CHANNEL_ROUTE, { channelId: channel.channelId })
           );
-          connected.push(channel.label);
+          connected.push(channel);
         } catch (error) {
           failures.push({ ...channel, failure: toBindFailure(error) });
         }
       }
-      if (connected.length > 0) {
-        notifications.toasts.addSuccess({
-          title: i18n.translate('xpack.nightshift.settings.apps.bindChannelsSuccessTitle', {
-            defaultMessage:
-              '{count, plural, one {{channel} connected} other {# Slack channels connected}}',
-            values: { count: connected.length, channel: connected[0] },
-          }),
-          text: i18n.translate('xpack.nightshift.settings.apps.bindChannelsSuccessText', {
-            defaultMessage:
-              '@Elastic posted a confirmation in {count, plural, one {the channel} other {each channel}} and will answer mentions there.',
-            values: { count: connected.length },
-          }),
-        });
-      }
-      return failures;
+      return { connected, failures };
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: RELAY_APP_BINDINGS_QUERY_KEY }),
   });
 
-  return { bindAll: mutation.mutateAsync, isLoading: mutation.isLoading };
+  const bindAll = async (channels: ChannelToBind[]): Promise<ChannelBindFailure[]> => {
+    const { connected, failures } = await mutation.mutateAsync(channels);
+    if (connected.length > 0) {
+      // mutateAsync resolves after onSettled's refetch, so the cache can name a pasted channel.
+      const [{ channelId, label }] = connected;
+      const binding = queryClient
+        .getQueryData<{ bindings: SlackChannelBinding[] }>(ALL_BINDINGS_QUERY_KEY)
+        ?.bindings.find(({ channel }) => channel === channelId);
+      notifications.toasts.addSuccess({
+        title: i18n.translate('xpack.nightshift.settings.apps.bindChannelsSuccessTitle', {
+          defaultMessage:
+            '{count, plural, one {{channel} connected} other {# Slack channels connected}}',
+          values: {
+            count: connected.length,
+            channel: binding ? formatChannelLabel(binding) : label,
+          },
+        }),
+        text: i18n.translate('xpack.nightshift.settings.apps.bindChannelsSuccessText', {
+          defaultMessage:
+            '@Elastic posted a confirmation in {count, plural, one {the channel} other {each channel}} and will answer mentions there.',
+          values: { count: connected.length },
+        }),
+      });
+    }
+    return failures;
+  };
+
+  return { bindAll, isLoading: mutation.isLoading };
 }
 
 export interface UseUnbindChannel {

@@ -92,8 +92,15 @@ const pastedChannelOption = (channelId: string): ChannelOption => ({
   prepend: <EuiIcon type="lock" size="s" aria-label={privateChannelLabels.name} />,
 });
 
-// Click telemetry collects `aria-label`, and EUI names each chip's remove button after its label.
-const ChipsWithoutChannelInLabels = ({ children }: { children: React.ReactNode }) => (
+// Click telemetry collects `aria-label`, and EUI names each chip's remove button after its label,
+// so the buttons are named by position instead.
+const ChipsWithoutChannelInLabels = ({
+  labels,
+  children,
+}: {
+  labels: readonly string[];
+  children: React.ReactNode;
+}) => (
   <EuiI18nConsumer>
     {(context) => (
       <EuiContext
@@ -101,10 +108,11 @@ const ChipsWithoutChannelInLabels = ({ children }: { children: React.ReactNode }
           ...context,
           mapping: {
             ...context.mapping,
-            'euiComboBoxPill.removeSelection': i18n.translate(
-              'xpack.nightshift.settings.apps.slackChannelRemoveChip',
-              { defaultMessage: 'Remove channel from selection' }
-            ),
+            'euiComboBoxPill.removeSelection': ({ children: label }: { children?: unknown }) =>
+              i18n.translate('xpack.nightshift.settings.apps.slackChannelRemoveChip', {
+                defaultMessage: 'Remove channel {position} from selection',
+                values: { position: labels.indexOf(String(label)) + 1 },
+              }),
           },
         }}
       >
@@ -135,6 +143,7 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
     channels,
     isLoading: isLoadingChannels,
     isFetching: isFetchingChannels,
+    isError: isChannelsError,
     isTruncated,
     refetch: refetchChannels,
   } = useAvailableChannels();
@@ -144,11 +153,17 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
   const [hasMatchingOptions, setHasMatchingOptions] = useState(true);
   const [failures, setFailures] = useState<ChannelBindFailure[]>([]);
   // EuiComboBox keeps its list open after a created option, where it covers the dialog's buttons.
-  // It has no open/close prop, so suggestions stay off until the user types or focuses the field.
+  // It has no open/close prop, so suggestions stay off until the user types in, focuses or clicks
+  // the field.
   const [isListHidden, setIsListHidden] = useState(false);
+  // Kept apart from the bindings, which still lack them if the refetch after Connect fails.
+  const [justConnectedIds, setJustConnectedIds] = useState<readonly string[]>([]);
   const titleId = useGeneratedHtmlId();
 
-  const connectedIds = useMemo(() => new Set(bindings.map(({ channel }) => channel)), [bindings]);
+  const connectedIds = useMemo(
+    () => new Set([...bindings.map(({ channel }) => channel), ...justConnectedIds]),
+    [bindings, justConnectedIds]
+  );
   // The available list isn't refetched after a partial Connect, so drop what just connected.
   const channelOptions = useMemo<ChannelOption[]>(
     () =>
@@ -184,7 +199,6 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
     const channelId = parseSlackChannelInput(input);
     if (channelId === undefined || connectedIds.has(channelId)) return false;
     setSelectedIds((ids) => (ids.includes(channelId) ? ids : [...ids, channelId]));
-    setFailures([]);
     setIsListHidden(true);
     return true;
   };
@@ -194,10 +208,23 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
     bindAll(toBind.map(({ value, label }) => ({ channelId: value, label })))
       .then((failed) => {
         if (failed.length === 0) return onConnected();
-        setSelectedIds(failed.map(({ channelId }) => channelId));
+        const failedIds = failed.map(({ channelId }) => channelId);
+        setJustConnectedIds((ids) => [
+          ...ids,
+          ...toBind.flatMap(({ value }) => (failedIds.includes(value) ? [] : [value])),
+        ]);
+        setSelectedIds(failedIds);
         setFailures(failed);
       })
       .catch(() => undefined);
+  };
+
+  // Events also bubble up from the chips' and the clear button's buttons, and through the portal
+  // from the list, where a click on "Connect channel ID" must leave the list hidden.
+  const showListFromField = ({ target, currentTarget }: React.SyntheticEvent<HTMLElement>) => {
+    if (target instanceof Element && currentTarget.contains(target) && !target.closest('button')) {
+      setIsListHidden(false);
+    }
   };
 
   // A close mid-bind would hide which channels failed.
@@ -205,15 +232,20 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
     if (!isLoading) onClose();
   };
 
-  const helpText = isTruncated
-    ? i18n.translate('xpack.nightshift.settings.apps.slackChannelsTruncatedHelp', {
+  const helpText = isChannelsError
+    ? i18n.translate('xpack.nightshift.settings.apps.slackChannelsLoadFailedHelp', {
         defaultMessage:
-          'Not seeing your channel? Paste its channel ID or a link copied from Slack. @Elastic posts the ID when you invite it.',
+          'Couldn’t load the channel list. Paste a channel ID or a link copied from Slack. @Elastic posts the ID when you invite it.',
       })
-    : i18n.translate('xpack.nightshift.settings.apps.slackChannelsInputHelp', {
-        defaultMessage:
-          'Search public channels @Elastic was invited to, or paste a channel ID to connect a private one. @Elastic posts the ID when you invite it.',
-      });
+    : isTruncated
+      ? i18n.translate('xpack.nightshift.settings.apps.slackChannelsTruncatedHelp', {
+          defaultMessage:
+            'Not seeing your channel? Paste its channel ID or a link copied from Slack. @Elastic posts the ID when you invite it.',
+        })
+      : i18n.translate('xpack.nightshift.settings.apps.slackChannelsInputHelp', {
+          defaultMessage:
+            'Search public channels @Elastic was invited to, or paste a channel ID to connect a private one. @Elastic posts the ID when you invite it.',
+        });
   const inputError = isTypedConnected
     ? i18n.translate('xpack.nightshift.settings.apps.slackChannelAlreadyConnected', {
         defaultMessage: 'This channel is already connected to this project.',
@@ -238,7 +270,7 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
         </EuiModalHeaderTitle>
       </EuiModalHeader>
       <EuiModalBody>
-        <ChipsWithoutChannelInLabels>
+        <ChipsWithoutChannelInLabels labels={selected.map(({ label }) => label)}>
           <EuiFormRow
             fullWidth
             label={i18n.translate('xpack.nightshift.settings.apps.slackChannelsLabel', {
@@ -278,8 +310,11 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
               selectedOptions={selected}
               noSuggestions={isListHidden}
               onChange={(next) => {
-                setSelectedIds(next.flatMap(({ value }) => (value === undefined ? [] : [value])));
-                setFailures([]);
+                const ids = next.flatMap(({ value }) => (value === undefined ? [] : [value]));
+                setSelectedIds(ids);
+                setFailures((current) =>
+                  current.filter(({ channelId }) => ids.includes(channelId))
+                );
                 setIsListHidden(false);
               }}
               onSearchChange={(value, hasMatches) => {
@@ -287,10 +322,8 @@ export function ConnectChannelModal({ onClose, onConnected }: ConnectChannelModa
                 setHasMatchingOptions(hasMatches ?? true);
                 if (value) setIsListHidden(false);
               }}
-              // onFocus also bubbles up from the chips' and the clear button's buttons.
-              onFocus={({ target }) => {
-                if (target instanceof HTMLInputElement) setIsListHidden(false);
-              }}
+              onFocus={showListFromField}
+              onClick={showListFromField}
               onCreateOption={canCreate ? onCreateOption : undefined}
               customOptionText={i18n.translate(
                 'xpack.nightshift.settings.apps.slackChannelCustomOptionById',

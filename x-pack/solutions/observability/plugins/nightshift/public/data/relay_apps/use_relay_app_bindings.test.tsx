@@ -239,6 +239,54 @@ describe('useBindChannels', () => {
       expect.objectContaining({ title: '#general connected' })
     );
   });
+
+  it('names a pasted private channel from the refetched bindings', async () => {
+    httpPost.mockResolvedValue({ status: 'bound' });
+    httpGet.mockResolvedValueOnce({ bindings: [] }).mockResolvedValueOnce({
+      bindings: [{ channel: 'G123', visibility: 'private', status: 'bound_to_self' }],
+    });
+    const { wrapper } = createSetup();
+    const { result } = renderHook(
+      () => {
+        useAllRelayAppBindings();
+        return useBindChannels();
+      },
+      { wrapper }
+    );
+    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      await result.current.bindAll([{ channelId: 'G123', label: 'G123' }]);
+    });
+
+    expect(addSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Private · G123 connected' })
+    );
+  });
+
+  it('sends the next bind only after the previous one settles', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    httpPost
+      .mockReturnValueOnce(new Promise((resolve) => (release = resolve)))
+      .mockResolvedValueOnce({ status: 'bound' });
+    const { wrapper } = createSetup();
+    const { result } = renderHook(() => useBindChannels(), { wrapper });
+
+    let done: Promise<ChannelBindFailure[]> = Promise.resolve([]);
+    await act(async () => {
+      done = result.current.bindAll([
+        { channelId: 'C1', label: '#alerts' },
+        { channelId: 'C2', label: '#ops' },
+      ]);
+    });
+    expect(httpPost).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      release({ status: 'bound' });
+      await done;
+    });
+    expect(httpPost).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('useUnbindChannel', () => {
