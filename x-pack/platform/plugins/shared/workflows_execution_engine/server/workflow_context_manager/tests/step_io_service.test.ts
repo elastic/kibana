@@ -535,6 +535,36 @@ describe('StepIoService flush', () => {
     expect(calls).toBe(1);
   });
 
+  it('includes the create failure in the flush error', async () => {
+    const service = new StepIoService({
+      ioClient: {
+        getByIds: jest.fn(),
+        bulkCreate: jest.fn(async () => ({
+          errors: true,
+          items: [
+            {
+              id: 'output:a',
+              index: 'idx',
+              error: { type: 'mapper_parsing_exception', reason: 'failed to parse' },
+            },
+          ],
+        })),
+      } as unknown as ExecutionsIoClient,
+      logger: loggerMock.create(),
+    });
+
+    service.write({
+      executionId: 'a',
+      contextId: 'a',
+      type: 'output',
+      value: { ok: true },
+    });
+
+    await expect(service.flush()).rejects.toThrow(
+      'output:a mapper_parsing_exception: failed to parse'
+    );
+  });
+
   it('keeps an unsent payload when an earlier create fails and does not resend the failed one', async () => {
     const created: string[][] = [];
     const service = new StepIoService({

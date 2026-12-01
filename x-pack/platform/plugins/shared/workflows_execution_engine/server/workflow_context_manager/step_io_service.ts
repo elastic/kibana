@@ -12,6 +12,7 @@ import { StepIoCache } from './step_io_cache';
 import type { OutputSizeStats } from '../lib/telemetry/events/workflows_execution/types';
 import type { ExecutionsIoClient } from '../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { EsExecutionIo } from '../repositories/data_access_layer/implementations/executions_io/types';
+import type { BulkItemResponse } from '../repositories/data_access_layer/types';
 import { safeOutputSize } from '../step/errors';
 
 export type StepIoBatchValue = JsonValue | null | undefined;
@@ -214,7 +215,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
           documents: batch,
         });
         if (response.errors) {
-          throw new Error('Failed to store step input or output');
+          throw new Error(ioStoreFailureMessage(response.items));
         }
         this.removeAttemptedEntries(batch);
       } catch (err) {
@@ -336,4 +337,23 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     }
     return ids.filter((id) => found.has(id)).map((id) => found.get(id) as EsExecutionIo);
   }
+}
+
+const MAX_IO_STORE_FAILURES = 3;
+const MAX_IO_STORE_FAILURE_REASON_LENGTH = 300;
+
+/** Names the create failures so the execution error can keep the original cause. */
+function ioStoreFailureMessage(items: readonly BulkItemResponse[]): string {
+  const failures = items.filter((item) => item.error);
+  if (failures.length === 0) {
+    return 'Failed to store step input or output';
+  }
+  const shown = failures.slice(0, MAX_IO_STORE_FAILURES).map((item) => {
+    const type = item.error?.type ?? 'error';
+    const reason = (item.error?.reason ?? 'unknown').slice(0, MAX_IO_STORE_FAILURE_REASON_LENGTH);
+    return `${item.id} ${type}: ${reason}`;
+  });
+  const remaining = failures.length - shown.length;
+  const more = remaining > 0 ? `; ${remaining} more` : '';
+  return `${shown.join('; ')}${more}`;
 }

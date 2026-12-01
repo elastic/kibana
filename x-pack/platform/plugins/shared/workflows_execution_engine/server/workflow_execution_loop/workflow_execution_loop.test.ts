@@ -130,6 +130,7 @@ describe('workflowExecutionLoop', () => {
         type: 'ExecutionIoPersistError',
         message: 'Failed to store step input or output',
         retryable: false,
+        details: { cause: { type: 'Error', message: 'store failed' } },
       },
     });
     expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
@@ -138,6 +139,7 @@ describe('workflowExecutionLoop', () => {
         type: 'ExecutionIoPersistError',
         message: 'Failed to store step input or output',
         retryable: false,
+        details: { cause: { type: 'Error', message: 'store failed' } },
       })
     );
   });

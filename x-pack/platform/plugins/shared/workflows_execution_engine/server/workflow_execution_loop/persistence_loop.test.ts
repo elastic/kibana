@@ -217,6 +217,7 @@ describe('persistenceLoop', () => {
         type: 'ExecutionIoPersistError',
         message: 'Failed to store step input or output',
         retryable: false,
+        details: { cause: { type: 'Error', message: 'store failed' } },
       },
     });
     expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
@@ -225,6 +226,7 @@ describe('persistenceLoop', () => {
         type: 'ExecutionIoPersistError',
         message: 'Failed to store step input or output',
         retryable: false,
+        details: { cause: { type: 'Error', message: 'store failed' } },
       })
     );
   });
@@ -244,6 +246,7 @@ describe('persistenceLoop', () => {
         type: 'ExecutionIoPersistError',
         message: 'Failed to store step input or output',
         retryable: false,
+        details: { cause: { type: 'Error', message: 'store failed' } },
       },
     });
     expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalled();
@@ -253,6 +256,7 @@ describe('persistenceLoop', () => {
         type: 'ExecutionIoPersistError',
         message: 'Failed to store step input or output',
         retryable: false,
+        details: { cause: { type: 'Error', message: 'store failed' } },
       })
     );
   });

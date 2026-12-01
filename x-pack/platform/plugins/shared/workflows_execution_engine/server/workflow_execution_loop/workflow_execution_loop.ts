@@ -118,8 +118,8 @@ export async function workflowExecutionLoop(params: WorkflowExecutionLoopParams)
   const finalStateFlushSpan = apm.startSpan('final state flush', 'workflow', 'persistence');
   try {
     await params.stepIoService.flush();
-  } catch {
-    recordUnstoredIo(params.workflowExecutionState, workflowExecutionCursor);
+  } catch (error) {
+    recordUnstoredIo(params.workflowExecutionState, workflowExecutionCursor, error);
     workflowExecutionCursor.stop();
   }
   await params.workflowExecutionState.flushWorkflowAndSteps();

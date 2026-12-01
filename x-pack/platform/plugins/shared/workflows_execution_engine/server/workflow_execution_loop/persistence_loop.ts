@@ -21,10 +21,22 @@ const PRESERVED_IO_FAILURE_STATUSES = new Set<ExecutionStatus>([
   ExecutionStatus.SKIPPED,
 ]);
 
+const MAX_IO_PERSIST_CAUSE_LENGTH = 1000;
+
+/** Keeps the thrown failure on the execution error without replacing the stable message. */
+function ioPersistCause(cause: unknown): { type: string; message: string } {
+  const error = cause instanceof Error ? cause : new Error(String(cause));
+  return {
+    type: error.name || 'Error',
+    message: error.message.slice(0, MAX_IO_PERSIST_CAUSE_LENGTH),
+  };
+}
+
 /** Fails the execution and records the cursor error when step payloads could not be stored. */
 export function recordUnstoredIo(
   state: WorkflowExecutionState,
-  cursor: WorkflowExecutionCursorApi
+  cursor: WorkflowExecutionCursorApi,
+  cause: unknown
 ): void {
   const execution = state.getWorkflowExecution();
   if (execution.error || PRESERVED_IO_FAILURE_STATUSES.has(execution.status)) {
@@ -34,6 +46,7 @@ export function recordUnstoredIo(
     type: 'ExecutionIoPersistError',
     message: 'Failed to store step input or output',
     retryable: false,
+    details: { cause: ioPersistCause(cause) },
   });
   state.updateWorkflowExecution({
     status: ExecutionStatus.FAILED,
@@ -58,8 +71,8 @@ export async function flushState(
     (async () => {
       try {
         await params.stepIoService.flush();
-      } catch {
-        recordUnstoredIo(params.workflowExecutionState, params.workflowExecutionCursor);
+      } catch (error) {
+        recordUnstoredIo(params.workflowExecutionState, params.workflowExecutionCursor, error);
         params.workflowExecutionCursor.stop();
       }
       await params.workflowExecutionState.flushWorkflowAndSteps();
