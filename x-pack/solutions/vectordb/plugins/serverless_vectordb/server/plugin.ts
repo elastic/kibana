@@ -68,16 +68,28 @@ export class ServerlessVectordbPlugin implements Plugin<
     // Data views no longer become the default on creation, so set it explicitly, and before creating
     // the view: if the write fails, nothing is created and the next startup retries both, while a
     // completed bootstrap never touches the setting again (an admin may clear it on purpose).
-    // getDefault is null for an unset or stale setting only, so a valid default is kept.
-    if (!(await dataViewsService.getDefault(false))) {
+    // getDefault is null for an unset or stale setting only, so a valid default is kept, and a
+    // setting already pointing at the view (e.g. a pinned override) is left alone.
+    const previousDefaultId = await dataViewsService.getDefaultId();
+    const shouldSetDefault =
+      previousDefaultId !== 'default_all_data_id' && !(await dataViewsService.getDefault(false));
+    if (shouldSetDefault) {
       await dataViewsService.setDefault('default_all_data_id', true);
     }
-    await dataViewsService.createAndSave({
-      allowNoIndex: false,
-      name: 'default:all-data',
-      title: '*,-.*',
-      id: 'default_all_data_id',
-    });
+    try {
+      await dataViewsService.createAndSave({
+        allowNoIndex: false,
+        name: 'default:all-data',
+        title: '*,-.*',
+        id: 'default_all_data_id',
+      });
+    } catch (e) {
+      // don't leave the setting pointing at a view that was never created
+      if (shouldSetDefault) {
+        await dataViewsService.setDefault(previousDefaultId, true).catch(() => {});
+      }
+      throw e;
+    }
   }
 
   public stop() {}

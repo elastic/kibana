@@ -18,6 +18,7 @@ const createFakeDataViews = (initialDefault: string | null, onCreate?: () => Pro
     get: jest.fn(async (id: string) => {
       if (!views.has(id)) throw new Error('not found');
     }),
+    getDefaultId: jest.fn(async () => defaultIndex),
     getDefault: jest.fn(async () =>
       defaultIndex && views.has(defaultIndex) ? defaultIndex : null
     ),
@@ -70,6 +71,20 @@ describe('ServerlessSearchPlugin default data view bootstrap', () => {
     await fake.start();
     expect(fake.service.createAndSave).toHaveBeenCalledTimes(1);
     expect(fake.getDefaultIndex()).toBe('default_all_data_id');
+  });
+
+  it('restores the previous setting when creating the view fails', async () => {
+    const fake = createFakeDataViews('deleted-id');
+    fake.service.createAndSave.mockRejectedValueOnce(new Error('create failed'));
+    await fake.start();
+    expect(fake.getDefaultIndex()).toBe('deleted-id');
+  });
+
+  it('creates the view without rewriting a setting that already points at it', async () => {
+    const fake = createFakeDataViews('default_all_data_id');
+    await fake.start();
+    expect(fake.service.setDefault).not.toHaveBeenCalled();
+    expect(fake.service.createAndSave).toHaveBeenCalledTimes(1);
   });
 
   it('does not restore a default an admin cleared after bootstrap', async () => {
