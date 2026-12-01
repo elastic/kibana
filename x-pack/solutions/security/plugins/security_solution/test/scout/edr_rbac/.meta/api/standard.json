@@ -1,5 +1,5 @@
 {
-  "sha1": "ee02f42325772b19044535d31f85f3e23147ddc3",
+  "sha1": "031865fb13eb0cdbe1ee6a2eaab164e8b8d8de69",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -33,8 +33,8 @@
       }
     },
     {
-      "id": "c10239bffd694d2-68ba326917b9e4e",
-      "title": "deprecated siem app: and api: actions pins the app: and api: actions of every siem privilege",
+      "id": "c10239bffd694d2-74fa29c5afdf6d4",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siem privilege",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -42,13 +42,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
-        "line": 312,
-        "column": 27
+        "line": 135,
+        "column": 7
       }
     },
     {
-      "id": "c10239bffd694d2-224e746cadf478e",
-      "title": "deprecated siem app: and api: actions keeps the actions the endpoint list relies on in siem",
+      "id": "c10239bffd694d2-604b49811ef9f5c",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siemV2 privilege",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -56,8 +56,50 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
-        "line": 322,
-        "column": 27
+        "line": 135,
+        "column": 7
+      }
+    },
+    {
+      "id": "c10239bffd694d2-ea82614579fb6ac",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siemV3 privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 135,
+        "column": 7
+      }
+    },
+    {
+      "id": "c10239bffd694d2-5951a506d8f4785",
+      "title": "deprecated `siem` versions keep their app: and api: actions pins the app: and api: actions of every siemV4 privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 135,
+        "column": 7
+      }
+    },
+    {
+      "id": "c10239bffd694d2-dd2c744f602070f",
+      "title": "deprecated `siem` versions keep their app: and api: actions keeps the actions the endpoint list relies on in every deprecated version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/siem_deprecated_app_api_actions.spec.ts",
+        "line": 152,
+        "column": 2
       }
     },
     {
