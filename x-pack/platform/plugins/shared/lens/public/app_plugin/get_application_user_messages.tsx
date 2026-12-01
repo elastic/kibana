@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { CoreStart } from '@kbn/core/public';
-import type { Dispatch } from 'redux-toolkit-v1';
+import type { Dispatch } from '@reduxjs/toolkit';
 import { partition } from 'lodash';
 import type {
   DataViewsState,
@@ -348,7 +348,7 @@ export const useApplicationUserMessages = ({
           })
         : []),
       ...(visualizationState?.activeId && visualizationState.state
-        ? visualization?.getUserMessages?.(visualizationState.state, {
+        ? (visualization?.getUserMessages?.(visualizationState.state, {
             frame: framePublicAPI,
             setState: (newStateOrUpdater) => {
               dispatch(
@@ -361,7 +361,7 @@ export const useApplicationUserMessages = ({
                 })
               );
             },
-          }) ?? []
+          }) ?? [])
         : []),
       ...getApplicationUserMessages({
         visualizationType,

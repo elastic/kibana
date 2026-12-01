@@ -163,7 +163,7 @@ export function UnifiedHistogramChart({
   const isEsql = dataSource.kind === 'esql';
   const hasLensSuggestions = Boolean(
     isEsql &&
-      lensVisServiceCurrentSuggestionContext?.type === UnifiedHistogramSuggestionType.lensSuggestion
+    lensVisServiceCurrentSuggestionContext?.type === UnifiedHistogramSuggestionType.lensSuggestion
   );
 
   useTotalHits({
@@ -326,7 +326,7 @@ export function UnifiedHistogramChart({
     actions.push({
       label: editLabel,
       toolTipContent: editLabel,
-      iconType: 'lensApp',
+      iconType: 'pencil',
       'data-test-subj': 'unifiedHistogramEditVisualization',
       onClick: onEditVisualization,
     });

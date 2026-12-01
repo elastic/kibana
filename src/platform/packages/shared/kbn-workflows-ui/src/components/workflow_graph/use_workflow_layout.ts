@@ -13,6 +13,7 @@ import { useMemo } from 'react';
 import {
   computeTopologyFingerprint,
   ExecutionStatus,
+  getTriggerName,
   transformWorkflowToGraph,
 } from '@kbn/workflows';
 import type {
@@ -25,6 +26,7 @@ import type {
 } from '@kbn/workflows';
 import { computeWorkflowLayout } from './workflow_layout_pipeline';
 import type { LayoutSnapshot } from './workflow_layout_pipeline';
+import { useOptionalWorkflowsUiServices } from '../../context';
 
 /** Stable empty result used when no workflow is loaded, avoiding `as TransformResult` casts. */
 const EMPTY_TRANSFORM: TransformResult = {
@@ -50,7 +52,6 @@ const emptyBranchSignature = (items: StructureSequence): string[] =>
         )
       : []),
     ...(item.kind === 'container' ? emptyBranchSignature(item.body) : []),
-    ...(item.kind === 'step' && item.attached ? emptyBranchSignature(item.attached) : []),
     ...item.lanes.flatMap((lane) => emptyBranchSignature(lane.items)),
   ]);
 
@@ -95,14 +96,20 @@ export function useWorkflowLayout({
   onPerfMark,
   onLayoutFailed,
 }: UseWorkflowLayoutParams): UseWorkflowLayoutResult {
+  const services = useOptionalWorkflowsUiServices();
   const transformed: TransformResult = useMemo(() => {
     if (transformedProp) return transformedProp;
     if (!workflow) return EMPTY_TRANSFORM;
     const t0 = performance.now();
-    const next = transformWorkflowToGraph(workflow);
+    const next = transformWorkflowToGraph(workflow, (triggerType) =>
+      getTriggerName(
+        triggerType,
+        services?.workflowsExtensions.getTriggerDefinition(triggerType)?.title
+      )
+    );
     onPerfMark?.('transform_ms', performance.now() - t0);
     return next;
-  }, [transformedProp, workflow, onPerfMark]);
+  }, [transformedProp, workflow, onPerfMark, services]);
 
   // Stable string capturing only topology (step names/types/nesting/trigger
   // types). Non-structural edits (descriptions, params, expressions) produce
@@ -360,7 +367,8 @@ export function useWorkflowLayout({
       const label = typeof data.label === 'string' ? data.label : undefined;
       const explicitExec = stepExecutionMap?.[label ?? n.id] ?? stepExecutionMap?.[n.id];
       const exec =
-        explicitExec ?? (n.type === 'trigger' ? syntheticTriggerExecution ?? undefined : undefined);
+        explicitExec ??
+        (n.type === 'trigger' ? (syntheticTriggerExecution ?? undefined) : undefined);
 
       return {
         id: n.id,
@@ -485,7 +493,7 @@ export function useWorkflowLayout({
         const sourceExec =
           getExec(e.source) ??
           (nodeById.get(e.source)?.type === 'trigger'
-            ? syntheticTriggerExecution ?? undefined
+            ? (syntheticTriggerExecution ?? undefined)
             : undefined);
         traversed = sourceExec?.status === ExecutionStatus.COMPLETED;
       }

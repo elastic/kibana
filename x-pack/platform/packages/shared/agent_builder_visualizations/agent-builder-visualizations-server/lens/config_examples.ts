@@ -7,7 +7,8 @@
 
 import type { z } from '@kbn/zod';
 import { SupportedChartType } from '@kbn/agent-builder-common/tools/tool_result';
-import { KbnPalette, getPalettes } from '@kbn/palettes';
+import { KbnPalette } from '@kbn/palettes';
+import { getPalettes } from '@kbn/palettes';
 import type { ChartTypeRegistry } from './chart_type_registry';
 
 type ConfigInput<T extends SupportedChartType> = z.input<ChartTypeRegistry[T]['schema']>;
@@ -15,11 +16,12 @@ type ConfigInput<T extends SupportedChartType> = z.input<ChartTypeRegistry[T]['s
 type WithoutDataSource<T> = T extends unknown ? Omit<T, 'data_source'> : never;
 
 /** A Lens config as the model writes it. The system injects every `data_source`. */
-export type AuthoredLensConfig<T extends SupportedChartType> = ConfigInput<T> extends {
-  layers: Array<infer Layer>;
-}
-  ? Omit<ConfigInput<T>, 'layers'> & { layers: Array<WithoutDataSource<Layer>> }
-  : WithoutDataSource<ConfigInput<T>>;
+export type AuthoredLensConfig<T extends SupportedChartType> =
+  ConfigInput<T> extends {
+    layers: Array<infer Layer>;
+  }
+    ? Omit<ConfigInput<T>, 'layers'> & { layers: Array<WithoutDataSource<Layer>> }
+    : WithoutDataSource<ConfigInput<T>>;
 
 export interface LensConfigExample {
   /** The data shape or request the example fits. */

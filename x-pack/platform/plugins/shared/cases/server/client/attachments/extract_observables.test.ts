@@ -7,7 +7,11 @@
 
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
 import { type Case, type Observable } from '../../../common/types/domain';
-import { OBSERVABLE_TYPE_IPV4, SECURITY_SOLUTION_OWNER } from '../../../common/constants';
+import {
+  MAX_OBSERVABLE_VALUE_LENGTH,
+  OBSERVABLE_TYPE_IPV4,
+  SECURITY_SOLUTION_OWNER,
+} from '../../../common/constants';
 import { LICENSING_CASE_OBSERVABLES_FEATURE } from '../../common/constants';
 import {
   COMMENT_ATTACHMENT_TYPE,
@@ -25,7 +29,7 @@ const caseSO = mockCases[0];
 type AlertMgetDoc = NonNullable<Awaited<ReturnType<AlertService['getAlerts']>>>['docs'][number];
 
 const makeEcsDoc = (source: Record<string, unknown>): AlertMgetDoc =>
-  ({ _source: source, _id: 'doc-1', _index: 'index-1' } as unknown as AlertMgetDoc);
+  ({ _source: source, _id: 'doc-1', _index: 'index-1' }) as unknown as AlertMgetDoc;
 
 const makeCase = (extractObservables: boolean): Case =>
   ({
@@ -34,7 +38,7 @@ const makeCase = (extractObservables: boolean): Case =>
     settings: { syncAlerts: true, extractObservables },
     observables: [],
     total_observables: 0,
-  } as unknown as Case);
+  }) as unknown as Case;
 
 const alertAttachment: UnifiedAttachmentPayload = {
   type: SECURITY_ALERT_ATTACHMENT_TYPE,
@@ -280,6 +284,90 @@ describe('extractAndAddObservables', () => {
       expect(payload).not.toHaveProperty('observables');
     });
 
+    it('returns the patched case with the new observables and version', async () => {
+      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      alertsService.getAlerts.mockResolvedValue({
+        docs: [makeEcsDoc({ 'source.ip': '1.2.3.4' })],
+      });
+      caseService.getCase.mockResolvedValue(caseSO);
+      caseService.patchCase.mockImplementation(async ({ updatedAttributes }) => ({
+        id: caseSO.id,
+        type: caseSO.type,
+        version: 'patched-version',
+        attributes: updatedAttributes,
+        references: [],
+      }));
+
+      const res = await extractAndAddObservables(
+        'case-1',
+        [alertAttachment],
+        makeCase(true),
+        clientArgs
+      );
+
+      expect(res?.version).toBe('patched-version');
+      expect(res?.attributes.observables).toEqual([
+        expect.objectContaining({ typeKey: OBSERVABLE_TYPE_IPV4.key, value: '1.2.3.4' }),
+      ]);
+      expect(res?.attributes.total_observables).toBe(1);
+    });
+
+    it('skips an over-length value, persists the rest, and logs only the count', async () => {
+      const overLengthValue = 'h'.repeat(MAX_OBSERVABLE_VALUE_LENGTH + 1);
+      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      alertsService.getAlerts.mockResolvedValue({
+        docs: [makeEcsDoc({ 'source.ip': '1.2.3.4', 'host.name': overLengthValue })],
+      });
+      caseService.getCase.mockResolvedValue(caseSO);
+      caseService.patchCase.mockResolvedValue(caseSO);
+
+      await extractAndAddObservables('case-1', [alertAttachment], makeCase(true), clientArgs);
+
+      const [[patchArgs]] = caseService.patchCase.mock.calls;
+      expect(patchArgs.updatedAttributes.observables).toEqual([
+        expect.objectContaining({ value: '1.2.3.4' }),
+      ]);
+      expect(clientArgs.logger.warn).toHaveBeenCalledWith(
+        '[extractAndAddObservables] Skipped 1 observable(s) for case case-1: the value exceeds the maximum length'
+      );
+      expect(JSON.stringify((clientArgs.logger.warn as jest.Mock).mock.calls)).not.toContain(
+        overLengthValue
+      );
+    });
+
+    it('keeps a value of exactly the maximum length', async () => {
+      const maxLengthValue = 'h'.repeat(MAX_OBSERVABLE_VALUE_LENGTH);
+      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      alertsService.getAlerts.mockResolvedValue({
+        docs: [makeEcsDoc({ 'host.name': maxLengthValue })],
+      });
+      caseService.getCase.mockResolvedValue(caseSO);
+      caseService.patchCase.mockResolvedValue(caseSO);
+
+      await extractAndAddObservables('case-1', [alertAttachment], makeCase(true), clientArgs);
+
+      const [[patchArgs]] = caseService.patchCase.mock.calls;
+      expect(patchArgs.updatedAttributes.observables).toEqual([
+        expect.objectContaining({ value: maxLengthValue }),
+      ]);
+      expect(clientArgs.logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('does not read or write the case when every extracted value is over-length', async () => {
+      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
+      alertsService.getAlerts.mockResolvedValue({
+        docs: [makeEcsDoc({ 'host.name': 'h'.repeat(MAX_OBSERVABLE_VALUE_LENGTH + 1) })],
+      });
+
+      await extractAndAddObservables('case-1', [alertAttachment], makeCase(true), clientArgs);
+
+      expect(caseService.getCase).not.toHaveBeenCalled();
+      expect(caseService.patchCase).not.toHaveBeenCalled();
+      expect(clientArgs.logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Skipped 1 observable(s)')
+      );
+    });
+
     it('skips patchCase when extracted observables array is empty (no matching ECS fields)', async () => {
       licensingService.isAtLeastPlatinum.mockResolvedValue(true);
       alertsService.getAlerts.mockResolvedValue({
@@ -330,7 +418,9 @@ describe('extractAndAddObservables', () => {
       });
       const theCase = makeCase(true);
 
-      await extractAndAddObservables('case-1', [alertAttachment], theCase, clientArgs);
+      await expect(
+        extractAndAddObservables('case-1', [alertAttachment], theCase, clientArgs)
+      ).resolves.toBeUndefined();
 
       expect(caseService.patchCase).not.toHaveBeenCalled();
       expect(clientArgs.casesEventBus.emitObservablesAdded).not.toHaveBeenCalled();

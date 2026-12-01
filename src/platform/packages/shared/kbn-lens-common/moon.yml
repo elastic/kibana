@@ -37,6 +37,7 @@ dependsOn:
   - '@kbn/presentation-publishing'
   - '@kbn/coloring'
   - '@kbn/esql-types'
+  - '@kbn/esql-utils'
   - '@kbn/inspector-plugin'
   - '@kbn/embeddable-plugin'
   - '@kbn/interpreter'
@@ -81,6 +82,4 @@ fileGroups:
     - '**/*.ts'
     - '**/*.tsx'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

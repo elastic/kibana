@@ -1,5 +1,5 @@
 {
-  "sha1": "c935133b6cb1e59f2b35a59a706437506b718b62",
+  "sha1": "28193d67b0e38e21ed8eba662bbb068c72636ddd",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -53,8 +53,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/agent_nav_button.no_ab_privilege.spec.ts",
-        "line": 31,
-        "column": 33
+        "line": 34,
+        "column": 45
       }
     },
     {
@@ -106,6 +106,22 @@
       }
     },
     {
+      "id": "dd1570e686e88d3-0505d0e6fff5269",
+      "title": "GenAI Settings - Page Display on projects without the classic AI Assistant should display correct UI elements",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-vectordb",
+        "@cloud-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/page_display.agent_only.spec.ts",
+        "line": 19,
+        "column": 25
+      }
+    },
+    {
       "id": "cc5a0237ff66706-e71616709be1a8a",
       "title": "GenAI Settings - Page Display without Agent Builder Privileges should display correct UI elements without Agent Builder privileges",
       "expectedStatus": "passed",
@@ -139,8 +155,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/page_display.no_assistant_privilege.spec.ts",
-        "line": 31,
-        "column": 33
+        "line": 34,
+        "column": 45
       }
     },
     {
@@ -152,14 +168,12 @@
         "@local-serverless-security_complete",
         "@cloud-serverless-security_complete",
         "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete",
-        "@local-serverless-search",
-        "@cloud-serverless-search"
+        "@cloud-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/page_display.spec.ts",
-        "line": 26,
-        "column": 7
+        "line": 24,
+        "column": 25
       }
     },
     {

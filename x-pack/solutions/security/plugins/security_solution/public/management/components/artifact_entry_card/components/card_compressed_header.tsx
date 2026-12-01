@@ -23,12 +23,18 @@ import { DescriptionField } from './description_field';
 import { ArtifactEnabledStatus } from './artifact_enabled_status';
 
 export interface CardCompressedHeaderProps
-  extends Pick<CommonProps, 'data-test-subj'>,
+  extends
+    Pick<CommonProps, 'data-test-subj'>,
     Pick<
       ArtifactEntryCollapsibleCardProps,
       'onExpandCollapse' | 'expanded' | 'actions' | 'policies'
     > {
   artifact: ArtifactInfo;
+  /**
+   * The `id` of the card section toggled by the expand/collapse button. Only rendered while the card
+   * is expanded, hence optional
+   */
+  expandedSectionId?: string;
   /** When true, shows a read-only Enabled column aligned with the card grid header. */
   showEnabledColumn?: boolean;
 }
@@ -39,6 +45,7 @@ export const CardCompressedHeader = memo<CardCompressedHeaderProps>(
     onExpandCollapse,
     policies,
     actions,
+    expandedSectionId,
     expanded = false,
     showEnabledColumn = false,
     'data-test-subj': dataTestSubj,
@@ -58,6 +65,8 @@ export const CardCompressedHeader = memo<CardCompressedHeaderProps>(
           <CardExpandButton
             expanded={expanded}
             onClick={handleExpandCollapseClick}
+            itemName={artifact.name}
+            controlsId={expandedSectionId}
             data-test-subj={getTestId('expandCollapse')}
           />
         }
@@ -82,7 +91,13 @@ export const CardCompressedHeader = memo<CardCompressedHeaderProps>(
             />
           ) : undefined
         }
-        actionMenu={<CardActionsFlexItem actions={actions} data-test-subj={getTestId('actions')} />}
+        actionMenu={
+          <CardActionsFlexItem
+            actions={actions}
+            itemName={artifact.name}
+            data-test-subj={getTestId('actions')}
+          />
+        }
       />
     );
   }

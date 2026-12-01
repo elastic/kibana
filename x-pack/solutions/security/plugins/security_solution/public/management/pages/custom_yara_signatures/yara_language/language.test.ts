@@ -6,7 +6,7 @@
  */
 
 import { monaco } from '@kbn/code-editor';
-import { registerYaraLanguage, YARA_LANG_ID, YARA_THEME_ID } from '.';
+import { registerYaraLanguage, YARA_LANG_ID } from '.';
 import { buildYaraTheme } from './theme';
 import {
   BUILT_IN_KEYWORDS,
@@ -27,12 +27,10 @@ const tokenize = (text: string): TokenTuple[][] => {
   return monaco.editor
     .tokenize(text, YARA_LANG_ID)
     .map((lineTokens, lineIndex) =>
-      lineTokens.map(
-        ({ offset, type }, tokenIndex): TokenTuple => [
-          lines[lineIndex].slice(offset, lineTokens[tokenIndex + 1]?.offset),
-          type.replace(/\.yara$/, ''),
-        ]
-      )
+      lineTokens.map(({ offset, type }, tokenIndex): TokenTuple => [
+        lines[lineIndex].slice(offset, lineTokens[tokenIndex + 1]?.offset),
+        type.replace(/\.yara$/, ''),
+      ])
     );
 };
 
@@ -51,7 +49,7 @@ describe('YARA language', () => {
   });
 
   it('should register the theme', () => {
-    expect(monaco.editor.getLanguageThemeResolver(YARA_THEME_ID)).toBe(buildYaraTheme);
+    expect(monaco.editor.getLanguageThemeResolver(YARA_LANG_ID)).toBe(buildYaraTheme);
   });
 
   it('should tokenize identifiers and whitespace', () => {
@@ -320,9 +318,10 @@ describe('YARA language', () => {
       ['[10-]', ['10', '-']],
       ['[-]', ['-']],
     ])('should tokenize the %s jump', (jump, jumpContent) => {
-      const contentTokens = jumpContent.map(
-        (text): TokenTuple => [text, text === '-' ? 'operator' : 'number']
-      );
+      const contentTokens = jumpContent.map((text): TokenTuple => [
+        text,
+        text === '-' ? 'operator' : 'number',
+      ]);
 
       expect(tokenize(`={${jump}}`)).toEqual([
         [
