@@ -394,14 +394,7 @@ export const DISCOVER_SESSION_MODEL_VERSIONS: SavedObjectsModelVersionMap = {
     },
   },
   20: {
-    changes: [
-      {
-        type: 'mappings_addition',
-        addedMappings: {
-          historySequence: { type: 'integer', index: false, doc_values: false },
-        },
-      },
-    ],
+    changes: [],
     schemas: {
       forwardCompatibility: SCHEMA_DISCOVER_SESSION_V20.extends({}, { unknowns: 'ignore' }),
       create: SCHEMA_DISCOVER_SESSION_V20,

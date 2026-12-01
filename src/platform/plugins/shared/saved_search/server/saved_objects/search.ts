@@ -50,7 +50,6 @@ export const getSavedSearchObjectType = (
     properties: {
       title: { type: 'text' },
       description: { type: 'text' },
-      historySequence: { type: 'integer', index: false, doc_values: false },
     },
   },
   schemas: {

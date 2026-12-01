@@ -38,21 +38,8 @@ describe('model_versions', () => {
   describe('model version 20', () => {
     const modelVersion20 = DISCOVER_SESSION_MODEL_VERSIONS[20] as SavedObjectsFullModelVersion;
 
-    it('should add the non-indexed historySequence mapping', () => {
-      expect(modelVersion20.changes).toMatchInlineSnapshot(`
-        Array [
-          Object {
-            "addedMappings": Object {
-              "historySequence": Object {
-                "doc_values": false,
-                "index": false,
-                "type": "integer",
-              },
-            },
-            "type": "mappings_addition",
-          },
-        ]
-      `);
+    it('should not change the mappings', () => {
+      expect(modelVersion20.changes).toEqual([]);
     });
 
     it('should accept documents with and without historySequence', () => {
