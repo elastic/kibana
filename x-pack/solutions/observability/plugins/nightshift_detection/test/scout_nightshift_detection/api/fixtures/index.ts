@@ -36,7 +36,6 @@ export const COMMON_HEADERS = {
 
 export const TICK_PATH = 'internal/nightshift/detection/_tick';
 export const RECONCILE_PATH = 'internal/nightshift/detection/_reconcile';
-export const ACTIVITY_PATH = 'internal/nightshift/detection/activity';
 export const HEALTH_PATH = 'internal/nightshift/detection/health';
 export const RULES_PATH = 'api/alerting/v2/rules';
 const ENABLE_PATH = '/internal/nightshift/detection/service_account/_enable';
