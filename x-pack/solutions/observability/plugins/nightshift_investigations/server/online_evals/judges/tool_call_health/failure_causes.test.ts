@@ -112,6 +112,19 @@ describe('detectFailures', () => {
     expect(failures).toEqual([]);
   });
 
+  it('reads nothing from a listing whose grep pattern is not a literal', () => {
+    const failures = detectFailures([
+      bash(
+        "env | grep -E '^CONNECTOR_.*URL' | cut -d= -f1",
+        { stdout: 'CONNECTOR_CONFIG_URL' },
+        'es'
+      ),
+      bash('curl -sS "${CONNECTOR_CONFIG_APIURL:-http://localhost:9200}/"', { stdout: '{}' }, 'es'),
+    ]);
+
+    expect(failures).toEqual([]);
+  });
+
   it('does not blame a header variable for a malformed literal URL', () => {
     const failures = detectFailures([
       bash(
@@ -285,6 +298,11 @@ describe('detectFailures', () => {
         arguments: { file_path: '/workspace/missing.md' },
         result: [{ type: 'error', data: { message: 'File not found: /workspace/missing.md' } }],
       },
+      {
+        tool_id: 'nightshift_sandbox_view_file',
+        arguments: { file_path: '/workspace/wiki' },
+        result: [{ type: 'error', data: { message: 'File not found: /workspace/wiki' } }],
+      },
     ]);
 
     expect(failures).toEqual([
@@ -296,6 +314,7 @@ describe('detectFailures', () => {
         subjectKind: 'path',
       },
       { call: 3, cause: 'missing_path', subject: '/workspace/missing.md', subjectKind: 'path' },
+      { call: 4, cause: 'missing_path' },
     ]);
   });
 

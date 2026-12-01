@@ -154,21 +154,31 @@ describe('nightshift_tool_call_health', () => {
   });
 
   it("only keeps a model subject the call's arguments name whole", async () => {
+    const guide = '/workspace/.connector-docs/elastic.md';
     const prompt = judgeReturning({
-      failed_calls: [1],
-      failure_causes: [{ call: 1, cause: 'missing_path', subject: '/workspace/wiki' }],
+      failed_calls: [1, 2],
+      failure_causes: [
+        { call: 1, cause: 'missing_path', subject: `${guide}.bak` },
+        { call: 2, cause: 'missing_path', subject: guide },
+      ],
       empty_calls: [],
     });
 
     const { scores } = await evaluate(prompt, [
       {
-        tool_id: 'platform.core.search',
-        arguments: { query: 'ls /workspace/wiki-old' },
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: `cat ${guide}.bak2` },
+        result: [],
+      },
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: `cat \\\n${guide}` },
         result: [],
       },
     ]);
 
-    expect(scores[0].metadata).toEqual({ tags: ['cause:missing_path', 'source:agent'] });
+    expect(scores[0].explanation).not.toContain('call 1 used');
+    expect(scores[0].explanation).toContain(`call 2 used \`${guide}\``);
   });
 
   it('adds no tags when no call failed', async () => {

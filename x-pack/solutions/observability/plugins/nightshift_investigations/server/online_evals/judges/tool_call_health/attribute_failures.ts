@@ -30,6 +30,9 @@ export interface AttributedFailure extends DetectedFailure {
   foundIn: string[];
 }
 
+/** The tool ids of `nightshift_sandbox_bash`, `nightshift_sandbox_view_file` and the rest. */
+const SANDBOX_TOOL_PREFIX = 'nightshift_sandbox_';
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -76,7 +79,10 @@ export const attributeFailures = (
         ? { ...failure, source: 'our_warning', foundIn: warnings }
         : { ...failure, source: 'agent', foundIn: [] };
     }
-    if (subject && subjectKind && subjectKind !== 'query_word') {
+    // Only a call that ran in the sandbox shows the sandbox lacks a name. Agent Builder's own
+    // `bash` and file tools have a `/workspace` of their own, without the sandbox's files.
+    const inSandbox = steps[failure.call - 1]?.tool_id?.startsWith(SANDBOX_TOOL_PREFIX) ?? false;
+    if (subject && subjectKind && subjectKind !== 'query_word' && inSandbox) {
       const asCommand = subjectKind === 'command';
       const inOurs = findInText(ourText, subject, { asCommand });
       if (inOurs.length > 0) {

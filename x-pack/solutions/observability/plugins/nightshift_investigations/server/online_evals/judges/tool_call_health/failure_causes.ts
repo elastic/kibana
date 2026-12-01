@@ -289,7 +289,10 @@ const detectCallFailures = (call: ParsedCall): CallFailure[] => {
     call.toolId.endsWith('view_file') &&
     /does not exist|not found/i.test(`${call.error.slice(0, 300)}\n${call.text.slice(0, 300)}`)
   ) {
-    add('missing_path', { subject: call.command.trim(), subjectKind: 'path' });
+    // The tool gives the same error for a directory, which may well exist, so only a path to a
+    // file is named.
+    const path = call.command.trim();
+    add('missing_path', /\.[\w-]+$/.test(path) ? { subject: path, subjectKind: 'path' } : {});
   }
   for (const [, name] of streams.matchAll(UNBOUND)) {
     add('unresolved_reference', { subject: name, subjectKind: 'variable' });
@@ -375,22 +378,23 @@ const addAll = (map: Map<string, Set<string>>, key: string, values: Iterable<str
 };
 
 /**
- * Which `NAME=value` lines an `env` listing shows: all of them, or those its `grep` keeps. A
- * pattern that isn't a valid JavaScript regex shows none, so nothing is inferred from it.
+ * Which variable names an `env` listing shows: all of them, or those its `grep` keeps. Only a
+ * literal pattern, optionally anchored with `^`, is read; any other shows none, so nothing is
+ * inferred from it. The agent's pattern is never compiled, since it would run in Kibana.
  */
-const listingShows = (command: string): ((line: string) => boolean) => {
+const listingShows = (command: string): ((name: string) => boolean) => {
   const match = GREP_FILTER.exec(command);
   if (!match) return () => true;
   const [, flags, ...patterns] = match;
-  const pattern = patterns.find((part) => part !== undefined) ?? '';
-  const inverted = /\s-\w*v/.test(flags);
-  if (/\s-\w*F/.test(flags)) return (line) => line.includes(pattern) !== inverted;
-  try {
-    const regex = new RegExp(pattern, /\s-\w*i/.test(flags) ? 'i' : '');
-    return (line) => regex.test(line) !== inverted;
-  } catch {
-    return () => false;
-  }
+  const literal = /^(\^?)([\w-]+)$/.exec(patterns.find((part) => part !== undefined) ?? '');
+  if (!literal || /\s-\w*v/.test(flags)) return () => false;
+  const ignoreCase = /\s-\w*i/.test(flags);
+  const normalize = (value: string) => (ignoreCase ? value.toLowerCase() : value);
+  const [, anchored, text] = literal;
+  return (name) =>
+    anchored
+      ? normalize(name).startsWith(normalize(text))
+      : normalize(name).includes(normalize(text));
 };
 
 /**
@@ -403,7 +407,7 @@ export const detectFailures = (steps: readonly ToolCallEvidence[]): DetectedFail
   const perCall = calls.map(detectCallFailures);
 
   const listedNames = new Map<string, Set<string>>();
-  const listings = new Map<string, Array<(line: string) => boolean>>();
+  const listings = new Map<string, Array<(name: string) => boolean>>();
   const workedNames = new Map<string, Set<string>>();
   calls.forEach((call, index) => {
     if (!call.connectorId) return;
@@ -470,7 +474,7 @@ export const detectFailures = (steps: readonly ToolCallEvidence[]): DetectedFail
         if (
           !listed.has(name) &&
           !flagged.has(name) &&
-          shown.some((shows) => shows(`${name}=`)) &&
+          shown.some((shows) => shows(name)) &&
           prefixes.some((p) => name.startsWith(p))
         ) {
           failures.push({

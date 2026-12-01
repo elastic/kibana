@@ -90,14 +90,25 @@ const SUBJECT_KINDS: Partial<Record<FailureCause, SubjectKind>> = {
   query_error: 'query_word',
 };
 
+const argumentStrings = (value: unknown): string[] => {
+  if (typeof value === 'string') return [value];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.values(value).flatMap(argumentStrings);
+};
+
 /**
  * Whether the call's arguments name `name` whole: `/workspace/wiki` is in `/workspace/wiki/a.md`
- * but not in `/workspace/wiki-old`.
+ * but not in `/workspace/wiki-old`, and `$VAR` is in `$VAR-v2` but not in `$VAR_V2`.
  */
-const namesInArguments = (step: ToolCallEvidence | undefined, name: string): boolean =>
-  new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(name)}(?![A-Za-z0-9_.-])`).test(
-    JSON.stringify(step?.arguments ?? '')
-  );
+const namesInArguments = (
+  step: ToolCallEvidence | undefined,
+  name: string,
+  kind: SubjectKind
+): boolean => {
+  const after = kind === 'variable' ? '[A-Za-z0-9_]' : '[A-Za-z0-9_.-]';
+  const whole = new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(name)}(?!${after})`);
+  return argumentStrings(step?.arguments).some((text) => whole.test(text));
+};
 
 /**
  * The model's cause for each failed call the rules didn't explain. A subject the call's arguments
@@ -122,7 +133,7 @@ const modelFailures = (
     seen.add(call);
     const name = subject?.trim().replace(/^\$\{?|\}$/g, '');
     const subjectKind = SUBJECT_KINDS[cause as FailureCause];
-    const inCall = name && namesInArguments(steps[call - 1], name);
+    const inCall = name && subjectKind && namesInArguments(steps[call - 1], name, subjectKind);
     return [
       {
         call,

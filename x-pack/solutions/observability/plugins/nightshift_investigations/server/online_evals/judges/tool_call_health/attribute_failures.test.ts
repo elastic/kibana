@@ -20,6 +20,9 @@ const ourText: AgentText[] = [
   },
 ];
 
+const sandboxCalls = (count: number) =>
+  Array.from({ length: count }, () => ({ tool_id: 'nightshift_sandbox_bash', result: [] }));
+
 describe('attributeFailures', () => {
   it('points at our text when it names the variable the sandbox lacked', () => {
     const [failure] = attributeFailures(
@@ -31,11 +34,28 @@ describe('attributeFailures', () => {
           subjectKind: 'variable',
         },
       ],
-      [],
+      sandboxCalls(2),
       ourText
     );
 
     expect(failure).toMatchObject({ source: 'our_text', foundIn: ['connectors.md'] });
+  });
+
+  it('does not point at our text for a path missing from Agent Builder bash', () => {
+    const [failure] = attributeFailures(
+      [
+        {
+          call: 1,
+          cause: 'missing_path',
+          subject: '/workspace/connectors.md',
+          subjectKind: 'path',
+        },
+      ],
+      [{ tool_id: 'bash', result: [] }],
+      [{ source: 'investigator.md', text: 'Read `/workspace/connectors.md` first.' }]
+    );
+
+    expect(failure.source).toBe('agent');
   });
 
   it('only counts a missing command our text runs as a command', () => {
@@ -44,7 +64,7 @@ describe('attributeFailures', () => {
         { call: 1, cause: 'command_not_found', subject: 'python3', subjectKind: 'command' },
         { call: 2, cause: 'command_not_found', subject: 'script.py', subjectKind: 'command' },
       ],
-      [],
+      sandboxCalls(2),
       ourText
     );
 
@@ -87,6 +107,7 @@ describe('attributeFailures', () => {
             },
           ],
         },
+        ...sandboxCalls(1),
       ],
       ourText
     );
