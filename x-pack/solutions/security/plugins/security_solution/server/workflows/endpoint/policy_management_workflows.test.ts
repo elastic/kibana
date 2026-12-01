@@ -1,0 +1,173 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { parse } from 'yaml';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
+import type { WorkflowYaml } from '@kbn/workflows/spec/schema';
+import { validateWorkflowInputs } from '@kbn/workflows-execution-engine/server/lib/validate_workflow_inputs';
+import { WorkflowExecutionRepository } from '@kbn/workflows-execution-engine/server/repositories/workflow_execution_repository';
+import { createMockWorkflowDataClient } from '@kbn/workflows-execution-engine/server/repositories/data_access_layer/mocks';
+import {
+  getManagedWorkflowDefinition,
+  ENDPOINT_POLICY_MANAGEMENT_FIELD_REFERENCE_WORKFLOW_ID,
+  ENDPOINT_POLICY_MANAGEMENT_LIST_WORKFLOW_ID,
+  ENDPOINT_POLICY_MANAGEMENT_GET_WORKFLOW_ID,
+  ENDPOINT_POLICY_MANAGEMENT_BASELINE_WORKFLOW_ID,
+  ENDPOINT_POLICY_MANAGEMENT_COMPARE_WORKFLOW_ID,
+  ENDPOINT_POLICY_MANAGEMENT_ROLLOUT_WORKFLOW_ID,
+  ENDPOINT_POLICY_MANAGEMENT_ASSESS_WORKFLOW_ID,
+  ENDPOINT_POLICY_MANAGEMENT_APPLY_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
+import {
+  getEndpointPolicyFieldReferenceStepCommonDefinition,
+  listEndpointPoliciesStepCommonDefinition,
+  getEndpointPolicyStepCommonDefinition,
+  getEndpointPolicyBaselineStepCommonDefinition,
+  compareEndpointPoliciesStepCommonDefinition,
+  getEndpointPolicyRolloutStatusStepCommonDefinition,
+  assessEndpointPolicyChangeStepCommonDefinition,
+  applyEndpointPolicyChangeStepCommonDefinition,
+} from '../../../common/workflows/step_types/endpoint/policies/steps';
+import { WorkflowTemplatingEngine } from '@kbn/workflows-execution-engine/server/templating_engine';
+import {
+  POLICY_IDENTIFIER_MAX_LENGTH,
+  POLICY_PATH_MAX_LENGTH,
+} from '../../../common/workflows/step_types/endpoint/policies/input_schemas';
+
+jest.mock(
+  '@kbn/workflows-execution-engine/server/topics/publish_finished_workflow_execution',
+  () => ({ publishFinishedWorkflowExecution: jest.fn() })
+);
+
+const paddedIdentifier = ` \t${'p'.repeat(POLICY_IDENTIFIER_MAX_LENGTH)}\n `;
+const paddedPath = ` \t${'p'.repeat(POLICY_PATH_MAX_LENGTH)}\n `;
+const boundaryChanges = [
+  { op: 'set_protection_enabled', protection: 'malware', enabled: true },
+  { op: 'set_protection_level', protection: 'ransomware', mode: 'prevent' },
+  { op: 'set_field', path: paddedPath, value: false },
+];
+
+const cases = [
+  {
+    workflowId: ENDPOINT_POLICY_MANAGEMENT_FIELD_REFERENCE_WORKFLOW_ID,
+    stepDefinition: getEndpointPolicyFieldReferenceStepCommonDefinition,
+    samples: [
+      { selector: { keywords: ['malware', 'mode'], os: 'windows' } },
+      { selector: { keywords: [paddedIdentifier, ' mode '], os: 'mac' } },
+      { selector: { path: paddedPath } },
+    ],
+  },
+  {
+    workflowId: ENDPOINT_POLICY_MANAGEMENT_LIST_WORKFLOW_ID,
+    stepDefinition: listEndpointPoliciesStepCommonDefinition,
+    samples: [
+      { page: 2, perPage: 7, includeEndpointUsage: true },
+      {},
+      { page: 200 },
+      { page: 200, perPage: 50, includeEndpointUsage: false },
+    ],
+  },
+  {
+    workflowId: ENDPOINT_POLICY_MANAGEMENT_GET_WORKFLOW_ID,
+    stepDefinition: getEndpointPolicyStepCommonDefinition,
+    samples: [{ idOrName: 'policy-one' }, { idOrName: paddedIdentifier }],
+  },
+  {
+    workflowId: ENDPOINT_POLICY_MANAGEMENT_BASELINE_WORKFLOW_ID,
+    stepDefinition: getEndpointPolicyBaselineStepCommonDefinition,
+    samples: [{ preset: 'EDRComplete' }, { preset: 'DataCollection' }],
+  },
+  {
+    workflowId: ENDPOINT_POLICY_MANAGEMENT_COMPARE_WORKFLOW_ID,
+    stepDefinition: compareEndpointPoliciesStepCommonDefinition,
+    samples: [
+      { from: { idOrName: 'policy-one' }, to: { preset: 'NGAV' } },
+      { from: { preset: 'EDREssential' }, to: { idOrName: paddedIdentifier } },
+      { from: { idOrName: paddedIdentifier }, to: { idOrName: paddedIdentifier } },
+    ],
+  },
+  {
+    workflowId: ENDPOINT_POLICY_MANAGEMENT_ROLLOUT_WORKFLOW_ID,
+    stepDefinition: getEndpointPolicyRolloutStatusStepCommonDefinition,
+    samples: [{ idOrName: 'policy-two' }, { idOrName: paddedIdentifier }],
+  },
+  {
+    workflowId: ENDPOINT_POLICY_MANAGEMENT_ASSESS_WORKFLOW_ID,
+    stepDefinition: assessEndpointPolicyChangeStepCommonDefinition,
+    samples: [
+      {
+        idOrName: 'policy-one',
+        changes: [
+          { op: 'set_protection_enabled', protection: 'malware', enabled: false },
+          { op: 'set_field', path: 'windows.malware.mode', value: 'detect' },
+        ],
+      },
+      { idOrName: paddedIdentifier, changes: boundaryChanges },
+    ],
+  },
+  {
+    workflowId: ENDPOINT_POLICY_MANAGEMENT_APPLY_WORKFLOW_ID,
+    stepDefinition: applyEndpointPolicyChangeStepCommonDefinition,
+    samples: [
+      {
+        idOrName: 'policy-one',
+        changes: [{ op: 'set_field', path: 'mac.malware.mode', value: 'prevent' }],
+        expectedVersion: 'opaque-version',
+      },
+      {
+        idOrName: paddedIdentifier,
+        changes: boundaryChanges,
+        expectedVersion: 'v'.repeat(POLICY_IDENTIFIER_MAX_LENGTH),
+      },
+    ],
+  },
+];
+
+const renderer = new WorkflowTemplatingEngine();
+
+describe('policy management workflow inputs', () => {
+  it.each(cases)(
+    '$workflowId accepts step-valid inputs through trigger validation and forwards them to its step',
+    async ({ workflowId, stepDefinition, samples }) => {
+      const definition = getManagedWorkflowDefinition(workflowId);
+      if (!definition) {
+        throw new Error('Missing managed workflow definition');
+      }
+      const { yaml } = definition;
+      if (!yaml) {
+        throw new Error('Missing managed workflow YAML');
+      }
+      const workflow = parse(yaml) as WorkflowYaml;
+      expect(workflow.steps).toHaveLength(1);
+      const [step] = workflow.steps;
+      expect(step.type).toBe(stepDefinition.id);
+      if (!('with' in step)) {
+        throw new Error('Missing step inputs');
+      }
+      const repository = new WorkflowExecutionRepository(createMockWorkflowDataClient());
+      jest.spyOn(repository, 'updateWorkflowExecution').mockResolvedValue(undefined);
+      const logger = loggingSystemMock.createLogger();
+      for (const inputs of samples) {
+        const expected = stepDefinition.inputSchema.parse(inputs);
+        const execution: Parameters<typeof validateWorkflowInputs>[0] = {
+          id: 'input-validation',
+          workflowId,
+          spaceId: 'policy-management',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          triggeredBy: 'manual',
+          workflowDefinition: workflow,
+          context: { inputs },
+        };
+        expect(await validateWorkflowInputs(execution, repository, logger)).toBe(true);
+        const validatedInputs = execution.context?.inputs;
+        const rendered = renderer.render(step.with, { inputs: validatedInputs });
+        expect(rendered).toEqual(validatedInputs);
+        expect(stepDefinition.inputSchema.parse(rendered)).toEqual(expected);
+      }
+    }
+  );
+});

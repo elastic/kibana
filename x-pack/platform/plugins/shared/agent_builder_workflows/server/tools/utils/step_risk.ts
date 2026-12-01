@@ -77,6 +77,7 @@ const HANDWRITTEN_RISKS: ReadonlyMap<string, StepRisk> = new Map(
     'security.compareEndpointPolicies': SAFE,
     'security.getEndpointPolicyRolloutStatus': SAFE,
     'security.assessEndpointPolicyChange': SAFE,
+    'security.applyEndpointPolicyChange': DESTRUCTIVE,
   })
 );
 

@@ -86,7 +86,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
         workflowsExtensions,
         logger: loggerMock.create(),
         threatIntelSupplyEnabled: false,
-        experimentalFeatures: { automaticTroubleshootingUniversalSkill: enabled },
+        experimentalFeatures: {
+          automaticTroubleshootingUniversalSkill: enabled,
+          elasticDefendPolicyManagementUniversalSkill: false,
+        },
         bootstrapReady: Promise.resolve(),
         core: coreMock.createStart(),
       });
@@ -123,7 +126,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: true,
-      experimentalFeatures: { automaticTroubleshootingUniversalSkill: false },
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady: Promise.resolve(),
       core: coreMock.createStart(),
     });
@@ -143,7 +149,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: false,
-      experimentalFeatures: { automaticTroubleshootingUniversalSkill: false },
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady: Promise.resolve(),
       core: coreMock.createStart(),
     });
@@ -168,7 +177,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: true,
-      experimentalFeatures: { automaticTroubleshootingUniversalSkill: false },
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady: Promise.resolve(),
       core: coreMock.createStart(),
     });
@@ -188,7 +200,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: false,
-      experimentalFeatures: { automaticTroubleshootingUniversalSkill: false },
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady: Promise.resolve(),
       core: coreMock.createStart(),
     });
@@ -209,7 +224,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: true,
-      experimentalFeatures: { automaticTroubleshootingUniversalSkill: false },
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady,
       core: coreMock.createStart(),
     });
@@ -271,7 +289,10 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       workflowsExtensions,
       logger: loggerMock.create(),
       threatIntelSupplyEnabled: false,
-      experimentalFeatures: { automaticTroubleshootingUniversalSkill: false },
+      experimentalFeatures: {
+        automaticTroubleshootingUniversalSkill: false,
+        elasticDefendPolicyManagementUniversalSkill: false,
+      },
       bootstrapReady: Promise.resolve(),
       core: coreMock.createStart(),
     });

@@ -33,7 +33,7 @@ describe('getStepRisk', () => {
     ['security.compareEndpointPolicies', { safe: true, destructive: false }],
     ['security.getEndpointPolicyRolloutStatus', { safe: true, destructive: false }],
     ['security.assessEndpointPolicyChange', { safe: true, destructive: false }],
-    ['security.applyEndpointPolicyChange', { safe: false, destructive: false }],
+    ['security.applyEndpointPolicyChange', { safe: false, destructive: true }],
     ['http', { safe: false, destructive: false }],
     ['elasticsearch.request', { safe: false, destructive: false }],
   ])('classifies %s', (stepType, expected) => {
