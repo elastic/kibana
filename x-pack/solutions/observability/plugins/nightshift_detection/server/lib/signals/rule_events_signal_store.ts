@@ -255,7 +255,7 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
     return history;
   }
 
-  /** Reads the newest signals of the space, newest first. */
+  /** Reads the newest signal of each series of the space, newest first. */
   public async readNewest({
     spaceId,
     limit,
@@ -279,7 +279,10 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
             ],
           },
         },
-        sort: [{ scheduled_timestamp: 'desc' }],
+        // One hit per series, so `limit` spans that many series; it also drops the copies a window
+        // re-read after a crash writes.
+        collapse: { field: 'group_hash' },
+        sort: [{ scheduled_timestamp: 'desc' }, { group_hash: 'asc' }],
       },
       { signal: abortSignal }
     );

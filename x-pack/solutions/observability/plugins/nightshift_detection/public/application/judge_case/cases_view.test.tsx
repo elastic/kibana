@@ -50,9 +50,7 @@ describe('CasesView', () => {
     expect(screen.getByText(/3456 chars/)).toBeInTheDocument();
     expect(screen.getByText('Cart errors')).toBeInTheDocument();
     expect(screen.getByText('boom')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Cases include the evidence rows the detection service account read/)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Evidence is read with your own access/)).toBeInTheDocument();
     expect(screen.getByText(/omitted 4 · evidence skipped 3/)).toBeInTheDocument();
     expect(screen.queryByText('no_data')).not.toBeInTheDocument();
   });

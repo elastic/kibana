@@ -8,9 +8,9 @@
 import { schema } from '@kbn/config-schema';
 import { inject, injectable } from 'inversify';
 import { v4 as uuidv4 } from 'uuid';
-import type { ElasticsearchClient, IKibanaResponse, KibanaRequest } from '@kbn/core/server';
+import type { CoreStart, IKibanaResponse, KibanaRequest } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
-import { Request } from '@kbn/core-di-server';
+import { CoreStart as CoreStartToken, Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import {
   JUDGE_CASE_REPLAY_DEFAULT_LIMIT,
@@ -22,7 +22,6 @@ import type {
   JudgeCaseReplayResponse,
 } from '../../../common/judge_case_replay';
 import { AccountScope } from '../../lib/engine/account_scope';
-import { DetectionEngineDataClient } from '../../lib/engine/tokens';
 import { createEvidenceReader } from '../../lib/judge_case/evidence_reader';
 import { replayCases } from '../../lib/judge_case/replay_cases';
 import { DetectionAccountService } from '../../lib/service_account/detection_account';
@@ -37,9 +36,10 @@ import { EngineRouteContext } from '../engine_route_context';
 const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 5 * 60_000;
 
 /**
- * Temporary, with the inspector: builds the judge's case for the newest stored signals of the space
- * and returns it, to read the case and measure its budget before the judge exists. Reads only; the
- * evidence queries run as the space's detection service account.
+ * Builds the judge's case for the newest stored signals of the space and returns it, to read the
+ * case and measure its budget before the judge exists. Reads only. The signals are read as the
+ * space's detection service account; the evidence queries run as the calling user, so a case never
+ * carries rows the caller can't read.
  */
 @injectable()
 export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | null> {
@@ -53,7 +53,7 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
     timeout: { idleSocket: JUDGE_CASE_REPLAY_IDLE_SOCKET_MS },
     summary: 'Replay the newest stored signals of this space through the judge case',
     description:
-      'Builds a new-event case for each of the newest stored signals and returns it with its evidence counts and size. Runs the signals evidence queries as the space detection service account and writes nothing. Temporary: deleted with the inspector.',
+      'Builds a new-event case for each of the newest stored signals and returns it with its evidence counts and size. Runs the signals evidence queries as the calling user and writes nothing.',
   };
   static validate = {
     request: {
@@ -76,7 +76,9 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
     @inject(Request)
     request: KibanaRequest<unknown, unknown, JudgeCaseReplayBody | null>,
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
-    @inject(AccountScope) private readonly accountScope: AccountScope
+    @inject(AccountScope) private readonly accountScope: AccountScope,
+    @inject(CoreStartToken('elasticsearch'))
+    private readonly elasticsearch: CoreStart['elasticsearch']
   ) {
     super(ctx, request);
   }
@@ -95,9 +97,9 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
             const signals = await scope
               .get(DetectionSignalStore)
               .readNewest({ spaceId, limit, abortSignal });
-            // One reader for the request, over the account's client: customer data is never read as kibana_system.
+            // One reader for the request, as the calling user: a case never carries rows the caller can't read.
             const reader = createEvidenceReader({
-              esClient: scope.get<ElasticsearchClient>(DetectionEngineDataClient),
+              esClient: this.elasticsearch.client.asScoped(this.request).asCurrentUser,
               abortSignal,
             });
             const cases = await replayCases({ signals, reader, now: Date.now() });

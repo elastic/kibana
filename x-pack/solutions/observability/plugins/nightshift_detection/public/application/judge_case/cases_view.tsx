@@ -31,7 +31,11 @@ const STATUS_COLOR = {
 
 const STATUSES = ['found', 'empty', 'error', 'skipped'] as const;
 
-function CaseEntryView({ entry }: { entry: JudgeCaseReplayEntry }) {
+interface CaseEntryViewProps {
+  entry: JudgeCaseReplayEntry;
+}
+
+function CaseEntryView({ entry }: CaseEntryViewProps) {
   const accordionId = useGeneratedHtmlId({ prefix: 'nightshiftDetectionInspectorCase' });
   const heading = (
     <EuiText size="s">
@@ -69,11 +73,11 @@ function CaseEntryView({ entry }: { entry: JudgeCaseReplayEntry }) {
                 </EuiBadge>
               </EuiFlexItem>
             ))}
-            {signal.status === 'no_data' ? (
+            {signal.status === 'no_data' && (
               <EuiFlexItem grow={false}>
                 <EuiBadge color="hollow">no_data</EuiBadge>
               </EuiFlexItem>
-            ) : null}
+            )}
             <EuiFlexItem grow={false}>
               <EuiText
                 size="xs"
@@ -99,14 +103,18 @@ function CaseEntryView({ entry }: { entry: JudgeCaseReplayEntry }) {
 }
 
 /** The replayed cases: per signal its title and age, its evidence counts and size, and the case as JSON. */
-export function CasesView({ result }: { result: JudgeCaseReplayResponse }) {
+interface CasesViewProps {
+  result: JudgeCaseReplayResponse;
+}
+
+export function CasesView({ result }: CasesViewProps) {
   const { cases, reader } = result;
 
   return (
     <div data-test-subj="nightshiftDetectionInspectorCases">
       <KbnInfoCallout
         size="s"
-        title="Cases include the evidence rows the detection service account read, whatever your own index access."
+        title="Evidence is read with your own access: indices you can't read come back as errors or empty."
       />
       <EuiSpacer size="s" />
       <EuiText size="xs" color="subdued">

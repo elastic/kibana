@@ -38,9 +38,21 @@ export class InMemorySignalStore implements DetectionSignalStore {
     spaceId: string;
     limit: number;
   }): Promise<DetectionSignal[]> {
+    const seenSeries = new Set<string>();
     return this.written
       .filter((signal) => signal.space_id === spaceId)
-      .sort((a, b) => (b.scheduled_timestamp ?? '').localeCompare(a.scheduled_timestamp ?? ''))
+      .sort(
+        (a, b) =>
+          (b.scheduled_timestamp ?? '').localeCompare(a.scheduled_timestamp ?? '') ||
+          a.group_hash.localeCompare(b.group_hash)
+      )
+      .filter(({ group_hash: groupHash }) => {
+        if (seenSeries.has(groupHash)) {
+          return false;
+        }
+        seenSeries.add(groupHash);
+        return true;
+      })
       .slice(0, limit);
   }
 }

@@ -274,7 +274,8 @@ describe('RuleEventsSignalStore', () => {
             ],
           },
         },
-        sort: [{ scheduled_timestamp: 'desc' }],
+        collapse: { field: 'group_hash' },
+        sort: [{ scheduled_timestamp: 'desc' }, { group_hash: 'asc' }],
       });
     });
   });

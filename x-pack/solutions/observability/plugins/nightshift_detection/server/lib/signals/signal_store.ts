@@ -46,10 +46,9 @@ export interface DetectionSignalStore {
   }): Promise<Map<string, DetectionSignalReading[]>>;
 
   /**
-   * The newest signals of one space, whole and newest first by schedule time, at most `limit`. A
-   * stored document that does not parse is left out, so the result can hold fewer than `limit`.
-   *
-   * Temporary: only the judge case replay uses it; remove it with the replay.
+   * The newest signal of each series of one space, whole and newest first by schedule time, at most
+   * `limit`. A stored document that does not parse is left out, so the result can hold fewer than
+   * `limit`.
    */
   readNewest(params: {
     spaceId: string;
