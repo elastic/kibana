@@ -422,6 +422,7 @@ export class Plugin implements ISecuritySolutionPlugin {
       registerBlastRadiusMaintainer({
         entityStore: plugins.entityStore,
         config: config.entityAnalytics.blastRadius,
+        getStartServices: core.getStartServices,
         logger: this.logger,
       });
     }

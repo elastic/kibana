@@ -60,6 +60,7 @@ export type { EntityMetadataClient } from './domain/entity_metadata';
 export type {
   RelationshipsClient,
   Relationship,
+  RelationshipsFormat,
   RelationshipsReader,
   RelationshipsReaderOptions,
   RelationshipsSearch,

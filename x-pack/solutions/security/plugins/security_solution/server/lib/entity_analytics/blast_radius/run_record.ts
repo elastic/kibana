@@ -95,7 +95,7 @@ export const startRunRecord = ({
 }: {
   runId: string;
   namespace: string;
-  settings: Record<string, number | boolean>;
+  settings: Record<string, number | boolean | string>;
 }): RunRecord => {
   const hopsName = `${runId}.hops.log`;
   const hopsFile = getSafePath(hopsName, VOLUME).fullPath;

@@ -19,7 +19,14 @@ export interface RelationshipsReader {
   ) => AsyncIterable<readonly Relationship[]>;
 }
 
+/**
+ * Where the relationships are read from: `edges`, the space's edges index with one document per
+ * relationship, or `arrays`, the `entity.relationships.<kind>.ids` arrays on each entity.
+ */
+export type RelationshipsFormat = 'edges' | 'arrays';
+
 export interface RelationshipsReaderOptions {
+  readonly format: RelationshipsFormat;
   /** Only relationships of these kinds are read. */
   readonly kinds: readonly string[];
   /** Search requests the reader keeps in flight at once. */
@@ -35,5 +42,6 @@ export interface RelationshipsSearch {
   readonly tookMs: number;
   /** The request's round trip in Kibana, the response parsed: took plus network and parsing. */
   readonly roundTripMs: number;
+  /** Relationships into the requested entities the search found. */
   readonly relationships: number;
 }

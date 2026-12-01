@@ -76,6 +76,7 @@ import {
   SUPPRESSION_BEHAVIOR_ON_ALERT_CLOSURE_SETTING_ENUM,
 } from '../common/constants';
 import type { ExperimentalFeatures } from '../common/experimental_features';
+import { BLAST_RADIUS_RELATIONSHIPS_SETTING } from '../common/entity_analytics/blast_radius/constants';
 import { LogLevelSetting } from '../common/api/detection_engine/rule_monitoring';
 
 type SettingsConfig = Record<string, UiSettingsParams<unknown>>;
@@ -366,6 +367,37 @@ export const initUiSettings = (
         category: [APP_ID],
         requiresPageReload: true,
         schema: schema.boolean(),
+        solutionViews: ['classic', 'security'],
+        technicalPreview: true,
+      },
+    }),
+    ...(experimentalFeatures.entityAnalyticsBlastRadius && {
+      [BLAST_RADIUS_RELATIONSHIPS_SETTING]: {
+        name: i18n.translate('xpack.securitySolution.uiSettings.blastRadiusRelationshipsLabel', {
+          defaultMessage: 'Blast radius relationships',
+        }),
+        description: i18n.translate(
+          'xpack.securitySolution.uiSettings.blastRadiusRelationshipsDescription',
+          {
+            defaultMessage:
+              'Where the blast radius daily job reads relationships from in this space: the edges index, with one document per relationship, or the relationship arrays on each entity. Takes effect from the next run.',
+          }
+        ),
+        type: 'select',
+        value: 'edges',
+        options: ['edges', 'arrays'],
+        optionLabels: {
+          edges: i18n.translate('xpack.securitySolution.uiSettings.blastRadiusRelationshipsEdges', {
+            defaultMessage: 'Edges index',
+          }),
+          arrays: i18n.translate(
+            'xpack.securitySolution.uiSettings.blastRadiusRelationshipsArrays',
+            { defaultMessage: 'Relationship arrays' }
+          ),
+        },
+        schema: schema.oneOf([schema.literal('edges'), schema.literal('arrays')]),
+        category: [APP_ID],
+        requiresPageReload: false,
         solutionViews: ['classic', 'security'],
         technicalPreview: true,
       },

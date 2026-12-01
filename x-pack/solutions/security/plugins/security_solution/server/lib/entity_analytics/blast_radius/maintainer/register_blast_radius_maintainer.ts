@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
+import type { Logger, StartServicesAccessor } from '@kbn/core/server';
 import type { EntityStoreSetupContract } from '@kbn/entity-store/server';
 import { BLAST_RADIUS_MAINTAINER_ID } from '../../../../../common/entity_analytics/blast_radius/constants';
 import { createBlastRadiusMaintainer, type BlastRadiusConfig } from './blast_radius_maintainer';
@@ -14,10 +14,12 @@ import { createBlastRadiusMaintainer, type BlastRadiusConfig } from './blast_rad
 export const registerBlastRadiusMaintainer = ({
   entityStore,
   config,
+  getStartServices,
   logger,
 }: {
   entityStore: EntityStoreSetupContract | undefined;
   config: BlastRadiusConfig;
+  getStartServices: StartServicesAccessor;
   logger: Logger;
 }): void => {
   if (!entityStore) {
@@ -32,6 +34,6 @@ export const registerBlastRadiusMaintainer = ({
     timeout: '90m',
     minLicense: 'enterprise',
     initialState: {},
-    run: createBlastRadiusMaintainer(config),
+    run: createBlastRadiusMaintainer(config, getStartServices),
   });
 };

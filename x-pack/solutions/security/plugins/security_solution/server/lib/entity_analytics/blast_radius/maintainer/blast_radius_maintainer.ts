@@ -6,10 +6,17 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import type { RegisterEntityMaintainerConfig, RelationshipsReader } from '@kbn/entity-store/server';
+import type { StartServicesAccessor } from '@kbn/core/server';
+import type {
+  RegisterEntityMaintainerConfig,
+  RelationshipsFormat,
+  RelationshipsReader,
+} from '@kbn/entity-store/server';
 import { formatBulkDropSummary } from '@kbn/entity-store/server';
 import { multiSeedWalk, type EdgeReader } from '@kbn/graph-algorithms';
+import { BLAST_RADIUS_RELATIONSHIPS_SETTING } from '../../../../../common/entity_analytics/blast_radius/constants';
 import type { ConfigType } from '../../../../config';
+import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
 import { listCrownJewels } from '../crown_jewels';
 import { startRunRecord, type RunRecord } from '../run_record';
 import { WALKED_KINDS } from '../walked_kinds';
@@ -32,16 +39,29 @@ const toEdgeReader = (relationships: RelationshipsReader, record?: RunRecord): E
   },
 });
 
+/** The space's choice of where to read relationships from, read at the start of each run. */
+const readRelationshipsFormat = async (
+  getStartServices: StartServicesAccessor,
+  namespace: string
+): Promise<RelationshipsFormat> => {
+  const [coreStart] = await getStartServices();
+  const uiSettings = coreStart.uiSettings.asScopedToClient(
+    buildNamespacedInternalSavedObjectsClientUnsafe({ coreStart, namespace })
+  );
+  return uiSettings.get<RelationshipsFormat>(BLAST_RADIUS_RELATIONSHIPS_SETTING);
+};
+
 /**
  * The daily job: lists the crown jewels, walks back from all of them at once over the space's
  * relationships, and writes each entity's blast radius. A run that reads more than
  * maxRelationshipsRead writes nothing.
  */
 export const createBlastRadiusMaintainer =
-  (config: BlastRadiusConfig): MaintainerRun =>
+  (config: BlastRadiusConfig, getStartServices: StartServicesAccessor): MaintainerRun =>
   async ({ status, signal, logger, esClient, crudClient, relationshipsClient }) => {
     const { namespace } = status.metadata;
     const { requestsInFlight, maxRelationshipsRead, runRecord } = config;
+    const relationshipsFormat = await readRelationshipsFormat(getStartServices, namespace);
     const runId = uuidv4();
     const timestamp = new Date().toISOString();
     const startedAt = Date.now();
@@ -49,10 +69,12 @@ export const createBlastRadiusMaintainer =
       ? startRunRecord({
           runId,
           namespace,
-          settings: { requestsInFlight, maxRelationshipsRead },
+          settings: { requestsInFlight, maxRelationshipsRead, relationships: relationshipsFormat },
         })
       : undefined;
-    logger.info(`Blast radius run ${runId} started`);
+    logger.info(
+      `Blast radius run ${runId} started, reading relationships from ${relationshipsFormat}`
+    );
 
     const finish = async (
       lastRun: MaintainerState,
@@ -63,7 +85,15 @@ export const createBlastRadiusMaintainer =
         `Blast radius run ${runId} ended: ${JSON.stringify({ ...lastRun, durationSeconds })}`
       );
       if (record) logger.info(`Blast radius run record: ${await record.finish(lastRun, seeds)}`);
-      return { lastRun: { runId, timestamp, durationSeconds, ...lastRun } };
+      return {
+        lastRun: {
+          runId,
+          timestamp,
+          relationships: relationshipsFormat,
+          durationSeconds,
+          ...lastRun,
+        },
+      };
     };
 
     try {
@@ -72,9 +102,15 @@ export const createBlastRadiusMaintainer =
       if (crownJewelIds.length === 0) return await finish({ outcome: 'no_crown_jewels' });
 
       const result = await relationshipsClient.withReader(
-        { kinds: WALKED_KINDS, requestsInFlight, signal, onSearch: record?.search },
-        (relationships) =>
-          multiSeedWalk(toEdgeReader(relationships, record), crownJewelIds, {
+        {
+          format: relationshipsFormat,
+          kinds: WALKED_KINDS,
+          requestsInFlight,
+          signal,
+          onSearch: record?.search,
+        },
+        (reader) =>
+          multiSeedWalk(toEdgeReader(reader, record), crownJewelIds, {
             maxEdgesRead: maxRelationshipsRead,
             signal,
             onSeedComputed: record?.seedComputed,
