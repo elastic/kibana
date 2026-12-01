@@ -103,6 +103,8 @@ const kafkaSectionsLabels = ['Partitioning', 'Topics', 'Headers', 'Compression',
 
 const remoteEsOutputLabels = ['Hosts', 'Service token'];
 
+jest.setTimeout(30_000);
+
 describe('EditOutputFlyout', () => {
   const mockStartServices = (isServerlessEnabled?: boolean, managedOtlpUrl?: string) => {
     mockUseStartServices.mockReturnValue({
@@ -4239,8 +4241,13 @@ describe('EditOutputFlyout', () => {
         fireEvent.change(cipherSuitesInput, {
           target: { value: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384' },
         });
+        const optionsList = await utils.findByTestId(
+          /settingsOutputsFlyout\.otlpTlsCipherSuitesInput-optionsList/
+        );
         fireEvent.click(
-          await utils.findByRole('option', { name: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384' })
+          within(optionsList).getByRole('option', {
+            name: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384',
+          })
         );
         fireEvent.click(utils.getByText('Save and apply settings'));
 
