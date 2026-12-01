@@ -105,7 +105,16 @@ describe('createLocalElasticsearchConnector', () => {
           cluster: [],
           indices: [
             {
-              names: ['logs-*', 'metrics-*', 'traces-*'],
+              names: [
+                'logs*',
+                'filebeat-*',
+                'auditbeat-*',
+                'winlogbeat-*',
+                'metrics-*',
+                'metricbeat-*',
+                'traces-*',
+                'apm-*',
+              ],
               privileges: ['read', 'view_index_metadata'],
               allow_restricted_indices: false,
             },
