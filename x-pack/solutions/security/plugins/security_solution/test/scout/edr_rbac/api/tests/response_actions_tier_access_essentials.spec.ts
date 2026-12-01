@@ -57,6 +57,7 @@ apiTest.describe(
           });
 
           expect(response).toHaveStatusCode(403);
+          expect(response.body.message).toBe('Endpoint authorization failure');
         });
       }
 
@@ -68,7 +69,11 @@ apiTest.describe(
             responseType: 'json',
           });
 
-          expect(response.statusCode).not.toBe(403);
+          // Raised by the actions client after authz passed: the id matches no enrolled host.
+          expect(response).toHaveStatusCode(400);
+          expect(response.body.message).toBe(
+            'The host does not have Elastic Defend integration installed'
+          );
         });
       }
     }
