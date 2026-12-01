@@ -17,6 +17,7 @@ import { PackagePolicyAwsIdentityFederationSetup } from './package_policy_aws_id
 
 // Like the real setup, this reports its identity from an effect that runs again whenever the
 // `onConnectorIdChange` it was given changes, which is what makes a non-converging attach loop.
+let mockReportedConnectorId: string | undefined = 'connector-1';
 jest.mock(
   '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup',
   () => ({
@@ -24,7 +25,7 @@ jest.mock(
       onConnectorIdChange,
     }: Pick<AwsIdentityFederationSetupProps, 'onConnectorIdChange'>) => {
       useEffect(() => {
-        onConnectorIdChange?.('connector-1', 'First');
+        onConnectorIdChange?.(mockReportedConnectorId, 'First');
       }, [onConnectorIdChange]);
       return <div data-test-subj="identityFederationSetup" />;
     },
@@ -98,6 +99,7 @@ const Host = ({
 
 describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identity', () => {
   beforeEach(() => {
+    mockReportedConnectorId = 'connector-1';
     jest.mocked(useGetCloudConnectors).mockReturnValue({
       data: [
         {
@@ -156,5 +158,22 @@ describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identit
 
     await waitFor(() => expect(latest?.cloud_connector_id).toBe('connector-1'));
     expect(onUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes no policy update when it mounts with no identity selected', async () => {
+    mockReportedConnectorId = undefined;
+    const onUpdate = jest.fn();
+
+    const { findByTestId } = render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={policyWithRoleArnVar('role_arn')}
+        onUpdate={onUpdate}
+        onPolicy={() => {}}
+      />
+    );
+
+    await findByTestId('identityFederationSetup');
+    expect(onUpdate).not.toHaveBeenCalled();
   });
 });

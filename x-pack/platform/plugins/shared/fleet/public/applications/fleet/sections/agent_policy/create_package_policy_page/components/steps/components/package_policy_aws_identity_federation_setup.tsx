@@ -6,7 +6,6 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { isEqual } from 'lodash';
 
 import {
   applyVarsAtTarget,
@@ -16,6 +15,7 @@ import {
 } from '../../../../../../../../../common';
 import type { AwsIdentityFederationSetupProps } from '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
 import { AwsIdentityFederationSetup } from '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
+import { AWS_CLOUD_CONNECTOR_FIELD_NAMES } from '../../../../../../../../components/cloud_connector/constants';
 import { useGetCloudConnectors } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors';
 import type { UpdatePolicy } from '../../../../../../../../components/cloud_connector/types';
 import {
@@ -60,6 +60,16 @@ const withAwsIdentity = (
   return { ...updated, cloud_connector_id: connectorId };
 };
 
+/** What this adapter writes to the policy: the identity id and the role ARN values it fills. */
+const ownedIdentityState = (policy: NewPackagePolicy, packageInfo: PackageInfo) => {
+  const vars = extractRawCredentialVars(policy, packageInfo);
+  return [
+    policy.cloud_connector_id ?? undefined,
+    vars?.[AWS_CLOUD_CONNECTOR_FIELD_NAMES.ROLE_ARN]?.value,
+    vars?.[AWS_CLOUD_CONNECTOR_FIELD_NAMES.AWS_ROLE_ARN]?.value,
+  ];
+};
+
 export function PackagePolicyAwsIdentityFederationSetup({
   packageInfo,
   packagePolicy,
@@ -94,8 +104,11 @@ export function PackagePolicyAwsIdentityFederationSetup({
       const roleArn = typeof roleArnValue === 'string' ? roleArnValue : undefined;
       const updatedPolicy = withAwsIdentity(packagePolicy, packageInfo, connector?.id, roleArn);
       // The setup reports again whenever this callback changes, so skip updates that change
-      // nothing; otherwise the report and the policy update would feed each other forever.
-      if (isEqual(updatedPolicy, packagePolicy)) {
+      // nothing; otherwise the report and the policy update would feed each other forever. Only
+      // the fields this adapter owns are compared, so a mount with no identity selected (which
+      // would only add an `undefined` id and blank an empty role ARN var) updates nothing.
+      const before = ownedIdentityState(packagePolicy, packageInfo);
+      if (ownedIdentityState(updatedPolicy, packageInfo).every((v, i) => v === before[i])) {
         return;
       }
       updatePolicy({ updatedPolicy });
