@@ -316,30 +316,35 @@ describe('knowledge use judges', () => {
         ],
       });
 
-      const { scores } = await wikiPageInfluenceJudge.evaluate({
-        round: round('The payments-service was slow.', [
-          {
-            tool_id: 'nightshift_sandbox_bash',
-            arguments: {
-              command:
-                'cat /workspace/wiki/runbooks/checkout.md /workspace/wiki/services/checkout.md',
-            },
-            result: [
-              {
-                type: 'error',
-                data: {
-                  message:
-                    'Command exited with code 1.\nstdout:\n---\ntitle: Service: Checkout\ndepends: payments-service\n---\nstderr:\ncat: /workspace/wiki/runbooks/checkout.md: No such file or directory',
-                },
-              },
-            ],
+      const printedAndMissing = round('The payments-service was slow.', [
+        {
+          tool_id: 'nightshift_sandbox_bash',
+          arguments: {
+            command:
+              'cat /workspace/wiki/runbooks/checkout.md /workspace/wiki/services/checkout.md',
           },
-        ]),
+          result: [
+            {
+              type: 'error',
+              data: {
+                message:
+                  'Command exited with code 1.\nstdout:\n---\ntitle: Service: Checkout\ndepends: payments-service\n---\nstderr:\ncat: /workspace/wiki/runbooks/checkout.md: No such file or directory',
+              },
+            },
+          ],
+        },
+      ]);
+      const { scores } = await wikiPageInfluenceJudge.evaluate({
+        round: printedAndMissing,
         inferenceClient: { chatComplete } as unknown as BoundInferenceClient,
         log,
       });
 
-      // only the page that printed is counted as opened
+      // the page that printed is the one credited, not the runbook the output reports missing
+      const read = await wikiPagesReadJudge.evaluate({ round: printedAndMissing, log });
+      expect(read.scores[0]).toEqual(
+        expect.objectContaining({ metadata: { page_ids: ['wiki_service_checkout'] } })
+      );
       expect(scores[0]).toEqual(
         expect.objectContaining({
           label: '1/1 page',

@@ -131,6 +131,9 @@ const missingIds = (
   text: string,
   opened: ReadonlyArray<{ kind: KnowledgeKind; id: string }>
 ): Set<string> => {
+  if (opened.length === 0) {
+    return new Set();
+  }
   const missingPaths = [...text.matchAll(MISSING_FILE_RE)].map(([, path]) => path.toLowerCase());
   const suffixes = opened.map(({ kind, id }) => fileSuffix(kind, id));
   return new Set(
