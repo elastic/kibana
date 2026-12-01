@@ -19,11 +19,11 @@ import Path from 'node:path';
 import type { Logger } from '@kbn/logging';
 import { EventLoopWatchdog } from '@kbn/core-metrics-server-internal';
 import type { WatchdogProfilingData } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/types';
-import { REPORT_BURST } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/constants';
 
 // The last argument: `node -e <code> <scenario>` puts it at argv[1].
 const scenario = process.argv[process.argv.length - 1];
-const STATS_INTERVAL_MS = 1_000;
+/** Time for the worker's last log lines and profile writes to finish. */
+const SETTLE_MS = 1_000;
 
 const MAIN_LOG_FD = 3;
 const mainLogLines: string[] = [];
@@ -49,6 +49,7 @@ const logger: Logger = {
 };
 
 const BLOCK_GAP_MS = 500;
+const LONG_BLOCK_MS = 5_500;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -111,7 +112,6 @@ const create = (workerEntry?: string, profiling = NO_PROFILING) =>
   new EventLoopWatchdog({
     logger,
     thresholdsMs: { starting: 200, running: 200 },
-    statsIntervalMs: STATS_INTERVAL_MS,
     logging: {
       context: 'metrics.event_loop_watchdog',
       level: 'info',
@@ -157,24 +157,20 @@ const loadDeepCode = async (functionCount: number, depth: number) => {
 };
 
 const scenarios: Record<string, () => Promise<void>> = {
-  // 1 block while starting, then 7 while running: 5 warnings, 3 suppressed. Blocks are well over
-  // the 200ms threshold, so a briefly stalled worker still has time to poll inside each one, and
-  // the gaps between them are long enough that a worker stalled on a busy machine can't see two
-  // blocks as one.
+  // 1 long block while starting, then a short one and 2 long ones while running. Long blocks are
+  // 5.5s, so a briefly stalled worker still sees them as 5s or more.
   blocks: async () => {
     const watchdog = create();
     watchdog.start();
     await waitForLogLine('ready', 30_000);
-    blockFor(500);
+    blockFor(LONG_BLOCK_MS);
     await sleep(BLOCK_GAP_MS);
     watchdog.markRunning();
     await sleep(BLOCK_GAP_MS);
-    for (let i = 0; i < 7; i++) {
-      blockFor(500);
+    for (const ms of [500, LONG_BLOCK_MS, LONG_BLOCK_MS]) {
+      blockFor(ms);
       await sleep(BLOCK_GAP_MS);
     }
-    // Lets the last counts reach a stats log line before stopping.
-    await sleep(STATS_INTERVAL_MS * 2);
     await watchdog.stop();
   },
   // Restart 4 is past three failures in a row; the watchdog never runs out of restarts.
@@ -210,7 +206,7 @@ const scenarios: Record<string, () => Promise<void>> = {
     blockFor(500);
     await sleep(PROFILING.cooldownMs.running + BLOCK_GAP_MS);
     blockFor(4_000);
-    await sleep(STATS_INTERVAL_MS * 2);
+    await sleep(SETTLE_MS * 2);
     await watchdog.stop();
   },
   // The capture stops at its maximum duration while the block goes on; "block ended" is written
@@ -220,7 +216,7 @@ const scenarios: Record<string, () => Promise<void>> = {
     watchdog.setProfiling(true);
     blockFor(5_000);
     writeMainLogLine('info', 'block ended', Date.now());
-    await sleep(STATS_INTERVAL_MS * 2);
+    await sleep(SETTLE_MS * 2);
     await watchdog.stop();
   },
   // Stopped right after a profiled block ends, while the capture's stop is in flight: the path a
@@ -238,12 +234,12 @@ const scenarios: Record<string, () => Promise<void>> = {
   profile_flag_off: async () => {
     const watchdog = await startRunning(PROFILING);
     watchdog.setProfiling(true);
-    blockFor(3_000);
+    blockFor(LONG_BLOCK_MS);
     watchdog.setProfiling(false);
     await sleep(PROFILING.cooldownMs.running + BLOCK_GAP_MS);
     writeMainLogLine('info', 'second block', Date.now());
-    blockFor(3_000);
-    await sleep(STATS_INTERVAL_MS * 2);
+    blockFor(LONG_BLOCK_MS);
+    await sleep(SETTLE_MS * 2);
     await watchdog.stop();
   },
   // Generate many distinct call stacks in a 10 s capture to stress the worker's 64 MB heap limit.
@@ -254,7 +250,7 @@ const scenarios: Record<string, () => Promise<void>> = {
     const watchdog = await startRunning({ ...PROFILING, maxDurationMs: perPhase(10_000) });
     watchdog.setProfiling(true);
     run(12_000);
-    await sleep(STATS_INTERVAL_MS * 3);
+    await sleep(SETTLE_MS * 3);
     await watchdog.stop();
   },
   // Three large captures in one worker, so anything a capture leaves behind breaks a later one.
@@ -262,12 +258,12 @@ const scenarios: Record<string, () => Promise<void>> = {
     const run = await loadDeepCode(2_000, 40);
     const watchdog = await startRunning({ ...PROFILING, maxDurationMs: perPhase(10_000) });
     watchdog.setProfiling(true);
-    await sleep(STATS_INTERVAL_MS * 2);
+    await sleep(SETTLE_MS * 2);
     // Admission allows one file per top frame per clock hour, so all three captures must share it.
     await keepWithinClockHour(90_000);
     for (let i = 0; i < 3; i++) {
       run(12_000);
-      await sleep(STATS_INTERVAL_MS * 3);
+      await sleep(SETTLE_MS * 3);
     }
     await watchdog.stop();
   },
@@ -288,10 +284,10 @@ const scenarios: Record<string, () => Promise<void>> = {
     ];
     const watchdog = await startRunning({ ...PROFILING, maxDurationMs: perPhase(10_000) });
     watchdog.setProfiling(true);
-    await sleep(STATS_INTERVAL_MS * 2);
+    await sleep(SETTLE_MS * 2);
     for (const caller of callers) {
       caller(12_000);
-      await sleep(STATS_INTERVAL_MS * 3);
+      await sleep(SETTLE_MS * 3);
     }
     await watchdog.stop();
   },
@@ -305,14 +301,12 @@ const scenarios: Record<string, () => Promise<void>> = {
     await sleep(1_000);
     writeProfilerThreadLine();
   },
-  // Short blocks use up the warning burst, with one more whose warning is suppressed, then a block
-  // that never ends: the test kills the process once the worker reports it.
+  // A short block that gets no warning, then a block that never ends: the test kills the process
+  // once the worker reports it.
   permanent_block: async () => {
     await startRunning();
-    for (let i = 0; i < REPORT_BURST + 1; i++) {
-      blockFor(500);
-      await sleep(BLOCK_GAP_MS);
-    }
+    blockFor(500);
+    await sleep(BLOCK_GAP_MS);
     // Written synchronously, with the time it was written, so the line is out before the main
     // thread blocks.
     writeMainLogLine('info', 'blocking', Date.now());

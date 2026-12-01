@@ -32,7 +32,7 @@ const createRoute = (client: IUserStorageClient | null) => {
 };
 
 const createClient = (overrides: Record<string, jest.Mock> = {}) =>
-  ({ get: jest.fn(), set: jest.fn(), ...overrides } as unknown as IUserStorageClient);
+  ({ get: jest.fn(), set: jest.fn(), ...overrides }) as unknown as IUserStorageClient;
 
 describe('GetUnreadStatusRoute', () => {
   afterEach(() => {
