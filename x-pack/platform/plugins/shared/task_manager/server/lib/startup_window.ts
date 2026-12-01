@@ -29,7 +29,9 @@ export function createStartupWindow(logger: Logger): StartupWindow {
       if (timer || !open) {
         return;
       }
-      timer = setTimeout(() => { open = false }, delayMs);
+      timer = setTimeout(() => {
+        open = false;
+      }, delayMs);
     },
     stop() {
       clearTimeout(timer);
