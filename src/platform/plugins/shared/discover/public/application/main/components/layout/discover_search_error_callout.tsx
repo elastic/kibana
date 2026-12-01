@@ -12,6 +12,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { isEqual } from 'lodash';
 import { isOfAggregateQueryType, type AggregateQuery, type Query } from '@kbn/es-query';
+import { getConnectorsUrl } from '@kbn/esql-utils';
 import { ErrorCallout } from '@kbn/discover-utils/components';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
 import { EsqlErrorHelp } from '../../../../components/common/esql_error_help';
@@ -44,13 +45,7 @@ export const DiscoverSearchErrorCallout = ({
   const isEsqlMode = useIsEsqlMode();
   const hasEnterpriseLicense = useHasEnterpriseLicense(licensing);
 
-  const connectorsUrl = core.application.capabilities.management?.insightsAndAlerting
-    ?.triggersActionsConnectors
-    ? core.application.getUrlForApp('management', {
-        deepLinkId: 'triggersActionsConnectors',
-        path: '/connectors',
-      })
-    : undefined;
+  const connectorsUrl = getConnectorsUrl(core.application);
 
   const isActiveQuery = !failedQuery || isEqual(failedQuery, query);
   const aiHelp =
