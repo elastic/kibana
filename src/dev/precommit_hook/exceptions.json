@@ -91,6 +91,9 @@
     "docs/reference/connectors-kibana/_snippets": "'_snippets' should be kebab-case",
     "docs/reference/user-activity/_snippets": "'_snippets' should be kebab-case"
   },
+  "@elastic/ski-docs": {
+    "docs/api/_snippets": "'_snippets' should be kebab-case"
+  },
   "@elastic/fleet": {
     "x-pack/platform/plugins/shared/fleet-cypress/packages/input_package-1.0.0.zip": "'input_package-1.0.0.zip' should be snake_case",
     "x-pack/platform/plugins/shared/fleet-cypress/packages/logs_int_no_dataset-1.0.0.zip": "'logs_int_no_dataset-1.0.0.zip' should be snake_case",
