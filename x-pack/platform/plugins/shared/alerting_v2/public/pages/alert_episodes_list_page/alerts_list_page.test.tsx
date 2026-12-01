@@ -57,14 +57,23 @@ jest.mock('@kbn/unified-data-table', () => ({
   // The page injects the episode count + reset-filters controls via the toolbar's leftSide.
   // Render the custom toolbar (and have the toolbar builder render its leftSide) so those
   // controls end up in the DOM and stay reactive to the page's filter state.
-  UnifiedDataTable: jest.fn((props: { renderCustomToolbar?: () => React.ReactNode }) =>
-    props.renderCustomToolbar ? props.renderCustomToolbar() : null
+  UnifiedDataTable: jest.fn(
+    (props: {
+      renderCustomToolbar?: (toolbar: {
+        toolbarProps: Record<string, unknown>;
+        gridProps: Record<string, unknown>;
+      }) => React.ReactNode;
+    }) =>
+      props.renderCustomToolbar
+        ? props.renderCustomToolbar({ toolbarProps: {}, gridProps: {} })
+        : null
   ),
   getRenderCustomToolbarWithElements: jest.fn(
     ({ leftSide }: { leftSide: React.ReactNode }) =>
       () =>
         leftSide
   ),
+  getRowHeight: jest.fn(() => 3),
 }));
 
 jest.mock('@kbn/alerting-v2-episodes-ui/apis/fetch_alerting_episodes');
@@ -108,7 +117,7 @@ jest.mock('../../components/rule/flyouts/rule_summary/rule_summary_flyout_contai
 
 jest.mock('../../hooks/use_breadcrumbs', () => ({ useBreadcrumbs: jest.fn() }));
 
-jest.mock('./components/episodes_kpis', () => ({
+jest.mock('@kbn/alerting-v2-episodes-ui/components/episodes_kpis', () => ({
   EpisodesKpis: () => null,
 }));
 
@@ -132,7 +141,7 @@ jest.mock('./components/episodes_filter_bar', () => ({
   ),
 }));
 
-jest.mock('./components/episodes_histogram', () => ({
+jest.mock('@kbn/alerting-v2-episodes-ui/components/episodes_histogram', () => ({
   EpisodesHistogram: () => null,
 }));
 
@@ -229,6 +238,16 @@ jest.mocked(fetchAlertingEpisodes).mockResolvedValue(mockEpisodes as any);
 jest.mocked(fetchClassicAlertsAsEpisodes).mockResolvedValue([]);
 mockHttp.post.mockResolvedValue({ rules: [] });
 
+// Classic write access loads rule types, so that request is routed apart from the rule responses.
+const mockHttpGet = (response: unknown = { items: [], total: 0, page: 1, per_page: 3 }) => {
+  mockHttp.get.mockImplementation((pathOrOptions) => {
+    const path = typeof pathOrOptions === 'string' ? pathOrOptions : pathOrOptions.path;
+    return Promise.resolve(path === '/api/alerting/rule_types' ? [] : response);
+  });
+};
+
+mockHttpGet();
+
 const mockCreateEpisodeActions = jest.mocked(createEpisodeActions);
 let unmountPage: () => void;
 
@@ -240,9 +259,9 @@ const getCapturedBulkActions = (): CustomBulkActions => {
   return lastCall.customBulkActions as CustomBulkActions;
 };
 
-const renderPage = () => {
+const renderPage = ({ canWriteAlerts }: { canWriteAlerts?: boolean } = {}) => {
   return render(
-    <ListPageTestProviders locators={mockLocators}>
+    <ListPageTestProviders locators={mockLocators} canWriteAlerts={canWriteAlerts}>
       <AlertsListPage />
     </ListPageTestProviders>
   );
@@ -256,7 +275,7 @@ describe('AlertsListPage', () => {
     jest.mocked(useAlertingEpisodesDataView).mockReturnValue(mockDataView as any);
     jest.mocked(fetchAlertingEpisodes).mockResolvedValue(mockEpisodes as any);
     jest.mocked(fetchClassicAlertsAsEpisodes).mockResolvedValue([]);
-    mockHttp.get.mockResolvedValue({ items: [], total: 0, page: 1, per_page: 3 });
+    mockHttpGet();
     mockHttp.post.mockResolvedValue({ rules: [] });
     ({ unmount: unmountPage } = renderPage());
     // Wait for episodes to load so bulk action handlers have access to episode data
@@ -279,6 +298,7 @@ describe('AlertsListPage', () => {
       order: 1,
       displayName: 'Test Action',
       iconType: 'star',
+      enforcesOwnPrivileges: false,
       isCompatible: jest.fn(() => true),
       execute: jest.fn(async () => {}),
     };
@@ -300,11 +320,12 @@ describe('AlertsListPage', () => {
   it('passes severity column and custom renderer to UnifiedDataTable', () => {
     const lastCall = mockUnifiedDataTable.mock.calls.at(-1)?.[0];
     expect(lastCall?.columns).toEqual([
+      '@timestamp',
       'episode.status',
       'alerting_source',
       'severity',
-      '@timestamp',
       'rule.id',
+      'reason',
       'duration',
       'tags',
       'rule_tags',
@@ -319,6 +340,7 @@ describe('AlertsListPage', () => {
     ['tags', 'Alert tags'],
     ['rule_tags', 'Rule tags'],
     ['suppressed', 'Suppressed'],
+    ['reason', 'Reason'],
   ])('labels the %s column %p and takes its sort control away', (columnId, label) => {
     const lastCall = mockUnifiedDataTable.mock.calls.at(-1)?.[0];
     const customize = lastCall?.customGridColumnsConfiguration?.[columnId];
@@ -329,39 +351,6 @@ describe('AlertsListPage', () => {
       displayAsText: label,
       isSortable: false,
     });
-  });
-
-  it.each([
-    'episode.status',
-    'alerting_source',
-    'severity',
-    '@timestamp',
-    'rule.id',
-    'duration',
-    'tags',
-    'rule_tags',
-    'assignees',
-    'suppressed',
-  ])('takes the remove column action away from the %s column', (columnId) => {
-    const lastCall = mockUnifiedDataTable.mock.calls.at(-1)?.[0];
-    const customize = lastCall?.customGridColumnsConfiguration?.[columnId];
-
-    expect(customize).toBeDefined();
-    const column = customize!({
-      column: {
-        id: columnId,
-        actions: { showHide: { label: 'Remove column' }, showMoveLeft: true },
-      },
-      headerRowHeight: 1,
-    });
-    expect(column.actions).toEqual({ showHide: false, showMoveLeft: true });
-  });
-
-  it('keeps disabled column actions disabled', () => {
-    const lastCall = mockUnifiedDataTable.mock.calls.at(-1)?.[0];
-    const customize = lastCall?.customGridColumnsConfiguration?.['rule.id'];
-
-    expect(customize!({ column: { id: 'rule.id', actions: false } }).actions).toBe(false);
   });
 
   it('registers a cell renderer for the suppressed column', () => {
@@ -392,7 +381,7 @@ describe('AlertsListPage', () => {
     expect(initialIsRuleAvailable?.('rule1')).toBe(false);
 
     unmountPage();
-    mockHttp.get.mockResolvedValue({
+    mockHttpGet({
       items: [{ id: 'rule1', metadata: { name: 'Rule 1' } }],
       total: 1,
       page: 1,
@@ -512,6 +501,7 @@ describe('query invalidation', () => {
       order: 1,
       displayName: 'Test Action',
       iconType: 'star',
+      enforcesOwnPrivileges: false,
       isCompatible: jest.fn(() => true),
       execute: jest.fn(async ({ onSuccess }: EpisodeActionContext) => {
         capturedOnSuccess = onSuccess;
@@ -658,6 +648,7 @@ describe('privilege gating', () => {
     order: 10,
     displayName: 'Acknowledge',
     iconType: 'checkCircle',
+    enforcesOwnPrivileges: false,
     isCompatible: () => true,
     execute: jest.fn(async () => {}),
   };
@@ -714,6 +705,9 @@ describe('privilege gating', () => {
     renderPage();
     await waitForRows();
 
+    expect(mockCreateEpisodeActions).toHaveBeenCalledWith(
+      expect.objectContaining({ canWriteNativeEpisodes: true })
+    );
     expect(getRowControlIds()).toEqual([
       'ALERTING_V2_ACK_EPISODE',
       OPEN_IN_DISCOVER_EPISODE_ACTION_ID,
@@ -725,93 +719,26 @@ describe('privilege gating', () => {
     expect(getFlyoutActionIds()).toContain('ALERTING_V2_OPEN_ALERT_EVENTS_HISTORY_IN_DISCOVER');
   });
 
-  it('hides mutating episode actions when the user only has read privilege', async () => {
+  it('builds the episode actions without write privilege when the user only has read privilege', async () => {
+    mockCapabilities = READ_ONLY_CAPABILITIES;
+
+    renderPage({ canWriteAlerts: false });
+    await waitForRows();
+
+    expect(mockCreateEpisodeActions).toHaveBeenCalledWith(
+      expect.objectContaining({ canWriteNativeEpisodes: false })
+    );
+  });
+
+  it('resolves classic rows through the write access of the classic source', async () => {
     mockCapabilities = READ_ONLY_CAPABILITIES;
 
     renderPage();
     await waitForRows();
 
-    expect(getRowControlIds()).toEqual([OPEN_IN_DISCOVER_EPISODE_ACTION_ID]);
-    expect(getCapturedBulkActions().map((action) => action.key)).toEqual([
-      OPEN_IN_DISCOVER_EPISODE_ACTION_ID,
-    ]);
-    expect(getFlyoutActionIds()).toContain('ALERTING_V2_OPEN_ALERT_EVENTS_HISTORY_IN_DISCOVER');
-  });
-});
-
-describe('rule summary flyout', () => {
-  beforeEach(async () => {
-    jest.clearAllMocks();
-    mockCapabilities = WRITE_CAPABILITIES;
-    mockCreateEpisodeActions.mockReturnValue([]);
-    jest.mocked(useAlertingEpisodesDataView).mockReturnValue(mockDataView as any);
-    jest.mocked(fetchAlertingEpisodes).mockResolvedValue(mockEpisodes as any);
-    mockHttp.post.mockResolvedValue({ rules: [] });
-    renderPage();
-    await waitFor(() => {
-      const lastCall = mockUnifiedDataTable.mock.calls.at(-1)?.[0];
-      expect(lastCall?.rows?.length).toBeGreaterThan(0);
-    });
-  });
-
-  /**
-   * The table is stubbed, so the rule cell is never rendered. Build the element the page would
-   * hand to the grid for the rule column and read the props off it instead.
-   */
-  const getRuleCellProps = () => {
-    const renderer = mockUnifiedDataTable.mock.calls.at(-1)![0].externalCustomRenderers!['rule.id'];
-    const element = renderer({ columnId: 'rule.id' } as any) as React.ReactElement;
-    return element.props as { onRuleNameClick: (ruleId: string) => void };
-  };
-
-  const openRuleFlyout = async () => {
-    const { onRuleNameClick } = getRuleCellProps();
-    await act(async () => {
-      onRuleNameClick('rule1');
-    });
-  };
-
-  const getExpandedDoc = () => mockUnifiedDataTable.mock.calls.at(-1)![0].expandedDoc;
-
-  const expandEpisode = async () => {
-    const { setExpandedDoc } = mockUnifiedDataTable.mock.calls.at(-1)![0];
-    await act(async () => {
-      setExpandedDoc!({ id: 'ep1', raw: {}, flattened: { 'episode.id': 'ep1' } });
-    });
-  };
-
-  it('opens the rule summary flyout for the clicked rule', async () => {
-    await openRuleFlyout();
-
-    expect(screen.getByTestId('mockRuleSummaryFlyout-rule1')).toBeInTheDocument();
-  });
-
-  it('closes the flyout without touching the table state', async () => {
-    await openRuleFlyout();
-
-    await userEvent.click(screen.getByTestId('mockRuleSummaryFlyoutClose'));
-
-    expect(screen.queryByTestId('mockRuleSummaryFlyout-rule1')).not.toBeInTheDocument();
-    expect(mockUnifiedDataTable.mock.calls.at(-1)![0].rows?.length).toBeGreaterThan(0);
-  });
-
-  it('collapses an expanded episode when the rule flyout opens', async () => {
-    await expandEpisode();
-    expect(getExpandedDoc()).toBeDefined();
-
-    await openRuleFlyout();
-
-    expect(getExpandedDoc()).toBeUndefined();
-    expect(screen.getByTestId('mockRuleSummaryFlyout-rule1')).toBeInTheDocument();
-  });
-
-  it('closes the rule flyout when an episode is expanded', async () => {
-    await openRuleFlyout();
-
-    await expandEpisode();
-
-    expect(screen.queryByTestId('mockRuleSummaryFlyout-rule1')).not.toBeInTheDocument();
-    expect(getExpandedDoc()).toBeDefined();
+    expect(mockCreateEpisodeActions).toHaveBeenCalledWith(
+      expect.objectContaining({ canWriteSourceEpisode: expect.any(Function) })
+    );
   });
 });
 

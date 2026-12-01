@@ -6,10 +6,8 @@
  */
 
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
-import {
-  VISUALIZATION_ATTACHMENT_TYPE,
-  VEGA_VIS_TYPE,
-} from '@kbn/agent-builder-visualizations-common';
+import { VISUALIZATION_ATTACHMENT_TYPE } from '@kbn/agent-builder-visualizations-common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { createAttachmentPanelResolver } from './attachment_panel_resolver';
@@ -17,7 +15,7 @@ import { createAttachmentPanelResolver } from './attachment_panel_resolver';
 const makeAttachments = (record?: Record<string, unknown>): AttachmentStateManager =>
   ({
     getAttachmentRecord: jest.fn().mockReturnValue(record),
-  } as unknown as AttachmentStateManager);
+  }) as unknown as AttachmentStateManager;
 
 const makeVisualizationAttachment = (data: Record<string, unknown>) => ({
   id: 'att-1',
@@ -39,7 +37,7 @@ describe('createAttachmentPanelResolver', () => {
       ),
     });
 
-    expect(resolve('att-1', 'add_panels')).toEqual({
+    expect(resolve('att-1')).toEqual({
       type: 'success',
       panelContent: { type: LENS_EMBEDDABLE_TYPE, config: { type: 'lnsXY' } },
     });
@@ -57,7 +55,7 @@ describe('createAttachmentPanelResolver', () => {
       ),
     });
 
-    expect(resolve('att-1', 'add_panels')).toMatchObject({
+    expect(resolve('att-1')).toMatchObject({
       panelContent: { type: LENS_EMBEDDABLE_TYPE },
     });
   });
@@ -74,9 +72,12 @@ describe('createAttachmentPanelResolver', () => {
       ),
     });
 
-    expect(resolve('att-1', 'add_panels')).toEqual({
+    expect(resolve('att-1')).toEqual({
       type: 'success',
-      panelContent: { type: VEGA_VIS_TYPE, config: { spec: '{"$schema":"vega-lite"}' } },
+      panelContent: {
+        type: VEGA_EMBEDDABLE_TYPE,
+        config: { spec: { format: 'hjson', value: '{"$schema":"vega-lite"}' } },
+      },
     });
   });
 
@@ -92,7 +93,7 @@ describe('createAttachmentPanelResolver', () => {
       ),
     });
 
-    expect(resolve('att-1', 'add_panels')).toEqual({
+    expect(resolve('att-1')).toEqual({
       type: 'success',
       panelContent: {
         type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
@@ -101,6 +102,7 @@ describe('createAttachmentPanelResolver', () => {
           esql_query: ['FROM logs | STATS count() BY host'],
         },
       },
+      heightHint: 420,
     });
   });
 
@@ -115,7 +117,7 @@ describe('createAttachmentPanelResolver', () => {
       ),
     });
 
-    expect(resolve('att-1', 'add_panels')).toEqual({
+    expect(resolve('att-1')).toEqual({
       type: 'success',
       panelContent: {
         type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
@@ -125,22 +127,13 @@ describe('createAttachmentPanelResolver', () => {
   });
 
   // Failures are returned, not thrown: one bad id fails its own panel and is reported
-  // alongside the others rather than aborting the whole operation.
-  it('attributes the failure to the operation that asked for the panel', () => {
-    const resolve = createAttachmentPanelResolver({ attachments: makeAttachments(undefined) });
-
-    expect(resolve('missing', 'add_section')).toMatchObject({
-      type: 'failure',
-      failure: { type: 'add_section' },
-    });
-  });
-
+  // alongside the others rather than aborting the whole call.
   it('fails when the attachment does not exist', () => {
     const resolve = createAttachmentPanelResolver({ attachments: makeAttachments(undefined) });
 
-    expect(resolve('missing', 'add_panels')).toMatchObject({
+    expect(resolve('missing')).toMatchObject({
       type: 'failure',
-      failure: { identifier: 'missing', error: expect.stringContaining('not found') },
+      error: expect.stringContaining('not found'),
     });
   });
 
@@ -154,9 +147,9 @@ describe('createAttachmentPanelResolver', () => {
       }),
     });
 
-    expect(resolve('att-1', 'add_panels')).toMatchObject({
+    expect(resolve('att-1')).toMatchObject({
       type: 'failure',
-      failure: { error: expect.stringContaining('only visualization attachments') },
+      error: expect.stringContaining('only visualization attachments'),
     });
   });
 
@@ -170,9 +163,9 @@ describe('createAttachmentPanelResolver', () => {
       }),
     });
 
-    expect(resolve('att-1', 'add_panels')).toMatchObject({
+    expect(resolve('att-1')).toMatchObject({
       type: 'failure',
-      failure: { error: expect.stringContaining('no readable visualization data') },
+      error: expect.stringContaining('no readable visualization data'),
     });
   });
 });

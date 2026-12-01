@@ -22,7 +22,6 @@ import {
 } from '@kbn/agent-builder-common';
 import type { AgentConfiguration, AgentDefinition } from '@kbn/agent-builder-common';
 import { AgentsService } from './agents_service';
-import { defaultAiIndices } from './default_ai_indices';
 import type { AgentsServiceStart } from './types';
 import type { AgentsServiceStartDeps } from './agents_service';
 import { createMockedAgent, createToolsServiceStartMock } from '../../test_utils';
@@ -44,14 +43,17 @@ const createSystemClientMock = createSystemClient as jest.MockedFunction<typeof 
 const runToolRefCleanupMock = runToolRefCleanup as jest.MockedFunction<typeof runToolRefCleanup>;
 const runSkillRefCleanupMock = runSkillRefCleanup as jest.MockedFunction<typeof runSkillRefCleanup>;
 
-const createStartDeps = (): AgentsServiceStartDeps => ({
-  security: securityServiceMock.createStart(),
-  elasticsearch: elasticsearchServiceMock.createStart(),
-  uiSettings: uiSettingsServiceMock.createStartContract(),
-  savedObjects: savedObjectsServiceMock.createStartContract(),
-  spaces: undefined,
-  toolsService: createToolsServiceStartMock(),
-});
+const createStartDeps = (): AgentsServiceStartDeps => {
+  return {
+    security: securityServiceMock.createStart(),
+    elasticsearch: elasticsearchServiceMock.createStart(),
+    uiSettings: uiSettingsServiceMock.createStartContract(),
+    savedObjects: savedObjectsServiceMock.createStartContract(),
+    spaces: undefined,
+    toolsService: createToolsServiceStartMock(),
+    getPrincipalKey: () => undefined,
+  };
+};
 
 describe('AgentsService', () => {
   let logger: ReturnType<typeof loggerMock.create>;
@@ -207,22 +209,25 @@ describe('AgentsService', () => {
           request,
         });
 
-      it('grants the default AI index to chat agents that have none', async () => {
+      it('adds no AI index to chat agents that have none', async () => {
         const resolved = await resolve({ tools: [], ai_indices: [] });
 
-        expect(resolved.ai_indices).toEqual([agentBuilderDefaultAiIndexId]);
+        expect(resolved.ai_indices).toEqual([]);
       });
 
-      it("unions the default AI index with the agent's own", async () => {
+      it("keeps only the agent's own AI indices", async () => {
         const resolved = await resolve({ tools: [], ai_indices: ['custom-index'] });
 
-        expect(resolved.ai_indices).toEqual([agentBuilderDefaultAiIndexId, 'custom-index']);
+        expect(resolved.ai_indices).toEqual(['custom-index']);
       });
 
-      it('derives the chat type defaults from the default AI indices map', async () => {
-        const resolved = await resolve({ tools: [], ai_indices: [] });
+      it('keeps the Elastic AI index when the agent lists it', async () => {
+        const resolved = await resolve({
+          tools: [],
+          ai_indices: [agentBuilderDefaultAiIndexId, 'custom-index'],
+        });
 
-        expect(resolved.ai_indices).toEqual(Object.keys(defaultAiIndices));
+        expect(resolved.ai_indices).toEqual([agentBuilderDefaultAiIndexId, 'custom-index']);
       });
     });
 

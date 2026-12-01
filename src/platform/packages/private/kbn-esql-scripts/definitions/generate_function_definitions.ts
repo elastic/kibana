@@ -29,6 +29,7 @@ import { promqlFunctionDefinitions } from '@elastic/esql-definitions/promql-func
 import { promqlOperatorDefinitions as pkgPromqlOperatorDefs } from '@elastic/esql-definitions/promql-operators';
 import { promqlFunctionDocs } from '@elastic/esql-definitions/promql-function-docs';
 import { promqlOperatorDocs } from '@elastic/esql-definitions/promql-operator-docs';
+import { toDefaultMessage } from '../lib/docs';
 import type { GeneratedFile } from '../lib/generated_file';
 import {
   GENERATED_DEFINITIONS_DIR,
@@ -113,8 +114,8 @@ function getFunctionDefinition(ESFunctionDefinition: Record<string, any>): Funct
             ? param.name === 'field'
               ? { fieldsOnly: true }
               : !param.hint
-              ? { hint: { kind: 'constant' as const } }
-              : {}
+                ? { hint: { kind: 'constant' as const } }
+                : {}
             : {}),
         })),
         returnType: convertDateTime(signature.returnType),
@@ -329,11 +330,11 @@ const renderFunctionDefinition = (
 const ${getDefinitionName(name)}: FunctionDefinition = {
   type: FunctionDefinitionTypes.${type.toUpperCase()},
   name: EsqlFunctionNames.${name.toUpperCase()},
-    description: i18n.translate('kbn-esql-language.esql.definitions.${name}', { defaultMessage: ${JSON.stringify(
-    removeAsciiDocInternalCrossReferences(removeInlineAsciiDocLinks(description), functionNames)
-  )} }),${functionDefinition.ignoreAsSuggestion ? 'ignoreAsSuggestion: true,' : ''}${
-    functionDefinition.tsdbCompatible === false ? '\n  tsdbCompatible: false,' : ''
-  }
+    description: i18n.translate('esqlLanguage.esql.definitions.${name}', { defaultMessage: ${toDefaultMessage(
+      removeAsciiDocInternalCrossReferences(removeInlineAsciiDocLinks(description), functionNames)
+    )} }),${functionDefinition.ignoreAsSuggestion ? 'ignoreAsSuggestion: true,' : ''}${
+      functionDefinition.tsdbCompatible === false ? '\n  tsdbCompatible: false,' : ''
+    }
   preview: ${functionDefinition.preview || 'false'},
   alias: ${alias ? `['${alias.join("', '")}']` : 'undefined'},
   signatures: ${JSON.stringify(signaturesWithLicenseLowerCase, null, 2)},
@@ -497,9 +498,9 @@ function printPromQLFunctionsGeneratedFile(definitions: PromQLESFunctionDefiniti
 const ${getDefinitionName(name)}: PromQLFunctionDefinition = {
   type: PromQLFunctionDefinitionTypes.${type.toUpperCase()},
   name: '${name}',
-  description: i18n.translate('kbn-esql-language.promql.definitions.${name}', { defaultMessage: ${JSON.stringify(
-      description
-    )} }),
+  description: i18n.translate('esqlLanguage.promql.definitions.${name}', { defaultMessage: ${toDefaultMessage(
+    description
+  )} }),
   ${snapshot_only ? 'ignoreAsSuggestion: true,' : ''}
   preview: ${preview || false},
   signatures: ${JSON.stringify(transformedSignatures, null, 2)},
@@ -549,9 +550,9 @@ const ${getDefinitionName(name)}: PromQLFunctionDefinition = {
   type: PromQLFunctionDefinitionTypes.OPERATOR,
   name: '${name}',
   operator: '${operator}',
-  description: i18n.translate('kbn-esql-language.promql.definitions.${name}', { defaultMessage: ${JSON.stringify(
-      description
-    )} }),
+  description: i18n.translate('esqlLanguage.promql.definitions.${name}', { defaultMessage: ${toDefaultMessage(
+    description
+  )} }),
   ${snapshot_only ? 'ignoreAsSuggestion: true,' : ''}
   preview: ${preview || false},
   signatures: ${JSON.stringify(transformedSignatures, null, 2)},
@@ -601,9 +602,9 @@ const ${getDefinitionName(name)}: PromQLFunctionDefinition = {
   type: PromQLFunctionDefinitionTypes.LABEL_MATCHING_OPERATOR,
   name: '${name}',
   operator: '${operator}',
-  description: i18n.translate('kbn-esql-language.promql.definitions.${name}', { defaultMessage: ${JSON.stringify(
-      description
-    )} }),
+  description: i18n.translate('esqlLanguage.promql.definitions.${name}', { defaultMessage: ${toDefaultMessage(
+    description
+  )} }),
   ${snapshot_only ? 'ignoreAsSuggestion: true,' : ''}
   preview: ${preview || false},
   signatures: ${JSON.stringify(transformedSignatures, null, 2)},

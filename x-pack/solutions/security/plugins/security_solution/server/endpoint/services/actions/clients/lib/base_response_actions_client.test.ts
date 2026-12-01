@@ -266,6 +266,26 @@ describe('ResponseActionsClientImpl base class', () => {
       });
     });
 
+    it('should update cases with an unisolate attachment', async () => {
+      updateCasesOptions.command = 'unisolate';
+      updateCasesOptions.comment = 'releasing the host';
+
+      await baseClassMock.updateCases(updateCasesOptions);
+
+      expect(casesClient.attachments.bulkCreate).toHaveBeenLastCalledWith({
+        attachments: [
+          expect.objectContaining({
+            type: 'security.endpoint',
+            data: { content: 'releasing the host' },
+            metadata: expect.objectContaining({
+              command: 'unisolate',
+            }),
+          }),
+        ],
+        caseId: 'case-3',
+      });
+    });
+
     it('should not error if update to a case fails', async () => {
       (casesClient.attachments.bulkCreate as jest.Mock).mockImplementation(async (options) => {
         if (options.caseId === 'case-2') {
@@ -869,7 +889,7 @@ class MockClassWithExposedProtectedMembers extends ResponseActionsClientImpl {
   public async writeActionRequestToEndpointIndex<
     TParameters extends EndpointActionDataParameterTypes = EndpointActionDataParameterTypes,
     TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
-    TMeta extends {} = {}
+    TMeta extends {} = {},
   >(
     actionRequest: ResponseActionsClientWriteActionRequestToEndpointIndexOptions<
       TParameters,
@@ -883,7 +903,7 @@ class MockClassWithExposedProtectedMembers extends ResponseActionsClientImpl {
   }
 
   public async writeActionResponseToEndpointIndex<
-    TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput
+    TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
   >(
     options: ResponseActionsClientWriteActionResponseToEndpointIndexOptions<TOutputContent>
   ): Promise<LogsEndpointActionResponse<TOutputContent>> {
@@ -893,7 +913,7 @@ class MockClassWithExposedProtectedMembers extends ResponseActionsClientImpl {
   public fetchAllPendingActions<
     TParameters extends EndpointActionDataParameterTypes = EndpointActionDataParameterTypes,
     TOutputContent extends EndpointActionResponseDataOutput = EndpointActionResponseDataOutput,
-    TMeta extends {} = {}
+    TMeta extends {} = {},
   >(): AsyncIterable<
     Array<ResponseActionsClientPendingAction<TParameters, TOutputContent, TMeta>>
   > {

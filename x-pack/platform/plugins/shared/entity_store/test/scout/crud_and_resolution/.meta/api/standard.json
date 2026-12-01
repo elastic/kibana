@@ -1,5 +1,5 @@
 {
-  "sha1": "8550672434e233246b38018574d66b9dda482b50",
+  "sha1": "6ac0fa05b4094581b9558a2d37769f18f34b828d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -427,7 +427,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/automated_resolution.spec.ts",
-        "line": 996,
+        "line": 1002,
         "column": 17
       }
     },
@@ -443,7 +443,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/automated_resolution.spec.ts",
-        "line": 1032,
+        "line": 1038,
         "column": 21
       }
     },
@@ -459,7 +459,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/automated_resolution.spec.ts",
-        "line": 1073,
+        "line": 1079,
         "column": 10
       }
     },
@@ -880,8 +880,8 @@
       }
     },
     {
-      "id": "19c1c7c5e6ccaf3-fb5d89006e5f2aa",
-      "title": "Entity Store History Snapshot history snapshot: copies latest to history index and resets behaviors on latest",
+      "id": "19c1c7c5e6ccaf3-bd990a2d7f2f98c",
+      "title": "Entity Store History Snapshot history snapshot: copies latest to a stamped history index and leaves latest unchanged",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -891,7 +891,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/history_snapshot.spec.ts",
-        "line": 70,
+        "line": 69,
         "column": 10
       }
     },
@@ -907,8 +907,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/history_snapshot.spec.ts",
-        "line": 225,
-        "column": 28
+        "line": 179,
+        "column": 23
       }
     },
     {
