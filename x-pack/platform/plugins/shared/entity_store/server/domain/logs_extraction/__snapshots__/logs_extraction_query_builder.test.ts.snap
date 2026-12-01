@@ -1,14 +1,12 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
-exports[
-  `buildLogsExtractionEsqlQuery generates the expected query for ai_agent entity description 1`
-] = `
+exports[`buildLogsExtractionEsqlQuery generates the expected query for ai_agent entity description 1`] = `
 "SET unmapped_fields=\\"nullify\\";
 FROM test-index-*
   | WHERE
       @timestamp >= TO_DATETIME(\\"2022-01-01T00:00:00.000Z\\")
       AND @timestamp <= TO_DATETIME(\\"2022-01-01T23:59:59.999Z\\")
-      AND (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" AND TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\" AND (TO_STRING(process.ai_agent.is_descendant) IS NULL OR TO_STRING(process.ai_agent.is_descendant) == \\"false\\"))
+      AND (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" AND TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\" AND (TO_STRING(process.ai_agent.is_descendant) IS NULL OR TO_STRING(process.ai_agent.is_descendant) == \\"false\\") OR TO_STRING(claude_code.events.session.id) IS NOT NULL AND TO_STRING(claude_code.events.session.id) != \\"\\" AND TO_STRING(user.id) IS NOT NULL AND TO_STRING(user.id) != \\"\\")
 | EVAL _src_entity_source0 = MV_FIRST(TO_STRING(event.module)),
  _src_entity_source1 = MV_FIRST(TO_STRING(event.dataset)),
  _src_entity_source2 = MV_FIRST(TO_STRING(data_stream.dataset)),
@@ -17,12 +15,21 @@ FROM test-index-*
  process_ai_agent_name_present = TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\",
  host_id_present = TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\",
  user_name_present = TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\",
+ user_id_present = TO_STRING(user.id) IS NOT NULL AND TO_STRING(user.id) != \\"\\",
  process_ai_agent_name_present_or_null = CASE(process_ai_agent_name_present, TO_STRING(process.ai_agent.name)),
  host_id_present_or_null = CASE(host_id_present, TO_STRING(host.id)),
  user_name_present_or_null = CASE(user_name_present, TO_STRING(user.name)),
- recent.entity.EngineMetadata.UntypedId = CONCAT(process_ai_agent_name_present_or_null, \\"@\\", host_id_present_or_null, \\"@\\", user_name_present_or_null)
+ user_id_present_or_null = CASE(user_id_present, TO_STRING(user.id)),
+ _euid_branch_0_formula = CONCAT(process_ai_agent_name_present_or_null, \\"@\\", host_id_present_or_null, \\"@\\", user_name_present_or_null),
+ _euid_branch_0_cond = (TO_STRING(process.ai_agent.name) IS NOT NULL AND TO_STRING(process.ai_agent.name) != \\"\\" AND TO_STRING(host.id) IS NOT NULL AND TO_STRING(host.id) != \\"\\" AND TO_STRING(user.name) IS NOT NULL AND TO_STRING(user.name) != \\"\\" AND (TO_STRING(process.ai_agent.is_descendant) IS NULL OR TO_STRING(process.ai_agent.is_descendant) == \\"false\\")),
+ _euid_branch_1_formula = CONCAT(user_id_present_or_null, \\"@claude_code\\"),
+ _euid_branch_1_cond = (TO_STRING(claude_code.events.session.id) IS NOT NULL AND TO_STRING(claude_code.events.session.id) != \\"\\" AND TO_STRING(user.id) IS NOT NULL AND TO_STRING(user.id) != \\"\\"),
+ recent.entity.EngineMetadata.UntypedId = CASE(_euid_branch_0_cond, _euid_branch_0_formula,
+_euid_branch_1_cond, _euid_branch_1_formula, NULL)
 | EVAL entity.relationships.depends_on.entity.id = CASE((TRUE), CONCAT(\\"host:\\", TO_STRING(host.id)), TO_STRING(entity.relationships.depends_on.entity.id)),
     entity.relationships.acts_on_behalf_of.user.email = CASE((TRUE), TO_STRING(process.ai_agent.email), TO_STRING(entity.relationships.acts_on_behalf_of.user.email))
+| EVAL process.ai_agent.name = CASE((TO_STRING(claude_code.events.session.id) IS NOT NULL AND TO_STRING(claude_code.events.session.id) != \\"\\" AND TO_STRING(user.id) IS NOT NULL AND TO_STRING(user.id) != \\"\\"), \\"claude_code\\", TO_STRING(process.ai_agent.name)),
+    entity.relationships.acts_on_behalf_of.user.email = CASE((TO_STRING(claude_code.events.session.id) IS NOT NULL AND TO_STRING(claude_code.events.session.id) != \\"\\" AND TO_STRING(user.id) IS NOT NULL AND TO_STRING(user.id) != \\"\\"), TO_STRING(user.email), TO_STRING(entity.relationships.acts_on_behalf_of.user.email))
 | STATS
     recent.timestamp = MAX(@timestamp),
     recent.entity.name = LAST(TO_STRING(entity.name), @timestamp) WHERE TO_STRING(entity.name) IS NOT NULL,
@@ -30,6 +37,8 @@ FROM test-index-*
  recent.host.id = LAST(TO_STRING(host.id), @timestamp) WHERE TO_STRING(host.id) IS NOT NULL,
  recent.host.name = LAST(TO_STRING(host.name), @timestamp) WHERE TO_STRING(host.name) IS NOT NULL,
  recent.user.name = LAST(TO_STRING(user.name), @timestamp) WHERE TO_STRING(user.name) IS NOT NULL,
+ recent.user.id = LAST(TO_STRING(user.id), @timestamp) WHERE TO_STRING(user.id) IS NOT NULL,
+ recent.user.email = LAST(TO_STRING(user.email), @timestamp) WHERE TO_STRING(user.email) IS NOT NULL,
  recent.process.executable = LAST(TO_STRING(process.executable), @timestamp) WHERE TO_STRING(process.executable) IS NOT NULL,
  recent.process.ai_agent.api_key_auth = LAST(TO_BOOLEAN(process.ai_agent.api_key_auth), @timestamp) WHERE TO_BOOLEAN(process.ai_agent.api_key_auth) IS NOT NULL,
  recent.asset.id = LAST(TO_STRING(asset.id), @timestamp) WHERE TO_STRING(asset.id) IS NOT NULL,
@@ -136,13 +145,16 @@ FROM test-index-*
 | EVAL process.executable = TO_STRING(null)
 | LOOKUP JOIN _coordinator:latest-index
       ON recent.entity.id == entity.id
-| EVAL recent.entity.name = CASE((TO_STRING(recent.host.name) IS NOT NULL AND TO_STRING(recent.host.name) != \\"\\"), CONCAT(TO_STRING(recent.process.ai_agent.name), \\"@\\", TO_STRING(recent.user.name), \\"@\\", TO_STRING(recent.host.name)), recent.entity.name),
-    recent.entity.name = CASE((NOT (TO_STRING(recent.host.name) IS NOT NULL AND TO_STRING(recent.host.name) != \\"\\")), CONCAT(TO_STRING(recent.process.ai_agent.name), \\"@\\", TO_STRING(recent.user.name)), recent.entity.name)
+| EVAL recent.entity.name = CASE((NOT (TO_STRING(recent.user.name) IS NOT NULL AND TO_STRING(recent.user.name) != \\"\\")), CONCAT(\\"claude_code@\\", TO_STRING(recent.user.email)), recent.entity.name),
+    recent.entity.name = CASE((TO_STRING(recent.host.name) IS NOT NULL AND TO_STRING(recent.host.name) != \\"\\"), CONCAT(TO_STRING(recent.process.ai_agent.name), \\"@\\", TO_STRING(recent.user.name), \\"@\\", TO_STRING(recent.host.name)), recent.entity.name),
+    recent.entity.name = CASE((NOT (TO_STRING(recent.host.name) IS NOT NULL AND TO_STRING(recent.host.name) != \\"\\") AND TO_STRING(recent.user.name) IS NOT NULL AND TO_STRING(recent.user.name) != \\"\\"), CONCAT(TO_STRING(recent.process.ai_agent.name), \\"@\\", TO_STRING(recent.user.name)), recent.entity.name)
 | EVAL entity.name = COALESCE(recent.entity.name, entity.name),
  process.ai_agent.name = COALESCE(recent.process.ai_agent.name, process.ai_agent.name),
  host.id = COALESCE(recent.host.id, host.id),
  host.name = COALESCE(recent.host.name, host.name),
  user.name = COALESCE(recent.user.name, user.name),
+ user.id = COALESCE(recent.user.id, user.id),
+ user.email = COALESCE(recent.user.email, user.email),
  process.executable = COALESCE(recent.process.executable, process.executable),
  process.ai_agent.api_key_auth = COALESCE(recent.process.ai_agent.api_key_auth, process.ai_agent.api_key_auth),
  asset.id = COALESCE(recent.asset.id, asset.id),
@@ -252,9 +264,7 @@ data_stream*,
 @timestamp"
 `;
 
-exports[
-  `buildLogsExtractionEsqlQuery generates the expected query for generic entity description 1`
-] = `
+exports[`buildLogsExtractionEsqlQuery generates the expected query for generic entity description 1`] = `
 "SET unmapped_fields=\\"nullify\\";
 FROM test-index-*
   | WHERE
@@ -531,9 +541,7 @@ asset*,
 @timestamp"
 `;
 
-exports[
-  `buildLogsExtractionEsqlQuery generates the expected query for host entity description 1`
-] = `
+exports[`buildLogsExtractionEsqlQuery generates the expected query for host entity description 1`] = `
 "SET unmapped_fields=\\"nullify\\";
 FROM test-index-*
   | WHERE
@@ -1172,9 +1180,7 @@ data_stream*,
 @timestamp"
 `;
 
-exports[
-  `buildLogsExtractionEsqlQuery generates the expected query for service entity description 1`
-] = `
+exports[`buildLogsExtractionEsqlQuery generates the expected query for service entity description 1`] = `
 "SET unmapped_fields=\\"nullify\\";
 FROM test-index-*
   | WHERE
@@ -1422,9 +1428,7 @@ data_stream*,
 @timestamp"
 `;
 
-exports[
-  `buildLogsExtractionEsqlQuery generates the expected query for user entity description 1`
-] = `
+exports[`buildLogsExtractionEsqlQuery generates the expected query for user entity description 1`] = `
 "SET unmapped_fields=\\"nullify\\";
 FROM test-index-*
   | WHERE
@@ -1726,9 +1730,7 @@ host*,
 @timestamp"
 `;
 
-exports[
-  `buildLogsExtractionEsqlQuery sampling stage emits SAMPLE after the source clause and before EVAL when the rate is below 1 1`
-] = `
+exports[`buildLogsExtractionEsqlQuery sampling stage emits SAMPLE after the source clause and before EVAL when the rate is below 1 1`] = `
 "SET unmapped_fields=\\"nullify\\";
 FROM test-index-*
   | WHERE
