@@ -228,6 +228,13 @@ apiTest.describe('context engine AI index describe API', { tag: tags.stateful.cl
       });
       expect(response).toHaveStatusCode(201);
     }
+
+    const dreamingResponse = await apiClient.put(testData.aiIndexDreamingPath(SINGLE_AI_INDEX_ID), {
+      headers: { ...adminCredentials.apiKeyHeader, ...testData.INTERNAL_API_HEADERS },
+      responseType: 'json',
+      body: { enabled: true, facts: [{ type: 'preference' }] },
+    });
+    expect(dreamingResponse).toHaveStatusCode(200);
   });
 
   apiTest.afterAll(async ({ apiClient, esClient, kbnClient }) => {

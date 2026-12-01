@@ -50,7 +50,7 @@ export const createForgetTool = ({
 }): BuiltinToolDefinition<typeof forgetSchema> => ({
   id: contextEngineMemoryTools.forget,
   type: ToolType.builtin,
-  availability: createMemoryToolsAvailability(getCoreStart),
+  availability: createMemoryToolsAvailability({ getCoreStart, getAiIndexService }),
   tags: ['context_engine', 'memory'],
   annotations: {
     title: 'Forget',

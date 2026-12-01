@@ -6,11 +6,11 @@
  */
 
 import type { CoreSetup } from '@kbn/core/server';
-import { isDreamingOn } from '@kbn/context-engine-plugin/common/dreaming';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { hasContextEngineReadPrivilege } from './agent_builder/has_context_engine_read_privilege';
 import { registerAgentBuilderTools } from './agent_builder/tools';
+import { takesMemoryWrites } from './agent_builder/tools/get_writable_memory_ai_index';
 import { registerAttachmentTypes } from './attachment_types';
 import { registerContextEngineAgent } from './agent/context_engine_agent';
 import type {
@@ -54,7 +54,7 @@ export const registerContextEngineAgentBuilderIntegration = ({
       id: aiIndex.id,
       esqlTarget: aiIndex.dest.value,
       description: aiIndex.description,
-      memoryEnabled: isDreamingOn(aiIndex.dreaming),
+      memoryEnabled: takesMemoryWrites(aiIndex),
     }));
   });
 

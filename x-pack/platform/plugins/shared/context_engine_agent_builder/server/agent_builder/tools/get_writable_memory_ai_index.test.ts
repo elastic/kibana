@@ -70,6 +70,22 @@ describe('getWritableMemoryAiIndex', () => {
     await expect(run()).rejects.toThrow(DREAMING_OFF_MESSAGE);
   });
 
+  it('tells the caller to add a type when dreaming is on but builds nothing', async () => {
+    get.mockResolvedValue({ ...aiIndex, dreaming: { enabled: true } });
+
+    await expect(run()).rejects.toThrow(
+      "AI index 'support' has dreaming turned on but no fact or entity type configured, so it does not take memories. Add a type to its dreaming config."
+    );
+  });
+
+  it('rejects managed AI indices, whose backing index is shared between spaces', async () => {
+    get.mockResolvedValue({ ...aiIndex, managed: true });
+
+    await expect(run()).rejects.toThrow(
+      "AI index 'support' is managed and cannot accept memory writes."
+    );
+  });
+
   it('rejects index-pattern destinations', async () => {
     get.mockResolvedValue({
       ...aiIndex,

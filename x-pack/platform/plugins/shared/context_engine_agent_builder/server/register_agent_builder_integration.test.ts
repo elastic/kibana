@@ -160,14 +160,16 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
           dreaming: { ...dreaming, enabled: false },
           dest: { type: 'index', value: 'idx-b' },
         },
-        { id: 'plain', managed: true, dest: { type: 'index', value: 'idx-c' } },
+        { id: 'plain', managed: false, dest: { type: 'index', value: 'idx-c' } },
+        { id: 'shared', managed: true, dreaming, dest: { type: 'index', value: 'idx-d' } },
       ],
     });
 
-    expect(await resolver({ ids: ['dreaming', 'paused', 'plain'], request })).toEqual([
+    expect(await resolver({ ids: ['dreaming', 'paused', 'plain', 'shared'], request })).toEqual([
       { id: 'dreaming', esqlTarget: 'idx-a', memoryEnabled: true },
       { id: 'paused', esqlTarget: 'idx-b', memoryEnabled: false },
       { id: 'plain', esqlTarget: 'idx-c', memoryEnabled: false },
+      { id: 'shared', esqlTarget: 'idx-d', memoryEnabled: false },
     ]);
   });
 

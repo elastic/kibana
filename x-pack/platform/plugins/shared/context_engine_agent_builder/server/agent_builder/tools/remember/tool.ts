@@ -125,7 +125,7 @@ export const createRememberTool = ({
 }): BuiltinToolDefinition<typeof rememberSchema> => ({
   id: contextEngineMemoryTools.remember,
   type: ToolType.builtin,
-  availability: createMemoryToolsAvailability(getCoreStart),
+  availability: createMemoryToolsAvailability({ getCoreStart, getAiIndexService }),
   tags: ['context_engine', 'memory'],
   annotations: {
     title: 'Remember',

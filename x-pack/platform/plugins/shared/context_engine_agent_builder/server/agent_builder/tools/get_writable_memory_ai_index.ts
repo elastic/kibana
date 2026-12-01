@@ -13,6 +13,12 @@ import type { CoreStart } from '@kbn/core/server';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 
+/** Whether an AI index takes memory writes: dreaming is on, it is not shared by managed registrations, and it names one index. */
+export const takesMemoryWrites = (
+  aiIndex: Pick<AiIndexItem, 'dreaming' | 'managed' | 'dest'>
+): boolean =>
+  isDreamingOn(aiIndex.dreaming) && !aiIndex.managed && !isIndexPattern(aiIndex.dest.value);
+
 export const getWritableMemoryAiIndex = async ({
   aiIndexId,
   spaceId,
@@ -39,8 +45,13 @@ export const getWritableMemoryAiIndex = async ({
   }
   if (!isDreamingOn(aiIndex.dreaming)) {
     throw new Error(
-      `AI index '${aiIndexId}' does not have dreaming turned on, so it does not take memories.`
+      aiIndex.dreaming?.enabled === true
+        ? `AI index '${aiIndexId}' has dreaming turned on but no fact or entity type configured, so it does not take memories. Add a type to its dreaming config.`
+        : `AI index '${aiIndexId}' does not have dreaming turned on, so it does not take memories.`
     );
+  }
+  if (aiIndex.managed) {
+    throw new Error(`AI index '${aiIndexId}' is managed and cannot accept memory writes.`);
   }
   if (isIndexPattern(aiIndex.dest.value)) {
     throw new Error(
