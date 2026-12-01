@@ -12,6 +12,7 @@ import { BehaviorSubject, of } from 'rxjs';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { IKibanaSearchRequest } from '@kbn/search-types';
 import type { ESQLSearchParams } from '@kbn/es-types';
+import { JOIN_INDICES_AUTOCOMPLETE_ROUTE } from '@kbn/esql-types';
 
 const mockCore = {
   http: {
@@ -26,6 +27,9 @@ const mockCore = {
       }
       if (String(path).includes('/api/kibana/favorites/')) {
         return { favoriteIds: [] };
+      }
+      if (String(path).includes(JOIN_INDICES_AUTOCOMPLETE_ROUTE)) {
+        return { indices: [] };
       }
       return {};
     },
