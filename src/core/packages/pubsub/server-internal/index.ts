@@ -8,4 +8,10 @@
  */
 
 export { PubSubService } from './src/pubsub_service';
+export type { PubSubSetupDeps } from './src/pubsub_service';
 export type { InternalPubSubSetup, InternalPubSubStart } from './src/internal_contracts';
+export { probeFleetEndpoints } from './src/spike/fleet_endpoints_probe';
+export type {
+  FleetEndpointsProbeReport,
+  FleetEndpointsProbeStep,
+} from './src/spike/fleet_endpoints_probe';

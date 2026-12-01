@@ -171,6 +171,7 @@
     "@kbn/core-feature-flags-browser-mocks",
     "@kbn/core-feature-flags-server",
     "@kbn/core-pubsub-server",
+    "@kbn/core-pubsub-server-internal",
     "@kbn/core-feature-flags-server-mocks",
     "@kbn/core-feature-flags-server-internal",
     "@kbn/core-pricing-browser",

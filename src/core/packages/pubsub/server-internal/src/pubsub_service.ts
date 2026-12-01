@@ -9,6 +9,8 @@
 
 import type { Logger } from '@kbn/logging';
 import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { InternalHttpServiceSetup } from '@kbn/core-http-server-internal';
+import type { RequestHandlerContext } from '@kbn/core-http-request-handler-context-server';
 import {
   assertTopicName,
   PUBSUB_MAX_ID_LENGTH,
@@ -22,6 +24,12 @@ import { scopeConsumerName } from './consumer_name';
 import { findJsonRoundTripMismatch } from './json_round_trip';
 import { runWithoutRequestContext } from './run_without_request_context';
 import type { InternalPubSubSetup, InternalPubSubStart } from './internal_contracts';
+import { registerFleetEndpointsProbeRoute } from './spike/register_fleet_endpoints_probe_route';
+
+/** @internal */
+export interface PubSubSetupDeps {
+  readonly http: InternalHttpServiceSetup;
+}
 
 type Phase = 'created' | 'setup' | 'started' | 'stopped';
 
@@ -67,13 +75,20 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     this.checkJsonRoundTrip = coreContext.env.mode.dev;
   }
 
-  public setup(): InternalPubSubSetup {
+  public setup(deps?: PubSubSetupDeps): InternalPubSubSetup {
     if (this.phase !== 'created') {
       throw new Error('Pubsub setup can only be called once.');
     }
 
     this.phase = 'setup';
     this.logger.debug('Setting up pubsub service');
+
+    if (deps) {
+      registerFleetEndpointsProbeRoute(
+        deps.http.createRouter<RequestHandlerContext>(''),
+        this.logger.get('spike')
+      );
+    }
 
     return {
       registerTopic: (pluginId, topic) => {
