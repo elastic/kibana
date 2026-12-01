@@ -538,36 +538,6 @@ describe('ConversationClient', () => {
     });
   });
 
-  describe('getThread', () => {
-    it('refuses a conversation that is not a thread', async () => {
-      mockGetDocumentResponse(createConversationDocument());
-
-      await expect(client.getThread('conversation-1')).rejects.toThrow(/not a thread/);
-    });
-
-    it('returns the thread from thread_started on', async () => {
-      const threadStarted = {
-        id: 'thread-started',
-        type: TimelineEventType.threadStarted,
-        created_at: '2026-01-01T00:05:00.000Z',
-        actor: { type: EventActorType.user, id: 'user-1', username: 'test-user' },
-        data: {},
-      };
-
-      mockGetDocumentResponse(
-        createConversationDocument({
-          schemaVersion: CONVERSATION_SCHEMA_VERSION,
-          events: [...completedRoundTimeline('r1'), threadStarted] as ConversationEvent[],
-          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
-        })
-      );
-
-      const thread = await client.getThread('conversation-1');
-
-      expect(thread.events).toEqual([threadStarted]);
-    });
-  });
-
   describe('list', () => {
     it('requests access_control and origin, and preserves them in listed conversations', async () => {
       const origin = {

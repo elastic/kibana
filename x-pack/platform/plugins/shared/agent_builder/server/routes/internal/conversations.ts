@@ -27,6 +27,7 @@ import type {
   SteerConversationResponse,
 } from '../../../common/http_api/conversations';
 import { currentUserActor } from '../../services/conversation/client/rounds_to_events';
+import { threadWithoutParentHistory } from '../../services/conversation/client/threads';
 import { conversePayloadSchema } from '../chat';
 import { getConverseHelpers } from '../converse_helpers';
 import type { ApplyTemplateResponse } from '../../../common/http_api/apply_template';
@@ -451,7 +452,7 @@ export function registerInternalConversationRoutes({
         return response.ok<CreateThreadResponse>({
           body: {
             ...(executionId ? { execution_id: executionId } : {}),
-            conversation: await client.getThread(threadId),
+            conversation: threadWithoutParentHistory(await client.get(threadId)),
           },
         });
       },

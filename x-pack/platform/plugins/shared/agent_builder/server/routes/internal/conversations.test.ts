@@ -551,7 +551,7 @@ const THREAD_ID = '6f1f9a52-3c1e-4a3e-9d8f-1a2b3c4d5e6f';
 describe('registerInternalConversationRoutes - _thread', () => {
   let routeHandler: (ctx: any, req: any, res: any) => Promise<any>;
   let createThread: jest.Mock;
-  let getThread: jest.Mock;
+  let get: jest.Mock;
   let executeAgent: jest.Mock;
 
   const thread = { id: THREAD_ID, agent_id: 'agent-1', events: [] };
@@ -577,12 +577,12 @@ describe('registerInternalConversationRoutes - _thread', () => {
     jest.clearAllMocks();
 
     createThread = jest.fn().mockResolvedValue(thread);
-    getThread = jest.fn().mockResolvedValue(thread);
+    get = jest.fn().mockResolvedValue(thread);
     executeAgent = jest.fn().mockResolvedValue({ executionId: 'exec-1' });
 
     const getInternalServices = jest.fn().mockReturnValue({
       conversations: {
-        getScopedClient: jest.fn().mockResolvedValue({ createThread, getThread }),
+        getScopedClient: jest.fn().mockResolvedValue({ createThread, get }),
       },
       execution: { executeAgent },
     });

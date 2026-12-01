@@ -209,8 +209,6 @@ export interface ConversationClient {
     request: CreateThreadRequest,
     options: ConversationWriteOptions
   ): Promise<ConversationWithPermissions>;
-  /** A thread without the events copied from its parent. */
-  getThread(threadId: string): Promise<ConversationWithPermissions>;
   update(
     conversation: ConversationUpdateRequest,
     options: ConversationWriteOptions & {
@@ -1261,16 +1259,6 @@ class ConversationClientImpl implements ConversationClient {
       });
 
       throw error;
-    }
-
-    return threadWithoutParentHistory(thread);
-  }
-
-  async getThread(threadId: string): Promise<ConversationWithPermissions> {
-    const thread = await this.get(threadId);
-
-    if (!isThread(thread)) {
-      throw createBadRequestError(`Conversation ${threadId} is not a thread`);
     }
 
     return threadWithoutParentHistory(thread);
