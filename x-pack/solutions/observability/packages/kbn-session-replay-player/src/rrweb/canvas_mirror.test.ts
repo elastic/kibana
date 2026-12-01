@@ -6,6 +6,7 @@
  */
 
 import { CANVAS_MIRROR_DELAY_MS, createCanvasMirror, mirrorCanvases } from './canvas_mirror';
+import type { MirroredCanvases } from './canvas_mirror';
 
 const BLANK = 'data:image/png;base64,BLANK';
 const DRAWN = 'data:image/png;base64,DRAWN';
@@ -99,6 +100,34 @@ describe('canvas mirror', () => {
       expect(canvas.style.backgroundImage).toBe('');
     });
 
+    it('gives a canvas its own styles back when it is cleared after being mirrored', () => {
+      const mirrored: MirroredCanvases = new WeakMap();
+      let drawn = true;
+      const canvas = addCanvas(document, { drawn: true });
+      canvas.toDataURL = () => (drawn ? DRAWN : BLANK);
+      canvas.style.backgroundImage = 'url(placeholder.png)';
+      canvas.style.maxWidth = '50%';
+
+      mirrorCanvases(document, mirrored);
+      expect(canvas.style.backgroundImage).toBe(`url(${DRAWN})`);
+
+      drawn = false;
+      mirrorCanvases(document, mirrored);
+
+      expect(canvas.style.backgroundImage).toBe('url(placeholder.png)');
+      expect(canvas.style.maxWidth).toBe('50%');
+      expect(canvas.style.backgroundSize).toBe('');
+    });
+
+    it('does not touch the styles of a blank canvas it never mirrored', () => {
+      const canvas = addCanvas(document, { drawn: false });
+      canvas.style.backgroundImage = 'url(placeholder.png)';
+
+      mirrorCanvases(document, new WeakMap());
+
+      expect(canvas.style.backgroundImage).toBe('url(placeholder.png)');
+    });
+
     it('does nothing for a document without canvases', () => {
       expect(() => mirrorCanvases(document)).not.toThrow();
     });
@@ -119,6 +148,39 @@ describe('canvas mirror', () => {
       jest.advanceTimersByTime(1);
 
       expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps mirroring while requests keep coming, and picks up the last drawing', () => {
+      jest.useFakeTimers();
+      const canvas = addCanvas(document, { drawn: true });
+      const spy = jest.spyOn(canvas, 'toDataURL');
+      const mirror = createCanvasMirror(() => document);
+
+      for (let elapsed = 0; elapsed < 4 * CANVAS_MIRROR_DELAY_MS; elapsed += 10) {
+        mirror.schedule();
+        jest.advanceTimersByTime(10);
+      }
+
+      expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3);
+      expect(canvas.style.backgroundImage).toBe(`url(${DRAWN})`);
+    });
+
+    it('clears a mirrored canvas whose drawing was cleared', () => {
+      jest.useFakeTimers();
+      let drawn = true;
+      const canvas = addCanvas(document, { drawn: true });
+      canvas.toDataURL = () => (drawn ? DRAWN : BLANK);
+      const mirror = createCanvasMirror(() => document);
+
+      mirror.schedule();
+      jest.advanceTimersByTime(CANVAS_MIRROR_DELAY_MS);
+      expect(canvas.style.backgroundImage).toBe(`url(${DRAWN})`);
+
+      drawn = false;
+      mirror.schedule();
+      jest.advanceTimersByTime(CANVAS_MIRROR_DELAY_MS);
+
+      expect(canvas.style.backgroundImage).toBe('');
     });
 
     it('does nothing once cancelled', () => {
