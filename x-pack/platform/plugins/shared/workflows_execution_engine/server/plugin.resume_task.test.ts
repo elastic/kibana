@@ -352,7 +352,7 @@ describe('workflow:resume task runner event fields', () => {
     setupPlugin();
     mockGetWorkflowExecutionById.mockResolvedValue({
       status: 'waiting_for_child',
-      context: { fastResume: true },
+      context: { fastResumeUntil: Date.now() + 60_000 },
     });
     const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
       taskManagerMock.createRunContext({
@@ -370,6 +370,30 @@ describe('workflow:resume task runner event fields', () => {
     expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
       getWorkflowImmediateResumeTaskId('fast-parent'),
       { requestImmediateClaim: true }
+    );
+  });
+
+  it('stops requesting immediate claims on wake polls once the fast-resume deadline has passed', async () => {
+    setupPlugin();
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      status: 'waiting_for_input',
+      context: { fastResumeUntil: Date.now() - 1 },
+    });
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId('reparked-gate'),
+          params: { workflowRunId: 'reparked-gate', spaceId: 'default' },
+        },
+        fakeRequest: {} as KibanaRequest,
+      })
+    );
+
+    await runner.run();
+
+    expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
+      getWorkflowImmediateResumeTaskId('reparked-gate')
     );
   });
 

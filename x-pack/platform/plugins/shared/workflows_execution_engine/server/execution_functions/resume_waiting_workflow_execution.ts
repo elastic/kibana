@@ -18,6 +18,7 @@ import type { RevertResumeContextResult } from '../repositories/resume_context_r
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { InternalResumeWorkflowExecution, ResumeWorkflowExecutionResponse } from '../types';
 import {
+  FAST_RESUME_WINDOW_MS,
   isFastResume,
   type WorkflowTaskManager,
 } from '../workflow_task_manager/workflow_task_manager';
@@ -114,7 +115,9 @@ const prepareResume = async (
       resumedBy: resolvedResumedBy,
       resumedAt,
       pendingInteractiveResume: request !== undefined,
-      ...(request !== undefined && execution.managed === true ? { fastResume: true } : {}),
+      ...(request !== undefined && execution.managed === true
+        ? { fastResumeUntil: Date.now() + FAST_RESUME_WINDOW_MS }
+        : {}),
     },
   };
 };

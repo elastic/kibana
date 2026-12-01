@@ -185,7 +185,11 @@ describe('user-interactive task priority', () => {
     it('schedules a fast-resume child at UserInteractive priority and requests an immediate claim', async () => {
       await pluginStart.executeWorkflow(
         createWorkflow('wf-fast-child'),
-        { spaceId: 'default', triggeredBy: 'workflow-step', fastResume: true },
+        {
+          spaceId: 'default',
+          triggeredBy: 'workflow-step',
+          fastResumeUntil: Date.now() + 60_000,
+        },
         request
       );
 

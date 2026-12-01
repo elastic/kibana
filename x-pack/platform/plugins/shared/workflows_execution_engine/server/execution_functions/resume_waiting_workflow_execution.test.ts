@@ -14,6 +14,7 @@ import {
   WorkflowResumeNotAppliedError,
 } from '@kbn/workflows/common/errors';
 import { resumeWaitingWorkflowExecution } from './resume_waiting_workflow_execution';
+import { FAST_RESUME_WINDOW_MS } from '../workflow_task_manager/workflow_task_manager';
 
 const executionId = 'exec-1';
 const spaceId = 'default';
@@ -104,11 +105,15 @@ describe('resumeWaitingWorkflowExecution', () => {
         waitingExecution({ managed: true })
       );
 
+      const answeredAt = Date.now();
       await resume();
 
       expect(deps.workflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith({
         id: executionId,
-        context: expect.objectContaining({ pendingInteractiveResume: true, fastResume: true }),
+        context: expect.objectContaining({
+          pendingInteractiveResume: true,
+          fastResumeUntil: answeredAt + FAST_RESUME_WINDOW_MS,
+        }),
       });
       expect(deps.internalResumeWorkflowExecution).toHaveBeenCalledWith(
         executionId,
@@ -306,7 +311,7 @@ describe('resumeWaitingWorkflowExecution', () => {
       await resumeExternally();
 
       expect(deps.internalResumeWorkflowExecution.mock.calls[0][2]).not.toHaveProperty(
-        'fastResume'
+        'fastResumeUntil'
       );
     });
 

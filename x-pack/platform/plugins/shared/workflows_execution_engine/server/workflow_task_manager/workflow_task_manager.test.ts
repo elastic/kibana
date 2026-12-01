@@ -15,6 +15,7 @@ import { type EsWorkflowExecution, ExecutionStatus } from '@kbn/workflows';
 import { WORKFLOW_RESUME_TASK_TYPE } from './types';
 import type { ResumeWorkflowExecutionParams } from './types';
 import {
+  buildChildFastResumeContext,
   getTaskPriority,
   getWorkflowGlobalTimeoutResumeTaskId,
   getWorkflowImmediateResumeTaskId,
@@ -49,9 +50,24 @@ describe('getTaskPriority', () => {
     expect(getTaskPriority(null)).toBe(TaskPriority.Standard);
   });
 
-  it('returns UserInteractive for a fast-resume chain', () => {
-    expect(getTaskPriority({ fastResume: true })).toBe(TaskPriority.UserInteractive);
-    expect(getTaskPriority({ fastResume: 'true' })).toBe(TaskPriority.Standard);
+  it('returns UserInteractive for a fast-resume chain until its deadline', () => {
+    const now = Date.now();
+    expect(getTaskPriority({ fastResumeUntil: now + 1_000 })).toBe(TaskPriority.UserInteractive);
+    expect(getTaskPriority({ fastResumeUntil: now - 1 })).toBe(TaskPriority.Standard);
+    expect(getTaskPriority({ fastResumeUntil: String(now + 1_000) })).toBe(TaskPriority.Standard);
+  });
+});
+
+describe('buildChildFastResumeContext', () => {
+  it('passes an unexpired deadline on unchanged', () => {
+    const fastResumeUntil = Date.now() + 1_000;
+    expect(buildChildFastResumeContext({ fastResumeUntil })).toEqual({ fastResumeUntil });
+  });
+
+  it('passes nothing on once the deadline has passed or when there is none', () => {
+    expect(buildChildFastResumeContext({ fastResumeUntil: Date.now() - 1 })).toEqual({});
+    expect(buildChildFastResumeContext({})).toEqual({});
+    expect(buildChildFastResumeContext(undefined)).toEqual({});
   });
 });
 

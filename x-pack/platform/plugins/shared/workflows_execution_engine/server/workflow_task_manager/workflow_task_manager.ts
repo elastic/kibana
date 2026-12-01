@@ -49,12 +49,29 @@ const cloneApiKeyOptions = (
     ? { request: getWorkflowOriginalRequest(request), cloneApiKey: true, ...options }
     : undefined;
 
+/** How long after a person answers a managed workflow's wait its chain keeps requesting claims. */
+export const FAST_RESUME_WINDOW_MS = 60_000;
+
 /**
- * Set when a person answers a managed workflow's wait from the UI, and inherited by its sync
- * children, so every task hop down and back up the chain requests an immediate claim.
+ * `fastResumeUntil` is set when a person answers a managed workflow's wait from the UI, and
+ * inherited unchanged by its sync children, so every task hop down and back up the chain
+ * requests an immediate claim until the deadline passes.
  */
+const getFastResumeUntil = (context?: Record<string, unknown> | null): number | undefined => {
+  const until = context?.fastResumeUntil;
+  return typeof until === 'number' && Date.now() < until ? until : undefined;
+};
+
 export const isFastResume = (context?: Record<string, unknown> | null): boolean =>
-  context?.fastResume === true;
+  getFastResumeUntil(context) !== undefined;
+
+/** Context keys that pass a parent's unexpired fast resume on to a child. */
+export const buildChildFastResumeContext = (
+  context?: Record<string, unknown> | null
+): { fastResumeUntil?: number } => {
+  const fastResumeUntil = getFastResumeUntil(context);
+  return fastResumeUntil === undefined ? {} : { fastResumeUntil };
+};
 
 export const getTaskPriority = (context?: Record<string, unknown> | null): TaskPriority =>
   context?.isUserInteractive === true || isFastResume(context)
