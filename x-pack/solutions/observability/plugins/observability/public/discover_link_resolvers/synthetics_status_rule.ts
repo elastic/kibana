@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import type { Rule } from '@kbn/alerts-ui-shared';
+import type { AlertDiscoverLinkResolver } from '@kbn/alerting-v2-plugin/public';
 import type { SyntheticsMonitorStatusRuleParams } from '@kbn/response-ops-rule-params/synthetics_monitor_status';
 import { nodeBuilder, toKqlExpression } from '@kbn/es-query';
+import { getAlertRuleParams } from './get_alert_rule_params';
 import { SYNTHETICS_TEMP_DATA_VIEW, mapExtraSyntheticsFilters } from './synthetics_common';
 
 /**
@@ -27,15 +28,15 @@ export function syntheticsMonitorStatusAlertParamsToKqlQuery(
   return toKqlExpression(nodeBuilder.and(filters));
 }
 
-export const getSyntheticsStatusRuleData = ({ rule }: { rule: Rule }) => {
-  const params = rule.params as SyntheticsMonitorStatusRuleParams;
-  const query = syntheticsMonitorStatusAlertParamsToKqlQuery(params);
+/** Opens the down checks of the monitors the rule selects. */
+export const resolveSyntheticsStatusTarget: AlertDiscoverLinkResolver = (alert) => {
+  const params = getAlertRuleParams<SyntheticsMonitorStatusRuleParams>(
+    alert
+  ) as SyntheticsMonitorStatusRuleParams;
+
   return {
-    discoverAppLocatorParams: {
-      query: {
-        language: 'kuery',
-        query,
-      },
+    locatorParams: {
+      query: { language: 'kuery', query: syntheticsMonitorStatusAlertParamsToKqlQuery(params) },
       dataViewSpec: SYNTHETICS_TEMP_DATA_VIEW,
     },
   };

@@ -5,9 +5,8 @@
  * 2.0.
  */
 
+import type { AlertDiscoverLinkResolver } from '@kbn/alerting-v2-plugin/public';
 import { ALERT_INDEX_PATTERN } from '@kbn/rule-data-utils';
-import type { Rule } from '@kbn/alerts-ui-shared';
-import type { DiscoverAppLocatorParams } from '@kbn/discover-plugin/common';
 import { escapeKuery, escapeQuotes } from '@kbn/es-query';
 import type { ObservabilityApmAlert } from '@kbn/alerts-as-data-utils';
 
@@ -17,19 +16,18 @@ import {
   TRANSACTION_NAME,
   TRANSACTION_TYPE,
 } from '@kbn/apm-types';
-import type { TopAlert } from '../../../../../typings/alerts';
+import { getAlertRuleParams } from './get_alert_rule_params';
 import { getEnvironmentKqlFilter } from './get_environment_kql_filter';
 
-type ApmTransactionRuleDataResult = {
-  discoverAppLocatorParams: DiscoverAppLocatorParams & {
-    query: { query: string; language: 'kuery' };
-  };
-} | null;
+/** The APM rule params read when opening Discover. */
+export interface ApmRuleParams {
+  searchConfiguration?: { query?: { query?: unknown } };
+}
 
 const TRANSACTION_GROUP_BY_FIELDS = [SERVICE_NAME, TRANSACTION_TYPE, TRANSACTION_NAME] as const;
 
-export const apmTransactionAlertFieldsToKqlQuery = (alert: TopAlert): string => {
-  const { fields } = alert as TopAlert<ObservabilityApmAlert>;
+const apmTransactionAlertFieldsToKqlQuery = (alert: Record<string, unknown>): string => {
+  const fields = alert as Partial<ObservabilityApmAlert>;
 
   const filters = TRANSACTION_GROUP_BY_FIELDS.reduce<string[]>((acc, fieldName) => {
     const value = fields[fieldName];
@@ -55,53 +53,23 @@ export const apmTransactionAlertFieldsToKqlQuery = (alert: TopAlert): string => 
   return `(${filters.join(' AND ')})`;
 };
 
-export const getApmTransactionRuleData = ({
-  alert,
-  rule,
-}: {
-  alert: TopAlert;
-  rule: Rule;
-}): ApmTransactionRuleDataResult => {
-  const indexPattern =
-    ALERT_INDEX_PATTERN in alert.fields ? alert.fields[ALERT_INDEX_PATTERN] : undefined;
+/** Opens the alert's APM transaction documents, scoped to its group-by fields and the rule query. */
+export const resolveApmTransactionTarget: AlertDiscoverLinkResolver = (alert) => {
+  const { [ALERT_INDEX_PATTERN]: indexPattern } = alert;
+  if (typeof indexPattern !== 'string') return undefined;
 
-  if (typeof indexPattern !== 'string') {
-    return null;
-  }
-
-  const queryText = (rule.params as { searchConfiguration?: { query?: { query?: string } } })
-    .searchConfiguration?.query?.query;
+  const queryText = getAlertRuleParams<ApmRuleParams>(alert).searchConfiguration?.query?.query;
   const generatedQuery = apmTransactionAlertFieldsToKqlQuery(alert);
 
-  let kqlQuery: string;
+  let kqlQuery = generatedQuery;
   if (typeof queryText === 'string' && queryText) {
     kqlQuery = generatedQuery ? `(${queryText}) AND (${generatedQuery})` : queryText;
-  } else {
-    kqlQuery = generatedQuery;
   }
 
-  const discoverAppLocatorParams = {
-    dataViewSpec: {
-      title: indexPattern,
-      timeFieldName: '@timestamp',
-    },
-    query: {
-      language: 'kuery' as const,
-      query: kqlQuery,
-    },
-  };
-
   return {
-    discoverAppLocatorParams,
+    locatorParams: {
+      dataViewSpec: { title: indexPattern, timeFieldName: '@timestamp' },
+      query: { language: 'kuery', query: kqlQuery },
+    },
   };
-};
-
-export const getApmTransactionRuleDataOrEmpty = ({
-  alert,
-  rule,
-}: {
-  alert: TopAlert;
-  rule: Rule;
-}) => {
-  return getApmTransactionRuleData({ alert, rule }) ?? {};
 };

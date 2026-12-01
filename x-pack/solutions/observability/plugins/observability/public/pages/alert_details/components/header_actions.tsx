@@ -163,7 +163,7 @@ export function HeaderActions({
     }
   }, [unsnoozeAlert]);
 
-  const { discoverUrl } = useDiscoverUrl({ alert, rule });
+  const { discoverUrl } = useDiscoverUrl({ alert });
 
   const handleUntrackAlert = useCallback(async () => {
     if (alert && alertIndex) {

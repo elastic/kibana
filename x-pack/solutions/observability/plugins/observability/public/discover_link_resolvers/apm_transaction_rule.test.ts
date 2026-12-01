@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { ALERT_INDEX_PATTERN, ApmRuleType } from '@kbn/rule-data-utils';
+import { ALERT_INDEX_PATTERN, ALERT_RULE_PARAMETERS, ApmRuleType } from '@kbn/rule-data-utils';
 import {
   SERVICE_ENVIRONMENT,
   SERVICE_NAME,
@@ -13,10 +13,19 @@ import {
   TRANSACTION_TYPE,
 } from '@kbn/apm-types';
 import type { Rule } from '@kbn/alerts-ui-shared';
-import type { TopAlert } from '../../../../../typings/alerts';
-import { getApmTransactionRuleData } from './apm_transaction_rule';
+import type { TopAlert } from '../typings/alerts';
+import { resolveApmTransactionTarget } from './apm_transaction_rule';
 
-describe('getApmTransactionRuleData', () => {
+/** Resolves the target from the alert fields, with the rule params stored on the alert. */
+const getApmTransactionRuleData = ({ alert, rule }: { alert: TopAlert; rule: Rule }) => {
+  const target = resolveApmTransactionTarget({
+    ...alert.fields,
+    [ALERT_RULE_PARAMETERS]: rule.params,
+  });
+  return target && 'locatorParams' in target ? target : undefined;
+};
+
+describe('resolveApmTransactionTarget', () => {
   const mockAlert: TopAlert = {
     fields: {
       [ALERT_INDEX_PATTERN]: 'metrics-apm*,apm-*',
@@ -47,7 +56,7 @@ describe('getApmTransactionRuleData', () => {
         rule: baseRule,
       });
 
-      expect(result).toBeNull();
+      expect(result).toBeUndefined();
     });
   });
 
@@ -56,7 +65,7 @@ describe('getApmTransactionRuleData', () => {
       const result = getApmTransactionRuleData({ alert: mockAlert, rule: baseRule });
 
       expect(result).toEqual({
-        discoverAppLocatorParams: {
+        locatorParams: {
           dataViewSpec: {
             title: 'metrics-apm*,apm-*',
             timeFieldName: '@timestamp',
@@ -82,7 +91,7 @@ describe('getApmTransactionRuleData', () => {
       const result = getApmTransactionRuleData({ alert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND transaction.type:"request" AND transaction.name:"POST /api/checkout" AND service.environment:"production")'
       );
     });
@@ -99,7 +108,7 @@ describe('getApmTransactionRuleData', () => {
       const result = getApmTransactionRuleData({ alert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND transaction.type:"request")'
       );
     });
@@ -116,7 +125,7 @@ describe('getApmTransactionRuleData', () => {
       const result = getApmTransactionRuleData({ alert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND transaction.type:"request" AND NOT service.environment:*)'
       );
     });
@@ -133,7 +142,7 @@ describe('getApmTransactionRuleData', () => {
       const result = getApmTransactionRuleData({ alert, rule: baseRule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND transaction.type:"request" AND transaction.name:"GET /api/products" AND service.environment:"production")'
       );
     });
@@ -153,7 +162,7 @@ describe('getApmTransactionRuleData', () => {
       })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.dataViewSpec?.title).toBe('custom-apm-index-*');
+      expect(result.locatorParams?.dataViewSpec?.title).toBe('custom-apm-index-*');
     });
   });
 
@@ -181,7 +190,7 @@ describe('getApmTransactionRuleData', () => {
       const result = getApmTransactionRuleData({ alert, rule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(custom.field: "custom-value" AND another.field: 123) AND ((service.name:"my-service" AND transaction.type:"request" AND transaction.name:"POST /api/checkout" AND service.environment:"production"))'
       );
     });
@@ -201,7 +210,7 @@ describe('getApmTransactionRuleData', () => {
       const result = getApmTransactionRuleData({ alert: mockAlert, rule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(my.custom.query: true) AND ((service.name:"my-service" AND transaction.type:"request" AND service.environment:"production"))'
       );
     });
@@ -221,7 +230,7 @@ describe('getApmTransactionRuleData', () => {
       const result = getApmTransactionRuleData({ alert: mockAlert, rule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND transaction.type:"request" AND service.environment:"production")'
       );
     });
@@ -239,7 +248,7 @@ describe('getApmTransactionRuleData', () => {
       const result = getApmTransactionRuleData({ alert: mockAlert, rule })!;
 
       expect(result).toBeDefined();
-      expect(result.discoverAppLocatorParams?.query?.query).toBe(
+      expect(result.locatorParams?.query?.query).toBe(
         '(service.name:"my-service" AND transaction.type:"request" AND service.environment:"production")'
       );
     });
