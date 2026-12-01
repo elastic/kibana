@@ -171,6 +171,13 @@ function validateConfig(
     if (awsSesConfig.secure !== config.secure) {
       throw new Error(`[ses.secure] must be ${awsSesConfig.secure} for AWS SES`);
     }
+  } else if (config.service === AdditionalEmailServices.AWS_SES && config.host != null) {
+    if (config.port == null) {
+      throw new Error('[port] is required');
+    }
+    if (!configurationUtilities.isHostnameAllowed(config.host)) {
+      throw new Error(`[host] value '${config.host}' is not in the allowedHosts configuration`);
+    }
   } else if (CUSTOM_HOST_PORT_SERVICES.indexOf(config.service) >= 0) {
     // If configured `service` requires custom host/port/secure settings, validate that they are set
     if (config.host == null && config.port == null) {
@@ -431,6 +438,10 @@ async function executor(
     transport.host = awsSesConfig.host;
     transport.port = awsSesConfig.port;
     transport.secure = awsSesConfig.secure;
+  } else if (config.service === AdditionalEmailServices.AWS_SES && config.host != null) {
+    transport.host = config.host!;
+    transport.port = config.port!;
+    transport.secure = getSecureValue(config.secure, config.port);
   } else if (CUSTOM_HOST_PORT_SERVICES.indexOf(config.service) >= 0) {
     // use configured host/port/secure values
     // already validated service or host/port is not null ...

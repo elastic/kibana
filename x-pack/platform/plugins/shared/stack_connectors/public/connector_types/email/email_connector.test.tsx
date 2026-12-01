@@ -370,6 +370,140 @@ describe('EmailActionConnectorFields', () => {
     expect(emailSecureSwitch).not.toBeDisabled();
   });
 
+  it('host, port and secure fields should not be disabled when service field is set to ses', async () => {
+    (getServiceConfig as jest.Mock).mockResolvedValue({
+      host: 'email-smtp.us-east-1.amazonaws.com',
+      port: 465,
+      secure: true,
+    });
+
+    const actionConnector = {
+      secrets: {
+        user: 'user',
+        password: 'pass',
+      },
+      id: 'test',
+      actionTypeId: '.email',
+      name: 'email',
+      config: {
+        from: 'test@test.com',
+        hasAuth: true,
+        service: 'ses',
+      },
+      isDeprecated: false,
+    };
+
+    appMockRenderer.render(
+      <ConnectorFormTestProvider connector={actionConnector}>
+        <EmailActionConnectorFields
+          readOnly={false}
+          isEdit={false}
+          registerPreSubmitValidator={() => {}}
+        />
+      </ConnectorFormTestProvider>
+    );
+
+    const emailHostInput = await screen.findByTestId('emailHostInput');
+    expect(emailHostInput).not.toBeDisabled();
+
+    const emailPortInput = await screen.findByTestId('emailPortInput');
+    expect(emailPortInput).not.toBeDisabled();
+
+    const emailSecureSwitch = await screen.findByTestId('emailSecureSwitch');
+    expect(emailSecureSwitch).not.toBeDisabled();
+  });
+
+  it('does not overwrite a custom host when editing an Amazon SES connector', async () => {
+    (getServiceConfig as jest.Mock).mockResolvedValue({
+      host: 'email-smtp.us-east-1.amazonaws.com',
+      port: 465,
+      secure: true,
+    });
+
+    const actionConnector = {
+      secrets: {
+        user: 'user',
+        password: 'pass',
+      },
+      id: 'test',
+      actionTypeId: '.email',
+      name: 'email',
+      config: {
+        from: 'test@test.com',
+        hasAuth: true,
+        service: 'ses',
+        host: 'email-smtp.eu-west-1.amazonaws.com',
+        port: 465,
+        secure: true,
+      },
+      isDeprecated: false,
+    };
+
+    appMockRenderer.render(
+      <ConnectorFormTestProvider connector={actionConnector}>
+        <EmailActionConnectorFields
+          readOnly={false}
+          isEdit={false}
+          registerPreSubmitValidator={() => {}}
+        />
+      </ConnectorFormTestProvider>
+    );
+
+    await waitFor(() => {
+      expect(getServiceConfig).toHaveBeenCalled();
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const emailHostInput = await screen.findByTestId('emailHostInput');
+    expect(emailHostInput).toHaveValue('email-smtp.eu-west-1.amazonaws.com');
+  });
+
+  it('fills the default host when Amazon SES is selected', async () => {
+    (getServiceConfig as jest.Mock).mockResolvedValue({
+      host: 'email-smtp.us-east-1.amazonaws.com',
+      port: 465,
+      secure: true,
+    });
+
+    const actionConnector = {
+      secrets: {
+        user: 'user',
+        password: 'pass',
+      },
+      id: 'test',
+      actionTypeId: '.email',
+      name: 'email',
+      config: {
+        from: 'test@test.com',
+        hasAuth: true,
+        service: 'other',
+        host: 'my-host',
+        port: 25,
+        secure: false,
+      },
+      isDeprecated: false,
+    };
+
+    appMockRenderer.render(
+      <ConnectorFormTestProvider connector={actionConnector}>
+        <EmailActionConnectorFields
+          readOnly={false}
+          isEdit={false}
+          registerPreSubmitValidator={() => {}}
+        />
+      </ConnectorFormTestProvider>
+    );
+
+    const emailServiceSelectInput = await screen.findByTestId('emailServiceSelectInput');
+    await userEvent.selectOptions(emailServiceSelectInput, 'ses');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('emailHostInput')).toHaveValue(
+        'email-smtp.us-east-1.amazonaws.com'
+      );
+    });
+  });
+
   it.each([[null], [''], [AdditionalEmailServices.EXCHANGE]])(
     'should not show the host, port, and secure fields when service field is %s',
     async (service) => {

@@ -39,7 +39,9 @@ const ExchangeFormFields = lazy(() => import('./exchange_form'));
 
 const shouldDisableEmailConfiguration = (service: string | null | undefined) =>
   isEmpty(service) ||
-  (service !== AdditionalEmailServices.EXCHANGE && service !== AdditionalEmailServices.OTHER);
+  (service !== AdditionalEmailServices.EXCHANGE &&
+    service !== AdditionalEmailServices.OTHER &&
+    service !== AdditionalEmailServices.AWS_SES);
 
 const getEmailConfig = (
   href: string,
@@ -123,6 +125,8 @@ export const EmailActionConnectorFields: React.FunctionComponent<ActionConnector
     !isEmpty(service) && service !== AdditionalEmailServices.ELASTIC_CLOUD;
   const { isLoading, getEmailServiceConfig } = useEmailConfig({ http, toasts });
   const initialService = useRef(service);
+  const initialHost = useRef(config?.host);
+  const previousService = useRef(service);
 
   if (!initialService.current && service) {
     initialService.current = service;
@@ -136,6 +140,9 @@ export const EmailActionConnectorFields: React.FunctionComponent<ActionConnector
 
   useEffect(() => {
     async function fetchConfig() {
+      const serviceChanged = service !== previousService.current;
+      previousService.current = service;
+
       if (
         service === null ||
         service === AdditionalEmailServices.OTHER ||
@@ -145,6 +152,15 @@ export const EmailActionConnectorFields: React.FunctionComponent<ActionConnector
       }
 
       const emailConfig = await getEmailServiceConfig(service);
+
+      if (
+        !serviceChanged &&
+        service === AdditionalEmailServices.AWS_SES &&
+        initialHost.current &&
+        initialHost.current !== emailConfig?.host
+      ) {
+        return;
+      }
 
       updateFieldValues({
         config: {

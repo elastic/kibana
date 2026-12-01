@@ -128,6 +128,8 @@ You must use a unique App Password if two-step verification is enabled. See [App
 
 To create a connector that sends email from the [Amazon Simple Email Service](http://aws.amazon.com/ses) (SES) SMTP service, set the **Service** to `Amazon SES`.
 
+The host defaults to the `us-east-1` SMTP endpoint (`email-smtp.us-east-1.amazonaws.com`). To send email through a different AWS region, change the **Host** to that region's SES SMTP endpoint, for example `email-smtp.eu-west-1.amazonaws.com`.
+
 ::::{note}
 You must use your Amazon SES SMTP credentials to send email through Amazon SES. For more information, see [Obtaining Your Amazon SES SMTP Credentials](http://docs.aws.amazon.com/ses/latest/DeveloperGuide/smtp-credentials.md). You might also need to verify [your email address](https://docs.aws.amazon.com/ses/latest/DeveloperGuide/verify-email-addresses.md) or [your whole domain](https://docs.aws.amazon.com/ses/latest/DeveloperGuide/verify-domains.md) at AWS.
 ::::

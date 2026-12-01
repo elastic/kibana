@@ -388,6 +388,64 @@ describe('config validation', () => {
     );
   });
 
+  test('config validation succeeds when Amazon SES uses a custom host', () => {
+    const config: Record<string, unknown> = {
+      service: 'ses',
+      from: 'bob@example.com',
+      host: 'email-smtp.eu-west-1.amazonaws.com',
+      port: 465,
+      secure: true,
+      hasAuth: true,
+    };
+    expect(validateConfig(connectorType, config, { configurationUtilities })).toEqual({
+      ...config,
+      clientId: null,
+      tenantId: null,
+      oauthTokenUrl: null,
+    });
+  });
+
+  test('config validation fails when Amazon SES has a custom host but no port', () => {
+    expect(() => {
+      validateConfig(
+        connectorType,
+        {
+          service: 'ses',
+          from: 'bob@example.com',
+          host: 'email-smtp.eu-west-1.amazonaws.com',
+          hasAuth: true,
+        },
+        { configurationUtilities }
+      );
+    }).toThrowErrorMatchingInlineSnapshot(
+      `"error validating connector type config: [port] is required"`
+    );
+  });
+
+  test('config validation fails when Amazon SES custom host is not in allowedHosts', () => {
+    const configUtils = {
+      ...actionsConfigMock.create(),
+      isHostnameAllowed: (hostname: string) =>
+        hostname === 'email-smtp.us-east-1.amazonaws.com',
+    };
+    expect(() => {
+      validateConfig(
+        connectorType,
+        {
+          service: 'ses',
+          from: 'bob@example.com',
+          host: 'email-smtp.eu-west-1.amazonaws.com',
+          port: 465,
+          secure: true,
+          hasAuth: true,
+        },
+        { configurationUtilities: configUtils }
+      );
+    }).toThrowErrorMatchingInlineSnapshot(
+      `"error validating connector type config: [host] value 'email-smtp.eu-west-1.amazonaws.com' is not in the allowedHosts configuration"`
+    );
+  });
+
   test('config validation for emails calls validateEmailAddresses', async () => {
     const configUtils = actionsConfigMock.create();
     configUtils.validateEmailAddresses.mockImplementation(validateEmailAddressesImpl);
@@ -2187,6 +2245,8 @@ describe('execute()', () => {
       config: {
         ...config,
         service: 'ses',
+        host: null,
+        port: null,
         hasAuth: false,
       },
       secrets: {
@@ -2200,6 +2260,35 @@ describe('execute()', () => {
     await connectorType.executor(customExecutorOptions);
     expect(sendEmailMock.mock.calls[0][1].transport).toStrictEqual({
       service: 'ses',
+    });
+  });
+
+  test('parameters are as expected when using ses service with a custom host', async () => {
+    const mockedActionsConfig = actionsConfigMock.create();
+    const customExecutorOptions: EmailConnectorTypeExecutorOptions = {
+      ...executorOptions,
+      configurationUtilities: mockedActionsConfig,
+      config: {
+        ...config,
+        service: 'ses',
+        host: 'email-smtp.eu-west-1.amazonaws.com',
+        port: 465,
+        secure: true,
+        hasAuth: false,
+      },
+      secrets: {
+        ...secrets,
+        user: null,
+        password: null,
+      },
+    };
+
+    sendEmailMock.mockReset();
+    await connectorType.executor(customExecutorOptions);
+    expect(sendEmailMock.mock.calls[0][1].transport).toStrictEqual({
+      host: 'email-smtp.eu-west-1.amazonaws.com',
+      port: 465,
+      secure: true,
     });
   });
 
