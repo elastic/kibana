@@ -892,7 +892,7 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
     await Promise.all(
       [...branchRuntimes.entries()].map(async ([index, runtime]) => {
         const error = runtime.getCurrentStepError();
-        const output = runtime.getCurrentStepOutput();
+        const output = await runtime.getCurrentStepOutput();
         branchIo.set(index, { output, error });
       })
     );

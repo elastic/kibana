@@ -73,6 +73,9 @@ export interface StepIoLifecycle {
   flush(): Promise<void>;
 }
 
+/** One bulk create stays under Elasticsearch's default 100mb HTTP limit. */
+const MAX_BULK_BYTES = 80 * 1024 * 1024;
+
 /** Composes the opaque LRU key from IO type and accessibility context id. */
 export const composeStepIoCacheKey = (
   type: 'input' | 'output' | 'error',
@@ -117,9 +120,9 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
 
   /**
    * Returns every requested value. Resident values come back with no
-   * Elasticsearch call: outputs from the live map or LRU, inputs from
-   * state, errors from the step execution. One `getStepExecutionsByIds` covers
-   * the misses. A value evicted by a later insert in the same batch is still
+   * Elasticsearch call: pending writes, then the LRU. One `getByIds` covers
+   * the misses. A write that lands during that fetch wins over the stored
+   * document. A value evicted by a later insert in the same batch is still
    * in the returned map. Map keys are `executionIoId(type, executionId)`.
    */
   public async readBatch(
@@ -154,12 +157,19 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
     const docsMap = new Map(docs.map((doc) => [doc.id, doc]));
 
     for (const { executionId, contextId, type } of missing) {
-      const doc = docsMap.get(executionIoId(type, executionId));
-      if (doc !== undefined) {
-        result.set(executionIoId(type, executionId), doc.value);
-        const size = doc.size ?? safeOutputSize(doc.value) ?? undefined;
-        if (this.outputFitsCache(size)) {
-          this.cache.set(composeStepIoCacheKey(type, contextId), doc);
+      const ioId = executionIoId(type, executionId);
+      // A write that arrived while the fetch was in flight is newer than the stored document.
+      const live = this.pendingIo.get(ioId);
+      if (live !== undefined) {
+        result.set(ioId, live.value);
+      } else {
+        const doc = docsMap.get(ioId);
+        if (doc !== undefined) {
+          result.set(ioId, doc.value);
+          const size = doc.size ?? safeOutputSize(doc.value) ?? undefined;
+          if (this.outputFitsCache(size)) {
+            this.cache.set(composeStepIoCacheKey(type, contextId), doc);
+          }
         }
       }
     }
@@ -170,31 +180,50 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
 
   /**
    * Creates every queued input and output document on the executions IO stream,
-   * including documents written while a create is in flight. A failed create is
-   * not attempted again: the IO client retries transient errors, and any error
+   * including documents written while a create is in flight. Each create stays
+   * within 80MB unless a single document is larger. A failed create is not
+   * attempted again: the IO client retries transient errors, and any error
    * that remains fails the execution.
    */
   public async flush(): Promise<void> {
-    if (this.pendingIo.size === 0) {
-      return;
-    }
-
     while (this.pendingIo.size > 0) {
-      // Drop the batch before the call so a write during bulkCreate stays queued.
-      const batch = this.pendingIo;
-      this.pendingIo = new Map();
+      const batch: EsExecutionIo[] = [];
+      let batchBytes = 0;
+
+      for (const entry of this.pendingIo.values()) {
+        const entryBytes = entry.size ?? 0;
+        // A single document larger than the budget is sent alone.
+        if (batch.length > 0 && batchBytes + entryBytes > MAX_BULK_BYTES) {
+          break;
+        }
+        batch.push(entry);
+        batchBytes += entryBytes;
+      }
 
       try {
         const response = await this.ioClient.bulkCreate({
-          documents: Array.from(batch.values()),
+          documents: batch,
         });
         if (response.errors) {
           throw new Error('Failed to store step input or output');
         }
+        this.removeAttemptedEntries(batch);
       } catch (err) {
+        // Drop the failed batch so a later flush does not send it again.
+        // A newer write of the same id, and documents not in this batch, stay queued.
+        this.removeAttemptedEntries(batch);
         const error = err instanceof Error ? err : new Error(String(err));
         this.logger.error('Failed to flush pending IO', { error });
         throw error;
+      }
+    }
+  }
+
+  /** Drops documents that were sent, unless a newer write replaced them during the create. */
+  private removeAttemptedEntries(entries: readonly EsExecutionIo[]): void {
+    for (const entry of entries) {
+      if (this.pendingIo.get(entry.id) === entry) {
+        this.pendingIo.delete(entry.id);
       }
     }
   }
@@ -214,7 +243,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       '@timestamp': new Date().toISOString(),
     };
     this.pendingIo.set(ioEntry.id, ioEntry);
-    if (measuredBytes !== undefined) {
+    if (type === 'output' && measuredBytes !== undefined) {
       this.measuredTotalBytes += measuredBytes - (this.measuredSizes.get(executionId) ?? 0);
       this.measuredSizes.set(executionId, measuredBytes);
     }

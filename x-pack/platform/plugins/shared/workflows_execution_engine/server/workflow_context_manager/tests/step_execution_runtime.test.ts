@@ -272,7 +272,7 @@ describe('StepExecutionRuntime', () => {
 
       await expect(underTest.getCurrentStepInput()).resolves.toEqual({});
       await expect(underTest.getCurrentStepOutput()).resolves.toEqual({ success: true, data: {} });
-      await expect(underTest.getCurrentStepError()).resolves.toEqual(
+      expect(underTest.getCurrentStepError()).toEqual(
         new ExecutionError({ type: 'Error', message: 'Fake error' })
       );
       const ioRef = { executionId: fakeStepExecutionId, contextId: 'fakeStepId1' };
@@ -285,7 +285,7 @@ describe('StepExecutionRuntime', () => {
 
       await expect(underTest.getCurrentStepInput()).resolves.toBeUndefined();
       await expect(underTest.getCurrentStepOutput()).resolves.toBeUndefined();
-      await expect(underTest.getCurrentStepError()).resolves.toBeUndefined();
+      expect(underTest.getCurrentStepError()).toBeUndefined();
       expect(stepIoService.readBatch).not.toHaveBeenCalled();
     });
   });
