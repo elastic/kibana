@@ -144,6 +144,7 @@ describe('useCanCreateLookupIndex', () => {
 
   beforeEach(() => {
     mockServices.application.currentAppId$ = of('discover');
+    mockServices.uiActions.hasAction.mockReturnValue(true);
     (useLookupIndexPrivileges as jest.Mock).mockReturnValue({
       getPermissions: mockGetPermissions,
     });
@@ -187,6 +188,20 @@ describe('useCanCreateLookupIndex', () => {
     const canCreate = await result.current('test-index');
     expect(canCreate).toBe(false);
   });
+
+  it('should return false when the lookup index editor action is not registered', async () => {
+    mockServices.uiActions.hasAction.mockReturnValue(false);
+    mockGetPermissions.mockResolvedValue({
+      'test-index': { canCreateIndex: true },
+    });
+
+    const { result } = renderHook(() => useCanCreateLookupIndex(), { wrapper: createWrapper });
+
+    const canCreate = await result.current('test-index');
+    expect(canCreate).toBe(false);
+    expect(mockServices.uiActions.hasAction).toHaveBeenCalledWith('ACTION_EDIT_LOOKUP_INDEX');
+    expect(mockGetPermissions).not.toHaveBeenCalled();
+  });
 });
 
 describe('useLookupIndexCommand', () => {
@@ -220,6 +235,7 @@ describe('useLookupIndexCommand', () => {
     jest.useFakeTimers();
 
     mockServices.application.currentAppId$ = of('discover');
+    mockServices.uiActions.hasAction.mockReturnValue(true);
 
     (useLookupIndexPrivileges as jest.Mock).mockReturnValue({
       getPermissions: mockGetPermissions,
@@ -516,6 +532,27 @@ describe('useLookupIndexCommand', () => {
 
     const decoratorResult = await result.current.addLookupIndicesDecorator();
     expect(decoratorResult).toBe(false);
+    expect(mockModel.deltaDecorations).not.toHaveBeenCalled();
+  });
+
+  it('should not add decorations when the lookup index editor action is not registered', async () => {
+    mockServices.uiActions.hasAction.mockReturnValue(false);
+
+    const { result } = renderHook(
+      () =>
+        useLookupIndexCommand(
+          mockEditorRef,
+          mockEditorModel,
+          mockGetLookupIndices,
+          mockQuery,
+          mockOnIndexCreated
+        ),
+      { wrapper: createWrapper }
+    );
+
+    const decoratorResult = await result.current.addLookupIndicesDecorator();
+    expect(decoratorResult).toBe(false);
+    expect(mockGetPermissions).not.toHaveBeenCalled();
     expect(mockModel.deltaDecorations).not.toHaveBeenCalled();
   });
 

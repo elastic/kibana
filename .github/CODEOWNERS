@@ -421,7 +421,6 @@ src/platform/packages/private/kbn-handlebars @elastic/kibana-security
 src/platform/packages/private/kbn-hapi-mocks @elastic/kibana-core
 src/platform/packages/private/kbn-health-gateway-server @elastic/kibana-core
 src/platform/packages/private/kbn-import-resolver @elastic/kibana-operations
-src/platform/packages/private/kbn-index-editor @elastic/kibana-discover
 src/platform/packages/private/kbn-item-buffer @elastic/appex-sharedux
 src/platform/packages/private/kbn-jest-serializers @elastic/kibana-operations
 src/platform/packages/private/kbn-journeys @elastic/kibana-operations @elastic/appex-qa
@@ -1026,6 +1025,7 @@ x-pack/performance @elastic/appex-qa
 x-pack/platform/packages/private/feedback-registry @elastic/appex-sharedux
 x-pack/platform/packages/private/kbn-alerting-state-types @elastic/response-ops
 x-pack/platform/packages/private/kbn-data-quality @elastic/kibana-management
+x-pack/platform/packages/private/kbn-index-editor @elastic/kibana-discover
 x-pack/platform/packages/private/kbn-infra-forge @elastic/nightshift-sre-agent-team
 x-pack/platform/packages/private/kbn-random-sampling @elastic/kibana-dashboards
 x-pack/platform/packages/private/kbn-scout-release-testing @elastic/appex-qa

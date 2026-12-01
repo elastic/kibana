@@ -2476,7 +2476,7 @@ importers:
         version: link:x-pack/solutions/security/packages/index-adapter
       '@kbn/index-editor':
         specifier: workspace:*
-        version: link:src/platform/packages/private/kbn-index-editor
+        version: link:x-pack/platform/packages/private/kbn-index-editor
       '@kbn/index-lifecycle-management-common-shared':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/index-lifecycle-management/index_lifecycle_management_common_shared
@@ -7802,8 +7802,6 @@ importers:
 
   src/platform/packages/private/kbn-import-resolver: {}
 
-  src/platform/packages/private/kbn-index-editor: {}
-
   src/platform/packages/private/kbn-item-buffer: {}
 
   src/platform/packages/private/kbn-jest-serializers: {}
@@ -9021,6 +9019,8 @@ importers:
   x-pack/platform/packages/private/kbn-alerting-state-types: {}
 
   x-pack/platform/packages/private/kbn-data-quality: {}
+
+  x-pack/platform/packages/private/kbn-index-editor: {}
 
   x-pack/platform/packages/private/kbn-infra-forge: {}
 

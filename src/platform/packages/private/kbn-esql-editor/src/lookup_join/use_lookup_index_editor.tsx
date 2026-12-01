@@ -10,11 +10,15 @@
 import { useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { AggregateQuery } from '@kbn/es-query';
-import type { IndexAutocompleteItem } from '@kbn/esql-types';
+import {
+  ACTION_EDIT_LOOKUP_INDEX,
+  type EditLookupIndexContentContext,
+  type IndexAutocompleteItem,
+} from '@kbn/esql-types';
 import { getLookupIndicesFromQuery } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
-import type { EditLookupIndexContentContext } from '@kbn/index-editor';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
+import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import { monaco } from '@kbn/code-editor';
 import { useDebounceFn } from '@kbn/react-hooks';
 import { isEqual } from 'lodash';
@@ -43,9 +47,14 @@ export interface IndexEditorCommandArgs {
   highestPrivilege?: string; // The highest user privilege for the given index ( create, edit, read )
 }
 
-async function isCurrentAppSupported(
+async function isLookupIndexEditorAvailable(
+  uiActions: UiActionsStart,
   currentAppId$: ApplicationStart['currentAppId$'] | undefined
 ): Promise<boolean> {
+  if (!uiActions.hasAction(ACTION_EDIT_LOOKUP_INDEX)) {
+    return false;
+  }
+
   const currentApp = await firstValueFrom(currentAppId$ ?? of(undefined));
   return currentApp === 'discover';
 }
@@ -110,12 +119,12 @@ const DEBOUNCE_OPTIONS_PRIVILEGE_CHECK = { wait: 300, leading: true, trailing: f
  */
 export const useCanCreateLookupIndex = () => {
   const {
-    services: { application },
+    services: { uiActions, application },
   } = useKibana<ESQLEditorDeps>();
   const { getPermissions } = useLookupIndexPrivileges();
 
   const { run } = useDebounceFn(async (indexName?: string) => {
-    if ((await isCurrentAppSupported(application?.currentAppId$)) === false) {
+    if ((await isLookupIndexEditorAvailable(uiActions, application?.currentAppId$)) === false) {
       return false;
     }
 
@@ -194,7 +203,7 @@ export const useLookupIndexCommand = (
   `;
 
   const { run: addLookupIndicesDecorator } = useDebounceFn(async () => {
-    if ((await isCurrentAppSupported(application?.currentAppId$)) === false) {
+    if ((await isLookupIndexEditorAvailable(uiActions, application?.currentAppId$)) === false) {
       return false;
     }
 
@@ -301,7 +310,7 @@ export const useLookupIndexCommand = (
   const openFlyout = useCallback(
     async (
       indexName: string,
-      doesIndexExist?: boolean,
+      doesIndexExist = false,
       canEditIndex = true,
       triggerSource = 'esql_autocomplete'
     ) => {
@@ -323,7 +332,7 @@ export const useLookupIndexCommand = (
           );
         },
         onOpenIndexInDiscover,
-      } as EditLookupIndexContentContext);
+      } satisfies EditLookupIndexContentContext);
     },
     [onFlyoutClose, onOpenIndexInDiscover, uiActions]
   );
