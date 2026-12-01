@@ -5,14 +5,8 @@
  * 2.0.
  */
 
-import { Parser } from '@elastic/esql';
 import { errors } from '@elastic/elasticsearch';
-import type {
-  BulkResponse,
-  EsqlQueryResponse,
-  FieldValue,
-  SearchResponse,
-} from '@elastic/elasticsearch/lib/api/types';
+import type { BulkResponse, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import {
@@ -301,211 +295,258 @@ describe('createSessionMemoryService', () => {
         expect(esClient.index).not.toHaveBeenCalled();
         expect(esClient.search).not.toHaveBeenCalled();
         expect(esClient.bulk).not.toHaveBeenCalled();
-        expect(esClient.esql.query).not.toHaveBeenCalled();
       }
     );
   });
 
   describe('search', () => {
-    const COLUMNS = [
-      'id',
-      'session_id',
-      'user_id',
-      'ai_index_id',
-      'content',
-      'attributes',
-      '@timestamp',
-    ];
-    const esqlResponse = (
-      rows: Array<Record<string, FieldValue | FieldValue[] | object | undefined>>
-    ): EsqlQueryResponse =>
+    const candidateHit = (id: string) => ({ id }) as StoredSessionMemory;
+    const revision = (
+      id: string,
+      overrides: Partial<StoredSessionMemory> = {}
+    ): StoredSessionMemory =>
       ({
-        columns: COLUMNS.map((name) => ({ name, type: 'keyword' })),
-        values: rows.map((row) => COLUMNS.map((name) => row[name] ?? null)),
-      }) as EsqlQueryResponse;
-    const row = {
-      id: 'memory-1',
-      session_id: 'session-1',
-      user_id: 'jdoe',
-      ai_index_id: 'ops-memory',
-      content: 'checkout-service latency comes from the connection pool limit',
-      attributes: { incident: 'INC-4211' },
-      '@timestamp': '2026-11-09T09:00:00.000Z',
-    };
-    const lastRequest = () => esClient.esql.query.mock.calls[0][0];
-    const lastQuery = () => lastRequest().query;
+        ...storedMemory,
+        id,
+        ...overrides,
+      }) as StoredSessionMemory;
+    const searchRequest = (callIndex = 0) => esClient.search.mock.calls[callIndex][0];
 
     beforeEach(() => {
-      esClient.esql.query.mockResolvedValue(esqlResponse([]));
+      esClient.search.mockResolvedValue(searchResponse([]));
     });
 
-    it('runs a hybrid search over the latest live revisions in the caller scope', async () => {
-      await service.search(scope, { query: 'connection pool', size: 10 });
-
-      expect(lastQuery()).toBe(
-        [
-          'FROM ".context-engine-session-memory" METADATA _id, _index, _score',
-          '| INLINE STATS latest = MAX(@timestamp) BY id',
-          '| WHERE @timestamp == latest',
-          '| INLINE STATS latest_doc = MAX(_id) BY id',
-          '| WHERE _id == latest_doc',
-          '| WHERE deleted_at IS NULL',
-          '| FORK',
-          '    ( WHERE MATCH(content, ?query) | SORT _score DESC | LIMIT 10 )',
-          '    ( WHERE MATCH(content.semantic_text, ?query) | SORT _score DESC | LIMIT 10 )',
-          '| FUSE',
-          '| SORT _score DESC, _id ASC',
-          '| LIMIT 10',
-          '| KEEP id, session_id, user_id, ai_index_id, content, attributes, @timestamp',
-        ].join('\n')
+    it('runs a hybrid RRF search with overfetch in the caller scope and skips Query 2 when empty', async () => {
+      await expect(service.search(scope, { query: 'connection pool', size: 10 })).resolves.toEqual(
+        []
       );
-      expect(lastRequest()).toEqual({
-        query: expect.any(String),
-        params: [{ query: 'connection pool' }],
-        filter: {
-          bool: { filter: [{ term: { space: 'default' } }, { term: { user_id: 'jdoe' } }] },
+
+      expect(esClient.search).toHaveBeenCalledTimes(1);
+      expect(searchRequest(0)).toEqual({
+        index: SESSION_MEMORY_DATA_STREAM,
+        ignore_unavailable: true,
+        allow_partial_search_results: false,
+        size: 20,
+        collapse: { field: 'id' },
+        _source: ['id'],
+        retriever: {
+          rrf: {
+            retrievers: [
+              { standard: { query: { match: { content: 'connection pool' } } } },
+              {
+                standard: {
+                  query: { semantic: { field: 'content.semantic_text', query: 'connection pool' } },
+                },
+              },
+            ],
+            filter: [{ term: { space: 'default' } }, { term: { user_id: 'jdoe' } }],
+            rank_window_size: 20,
+          },
         },
-        allow_partial_results: false,
-        drop_null_columns: true,
       });
     });
 
-    it('narrows to the unique session ids right after dropping tombstones', async () => {
+    it('clamps overfetched size and rank_window_size at MAX_AI_INDEX_QUERY_LIMIT', async () => {
+      await service.search(scope, {
+        query: 'connection pool',
+        size: Math.floor(MAX_AI_INDEX_QUERY_LIMIT / 2) + 10,
+      });
+
+      expect(searchRequest(0)).toEqual(
+        expect.objectContaining({
+          size: MAX_AI_INDEX_QUERY_LIMIT,
+          retriever: expect.objectContaining({
+            rrf: expect.objectContaining({ rank_window_size: MAX_AI_INDEX_QUERY_LIMIT }),
+          }),
+        })
+      );
+    });
+
+    it('adds deduplicated session_id filter to Query 1 only and verifies latest revisions in Query 2', async () => {
+      esClient.search
+        .mockResolvedValueOnce(searchResponse([candidateHit('memory-1'), candidateHit('memory-2')]))
+        .mockResolvedValueOnce(
+          searchResponse([
+            revision('memory-1', { session_id: 'session-1' }),
+            revision('memory-2', { session_id: 'session-2' }),
+          ])
+        );
+
       await service.search(scope, {
         query: 'connection pool',
         sessionIds: ['session-1', 'session-2', 'session-1'],
         size: 5,
       });
 
-      expect(lastQuery()).toContain(
-        '| WHERE deleted_at IS NULL\n| WHERE session_id IN (?sessionId0, ?sessionId1)\n| FORK'
+      expect(esClient.search).toHaveBeenCalledTimes(2);
+      expect(searchRequest(0)).toEqual(
+        expect.objectContaining({
+          size: 10,
+          retriever: expect.objectContaining({
+            rrf: expect.objectContaining({
+              filter: [
+                { term: { space: 'default' } },
+                { term: { user_id: 'jdoe' } },
+                { terms: { session_id: ['session-1', 'session-2'] } },
+              ],
+              rank_window_size: 10,
+            }),
+          }),
+        })
       );
-      expect(lastRequest().params).toEqual([
-        { query: 'connection pool' },
-        { sessionId0: 'session-1' },
-        { sessionId1: 'session-2' },
-      ]);
+      expect(searchRequest(1)).toEqual({
+        index: SESSION_MEMORY_DATA_STREAM,
+        ignore_unavailable: true,
+        allow_partial_search_results: false,
+        size: 2,
+        query: {
+          bool: {
+            filter: [
+              { term: { space: 'default' } },
+              { term: { user_id: 'jdoe' } },
+              { terms: { id: ['memory-1', 'memory-2'] } },
+            ],
+          },
+        },
+        collapse: { field: 'id' },
+        sort: [{ '@timestamp': 'desc' }],
+      });
     });
 
     it('searches every session for an empty session id list, as when it is omitted', async () => {
       await service.search(scope, { query: 'connection pool', sessionIds: [], size: 10 });
       await service.search(scope, { query: 'connection pool', size: 10 });
 
-      const [[withEmpty], [omitted]] = esClient.esql.query.mock.calls;
-      expect(withEmpty).toEqual(omitted);
-      expect(withEmpty.query).not.toContain('session_id IN');
-      expect(withEmpty.params).toEqual([{ query: 'connection pool' }]);
-    });
-
-    it('emits queries that parse as valid ES|QL', async () => {
-      await service.search(scope, { query: 'pool', size: 10 });
-      await service.search(scope, { query: 'pool', sessionIds: ['s1', 's2'], size: 10 });
-
-      for (const [{ query }] of esClient.esql.query.mock.calls) {
-        expect(Parser.parse(query).errors).toEqual([]);
-      }
+      expect(searchRequest(0)).toEqual(searchRequest(1));
+      expect(searchRequest(0)?.retriever).toEqual(
+        expect.objectContaining({
+          rrf: expect.objectContaining({
+            filter: [{ term: { space: 'default' } }, { term: { user_id: 'jdoe' } }],
+          }),
+        })
+      );
     });
 
     it('returns nothing without calling Elasticsearch for size 0', async () => {
       await expect(service.search(scope, { query: 'pool', size: 0 })).resolves.toEqual([]);
-      expect(esClient.esql.query).not.toHaveBeenCalled();
+      expect(esClient.search).not.toHaveBeenCalled();
     });
 
-    it('maps rows to session memories in rank order', async () => {
-      esClient.esql.query.mockResolvedValue(
-        esqlResponse([
-          row,
-          {
-            ...row,
-            id: 'memory-2',
-            ai_index_id: ['ops-memory', 7, 'docs'],
-            attributes: { incident: 'INC-1', count: 3, tags: ['a'] },
+    it('skips Query 2 when Query 1 returns only missing or empty candidate ids', async () => {
+      esClient.search.mockResolvedValueOnce({
+        took: 1,
+        timed_out: false,
+        _shards: { total: 1, successful: 1, failed: 0 },
+        hits: {
+          hits: [
+            { _index: '.ds-memory', _id: 'doc-0' },
+            { _index: '.ds-memory', _id: 'doc-1', _source: candidateHit('') },
+          ],
+        },
+      });
+
+      await expect(service.search(scope, { query: 'pool', size: 10 })).resolves.toEqual([]);
+      expect(esClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves RRF rank order, maps latest revisions, and drops tombstones and moved sessions', async () => {
+      esClient.search
+        .mockResolvedValueOnce(
+          searchResponse([
+            candidateHit('memory-2'),
+            candidateHit('memory-tombstoned'),
+            candidateHit('memory-moved'),
+            candidateHit('memory-1'),
+            candidateHit('memory-2'),
+          ])
+        )
+        .mockResolvedValueOnce(
+          searchResponse([
+            revision('memory-1', {
+              session_id: 'session-1',
+              content: 'revised pool limit text',
+              attributes: undefined,
+              '@timestamp': '2026-11-10T12:00:00.000Z',
+            }),
+            { ...forgottenMemory, id: 'memory-tombstoned' },
+            revision('memory-moved', { session_id: 'session-other' }),
+            revision('memory-2', {
+              session_id: 'session-1',
+              content: 'top ranked memory',
+              attributes: { incident: 'INC-4211' },
+              '@timestamp': '2026-11-09T11:00:00.000Z',
+            }),
+          ])
+        );
+
+      const memories = await service.search(scope, {
+        query: 'pool',
+        sessionIds: ['session-1'],
+        size: 10,
+      });
+
+      expect(searchRequest(1)).toEqual(
+        expect.objectContaining({
+          size: 4,
+          query: {
+            bool: {
+              filter: [
+                { term: { space: 'default' } },
+                { term: { user_id: 'jdoe' } },
+                {
+                  terms: {
+                    id: ['memory-2', 'memory-tombstoned', 'memory-moved', 'memory-1'],
+                  },
+                },
+              ],
+            },
           },
-          { ...row, id: 'memory-3', ai_index_id: undefined, attributes: undefined },
-          { ...row, id: 'memory-4', attributes: ['not', 'an', 'object'] },
-          { ...row, id: 'memory-5', attributes: 'incident' },
-        ])
+        })
       );
-
-      const memories = await service.search(scope, { query: 'pool', size: 10 });
-
       expect(memories).toEqual([
+        {
+          id: 'memory-2',
+          sessionId: 'session-1',
+          userId: 'jdoe',
+          aiIndexIds: ['ops-memory'],
+          content: 'top ranked memory',
+          attributes: { incident: 'INC-4211' },
+          revisedAt: '2026-11-09T11:00:00.000Z',
+        },
         {
           id: 'memory-1',
           sessionId: 'session-1',
           userId: 'jdoe',
           aiIndexIds: ['ops-memory'],
-          content: 'checkout-service latency comes from the connection pool limit',
-          attributes: { incident: 'INC-4211' },
-          revisedAt: '2026-11-09T09:00:00.000Z',
-        },
-        expect.objectContaining({
-          id: 'memory-2',
-          aiIndexIds: ['ops-memory', 'docs'],
-          attributes: { incident: 'INC-1' },
-        }),
-        expect.objectContaining({ id: 'memory-3', aiIndexIds: [], attributes: {} }),
-        expect.objectContaining({ id: 'memory-4', attributes: {} }),
-        expect.objectContaining({ id: 'memory-5', attributes: {} }),
-      ]);
-    });
-
-    it('defaults aiIndexIds and attributes when ES|QL drops all-null columns', async () => {
-      esClient.esql.query.mockResolvedValue({
-        columns: ['id', 'session_id', 'user_id', 'content', '@timestamp'].map((name) => ({
-          name,
-          type: 'keyword',
-        })),
-        values: [['memory-1', 'session-1', 'jdoe', 'bare memory', '2026-11-09T09:00:00.000Z']],
-      });
-
-      await expect(service.search(scope, { query: 'bare', size: 10 })).resolves.toEqual([
-        {
-          id: 'memory-1',
-          sessionId: 'session-1',
-          userId: 'jdoe',
-          aiIndexIds: [],
-          content: 'bare memory',
+          content: 'revised pool limit text',
           attributes: {},
-          revisedAt: '2026-11-09T09:00:00.000Z',
+          revisedAt: '2026-11-10T12:00:00.000Z',
         },
       ]);
     });
 
-    it.each(['id', 'session_id', 'user_id', 'content', '@timestamp'])(
-      'skips rows with a missing, empty, or non-string %s',
-      async (column) => {
-        esClient.esql.query.mockResolvedValue(
-          esqlResponse([
-            { ...row, id: 'missing', [column]: undefined },
-            { ...row, id: 'empty', [column]: '' },
-            { ...row, id: 'number', [column]: 42 },
-            { ...row, id: 'kept' },
+    it('trims results to size when more than size overfetched candidates survive', async () => {
+      esClient.search
+        .mockResolvedValueOnce(
+          searchResponse([
+            candidateHit('memory-1'),
+            candidateHit('memory-2'),
+            candidateHit('memory-3'),
+            candidateHit('memory-4'),
+          ])
+        )
+        .mockResolvedValueOnce(
+          searchResponse([
+            revision('memory-4'),
+            revision('memory-3'),
+            revision('memory-2'),
+            revision('memory-1'),
           ])
         );
 
-        const memories = await service.search(scope, { query: 'pool', size: 10 });
+      const memories = await service.search(scope, { query: 'pool', size: 2 });
 
-        expect(memories.map(({ id }) => id)).toEqual(['kept']);
-      }
-    );
-
-    it('returns nothing when the data stream does not exist yet', async () => {
-      esClient.esql.query.mockRejectedValue(
-        new errors.ResponseError(
-          elasticsearchClientMock.createApiResponse({
-            statusCode: 400,
-            body: {
-              error: {
-                type: 'verification_exception',
-                reason: 'Unknown index [.context-engine-session-memory]',
-              },
-            },
-          })
-        )
-      );
-
-      await expect(service.search(scope, { query: 'pool', size: 10 })).resolves.toEqual([]);
+      expect(memories.map(({ id }) => id)).toEqual(['memory-1', 'memory-2']);
     });
 
     it.each([
@@ -519,10 +560,31 @@ describe('createSessionMemoryService', () => {
         ),
       ],
       ['a shard failure', new Error('all shards failed')],
-    ])('rethrows %s', async (_, error) => {
-      esClient.esql.query.mockRejectedValue(error);
+    ])('rethrows %s from Query 1', async (_, error) => {
+      esClient.search.mockRejectedValueOnce(error);
 
       await expect(service.search(scope, { query: 'pool', size: 10 })).rejects.toBe(error);
+      expect(esClient.search).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      [
+        'an Elasticsearch 429',
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 429,
+            body: { error: { type: 'es_rejected_execution_exception', reason: 'queue full' } },
+          })
+        ),
+      ],
+      ['a shard failure', new Error('all shards failed')],
+    ])('rethrows %s from Query 2', async (_, error) => {
+      esClient.search
+        .mockResolvedValueOnce(searchResponse([candidateHit('memory-1')]))
+        .mockRejectedValueOnce(error);
+
+      await expect(service.search(scope, { query: 'pool', size: 10 })).rejects.toBe(error);
+      expect(esClient.search).toHaveBeenCalledTimes(2);
     });
 
     it.each<[string, { query: string; size: number; sessionIds?: string[] }, RegExp]>([
@@ -556,7 +618,7 @@ describe('createSessionMemoryService', () => {
       ['a blank query with size 0', { query: ' ', size: 0 }, /query/],
     ])('rejects %s before calling Elasticsearch', async (_, input, pattern) => {
       await expect(service.search(scope, input)).rejects.toThrow(pattern);
-      expect(esClient.esql.query).not.toHaveBeenCalled();
+      expect(esClient.search).not.toHaveBeenCalled();
     });
 
     it('counts a repeated session id once against the limit', async () => {
@@ -564,7 +626,17 @@ describe('createSessionMemoryService', () => {
 
       await service.search(scope, { query: 'pool', sessionIds: [...sessionIds, 's0'], size: 10 });
 
-      expect(lastRequest().params).toHaveLength(MAX_RECALL_SESSION_IDS + 1);
+      expect(searchRequest(0)?.retriever).toEqual(
+        expect.objectContaining({
+          rrf: expect.objectContaining({
+            filter: [
+              { term: { space: 'default' } },
+              { term: { user_id: 'jdoe' } },
+              { terms: { session_id: sessionIds } },
+            ],
+          }),
+        })
+      );
     });
   });
 
