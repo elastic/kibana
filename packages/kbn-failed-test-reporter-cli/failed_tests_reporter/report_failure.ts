@@ -36,11 +36,72 @@ function redactHostnameSuffix(text: string, suffix: string): string {
 
 const REDACT_HOST_SUFFIXES = ['found.no', 'elastic.co', 'qa.elastic.cloud'] as const;
 
+/** Kept out of the redaction so the failure still says how the request authenticated. */
+const AUTH_SCHEME = String.raw`(?:ApiKey|Bearer|Basic|Token|Digest|AWS4-HMAC-SHA256)`;
+
+/** Horizontal whitespace only: a bare credential must never be matched across a line break. */
+const BLANK = String.raw`[^\S\r\n]`;
+
 /**
- * Redacts emails and sensitive hostnames (e.g. *.found.no, *.elastic.co, *.qa.elastic.cloud) from text posted to public GitHub issues.
+ * A quoted credential. It ends at its closing quote rather than at the first comma, so the
+ * comma-separated parts of a Digest or SigV4 value are redacted too. The closing quote is not
+ * required to be present, because a failure body is truncated before it is redacted and a
+ * credential can run off the end of the text.
+ */
+const QUOTED_VALUE = String.raw`(["'])(${AUTH_SCHEME}${BLANK}+)?([^"'\r\n]*)`;
+
+/** `authorization` has to be the whole key, not the tail of one like `requiresAuthorization`. */
+const KEY_START = String.raw`(?<!\w)`;
+
+/**
+ * A JSON `"authorization"` whose value sits on a later line. Only a quoted key may span the
+ * separator this way, because a bare header line never continues onto the next line.
+ */
+const WRAPPED_AUTHORIZATION_RE = new RegExp(
+  String.raw`${KEY_START}(["']authorization["']\s*:\s*)${QUOTED_VALUE}`,
+  'gi'
+);
+
+/**
+ * An `authorization` and its credential on one line, either quoted as an object property prints
+ * it (`{ authorization: 'ApiKey …' }`) or bare as a header line does (`Authorization: Bearer …`).
+ * A bare value must be non-empty so an empty header cannot swallow the line that follows it.
+ */
+const INLINE_AUTHORIZATION_RE = new RegExp(
+  String.raw`${KEY_START}(["']?authorization["']?${BLANK}*[:=]${BLANK}*)(?:${QUOTED_VALUE}|(${AUTH_SCHEME}${BLANK}+)?([^\r\n]+))`,
+  'gi'
+);
+
+/** A quoted token followed by a colon is the next field's name, not this field's value. */
+const FIELD_NAME_AHEAD_RE = /^["']\s*:/;
+
+function redactAuthorizationHeaders(text: string): string {
+  return text
+    .replace(
+      WRAPPED_AUTHORIZATION_RE,
+      (match, prefix, quote, scheme = '', _value, offset: number, whole: string) =>
+        FIELD_NAME_AHEAD_RE.test(whole.slice(offset + match.length))
+          ? match
+          : `${prefix}${quote}${scheme}<redacted>`
+    )
+    .replace(
+      INLINE_AUTHORIZATION_RE,
+      (_match, prefix, quote, quotedScheme = '', _quotedValue, bareScheme = '') =>
+        quote === undefined
+          ? `${prefix}${bareScheme}<redacted>`
+          : `${prefix}${quote}${quotedScheme}<redacted>`
+    );
+}
+
+/**
+ * Redacts emails, sensitive hostnames (e.g. *.found.no, *.elastic.co, *.qa.elastic.cloud) and
+ * credentials from text posted to public GitHub issues.
  */
 export function redactSensitiveGithubFailureText(text: string): string {
-  let out = text.replace(/\bconsole\.qa\.cld\.elstc\.co\b/g, '<redacted>');
+  // Credentials go first: the email pattern can otherwise consume the header name along with an
+  // `@elastic.co` username, leaving the rest of the credential with nothing left to match on.
+  let out = redactAuthorizationHeaders(text);
+  out = out.replace(/\bconsole\.qa\.cld\.elstc\.co\b/g, '<redacted>');
   for (const suffix of REDACT_HOST_SUFFIXES) {
     out = redactHostnameSuffix(out, suffix);
   }
