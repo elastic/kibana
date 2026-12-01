@@ -757,7 +757,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     }
 
     if (GITHUB_PR_LABELS.includes('ci:bench-jest')) {
-      pipeline.push(renderSteps(jestBenchSteps(), cancelOnGate));
+      pipeline.push(renderSteps(jestBenchSteps()));
     }
 
     // Measurement only, so not canceled when a gate check fails. Exact label matches:
@@ -771,7 +771,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     }
 
     if (GITHUB_PR_LABELS.includes('ci:bench-ftr')) {
-      pipeline.push(renderSteps(ftrBenchSteps(), cancelOnGate));
+      pipeline.push(renderSteps(ftrBenchSteps()));
     }
 
     if (GITHUB_PR_LABELS.includes('ci:bench-page-load')) {
