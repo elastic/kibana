@@ -219,17 +219,11 @@ describe('use_rule_with_fallback', () => {
         .mockReturnValueOnce(retry.promise);
       focusManager.setFocused(false);
 
-      const queryClient = new QueryClient();
-      const { result } = renderHook(() => useRuleWithFallback('rule-A'), {
-        wrapper: ({ children }: { children?: React.ReactNode }) =>
-          React.createElement(QueryClientProvider, { client: queryClient }, children),
-      });
+      const { result } = renderWithQueryClient('rule-A');
 
-      // the retry pauses after the default retry delay, as the tab is not focused
-      await waitFor(
-        () => expect(queryClient.getQueryCache().getAll()[0].state.fetchStatus).toBe('paused'),
-        { timeout: 3000 }
-      );
+      // the retry pauses after the default retry delay, as the tab is not focused. Waiting for the hook itself to stop
+      // loading makes sure it has observed the pause before isSettled is checked.
+      await waitFor(() => expect(result.current.loading).toBe(false), { timeout: 3000 });
       expect(result.current.isSettled).toBe(false);
 
       act(() => focusManager.setFocused(true));
