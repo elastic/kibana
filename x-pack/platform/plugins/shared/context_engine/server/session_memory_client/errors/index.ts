@@ -12,6 +12,7 @@ export {
   MemoryForbiddenError,
   NO_PROFILE_MESSAGE,
   NO_PROFILE_READ_MESSAGE,
+  READ_REQUIRED_MESSAGE,
   WRITE_REQUIRED_MESSAGE,
 } from './memory_forbidden_error';
 export { RememberCapacityError } from './remember_capacity_error';
