@@ -72,7 +72,7 @@ export function GlobalSettingsForm({ settings }: Props) {
     <>
       {isOverridden && (
         <>
-          <GlobalSettingsOverrideCallout sliRetention={sliRetention} />
+          <GlobalSettingsOverrideCallout effective={sliRetention.effective} />
           <EuiSpacer size="m" />
         </>
       )}
@@ -113,7 +113,6 @@ export function GlobalSettingsForm({ settings }: Props) {
             name="periodDays"
             control={control}
             rules={{
-              required: true,
               min: SLI_RETENTION_MIN_PERIOD_DAYS,
               max: SLI_RETENTION_MAX_PERIOD_DAYS,
               validate: Number.isInteger,

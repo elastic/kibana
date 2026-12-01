@@ -5,24 +5,26 @@
  * 2.0.
  */
 
+import type { KbnClient } from '@kbn/scout-oblt';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
+import { SLI_RETENTION_DEFAULT_PERIOD_DAYS } from '@kbn/slo-constants';
 import { test } from '../fixtures';
 
-const GLOBAL_SETTINGS_PATH = 'api/observability/slo_settings/global';
-const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
+const resetGlobalSettings = (kbnClient: KbnClient) =>
+  kbnClient.request({
+    method: 'PUT',
+    path: 'api/observability/slo_settings/global',
+    headers: { 'elastic-api-version': '2023-10-31' },
+    body: { sliRetention: { enabled: false, periodDays: SLI_RETENTION_DEFAULT_PERIOD_DAYS } },
+  });
 
 test.describe(
   'SLO global settings',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     test.beforeAll(async ({ kbnClient }) => {
-      await kbnClient.request({
-        method: 'PUT',
-        path: GLOBAL_SETTINGS_PATH,
-        headers: API_VERSION_HEADER,
-        body: { sliRetention: { enabled: false, periodDays: 365 } },
-      });
+      await resetGlobalSettings(kbnClient);
     });
 
     test.beforeEach(async ({ browserAuth }) => {
@@ -30,12 +32,7 @@ test.describe(
     });
 
     test.afterAll(async ({ kbnClient }) => {
-      await kbnClient.request({
-        method: 'PUT',
-        path: GLOBAL_SETTINGS_PATH,
-        headers: API_VERSION_HEADER,
-        body: { sliRetention: { enabled: false, periodDays: 365 } },
-      });
+      await resetGlobalSettings(kbnClient);
     });
 
     test('saves the SLI retention and shows it after a reload', async ({ page, pageObjects }) => {

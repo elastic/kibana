@@ -68,14 +68,14 @@ export const getRoutes = (
     },
     [SLO_SETTINGS_PATH]: {
       handler: () => {
-        return <SloSettingsPage />;
+        return <SloSettingsPage tab="space" />;
       },
       params: {},
       exact: true,
     },
     [SLO_GLOBAL_SETTINGS_PATH]: {
       handler: () => {
-        return <SloSettingsPage />;
+        return <SloSettingsPage tab="global" />;
       },
       params: {},
       exact: true,

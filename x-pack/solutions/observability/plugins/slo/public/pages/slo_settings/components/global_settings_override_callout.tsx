@@ -11,12 +11,10 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 import React from 'react';
 
 interface Props {
-  sliRetention: GetSLOGlobalSettingsResponse['sliRetention'];
+  effective: GetSLOGlobalSettingsResponse['sliRetention']['effective'];
 }
 
-export function GlobalSettingsOverrideCallout({ sliRetention }: Props) {
-  const { effective } = sliRetention;
-
+export function GlobalSettingsOverrideCallout({ effective }: Props) {
   return (
     <KbnWarningCallout
       data-test-subj="sloGlobalSettingsOverrideCallout"

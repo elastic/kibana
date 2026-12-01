@@ -15,7 +15,8 @@ import { SloAppHeader } from '../../components/slo_app_header/slo_app_header';
 import { useKibana } from '../../hooks/use_kibana';
 import { usePluginContext } from '../../hooks/use_plugin_context';
 import { GlobalSettingsForm } from './components/global_settings_form';
-import { useActiveSettingsTab, useSloSettingsHeaderTabs } from './components/use_slo_settings_tabs';
+import type { SettingsTab } from './components/use_slo_settings_tabs';
+import { useSloSettingsHeaderTabs } from './components/use_slo_settings_tabs';
 import { useGetGlobalSettings } from './hooks/use_get_global_settings';
 import { SettingsForm } from './settings_form';
 
@@ -27,15 +28,21 @@ const slosBackLabel = i18n.translate('xpack.slo.breadcrumbs.sloLabel', {
   defaultMessage: 'SLOs',
 });
 
-export function SloSettingsPage() {
+interface Props {
+  tab: SettingsTab;
+}
+
+export function SloSettingsPage({ tab }: Props) {
   const {
     http: { basePath },
     serverless,
   } = useKibana().services;
   const { ObservabilityPageTemplate } = usePluginContext();
-  const { data: globalSettings, isLoading, isError } = useGetGlobalSettings();
-  const activeTab = useActiveSettingsTab();
-  const tabs = useSloSettingsHeaderTabs({ showGlobalTab: globalSettings !== undefined });
+  const { data: globalSettings, isLoading } = useGetGlobalSettings();
+  const tabs = useSloSettingsHeaderTabs({
+    activeTab: tab,
+    showGlobalTab: globalSettings !== undefined,
+  });
 
   useBreadcrumbs(
     [
@@ -68,15 +75,14 @@ export function SloSettingsPage() {
         tabs={tabs}
       />
       <EuiPageSection paddingSize="l" restrictWidth={false}>
-        {activeTab === 'space' && <SettingsForm />}
-        {activeTab === 'global' && isLoading && (
-          <LoadingState dataTestSubj="sloGlobalSettingsLoading" />
-        )}
-        {activeTab === 'global' && isError && !globalSettings && (
-          <Redirect to={SLO_SETTINGS_PATH} />
-        )}
-        {activeTab === 'global' && globalSettings && (
+        {tab === 'space' ? (
+          <SettingsForm />
+        ) : globalSettings ? (
           <GlobalSettingsForm settings={globalSettings} />
+        ) : isLoading ? (
+          <LoadingState dataTestSubj="sloGlobalSettingsLoading" />
+        ) : (
+          <Redirect to={SLO_SETTINGS_PATH} />
         )}
       </EuiPageSection>
     </ObservabilityPageTemplate>

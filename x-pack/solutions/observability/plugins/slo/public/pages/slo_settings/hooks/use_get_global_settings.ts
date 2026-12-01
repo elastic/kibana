@@ -25,6 +25,8 @@ export const useGetGlobalSettings = (): UseGetGlobalSettingsResponse => {
       sloClient.fetch('GET /api/observability/slo_settings/global 2023-10-31', { signal }),
     retry: false,
     refetchOnWindowFocus: false,
+    // Each tab is its own route, so switching tabs remounts the page; the PUT updates the cache.
+    staleTime: Infinity,
   });
 
   return { data, isLoading, isError };

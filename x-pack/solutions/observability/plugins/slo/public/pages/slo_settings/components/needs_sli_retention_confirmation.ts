@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-export interface SliRetentionValue {
-  enabled: boolean;
-  periodDays: number;
-}
+import type { PutSLOGlobalSettingsParams } from '@kbn/slo-schema';
+
+export type SliRetentionValue = PutSLOGlobalSettingsParams['sliRetention'];
 
 export const needsSliRetentionConfirmation = ({
   stored,
