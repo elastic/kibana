@@ -85,6 +85,26 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       expect(messages.sort()).to.eql(['payment failed on host 1', 'payment failed on host 2']);
     });
 
+    it('preserves the count without a sparkline when only an out-of-range date is returned', async () => {
+      const source = [
+        'FROM logstash-* | LIMIT 2',
+        'EVAL message = TO_TEXT("checkout payment failed"), event.created = TO_DATETIME("2000-01-01T00:00:00Z")',
+        'KEEP message, event.created',
+      ].join(' | ');
+      await monacoEditor.setCodeEditorValue(source);
+      await testSubjects.click('querySubmitButton');
+      await discover.waitUntilTabIsLoaded();
+      expect(await dataGrid.getHeaderFields()).to.eql(['message', 'event.created']);
+      const originalCount = await discover.getHitCountInt();
+      expect(originalCount).to.be(2);
+
+      await testSubjects.click('dscFindPatternsButton');
+      await discover.waitUntilTabIsLoaded();
+      expect(await dataGrid.getHeaderFields()).to.eql(['count', 'pattern']);
+      const count = await dataGrid.getCellElementByColumnName(0, 'count');
+      expect(await count.getVisibleText()).to.be(String(originalCount));
+    });
+
     it('renders a sparkline and drills into its pattern in the same Discover tab', async () => {
       const source = [
         'FROM logstash-* | WHERE @timestamp IS NOT NULL | LIMIT 2',
