@@ -299,12 +299,22 @@ describe('preview request limits', () => {
     }
   });
 
-  it('accepts a record nested deeper than a draft can be, as the service may return one', () => {
-    const deep = JSON.parse(`${'{"a":'.repeat(200)}1${'}'.repeat(200)}`);
+  it('accepts a record up to its own, higher depth limit and rejects a deeper one without throwing', () => {
+    const recordOf = (depth: number) => ({
+      id: '0-1-0',
+      otlp: JSON.parse(`${'{"a":'.repeat(depth)}1${'}'.repeat(depth)}`),
+    });
+    const withRecord = (depth: number) =>
+      simulateValidation.body.safeParse({ ...simulateBody, records: [recordOf(depth)] });
 
-    expect(
-      simulateValidation.body.safeParse({ ...simulateBody, records: [{ id: '0-1-0', otlp: deep }] })
-        .success
-    ).toBe(true);
+    // The record itself is the first level.
+    expect(withRecord(511).success).toBe(true);
+
+    for (const depth of [512, 100000]) {
+      const result = withRecord(depth);
+
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0].message).toBe('a record must not nest deeper than 512 levels');
+    }
   });
 });

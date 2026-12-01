@@ -7,6 +7,7 @@
 
 import {
   UNIT_PREVIEW_MAX_DEPTH,
+  UNIT_PREVIEW_RECORD_MAX_DEPTH,
   UNIT_PREVIEW_SAMPLE_MAX_LIMIT,
   UNIT_PREVIEW_SIMULATE_MAX_RECORDS,
   unitPreviewSampleRequestSchema,
@@ -181,12 +182,16 @@ describe('unitPreviewSimulateRequestSchema', () => {
     );
   });
 
-  it('limits the depth of the draft but not of the records, which the service returned', () => {
+  it(`accepts records nested up to ${UNIT_PREVIEW_RECORD_MAX_DEPTH} levels, the record included`, () => {
     const withRecord = (value: unknown) => acceptsSimulate({ ...sampleRequest, records: [value] });
 
+    // Higher than the draft's limit: a record comes from the service and has to be accepted back.
+    expect(UNIT_PREVIEW_RECORD_MAX_DEPTH).toBe(512);
+    expect(withRecord({ id: '0-1-0', otlp: nested(511) })).toBe(true);
+    expect(withRecord({ id: '0-1-0', otlp: nested(512) })).toBe(false);
+    expect(withRecord({ id: '0-1-0', otlp: {}, extra: nested(512) })).toBe(false);
+    expect(withRecord({ id: '0-1-0', otlp: nested(100000) })).toBe(false);
     expect(acceptsSimulate({ ...simulateRequest, unit: nested(129) })).toBe(false);
-    expect(withRecord({ id: '0-1-0', otlp: nested(500) })).toBe(true);
-    expect(withRecord({ id: '0-1-0', otlp: {}, extra: nested(500) })).toBe(true);
   });
 
   it('addresses output_at by a step position', () => {

@@ -29,6 +29,14 @@ const RECORD_ID_MAX_LENGTH = 256;
 /** How deep the draft can nest, counting objects and arrays. A draft is about ten levels deep. */
 export const UNIT_PREVIEW_MAX_DEPTH = 128;
 
+/**
+ * How deep a record can nest, the record itself included. OTLP wraps every value, so a log body
+ * with ten maps inside each other is about fifty levels deep. This allows more than a hundred,
+ * so that a record the service returned is not rejected, and still stops well before the depth
+ * that overflows the stack.
+ */
+export const UNIT_PREVIEW_RECORD_MAX_DEPTH = 512;
+
 const isPlainObject = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -38,11 +46,11 @@ const isContainer = (value: unknown): value is object =>
 // The body size does not bound the depth: a few KB can nest thousands of levels, which overflows
 // the stack of the recursive walks that follow (the route's excess key check, the YAML
 // serialiser). So this goes level by level, without recursion, and runs before them.
-const isWithinMaxDepth = (value: unknown): boolean => {
+const isWithinDepth = (value: unknown, maxDepth: number): boolean => {
   let level = [value].filter(isContainer);
 
   for (let depth = 1; level.length > 0; depth++) {
-    if (depth > UNIT_PREVIEW_MAX_DEPTH) {
+    if (depth > maxDepth) {
       return false;
     }
     level = level.flatMap((container) => Object.values(container).filter(isContainer));
@@ -56,7 +64,7 @@ const requestFields = () => ({
   // service compiles it and answers 400 with diagnostics when it is invalid.
   unit: z
     .custom<StreamsUnit.Configuration>(isPlainObject, { message: 'unit must be an object' })
-    .refine(isWithinMaxDepth, {
+    .refine((unit) => isWithinDepth(unit, UNIT_PREVIEW_MAX_DEPTH), {
       message: `unit must not nest deeper than ${UNIT_PREVIEW_MAX_DEPTH} levels`,
     }),
   node: z.strictObject({
@@ -81,14 +89,17 @@ export const unitPreviewSimulateRequestSchema = lazySchema(() =>
     ...requestFields(),
     // The records `sample` returned, posted back as they came. The body size bounds their content.
     // Keys Kibana does not know are kept, so a field the service adds to a record still round-trips.
-    // Their depth is not checked, unlike the draft's: a record the service returned has to be
-    // accepted back, however deep the data in it nests.
     records: z
       .array(
-        z.looseObject({
-          id: z.string().min(1).max(RECORD_ID_MAX_LENGTH),
-          otlp: z.record(z.string(), z.unknown()),
-        })
+        z
+          .looseObject({
+            id: z.string().min(1).max(RECORD_ID_MAX_LENGTH),
+            otlp: z.record(z.string(), z.unknown()),
+          })
+          // On the whole record, since the keys Kibana does not know can nest too.
+          .refine((record) => isWithinDepth(record, UNIT_PREVIEW_RECORD_MAX_DEPTH), {
+            message: `a record must not nest deeper than ${UNIT_PREVIEW_RECORD_MAX_DEPTH} levels`,
+          })
       )
       .max(UNIT_PREVIEW_SIMULATE_MAX_RECORDS),
     // Shows the output after this step instead of after the last one. Every step still runs.
