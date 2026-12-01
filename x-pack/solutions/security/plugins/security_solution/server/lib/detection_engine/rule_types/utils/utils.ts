@@ -543,7 +543,7 @@ export const getUncoveredGap = ({
     },
     reason: excludeDriftGap
       ? { type: gapReasonType.RULE_DID_NOT_RUN }
-      : driftGapReason ?? { type: gapReasonType.RULE_DID_NOT_RUN },
+      : (driftGapReason ?? { type: gapReasonType.RULE_DID_NOT_RUN }),
   };
 };
 
