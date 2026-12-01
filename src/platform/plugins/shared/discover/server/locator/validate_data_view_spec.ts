@@ -11,6 +11,7 @@ import { omit } from 'lodash';
 import type { DataViewSpec } from '@kbn/data-views-plugin/common';
 
 const MAX_TITLE_LENGTH = 4096; // the index pattern, it can have many comma separated patterns
+const MAX_SPEC_SIZE = 100_000; // characters of the JSON of the spec
 
 /**
  * Validates the spec of an ad hoc data view, which is created in memory and searched with the privileges of the
@@ -41,6 +42,10 @@ export const validateDataViewSpec = (dataViewSpec: unknown): Omit<DataViewSpec, 
   // `esql` data views are for ES|QL searches, which are not exported with the data view
   if (type !== undefined && type !== 'default' && type !== 'rollup') {
     throw invalid('"type" is not supported');
+  }
+
+  if (JSON.stringify(spec).length > MAX_SPEC_SIZE) {
+    throw invalid(`is too big, it can have up to ${MAX_SPEC_SIZE} characters`);
   }
 
   return spec;
