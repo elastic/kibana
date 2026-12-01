@@ -564,6 +564,12 @@ describe('differsOnlyInPatch', () => {
     expect(differsOnlyInPatch('9.4.1', '9.4.1+build202612010000', false)).toBe(false);
   });
 
+  it('orders a SNAPSHOT below the release on the same patch', () => {
+    expect(differsOnlyInPatch('9.4.2-SNAPSHOT', '9.4.2')).toBe(false);
+    expect(differsOnlyInPatch('9.4.2-SNAPSHOT', '9.4.2', false)).toBe(false);
+    expect(differsOnlyInPatch('9.4.2', '9.4.2-SNAPSHOT', false)).toBe(true);
+  });
+
   it('returns false when a patch is missing', () => {
     expect(differsOnlyInPatch('9.4', '9.4.2')).toBe(false);
     expect(differsOnlyInPatch('9.4', '9.4')).toBe(false);
