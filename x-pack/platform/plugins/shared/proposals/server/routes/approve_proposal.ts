@@ -58,6 +58,7 @@ export const registerApproveProposalRoute = ({
             rationale: request.body.rationale,
             spaceId: getSpaceId(request),
             request,
+            interactive: true,
           });
 
           return response.ok({ body: proposal });

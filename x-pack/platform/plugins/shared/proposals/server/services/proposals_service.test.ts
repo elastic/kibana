@@ -1165,6 +1165,28 @@ describe('ProposalsService', () => {
       expect(proposal.status).toBe('pending');
     });
 
+    it('should refresh the release mark at once when a person waits on the decision', async () => {
+      const storage = createStorage(baseDocument());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ interactive: true }));
+
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs.refresh).toBe(true);
+    });
+
+    it('should leave the release mark to the next refresh when nobody waits on it', async () => {
+      // A close releases every pending gate of the investigation at once, and one scheduled
+      // refresh serves them all.
+      const storage = createStorage(baseDocument());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams());
+
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs.refresh).toBeUndefined();
+    });
+
     it('should not resume when a concurrent write moved the proposal first', async () => {
       const storage = createStorage(baseDocument());
       const { service, workflowsApi } = createService(storage);
@@ -1637,6 +1659,67 @@ describe('ProposalsService', () => {
       expect(proposal.decisionMode).toBe('manual');
       // Stamped by the service, so the recorded moment is the moment written.
       expect(proposal.decidedAt).toEqual(expect.any(String));
+    });
+
+    describe('index refresh', () => {
+      it('should refresh at once when a person records the decision', async () => {
+        const storage = createStorage(baseDocument());
+        const { service } = createService(storage);
+
+        await service.update(
+          {
+            id: 'proposal-1',
+            decision: 'approved',
+            status: 'executing',
+            decidedBy: analyst('analyst'),
+            decisionMode: 'manual',
+          },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(storage.index).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+      });
+
+      it('should refresh at once when settling a proposal a person decided', async () => {
+        const storage = createStorage(
+          baseDocument({
+            decision: 'approved',
+            status: 'executing',
+            decisionMode: 'manual',
+            decidedAt: '2026-09-01T01:00:00Z',
+          })
+        );
+        const { service } = createService(storage);
+
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+
+        expect(storage.index).toHaveBeenCalledWith(expect.objectContaining({ refresh: true }));
+      });
+
+      it('should wait for the next refresh when a Worker auto-approves', async () => {
+        const storage = createStorage(baseDocument());
+        const { service } = createService(storage);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'approved', status: 'executing', decisionMode: 'auto' },
+          SPACE_ID,
+          CALLER
+        );
+
+        const [[indexArgs]] = storage.index.mock.calls;
+        expect(indexArgs.refresh).toBeUndefined();
+      });
+
+      it('should wait for the next refresh when settling a proposal nobody decided', async () => {
+        const storage = createStorage(baseDocument());
+        const { service } = createService(storage);
+
+        await service.update({ id: 'proposal-1', status: 'expired' }, SPACE_ID, CALLER);
+
+        const [[indexArgs]] = storage.index.mock.calls;
+        expect(indexArgs.refresh).toBeUndefined();
+      });
     });
 
     describe('from a caller that skipped manage_proposals', () => {
@@ -4669,6 +4752,16 @@ describe('ProposalsService — gateless proposals', () => {
       expect(markWrite.refresh).toBeUndefined();
     });
 
+    it('refreshes the release mark at once when a person waits on the approval', async () => {
+      const { storage } = createLiveStorage(withAction());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ interactive: true }));
+
+      const [[markWrite]] = storage.index.mock.calls;
+      expect(markWrite.refresh).toBe(true);
+    });
+
     it('starts one resolve run when two approvals loaded the same version', async () => {
       const { storage, write } = createLiveStorage(withAction());
       // Both approvals load before either writes, and only a write at the stored version lands.
@@ -5043,6 +5136,28 @@ describe('ProposalsService — gateless proposals', () => {
       const [[writeArgs]] = storage.index.mock.calls;
       expect(writeArgs.document.gateReleasedAt).toBeUndefined();
       expect(writeArgs.if_seq_no).toBe(7);
+    });
+
+    it('refreshes the decision at once when a person waits on it', async () => {
+      const storage = createStorage(gateless());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: true, interactive: true }));
+
+      const [[writeArgs]] = storage.index.mock.calls;
+      expect(writeArgs.refresh).toBe(true);
+    });
+
+    it('leaves the decision to the next refresh when nobody waits on it, as when an investigation closes', async () => {
+      // Still recorded as a person's decision: leaving the flag unset is what skips the refresh.
+      const storage = createStorage(gateless());
+      const { service } = createService(storage);
+
+      await service.releaseGate('proposal-1', releaseParams({ approved: false }));
+
+      const [[writeArgs]] = storage.index.mock.calls;
+      expect(writeArgs.document.decisionMode).toBe('manual');
+      expect(writeArgs.refresh).toBeUndefined();
     });
 
     it('records a dismissal with its reason and rationale', async () => {
