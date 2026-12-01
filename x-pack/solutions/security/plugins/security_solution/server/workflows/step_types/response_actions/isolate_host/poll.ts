@@ -101,7 +101,7 @@ export const pollResponseAction = async (
     });
     if (error instanceof KibanaApiCallError) {
       if (error.status === 404) return terminal('failed', 'ACTION_NOT_VISIBLE');
-      if (error.status === 401 || error.status === 403)
+      if ([401, 403].includes(error.status))
         return terminal('failed', 'STATUS_UNREADABLE_FORBIDDEN');
     }
     logger.warn(
