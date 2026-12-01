@@ -16,18 +16,30 @@ export const TOOL_CALL_HEALTH_TOOL_NAME = 'score_tool_call_health';
 /** The longest summary the model is asked for; the judge trims longer ones. */
 export const MAX_SUMMARY_CHARS = 200;
 
-export const toolCallHealthOutputSchema = lazySchema(() =>
-  z.object({
+export const toolCallHealthOutputSchema = lazySchema(() => {
+  const failureCauseSchema = z.object({
+    call: z.number(),
+    cause: z.string(),
+    subject: z.string().nullish(),
+  });
+  return z.object({
     failed_calls: z.array(z.number()),
     failed_summary: z.string().optional(),
-    // Lenient: an unknown cause is dropped by the judge rather than failing the whole output.
+    // Lenient: a malformed entry is dropped here and an unknown cause by the judge, since failing
+    // the whole output would also lose the failed and empty counts.
     failure_causes: z
-      .array(z.object({ call: z.number(), cause: z.string(), subject: z.string().nullish() }))
+      .unknown()
+      .transform((entries) =>
+        (Array.isArray(entries) ? entries : []).flatMap((entry) => {
+          const parsed = failureCauseSchema.safeParse(entry);
+          return parsed.success ? [parsed.data] : [];
+        })
+      )
       .optional(),
     empty_calls: z.array(z.number()),
     empty_summary: z.string().optional(),
-  })
-);
+  });
+});
 
 export type ToolCallHealthOutput = z.infer<typeof toolCallHealthOutputSchema>;
 

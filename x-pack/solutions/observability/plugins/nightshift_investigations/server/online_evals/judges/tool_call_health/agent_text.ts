@@ -42,7 +42,7 @@ export const OUR_AGENT_TEXT: readonly AgentText[] = [
 /** Shortest name worth looking up; shorter ones match too much by chance. */
 const MIN_NAME_LENGTH = 3;
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const codeSpanCache = new WeakMap<AgentText, string>();
 

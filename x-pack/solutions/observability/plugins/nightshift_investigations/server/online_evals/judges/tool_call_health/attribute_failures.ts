@@ -33,26 +33,40 @@ export interface AttributedFailure extends DetectedFailure {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+interface LoadedSkill extends AgentText {
+  /** The call that loaded it, 1-based. */
+  call: number;
+}
+
 /** Skills the agent loaded in this round: guidance the customer wrote. */
-const loadedSkillText = (steps: readonly ToolCallEvidence[]): AgentText[] =>
-  steps
-    .filter(({ tool_id: toolId }) => toolId?.endsWith('load_skill'))
-    .flatMap(({ result }) => toResults(result))
-    .flatMap((item) => {
-      const data = isRecord(item) ? item.data : undefined;
-      if (!isRecord(data) || typeof data.content !== 'string') return [];
-      const skillId = isRecord(data.skill) ? data.skill.id : undefined;
-      return [{ source: `skill ${String(skillId ?? '')}`.trim(), text: data.content }];
-    });
+const loadedSkills = (steps: readonly ToolCallEvidence[]): LoadedSkill[] =>
+  steps.flatMap(({ tool_id: toolId, result }, index) =>
+    toolId?.endsWith('load_skill')
+      ? toResults(result).flatMap((item) => {
+          const data = isRecord(item) ? item.data : undefined;
+          if (!isRecord(data) || typeof data.content !== 'string') return [];
+          const skillId = isRecord(data.skill) ? data.skill.id : undefined;
+          return [
+            {
+              source: `skill ${String(skillId ?? '')}`.trim(),
+              text: data.content,
+              call: index + 1,
+            },
+          ];
+        })
+      : []
+  );
 
 export const attributeFailures = (
   failures: readonly DetectedFailure[],
   steps: readonly ToolCallEvidence[],
   ourText: readonly AgentText[] = OUR_AGENT_TEXT
 ): AttributedFailure[] => {
-  const customerText = loadedSkillText(steps);
+  const skills = loadedSkills(steps);
   return failures.map((failure) => {
     const { cause, subject, subjectKind } = failure;
+    // A skill loaded after the call can't have led to it.
+    const customerText = skills.filter(({ call }) => call < failure.call);
     if (REMOTE_CAUSES.has(cause)) {
       return { ...failure, source: 'environment', foundIn: [] };
     }

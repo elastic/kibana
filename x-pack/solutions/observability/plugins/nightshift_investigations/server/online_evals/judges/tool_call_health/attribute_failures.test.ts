@@ -94,6 +94,34 @@ describe('attributeFailures', () => {
     expect(failure).toMatchObject({ source: 'customer_text', foundIn: ['skill payments'] });
   });
 
+  it('does not point at a skill the agent loaded after the failed call', () => {
+    const [failure] = attributeFailures(
+      [
+        {
+          call: 1,
+          cause: 'missing_path',
+          subject: '/workspace/runbooks/payments.md',
+          subjectKind: 'path',
+        },
+      ],
+      [
+        { tool_id: 'nightshift_sandbox_bash', result: [] },
+        {
+          tool_id: 'load_skill',
+          result: [
+            {
+              type: 'other',
+              data: { content: 'Start with `cat /workspace/runbooks/payments.md`.' },
+            },
+          ],
+        },
+      ],
+      ourText
+    );
+
+    expect(failure.source).toBe('agent');
+  });
+
   it('puts remote failures on the environment, whatever the command', () => {
     const [failure] = attributeFailures([{ call: 1, cause: 'auth' }], [], ourText);
 

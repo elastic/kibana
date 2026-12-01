@@ -105,15 +105,29 @@ const HTTP_STATUS_LINE = /HTTP\/[\d.]+ ([45]\d\d)/g;
 const STATUS_CODE_LINE = /(?:^|[\s:=])([45]\d\d)\s*$/gm;
 const ES_EXCEPTION = /"type"\s*:\s*"([a-z_]+_exception)"/g;
 const JSON_MESSAGE = /"(?:message|reason)"\s*:\s*"([^"]{1,160})"/g;
+const AUTH_PHRASES = 'bad credentials|requires authentication|unauthori[sz]ed|invalid api key';
 /** An authentication error under any key, since agents rename `message` with `jq`. */
-const AUTH_VALUE =
-  /"[^"\n]{1,40}"\s*:\s*"(?:bad credentials|requires authentication|unauthori[sz]ed|invalid api key)/i;
+const AUTH_VALUE = new RegExp(`"[^"\\n]{1,40}"\\s*:\\s*"(?:${AUTH_PHRASES})`, 'i');
+/**
+ * The same as the whole value of a JSON line. In a call that worked, a commit message or an issue
+ * title such as "Unauthorized after deploy" is data, and so is a log line quoting an error.
+ */
+const AUTH_ERROR_LINE = new RegExp(
+  `^\\s*(?:\\{.*)?"[^"\\n]{1,40}"\\s*:\\s*"(?:${AUTH_PHRASES})[.!]?"`,
+  'im'
+);
 const PARSER_STOPPED_AT =
   /(?:no viable alternative at input|mismatched input|extraneous input) '([A-Za-z_][\w.]*)/;
 const PYTHON_EXCEPTION = /Traceback \(most recent call last\):[\s\S]*?\n(\w+(?:Error|Exception))\b/;
 const AUTH_WORDS =
   /bad credentials|unauthori[sz]ed|requires authentication|forbidden|permission denied|access denied|invalid api key|authentication|security_exception|not authorized/i;
 const TIMEOUT_WORDS = /timed out|deadline_exceeded|deadline exceeded|timeout/i;
+/** GitHub answers a rate limit with 403 as well as 429. */
+const RATE_LIMIT_WORDS = /rate limit|too many requests/i;
+/** Arguments that send a variable as a header, credentials or a body, never as the URL. */
+const NON_URL_ARGUMENT =
+  /(?:^|\s)(?:-H|--header|-u|--user|-d|--data[\w-]*)(?:\s+|=)(?:"[^"]*"|'[^']*'|\S+)/g;
+const GREP_FILTER = /\bgrep((?:\s+-\w+)*)\s+(?:'([^']*)'|"([^"]*)"|([^\s|;&]+))/;
 
 const ES_EXCEPTION_CAUSES: Record<string, FailureCause> = {
   security_exception: 'auth',
@@ -128,7 +142,9 @@ const ES_EXCEPTION_CAUSES: Record<string, FailureCause> = {
   es_rejected_execution_exception: 'server_error',
 };
 
-const statusCause = (code: number): FailureCause => {
+/** `output` is what the call printed, which tells a rate-limiting 403 from a refusal. */
+const statusCause = (code: number, output: string): FailureCause => {
+  if (code === 403 && RATE_LIMIT_WORDS.test(output)) return 'rate_limited';
   if (code === 401 || code === 403) return 'auth';
   if (code === 404) return 'remote_not_found';
   if (code === 429) return 'rate_limited';
@@ -166,7 +182,7 @@ const toArguments = (value: unknown): Record<string, unknown> => {
 
 const parseCall = (step: ToolCallEvidence, index: number): ParsedCall => {
   const args = toArguments(step.arguments);
-  const command = args.command ?? args.path ?? args;
+  const command = args.command ?? args.file_path ?? args.path ?? args;
   const call: ParsedCall = {
     number: index + 1,
     toolId: step.tool_id ?? '',
@@ -195,16 +211,25 @@ const parseCall = (step: ToolCallEvidence, index: number): ParsedCall => {
   return call;
 };
 
-/** The bash tool's error for a non-zero exit: `Command exited with code N.\nstdout:\n…\nstderr:\n…`. */
+/**
+ * The bash tool's error for a non-zero exit or a timeout:
+ * `Command exited with code N.\nstdout:\n…\nstderr:\n…` or `Command timed out.\nstdout:\n…`.
+ */
 const splitError = (
   error: string
-): { exitCode?: number; stdout: string; stderr: string; rest: string } => {
+): { exitCode?: number; timedOut: boolean; stdout: string; stderr: string; rest: string } => {
   const match =
-    /^Command exited with code (\d+)\.?[ \t]*(?:\nstdout:\n([\s\S]*?))?(?:\nstderr:\n([\s\S]*))?\s*$/.exec(
+    /^Command (?:exited with code (\d+)|(timed out))\.?[ \t]*(?:\nstdout:\n([\s\S]*?))?(?:\nstderr:\n([\s\S]*))?\s*$/.exec(
       error
     );
-  if (!match) return { stdout: '', stderr: '', rest: error };
-  return { exitCode: Number(match[1]), stdout: match[2] ?? '', stderr: match[3] ?? '', rest: '' };
+  if (!match) return { timedOut: false, stdout: '', stderr: '', rest: error };
+  return {
+    exitCode: match[1] === undefined ? undefined : Number(match[1]),
+    timedOut: Boolean(match[2]),
+    stdout: match[3] ?? '',
+    stderr: match[4] ?? '',
+    rest: '',
+  };
 };
 
 /** Responses that carry documents or rows, whose messages are customer data rather than errors. */
@@ -233,17 +258,20 @@ const detectCallFailures = (call: ParsedCall): CallFailure[] => {
   const errorText = split.rest;
   const exitCode = call.exitCode ?? split.exitCode;
   const streams = `${stderr}\n${errorText}`;
+  const output = `${stdout}\n${streams}`;
+  const succeeded = !errorText && !split.timedOut && !exitCode;
   const found: CallFailure[] = [];
   const add = (cause: FailureCause, extra: Partial<CallFailure> = {}) =>
     found.push({ call: call.number, cause, ...extra });
 
+  if (split.timedOut) add('timeout');
   for (const [, codeText, message] of streams.matchAll(CURL_ERROR)) {
     const code = Number(codeText);
     if (code === 3 || (code === 6 && /resolve host: ?$|host: ''/.test(message))) {
       add('unresolved_reference');
     } else if (code === 22) {
       const status = /error: (\d{3})/.exec(message)?.[1];
-      add(status ? statusCause(Number(status)) : 'other_error', { curl22: true });
+      add(status ? statusCause(Number(status), output) : 'other_error', { curl22: true });
     } else if (code === 28) {
       add('timeout');
     } else if (code !== 23) {
@@ -259,7 +287,7 @@ const detectCallFailures = (call: ParsedCall): CallFailure[] => {
   }
   if (
     call.toolId.endsWith('view_file') &&
-    /does not exist|not found/i.test(call.text.slice(0, 300))
+    /does not exist|not found/i.test(`${call.error.slice(0, 300)}\n${call.text.slice(0, 300)}`)
   ) {
     add('missing_path', { subject: call.command.trim(), subjectKind: 'path' });
   }
@@ -287,14 +315,16 @@ const detectCallFailures = (call: ParsedCall): CallFailure[] => {
     if (call.command.includes('%{http_code}')) {
       codes.push(...[...body.matchAll(STATUS_CODE_LINE)].map(([, code]) => code));
     }
-    codes.forEach((code) => causes.add(statusCause(Number(code))));
+    codes.forEach((code) => causes.add(statusCause(Number(code), output)));
     for (const [, type] of body.matchAll(ES_EXCEPTION)) {
       causes.add(ES_EXCEPTION_CAUSES[type] ?? 'other_error');
     }
     const messages = [...body.matchAll(JSON_MESSAGE)].map(([, message]) => message);
     if (
       causes.size === 0 &&
-      (messages.some((message) => AUTH_WORDS.test(message)) || AUTH_VALUE.test(body))
+      (succeeded
+        ? AUTH_ERROR_LINE.test(body)
+        : messages.some((message) => AUTH_WORDS.test(message)) || AUTH_VALUE.test(body))
     ) {
       causes.add('auth');
     }
@@ -312,6 +342,7 @@ const detectCallFailures = (call: ParsedCall): CallFailure[] => {
 
   if (errorText && found.length === 0) {
     if (TIMEOUT_WORDS.test(errorText)) add('timeout');
+    else if (RATE_LIMIT_WORDS.test(errorText)) add('rate_limited');
     else if (AUTH_WORDS.test(errorText) || /access token|oauth/i.test(errorText)) add('auth');
     else add('other_error');
   }
@@ -321,12 +352,10 @@ const detectCallFailures = (call: ParsedCall): CallFailure[] => {
     );
   }
 
-  let failures = found;
-  // A `curl: (22)` says again what the parsed error body says; next to a jq or bash error it
-  // is the only trace of the HTTP status, so it stays.
-  if (failures.some((failure) => failure.fromBody && !failure.curl22)) {
-    failures = failures.filter((failure) => !failure.curl22);
-  }
+  // A `curl: (22)` with the cause the error body gives says it again. Next to a jq error, or
+  // a body from another request in the command, it is the only trace of its HTTP status.
+  const bodyCauses = new Set(found.filter(({ fromBody }) => fromBody).map(({ cause }) => cause));
+  let failures = found.filter(({ curl22, cause }) => !curl22 || !bodyCauses.has(cause));
   if (failures.some((failure) => failure.cause !== 'other_error')) {
     failures = failures.filter((failure) => failure.cause !== 'other_error');
   }
@@ -346,6 +375,25 @@ const addAll = (map: Map<string, Set<string>>, key: string, values: Iterable<str
 };
 
 /**
+ * Which `NAME=value` lines an `env` listing shows: all of them, or those its `grep` keeps. A
+ * pattern that isn't a valid JavaScript regex shows none, so nothing is inferred from it.
+ */
+const listingShows = (command: string): ((line: string) => boolean) => {
+  const match = GREP_FILTER.exec(command);
+  if (!match) return () => true;
+  const [, flags, ...patterns] = match;
+  const pattern = patterns.find((part) => part !== undefined) ?? '';
+  const inverted = /\s-\w*v/.test(flags);
+  if (/\s-\w*F/.test(flags)) return (line) => line.includes(pattern) !== inverted;
+  try {
+    const regex = new RegExp(pattern, /\s-\w*i/.test(flags) ? 'i' : '');
+    return (line) => regex.test(line) !== inverted;
+  } catch {
+    return () => false;
+  }
+};
+
+/**
  * Failures in the round's tool calls, from exit codes, stderr and error bodies. A malformed URL
  * is traced to the variable behind it, using the names the connector demonstrably provides: those
  * an `env` listing for that connector showed, or those used in its calls that didn't fail.
@@ -355,6 +403,7 @@ export const detectFailures = (steps: readonly ToolCallEvidence[]): DetectedFail
   const perCall = calls.map(detectCallFailures);
 
   const listedNames = new Map<string, Set<string>>();
+  const listings = new Map<string, Array<(line: string) => boolean>>();
   const workedNames = new Map<string, Set<string>>();
   calls.forEach((call, index) => {
     if (!call.connectorId) return;
@@ -364,6 +413,10 @@ export const detectFailures = (steps: readonly ToolCallEvidence[]): DetectedFail
         call.connectorId,
         [...call.stdout.matchAll(ENV_LISTING)].map(([, name]) => name)
       );
+      listings.set(call.connectorId, [
+        ...(listings.get(call.connectorId) ?? []),
+        listingShows(call.command),
+      ]);
     }
     if (perCall[index].length === 0) {
       const used = [...referencedVariables(call.command)].filter(([, fallback]) => !fallback);
@@ -379,12 +432,13 @@ export const detectFailures = (steps: readonly ToolCallEvidence[]): DetectedFail
     const references = referencedVariables(call.command);
     const listed = (call.connectorId && listedNames.get(call.connectorId)) || new Set<string>();
     const worked = (call.connectorId && workedNames.get(call.connectorId)) || new Set<string>();
+    const shown = (call.connectorId && listings.get(call.connectorId)) || [];
     const failures: DetectedFailure[] = [];
     for (const { curl22, fromBody, ...failure } of perCall[index]) {
       if (failure.cause === 'unresolved_reference' && !failure.subject) {
-        const missing = [...references.keys()].filter(
-          (name) => !listed.has(name) && !worked.has(name)
-        );
+        // A header or a body can't leave a URL without a host, so only the URL's variables count.
+        const inUrl = referencedVariables(call.command.replace(NON_URL_ARGUMENT, ' '));
+        const missing = [...inUrl.keys()].filter((name) => !listed.has(name) && !worked.has(name));
         if (missing.length > 0) {
           failures.push(
             ...missing.map((name) => ({
@@ -398,9 +452,10 @@ export const detectFailures = (steps: readonly ToolCallEvidence[]): DetectedFail
       }
       failures.push(failure);
     }
-    // A variable the connector's `env` listing didn't show, with the same two-part prefix as one
-    // it did (`CONNECTOR_CONFIG_`), even when the command didn't visibly fail, such as behind a
-    // `:-` fallback. The prefix has two parts because agents filter listings by them.
+    // A variable an `env` listing for the connector would have shown but didn't, with the same
+    // two-part prefix as one it did (`CONNECTOR_CONFIG_`), even when the command didn't visibly
+    // fail, such as behind a `:-` fallback. The prefix has two parts because agents filter
+    // listings by them.
     if (listed.size > 0) {
       const prefixes = [
         ...new Set(
@@ -412,7 +467,12 @@ export const detectFailures = (steps: readonly ToolCallEvidence[]): DetectedFail
       ];
       const flagged = new Set(failures.map(({ subject }) => subject));
       for (const name of references.keys()) {
-        if (!listed.has(name) && !flagged.has(name) && prefixes.some((p) => name.startsWith(p))) {
+        if (
+          !listed.has(name) &&
+          !flagged.has(name) &&
+          shown.some((shows) => shows(`${name}=`)) &&
+          prefixes.some((p) => name.startsWith(p))
+        ) {
           failures.push({
             call: call.number,
             cause: 'unresolved_reference',

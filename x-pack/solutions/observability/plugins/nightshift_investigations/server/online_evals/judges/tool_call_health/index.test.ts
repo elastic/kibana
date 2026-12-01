@@ -113,6 +113,64 @@ describe('nightshift_tool_call_health', () => {
     expect(scores[0].explanation).toBe('calls 1, 2');
   });
 
+  it('prefers the model over a generic error, and skips one in a call it did not count', async () => {
+    const prompt = judgeReturning({
+      failed_calls: [1],
+      failure_causes: [{ call: 1, cause: 'rate_limited' }],
+      empty_calls: [2],
+    });
+
+    const { scores } = await evaluate(prompt, [
+      {
+        tool_id: 'platform.core.search',
+        arguments: { query: 'checkout' },
+        result: [{ type: 'error', data: { message: 'The service is busy.' } }],
+      },
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: 'grep -r checkout /workspace/wiki' },
+        result: [{ type: 'error', data: { message: 'Command exited with code 1.' } }],
+      },
+    ]);
+
+    expect(scores[0].metadata).toEqual({ tags: ['cause:rate_limited', 'source:environment'] });
+  });
+
+  it('drops a malformed cause without losing the counts', async () => {
+    const prompt = judgeReturning({
+      failed_calls: [1],
+      failure_causes: [{ call: '1' }, { call: 1, cause: 'auth', subject: 7 }],
+      empty_calls: [],
+    });
+
+    const { scores } = await evaluate(prompt, [{ tool_id: 'platform.core.search', result: [] }]);
+
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(scores.map(({ name, label }) => ({ name, label }))).toEqual([
+      { name: 'tool_calls_failed', label: '1/1' },
+      { name: 'tool_calls_empty', label: '0/1' },
+    ]);
+    expect(scores[0].metadata).toBeUndefined();
+  });
+
+  it("only keeps a model subject the call's arguments name whole", async () => {
+    const prompt = judgeReturning({
+      failed_calls: [1],
+      failure_causes: [{ call: 1, cause: 'missing_path', subject: '/workspace/wiki' }],
+      empty_calls: [],
+    });
+
+    const { scores } = await evaluate(prompt, [
+      {
+        tool_id: 'platform.core.search',
+        arguments: { query: 'ls /workspace/wiki-old' },
+        result: [],
+      },
+    ]);
+
+    expect(scores[0].metadata).toEqual({ tags: ['cause:missing_path', 'source:agent'] });
+  });
+
   it('adds no tags when no call failed', async () => {
     const prompt = judgeReturning({ failed_calls: [], failure_causes: [], empty_calls: [] });
     const result = [{ type: 'other', data: { stdout: 'ok', stderr: '', exit_code: 0 } }];

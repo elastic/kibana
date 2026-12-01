@@ -98,6 +98,32 @@ describe('detectFailures', () => {
     ]);
   });
 
+  it('infers nothing about a variable a filtered listing would not show', () => {
+    const failures = detectFailures([
+      bash(
+        'env | grep CONNECTOR_CONFIG_AUTH',
+        { stdout: 'CONNECTOR_CONFIG_AUTH_TYPE=basic' },
+        'es'
+      ),
+      bash('curl -sS "$CONNECTOR_CONFIG_URL/_cluster/health"', { stdout: '{}' }, 'es'),
+      bash('curl -sS "${CONNECTOR_CONFIG_URL:-http://localhost:9200}/"', { stdout: '{}' }, 'es'),
+    ]);
+
+    expect(failures).toEqual([]);
+  });
+
+  it('does not blame a header variable for a malformed literal URL', () => {
+    const failures = detectFailures([
+      bash(
+        'curl -sS -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" "htps//example.com/x"',
+        { exit_code: 3, stderr: 'curl: (3) URL rejected: No host part in the URL' },
+        'es'
+      ),
+    ]);
+
+    expect(failures).toEqual([{ call: 1, cause: 'unresolved_reference' }]);
+  });
+
   it('finds an authentication error under a key jq renamed, behind a zero exit code', () => {
     const failures = detectFailures([
       bash(
@@ -146,6 +172,86 @@ describe('detectFailures', () => {
     expect(failures).toEqual([{ call: 1, cause: 'auth' }]);
   });
 
+  it('keeps an HTTP status the error body of another request in the command does not repeat', () => {
+    const failures = detectFailures([
+      bash(
+        'curl --fail -sS "$CONNECTOR_CONFIG_URL/_security/_authenticate"; curl -sS "$CONNECTOR_CONFIG_URL/_query"',
+        {
+          exit_code: 22,
+          stdout: '{"error":{"type":"parsing_exception","reason":"bad"},"status":400}',
+          stderr: 'curl: (22) The requested URL returned error: 401',
+        },
+        'es'
+      ),
+    ]);
+
+    expect(failures).toEqual([
+      { call: 1, cause: 'auth' },
+      { call: 1, cause: 'query_error' },
+    ]);
+  });
+
+  it('tells a rate limit from a refusal', () => {
+    const failures = detectFailures([
+      bash(
+        'curl --fail-with-body -sS "$CONNECTOR_CONFIG_APIURL/repos/o/r"',
+        {
+          exit_code: 22,
+          stdout: '{"message":"API rate limit exceeded for installation ID 1.","status":"403"}',
+          stderr: 'curl: (22) The requested URL returned error: 403',
+        },
+        'gh'
+      ),
+      {
+        tool_id: 'platform.core.search',
+        arguments: {},
+        result: [{ type: 'error', data: { message: 'Too many requests, retry later' } }],
+      },
+    ]);
+
+    expect(failures).toEqual([
+      { call: 1, cause: 'rate_limited' },
+      { call: 2, cause: 'rate_limited' },
+    ]);
+  });
+
+  it('does not take authentication wording in the data of a call that worked for an error', () => {
+    const failures = detectFailures([
+      bash(
+        `curl -sS "$CONNECTOR_CONFIG_APIURL/repos/o/r/commits" | jq -c '.[] | {message: .commit.message}'`,
+        { stdout: '{"message":"Add authentication to checkout"}\n{"message":"Bump deps"}\n' },
+        'gh'
+      ),
+      bash(
+        'curl -sS "$CONNECTOR_CONFIG_APIURL/search/issues?q=x"',
+        { stdout: '{"total_count":1,"items":[{"title":"Unauthorized after deploy"}]}' },
+        'gh'
+      ),
+      bash(
+        `q 'FROM logs-* | KEEP message'`,
+        { stdout: 'message\n----\nMCP error: {"error":"unauthorized","error_description":"x"}\n' },
+        'es'
+      ),
+    ]);
+
+    expect(failures).toEqual([]);
+  });
+
+  it('finds an authentication error in each response a loop printed', () => {
+    const failures = detectFailures([
+      bash(
+        `for u in issues/1 issues/2; do curl -sS "https://api.github.com/repos/o/r/$u" | jq '{message, title}'; echo ----; done`,
+        {
+          stdout:
+            '{\n  "message": "Bad credentials",\n  "title": null\n}\n----\n{\n  "message": "Bad credentials",\n  "title": null\n}\n----\n',
+        },
+        'gh'
+      ),
+    ]);
+
+    expect(failures).toEqual([{ call: 1, cause: 'auth' }]);
+  });
+
   it('names the word an ES|QL parser stopped at', () => {
     const failures = detectFailures([
       bash(
@@ -176,8 +282,8 @@ describe('detectFailures', () => {
       }),
       {
         tool_id: 'nightshift_sandbox_view_file',
-        arguments: { path: '/workspace/missing.md' },
-        result: [{ type: 'other', data: { text: 'File /workspace/missing.md does not exist.' } }],
+        arguments: { file_path: '/workspace/missing.md' },
+        result: [{ type: 'error', data: { message: 'File not found: /workspace/missing.md' } }],
       },
     ]);
 
@@ -226,5 +332,25 @@ describe('detectFailures', () => {
     ]);
 
     expect(failures).toEqual([{ call: 1, cause: 'timeout' }]);
+  });
+
+  it('keeps a timeout next to an error the command printed before it', () => {
+    const failures = detectFailures([
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: 'slow_query | jq .' },
+        result: [
+          {
+            type: 'error',
+            data: { message: 'Command timed out.\nstderr:\njq: error (at <stdin>:0): bad' },
+          },
+        ],
+      },
+    ]);
+
+    expect(failures).toEqual([
+      { call: 1, cause: 'timeout' },
+      { call: 1, cause: 'query_error', subject: 'jq' },
+    ]);
   });
 });

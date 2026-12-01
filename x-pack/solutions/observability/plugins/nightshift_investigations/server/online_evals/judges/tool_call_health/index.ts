@@ -12,6 +12,7 @@ import type {
 } from '@kbn/evals-plugin/server';
 import { renderToolCalls, roundEvidenceSchema } from '../render_round';
 import { capExplanation, runJudge } from '../run_judge';
+import { escapeRegExp } from './agent_text';
 import { attributeFailures, failureTags, type AttributedFailure } from './attribute_failures';
 import {
   detectFailures,
@@ -90,8 +91,17 @@ const SUBJECT_KINDS: Partial<Record<FailureCause, SubjectKind>> = {
 };
 
 /**
+ * Whether the call's arguments name `name` whole: `/workspace/wiki` is in `/workspace/wiki/a.md`
+ * but not in `/workspace/wiki-old`.
+ */
+const namesInArguments = (step: ToolCallEvidence | undefined, name: string): boolean =>
+  new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(name)}(?![A-Za-z0-9_.-])`).test(
+    JSON.stringify(step?.arguments ?? '')
+  );
+
+/**
  * The model's cause for each failed call the rules didn't explain. A subject the call's arguments
- * don't contain is dropped, so a made-up name can't be traced to our text.
+ * don't name is dropped, so a made-up name can't be traced to our text.
  */
 const modelFailures = (
   causes: ToolCallHealthOutput['failure_causes'],
@@ -112,7 +122,7 @@ const modelFailures = (
     seen.add(call);
     const name = subject?.trim().replace(/^\$\{?|\}$/g, '');
     const subjectKind = SUBJECT_KINDS[cause as FailureCause];
-    const inCall = name && JSON.stringify(steps[call - 1]?.arguments ?? '').includes(name);
+    const inCall = name && namesInArguments(steps[call - 1], name);
     return [
       {
         call,
@@ -182,12 +192,25 @@ export const toolCallHealthJudge: RegisteredEvaluatorDefinition = {
     // A call is failed or empty, never both.
     const empty = toCallNumbers(output.empty_calls, callCount, new Set(failed));
 
-    // The rules read exit codes and error bodies; the model explains the failed calls they miss.
-    // The count stays the model's, while the rules also catch a name a fallback hid.
-    const detected = detectFailures(round.steps);
-    const explained = new Set(detected.map(({ call }) => call));
+    // The rules read exit codes and error bodies; the model explains the failed calls they miss
+    // or only found a generic error for. The count stays the model's, while the rules also catch
+    // a name a fallback hid. A generic error in a call the model didn't count, such as a `grep`
+    // that matched nothing, isn't a failure.
+    const detected = detectFailures(round.steps).filter(
+      ({ call, cause }) => cause !== 'other_error' || failed.includes(call)
+    );
+    const explained = new Set(
+      detected
+        .filter(({ cause, silent }) => cause !== 'other_error' && !silent)
+        .map(({ call }) => call)
+    );
+    const fromModel = modelFailures(output.failure_causes, failed, explained, round.steps);
+    const modelCalls = new Set(fromModel.map(({ call }) => call));
     const failures = attributeFailures(
-      [...detected, ...modelFailures(output.failure_causes, failed, explained, round.steps)],
+      [
+        ...detected.filter(({ call, cause }) => cause !== 'other_error' || !modelCalls.has(call)),
+        ...fromModel,
+      ],
       round.steps
     );
     const tags = failureTags(failures);
