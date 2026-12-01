@@ -4,11 +4,11 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { get } from 'lodash';
 import type { OpenPointInTimeResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { DataViewFieldBase } from '@kbn/es-query';
 
 import { ThreatMatchQueryType } from './types';
+import { robustGet } from '../../utils/source_fields_merging/utils/robust_field_access';
 import type {
   GetThreatListOptions,
   ThreatMatchNamedQuery,
@@ -146,7 +146,11 @@ export async function getSignalIdToMatchedQueriesMap({
         const threatMapping = threatMappings[threatMappingIndex];
 
         if (decodedQuery.queryType === ThreatMatchQueryType.term) {
-          const threatValue = get(threatHit?._source, threatMapping.entries[0].value);
+          // `_source` is dotted on a logsdb_columnar threat index and nested on a standard one
+          const threatValue = robustGet({
+            key: threatMapping.entries[0].value,
+            document: threatHit?._source ?? {},
+          });
           const values = Array.isArray(threatValue) ? threatValue : [threatValue];
 
           values.forEach((value) => {

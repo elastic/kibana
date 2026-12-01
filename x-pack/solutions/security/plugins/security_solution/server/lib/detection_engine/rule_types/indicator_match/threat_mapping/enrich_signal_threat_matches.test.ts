@@ -16,6 +16,12 @@ import {
   enrichSignalThreatMatchesFromSignalsMap,
 } from './enrich_signal_threat_matches';
 import { getNamedQueryMock, getSignalHitMock } from './enrich_signal_threat_matches.mock';
+import {
+  columnarArrayOfIndicatorsHit,
+  columnarMultiValuedLeafHit,
+  columnarNestedMappedHit,
+  columnarSingleIndicatorHit,
+} from './columnar_threat_hits.mock';
 import type { MatchedHitAndQuery } from './get_signal_id_to_matched_queries_map';
 
 describe('buildEnrichments', () => {
@@ -784,5 +790,339 @@ describe('enrichSignalThreatMatchesFromSignalsMap', () => {
         },
       },
     ]);
+  });
+});
+
+describe('buildEnrichments with a logsdb_columnar threat index', () => {
+  const indicatorPath = 'threat.indicator';
+  const threatMappings = [
+    {
+      entries: [{ field: 'destination.domain', type: 'mapping' as const, value: 'threat.indicator.domain' }],
+    },
+  ];
+  const matched = (threatHit: MatchedHitAndQuery['threatHit']) => ({
+    atomic: undefined,
+    field: 'destination.domain',
+    id: threatHit._id,
+    index: threatHit._index,
+    type: ENRICHMENT_TYPES.IndicatorMatchRule,
+  });
+
+  it('rebuilds the indicator object from the dotted _source of a single-indicator document', () => {
+    const enrichments = buildEnrichments({
+      hitsAndQueries: [{ threatHit: columnarSingleIndicatorHit, query: getNamedQueryMock() }],
+      threatMappings,
+      indicatorPath,
+    });
+
+    expect(enrichments).toEqual([
+      {
+        feed: { name: 'feed-a' },
+        indicator: {
+          type: 'file',
+          domain: 'zeta.example',
+          port: 443,
+          first_seen: '2026-10-01T00:00:00.000Z',
+          file: { hash: { md5: '0cc175b9c0f1b6a831c399e269772661' } },
+        },
+        matched: matched(columnarSingleIndicatorHit),
+      },
+    ]);
+  });
+
+  it('produces the same enrichment for the nested _source of the same document', () => {
+    const standardHit = getThreatListItemMock({
+      _index: columnarSingleIndicatorHit._index,
+      _id: columnarSingleIndicatorHit._id,
+      _source: {
+        threat: {
+          feed: { name: 'feed-a' },
+          indicator: {
+            type: 'file',
+            domain: 'zeta.example',
+            port: 443,
+            first_seen: '2026-10-01T00:00:00.000Z',
+            file: { hash: { md5: '0cc175b9c0f1b6a831c399e269772661' } },
+          },
+        },
+      },
+    });
+    const build = (threatHit: MatchedHitAndQuery['threatHit']) =>
+      buildEnrichments({
+        hitsAndQueries: [{ threatHit, query: getNamedQueryMock() }],
+        threatMappings,
+        indicatorPath,
+      });
+
+    expect(build(columnarSingleIndicatorHit)).toEqual(build(standardHit));
+  });
+
+  it('handles a mix of nested and dotted notation', () => {
+    const mixedHit = getThreatListItemMock({
+      _id: 'mixed',
+      _source: {
+        threat: { feed: { name: 'feed-a' }, indicator: { type: 'file' } },
+        'threat.indicator.file.hash.md5': '0cc175b9c0f1b6a831c399e269772661',
+      },
+    });
+    const [enrichment] = buildEnrichments({
+      hitsAndQueries: [{ threatHit: mixedHit, query: getNamedQueryMock() }],
+      threatMappings,
+      indicatorPath,
+    });
+
+    expect(enrichment.feed).toEqual({ name: 'feed-a' });
+    expect(enrichment.indicator).toEqual({
+      type: 'file',
+      file: { hash: { md5: '0cc175b9c0f1b6a831c399e269772661' } },
+    });
+  });
+
+  it('keeps a multi-valued leaf as an array, in insertion order, with duplicates', () => {
+    const [enrichment] = buildEnrichments({
+      hitsAndQueries: [{ threatHit: columnarMultiValuedLeafHit, query: getNamedQueryMock() }],
+      threatMappings,
+      indicatorPath,
+    });
+
+    expect(enrichment.indicator).toEqual({
+      type: 'url',
+      domain: ['zz.example', 'aa.example', 'zz.example'],
+    });
+  });
+
+  it('turns an array of indicator objects into one indicator with multi-valued leaves (pairing is unrecoverable)', () => {
+    const [enrichment] = buildEnrichments({
+      hitsAndQueries: [{ threatHit: columnarArrayOfIndicatorsHit, query: getNamedQueryMock() }],
+      threatMappings,
+      indicatorPath,
+    });
+
+    expect(enrichment).toEqual({
+      feed: {},
+      indicator: {
+        type: ['zz-type', 'aa-type'],
+        domain: ['zz.example', 'aa.example'],
+        file: { hash: { md5: ['ffff', '0000'] } },
+      },
+      matched: matched(columnarArrayOfIndicatorsHit),
+    });
+  });
+
+  it('still picks the first object when threat.indicator is mapped as nested', () => {
+    const [enrichment] = buildEnrichments({
+      hitsAndQueries: [{ threatHit: columnarNestedMappedHit, query: getNamedQueryMock() }],
+      threatMappings,
+      indicatorPath,
+    });
+
+    expect(enrichment.indicator).toEqual({ domain: 'zz.example', type: 'zz-type' });
+  });
+
+  it('reads a custom indicator path from dotted _source', () => {
+    const hit = getThreatListItemMock({
+      _id: 'custom',
+      _source: { 'custom.ioc.type': 'ip', 'custom.ioc.ip': '10.0.0.1', 'custom.other': 'x' },
+    });
+    const [enrichment] = buildEnrichments({
+      hitsAndQueries: [{ threatHit: hit, query: getNamedQueryMock() }],
+      threatMappings,
+      indicatorPath: 'custom.ioc',
+    });
+
+    expect(enrichment.indicator).toEqual({ type: 'ip', ip: '10.0.0.1' });
+  });
+
+  it('throws when the dotted path holds a scalar', () => {
+    const hit = getThreatListItemMock({ _id: 'scalar', _source: { 'threat.indicator': 'nope' } });
+    expect(() =>
+      buildEnrichments({
+        hitsAndQueries: [{ threatHit: hit, query: getNamedQueryMock() }],
+        threatMappings,
+        indicatorPath,
+      })
+    ).toThrow('Expected indicator field to be an object, but found: nope');
+  });
+});
+
+describe('enrichSignalThreatMatchesFromSignalsMap with a logsdb_columnar event index', () => {
+  const indicatorPath = 'threat.indicator';
+  const threatMappings = [
+    {
+      entries: [{ field: 'destination.domain', type: 'mapping' as const, value: 'threat.indicator.domain' }],
+    },
+  ];
+  const signalsMap = new Map<string, MatchedHitAndQuery[]>([
+    ['source-id', [{ threatHit: columnarSingleIndicatorHit, query: getNamedQueryMock() }]],
+  ]);
+  const expectedEnrichment = {
+    feed: { name: 'feed-a' },
+    indicator: {
+      type: 'file',
+      domain: 'zeta.example',
+      port: 443,
+      first_seen: '2026-10-01T00:00:00.000Z',
+      file: { hash: { md5: '0cc175b9c0f1b6a831c399e269772661' } },
+    },
+    matched: {
+      atomic: 'zeta.example',
+      field: 'destination.domain',
+      id: 'single',
+      index: 'probe-col',
+      type: ENRICHMENT_TYPES.IndicatorMatchRule,
+    },
+  };
+
+  it('reads the atomic value from a dotted _source and writes a dotted threat.enrichments key', async () => {
+    const signalHit = getSignalHitMock({
+      _id: 'source-id',
+      _source: {
+        '@timestamp': '2026-10-07T00:00:00.000Z',
+        'destination.domain': 'zeta.example',
+        'threat.framework': 'MITRE ATT&CK',
+      },
+    });
+
+    const [enriched] = await enrichSignalThreatMatchesFromSignalsMap(
+      [signalHit],
+      indicatorPath,
+      signalsMap,
+      threatMappings
+    );
+
+    expect(enriched._source).toEqual({
+      '@timestamp': '2026-10-07T00:00:00.000Z',
+      'destination.domain': 'zeta.example',
+      'threat.framework': 'MITRE ATT&CK',
+      'threat.enrichments': [expectedEnrichment],
+    });
+    expect(enriched._source).not.toHaveProperty('threat');
+  });
+
+  it('appends to an existing dotted threat.enrichments key', async () => {
+    const signalHit = getSignalHitMock({
+      _id: 'source-id',
+      _source: {
+        '@timestamp': '2026-10-07T00:00:00.000Z',
+        'destination.domain': 'zeta.example',
+        'threat.enrichments': [{ existing: 'indicator' }],
+      },
+    });
+
+    const [enriched] = await enrichSignalThreatMatchesFromSignalsMap(
+      [signalHit],
+      indicatorPath,
+      signalsMap,
+      threatMappings
+    );
+
+    expect(get(enriched._source, 'threat.enrichments')).toEqual([
+      { existing: 'indicator' },
+      expectedEnrichment,
+    ]);
+    expect(enriched._source).not.toHaveProperty('threat');
+  });
+
+  it('writes into an existing threat object and reads the atomic value through mixed notation', async () => {
+    const signalHit = getSignalHitMock({
+      _id: 'source-id',
+      _source: {
+        '@timestamp': '2026-10-07T00:00:00.000Z',
+        destination: { 'domain': 'zeta.example' },
+        threat: { 'framework': 'MITRE ATT&CK', enrichments: [{ existing: 'indicator' }] },
+      },
+    });
+
+    const [enriched] = await enrichSignalThreatMatchesFromSignalsMap(
+      [signalHit],
+      indicatorPath,
+      signalsMap,
+      threatMappings
+    );
+
+    expect(enriched._source).toEqual({
+      '@timestamp': '2026-10-07T00:00:00.000Z',
+      destination: { domain: 'zeta.example' },
+      threat: {
+        framework: 'MITRE ATT&CK',
+        enrichments: [{ existing: 'indicator' }, expectedEnrichment],
+      },
+    });
+  });
+
+  it('folds a stray dotted threat.enrichments key into the threat object instead of keeping both', async () => {
+    const signalHit = getSignalHitMock({
+      _id: 'source-id',
+      _source: {
+        '@timestamp': '2026-10-07T00:00:00.000Z',
+        'destination.domain': 'zeta.example',
+        threat: { framework: 'MITRE ATT&CK' },
+        'threat.enrichments': [{ existing: 'indicator' }],
+      },
+    });
+
+    const [enriched] = await enrichSignalThreatMatchesFromSignalsMap(
+      [signalHit],
+      indicatorPath,
+      signalsMap,
+      threatMappings
+    );
+
+    expect(enriched._source).toEqual({
+      '@timestamp': '2026-10-07T00:00:00.000Z',
+      'destination.domain': 'zeta.example',
+      threat: {
+        framework: 'MITRE ATT&CK',
+        enrichments: [{ existing: 'indicator' }, expectedEnrichment],
+      },
+    });
+  });
+
+  it('creates the threat object when the event has no threat fields at all', async () => {
+    const signalHit = getSignalHitMock({
+      _id: 'source-id',
+      _source: { '@timestamp': '2026-10-07T00:00:00.000Z', 'destination.domain': 'zeta.example' },
+    });
+
+    const [enriched] = await enrichSignalThreatMatchesFromSignalsMap(
+      [signalHit],
+      indicatorPath,
+      signalsMap,
+      threatMappings
+    );
+
+    expect(enriched._source).toEqual({
+      '@timestamp': '2026-10-07T00:00:00.000Z',
+      'destination.domain': 'zeta.example',
+      threat: { enrichments: [expectedEnrichment] },
+    });
+  });
+
+  it('yields the same enrichments for nested and dotted event _source', async () => {
+    const dotted = getSignalHitMock({
+      _id: 'source-id',
+      _source: { '@timestamp': 'mocked', 'destination.domain': 'zeta.example' },
+    });
+    const nested = getSignalHitMock({
+      _id: 'source-id',
+      _source: { '@timestamp': 'mocked', destination: { domain: 'zeta.example' } },
+    });
+
+    const [enrichedDotted] = await enrichSignalThreatMatchesFromSignalsMap(
+      [dotted],
+      indicatorPath,
+      signalsMap,
+      threatMappings
+    );
+    const [enrichedNested] = await enrichSignalThreatMatchesFromSignalsMap(
+      [nested],
+      indicatorPath,
+      signalsMap,
+      threatMappings
+    );
+
+    expect(get(enrichedDotted._source, ENRICHMENT_DESTINATION_PATH)).toEqual(
+      get(enrichedNested._source, ENRICHMENT_DESTINATION_PATH)
+    );
   });
 });
