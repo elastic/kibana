@@ -186,7 +186,7 @@ export const moduleMigrationRule: DummyRule = [
     },
     {
       from: '@elastic/eui/optimize/lib',
-      to: '@elastic/eui/optimize/es',
+      to: '@elastic/eui/es',
     },
   ],
 ];
