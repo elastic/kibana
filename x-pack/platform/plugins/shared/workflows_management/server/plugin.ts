@@ -43,15 +43,12 @@ import type {
 import { registerUISettings } from './ui_settings';
 import { stepSchemas } from '../common/step_schemas';
 
-export class WorkflowsPlugin
-  implements
-    Plugin<
-      WorkflowsServerPluginSetup,
-      WorkflowsServerPluginStart,
-      WorkflowsServerPluginSetupDeps,
-      WorkflowsServerPluginStartDeps
-    >
-{
+export class WorkflowsPlugin implements Plugin<
+  WorkflowsServerPluginSetup,
+  WorkflowsServerPluginStart,
+  WorkflowsServerPluginSetupDeps,
+  WorkflowsServerPluginStartDeps
+> {
   private readonly logger: Logger;
   private config: WorkflowsManagementConfig;
   private readonly kibanaVersion: string;
@@ -75,7 +72,7 @@ export class WorkflowsPlugin
   ) {
     this.logger.debug('Workflows Management: Setup');
 
-    registerUISettings(core, plugins);
+    registerUISettings(core, plugins, { pagesEnabled: this.config.pages.enabled });
     registerLibraryEventTypes(core.analytics);
     if (plugins.usageCollection) {
       registerLibraryUsageCollector({
