@@ -1063,22 +1063,33 @@ describe('Detection Coverage review', () => {
     });
 
     // The description is a single unfenced line, so a glob like `*.exe and *.bat`
-    // would render in italics. A trailing backslash must not cancel an escape.
-    it.each([
+    // would render in italics. A trailing backslash must not cancel an escape, and
+    // inside a code span an escape would show, so a description with backticks is left as is.
+    describe.each([
       ['the entry proposal', () => String(inputsOf(stepByName(ENTRY_STEP)).comment)],
       ['the gap evidence', () => String(withOf('compose_evidence')?.gap_block)],
-    ])('escapes emphasis characters in the gap description in %s', (_name, template) => {
-      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(template(), {
-        steps: {
-          gap: {
-            output: { description: String.raw`Executes C:\Temp\*.exe and __init__ *.bat` },
+    ])('the gap description in %s', (_name, template) => {
+      const render = (description: string) =>
+        createWorkflowLiquidEngine().parseAndRenderSync(template(), {
+          steps: {
+            gap: { output: { description } },
+            create_investigation: { output: { conversation_id: 'c1' } },
+            coverage_check: { output: { structured_output: { technique_matches: true } } },
           },
-          create_investigation: { output: { conversation_id: 'c1' } },
-          coverage_check: { output: { structured_output: { technique_matches: true } } },
-        },
-        workflow: { spaceId: 'default' },
+          workflow: { spaceId: 'default' },
+        });
+
+      it('escapes emphasis characters', () => {
+        expect(render(String.raw`Executes C:\Temp\*.exe and __init__ *.bat`)).toContain(
+          String.raw`Executes C:\\Temp\\\*.exe and \_\_init\_\_ \*.bat`
+        );
       });
-      expect(rendered).toContain(String.raw`Executes C:\\Temp\\\*.exe and \_\_init\_\_ \*.bat`);
+
+      it('keeps a description with inline code as written', () => {
+        expect(render('Activity in `process_name` and `*.exe`')).toContain(
+          'Activity in `process_name` and `*.exe`'
+        );
+      });
     });
 
     // A step that dies takes the run with it, so the human never learns what happened.
