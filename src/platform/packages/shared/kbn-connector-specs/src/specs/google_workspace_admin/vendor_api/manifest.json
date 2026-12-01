@@ -23,11 +23,6 @@
     ],
     "invalidateVerificationCodes": [
       {
-        "method": "get",
-        "path": "/admin/directory/v1/users/{userKey}/verificationCodes",
-        "source": "directory"
-      },
-      {
         "method": "post",
         "path": "/admin/directory/v1/users/{userKey}/verificationCodes/invalidate",
         "source": "directory"
@@ -182,22 +177,6 @@
     ],
     "removeGroupMember": [
       {
-        "method": "get",
-        "pagination": {
-          "request": {
-            "cursorParam": "pageToken",
-            "sizeParam": "maxResults"
-          },
-          "response": {
-            "itemsPath": "members",
-            "nextPath": "nextPageToken"
-          },
-          "style": "cursor"
-        },
-        "path": "/admin/directory/v1/groups/{groupKey}/members",
-        "source": "directory"
-      },
-      {
         "method": "delete",
         "path": "/admin/directory/v1/groups/{groupKey}/members/{memberKey}",
         "source": "directory"
@@ -205,27 +184,12 @@
     ],
     "revokeAppPasswords": [
       {
-        "method": "get",
-        "path": "/admin/directory/v1/users/{userKey}",
-        "source": "directory"
-      },
-      {
-        "method": "get",
-        "path": "/admin/directory/v1/users/{userKey}/asps",
-        "source": "directory"
-      },
-      {
         "method": "delete",
         "path": "/admin/directory/v1/users/{userKey}/asps/{codeId}",
         "source": "directory"
       }
     ],
     "revokeUserToken": [
-      {
-        "method": "get",
-        "path": "/admin/directory/v1/users/{userKey}",
-        "source": "directory"
-      },
       {
         "method": "delete",
         "path": "/admin/directory/v1/users/{userKey}/tokens/{clientId}",

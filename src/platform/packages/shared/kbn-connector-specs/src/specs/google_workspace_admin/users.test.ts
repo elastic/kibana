@@ -125,11 +125,11 @@ describe('Google Workspace Admin user actions', () => {
       expect(result).toEqual(expected);
     });
 
-    it('reports an unknown user', async () => {
+    it("throws Google's 404 for an unknown user", async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(googleError(404, 'Resource Not Found: userKey', 'notFound'));
       await expect(run('getUser', ctx, { userKey: 'nobody@example.com' })).rejects.toThrow(
-        'User nobody@example.com not found: Resource Not Found: userKey.'
+        'Google Workspace API error (404): Resource Not Found: userKey'
       );
       expect(request).toHaveBeenCalledTimes(1);
     });
@@ -239,7 +239,7 @@ describe('Google Workspace Admin user actions', () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(httpError(429));
       await expect(run('suspendUser', ctx, { userKey: 'jdoe@example.com' })).rejects.toThrow(
-        'Google Workspace rate limit reached'
+        'Google Workspace API error (429)'
       );
       expect(request).toHaveBeenCalledTimes(1);
     });
@@ -248,7 +248,7 @@ describe('Google Workspace Admin user actions', () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(googleError(404, 'Resource Not Found: userKey', 'notFound'));
       await expect(run('unsuspendUser', ctx, { userKey: 'nobody@example.com' })).rejects.toThrow(
-        'User nobody@example.com not found'
+        'Google Workspace API error (404): Resource Not Found: userKey'
       );
     });
   });
@@ -278,7 +278,7 @@ describe('Google Workspace Admin user actions', () => {
       expect(request).toHaveBeenCalledTimes(2);
     });
 
-    it('reports a missing security scope as a privilege error', async () => {
+    it("throws Google's 403 for a missing security scope", async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(
         googleError(
@@ -288,7 +288,7 @@ describe('Google Workspace Admin user actions', () => {
         )
       );
       await expect(run('signOutUser', ctx, { userKey: 'jdoe@example.com' })).rejects.toThrow(
-        'The authorized account lacks the scope or admin privilege for this action'
+        'Google Workspace API error (403): Request had insufficient authentication scopes.'
       );
     });
   });
@@ -385,7 +385,7 @@ describe('Google Workspace Admin user actions', () => {
       request.mockRejectedValue(googleError(400, 'Invalid Input: OrgUnit', 'invalid'));
       await expect(
         run('updateUser', ctx, { userKey: 'jdoe@example.com', orgUnitPath: '/Nope' })
-      ).rejects.toThrow('Google rejected the request: Invalid Input: OrgUnit (invalid).');
+      ).rejects.toThrow('Google Workspace API error (400): Invalid Input: OrgUnit');
     });
   });
 });

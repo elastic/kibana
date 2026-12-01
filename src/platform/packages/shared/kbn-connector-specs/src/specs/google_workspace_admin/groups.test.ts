@@ -8,15 +8,7 @@
  */
 
 import { withoutBookkeeping } from './client';
-import {
-  DIRECTORY,
-  accepts,
-  createContext,
-  googleError,
-  httpError,
-  run,
-  sent,
-} from './test_helpers';
+import { DIRECTORY, accepts, createContext, googleError, run, sent } from './test_helpers';
 
 const GROUP = {
   kind: 'admin#directory#group',
@@ -82,12 +74,6 @@ describe('Google Workspace Admin group actions', () => {
     });
 
     it.each([
-      [{ userKey: 'jdoe@example.com', customer: 'my_customer' }, false],
-      [{ userKey: '  ', customer: 'my_customer' }, true],
-      [{ userKey: 'jdoe@example.com', customer: ' ' }, true],
-      [{ userKey: 'jdoe@example.com', query: 'email:admins*' }, false],
-      [{ userKey: ' ', query: 'email:admins*' }, true],
-      [{ userKey: 'jdoe@example.com', query: ' ' }, true],
       [{ maxResults: 101 }, false],
       [{ maxResults: 100 }, true],
     ])('input %j is accepted: %s', (input, expected) => {
@@ -155,56 +141,20 @@ describe('Google Workspace Admin group actions', () => {
       });
     });
 
-    it('reports notMember when the group exists and the member is not in it', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockRejectedValueOnce(googleError(404, 'Resource Not Found: memberKey', 'notFound'))
-        .mockResolvedValueOnce({ status: 200, data: { members: [] } });
-      expect(await run('removeGroupMember', ctx, input)).toEqual({ ...input, status: 'notMember' });
-      expect(sent(request, 1)).toEqual({
-        method: 'GET',
-        url: `${DIRECTORY}/groups/security-team%40example.com/members`,
-        params: { maxResults: 1 },
-        data: undefined,
-      });
-    });
-
-    it('fails with Group not found for an unknown group', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(googleError(404, 'Resource Not Found: groupKey', 'notFound'));
-      await expect(run('removeGroupMember', ctx, input)).rejects.toThrow(
-        'Group security-team@example.com not found: Resource Not Found: groupKey.'
-      );
-    });
-
-    it('raises the group read error itself when that read fails for another reason', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockRejectedValueOnce(googleError(404, 'Resource Not Found: memberKey', 'notFound'))
-        .mockRejectedValueOnce(googleError(403, 'Not Authorized', 'forbidden'));
-      await expect(run('removeGroupMember', ctx, input)).rejects.toThrow(
-        'lacks the scope or admin privilege for this action: Not Authorized.'
-      );
-    });
-
-    it('reports notMember on a repeated removal', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce({ status: 204, data: '' })
-        .mockRejectedValueOnce(googleError(404, 'Resource Not Found: memberKey', 'notFound'))
-        .mockResolvedValueOnce({ status: 200, data: { members: [] } });
-      expect((await run('removeGroupMember', ctx, input)).status).toBe('removed');
-      expect((await run('removeGroupMember', ctx, input)).status).toBe('notMember');
-    });
-
-    it('does not retry a removal that hits a server error', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(httpError(503));
-      await expect(run('removeGroupMember', ctx, input)).rejects.toThrow(
-        'Google Workspace is temporarily unavailable: 503.'
-      );
-      expect(request).toHaveBeenCalledTimes(1);
-    });
+    it.each([
+      [404, 'Resource Not Found: memberKey'],
+      [503, 'Backend Error'],
+    ])(
+      "throws Google's %s with its message and sends no other request",
+      async (status, message) => {
+        const { ctx, request } = createContext();
+        request.mockRejectedValue(googleError(status, message));
+        await expect(run('removeGroupMember', ctx, input)).rejects.toThrow(
+          `Google Workspace API error (${status}): ${message}`
+        );
+        expect(request).toHaveBeenCalledTimes(1);
+      }
+    );
   });
 
   describe('addGroupMember', () => {
@@ -296,7 +246,7 @@ describe('Google Workspace Admin group actions', () => {
       request.mockRejectedValue(googleError(404, 'Resource Not Found: groupKey', 'notFound'));
       await expect(
         run('addGroupMember', ctx, { groupKey: 'nope@example.com', email: 'jdoe@example.com' })
-      ).rejects.toThrow('Group nope@example.com not found');
+      ).rejects.toThrow('Google Workspace API error (404): Resource Not Found: groupKey');
     });
 
     it.each([

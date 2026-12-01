@@ -16,7 +16,6 @@ import {
   directoryPath,
   GoogleWorkspaceApiError,
   googleRequest,
-  isNotFound,
   nextPageToken,
   nonBlank,
   withoutBookkeeping,
@@ -60,7 +59,6 @@ export const groupActions = {
           maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
           pageToken: nonBlank(input.pageToken),
         }),
-        target: 'User, customer or domain',
       });
       const token = nextPageToken(data);
       return {
@@ -87,7 +85,6 @@ export const groupActions = {
           maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
           pageToken: nonBlank(input.pageToken),
         }),
-        target: `Group ${input.groupKey}`,
       });
       const token = nextPageToken(data);
       return {
@@ -101,34 +98,14 @@ export const groupActions = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Remove a user or group from a group, for example to strip access granted by a privileged group. Returns status removed, or notMember when it was not a member; an unknown group fails.',
+      'Remove a user or group from a group, for example to strip access granted by a privileged group. Returns status removed.',
     input: RemoveGroupMemberInputSchema,
     handler: async (ctx, input: RemoveGroupMemberInput) => {
-      const result = (status: 'removed' | 'notMember') => ({
-        groupKey: input.groupKey,
-        memberKey: input.memberKey,
-        status,
+      await googleRequest(ctx, {
+        method: 'DELETE',
+        path: directoryPath('groups', input.groupKey, 'members', input.memberKey),
       });
-      try {
-        await googleRequest(ctx, {
-          method: 'DELETE',
-          path: directoryPath('groups', input.groupKey, 'members', input.memberKey),
-          target: `Member ${input.memberKey} of group ${input.groupKey}`,
-        });
-        return result('removed');
-      } catch (error) {
-        if (!isNotFound(error)) {
-          throw error;
-        }
-        // A 404 means an unknown group or a non-member: read the group to tell them apart.
-        await googleRequest(ctx, {
-          method: 'GET',
-          path: directoryPath('groups', input.groupKey, 'members'),
-          params: { maxResults: 1 },
-          target: `Group ${input.groupKey}`,
-        });
-        return result('notMember');
-      }
+      return { groupKey: input.groupKey, memberKey: input.memberKey, status: 'removed' };
     },
   },
 
@@ -145,7 +122,6 @@ export const groupActions = {
           method: 'POST',
           path: directoryPath('groups', input.groupKey, 'members'),
           data: { email: input.email, role },
-          target: `Group ${input.groupKey}`,
         });
         const member = typeof data === 'object' && data !== null ? data : {};
         return {
@@ -158,7 +134,7 @@ export const groupActions = {
           status: 'added',
         };
       } catch (error) {
-        if (error instanceof GoogleWorkspaceApiError && error.status === 409) {
+        if (error instanceof GoogleWorkspaceApiError && error.response.status === 409) {
           return {
             groupKey: input.groupKey,
             email: input.email,

@@ -26,70 +26,18 @@ export const effectiveTimeout = (configuredMs: unknown): number =>
     : REQUEST_TIMEOUT_MS;
 
 /**
- * The parts of Google's HTTP response the actions executor reads from a failed call: the status,
- * and Retry-After so the caller knows when it can try again.
+ * A failed Admin SDK call: Google's message with the HTTP status. The response stays on the error,
+ * so the actions executor reads its status and Retry-After.
  */
-interface ErrorResponse {
-  status: number;
-  headers: Record<string, string>;
-}
-
-/** An error from the Admin SDK, with its HTTP status and Google's error reason. */
 export class GoogleWorkspaceApiError extends Error {
-  public readonly response?: ErrorResponse;
-
   constructor(
     message: string,
-    public readonly status?: number,
-    public readonly reason?: string,
-    retryAfter?: string
+    public readonly response: { status: number; headers: unknown }
   ) {
     super(message);
     this.name = 'GoogleWorkspaceApiError';
-    if (status !== undefined) {
-      this.response = { status, headers: retryAfter ? { 'retry-after': retryAfter } : {} };
-    }
   }
 }
-
-export const isNotFound = (error: unknown): boolean =>
-  error instanceof GoogleWorkspaceApiError && error.status === 404;
-
-/** True for a request Google rejected with HTTP 400. */
-export const isBadRequest = (error: unknown): boolean =>
-  error instanceof GoogleWorkspaceApiError && error.status === 400;
-
-/** 403 reasons that mean a rate limit or quota, not a missing privilege. */
-const RATE_LIMIT_REASONS: ReadonlySet<string> = new Set([
-  'rateLimitExceeded',
-  'userRateLimitExceeded',
-  'quotaExceeded',
-]);
-
-interface GoogleErrorBody {
-  error?: {
-    code?: number;
-    message?: string;
-    status?: string;
-    errors?: Array<{ reason?: string; message?: string }>;
-  };
-}
-
-/** Google's error message and first reason from the standard error envelope. */
-export const readGoogleError = (data: unknown): { message?: string; reason?: string } => {
-  const body = (typeof data === 'object' && data !== null ? data : {}) as GoogleErrorBody;
-  const error = body.error;
-  const message = typeof error?.message === 'string' ? error.message : undefined;
-  const reason = error?.errors?.find((e) => typeof e?.reason === 'string')?.reason;
-  return { message, reason };
-};
-
-const isRateLimit = (status: number | undefined, reason: string | undefined): boolean =>
-  status === 429 || (status === 403 && reason !== undefined && RATE_LIMIT_REASONS.has(reason));
-
-/** Axios stops reading a response at xpack.actions.maxResponseContentLength with this message. */
-const isResponseTooLarge = (error: unknown): boolean =>
-  error instanceof Error && /maxContentLength size of .* exceeded/i.test(error.message);
 
 export interface GoogleRequestOptions {
   method: Method;
@@ -97,77 +45,9 @@ export interface GoogleRequestOptions {
   path: string;
   params?: Record<string, string | number | boolean | undefined>;
   data?: unknown;
-  /** What the call acts on, for the 404 message, for example "User jdoe@example.com". */
-  target: string;
 }
 
-/** Turns an Axios error into a message that says what failed and what to do next. */
-export const formatGoogleError = (
-  error: unknown,
-  options: GoogleRequestOptions
-): GoogleWorkspaceApiError => {
-  if (isResponseTooLarge(error)) {
-    return new GoogleWorkspaceApiError(
-      'The Google Workspace response is larger than the xpack.actions.maxResponseContentLength setting allows. Request a smaller page with maxResults, or narrow the query.'
-    );
-  }
-  // After a server error or a lost answer, a change may already be applied.
-  const mayBeApplied =
-    options.method.toUpperCase() === 'GET'
-      ? ''
-      : ' The change may have been applied: read the current state before you repeat the action.';
-  if (!isAxiosError(error) || !error.response) {
-    const reason = error instanceof Error ? error.message : String(error);
-    return new GoogleWorkspaceApiError(
-      `Google Workspace request failed: ${reason}.${mayBeApplied}`
-    );
-  }
-  const { status } = error.response;
-  const { message: googleMessage, reason } = readGoogleError(error.response.data);
-  const text = googleMessage ?? error.message;
-
-  let message: string;
-  if (isRateLimit(status, reason)) {
-    message = `Google Workspace rate limit reached: ${
-      googleMessage ?? 'retry later'
-    }. Wait and try again.`;
-  } else if (status === 400) {
-    message = `Google rejected the request: ${text}${reason ? ` (${reason})` : ''}.`;
-  } else if (status === 401) {
-    message =
-      'Google Workspace authorization failed or expired: authorize the connector again or enter a new access token.';
-  } else if (status === 403) {
-    message = `The authorized account lacks the scope or admin privilege for this action: ${text}.`;
-  } else if (status === 404) {
-    message = `${options.target} not found: ${text}.`;
-  } else if (status >= 500) {
-    message = `Google Workspace is temporarily unavailable: ${status}${
-      googleMessage ? ` (${googleMessage})` : ''
-    }.`;
-    message += mayBeApplied;
-    if (options.params?.pageToken !== undefined) {
-      // Google answers a malformed or foreign page token with 503 (seen live), not 400.
-      message +=
-        ' Check pageToken: it must be the nextPageToken of the previous page of the same request; Google answers an invalid token with a server error.';
-    }
-  } else {
-    message = `Google Workspace error ${status}: ${text}${reason ? ` (${reason})` : ''}.`;
-  }
-  const retryAfter = error.response.headers?.['retry-after'];
-  return new GoogleWorkspaceApiError(
-    message,
-    status,
-    reason,
-    typeof retryAfter === 'string' || typeof retryAfter === 'number'
-      ? String(retryAfter)
-      : undefined
-  );
-};
-
-/**
- * Sends one request to the Admin SDK. Nothing is retried: a failure is returned with its HTTP
- * status and Retry-After, so the agent or the caller decides whether and when to try again.
- */
+/** Sends one request to the Admin SDK. Nothing is retried. */
 export const googleRequest = async <T>(
   ctx: ActionContext,
   options: GoogleRequestOptions
@@ -184,7 +64,15 @@ export const googleRequest = async <T>(
     });
     return { status: response.status, data: response.data };
   } catch (error) {
-    throw formatGoogleError(error, options);
+    if (!isAxiosError<{ error?: { message?: string } }>(error) || !error.response) {
+      throw error;
+    }
+    const { status, headers, data } = error.response;
+    const message = data?.error?.message ?? error.message;
+    throw new GoogleWorkspaceApiError(`Google Workspace API error (${status}): ${message}`, {
+      status,
+      headers,
+    });
   }
 };
 

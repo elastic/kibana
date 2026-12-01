@@ -25,8 +25,6 @@ import {
   directoryPath,
   encodeSegment,
   googleRequest,
-  GoogleWorkspaceApiError,
-  isBadRequest,
   nextPageToken,
   nonBlank,
   REPORTS_PATH,
@@ -58,12 +56,18 @@ import { userActions } from './users';
 const OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/admin.directory.user',
   'https://www.googleapis.com/auth/admin.directory.user.security',
-  'https://www.googleapis.com/auth/admin.directory.group',
+  'https://www.googleapis.com/auth/admin.directory.group.readonly',
   'https://www.googleapis.com/auth/admin.directory.group.member',
   'https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly',
   'https://www.googleapis.com/auth/admin.directory.device.mobile.action',
   'https://www.googleapis.com/auth/admin.reports.audit.readonly',
 ];
+
+// access_type=offline and prompt=consent make Google return a refresh token, so the connector
+// keeps working after the one-hour access token expires.
+const AUTHORIZATION_URL =
+  'https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent';
+const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
 /** my_customer, the account of the authorized administrator, when no customer ID is given. */
 const customerOrDefault = (value: string | undefined) => nonBlank(value) ?? 'my_customer';
@@ -81,6 +85,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
     // New third party connectors default to an enterprise license by policy. The floor
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
+    isTechnicalPreview: true,
     // A new connector type must reach Production-NonCanary before it can declare
     // more user-facing features. Ship ['agentBuilder'] first; other feature ids
     // follow in a separate PR.
@@ -90,9 +95,27 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
   auth: {
     types: [
       {
-        type: 'oauth_authorization_code',
+        type: 'ears',
         isRecommended: true,
         overrides: {
+          meta: { scope: { disabled: true } },
+        },
+        defaults: {
+          provider: 'google',
+          scope: OAUTH_SCOPES.join(' '),
+        },
+      },
+      {
+        type: 'oauth_authorization_code',
+        overrides: {
+          // The Google endpoints are fixed server-side, so a connector created through the API
+          // cannot send the client credentials or the authorization code to another host.
+          fields: {
+            authorizationUrl: lazySchema(() =>
+              z.literal(AUTHORIZATION_URL).default(AUTHORIZATION_URL)
+            ),
+            tokenUrl: lazySchema(() => z.literal(TOKEN_URL).default(TOKEN_URL)),
+          },
           meta: {
             authorizationUrl: { hidden: true },
             tokenUrl: { hidden: true },
@@ -102,23 +125,21 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
                 'connectorSpecs.googleWorkspaceAdmin.auth.oauth.clientId.helpText',
                 {
                   defaultMessage:
-                    'Client ID of an OAuth web application client in a Google Cloud project with the Admin SDK API enabled. A Workspace administrator authorizes the connector and grants these scopes: admin.directory.user, admin.directory.user.security, admin.directory.group, admin.directory.group.member, admin.directory.rolemanagement.readonly, admin.directory.device.mobile.action and admin.reports.audit.readonly.',
+                    'Client ID of an OAuth web application client in a Google Cloud project with the Admin SDK API enabled. A Workspace administrator authorizes the connector and grants these scopes: admin.directory.user, admin.directory.user.security, admin.directory.group.readonly, admin.directory.group.member, admin.directory.rolemanagement.readonly, admin.directory.device.mobile.action and admin.reports.audit.readonly.',
                 }
               ),
             },
           },
         },
         defaults: {
-          // access_type=offline and prompt=consent make Google return a refresh token, so the
-          // connector keeps working after the one-hour access token expires.
-          authorizationUrl:
-            'https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent',
-          tokenUrl: 'https://oauth2.googleapis.com/token',
+          authorizationUrl: AUTHORIZATION_URL,
+          tokenUrl: TOKEN_URL,
           scope: OAUTH_SCOPES.join(' '),
         },
       },
       {
         type: 'bearer',
+        isLegacy: true,
         defaults: {},
         overrides: {
           meta: {
@@ -127,7 +148,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
                 'connectorSpecs.googleWorkspaceAdmin.auth.bearer.token.helpText',
                 {
                   defaultMessage:
-                    'An OAuth 2.0 access token of a Workspace administrator with these scopes: admin.directory.user, admin.directory.user.security, admin.directory.group, admin.directory.group.member, admin.directory.rolemanagement.readonly, admin.directory.device.mobile.action and admin.reports.audit.readonly. Google access tokens expire after about one hour; use OAuth authorization for a lasting connection.',
+                    'An OAuth 2.0 access token of a Workspace administrator with these scopes: admin.directory.user, admin.directory.user.security, admin.directory.group.readonly, admin.directory.group.member, admin.directory.rolemanagement.readonly, admin.directory.device.mobile.action and admin.reports.audit.readonly. Google access tokens expire after about one hour; use OAuth authorization for a lasting connection.',
                 }
               ),
             },
@@ -166,7 +187,6 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
             maxResults: input.maxResults ?? DEFAULT_ACTIVITY_PAGE_SIZE,
             pageToken: nonBlank(input.pageToken),
           }),
-          target: userKey === 'all' ? 'Application or user' : `User ${userKey}`,
         });
         const token = nextPageToken(data);
         return {
@@ -198,16 +218,6 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
             maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
             pageToken: nonBlank(input.pageToken),
           }),
-          target: 'Customer, user or role',
-        }).catch((error: unknown) => {
-          // Google answers 400 "Invalid user id" for a userKey that is no user of the account (seen live).
-          if (userKey && isBadRequest(error) && /invalid user id/i.test((error as Error).message)) {
-            throw new GoogleWorkspaceApiError(
-              `${userKey} is not a user or group of this Google Workspace account (Google answered "Invalid user id"). Use the primary email, alias email, or ID of an existing user or group.`,
-              400
-            );
-          }
-          throw error;
         });
         const token = nextPageToken(data);
         return {
@@ -232,7 +242,6 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
             maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
             pageToken: nonBlank(input.pageToken),
           }),
-          target: `Customer ${customer}`,
         });
         const token = nextPageToken(data);
         return {
@@ -261,7 +270,6 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
             maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
             pageToken: nonBlank(input.pageToken),
           }),
-          target: `Customer ${customerId}`,
         });
         const token = nextPageToken(data);
         return {
@@ -290,19 +298,6 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
             'action'
           ),
           data: { action: MOBILE_DEVICE_ACTIONS[input.action] },
-          target: `Mobile device ${input.resourceId}`,
-        }).catch((error: unknown) => {
-          // Google answers an unknown resourceId with 500 "Internal error encountered" (seen live),
-          // not 404, so a 500 here names both causes instead of only a vendor fault.
-          if (error instanceof GoogleWorkspaceApiError && error.status === 500) {
-            throw new GoogleWorkspaceApiError(
-              `Google answered 500 for mobile device ${input.resourceId}. Google gives this answer for a resourceId that is not a managed device of this account as well as for a server fault: check the resourceId with listMobileDevices. If the device is listed, the action may have been applied: read its status before you repeat the action.`,
-              500,
-              error.reason,
-              error.response?.headers['retry-after']
-            );
-          }
-          throw error;
         });
         return { resourceId: input.resourceId, action: input.action, status: 'requested' };
       },
@@ -337,13 +332,12 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
         method: 'GET',
         path: directoryPath('users'),
         params: { customer: 'my_customer', maxResults: 1 },
-        target: 'Customer my_customer',
       });
       // A 200 that is not a Directory users list (an HTML page, a proxy reply, an empty body)
       // means the request never reached the Directory API: fail instead of reporting Connected.
       const body = typeof data === 'object' && data !== null ? (data as GoogleRecord) : undefined;
       if (!body || (body.kind !== 'admin#directory#users' && !Array.isArray(body.users))) {
-        throw new GoogleWorkspaceApiError(
+        throw new Error(
           'Google Workspace returned an unexpected answer to the user list request, not a Directory API users list. Check xpack.actions proxy settings and that the token is a Google access token.'
         );
       }

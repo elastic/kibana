@@ -31,8 +31,6 @@ const ASP = {
   userKey: '104512345678901234567',
 };
 
-const notFound = () => googleError(404, 'Resource Not Found', 'notFound');
-
 describe('Google Workspace Admin account security actions', () => {
   beforeEach(() => {});
 
@@ -74,55 +72,20 @@ describe('Google Workspace Admin account security actions', () => {
       });
     });
 
-    it('reports notFound with the same keys when the user exists but has no such grant', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValueOnce(notFound()).mockResolvedValueOnce({ status: 200, data: USER });
-      expect(await run('revokeUserToken', ctx, input)).toEqual({ ...input, status: 'notFound' });
-      expect(sent(request, 1)).toEqual({
-        method: 'GET',
-        url: `${DIRECTORY}/users/jdoe%40example.com`,
-        params: { projection: 'basic' },
-        data: undefined,
-      });
-    });
-
-    it('fails with User not found when the user does not exist', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(notFound());
-      await expect(run('revokeUserToken', ctx, input)).rejects.toThrow(
-        'User jdoe@example.com not found'
-      );
-      expect(request).toHaveBeenCalledTimes(2);
-    });
-
-    it('raises the lookup error itself when the user read fails for another reason', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockRejectedValueOnce(notFound())
-        .mockRejectedValueOnce(
-          googleError(403, 'Not Authorized to access this resource/api', 'forbidden')
+    it.each([
+      [404, 'Resource Not Found'],
+      [403, 'Not Authorized to access this resource/api'],
+    ])(
+      "throws Google's %s with its message and sends no other request",
+      async (status, message) => {
+        const { ctx, request } = createContext();
+        request.mockRejectedValue(googleError(status, message));
+        await expect(run('revokeUserToken', ctx, input)).rejects.toThrow(
+          `Google Workspace API error (${status}): ${message}`
         );
-      await expect(run('revokeUserToken', ctx, input)).rejects.toThrow(
-        'The authorized account lacks the scope or admin privilege for this action: Not Authorized to access this resource/api.'
-      );
-    });
-
-    it('does not read the user after a failure other than 404', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(googleError(403, 'Forbidden', 'forbidden'));
-      await expect(run('revokeUserToken', ctx, input)).rejects.toThrow('lacks the scope');
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('reports notFound on a repeated revoke of the same grant', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce({ status: 204, data: '' })
-        .mockRejectedValueOnce(notFound())
-        .mockResolvedValueOnce({ status: 200, data: USER });
-      expect((await run('revokeUserToken', ctx, input)).status).toBe('revoked');
-      expect((await run('revokeUserToken', ctx, input)).status).toBe('notFound');
-    });
+        expect(request).toHaveBeenCalledTimes(1);
+      }
+    );
 
     it('rejects a client ID with a path separator before any request', () => {
       expect(accepts('revokeUserToken', { userKey: 'a@example.com', clientId: '../users' })).toBe(
@@ -161,76 +124,20 @@ describe('Google Workspace Admin account security actions', () => {
       expect(sent(request).url).toBe(`${DIRECTORY}/users/jdoe%40example.com/asps/42`);
     });
 
-    it('reports notFound for an unknown code ID of an existing user', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValueOnce(notFound()).mockResolvedValueOnce({ status: 200, data: USER });
-      expect(
-        await run('revokeAppPasswords', ctx, { userKey: 'jdoe@example.com', codeId: 7 })
-      ).toEqual({ userKey: 'jdoe@example.com', codeId: 7, status: 'notFound' });
-    });
-
-    it('fails for an unknown user', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(notFound());
-      await expect(
-        run('revokeAppPasswords', ctx, { userKey: 'nobody@example.com', codeId: 7 })
-      ).rejects.toThrow('User nobody@example.com not found');
-    });
-
-    it('raises the user read error itself when that read fails for another reason', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockRejectedValueOnce(notFound())
-        .mockRejectedValueOnce(googleError(403, 'Not Authorized', 'forbidden'));
-      await expect(
-        run('revokeAppPasswords', ctx, { userKey: 'jdoe@example.com', codeId: 7 })
-      ).rejects.toThrow('lacks the scope or admin privilege for this action: Not Authorized.');
-    });
-
-    it('reports notFound on a repeated revoke of the same app password', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce({ status: 204, data: '' })
-        .mockRejectedValueOnce(notFound())
-        .mockResolvedValueOnce({ status: 200, data: USER });
-      const input = { userKey: 'jdoe@example.com', codeId: 42 };
-      expect((await run('revokeAppPasswords', ctx, input)).status).toBe('revoked');
-      expect((await run('revokeAppPasswords', ctx, input)).status).toBe('notFound');
-    });
-
-    it('reports notFound when Google rejects an unknown code ID with 400 and the list lacks it', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockRejectedValueOnce(googleError(400, 'Invalid Input'))
-        .mockResolvedValueOnce({ status: 200, data: { items: [{ ...ASP, codeId: 42 }] } });
-      expect(
-        await run('revokeAppPasswords', ctx, { userKey: 'jdoe@example.com', codeId: 7 })
-      ).toEqual({ userKey: 'jdoe@example.com', codeId: 7, status: 'notFound' });
-      expect(sent(request, 1)).toMatchObject({
-        method: 'GET',
-        url: `${DIRECTORY}/users/jdoe%40example.com/asps`,
-      });
-    });
-
-    it('raises the 400 when the code ID is still listed', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockRejectedValueOnce(googleError(400, 'Invalid Input'))
-        .mockResolvedValueOnce({ status: 200, data: { items: [{ ...ASP, codeId: 7 }] } });
-      await expect(
-        run('revokeAppPasswords', ctx, { userKey: 'jdoe@example.com', codeId: 7 })
-      ).rejects.toThrow('Google rejected the request: Invalid Input.');
-    });
-
-    it('fails for an unknown user after a 400', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockRejectedValueOnce(googleError(400, 'Invalid Input'))
-        .mockRejectedValue(notFound());
-      await expect(
-        run('revokeAppPasswords', ctx, { userKey: 'nobody@example.com', codeId: 7 })
-      ).rejects.toThrow('User nobody@example.com not found');
-    });
+    it.each([
+      [400, 'Invalid Input'],
+      [404, 'Resource Not Found'],
+    ])(
+      "throws Google's %s with its message and sends no other request",
+      async (status, message) => {
+        const { ctx, request } = createContext();
+        request.mockRejectedValue(googleError(status, message));
+        await expect(
+          run('revokeAppPasswords', ctx, { userKey: 'jdoe@example.com', codeId: 7 })
+        ).rejects.toThrow(`Google Workspace API error (${status}): ${message}`);
+        expect(request).toHaveBeenCalledTimes(1);
+      }
+    );
 
     it.each([-1, 1.5, 2147483648])('rejects code ID %s before any request', (codeId) => {
       expect(accepts('revokeAppPasswords', { userKey: 'a@example.com', codeId })).toBe(false);
@@ -290,47 +197,19 @@ describe('Google Workspace Admin account security actions', () => {
       ).toEqual({ userKey: 'jdoe@example.com', invalidated: true, status: 'invalidated' });
     });
 
-    it('succeeds when Google answers 400 and the user has no valid codes left', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce({ status: 204, data: '' })
-        .mockRejectedValueOnce(googleError(400, 'Invalid Input'))
-        .mockResolvedValueOnce({ status: 200, data: {} });
-      const input = { userKey: 'jdoe@example.com' };
-      // Same keys on both branches; status tells the no-op apart.
-      expect(await run('invalidateVerificationCodes', ctx, input)).toEqual({
-        userKey: 'jdoe@example.com',
-        invalidated: true,
-        status: 'invalidated',
-      });
-      expect(await run('invalidateVerificationCodes', ctx, input)).toEqual({
-        userKey: 'jdoe@example.com',
-        invalidated: true,
-        status: 'noValidCodes',
-      });
-      expect(sent(request, 2)).toMatchObject({
-        method: 'GET',
-        url: `${DIRECTORY}/users/jdoe%40example.com/verificationCodes`,
-      });
-    });
-
-    it('raises the 400 when valid codes remain', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockRejectedValueOnce(googleError(400, 'Invalid Input'))
-        .mockResolvedValueOnce({ status: 200, data: { items: [{ userId: USER.id }] } });
-      await expect(
-        run('invalidateVerificationCodes', ctx, { userKey: 'jdoe@example.com' })
-      ).rejects.toThrow('Google rejected the request: Invalid Input.');
-    });
-
-    it('surfaces a 412 from Google as an error', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(googleError(412, 'Precondition failed', 'conditionNotMet'));
-      await expect(
-        run('invalidateVerificationCodes', ctx, { userKey: 'jdoe@example.com' })
-      ).rejects.toThrow('Google Workspace error 412: Precondition failed (conditionNotMet).');
-      expect(request).toHaveBeenCalledTimes(1);
-    });
+    it.each([
+      [400, 'Invalid Input'],
+      [412, 'Precondition failed'],
+    ])(
+      "throws Google's %s with its message and sends no other request",
+      async (status, message) => {
+        const { ctx, request } = createContext();
+        request.mockRejectedValue(googleError(status, message));
+        await expect(
+          run('invalidateVerificationCodes', ctx, { userKey: 'jdoe@example.com' })
+        ).rejects.toThrow(`Google Workspace API error (${status}): ${message}`);
+        expect(request).toHaveBeenCalledTimes(1);
+      }
+    );
   });
 });

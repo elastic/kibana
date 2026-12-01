@@ -15,26 +15,56 @@ The Google Workspace Admin connector lets AI agents in **Agent Builder** query t
 - Look up users and their third-party app grants, app passwords, and 2-Step Verification backup codes
 - Review group memberships, admin roles and who holds them, and managed mobile devices
 
+The connector calls the Admin SDK as a Google Workspace administrator, who authorizes it through Quick Connect OAuth 2.0 or your own OAuth 2.0 client.
+
 ::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(not yet available)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ are not exposed to agents. Until workflow support is added, you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
-## Overview [google-workspace-admin-overview]
+## Prerequisites [google-workspace-admin-prerequisites]
 
-The connector calls the Admin SDK as a Google Workspace administrator. Either a Workspace administrator authorizes the connector through OAuth 2.0 or you enter an administrator's OAuth 2.0 access token. Every action needs both an OAuth scope and an administrator privilege for that kind of data. In {{kib}}, you need an Enterprise license.
+- An Enterprise license in {{kib}}.
+- A Google Workspace administrator account with the admin privileges listed in [Required permissions](#google-workspace-admin-required-permissions). A super administrator has all of them.
 
 ## Create connectors in {{kib}} [define-google-workspace-admin-ui]
 
-You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
+You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
+
+### Get API credentials [google-workspace-admin-api-credentials]
+
+#### Quick Connect OAuth 2.0 [google-workspace-admin-quick-connect]
+
+No setup is required. Select **Quick Connect OAuth 2.0** when you create the connector in {{kib}}, then authorize access while signed in as a Workspace administrator. Your Google Workspace administrator might need to approve the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+#### OAuth 2.0 authorization code [google-workspace-admin-oauth]
+
+1. In the [Google Cloud Console](https://console.cloud.google.com/), select or create a project. Select **APIs & Services** → **Library** and enable the **Admin SDK API**.
+2. Select **APIs & Services** → **OAuth consent screen** and enter the app name and support email. For a client used only inside your organization, select the **Internal** user type.
+3. Select **APIs & Services** → **Credentials** and create an OAuth client ID of type **Web application**. Under **Authorized redirect URIs**, add the {{kib}} connector OAuth callback. Copy the exact URI from the {{kib}} connector creation form, or use this pattern with your public {{kib}} host and any configured `server.basePath`:
+
+   ```text
+   https://<your-kibana-host>/api/actions/connector/_oauth_callback
+   ```
+
+   {{kib}} builds this URI from `server.publicBaseUrl`. Set it in `kibana.yml` to the URL you open {{kib}} with, or authorization fails with "Kibana public URL not configured".
+
+4. Copy the **Client ID** and **Client secret**.
+5. In {{kib}}, create the connector and select **OAuth 2.0 authorization code**. In the **Client ID** and **Client secret** fields, enter the values you copied.
+6. Authorize the connector while signed in as a Workspace administrator who has the admin privileges listed in [Required permissions](#google-workspace-admin-required-permissions). Google asks the administrator to grant the scopes listed there.
+
+#### Bearer token [google-workspace-admin-bearer]
+
+The bearer token option is a legacy authentication type. For a short test, you can enter an OAuth 2.0 access token of a Workspace administrator, for example one issued in the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) for the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). The token expires after about one hour.
 
 ### Connector configuration [google-workspace-admin-connector-configuration]
 
-Google Workspace Admin connectors have no URL setting: Google has one Admin SDK host, so the connector always calls `https://admin.googleapis.com`. They have the following configuration properties:
+Google Workspace Admin connectors have no URL setting. Google has one Admin SDK host, so the connector always calls `https://admin.googleapis.com`. They have the following configuration properties:
 
 Authentication
 :   Select one of the following:
-    - **OAuth 2.0 authorization code** (recommended): Enter the **Client ID** and **Client secret** of an OAuth web application client, then authorize the connector as a Workspace administrator. The connector requests the scopes listed in [Required permissions](#google-workspace-admin-required-permissions) and refreshes the access token automatically. With **Personal credentials**, each {{kib}} user authorizes the connector with their own Workspace administrator account, and actions run with that user's authorization. A user who hasn't authorized it gets an error that asks them to complete the OAuth authorization.
-    - **Bearer token**: Enter an OAuth 2.0 access token of a Workspace administrator with the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). Google access tokens expire after about one hour, so the connector stops working until you enter a new token. Use this option for short tests.
+    - **Quick Connect OAuth 2.0** (recommended): Elastic's managed OAuth flow. No app setup is required. Each {{kib}} user authorizes the connector with their own Workspace administrator account, and actions run with that user's authorization.
+    - **OAuth 2.0 authorization code**: Enter the **Client ID** and **Client secret** of your own OAuth web application client, then authorize the connector as a Workspace administrator. The connector requests the scopes listed in [Required permissions](#google-workspace-admin-required-permissions) and refreshes the access token automatically. With **Personal credentials**, each {{kib}} user authorizes the connector with their own Workspace administrator account, and actions run with that user's authorization. A user who hasn't authorized it gets an error that asks them to complete the OAuth authorization.
+    - **Bearer token** (legacy): Enter an OAuth 2.0 access token of a Workspace administrator with the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). Google access tokens expire after about one hour, so the connector stops working until you enter a new token. Use this option for short tests.
 
 ### Required permissions [google-workspace-admin-required-permissions]
 
@@ -42,7 +72,7 @@ The connector requests these OAuth scopes:
 
 - `https://www.googleapis.com/auth/admin.directory.user`
 - `https://www.googleapis.com/auth/admin.directory.user.security`
-- `https://www.googleapis.com/auth/admin.directory.group`
+- `https://www.googleapis.com/auth/admin.directory.group.readonly`
 - `https://www.googleapis.com/auth/admin.directory.group.member`
 - `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly`
 - `https://www.googleapis.com/auth/admin.directory.device.mobile.action`
@@ -56,14 +86,20 @@ The administrator who authorizes the connector, or whose token you enter, also n
 | `admin.directory.user` | Users: Read | `listUsers`, `getUser` |
 | `admin.directory.user` | Users: Update | `suspendUser`, `unsuspendUser`, `updateUser` |
 | `admin.directory.user.security` | Users: Manage user security | `signOutUser`, `listUserTokens`, `revokeUserToken`, `listAppPasswords`, `revokeAppPasswords`, `listVerificationCodes`, `invalidateVerificationCodes` |
-| `admin.directory.group`, `admin.directory.group.member` | Groups: Read | `listGroups`, `listGroupMembers` |
-| `admin.directory.group`, `admin.directory.group.member` | Groups: Update | `addGroupMember`, `removeGroupMember` |
+| `admin.directory.group.readonly`, `admin.directory.group.member` | Groups: Read | `listGroups`, `listGroupMembers` |
+| `admin.directory.group.member` | Groups: Update | `addGroupMember`, `removeGroupMember` |
 | `admin.directory.rolemanagement.readonly` | Admin roles: Read | `listRoleAssignments`, `listRoles` |
 | `admin.directory.device.mobile.action` | Services: Mobile device management: Manage devices and settings | `listMobileDevices`, `actionMobileDevice` |
 
-A missing scope or privilege makes the action fail with HTTP 403 and a message that says so.
+A missing scope or privilege makes the action fail with HTTP 403.
 
-## Test connectors [google-workspace-admin-action-configuration]
+### Connector networking configuration [google-workspace-admin-connector-networking-configuration]
+
+Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
+
+If you restrict `xpack.actions.allowedHosts`, allow `admin.googleapis.com` for the actions, and `accounts.google.com` and `oauth2.googleapis.com` for the OAuth authorization and token exchange.
+
+### Test connectors [google-workspace-admin-action-configuration]
 
 **Test connector** reads one user of the account. It checks the access token, the `admin.directory.user` scope, and the administrator's privilege to read users. The test fails when the response isn't a Directory API user list, for example an HTML page from a proxy.
 
@@ -79,11 +115,11 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
 :   List audit events of one application, optionally narrowed to one user, actor IP address, event name, event-parameter filter, or time range. Returns `items` and `nextPageToken`.
     - `applicationName` (required): The application, for example `login`, `admin`, `token`, `user_accounts`, `drive`, `mobile`, or `saml`. Also accepted (every application of the Google Reports API, lowercase as listed): `access_transparency`, `calendar`, `chat`, `gcp`, `gmail`, `gplus`, `groups`, `groups_enterprise`, `jamboard`, `meet`, `rules`, `context_aware_access`, `chrome`, `data_studio`, `keep`, `vault`, `gemini_in_workspace_apps`, `classroom`, `assignments`, `cloud_search`, `tasks`, `data_migration`, `meet_hardware`, `directory_sync`, `ldap`, `profile`, `access_evaluation`, `admin_data_action`, `contacts`, `takeout`, `graduation`, `voice`, `chrome_sync`, `workspace_studio`, and `gemini_notebook`.
     - `userKey` (optional): The primary email or user ID of one user. Defaults to `all`.
-    - `startTime`, `endTime` (optional): The time range in RFC 3339 format, for example `2026-11-01T00:00:00Z`. `startTime` must be in the past and before `endTime`. For `gmail`, both are required and can be at most 30 days apart.
+    - `startTime`, `endTime` (optional): The time range in RFC 3339 format, for example `2026-11-01T00:00:00Z`.
     - `eventName` (optional): An event name, for example `login_failure`.
     - `filters` (optional): Comma-separated event-parameter conditions with `==`, `<>`, `<`, `<=`, `>`, or `>=`, for example `login_type==exchange`. Each parameter can appear once.
     - `actorIpAddress` (optional): The IPv4 or IPv6 address of the user who performed the action.
-    - `maxResults` (optional): Page size, 1–50. Defaults to 25. One login event is about 1 KB, so a small page keeps the result within what an agent can read.
+    - `maxResults` (optional): Page size, 1–50. Defaults to 25.
     - `pageToken` (optional): `nextPageToken` from the previous page.
 
 ### Users [google-workspace-admin-users]
@@ -94,7 +130,7 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
     - `domain` (optional): Only users of this domain.
     - `query` (optional): A user search query, for example `isSuspended=true` or `orgUnitPath=/Sales`. `lastLoginTime` isn't a search field, and Google rejects a query that uses it with HTTP 400. To find users by last sign-in, filter the returned `lastLoginTime` values.
     - `orderBy` (optional): `email`, `familyName`, or `givenName`.
-    - `maxResults` (optional): Page size, 1–100. Defaults to 100. The limit keeps one page within what an agent can read.
+    - `maxResults` (optional): Page size, 1–100. Defaults to 100.
     - `pageToken` (optional): `nextPageToken` from the previous page.
 
 `getUser`
@@ -103,20 +139,20 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
     - `projection` (optional): `basic` (default) or `full`. `full` adds custom schema fields.
     - `viewType` (optional): `admin_view` (default) or `domain_public`.
 
-`suspendUser` _(not yet available)_
+`suspendUser` _(API only)_
 :   Suspend a user account so it can no longer sign in. A user who is already suspended stays suspended, and the call succeeds. Returns `id`, `primaryEmail`, `suspended`, and `suspensionReason`.
     - `userKey` (required): The user.
 
-`unsuspendUser` _(not yet available)_
+`unsuspendUser` _(API only)_
 :   Restore a suspended user account so it can sign in again. A user who isn't suspended stays active, and the call succeeds. Returns `id`, `primaryEmail`, and `suspended`.
     - `userKey` (required): The user.
 
-`signOutUser` _(not yet available)_
-:   Sign a user out of all web and device sessions. The account stays active, so the user can sign in again; suspend the account to block that. The call also succeeds when the user has no active session. Returns `userKey` and `signedOut: true`.
+`signOutUser` _(API only)_
+:   Sign a user out of all web and device sessions. The account stays active, so the user can sign in again. To block that, suspend the account. The call also succeeds when the user has no active session. Returns `userKey` and `signedOut: true`.
     - `userKey` (required): The user.
 
-`updateUser` _(not yet available)_
-:   Update selected fields of a user. Only the fields you set change; set at least one. Returns `id`, `primaryEmail`, `orgUnitPath`, `changePasswordAtNextLogin`, `recoveryEmail`, `recoveryPhone`, and `updatedFields`. A field that is empty or that Google's response leaves out is `null`. `updatedFields` lists the fields the connector sent.
+`updateUser` _(API only)_
+:   Update selected fields of a user. Only the fields you set change. Set at least one. Returns `id`, `primaryEmail`, `orgUnitPath`, `changePasswordAtNextLogin`, `recoveryEmail`, `recoveryPhone`, and `updatedFields`. A field that is empty or that Google's response leaves out is `null`. `updatedFields` lists the fields the connector sent.
     - `userKey` (required): The user.
     - `orgUnitPath` (optional): The full organizational unit path, starting with `/`, for example `/Quarantine`.
     - `changePasswordAtNextLogin` (optional): Whether the user must change the password at the next sign-in.
@@ -129,8 +165,8 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
 :   List the third-party apps a user granted OAuth access to. Returns `items`, each including `clientId`, `displayText`, and `scopes`.
     - `userKey` (required): The user.
 
-`revokeUserToken` _(not yet available)_
-:   Revoke a user's OAuth grant for one app, cutting that app's access to the account. Returns `userKey`, `clientId`, and `status`: `revoked`, or `notFound` when Google reports no grant for that client ID. The action fails when the user doesn't exist. Google also accepts a client ID that the user never granted, so `revoked` doesn't prove that a grant existed. To check, call `listUserTokens` before revoking.
+`revokeUserToken` _(API only)_
+:   Revoke a user's OAuth grant for one app, cutting that app's access to the account. Returns `userKey`, `clientId`, and `status: revoked`. Google also accepts a client ID that the user never granted, so `revoked` doesn't prove that a grant existed. To check, call `listUserTokens` before revoking.
     - `userKey` (required): The user.
     - `clientId` (required): The app's OAuth client ID, from `listUserTokens`.
 
@@ -138,8 +174,8 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
 :   List a user's app passwords. Returns `items`, each including `codeId`, `name`, `creationTime`, and `lastTimeUsed`.
     - `userKey` (required): The user.
 
-`revokeAppPasswords` _(not yet available)_
-:   Delete one app password, so apps that use it can no longer sign in. Returns `userKey`, `codeId`, and `status`: `revoked`, or `notFound` when the user has no app password with that code ID. Google rejects an unknown code ID with HTTP 400; the connector then reads the user's app passwords and returns `notFound` when the code ID isn't among them. The action fails when the user doesn't exist.
+`revokeAppPasswords` _(API only)_
+:   Delete one app password, so apps that use it can no longer sign in. Returns `userKey`, `codeId`, and `status: revoked`. Google rejects a code ID that the user doesn't have with HTTP 400.
     - `userKey` (required): The user.
     - `codeId` (required): The app password's code ID, from `listAppPasswords`.
 
@@ -147,8 +183,8 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
 :   Count the 2-Step Verification backup codes that are valid for a user. Returns `count` and one entry with `userId` per code. The action never returns the code values.
     - `userKey` (required): The user.
 
-`invalidateVerificationCodes` _(not yet available)_
-:   Invalidate all current 2-Step Verification backup codes of a user, for example when they might be exposed. The user needs new codes afterward. Returns `userKey`, `invalidated: true`, and `status`: `invalidated`, or `noValidCodes` when the user had no valid codes left. Google rejects that case, such as a repeat call, with HTTP 400; the connector then reads the user's codes and returns `noValidCodes` when none is valid.
+`invalidateVerificationCodes` _(API only)_
+:   Invalidate all current 2-Step Verification backup codes of a user, for example when they might be exposed. The user needs new codes afterward. Returns `userKey`, `invalidated: true`, and `status: invalidated`. Google rejects the call with HTTP 400 when the user has no valid codes left, for example on a repeat call.
     - `userKey` (required): The user.
 
 ### Groups [google-workspace-admin-groups]
@@ -159,7 +195,7 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
     - `customer` (optional): The customer ID, or `my_customer`. Used when neither `userKey` nor `domain` is set.
     - `domain` (optional): Only groups of this domain.
     - `query` (optional): A group search query, for example `email:admins*`. Can't be combined with `userKey`.
-    - `maxResults` (optional): Page size, 1–100. Defaults to 100. The limit keeps one page within what an agent can read.
+    - `maxResults` (optional): Page size, 1–100. Defaults to 100.
     - `pageToken` (optional): `nextPageToken` from the previous page.
 
 `listGroupMembers`
@@ -170,14 +206,14 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
     - `maxResults` (optional): Page size, 1–200. Defaults to 100.
     - `pageToken` (optional): `nextPageToken` from the previous page.
 
-`addGroupMember` _(not yet available)_
+`addGroupMember` _(API only)_
 :   Add a user or group to a group. Returns `groupKey`, `email`, `role`, `requestedRole`, `id`, `type`, and `status`: `added`, or `alreadyMember` when the email is already a member. An existing member keeps their role, so `requestedRole` isn't applied, and `id`, `role`, and `type` are then `null`. To read the current role, use `listGroupMembers`.
     - `groupKey` (required): The group.
     - `email` (required): The email of the user or group to add.
     - `role` (optional): `MEMBER` (default), `MANAGER`, or `OWNER`.
 
-`removeGroupMember` _(not yet available)_
-:   Remove a user or group from a group. Returns `groupKey`, `memberKey`, and `status`: `removed`, or `notMember` when `memberKey` isn't a member of the group. The action fails when the group doesn't exist.
+`removeGroupMember` _(API only)_
+:   Remove a user or group from a group. Returns `groupKey`, `memberKey`, and `status: removed`.
     - `groupKey` (required): The group.
     - `memberKey` (required): The email, alias, or ID of the member to remove.
 
@@ -186,7 +222,7 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
 `listRoleAssignments`
 :   List admin role assignments, optionally for one user or one role. Returns `nextPageToken` and `items`, each including `roleAssignmentId`, `roleId`, `assignedTo`, `assigneeType`, `scopeType`, and `orgUnitId`. To get the name of a `roleId`, use `listRoles`.
     - `customer` (optional): The customer ID, or `my_customer` (default).
-    - `userKey` (optional): Only the assignments of this user or group: the primary email, an alias email, or the user or group ID. Can't be combined with `roleId`. A `userKey` that isn't a user or group of the account fails with a message that says so.
+    - `userKey` (optional): Only the assignments of this user or group: the primary email, an alias email, or the user or group ID. Can't be combined with `roleId`.
     - `roleId` (optional): Only the assignments of this numeric role ID. Can't be combined with `userKey`.
     - `includeIndirectRoleAssignments` (optional): Include roles held through groups. Requires `userKey`.
     - `maxResults` (optional): Page size, 1–200. Defaults to 100.
@@ -209,52 +245,17 @@ Every list action except `listUserTokens`, `listAppPasswords`, and `listVerifica
     - `maxResults` (optional): Page size, 1–100. Defaults to 100.
     - `pageToken` (optional): `nextPageToken` from the previous page.
 
-`actionMobileDevice` _(not yet available)_
-:   Apply an action to a managed mobile device. A wipe can't be undone. To unblock a blocked device, approve it in the Google Admin console. Returns `resourceId`, `action`, and `status: requested`. Google answers a `resourceId` that isn't a managed device of the account with HTTP 500, so the error asks you to check the `resourceId` with `listMobileDevices`.
+`actionMobileDevice` _(API only)_
+:   Apply an action to a managed mobile device. A wipe can't be undone. To unblock a blocked device, approve it in the Google Admin console. Returns `resourceId`, `action`, and `status: requested`. Google answers a `resourceId` that isn't a managed device of the account with HTTP 500. In that case, check the `resourceId` with `listMobileDevices`.
     - `customerId` (optional): The customer ID, or `my_customer` (default).
     - `resourceId` (required): The device's `resourceId`, from `listMobileDevices`.
-    - `action` (required): `block`, `wipe`, or `account_wipe`. `wipe` erases the whole device and `account_wipe` removes the work account from it; neither can be undone.
+    - `action` (required): `block`, `wipe`, or `account_wipe`. `wipe` erases the whole device and `account_wipe` removes the work account from it. Neither can be undone.
 
 ## Usage notes [google-workspace-admin-usage-notes]
 
-- The connector sends every request to `https://admin.googleapis.com` and doesn't retry failed calls. An error includes the HTTP status and, for a rate limit, Google's `Retry-After` value, so you can decide when to run the action again.
-- Google returns HTTP 503 instead of HTTP 400 for a malformed or outdated `pageToken`. The error then asks you to check `pageToken`. Pass the `nextPageToken` of the previous page of the same request.
+- The connector sends every request to `https://admin.googleapis.com` and doesn't retry failed calls itself. With OAuth 2.0 authentication, {{kib}} refreshes an expired access token and repeats the request once. An error includes the HTTP status and Google's message.
+- Google returns HTTP 503 instead of HTTP 400 for a malformed or outdated `pageToken`. Pass the `nextPageToken` of the previous page of the same request.
 - After a server error or a timeout, a change might already be applied, so read the current state before you run an action that changes data again.
 - Each request times out after 30 seconds, or after the {{kib}} actions timeout when that is shorter.
-- Actions that change data reject unknown input fields, so a mistyped field fails instead of being ignored. The connector removes leading and trailing spaces from user, group, customer, client, and device IDs before it validates them.
-- A response larger than `xpack.actions.maxResponseContentLength` (1 MB by default) fails with an error that says so. Request a smaller page with `maxResults`, narrow the query, or raise the setting.
-
-## Connector networking configuration [google-workspace-admin-connector-networking-configuration]
-
-Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
-
-If you restrict `xpack.actions.allowedHosts`, allow `admin.googleapis.com` for the actions, and `accounts.google.com` and `oauth2.googleapis.com` for the OAuth authorization and token exchange.
-
-## Get API credentials [google-workspace-admin-api-credentials]
-
-### OAuth 2.0 authorization code [google-workspace-admin-oauth]
-
-1. In the [Google Cloud Console](https://console.cloud.google.com/), select or create a project. Select **APIs & Services → Library** and enable the **Admin SDK API**.
-2. Select **APIs & Services → OAuth consent screen** and enter the app name and support email. For a client used only inside your organization, select the **Internal** user type.
-3. Select **APIs & Services → Credentials** and create an OAuth client ID of type **Web application**. Under **Authorized redirect URIs**, add the {{kib}} connector OAuth callback. Copy the exact URI from the {{kib}} connector creation form, or use this pattern with your public {{kib}} host and any configured `server.basePath`:
-
-   ```text
-   https://<your-kibana-host>/api/actions/connector/_oauth_callback
-   ```
-
-   {{kib}} builds this URI from `server.publicBaseUrl`. Set it in `kibana.yml` to the URL you open {{kib}} with, or authorization fails with "Kibana public URL not configured".
-
-4. Copy the **Client ID** and **Client secret**.
-5. In {{kib}}, create the connector and select **OAuth 2.0 authorization code**. In the **Client ID** and **Client secret** fields, enter the values you copied.
-6. Authorize the connector while signed in as a Workspace administrator who has the admin privileges listed in [Required permissions](#google-workspace-admin-required-permissions). Google asks the administrator to grant these scopes:
-   - `https://www.googleapis.com/auth/admin.directory.user`
-   - `https://www.googleapis.com/auth/admin.directory.user.security`
-   - `https://www.googleapis.com/auth/admin.directory.group`
-   - `https://www.googleapis.com/auth/admin.directory.group.member`
-   - `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly`
-   - `https://www.googleapis.com/auth/admin.directory.device.mobile.action`
-   - `https://www.googleapis.com/auth/admin.reports.audit.readonly`
-
-### Bearer token [google-workspace-admin-bearer]
-
-For a short test, you can enter an OAuth 2.0 access token of a Workspace administrator instead, for example one issued in the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground/) for the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). The token expires after about one hour.
+- Actions that change data reject unknown input fields, so a mistyped field fails instead of being ignored.
+- A response larger than `xpack.actions.maxResponseContentLength` (1 MB by default) fails. Request a smaller page with `maxResults`, narrow the query, or raise the setting.

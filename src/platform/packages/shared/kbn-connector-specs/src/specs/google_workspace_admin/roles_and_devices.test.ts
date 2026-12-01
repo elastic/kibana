@@ -85,28 +85,16 @@ describe('Google Workspace Admin role assignments and mobile devices', () => {
       expect(sent(request).params).toEqual({ roleId: '9170516996784129', maxResults: 100 });
     });
 
-    it('explains a userKey that is no user of the account', async () => {
+    it("throws Google's 400 with its message for a userKey that is no user of the account", async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(googleError(400, 'Invalid user id', 'invalid'));
       await expect(
         run('listRoleAssignments', ctx, { userKey: 'nobody@example.com' })
-      ).rejects.toThrow(
-        'nobody@example.com is not a user or group of this Google Workspace account (Google answered "Invalid user id").'
-      );
+      ).rejects.toThrow('Google Workspace API error (400): Invalid user id');
       expect(request).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps any other 400 as Google sent it', async () => {
-      const { ctx, request } = createContext();
-      request.mockRejectedValue(googleError(400, 'Invalid Input: maxResults', 'invalid'));
-      await expect(
-        run('listRoleAssignments', ctx, { userKey: 'jdoe@example.com' })
-      ).rejects.toThrow('Google rejected the request: Invalid Input: maxResults (invalid).');
-    });
-
     it.each([
-      [{ includeIndirectRoleAssignments: true }, false],
-      [{ includeIndirectRoleAssignments: true, userKey: ' ' }, false],
       [{ roleId: 'super-admin' }, false],
       [{ customer: 'my-customer' }, false],
       [{ maxResults: 201 }, false],
@@ -252,7 +240,6 @@ describe('Google Workspace Admin role assignments and mobile devices', () => {
     });
 
     it.each([
-      [{ sortOrder: 'ASCENDING' }, false],
       [{ orderBy: 'lastsync' }, false],
       [{ maxResults: 101 }, false],
       [{ orderBy: 'status', sortOrder: 'ASCENDING', maxResults: 100 }, true],
@@ -262,14 +249,13 @@ describe('Google Workspace Admin role assignments and mobile devices', () => {
   });
 
   describe('actionMobileDevice', () => {
-    it('names both causes when Google answers 500, as it does for an unknown resourceId', async () => {
+    it("throws Google's 500 with its message, as Google answers an unknown resourceId", async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(googleError(500, 'Internal error encountered.', 'backendError'));
       await expect(
         run('actionMobileDevice', ctx, { resourceId: 'AFiQxQ8unknown', action: 'block' })
-      ).rejects.toThrow(
-        'Google answered 500 for mobile device AFiQxQ8unknown. Google gives this answer for a resourceId that is not a managed device of this account as well as for a server fault'
-      );
+      ).rejects.toThrow('Google Workspace API error (500): Internal error encountered.');
+      expect(request).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -310,7 +296,7 @@ describe('Google Workspace Admin role assignments and mobile devices', () => {
       request.mockRejectedValue(googleError(404, 'Resource Not Found: resourceId', 'notFound'));
       await expect(
         run('actionMobileDevice', ctx, { resourceId: 'nope', action: 'block' })
-      ).rejects.toThrow('Mobile device nope not found');
+      ).rejects.toThrow('Google Workspace API error (404): Resource Not Found: resourceId');
       expect(request).toHaveBeenCalledTimes(1);
     });
 

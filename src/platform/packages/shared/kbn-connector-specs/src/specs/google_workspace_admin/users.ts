@@ -41,7 +41,6 @@ const updateUserFields = async (
     method: 'PUT',
     path: directoryPath('users', userKey),
     data: fields,
-    target: `User ${userKey}`,
   });
   return typeof data === 'object' && data !== null ? data : {};
 };
@@ -80,7 +79,6 @@ export const userActions = {
           maxResults: input.maxResults ?? DEFAULT_PAGE_SIZE,
           pageToken: nonBlank(input.pageToken),
         }),
-        target: 'Customer or domain',
       });
       const token = nextPageToken(data);
       return {
@@ -101,7 +99,6 @@ export const userActions = {
         method: 'GET',
         path: directoryPath('users', input.userKey),
         params: compactParams({ projection: input.projection, viewType: input.viewType }),
-        target: `User ${input.userKey}`,
       });
       return withoutBookkeeping(typeof data === 'object' && data !== null ? data : {});
     },
@@ -135,7 +132,6 @@ export const userActions = {
       await googleRequest(ctx, {
         method: 'POST',
         path: directoryPath('users', input.userKey, 'signOut'),
-        target: `User ${input.userKey}`,
       });
       return { userKey: input.userKey, signedOut: true };
     },

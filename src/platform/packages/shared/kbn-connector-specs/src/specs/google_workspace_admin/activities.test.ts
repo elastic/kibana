@@ -97,80 +97,30 @@ describe('Google Workspace Admin audit activities', () => {
       [{ applicationName: 'unknown_app' }, false],
       [{ applicationName: 'LOGIN' }, false],
       [{ applicationName: 'login', maxResults: 50 }, true],
-      [{ applicationName: 'login', startTime: '2999-01-01T00:00:00Z' }, false],
-      [{ applicationName: 'login', startTime: '2020-01-01T00:00:00Z' }, true],
-      [
-        { applicationName: 'login', filters: 'login_type==exchange,login_type==google_password' },
-        false,
-      ],
-      [{ applicationName: 'login', filters: 'login_type==exchange,is_second_factor==true' }, true],
+      // Time order, future times, the gmail range and the filter syntax are Google's checks.
+      [{ applicationName: 'login', startTime: '2999-01-01T00:00:00Z' }, true],
       [
         {
           applicationName: 'login',
           startTime: '2026-11-02T00:00:00Z',
           endTime: '2026-11-01T00:00:00Z',
         },
-        false,
-      ],
-      [
-        {
-          applicationName: 'login',
-          startTime: '2026-11-01T00:00:00Z',
-          endTime: '2026-11-01T00:00:00Z',
-        },
-        false,
-      ],
-      [
-        {
-          applicationName: 'login',
-          startTime: '2026-11-01T00:00:00Z',
-          endTime: '2026-11-01T00:00:01Z',
-        },
         true,
       ],
+      [{ applicationName: 'gmail' }, true],
       [{ applicationName: 'login', startTime: '2026-11-01T00:00:00Z', endTime: '  ' }, true],
-      [{ applicationName: 'gmail' }, false],
-      [{ applicationName: 'gmail', startTime: '2026-11-01T00:00:00Z' }, false],
-      [
-        {
-          applicationName: 'gmail',
-          startTime: '2026-10-01T00:00:00Z',
-          endTime: '2026-10-31T00:00:00Z',
-        },
-        true,
-      ],
-      [
-        {
-          applicationName: 'gmail',
-          startTime: '2026-10-01T00:00:00Z',
-          endTime: '2026-10-31T00:00:01Z',
-        },
-        false,
-      ],
-      [
-        {
-          applicationName: 'gmail',
-          startTime: '2026-10-01T00:00:00+05:30',
-          endTime: '2026-10-30T18:30:00Z',
-        },
-        true,
-      ],
-      [
-        {
-          applicationName: 'gmail',
-          startTime: '2026-10-01T00:00:00+05:30',
-          endTime: '2026-10-30T18:30:01Z',
-        },
-        false,
-      ],
       [{ applicationName: 'login', maxResults: 51 }, false],
       [{ applicationName: 'login', userKey: '  jdoe@example.com  ' }, true],
       [{ applicationName: 'login', userKey: 'jdoe @example.com' }, false],
       [{ applicationName: 'login', filters: 'f'.repeat(1025) }, false],
-      [{ applicationName: 'login', filters: 'login_type' }, false],
-      [{ applicationName: 'login', filters: 'login_type==exchange,' }, false],
+      [
+        { applicationName: 'login', filters: 'login_type==exchange,login_type==google_password' },
+        true,
+      ],
       [{ applicationName: 'login', filters: 'login_type==exchange,is_suspicious==true' }, true],
       [{ applicationName: 'login', filters: 'num_failures>=3' }, true],
+      [{ applicationName: 'login', filters: 'login_type' }, false],
+      [{ applicationName: 'login', filters: 'login_type==exchange,' }, false],
       [{ applicationName: 'login', userKey: '..' }, false],
       [{ applicationName: 'user_accounts', maxResults: 1 }, true],
     ])('input %j is accepted: %s', (input, expected) => {
@@ -221,14 +171,7 @@ describe('Google Workspace Admin audit activities', () => {
       'workspace_studio',
       'gemini_notebook',
     ])('accepts the Reports API application %s', (applicationName) => {
-      // gmail also needs a time range (checked in the input cases above), so give every one a range.
-      expect(
-        accepts('listActivities', {
-          applicationName,
-          startTime: '2026-11-01T00:00:00Z',
-          endTime: '2026-11-02T00:00:00Z',
-        })
-      ).toBe(true);
+      expect(accepts('listActivities', { applicationName })).toBe(true);
     });
 
     it('offers exactly the 42 applications of the Reports API, in their exact case', () => {
@@ -244,13 +187,11 @@ describe('Google Workspace Admin audit activities', () => {
       expect(Date.now() - started).toBeLessThan(500);
     });
 
-    it('reports a rate limit at once, with its status, without retrying', async () => {
+    it("throws Google's rate limit with its status and headers, without retrying", async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(googleError(403, 'Rate limit', 'userRateLimitExceeded'));
       const error = await run('listActivities', ctx, { applicationName: 'login' }).catch((e) => e);
-      expect(error.message).toMatch(
-        /^Google Workspace rate limit reached: Rate limit\. Wait and try again\.$/
-      );
+      expect(error.message).toBe('Google Workspace API error (403): Rate limit');
       expect(error.response).toEqual({ status: 403, headers: {} });
       expect(request).toHaveBeenCalledTimes(1);
     });

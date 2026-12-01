@@ -87,38 +87,13 @@ export const MOBILE_DEVICE_ACTIONS = {
 /** RFC 3339 date-time, as the Reports API pattern for startTime and endTime. */
 const RFC3339 = /^(\s*|\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2}))$/;
 /**
- * Event-parameter conditions joined by commas, each "name<operator>value" (the Reports API
- * pattern for filters); blank counts as not set.
+ * The Reports API pattern for filters: comma-separated "name<operator>value" conditions. Checked
+ * per part, so the check stays linear in the input length; blank counts as not set.
  */
 const FILTER_CONDITION = /^[^<>=]+(==|<>|<=|>=|<|>).+$/;
-/**
- * Checked per comma-separated part, so the check stays linear in the input length. Each event
- * parameter may appear once: the Reports API "doesn't accept multiple values of the same parameter".
- */
-export const isFilterList = (value: string): boolean => {
-  if (value.trim() === '') {
-    return true;
-  }
-  const names = new Set<string>();
-  return value.split(',').every((part) => {
-    if (!FILTER_CONDITION.test(part)) {
-      return false;
-    }
-    const name = part.split(/[<>=]/, 1)[0].trim();
-    if (names.has(name)) {
-      return false;
-    }
-    names.add(name);
-    return true;
-  });
-};
+const isFilterList = (value: string): boolean =>
+  value.trim() === '' || value.split(',').every((part) => FILTER_CONDITION.test(part));
 
-/** Gmail audit events need startTime and endTime at most this far apart (Reports API rule). */
-export const GMAIL_MAX_RANGE_MS = 30 * 24 * 60 * 60 * 1000;
-
-/** A set time value as epoch milliseconds, or undefined when blank or missing. */
-const timeOf = (value: string | undefined): number | undefined =>
-  value && value.trim() !== '' ? Date.parse(value) : undefined;
 /** my_customer or an account customer ID such as C01abc23d; blank counts as not set. */
 const CUSTOMER_ID = /^(\s*|my_customer|C[A-Za-z0-9]+)$/;
 /** An email address or an ID: no whitespace, no path separators and not a dot segment. */
@@ -169,85 +144,47 @@ const optionalText = (max: number, description: string) =>
   z.string().max(max).optional().describe(description);
 
 export const ListActivitiesInputSchema = lazySchema(() =>
-  z
-    .object({
-      applicationName: z
-        .enum(ACTIVITY_APPLICATIONS)
-        .describe(
-          'Application whose events are returned, for example login, admin or token; gmail needs startTime and endTime at most 30 days apart'
-        ),
-      userKey: z
-        .string()
-        .trim()
-        .max(320)
-        .regex(OPTIONAL_KEY, 'Use a primary email, a user ID or all')
-        .optional()
-        .describe('Primary email or user ID of one user, or all (default)'),
-      startTime: z
-        .string()
-        .trim()
-        .max(40)
-        .regex(RFC3339, 'Use RFC 3339, for example 2026-11-01T00:00:00Z')
-        .optional()
-        .describe('Start of the time range, RFC 3339, for example 2026-11-01T00:00:00Z'),
-      endTime: z
-        .string()
-        .trim()
-        .max(40)
-        .regex(RFC3339, 'Use RFC 3339, for example 2026-11-02T00:00:00Z')
-        .optional()
-        .describe('End of the time range, RFC 3339'),
-      eventName: optionalText(128, 'Event name, for example login_failure'),
-      filters: z
-        .string()
-        .max(1024)
-        .refine(
-          isFilterList,
-          'Use parameter conditions such as login_type==exchange, each parameter once'
-        )
-        .optional()
-        .describe(
-          'Comma-separated event-parameter conditions with ==, <>, <, <=, > or >=, each parameter at most once, for example login_type==exchange'
-        ),
-      actorIpAddress: optionalText(
-        64,
-        'IP address (IPv4 or IPv6) of the user who performed the action'
+  z.object({
+    applicationName: z
+      .enum(ACTIVITY_APPLICATIONS)
+      .describe('Application whose events are returned, for example login, admin or token'),
+    userKey: z
+      .string()
+      .trim()
+      .max(320)
+      .regex(OPTIONAL_KEY, 'Use a primary email, a user ID or all')
+      .optional()
+      .describe('Primary email or user ID of one user, or all (default)'),
+    startTime: z
+      .string()
+      .trim()
+      .max(40)
+      .regex(RFC3339, 'Use RFC 3339, for example 2026-11-01T00:00:00Z')
+      .optional()
+      .describe('Start of the time range, RFC 3339, for example 2026-11-01T00:00:00Z'),
+    endTime: z
+      .string()
+      .trim()
+      .max(40)
+      .regex(RFC3339, 'Use RFC 3339, for example 2026-11-02T00:00:00Z')
+      .optional()
+      .describe('End of the time range, RFC 3339'),
+    eventName: optionalText(128, 'Event name, for example login_failure'),
+    filters: z
+      .string()
+      .max(1024)
+      .refine(isFilterList, 'Use parameter conditions such as login_type==exchange')
+      .optional()
+      .describe(
+        'Comma-separated event-parameter conditions with ==, <>, <, <=, > or >=, each parameter at most once, for example login_type==exchange'
       ),
-      maxResults: pageSize(MAX_ACTIVITY_PAGE_SIZE, DEFAULT_ACTIVITY_PAGE_SIZE),
-      pageToken: pageTokenSchema(),
-    })
-    .refine(
-      (input) => {
-        const start = timeOf(input.startTime);
-        const end = timeOf(input.endTime);
-        return start === undefined || end === undefined || start < end;
-      },
-      { message: 'startTime must be before endTime', path: ['startTime'] }
-    )
-    // Reports API: "The startTime must be before ... the current time when the request is made".
-    .refine(
-      (input) => {
-        const start = timeOf(input.startTime);
-        return start === undefined || start < Date.now();
-      },
-      { message: 'startTime must be in the past', path: ['startTime'] }
-    )
-    // Reports API: "For Gmail requests, startTime and endTime must be provided and the difference
-    // must not be greater than 30 days."
-    .refine(
-      (input) => {
-        if (input.applicationName !== 'gmail') {
-          return true;
-        }
-        const start = timeOf(input.startTime);
-        const end = timeOf(input.endTime);
-        return start !== undefined && end !== undefined && end - start <= GMAIL_MAX_RANGE_MS;
-      },
-      {
-        message: 'gmail needs startTime and endTime, at most 30 days apart',
-        path: ['startTime'],
-      }
-    )
+    actorIpAddress: optionalText(
+      64,
+      'IP address (IPv4 or IPv6) of the user who performed the action'
+    ),
+    maxResults: pageSize(MAX_ACTIVITY_PAGE_SIZE, DEFAULT_ACTIVITY_PAGE_SIZE),
+    pageToken: pageTokenSchema(),
+  })
 );
 export type ListActivitiesInput = z.infer<typeof ListActivitiesInputSchema>;
 
@@ -358,33 +295,25 @@ export const UpdateUserInputSchema = lazySchema(() =>
 export type UpdateUserInput = z.infer<typeof UpdateUserInputSchema>;
 
 export const ListGroupsInputSchema = lazySchema(() =>
-  z
-    .object({
-      userKey: z
-        .string()
-        .trim()
-        .max(320)
-        .regex(OPTIONAL_KEY, 'Use a user email or user ID')
-        .optional()
-        .describe(
-          'Only groups this user (email or immutable user ID) is a member of; cannot be combined with customer or query'
-        ),
-      customer: customerSchema(),
-      domain: optionalText(253, 'Return groups of this domain only'),
-      query: optionalText(
-        1024,
-        'Group search query, for example email:admins*; cannot be combined with userKey'
+  z.object({
+    userKey: z
+      .string()
+      .trim()
+      .max(320)
+      .regex(OPTIONAL_KEY, 'Use a user email or user ID')
+      .optional()
+      .describe(
+        'Only groups this user (email or immutable user ID) is a member of; cannot be combined with customer or query'
       ),
-      maxResults: pageSize(MAX_GROUP_PAGE_SIZE),
-      pageToken: pageTokenSchema(),
-    })
-    .refine((input) => !(input.userKey?.trim() && input.customer?.trim()), {
-      message: 'userKey cannot be combined with customer',
-    })
-    // Google answers 400 "Invalid Input: searchQuery" to query together with userKey (seen live).
-    .refine((input) => !(input.userKey?.trim() && input.query?.trim()), {
-      message: 'userKey cannot be combined with query',
-    })
+    customer: customerSchema(),
+    domain: optionalText(253, 'Return groups of this domain only'),
+    query: optionalText(
+      1024,
+      'Group search query, for example email:admins*; cannot be combined with userKey'
+    ),
+    maxResults: pageSize(MAX_GROUP_PAGE_SIZE),
+    pageToken: pageTokenSchema(),
+  })
 );
 export type ListGroupsInput = z.infer<typeof ListGroupsInputSchema>;
 
@@ -460,9 +389,6 @@ export const ListRoleAssignmentsInputSchema = lazySchema(() =>
       maxResults: pageSize(200),
       pageToken: pageTokenSchema(),
     })
-    .refine((input) => !input.includeIndirectRoleAssignments || Boolean(input.userKey?.trim()), {
-      message: 'includeIndirectRoleAssignments requires userKey',
-    })
     // Google answers 403 "The operation is not allowed" to userKey together with roleId (seen live).
     .refine((input) => !(input.userKey?.trim() && input.roleId?.trim()), {
       message: 'userKey cannot be combined with roleId',
@@ -480,27 +406,23 @@ export const ListRolesInputSchema = lazySchema(() =>
 export type ListRolesInput = z.infer<typeof ListRolesInputSchema>;
 
 export const ListMobileDevicesInputSchema = lazySchema(() =>
-  z
-    .object({
-      customerId: customerSchema(),
-      query: optionalText(
-        1024,
-        'Mobile device search query, for example email:user@example.com or status:approved'
-      ),
-      orderBy: z
-        .enum(['deviceId', 'email', 'lastSync', 'model', 'name', 'os', 'status', 'type'])
-        .optional()
-        .describe('Sort field: deviceId, email, lastSync, model, name, os, status or type'),
-      sortOrder: z
-        .enum(['ASCENDING', 'DESCENDING'])
-        .optional()
-        .describe('Sort direction; requires orderBy'),
-      maxResults: pageSize(100),
-      pageToken: pageTokenSchema(),
-    })
-    .refine((input) => !input.sortOrder || input.orderBy !== undefined, {
-      message: 'sortOrder requires orderBy',
-    })
+  z.object({
+    customerId: customerSchema(),
+    query: optionalText(
+      1024,
+      'Mobile device search query, for example email:user@example.com or status:approved'
+    ),
+    orderBy: z
+      .enum(['deviceId', 'email', 'lastSync', 'model', 'name', 'os', 'status', 'type'])
+      .optional()
+      .describe('Sort field: deviceId, email, lastSync, model, name, os, status or type'),
+    sortOrder: z
+      .enum(['ASCENDING', 'DESCENDING'])
+      .optional()
+      .describe('Sort direction; requires orderBy'),
+    maxResults: pageSize(100),
+    pageToken: pageTokenSchema(),
+  })
 );
 export type ListMobileDevicesInput = z.infer<typeof ListMobileDevicesInputSchema>;
 

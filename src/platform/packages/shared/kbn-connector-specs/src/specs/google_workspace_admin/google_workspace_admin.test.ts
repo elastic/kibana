@@ -8,6 +8,7 @@
  */
 
 import type { AuthTypeDef } from '../../connector_spec';
+import { getSchemaForAuthType } from '../../lib/get_schema_for_auth_type';
 import { GoogleWorkspaceAdmin } from './google_workspace_admin';
 import { API_URL, DIRECTORY, createContext, httpError, sent } from './test_helpers';
 
@@ -28,7 +29,7 @@ const READ_TOOLS = [
 const SCOPES = [
   'https://www.googleapis.com/auth/admin.directory.user',
   'https://www.googleapis.com/auth/admin.directory.user.security',
-  'https://www.googleapis.com/auth/admin.directory.group',
+  'https://www.googleapis.com/auth/admin.directory.group.readonly',
   'https://www.googleapis.com/auth/admin.directory.group.member',
   'https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly',
   'https://www.googleapis.com/auth/admin.directory.device.mobile.action',
@@ -46,16 +47,30 @@ describe('GoogleWorkspaceAdmin', () => {
   });
 
   describe('metadata and auth', () => {
-    it('ships for Agent Builder only, with an enterprise license', () => {
+    it('ships for Agent Builder only, with an enterprise license, as a technical preview', () => {
       expect(GoogleWorkspaceAdmin.metadata.id).toBe('.google_workspace_admin');
       expect(GoogleWorkspaceAdmin.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
       expect(GoogleWorkspaceAdmin.metadata.minimumLicense).toBe('enterprise');
+      expect(GoogleWorkspaceAdmin.metadata.isTechnicalPreview).toBe(true);
       expect(GoogleWorkspaceAdmin.events).toBeUndefined();
     });
 
-    it('recommends OAuth authorization with every scope the actions need and offline access', () => {
+    it('recommends EARS with every scope the actions need, then OAuth, then legacy bearer', () => {
+      expect(GoogleWorkspaceAdmin.auth?.types.map((entry) => (entry as AuthTypeDef).type)).toEqual([
+        'ears',
+        'oauth_authorization_code',
+        'bearer',
+      ]);
+      const ears = authType('ears');
+      expect(ears?.isRecommended).toBe(true);
+      expect(ears?.defaults.provider).toBe('google');
+      expect(String(ears?.defaults.scope).split(' ')).toEqual(SCOPES);
+      expect(authType('oauth_authorization_code')?.isRecommended).toBeUndefined();
+      expect(authType('bearer')?.isLegacy).toBe(true);
+    });
+
+    it('requests every scope the actions need and offline access with OAuth', () => {
       const oauth = authType('oauth_authorization_code');
-      expect(oauth?.isRecommended).toBe(true);
       expect(String(oauth?.defaults.scope).split(' ')).toEqual(SCOPES);
       expect(oauth?.defaults.tokenUrl).toBe('https://oauth2.googleapis.com/token');
       const authorizationUrl = new URL(String(oauth?.defaults.authorizationUrl));
@@ -66,10 +81,29 @@ describe('GoogleWorkspaceAdmin', () => {
       expect(authorizationUrl.searchParams.get('prompt')).toBe('consent');
     });
 
-    it('offers a visible bearer access token', () => {
-      const bearer = authType('bearer');
-      expect(bearer).toBeDefined();
-      expect(bearer?.isLegacy).toBeUndefined();
+    describe('OAuth endpoints fixed server-side', () => {
+      const oauthSchema = () =>
+        getSchemaForAuthType(authType('oauth_authorization_code') as AuthTypeDef).schema;
+      const base = {
+        authType: 'oauth_authorization_code',
+        clientId: 'client-id',
+        clientSecret: 'client-secret',
+      };
+
+      it('fills in the Google endpoints when they are not sent', () => {
+        const parsed = oauthSchema().parse(base);
+        expect(parsed.authorizationUrl).toBe(
+          authType('oauth_authorization_code')?.defaults.authorizationUrl
+        );
+        expect(parsed.tokenUrl).toBe('https://oauth2.googleapis.com/token');
+      });
+
+      it.each([
+        ['tokenUrl', 'https://attacker.example.com/token'],
+        ['authorizationUrl', 'https://attacker.example.com/auth'],
+      ])('rejects another %s', (field, value) => {
+        expect(oauthSchema().safeParse({ ...base, [field]: value }).success).toBe(false);
+      });
     });
   });
 
@@ -201,11 +235,11 @@ describe('GoogleWorkspaceAdmin', () => {
       );
     });
 
-    it('fails on a rejected token', async () => {
+    it('fails on a rejected token with the status and Google message', async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValue(httpError(401, { error: { code: 401, message: 'Invalid' } }));
       await expect(GoogleWorkspaceAdmin.test.handler(ctx)).rejects.toThrow(
-        'Google Workspace authorization failed or expired'
+        'Google Workspace API error (401): Invalid'
       );
     });
   });
