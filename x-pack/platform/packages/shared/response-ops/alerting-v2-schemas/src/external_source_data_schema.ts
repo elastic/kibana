@@ -14,6 +14,14 @@ import {
   MAX_NAME_LENGTH,
 } from './constants';
 
+const METADATA_NAME_DESCRIPTION = 'External source name.';
+const METADATA_DESCRIPTION_DESCRIPTION =
+  'Human-readable description of the external source. Omit to leave it unset; send `null` on PATCH to clear it. An empty string is rejected.';
+const METADATA_TAGS_DESCRIPTION = 'Tags for categorization, e.g. ["production", "datadog"].';
+const METADATA_ROUTING_TAGS_DESCRIPTION =
+  'Routing tags that link alerts from this external source to action policies. An action policy applies when its `matcher.tags` contains at least one of these tags. Only allowed when kind is "alert".';
+const ROUTING_TAGS_KIND_MESSAGE = 'metadata.routing_tags is only allowed when kind is "alert".';
+
 /** Kind */
 
 export const externalSourceKindSchema = lazySchema(() =>
@@ -50,13 +58,6 @@ export const externalSourceTypeSchema = lazySchema(() =>
 export type ExternalSourceType = z.infer<typeof externalSourceTypeSchema>;
 
 /** Metadata */
-
-const METADATA_NAME_DESCRIPTION = 'External source name.';
-const METADATA_DESCRIPTION_DESCRIPTION =
-  'Human-readable description of the external source. Omit to leave it unset; send `null` on PATCH to clear it. An empty string is rejected.';
-const METADATA_TAGS_DESCRIPTION = 'Tags for categorization, e.g. ["production", "datadog"].';
-const METADATA_ROUTING_TAGS_DESCRIPTION =
-  'Routing tags that link alerts from this external source to action policies. An action policy applies when its `matcher.tags` contains at least one of these tags. Only allowed when kind is "alert".';
 
 const metadataNameSchema = lazySchema(() => z.string().min(1).max(MAX_NAME_LENGTH));
 const metadataDescriptionSchema = lazySchema(() =>
@@ -107,8 +108,6 @@ const connectorIdSchema = lazySchema(() =>
       'The ID of the connector that receives the events for this external source. It cannot be changed after the external source is created.'
     )
 );
-
-const ROUTING_TAGS_KIND_MESSAGE = 'metadata.routing_tags is only allowed when kind is "alert".';
 
 const isRoutingTagsAllowedForKind = (data: {
   kind: ExternalSourceKind;
