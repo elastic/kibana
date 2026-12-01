@@ -68,7 +68,7 @@ const createSecurity = ({ granted = [], rbac = true }: { granted?: string[]; rba
   const security = {
     authz: {
       mode: { useRbacForRequest: () => rbac },
-      actions: { api: { actionFromRouteTag: (tag: string) => `api:${tag}` } },
+      actions: { api: { get: (privilege: string) => `api:${privilege}` } },
       checkPrivilegesWithRequest: () => ({ atSpace }),
     },
   } as unknown as SecurityPluginStart;

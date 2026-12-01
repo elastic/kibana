@@ -29,7 +29,8 @@ const computeChange = (current: number, baseline: number): MetricChange => {
       ? { direction: 'up', percentChange: 100 }
       : { direction: 'down', percentChange: -100 };
   }
-  const percentChange = ((current - baseline) / Math.abs(baseline)) * 100;
+  const rawPercentChange = ((current - baseline) / Math.abs(baseline)) * 100;
+  const percentChange = Math.round(rawPercentChange * 10) / 10 || 0;
   const direction = percentChange > 0 ? 'up' : percentChange < 0 ? 'down' : 'flat';
   return { direction, percentChange };
 };

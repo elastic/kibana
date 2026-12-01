@@ -22,9 +22,7 @@ export const hasProviderPrivileges = async ({
   if (!requiredPrivileges?.length) return true;
   if (!security?.authz.mode.useRbacForRequest(request)) return true;
 
-  const kibana = requiredPrivileges.map((privilege) =>
-    security.authz.actions.api.actionFromRouteTag(privilege)
-  );
+  const kibana = requiredPrivileges.map((privilege) => security.authz.actions.api.get(privilege));
   const { hasAllRequested } = await security.authz
     .checkPrivilegesWithRequest(request)
     .atSpace(spaceId, { kibana });

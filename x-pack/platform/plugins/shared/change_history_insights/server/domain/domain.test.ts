@@ -522,6 +522,21 @@ describe('attachComparisons', () => {
     });
   });
 
+  it('treats changes that round to 0.0% as no change rather than improved or regressed', () => {
+    expect(compare(breaches, metric(1000, 100.03), metric(1000, 100))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'no_change',
+      direction: 'flat',
+      percentChange: 0,
+    });
+    expect(compare(breaches, metric(1000, 99.97), metric(1000, 100))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'no_change',
+      direction: 'flat',
+      percentChange: 0,
+    });
+  });
+
   it('omits the comparison when either value is missing but still names the baseline', () => {
     const [current] = attachComparisons(
       [insight('v2', { breaches: metric(null) }), insight('v1', { breaches: metric(40, 10) })],

@@ -177,7 +177,7 @@ const createDenyingSecurity = () => {
   const security = {
     authz: {
       mode: { useRbacForRequest: () => true },
-      actions: { api: { actionFromRouteTag: (tag: string) => `api:${tag}` } },
+      actions: { api: { get: (privilege: string) => `api:${privilege}` } },
       checkPrivilegesWithRequest: () => ({ atSpace }),
     },
   } as unknown as SecurityPluginStart;

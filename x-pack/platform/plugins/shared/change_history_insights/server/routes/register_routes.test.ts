@@ -137,11 +137,14 @@ describe('registerRoutes', () => {
     expect(res.ok).not.toHaveBeenCalled();
   });
 
-  it('lets unexpected errors reach the router', async () => {
+  it('lets unexpected errors and Boom 500s reach the router', async () => {
     const { insights, call } = setup();
     insights.getObjectInsights.mockRejectedValue(new Error('boom'));
-
     await expect(call(OBJECT, { params: OBJECT_PARAMS })).rejects.toThrow('boom');
+
+    const internalBoom = Boom.internal('saved objects failed');
+    insights.getObjectInsights.mockRejectedValue(internalBoom);
+    await expect(call(OBJECT, { params: OBJECT_PARAMS })).rejects.toBe(internalBoom);
   });
 
   describe('validation', () => {

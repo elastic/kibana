@@ -41,7 +41,7 @@ const respond = async (
   try {
     return res.ok({ body: await getBody() });
   } catch (error) {
-    if (!Boom.isBoom(error)) throw error;
+    if (!Boom.isBoom(error) || error.output.statusCode === 500) throw error;
     return res.customError({
       statusCode: error.output.statusCode,
       body: { message: error.output.payload.message },
