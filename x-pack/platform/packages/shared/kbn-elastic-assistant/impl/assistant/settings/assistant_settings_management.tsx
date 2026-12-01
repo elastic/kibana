@@ -72,10 +72,7 @@ export const AssistantSettingsManagement: React.FC<Props> = React.memo(
       featureId: 'elastic_assistant',
       settings,
     });
-    const defaultConnector = useMemo(
-      () => getDefaultConnector(connectors, settings),
-      [connectors, settings]
-    );
+    const defaultConnector = useMemo(() => getDefaultConnector(connectors), [connectors]);
 
     const { euiTheme } = useEuiTheme();
     const headerIconShadow = useEuiShadow('s');
