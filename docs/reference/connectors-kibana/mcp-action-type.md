@@ -85,10 +85,14 @@ steps:
 
 | `_meta` key | Value |
 | --- | --- |
-| `co.elastic.kibana/username` | The username of the user who ran the workflow. |
+| `co.elastic.kibana/username` | The username of the execution identity that {{kib}} records when the run starts. |
 | `co.elastic.kibana/user_profile_uid` | The user profile ID of that user, when it is available. |
-| `co.elastic.kibana/workflow_id` | The workflow ID. |
+| `co.elastic.kibana/workflow_id` | The ID of the workflow that the run belongs to. |
 | `co.elastic.kibana/workflow_execution_id` | The workflow execution ID. |
+
+The user depends on how the run starts. For example, a manual run uses the user who starts it, and a scheduled run uses the user who last saved the workflow. Refer to [Whose privileges authorize a run](docs-content://explore-analyze/workflows/authorization.md#whose-privileges-authorize-a-run). For a workflow that runs as a service account, the user is the identity that started the run, not the service account.
+
+The workflow ID doesn't prove that a saved version of the workflow ran. A test run can run unsaved changes with the same ID.
 
 {{kib}} sets these values. The workflow author can't change them. `includeMetadata` is `false` by default. It does nothing when the call doesn't come from a workflow, for example a call from Elastic Agent Builder or the `_execute` API.
 
