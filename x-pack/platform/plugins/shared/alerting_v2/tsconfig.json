@@ -92,7 +92,6 @@
     "@kbn/response-ops-alert-snooze",
     "@kbn/rule-data-utils",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/expressions-plugin",
     "@kbn/ui-actions-plugin",
     "@kbn/field-formats-plugin",
@@ -165,7 +164,8 @@
     "@kbn/announcement-banner",
     "@kbn/ftr-llm-proxy",
     "@kbn/code-editor",
-    "@kbn/code-editor-mock"
+    "@kbn/code-editor-mock",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*", ".storybook/**/*.js"]
 }

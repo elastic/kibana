@@ -8,7 +8,7 @@
 import { ALERTING_V2_EPISODES_STATUS_ALL } from '@kbn/alerting-v2-constants';
 import type { EpisodesFilterState } from '@kbn/alerting-v2-common-queries';
 import type { TimeRange } from '@kbn/es-query';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { isArray, isEqual, isNil, isPlainObject, isString, sortBy } from 'lodash';
 
 /** Namespace for alerts list state inside the `_a` app-state blob */

@@ -12,7 +12,7 @@ import { Context, useService } from '@kbn/core-di-browser';
 import { PluginStart } from '@kbn/core-di';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';

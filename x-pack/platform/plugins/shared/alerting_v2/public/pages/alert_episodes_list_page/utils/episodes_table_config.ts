@@ -6,7 +6,7 @@
  */
 
 import deepEqual from 'fast-deep-equal';
-import type { IKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-browser';
 import { isPlainObject } from 'lodash';
 import { ALERTING_V2_EPISODES_APP_ID, ALERTING_V2_SECTION_ID } from '@kbn/alerting-v2-constants';
 import {

@@ -11,7 +11,7 @@ import {
   createKbnUrlStateStorage,
   Storage,
   type IKbnUrlStateStorage,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import {
   isSameActivityTimeRange,
   readActivityTimeRangeFromStorage,
