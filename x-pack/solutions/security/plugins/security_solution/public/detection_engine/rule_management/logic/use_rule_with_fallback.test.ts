@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { InvestigationFields, RuleResponse } from '../../../../common/api/detection_engine';
 import { useQueryAlerts } from '../../../detections/containers/detection_engine/alerts/use_query';
 import { fetchRuleById } from '../api/api';
@@ -99,6 +99,7 @@ describe('use_rule_with_fallback', () => {
     }) =>
       mockUseRule.mockReturnValue({
         ...query,
+        fetchStatus: query.isFetching ? 'fetching' : 'idle',
         data: undefined,
         refetch: jest.fn(),
       } as unknown as ReturnType<typeof useRule>);
@@ -182,7 +183,9 @@ describe('use_rule_with_fallback', () => {
 
     afterEach(() => {
       mockUseRule.mockReset();
+      mockFetchRuleById.mockReset();
       mockCanReadRules = true;
+      focusManager.setFocused(undefined);
     });
 
     const renderWithQueryClient = (id: string) =>
@@ -206,6 +209,34 @@ describe('use_rule_with_fallback', () => {
 
       expect(mockFetchRuleById).not.toHaveBeenCalled();
       expect(result.current.isSettled).toBe(true);
+    });
+
+    // Otherwise prevalence runs without the rule's investigation fields, and again once the retry succeeds
+    it('is false while a retry is paused in a background tab', async () => {
+      const retry = createDeferredRule();
+      mockFetchRuleById
+        .mockRejectedValueOnce({ message: 'boom', body: { message: 'boom', status_code: 500 } })
+        .mockReturnValueOnce(retry.promise);
+      focusManager.setFocused(false);
+
+      const queryClient = new QueryClient();
+      const { result } = renderHook(() => useRuleWithFallback('rule-A'), {
+        wrapper: ({ children }: { children?: React.ReactNode }) =>
+          React.createElement(QueryClientProvider, { client: queryClient }, children),
+      });
+
+      // the retry pauses after the default retry delay, as the tab is not focused
+      await waitFor(
+        () => expect(queryClient.getQueryCache().getAll()[0].state.fetchStatus).toBe('paused'),
+        { timeout: 3000 }
+      );
+      expect(result.current.isSettled).toBe(false);
+
+      act(() => focusManager.setFocused(true));
+      await act(async () => {
+        retry.resolve(ruleResponse('rule-A'));
+      });
+      await waitFor(() => expect(result.current.isSettled).toBe(true));
     });
 
     it('is false for a cached rule until it has been refetched, also when switching back to it', async () => {

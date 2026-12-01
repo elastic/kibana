@@ -92,6 +92,7 @@ export const useRuleWithFallback = (ruleId: string): UseRuleWithFallback => {
   const {
     isFetching: ruleLoading,
     isFetchedAfterMount: isRuleFetchedAfterMount,
+    fetchStatus: ruleFetchStatus,
     data: ruleData,
     error,
     refetch,
@@ -129,8 +130,9 @@ export const useRuleWithFallback = (ruleId: string): UseRuleWithFallback => {
   return {
     error,
     loading: ruleLoading || alertsLoading,
-    // A disabled rule query (no rule id, or no rules read privilege) never fetches, so it is settled right away.
-    isSettled: isRuleFetchedAfterMount || !ruleLoading,
+    // A disabled rule query (no rule id, or no rules read privilege) stays idle, so it is settled right away. A paused
+    // fetch (for example a retry in a background tab) is not idle, so it is not settled yet.
+    isSettled: isRuleFetchedAfterMount || ruleFetchStatus === 'idle',
     refresh: refetch,
     rule: rule ?? null,
     isExistingRule,
