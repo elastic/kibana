@@ -134,7 +134,6 @@ export const createClassicEpisodeSource = ({
   actionExtensions: [
     ...classicActionExtensions,
     createClassicDiscoverExtension({
-      ruleTypeIds,
       resolvers: { ...STACK_DISCOVER_LINK_RESOLVERS, ...discoverLinkResolvers },
     }),
   ],

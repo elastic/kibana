@@ -20,17 +20,21 @@ import {
 
 /** Opens classic alert rows in Discover from the alert document, through the rule type's resolver. */
 export const createClassicDiscoverExtension = ({
-  ruleTypeIds,
   resolvers,
 }: {
-  ruleTypeIds: string[];
   resolvers: AlertDiscoverLinkResolvers;
 }): EpisodeActionExtension<void, AlertDiscoverTarget | undefined> => ({
   actionId: OPEN_IN_DISCOVER_EPISODE_ACTION_ID,
   isCompatible: (ep) => hasDiscoverLinkResolver(resolvers, getActionContext(ep).ruleTypeId),
   execute: async ([ep], http) => {
-    const { alertUuid } = getActionContext(ep);
-    const alert = await fetchClassicAlertById({ ruleTypeIds, id: alertUuid, services: { http } });
+    const { alertUuid, ruleTypeId } = getActionContext(ep);
+    if (!ruleTypeId) return undefined;
+
+    const alert = await fetchClassicAlertById({
+      ruleTypeIds: [ruleTypeId],
+      id: alertUuid,
+      services: { http },
+    });
     return getClassicAlertDiscoverTarget(alert, resolvers);
   },
 });

@@ -25,8 +25,6 @@ jest.mock('./apis/fetch_classic_alert_by_id');
 
 const fetchClassicAlertByIdMock = jest.mocked(fetchClassicAlertById);
 
-const RULE_TYPE_IDS = [LOG_THRESHOLD_ALERT_TYPE_ID, ES_QUERY_ID];
-
 const hostResolver = jest.fn<
   ReturnType<AlertDiscoverLinkResolver>,
   Parameters<AlertDiscoverLinkResolver>
@@ -61,10 +59,7 @@ const makeEpisode = (ruleTypeId: string = LOG_THRESHOLD_ALERT_TYPE_ID): AlertEpi
 };
 
 describe('createClassicDiscoverExtension', () => {
-  const extension = createClassicDiscoverExtension({
-    ruleTypeIds: RULE_TYPE_IDS,
-    resolvers: RESOLVERS,
-  });
+  const extension = createClassicDiscoverExtension({ resolvers: RESOLVERS });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -95,7 +90,7 @@ describe('createClassicDiscoverExtension', () => {
 
       await expect(extension.execute([makeEpisode()], http)).resolves.toEqual(target);
       expect(fetchClassicAlertByIdMock).toHaveBeenCalledWith({
-        ruleTypeIds: RULE_TYPE_IDS,
+        ruleTypeIds: [LOG_THRESHOLD_ALERT_TYPE_ID],
         id: 'alert-1',
         services: { http },
       });
