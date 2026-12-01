@@ -22,7 +22,11 @@ import {
 import { sendBulkInstallPackages, sendGetPackagePolicies, useConfig } from '../../../../../hooks';
 import { SelectedPolicyTab } from '../../components';
 
-import { createAgentPolicyIfNeeded, useOnSubmit, updateAgentlessCloudConnectorConfig } from './form';
+import {
+  createAgentPolicyIfNeeded,
+  useOnSubmit,
+  updateAgentlessCloudConnectorConfig,
+} from './form';
 import { useAwsOnboardingTelemetry } from './aws_onboarding_telemetry';
 
 type MockFn = jest.MockedFunction<any>;
