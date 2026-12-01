@@ -102,8 +102,9 @@ describe('FindPatternsButton', () => {
       configured: 'event.time',
       expected: 'event.time',
     },
-    { dates: ['created', '@timestamp'], configured: 'dropped', expected: '@timestamp' },
-    { dates: ['created'], configured: undefined, expected: 'created' },
+    { dates: ['created', '@timestamp'], configured: 'dropped', expected: undefined },
+    { dates: ['created'], configured: undefined, expected: undefined },
+    { dates: ['created'], configured: 'empty_date', expected: undefined },
     { dates: [], configured: '@timestamp', expected: undefined },
   ])(
     'groups using the available date columns ($dates)',

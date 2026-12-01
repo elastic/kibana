@@ -87,13 +87,11 @@ export const FindPatternsButton = () => {
         iconType="bulb"
         onClick={() => {
           scopedEBTManager.trackFindPatternsClick();
-          const dates = dataSource.resultColumns.filter(
-            ({ isNull, meta }) => !isNull && meta.esType === 'date'
+          // A different sparkline date field would change Discover's time filter for this query.
+          const timeField = dataSource.resultColumns.find(
+            ({ name, isNull, meta }) =>
+              name === dataSource.timeFieldName && !isNull && meta.esType === 'date'
           );
-          const timeField =
-            dates.find(({ name }) => name === dataSource.timeFieldName) ??
-            dates.find(({ name }) => name === '@timestamp') ??
-            dates[0];
           dispatch(
             updateESQLQuery({
               queryOrUpdater: (esql) => findPatterns(esql, field, timeField?.name),
