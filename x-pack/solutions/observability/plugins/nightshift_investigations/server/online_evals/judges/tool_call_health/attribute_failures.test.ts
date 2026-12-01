@@ -41,8 +41,8 @@ describe('attributeFailures', () => {
     expect(failure).toMatchObject({ source: 'our_text', foundIn: ['connectors.md'] });
   });
 
-  it('does not point at our text for a path missing from Agent Builder bash', () => {
-    const [failure] = attributeFailures(
+  it('puts a sandbox path tried with Agent Builder bash on the environment, not our text', () => {
+    const failures = attributeFailures(
       [
         {
           call: 1,
@@ -50,12 +50,13 @@ describe('attributeFailures', () => {
           subject: '/workspace/connectors.md',
           subjectKind: 'path',
         },
+        { call: 1, cause: 'missing_path', subject: '/tmp/out.json', subjectKind: 'path' },
       ],
       [{ tool_id: 'bash', result: [] }],
       [{ source: 'investigator.md', text: 'Read `/workspace/connectors.md` first.' }]
     );
 
-    expect(failure.source).toBe('agent');
+    expect(failures.map(({ source }) => source)).toEqual(['environment', 'agent']);
   });
 
   it('only counts a missing command our text runs as a command', () => {
@@ -149,22 +150,22 @@ describe('attributeFailures', () => {
     expect(failure.source).toBe('environment');
   });
 
-  it('tags each cause and source once, from the allowed vocabulary', () => {
+  it('tags each cause with its source once, from the allowed vocabulary', () => {
     const failures = attributeFailures(
       [
         { call: 1, cause: 'auth' },
         { call: 2, cause: 'auth' },
         { call: 3, cause: 'query_error', subject: 'first', subjectKind: 'query_word' },
+        { call: 4, cause: 'query_error', subject: 'LIMIT', subjectKind: 'query_word' },
       ],
       [],
       ourText
     );
 
     expect(failureTags(failures)).toEqual([
-      'cause:auth',
-      'cause:query_error',
-      'source:environment',
-      'source:our_warning',
+      'failure:auth:environment',
+      'failure:query_error:our_warning',
+      'failure:query_error:agent',
     ]);
     expect(FAILURE_TAGS.every((tag) => ALLOWED_SCORE_TAGS.has(tag))).toBe(true);
   });

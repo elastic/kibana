@@ -53,7 +53,7 @@ describe('nightshift_tool_call_health', () => {
         score: 1,
         label: '1/2',
         explanation: 'The query was rejected.',
-        metadata: { tags: ['cause:other_error', 'source:agent'] },
+        metadata: { tags: ['failure:other_error:agent'] },
       },
       {
         name: 'tool_calls_empty',
@@ -82,7 +82,7 @@ describe('nightshift_tool_call_health', () => {
       },
     ]);
 
-    expect(scores[0].metadata).toEqual({ tags: ['cause:missing_path', 'source:our_text'] });
+    expect(scores[0].metadata).toEqual({ tags: ['failure:missing_path:our_text'] });
     expect(scores[0].explanation).toBe(
       'Our guidance: call 1 used `/workspace/.connector-docs/elastic.md` from investigator instructions, which the sandbox lacked. Call 1 read a guide that does not exist.'
     );
@@ -109,7 +109,7 @@ describe('nightshift_tool_call_health', () => {
     ]);
 
     // The subject isn't in call 1's arguments, call 2's cause is unknown and call 3 didn't fail.
-    expect(scores[0].metadata).toEqual({ tags: ['cause:query_error', 'source:agent'] });
+    expect(scores[0].metadata).toEqual({ tags: ['failure:query_error:agent'] });
     expect(scores[0].explanation).toBe('calls 1, 2');
   });
 
@@ -133,7 +133,7 @@ describe('nightshift_tool_call_health', () => {
       },
     ]);
 
-    expect(scores[0].metadata).toEqual({ tags: ['cause:rate_limited', 'source:environment'] });
+    expect(scores[0].metadata).toEqual({ tags: ['failure:rate_limited:environment'] });
   });
 
   it('drops a malformed cause without losing the counts', async () => {

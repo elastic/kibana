@@ -12,7 +12,8 @@ import { FAILURE_CAUSES, REMOTE_CAUSES, toResults, type DetectedFailure } from '
 /**
  * Who a failure points at. `our_text` is the one to fix in code: our guidance names something
  * the sandbox didn't have. `our_warning` means our guidance already warns about it and the agent
- * still tripped, so rewording it again is unlikely to help.
+ * still tripped, so rewording it again is unlikely to help. `environment` is a remote service
+ * refusing, or a `/workspace` path tried outside the sandbox.
  */
 export const FAILURE_SOURCES = [
   'our_text',
@@ -80,8 +81,12 @@ export const attributeFailures = (
         : { ...failure, source: 'agent', foundIn: [] };
     }
     // Only a call that ran in the sandbox shows the sandbox lacks a name. Agent Builder's own
-    // `bash` and file tools have a `/workspace` of their own, without the sandbox's files.
+    // `bash` and file tools have a `/workspace` of their own, without the sandbox's files, so a
+    // `/workspace` path missing there is down to the environment.
     const inSandbox = steps[failure.call - 1]?.tool_id?.startsWith(SANDBOX_TOOL_PREFIX) ?? false;
+    if (!inSandbox && subjectKind === 'path' && subject && /^\/workspace(?:\/|$)/.test(subject)) {
+      return { ...failure, source: 'environment', foundIn: [] };
+    }
     if (subject && subjectKind && subjectKind !== 'query_word' && inSandbox) {
       const asCommand = subjectKind === 'command';
       const inOurs = findInText(ourText, subject, { asCommand });
@@ -97,15 +102,15 @@ export const attributeFailures = (
   });
 };
 
-/** One tag per cause and per source, from fixed vocabularies, so no customer text gets in. */
+/**
+ * One `failure:<cause>:<source>` tag per pair the round had, from fixed vocabularies, so no
+ * customer text gets in. Separate cause and source tags would let a filter on both match a round
+ * that had each only with something else.
+ */
 export const failureTags = (failures: readonly AttributedFailure[]): string[] => [
-  ...new Set([
-    ...failures.map(({ cause }) => `cause:${cause}`),
-    ...failures.map(({ source }) => `source:${source}`),
-  ]),
+  ...new Set(failures.map(({ cause, source }) => `failure:${cause}:${source}`)),
 ];
 
-export const FAILURE_TAGS: readonly string[] = [
-  ...FAILURE_CAUSES.map((cause) => `cause:${cause}`),
-  ...FAILURE_SOURCES.map((source) => `source:${source}`),
-];
+export const FAILURE_TAGS: readonly string[] = FAILURE_CAUSES.flatMap((cause) =>
+  FAILURE_SOURCES.map((source) => `failure:${cause}:${source}`)
+);
