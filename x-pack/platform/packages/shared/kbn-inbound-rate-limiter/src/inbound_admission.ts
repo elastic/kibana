@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { assertPositiveInteger } from './assert_positive_integer';
+
 export interface InboundAdmissionConfig {
   enabled: boolean;
   maxInFlight: number;
@@ -21,7 +23,10 @@ export class InboundAdmission {
   private inFlight = 0;
   private readonly keyInFlight = new Map<string, number>();
 
-  constructor(private readonly config: InboundAdmissionConfig) {}
+  constructor(private readonly config: InboundAdmissionConfig) {
+    assertPositiveInteger('maxInFlight', config.maxInFlight);
+    assertPositiveInteger('maxInFlightPerKey', config.maxInFlightPerKey);
+  }
 
   /**
    * Reserves a slot when both caps have room. `release` drops both counts once.

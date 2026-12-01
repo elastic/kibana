@@ -224,11 +224,18 @@ describe('InboundRateLimiter', () => {
     expect(limiter.consume('target', 'c1')).toEqual({ allowed: true });
   });
 
-  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
-    'rejects a window of %p ms',
-    (windowMs) => {
-      expect(() => new InboundRateLimiter(config({ target: { limit: 1, windowMs } }))).toThrow(
-        `[target] windowMs must be a positive number, got ${windowMs}`
+  it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rejects %p as a window, a limit, or the key cap',
+    (value) => {
+      const message = `must be an integer of at least 1, got ${value}`;
+      expect(
+        () => new InboundRateLimiter(config({ target: { limit: 1, windowMs: value } }))
+      ).toThrow(`[target.windowMs] ${message}`);
+      expect(
+        () => new InboundRateLimiter(config({ target: { limit: value, windowMs: WINDOW_MS } }))
+      ).toThrow(`[target.limit] ${message}`);
+      expect(() => new InboundRateLimiter(config({ maxKeys: value }))).toThrow(
+        `[maxKeys] ${message}`
       );
     }
   );

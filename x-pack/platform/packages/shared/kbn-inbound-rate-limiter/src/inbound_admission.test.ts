@@ -83,4 +83,14 @@ describe('InboundAdmission', () => {
     expect(admission.tryAdmit('a').allowed).toBe(true);
     expect(admission.tryAdmit('b').allowed).toBe(true);
   });
+
+  it.each([0, 0.5, Number.NaN, Number.POSITIVE_INFINITY])('rejects %p as a cap', (value) => {
+    const message = `must be an integer of at least 1, got ${value}`;
+    expect(() => new InboundAdmission(config({ maxInFlight: value }))).toThrow(
+      `[maxInFlight] ${message}`
+    );
+    expect(() => new InboundAdmission(config({ maxInFlightPerKey: value }))).toThrow(
+      `[maxInFlightPerKey] ${message}`
+    );
+  });
 });
