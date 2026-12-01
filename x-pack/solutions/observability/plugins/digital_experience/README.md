@@ -53,12 +53,12 @@ on serverless and stateful.
 - **Framework:** React Native will be marked by `elastic.app.framework.name`, pending the SDK team's
   review of the names; nothing reads it yet.
 - **Row metrics** (ES|QL, `server/routes/applications/mobile/`): sessions (distinct `session.id`),
-  users (distinct `app.installation.id`), error rate (exceptions per session), last seen, and the
-  latest release. The server returns rows by sessions, capped at 1,000; the table sorts them by
-  ingest (see [Ingest](#ingest)) once it loads. Crash-free sessions is `null`
-  ("Not enough data") until a crash is defined and session start reaches the SDKs. The latest
-  release query filters on the listed `service.name`s through the request's Query DSL `terms`
-  filter, so its ES|QL text is the same on every request.
+  users (distinct `app.installation.id`), crash-free sessions (share of sessions without a crash,
+  with two decimals and its percentage-point change against the previous period), error rate
+  (exceptions per session), last seen, and the latest release. The server returns rows by sessions,
+  capped at 1,000; the table sorts them by ingest (see [Ingest](#ingest)) once it loads. Both the
+  latest release query and the previous-period crash query filter on the listed `service.name`s
+  through the request's Query DSL `terms` filter, so their ES|QL text is the same on every request.
 - **Queries:** built with the `@elastic/esql` composer (`common/mobile/`: the fields and computed
   columns, the mobile documents, the filters, the KPIs and the Discover query; and
   `server/lib/mobile/queries.ts`) and run through the plugin's traced Elasticsearch client, one APM
@@ -89,8 +89,9 @@ on serverless and stateful.
   web data alone, with a tab back); otherwise the list shows the only kind there is, so going back
   from a mobile application never opens an empty Web tab. The Mobile tab has its own table (the
   name with a badge per platform, from `@kbn/custom-icons`, latest release, sessions, users,
-  crash-free sessions, error rate with two decimals, last seen; Users and Error rate explain
-  themselves in a header tooltip), a Platform filter (`platformFilter`: Android or iOS) and,
+  crash-free sessions with two decimals, error rate with two decimals, last seen; Users,
+  Crash-free sessions and Error rate explain themselves in a header tooltip), a Platform filter
+  (`platformFilter`: Android or iOS) and,
   without mobile data, links to the EDOT Android and iOS docs. Each tab's filter applies only on
   its tab: picking a tab clears the other's, and one that arrives in a URL is ignored for the other
   tab's rows, count and links. A failed or partial mobile search is reported in
@@ -115,14 +116,18 @@ on serverless and stateful.
   never moves the page. The filters are in the URL, so a reload or a shared link keeps them; the
   router drops a value longer than the KPI route accepts (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
-  URL, so a reload or Share keeps it) and the KPI row (sessions, users, error rate, average cold
-  start, average warm start; see **App start** below), then the **Release health**, **Stability**
-  and **Performance** sections. The crash-free card and the sections of the sibling issues (users,
-  views) join the page as those issues fill them, rather than showing placeholders. Every KPI uses
-  `ComparedKpiPanel`: the current value and a tooltip with the calculation and, with Compare on, its change against the previous
-  period of equal length and the previous value. The error rate shows with two decimals in the user's
-  number locale (`formatErrorRate`), as in the release table and its chart. A relative change shows one decimal at most
-  (`+3.9%`), whatever the percent pattern. A change's sign and color follow the rounded value
+  URL, so a reload or Share keeps it) and the KPI row (sessions, users, crash rate, crash-free
+  sessions, crash-free users, error rate, average cold start, average warm start; see **Crash rate
+  and crash-free shares** and **App start** below), then the **Release health**, **Stability**
+  and **Performance** sections. The sections of the sibling issues (users, views) join the page as
+  those issues fill them, rather than showing placeholders. Every KPI uses
+  `ComparedKpiPanel`: the current value and a tooltip with the calculation and, with Compare on, its
+  change against the previous period of equal length and the previous value. Crash rate, crash-free
+  sessions and crash-free users show with two decimals (`formatPrecisePercent`, e.g. `99.50%`), as
+  a move from `99.9%` to `99.2%` is a real regression that one decimal hides, and compare in
+  percentage points (`pp`). The error rate shows with two decimals in the user's number locale
+  (`formatErrorRate`), as in the release table and its chart. A relative change shows one decimal at
+  most (`+3.9%`), whatever the percent pattern. A change's sign and color follow the rounded value
   shown, so one that rounds to 0 reads `0%` with a neutral badge. A warning shows when the user
   can't read every OTel index, as the counts may then miss data. Without mobile data it links to
   the EDOT Android and iOS setup docs, unless the user can't read every OTel index: then it says
@@ -136,44 +141,62 @@ on serverless and stateful.
   and release filters) and releases (on the selected OS), each with its sessions, and the
   platforms and environments.
 - **Release health** (`mobile_overview/release_health/`), below the KPI row and only when it
-  shows: a table of sessions, users and error rate (exceptions per session, as the KPI row) per
-  release, the error rate over time by release, and the release adoption (sessions per release,
-  stacked), the charts with a marker where each release first appears. Releases are grouped as the
-  **top 5 by sessions** in the range, and **Other** for the rest (last in the table, left out when
-  nothing falls outside the top 5; with a release filter there is one group). A release needs
-  **100 sessions** (`MIN_RELEASE_SESSIONS`) in the range for an error rate: below it the table
-  shows "Not enough data" and the error rate chart leaves the release out. The chart also leaves a
-  gap for a time bucket with fewer than 10 sessions (`MIN_BUCKET_SESSIONS`), where one exception
-  would swing the rate from 0 to a spike; with no point left to draw, it says why. The charts'
-  buckets line up with the user's time zone, as the other time charts': the route takes
-  `timeZone` and sends it as the ES|QL request's `time_zone`, which `TBUCKET` follows (local
-  midnight for days, weeks and months, local alignment for fixed intervals); the series counts
-  sessions and exceptions only. Every release gets every bucket of the range: `TBUCKET` leaves out
-  the empty ones, so a `size: 0` date histogram (`min_doc_count: 0`, `extended_bounds`, same time
-  zone) lists them all, both of an hour repeated when clocks fall back included, and the route fills
-  them with no sessions and no error rate, so the charts never draw across them. A release **first appears** at its first document with
-  that `service.version` in the selected environment: its first one in the range, which comes
-  with its stats, unless it has one in the 30 days before the range, which a separate query checks
-  over those days only; one seen before the range start gets no marker, and releases first seen in the same bucket
-  share one (e.g. `2.3.0, 2.2.1`, or `2.3.0 +2` for more). The section loads apart from the KPIs
-  (`GET .../mobile_applications/{serviceName}/releases`, the KPI route's params and `timeZone`)
-  and has its own error state with a retry; the toolbar's refresh reloads both. The route ranks
-  the releases with their stats in one query (one more than the top 5, which tells whether any are
-  left for "Other", whose stats a second query counts only then), then reads the series, capped at
-  10,000 rows, and the releases seen before the range; with the release filter, all at once.
-  Releases with equal sessions keep their order (the highest first) and their colours, which follow
-  every release's rank, so a release keeps its colour when the page is filtered to it; the table's
-  sort survives a reload.
+  shows: a table of sessions, users, crash rate and error rate (exceptions per session, as the KPI
+  row) per release, the crash rate over time by release, the error rate over time by release, and
+  the release adoption (sessions per release, stacked), the charts with a marker where each release
+  first appears. Releases are grouped as the **top 5 by sessions** in the range, and **Other** for
+  the rest (last in the table, left out when nothing falls outside the top 5; with a release filter
+  there is one group). A release needs **100 sessions** (`MIN_RELEASE_SESSIONS`) in the range for a
+  crash or error rate: below it the table shows "Not enough data" and the rate charts leave the
+  release out. Both rate charts also leave a gap for a time bucket with fewer than 10 sessions
+  (`MIN_BUCKET_SESSIONS`), where one crash or exception would swing the rate from 0 to a spike; with
+  no point left to draw, they say why. The charts' buckets line up with the user's time zone, as the
+  other time charts': the route takes `timeZone` and sends it as the ES|QL request's `time_zone`,
+  which `TBUCKET` follows (local midnight for days, weeks and months, local alignment for fixed
+  intervals); the series counts sessions, crashed sessions and exceptions. Every release gets every
+  bucket of the range: `TBUCKET` leaves out the empty ones, so a `size: 0` date histogram
+  (`min_doc_count: 0`, `extended_bounds`, same time zone) lists them all, both of an hour repeated
+  when clocks fall back included, and the route fills them with no sessions and no rates, so the
+  charts never draw across them. A release **first appears** at its first document with that
+  `service.version` in the selected environment: its first one in the range, which comes with its
+  stats, unless it has one in the 30 days before the range, which a separate query checks over those
+  days only; one seen before the range start gets no marker, and releases first seen in the same
+  bucket share one (e.g. `2.3.0, 2.2.1`, or `2.3.0 +2` for more). The section loads apart from the
+  KPIs (`GET .../mobile_applications/{serviceName}/releases`, the KPI route's params and `timeZone`)
+  and has its own error state with a retry; the toolbar's refresh reloads both. The route ranks the
+  releases with their stats in one query (one more than the top 5, which tells whether any are left
+  for "Other", whose stats a second query counts only then), then reads the series, capped at 10,000
+  rows, and the releases seen before the range; with the release filter, all at once. Releases with
+  equal sessions keep their order (the highest first) and their colours, which follow every
+  release's rank, so a release keeps its colour when the page is filtered to it; the table's sort
+  survives a reload.
   The table, in a bordered panel like the KPIs and charts, shows each release's share of the
-  sessions (none while filtered by a release, where it would read 100%), sorts by sessions, users
-  or error rate ("Other" stays last) and shows the error rate with two decimals; a release filters
-  the page by it (the `release` filter; not one longer than `MAX_RELEASE_LENGTH`, which the URL and
-  the routes reject, as the release picker leaves it out), and the selected one shows as a pill whose cross takes
-  the filter off. Each chart has a one-line header (an `h3` and an info tip with the
-  calculation), so both plots line up, and a legend below it (hover a release to spotlight it,
-  click to hide it); dragging over one narrows the time range. Session shares show one decimal at
-  most (`formatKpiPercent`). The table also shows each release's average cold start (see **App
-  start**). The crash rate (#64) joins the table's columns and the charts later.
+  sessions (none while filtered by a release, where it would read 100%), sorts by sessions, users,
+  crash rate, error rate or cold start ("Other" stays last) and shows the crash and error rates with
+  two decimals; a release filters the page by it (the `release` filter; not one longer than
+  `MAX_RELEASE_LENGTH`, which the URL and the routes reject, as the release picker leaves it out),
+  and the selected one shows as a pill whose cross takes the filter off. Each chart has a one-line
+  header (an `h3` and an info tip with the calculation), so all three plots line up, and a legend
+  below it (hover a release to spotlight it, click to hide it); dragging over one narrows the time
+  range. Session shares show one decimal at most (`formatKpiPercent`). The table also shows each
+  release's average cold start (see **App start**).
+- **Crash rate and crash-free shares** (`common/mobile/crash_rate.ts`,
+  `mobile_overview/stability/`). A crash is an `app.crash` log event (or legacy `crash` from older
+  EDOT iOS) that was not sent more than 24 hours after it happened (`NOT COALESCE(SENT_LATE,
+  false)` from `common/mobile/crash_time.ts`, matching the Crashes tab and session summaries). ANRs,
+  hangs and handled `exception` events are not crashes, which the tooltips state explicitly. Total
+  sessions and users come from all mobile documents (`COUNT_DISTINCT(session.id)` and
+  `COUNT_DISTINCT(app.installation.id)`), without requiring `session.start`, so mid-session
+  entry, span-only sessions and EDOT React Native work alike, and a crash loop in one session or on
+  one device counts once; shares are clamped to `[0, 1]` so HyperLogLog++ estimates above the
+  precision threshold never exceed 100% or drop below 0%. Below Release health, the **Stability**
+  section draws the **Crash rate over time** from
+  `GET .../mobile_applications/{serviceName}/crash_rate` (same params as `/releases` and
+  `/app_starts`), filling empty buckets with `null` so gaps are preserved and showing `{crashed} of
+  {total} sessions crashed` in the hover tooltip. Both the Stability crash rate chart and the
+  Release health crash rate chart zoom their y-axis to the observed rate range (`getZoomedRateDomain`)
+  with two-decimal ticks, so sub-percent regressions stay legible instead of hugging the baseline of
+  a `0%–100%` axis.
 - **App start** (`common/mobile/app_starts.ts`). Our definition: the duration the SDK reports in
   the `elastic.app.start` log event (`attributes.elastic.app.start.duration`, in milliseconds), from
   the launch to the first frame. A **cold** start (`start.type: cold`) starts the app's process; a

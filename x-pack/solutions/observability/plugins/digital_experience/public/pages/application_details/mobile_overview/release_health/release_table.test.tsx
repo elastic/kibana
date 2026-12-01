@@ -29,6 +29,7 @@ const RELEASES: MobileReleaseRow[] = [
     isOther: false,
     sessions: 600,
     users: 150,
+    crashRate: 0.005,
     errorRate: 0.256,
     coldStart: 2600,
     coldStarts: 120,
@@ -38,6 +39,7 @@ const RELEASES: MobileReleaseRow[] = [
     isOther: false,
     sessions: 300,
     users: 200,
+    crashRate: 0,
     errorRate: 0.1,
     coldStart: null,
     coldStarts: 0,
@@ -47,6 +49,7 @@ const RELEASES: MobileReleaseRow[] = [
     isOther: false,
     sessions: 60,
     users: 40,
+    crashRate: null,
     errorRate: null,
     coldStart: null,
     coldStarts: 0,
@@ -56,6 +59,7 @@ const RELEASES: MobileReleaseRow[] = [
     isOther: true,
     sessions: 40,
     users: 500,
+    crashRate: null,
     errorRate: null,
     coldStart: null,
     coldStarts: 0,
@@ -103,12 +107,14 @@ beforeEach(() => {
 });
 
 describe('ReleaseTable', () => {
-  it('has a column for the release, sessions, users, error rate and cold start', () => {
+  it('has a column for the release, sessions, users, crash rate, error rate and cold start', () => {
     renderTable();
 
-    ['Release', 'Sessions', 'Users', 'Error rate', 'Avg. cold start'].forEach((name) => {
-      expect(screen.getByRole('columnheader', { name: new RegExp(name) })).toBeInTheDocument();
-    });
+    ['Release', 'Sessions', 'Users', 'Crash rate', 'Error rate', 'Avg. cold start'].forEach(
+      (name) => {
+        expect(screen.getByRole('columnheader', { name: new RegExp(name) })).toBeInTheDocument();
+      }
+    );
   });
 
   it('labels the "Other" row, and keeps it last', () => {
@@ -126,6 +132,7 @@ describe('ReleaseTable', () => {
             isOther: false,
             sessions: 11,
             users: 1,
+            crashRate: null,
             errorRate: null,
             coldStart: null,
             coldStarts: 0,
@@ -135,6 +142,7 @@ describe('ReleaseTable', () => {
             isOther: false,
             sessions: 1,
             users: 1,
+            crashRate: null,
             errorRate: null,
             coldStart: null,
             coldStarts: 0,
@@ -161,6 +169,23 @@ describe('ReleaseTable', () => {
 
     expect(row('2.0.0')).toHaveTextContent('600 (60%)');
     expect(row('')).toHaveTextContent('40 (4%)');
+  });
+
+  it('shows the crash rate with two decimals, and "Not enough data" below the floor', async () => {
+    renderTable();
+
+    const crashRate = (release: string) =>
+      within(row(release)).getByTestId('digitalExperienceMobileReleaseCrashRate');
+    expect(crashRate('2.0.0')).toHaveTextContent('0.50%');
+    expect(crashRate('1.5.0')).toHaveTextContent('0.00%');
+    expect(crashRate('1.0.0')).toHaveTextContent('Not enough data');
+    expect(crashRate('')).toHaveTextContent('Not enough data');
+
+    const header = screen.getByRole('columnheader', { name: /Crash rate/ });
+    fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      /ANRs, hangs and handled exceptions are not counted as crashes\./
+    );
   });
 
   it('shows the error rate with two decimals, and "Not enough data" below the floor', () => {
@@ -205,8 +230,9 @@ describe('ReleaseTable', () => {
   it('shows no share while filtered by a release, which would always read 100%', () => {
     renderTable('2.0.0');
 
-    expect(row('2.0.0')).toHaveTextContent('600');
-    expect(row('2.0.0')).not.toHaveTextContent('%');
+    const [sessionsCell] = within(row('2.0.0')).getAllByRole('cell');
+    expect(sessionsCell).toHaveTextContent('600');
+    expect(sessionsCell).not.toHaveTextContent('%');
   });
 
   it('has no filter on "Other", which is no release', () => {
@@ -226,6 +252,7 @@ describe('ReleaseTable', () => {
             isOther: false,
             sessions: 1,
             users: 1,
+            crashRate: null,
             errorRate: null,
             coldStart: null,
             coldStarts: 0,
@@ -266,6 +293,7 @@ describe('sortReleases', () => {
       isOther: false,
       sessions: 10,
       users: 1,
+      crashRate: null,
       errorRate: null,
       coldStart: null,
       coldStarts: 0,
@@ -277,11 +305,13 @@ describe('sortReleases', () => {
     expect(order('desc')).toEqual(['2.0.0', '1.5.0', '1.0.0']);
   });
 
-  it('puts the releases without an error rate after the others, either way, and "Other" last', () => {
-    const order = (direction: 'asc' | 'desc') =>
-      sortReleases(RELEASES, { field: 'errorRate', direction }).map(({ release }) => release);
+  it('puts the releases without a crash or error rate after the others, either way, and "Other" last', () => {
+    for (const field of ['crashRate', 'errorRate'] as const) {
+      const order = (direction: 'asc' | 'desc') =>
+        sortReleases(RELEASES, { field, direction }).map(({ release }) => release);
 
-    expect(order('desc')).toEqual(['2.0.0', '1.5.0', '1.0.0', OTHER_RELEASE_KEY]);
-    expect(order('asc')).toEqual(['1.5.0', '2.0.0', '1.0.0', OTHER_RELEASE_KEY]);
+      expect(order('desc')).toEqual(['2.0.0', '1.5.0', '1.0.0', OTHER_RELEASE_KEY]);
+      expect(order('asc')).toEqual(['1.5.0', '2.0.0', '1.0.0', OTHER_RELEASE_KEY]);
+    }
   });
 });

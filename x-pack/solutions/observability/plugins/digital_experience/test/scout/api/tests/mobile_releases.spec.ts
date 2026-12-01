@@ -45,13 +45,14 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
 
       expect(response).toHaveStatusCode(200);
       const { releases, series, markers, histogram } = response.body as MobileReleasesResponse;
-      // Four sessions, below the floor of 100 for an error rate.
+      // Four sessions, below the floor of 100 for a crash or error rate.
       expect(releases).toStrictEqual([
         {
           release: '1.0.0',
           isOther: false,
           sessions: 4,
           users: 3,
+          crashRate: null,
           errorRate: null,
           coldStart: null,
           coldStarts: 0,
@@ -123,6 +124,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         isOther: false,
         sessions: 2,
         users: 2,
+        crashRate: null,
         errorRate: null,
         coldStart: null,
         coldStarts: 0,
@@ -137,6 +139,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         isOther: true,
         sessions: 1,
         users: 1,
+        crashRate: null,
         errorRate: null,
         coldStart: null,
         coldStarts: 0,
@@ -153,8 +156,8 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
       // still one session
       const otherSeries = series[5];
       expect(otherSeries.points.filter(({ sessions }) => sessions > 0)).toStrictEqual([
-        { timestamp: Date.parse(TIMESTAMP), sessions: 1, errorRate: null },
-        { timestamp: Date.parse(LATER_TIMESTAMP), sessions: 1, errorRate: null },
+        { timestamp: Date.parse(TIMESTAMP), sessions: 1, crashRate: null, errorRate: null },
+        { timestamp: Date.parse(LATER_TIMESTAMP), sessions: 1, crashRate: null, errorRate: null },
       ]);
     }
   );
@@ -171,13 +174,14 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
 
       expect(response).toHaveStatusCode(200);
       const { releases, series } = response.body as MobileReleasesResponse;
-      // An exception in every tenth of its sessions, all in the same minute, one with two events
+      // An exception in every tenth of its sessions (none a crash), all in the same minute, one with two events
       expect(releases).toStrictEqual([
         {
           release: BUSY_RELEASE,
           isOther: false,
           sessions: BUSY_SESSIONS,
           users: BUSY_SESSIONS,
+          crashRate: 0,
           errorRate: 0.1,
           // The guard leaves out the background launch, and `hot` counts in no average
           coldStart: BUSY_COLD_START.avg,
@@ -185,7 +189,12 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         },
       ]);
       expect(series[0].points.filter(({ sessions }) => sessions > 0)).toStrictEqual([
-        { timestamp: Date.parse(TIMESTAMP), sessions: BUSY_SESSIONS, errorRate: 0.1 },
+        {
+          timestamp: Date.parse(TIMESTAMP),
+          sessions: BUSY_SESSIONS,
+          crashRate: 0,
+          errorRate: 0.1,
+        },
       ]);
     }
   );
@@ -217,8 +226,8 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           (_, index) => Date.parse(THIRTY_DAYS.start) + index * twelveHours
         ).map((timestamp) =>
           timestamp === populated
-            ? { timestamp, sessions: BUSY_SESSIONS, errorRate: 0.1 }
-            : { timestamp, sessions: 0, errorRate: null }
+            ? { timestamp, sessions: BUSY_SESSIONS, crashRate: 0, errorRate: 0.1 }
+            : { timestamp, sessions: 0, crashRate: null, errorRate: null }
         )
       );
     }

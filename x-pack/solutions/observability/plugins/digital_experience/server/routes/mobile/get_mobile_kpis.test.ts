@@ -28,6 +28,9 @@ describe('getMobileKpis', () => {
     });
 
     expect(kpis.hasData).toBe(false);
+    expect(kpis.crashRate).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.crashFreeSessions).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.crashFreeUsers).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.errorRate.value).toBeNull();
     expect(kpis.coldStart).toEqual({
       value: null,
@@ -89,7 +92,18 @@ describe('getMobileKpis', () => {
   it('compares the period with the previous one on the OS, and lists the picker options', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query
-      .mockResolvedValueOnce(esqlResponse([{ docs: 20, sessions: 4, users: 2, exceptions: 2 }]))
+      .mockResolvedValueOnce(
+        esqlResponse([
+          {
+            docs: 20,
+            sessions: 4,
+            users: 2,
+            exceptions: 2,
+            crashed_sessions: 1,
+            crashed_users: 1,
+          },
+        ])
+      )
       .mockResolvedValueOnce(esqlResponse([{ docs: 10, sessions: 2, users: 2, exceptions: 0 }]))
       .mockResolvedValueOnce(
         esqlResponse([
@@ -119,6 +133,9 @@ describe('getMobileKpis', () => {
         hasData: true,
         sessions: { value: 4, previous: 2, delta: 2 },
         users: { value: 2, previous: 2, delta: 0 },
+        crashRate: { value: 0.25, previous: 0, delta: 0.25 },
+        crashFreeSessions: { value: 0.75, previous: 1, delta: -0.25 },
+        crashFreeUsers: { value: 0.5, previous: 1, delta: -0.5 },
         errorRate: { value: 0.5, previous: 0, delta: 0.5 },
         // The picker options, with the sessions their queries count.
         releases: [
@@ -133,8 +150,6 @@ describe('getMobileKpis', () => {
         environments: ['production'],
       })
     );
-    // No crash-free sessions until a crash is defined (#64), rather than a value that's always empty.
-    expect(kpis).not.toHaveProperty('crashFreeSessions');
     const [[currentRequest], [previousRequest], [releasesRequest], [osRequest]] =
       client.esql.query.mock.calls;
     // The previous period has the same length and ends, exclusive, where the range starts.

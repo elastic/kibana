@@ -1,0 +1,91 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  createTracedEsClientMock,
+  esqlResponse,
+} from '../../lib/create_digital_experience_traced_es_client.test_helpers';
+import { getMobileCrashRate } from './get_mobile_crash_rate';
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const START = 40 * DAY;
+const END = START + 3 * HOUR;
+
+const setup = ({
+  rows = [],
+  buckets = [],
+}: {
+  rows?: Array<Record<string, unknown>>;
+  buckets?: number[];
+}) => {
+  const { client, esClient } = createTracedEsClientMock();
+  client.esql.query.mockResolvedValue(esqlResponse(rows) as never);
+  client.search.mockResolvedValue({
+    aggregations: { buckets: { buckets: buckets.map((key) => ({ key, doc_count: 0 })) } },
+  } as never);
+  const run = () =>
+    getMobileCrashRate({
+      esClient,
+      filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' },
+      start: START,
+      end: END,
+      environment: 'production',
+      timeZone: 'Europe/Madrid',
+    });
+  return { client, run };
+};
+
+const bucket = (timestamp: number) => new Date(timestamp).toISOString();
+
+describe('getMobileCrashRate', () => {
+  it('returns no points without sessions, and searches no empty buckets', async () => {
+    const { client, run } = setup({
+      rows: [{ bucket: bucket(START), sessions: 0, crashed_sessions: 0 }],
+      buckets: [START, START + HOUR],
+    });
+
+    expect((await run()).points).toEqual([]);
+    expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it('computes the crash rate per bucket and fills empty buckets with a null rate', async () => {
+    const { run } = setup({
+      rows: [
+        { bucket: bucket(START), sessions: 200, crashed_sessions: 1 },
+        { bucket: bucket(START + 2 * HOUR), sessions: 50, crashed_sessions: 0 },
+      ],
+      buckets: [START, START + HOUR, START + 2 * HOUR],
+    });
+
+    const { points } = await run();
+
+    expect(points).toEqual([
+      { timestamp: START, sessions: 200, crashedSessions: 1, crashRate: 0.005 },
+      { timestamp: START + HOUR, sessions: 0, crashedSessions: 0, crashRate: null },
+      { timestamp: START + 2 * HOUR, sessions: 50, crashedSessions: 0, crashRate: 0 },
+    ]);
+  });
+
+  it('queries both OTel streams in the requested time zone without requiring session.start', async () => {
+    const { client, run } = setup({
+      rows: [{ bucket: bucket(START), sessions: 4, crashed_sessions: 1 }],
+    });
+
+    await run();
+
+    const [[request]] = client.esql.query.mock.calls;
+    expect(request.query).toContain('FROM traces-*.otel-*, logs-*.otel-*');
+    expect(request.query).not.toContain('session.start');
+    expect(request.time_zone).toBe('Europe/Madrid');
+    expect(request.params).toEqual([
+      { service_name: 'shop-mobile' },
+      { os_name: 'iOS' },
+      { release: '2.0.0' },
+    ]);
+  });
+});

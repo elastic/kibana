@@ -66,12 +66,13 @@ const setup = ({
 const stats = (
   release: string,
   sessions: number,
-  { exceptions = 0, users = 1, firstSeen = START + HOUR } = {}
+  { exceptions = 0, crashedSessions = 0, users = 1, firstSeen = START + HOUR } = {}
 ) => ({
   release,
   sessions,
   users,
   exceptions,
+  crashed_sessions: crashedSessions,
   first_seen: new Date(firstSeen).toISOString(),
 });
 
@@ -140,11 +141,11 @@ describe('getMobileReleases', () => {
     expect(releases.map(({ release }) => release)).toEqual(['2.0.0', '1.5.0', '1.0.0']);
   });
 
-  it('shows an error rate from 100 sessions: 99 has none', async () => {
+  it('shows crash and error rates from 100 sessions: 99 has none', async () => {
     const { run } = setup({
       stats: [
-        stats('1', 100, { exceptions: 25, users: 10 }),
-        stats('2', 99, { exceptions: 25, users: 9 }),
+        stats('1', 100, { exceptions: 25, crashedSessions: 1, users: 10 }),
+        stats('2', 99, { exceptions: 25, crashedSessions: 1, users: 9 }),
       ],
     });
 
@@ -156,6 +157,7 @@ describe('getMobileReleases', () => {
         isOther: false,
         sessions: 100,
         users: 10,
+        crashRate: 0.01,
         errorRate: 0.25,
         coldStart: null,
         coldStarts: 0,
@@ -165,6 +167,7 @@ describe('getMobileReleases', () => {
         isOther: false,
         sessions: 99,
         users: 9,
+        crashRate: null,
         errorRate: null,
         coldStart: null,
         coldStarts: 0,
@@ -236,7 +239,7 @@ describe('getMobileReleases', () => {
     expect(requests('series')[0].query).toContain('IN ("2.0.0")');
   });
 
-  it('gives each release its points by bucket, with an error rate where it has sessions', async () => {
+  it('gives each release its points by bucket, with crash and error rates where it has sessions', async () => {
     const { run } = setup({
       stats: [stats('1', 300)],
       series: [
@@ -244,6 +247,7 @@ describe('getMobileReleases', () => {
           release_group: '1',
           bucket: new Date(START + HOUR).toISOString(),
           sessions: 40,
+          crashed_sessions: 2,
           exceptions: 20,
         },
         { release_group: '1', bucket: new Date(START).toISOString(), sessions: 50, exceptions: 0 },
@@ -257,8 +261,8 @@ describe('getMobileReleases', () => {
     ]);
     expect(series[0].points).toEqual(
       expect.arrayContaining([
-        { timestamp: START, sessions: 50, errorRate: 0 },
-        { timestamp: START + HOUR, sessions: 40, errorRate: 0.5 },
+        { timestamp: START, sessions: 50, crashRate: 0, errorRate: 0 },
+        { timestamp: START + HOUR, sessions: 40, crashRate: 0.05, errorRate: 0.5 },
       ])
     );
   });
@@ -281,16 +285,21 @@ describe('getMobileReleases', () => {
 
     const { series } = await run();
 
-    const empty = (timestamp: number) => ({ timestamp, sessions: 0, errorRate: null });
+    const empty = (timestamp: number) => ({
+      timestamp,
+      sessions: 0,
+      crashRate: null,
+      errorRate: null,
+    });
     expect(series.map(({ points }) => points)).toEqual([
       [
-        { timestamp: START, sessions: 50, errorRate: 0.1 },
+        { timestamp: START, sessions: 50, crashRate: 0, errorRate: 0.1 },
         empty(START + HOUR),
         empty(START + 2 * HOUR),
       ],
       [
         empty(START),
-        { timestamp: START + HOUR, sessions: 20, errorRate: 0 },
+        { timestamp: START + HOUR, sessions: 20, crashRate: 0, errorRate: 0 },
         empty(START + 2 * HOUR),
       ],
     ]);
@@ -335,15 +344,22 @@ describe('getMobileReleases', () => {
     );
   });
 
-  it('leaves the error rate of a bucket below 10 sessions out: 9 has none', async () => {
+  it('leaves the crash and error rates of a bucket below 10 sessions out: 9 has none', async () => {
     const { run } = setup({
       stats: [stats('1', 300)],
       series: [
-        { release_group: '1', bucket: new Date(START).toISOString(), sessions: 10, exceptions: 1 },
+        {
+          release_group: '1',
+          bucket: new Date(START).toISOString(),
+          sessions: 10,
+          crashed_sessions: 1,
+          exceptions: 1,
+        },
         {
           release_group: '1',
           bucket: new Date(START + HOUR).toISOString(),
           sessions: 9,
+          crashed_sessions: 3,
           exceptions: 3,
         },
       ],
@@ -353,8 +369,8 @@ describe('getMobileReleases', () => {
 
     expect(series[0].points).toEqual(
       expect.arrayContaining([
-        { timestamp: START, sessions: 10, errorRate: 0.1 },
-        { timestamp: START + HOUR, sessions: 9, errorRate: null },
+        { timestamp: START, sessions: 10, crashRate: 0.1, errorRate: 0.1 },
+        { timestamp: START + HOUR, sessions: 9, crashRate: null, errorRate: null },
       ])
     );
   });

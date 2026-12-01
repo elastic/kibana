@@ -107,6 +107,8 @@ export const RESULT_COLUMNS = {
   sessions: 'sessions',
   users: 'users',
   exceptions: 'exceptions',
+  crashedSessions: 'crashed_sessions',
+  crashedUsers: 'crashed_users',
   lastSeen: 'last_seen',
   release: 'release',
   osVersion: 'os_version',

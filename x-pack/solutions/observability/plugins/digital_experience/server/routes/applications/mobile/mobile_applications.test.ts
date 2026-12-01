@@ -57,12 +57,13 @@ describe('toApplication', () => {
     sessions: 10,
     users: 4,
     exceptions: 5,
+    crashed_sessions: 1,
     platforms: ['ios', 'android'],
     last_seen: '2021-01-18T12:00:00.000Z',
   };
 
-  it('maps the row metrics', () => {
-    expect(toApplication(row, '2.0.0')).toEqual({
+  it('maps the row metrics and compares crash-free sessions against the previous period', () => {
+    expect(toApplication(row, '2.0.0', 0.8)).toEqual({
       serviceName: 'shop-mobile',
       source: 'otel',
       applicationType: 'mobile',
@@ -71,7 +72,7 @@ describe('toApplication', () => {
       latestRelease: '2.0.0',
       sessions: { count: 10 },
       users: { count: 4 },
-      crashFreeSessions: { value: null, previous: null, delta: null },
+      crashFreeSessions: { value: 0.9, previous: 0.8, delta: expect.closeTo(0.1) },
       errorRate: 0.5,
       lastSeen: '2021-01-18T12:00:00.000Z',
     });
@@ -134,16 +135,17 @@ describe('getMobileApplications', () => {
     );
   });
 
-  it('merges the application, environment and latest release queries', async () => {
+  it('merges the application, environment, latest release and previous crash-free queries', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query
       .mockResolvedValueOnce(
         esqlResponse([
           {
             'service.name': 'trailmap-android',
-            sessions: 3,
+            sessions: 4,
             users: 2,
             exceptions: 1,
+            crashed_sessions: 1,
             platforms: 'android',
             last_seen: '2021-01-18T12:00:00.000Z',
           },
@@ -157,6 +159,9 @@ describe('getMobileApplications', () => {
       )
       .mockResolvedValueOnce(
         esqlResponse([{ 'service.name': 'trailmap-android', latest_release: '1.0.0' }])
+      )
+      .mockResolvedValueOnce(
+        esqlResponse([{ 'service.name': 'trailmap-android', sessions: 2, crashed_sessions: 0 }])
       );
 
     const result = await getMobileApplications({ esClient, ...range });
@@ -167,7 +172,8 @@ describe('getMobileApplications', () => {
         serviceName: 'trailmap-android',
         latestRelease: '1.0.0',
         platforms: ['android'],
-        errorRate: 1 / 3,
+        crashFreeSessions: { value: 0.75, previous: 1, delta: -0.25 },
+        errorRate: 0.25,
       }),
     ]);
     // The latest release is of the listed applications, over the last 24 hours of the range, the
@@ -213,6 +219,7 @@ describe('getMobileApplications', () => {
       client.esql.query.mockReset();
       client.esql.query
         .mockResolvedValueOnce(esqlResponse(serviceNames.map(applicationRow)))
+        .mockResolvedValueOnce(esqlResponse([]))
         .mockResolvedValueOnce(esqlResponse([]))
         .mockResolvedValueOnce(esqlResponse([]));
       await getMobileApplications({ esClient, ...range });

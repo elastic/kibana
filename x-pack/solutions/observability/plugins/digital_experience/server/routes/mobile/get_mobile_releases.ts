@@ -8,6 +8,7 @@
 import { groupBy, orderBy, sortBy } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { toAppStart } from '../../../common/mobile/app_starts';
+import { crashRateOf } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { mobilePanelQuery, type MobilePanelFilters } from '../../../common/mobile/filters';
 import {
@@ -166,11 +167,15 @@ export const getMobileReleases = async ({
       isOther: release === OTHER_RELEASE_KEY,
       sessions,
       users: kpis[RESULT_COLUMNS.users] ?? 0,
+      crashRate:
+        sessions >= MIN_RELEASE_SESSIONS
+          ? crashRateOf(sessions, kpis[RESULT_COLUMNS.crashedSessions] ?? 0)
+          : null,
       errorRate:
         sessions >= MIN_RELEASE_SESSIONS
           ? errorRateOf(sessions, kpis[RESULT_COLUMNS.exceptions] ?? 0)
           : null,
-      // The same floor as the error rate, so a release's row is all shown or all held back
+      // The same floor as the rates, so a release's row is all shown or all held back
       coldStart: sessions >= MIN_RELEASE_SESSIONS ? coldStart.avg : null,
       coldStarts: coldStart.count,
     };
@@ -187,7 +192,11 @@ export const getMobileReleases = async ({
     const point: MobileReleasePoint = {
       timestamp: Date.parse(row[RESULT_COLUMNS.bucket]),
       sessions,
-      // A bucket with few sessions swings from 0 to a spike on one exception.
+      // A bucket with few sessions swings from 0 to a spike on one crash or exception.
+      crashRate:
+        sessions >= MIN_BUCKET_SESSIONS
+          ? crashRateOf(sessions, row[RESULT_COLUMNS.crashedSessions] ?? 0)
+          : null,
       errorRate:
         sessions >= MIN_BUCKET_SESSIONS
           ? errorRateOf(sessions, row[RESULT_COLUMNS.exceptions] ?? 0)
@@ -211,7 +220,7 @@ export const getMobileReleases = async ({
     points: fillBuckets(
       (pointsByRelease[release] ?? []).map(({ point }) => point),
       timestamps,
-      (timestamp) => ({ timestamp, sessions: 0, errorRate: null })
+      (timestamp) => ({ timestamp, sessions: 0, crashRate: null, errorRate: null })
     ),
   }));
 

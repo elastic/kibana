@@ -14,6 +14,8 @@ export interface MobileReleaseRow {
   isOther: boolean;
   sessions: number;
   users: number;
+  /** Share of sessions with a crash, 0 to 1; `null` below the session floor. */
+  crashRate: number | null;
   /** Exceptions per session; `null` below the session floor. */
   errorRate: number | null;
   /** Average cold start in milliseconds; `null` without cold starts. */
@@ -25,6 +27,8 @@ export interface MobileReleasePoint {
   /** Start of the bucket, in epoch milliseconds. */
   timestamp: number;
   sessions: number;
+  /** Share of sessions with a crash in the bucket, 0 to 1; `null` below `MIN_BUCKET_SESSIONS`. */
+  crashRate: number | null;
   /** Exceptions per session in the bucket; `null` below `MIN_BUCKET_SESSIONS`. */
   errorRate: number | null;
 }
@@ -78,6 +82,22 @@ export interface MobileAppStartsResponse {
   points: MobileAppStartPoint[];
 }
 
+export interface MobileCrashRatePoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  sessions: number;
+  crashedSessions: number;
+  /** Share of sessions with a crash in the bucket, 0 to 1; `null` without sessions. */
+  crashRate: number | null;
+}
+
+/** The crash rate of a mobile application over the time range, for the Stability section. */
+export interface MobileCrashRateResponse {
+  histogram: HistogramBuckets;
+  /** One per bucket, with a `null` crash rate where the bucket has no sessions. */
+  points: MobileCrashRatePoint[];
+}
+
 /** The freezes of one bucket, by kind: ANRs come from EDOT Android, hangs from EDOT iOS. */
 export interface MobileFreezesPoint {
   /** Start of the bucket, in epoch milliseconds. */
@@ -103,6 +123,12 @@ export interface MobileKpisResponse {
   isPartial: boolean;
   sessions: ComparedValue;
   users: ComparedValue;
+  /** Share of sessions with a crash, 0 to 1; `null` without sessions. */
+  crashRate: ComparedValue;
+  /** Share of sessions without a crash, 0 to 1; `null` without sessions. */
+  crashFreeSessions: ComparedValue;
+  /** Share of installations without a crash, 0 to 1; `null` without installations. */
+  crashFreeUsers: ComparedValue;
   /** Exceptions per session. */
   errorRate: ComparedValue;
   coldStart: ComparedAppStart;

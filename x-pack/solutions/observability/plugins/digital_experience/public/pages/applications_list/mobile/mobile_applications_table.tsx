@@ -29,6 +29,7 @@ import { useFormatters } from '../../../hooks/use_formatters';
 import type { Formatters } from '../../../hooks/use_formatters';
 import {
   LAST_SEEN_LABEL,
+  MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
   MOBILE_ERROR_RATE_DESCRIPTION,
   MOBILE_USERS_DESCRIPTION,
   NOT_ENOUGH_DATA_LABEL,
@@ -72,7 +73,7 @@ const renderCrashFree = (formatters: Formatters) => (compared: ComparedValue) =>
   if (value === null) {
     return <span data-test-subj="digitalExperienceMobileCrashFree">{NOT_ENOUGH_DATA_LABEL}</span>;
   }
-  const formatted = formatters.formatPercent(value);
+  const formatted = formatters.formatPrecisePercent(value);
   const change = formatChange(compared, 'percentagePoints', formatters);
   return (
     <span data-test-subj="digitalExperienceMobileCrashFree">
@@ -180,6 +181,9 @@ export function MobileApplicationsTable({
       {
         field: 'crashFreeSessions',
         name: columnNames.crashFree,
+        nameTooltip: { content: MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION },
+        sortable: ({ crashFreeSessions }: MobileApplicationSummary) =>
+          crashFreeSessions.value ?? -1,
         ...metricColumnPreset<MobileApplicationSummary>(),
         render: renderCrashFree(formatters),
       },

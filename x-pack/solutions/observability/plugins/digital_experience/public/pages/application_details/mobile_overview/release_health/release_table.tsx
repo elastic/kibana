@@ -22,6 +22,7 @@ import {
 import type { Formatters } from '../../../../hooks/use_formatters';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import {
+  MOBILE_CRASH_RATE_DESCRIPTION,
   MOBILE_ERROR_RATE_DESCRIPTION,
   MOBILE_USERS_DESCRIPTION,
   NOT_ENOUGH_DATA_LABEL,
@@ -40,6 +41,15 @@ import {
 const TABLE_CAPTION = i18n.translate('xpack.digitalExperience.mobile.releases.table.caption', {
   defaultMessage: 'Release health by app version',
 });
+
+const CRASH_RATE_NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.crashRateNotEnoughDataTooltip',
+  {
+    defaultMessage:
+      'A release needs at least {minSessions} sessions in the time range to show a crash rate.',
+    values: { minSessions: MIN_RELEASE_SESSIONS },
+  }
+);
 
 const NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.mobile.releases.table.notEnoughDataTooltip',
@@ -78,6 +88,11 @@ const SESSIONS_DESCRIPTION = i18n.translate(
 const USERS_COLUMN = i18n.translate('xpack.digitalExperience.mobile.releases.table.users', {
   defaultMessage: 'Users',
 });
+
+const CRASH_RATE_COLUMN = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.crashRateLabel',
+  { defaultMessage: 'Crash rate' }
+);
 
 const ERROR_RATE_COLUMN = i18n.translate(
   'xpack.digitalExperience.mobile.releases.table.errorRate',
@@ -199,6 +214,22 @@ const releaseColumns = ({
     ...metricColumnPreset<MobileReleaseRow>(),
     sortable: true,
     render: (users: number) => formatters.formatNumber(users),
+  },
+  {
+    field: 'crashRate',
+    name: CRASH_RATE_COLUMN,
+    nameTooltip: { content: MOBILE_CRASH_RATE_DESCRIPTION },
+    ...metricColumnPreset<MobileReleaseRow>(),
+    sortable: true,
+    'data-test-subj': 'digitalExperienceMobileReleaseCrashRate',
+    render: (crashRate: number | null) =>
+      crashRate === null ? (
+        <EuiToolTip content={CRASH_RATE_NOT_ENOUGH_DATA_TOOLTIP}>
+          <span tabIndex={0}>{NOT_ENOUGH_DATA_LABEL}</span>
+        </EuiToolTip>
+      ) : (
+        formatters.formatPrecisePercent(crashRate)
+      ),
   },
   {
     field: 'errorRate',

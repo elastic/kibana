@@ -6,6 +6,7 @@
  */
 
 import { esql, type ComposerQuery } from '@elastic/esql';
+import { crashRateStats } from '../../../../common/mobile/crash_rate';
 import { mobileDocuments } from '../../../../common/mobile/documents';
 import { mobileColumn, resultColumn } from '../../../../common/mobile/fields';
 import { kpiStats } from '../../../../common/mobile/kpis';
@@ -37,3 +38,9 @@ export const latestReleasesQuery = (): ComposerQuery =>
 
 /** Every environment of the mobile applications, for the picker. */
 export const environmentsQuery = (): ComposerQuery => withEnvironmentCounts(mobileDocuments());
+
+/** Sessions and crashed sessions per application, for the previous-period comparison. */
+export const previousApplicationsCrashQuery = (): ComposerQuery =>
+  mobileDocuments().pipe`WHERE ${mobileColumn('serviceName')} IS NOT NULL`
+    .pipe`STATS ${crashRateStats()} BY ${mobileColumn('serviceName')}`
+    .pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;

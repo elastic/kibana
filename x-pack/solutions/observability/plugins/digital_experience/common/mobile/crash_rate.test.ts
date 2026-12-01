@@ -1,0 +1,67 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { mobileDocuments } from './documents';
+import { mobilePanelQuery } from './filters';
+import {
+  crashFreeShareOf,
+  crashRateOf,
+  crashedSessionsStat,
+  crashedUsersStat,
+  withCrashRateSeries,
+} from './crash_rate';
+
+describe('crash rate queries', () => {
+  it('counts sessions from attributes.session.id across logs and traces without requiring session.start', () => {
+    const query = withCrashRateSeries(mobilePanelQuery({ serviceName: 'shop-mobile' }), {
+      value: 300,
+      unit: 's',
+    }).toRequest().query;
+
+    expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-*');
+    expect(query).toContain('sessions = COUNT_DISTINCT(`attributes.session.id`)');
+    expect(query).not.toContain('session.start');
+    expect(query).toContain('BY bucket = TBUCKET("300 seconds")');
+    expect(query).toContain('SORT bucket ASC | LIMIT 10000');
+  });
+
+  it('counts only EDOT Android and iOS crash events sent on time, never exceptions, ANRs or hangs', () => {
+    const query = mobileDocuments().pipe`STATS ${[
+      crashedSessionsStat(),
+      crashedUsersStat(),
+    ]}`.toRequest().query;
+
+    expect(query).toContain('event_name IN ("app.crash", "crash")');
+    expect(query).toContain('NOT COALESCE(TO_DATETIME(observed_timestamp) + 24 hours < @timestamp');
+    expect(query).toContain('crashed_sessions = COUNT_DISTINCT(CASE(');
+    expect(query).toContain('crashed_users = COUNT_DISTINCT(CASE(');
+    expect(query).toContain('`resource.attributes.app.installation.id`');
+    expect(query).not.toContain('elastic.error.kind');
+  });
+});
+
+describe('crashRateOf and crashFreeShareOf', () => {
+  it('computes the crash rate and crash-free share from distinct totals and crashed counts', () => {
+    expect(crashRateOf(200, 1)).toBeCloseTo(0.005);
+    expect(crashFreeShareOf(200, 1)).toBeCloseTo(0.995);
+    expect(crashRateOf(10, 0)).toBe(0);
+    expect(crashFreeShareOf(10, 0)).toBe(1);
+  });
+
+  it('returns null when there are no sessions or installations', () => {
+    expect(crashRateOf(0, 0)).toBeNull();
+    expect(crashRateOf(0, 1)).toBeNull();
+    expect(crashFreeShareOf(0, 0)).toBeNull();
+  });
+
+  it('clamps COUNT_DISTINCT estimates into [0, 1] when crashed exceeds total', () => {
+    expect(crashRateOf(3000, 3005)).toBe(1);
+    expect(crashFreeShareOf(3000, 3005)).toBe(0);
+    expect(crashRateOf(100, -1)).toBe(0);
+    expect(crashFreeShareOf(100, -1)).toBe(1);
+  });
+});

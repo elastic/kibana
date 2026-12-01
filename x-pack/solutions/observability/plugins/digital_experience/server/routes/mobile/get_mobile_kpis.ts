@@ -8,6 +8,7 @@
 import { compact } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { toAppStart, type StartType } from '../../../common/mobile/app_starts';
+import { crashFreeShareOf, crashRateOf } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { mobilePanelQuery, type MobilePanelFilters } from '../../../common/mobile/filters';
 import {
@@ -41,6 +42,24 @@ const errorRateOf = (row: KpiRow | undefined): number | null => {
   const sessions = kpiOf(row, RESULT_COLUMNS.sessions);
   return sessions ? (kpiOf(row, RESULT_COLUMNS.exceptions) ?? 0) / sessions : null;
 };
+
+const rowCrashRateOf = (row: KpiRow | undefined): number | null =>
+  crashRateOf(
+    kpiOf(row, RESULT_COLUMNS.sessions) ?? 0,
+    kpiOf(row, RESULT_COLUMNS.crashedSessions) ?? 0
+  );
+
+const rowCrashFreeSessionsOf = (row: KpiRow | undefined): number | null =>
+  crashFreeShareOf(
+    kpiOf(row, RESULT_COLUMNS.sessions) ?? 0,
+    kpiOf(row, RESULT_COLUMNS.crashedSessions) ?? 0
+  );
+
+const rowCrashFreeUsersOf = (row: KpiRow | undefined): number | null =>
+  crashFreeShareOf(
+    kpiOf(row, RESULT_COLUMNS.users) ?? 0,
+    kpiOf(row, RESULT_COLUMNS.crashedUsers) ?? 0
+  );
 
 const comparedAppStart = (
   current: KpiRow | undefined,
@@ -107,6 +126,12 @@ export const getMobileKpis = async ({
       kpiOf(current, RESULT_COLUMNS.users),
       kpiOf(before, RESULT_COLUMNS.users)
     ),
+    crashRate: toComparedValue(rowCrashRateOf(current), rowCrashRateOf(before)),
+    crashFreeSessions: toComparedValue(
+      rowCrashFreeSessionsOf(current),
+      rowCrashFreeSessionsOf(before)
+    ),
+    crashFreeUsers: toComparedValue(rowCrashFreeUsersOf(current), rowCrashFreeUsersOf(before)),
     errorRate: toComparedValue(errorRateOf(current), errorRateOf(before)),
     coldStart: comparedAppStart(current, before, 'cold'),
     warmStart: comparedAppStart(current, before, 'warm'),
