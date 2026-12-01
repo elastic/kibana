@@ -82,6 +82,7 @@ export const createEsqlConversionInput = (conversionCase: EsqlConversionCase) =>
       indexPatternId: conversionCase.dataset.index,
       columns,
       columnOrder: [...conversionCase.columnOrder],
+      sampling: conversionCase.sampling,
     },
     indexPattern: createEsqlConversionIndexPattern(conversionCase.dataset),
     uiSettings: createEsqlConversionUiSettings(),
