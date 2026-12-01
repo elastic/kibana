@@ -15,10 +15,10 @@ import { isSavedObjectErrorResult } from '@kbn/core-saved-objects-api-server';
 import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import type { SavedObjectError } from '@kbn/core/types';
 import { TAGS_RESPONSE_LIMIT } from '@kbn/alerting-v2-constants';
+import { escapeTermsInclude } from '@kbn/alerting-v2-utils';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../saved_objects';
 import type { RuleSavedObjectAttributes } from '../../../saved_objects';
 import { convertEveryToSchedulesPerMinute } from '../../duration';
-import { escapeTermsInclude } from '../../escape_terms_include';
 import { SpacesService } from '../spaces_service/spaces_service';
 import { RuleSavedObjectsClientToken } from './tokens';
 
