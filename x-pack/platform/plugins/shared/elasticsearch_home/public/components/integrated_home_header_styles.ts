@@ -19,6 +19,17 @@ export const projectBadge = ({ euiTheme }: UseEuiTheme) => css`
   }
 `;
 
+// Right side of the header panel. Hidden once the card is too narrow to keep the copy readable.
+export const headerIllustration = ({ euiTheme }: UseEuiTheme) => css`
+  display: none;
+
+  @media (min-width: ${euiTheme.breakpoint.l}px) {
+    display: block;
+    width: 340px;
+    flex-shrink: 0;
+  }
+`;
+
 // Sits on the project-name row, pushed to the right of the badge.
 export const headerBackground = css`
   display: block;
