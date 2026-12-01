@@ -6,12 +6,12 @@
  */
 
 import { bold, clampSlackText, escapeMrkdwn, link } from '@elastic/isomer-sdk/slack';
-import { brandSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { addSpaceIdToPath, brandSpaceId } from '@kbn/core-spaces-common';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { KibanaRequest, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { InvestigationNotificationDestination } from '../../../common';
 import type { NightshiftSettingsLocator } from '../../../common/locators';
-import { claimMarker, consumeAutomationBudget } from '../automations/automation_budget';
+import { claimNoticeMarker, consumeAutomationBudget } from '../automations/automation_budget';
 import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '../automations/generate_workflow_yaml';
 import { readSlackNotificationParams } from './slack_notification';
 import type { InvestigationQuotaLimit } from '../../types';
@@ -33,7 +33,6 @@ export type NotStartedNotice =
       type: 'not_created';
       executionId: string;
       reason: string;
-      automationName?: string;
       workflowExecutionUrl?: string;
     };
 
@@ -54,11 +53,8 @@ const getLimitNoticeId = (channel: string, reason: LimitNoticeReason): string =>
     ? getQuotaNoticeId(channel, reason.deniedBy)
     : `automation-limit-notice:${reason.automationId}:${channel}`;
 
-/**
- * One marker per failed execution, for all its channels. Unlike limit markers it never resets, so
- * a later sweep can tell that the execution was already reported.
- */
-export const getNotCreatedNoticeId = (executionId: string): string =>
+/** One marker per failed execution, for all its channels. Unlike limit markers it never resets. */
+const getNotCreatedNoticeId = (executionId: string): string =>
   `investigation-not-created-notice:${executionId}`;
 
 /**
@@ -186,17 +182,11 @@ const MAX_NOT_CREATED_REASON_LENGTH = 500;
 
 export const getInvestigationNotCreatedMessage = ({
   reason,
-  automationName,
   workflowExecutionUrl,
 }: {
   reason: string;
-  automationName?: string;
   workflowExecutionUrl?: string;
 }): string => {
-  const automation =
-    automationName !== undefined
-      ? ` for the automation ${bold(automationName.replace(/\s+/g, ' ').trim())}`
-      : '';
   const cause = clampSlackText(
     escapeMrkdwn(reason.replace(/\s+/g, ' ').trim() || 'Investigation failed'),
     MAX_NOT_CREATED_REASON_LENGTH
@@ -205,7 +195,7 @@ export const getInvestigationNotCreatedMessage = ({
     workflowExecutionUrl !== undefined
       ? link(workflowExecutionUrl, 'View the failed workflow execution')
       : 'The workflow execution history has the details.';
-  return `Elastic nightshift could not start an investigation${automation}: ${cause}. ${details}`;
+  return `Elastic nightshift could not start an investigation: ${cause}. ${details}`;
 };
 
 /** Absolute URL of a workflow execution in its space, or undefined when it can't be built. */
@@ -221,16 +211,15 @@ export const getWorkflowExecutionUrl = ({
   kibanaUrl?: string;
 }): string | undefined => {
   if (!kibanaUrl) return undefined;
-  const spacePrefix = spaceId === DEFAULT_SPACE_ID ? '' : `s/${encodeURIComponent(spaceId)}/`;
+  const query = new URLSearchParams({ executionId, tab: 'executions' });
   try {
-    // Relative to the base URL, so a base path is kept.
-    const url = new URL(
-      `${spacePrefix}app/workflows/${encodeURIComponent(workflowId)}`,
-      kibanaUrl.endsWith('/') ? kibanaUrl : `${kibanaUrl}/`
-    );
-    url.searchParams.set('executionId', executionId);
-    url.searchParams.set('tab', 'executions');
-    return url.toString();
+    return new URL(
+      addSpaceIdToPath(
+        kibanaUrl,
+        spaceId,
+        `/app/workflows/${encodeURIComponent(workflowId)}?${query.toString()}`
+      )
+    ).toString();
   } catch {
     return undefined;
   }
@@ -274,7 +263,7 @@ export const notifyInvestigationNotStarted = async ({
     // Claimed before posting, so a failed post is not retried.
     if (
       notice.type === 'not_created' &&
-      !(await claimMarker(soClient, getNotCreatedNoticeId(notice.executionId)))
+      !(await claimNoticeMarker(soClient, getNotCreatedNoticeId(notice.executionId)))
     ) {
       return;
     }

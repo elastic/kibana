@@ -7,11 +7,7 @@
 
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { GetAutomationsSoClient, GetInvestigationsClient } from '../../routes/types';
-import { NIGHTSHIFT_AUTOMATION_SO_TYPE } from '../../saved_objects/automation_saved_object';
-import type { NightshiftAutomationAttributes } from '../automations/types';
-import { hasMarker } from '../automations/automation_budget';
 import {
-  getNotCreatedNoticeId,
   getNotStartedNoticeTargets,
   getWorkflowExecutionUrl,
   notifyInvestigationNotStarted,
@@ -26,23 +22,6 @@ export interface NotCreatedNoticeDeps {
 
 const describeError = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-
-const readAutomationName = async (
-  { getAutomationsSoClient }: NotCreatedNoticeDeps,
-  { request, spaceId, logger }: InvestigationNotificationSource,
-  automationId: string
-): Promise<string | undefined> => {
-  try {
-    const { attributes } = await getAutomationsSoClient(
-      request,
-      spaceId
-    ).get<NightshiftAutomationAttributes>(NIGHTSHIFT_AUTOMATION_SO_TYPE, automationId);
-    return attributes.name;
-  } catch (error) {
-    logger.warn(`Could not read automation ${automationId}: ${describeError(error)}`);
-    return undefined;
-  }
-};
 
 /**
  * Tells the run's Slack channels that it failed before its investigation could be created, so
@@ -68,9 +47,6 @@ export const notifyInvestigationNotCreated = async (
       notificationDestinations: context.notificationDestinations,
     });
     if (targets.length === 0) return;
-    const automationName = context.automationId
-      ? await readAutomationName(deps, source, context.automationId)
-      : undefined;
     await notifyInvestigationNotStarted({
       getSoClient: () => deps.getAutomationsSoClient(request, spaceId),
       getActions: deps.getActions,
@@ -81,7 +57,6 @@ export const notifyInvestigationNotCreated = async (
         type: 'not_created',
         executionId,
         reason,
-        ...(automationName ? { automationName } : {}),
         workflowExecutionUrl: getWorkflowExecutionUrl({
           workflowId: context.workflowId,
           executionId,
@@ -101,10 +76,3 @@ export const notifyInvestigationNotCreated = async (
     );
   }
 };
-
-/** Whether this execution's failure already went out as a not-created notice. */
-export const wasReportedAsNotCreated = async (
-  { getAutomationsSoClient }: Pick<NotCreatedNoticeDeps, 'getAutomationsSoClient'>,
-  { request, spaceId, executionId }: InvestigationNotificationSource
-): Promise<boolean> =>
-  hasMarker(getAutomationsSoClient(request, spaceId), getNotCreatedNoticeId(executionId));

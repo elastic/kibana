@@ -1231,7 +1231,6 @@ export class NightshiftInvestigationsClient {
   ): Promise<
     | {
         workflowId: string;
-        automationId?: string;
         notificationDestinations: InvestigationNotificationDestination[];
       }
     | undefined
@@ -1260,12 +1259,8 @@ export class NightshiftInvestigationsClient {
         .optional()
         .parse(inputs?.notificationDestinations) ?? [];
     notificationDestinations.forEach(validateNotificationDestination);
-    const automationId = isPlainObject(inputs?.context)
-      ? asString(inputs.context.nightshift_automation_id)
-      : undefined;
     return {
       workflowId: execution.workflowId ?? NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
-      ...(automationId ? { automationId } : {}),
       notificationDestinations,
     };
   }

@@ -345,15 +345,14 @@ describe('not-created notices', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('describes the failure with attribution and a link to the execution', () => {
+  it('describes the failure with a link to the execution', () => {
     expect(
       getInvestigationNotCreatedMessage({
         reason: 'Model\n unavailable <@U1>',
-        automationName: 'Checkout   errors',
         workflowExecutionUrl,
       })
     ).toBe(
-      'Elastic nightshift could not start an investigation for the automation *Checkout errors*: Model unavailable &lt;@U1&gt;. <https://kibana.example.com/app/workflows/wf-1?executionId=exec-1&amp;tab=executions|View the failed workflow execution>'
+      'Elastic nightshift could not start an investigation: Model unavailable &lt;@U1&gt;. <https://kibana.example.com/app/workflows/wf-1?executionId=exec-1&amp;tab=executions|View the failed workflow execution>'
     );
   });
 

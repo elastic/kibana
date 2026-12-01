@@ -16,7 +16,6 @@ import {
 } from './notifications/send_investigation_notifications';
 import {
   notifyInvestigationNotCreated,
-  wasReportedAsNotCreated,
   type NotCreatedNoticeDeps,
 } from './notifications/notify_investigation_not_created';
 
@@ -62,13 +61,6 @@ export const reportUnsuccessfulInvestigation = async (
       }`
     );
     await notifyInvestigationNotCreated(deps, runSource, { investigationId, reason });
-  }
-  // A not-created notice already reported this execution, even if the investigation exists now.
-  if (!recoveryError && (await wasReportedAsNotCreated(deps, runSource))) {
-    source.logger.warn(
-      `Skipping the failure notification for investigation ${investigationId}: execution ${execution.id} was reported before its investigation existed`
-    );
-    return;
   }
   let latestRun = false;
   try {

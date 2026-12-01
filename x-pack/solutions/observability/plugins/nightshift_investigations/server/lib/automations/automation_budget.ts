@@ -130,7 +130,7 @@ export const createAutomationBudget = (
  * Claims a marker that never resets, unlike the daily budgets kept in the same saved object type.
  * Resolves to false when another caller already claimed it.
  */
-export const claimMarker = async (
+export const claimNoticeMarker = async (
   soClient: BudgetRepository,
   markerId: string
 ): Promise<boolean> => {
@@ -150,7 +150,3 @@ export const claimMarker = async (
     return false;
   }
 };
-
-/** Whether a marker from {@link claimMarker} exists. */
-export const hasMarker = async (soClient: BudgetRepository, markerId: string): Promise<boolean> =>
-  (await readBudget(soClient, markerId)) !== undefined;

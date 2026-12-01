@@ -2452,14 +2452,12 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
           investigation_id: 'inv-1',
           subjects,
           notificationDestinations,
-          context: { nightshift_automation_id: 'automation-1' },
         },
       });
       withConversations();
 
       await expect(makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')).resolves.toEqual({
         workflowId: NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
-        automationId: 'automation-1',
         notificationDestinations,
       });
     });

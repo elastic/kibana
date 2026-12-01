@@ -440,7 +440,7 @@ describe('managed investigation workflow failure handling', () => {
     }
   );
 
-  it('reports a failed fallback without a conversation once, and records context on recovery', async () => {
+  it('reports a failed fallback without a conversation, then the recovered investigation once', async () => {
     const context = setup('model');
     context.ensureForFailure.mockRejectedValue(new Error('Fallback unavailable'));
     await context.run();
@@ -455,7 +455,10 @@ describe('managed investigation workflow failure handling', () => {
     context.ensureForFailure.mockRestore();
     await context.sweep();
     await context.sweep();
-    expect(context.delivered).toHaveLength(1);
+    expect(context.delivered).toHaveLength(2);
+    expect(context.delivered[1].params).toMatchObject({
+      subActionParams: { text: expect.stringContaining('Model unavailable') },
+    });
     expect(context.storedConversations.get('inv-1')?.events).toEqual([
       expect.objectContaining({
         data: {
@@ -466,7 +469,7 @@ describe('managed investigation workflow failure handling', () => {
       }),
     ]);
     expect(context.storedConversations.get('inv-1')?.rounds).toEqual([]);
-    expect(context.lifecycleEmissions).toHaveLength(0);
+    expect(context.lifecycleEmissions).toHaveLength(1);
   });
 
   it('reports a real workflow timeout through the managed sweep and deduplicates replay', async () => {
@@ -521,7 +524,7 @@ describe('managed investigation workflow failure handling', () => {
     expect(context.execution()?.error).toEqual(originalError);
   });
 
-  it('notifies once when conversation creation fails, and does not resend after recovery', async () => {
+  it('notifies once while conversation creation fails, and links the investigation after recovery', async () => {
     const context = setup('model');
     context.ensureForFailure.mockRejectedValueOnce(new Error('Conversation creation unavailable'));
     await context.run();
@@ -543,8 +546,9 @@ describe('managed investigation workflow failure handling', () => {
 
     await context.sweep();
     expect(context.storedConversations.get('inv-1')?.events).toHaveLength(1);
-    expect(context.delivered).toHaveLength(1);
-    expect(context.lifecycleEmissions).toHaveLength(0);
+    // The recovered investigation is announced once, with the link the notice could not carry.
+    expect(context.delivered).toHaveLength(2);
+    expect(context.lifecycleEmissions).toHaveLength(1);
     expect(context.execution()?.error).toEqual(originalError);
   });
 
@@ -569,7 +573,8 @@ describe('managed investigation workflow failure handling', () => {
     context.ensureForFailure.mockRestore();
     context.latestRuns.mockResolvedValue({ results: [{ id: 'newer-queued-follow-up' }] });
     await context.sweep();
-    expect(context.delivered).toHaveLength(1);
+    // The not-created notice, then the recovered investigation.
+    expect(context.delivered).toHaveLength(2);
     expect(context.storedConversations.get('inv-1')?.events).toHaveLength(1);
     expect(context.lifecycleEmissions).toHaveLength(0);
     expect(context.execution()?.error?.message).toBe('Model unavailable');
