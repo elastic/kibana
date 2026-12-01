@@ -19,7 +19,7 @@ function getWorkflowConnectorExecutionSource(
   actionId: string,
   workflowSource: WorkflowSource
 ) {
-  if (actionTypeId === '.mcp') {
+  if (actionTypeId === 'mcp') {
     return asWorkflowExecutionSource(workflowSource);
   }
   if (actionTypeId.replace(/^\./, '') !== 'email') {
