@@ -232,13 +232,15 @@ describe('EngineRunner', () => {
       controller.abort('the run ended');
       return outcome;
     });
-    const { runner, state, activity } = createRunner({ signals });
+    const { runner, state, activity, summaries } = createRunner({ signals });
 
     const result = await runner.run({ now: NOW, abortSignal: controller.signal });
 
     expect(result).toMatchObject({
       strategies: [{ id: TEST_STRATEGY_ID, error: expect.stringContaining('run ended') }],
     });
+    // The caller's cancellation stopped the strategy, so the run reads aborted, not failed.
+    expect(summaries).toEqual([expect.objectContaining({ status: 'aborted' })]);
     // The signals went in, so the log must not call it a failed write.
     expect(activity.recorded.at(-1)).toMatchObject({
       action: 'failed',
