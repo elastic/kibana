@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
 
 import type { TestRenderer } from '../../mock';
 import { createFleetTestRendererMock } from '../../mock';
@@ -14,6 +14,17 @@ import { createFleetTestRendererMock } from '../../mock';
 import type { AgentPolicy } from '../../types';
 
 import { AgentPolicySelection } from '.';
+
+const mockSendGetEnrollmentAPIKeys = jest.fn();
+
+jest.mock('../../applications/fleet/hooks', () => ({
+  ...jest.requireActual('../../applications/fleet/hooks'),
+  sendGetEnrollmentAPIKeys: (...args: unknown[]) => mockSendGetEnrollmentAPIKeys(...args),
+}));
+
+jest.mock('../agent_policy_package_badges', () => ({
+  AgentPolicyPackageBadges: () => null,
+}));
 
 // FLAKY: https://github.com/elastic/kibana/issues/200777
 describe.skip('step select agent policy', () => {
@@ -62,5 +73,62 @@ describe.skip('step select agent policy', () => {
       const select = renderResult.container.querySelector('[data-test-subj="agentPolicyDropdown"]');
       expect((select as any)?.value).toEqual('policy-1');
     });
+  });
+});
+
+describe('AgentPolicySelection enrollment token settings', () => {
+  const noTokensTitle = 'There are no enrollment tokens for the selected agent policy';
+  const agentPolicies = [
+    { id: 'policy-1', name: 'Policy 1' } as AgentPolicy,
+    { id: 'agentless-policy', name: 'Agentless policy', supports_agentless: true } as AgentPolicy,
+  ];
+
+  const renderSelection = (selectedPolicyId?: string) =>
+    createFleetTestRendererMock().render(
+      <AgentPolicySelection
+        setSelectedPolicyId={jest.fn()}
+        selectedPolicyId={selectedPolicyId}
+        agentPolicies={agentPolicies}
+        withKeySelection
+        onKeyChange={jest.fn()}
+        excludeFleetServer
+        onClickCreatePolicy={jest.fn()}
+      />
+    );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSendGetEnrollmentAPIKeys.mockResolvedValue({ data: { items: [] } });
+  });
+
+  it('warns about missing enrollment tokens when the selected policy has none', async () => {
+    const result = renderSelection('policy-1');
+
+    await waitFor(() => expect(result.getByText(noTokensTitle)).toBeInTheDocument());
+  });
+
+  it('does not warn when the selected policy is not one of the listed policies', () => {
+    // A policy created from another space with only other spaces selected is not in this list.
+    const result = renderSelection('policy-in-another-space');
+
+    expect(result.queryByText('Authentication settings')).toBeNull();
+    expect(result.queryByText(noTokensTitle)).toBeNull();
+    expect(mockSendGetEnrollmentAPIKeys).not.toHaveBeenCalled();
+  });
+
+  it('does not warn when the selected policy is not offered in the policy list', () => {
+    const result = renderSelection('agentless-policy');
+
+    expect(result.queryByText('Authentication settings')).toBeNull();
+    expect(result.queryByText(noTokensTitle)).toBeNull();
+    expect(mockSendGetEnrollmentAPIKeys).not.toHaveBeenCalled();
+  });
+
+  it('does not warn when no policy is selected', () => {
+    const result = renderSelection(undefined);
+
+    expect(result.queryByText('Authentication settings')).toBeNull();
+    expect(result.queryByText(noTokensTitle)).toBeNull();
+    expect(mockSendGetEnrollmentAPIKeys).not.toHaveBeenCalled();
   });
 });

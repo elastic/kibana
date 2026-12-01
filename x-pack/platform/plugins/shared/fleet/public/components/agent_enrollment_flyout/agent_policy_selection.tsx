@@ -160,7 +160,7 @@ export const AgentPolicySelection: React.FC<Props> = (props) => {
           />
         </>
       )}
-      {props.withKeySelection && props.onKeyChange && selectedPolicyId && (
+      {props.withKeySelection && props.onKeyChange && selectedOptions.length > 0 && (
         <>
           <EuiSpacer size="m" />
           <AdvancedAgentAuthenticationSettings
