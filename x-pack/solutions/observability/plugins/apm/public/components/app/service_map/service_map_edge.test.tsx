@@ -6,12 +6,22 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Position } from '@xyflow/react';
 import { ServiceMapEdge } from './service_map_edge';
 import type { ServiceMapEdgeData } from '../../../../common/service_map';
-import { MOCK_PRIMARY_COLOR, MOCK_DEFAULT_COLOR, MOCK_EUI_THEME_FOR_USE_THEME } from './constants';
+import {
+  FAINT_EDGE_OPACITY,
+  MOCK_PRIMARY_COLOR,
+  MOCK_DEFAULT_COLOR,
+  MOCK_EUI_THEME_FOR_USE_THEME,
+} from './constants';
+import {
+  createServiceMapHoverStore,
+  ServiceMapHoverProvider,
+  type ServiceMapHoverStore,
+} from '../../shared/service_map/service_map_hover_context';
 
 jest.mock('@elastic/eui', () => {
   const original = jest.requireActual('@elastic/eui');
@@ -52,14 +62,17 @@ function createEdgeData(overrides: Partial<ServiceMapEdgeData> = {}): ServiceMap
 
 function renderServiceMapEdge(
   data: ServiceMapEdgeData = createEdgeData(),
-  selected: boolean = false
+  selected: boolean = false,
+  hoverStore: ServiceMapHoverStore = createServiceMapHoverStore()
 ) {
   const edgeProps = createEdgeProps(selected);
   return render(
     <ReactFlowProvider>
-      <svg>
-        <ServiceMapEdge {...edgeProps} data={data} selected={selected} />
-      </svg>
+      <ServiceMapHoverProvider store={hoverStore}>
+        <svg>
+          <ServiceMapEdge {...edgeProps} data={data} selected={selected} />
+        </svg>
+      </ServiceMapHoverProvider>
     </ReactFlowProvider>
   );
 }
@@ -104,5 +117,61 @@ describe('ServiceMapEdge', () => {
     const { container } = renderServiceMapEdge(createEdgeData({ isBidirectional: true }));
     const path = container.querySelector('path');
     expect(path).toBeInTheDocument();
+  });
+
+  describe('calls inside an open group', () => {
+    const intraGroupData = createEdgeData({ isIntraGroup: true });
+
+    it('is faint by default', () => {
+      const { container } = renderServiceMapEdge(intraGroupData);
+      expect(container.querySelector('path')?.style.opacity).toBe(String(FAINT_EDGE_OPACITY));
+    });
+
+    it('is faint when the highlight is explicitly off', () => {
+      const { container } = renderServiceMapEdge(
+        createEdgeData({ isIntraGroup: true, isHighlighted: false })
+      );
+      expect(container.querySelector('path')?.style.opacity).toBe(String(FAINT_EDGE_OPACITY));
+    });
+
+    it('is normal when it is highlighted', () => {
+      const { container } = renderServiceMapEdge(
+        createEdgeData({ isIntraGroup: true, isHighlighted: true }),
+        true
+      );
+      expect(container.querySelector('path')?.style.opacity).toBe('');
+    });
+
+    it.each(['node-1', 'node-2'])('is normal while the pointer is on %s', (nodeId) => {
+      const hoverStore = createServiceMapHoverStore();
+      hoverStore.setHoveredNodeId(nodeId);
+
+      const { container } = renderServiceMapEdge(intraGroupData, false, hoverStore);
+      expect(container.querySelector('path')?.style.opacity).toBe('');
+    });
+
+    it('is faint while the pointer is on another node', () => {
+      const hoverStore = createServiceMapHoverStore();
+      hoverStore.setHoveredNodeId('node-3');
+
+      const { container } = renderServiceMapEdge(intraGroupData, false, hoverStore);
+      expect(container.querySelector('path')?.style.opacity).toBe(String(FAINT_EDGE_OPACITY));
+    });
+
+    it('turns normal and faint again as the pointer enters and leaves a node', () => {
+      const hoverStore = createServiceMapHoverStore();
+      const { container } = renderServiceMapEdge(intraGroupData, false, hoverStore);
+
+      act(() => hoverStore.setHoveredNodeId('node-1'));
+      expect(container.querySelector('path')?.style.opacity).toBe('');
+
+      act(() => hoverStore.setHoveredNodeId(null));
+      expect(container.querySelector('path')?.style.opacity).toBe(String(FAINT_EDGE_OPACITY));
+    });
+  });
+
+  it('keeps the calls that are not inside an open group at full opacity', () => {
+    const { container } = renderServiceMapEdge(createEdgeData({ isIntraGroup: false }));
+    expect(container.querySelector('path')?.style.opacity).toBe('');
   });
 });

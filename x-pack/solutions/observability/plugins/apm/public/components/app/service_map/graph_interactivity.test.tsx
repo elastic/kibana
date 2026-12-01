@@ -153,6 +153,8 @@ describe('ServiceMapGraph interactivity', () => {
     expect(typeof lastProps?.onNodesChange).toBe('function');
     expect(typeof lastProps?.onEdgesChange).toBe('function');
     expect(typeof lastProps?.onNodeClick).toBe('function');
+    expect(typeof lastProps?.onNodeMouseEnter).toBe('function');
+    expect(typeof lastProps?.onNodeMouseLeave).toBe('function');
     expect(typeof lastProps?.onEdgeClick).toBe('function');
     expect(typeof lastProps?.onPaneClick).toBe('function');
     expect(typeof lastProps?.onMoveStart).toBe('function');
@@ -172,6 +174,8 @@ describe('ServiceMapGraph interactivity', () => {
     expect(lastProps?.onNodesChange).toBeUndefined();
     expect(lastProps?.onEdgesChange).toBeUndefined();
     expect(lastProps?.onNodeClick).toBeUndefined();
+    expect(lastProps?.onNodeMouseEnter).toBeUndefined();
+    expect(lastProps?.onNodeMouseLeave).toBeUndefined();
     expect(lastProps?.onEdgeClick).toBeUndefined();
     expect(lastProps?.onPaneClick).toBeUndefined();
     expect(lastProps?.onMoveStart).toBeUndefined();

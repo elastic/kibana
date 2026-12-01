@@ -78,6 +78,12 @@ import {
 import { useServiceMapFilterState } from './use_service_map_filter_state';
 import { focusServiceMapFindInput } from './service_map_find_in_page';
 import { ServiceMapHighlightProvider } from '../../shared/service_map/service_map_search_context';
+import {
+  createServiceMapHoverStore,
+  ServiceMapHoverProvider,
+  useClearHoverOfGoneNode,
+  useServiceMapHoverStore,
+} from '../../shared/service_map/service_map_hover_context';
 import { ServiceMapInteractivityProvider } from '../../shared/service_map/service_map_interactivity_context';
 import { ServiceMapAlertsNavigateProvider } from '../../shared/service_map/service_map_alerts_navigate_context';
 import { useServiceMapAlertsNavigateFactory } from './use_service_map_alerts_tab_href';
@@ -564,6 +570,16 @@ function GraphInner({
     [selectedEdgeForFlyout, setEdges, applyEdgeHighlighting]
   );
 
+  // The calls between the services of an open group are faint until the pointer is on one of them.
+  const { setHoveredNodeId } = useServiceMapHoverStore();
+  const handleNodeMouseEnter: NodeMouseHandler<ServiceMapNode> = useCallback(
+    (_, node) => setHoveredNodeId(node.id),
+    [setHoveredNodeId]
+  );
+  const handleNodeMouseLeave = useCallback(() => setHoveredNodeId(null), [setHoveredNodeId]);
+
+  useClearHoverOfGoneNode(nodes);
+
   const handlePaneClick = useCallback(() => {
     // Pane clicks don't close the service flyout or the edge flyout: both survive map interaction.
     if (selectedServiceNodeForFlyoutRef.current) return;
@@ -936,6 +952,8 @@ function GraphInner({
                 onNodesChange,
                 onEdgesChange,
                 onNodeClick: handleNodeClick,
+                onNodeMouseEnter: handleNodeMouseEnter,
+                onNodeMouseLeave: handleNodeMouseLeave,
                 onEdgeClick: handleEdgeClick,
                 onPaneClick: handlePaneClick,
                 onMoveStart: handleDragStart,
@@ -1186,11 +1204,16 @@ function GraphInner({
 }
 
 export function ServiceMapGraph(props: GraphProps) {
+  // One per map, so the panels of a dashboard do not share the node the pointer is on.
+  const hoverStore = useMemo(createServiceMapHoverStore, []);
+
   return (
     <ReactFlowProvider>
-      <ServiceMapGroupActionsProvider closeGroup={props.onCloseGroup}>
-        <GraphInner {...props} />
-      </ServiceMapGroupActionsProvider>
+      <ServiceMapHoverProvider store={hoverStore}>
+        <ServiceMapGroupActionsProvider closeGroup={props.onCloseGroup}>
+          <GraphInner {...props} />
+        </ServiceMapGroupActionsProvider>
+      </ServiceMapHoverProvider>
     </ReactFlowProvider>
   );
 }

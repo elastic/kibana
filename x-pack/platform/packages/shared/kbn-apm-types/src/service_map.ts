@@ -392,6 +392,8 @@ export interface ServiceMapEdgeData extends Record<string, unknown> {
   isGrouped?: boolean;
   /** Both ends are services of the same open group, so the call stays inside its box. */
   isIntraGroup?: boolean;
+  /** Set on a call inside an open group while it is highlighted: it is of the selected node, or it is the selected call. */
+  isHighlighted?: boolean;
   sourceData?: ConnectionNode;
   targetData?: ConnectionNode;
   sourceLabel?: string;

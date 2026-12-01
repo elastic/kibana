@@ -212,6 +212,55 @@ describe('useEdgeHighlighting', () => {
       });
     });
 
+    describe('with calls inside an open group', () => {
+      const createIntraGroupEdge = (source: string, target: string): ServiceMapEdge => {
+        const edge = createEdge(source, target);
+        return { ...edge, data: { isBidirectional: false, ...edge.data, isIntraGroup: true } };
+      };
+
+      it('highlights the calls of the selected node, and only those', () => {
+        const { result } = renderHook(() => useEdgeHighlighting());
+        const edges = [createIntraGroupEdge('a', 'b'), createIntraGroupEdge('c', 'd')];
+
+        const highlighted = result.current.applyEdgeHighlighting(edges, 'a');
+
+        expect(highlighted.find((e) => e.id === 'a~>b')?.data?.isHighlighted).toBe(true);
+        expect(highlighted.find((e) => e.id === 'c~>d')?.data?.isHighlighted).toBe(false);
+      });
+
+      it('highlights the selected call', () => {
+        const { result } = renderHook(() => useEdgeHighlighting());
+        const edges = [createIntraGroupEdge('a', 'b'), createIntraGroupEdge('c', 'd')];
+
+        const highlighted = result.current.applyEdgeHighlighting(edges, {
+          selectedNodeId: null,
+          selectedEdgeId: 'c~>d',
+        });
+
+        expect(highlighted.find((e) => e.id === 'a~>b')?.data?.isHighlighted).toBe(false);
+        expect(highlighted.find((e) => e.id === 'c~>d')?.data?.isHighlighted).toBe(true);
+      });
+
+      it('highlights none when nothing is selected', () => {
+        const { result } = renderHook(() => useEdgeHighlighting());
+
+        const highlighted = result.current.applyEdgeHighlighting(
+          [createIntraGroupEdge('a', 'b')],
+          null
+        );
+
+        expect(highlighted[0].data?.isHighlighted).toBe(false);
+      });
+
+      it('does not mark the calls that are not inside an open group', () => {
+        const { result } = renderHook(() => useEdgeHighlighting());
+
+        const highlighted = result.current.applyEdgeHighlighting([createEdge('a', 'b')], 'a');
+
+        expect(highlighted[0].data).not.toHaveProperty('isHighlighted');
+      });
+    });
+
     describe('with bidirectional edges', () => {
       it('adds highlighted markerStart for bidirectional edges when highlighted', () => {
         const { result } = renderHook(() => useEdgeHighlighting());
