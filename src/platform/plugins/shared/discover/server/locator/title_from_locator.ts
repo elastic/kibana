@@ -32,12 +32,8 @@ export const titleFromLocatorFactory = (services: LocatorServicesDeps) => {
       return paramsTitle;
     }
 
-    // The spec is not validated yet: it is validated when the search is resolved, by the report task
     if (!savedSearchId && !dataViewId && dataViewSpec) {
-      const { name, title } = dataViewSpec;
-      const specTitle = [name, title].find(
-        (value) => typeof value === 'string' && value.length > 0
-      );
+      const specTitle = dataViewSpec.name || dataViewSpec.title;
       if (specTitle) {
         return specTitle;
       }

@@ -15,7 +15,6 @@ import type { SavedSearch } from '@kbn/saved-search-plugin/common';
 import { getSavedSearch } from '@kbn/saved-search-plugin/server';
 import type { LocatorServicesDeps } from '.';
 import type { DiscoverAppLocatorParams } from '../../common';
-import { validateDataViewSpec } from './validate_data_view_spec';
 
 export interface ResolvedLocatorSearch {
   /** The saved search referenced by the params, if any. */
@@ -58,7 +57,7 @@ const validateParams = ({
   filters,
 }: DiscoverAppLocatorParams): void => {
   // The ids must be strings: `dataViewId` is used as the `index` of a search source, which takes an object as
-  // the spec of an ad hoc data view. That is only allowed with `dataViewSpec`, which is validated.
+  // the spec of an ad hoc data view. That is only meant to be done with `dataViewSpec`.
   if (savedSearchId !== undefined && !isNonEmptyString(savedSearchId)) {
     throw new Error('Invalid DiscoverAppLocatorParams: "savedSearchId" must be a non-empty string');
   }
@@ -107,7 +106,7 @@ const validateParams = ({
  */
 const withDataView = (
   searchSourceStart: ISearchStartSearchSource,
-  index: string | Omit<DataViewSpec, 'fields'>
+  index: string | DataViewSpec
 ): ISearchStartSearchSource => ({
   ...searchSourceStart,
   create: (fields) => searchSourceStart.create({ ...fields, index }),
@@ -134,16 +133,14 @@ export const resolveLocatorSearch = async (
   const { savedSearchId, dataViewId, dataViewSpec } = params;
 
   validateParams(params);
-  const adHocDataView = dataViewSpec !== undefined ? validateDataViewSpec(dataViewSpec) : undefined;
-
-  if (!savedSearchId && !dataViewId && !adHocDataView) {
+  if (!savedSearchId && !dataViewId && !dataViewSpec) {
     throw new Error(
       'DiscoverAppLocatorParams must contain a saved search reference (savedSearchId) or a data view reference (dataViewId or dataViewSpec)'
     );
   }
 
   try {
-    const requestedDataView = dataViewId ?? adHocDataView;
+    const requestedDataView = dataViewId ?? dataViewSpec;
     const searchSourceStart = requestedDataView
       ? withDataView(services.searchSourceStart, requestedDataView)
       : services.searchSourceStart;
@@ -172,7 +169,7 @@ export const resolveLocatorSearch = async (
     const context = [
       savedSearchId && `savedSearchId: ${savedSearchId}`,
       dataViewId && `dataViewId: ${dataViewId}`,
-      adHocDataView && `ad hoc data view: ${adHocDataView.title}`,
+      dataViewSpec && `ad hoc data view: ${dataViewSpec.title}`,
     ]
       .filter(Boolean)
       .join(', ');

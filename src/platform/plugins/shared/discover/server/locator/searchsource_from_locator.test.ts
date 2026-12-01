@@ -840,20 +840,14 @@ describe('ad hoc data view (dataViewSpec)', () => {
     dataViewsService.create.mockResolvedValue(adHocDataView);
   });
 
-  test('creates the data view from the spec, without the fields of the spec, and uses it', async () => {
+  test('creates the data view from the spec and uses it', async () => {
     const provider = searchSourceFromLocatorFactory(mockServices);
     const searchSource = await provider({
-      dataViewSpec: {
-        ...dataViewSpec,
-        fields: {
-          message: { name: 'message', type: 'string', searchable: true, aggregatable: false },
-        },
-      },
+      dataViewSpec,
       columns: ['message'],
       timeRange: { from: 'now-15m', to: 'now' },
     });
 
-    // the fields are always loaded from Elasticsearch
     expect(dataViewsService.create).toHaveBeenCalledTimes(1);
     expect(dataViewsService.create).toHaveBeenCalledWith(dataViewSpec);
     expect(dataViewsService.get).not.toHaveBeenCalled();
@@ -890,71 +884,6 @@ describe('ad hoc data view (dataViewSpec)', () => {
     });
 
     expect(searchSource.getSerializedFields().filter).toBeUndefined();
-  });
-
-  test('accepts the spec that Discover sends for an ad hoc data view', async () => {
-    const provider = searchSourceFromLocatorFactory(mockServices);
-    await expect(
-      provider({
-        dataViewSpec: {
-          ...dataViewSpec,
-          allowHidden: false,
-          allowNoIndex: false,
-          fieldFormats: {},
-          runtimeFieldMap: {
-            day: { type: 'keyword', script: { source: "emit('day')" } },
-          },
-          sourceFilters: [{ value: 'secret*' }],
-        },
-      })
-    ).resolves.toBeDefined();
-  });
-
-  test('accepts a spec with many runtime fields', async () => {
-    const provider = searchSourceFromLocatorFactory(mockServices);
-    await expect(
-      provider({
-        dataViewSpec: {
-          ...dataViewSpec,
-          runtimeFieldMap: Object.fromEntries(
-            Array.from({ length: 250 }, (_, i) => [
-              `field${i}`,
-              { type: 'keyword', script: { source: `emit('${i}')` } },
-            ])
-          ),
-        },
-      })
-    ).resolves.toBeDefined();
-  });
-
-  test.each([
-    ['is null', null, 'must be an object'],
-    ['is not an object', 'logs-*', 'must be an object'],
-    ['is an array', [], 'must be an object'],
-    ['does not have a title', {}, 'must have a "title"'],
-    ['has an empty title', { title: '' }, 'must have a "title"'],
-    ['has a title that is not a string', { title: 123 }, 'must have a "title"'],
-    ['has a title that is too long', { title: 'a'.repeat(4097) }, 'must have a "title"'],
-    [
-      'has a time field that is not a string',
-      { title: 'logs-*', timeFieldName: ['@timestamp'] },
-      '"timeFieldName" must be a string',
-    ],
-    ['is an ES|QL data view', { title: 'logs-*', type: 'esql' }, '"type" is not supported'],
-    [
-      'is too big',
-      { title: 'logs-*', fieldFormats: { bytes: { params: 'a'.repeat(100_001) } } },
-      'is too big',
-    ],
-  ])('throws if the spec %s', async (_description, spec, message) => {
-    const provider = searchSourceFromLocatorFactory(mockServices);
-    await expect(provider({ dataViewSpec: spec as unknown as DataViewSpec })).rejects.toThrow(
-      message
-    );
-
-    // nothing is created with an invalid spec
-    expect(searchSourceStart.create).not.toHaveBeenCalled();
-    expect(dataViewsService.create).not.toHaveBeenCalled();
   });
 
   test('throws if it is used together with a data view id', async () => {
