@@ -547,6 +547,7 @@ describe('getOutputSchemaForStepType', () => {
         nodeWithMock('elasticsearch.search', { verdict: 'critical' })
       );
 
+      expect(Object.keys(getShape(result))).toContain('verdict');
       expect(getSchemaAtPath(result, 'verdict').schema).toBeInstanceOf(z.ZodObject);
       expect(getSchemaAtPath(result, 'verdict.field').schema).toBeInstanceOf(z.ZodString);
       expect(getSchemaAtPath(result, 'dynamic_key.field').schema).toBeInstanceOf(z.ZodString);
@@ -560,10 +561,11 @@ describe('getOutputSchemaForStepType', () => {
 
       const result = getOutputSchemaForStepType(
         registry,
-        nodeWithMock('elasticsearch.search', { verdict: 'critical' })
+        nodeWithMock('elasticsearch.search', { verdict: { score: 96 } })
       );
 
-      expect(getSchemaAtPath(result, 'verdict').schema).not.toBeNull();
+      expect(getSchemaAtPath(result, 'verdict.score').schema).toBeInstanceOf(z.ZodNumber);
+      expect(result.safeParse({ took: 1, verdict: 'critical' }).success).toBe(true);
     });
 
     it('ignores a scalar mock while it is being authored', () => {

@@ -212,6 +212,8 @@ function applyMockOutputSchema(baseSchema: z.ZodSchema, node: GraphNodeUnion): z
         mockShape[key] = mockFieldSchema as z.ZodType;
       } else if (existingField instanceof z.ZodUnknown || existingField instanceof z.ZodAny) {
         mockShape[key] = z.union([mockFieldSchema as z.ZodType, existingField]);
+      } else if (!baseSchema.shape[key]) {
+        mockShape[key] = existingField;
       }
     }
     return baseSchema.safeExtend(mockShape);
