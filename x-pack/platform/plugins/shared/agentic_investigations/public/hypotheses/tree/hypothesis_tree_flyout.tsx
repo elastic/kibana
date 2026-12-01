@@ -276,11 +276,15 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   )}`;
   const fitAll = useCallback(() => void fitView(FIT_VIEW_OPTIONS), [fitView]);
 
+  /** Returns false when the node is no longer in the tree. */
   const centreOnNode = useCallback(
-    (nodeId: string) => {
+    (
+      nodeId: string,
+      { keepBottomInView = false }: { keepBottomInView?: boolean } = {}
+    ): boolean => {
       const node = positioned.find(({ id }) => id === nodeId);
       if (!node) {
-        return;
+        return false;
       }
       const zoom = getZoom();
       const height =
@@ -290,13 +294,18 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       const panelSpace = DETAIL_PANEL_WIDTH + DETAIL_PANEL_MARGIN;
       const hasFreeStrip = canvasWidth - panelSpace >= node.width * zoom + DETAIL_PANEL_MARGIN * 2;
       const detailPanelOffset = hasFreeStrip ? panelSpace / 2 / zoom : 0;
+      // A node taller than the canvas is aligned to its bottom, where its fold card is.
+      const bottomAlignedY =
+        node.position.y + height + DETAIL_PANEL_MARGIN / zoom - canvasHeight / 2 / zoom;
+      const centreY = node.position.y + height / 2;
       void setCenter(
         node.position.x + node.width / 2 - detailPanelOffset,
-        node.position.y + height / 2,
+        keepBottomInView ? Math.max(centreY, bottomAlignedY) : centreY,
         { zoom, duration: CENTRE_DURATION_MS }
       );
+      return true;
     },
-    [canvasWidth, getZoom, measuredHeights, positioned, setCenter]
+    [canvasHeight, canvasWidth, getZoom, measuredHeights, positioned, setCenter]
   );
   const centreOnNodeRef = useRef(centreOnNode);
   centreOnNodeRef.current = centreOnNode;
@@ -310,10 +319,17 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   useEffect(() => {
     // Waits for React Flow to measure the new nodes before fitting them. Also refits when the
     // flyout is resized, so no node is left out of view.
-    if (toggledFoldIdRef.current !== null) {
-      centreOnNodeRef.current(toggledFoldIdRef.current);
+    const toggledFoldId = toggledFoldIdRef.current;
+    if (
+      toggledFoldId !== null &&
+      centreOnNodeRef.current(toggledFoldId, {
+        keepBottomInView: toggledFoldId === HYPOTHESIS_TREE_NODE_IDS.actions,
+      })
+    ) {
       return;
     }
+    // An update can remove the card, for example when the row gets too short to fold.
+    toggledFoldIdRef.current = null;
     void fitView(FIT_VIEW_OPTIONS);
   }, [layoutKey, canvasWidth, canvasHeight, fitView]);
 
