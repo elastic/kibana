@@ -18,8 +18,8 @@ project:
   sourceRoot: x-pack/solutions/security/packages/expandable-flyout
 dependsOn:
   - '@kbn/i18n'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/i18n-react'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package

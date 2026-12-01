@@ -65,7 +65,6 @@
     "@kbn/ai-security-labs-content",
     "@kbn/i18n-react",
     "@kbn/elastic-assistant",
-    "@kbn/kibana-utils-plugin",
     "@kbn/elastic-assistant-shared-state",
     "@kbn/ai-assistant-icon",
     "@kbn/kibana-react-plugin",
@@ -109,7 +108,8 @@
     "@kbn/discoveries",
     "@kbn/attack-discovery-schedules-common",
     "@kbn/workflows",
-    "@kbn/workflows-management-plugin"
+    "@kbn/workflows-management-plugin",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": [
     "target/**/*",

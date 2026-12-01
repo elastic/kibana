@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { IStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IStorage } from '@kbn/kibana-utils-browser';
 
 export const ExpandableFlyout = jest.fn();
 

@@ -7,7 +7,7 @@
 
 import { trimEnd, cloneDeep, unset } from 'lodash';
 import type { SerializableRecord } from '@kbn/utility-types';
-import type { MigrateFunction } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunction } from '@kbn/kibana-utils-common';
 import type {
   SavedObjectUnsanitizedDoc,
   SavedObjectSanitizedDoc,

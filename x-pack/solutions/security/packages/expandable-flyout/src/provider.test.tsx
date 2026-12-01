@@ -17,8 +17,8 @@ import { of } from 'rxjs';
 const mockGet = jest.fn();
 const mockSet = jest.fn();
 const mockChange$ = jest.fn().mockReturnValue(of({}));
-jest.mock('@kbn/kibana-utils-plugin/public');
-const { createKbnUrlStateStorage } = jest.requireMock('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser');
+const { createKbnUrlStateStorage } = jest.requireMock('@kbn/kibana-utils-browser');
 
 const urlKey = 'urlKey';
 

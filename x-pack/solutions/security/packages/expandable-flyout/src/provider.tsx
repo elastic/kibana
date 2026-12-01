@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { FC, PropsWithChildren } from 'react';
 import React, { useEffect, useMemo } from 'react';
 import { Provider as ReduxProvider } from 'react-redux-v7';
