@@ -517,23 +517,49 @@ describe('wire control placement — LR fork-head invariants', () => {
     ] as unknown as WorkflowYaml['steps'],
   });
 
+  // An ordinary long case label: the chip is as wide as its text, so the room between a fork and
+  // its branch heads has to grow with it.
+  const longLabelSwitch = minimal({
+    steps: [
+      {
+        name: 'route',
+        type: 'switch',
+        expression: '{{ inputs.kind }}',
+        cases: [
+          { match: 'a-long-but-ordinary-label', steps: [{ name: 'on-long', type: 'http' }] },
+          { match: 'ok', steps: [{ name: 'on-short', type: 'http' }] },
+        ],
+        default: [{ name: 'on-default', type: 'http' }],
+      },
+    ] as unknown as WorkflowYaml['steps'],
+  });
+
   it.each([
     ['if/else', ifElse],
     ['parallel', parallel],
-  ])('%s: fork-head + stays off the chip and the card, with a non-empty stub', (_name, wf) => {
+    ['switch with a long case label', longLabelSwitch],
+  ])('%s: fork-head + keeps its clearance from the chip and the card', (_name, wf) => {
     const { rfNodes, rfEdges, controls } = runLayout(wf, 'LR');
     const forkControls = controls.filter(({ id }) => id.startsWith('terminal:fork:'));
     expect(forkControls.length).toBeGreaterThan(0);
 
-    // The layout only reserves `FORK_HEAD_MIN_GAP` (sized for the TB chip height) between a
-    // fork and its branch heads, so in LR the wide chip leaves less than the full clearance:
-    // the + is centred in the free space instead. Require it to stay off the chip and the card.
-    const { r1, r2 } = checkPlacements(controls, rfNodes, rfEdges, 'LR', 0);
+    const { r1, r2 } = checkPlacements(controls, rfNodes, rfEdges, 'LR');
     expect(r1).toHaveLength(0);
     expect(r2).toHaveLength(0);
-    for (const { segmentStart, segmentEnd, centre } of forkControls) {
+
+    const byId = new Map(rfNodes.map((n) => [n.id, n]));
+    const edgeById = new Map(rfEdges.map((e) => [e.id, e]));
+    for (const { id, segmentStart, segmentEnd, centre } of forkControls) {
       expect(segmentEnd.x - segmentStart.x).toBeGreaterThan(0);
       expect(segmentStart.y).toBe(centre.y);
+
+      // The button also keeps its clearance from the branch head it leads to.
+      const head = byId.get(edgeById.get(id.slice('terminal:fork:'.length))?.target ?? '');
+      expect(head).toBeDefined();
+      const headLeft = absoluteNodeBounds(head!, byId).x;
+      expect(headLeft - (centre.x + WIRE_CONTROL_SIZE / 2)).toBeGreaterThanOrEqual(
+        WIRE_CONTROL_CLEARANCE
+      );
     }
   });
 });

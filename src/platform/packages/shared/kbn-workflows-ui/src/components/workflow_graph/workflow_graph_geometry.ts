@@ -68,13 +68,24 @@ export const FORK_HEAD_PLUS_OFFSET =
   WIRE_CONTROL_CLEARANCE +
   WIRE_CONTROL_SIZE / 2;
 /**
- * Minimum main-axis gap the layout must reserve between a fork node's bottom
- * and its branch heads so the fork-head + button fits without overlapping.
- * = FORK_HEAD_PLUS_OFFSET + WIRE_CONTROL_SIZE / 2 + WIRE_CONTROL_CLEARANCE
- * = 76 + 11 + 14 = 101.
+ * Minimum main-axis gap the layout must reserve between a fork node's exit and its branch
+ * heads so the fork-head + button fits without overlapping, for a branch chip that extends
+ * `chipHalfExtent` either side of its centre along the main axis: the bus trunk and label
+ * offset, the chip's far half, then clearance, the button and clearance again.
  */
-export const FORK_HEAD_MIN_GAP =
-  FORK_HEAD_PLUS_OFFSET + WIRE_CONTROL_SIZE / 2 + WIRE_CONTROL_CLEARANCE;
+export const forkHeadMinGap = (chipHalfExtent: number): number =>
+  FORK_BUS_TRUNK +
+  FORK_BUS_LABEL_OFFSET +
+  chipHalfExtent +
+  WIRE_CONTROL_CLEARANCE +
+  WIRE_CONTROL_SIZE +
+  WIRE_CONTROL_CLEARANCE;
+/**
+ * Gap for the TB chip, whose main-axis extent is its fixed height regardless of the label.
+ * = 20 + 20 + 11 + 14 + 22 + 14 = 101. In LR the chip is as wide as its label, so the layout
+ * uses `forkHeadMinGap` with that width instead.
+ */
+export const FORK_HEAD_MIN_GAP = forkHeadMinGap(FORK_CHIP_HALF_HEIGHT);
 
 /** Extra room below the terminal stub tip so the stub stays visible inside a container. */
 export const TERMINAL_STUB_MARGIN = 17;
