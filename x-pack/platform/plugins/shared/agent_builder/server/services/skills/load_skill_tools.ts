@@ -92,13 +92,15 @@ export const loadSkillTools = async ({
   }
 
   const tools = [...inlineExecutableTools, ...registryExecutableTools];
+  // Rendered before registering: a definition that fails to render fails the load, which must
+  // then leave the run's tools as they were.
+  const dynamicTools = await Promise.all(tools.map(renderDynamicToolDefinition));
   await toolManager.addTools({
     type: ToolManagerToolType.dynamic,
     source: 'skills',
     tools,
     logger,
   });
-  const dynamicTools = await Promise.all(tools.map(renderDynamicToolDefinition));
   const result: LoadSkillToolsResult = { dynamicTools };
 
   try {

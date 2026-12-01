@@ -222,5 +222,19 @@ describe('loadSkillTools', () => {
         expect.objectContaining({ skillId: 'test-skill', toolCount: 2 })
       );
     });
+
+    it('registers nothing when a definition cannot be rendered, so a failed load leaves the run as it was', async () => {
+      ctx.toolProvider.list.mockResolvedValue([
+        {
+          ...registryTool,
+          getSchema: () => {
+            throw new Error('bad schema');
+          },
+        },
+      ]);
+
+      await expect(load()).rejects.toThrow('bad schema');
+      expect(ctx.toolManager.addTools).not.toHaveBeenCalled();
+    });
   });
 });
