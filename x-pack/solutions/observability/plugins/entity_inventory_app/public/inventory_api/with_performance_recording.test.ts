@@ -25,6 +25,7 @@ const LIST_RESPONSE: ListResponse = {
   probes: PROBES_FIXTURE,
   timings: TIMINGS_FIXTURE,
   unavailableColumns: [{ column: 'os', indexPattern: 'logs-*', field: 'host.os.name' }],
+  unsupportedMetrics: [],
 };
 
 const REQUEST = { from: '2026-11-19T10:00:00.000Z', to: '2026-11-19T10:15:00.000Z' };

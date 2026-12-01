@@ -22,12 +22,14 @@ const DESCRIPTOR: DetectionStrategyDescriptor = {
   daily_new_event_cap: 10,
 };
 
-/** A run that ended `minutesAgo` before NOW, with Known failures due. */
+/** A run that ended `minutesAgo` before NOW after `durationMinutes`, with Known failures due. */
 const createSummary = ({
   minutesAgo,
+  durationMinutes = 0,
   strategy = {},
 }: {
   minutesAgo: number;
+  durationMinutes?: number;
   strategy?: Partial<StrategyRunSummary>;
 }): RunSummary => {
   const endedAt = new Date(NOW - minutesAgo * MINUTE_MS).toISOString();
@@ -35,8 +37,8 @@ const createSummary = ({
     '@timestamp': endedAt,
     run_id: `run-${minutesAgo}`,
     space_id: 'default',
-    started_at: endedAt,
-    duration_ms: 100,
+    started_at: new Date(NOW - (minutesAgo + durationMinutes) * MINUTE_MS).toISOString(),
+    duration_ms: durationMinutes * MINUTE_MS,
     status: strategy.error === undefined ? 'ok' : 'failed',
     strategies: [
       {
@@ -87,6 +89,17 @@ describe('computeHealth', () => {
         },
       ],
     });
+  });
+
+  it('judges a run by when it ended and reports when it started', () => {
+    // Started 9 minutes ago, ended 7: still inside the stalled threshold, which counts from the end.
+    const health = computeHealth(
+      healthyInputs({ summaries: [createSummary({ minutesAgo: 7, durationMinutes: 2 })] })
+    );
+
+    expect(health.status).toBe('healthy');
+    expect(health.last_run_at).toBe('2026-11-26T09:51:00.000Z');
+    expect(health.strategies[0].last_run_at).toBe('2026-11-26T09:51:00.000Z');
   });
 
   it('is degraded by a strategy more than three cadences behind, and not at exactly three', () => {
@@ -148,18 +161,21 @@ describe('computeHealth', () => {
     });
   });
 
-  it('is stalled when no run ended in the last 5 minutes, and keeps the degraded reasons', () => {
+  it('is stalled when no run ended in the last 7 minutes, and keeps the degraded reasons', () => {
+    // A run that took the workflow's whole timeout, one minute after the last one ended.
+    const atSeven = healthyInputs({ summaries: [createSummary({ minutesAgo: 7 })] });
     const health = computeHealth(
       healthyInputs({
-        summaries: [createSummary({ minutesAgo: 6 })],
+        summaries: [createSummary({ minutesAgo: 8 })],
         processedUntil: new Map([[DESCRIPTOR.id, NOW - 30 * MINUTE_MS]]),
       })
     );
 
+    expect(computeHealth(atSeven).status).toBe('healthy');
     expect(health).toMatchObject({
       status: 'stalled',
       reasons: [
-        'No run in the last 5 minutes; the last one ended at 2026-11-26T09:54:00.000Z.',
+        'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z.',
         'Known failures is 29 minutes behind, more than 3 of its 5-minute cadences.',
       ],
     });
@@ -174,14 +190,14 @@ describe('computeHealth', () => {
 
     expect(
       computeHealth(
-        healthyInputs({ summaries: [busy(1), busy(2), createSummary({ minutesAgo: 6 })] })
+        healthyInputs({ summaries: [busy(1), busy(2), createSummary({ minutesAgo: 8 })] })
       )
     ).toMatchObject({
       status: 'stalled',
       reasons: [
-        'No run in the last 5 minutes; the last one ended at 2026-11-26T09:54:00.000Z. 2 tick(s) since found the space held by a run that has not ended.',
+        'No run in the last 7 minutes; the last one ended at 2026-11-26T09:52:00.000Z. 2 tick(s) since found the space held by a run that has not ended.',
       ],
-      last_run_at: '2026-11-26T09:54:00.000Z',
+      last_run_at: '2026-11-26T09:52:00.000Z',
     });
   });
 

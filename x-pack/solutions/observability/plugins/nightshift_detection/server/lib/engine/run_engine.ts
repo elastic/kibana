@@ -41,13 +41,35 @@ import { DetectionEngineDataClient, KnowledgeIndicators, RunContext, Sources } f
  */
 export const RUN_BUDGET_MS = 4 * 60_000;
 
+/** What stopping a strategy at a run-open check says, as opposed to a failure that happened to follow the end. */
+const RUN_ENDED_MESSAGE = 'the run ended before the result could be stored';
+
 function assertRunOpen(runSignal: AbortSignal): void {
   if (runSignal.aborted) {
-    throw new Error('the run ended before the result could be stored');
+    throw new Error(RUN_ENDED_MESSAGE);
   }
 }
 
 const toIso = (epochMs: number): string => new Date(epochMs).toISOString();
+
+/** What a strategy's entry says when its tick threw: signals already stored are not a failed write. */
+const describeFailure = ({
+  step,
+  span,
+  storedSignals,
+  error,
+}: {
+  step: 'generate' | 'write';
+  span: string;
+  storedSignals: number | undefined;
+  error: string;
+}): string => {
+  if (storedSignals !== undefined) {
+    return `Stored ${storedSignals} signal(s) of ${span}, but could not save where the window ended: ${error}. The window is read again next run.`;
+  }
+  const action = step === 'generate' ? 'cover' : 'store the result of';
+  return `Could not ${action} ${span}: ${error}. The window is read again next run.`;
+};
 
 function createAbortError(signal: AbortSignal): Error {
   return new Error(String(signal.reason ?? 'aborted'));
@@ -171,7 +193,6 @@ export class EngineRunner {
             endedAt: Date.now(),
             result,
             error,
-            isAborted: abortSignal?.aborted === true,
           })
         );
       }
@@ -208,7 +229,9 @@ export class EngineRunner {
       // 4 and 5. Every due strategy runs on its own; one failing does not stop the others.
       const sources = windows.length > 0 ? await this.sources.list({ enabledOnly: true }) : [];
       const results = await Promise.all(
-        windows.map((window) => this.runStrategy({ window, sources, runSignal: budget.signal }))
+        windows.map((window) =>
+          this.runStrategy({ window, sources, runSignal: budget.signal, callerSignal: abortSignal })
+        )
       );
 
       await this.triageAndLifecycle(results);
@@ -232,10 +255,13 @@ export class EngineRunner {
     window,
     sources,
     runSignal,
+    callerSignal,
   }: {
     window: PlannedWindow;
     sources: NightshiftSource[];
     runSignal: AbortSignal;
+    /** The caller's own signal: the run budget also aborts `runSignal`, which is not a cancellation. */
+    callerSignal?: AbortSignal;
   }): Promise<StrategyRunResult> {
     const { spaceId, scheduledMinute } = this.runContext;
     const { strategy, from, to, skipped_minutes: skippedMinutes } = window;
@@ -244,6 +270,8 @@ export class EngineRunner {
     const span = `${toIso(from)} to ${toIso(to)}`;
     // Which step a thrown error belongs to in the activity log.
     let step: 'generate' | 'write' = 'generate';
+    // Set once the signals are in, so a failure after it is reported as a checkpoint failure.
+    let storedSignals: number | undefined;
     const record = (entry: Omit<ActivityRecord, 'strategy'>) =>
       this.activity.record({ ...entry, strategy: strategyId });
     const result: StrategyRunResult = {
@@ -380,24 +408,29 @@ export class EngineRunner {
         return result;
       }
 
+      // The write returned, so these signals are stored even if the run ended in the meantime.
+      storedSignals = written;
       result.breached = signals.filter(({ status }) => status === 'breached').length;
       assertRunOpen(runSignal);
-      await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
       record({
         step: 'write',
         action: 'stored',
         message: `Stored ${written} signal(s) of ${span}.`,
         count: written,
       });
+      await this.state.advanceGeneratorState({ spaceId, strategyId, processedUntil: to });
     } catch (error) {
       result.error = getErrorMessage(error);
+      // Only the generator and the run-open checks stop for a cancellation: a signal or checkpoint
+      // write that fails after the caller left failed on its own.
+      if (callerSignal?.aborted && (step === 'generate' || result.error === RUN_ENDED_MESSAGE)) {
+        result.aborted = true;
+      }
       this.logger.warn(`Strategy ${strategyId} failed in space ${spaceId}: ${result.error}`);
       record({
         step,
         action: step === 'generate' && controller.signal.aborted ? 'aborted' : 'failed',
-        message: `Could not ${step === 'generate' ? 'cover' : 'store the result of'} ${span}: ${
-          result.error
-        }. The window is read again next run.`,
+        message: describeFailure({ step, span, storedSignals, error: result.error }),
         window: { from, to },
       });
     } finally {

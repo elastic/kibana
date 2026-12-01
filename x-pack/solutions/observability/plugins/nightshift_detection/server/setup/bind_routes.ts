@@ -7,7 +7,6 @@
 
 import type { ContainerModuleLoadOptions } from 'inversify';
 import { Route } from '@kbn/core-di-server';
-import { ActivityRoute } from '../routes/activity/activity_route';
 import { RunsRoute } from '../routes/debug/runs_route';
 import { HealthRoute } from '../routes/health/health_route';
 import { ReconcileRoute } from '../routes/reconcile/reconcile_route';
@@ -21,7 +20,6 @@ export function bindRoutes({ bind }: ContainerModuleLoadOptions): void {
   bind(Route).toConstantValue(GetServiceAccountStatusRoute);
   bind(Route).toConstantValue(TickRoute);
   bind(Route).toConstantValue(ReconcileRoute);
-  bind(Route).toConstantValue(ActivityRoute);
   bind(Route).toConstantValue(HealthRoute);
   bind(Route).toConstantValue(RunsRoute);
 }
