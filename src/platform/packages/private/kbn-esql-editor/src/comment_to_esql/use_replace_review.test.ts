@@ -107,7 +107,7 @@ const buildModel = (lineMaxColumn = 10, lineCount = 100) =>
     getLineMaxColumn: jest.fn(() => lineMaxColumn),
     getLineCount: jest.fn(() => lineCount),
     getValue: jest.fn(() => MODEL_VALUE),
-  } as unknown as monaco.editor.ITextModel);
+  }) as unknown as monaco.editor.ITextModel;
 
 const REVIEW_STATE = {
   firstChangedOriginalLine: 2,
