@@ -8,7 +8,6 @@
 import type { UserAuthzAccessLevel } from './types';
 import { APP_POLICIES_PATH } from '../../../../common/constants';
 import { loadPage } from '../tasks/common';
-import { expectAndCloseSuccessToast } from '../tasks/toasts';
 import { getNoPrivilegesPage } from './common';
 
 /**
@@ -20,12 +19,6 @@ export const visitPolicyDetailsPage = (policyId: string) => {
 
   cy.getByTestSubj('policyDetailsPage').should('exist');
   cy.getByTestSubj('policySettingsTab').should('exist'); // waiting for Policy Settings tab
-};
-
-export const savePolicyForm = () => {
-  cy.getByTestSubj('policyDetailsSaveButton').click();
-  cy.getByTestSubj('confirmModalConfirmButton').click();
-  expectAndCloseSuccessToast();
 };
 
 export const ensurePolicyDetailsPageAuthzAccess = (
