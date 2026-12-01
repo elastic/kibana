@@ -582,8 +582,11 @@ export class TaskManagerPlugin implements Plugin<
       },
     };
 
-    this.startupWindow.closeAfter(EnsureScheduledStartupGraceSecs * 1000);
     return this.startContract;
+  }
+
+  public async initialize() {
+    this.startupWindow.closeAfter(EnsureScheduledStartupGraceSecs * 1000);
   }
 
   public async stop() {

@@ -16,7 +16,16 @@ import { TaskPollingLifecycle } from './polling_lifecycle';
 import type { TaskPollingLifecycle as TaskPollingLifecycleClass } from './polling_lifecycle';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
-import { TASK_MANAGER_CLAIM_NUDGE_INDEX } from './constants';
+import { EnsureScheduledStartupGraceSecs, TASK_MANAGER_CLAIM_NUDGE_INDEX } from './constants';
+
+const mockStartupWindow = {
+  isOpen: jest.fn(),
+  closeAfter: jest.fn(),
+  stop: jest.fn(),
+};
+jest.mock('./lib/startup_window', () => ({
+  createStartupWindow: jest.fn(() => mockStartupWindow),
+}));
 
 let mockTaskPollingLifecycle = taskPollingLifecycleMock.create({});
 jest.mock('./polling_lifecycle', () => {
@@ -108,6 +117,8 @@ describe('TaskManagerPlugin', () => {
     mockClaimNudgeService.start.mockClear();
     mockClaimNudgeService.stop.mockClear();
     mockClaimNudgeService.notify.mockClear();
+    mockStartupWindow.closeAfter.mockClear();
+    mockStartupWindow.stop.mockClear();
   });
 
   describe('setup', () => {
@@ -275,6 +286,26 @@ describe('TaskManagerPlugin', () => {
 
       const pollingLifecycleOpts = (TaskPollingLifecycle as jest.Mock).mock.calls[0][0];
       expect(pollingLifecycleOpts.claimNudgeService).toBeUndefined();
+    });
+  });
+
+  describe('initialize', () => {
+    test('closes the ensureScheduled startup window after the grace period', async () => {
+      const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>(
+        pluginInitializerContextParams
+      );
+      const taskManagerPlugin = new TaskManagerPlugin(pluginInitializerContext);
+      taskManagerPlugin.setup(coreMock.createSetup(), { usageCollection: undefined });
+      taskManagerPlugin.start(coreStart, {
+        cloud: cloudMock.createStart(),
+        licensing: licensingMock.createStart(),
+      });
+
+      await taskManagerPlugin.initialize();
+
+      expect(mockStartupWindow.closeAfter).toHaveBeenCalledWith(
+        EnsureScheduledStartupGraceSecs * 1000
+      );
     });
   });
 

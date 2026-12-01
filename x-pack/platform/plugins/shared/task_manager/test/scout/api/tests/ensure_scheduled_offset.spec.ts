@@ -10,10 +10,7 @@ import type { ApiClientFixture, CookieHeader } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest } from '../fixtures';
 import { COMMON_HEADERS, TEST_TASK_TYPE } from '../fixtures/constants';
-import {
-  EnsureScheduledOffsetMs,
-  EnsureScheduledStartupGraceSecs,
-} from '../../../../server/constants';
+import { EnsureScheduledStartupGraceSecs } from '../../../../server/constants';
 
 const STARTUP_GRACE_MS = EnsureScheduledStartupGraceSecs * 1000;
 
@@ -23,8 +20,8 @@ interface ScheduledTask {
   scheduledAt: string;
 }
 
-// Offsets are only applied shortly after Task Manager's start(), which the test server may have
-// finished just before these tests start, so they wait out that grace period first.
+// Offsets are only applied shortly after Kibana's plugins have all started, which the test server
+// may have finished just before these tests start, so they wait out that grace period first.
 apiTest.describe(
   'Task Manager ensureScheduled runAt offset',
   { tag: ['@local-stateful-classic'] },

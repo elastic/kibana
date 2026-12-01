@@ -1,5 +1,5 @@
 {
-  "sha1": "7d9851b1cd10b2433863273b1dfa63e3d3c680ae",
+  "sha1": "8a4cba8809f20683e612a82a112499c6f5b0c75f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,7 +13,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout/api/tests/ensure_scheduled_offset.spec.ts",
-        "line": 71,
+        "line": 68,
         "column": 23
       }
     },
@@ -26,7 +26,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout/api/tests/ensure_scheduled_offset.spec.ts",
-        "line": 81,
+        "line": 78,
         "column": 49
       }
     },
