@@ -265,6 +265,22 @@ describe('ProfileFlyout', () => {
       ).toBeInTheDocument();
     });
 
+    it('steps the max boost up to the ratio limit of the min boost', async () => {
+      renderFlyout({ limits: { ...LIMITS, maxRatio: 4 } });
+      const maxBoost = getField('searchBoostProfileFlyoutMaxBoost-indices');
+
+      expect(maxBoost).toHaveAttribute('max', '4');
+
+      await fill('searchBoostProfileFlyoutMinBoost-indices', '3');
+      expect(maxBoost).toHaveAttribute('max', '12');
+
+      await fill('searchBoostProfileFlyoutMinBoost-indices', '6');
+      expect(maxBoost).toHaveAttribute('max', '19');
+
+      await fill('searchBoostProfileFlyoutMinBoost-indices', '');
+      expect(maxBoost).toHaveAttribute('max', '19');
+    });
+
     it('follows the limits on the number fields', () => {
       renderFlyout({ limits: { minBoost: 0, maxBoost: 5000 } });
 

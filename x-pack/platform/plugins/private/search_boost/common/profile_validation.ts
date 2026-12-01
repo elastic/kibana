@@ -138,6 +138,20 @@ export const validateMaxBoost = (
     : undefined;
 };
 
+/**
+ * The highest max boost the limits allow with a min boost, ignoring the ratio until the min boost
+ * is valid.
+ */
+export const getHighestAcceptableMaxBoost = (
+  profileMinBoost: number | undefined,
+  limits: BoostLimits
+): number => {
+  const { maxBoost, maxRatio } = limits;
+  return maxRatio && profileMinBoost !== undefined && !validateMinBoost(profileMinBoost, limits)
+    ? Math.min(maxBoost, profileMinBoost * maxRatio)
+    : maxBoost;
+};
+
 const toHours = ({ value, unit }: MaxAge): number => value * HOURS_PER_UNIT[unit];
 
 const isValidMaxAge = ({ value, unit }: MaxAge): boolean =>

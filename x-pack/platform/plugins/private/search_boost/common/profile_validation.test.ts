@@ -8,6 +8,7 @@
 import type { BoostLimits } from './profile_validation';
 import {
   formatMaxAge,
+  getHighestAcceptableMaxBoost,
   parseMaxAge,
   validateMaxAge,
   validateMaxBoost,
@@ -102,6 +103,29 @@ describe('validateMaxBoost', () => {
 
   it('has no ratio limit when the ratio is 0', () => {
     expect(validateMaxBoost(19, 1, { ...LIMITS, maxRatio: 0 })).toBeUndefined();
+  });
+});
+
+describe('getHighestAcceptableMaxBoost', () => {
+  const limits = { ...LIMITS, maxRatio: 4 };
+
+  it('caps the max boost at the ratio times the min boost', () => {
+    expect(getHighestAcceptableMaxBoost(2, limits)).toBe(8);
+  });
+
+  it('keeps the cap within the limits', () => {
+    expect(getHighestAcceptableMaxBoost(5, limits)).toBe(19);
+  });
+
+  it.each([undefined, 0, 25])(
+    'ignores the ratio until the min boost is valid, given %p',
+    (minBoost) => {
+      expect(getHighestAcceptableMaxBoost(minBoost, limits)).toBe(19);
+    }
+  );
+
+  it('has no ratio limit when the ratio is 0', () => {
+    expect(getHighestAcceptableMaxBoost(1, { ...LIMITS, maxRatio: 0 })).toBe(19);
   });
 });
 

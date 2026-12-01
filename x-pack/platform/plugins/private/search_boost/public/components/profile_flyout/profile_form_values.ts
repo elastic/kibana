@@ -6,7 +6,12 @@
  */
 
 import type { BoostLimits, MaxAge, MaxAgeUnit } from '../../../common/profile_validation';
-import { formatMaxAge, parseMaxAge, validateMaxAge } from '../../../common/profile_validation';
+import {
+  formatMaxAge,
+  getHighestAcceptableMaxBoost,
+  parseMaxAge,
+  validateMaxAge,
+} from '../../../common/profile_validation';
 import type {
   BoostAgedPeriod,
   BoostPeriod,
@@ -70,9 +75,9 @@ export const getDefaultValues = (
   type: BoostProfileType,
   limits: BoostLimits
 ): ProfileFormValues => {
-  const { minBoost: lowest, maxBoost: highest, maxRatio } = limits;
+  const { minBoost: lowest, maxBoost: highest } = limits;
   const minBoost = Math.min(Math.max(DEFAULT_MIN_BOOST, lowest), highest);
-  const maxBoost = maxRatio ? Math.min(highest, minBoost * maxRatio) : highest;
+  const maxBoost = getHighestAcceptableMaxBoost(minBoost, limits);
   const range: BoostRangeValues = { minBoost: String(minBoost), maxBoost: String(maxBoost) };
   return {
     name: '',
