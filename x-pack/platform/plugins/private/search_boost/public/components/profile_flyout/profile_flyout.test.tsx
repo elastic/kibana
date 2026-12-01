@@ -14,16 +14,31 @@ import type { DataStreamsBoostProfile, IndicesBoostProfile } from '../../../comm
 import type { ProfileFlyoutContentProps, ProfileFlyoutProps } from './profile_flyout';
 import { ProfileFlyout, ProfileFlyoutContent } from './profile_flyout';
 
-jest.mock('tabbable', () => {
-  const actual = jest.requireActual<typeof import('tabbable')>('tabbable');
-  // JSDOM has no layout, so tabbable's default display check would treat every element as hidden,
-  // and a checkable card would take a click on the pinned checkbox inside it as its own.
-  return {
-    ...actual,
-    tabbable: (...[container, options]: Parameters<typeof actual.tabbable>) =>
-      actual.tabbable(container, { ...options, displayCheck: 'none' }),
-  };
-});
+// JSDOM has no layout, so the tabbable check EUI runs would find nothing displayed in the prewarm
+// card, and the card would take a click on the pinned checkbox inside it as its own. The pinned
+// checkbox and its stand-in get a box, as in a browser.
+const PINNED_SELECTOR = '[data-test-subj^="searchBoostProfileFlyoutPinned"]';
+
+const PINNED_RECT: DOMRect = {
+  x: 0,
+  y: 0,
+  width: 100,
+  height: 20,
+  top: 0,
+  right: 100,
+  bottom: 20,
+  left: 0,
+  toJSON: () => ({}),
+};
+
+const PINNED_RECTS: DOMRectList = {
+  0: PINNED_RECT,
+  length: 1,
+  item: (index) => (index === 0 ? PINNED_RECT : null),
+  [Symbol.iterator]: () => [PINNED_RECT][Symbol.iterator](),
+};
+
+const nativeGetClientRects = Element.prototype.getClientRects;
 
 const GIB = 1024 ** 3;
 const LIMITS: BoostLimits = { minBoost: 1, maxBoost: 19 };
@@ -101,6 +116,14 @@ const chooseUnit = async (period: 'recent' | 'standard', unit: MaxAgeUnit) => {
 const save = (id = 'save') => userEvent.click(getField(`searchBoostProfileFlyoutSave-${id}`));
 
 describe('ProfileFlyout', () => {
+  beforeAll(() => {
+    jest
+      .spyOn(Element.prototype, 'getClientRects')
+      .mockImplementation(function getClientRects(this: Element) {
+        return this.closest(PINNED_SELECTOR) ? PINNED_RECTS : nativeGetClientRects.call(this);
+      });
+  });
+  afterAll(() => jest.restoreAllMocks());
   beforeEach(() => jest.clearAllMocks());
 
   describe('create mode', () => {
