@@ -38,6 +38,8 @@ import {
 import { serializeCompactionSummary } from './compaction_serialize';
 import type { LlmCompactionOutput } from './compaction_schema';
 import { estimateMessagesTokens } from './estimate_conversation_tokens';
+import { estimateTokens } from '@kbn/agent-builder-genai-utils/tools/utils/token_count';
+import { formatDynamicToolsNotice } from '../prompts/utils/dynamic_tools';
 
 const logger = loggerMock.create();
 
@@ -712,5 +714,19 @@ describe('compactContext dynamic tools snapshot', () => {
 
     expect(result?.summary.dynamic_tools).toEqual([expect.objectContaining({ tool_id: 'dyn.b' })]);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('dyn.broken'));
+  });
+
+  it("counts the notice that replays the snapshot in the summary's token count", async () => {
+    const without = await compactWith(createToolManagerMock());
+    const toolManager = createToolManagerMock();
+    toolManager.listDynamicTools.mockReturnValue([dynamicTool('dyn.a'), dynamicTool('dyn.b')]);
+
+    const withSnapshot = await compactWith(toolManager);
+
+    const notice = formatDynamicToolsNotice(withSnapshot!.summary.dynamic_tools!);
+    expect(withSnapshot!.summary.token_count).toBe(
+      without!.summary.token_count + estimateTokens(notice)
+    );
+    expect(withSnapshot!.tokensAfter).toBe(without!.tokensAfter + estimateTokens(notice));
   });
 });

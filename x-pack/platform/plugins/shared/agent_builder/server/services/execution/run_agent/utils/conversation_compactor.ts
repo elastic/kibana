@@ -22,6 +22,7 @@ import {
 } from '@kbn/agent-builder-genai-utils/langchain';
 import { estimateTokens } from '@kbn/agent-builder-genai-utils/tools/utils/token_count';
 import { COMPACTION_TAIL_FLOOR_TOKENS } from '../constants';
+import { formatDynamicToolsNotice } from '../prompts/utils/dynamic_tools';
 import type { CurrentRun } from '../transient_state';
 import type { ProcessedConversation } from './prepare_conversation';
 import type { ContextBudget } from './context_budget';
@@ -273,12 +274,15 @@ export const compactContext = async (
     })
   );
   const dynamicTools = await snapshotDynamicTools(deps.toolManager, deps.logger);
+  // What the summary costs the prompt: the serialized summary and the notice replaying the snapshot.
+  const noticeTokens =
+    dynamicTools.length > 0 ? estimateTokens(formatDynamicToolsNotice(dynamicTools)) : 0;
   const summary: CompactionSummary = {
     summarized_up_to: cursor,
     summarized_round_count: coveredRoundIds.length,
     covered_round_ids: coveredRoundIds,
     created_at: new Date().toISOString(),
-    token_count: estimateTokens(serializeCompactionSummary(structuredData)),
+    token_count: estimateTokens(serializeCompactionSummary(structuredData)) + noticeTokens,
     structured_data: structuredData,
     ...(dynamicTools.length > 0 ? { dynamic_tools: dynamicTools } : {}),
   };
