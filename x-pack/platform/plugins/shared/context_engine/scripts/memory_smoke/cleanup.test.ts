@@ -257,15 +257,61 @@ describe('memory smoke cleanup', () => {
   });
 
   describe('failures', () => {
-    it('never rejects, so warnings cannot change the verdict', async () => {
-      const { cleanup, flow, esClient, warnings } = setup();
-      flow.deleteAiIndex.mockRejectedValue(new Error('network down'));
+    const stateWithEveryResource = (): Partial<CleanupState> => ({
+      rememberId: 'mem-1',
+      apiKeyAttempted: true,
+      apiKeyId: 'key-1',
+      savedSettings: [{ path: '/a', id: 'setting', previous: true }],
+    });
+    const failed = (warnings: string[]) =>
+      warnings.filter((message) => message.startsWith('Cleanup step "'));
+
+    it('never rejects when every step throws, so warnings cannot change the verdict', async () => {
+      const { cleanup, flow, esClient, restoreSetting, warnings } = setup({
+        state: stateWithEveryResource(),
+      });
       flow.forget.mockRejectedValue(new Error('network down'));
+      flow.deleteAiIndex.mockReset();
+      flow.deleteAiIndex.mockRejectedValue(new Error('network down'));
+      esClient.indices.refresh.mockRejectedValue(new Error('forbidden'));
       esClient.deleteByQuery.mockRejectedValue(new Error('forbidden'));
       esClient.security.invalidateApiKey.mockRejectedValue(new Error('forbidden'));
+      restoreSetting.mockRejectedValue(new Error('network down'));
 
       await expect(cleanup()).resolves.toBeUndefined();
-      expect(warnings.length).toBeGreaterThan(0);
+
+      expect(failed(warnings).map((message) => message.split('"')[1])).toEqual([
+        'forget the memory',
+        'delete the AI index',
+        'refresh the session memory stream',
+        'restore setting',
+        'invalidate the API key',
+      ]);
+      expect(
+        warnings.some((message) => message.includes('Could not delete the session memory'))
+      ).toBe(true);
+    });
+
+    it('never rejects when the recheck of the AI index throws', async () => {
+      const { cleanup, flow, warnings } = setup({
+        deleteAiIndex: [response(500, { message: 'boom' })],
+      });
+      flow.getAiIndex.mockRejectedValue(new Error('network down'));
+
+      await expect(cleanup()).resolves.toBeUndefined();
+
+      expect(failed(warnings)).toEqual(['Cleanup step "delete the AI index" failed: network down']);
+    });
+
+    it('never rejects when the backing index delete throws', async () => {
+      const { cleanup, esClient, warnings } = setup({ deleteAiIndex: [aiIndexNotFound] });
+      esClient.indices.delete.mockRejectedValue(new Error('forbidden'));
+
+      await expect(cleanup()).resolves.toBeUndefined();
+
+      expect(failed(warnings)).toEqual([
+        'Cleanup step "delete the backing index" failed: forbidden',
+      ]);
     });
 
     it('restores the saved settings once, in reverse order', async () => {
