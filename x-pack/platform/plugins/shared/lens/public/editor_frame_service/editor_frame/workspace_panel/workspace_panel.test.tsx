@@ -625,56 +625,47 @@ describe('workspace_panel', () => {
 
       expressionRendererMock = jest.fn((_arg) => <span />);
 
-      const mounted = renderWithReduxStore(
+      // Keep provider inputs referentially stable so only the date range can trigger a rebuild
+      const datasourceMap = { formBased: mockDatasource };
+      const visualizationMap = {
+        testVis: { ...mockVisualization, toExpression: () => 'testVis' },
+      };
+      const renderWorkspace = (api: typeof framePublicAPI) => (
         <EditorFrameServiceProvider
-          datasourceMap={{
-            formBased: mockDatasource,
-          }}
-          visualizationMap={{
-            testVis: { ...mockVisualization, toExpression: () => 'testVis' },
-          }}
+          datasourceMap={datasourceMap}
+          visualizationMap={visualizationMap}
         >
           <WorkspacePanel
             {...defaultProps}
-            framePublicAPI={framePublicAPI}
+            framePublicAPI={api}
             ExpressionRenderer={expressionRendererMock}
           />
         </EditorFrameServiceProvider>
       );
 
+      const mounted = renderWithReduxStore(renderWorkspace(framePublicAPI));
+
       await waitFor(() => expect(expressionRendererMock).toHaveBeenCalledTimes(2));
+      expect(mockDatasource.toExpression).toHaveBeenCalledTimes(1);
 
       mounted.rerender(
-        <EditorFrameServiceProvider
-          datasourceMap={{ formBased: mockDatasource }}
-          visualizationMap={{
-            testVis: { ...mockVisualization, toExpression: () => 'testVis' },
-          }}
-        >
-          <WorkspacePanel
-            {...defaultProps}
-            framePublicAPI={{
-              ...framePublicAPI,
-              dateRange: { fromDate: 'now-90d', toDate: 'now-30d' },
-            }}
-            ExpressionRenderer={expressionRendererMock}
-          />
-        </EditorFrameServiceProvider>
+        renderWorkspace({
+          ...framePublicAPI,
+          dateRange: { fromDate: 'now-90d', toDate: 'now-30d' },
+        })
       );
 
       await waitFor(() => expect(expressionRendererMock).toHaveBeenCalledTimes(3));
+      expect(mockDatasource.toExpression).toHaveBeenCalledTimes(2);
     });
 
-    it('should run the expression again if the filters change', async () => {
+    it('should pass changed filters from the store to the expression renderer', async () => {
       const framePublicAPI = createMockFramePublicAPI();
       framePublicAPI.datasourceLayers = {
         first: mockDatasource.publicAPIMock,
       };
       mockDatasource.getLayers.mockReturnValue(['first']);
-
-      mockDatasource.toExpression
-        .mockReturnValueOnce('datasource')
-        .mockReturnValueOnce('datasource second');
+      mockDatasource.toExpression.mockReturnValue('datasource');
 
       expressionRendererMock = jest.fn((_arg) => <span />);
       const mounted = renderWithReduxStore(
@@ -695,29 +686,19 @@ describe('workspace_panel', () => {
       );
 
       await waitFor(() => expect(expressionRendererMock).toHaveBeenCalledTimes(2));
+      expect(expressionRendererMock.mock.lastCall?.[0].searchContext?.filters).toEqual([]);
 
       const indexPattern = { id: 'index1' } as unknown as DataView;
       const field = { name: 'myfield' } as unknown as FieldSpec;
+      const filter = buildExistsFilter(field, indexPattern);
 
-      mounted.rerender(
-        <EditorFrameServiceProvider
-          datasourceMap={{ formBased: mockDatasource }}
-          visualizationMap={{
-            testVis: { ...mockVisualization, toExpression: () => 'testVis' },
-          }}
-        >
-          <WorkspacePanel
-            {...defaultProps}
-            framePublicAPI={{
-              ...framePublicAPI,
-              filters: [buildExistsFilter(field, indexPattern)],
-            }}
-            ExpressionRenderer={expressionRendererMock}
-          />
-        </EditorFrameServiceProvider>
+      act(() => {
+        mounted.store.dispatch(setState({ filters: [filter] }));
+      });
+
+      await waitFor(() =>
+        expect(expressionRendererMock.mock.lastCall?.[0].searchContext?.filters).toEqual([filter])
       );
-
-      await waitFor(() => expect(expressionRendererMock).toHaveBeenCalledTimes(3));
     });
 
     it('should show configuration error messages if present', async () => {
@@ -876,14 +857,16 @@ describe('workspace_panel', () => {
         first: mockDatasource.publicAPIMock,
       };
 
-      const workspace = (
+      // A fresh element (stable inputs) forces WorkspacePanel to re-render; reusing the same
+      // element object would let React bail out and make this assertion vacuous.
+      const datasourceMap = { formBased: mockDatasource };
+      const visualizationMap = {
+        testVis: { ...mockVisualization, toExpression: () => 'testVis' },
+      };
+      const renderWorkspace = () => (
         <EditorFrameServiceProvider
-          datasourceMap={{
-            formBased: mockDatasource,
-          }}
-          visualizationMap={{
-            testVis: { ...mockVisualization, toExpression: () => 'testVis' },
-          }}
+          datasourceMap={datasourceMap}
+          visualizationMap={visualizationMap}
         >
           <WorkspacePanel
             {...defaultProps}
@@ -893,12 +876,21 @@ describe('workspace_panel', () => {
         </EditorFrameServiceProvider>
       );
 
-      const { rerender } = renderWithReduxStore(workspace);
+      const { rerender } = renderWithReduxStore(renderWorkspace());
       await waitFor(() => expect(expressionRendererMock).toHaveBeenCalledTimes(2));
+      const toExpressionCalls = mockDatasource.toExpression.mock.calls.length;
+      const renderCountBefore = expressionRendererMock.mock.calls.length;
+      const expressionBefore = expressionRendererMock.mock.lastCall?.[0].expression;
 
-      rerender(workspace);
+      rerender(renderWorkspace());
 
-      await waitFor(() => expect(expressionRendererMock).toHaveBeenCalledTimes(2));
+      // The fresh element re-renders the panel, but the expression is neither rebuilt nor changed,
+      // so the real ExpressionRenderer receives an identical expression and does not re-execute.
+      await waitFor(() =>
+        expect(expressionRendererMock.mock.calls.length).toBeGreaterThan(renderCountBefore)
+      );
+      expect(mockDatasource.toExpression).toHaveBeenCalledTimes(toExpressionCalls);
+      expect(expressionRendererMock.mock.lastCall?.[0].expression).toBe(expressionBefore);
     });
 
     it('should attempt to run the expression again if it changes', async () => {
