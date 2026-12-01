@@ -27,6 +27,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
   const synthtrace = getService('synthtrace');
   const kibanaServer = getService('kibanaServer');
   const spaces = getService('spaces');
+  const retry = getService('retry');
 
   describe(`tool: ${OBSERVABILITY_GET_INDEX_INFO_TOOL_ID}`, function () {
     let agentBuilderApiClient: ReturnType<typeof createAgentBuilderApiClient>;
@@ -215,7 +216,6 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           overwrite: true,
           space: spaceId,
         });
-        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
       });
 
       after(async () => {
@@ -223,21 +223,24 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       });
 
       it('returns the data sources configured for the requested space', async () => {
-        const results = await agentBuilderApiClient.executeTool({
-          id: OBSERVABILITY_GET_INDEX_INFO_TOOL_ID,
-          params: { operation: 'get-index-patterns' },
-          spaceId,
-        });
-        const { indexPatterns } = results[0].data as unknown as IndexPatternsResult;
+        // Another Kibana node may serve a stale uiSettings cache right after the write.
+        await retry.try(async () => {
+          const results = await agentBuilderApiClient.executeTool({
+            id: OBSERVABILITY_GET_INDEX_INFO_TOOL_ID,
+            params: { operation: 'get-index-patterns' },
+            spaceId,
+          });
+          const { indexPatterns } = results[0].data as unknown as IndexPatternsResult;
 
-        expect({
-          logs: indexPatterns.logs,
-          apmTransaction: indexPatterns.apm.transaction,
-          metrics: indexPatterns.metrics,
-        }).to.eql({
-          logs: space1LogSources,
-          apmTransaction: space1ApmTransactionIndices,
-          metrics: [space1MetricIndices],
+          expect({
+            logs: indexPatterns.logs,
+            apmTransaction: indexPatterns.apm.transaction,
+            metrics: indexPatterns.metrics,
+          }).to.eql({
+            logs: space1LogSources,
+            apmTransaction: space1ApmTransactionIndices,
+            metrics: [space1MetricIndices],
+          });
         });
       });
     });
