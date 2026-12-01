@@ -32,11 +32,19 @@ function getBlankLineStepPath({
   focusedStepInfo,
   absoluteOffset,
   lineUpToCursor,
+  yamlDocument,
   yamlLineCounter,
-}: AutocompleteContext): { stepType?: string; path: string[] } {
+}: AutocompleteContext): { stepType?: string; path: string[]; node?: unknown } {
   let stepType = focusedStepInfo?.stepType;
   let path: string[] = [];
-  if (!yamlLineCounter) {
+  const { contents } = yamlDocument;
+  // The focused step can be the last step even when the cursor is in a later section, e.g. `triggers`
+  const section = isMap(contents)
+    ? contents.items.findLast(
+        ({ key }) => isScalar(key) && key.range && key.range[0] < absoluteOffset
+      )?.key
+    : undefined;
+  if (!yamlLineCounter || !isScalar(section) || section.value !== focusedStepInfo?.path[0]) {
     return { stepType, path };
   }
   const indent = lineUpToCursor.length;
@@ -65,7 +73,7 @@ function getBlankLineStepPath({
       }
     }
   }
-  return { stepType, path };
+  return { stepType, path, node };
 }
 
 /**
@@ -87,11 +95,15 @@ export function getStepMockOutputSuggestions(
 
   let { path: keyPath } = autocompleteContext;
   let stepType: string | undefined = focusedStepInfo.stepType;
+  let mappingNode: unknown;
   if (trimmedLine === '') {
-    ({ stepType, path: keyPath } = getBlankLineStepPath(autocompleteContext));
-  } else if (keyPath.at(-1) === trimmedLine) {
-    // A key being typed below a sibling is parsed as a null-valued key and ends the path
-    keyPath = keyPath.slice(0, -1);
+    ({ stepType, path: keyPath, node: mappingNode } = getBlankLineStepPath(autocompleteContext));
+  } else {
+    if (keyPath.at(-1) === trimmedLine) {
+      // A key being typed below a sibling is parsed as a null-valued key and ends the path
+      keyPath = keyPath.slice(0, -1);
+    }
+    mappingNode = autocompleteContext.yamlDocument.getIn(keyPath, true);
   }
 
   const mockIndex = keyPath.lastIndexOf('mock');
@@ -118,12 +130,21 @@ export function getStepMockOutputSuggestions(
     return [];
   }
 
+  const existingKeys = new Set(
+    isMap(mappingNode)
+      ? mappingNode.items.map(({ key }) => (isScalar(key) ? String(key.value) : ''))
+      : []
+  );
+  existingKeys.delete(trimmedLine);
+
   const shape = getShape(targetSchema);
-  return Object.entries(shape).map(([propName, propSchema]) => ({
-    label: propName,
-    kind: monaco.languages.CompletionItemKind.Property,
-    insertText: `${propName}: `,
-    range,
-    documentation: propSchema?.description,
-  }));
+  return Object.entries(shape)
+    .filter(([propName]) => !existingKeys.has(propName))
+    .map(([propName, propSchema]) => ({
+      label: propName,
+      kind: monaco.languages.CompletionItemKind.Property,
+      insertText: `${propName}: `,
+      range,
+      documentation: propSchema?.description,
+    }));
 }

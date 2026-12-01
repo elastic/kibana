@@ -56,20 +56,22 @@ describe('getCompletionItemProvider - step mock output', () => {
     expect(labels).toEqual(expect.arrayContaining(['hits', 'took']));
   });
 
-  it('suggests output keys on a blank line after an existing key', async () => {
+  it('suggests missing output keys on a blank line after an existing key', async () => {
     const labels = await getSuggestionLabels(`${STEP}
         took: 1
         |<-`);
 
-    expect(labels).toEqual(expect.arrayContaining(['hits', 'took']));
+    expect(labels).toContain('hits');
+    expect(labels).not.toContain('took');
   });
 
-  it('suggests output keys while typing a key after an existing key', async () => {
+  it('suggests missing output keys while typing a key after an existing key', async () => {
     const labels = await getSuggestionLabels(`${STEP}
         took: 1
         hi|<-`);
 
-    expect(labels).toEqual(expect.arrayContaining(['hits', 'took']));
+    expect(labels).toContain('hits');
+    expect(labels).not.toContain('took');
   });
 
   it('suggests nested keys on a blank line under a nested key', async () => {
@@ -101,6 +103,18 @@ steps:
           index: logs`);
 
     expect(labels).toEqual(expect.arrayContaining(['hits', 'took']));
+  });
+
+  it('does not suggest output keys on a blank line in a section after steps', async () => {
+    const labels = await getSuggestionLabels(`${STEP}
+        took: 1
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        |<-`);
+
+    expect(labels).not.toContain('hits');
   });
 
   it('does not suggest output keys on a blank line outside output', async () => {
