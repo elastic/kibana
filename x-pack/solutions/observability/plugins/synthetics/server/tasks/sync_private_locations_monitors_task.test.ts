@@ -389,7 +389,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       const syncSpy = jest
         .spyOn(task.deployPackagePolicies, 'syncPackagePoliciesForMws')
         .mockResolvedValue(undefined);
-      mockSyntheticsMonitorClient.syntheticsService.getMaintenanceWindows = jest
+      mockSyntheticsMonitorClient.getMaintenanceWindows = jest
         .fn()
         .mockResolvedValueOnce(beforeEdit)
         .mockResolvedValue(afterEdit);
