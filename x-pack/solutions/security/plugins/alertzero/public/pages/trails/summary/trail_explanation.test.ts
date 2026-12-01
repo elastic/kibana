@@ -467,6 +467,66 @@ describe('buildTrailExplanation', () => {
       expect(group.confidencesDiffer).toBe(false);
     });
 
+    // A server of another version can send a shape the types do not allow. The trail is rebuilt
+    // through JSON, which is untyped, so the test needs no cast to `any` or `unknown`.
+    type JsonValue = string | number | boolean | null | undefined | object;
+    const reshaped = (
+      trail: Trail,
+      replacer: (key: string, value: JsonValue) => JsonValue
+    ): Trail => JSON.parse(JSON.stringify(trail, replacer));
+
+    it.each([
+      ['not an array', 'x'],
+      ['absent', undefined],
+    ])('reads the alerts of a decision that are %s as an empty list', (_label, replacement) => {
+      const trail = reshaped(candidateTrail(), (key, value) =>
+        key === 'alerts' && Array.isArray(value) ? replacement : value
+      );
+
+      const group = firstGroup(trail);
+
+      expect(group.alerts).toEqual([]);
+      expect(group.reasons).toEqual([]);
+      expect(group.confidenceMin).toBeUndefined();
+      expect(group.rationale).toBeUndefined();
+    });
+
+    it.each([
+      ['not an array', 'x'],
+      ['null', null],
+    ])('reads contributing factors that are %s as none', (_label, replacement) => {
+      const trail = reshaped(candidateTrail(), (key, value) =>
+        key === 'contributingFactors' ? replacement : value
+      );
+
+      expect(firstGroup(trail).reasons).toEqual([]);
+    });
+
+    it('ignores a confidence that is not a number, and uses the others', () => {
+      const alerts = [
+        alertRef('a1', 'false_positive', { confidence: NaN }),
+        alertRef('a2', 'false_positive', { confidence: 0.95 }),
+      ];
+
+      const group = firstGroup(candidateTrail({ alerts }));
+
+      expect(group.confidenceMin).toBe(0.95);
+      expect(group.confidenceMax).toBe(0.95);
+      expect(group.confidencesDiffer).toBe(false);
+    });
+
+    it('has no confidence when every confidence is not a number', () => {
+      const alerts = [
+        alertRef('a1', 'false_positive', { confidence: NaN }),
+        alertRef('a2', 'false_positive', { confidence: NaN }),
+      ];
+
+      const group = firstGroup(candidateTrail({ alerts }));
+
+      expect(group.confidenceMin).toBeUndefined();
+      expect(group.confidenceMax).toBeUndefined();
+    });
+
     it('keeps the two most frequent contributing factors, most frequent first', () => {
       const alerts = [
         alertRef('a1', 'false_positive', { contributingFactors: ['x', 'y'] }),
