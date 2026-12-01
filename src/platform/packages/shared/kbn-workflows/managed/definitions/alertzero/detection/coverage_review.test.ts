@@ -1062,6 +1062,25 @@ describe('Detection Coverage review', () => {
       expect(rendered.trimEnd().endsWith('~~~')).toBe(true);
     });
 
+    // The description is a single unfenced line, so a glob like `*.exe and *.bat`
+    // would render in italics. A trailing backslash must not cancel an escape.
+    it.each([
+      ['the entry proposal', () => String(inputsOf(stepByName(ENTRY_STEP)).comment)],
+      ['the gap evidence', () => String(withOf('compose_evidence')?.gap_block)],
+    ])('escapes emphasis characters in the gap description in %s', (_name, template) => {
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(template(), {
+        steps: {
+          gap: {
+            output: { description: String.raw`Executes C:\Temp\*.exe and __init__ *.bat` },
+          },
+          create_investigation: { output: { conversation_id: 'c1' } },
+          coverage_check: { output: { structured_output: { technique_matches: true } } },
+        },
+        workflow: { spaceId: 'default' },
+      });
+      expect(rendered).toContain(String.raw`Executes C:\\Temp\\\*.exe and \_\_init\_\_ \*.bat`);
+    });
+
     // A step that dies takes the run with it, so the human never learns what happened.
     // Every step that calls out must let the run reach `emit_result` and report the truth.
     it.each([
