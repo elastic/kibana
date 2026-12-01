@@ -20,14 +20,10 @@ import {
   EuiTitle,
   EuiToolTip,
 } from '@elastic/eui';
-import type { HttpStart } from '@kbn/core/public';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import type { ActivityEntry } from '../../../common/activity';
-import { MAX_ACTIVITY_PAGE_SIZE } from '../../../common/activity';
 import type { RunStatus, RunSummary, StrategyRunSummary } from '../../../common/run_summary';
 import { formatMinute } from '../format_minute';
 import type { EngineRuns } from './use_engine_runs';
-import { useRunActivity } from './use_run_activity';
 
 // Keyed by status, so a status added to the union fails to compile until it has a color.
 const STATUS_COLOR: Record<RunStatus, string> = {
@@ -40,14 +36,6 @@ const STATUS_COLOR: Record<RunStatus, string> = {
 };
 
 const formatTime = (iso: string): string => `${iso.slice(0, 19).replace('T', ' ')}Z`;
-
-const activityColumns: Array<EuiBasicTableColumn<ActivityEntry>> = [
-  { field: 'sequence', name: '#', width: '40px' },
-  { field: 'step', name: 'Step', width: '9%' },
-  { field: 'action', name: 'Action', width: '12%' },
-  { name: 'Strategy', width: '14%', render: ({ strategy }: ActivityEntry) => strategy ?? '-' },
-  { field: 'message', name: 'Message' },
-];
 
 const strategyColumns: Array<EuiBasicTableColumn<StrategyRunSummary>> = [
   { field: 'id', name: 'Strategy', width: '16%' },
@@ -75,10 +63,8 @@ const strategyColumns: Array<EuiBasicTableColumn<StrategyRunSummary>> = [
   },
 ];
 
-/** What one run did per strategy, and its activity timeline in the order it was recorded. */
-function RunDetails({ http, run }: { http: HttpStart; run: RunSummary }) {
-  const { entries, isTruncated, error, isLoading } = useRunActivity({ http, runId: run.run_id });
-
+/** What one run did per strategy. */
+function RunDetails({ run }: { run: RunSummary }) {
   return (
     <div style={{ width: '100%' }} data-test-subj="nightshiftDetectionInspectorRunDetails">
       {run.error !== undefined && (
@@ -98,34 +84,16 @@ function RunDetails({ http, run }: { http: HttpStart; run: RunSummary }) {
         noItemsMessage="No strategy was due."
         compressed
       />
-      <EuiSpacer size="s" />
-      <EuiText size="xs">
-        <strong>Activity</strong>
-        {isTruncated && ` (the newest ${MAX_ACTIVITY_PAGE_SIZE}; older entries may be missing)`}
-      </EuiText>
-      {error !== undefined && (
-        <KbnDangerCallout size="s" title="Could not read the run's activity" text={error} />
-      )}
-      <EuiBasicTable
-        data-test-subj="nightshiftDetectionInspectorRunActivity"
-        tableCaption="The run's activity entries, in the order it recorded them"
-        items={entries}
-        columns={activityColumns}
-        loading={isLoading}
-        noItemsMessage={isLoading ? 'Reading the activity…' : 'The run recorded no activity.'}
-        compressed
-      />
     </div>
   );
 }
 
 interface RunsPanelProps {
-  http: HttpStart;
   engineRuns: EngineRuns;
 }
 
-/** The space's newest runs; a row opens what each strategy did and the run's activity timeline. */
-export function RunsPanel({ http, engineRuns }: RunsPanelProps) {
+/** The space's newest runs; a row opens what each strategy did in it. */
+export function RunsPanel({ engineRuns }: RunsPanelProps) {
   const [expandedRunIds, setExpandedRunIds] = useState<Set<string>>(new Set());
   const { runs, error, isLoading, refresh } = engineRuns;
 
@@ -191,7 +159,7 @@ export function RunsPanel({ http, engineRuns }: RunsPanelProps) {
   const itemIdToExpandedRowMap = Object.fromEntries(
     runs
       .filter(({ run_id: runId }) => expandedRunIds.has(runId))
-      .map((run) => [run.run_id, <RunDetails http={http} run={run} />])
+      .map((run) => [run.run_id, <RunDetails run={run} />])
   );
 
   return (

@@ -11,7 +11,7 @@ space** finds or creates the `nightshift_detection` service account as the curre
 `_enable` with it; on stateful the account's role must exist first (`ensureNightshiftServiceAccountRoles`). The header shows
 the engine's health (`/health`); **Runs** lists the space's newest run summaries through
 `GET /internal/nightshift/detection/_debug/runs` (`manage_nightshift`), and a run opens what each
-strategy did, its notes and the run's activity timeline (`/activity?run_id=`). It has no nav link
+strategy did and noted. It has no nav link
 and no gate besides the plugin being enabled, so it is deleted, with `public/`, the `_debug` routes
 and the `nightshiftDetection` entry in `packages/kbn-rspack-optimizer/limits.yml`, before the plugin
 is turned on in any shipped config.

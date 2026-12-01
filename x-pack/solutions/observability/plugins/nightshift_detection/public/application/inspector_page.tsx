@@ -227,7 +227,7 @@ export function InspectorPage({
           ))}
         </EuiFlexGroup>
         <EuiSpacer />
-        <RunsPanel http={http} engineRuns={engineRuns} />
+        <RunsPanel engineRuns={engineRuns} />
         <EuiSpacer />
         <SignalsPanel
           live={liveSignals}
