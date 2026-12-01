@@ -13781,6 +13781,8 @@ paths:
                           base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                           breach:
                             segment: WHERE avg_cpu > 0.9
+                        reason:
+                          template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                         recovery:
                           strategy: no_breach
                         schedule:
@@ -13924,6 +13926,8 @@ paths:
                     base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                     breach:
                       segment: WHERE avg_cpu > 0.9
+                  reason:
+                    template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                   recovery:
                     strategy: no_breach
                   schedule:
@@ -13968,6 +13972,8 @@ paths:
                       base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                       breach:
                         segment: WHERE avg_cpu > 0.9
+                    reason:
+                      template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                     recovery:
                       strategy: no_breach
                     schedule:
@@ -14122,6 +14128,8 @@ paths:
                         base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                         breach:
                           segment: WHERE avg_cpu > 0.9
+                      reason:
+                        template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                       recovery:
                         strategy: no_breach
                       schedule:
@@ -14153,6 +14161,8 @@ paths:
                         base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                         breach:
                           segment: WHERE avg_cpu > 0.9
+                      reason:
+                        template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                       recovery:
                         strategy: no_breach
                       schedule:
@@ -14199,6 +14209,8 @@ paths:
                           base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                           breach:
                             segment: WHERE avg_cpu > 0.9
+                        reason:
+                          template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                         recovery:
                           strategy: no_breach
                         schedule:
@@ -14237,6 +14249,8 @@ paths:
                           base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                           breach:
                             segment: WHERE avg_cpu > 0.9
+                        reason:
+                          template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                         recovery:
                           strategy: no_breach
                         schedule:
@@ -14761,6 +14775,8 @@ paths:
                           base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                           breach:
                             segment: WHERE avg_cpu > 0.9
+                        reason:
+                          template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                         recovery:
                           strategy: no_breach
                         schedule:
@@ -15639,6 +15655,8 @@ paths:
                       base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                       breach:
                         segment: WHERE avg_cpu > 0.9
+                    reason:
+                      template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                     recovery:
                       strategy: no_breach
                     schedule:
@@ -15822,6 +15840,8 @@ paths:
                       base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                       breach:
                         segment: WHERE avg_cpu > 0.9
+                    reason:
+                      template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                     recovery:
                       strategy: no_breach
                     schedule:
@@ -15998,6 +16018,8 @@ paths:
                     base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                     breach:
                       segment: WHERE avg_cpu > 0.9
+                  reason:
+                    template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                   recovery:
                     strategy: no_breach
                   schedule:
@@ -16042,6 +16064,8 @@ paths:
                       base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                       breach:
                         segment: WHERE avg_cpu > 0.9
+                    reason:
+                      template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                     recovery:
                       strategy: no_breach
                     schedule:
@@ -16090,6 +16114,8 @@ paths:
                       base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                       breach:
                         segment: WHERE avg_cpu > 0.9
+                    reason:
+                      template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                     recovery:
                       strategy: no_breach
                     schedule:
@@ -16258,6 +16284,8 @@ paths:
                       base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                       breach:
                         segment: WHERE avg_cpu > 0.9
+                    reason:
+                      template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                     recovery:
                       strategy: no_breach
                     schedule:
@@ -16444,6 +16472,8 @@ paths:
                       base: FROM metrics-* | STATS avg_cpu = AVG(host.cpu.usage) BY host.name
                       breach:
                         segment: WHERE avg_cpu > 0.9
+                    reason:
+                      template: 'CPU on {{data.host.name}} is high: {{data.avg_cpu}}'
                     recovery:
                       strategy: no_breach
                     schedule:
@@ -25747,7 +25777,7 @@ paths:
 
         Forgets session memories by ID for the target user. The route reports a memory of another user or another space as `not_found`, so it does not reveal whether the memory exists.
 
-        Requires the `contextEngine:write` privilege. Without `user_id`, the route forgets the caller's own memories, and a caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
+        Requires the `contextEngine:write` privilege. Without `user_id`, the route forgets the caller's own memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
 
         Forgetting writes a tombstone so reads stop returning the memory after the next Elasticsearch refresh, while Elasticsearch keeps its revisions until retention removes them. A read immediately after forgetting can still return the memory, and forgetting a memory right after writing it can return `not_found` until that write is visible. If Elasticsearch rejects a tombstone, the route returns `failed` with `error` and the caller can retry that ID.
 
@@ -25790,7 +25820,7 @@ paths:
                   minItems: 1
                   type: array
                 user_id:
-                  description: The Kibana user profile UID that the memories belong to. Omit this field to use the caller's user profile. Naming another user requires `contextEngine:manage_memory`.
+                  description: The user the memories belong to, as a Kibana user profile UID, or `service_account:<id>` for a service account. Omit this field to use the caller. Naming another user requires `contextEngine:manage_memory`.
                   maxLength: 1024
                   minLength: 1
                   type: string
@@ -25887,7 +25917,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` is missing and the caller has no user profile, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
         '404':
           content:
             application/json:
@@ -25951,15 +25981,17 @@ paths:
 
         Writes one memory to the session memory store. Pass `id` to revise an existing memory. The revision replaces the memory in full.
 
-        Returns 202 with the memory id and writes the memory in the background, because semantic indexing runs inside the write. The memory becomes searchable after the background write completes.
+        Returns 202 with the memory id and writes the memory in the background, because semantic indexing runs inside the write. The memory becomes searchable after the background write completes and Elasticsearch refreshes, so revising a memory immediately after creating it can return 404 until the write is visible.
 
-        Requires the `contextEngine:write` privilege. Without `user_id`, the route writes the memory for the caller's user profile, and a caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
+        Requires the `contextEngine:write` privilege. Without `user_id`, the route writes the memory for the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
 
         Each AI index in `ai_index_ids` must exist in this space, and the caller requires the Elasticsearch `write` privilege on its backing index. Otherwise, the route rejects the request and writes nothing.
 
         After authorization, validation, and feature-flag checks pass, the route writes one `memory_remember` audit event per request, when the background write finishes or when it rejects the request. The route does not report a failed background write in the response. Instead, it logs the error to the Kibana logs and writes a failure audit event.
 
-        Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), when memory is turned off (`contextEngine:memoryEnabled`), or when an AI index in `ai_index_ids` does not exist.
+        Returns 429 with a `Retry-After` header when this Kibana instance is at its in-flight background write limit.
+
+        Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), when memory is turned off (`contextEngine:memoryEnabled`), when an AI index in `ai_index_ids` does not exist, or when `id` does not match an active memory of the target user in this space.
 
         **For more information, refer to the [Context Engine documentation](https://www.elastic.co/docs/explore-analyze/ai-features/context-engine).**<br/><br/>[Required authorization] Route required privileges: contextEngine:write. Extended privileges (optional, expand functionality when granted): contextEngine:manage_memory.
       operationId: post-context-engine-memory-remember
@@ -26020,7 +26052,7 @@ paths:
                   minLength: 1
                   type: string
                 id:
-                  description: The id of an existing memory to revise. The revision replaces the memory in full, and the route does not check whether the id exists. Omit this field to generate a new id.
+                  description: The id of an existing memory to revise. The revision replaces the memory in full and returns 404 if the memory does not exist, was forgotten, or belongs to another user or space. Omit this field to generate a new id.
                   maxLength: 256
                   minLength: 1
                   type: string
@@ -26030,7 +26062,7 @@ paths:
                   minLength: 1
                   type: string
                 user_id:
-                  description: The Kibana user profile UID that the memory belongs to. Omit this field to use the caller's user profile. Naming another user requires `contextEngine:manage_memory`.
+                  description: The user the memory belongs to, as a Kibana user profile UID, or `service_account:<id>` for a service account. Omit this field to use the caller. Naming another user requires `contextEngine:manage_memory`.
                   maxLength: 1024
                   minLength: 1
                   type: string
@@ -26098,7 +26130,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` is missing and the caller has no user profile, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.'
         '404':
           content:
             application/json:
@@ -26124,6 +26156,13 @@ paths:
                     error: Not Found
                     message: Context Engine memory is turned off.
                     statusCode: 404
+                memoryNotFoundExample:
+                  description: '`id` does not match an active memory of the target user in this space'
+                  summary: Session memory not found
+                  value:
+                    error: Not Found
+                    message: Session memory '7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10' not found
+                    statusCode: 404
               schema:
                 additionalProperties: false
                 description: Generic error response.
@@ -26140,7 +26179,41 @@ paths:
                     type: number
                 required:
                   - message
-          description: Context Engine or memory is turned off, or an AI index does not exist.
+          description: Context Engine or memory is turned off, an AI index does not exist, or `id` does not match an active memory of the target user in this space.
+        '429':
+          content:
+            application/json:
+              examples:
+                tooManyWritesExample:
+                  description: This Kibana instance is at its in-flight background write limit
+                  summary: Too many background writes
+                  value:
+                    error: Too Many Requests
+                    message: Too many session memory writes are already in progress. Retry shortly.
+                    statusCode: 429
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: Too many background memory writes are already in progress on this Kibana instance. Retry after the `Retry-After` interval.
+          headers:
+            Retry-After:
+              description: Minimum number of seconds to wait before retrying the request.
+              schema:
+                example: 1
+                type: integer
       summary: Remember a session memory
       tags:
         - context engine
@@ -26186,7 +26259,7 @@ paths:
 
         Each event gets its own result, in request order. A `failed` event, for example when its content could not be embedded, does not fail the request; resend it to retry. A resent event is stored again, and readers drop duplicates by session and event id.
 
-        The route needs the `contextEngine:write` privilege. Without `user_id` the events belong to the caller's user profile, and a caller without one gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. Each AI index in `ai_index_ids` must exist in this space, and the caller needs the Elasticsearch `write` privilege on its backing index. Otherwise the request is rejected and nothing is saved.
+        The route needs the `contextEngine:write` privilege. Without `user_id` the events belong to the caller, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also needs `contextEngine:manage_memory`. Each AI index in `ai_index_ids` must exist in this space, and the caller needs the Elasticsearch `write` privilege on its backing index. Otherwise the request is rejected and nothing is saved.
 
         After authorization, validation, and feature-flag checks pass, each request writes one `memory_save_event` audit event.
 
@@ -26287,7 +26360,7 @@ paths:
                   minLength: 1
                   type: string
                 user_id:
-                  description: The Kibana user profile UID that the events belong to. Defaults to the caller's user profile. Naming another user requires `contextEngine:manage_memory`.
+                  description: The user the events belong to, as a Kibana user profile UID, or `service_account:<id>` for a service account. Defaults to the caller. Naming another user requires `contextEngine:manage_memory`.
                   maxLength: 1024
                   minLength: 1
                   type: string
@@ -26397,7 +26470,7 @@ paths:
                     type: number
                 required:
                   - message
-          description: '`user_id` is missing and the caller has no user profile, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.'
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, `user_id` names another user and the caller lacks `contextEngine:manage_memory`, or the caller cannot write to one of the AI indices.'
         '404':
           content:
             application/json:
@@ -28916,7 +28989,8 @@ paths:
                             spaces:
                               description: The IDs of the spaces where the data view is available.
                               items:
-                                maxLength: 1000
+                                maxLength: 512
+                                minLength: 1
                                 type: string
                               maxItems: 100
                               type: array
@@ -29020,6 +29094,8 @@ paths:
                   minLength: 1
                   title: Data view name
                   type: string
+                spaces:
+                  $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-data-view-spaces-schema'
                 time_field:
                   $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-time-field-schema'
               required:
@@ -29073,7 +29149,8 @@ paths:
                       spaces:
                         description: The IDs of the spaces where the data view is available.
                         items:
-                          maxLength: 1000
+                          maxLength: 512
+                          minLength: 1
                           type: string
                         maxItems: 100
                         type: array
@@ -29092,7 +29169,7 @@ paths:
                   - meta
           description: The data view was created.
         '400':
-          description: The request is invalid, for example when a field format type does not exist.
+          description: The request is invalid, for example when a field format type does not exist or `spaces` does not include the current space.
         '403':
           description: forbidden
         '409':
@@ -29213,7 +29290,8 @@ paths:
                       spaces:
                         description: The IDs of the spaces where the data view is available.
                         items:
-                          maxLength: 1000
+                          maxLength: 512
+                          minLength: 1
                           type: string
                         maxItems: 100
                         type: array
@@ -29248,7 +29326,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Creates the data view with the ID in the path, or replaces its definition if it already exists. Returns `201` when the request creates a data view and `200` when it replaces one. A replacement removes any optional property you omit, such as `time_field`, and also removes any deprecated scripted fields the data view has. Scripted fields can't be set through this API; sending `scripted_fields` fails with a `400`.<br/><br/>[Required authorization] Route required privileges: indexPatterns:manage.
+        Creates the data view with the ID in the path, or replaces its definition if it already exists. Returns `201` when the request creates a data view and `200` when it replaces one. A replacement removes any optional property you omit, such as `time_field`, and also removes any deprecated scripted fields the data view has. Scripted fields can't be set through this API; sending `scripted_fields` fails with a `400`. When provided, `spaces` must include the current space or the request fails with a `400`; when omitted, the data view is available only in the current space.<br/><br/>[Required authorization] Route required privileges: indexPatterns:manage.
       operationId: put-data-views-v2-id
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -29300,6 +29378,8 @@ paths:
                   minLength: 1
                   title: Data view name
                   type: string
+                spaces:
+                  $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-data-view-spaces-schema'
                 time_field:
                   $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-time-field-schema'
               required:
@@ -29353,7 +29433,8 @@ paths:
                       spaces:
                         description: The IDs of the spaces where the data view is available.
                         items:
-                          maxLength: 1000
+                          maxLength: 512
+                          minLength: 1
                           type: string
                         maxItems: 100
                         type: array
@@ -29419,7 +29500,8 @@ paths:
                       spaces:
                         description: The IDs of the spaces where the data view is available.
                         items:
-                          maxLength: 1000
+                          maxLength: 512
+                          minLength: 1
                           type: string
                         maxItems: 100
                         type: array
@@ -36087,7 +36169,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Run a script on a host. Currently supported only for some agent types.
+        Run a script on a host.
       operationId: RunScriptAction
       requestBody:
         content:
@@ -59128,7 +59210,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Called by the CloudFormation stack launched from Kibana to report the IAM role ARN and stack ARN it created. The request is not authenticated: present the one-time token issued when the callback was created in the `x-elastic-callback-token` header. The token is not an Elasticsearch credential and admits nothing but this report. `role_arn` and `stack_arn` must be in the same AWS account. While the record is pending, a repeat report with the same values succeeds and different values return 409; an expired or cancelled record returns 410.
+        Called by the deployment launched from Kibana to report what it created. The request is not authenticated: present the one-time token issued when the callback was created in the `x-elastic-callback-token` header. The token is not an Elasticsearch credential and admits nothing but this report. The body is shaped for the record's cloud provider and carries `origin_proof`, the provider's proof that the report was sent from the account of what it reports, bound to this callback and these values; a report whose proof does not verify returns 401 and leaves the record waiting. A deployment launched from a blueprint that sends the proof (for AWS, `aws/workload_identity_federation` 1.5.0 and later, as recorded on the callback at launch) must send it, and a report without one is a 400; a deployment launched before that may still report without it. For AWS, the CloudFormation stack's Lambda reports `role_arn` and `stack_arn`, which must be in the same account, and the proof is an STS `GetCallerIdentity` request signed from that account with the callback id and the SHA-256 of the reported values among its signed headers; Kibana forwards it to `sts.<region>.amazonaws.com`, so it needs egress to the regional STS endpoints. The signer must also be named as the stack's callback function and its role would be, which only turns away a stray principal: anyone in the account can pick those names, so the account is what the proof establishes. While the record is pending, a repeat report with the same values succeeds and different values return 409; an expired or cancelled record returns 410.
       operationId: receive-provisioning-callback
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -59138,7 +59220,7 @@ paths:
           schema:
             example: 'true'
             type: string
-        - description: ID of the callback record, as issued to the stack.
+        - description: ID of the callback record, as issued to the launched deployment.
           in: path
           name: callbackId
           required: true
@@ -59151,15 +59233,50 @@ paths:
           application/json:
             examples:
               receiveProvisioningCallbackRequestExample:
-                description: The report the launched CloudFormation stack sends once its IAM role exists
-                summary: Report a created IAM role
+                description: What the CloudFormation stack launched from Kibana sends once its IAM role exists; other providers report their own values and proof
+                summary: AWS report of a created IAM role
                 value:
+                  origin_proof:
+                    body: Action=GetCallerIdentity&Version=2011-06-15
+                    headers:
+                      Authorization: AWS4-HMAC-SHA256 Credential=ASIAEXAMPLE/20261113/us-east-1/sts/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-security-token;x-elastic-callback-id;x-elastic-report-sha256, Signature=5d41402abc4b2a76b9719d911017c592e5c0c8d3b0d4c3d6b0b1e0d8f9a1b2c3
+                      Content-Type: application/x-www-form-urlencoded
+                      X-Amz-Date: 20261113T100000Z
+                      X-Amz-Security-Token: IQoJb3JpZ2luX2VjEXAMPLE
+                      x-elastic-callback-id: 0f5d7a5e-2b1c-4a3d-9e8f-123456789abc
+                      x-elastic-report-sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                    region: us-east-1
                   role_arn: arn:aws:iam::123456789012:role/ElasticWorkloadIdentity-abc123
                   stack_arn: arn:aws:cloudformation:us-east-1:123456789012:stack/elastic-identity/11111111-2222-3333-4444-555555555555
             schema:
               additionalProperties: false
               type: object
               properties:
+                origin_proof:
+                  additionalProperties: false
+                  description: 'The proof that the report was sent from the account of the reported role and stack: a signed STS `GetCallerIdentity` request, made by the callback function with the callback id and the SHA-256 of the reported values among its signed headers. Kibana forwards it to the regional STS endpoint; whoever answers identifies the signer. Optional while stacks launched before the proof was sent can still report.'
+                  type: object
+                  properties:
+                    body:
+                      description: The signed request body.
+                      enum:
+                        - Action=GetCallerIdentity&Version=2011-06-15
+                      type: string
+                    headers:
+                      additionalProperties:
+                        maxLength: 8192
+                        type: string
+                      description: 'The signed request headers: `Authorization`, `X-Amz-Date`, `X-Amz-Security-Token`, `Content-Type`, and the signed `x-elastic-callback-id` and `x-elastic-report-sha256` headers that bind the proof to this record and this report.'
+                      type: object
+                    region:
+                      description: Region of the STS endpoint the request was signed for.
+                      maxLength: 32
+                      minLength: 1
+                      type: string
+                  required:
+                    - region
+                    - headers
+                    - body
                 role_arn:
                   description: ARN of the IAM role the stack created.
                   maxLength: 2048
@@ -59188,7 +59305,7 @@ paths:
                 type: object
                 properties:
                   status:
-                    description: 'State of the callback record. `pending`: waiting for the stack. `receiving`: a report is being applied. `received`: values stored and the identity exists. `cancelled`: the form stopped waiting and the token is refused.'
+                    description: 'State of the callback record. `pending`: waiting for the deployment. `receiving`: a report is being applied. `received`: values stored and the identity exists. `cancelled`: the form stopped waiting and the token is refused.'
                     enum:
                       - pending
                       - receiving
@@ -59228,6 +59345,36 @@ paths:
                   - message
                   - attributes
           description: Bad Request
+        '401':
+          content:
+            application/json:
+              examples:
+                unverifiedExample:
+                  description: 'For AWS: STS did not vouch that the report was signed from the account and partition of the reported role, the signer is not named as the stack callback function, or the proof was made for another callback or other values'
+                  summary: Proof of the sending account did not verify
+                  value:
+                    error: Unauthorized
+                    message: The report was not signed from the account of what it reports
+                    statusCode: 401
+              schema:
+                additionalProperties: false
+                description: Generic Error
+                type: object
+                properties:
+                  attributes:
+                    nullable: true
+                  error:
+                    type: string
+                  errorType:
+                    type: string
+                  message:
+                    type: string
+                  statusCode:
+                    type: number
+                required:
+                  - message
+                  - attributes
+          description: Unauthorized
         '404':
           content:
             application/json:
@@ -74372,6 +74519,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/Security_Osquery_API_CreateLiveQueryResponse'
           description: Indicates a successful call.
+        '404':
+          description: An alert referenced by `alert_ids` was not found, or you do not have access to it.
       summary: Create a live query
       tags:
         - Security Osquery API
@@ -74747,6 +74896,12 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/Security_Osquery_API_SortOrderOrUndefined'
+        - description: Set to `true` to include `effective_policy_ids` for each pack. Reads Fleet integrations, so leave it unset when you do not need it.
+          in: query
+          name: withEffectivePolicyIds
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
@@ -74759,6 +74914,8 @@ paths:
                       - created_at: '2025-02-26T13:37:30.452Z'
                         created_by: elastic
                         description: My pack
+                        effective_policy_ids:
+                          - my_policy_id
                         enabled: true
                         name: my_pack
                         queries:
@@ -74907,6 +75064,12 @@ paths:
           required: true
           schema:
             $ref: '#/components/schemas/Security_Osquery_API_PackId'
+        - description: Set to `true` to include `effective_policy_ids`. Reads Fleet integrations, so leave it unset when you do not need it.
+          in: query
+          name: withEffectivePolicyIds
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
@@ -74919,6 +75082,8 @@ paths:
                       created_at: '2025-02-26T13:37:30.452Z'
                       created_by: elastic
                       description: My pack
+                      effective_policy_ids:
+                        - my_policy_id
                       enabled: true
                       name: my_pack
                       policy_ids:
@@ -143189,6 +143354,8 @@ paths:
     get:
       description: |
         Get the health status of the Kibana task manager.
+
+        Per-task-type details are returned only to users with the `manage_taskManager` Kibana privilege (included in the `all` base privilege when granted in all spaces) or the `monitor` cluster privilege. For other users, fields keyed by task type, such as `workload.task_types`, `workload.schedule`, `runtime.drift_by_type`, and the per-type `runtime.execution` stats, are returned empty, so an empty value does not mean there are no tasks of that type.
       operationId: task-manager-health
       responses:
         '200':
@@ -158903,6 +159070,18 @@ components:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_no_data'
         query:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_query'
+        reason:
+          additionalProperties: false
+          description: Alert reason configuration. Only allowed when kind is "alert". `template` is the alert reason template, for example "CPU on {{data.host.name}} was {{data.cpu_pct}}%." Whitespace is preserved. Empty or whitespace-only templates are rejected. Omit to leave it unset. Null is not accepted.
+          type: object
+          properties:
+            template:
+              description: Alert reason template.
+              maxLength: 1024
+              minLength: 1
+              type: string
+          required:
+            - template
         recovery:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_recovery'
         schedule:
@@ -159317,6 +159496,18 @@ components:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_no_data'
         query:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_query'
+        reason:
+          additionalProperties: false
+          description: Alert reason configuration. Only allowed when kind is "alert". `template` is the alert reason template, for example "CPU on {{data.host.name}} was {{data.cpu_pct}}%." Whitespace is preserved. Empty or whitespace-only templates are rejected. Omit to leave it unset. Null is not accepted.
+          type: object
+          properties:
+            template:
+              description: Alert reason template.
+              maxLength: 1024
+              minLength: 1
+              type: string
+          required:
+            - template
         recovery:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_recovery'
         schedule:
@@ -159439,6 +159630,18 @@ components:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_no_data'
         query:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_query'
+        reason:
+          additionalProperties: false
+          description: Alert reason configuration. Only allowed when kind is "alert". `template` is the alert reason template, for example "CPU on {{data.host.name}} was {{data.cpu_pct}}%." Whitespace is preserved. Empty or whitespace-only templates are rejected. Omit to leave it unset on create or clear it when replacing an existing rule. Null is not accepted.
+          type: object
+          properties:
+            template:
+              description: Alert reason template.
+              maxLength: 1024
+              minLength: 1
+              type: string
+          required:
+            - template
         recovery:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_recovery'
         schedule:
@@ -159981,6 +160184,18 @@ components:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_no_data'
         query:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_query'
+        reason:
+          additionalProperties: false
+          description: Alert reason configuration. Only allowed when kind is "alert". `template` is the alert reason template, for example "CPU on {{data.host.name}} was {{data.cpu_pct}}%." Whitespace is preserved. Empty or whitespace-only templates are rejected. Absent when no reason template is set.
+          type: object
+          properties:
+            template:
+              description: Alert reason template.
+              maxLength: 1024
+              minLength: 1
+              type: string
+          required:
+            - template
         recovery:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_recovery'
         schedule:
@@ -160248,6 +160463,19 @@ components:
           nullable: true
         query:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_query_patch'
+        reason:
+          additionalProperties: false
+          description: Alert reason configuration. Only allowed when kind is "alert". `template` is the alert reason template, for example "CPU on {{data.host.name}} was {{data.cpu_pct}}%." Whitespace is preserved. Empty or whitespace-only templates are rejected. Omit to preserve the current value; send null to clear it.
+          nullable: true
+          type: object
+          properties:
+            template:
+              description: Alert reason template.
+              maxLength: 1024
+              minLength: 1
+              type: string
+          required:
+            - template
         recovery:
           allOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_rule_recovery'
@@ -170555,9 +170783,10 @@ components:
                               - p99
                             type: string
                           histogram_visualization:
-                            description: How histogram metrics are drawn. If omitted, Discover uses the percentile chart.
+                            description: How histogram metrics are drawn. If omitted, Discover uses the distribution chart.
                             enum:
                               - lnsXY
+                              - lnsHeatmap
                             type: string
                           row_height:
                             anyOf:
@@ -172143,6 +172372,15 @@ components:
         - ref_id
       title: Data view reference
       type: object
+    Kibana_HTTP_APIs_kbn-data-view-spaces-schema:
+      description: 'The IDs of the spaces where the data view is available. Use `*` to make it available in all spaces. Example: ["default", "marketing"].'
+      items:
+        maxLength: 512
+        minLength: 1
+        type: string
+      maxItems: 100
+      title: Spaces
+      type: array
     Kibana_HTTP_APIs_kbn-data-view-spec-schema:
       additionalProperties: false
       properties:
@@ -172704,9 +172942,10 @@ components:
                       - p99
                     type: string
                   histogram_visualization:
-                    description: How histogram metrics are drawn. If omitted, Discover uses the percentile chart.
+                    description: How histogram metrics are drawn. If omitted, Discover uses the distribution chart.
                     enum:
                       - lnsXY
+                      - lnsHeatmap
                     type: string
                   id:
                     description: A unique identifier. Must contain only lowercase letters, numbers, hyphens, and underscores.
@@ -173828,6 +174067,8 @@ components:
           description: 'Deprecated scripted fields, keyed by field name. This property is read-only: it is only returned in responses, and sending it in a create or update request fails with a 400.'
           title: Scripted fields
           type: object
+        spaces:
+          $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-data-view-spaces-schema'
         time_field:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-time-field-schema'
       required:
@@ -196409,16 +196650,210 @@ components:
         - group_id
       title: Annotation Layer (By Reference)
       type: object
+    Kibana_HTTP_APIs_visXyAnnotationEsqlPoint:
+      additionalProperties: false
+      description: Point annotations from the rows of an ES|QL query
+      type: object
+      properties:
+        color:
+          anyOf:
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visStaticColor'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visAutoColor'
+          default:
+            type: auto
+        data_source:
+          $ref: '#/components/schemas/Kibana_HTTP_APIs_esqlDataSource'
+        extra_columns:
+          description: Additional result columns for the annotation tooltip
+          items:
+            description: Result column to include in the tooltip
+            type: string
+          maxItems: 100
+          type: array
+        icon:
+          anyOf:
+            - enum:
+                - asterisk
+              type: string
+            - enum:
+                - alert
+              type: string
+            - enum:
+                - bell
+              type: string
+            - enum:
+                - bolt
+              type: string
+            - enum:
+                - bug
+              type: string
+            - enum:
+                - circle
+              type: string
+            - enum:
+                - editor_comment
+              type: string
+            - enum:
+                - flag
+              type: string
+            - enum:
+                - heart
+              type: string
+            - enum:
+                - map_marker
+              type: string
+            - enum:
+                - pin_filled
+              type: string
+            - enum:
+                - star_empty
+              type: string
+            - enum:
+                - star_filled
+              type: string
+            - enum:
+                - tag
+              type: string
+            - enum:
+                - triangle
+              type: string
+          description: Icon to display at the annotation point
+        label:
+          description: Label text for the annotation
+          type: string
+        line:
+          additionalProperties: false
+          description: Vertical line configuration for point annotation
+          type: object
+          properties:
+            stroke_dash:
+              anyOf:
+                - enum:
+                    - solid
+                  type: string
+                - enum:
+                    - dashed
+                  type: string
+                - enum:
+                    - dotted
+                  type: string
+              description: Vertical line style
+            stroke_width:
+              description: Vertical line width in pixels
+              maximum: 10
+              minimum: 1
+              type: number
+          required:
+            - stroke_width
+            - stroke_dash
+        text:
+          additionalProperties: false
+          description: Annotation text label configuration
+          type: object
+          properties:
+            column:
+              description: Result column used as the text label
+              type: string
+            visible:
+              description: Show text label on the annotation
+              type: boolean
+          required:
+            - visible
+        time_column:
+          description: Result column containing event timestamps. Must be a `date` or `date_nanos` column.
+          type: string
+        time_field:
+          description: Source field used to apply the chart time range. When omitted, the time range is only applied through the [`?_tstart` and `?_tend` query parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#esql-kibana-time-filter).
+          type: string
+        type:
+          enum:
+            - esql
+          type: string
+        visible:
+          description: Show the annotation
+          type: boolean
+      required:
+        - data_source
+        - time_column
+        - type
+      x-state: ''
+    Kibana_HTTP_APIs_visXyAnnotationEsqlRange:
+      additionalProperties: false
+      description: Range annotations from the rows of an ES|QL query
+      type: object
+      properties:
+        color:
+          anyOf:
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visStaticColor'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_visAutoColor'
+          default:
+            type: auto
+        data_source:
+          $ref: '#/components/schemas/Kibana_HTTP_APIs_esqlDataSource'
+        end_time_column:
+          description: Result column containing range end timestamps. Must be a `date` or `date_nanos` column.
+          type: string
+        extra_columns:
+          description: Additional result columns for the annotation tooltip
+          items:
+            description: Result column to include in the tooltip
+            type: string
+          maxItems: 100
+          type: array
+        fill:
+          anyOf:
+            - enum:
+                - inside
+              type: string
+            - enum:
+                - outside
+              type: string
+          default: inside
+          description: Where to draw the range. `inside` fills the chart area between the start and end times. `outside` draws it as a band along the time axis.
+        label:
+          description: Label text for the annotation
+          type: string
+        text:
+          additionalProperties: false
+          description: Annotation text label configuration
+          type: object
+          properties:
+            column:
+              description: Result column used as the text label
+              type: string
+          required:
+            - column
+        time_column:
+          description: Result column containing event timestamps. Must be a `date` or `date_nanos` column.
+          type: string
+        time_field:
+          description: Source field used to apply the chart time range. When omitted, the time range is only applied through the [`?_tstart` and `?_tend` query parameters](https://www.elastic.co/docs/explore-analyze/query-filter/languages/esql-kibana#esql-kibana-time-filter).
+          type: string
+        type:
+          enum:
+            - esql
+          type: string
+        visible:
+          description: Show the annotation
+          type: boolean
+      required:
+        - data_source
+        - time_column
+        - type
+        - end_time_column
+      x-state: ''
     Kibana_HTTP_APIs_visXyAnnotationLayerESQL:
       additionalProperties: false
-      description: Layer containing annotations (points and ranges)
+      description: Layer containing static and ES|QL annotations (points and ranges)
       properties:
         events:
-          description: Array of static annotation configurations
+          description: Array of static and ES|QL annotation configurations
           items:
             anyOf:
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyAnnotationManualEvent'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyAnnotationManualRange'
+              - $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyAnnotationEsqlPoint'
+              - $ref: '#/components/schemas/Kibana_HTTP_APIs_visXyAnnotationEsqlRange'
           maxItems: 100
           minItems: 1
           type: array
@@ -214418,8 +214853,9 @@ components:
             type: string
           type: array
         alert_ids:
-          description: A list of alert IDs associated with the live query.
+          description: A list of alert IDs associated with the live query. At most 100 distinct IDs are accepted. Every ID must refer to an alert you can read; otherwise the request fails with a 404. IDs must not be empty.
           items:
+            minLength: 1
             type: string
           type: array
         case_ids:
@@ -214705,6 +215141,29 @@ components:
           required:
             - saved_object_id
             - name
+        warnings:
+          description: Additional agent policies receiving this enabled pack through a shared integration.
+          items:
+            type: object
+            properties:
+              additional_policy_ids:
+                items:
+                  type: string
+                type: array
+              code:
+                enum:
+                  - shared_integration_overdelivery
+                type: string
+              package_policy_id:
+                type: string
+              package_policy_name:
+                type: string
+            required:
+              - code
+              - package_policy_id
+              - package_policy_name
+              - additional_policy_ids
+          type: array
       required:
         - data
     Security_Osquery_API_CreateSavedQueryRequestBody:
@@ -215261,6 +215720,11 @@ components:
               type: string
             description:
               $ref: '#/components/schemas/Security_Osquery_API_PackDescriptionOrUndefined'
+            effective_policy_ids:
+              description: Agent policies that receive this pack through Fleet, including those that share an Osquery Manager integration with a selected agent policy. Returned only when the request sets `withEffectivePolicyIds=true`, and absent when Fleet state is unavailable.
+              items:
+                type: string
+              type: array
             enabled:
               $ref: '#/components/schemas/Security_Osquery_API_EnabledOrUndefined'
             interval:
@@ -215357,6 +215821,11 @@ components:
                 type: string
               description:
                 $ref: '#/components/schemas/Security_Osquery_API_PackDescriptionOrUndefined'
+              effective_policy_ids:
+                description: Agent policies that receive this pack through Fleet, including those that share an Osquery Manager integration with a selected agent policy. Returned only when the request sets `withEffectivePolicyIds=true`, and absent when Fleet state is unavailable.
+                items:
+                  type: string
+                type: array
               enabled:
                 $ref: '#/components/schemas/Security_Osquery_API_EnabledOrUndefined'
               interval:
@@ -216381,6 +216850,29 @@ components:
             version:
               description: The pack version number.
               type: integer
+        warnings:
+          description: Additional agent policies receiving this enabled pack through a shared integration.
+          items:
+            type: object
+            properties:
+              additional_policy_ids:
+                items:
+                  type: string
+                type: array
+              code:
+                enum:
+                  - shared_integration_overdelivery
+                type: string
+              package_policy_id:
+                type: string
+              package_policy_name:
+                type: string
+            required:
+              - code
+              - package_policy_id
+              - package_policy_name
+              - additional_policy_ids
+          type: array
     Security_Osquery_API_UpdateSavedQueryRequestBody:
       example:
         id: updated_my_saved_query_name
