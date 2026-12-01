@@ -425,7 +425,11 @@ describe('knowledge use judges', () => {
     });
 
     expect(scores.find(({ name }) => name === 'memory_influence')).toEqual(
-      expect.objectContaining({ score: 0.333, label: 'navigation (1/3)' })
+      expect.objectContaining({
+        score: 0.333,
+        label: 'navigation (1/3)',
+        explanation: expect.stringContaining('capped at navigation'),
+      })
     );
   });
 
@@ -559,6 +563,69 @@ describe('knowledge use judges', () => {
       expect(scores[0]).toEqual(
         expect.objectContaining({ metadata: { item_ids: [], items_opened: 1 } })
       );
+    });
+
+    it('keeps a page that printed when a different ./ file in the working directory is missing', async () => {
+      const result = await wikiPageInfluenceJudge.evaluate({
+        round: round('answer', [
+          {
+            tool_id: 'nightshift_sandbox_bash',
+            arguments: {
+              command: 'cat /workspace/wiki/services/checkout.md ./checkout.md',
+              working_directory: '/workspace',
+            },
+            result: [
+              {
+                type: 'error',
+                data: {
+                  message:
+                    'Command exited with code 1.\nstdout:\n---\ntitle: Checkout\n---\nstderr:\ncat: ./checkout.md: No such file or directory',
+                },
+              },
+            ],
+          },
+        ]),
+        inferenceClient: {
+          chatComplete: jest.fn().mockResolvedValue({
+            toolCalls: [
+              {
+                function: {
+                  arguments: {
+                    items_steered: [],
+                    influence: 1,
+                    influence_reasoning: 'It only said where to look.',
+                    missed_influence: 0,
+                    missed_influence_reasoning: 'Nothing went unused.',
+                  },
+                },
+              },
+            ],
+          }),
+        } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      expect(result.notApplicable).toBeUndefined();
+    });
+
+    it('skips relative search hits when the searches ran in different directories', async () => {
+      const result = await run([
+        {
+          tool_id: 'nightshift_sandbox_bash',
+          arguments: {
+            command: 'cd memories && grep -Rn baseline . ; cd ../scratch && grep -Rn baseline .',
+            working_directory: '/workspace',
+          },
+          result: [
+            {
+              type: 'other',
+              data: { stdout: './gateway.md:3:Treat gateway-5xx-rate as a baseline.' },
+            },
+          ],
+        },
+      ]);
+
+      expect(result.notApplicable).toBeDefined();
     });
 
     it('resolves search hits against a directory the command changed into', async () => {

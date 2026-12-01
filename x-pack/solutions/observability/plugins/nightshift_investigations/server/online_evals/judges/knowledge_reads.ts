@@ -40,6 +40,11 @@ export type KnowledgeReads = Record<KnowledgeKind, KnowledgeRead[]>;
 const KINDS: readonly KnowledgeKind[] = ['wiki', 'memory', 'decision_tree'];
 const DECISION_TREE_ID_PREFIX = 'symptom:';
 const MISSING_FILE_MARKER = 'no such file or directory';
+const KNOWLEDGE_ROOT_BY_KIND: Record<KnowledgeKind, string> = {
+  wiki: WIKI_WORKSPACE_ROOT,
+  memory: MEMORY_WORKSPACE_ROOT,
+  decision_tree: DECISION_TREE_WORKSPACE_ROOT,
+};
 
 const toRawStep = ({
   tool_call_id: toolCallId,
@@ -133,26 +138,31 @@ const basename = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
  */
 const missingIds = (
   text: string,
-  opened: ReadonlyArray<{ kind: KnowledgeKind; id: string }>
+  opened: ReadonlyArray<{ kind: KnowledgeKind; id: string }>,
+  baseDir: string
 ): Set<string> => {
   if (opened.length === 0) {
     return new Set();
   }
-  // A path given as `./gone.md` is the same as `gone.md`, which is matched by name below.
-  const missingPaths = [...text.matchAll(MISSING_FILE_RE)].map(([, path]) =>
-    path.toLowerCase().replace(/^(?:\.\/)+/, '')
-  );
+  const missingPaths = [...text.matchAll(MISSING_FILE_RE)].map(([, path]) => path.toLowerCase());
   const suffixes = opened.map(({ kind, id }) => fileSuffix(kind, id));
   return new Set(
     opened
       .filter(({ kind, id }, index) => {
         const suffix = suffixes[index];
         const sameName = suffixes.filter((other) => basename(other) === basename(suffix)).length;
-        return missingPaths.some((path) =>
-          path.includes('/')
+        return missingPaths.some((path) => {
+          if (path.startsWith('./') || path.startsWith('../')) {
+            // Relative to the directory the command ran in, so it names one exact file.
+            return (
+              Path.posix.resolve(baseDir.toLowerCase(), path) ===
+              `${KNOWLEDGE_ROOT_BY_KIND[kind]}/${suffix}`.toLowerCase()
+            );
+          }
+          return path.includes('/')
             ? path === suffix || path.endsWith(`/${suffix}`)
-            : path === basename(suffix) && sameName === 1
-        );
+            : path === basename(suffix) && sameName === 1;
+        });
       })
       .map(({ id }) => id)
   );
@@ -175,7 +185,17 @@ const idsOpenedBy = (step: ToolStep): Record<KnowledgeKind, string[]> => {
     ...memoryIds.map((id) => ({ kind: 'memory' as const, id })),
     ...decisionTreeIds.map((id) => ({ kind: 'decision_tree' as const, id })),
   ];
-  const missing = missingIds(step.resultText ?? '', opened);
+  const { working_directory: workingDirectory } = step.params;
+  const missing = missingIds(
+    step.resultText ?? '',
+    opened,
+    Path.posix.resolve(
+      '/workspace',
+      typeof workingDirectory === 'string' && workingDirectory.trim()
+        ? workingDirectory.trim()
+        : '.'
+    )
+  );
   const present = (ids: string[]): string[] => ids.filter((id) => !missing.has(id));
   return {
     wiki: present(wikiIds),
@@ -188,7 +208,7 @@ const idsOpenedBy = (step: ToolStep): Record<KnowledgeKind, string[]> => {
 const SEARCH_VERB_RE = /\b(?:grep|egrep|fgrep|rg|ag|ack)\b/;
 const SEARCH_HIT_RE = /^([^\s:]+\.md):(.*)$/;
 const COUNT_ONLY_RE = /^\d+$/;
-const KNOWLEDGE_ROOTS = [WIKI_WORKSPACE_ROOT, MEMORY_WORKSPACE_ROOT, DECISION_TREE_WORKSPACE_ROOT];
+const KNOWLEDGE_ROOTS = Object.values(KNOWLEDGE_ROOT_BY_KIND);
 
 /**
  * What a recursive search printed from each item: `grep -Rn x /workspace/memories` names no file
@@ -206,15 +226,24 @@ const searchExcerpts = (step: ToolStep): Map<string, string> => {
   }
   // A search prints paths relative to the directory it ran in, which a `cd` earlier in the command
   // can change: `cd memories && grep -Rn x .` prints `./gateway.md`.
-  const baseDir =
+  // With searches in different directories, a relative hit can't be attributed to one of them, so
+  // only absolute hits count.
+  const searchDirs = new Set(
     splitBashSegmentsWithCwd(
       command,
       typeof workingDirectory === 'string' ? workingDirectory : undefined
-    ).find(({ segment }) => SEARCH_VERB_RE.test(segment))?.cwd ?? '/workspace';
+    )
+      .filter(({ segment }) => SEARCH_VERB_RE.test(segment))
+      .map(({ cwd }) => cwd)
+  );
+  const [baseDir] = searchDirs.size === 1 ? [...searchDirs] : [undefined];
   for (const line of (printedOutput(step) || step.resultText || '').split('\n')) {
     const [, hitPath, text] = SEARCH_HIT_RE.exec(line.trim()) ?? [];
     if (hitPath && text && !COUNT_ONLY_RE.test(text)) {
-      const path = Path.posix.resolve(baseDir, hitPath);
+      if (!hitPath.startsWith('/') && baseDir === undefined) {
+        continue;
+      }
+      const path = Path.posix.resolve(baseDir ?? '/workspace', hitPath);
       if (KNOWLEDGE_ROOTS.some((root) => path.startsWith(`${root}/`))) {
         excerpts.set(path, [...(excerpts.get(path) ?? []), line.trim()]);
       }

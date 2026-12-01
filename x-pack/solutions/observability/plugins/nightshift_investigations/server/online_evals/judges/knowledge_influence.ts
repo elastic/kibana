@@ -184,7 +184,13 @@ export const createKnowledgeInfluenceJudge = ({
             name: scoreNames.influence,
             score: gradeToScore(influence),
             label: `${INFLUENCE_LEVELS[influence]} (${influence}/3)`,
-            explanation: capExplanation(output.influence_reasoning),
+            explanation: capExplanation(
+              influence === output.influence
+                ? output.influence_reasoning
+                : `Graded ${INFLUENCE_LEVELS[output.influence]} by the judge but capped at ${
+                    INFLUENCE_LEVELS[influence]
+                  } because no steering item was named. ${output.influence_reasoning}`
+            ),
           },
           {
             name: scoreNames.missedInfluence,
