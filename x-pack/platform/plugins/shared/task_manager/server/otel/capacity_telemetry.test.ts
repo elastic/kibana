@@ -6,6 +6,7 @@
  */
 
 import { metrics } from '@opentelemetry/api';
+import { MeterProvider, MetricReader } from '@opentelemetry/sdk-metrics';
 import { v4 as uuidv4 } from 'uuid';
 import type { ConcreteTaskInstance } from '../task';
 import { TaskCost, TaskStatus } from '../task';
@@ -14,156 +15,184 @@ import { asErr, asOk } from '../lib/result_type';
 import { TaskRunResult } from '../task_running';
 import { TaskTypeDictionary } from '../task_type_dictionary';
 import { mockLogger } from '../test_utils';
-import { recordTaskRun, TaskManagerCapacityMetrics } from './capacity_telemetry';
 
-const mockAdd = jest.fn();
-jest.mock('@opentelemetry/api', () => {
-  const meter = {
-    createCounter: (name: string) => ({
-      add: (value: number, attributes: unknown) => mockAdd(name, value, attributes),
-    }),
-    createObservableGauge: (name: string) => ({ name }),
-    addBatchObservableCallback: jest.fn(),
-    removeBatchObservableCallback: jest.fn(),
+type CapacityTelemetry = typeof import('./capacity_telemetry');
+
+class TestMetricReader extends MetricReader {
+  protected async onForceFlush(): Promise<void> {}
+  protected async onShutdown(): Promise<void> {}
+}
+
+describe('capacity telemetry', () => {
+  let reader: TestMetricReader;
+  let provider: MeterProvider;
+  let telemetry: CapacityTelemetry;
+
+  const collect = async () => {
+    const { resourceMetrics } = await reader.collect();
+    const scope = resourceMetrics.scopeMetrics.find(
+      ({ scope: { name } }) => name === 'kibana.task_manager'
+    );
+    return new Map(
+      (scope?.metrics ?? []).map(({ descriptor, dataPoints }) => [
+        descriptor.name,
+        dataPoints.map(({ attributes, value }) => ({ attributes, value })),
+      ])
+    );
   };
-  return { ...jest.requireActual('@opentelemetry/api'), metrics: { getMeter: () => meter } };
-});
-
-describe('TaskManagerCapacityMetrics', () => {
-  const meter = metrics.getMeter('kibana.task_manager');
-  const addCallback = meter.addBatchObservableCallback as jest.Mock;
-  const removeCallback = meter.removeBatchObservableCallback as jest.Mock;
-
-  const observedBy = (callback: (result: { observe: jest.Mock }) => void) => {
-    const result = { observe: jest.fn() };
-    callback(result);
-    return result.observe.mock.calls.map(([gauge, value]) => [gauge.name, value]);
-  };
-
-  const providers = (configured: number, effective: number) => ({
-    getConfiguredCapacity: () => configured,
-    getEffectiveCapacity: () => effective,
-  });
 
   beforeEach(() => {
-    addCallback.mockClear();
-    removeCallback.mockClear();
+    metrics.disable();
+    reader = new TestMetricReader();
+    provider = new MeterProvider({ readers: [reader] });
+    metrics.setGlobalMeterProvider(provider);
+    // the instruments are created when the module loads, so load it after the provider is set
+    jest.isolateModules(() => {
+      telemetry = jest.requireActual('./capacity_telemetry');
+    });
   });
 
-  test('observes its own providers', () => {
-    const first = new TaskManagerCapacityMetrics(providers(20, 16));
-    const second = new TaskManagerCapacityMetrics(providers(40, 40));
-
-    expect(observedBy(addCallback.mock.calls[0][0])).toEqual([
-      ['kibana.task_manager.capacity.configured', 20],
-      ['kibana.task_manager.capacity.effective', 16],
-    ]);
-    expect(observedBy(addCallback.mock.calls[1][0])).toEqual([
-      ['kibana.task_manager.capacity.configured', 40],
-      ['kibana.task_manager.capacity.effective', 40],
-    ]);
-    first.stop();
-    second.stop();
+  afterEach(async () => {
+    metrics.disable();
+    await provider.shutdown();
   });
 
-  test('stop removes the callback it registered', () => {
-    const capacityMetrics = new TaskManagerCapacityMetrics(providers(20, 20));
-    const [callback, gauges] = addCallback.mock.calls[0];
+  describe('TaskManagerCapacityMetrics', () => {
+    const providers = (configured: number, effective: number) => ({
+      getConfiguredCapacity: () => configured,
+      getEffectiveCapacity: () => effective,
+    });
 
-    capacityMetrics.stop();
+    const gauges = async () => {
+      const collected = await collect();
+      return [
+        collected.get('kibana.task_manager.capacity.configured')?.[0]?.value,
+        collected.get('kibana.task_manager.capacity.effective')?.[0]?.value,
+      ];
+    };
 
-    expect(removeCallback).toHaveBeenCalledTimes(1);
-    expect(removeCallback).toHaveBeenCalledWith(callback, gauges);
-  });
-});
+    test('observes the capacity from its providers', async () => {
+      const capacityMetrics = new telemetry.TaskManagerCapacityMetrics(providers(20, 16));
 
-describe('recordTaskRun', () => {
-  const definitions = new TaskTypeDictionary(mockLogger());
-  definitions.registerTaskDefinitions({
-    normalTask: { title: 'normalTask', createTaskRunner: jest.fn() },
-    largeTask: { title: 'largeTask', cost: TaskCost.Large, createTaskRunner: jest.fn() },
-  });
+      expect(await gauges()).toEqual([20, 16]);
 
-  const timing = { start: 0, stop: 5000 };
+      capacityMetrics.stop();
+    });
 
-  beforeEach(() => mockAdd.mockClear());
+    test('stop removes only its own callback', async () => {
+      let configured = 20;
+      const first = new telemetry.TaskManagerCapacityMetrics({
+        getConfiguredCapacity: () => configured,
+        getEffectiveCapacity: () => 16,
+      });
+      const second = new telemetry.TaskManagerCapacityMetrics(providers(40, 40));
 
-  const added = (name: string) =>
-    mockAdd.mock.calls
-      .filter(([metric]) => metric === name)
-      .map(([, value, attrs]) => [value, attrs]);
-  const slotTimeOf = () => added('kibana.task_manager.task_run.slot_time');
-  const runsOf = () => added('kibana.task_manager.task_run.completed.count');
+      second.stop();
 
-  const mockTask = (taskType: string, cost?: ConcreteTaskInstance['cost']) =>
-    ({
-      id: uuidv4(),
-      attempts: 0,
-      status: TaskStatus.Running,
-      version: '123',
-      runAt: new Date(),
-      scheduledAt: new Date(),
-      startedAt: new Date(),
-      retryAt: null,
-      state: {},
-      taskType,
-      params: {},
-      ownerId: null,
-      traceparent: '',
-      cost,
-    }) as ConcreteTaskInstance;
+      expect(await gauges()).toEqual([20, 16]);
 
-  const ranTask = (task: ConcreteTaskInstance) => ({
-    task,
-    persistence: TaskPersistence.NonRecurring,
-    result: TaskRunResult.Success,
-    isExpired: false,
+      first.stop();
+      configured = 99;
+
+      expect(await gauges()).toEqual([20, 16]);
+    });
   });
 
-  test('a normal task counts one run and adds its duration in seconds', () => {
-    const task = mockTask('normalTask');
-    recordTaskRun(asTaskRunEvent(task.id, asOk(ranTask(task)), timing), definitions);
+  describe('recordTaskRun', () => {
+    const definitions = new TaskTypeDictionary(mockLogger());
+    definitions.registerTaskDefinitions({
+      normalTask: { title: 'normalTask', createTaskRunner: jest.fn() },
+      largeTask: { title: 'largeTask', cost: TaskCost.Large, createTaskRunner: jest.fn() },
+    });
 
-    expect(runsOf()).toEqual([[1, { 'task.type': 'normalTask' }]]);
-    expect(slotTimeOf()).toEqual([[5, { 'task.type': 'normalTask' }]]);
-  });
+    const timing = { start: 0, stop: 5000 };
 
-  test('a large task adds twice its duration in seconds', () => {
-    const task = mockTask('largeTask');
-    recordTaskRun(asTaskRunEvent(task.id, asOk(ranTask(task)), timing), definitions);
+    const mockTask = (taskType: string, cost?: ConcreteTaskInstance['cost']) =>
+      ({
+        id: uuidv4(),
+        attempts: 0,
+        status: TaskStatus.Running,
+        version: '123',
+        runAt: new Date(),
+        scheduledAt: new Date(),
+        startedAt: new Date(),
+        retryAt: null,
+        state: {},
+        taskType,
+        params: {},
+        ownerId: null,
+        traceparent: '',
+        cost,
+      }) as ConcreteTaskInstance;
 
-    expect(slotTimeOf()).toEqual([[10, { 'task.type': 'largeTask' }]]);
-  });
+    const ranTask = (task: ConcreteTaskInstance) => ({
+      task,
+      persistence: TaskPersistence.NonRecurring,
+      result: TaskRunResult.Success,
+      isExpired: false,
+    });
 
-  test('a per-instance cost overrides the definition cost', () => {
-    const task = mockTask('normalTask', TaskCost.Tiny);
-    recordTaskRun(asTaskRunEvent(task.id, asOk(ranTask(task)), timing), definitions);
+    const recorded = async () => {
+      const collected = await collect();
+      return {
+        runs: collected.get('kibana.task_manager.task_run.completed.count'),
+        slotTime: collected.get('kibana.task_manager.task_run.slot_time'),
+      };
+    };
 
-    expect(slotTimeOf()).toEqual([[2.5, { 'task.type': 'normalTask' }]]);
-  });
+    test('a normal task counts one run and adds its duration in seconds', async () => {
+      const task = mockTask('normalTask');
+      telemetry.recordTaskRun(asTaskRunEvent(task.id, asOk(ranTask(task)), timing), definitions);
 
-  test('failed runs are counted in both', () => {
-    const task = mockTask('largeTask');
-    recordTaskRun(
-      asTaskRunEvent(task.id, asErr({ ...ranTask(task), error: new Error('boom') }), timing),
-      definitions
-    );
+      expect(await recorded()).toEqual({
+        runs: [{ attributes: { 'task.type': 'normalTask' }, value: 1 }],
+        slotTime: [{ attributes: { 'task.type': 'normalTask' }, value: 5 }],
+      });
+    });
 
-    expect(runsOf()).toEqual([[1, { 'task.type': 'largeTask' }]]);
-    expect(slotTimeOf()).toEqual([[10, { 'task.type': 'largeTask' }]]);
-  });
+    test('a large task adds twice its duration in seconds', async () => {
+      const task = mockTask('largeTask');
+      telemetry.recordTaskRun(asTaskRunEvent(task.id, asOk(ranTask(task)), timing), definitions);
 
-  test('task run events without timing are ignored', () => {
-    const task = mockTask('normalTask');
-    recordTaskRun(asTaskRunEvent(task.id, asOk(ranTask(task))), definitions);
+      expect((await recorded()).slotTime).toEqual([
+        { attributes: { 'task.type': 'largeTask' }, value: 10 },
+      ]);
+    });
 
-    expect(mockAdd).not.toHaveBeenCalled();
-  });
+    test('a per-instance cost overrides the definition cost', async () => {
+      const task = mockTask('normalTask', TaskCost.Tiny);
+      telemetry.recordTaskRun(asTaskRunEvent(task.id, asOk(ranTask(task)), timing), definitions);
 
-  test('other event types are ignored', () => {
-    const task = mockTask('normalTask');
-    recordTaskRun(asTaskClaimEvent(task.id, asOk(task), timing), definitions);
+      expect((await recorded()).slotTime).toEqual([
+        { attributes: { 'task.type': 'normalTask' }, value: 2.5 },
+      ]);
+    });
 
-    expect(mockAdd).not.toHaveBeenCalled();
+    test('failed runs are counted in both', async () => {
+      const task = mockTask('largeTask');
+      telemetry.recordTaskRun(
+        asTaskRunEvent(task.id, asErr({ ...ranTask(task), error: new Error('boom') }), timing),
+        definitions
+      );
+
+      expect(await recorded()).toEqual({
+        runs: [{ attributes: { 'task.type': 'largeTask' }, value: 1 }],
+        slotTime: [{ attributes: { 'task.type': 'largeTask' }, value: 10 }],
+      });
+    });
+
+    test('task run events without timing are ignored', async () => {
+      const task = mockTask('normalTask');
+      telemetry.recordTaskRun(asTaskRunEvent(task.id, asOk(ranTask(task))), definitions);
+
+      expect(await recorded()).toEqual({ runs: undefined, slotTime: undefined });
+    });
+
+    test('other event types are ignored', async () => {
+      const task = mockTask('normalTask');
+      telemetry.recordTaskRun(asTaskClaimEvent(task.id, asOk(task), timing), definitions);
+
+      expect(await recorded()).toEqual({ runs: undefined, slotTime: undefined });
+    });
   });
 });
