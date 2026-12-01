@@ -24,8 +24,17 @@ export const NOTIFICATION_REGISTRY = {
     icon: 'machineLearningApp',
     types: {
       modelStatus: {
-        display_name: 'Model status',
-        description: 'A change to the lifecycle status of an inference model, such as deprecation.',
+        display_name: i18n.translate(
+          'xpack.notificationCenter.namespaces.inference.modelStatus.displayName',
+          { defaultMessage: 'Model lifecycle' }
+        ),
+        description: i18n.translate(
+          'xpack.notificationCenter.namespaces.inference.modelStatus.description',
+          {
+            defaultMessage:
+              'A model becomes end-of-life, deprecated, preview, or generally available.',
+          }
+        ),
         feature_flag: 'notificationCenter.types.inference.modelStatus',
         kind: 'state',
       },

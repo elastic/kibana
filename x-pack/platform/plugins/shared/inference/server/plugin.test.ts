@@ -16,6 +16,7 @@ import {
   InferenceTaskErrorCode,
   type InferenceConnector,
 } from '@kbn/inference-common';
+import { MODEL_LIFECYCLE_STATE } from './notifications/model_lifecycle';
 import type { FeatureEndpointResolver, InferenceSetupDependencies } from './types';
 import {
   createInferenceStreamingResolver,
@@ -235,6 +236,85 @@ describe('InferencePlugin.setup', () => {
     expect(() => registerFeatureEndpointResolver(createFeatureEndpointResolverMock())).toThrow(
       'A feature endpoint resolver is already registered'
     );
+  });
+
+  it('binds model lifecycle notifications to the inference model status type', () => {
+    const forType = jest.fn().mockReturnValue({ submit: jest.fn() });
+
+    setupPlugin(false, { notificationCenter: { forType } });
+
+    expect(forType).toHaveBeenCalledWith({
+      namespace: 'inference',
+      type: 'modelStatus',
+      kind: 'state',
+    });
+  });
+});
+
+describe('InferencePlugin.start notifyModelLifecycleChange', () => {
+  const startPlugin = (notificationCenter?: InferenceSetupDependencies['notificationCenter']) => {
+    const plugin = createPlugin(false);
+    plugin.setup(coreMock.createSetup(), {
+      ...setupDependencies,
+      ...(notificationCenter && { notificationCenter }),
+    });
+    const start = plugin.start(coreMock.createStart(), { actions: actionsMock.createStart() });
+    return { plugin, start };
+  };
+
+  it('submits each model lifecycle change with its own models-page link', async () => {
+    const submit = jest.fn().mockResolvedValue({ status: 'submitted' });
+    const { plugin, start } = startPlugin({ forType: jest.fn().mockReturnValue({ submit }) });
+
+    await expect(
+      start.notifyModelLifecycleChange({
+        modelId: 'gemini-3.5-flash',
+        state: MODEL_LIFECYCLE_STATE.deprecated,
+        title:
+          'Google Gemini 3.5 Flash is no longer going to be supported after December 25, 2026.',
+        searchQuery: 'gemini',
+      })
+    ).resolves.toEqual({ status: 'submitted' });
+    await expect(
+      start.notifyModelLifecycleChange({
+        modelId: 'gpt-7.1',
+        state: MODEL_LIFECYCLE_STATE.ga,
+        title: 'OpenAI GPT-7.1 is now available',
+        searchQuery: 'gpt',
+      })
+    ).resolves.toEqual({ status: 'submitted' });
+
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entity: 'gemini-3.5-flash',
+        cta: expect.objectContaining({
+          link: '/app/management/modelManagement/elastic_inference_service?q=gemini',
+        }),
+      })
+    );
+    expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entity: 'gpt-7.1',
+        cta: expect.objectContaining({
+          link: '/app/management/modelManagement/elastic_inference_service?q=gpt',
+        }),
+      })
+    );
+    await plugin.stop();
+  });
+
+  it('skips the announcement when Notification Center is disabled', async () => {
+    const { plugin, start } = startPlugin();
+
+    await expect(
+      start.notifyModelLifecycleChange({
+        modelId: 'gpt-7.1',
+        state: MODEL_LIFECYCLE_STATE.ga,
+        title: 'OpenAI GPT-7.1 is now available',
+        searchQuery: 'gpt',
+      })
+    ).resolves.toEqual({ status: 'skipped_unavailable' });
+    await plugin.stop();
   });
 });
 

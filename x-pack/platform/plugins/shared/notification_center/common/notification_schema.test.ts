@@ -144,6 +144,14 @@ describe('notificationWriteSchema', () => {
       expect(notificationWriteSchema.parse({ ...validInput, cta }).cta).toEqual(cta);
     });
 
+    it('accepts a per-notification models page search link', () => {
+      const cta = {
+        link: '/app/management/modelManagement/elastic_inference_service?q=gemini',
+        linkText: 'View model',
+      };
+      expect(notificationWriteSchema.parse({ ...validInput, cta }).cta).toEqual(cta);
+    });
+
     it('accepts a locator without an internal path', () => {
       const cta = { linkText: 'View', locator: { id: 'SEARCH_INFERENCE_ENDPOINTS' } };
       expect(notificationWriteSchema.parse({ ...validInput, cta }).cta).toEqual(cta);

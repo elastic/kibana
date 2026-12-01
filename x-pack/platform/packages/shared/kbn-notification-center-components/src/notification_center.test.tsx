@@ -7,7 +7,7 @@
 
 import '@testing-library/jest-dom';
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import type { NotificationViewItem } from './types';
@@ -74,16 +74,22 @@ const renderCenter = (overrides: Partial<React.ComponentProps<typeof Notificatio
 const user = userEvent.setup({ pointerEventsCheck: 0 });
 
 describe('NotificationCenter', () => {
-  it('shows an unread badge and lists notifications with severity', async () => {
+  it('shows an unread dot and lists notifications with severity', async () => {
     const { onOpenChange } = renderCenter();
     const button = screen.getByTestId('notificationCenterBellButton');
 
     expect(button).toHaveAccessibleName('Notifications, 2 unread');
-    expect(button.querySelector('.euiNotificationBadge')).toHaveTextContent('2');
+    expect(button.querySelector('.euiHeaderSectionItemButton__notification--dot')).not.toBeNull();
+    expect(button.querySelector('.euiNotificationBadge')).toBeNull();
+    expect(button).not.toHaveTextContent('2');
     expect(button).toHaveAttribute('aria-haspopup', 'dialog');
     expect(button).toHaveAttribute('aria-expanded', 'false');
 
-    button.focus();
+    await user.hover(button);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('2 new notifications');
+    act(() => {
+      button.focus();
+    });
     await user.keyboard('{Enter}');
     expect(onOpenChange).toHaveBeenCalledWith(true);
   });
@@ -122,24 +128,24 @@ describe('NotificationCenter', () => {
     expect(onMarkRead).not.toHaveBeenCalled();
   });
 
-  it('shows a badge without a count before the list has loaded', () => {
+  it('shows a dot without a count before the list has loaded', async () => {
     renderCenter({ unreadCount: undefined, items: [], isOpen: false });
-    const badge = screen
-      .getByTestId('notificationCenterBellButton')
-      .querySelector('.euiNotificationBadge');
-    expect(badge).not.toBeNull();
-    expect(badge).not.toHaveTextContent('0');
-    expect(screen.getByTestId('notificationCenterBellButton')).toHaveAccessibleName(
-      'Notifications, unread'
-    );
+    const button = screen.getByTestId('notificationCenterBellButton');
+    const dot = button.querySelector('.euiHeaderSectionItemButton__notification--dot');
+    expect(dot).not.toBeNull();
+    expect(button.querySelector('.euiNotificationBadge')).toBeNull();
+    expect(button).toHaveAccessibleName('Notifications, unread');
+
+    await user.hover(button);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('New notifications');
   });
 
   it('announces an empty list', () => {
     renderCenter({ items: [], isOpen: true, hasUnread: false, unreadCount: 0 });
     expect(screen.getByText('No notifications')).toBeInTheDocument();
-    expect(screen.getByTestId('notificationCenterBellButton')).toHaveAccessibleName(
-      'Notifications'
-    );
+    const button = screen.getByTestId('notificationCenterBellButton');
+    expect(button).toHaveAccessibleName('Notifications');
+    expect(button.querySelector('.euiHeaderSectionItemButton__notification--dot')).toBeNull();
   });
 
   it('announces a load error', () => {

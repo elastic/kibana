@@ -50,6 +50,12 @@ import { shouldStreamInferenceEndpoint } from './util/should_stream_inference_en
 import { resolveFeatureEndpointOrThrow } from './util/resolve_feature_endpoint';
 import { TokenUsageLogger } from './token_usage';
 import { installTokenUsageDashboard } from './dashboard';
+import type { ModelLifecycleSubmitter } from './notifications/model_lifecycle';
+import {
+  MODEL_LIFECYCLE_NOTIFICATION_TYPE,
+  submitModelLifecycleNotification,
+} from './notifications/model_lifecycle';
+import { submitRegisteredModelLifecycleNotifications } from './notifications/model_lifecycle_catalog';
 
 /**
  * Resolves the `onFailure` mode from the legacy `ai:anonymizationSettings` read. A failed read
@@ -135,6 +141,7 @@ export class InferencePlugin
   private endpointIdCache: InferenceEndpointIdCache;
   private tokenUsageLogger: TokenUsageLogger;
   private featureEndpointResolver?: FeatureEndpointResolver;
+  private modelLifecycleSubmitter?: ModelLifecycleSubmitter;
 
   constructor(context: PluginInitializerContext<InferenceConfig>) {
     this.logger = context.logger.get();
@@ -159,6 +166,10 @@ export class InferencePlugin
       coreSetup,
       logger: this.logger,
     });
+
+    this.modelLifecycleSubmitter = pluginsSetup.notificationCenter?.forType(
+      MODEL_LIFECYCLE_NOTIFICATION_TYPE
+    );
 
     return {
       registerFeatureEndpointResolver: (resolver) => {
@@ -365,6 +376,20 @@ export class InferencePlugin
       return resolver ? (featureId: string) => resolver(featureId, request) : undefined;
     };
 
+    submitRegisteredModelLifecycleNotifications(this.modelLifecycleSubmitter)
+      .then((results) => {
+        this.logger.debug(
+          `Model lifecycle notifications: ${results.map((result) => result.status).join(', ')}`
+        );
+      })
+      .catch((error) => {
+        this.logger.error(
+          `Failed to submit model lifecycle notifications: ${
+            error instanceof Error ? error.message : error
+          }`
+        );
+      });
+
     return {
       getClient: <T extends InferenceClientCreateOptions>(options: T) => {
         return createInferenceClient({
@@ -483,6 +508,8 @@ export class InferencePlugin
         const savedObjectsImporter = core.savedObjects.createImporter(internalClient);
         await installTokenUsageDashboard(savedObjectsImporter, this.logger);
       },
+      notifyModelLifecycleChange: (input) =>
+        submitModelLifecycleNotification(this.modelLifecycleSubmitter, input),
     };
   }
 

@@ -39,6 +39,11 @@ import type {
   AnonymizationPluginSetup,
 } from '@kbn/anonymization-plugin/server';
 import type { AiAnonymizationSettingsPluginSetup } from '@kbn/ai-anonymization-settings-plugin/server';
+import type { NotificationCenterPluginSetup } from '@kbn/notification-center-plugin/server';
+import type {
+  ModelLifecycleNotificationInput,
+  ModelLifecycleNotificationResult,
+} from './notifications/model_lifecycle';
 import type { InferenceEndpoint } from './util/get_inference_endpoints';
 
 /* eslint-disable @typescript-eslint/no-empty-interface*/
@@ -47,6 +52,8 @@ export interface InferenceSetupDependencies {
   actions: ActionsPluginSetup;
   anonymization?: AnonymizationPluginSetup;
   aiAnonymizationSettings?: AiAnonymizationSettingsPluginSetup;
+  /** Absent when Notification Center is disabled. Lifecycle announcements are then skipped. */
+  notificationCenter?: NotificationCenterPluginSetup;
 }
 
 export interface InferenceStartDependencies {
@@ -327,6 +334,37 @@ export interface InferenceServerStart {
    * enabled — the inference plugin no longer self-installs the dashboard.
    */
   installTokenUsageDashboard: () => Promise<void>;
+
+  /**
+   * Announces that a model's lifecycle changed (end-of-life, deprecated, preview,
+   * or generally available). Each notification stores its own link, so choosing it
+   * opens the Elastic Inference Service models page filtered by that notification's
+   * `searchQuery`.
+   *
+   * Resolves `skipped_unavailable` when Notification Center is disabled, and
+   * `skipped_disabled` when the model lifecycle notification type is flagged off.
+   *
+   * @example
+   * ```ts
+   * await inference.notifyModelLifecycleChange({
+   *   modelId: 'gemini-3.5-flash',
+   *   state: 'deprecated',
+   *   title:
+   *     'Google Gemini 3.5 Flash is no longer going to be supported after December 25, 2026.',
+   *   searchQuery: 'gemini',
+   * });
+   *
+   * await inference.notifyModelLifecycleChange({
+   *   modelId: 'gpt-7.1',
+   *   state: 'ga',
+   *   title: 'OpenAI GPT-7.1 is now available',
+   *   searchQuery: 'gpt',
+   * });
+   * ```
+   */
+  notifyModelLifecycleChange: (
+    input: ModelLifecycleNotificationInput
+  ) => Promise<ModelLifecycleNotificationResult>;
 }
 
 /**

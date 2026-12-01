@@ -5,15 +5,9 @@
  * 2.0.
  */
 
-import { css } from '@emotion/react';
-import {
-  EuiHeaderSectionItemButton,
-  EuiIcon,
-  EuiNotificationBadge,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiHeaderSectionItemButton, EuiIcon, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React, { useMemo } from 'react';
+import React from 'react';
 
 export interface NotificationBellButtonProps {
   isOpen: boolean;
@@ -38,23 +32,24 @@ const buttonAriaLabel = (hasUnread: boolean, unreadCount?: number): string => {
   });
 };
 
-const useStyles = () => {
-  const { euiTheme } = useEuiTheme();
-
-  return useMemo(
-    () => ({
-      badge: css`
-        position: absolute;
-        top: 9%;
-        inset-inline-end: -${euiTheme.size.xs};
-        box-shadow: 0 0 0 ${euiTheme.border.width.thin} ${euiTheme.colors.emptyShade};
-      `,
-    }),
-    [euiTheme]
-  );
+const tooltipContent = (hasUnread: boolean, unreadCount?: number): string => {
+  if (typeof unreadCount === 'number' && unreadCount > 0) {
+    return i18n.translate('xpack.notificationCenterComponents.bell.unreadCountTooltip', {
+      defaultMessage: '{unreadCount, plural, one {# new notification} other {# new notifications}}',
+      values: { unreadCount },
+    });
+  }
+  if (hasUnread) {
+    return i18n.translate('xpack.notificationCenterComponents.bell.unreadTooltip', {
+      defaultMessage: 'New notifications',
+    });
+  }
+  return i18n.translate('xpack.notificationCenterComponents.bell.tooltip', {
+    defaultMessage: 'Notifications',
+  });
 };
 
-/** Header bell. The badge is hidden when nothing is unread. */
+/** Header bell. A filled circle marks unread notifications; the count is in the hover tooltip. */
 export const NotificationBellButton = ({
   isOpen,
   hasUnread,
@@ -62,29 +57,26 @@ export const NotificationBellButton = ({
   controlsId,
   onClick,
 }: NotificationBellButtonProps) => {
-  const styles = useStyles();
-  const showBadge = typeof unreadCount === 'number' ? unreadCount > 0 : hasUnread;
+  const showDot = typeof unreadCount === 'number' ? unreadCount > 0 : hasUnread;
 
   return (
-    <EuiHeaderSectionItemButton
-      aria-label={buttonAriaLabel(hasUnread, unreadCount)}
-      aria-expanded={isOpen}
-      aria-haspopup="dialog"
-      aria-controls={controlsId}
-      data-test-subj="notificationCenterBellButton"
-      onClick={onClick}
+    <EuiToolTip
+      content={isOpen ? null : tooltipContent(hasUnread, unreadCount)}
+      position="bottom"
+      disableScreenReaderOutput
     >
-      <EuiIcon type="bell" size="m" aria-hidden={true} />
-      {showBadge ? (
-        <EuiNotificationBadge
-          css={styles.badge}
-          color="accent"
-          aria-hidden={true}
-          data-test-subj="notificationCenterUnreadBadge"
-        >
-          {typeof unreadCount === 'number' ? unreadCount : '\u00a0'}
-        </EuiNotificationBadge>
-      ) : null}
-    </EuiHeaderSectionItemButton>
+      <EuiHeaderSectionItemButton
+        aria-label={buttonAriaLabel(hasUnread, unreadCount)}
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
+        aria-controls={controlsId}
+        data-test-subj="notificationCenterBellButton"
+        notification={showDot || undefined}
+        notificationColor="primary"
+        onClick={onClick}
+      >
+        <EuiIcon type="bell" size="m" aria-hidden={true} />
+      </EuiHeaderSectionItemButton>
+    </EuiToolTip>
   );
 };

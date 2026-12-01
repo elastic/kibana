@@ -48,7 +48,10 @@ const withoutLink: NotificationListItem = {
   isRead: false,
 };
 
-const renderChrome = ({ canUpdate = true }: { canUpdate?: boolean } = {}) => {
+const renderChrome = ({
+  canUpdate = true,
+  items = [withLink, withoutLink],
+}: { canUpdate?: boolean; items?: NotificationListItem[] } = {}) => {
   const coreStart = coreMock.createStart();
   Object.assign(coreStart.application.capabilities, {
     notificationCenter: { show: true, update: canUpdate },
@@ -59,7 +62,7 @@ const renderChrome = ({ canUpdate = true }: { canUpdate?: boolean } = {}) => {
       return Promise.resolve({ hasUnread });
     }
     if (path === GET_NOTIFICATIONS_PATH) {
-      return Promise.resolve({ items: [withLink, withoutLink], truncated: false });
+      return Promise.resolve({ items, truncated: false });
     }
     return Promise.reject(new Error(`Unexpected path ${path}`));
   });
@@ -133,6 +136,48 @@ describe('NotificationCenterChrome', () => {
       expect(coreStart.userStorage.set).toHaveBeenCalledWith(OVERRIDES_KEY, {});
     });
     expect(coreStart.http.post).not.toHaveBeenCalled();
+  });
+
+  it('opens each notification at its own model link', async () => {
+    const gemini: NotificationListItem = {
+      '@timestamp': timestamp,
+      notification_id: 'inference:modelStatus:gemini-3.5-flash:deprecated',
+      namespace: 'inference',
+      type: 'modelStatus',
+      title: 'Google Gemini 3.5 Flash is no longer going to be supported after December 25, 2026.',
+      severity: 'warning',
+      isRead: false,
+      cta: {
+        link: '/app/management/modelManagement/elastic_inference_service?q=gemini',
+        linkText: 'View model',
+      },
+    };
+    const gpt: NotificationListItem = {
+      '@timestamp': timestamp,
+      notification_id: 'inference:modelStatus:gpt-7.1:ga',
+      namespace: 'inference',
+      type: 'modelStatus',
+      title: 'OpenAI GPT-7.1 is now available',
+      severity: 'info',
+      isRead: false,
+      cta: {
+        link: '/app/management/modelManagement/elastic_inference_service?q=gpt',
+        linkText: 'View model',
+      },
+    };
+    const { coreStart } = renderChrome({ items: [gemini, gpt] });
+
+    await user.click(await screen.findByTestId('notificationCenterBellButton'));
+    await user.click(await screen.findByRole('link', { name: /Google Gemini 3.5 Flash/ }));
+    await waitFor(() => {
+      expect(coreStart.application.navigateToUrl).toHaveBeenCalledWith(gemini.cta?.link);
+    });
+
+    await user.click(await screen.findByTestId('notificationCenterBellButton'));
+    await user.click(await screen.findByRole('link', { name: /OpenAI GPT-7.1/ }));
+    await waitFor(() => {
+      expect(coreStart.application.navigateToUrl).toHaveBeenCalledWith(gpt.cta?.link);
+    });
   });
 
   it('opens a notification without writing read state when update is unavailable', async () => {

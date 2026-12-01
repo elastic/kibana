@@ -34,6 +34,12 @@ const INFERENCE_ENDPOINTS_CTA: Cta = {
   locator: { id: 'SEARCH_INFERENCE_ENDPOINTS' },
 };
 
+/** Link-only CTA. A locator would replace the per-model search query. */
+const modelLifecycleCta = (searchQuery: string): Cta => ({
+  link: `/app/management/modelManagement/elastic_inference_service?q=${searchQuery}`,
+  linkText: 'View model',
+});
+
 interface StateFixture {
   entity: string;
   state: string;
@@ -81,6 +87,24 @@ const REGISTERED_FIXTURES: Notification[] = [
     title: 'ELSER v2 is deprecated (earlier copy)',
     severity: SEVERITY.info,
     age: 9 * DAY,
+  }),
+  modelStatus({
+    entity: 'gemini-3.5-flash',
+    state: 'deprecated',
+    title: 'Google Gemini 3.5 Flash is no longer going to be supported after December 25, 2026.',
+    severity: SEVERITY.warning,
+    age: 2 * HOUR,
+    cta: modelLifecycleCta('gemini'),
+    sender: { id: 'inference.lifecycle', name: 'Model lifecycle' },
+  }),
+  modelStatus({
+    entity: 'gpt-7.1',
+    state: 'ga',
+    title: 'OpenAI GPT-7.1 is now available',
+    severity: SEVERITY.info,
+    age: HOUR,
+    cta: modelLifecycleCta('gpt'),
+    sender: { id: 'inference.lifecycle', name: 'Model lifecycle' },
   }),
   modelStatus({
     entity: 'e5-small-multilingual',

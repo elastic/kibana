@@ -19,7 +19,7 @@ export interface NotificationCenterProps {
   isMarkingAll: boolean;
   canUpdate: boolean;
   hasUnread: boolean;
-  /** Set once the list has loaded. Until then the badge reflects `hasUnread` only. */
+  /** Set once the list has loaded. Until then the dot reflects `hasUnread` only. */
   unreadCount?: number;
   onOpenChange: (isOpen: boolean) => void;
   onMarkRead: (id: string) => void;
@@ -27,7 +27,7 @@ export interface NotificationCenterProps {
   onOpen: (id: string) => void;
 }
 
-/** Bell, unread badge, and the popover that lists recent notifications. */
+/** Bell, unread dot, and the popover that lists recent notifications. */
 export const NotificationCenter = ({
   items,
   isOpen,

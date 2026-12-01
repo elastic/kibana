@@ -16,7 +16,7 @@ Boolean flags are **off by default**. `notificationCenter.rolloutSegment` defaul
 | ------------------------------------------------ | ------------------------------------ |
 | `notificationCenter.uiEnabled`                   | Kibana UI visibility                 |
 | `notificationCenter.rolloutSegment`              | Solution that may see the bell. v1 default `search` |
-| `notificationCenter.types.inference.modelStatus` | Inference model status notifications |
+| `notificationCenter.types.inference.modelStatus` | Inference model lifecycle notifications |
 
 Individual notification _types_ (model status, etc.) are gated separately and land as
 consumers are introduced.
@@ -42,7 +42,7 @@ only when `notificationCenter.uiEnabled` is on, chrome style is `project`, the a
 solution matches `notificationCenter.rolloutSegment`, and the space grants `show`.
 `search` matches the Search navigation id `es`. Classic navigation never shows the bell.
 
-An unread badge means `_unread_status` reported something unread. Opening the bell shows a popover of
+A filled circle on the bell means `_unread_status` reported something unread. Hovering the bell shows how many are new once the list has loaded. Opening the bell shows a popover of
 every notification for the current user and space. Read rows stay in the list.
 Mark as read and clear all write `core.userStorage` (`notificationCenter:readAllBefore` and
 `notificationCenter:overrides`). The mark routes remain for API clients.
@@ -111,8 +111,9 @@ touch the Feature Flags service themselves.
        icon: 'machineLearningApp',
        types: {
          modelStatus: {
-           display_name: 'Model status',
-           description: 'A change to the lifecycle status of an inference model.',
+           display_name: 'Model lifecycle',
+           description:
+             'A model becomes end-of-life, deprecated, preview, or generally available.',
            feature_flag: 'notificationCenter.types.inference.modelStatus',
            kind: 'state',
          },
@@ -125,7 +126,7 @@ touch the Feature Flags service themselves.
    flag with the same key:
    ```yaml
    notificationCenter.types.inference.modelStatus:
-     description: Enables the Model Status notification type in the Notification Center.
+     description: Enables the model lifecycle notification type in the Notification Center.
      prs:
        - https://github.com/elastic/kibana/pull/<this-pr>
      type: boolean
@@ -288,6 +289,11 @@ export const reportDeprecatedEndpoint = async (
     state: 'deprecated',
     severity: SEVERITY.warning,
     title: `${endpoint.name} is deprecated`,
+    // Link only. A locator replaces this path, so each notification keeps its own search.
+    cta: {
+      link: `/app/management/modelManagement/elastic_inference_service?q=${endpoint.searchQuery}`,
+      linkText: 'View model',
+    },
     // optional: address one user, limit to spaces, and record who sent it
     // profile_uid: user.profile_uid,
     // space_ids: [spaceId],
