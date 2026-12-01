@@ -10,7 +10,7 @@
 import React from 'react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { render } from '@elastic/eui/lib/test/rtl';
+import { render } from '@elastic/eui/es/test/rtl';
 import axe, { type AxeResults } from 'axe-core';
 import { KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY } from '@kbn/discover-utils';
 import { buildDataViewMock, deepMockedFields } from '@kbn/discover-utils/src/__mocks__';
