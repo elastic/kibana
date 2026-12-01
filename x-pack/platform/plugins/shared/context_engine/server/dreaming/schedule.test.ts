@@ -74,7 +74,10 @@ describe('shouldDream', () => {
 
 describe('createDreamingScheduleService', () => {
   let client: jest.Mocked<
-    Pick<PluginScopedManagedWorkflowsApi, 'install' | 'uninstall' | 'execute'>
+    Pick<
+      PluginScopedManagedWorkflowsApi,
+      'install' | 'uninstall' | 'execute' | 'ready' | 'listInstalledWorkflowStates'
+    >
   >;
   let workflowsManagement: {
     updateWorkflow: jest.Mock;
@@ -98,6 +101,8 @@ describe('createDreamingScheduleService', () => {
       install: jest.fn().mockResolvedValue(undefined),
       uninstall: jest.fn().mockResolvedValue(undefined),
       execute: jest.fn(),
+      ready: jest.fn().mockResolvedValue(undefined),
+      listInstalledWorkflowStates: jest.fn().mockResolvedValue([]),
     };
     workflowsManagement = {
       updateWorkflow: jest.fn().mockResolvedValue(undefined),
@@ -744,6 +749,57 @@ describe('createDreamingScheduleService', () => {
         failed: [],
         skipped: [],
       });
+    });
+  });
+
+  describe('upgradeInstalled', () => {
+    const state = (definitionId: string, templateValues: Record<string, unknown> | null) => ({
+      workflowId: `${definitionId}-${suffix}`,
+      spaceId: SPACE,
+      definitionId,
+      templateValues,
+      documentVersion: 10,
+    });
+
+    it('installs the batch workflow of each installed dreaming workflow before upgrading them', async () => {
+      const values = { aiIndexId: 'support', instanceKey: suffix };
+      client.listInstalledWorkflowStates.mockResolvedValue([
+        state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, values),
+        state(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID, values),
+        state(CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, values),
+        state(CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID, values),
+        state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, null),
+      ]);
+
+      await createService(workflowsManagement).upgradeInstalled();
+
+      const options = { spaceId: SPACE, workflowIdSuffix: suffix, values };
+      expect(client.install.mock.calls).toEqual([
+        [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, options],
+        [CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID, options],
+        [CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID, options],
+      ]);
+      expect(client.ready).toHaveBeenCalledTimes(1);
+      expect(client.install.mock.invocationCallOrder[2]).toBeLessThan(
+        client.ready.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('upgrades the installed workflows when none dream', async () => {
+      await createService(workflowsManagement).upgradeInstalled();
+
+      expect(client.install).not.toHaveBeenCalled();
+      expect(client.ready).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not upgrade the parents when a batch install fails', async () => {
+      client.listInstalledWorkflowStates.mockResolvedValue([
+        state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, { instanceKey: suffix }),
+      ]);
+      client.install.mockRejectedValue(new Error('boom'));
+
+      await expect(createService(workflowsManagement).upgradeInstalled()).rejects.toThrow('boom');
+      expect(client.ready).not.toHaveBeenCalled();
     });
   });
 });

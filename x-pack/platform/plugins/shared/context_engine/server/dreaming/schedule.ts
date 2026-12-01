@@ -45,6 +45,11 @@ import { DreamingNotSetUpError } from './dreaming_not_set_up_error';
 import { DreamingRunNothingStartedError } from './dreaming_run_nothing_started_error';
 import { managedWorkflowIdSuffixFor } from '../utils/managed_workflow_suffix';
 
+type DreamingBatchDefinitionId =
+  | typeof CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID
+  | typeof CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID
+  | typeof CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID;
+
 /** Params for listing workflow runs during a manual dreaming trigger. */
 export interface DreamingWorkflowExecutionsQuery {
   workflowId: string;
@@ -94,6 +99,12 @@ export interface DreamingScheduleService {
     spaceId: string;
     request: KibanaRequest;
   }): Promise<void>;
+  /**
+   * Installs the batch workflows of every dreaming workflow already installed, from the values it
+   * was installed with, then upgrades the installed workflows of the plugin to their current
+   * versions. The batch workflows come first so no upgraded workflow runs without one.
+   */
+  upgradeInstalled(): Promise<void>;
   /** Removes the dreaming and maintenance workflows of an AI index. */
   remove(params: { aiIndexId: string; spaceId: string; request: KibanaRequest }): Promise<void>;
   /** Ids of attached dreaming workflows, or empty when dreaming is off. */
@@ -176,6 +187,15 @@ export const dreamingTemplateValuesFor = (
     maintenanceMode: maintenance.mode,
   };
 };
+
+const BATCH_DEFINITION_ID_BY_PARENT: ReadonlyMap<string, DreamingBatchDefinitionId> = new Map([
+  [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID],
+  [
+    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+  ],
+  [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID],
+]);
 
 const DREAMING_WORKFLOWS = [
   {
@@ -476,6 +496,26 @@ export const createDreamingScheduleService = ({
       if (!maintain) {
         await detach(MAINTENANCE_WORKFLOW, aiIndex, spaceId, request);
       }
+    },
+
+    async upgradeInstalled() {
+      const client = await getManagedWorkflowsClient();
+      const states = await client.listInstalledWorkflowStates();
+      for (const { definitionId, spaceId, templateValues } of states) {
+        const batchDefinitionId = definitionId
+          ? BATCH_DEFINITION_ID_BY_PARENT.get(definitionId)
+          : undefined;
+        if (!batchDefinitionId || !templateValues) {
+          continue;
+        }
+        const values = templateValues as unknown as ContextEngineDreamingWorkflowTemplateValues;
+        await client.install(batchDefinitionId, {
+          spaceId,
+          workflowIdSuffix: values.instanceKey,
+          values,
+        });
+      }
+      await client.ready();
     },
 
     async remove({ aiIndexId, spaceId, request }) {

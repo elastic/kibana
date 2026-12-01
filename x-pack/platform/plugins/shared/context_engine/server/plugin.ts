@@ -613,6 +613,14 @@ export class ContextEnginePlugin implements Plugin<
       getAiIndexService: () => aiIndexService,
     });
 
+    this.dreamingScheduleService.upgradeInstalled().catch((err) => {
+      this.logger.warn(
+        `Failed to upgrade the installed Context Engine workflows: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    });
+
     const soClient = coreStart.savedObjects.createInternalRepository();
     const globalUiSettings = coreStart.uiSettings.globalAsScopedToClient(soClient);
 
