@@ -219,7 +219,7 @@ export function CreateDatasetWizardPage({
         spacing="bleed"
       />
 
-      <EuiPageSection restrictWidth={false} style={{ width: '100%' }} paddingSize="none">
+      <EuiPageSection restrictWidth={false} grow style={{ width: '100%' }} paddingSize="none">
         <EuiSpacer size="m" />
 
         <div data-test-subj="createDatasetWizard">

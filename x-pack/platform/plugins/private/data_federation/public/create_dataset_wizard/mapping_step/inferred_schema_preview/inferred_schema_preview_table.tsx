@@ -10,11 +10,11 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { css } from '@emotion/react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
-  EuiButton,
   EuiButtonEmpty,
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiInMemoryTable,
   EuiLoadingSpinner,
   EuiPanel,
@@ -35,7 +35,9 @@ import {
   isFieldTypeOverridden,
 } from './inferred_field_type_options';
 
-const VISIBLE_SCHEMA_ROWS = 8;
+const VISIBLE_SCHEMA_ROWS = 6;
+
+export const INFERRED_FIELD_DRAG_TYPE = 'application/x-inferred-field';
 
 export interface InferredSchemaPreviewRow {
   id: string;
@@ -46,16 +48,16 @@ export interface InferredSchemaPreviewRow {
 
 export interface InferredSchemaPreviewTableProps {
   inferredFields: InferredField[];
+  mappedFieldNames: ReadonlySet<string>;
   isLoading: boolean;
-  onApply: (fields: Array<{ name: string; type: DatasetMappingFieldType }>) => void;
   onMapField: (name: string, type: DatasetMappingFieldType) => void;
   onClose: () => void;
 }
 
 export const InferredSchemaPreviewTable: FunctionComponent<InferredSchemaPreviewTableProps> = ({
   inferredFields,
+  mappedFieldNames,
   isLoading,
-  onApply,
   onMapField,
   onClose,
 }) => {
@@ -64,10 +66,19 @@ export const InferredSchemaPreviewTable: FunctionComponent<InferredSchemaPreview
 
   const tableScrollContainerStyles = useMemo(
     () => css`
-      max-height: calc(${euiTheme.size.l} + (${VISIBLE_SCHEMA_ROWS} * ${euiTheme.size.xxxl}));
+      flex: 1 1 auto;
       overflow: auto;
     `,
-    [euiTheme.size.l, euiTheme.size.xxxl]
+    []
+  );
+
+  const panelStyles = useMemo(
+    () => css`
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 420px);
+    `,
+    []
   );
 
   const typeSelectRowStyles = useMemo(
@@ -80,19 +91,31 @@ export const InferredSchemaPreviewTable: FunctionComponent<InferredSchemaPreview
     []
   );
 
+  const draggableRowStyles = useMemo(
+    () => css`
+      cursor: grab;
+      &:active {
+        cursor: grabbing;
+      }
+    `,
+    []
+  );
+
   const items = useMemo<InferredSchemaPreviewRow[]>(
     () =>
-      inferredFields.map((field) => ({
-        id: field.name,
-        name: field.name,
-        inferredType: field.inferredType,
-        type: getEffectiveFieldType({
-          fieldName: field.name,
+      inferredFields
+        .filter((field) => !mappedFieldNames.has(field.name.trim().toLowerCase()))
+        .map((field) => ({
+          id: field.name,
+          name: field.name,
           inferredType: field.inferredType,
-          overrides,
-        }),
-      })),
-    [inferredFields, overrides]
+          type: getEffectiveFieldType({
+            fieldName: field.name,
+            inferredType: field.inferredType,
+            overrides,
+          }),
+        })),
+    [inferredFields, mappedFieldNames, overrides]
   );
 
   const handleTypeChange = useCallback(
@@ -103,14 +126,6 @@ export const InferredSchemaPreviewTable: FunctionComponent<InferredSchemaPreview
     },
     []
   );
-
-  const handleApply = useCallback(() => {
-    const fields = items.map((item) => ({
-      name: item.name,
-      type: item.type as DatasetMappingFieldType,
-    }));
-    onApply(fields);
-  }, [items, onApply]);
 
   const resetButtonSlotWidth = euiTheme.size.xl;
 
@@ -123,14 +138,22 @@ export const InferredSchemaPreviewTable: FunctionComponent<InferredSchemaPreview
         }),
         sortable: true,
         truncateText: true,
-        width: '40%',
+        width: '35%',
+        render: (name: string) => (
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiIcon type="grab" size="s" color="subdued" />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>{name}</EuiFlexItem>
+          </EuiFlexGroup>
+        ),
       },
       {
         field: 'type',
         name: i18n.translate('xpack.dataFederation.inferredSchemaPreview.typeColumn', {
           defaultMessage: 'Inferred type',
         }),
-        width: '45%',
+        width: 'auto',
         render: (_type: string, item: InferredSchemaPreviewRow) => {
           const isOverridden = isFieldTypeOverridden(overrides, item.name);
 
@@ -200,7 +223,7 @@ export const InferredSchemaPreviewTable: FunctionComponent<InferredSchemaPreview
       },
       {
         name: '',
-        width: '15%',
+        width: '90px',
         align: 'right' as const,
         render: (item: InferredSchemaPreviewRow) => (
           <EuiButtonEmpty
@@ -226,8 +249,23 @@ export const InferredSchemaPreviewTable: FunctionComponent<InferredSchemaPreview
     [overrides, handleTypeChange, resetButtonSlotWidth, typeSelectRowStyles, onMapField]
   );
 
+  const rowProps = useCallback(
+    (item: InferredSchemaPreviewRow) => ({
+      draggable: true,
+      css: draggableRowStyles,
+      onDragStart: (e: React.DragEvent) => {
+        e.dataTransfer.setData(
+          INFERRED_FIELD_DRAG_TYPE,
+          JSON.stringify({ name: item.name, type: item.type })
+        );
+        e.dataTransfer.effectAllowed = 'copy';
+      },
+    }),
+    [draggableRowStyles]
+  );
+
   return (
-    <EuiPanel paddingSize="m" color="subdued" hasBorder={false} data-test-subj="inferredSchemaPreviewPanel">
+    <EuiPanel paddingSize="m" color="subdued" hasBorder={false} css={panelStyles} data-test-subj="inferredSchemaPreviewPanel">
       <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
         <EuiFlexItem>
           <EuiTitle size="xxs">
@@ -241,6 +279,7 @@ export const InferredSchemaPreviewTable: FunctionComponent<InferredSchemaPreview
         <EuiFlexItem grow={false}>
           <EuiButtonIcon
             iconType="cross"
+            color="text"
             aria-label={i18n.translate(
               'xpack.dataFederation.inferredSchemaPreview.closeAriaLabel',
               { defaultMessage: 'Close inferred schema preview' }
@@ -255,7 +294,7 @@ export const InferredSchemaPreviewTable: FunctionComponent<InferredSchemaPreview
         <p>
           {i18n.translate('xpack.dataFederation.inferredSchemaPreview.description', {
             defaultMessage:
-              'These fields were inferred from the dataset. You can override types before applying them to your schema.',
+              'This is a preview of fields detected in your dataset. To include a field in your schema, drag it to the field definitions list or click "Map field". You can adjust types before mapping.',
           })}
         </p>
       </EuiText>
@@ -275,49 +314,23 @@ export const InferredSchemaPreviewTable: FunctionComponent<InferredSchemaPreview
           </EuiFlexItem>
         </EuiFlexGroup>
       ) : (
-        <>
-          <div css={tableScrollContainerStyles} data-test-subj="inferredSchemaPreviewTableScroll">
-            <EuiInMemoryTable<InferredSchemaPreviewRow>
-              items={items}
-              itemId="id"
-              columns={columns}
-              pagination={false}
-              sorting={{ sort: { field: 'name', direction: 'asc' } }}
-              tableLayout="fixed"
-              responsiveBreakpoint={false}
-              data-test-subj="inferredSchemaPreviewTable"
-              tableCaption={i18n.translate(
-                'xpack.dataFederation.inferredSchemaPreview.tableCaption',
-                { defaultMessage: 'Preview of inferred schema fields and their types' }
-              )}
-            />
-          </div>
-          <EuiSpacer size="m" />
-          <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                onClick={onClose}
-                data-test-subj="inferredSchemaPreviewCancel"
-              >
-                {i18n.translate('xpack.dataFederation.inferredSchemaPreview.cancelButton', {
-                  defaultMessage: 'Cancel',
-                })}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                fill
-                iconType="check"
-                onClick={handleApply}
-                data-test-subj="inferredSchemaPreviewApply"
-              >
-                {i18n.translate('xpack.dataFederation.inferredSchemaPreview.applyButton', {
-                  defaultMessage: 'Apply inferred schema',
-                })}
-              </EuiButton>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </>
+        <div css={tableScrollContainerStyles} data-test-subj="inferredSchemaPreviewTableScroll">
+          <EuiInMemoryTable<InferredSchemaPreviewRow>
+            items={items}
+            itemId="id"
+            columns={columns}
+            rowProps={rowProps}
+            pagination={false}
+            sorting={{ sort: { field: 'name', direction: 'asc' } }}
+            tableLayout="fixed"
+            responsiveBreakpoint={false}
+            data-test-subj="inferredSchemaPreviewTable"
+            tableCaption={i18n.translate(
+              'xpack.dataFederation.inferredSchemaPreview.tableCaption',
+              { defaultMessage: 'Preview of inferred schema fields and their types' }
+            )}
+          />
+        </div>
       )}
     </EuiPanel>
   );

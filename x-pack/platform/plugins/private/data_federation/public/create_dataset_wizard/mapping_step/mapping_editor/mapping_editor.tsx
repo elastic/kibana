@@ -29,7 +29,7 @@ import { emptyMappingEditorValue, TYPE_LABEL_BY_VALUE } from './constants';
 import { DeleteConfirmModal } from './delete_confirm_modal';
 import { MappingValidationCallout } from './mapping_validation_callout';
 import { validateMappingEditorValue } from './validate_mapping_editor_value';
-import { InferredSchemaPreviewTable, getMockInferredFields } from '../inferred_schema_preview';
+import { InferredSchemaPreviewTable, getMockInferredFields, INFERRED_FIELD_DRAG_TYPE } from '../inferred_schema_preview';
 
 export { validateMappingEditorValue };
 export { emptyMappingEditorValue };
@@ -129,6 +129,11 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
     [datasetFormat]
   );
 
+  const mappedFieldNames = useMemo(
+    () => new Set(value.fields.map((f) => f.name.trim().toLowerCase())),
+    [value.fields]
+  );
+
   const openPreview = useCallback(() => {
     setIsPreviewOpen(true);
     setIsPreviewLoading(true);
@@ -150,25 +155,7 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
     }
   }, []);
 
-  const handleApplyInferred = useCallback(
-    (fields: Array<{ name: string; type: DatasetMappingFieldType }>) => {
-      onChange((prev) => {
-        const existingNames = new Set(prev.fields.map((f) => f.name.trim().toLowerCase()));
-        const newFields: MappingEditorField[] = fields
-          .filter((f) => !existingNames.has(f.name.trim().toLowerCase()))
-          .map((f) => ({
-            id: generateFieldId(),
-            name: f.name,
-            path: '',
-            type: f.type,
-            format: '',
-          }));
-        return { ...prev, fields: [...prev.fields, ...newFields] };
-      });
-      closePreview();
-    },
-    [onChange, closePreview]
-  );
+  const [isDragOver, setIsDragOver] = useState(false);
 
   const handleMapField = useCallback(
     (name: string, type: DatasetMappingFieldType) => {
@@ -188,6 +175,35 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
       });
     },
     [onChange]
+  );
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes(INFERRED_FIELD_DRAG_TYPE)) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      setIsDragOver(true);
+    }
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    setIsDragOver(false);
+  }, []);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDragOver(false);
+      const raw = e.dataTransfer.getData(INFERRED_FIELD_DRAG_TYPE);
+      if (!raw) return;
+      try {
+        const { name, type } = JSON.parse(raw) as { name: string; type: string };
+        handleMapField(name, type as DatasetMappingFieldType);
+      } catch {
+        // ignore malformed data
+      }
+    },
+    [handleMapField]
   );
 
   const emptyDraftInitialValue = useMemo(
@@ -322,44 +338,8 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
     setPendingRemoveField(null);
   }, [pendingRemoveField, removeField]);
 
-  return (
-    <EuiPanel paddingSize="none" hasBorder={false} data-test-subj="dataFederationMappingEditor">
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiTitle size="xxs">
-            <h3>
-              {isInferSchemaSelected
-                ? i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsTitleOptional', {
-                    defaultMessage: 'Field definitions (optional)',
-                  })
-                : i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsTitle', {
-                    defaultMessage: 'Field definitions',
-                  })}
-            </h3>
-          </EuiTitle>
-        </EuiFlexItem>
-        {isDefineSchemaSelected ? (
-          <EuiFlexItem grow={false}>
-            <EuiBadge color="danger">
-              {i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsRequiredBadge', {
-                defaultMessage: 'Required',
-              })}
-            </EuiBadge>
-          </EuiFlexItem>
-        ) : null}
-      </EuiFlexGroup>
-      <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued">
-        {isInferSchemaSelected
-          ? i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsSubheadingInfer', {
-              defaultMessage: "Fields you don't define are inferred at query time.",
-            })
-          : i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsSubheading', {
-              defaultMessage:
-                "Define at least one field to continue. Fields you don't define aren't available to query.",
-            })}
-      </EuiText>
-      <EuiSpacer size="m" />
+  const mappedFieldsList = (
+    <>
       {value.fields.length > 0 ? (
         <>
           <EuiFlexGroup direction="column" gutterSize="s">
@@ -448,6 +428,19 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
           <EuiSpacer size="m" />
         </>
       ) : null}
+      {isDragOver ? (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="s" color="primary" textAlign="center">
+            <p>
+              {i18n.translate('xpack.dataFederation.mappingEditor.dropFieldHint', {
+                defaultMessage: 'Drop here to map this field',
+              })}
+            </p>
+          </EuiText>
+          <EuiSpacer size="s" />
+        </>
+      ) : null}
       {editingFieldId === null ? (
         <EuiFlexGroup justifyContent="flexStart" responsive={false} gutterSize="s">
           <EuiFlexItem grow={false}>
@@ -502,19 +495,6 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
         </EuiPanel>
       ) : null}
 
-      {isPreviewOpen ? (
-        <>
-          <EuiSpacer size="m" />
-          <InferredSchemaPreviewTable
-            inferredFields={inferredFields}
-            isLoading={isPreviewLoading}
-            onApply={handleApplyInferred}
-            onMapField={handleMapField}
-            onClose={closePreview}
-          />
-        </>
-      ) : null}
-
       {!validation.isValid && shouldShowValidationCallout ? (
         <>
           <EuiSpacer size="m" />
@@ -524,6 +504,81 @@ export const MappingEditor: FC<MappingEditorProps> = ({ value, onChange, reserve
           />
         </>
       ) : null}
+    </>
+  );
+
+  return (
+    <EuiPanel paddingSize="none" hasBorder={false} hasShadow={false} color="transparent" data-test-subj="dataFederationMappingEditor">
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiTitle size="xxs">
+            <h3>
+              {isInferSchemaSelected
+                ? i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsTitleOptional', {
+                    defaultMessage: 'Field definitions (optional)',
+                  })
+                : i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsTitle', {
+                    defaultMessage: 'Field definitions',
+                  })}
+            </h3>
+          </EuiTitle>
+        </EuiFlexItem>
+        {isDefineSchemaSelected ? (
+          <EuiFlexItem grow={false}>
+            <EuiBadge color="danger">
+              {i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsRequiredBadge', {
+                defaultMessage: 'Required',
+              })}
+            </EuiBadge>
+          </EuiFlexItem>
+        ) : null}
+      </EuiFlexGroup>
+      <EuiSpacer size="xs" />
+      <EuiText size="s" color="subdued">
+        {isInferSchemaSelected
+          ? i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsSubheadingInfer', {
+              defaultMessage: "Fields you don't define are inferred at query time.",
+            })
+          : i18n.translate('xpack.dataFederation.mappingEditor.fieldMappingsSubheading', {
+              defaultMessage:
+                "Define at least one field to continue. Fields you don't define aren't available to query.",
+            })}
+      </EuiText>
+      <EuiSpacer size="m" />
+
+      {isPreviewOpen ? (
+        <EuiFlexGroup gutterSize="m" alignItems="flexStart" wrap>
+          <EuiFlexItem>
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              data-test-subj="dataFederationMappedFieldsDropZone"
+              style={{
+                borderRadius: euiTheme.border.radius,
+                border: isDragOver
+                  ? `2px dashed ${euiTheme.colors.primary}`
+                  : '2px dashed transparent',
+                padding: isDragOver ? euiTheme.size.s : euiTheme.size.s,
+                transition: 'border-color 150ms ease-in-out',
+              }}
+            >
+              {mappedFieldsList}
+            </div>
+          </EuiFlexItem>
+          <EuiFlexItem>
+            <InferredSchemaPreviewTable
+              inferredFields={inferredFields}
+              mappedFieldNames={mappedFieldNames}
+              isLoading={isPreviewLoading}
+              onMapField={handleMapField}
+              onClose={closePreview}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ) : (
+        mappedFieldsList
+      )}
 
       {pendingRemoveField ? (
         <DeleteConfirmModal
