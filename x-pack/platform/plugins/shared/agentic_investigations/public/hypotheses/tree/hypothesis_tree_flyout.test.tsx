@@ -100,13 +100,14 @@ describe('HypothesisTreeFlyout', () => {
     expect(screen.getAllByTestId('investigationHypothesisTreeNode-hypothesis')).toHaveLength(3);
   });
 
-  it('moves focus between the card and the chip as the row expands and folds', () => {
+  it('moves focus to the first revealed hypothesis on expanding and back to the card on folding', () => {
     renderFlyout();
     expect(moreHypothesesCard()).toHaveAttribute('aria-expanded', 'false');
 
     expandHypotheses();
     expect(screen.queryByTestId('investigationHypothesisTreeNode-moreHypotheses')).toBeNull();
-    expect(showFewerHypotheses()).toHaveFocus();
+    expect(hypothesisNode('Bad rotation')).toHaveFocus();
+    expect(showFewerHypotheses()).toHaveAttribute('aria-label', 'Show fewer hypotheses');
 
     foldHypotheses();
     expect(moreHypothesesCard()).toHaveFocus();

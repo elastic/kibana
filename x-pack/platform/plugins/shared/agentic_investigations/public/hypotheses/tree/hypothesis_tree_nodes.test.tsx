@@ -48,7 +48,8 @@ const renderNode = (
     onSelectNode: jest.fn(),
     onToggleActions: jest.fn(),
     onToggleHypotheses: jest.fn(),
-    consumeHypothesesToggleFocus: jest.fn(() => false),
+    isHypothesesFocusTarget: jest.fn(() => false),
+    onHypothesesFocusTargetFocused: jest.fn(),
   },
   services: SubjectServices = {},
   onParentClick?: () => void

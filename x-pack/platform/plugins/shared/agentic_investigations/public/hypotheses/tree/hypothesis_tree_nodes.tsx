@@ -36,7 +36,11 @@ import type { SubjectRowData } from '../../subjects/attachments/subject_title';
 import { useSubjectFlyout } from '../../subjects/attachments/use_subject_flyout';
 import { SUBJECT_TYPE_LABELS } from '../../subjects/attachments/translations';
 import { HYPOTHESIS_STATUS_LABELS, confidenceLabel } from '../attachments/translations';
-import type { HypothesisTreeNodeData, HypothesisTreeNodeKind } from './build_hypothesis_graph';
+import {
+  HYPOTHESIS_TREE_NODE_IDS,
+  type HypothesisTreeNodeData,
+  type HypothesisTreeNodeKind,
+} from './build_hypothesis_graph';
 import {
   HYPOTHESIS_TREE_ESTIMATED_NODE_HEIGHT,
   HYPOTHESIS_TREE_NODE_WIDTH,
@@ -47,6 +51,7 @@ import {
   OPEN_SLACK_THREAD_LABEL,
   PROPOSAL_CONFIDENCE_LABELS,
   SHOW_ALL_LABEL,
+  SHOW_FEWER_HYPOTHESES_LABEL,
   SHOW_FEWER_LABEL,
   VIEW_ALERT_LABEL,
   actionsCountLabel,
@@ -81,11 +86,10 @@ interface HypothesisTreeActionsContextValue {
   onToggleActions: () => void;
   /** Expands the hypothesis row, or folds it again. */
   onToggleHypotheses: () => void;
-  /**
-   * Whether the control that replaced the one just toggled should take focus, since the toggled
-   * one is gone; reading it resets it.
-   */
-  consumeHypothesesToggleFocus: () => boolean;
+  /** Whether the node should take focus because the hypotheses toggle just used is gone. */
+  isHypothesesFocusTarget: (nodeId: string) => boolean;
+  /** Called once the focus target has taken focus. */
+  onHypothesesFocusTargetFocused: () => void;
 }
 
 /** Lets the nodes and action cards reach the canvas without going through node data. */
@@ -94,33 +98,39 @@ export const HypothesisTreeActionsContext = createContext<HypothesisTreeActionsC
   onSelectNode: () => {},
   onToggleActions: () => {},
   onToggleHypotheses: () => {},
-  consumeHypothesesToggleFocus: () => false,
+  isHypothesesFocusTarget: () => false,
+  onHypothesesFocusTargetFocused: () => {},
 });
 
-const FOCUS_ATTEMPTS = 10;
+/** How long a node that should take focus waits for React Flow to measure and show it. */
+const FOCUS_TIMEOUT_MS = 2000;
 
-/** Focuses the element when it appears in place of the hypotheses toggle that was just used. */
-const useHypothesesToggleFocus = <T extends HTMLElement>(): React.RefObject<T> => {
+/** Focuses the node's element when it appears because a hypotheses toggle was just used. */
+const useHypothesesToggleFocus = <T extends HTMLElement>(nodeId: string): React.RefObject<T> => {
   const ref = useRef<T>(null);
-  const { consumeHypothesesToggleFocus } = useContext(HypothesisTreeActionsContext);
+  const { isHypothesesFocusTarget, onHypothesesFocusTargetFocused } = useContext(
+    HypothesisTreeActionsContext
+  );
   useEffect(() => {
-    if (!consumeHypothesesToggleFocus()) {
-      return;
-    }
-    // React Flow hides a new node until it is measured, and a hidden element cannot take focus.
-    let attemptsLeft = FOCUS_ATTEMPTS;
+    const deadline = performance.now() + FOCUS_TIMEOUT_MS;
     let frame = 0;
+    // React Flow hides a new node until it is measured, and a hidden element cannot take focus.
     const focus = () => {
       const element = ref.current;
-      element?.focus();
-      attemptsLeft -= 1;
-      if (element && document.activeElement !== element && attemptsLeft > 0) {
+      if (!element || !isHypothesesFocusTarget(nodeId)) {
+        return;
+      }
+      // React Flow pans to the toggled fold itself, so focusing must not scroll the canvas too.
+      element.focus({ preventScroll: true });
+      if (document.activeElement === element) {
+        onHypothesesFocusTargetFocused();
+      } else if (performance.now() < deadline) {
         frame = requestAnimationFrame(focus);
       }
     };
     focus();
     return () => cancelAnimationFrame(frame);
-  }, [consumeHypothesesToggleFocus]);
+  }, [isHypothesesFocusTarget, nodeId, onHypothesesFocusTargetFocused]);
   return ref;
 };
 
@@ -217,6 +227,7 @@ const NodeShell = ({
   revealIndex,
   footer,
   onActivate,
+  focusRef,
   children,
 }: {
   kind: HypothesisTreeNodeKind;
@@ -226,6 +237,7 @@ const NodeShell = ({
    * clicks reach the canvas through React Flow's `onNodeClick` instead.
    */
   onActivate?: () => void;
+  focusRef?: React.Ref<HTMLDivElement>;
   /** Rendered on the outer band below the header, for nodes without an inner card. */
   footer?: React.ReactNode;
   isSelected: boolean;
@@ -257,6 +269,7 @@ const NodeShell = ({
 
   return (
     <div
+      ref={focusRef}
       data-test-subj={`investigationHypothesisTreeNode-${kind}`}
       {...buttonProps}
       css={css`
@@ -630,7 +643,9 @@ const MoreHypothesesCard = ({
   const { colors } = euiTheme;
   const foldCardCss = useFoldCardCss();
   const { onToggleHypotheses } = useContext(HypothesisTreeActionsContext);
-  const focusRef = useHypothesesToggleFocus<HTMLDivElement>();
+  const focusRef = useHypothesesToggleFocus<HTMLDivElement>(
+    HYPOTHESIS_TREE_NODE_IDS.moreHypotheses
+  );
   const stackOffset = STACK_OFFSET * 2;
   const hiddenSummary = STATUS_COUNT_BADGES.filter(({ status }) => hiddenCounts[status] > 0)
     .map(({ status }) => hypothesisStatusCountLabel(status, hiddenCounts[status], isRunning))
@@ -676,14 +691,13 @@ const MoreHypothesesCard = ({
 /** The chip's button that folds an expanded hypothesis row again. */
 const ShowFewerHypothesesButton = (): React.ReactElement => {
   const { onToggleHypotheses } = useContext(HypothesisTreeActionsContext);
-  const focusRef = useHypothesesToggleFocus<HTMLButtonElement>();
   return (
     <EuiButtonEmpty
-      buttonRef={focusRef}
       size="xs"
       flush="left"
       iconType="chevronSingleLeft"
       aria-expanded={true}
+      aria-label={SHOW_FEWER_HYPOTHESES_LABEL}
       onClick={onToggleHypotheses}
       data-test-subj="investigationHypothesisTreeShowFewerHypotheses"
     >
@@ -818,6 +832,7 @@ const HypothesisTreeNodeComponent = ({
 }: NodeProps<HypothesisTreeFlowNode>): React.ReactElement => {
   const { isSelected, isDimmed } = data;
   const { onSelectNode } = useContext(HypothesisTreeActionsContext);
+  const focusRef = useHypothesesToggleFocus<HTMLDivElement>(id);
   const triggerSubjects = data.kind === 'trigger' ? data.subjects : NO_SUBJECTS;
   const triggerAlertCount = triggerSubjects.filter(({ type }) => type === 'alert').length;
   // Several alerts have no single page: the link opens the alerts list filtered to them.
@@ -893,6 +908,7 @@ const HypothesisTreeNodeComponent = ({
           kind="hypothesis"
           label={NODE_LABELS.hypothesis}
           {...selectableProps}
+          focusRef={focusRef}
           revealIndex={data.rowIndex}
         >
           <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>

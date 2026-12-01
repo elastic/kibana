@@ -91,6 +91,11 @@ export const SHOW_FEWER_LABEL = i18n.translate(
   { defaultMessage: 'Show fewer' }
 );
 
+export const SHOW_FEWER_HYPOTHESES_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.hypothesisTree.node.showFewerHypotheses',
+  { defaultMessage: 'Show fewer hypotheses' }
+);
+
 export const UNRESOLVED_HYPOTHESIS_LABEL = i18n.translate(
   'xpack.agenticInvestigations.hypothesisTree.status.unresolved',
   { defaultMessage: 'Unresolved' }

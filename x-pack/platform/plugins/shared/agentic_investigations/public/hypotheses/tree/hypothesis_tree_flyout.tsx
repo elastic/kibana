@@ -344,13 +344,15 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     void fitView(FIT_VIEW_OPTIONS);
   }, [fitView, selectedNodeId]);
 
-  // The "+N more" card expands the row and the chip's Show fewer folds it, so each toggle replaces
-  // the other and focus moves to the one that appears.
-  const hypothesesToggleFocusRef = useRef(false);
-  const consumeHypothesesToggleFocus = useCallback((): boolean => {
-    const shouldFocus = hypothesesToggleFocusRef.current;
-    hypothesesToggleFocusRef.current = false;
-    return shouldFocus;
+  // Expanding removes the "+N more" card, so focus moves on to the first hypothesis it revealed;
+  // folding brings the card back and focus returns to it.
+  const hypothesesFocusTargetRef = useRef<string | null>(null);
+  const isHypothesesFocusTarget = useCallback(
+    (nodeId: string): boolean => hypothesesFocusTargetRef.current === nodeId,
+    []
+  );
+  const onHypothesesFocusTargetFocused = useCallback(() => {
+    hypothesesFocusTargetRef.current = null;
   }, []);
 
   const toggleHypotheses = useCallback(() => {
@@ -367,9 +369,14 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         ? HYPOTHESIS_TREE_NODE_IDS.moreHypotheses
         : HYPOTHESIS_TREE_NODE_IDS.hypotheses;
     }
-    hypothesesToggleFocusRef.current = true;
+    hypothesesFocusTargetRef.current = isHypothesesExpanded
+      ? HYPOTHESIS_TREE_NODE_IDS.moreHypotheses
+      : (buildHypothesisGraph(input, { isActionsExpanded, isHypothesesExpanded: true }).nodes.find(
+          ({ id, data }) =>
+            data.kind === 'hypothesis' && !graph.nodes.some((shown) => shown.id === id)
+        )?.id ?? null);
     setIsHypothesesExpanded(!isHypothesesExpanded);
-  }, [clearSelection, input, isActionsExpanded, isHypothesesExpanded, selectedNodeId]);
+  }, [clearSelection, graph.nodes, input, isActionsExpanded, isHypothesesExpanded, selectedNodeId]);
 
   const selectNode = useCallback(
     (id: string) => {
@@ -427,16 +434,18 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         setIsActionsExpanded(!isActionsExpanded);
       },
       onToggleHypotheses: toggleHypotheses,
-      consumeHypothesesToggleFocus,
+      isHypothesesFocusTarget,
+      onHypothesesFocusTargetFocused,
     }),
     [
       centreOnNode,
       clearSelection,
-      consumeHypothesesToggleFocus,
       isActionsExpanded,
+      isHypothesesFocusTarget,
       selectNode,
       selectedActionIndex,
       selectedNodeId,
+      onHypothesesFocusTargetFocused,
       toggleHypotheses,
     ]
   );
