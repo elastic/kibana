@@ -347,7 +347,11 @@ describe('run_all.ts', () => {
           proc.stdout = new EventEmitter();
           proc.stderr = new EventEmitter();
           procs.push(proc);
-          process.nextTick(() => proc.emit('exit', 0));
+          process.nextTick(() => {
+            proc.stdout.emit('end');
+            proc.stderr.emit('end');
+            proc.emit('exit', 0);
+          });
           return proc;
         });
 
@@ -359,10 +363,58 @@ describe('run_all.ts', () => {
       expect((await runWith(1, '6'))[0]).toContain('--maxWorkers=6');
       // 2 configs with maxParallel=6 -> --maxWorkers=3 each
       expect((await runWith(2, '6')).every((args) => args.includes('--maxWorkers=3'))).toBe(true);
-      // 4 configs with maxParallel=6 -> floor(6/4)=1 -> --runInBand
-      expect((await runWith(4, '6')).every((args) => args.includes('--runInBand'))).toBe(true);
+      // 4 configs with maxParallel=6 -> longest 2 get --maxWorkers=2, remaining 2 get --runInBand
+      expect((await runWith(4, '6')).map((args) => args[3])).toEqual([
+        '--maxWorkers=2',
+        '--maxWorkers=2',
+        '--runInBand',
+        '--runInBand',
+      ]);
+      // 6 configs with maxParallel=6 -> all --runInBand
+      expect((await runWith(6, '6')).every((args) => args.includes('--runInBand'))).toBe(true);
       // 1 config with maxParallel=1 (integration) -> --runInBand
       expect((await runWith(1, '1'))[0]).toContain('--runInBand');
+    });
+
+    it('should preserve passed --configs order even when getJestConfigs returns configs out of order', async () => {
+      mockGetopts.mockReturnValue({
+        configs: 'slow.js,medium.js||shard=2/2,fast.js,medium.js||shard=1/2',
+        maxParallel: '4',
+      });
+
+      // Simulate async discovery returning fastest/smallest configs first
+      mockGetJestConfigs.mockResolvedValue({
+        configsWithTests: [
+          { config: '/path/to/fast.js', testFiles: ['a.test.ts'] },
+          { config: '/path/to/medium.js', testFiles: ['b.test.ts'] },
+          { config: '/path/to/slow.js', testFiles: ['c.test.ts'] },
+        ],
+        emptyConfigs: [],
+      });
+
+      mockSpawn.mockImplementation(() => {
+        const proc = new EventEmitter() as any;
+        proc.stdout = new EventEmitter();
+        proc.stderr = new EventEmitter();
+        process.nextTick(() => proc.emit('exit', 0));
+        return proc;
+      });
+
+      await runJestAll().catch(() => {});
+
+      const startedConfigs = mockSpawn.mock.calls.map((call) => {
+        const args = call[1] as string[];
+        const cfg = args[args.indexOf('--config') + 1];
+        const shardArg = args.find((a) => a.startsWith('--shard='));
+        return shardArg ? `${cfg}||shard=${shardArg.slice('--shard='.length)}` : cfg;
+      });
+
+      expect(startedConfigs).toEqual([
+        'slow.js',
+        'medium.js||shard=2/2',
+        'fast.js',
+        'medium.js||shard=1/2',
+      ]);
     });
 
     it('should handle process stdout and stderr', async () => {
@@ -650,7 +702,11 @@ describe('run_all.ts', () => {
           proc.stdout = new EventEmitter();
           proc.stderr = new EventEmitter();
           processes.push(proc);
-          process.nextTick(() => proc.emit('exit', 0));
+          process.nextTick(() => {
+            proc.stdout.emit('end');
+            proc.stderr.emit('end');
+            proc.emit('exit', 0);
+          });
           return proc;
         });
 
@@ -725,7 +781,11 @@ describe('run_all.ts', () => {
           proc.stdout = new EventEmitter();
           proc.stderr = new EventEmitter();
           processes.push(proc);
-          process.nextTick(() => proc.emit('exit', 0));
+          process.nextTick(() => {
+            proc.stdout.emit('end');
+            proc.stderr.emit('end');
+            proc.emit('exit', 0);
+          });
           return proc;
         });
 
