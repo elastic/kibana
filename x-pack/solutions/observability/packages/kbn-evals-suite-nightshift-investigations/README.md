@@ -298,7 +298,8 @@ investigation starts.
 1. Check the cut on the evaluations cluster: its name, its `customer0` tag, and that its examples
    are investigation questions with distinct `metadata.case_id` values.
 2. Change the `golden` entry's `name` in
-   [`src/datasets/stored_datasets.ts`](src/datasets/stored_datasets.ts), and the table above.
+   [`src/datasets/stored_datasets.ts`](src/datasets/stored_datasets.ts), the table above, and
+   `regressionGate.dataset` in `evals.suites.json` (a test keeps the two in sync).
 3. Run it locally the way CI does. `NIGHTSHIFT_DATASETS` takes the entry's id, so this loads the
    new name and checks its tag:
 
@@ -308,8 +309,9 @@ investigation starts.
      --model eis-anthropic-claude-5-5-sonnet --judge eis-openai-gpt-6-sol
    ```
 
-4. Open a PR with the `evals:nightshift-investigations` and
-   `models:eis/anthropic-claude-5.5-sonnet` labels, so CI scores the new cut on the PR too.
+4. Open a PR with the `evals:nightshift-investigations` label, so CI scores the new cut on the PR
+   too. `main` has no baseline for the new cut yet, so the [regression gate](#pr-evals-gate) reports
+   that PR as inconclusive and doesn't block it.
 5. After the merge, the next daily and weekly builds run the new cut. Its scores start a new
    series, so compare runs within one cut, not across cuts.
 
@@ -397,6 +399,42 @@ NIGHTSHIFT_DATASETS=recovery-production \
   --model eis-anthropic-claude-5-5-sonnet --judge eis-openai-gpt-6-sol
 ```
 
+## PR evals gate
+
+PRs that change the investigation harness get a failing `evals gate` check until they have one of
+these labels ([how the gate works](../../../../platform/packages/shared/kbn-evals/README.md#requiring-an-evals-decision-on-prs)):
+
+- `evals:nightshift-investigations` runs the suite on Sonnet 5.5.
+- `evals:skip` skips it.
+
+A run fails the check only if `goal_pass` on the golden cut drops by 0.10 or more with p < 0.05
+against `main`. Fix it, or add `evals:accept-regression`. Infra problems and stale baselines never
+fail it. The check is advisory until the gate is calibrated, so it doesn't stop a merge on its own.
+
+The gated paths are `requireDecisionOnPaths` in
+[`evals.suites.json`](../../../../../.buildkite/pipelines/evals/evals.suites.json): all of the
+Nightshift plugin's `server` and `common` folders, minus plumbing such as routes, telemetry and
+saved objects, plus the agent-facing parts of `agentic_investigations`. New folders are gated by
+default. Only exclude a folder that holds no prompts or agent logic; a config test fails if an
+exclude hides a prompt file.
+
+<details>
+<summary>Calibrating the gate</summary>
+
+The golden cut has 15 examples, so the thresholds are unverified until the gate is backtested on
+consecutive daily runs. Compare newer run first, with a large baseline age, since age is measured
+against today:
+
+```bash
+# EVAL_KBN_URL and EVAL_KBN_API_KEY point at the evaluations cluster.
+node scripts/evals compare <newer-daily-run-id> <older-daily-run-id> \
+  --suite nightshift-investigations \
+  --gate-dataset ns-investigation-golden-2710 --gate-evaluator goal_pass \
+  --gate-min-drop 0.1 --gate-alpha 0.05 --gate-max-baseline-age-days 365
+```
+
+</details>
+
 ## Connector sets
 
 Evals start the investigator the way production does: with a set of saved connectors, listed for
@@ -410,7 +448,7 @@ is the group of preconfigured connectors one Scout stack starts with:
 | `orcabench` | none                                                                   | `orcabench-es` (`.elasticsearch`), by the eval | `nightshiftOrcaEs.{url,username,password}` |
 
 To add a connector to a set, declare it in the set's YAML and add its id to `CONNECTOR_SETS`. The
-hook selects `orcabench` on the ORCA shard (or `NIGHTSHIFT_DATASETS=orcabench`), and `default`
+hook selects `orcabench` on the ORCA shards (or `NIGHTSHIFT_DATASETS=orcabench`), and `default`
 whenever Elasticsearch credentials are configured. It exports `NIGHTSHIFT_CONNECTOR_SET` and points the
 Scout config set at the set's YAML; the eval then saves every connector in the set on the
 investigator through the Agent Builder agents API (`saveConnectorSetOnInvestigator` in
@@ -1271,17 +1309,19 @@ Every root-cause event of the 755 falls inside the ORCA cluster's data. Its logs
 metrics each cover every hour from 2026-04-19T03:00Z through the 2026-04-24T19:00Z hour, which
 holds ORCA's last snapshot.
 
-The 755 is a periodic baseline, not a CI shard. The `orcabench` shard budgets 240 minutes for 50
-tasks, and release-gate issue elastic/nightshift-program#1893 wants gates under 30 minutes. At
+The 755 is a periodic baseline, not a CI shard. Each `orcabench-<index>-of-5` shard budgets 120
+minutes for its 10 of the sampled 50 tasks, and release-gate issue
+elastic/nightshift-program#1893 wants gates under 30 minutes. At
 eight investigations at a time the 755 needs tens of hours, so run it in slices. The score API
 returns at most 10,000 scores per experiment, so a run that would write more (the unsliced 755
 writes about 13,600) fails before any investigation starts.
 `NIGHTSHIFT_ORCA_RELEASE=public755` selects the release, and `NIGHTSHIFT_ORCA_SLICE=<index>/<count>`
-runs one contiguous part of it in `case_id` order. Each run validates the whole release before
-slicing. A slice runs as its own dataset, `nightshift/orca-bench-public755-v2/slice-<index>-of-<count>`,
-because the eval client upserts the dataset it runs, and under the release name a slice would
-remove the other tasks. The eval stores the slice first and runs it with the example ids the
-server gave it, so its scores show up in each example's history in the Evals UI. Keep one `<count>` for a baseline and join the slices on `case_id`.
+runs one contiguous part of it in `case_id` order. Each run validates the whole release, then runs
+only its slice's examples against the release itself, so every slice's scores land on the
+release's examples and show up in their history in the Evals UI. Each slice is its own experiment,
+`Nightshift ORCA investigation traces (slice <index>/<count>)`, so a slice's checks see only its own
+scores, while slices of one build share its execution and so merge into one row of a comparison.
+The slice count can change between runs without breaking that history.
 
 Report the 755 by `orca_difficulty` (Easy, Medium, Hard), so a rate is read against the paper's
 tier of the same name, with `execution_success` and the number of unscored runs next to each
@@ -1308,7 +1348,7 @@ NIGHTSHIFT_DATASETS=orcabench NIGHTSHIFT_ORCA_TELEMETRY_VARIANT=no-flags \
 The Nightshift Vault config must hold a `nightshiftOrcaEs` block (see
 [`vault/config.example.json`](vault/config.example.json)) with the ORCA cluster's `url` and the
 `username` and `password` of the eval user above. The Scout hook refuses an ORCA run without them,
-and exports them only to the ORCA shard. The block also holds `apiKey`, the read-only ORCA key that
+and exports them only to the ORCA shards. The block also holds `apiKey`, the read-only ORCA key that
 the [local dev setup](../../plugins/nightshift_investigations/scripts/local_dev/) reads; the evals
 themselves don't use it.
 
@@ -1316,9 +1356,11 @@ themselves don't use it.
   [`orca_dataset.ts`](evals/investigation/orca_dataset.ts). A changed release fails before any
   investigation starts, as does a source or key that fails the [preflight](#telemetry-cutoff).
 - Each task runs once, at most eight at a time, and Playwright doesn't retry the test.
-- The eval fails when fewer than 80% of investigations complete, or when none returned ORCA
-  telemetry. Judge scores are advisory.
-- All three shards draw on one sandbox pool. When it runs out, investigations end without a
+- The eval fails when fewer than 80% of investigations complete (60% for a slice of fewer than 50
+  tasks, such as a 10-task CI slice, which is too small for the full-run rate), when fewer than
+  80% of the report.md it tried to write are usable, or when none returned ORCA telemetry. Judge
+  scores are advisory.
+- All shards draw on one sandbox pool. When it runs out, investigations end without a
   conclusion and the eval fails, so leave room for overlapping builds.
 
 Locally, start a fresh Scout server for ORCA:
@@ -1341,13 +1383,19 @@ as `nightshift-investigations`.
 
 - **Where it runs:** a serverless observability Scout cluster; `run_suite.sh` reads `scoutArch` /
   `scoutDomain` from the suite entry.
-- **What runs:** the same four shards on PRs, weekly and daily, each on its own Scout server:
+- **What runs:** the same shards on PRs, weekly and daily, each on its own Scout server. ORCA
+  runs as five slices of the sampled 50, each on its own agent. The two Customer-0 shards run up
+  to 16 sandbox investigations each, so they share the `sandbox-heavy` concurrency group, capped
+  at 2 across builds; the ORCA slices and reinforcement share a cap of 12. A single-model build
+  runs every shard at once, and when such builds overlap, only the Customer-0 shards wait. The
+  weekly run's three models queue for both caps, and while it runs a PR's Customer-0 shards can
+  wait up to an hour:
 
   | Shard                        | Dataset                                                      | Judge                  |
   | ---------------------------- | ------------------------------------------------------------ | ---------------------- |
   | `customer0-golden`           | `ns-investigation-golden-2710` ([how to change it](#running-a-new-golden-cut-in-ci)) | `eis-openai-gpt-6-sol` |
   | `customer0-connector-probes` | `nightshift/ns-connector-elastic`                            | `eis-openai-gpt-6-sol` |
-  | `orcabench`                  | [ORCA sampled 50](#orca-benchmark)                           | `eis-openai-gpt-5-4`   |
+  | `orcabench-1-of-5` … `orcabench-5-of-5` | One fifth each of [ORCA sampled 50](#orca-benchmark) | `eis-openai-gpt-5-4`   |
   | `reinforcement`              | The committed [reinforcement replays](#reinforcement-micro-eval) | `eis-openai-gpt-6-sol` |
 
   The suite's ci-prod secret,
