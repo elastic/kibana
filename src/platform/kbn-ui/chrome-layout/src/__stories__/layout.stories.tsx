@@ -239,7 +239,8 @@ export const Layout: StoryObj<PropsAndArgs> = {
     },
     applicationMarginLeft: {
       control: 'number',
-      description: 'Left margin of the application area',
+      description:
+        'Left margin of the application area. Reserved for layouts with no navigation. Otherwise keep at 0.',
     },
     applicationMarginRight: {
       control: 'number',
