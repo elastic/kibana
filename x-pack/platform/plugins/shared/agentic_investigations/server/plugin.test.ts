@@ -32,6 +32,7 @@ import {
 } from './investigations/constants';
 import { registerEscalationRoutes } from './escalations/routes/register_routes';
 import { registerInvestigationRoutes } from './investigations/routes/register_routes';
+import { UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID } from './subjects/services/unavailable_investigation_notice';
 import { AgenticInvestigationsPlugin } from './plugin';
 
 jest.mock('./impact/routes/register_routes', () => ({
@@ -62,11 +63,9 @@ const setupPlugin = ({ escalationsEnabled }: { escalationsEnabled?: boolean } = 
   const workflowsExtensions = { registerStepDefinition: jest.fn() };
   const agentBuilder = {
     attachments: { registerType: jest.fn() },
-    callbacks: {
-      registerConversationResolver: jest.fn(),
-      registerOnBeforeNewConversation: jest.fn(),
-    },
+    callbacks: { registerConversationResolver: jest.fn() },
     conversationEvents: { register: jest.fn() },
+    hooks: { registerCycleHook: jest.fn() },
     tools: { register: jest.fn() },
   };
 
@@ -250,12 +249,12 @@ describe('AgenticInvestigationsPlugin', () => {
       );
     });
 
-    it('registers the claimed Slack thread admission check during setup', () => {
+    it('registers the unavailable investigation notice during setup', () => {
       const { agentBuilder } = setupPlugin();
 
-      expect(agentBuilder.callbacks.registerOnBeforeNewConversation).toHaveBeenCalledTimes(1);
-      expect(agentBuilder.callbacks.registerOnBeforeNewConversation).toHaveBeenCalledWith(
-        expect.any(Function)
+      expect(agentBuilder.hooks.registerCycleHook).toHaveBeenCalledTimes(1);
+      expect(agentBuilder.hooks.registerCycleHook).toHaveBeenCalledWith(
+        expect.objectContaining({ id: UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID, when: 'first' })
       );
     });
 
