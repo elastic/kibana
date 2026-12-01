@@ -66,7 +66,7 @@ The Microsoft Entra ID connector exposes the following actions. List actions ret
 
 After you create a user or group, Microsoft Graph might report it as not found for up to a minute while the change replicates. If that happens, retry the call.
 
-Each action sends its requests once. When Microsoft Graph returns an error, the action fails with the status and the message from Microsoft Graph. Actions that look up or change one user, group, or assignment return `found: false` or a `status` of `notFound` when Microsoft Graph answers `404`.
+Each action sends its requests once. When Microsoft Graph returns an error, the action fails with the status and the message from Microsoft Graph. Actions that look up or change one user, group, or assignment return `found: false` or a `status` of `notFound` when Microsoft Graph answers `404`, except `addUserToGroup`, which fails the action. Microsoft Graph answers `400` for some IDs it can't resolve, and that also fails the action, so an unknown user can take either path.
 
 ### Users
 
@@ -123,7 +123,7 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
 ### Sign-in methods
 
 `getUserAuthMethods`
-:   Lists the sign-in and multifactor authentication (MFA) methods a user has registered, such as phone, FIDO2 security key, Microsoft Authenticator, and Temporary Access Pass. Each item has an `id` and a `methodType`. Returns `found: false` when the user doesn't exist. Other errors from Microsoft Graph, such as `400`, fail the action.
+:   Lists the sign-in and multifactor authentication (MFA) methods a user has registered, such as phone, FIDO2 security key, Microsoft Authenticator, and Temporary Access Pass. Each item has an `id` and a `methodType`. Returns `found: false` when Microsoft Graph answers `404` for the user. Other errors from Microsoft Graph, such as a `400` for an ID it can't resolve, fail the action.
     - `userId` (required): Object ID or user principal name.
 
 `deleteAuthMethod` _(API only)_
@@ -155,7 +155,7 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
     - `top`, `select`, `nextLink` (optional): As for `listUsers`.
 
 `addUserToGroup` _(API only)_
-:   Adds a user to a group. Returns a `status` of `requested`. The action fails when the user is already a member, with the error from Microsoft Graph.
+:   Adds a user to a group. Returns a `status` of `requested`. The action fails with the error from Microsoft Graph when the user is already a member, or when the group or the user doesn't exist, which can happen right after you create one of them.
     - `groupId` (required): Group object ID.
     - `userId` (required): User object ID.
 
