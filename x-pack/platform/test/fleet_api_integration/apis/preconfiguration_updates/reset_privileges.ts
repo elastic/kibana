@@ -59,14 +59,31 @@ export default function (providerContext: FtrProviderContext) {
     });
 
     it('lets a role with the reset-route privileges reset an existing preconfigured policy', async () => {
-      // Reset while the policy still exists exercises the handler's cleanup of the existing policy,
-      // its agents and its enrollment keys (the path Fleet's debug UI uses).
+      // Capture the policy's enrollment key before reset. Resetting an existing policy must clean up
+      // its agents and enrollment keys (the path Fleet's debug UI uses) and recreate the policy from
+      // config — so the original key must be gone afterwards.
+      const keysBefore = await supertest
+        .get(`/api/fleet/enrollment_api_keys?kuery=policy_id:"${PRECONFIGURED_POLICY_ID}"`)
+        .expect(200);
+      const originalKeyIds = keysBefore.body.items.map((k: any) => k.id);
+      expect(originalKeyIds.length).to.be.greaterThan(0);
+
       await resetAsRestrictedRole().expect(200);
 
+      // The policy is back and preconfigured...
       const { body: res } = await supertest
         .get(`/api/fleet/agent_policies/${PRECONFIGURED_POLICY_ID}`)
         .expect(200);
       expect(res.item.is_preconfigured).to.be(true);
+
+      // ...and the cleanup ran: none of the original enrollment keys survive.
+      const keysAfter = await supertest
+        .get(`/api/fleet/enrollment_api_keys?kuery=policy_id:"${PRECONFIGURED_POLICY_ID}"`)
+        .expect(200);
+      const survivingOriginalKeys = keysAfter.body.items
+        .map((k: any) => k.id)
+        .filter((id: string) => originalKeyIds.includes(id));
+      expect(survivingOriginalKeys).to.eql([]);
     });
 
     it('lets a role with the reset-route privileges restore a deleted preconfigured policy', async () => {
