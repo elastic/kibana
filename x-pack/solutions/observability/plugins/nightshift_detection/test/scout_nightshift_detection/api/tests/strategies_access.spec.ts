@@ -24,15 +24,10 @@ apiTest.describe(
   'GET /internal/nightshift/detection/strategies without Nightshift read',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
+    // Left on afterwards, as global setup left it: turning it off would pause the background work.
     apiTest.beforeAll(async ({ apiServices, config }) => {
       if (!config.isCloud) {
         await setNightshiftEnabled(apiServices, true);
-      }
-    });
-
-    apiTest.afterAll(async ({ apiServices, config }) => {
-      if (!config.isCloud) {
-        await setNightshiftEnabled(apiServices, null);
       }
     });
 
