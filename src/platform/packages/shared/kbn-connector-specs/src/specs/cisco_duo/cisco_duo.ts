@@ -584,9 +584,10 @@ export const CiscoDuo: ConnectorSpec = {
             path: '/auth/v2/auth',
             params,
             useAuthCredentials: true,
-            // Use the operator-configured timeout when it is set; otherwise default to 70 s
+            // Use the operator-configured timeout when positive; otherwise default to 70 s
             // to cover Duo's up-to-60 s sync window for push and phone challenges.
-            timeout: Math.min(ctx.client.defaults.timeout ?? 70_000, 70_000),
+            // A configured value of 0 disables the Axios deadline, so treat it as unset.
+            timeout: Math.min(ctx.client.defaults.timeout || 70_000, 70_000),
           });
           return { response: body.response };
         } catch (err) {

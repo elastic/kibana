@@ -700,9 +700,9 @@ describe('Cisco Duo connector', () => {
     });
 
     it('authenticate: respects operator-configured timeout when lower than 70 s', async () => {
-      const request = jest.fn().mockResolvedValue(
-        OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' })
-      );
+      const request = jest
+        .fn()
+        .mockResolvedValue(OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' }));
       const ctx = mockCtx({ request, timeout: 15_000 });
       await CiscoDuo.actions.authenticate.handler(ctx, {
         username: 'alice',
@@ -712,14 +712,39 @@ describe('Cisco Duo connector', () => {
       expect(request.mock.calls[0][0].timeout).toBe(15_000);
     });
 
+    it('authenticate: caps at Kibana default (60 s) when operator sets responseTimeout to 60 s', async () => {
+      const request = jest
+        .fn()
+        .mockResolvedValue(OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' }));
+      const ctx = mockCtx({ request, timeout: 60_000 });
+      await CiscoDuo.actions.authenticate.handler(ctx, {
+        username: 'alice',
+        factor: 'push' as const,
+        device: 'auto',
+      });
+      expect(request.mock.calls[0][0].timeout).toBe(60_000);
+    });
+
     it('authenticate: defaults to 70 s when no timeout is configured', async () => {
-      const request = jest.fn().mockResolvedValue(
-        OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' })
-      );
-      // mockCtx with no timeout option: defaults.timeout is undefined-ish; override to simulate unset
+      const request = jest
+        .fn()
+        .mockResolvedValue(OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' }));
       const ctx = mockCtx({ request });
-      // Patch defaults.timeout to undefined to simulate no operator limit
       (ctx.client.defaults as Record<string, unknown>).timeout = undefined;
+      await CiscoDuo.actions.authenticate.handler(ctx, {
+        username: 'alice',
+        factor: 'push' as const,
+        device: 'auto',
+      });
+      expect(request.mock.calls[0][0].timeout).toBe(70_000);
+    });
+
+    it('authenticate: defaults to 70 s when operator sets responseTimeout to 0 (disabled)', async () => {
+      const request = jest
+        .fn()
+        .mockResolvedValue(OK_RESPONSE({ result: 'allow', status: 'allow', status_msg: 'Ok' }));
+      const ctx = mockCtx({ request });
+      (ctx.client.defaults as Record<string, unknown>).timeout = 0;
       await CiscoDuo.actions.authenticate.handler(ctx, {
         username: 'alice',
         factor: 'push' as const,
