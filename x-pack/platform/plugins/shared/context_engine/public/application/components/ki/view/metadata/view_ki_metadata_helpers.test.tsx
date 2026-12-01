@@ -11,6 +11,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { render, screen, within } from '@testing-library/react';
 import React from 'react';
+import { EDITED_AT_ATTRIBUTE, EDITED_BY_ATTRIBUTE } from '../../../../../../common/dreaming';
 import type { KiDocument } from '../../../../../../common/http_api/knowledge_indicators';
 import { buildKiMetadataListItems } from './view_ki_metadata_helpers';
 import type { KiGovernanceView } from './view_ki_document_helpers';
@@ -70,6 +71,16 @@ describe('buildKiMetadataListItems', () => {
   it('includes updated row when updated_at or updatedBy is set', () => {
     renderItems('ki-1', { updated_at: '2026-02-01T08:00:00.000Z' });
     expect(screen.getByTestId('title-Updated')).toBeInTheDocument();
+  });
+
+  it('does not render an Edited row when edit attributes exist', () => {
+    renderItems('ki-1', {
+      attributes: {
+        [EDITED_AT_ATTRIBUTE]: '2026-03-01T10:00:00.000Z',
+        [EDITED_BY_ATTRIBUTE]: 'workflow://edit-wf',
+      },
+    });
+    expect(screen.queryByTestId('title-Edited')).not.toBeInTheDocument();
   });
 
   it('includes expires at when set', () => {

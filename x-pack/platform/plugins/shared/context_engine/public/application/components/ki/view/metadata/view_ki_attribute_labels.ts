@@ -7,6 +7,8 @@
 
 import { i18n } from '@kbn/i18n';
 import {
+  EDITED_AT_ATTRIBUTE,
+  EDITED_BY_ATTRIBUTE,
   LAST_SEEN_AT_ATTRIBUTE,
   OCCURRENCES_ATTRIBUTE,
   RELATIONSHIP_KEY_ATTRIBUTE,
@@ -31,7 +33,11 @@ const ATTRIBUTE_LABELS: Readonly<Record<string, string>> = {
 const DATE_ATTRIBUTE_KEYS: readonly string[] = [LAST_SEEN_AT_ATTRIBUTE];
 
 /** Attributes that are internal bookkeeping and are not shown. */
-const HIDDEN_ATTRIBUTE_KEYS: readonly string[] = [RELATIONSHIP_KEY_ATTRIBUTE];
+const HIDDEN_ATTRIBUTE_KEYS: readonly string[] = [
+  RELATIONSHIP_KEY_ATTRIBUTE,
+  EDITED_BY_ATTRIBUTE,
+  EDITED_AT_ATTRIBUTE,
+];
 
 export const getKiAttributeLabel = (key: string): string =>
   Object.hasOwn(ATTRIBUTE_LABELS, key) ? ATTRIBUTE_LABELS[key] : key;

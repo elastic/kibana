@@ -10,6 +10,8 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen, within } from '@testing-library/react';
 import React from 'react';
 import {
+  EDITED_AT_ATTRIBUTE,
+  EDITED_BY_ATTRIBUTE,
   LAST_SEEN_AT_ATTRIBUTE,
   RELATIONSHIP_KEY_ATTRIBUTE,
 } from '../../../../../../common/dreaming';
@@ -67,6 +69,22 @@ describe('ViewKiAttributesSection', () => {
     const list = screen.getByTestId('contextViewKiAttributesList');
     expect(within(list).queryByText(RELATIONSHIP_KEY_ATTRIBUTE)).not.toBeInTheDocument();
     expect(within(list).queryByText('from|rel|to')).not.toBeInTheDocument();
+    expect(within(list).getByText('region')).toBeInTheDocument();
+  });
+
+  it('hides memory edit provenance attributes', () => {
+    renderSection({
+      attributes: {
+        [EDITED_BY_ATTRIBUTE]: 'workflow://edit-wf',
+        [EDITED_AT_ATTRIBUTE]: '2026-03-01T10:00:00.000Z',
+        region: 'eu-west',
+      },
+    });
+
+    const list = screen.getByTestId('contextViewKiAttributesList');
+    expect(within(list).queryByText(EDITED_BY_ATTRIBUTE)).not.toBeInTheDocument();
+    expect(within(list).queryByText('workflow://edit-wf')).not.toBeInTheDocument();
+    expect(within(list).queryByText(EDITED_AT_ATTRIBUTE)).not.toBeInTheDocument();
     expect(within(list).getByText('region')).toBeInTheDocument();
   });
 

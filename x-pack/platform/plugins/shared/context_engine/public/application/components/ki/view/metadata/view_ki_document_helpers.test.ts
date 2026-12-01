@@ -6,6 +6,8 @@
  */
 
 import {
+  EDITED_AT_ATTRIBUTE,
+  EDITED_BY_ATTRIBUTE,
   LAST_SEEN_AT_ATTRIBUTE,
   RELATIONSHIP_KEY_ATTRIBUTE,
 } from '../../../../../../common/dreaming';
@@ -108,6 +110,18 @@ describe('documentAttributesToRows', () => {
       documentAttributesToRows({
         attributes: {
           [RELATIONSHIP_KEY_ATTRIBUTE]: 'a|b|c',
+          region: 'us-east',
+        },
+      })
+    ).toEqual([{ key: 'region', label: 'region', value: 'us-east', isDate: false }]);
+  });
+
+  it('omits memory edit provenance attributes', () => {
+    expect(
+      documentAttributesToRows({
+        attributes: {
+          [EDITED_BY_ATTRIBUTE]: 'workflow://edit-wf',
+          [EDITED_AT_ATTRIBUTE]: '2026-03-01T10:00:00.000Z',
           region: 'us-east',
         },
       })
