@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { PersistableState, PersistableStateDefinition } from '@kbn/kibana-utils-plugin/common';
+import type { PersistableState, PersistableStateDefinition } from '@kbn/kibana-utils-common';
 import type { EmbeddableStateWithType } from './persistable_state/types';
 
 export type EmbeddableFactoryRegistry = Map<string, EmbeddableRegistryItem>;

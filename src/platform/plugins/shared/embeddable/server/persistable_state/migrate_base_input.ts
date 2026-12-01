@@ -8,7 +8,7 @@
  */
 
 import type { SavedObjectReference } from '@kbn/core/types';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import type { EmbeddableStateWithType } from './types';
 
 export const telemetryBaseEmbeddableInput = (

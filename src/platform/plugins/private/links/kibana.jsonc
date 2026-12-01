@@ -14,7 +14,6 @@
       "dashboard",
       "embeddable",
       "kibanaReact",
-      "kibanaUtils",
       "uiActions",
       "visualizations"
     ],

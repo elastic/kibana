@@ -27,13 +27,13 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/test-jest-helpers'
   - '@kbn/i18n-react'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/analytics'
   - '@kbn/chart-icons'
   - '@kbn/chart-expressions-common'
   - '@kbn/react-kibana-context-render'
   - '@kbn/ebt-tools'
   - '@kbn/visualizations-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

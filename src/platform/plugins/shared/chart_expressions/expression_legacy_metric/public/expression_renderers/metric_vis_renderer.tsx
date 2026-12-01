@@ -19,7 +19,7 @@ import type {
 } from '@kbn/expressions-plugin/common/expression_renderers';
 import { getColumnByAccessor } from '@kbn/chart-expressions-common';
 import type { Datatable } from '@kbn/expressions-plugin/common';
-import type { StartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import type { StartServicesGetter } from '@kbn/kibana-utils-browser';
 import type { ChartSizeEvent } from '@kbn/chart-expressions-common';
 import { extractContainerType, extractVisualizationType } from '@kbn/chart-expressions-common';
 import { css } from '@emotion/react';

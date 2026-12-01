@@ -6,7 +6,7 @@
  */
 
 import type { IUiSettingsClient, HttpSetup, CoreStart } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type {
   ExpressionAstExpressionBuilder,
   ExpressionAstFunction,

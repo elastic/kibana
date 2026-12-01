@@ -8,9 +8,11 @@
  */
 
 import { DashboardAppLocatorDefinition } from './locator';
-import { hashedItemStore } from '@kbn/kibana-utils-plugin/public';
-import { mockStorage } from '@kbn/kibana-utils-plugin/public/storage/hashed_item_store/mock';
+import { hashedItemStore } from '@kbn/kibana-utils-browser';
+import { StubBrowserStorage } from '@kbn/test-jest-helpers';
 import { FilterStateStore } from '@kbn/es-query';
+
+const mockStorage = new StubBrowserStorage();
 
 describe('dashboard locator', () => {
   beforeEach(() => {

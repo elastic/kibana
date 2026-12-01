@@ -18,7 +18,7 @@ import type {
 import type { DataViewsContract } from '@kbn/data-views-plugin/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { ChartsPluginSetup } from '@kbn/charts-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type {
   DataViewsPublicPluginSetup,
   DataViewsPublicPluginStart,

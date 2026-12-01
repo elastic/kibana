@@ -23,7 +23,6 @@ dependsOn:
   - '@kbn/inspector-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/data-views-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/share-plugin'
   - '@kbn/presentation-util-plugin'
   - '@kbn/url-forwarding-plugin'
@@ -146,6 +145,8 @@ dependsOn:
   - '@kbn/shared-ux-error-boundary'
   - '@kbn/content-list'
   - '@kbn/content-list-provider-client'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

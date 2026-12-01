@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { replaceUrlHashQuery } from '@kbn/kibana-utils-plugin/common';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { replaceUrlHashQuery } from '@kbn/kibana-utils-common';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { History } from 'history';
 import { skip } from 'rxjs';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';

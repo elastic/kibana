@@ -30,11 +30,12 @@ dependsOn:
   - '@kbn/test-jest-helpers'
   - '@kbn/ui-theme'
   - '@kbn/react-kibana-mount'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/utility-types-jest'
   - '@kbn/config-schema'
   - '@kbn/css-utils'
   - '@kbn/config'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-server'
 tags:
   - plugin
   - prod

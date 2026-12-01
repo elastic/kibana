@@ -12,7 +12,7 @@ import { BehaviorSubject, delay, filter, map, shareReplay, Subject } from 'rxjs'
 import { defaults } from 'lodash';
 import type { SerializableRecord, UnwrapObservable } from '@kbn/utility-types';
 import type { Adapters } from '@kbn/inspector-plugin/public';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import type { IExpressionLoaderParams } from './types';
 import type { ExpressionAstExpression } from '../common';
 import type { ExecutionContract } from '../common/execution/execution_contract';

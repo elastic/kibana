@@ -21,7 +21,7 @@ import type {
 } from '@kbn/usage-collection-plugin/public';
 import type { Query, AggregateQuery } from '@kbn/es-query';
 import type { CoreStart, DocLinksStart } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { SavedObjectsManagementPluginStart } from '@kbn/saved-objects-management-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
 import type { EsqlPluginStart } from '@kbn/esql/public';

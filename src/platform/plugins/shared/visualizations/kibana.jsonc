@@ -42,7 +42,6 @@
       "cps"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "kibanaReact",
       "charts",
       "savedObjects",

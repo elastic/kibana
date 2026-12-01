@@ -7,7 +7,7 @@
 
 import type { PaletteOutput, CustomPaletteParams } from '@kbn/coloring';
 import type { Query, Filter } from '@kbn/es-query';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import type {
   LensLayerType as LayerType,
   PersistableFilter,

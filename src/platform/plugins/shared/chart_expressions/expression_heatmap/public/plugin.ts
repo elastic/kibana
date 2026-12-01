@@ -12,7 +12,7 @@ import type { CoreSetup, CoreStart } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { Plugin as ExpressionsPublicPlugin } from '@kbn/expressions-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
-import { createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import { createStartServicesGetter } from '@kbn/kibana-utils-browser';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 import { heatmapFunction, heatmapLegendConfig, heatmapGridConfig } from '../common';
 import {

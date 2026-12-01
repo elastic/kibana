@@ -24,7 +24,6 @@
     "requiredBundles": [
       "visDefaultEditor",
       "expressionGauge",
-      "kibanaUtils"
     ],
     "extraPublicDirs": [
       "common"

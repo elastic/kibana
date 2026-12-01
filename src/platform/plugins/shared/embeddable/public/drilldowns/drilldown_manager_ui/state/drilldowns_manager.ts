@@ -11,7 +11,7 @@ import useObservable from 'react-use/lib/useObservable';
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, map } from 'rxjs';
 import type { ToastsStart } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { Trigger } from '@kbn/ui-actions-plugin/public';
 import type { DrilldownFactory, DrilldownTemplate } from '../types';
 import {

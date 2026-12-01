@@ -24,7 +24,6 @@ dependsOn:
   - '@kbn/expression-gauge-plugin'
   - '@kbn/visualizations-plugin'
   - '@kbn/vis-default-editor-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/data-views-plugin'
   - '@kbn/utility-types'
   - '@kbn/i18n'
@@ -32,6 +31,7 @@ dependsOn:
   - '@kbn/coloring'
   - '@kbn/config-schema'
   - '@kbn/lens-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

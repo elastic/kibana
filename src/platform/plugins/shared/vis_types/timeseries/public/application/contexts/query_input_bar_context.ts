@@ -9,7 +9,7 @@
 
 import React from 'react';
 import type { CoreStart, IUiSettingsClient } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { KqlPluginStart } from '@kbn/kql/public';
 

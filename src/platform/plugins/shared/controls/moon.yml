@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/es-query'
   - '@kbn/data-views-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/i18n'
   - '@kbn/i18n-react'
   - '@kbn/datemath'
@@ -53,6 +52,7 @@ dependsOn:
   - '@kbn/presentation-publishing-schemas'
   - '@kbn/controls-renderer'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-server'
 tags:
   - plugin
   - prod

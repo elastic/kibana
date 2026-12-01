@@ -10,7 +10,7 @@
 import { CONTROLS_GROUP_TYPE } from '@kbn/controls-constants';
 import type { Serializable, SerializableRecord } from '@kbn/utility-types';
 import type { SavedObjectMigrationFn } from '@kbn/core/server';
-import type { MigrateFunction } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunction } from '@kbn/kibana-utils-common';
 import { safeJsonParse, safeJsonStringify } from '@kbn/std';
 
 import {

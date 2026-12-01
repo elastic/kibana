@@ -10,7 +10,7 @@
 import _ from 'lodash';
 import { asyncMap } from '@kbn/std';
 import type { Reference } from '@kbn/content-management-utils';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import {
   extractSearchSourceReferences,

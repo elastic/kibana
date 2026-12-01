@@ -23,7 +23,6 @@
       "usageCollection"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "kibanaReact",
       "visDefaultEditor"
     ]

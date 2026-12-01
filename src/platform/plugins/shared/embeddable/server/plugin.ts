@@ -22,7 +22,7 @@ import type {
   PersistableStateMigrateFn,
   MigrateFunctionsObject,
   PersistableState,
-} from '@kbn/kibana-utils-plugin/common';
+} from '@kbn/kibana-utils-common';
 import type { ZodObjectType } from '@kbn/zod';
 import type { StateComparators } from '@kbn/presentation-publishing';
 import type { EmbeddableFactoryRegistry, EmbeddableRegistryDefinition } from './types';

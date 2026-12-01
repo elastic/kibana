@@ -8,8 +8,8 @@
  */
 
 import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/public';
 import {
   ON_APPLY_FILTER,

@@ -21,7 +21,6 @@
     "requiredBundles": [
       "kibanaReact",
       "visDefaultEditor",
-      "kibanaUtils"
     ]
   }
 }

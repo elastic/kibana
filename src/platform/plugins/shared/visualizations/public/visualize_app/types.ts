@@ -29,7 +29,7 @@ import type {
   Storage,
   IKbnUrlStateStorage,
   ReduxLikeStateContainer,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import type { DataViewEditorStart } from '@kbn/data-view-editor-plugin/public';
 
 import type { NavigationPublicPluginStart as NavigationStart } from '@kbn/navigation-plugin/public';

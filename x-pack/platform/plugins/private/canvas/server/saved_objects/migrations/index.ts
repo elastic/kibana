@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { mergeMigrationFunctionMaps } from '@kbn/kibana-utils-plugin/common';
+import { mergeMigrationFunctionMaps } from '@kbn/kibana-utils-common';
 import {
   customElementExpressionsMigrationsFactory,
   templateWorkpadExpressionsMigrationsFactory,

@@ -6,7 +6,7 @@
  */
 
 import type { CoreSetup } from '@kbn/core/public';
-import { createStartServicesGetter, Storage } from '@kbn/kibana-utils-plugin/public';
+import { createStartServicesGetter, Storage } from '@kbn/kibana-utils-browser';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { ExpressionsSetup } from '@kbn/expressions-plugin/public';

@@ -10,7 +10,7 @@
 /* eslint-disable max-classes-per-file */
 
 import { i18n } from '@kbn/i18n';
-import { KbnError } from '@kbn/kibana-utils-plugin/public';
+import { KbnError } from '@kbn/kibana-utils-browser';
 
 export class VislibError extends KbnError {
   constructor(message: string) {

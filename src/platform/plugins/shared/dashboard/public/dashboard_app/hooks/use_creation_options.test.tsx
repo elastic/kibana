@@ -8,7 +8,7 @@
  */
 
 import type { ScopedHistory } from '@kbn/core-application-browser';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { renderHook } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import { BehaviorSubject } from 'rxjs';

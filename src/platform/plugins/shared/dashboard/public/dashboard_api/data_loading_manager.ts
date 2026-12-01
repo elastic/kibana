@@ -14,7 +14,7 @@ import {
   apiPublishesDataLoading,
   combineCompatibleChildrenApis,
 } from '@kbn/presentation-publishing';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import type { DefaultEmbeddableApi } from '@kbn/embeddable-plugin/public';
 
 export function initializeDataLoadingManager(

@@ -7,7 +7,7 @@
 
 import type { Serializable } from '@kbn/utility-types';
 import type { DataViewSpec } from '@kbn/data-plugin/common';
-import type { MigrateFunction } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunction } from '@kbn/kibana-utils-common';
 import type { StoredMapAttributes } from '../../server';
 
 export function migrateDataViewsPersistedState(

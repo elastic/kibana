@@ -19,7 +19,6 @@
       "visualizations"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "kibanaReact",
       "data",
       "fieldFormats",

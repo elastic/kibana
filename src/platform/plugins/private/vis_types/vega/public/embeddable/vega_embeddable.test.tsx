@@ -14,7 +14,7 @@ import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { initializeDrilldownsManager } from '@kbn/embeddable-plugin/public/drilldowns/drilldowns_manager';
-import { AbortReason, SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason, SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { FilterStateStore } from '@kbn/es-query';
 import { BehaviorSubject, skip } from 'rxjs';
 import { ESQLVariableType } from '@kbn/esql-types';

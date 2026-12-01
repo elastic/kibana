@@ -9,7 +9,7 @@
 
 import type { Direction } from '@elastic/eui';
 import { SortDirection } from '@elastic/eui';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 
 const storageKey = 'unified_search_sorting';
 export const ALPHABETICALLY = 'alphabetically';

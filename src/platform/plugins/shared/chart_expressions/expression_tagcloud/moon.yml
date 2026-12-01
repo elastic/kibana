@@ -23,7 +23,6 @@ dependsOn:
   - '@kbn/usage-collection-plugin'
   - '@kbn/charts-plugin'
   - '@kbn/field-formats-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/utility-types'
   - '@kbn/coloring'
   - '@kbn/i18n'
@@ -39,6 +38,7 @@ dependsOn:
   - '@kbn/visualizations-common'
   - '@kbn/visualizations-components'
   - '@kbn/palettes-components'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

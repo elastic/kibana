@@ -15,7 +15,7 @@ import type { DefaultEmbeddableApi, EmbeddablePackageState } from '@kbn/embeddab
 import type { Filter, ProjectRouting, Query, TimeRange } from '@kbn/es-query';
 import type { ESQLControlVariable, PublishesESQLVariables } from '@kbn/esql-types';
 import type { GridLayoutData } from '@kbn/grid-layout';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type {
   CanExpandPanels,
   CanIndicateRelatedChildren,

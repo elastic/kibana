@@ -13,7 +13,6 @@
     "@kbn/core",
     "@kbn/charts-plugin",
     "@kbn/visualizations-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/vis-default-editor-plugin",
     "@kbn/data-views-plugin",
     "@kbn/expressions-plugin",
@@ -28,6 +27,7 @@
     "@kbn/visualizations-common",
     "@kbn/lens-common",
     "@kbn/expression-xy-plugin",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": [
     "target/**/*",

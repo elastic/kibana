@@ -13,7 +13,7 @@ import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 import type { SavedObjectsManagementPluginStart } from '@kbn/saved-objects-management-plugin/public';
 import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import type { SavedObjectTaggingOssPluginStart } from '@kbn/saved-objects-tagging-oss-plugin/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { registerAddFromLibraryType } from './add_from_library/registry';
 import type {

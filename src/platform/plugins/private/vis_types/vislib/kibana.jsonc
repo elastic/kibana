@@ -22,7 +22,6 @@
       "usageCollection"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "visTypeHeatmap",
       "visTypeGauge",
       "uiActions"

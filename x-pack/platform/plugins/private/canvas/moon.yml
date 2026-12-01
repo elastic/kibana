@@ -26,7 +26,6 @@ dependsOn:
   - '@kbn/home-plugin'
   - '@kbn/inspector-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/presentation-util-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/usage-collection-plugin'
@@ -78,6 +77,8 @@ dependsOn:
   - '@kbn/rison'
   - '@kbn/ui-callout'
   - '@kbn/vis-type-vega-plugin'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

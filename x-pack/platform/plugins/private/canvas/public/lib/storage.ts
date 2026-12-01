@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { getWindow } from './get_window';
 
 export enum StorageType {

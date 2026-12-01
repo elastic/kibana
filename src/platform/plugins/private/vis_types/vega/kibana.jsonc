@@ -29,7 +29,6 @@
       "savedObjectsTaggingOss"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "kibanaReact",
       "visDefaultEditor",
       "savedObjects"

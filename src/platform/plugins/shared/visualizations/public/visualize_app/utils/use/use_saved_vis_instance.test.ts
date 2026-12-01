@@ -13,7 +13,7 @@ import { EventEmitter } from 'events';
 import { setTypes } from '../../../services';
 import { coreMock } from '@kbn/core/public/mocks';
 import { useSavedVisInstance } from './use_saved_vis_instance';
-import { redirectWhenMissing } from '@kbn/kibana-utils-plugin/public';
+import { redirectWhenMissing } from '@kbn/kibana-utils-browser';
 import { getEditBreadcrumbs, getCreateBreadcrumbs } from '../breadcrumbs';
 import { createVisEditorsRegistry } from '../../../vis_editors_registry';
 import { createEmbeddableStateTransferMock } from '@kbn/embeddable-plugin/public/mocks';
@@ -51,8 +51,8 @@ jest.mock('../breadcrumbs', () => ({
   getCreateBreadcrumbs: jest.fn((text) => text),
 }));
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => {
-  const actual = jest.requireActual('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser', () => {
+  const actual = jest.requireActual('@kbn/kibana-utils-browser');
   return {
     ...actual,
     redirectWhenMissing: jest.fn(),

@@ -6,7 +6,7 @@
  */
 
 import { groupBy } from 'lodash';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 import { METRIC_TYPE } from '@kbn/analytics';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';

@@ -7,7 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/common';
+import { createGetterSetter } from '@kbn/kibana-utils-common';
 
 const [getMemoizedErrorNotification, setMemoizedErrorNotification] = createGetterSetter<
   ReturnType<typeof memoizedErrorNotificationFactory>

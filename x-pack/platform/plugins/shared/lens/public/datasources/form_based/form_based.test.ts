@@ -10,7 +10,7 @@ import React from 'react';
 
 import type { Reference } from '@kbn/content-management-utils';
 import { coreMock } from '@kbn/core/public/mocks';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import {
   LENS_DATATABLE_ID,
   LENS_HEATMAP_CHART_SHAPES,

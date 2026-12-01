@@ -16,7 +16,6 @@
     "@kbn/share-plugin",
     "@kbn/data-views-plugin",
     "@kbn/expressions-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/vis-default-editor-plugin",
     "@kbn/field-formats-plugin",
@@ -32,6 +31,7 @@
     "@kbn/chart-expressions-common",
     "@kbn/lens-common",
     "@kbn/visualizations-components",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": [
     "target/**/*",

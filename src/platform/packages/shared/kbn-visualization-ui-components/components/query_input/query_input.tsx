@@ -14,7 +14,7 @@ import type { Query } from '@kbn/es-query';
 import type { KqlPluginStart } from '@kbn/kql/public';
 import { QueryStringInput } from '@kbn/kql/public';
 import type { HttpStart } from '@kbn/core-http-browser';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';

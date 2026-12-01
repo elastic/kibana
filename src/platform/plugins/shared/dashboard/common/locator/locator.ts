@@ -11,7 +11,7 @@ import type { SerializableRecord } from '@kbn/utility-types';
 import { flow } from 'lodash';
 
 import type { Filter, TimeRange } from '@kbn/es-query';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/common';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-common';
 import type { LocatorDefinition, LocatorPublic } from '@kbn/share-plugin/public';
 import type { GlobalQueryStateFromUrl } from '@kbn/data-plugin/public';
 

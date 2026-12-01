@@ -34,7 +34,6 @@ dependsOn:
   - '@kbn/charts-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/screenshot-mode-plugin'
   - '@kbn/cloud-plugin'
   - '@kbn/features-plugin'
@@ -114,6 +113,8 @@ dependsOn:
   - '@kbn/cps-utils'
   - '@kbn/ui-callout'
   - '@kbn/test-jest-helpers'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

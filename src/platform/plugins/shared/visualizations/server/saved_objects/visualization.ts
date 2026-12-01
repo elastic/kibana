@@ -10,7 +10,7 @@
 import { ANALYTICS_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import { schema } from '@kbn/config-schema';
 import type { SavedObjectsType } from '@kbn/core/server';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import { CONTENT_ID } from '../../common/content_management';
 import { getAllMigrations } from '../migrations/visualization_saved_object_migrations';
 import { getInAppUrl } from './get_in_app_url';

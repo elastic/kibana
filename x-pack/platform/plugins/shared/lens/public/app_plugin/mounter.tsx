@@ -14,11 +14,7 @@ import type { History } from 'history';
 import { render, unmountComponentAtNode } from 'react-dom';
 import { i18n } from '@kbn/i18n';
 import { Provider } from 'react-redux';
-import {
-  createKbnUrlStateStorage,
-  Storage,
-  withNotifyOnErrors,
-} from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage, Storage, withNotifyOnErrors } from '@kbn/kibana-utils-browser';
 import type { VisualizeFieldContext } from '@kbn/ui-actions-plugin/public';
 import { ACTION_VISUALIZE_LENS_FIELD } from '@kbn/ui-actions-plugin/public';
 import { ACTION_CONVERT_TO_LENS } from '@kbn/visualizations-plugin/public';

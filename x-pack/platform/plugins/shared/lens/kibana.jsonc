@@ -51,7 +51,6 @@
     "requiredBundles": [
       "unifiedSearch",
       "savedObjects",
-      "kibanaUtils",
       "kibanaReact",
       "fieldFormats",
       "charts",
