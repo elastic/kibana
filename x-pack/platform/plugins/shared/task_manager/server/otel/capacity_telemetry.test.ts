@@ -59,42 +59,47 @@ describe('capacity telemetry', () => {
 
   describe('TaskManagerCapacityMetrics', () => {
     const providers = (configured: number, effective: number) => ({
-      getConfiguredCapacity: () => configured,
-      getEffectiveCapacity: () => effective,
+      getConfiguredCapacity: jest.fn(() => configured),
+      getEffectiveCapacity: jest.fn(() => effective),
     });
-
-    const gauges = async () => {
-      const collected = await collect();
-      return [
-        collected.get('kibana.task_manager.capacity.configured')?.[0]?.value,
-        collected.get('kibana.task_manager.capacity.effective')?.[0]?.value,
-      ];
-    };
 
     test('observes the capacity from its providers', async () => {
       const capacityMetrics = new telemetry.TaskManagerCapacityMetrics(providers(20, 16));
 
-      expect(await gauges()).toEqual([20, 16]);
+      const collected = await collect();
+
+      expect(collected.get('kibana.task_manager.capacity.configured')).toEqual([
+        { attributes: {}, value: 20 },
+      ]);
+      expect(collected.get('kibana.task_manager.capacity.effective')).toEqual([
+        { attributes: {}, value: 16 },
+      ]);
 
       capacityMetrics.stop();
     });
 
-    test('stop removes only its own callback', async () => {
-      let configured = 20;
-      const first = new telemetry.TaskManagerCapacityMetrics({
-        getConfiguredCapacity: () => configured,
-        getEffectiveCapacity: () => 16,
-      });
-      const second = new telemetry.TaskManagerCapacityMetrics(providers(40, 40));
+    test('observes each instance until it is stopped', async () => {
+      const first = providers(20, 16);
+      const second = providers(40, 40);
+      const firstMetrics = new telemetry.TaskManagerCapacityMetrics(first);
+      const secondMetrics = new telemetry.TaskManagerCapacityMetrics(second);
 
-      second.stop();
+      await collect();
 
-      expect(await gauges()).toEqual([20, 16]);
+      expect(first.getConfiguredCapacity).toHaveBeenCalledTimes(1);
+      expect(second.getConfiguredCapacity).toHaveBeenCalledTimes(1);
 
-      first.stop();
-      configured = 99;
+      secondMetrics.stop();
+      await collect();
 
-      expect(await gauges()).toEqual([20, 16]);
+      expect(first.getConfiguredCapacity).toHaveBeenCalledTimes(2);
+      expect(second.getConfiguredCapacity).toHaveBeenCalledTimes(1);
+
+      firstMetrics.stop();
+      await collect();
+
+      expect(first.getConfiguredCapacity).toHaveBeenCalledTimes(2);
+      expect(second.getConfiguredCapacity).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -147,6 +152,17 @@ describe('capacity telemetry', () => {
       expect(await recorded()).toEqual({
         runs: [{ attributes: { 'task.type': 'normalTask' }, value: 1 }],
         slotTime: [{ attributes: { 'task.type': 'normalTask' }, value: 5 }],
+      });
+    });
+
+    test('sums repeated runs of the same task type', async () => {
+      const task = mockTask('normalTask');
+      telemetry.recordTaskRun(asTaskRunEvent(task.id, asOk(ranTask(task)), timing), definitions);
+      telemetry.recordTaskRun(asTaskRunEvent(task.id, asOk(ranTask(task)), timing), definitions);
+
+      expect(await recorded()).toEqual({
+        runs: [{ attributes: { 'task.type': 'normalTask' }, value: 2 }],
+        slotTime: [{ attributes: { 'task.type': 'normalTask' }, value: 10 }],
       });
     });
 
