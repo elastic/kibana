@@ -32,6 +32,7 @@ import type {
   ConversationStateManager,
   PluginsService,
   ConnectorSkillsService,
+  ContextEngineService,
   PromptManager,
   SkillsService,
   ToolManager,
@@ -81,6 +82,7 @@ export type SkillServiceStartMock = jest.Mocked<SkillServiceStart>;
 export type PluginsServiceStartMock = jest.Mocked<PluginsServiceStart>;
 export type PluginsServiceMock = jest.Mocked<PluginsService>;
 export type ConnectorSkillsServiceMock = jest.Mocked<ConnectorSkillsService>;
+export type ContextEngineServiceMock = jest.Mocked<ContextEngineService>;
 
 export const createToolProviderMock = (): ToolProviderMock => {
   return {
@@ -246,6 +248,13 @@ export const createConnectorSkillsServiceMock = (): ConnectorSkillsServiceMock =
   };
 };
 
+export const createContextEngineServiceMock = (): ContextEngineServiceMock => {
+  return {
+    isAvailable: jest.fn().mockReturnValue(false),
+    recall: jest.fn().mockResolvedValue([]),
+  };
+};
+
 export const createSkillRegistryMock = (): SkillRegistryMock => {
   return {
     has: jest.fn().mockResolvedValue(false),
@@ -336,6 +345,7 @@ export interface AgentHandlerContextMock extends AgentHandlerContext {
   skills: SkillsServiceMock;
   plugins: PluginsServiceMock;
   connectorSkills: ConnectorSkillsServiceMock;
+  contextEngine: ContextEngineServiceMock;
   toolManager: ToolManagerMock;
   conversationEvents: jest.Mocked<ConversationEventTypesService>;
 }
@@ -379,6 +389,7 @@ export const createAgentHandlerContextMock = (): AgentHandlerContextMock => {
     skills: createSkillsServiceMock(),
     plugins: createPluginsServiceMock(),
     connectorSkills: createConnectorSkillsServiceMock(),
+    contextEngine: createContextEngineServiceMock(),
     conversationTemplates: createInMemoryConversationTemplates(),
     toolManager: createToolManagerMock(),
     experimentalFeatures: {

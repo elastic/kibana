@@ -15,6 +15,7 @@ import type { UiSettingsServiceStart } from '@kbn/core-ui-settings-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
+import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
 import type {
   ChatCompletionReasoningEffort,
   ConnectorTelemetryMetadata,
@@ -103,6 +104,7 @@ export interface CreateScopedRunnerDeps {
   spaces: SpacesPluginStart | undefined;
   actions: ActionsPluginStart;
   licensing: LicensingPluginStart;
+  contextEngine?: ContextEnginePluginStart;
   // internal service deps
   modelProvider: ModelProvider;
   toolsService: ToolsServiceStart;

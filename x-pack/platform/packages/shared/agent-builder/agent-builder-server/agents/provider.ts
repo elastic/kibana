@@ -42,6 +42,7 @@ import type {
   SkillsService,
   PluginsService,
   ConnectorSkillsService,
+  ContextEngineService,
   RenderersService,
   ConversationEventTypesService,
   ToolManager,
@@ -346,6 +347,10 @@ export interface AgentHandlerContext {
    * Resolves the skills contributed by the types of an agent's connectors.
    */
   connectorSkills: ConnectorSkillsService;
+  /**
+   * Context Engine operations for this run, performed as the current user.
+   */
+  contextEngine: ContextEngineService;
   /**
    * Tool manager to manage active tools for the agent.
    */

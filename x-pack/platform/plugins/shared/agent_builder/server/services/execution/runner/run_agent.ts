@@ -28,6 +28,7 @@ import {
 } from './utils';
 import { createPluginsService } from './utils/plugins';
 import { createConnectorSkillsService } from './utils/connector_skills_service';
+import { createContextEngineService } from './utils/context_engine_service';
 import type { RunnerManager } from './runner';
 
 export const createAgentHandlerContext = async <TParams = Record<string, unknown>>({
@@ -58,6 +59,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     skillServiceStart,
     pluginsServiceStart,
     actions,
+    contextEngine,
     toolManager,
     analyticsService,
     trackingService,
@@ -146,6 +148,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     conversationTemplates,
     plugins: createPluginsService({ pluginsServiceStart, request }),
     connectorSkills: createConnectorSkillsService({ actions, request, logger }),
+    contextEngine: createContextEngineService({ contextEngine, request }),
     toolManager,
     events: createAgentEventEmitter({ eventHandler: onEvent, context: manager.context }),
     hooks: manager.deps.hooks,
