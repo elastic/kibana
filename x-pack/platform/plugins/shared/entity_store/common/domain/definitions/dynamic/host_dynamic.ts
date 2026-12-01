@@ -83,10 +83,8 @@ export const hostDynamicBlock: DynamicBlock = {
     { name: 'cloud.availability_zone', label: 'Availability zone' },
     { name: 'cloud.account.id', label: 'Cloud account' },
   ],
-  category: 'hosts',
-  icon: 'compute',
-  // The identity ranks host.id first, so its first field would name a host by a machine id.
-  nameFields: ['host.name', 'host.hostname', 'host.id'],
-  // Last seen stands in for up time until metric columns exist.
-  defaultColumns: ['cloud.account.id', 'last_seen'],
+  // The first column leads the row and names the host. The identity ranks host.id first, so the
+  // identity order would name a host by a machine id. Last seen stands in for up time until metric
+  // columns exist.
+  defaultColumns: ['host.name', 'cloud.account.id', 'last_seen'],
 };

@@ -29,14 +29,12 @@ describe('registered entity definitions', () => {
     expect(result.data?.dynamic).toEqual(definition.dynamic);
   });
 
-  it.each(cases)('%s declares a category, an icon and name fields', (_type, definition) => {
-    expect(definition.dynamic?.category).toEqual(expect.any(String));
-    expect(definition.dynamic?.icon).toEqual(expect.any(String));
-    expect(definition.dynamic?.nameFields?.length).toBeGreaterThan(0);
+  it.each(cases)('%s declares default columns', (_type, definition) => {
+    expect(definition.dynamic?.defaultColumns?.length).toBeGreaterThan(0);
   });
 
-  it('names a k8s.deployment by its deployment name, not by its first identity field (the namespace)', () => {
-    expect(k8sDeploymentDefinition.dynamic?.nameFields).toEqual(['kubernetes.deployment.name']);
+  it('leads a k8s.deployment row with its deployment name, not its first identity field (the namespace)', () => {
+    expect(k8sDeploymentDefinition.dynamic?.defaultColumns?.[0]).toBe('kubernetes.deployment.name');
   });
 
   it.each(cases)('%s is managed by this plugin', (_type, definition) => {

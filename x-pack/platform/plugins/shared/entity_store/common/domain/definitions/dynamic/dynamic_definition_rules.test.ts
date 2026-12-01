@@ -10,10 +10,8 @@ import type { Condition } from '@kbn/streamlang';
 import { MAX_DYNAMIC_IDENTITY_FIELDS, type DynamicBlock } from './dynamic_block_schema';
 import { isNotEmptyCondition } from '../common_fields';
 import {
-  BADGE_COLUMN_RULE,
   DEFAULT_COLUMN_RULE,
   DISPLAY_LABEL_RULE,
-  NAME_FIELD_RULE,
   NO_IDENTITY_ATTRIBUTE_RULE,
   RESERVED_LAST_SEEN_FIELD,
   SERVABLE_IDENTITY_RULE,
@@ -464,13 +462,9 @@ describe('dynamic definition rules', () => {
     });
   });
 
-  describe.each([
-    ['nameFields', NAME_FIELD_RULE],
-    ['badgeColumns', BADGE_COLUMN_RULE],
-    ['defaultColumns', DEFAULT_COLUMN_RULE],
-  ] as const)('%s are attributes or identity fields', (key, rule) => {
+  describe('defaultColumns are attributes or identity fields', () => {
     const withColumns = (identityField: EntityIdentity, names: string[]) =>
-      definition(identityField, { dynamic: { ...dynamic, [key]: names } });
+      definition(identityField, { dynamic: { ...dynamic, defaultColumns: names } });
 
     it('accepts an attribute of a source', () => {
       expectAccepted(withColumns(hostIdentity, ['os_name']));
@@ -484,41 +478,23 @@ describe('dynamic definition rules', () => {
       expectAccepted(withColumns(hostIdentity, ['host.name', 'os_name', 'host.id']));
     });
 
+    it('accepts the generated last_seen column beside identity fields and attributes', () => {
+      expectAccepted(withColumns(hostIdentity, ['host.name', 'os_name', RESERVED_LAST_SEEN_FIELD]));
+    });
+
     it('rejects the entity id, even when it is the identity field', () => {
       expectRejected(
         withColumns({ singleField: 'entity.id' }, ['entity.id']),
-        ['dynamic', key, 0],
-        rule
+        ['dynamic', 'defaultColumns', 0],
+        DEFAULT_COLUMN_RULE
       );
     });
 
     it('rejects a name that is neither an attribute nor an identity field', () => {
-      expectRejected(withColumns(hostIdentity, ['os_name', 'missing']), ['dynamic', key, 1], rule);
-    });
-  });
-
-  describe.each([
-    ['nameFields', NAME_FIELD_RULE],
-    ['badgeColumns', BADGE_COLUMN_RULE],
-  ] as const)('%s', (key, rule) => {
-    it('rejects the generated last_seen column', () => {
       expectRejected(
-        definition(hostIdentity, { dynamic: { ...dynamic, [key]: [RESERVED_LAST_SEEN_FIELD] } }),
-        ['dynamic', key, 0],
-        rule
-      );
-    });
-  });
-
-  describe('defaultColumns', () => {
-    it('accepts the generated last_seen column beside identity fields and attributes', () => {
-      expectAccepted(
-        definition(hostIdentity, {
-          dynamic: {
-            ...dynamic,
-            defaultColumns: ['host.name', 'os_name', RESERVED_LAST_SEEN_FIELD],
-          },
-        })
+        withColumns(hostIdentity, ['os_name', 'missing']),
+        ['dynamic', 'defaultColumns', 1],
+        DEFAULT_COLUMN_RULE
       );
     });
   });

@@ -71,17 +71,15 @@ export const k8sDeploymentDefinition: RegistrableEntityDefinition = {
       },
     ],
     suggestedFilters: ['k8s.cluster.name', 'kubernetes.namespace'],
-    category: 'kubernetes',
-    icon: 'logoKubernetes',
-    // The identity ranks the namespace first, so its first field would name the namespace.
-    nameFields: ['kubernetes.deployment.name'],
-    // Last seen stands in for restarts and up time until metric columns exist.
+    // The first column leads the row and names the deployment. The identity ranks the namespace
+    // first, so the identity order would name a deployment by its namespace. Last seen stands in
+    // for restarts and up time until metric columns exist.
     defaultColumns: [
+      'kubernetes.deployment.name',
       'kubernetes.namespace',
       'k8s.cluster.name',
       'k8s.deployment.available',
       'last_seen',
     ],
-    badgeColumns: ['k8s.cluster.name'],
   },
 };

@@ -17,24 +17,15 @@ const INVENTORY_TYPES = ['host', 'k8s.deployment'];
 const K8S_DEPLOYMENT_IDENTITY_FIELDS = ['kubernetes.namespace', 'kubernetes.deployment.name'];
 const K8S_DEPLOYMENT_SUGGESTED_FILTERS = ['k8s.cluster.name', 'kubernetes.namespace'];
 const HOST_SUGGESTED_FILTERS = ['os.type', 'cloud.provider'];
-const K8S_DEPLOYMENT_PRESENTATION = {
-  category: 'kubernetes',
-  icon: 'logoKubernetes',
-  nameFields: ['kubernetes.deployment.name'],
-  defaultColumns: [
-    'kubernetes.namespace',
-    'k8s.cluster.name',
-    'k8s.deployment.available',
-    'last_seen',
-  ],
-  badgeColumns: ['k8s.cluster.name'],
-};
-const HOST_PRESENTATION = {
-  category: 'hosts',
-  icon: 'compute',
-  nameFields: ['host.name', 'host.hostname', 'host.id'],
-  defaultColumns: ['cloud.account.id', 'last_seen'],
-};
+// The first column leads the row, so each type starts with the field that names its entities.
+const K8S_DEPLOYMENT_DEFAULT_COLUMNS = [
+  'kubernetes.deployment.name',
+  'kubernetes.namespace',
+  'k8s.cluster.name',
+  'k8s.deployment.available',
+  'last_seen',
+];
+const HOST_DEFAULT_COLUMNS = ['host.name', 'cloud.account.id', 'last_seen'];
 
 interface InventoryTypeResponse {
   type: string;
@@ -43,20 +34,8 @@ interface InventoryTypeResponse {
   columns: Array<{ name: string; kind: string; label?: string }>;
   suggestedFilters: string[];
   sources: Array<{ indexPattern: string; filter?: string }>;
-  category?: string;
-  icon?: string;
-  nameFields?: string[];
   defaultColumns?: string[];
-  badgeColumns?: string[];
 }
-
-const presentationOf = ({
-  category,
-  icon,
-  nameFields,
-  defaultColumns,
-  badgeColumns,
-}: InventoryTypeResponse) => ({ category, icon, nameFields, defaultColumns, badgeColumns });
 
 apiTest.describe(
   'GET /internal/entity_inventory/types',
@@ -125,7 +104,7 @@ apiTest.describe(
     });
 
     apiTest(
-      'returns the presentation fields of k8s.deployment and the built-in host',
+      'returns the default columns of k8s.deployment and the built-in host',
       async ({ apiClient }) => {
         const response = await apiClient.get(TYPES_PATH, {
           headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
@@ -137,14 +116,8 @@ apiTest.describe(
         const k8sDeployment = types.find(({ type }) => type === 'k8s.deployment');
         const host = types.find(({ type }) => type === 'host');
 
-        expect(k8sDeployment && presentationOf(k8sDeployment)).toStrictEqual(
-          K8S_DEPLOYMENT_PRESENTATION
-        );
-        // host declares no badge columns, so the response leaves the field out.
-        expect(host && presentationOf(host)).toStrictEqual({
-          ...HOST_PRESENTATION,
-          badgeColumns: undefined,
-        });
+        expect(k8sDeployment?.defaultColumns).toStrictEqual(K8S_DEPLOYMENT_DEFAULT_COLUMNS);
+        expect(host?.defaultColumns).toStrictEqual(HOST_DEFAULT_COLUMNS);
       }
     );
 

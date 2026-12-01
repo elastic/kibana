@@ -69,22 +69,11 @@ export interface InventoryType {
   /** The definition's `dynamic.sources`, in source order. */
   sources: InventoryTypeSource[];
   /**
-   * Page category the type is listed under, such as `hosts`. The app does not read it yet and
-   * still picks a page by type ID prefix; once it does, absent lists the type only under All
-   * resources.
+   * Columns visible by default, in display order; absent shows every column. The first one leads
+   * the row and names the entity, and the app falls back to the first non-null identity field when
+   * it is empty. The app does not read it yet.
    */
-  category?: string;
-  /** EUI icon token shown beside the entity name. */
-  icon?: string;
-  /**
-   * Columns tried in order for the entity name. The app does not read it yet; once it does,
-   * absent falls back to `identityFields`.
-   */
-  nameFields?: string[];
-  /** Columns visible by default, in order; absent shows every column. */
   defaultColumns?: string[];
-  /** Columns whose values render as badges. */
-  badgeColumns?: string[];
 }
 
 export interface GetTypesResponse {

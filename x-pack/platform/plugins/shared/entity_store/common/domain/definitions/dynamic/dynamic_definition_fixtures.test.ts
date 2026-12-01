@@ -47,9 +47,8 @@ describe('dynamic definition fixtures', () => {
     expect(result.success).toBe(true);
   });
 
-  it('built-in host is listed under hosts and named by host.name before its first identity field, host.id', () => {
+  it('built-in host leads its row with host.name, ahead of its first identity field, host.id', () => {
     const { dynamic } = getBuiltInEntityDefinition('host');
-    expect(dynamic?.category).toBe('hosts');
-    expect(dynamic?.nameFields).toEqual(['host.name', 'host.hostname', 'host.id']);
+    expect(dynamic?.defaultColumns?.[0]).toBe('host.name');
   });
 });

@@ -407,11 +407,7 @@ export class InventoryService {
       sources,
       displayLabels,
       suggestedFilters = [],
-      category,
-      icon,
-      nameFields,
       defaultColumns,
-      badgeColumns,
     } = getDynamicBlock(definition);
     const identityPlan = resolveIdentityPlan(definition);
     const columns = buildColumns(
@@ -428,11 +424,7 @@ export class InventoryService {
       suggestedFilters,
       sources: sources.map(({ indexPattern, filter }) => ({ indexPattern, filter })),
       // Returned as declared, so the app sees a type without metadata and applies its fallbacks.
-      category,
-      icon,
-      nameFields,
       defaultColumns,
-      badgeColumns,
     };
   };
 }

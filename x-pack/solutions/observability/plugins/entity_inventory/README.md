@@ -44,11 +44,7 @@ No body and no parameters. It returns one entry per registered definition that h
         },
         { "indexPattern": "metrics-k8sclusterreceiver.otel-*" }
       ],
-      "category": "kubernetes",
-      "icon": "logoKubernetes",
-      "nameFields": ["kubernetes.deployment.name"],
-      "defaultColumns": ["kubernetes.namespace", "k8s.cluster.name", "k8s.deployment.available", "last_seen"],
-      "badgeColumns": ["k8s.cluster.name"]
+      "defaultColumns": ["kubernetes.deployment.name", "kubernetes.namespace", "k8s.cluster.name", "k8s.deployment.available", "last_seen"]
     }
   ]
 }
@@ -56,15 +52,7 @@ No body and no parameters. It returns one entry per registered definition that h
 
 A column's optional `label` is its user-facing text. It comes from the definition's `dynamic.displayLabels` (a list of `{ name, label }`, where `name` is an identity field or an attribute), with built-in defaults for `entity.id` ("ID") and `last_seen` ("Last seen"). A column with no label is shown by its `name`. Only this route returns labels; the `_list` response columns stay `{ name, kind }`.
 
-The optional presentation fields come from the definition's `dynamic` block as declared. The route fills in no defaults and leaves a field out when the definition does, so the app can tell a type without metadata and apply its own fallbacks:
-
-| Field | Meaning |
-| --- | --- |
-| `category` | The inventory page the type is listed under, such as `hosts` or `kubernetes`. The app does not read it yet and still picks a page by type ID prefix. Once it does, a type without one is listed only under All resources |
-| `icon` | The EUI icon token shown beside the entity name |
-| `nameFields` | The columns tried in order for the entity name: the first non-null value names the entity |
-| `defaultColumns` | The columns visible by default, in display order. They may include `last_seen` |
-| `badgeColumns` | The columns whose values render as badges |
+`defaultColumns` comes from the definition's `dynamic` block as declared: the columns visible by default, in display order, which may include `last_seen`. The route fills in no default and leaves the field out when the definition does, so the app can tell a type without it and show every column. The first column leads the row and names the entity; when it has no value for an entity, the app falls back to the first non-null identity field. The app does not read the field yet.
 
 ### `POST /internal/entity_inventory/entities/{type}/_list`
 
