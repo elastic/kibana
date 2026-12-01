@@ -172,10 +172,10 @@ describe('EntityInventoryFilterControls', () => {
     expect(onSelectionChange).toHaveBeenCalledWith({ attributes: {} });
   });
 
-  it('shows an error instead of the filters when the types could not be loaded', () => {
+  it('shows no filters and no error of its own when the types could not be loaded', () => {
     renderControls({ typeDefinitions: [], error: new Error('failed') });
 
-    expect(screen.getByText('The filters could not be loaded')).toBeInTheDocument();
+    expect(screen.queryByText('The filters could not be loaded')).not.toBeInTheDocument();
     expect(screen.queryByTestId(CATEGORY_FILTER)).not.toBeInTheDocument();
   });
 
