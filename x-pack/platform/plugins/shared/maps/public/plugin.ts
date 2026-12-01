@@ -262,6 +262,11 @@ export class MapsPlugin implements Plugin<
     return {
       createLayerDescriptors,
       suggestEMSTermJoinConfig,
+      getMap: async (id: string) => {
+        const { mapsLibraryClient } = await import('./library');
+        const { data } = await mapsLibraryClient.get(id);
+        return data;
+      },
       Map: MapRendererLazy,
       PassiveMap: PassiveMapLazy,
     };

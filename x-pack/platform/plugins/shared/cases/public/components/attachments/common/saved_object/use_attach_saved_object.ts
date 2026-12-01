@@ -48,7 +48,7 @@ export const useAttachSavedObject = ({
   onAttached,
 }: UseAttachSavedObjectArgs): UseAttachSavedObjectResult => {
   const {
-    services: { contentManagement, dashboard },
+    services: { maps, dashboard },
   } = useKibana();
   const toasts = useToasts();
   const refreshCaseViewPage = useRefreshCaseViewPage();
@@ -72,7 +72,7 @@ export const useAttachSavedObject = ({
       try {
         let attachment: DashboardPayload | MapPayload | DiscoverSessionPayload;
         if (supportedType === MAP_SO_TYPE) {
-          attachment = await buildMapPayload({ contentManagement, id: object.id, title });
+          attachment = await buildMapPayload({ maps, id: object.id, title });
         } else if (supportedType === DASHBOARD_SO_TYPE) {
           attachment = await buildDashboardPayload({ dashboard, id: object.id, title });
         } else {
@@ -97,16 +97,7 @@ export const useAttachSavedObject = ({
         setAttachmentId(null);
       }
     },
-    [
-      caseId,
-      caseOwner,
-      contentManagement,
-      createAttachments,
-      dashboard,
-      onAttached,
-      refreshCaseViewPage,
-      toasts,
-    ]
+    [caseId, caseOwner, maps, createAttachments, dashboard, onAttached, refreshCaseViewPage, toasts]
   );
 
   return { attach, attachmentId, isAttaching };
