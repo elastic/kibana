@@ -11,6 +11,7 @@ import {
   isToolValidationError,
   isInferenceRequestAbortedError,
 } from '@kbn/inference-common';
+import { RENDER_LIMIT_ERROR_CODE } from '../prompt/mustache_render_limit_error';
 
 const STATUS_NO_RETRY = [
   400, // Bad Request
@@ -24,9 +25,24 @@ const STATUS_NO_RETRY = [
   409, // Conflict
 ];
 
-const retryAll = () => true;
+interface ErrorWithCode {
+  code?: string;
+  body?: { code?: string };
+}
+
+// A render-limit rejection is deterministic, so retrying only repeats the work and fails again. The
+// code is read off the error or, for the non-streaming client, off the serialized HTTP body.
+const isRenderLimitError = (err: Error | null | undefined): boolean => {
+  const { code, body } = (err ?? {}) as ErrorWithCode;
+  return (code ?? body?.code) === RENDER_LIMIT_ERROR_CODE;
+};
+
+const retryAll = (err: Error) => !isRenderLimitError(err);
 
 const isRecoverable = (err: any) => {
+  if (isRenderLimitError(err)) {
+    return false;
+  }
   // tool validation error are from malformed json or generation not matching the schema
   if (isToolValidationError(err)) {
     return true;
