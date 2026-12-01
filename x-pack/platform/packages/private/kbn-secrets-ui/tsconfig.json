@@ -12,6 +12,7 @@
     "@kbn/content-management-user-profiles",
     "@kbn/core-notifications-browser",
     "@kbn/core-notifications-browser-mocks",
+    "@kbn/core-ui-settings-browser",
     "@kbn/core-user-profile-browser",
     "@kbn/i18n",
     "@kbn/i18n-react",

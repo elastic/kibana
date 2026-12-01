@@ -50,10 +50,12 @@ const slackToken = createSecret({ name: 'slack_token', description: 'Posts to th
 const renderTable = ({
   secrets = [githubToken, slackToken],
   userProfiles = [jane, alex],
-}: { secrets?: SecretMetadata[]; userProfiles?: UserProfile[] } = {}) => {
+  dateFormat,
+}: { secrets?: SecretMetadata[]; userProfiles?: UserProfile[]; dateFormat?: string } = {}) => {
   const { Wrapper, bulkGet } = createSecretsUiWrapper({
     api: createSecretsApiMock(),
     userProfiles,
+    dateFormat,
   });
   const onCreate = jest.fn();
   const onEdit = jest.fn();
@@ -81,6 +83,14 @@ describe('SecretsTable', () => {
     expect(rows[0]).toContain('github_token');
     expect(rows[0]).toContain('Used by the CI workflows');
     expect(rows[1]).toContain('slack_token');
+  });
+
+  it('shows when the secret was last updated in the date format of the user', async () => {
+    renderTable({ secrets: [slackToken], dateFormat: 'YYYY/MM/DD' });
+
+    await userEvent.hover(screen.getByTestId('secretUpdatedAt'));
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('2026/11/30');
   });
 
   describe('the authors', () => {

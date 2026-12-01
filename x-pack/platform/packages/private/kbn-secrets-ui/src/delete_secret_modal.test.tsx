@@ -31,12 +31,12 @@ const renderModal = () => {
 };
 
 describe('DeleteSecretModal', () => {
-  it('names the secret and warns that workflows may fail', () => {
+  it('names the secret and warns that what uses it may fail', () => {
     renderModal();
 
     expect(screen.getByText('Delete secret "api_key"?')).toBeInTheDocument();
     expect(
-      screen.getByText(/Some workflows may start failing if they are using this secret/)
+      screen.getByText(/Anything that uses this secret may start failing/)
     ).toBeInTheDocument();
   });
 

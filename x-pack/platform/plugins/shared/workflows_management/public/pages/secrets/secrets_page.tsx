@@ -15,8 +15,6 @@ import { useCanManageSecrets, useSecretsApi } from '../../entities/secrets';
 import { useKibana } from '../../hooks/use_kibana';
 import { useWorkflowsBreadcrumbs } from '../../hooks/use_workflow_breadcrumbs/use_workflow_breadcrumbs';
 
-const SECRETS_QUERY_KEY = 'workflows';
-
 const pageTitle = i18n.translate('workflows.secretsPage.pageTitle', {
   defaultMessage: 'Secrets',
 });
@@ -26,7 +24,7 @@ const pageTitle = i18n.translate('workflows.secretsPage.pageTitle', {
  * page sends users who may not manage secrets back to the workflows list.
  */
 export const SecretsPage = React.memo(() => {
-  const { notifications, userProfile } = useKibana().services;
+  const { notifications, uiSettings, userProfile } = useKibana().services;
   const secretsApi = useSecretsApi();
   const canManageSecrets = useCanManageSecrets();
 
@@ -43,8 +41,8 @@ export const SecretsPage = React.memo(() => {
         <SecretsUiProvider
           api={secretsApi}
           notifications={notifications}
+          uiSettings={uiSettings}
           userProfile={userProfile}
-          queryKey={SECRETS_QUERY_KEY}
         >
           <SecretsManagement />
         </SecretsUiProvider>

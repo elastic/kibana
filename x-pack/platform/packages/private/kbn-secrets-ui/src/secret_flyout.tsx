@@ -64,11 +64,9 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
     watch,
     formState: { isDirty },
   } = useForm<SecretFormValues>({
-    // A field shows its error once the user has left it, not while they are still typing.
     mode: 'onTouched',
     defaultValues: getInitialSecretFormValues(secret),
   });
-  // A new secret can always be saved. An existing one needs a change.
   const canSave = !isEditing || isDirty;
 
   // The error of a failed save is about the values that were sent, not the ones being typed.
@@ -114,7 +112,7 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
                 })}
                 helpText={
                   isEditing
-                    ? i18n.translate('xpack.secretsUi.flyout.nameImmutableHelp', {
+                    ? i18n.translate('xpack.secretsUi.flyout.nameImmutableHelpText', {
                         defaultMessage:
                           'The name cannot change, because it is how the secret is used.',
                       })
@@ -150,7 +148,7 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
                 })}
                 labelAppend={
                   <EuiText size="xs" color="subdued">
-                    {i18n.translate('xpack.secretsUi.flyout.optional', {
+                    {i18n.translate('xpack.secretsUi.flyout.optionalLabel', {
                       defaultMessage: 'Optional',
                     })}
                   </EuiText>
@@ -185,7 +183,7 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
                 })}
                 helpText={
                   isEditing
-                    ? i18n.translate('xpack.secretsUi.flyout.valueEditHelp', {
+                    ? i18n.translate('xpack.secretsUi.flyout.valueEditHelpText', {
                         defaultMessage:
                           'The current value is never shown. Leave this empty to keep it, or enter a new one to replace it.',
                       })
@@ -216,7 +214,7 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
               <EuiSpacer size="m" />
               <KbnDangerCallout
                 announceOnMount
-                title={i18n.translate('xpack.secretsUi.flyout.saveError', {
+                title={i18n.translate('xpack.secretsUi.flyout.saveErrorTitle', {
                   defaultMessage: 'The secret was not saved',
                 })}
                 data-test-subj="secretSaveError"
@@ -231,7 +229,7 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
         <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty onClick={onClose} data-test-subj="secretCancelButton">
-              {i18n.translate('xpack.secretsUi.flyout.cancel', { defaultMessage: 'Cancel' })}
+              {i18n.translate('xpack.secretsUi.flyout.cancelButtonLabel', { defaultMessage: 'Cancel' })}
             </EuiButtonEmpty>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
@@ -243,10 +241,10 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
               data-test-subj="secretSaveButton"
             >
               {isEditing
-                ? i18n.translate('xpack.secretsUi.flyout.saveButton', {
+                ? i18n.translate('xpack.secretsUi.flyout.saveButtonLabel', {
                     defaultMessage: 'Save changes',
                   })
-                : i18n.translate('xpack.secretsUi.flyout.createButton', {
+                : i18n.translate('xpack.secretsUi.flyout.createButtonLabel', {
                     defaultMessage: 'Create secret',
                   })}
             </EuiButton>

@@ -6,12 +6,16 @@
  */
 
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { SecretMetadata } from '@kbn/secrets';
 import { SecretsManagement } from './secrets_management';
-import { createSecretsApiMock, createSecretsUiWrapper } from './test_helpers';
+import {
+  createSecretsApiMock,
+  createSecretsUiWrapper,
+  createTestQueryClient,
+} from './test_helpers';
 
 const secret: SecretMetadata = {
   name: 'api_key',
@@ -78,6 +82,22 @@ describe('SecretsManagement', () => {
     const callout = await screen.findByTestId('secretsUnavailable');
     expect(callout).toHaveTextContent('Secrets are not available');
     expect(callout).toHaveTextContent('No encryption key is configured');
+  });
+
+  it('keeps the loaded secrets when a refresh fails, and warns that they may be out of date', async () => {
+    const api = createSecretsApiMock();
+    api.listSecrets.mockResolvedValue({ secrets: [secret] });
+    const queryClient = createTestQueryClient();
+    const { Wrapper } = createSecretsUiWrapper({ api, queryClient });
+    render(<SecretsManagement />, { wrapper: Wrapper });
+    await screen.findByRole('row', { name: /api_key/ });
+
+    api.listSecrets.mockRejectedValue(httpError({ status: 500, message: 'Connection lost' }));
+    await act(() => queryClient.refetchQueries());
+
+    expect(await screen.findByTestId('secretsRefreshError')).toHaveTextContent('Connection lost');
+    expect(screen.getByRole('row', { name: /api_key/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('secretsLoadError')).not.toBeInTheDocument();
   });
 
   it('offers to create the first secret when there are none', async () => {

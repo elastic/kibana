@@ -8,11 +8,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { SecretMetadata } from '@kbn/secrets';
 import { useCreateSecret, useDeleteSecret, useSecrets, useUpdateSecret } from './hooks';
-import {
-  createSecretsApiMock,
-  createSecretsUiWrapper,
-  createTestQueryClient,
-} from './test_helpers';
+import { createSecretsApiMock, createSecretsUiWrapper } from './test_helpers';
 
 const secret: SecretMetadata = {
   name: 'api_key',
@@ -143,38 +139,5 @@ describe('useDeleteSecret', () => {
     });
     expect(notifications.toasts.addSuccess).not.toHaveBeenCalled();
     expect(api.listSecrets).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('the secrets of two features that share a query client', () => {
-  it('are refreshed independently', async () => {
-    const queryClient = createTestQueryClient();
-    const first = createSecretsApiMock();
-    const second = createSecretsApiMock();
-    first.createSecret.mockResolvedValue(secret);
-    const { Wrapper: FirstWrapper } = createSecretsUiWrapper({
-      api: first,
-      queryKey: 'first',
-      queryClient,
-    });
-    const { Wrapper: SecondWrapper } = createSecretsUiWrapper({
-      api: second,
-      queryKey: 'second',
-      queryClient,
-    });
-    const { result: firstResult } = renderHook(
-      () => ({ secrets: useSecrets(), mutation: useCreateSecret() }),
-      { wrapper: FirstWrapper }
-    );
-    const { result: secondResult } = renderHook(() => useSecrets(), { wrapper: SecondWrapper });
-    await waitFor(() => expect(firstResult.current.secrets.data).toBeDefined());
-    await waitFor(() => expect(secondResult.current.data).toBeDefined());
-
-    await act(() =>
-      firstResult.current.mutation.mutateAsync({ name: 'api_key', value: 'correct-horse-battery' })
-    );
-
-    await waitFor(() => expect(first.listSecrets).toHaveBeenCalledTimes(2));
-    expect(second.listSecrets).toHaveBeenCalledTimes(1);
   });
 });

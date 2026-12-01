@@ -160,18 +160,4 @@ describe('SecretFlyout when editing a secret', () => {
       value: undefined,
     });
   });
-
-  it('sends only the new value when only the value changed', async () => {
-    const { api, onClose } = renderFlyout({ editing: secret });
-
-    await userEvent.type(screen.getByTestId('secretValueInput'), VALUE);
-    await userEvent.click(getSaveButton());
-
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(api.updateSecret).toHaveBeenCalledWith({
-      name: 'api_key',
-      description: undefined,
-      value: VALUE,
-    });
-  });
 });

@@ -8,7 +8,6 @@
 import { registerExecutionRoutes } from './executions';
 import { registerInternalRoutes } from './internal';
 import { registerLibraryRoutes } from './library';
-import { registerSecretsRoutes } from './secrets';
 import { registerPageRoutes } from './pages';
 import { registerSecretsRoutes } from './secrets';
 import type { RouteDependencies } from './types';

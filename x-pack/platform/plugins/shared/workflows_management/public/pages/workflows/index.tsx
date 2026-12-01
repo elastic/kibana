@@ -172,7 +172,7 @@ export function WorkflowsPage() {
       items.push({
         id: 'secrets',
         order: 2,
-        label: i18n.translate('workflows.secretsMenuItem', { defaultMessage: 'Secrets' }),
+        label: i18n.translate('workflows.secretsMenuItemLabel', { defaultMessage: 'Secrets' }),
         iconType: 'lock',
         overflow: true,
         run: navigateToSecrets,

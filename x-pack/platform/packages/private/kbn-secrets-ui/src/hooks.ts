@@ -19,72 +19,67 @@ import { getSecretsErrorMessage } from './api';
 import type { SecretsHttpError } from './api';
 import { useSecretsUiServices } from './services';
 
-/** Shared by everything that reads or changes the secrets of a feature, so that a change refreshes them all. */
-const useSecretsQueryKey = (): readonly string[] => {
-  const { queryKey } = useSecretsUiServices();
-  return ['secrets', queryKey];
-};
+/** Shared by everything that reads or changes the secrets, so that a change refreshes them all. */
+const SECRETS_QUERY_KEY = ['secrets'] as const;
 
 /** Loads the secrets of the feature, without their values. */
 export const useSecrets = (): UseQueryResult<SecretsListResponse, SecretsHttpError> => {
   const { api } = useSecretsUiServices();
   return useQuery<SecretsListResponse, SecretsHttpError>({
-    queryKey: useSecretsQueryKey(),
+    queryKey: SECRETS_QUERY_KEY,
     queryFn: api.listSecrets,
     retry: false,
     refetchOnWindowFocus: true,
   });
 };
 
-/**
- * Creates a secret. A failure is left to the caller, because the form shows it next to the
- * fields that caused it.
- */
+/** Refreshes the secrets of the feature after a change, and tells the user that it succeeded. */
+const useOnSecretChanged = (): ((successMessage: string) => void) => {
+  const { notifications } = useSecretsUiServices();
+  const queryClient = useQueryClient();
+  return (successMessage) => {
+    queryClient.invalidateQueries({ queryKey: SECRETS_QUERY_KEY });
+    notifications.toasts.addSuccess(successMessage);
+  };
+};
+
+/** Creates a secret, leaving a failure to the caller, which shows it next to the fields that caused it. */
 export const useCreateSecret = (): UseMutationResult<
   SecretMetadata,
   SecretsHttpError,
   CreateSecretParams
 > => {
-  const { api, notifications } = useSecretsUiServices();
-  const queryClient = useQueryClient();
-  const queryKey = useSecretsQueryKey();
+  const { api } = useSecretsUiServices();
+  const onSecretChanged = useOnSecretChanged();
   return useMutation<SecretMetadata, SecretsHttpError, CreateSecretParams>({
     mutationFn: api.createSecret,
-    onSuccess: (_data, { name }) => {
-      queryClient.invalidateQueries({ queryKey });
-      notifications.toasts.addSuccess(
-        i18n.translate('xpack.secretsUi.createSuccessToast', {
+    onSuccess: (_data, { name }) =>
+      onSecretChanged(
+        i18n.translate('xpack.secretsUi.createSuccessToastTitle', {
           defaultMessage: 'Secret "{name}" created',
           values: { name },
         })
-      );
-    },
+      ),
   });
 };
 
-/**
- * Updates the value of a secret, its description, or both. A failure is left to the caller,
- * like for a create.
- */
+/** Updates the value of a secret, its description, or both, leaving a failure to the caller as a create does. */
 export const useUpdateSecret = (): UseMutationResult<
   SecretMetadata,
   SecretsHttpError,
   UpdateSecretParams
 > => {
-  const { api, notifications } = useSecretsUiServices();
-  const queryClient = useQueryClient();
-  const queryKey = useSecretsQueryKey();
+  const { api } = useSecretsUiServices();
+  const onSecretChanged = useOnSecretChanged();
   return useMutation<SecretMetadata, SecretsHttpError, UpdateSecretParams>({
     mutationFn: api.updateSecret,
-    onSuccess: (_data, { name }) => {
-      queryClient.invalidateQueries({ queryKey });
-      notifications.toasts.addSuccess(
-        i18n.translate('xpack.secretsUi.updateSuccessToast', {
+    onSuccess: (_data, { name }) =>
+      onSecretChanged(
+        i18n.translate('xpack.secretsUi.updateSuccessToastTitle', {
           defaultMessage: 'Secret "{name}" updated',
           values: { name },
         })
-      );
-    },
+      ),
   });
 };
 
@@ -95,22 +90,19 @@ export const useDeleteSecret = (): UseMutationResult<
   DeleteSecretParams
 > => {
   const { api, notifications } = useSecretsUiServices();
-  const queryClient = useQueryClient();
-  const queryKey = useSecretsQueryKey();
+  const onSecretChanged = useOnSecretChanged();
   return useMutation<void, SecretsHttpError, DeleteSecretParams>({
     mutationFn: api.deleteSecret,
-    onSuccess: (_data, { name }) => {
-      queryClient.invalidateQueries({ queryKey });
-      notifications.toasts.addSuccess(
-        i18n.translate('xpack.secretsUi.deleteSuccessToast', {
+    onSuccess: (_data, { name }) =>
+      onSecretChanged(
+        i18n.translate('xpack.secretsUi.deleteSuccessToastTitle', {
           defaultMessage: 'Secret "{name}" deleted',
           values: { name },
         })
-      );
-    },
+      ),
     onError: (error, { name }) => {
       notifications.toasts.addDanger({
-        title: i18n.translate('xpack.secretsUi.deleteErrorToast', {
+        title: i18n.translate('xpack.secretsUi.deleteErrorToastTitle', {
           defaultMessage: 'Failed to delete secret "{name}"',
           values: { name },
         }),

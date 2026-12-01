@@ -14,6 +14,7 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
+import moment from 'moment';
 import React, { useMemo } from 'react';
 import { useUserProfiles } from '@kbn/content-management-user-profiles';
 import { i18n } from '@kbn/i18n';
@@ -21,6 +22,7 @@ import { FormattedRelative } from '@kbn/i18n-react';
 import type { SecretMetadata } from '@kbn/secrets';
 import { UserAvatar, getUserDisplayName } from '@kbn/user-profile-components';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
+import { useSecretsUiServices } from './services';
 
 interface AuthorCellProps {
   /** `null` when the author had no profile, such as an API key. */
@@ -36,7 +38,7 @@ const AuthorCell = ({ profileId, profiles }: AuthorCellProps) => {
   if (!profile) {
     return (
       <EuiText size="s" color="subdued">
-        {i18n.translate('xpack.secretsUi.table.unknownUser', { defaultMessage: 'Unknown user' })}
+        {i18n.translate('xpack.secretsUi.table.unknownUserLabel', { defaultMessage: 'Unknown user' })}
       </EuiText>
     );
   }
@@ -60,6 +62,8 @@ interface SecretsTableProps {
 }
 
 export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTableProps) => {
+  const { uiSettings } = useSecretsUiServices();
+  const dateFormat = uiSettings.get<string>('dateFormat');
   const profileIds = useMemo(
     // Sorted, so that the same authors always give the same query key, whatever the list order.
     () =>
@@ -81,18 +85,18 @@ export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTab
   const columns: Array<EuiBasicTableColumn<SecretMetadata>> = [
     {
       field: 'name',
-      name: i18n.translate('xpack.secretsUi.table.nameColumn', { defaultMessage: 'Name' }),
+      name: i18n.translate('xpack.secretsUi.table.nameColumnTitle', { defaultMessage: 'Name' }),
       sortable: true,
     },
     {
-      name: i18n.translate('xpack.secretsUi.table.descriptionColumn', {
+      name: i18n.translate('xpack.secretsUi.table.descriptionColumnTitle', {
         defaultMessage: 'Description',
       }),
       truncateText: { lines: 2 },
       render: ({ description }: SecretMetadata) => description,
     },
     {
-      name: i18n.translate('xpack.secretsUi.table.createdByColumn', {
+      name: i18n.translate('xpack.secretsUi.table.createdByColumnTitle', {
         defaultMessage: 'Created by',
       }),
       render: ({ createdBy }: SecretMetadata) => (
@@ -100,7 +104,7 @@ export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTab
       ),
     },
     {
-      name: i18n.translate('xpack.secretsUi.table.updatedByColumn', {
+      name: i18n.translate('xpack.secretsUi.table.updatedByColumnTitle', {
         defaultMessage: 'Updated by',
       }),
       render: ({ updatedBy }: SecretMetadata) => (
@@ -108,23 +112,23 @@ export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTab
       ),
     },
     {
-      name: i18n.translate('xpack.secretsUi.table.updatedAtColumn', {
+      name: i18n.translate('xpack.secretsUi.table.updatedAtColumnTitle', {
         defaultMessage: 'Updated',
       }),
       sortable: ({ updatedAt }: SecretMetadata) => updatedAt,
       render: ({ updatedAt }: SecretMetadata) => (
-        <EuiToolTip content={new Date(updatedAt).toLocaleString()}>
-          <EuiText size="s" tabIndex={0}>
+        <EuiToolTip content={moment(updatedAt).format(dateFormat)}>
+          <EuiText size="s" tabIndex={0} data-test-subj="secretUpdatedAt">
             <FormattedRelative value={updatedAt} />
           </EuiText>
         </EuiToolTip>
       ),
     },
     {
-      name: i18n.translate('xpack.secretsUi.table.actionsColumn', { defaultMessage: 'Actions' }),
+      name: i18n.translate('xpack.secretsUi.table.actionsColumnTitle', { defaultMessage: 'Actions' }),
       actions: [
         {
-          name: i18n.translate('xpack.secretsUi.table.editAction', { defaultMessage: 'Edit' }),
+          name: i18n.translate('xpack.secretsUi.table.editActionLabel', { defaultMessage: 'Edit' }),
           description: i18n.translate('xpack.secretsUi.table.editActionDescription', {
             defaultMessage: 'Edit the value or the description',
           }),
@@ -135,7 +139,7 @@ export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTab
           'data-test-subj': 'secretEditAction',
         },
         {
-          name: i18n.translate('xpack.secretsUi.table.deleteAction', { defaultMessage: 'Delete' }),
+          name: i18n.translate('xpack.secretsUi.table.deleteActionLabel', { defaultMessage: 'Delete' }),
           description: i18n.translate('xpack.secretsUi.table.deleteActionDescription', {
             defaultMessage: 'Delete the secret',
           }),
@@ -158,13 +162,13 @@ export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTab
         box: {
           incremental: true,
           placeholder: i18n.translate('xpack.secretsUi.table.searchPlaceholder', {
-            defaultMessage: 'Search by name',
+            defaultMessage: 'Search by name or description',
           }),
           'data-test-subj': 'secretsSearch',
         },
         toolsRight: (
           <EuiButton iconType="plusCircle" onClick={onCreate} data-test-subj="secretCreateButton">
-            {i18n.translate('xpack.secretsUi.table.createButton', {
+            {i18n.translate('xpack.secretsUi.table.createButtonLabel', {
               defaultMessage: 'Create secret',
             })}
           </EuiButton>
@@ -174,7 +178,7 @@ export const SecretsTable = ({ secrets, onCreate, onEdit, onDelete }: SecretsTab
       executeQueryOptions={{ defaultFields: ['name', 'description'] }}
       sorting={{ sort: { field: 'name', direction: 'asc' } }}
       pagination={{ initialPageSize: 20, pageSizeOptions: [20, 50, 100] }}
-      tableCaption={i18n.translate('xpack.secretsUi.table.caption', {
+      tableCaption={i18n.translate('xpack.secretsUi.table.captionLabel', {
         defaultMessage: 'Secrets',
       })}
       data-test-subj="secretsTable"

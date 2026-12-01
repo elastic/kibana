@@ -8,6 +8,7 @@
 import React, { createContext, useContext } from 'react';
 import type { PropsWithChildren } from 'react';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
+import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-browser';
 import { UserProfilesKibanaProvider } from '@kbn/content-management-user-profiles';
 import type { SecretsApi } from './api';
@@ -16,13 +17,10 @@ export interface SecretsUiServices {
   /** Calls the secrets routes of the feature. */
   readonly api: SecretsApi;
   readonly notifications: NotificationsStart;
+  /** Gives the date format of the user. */
+  readonly uiSettings: Pick<IUiSettingsClient, 'get'>;
   /** Resolves the profile ids of the authors of a secret to their names. */
   readonly userProfile: Pick<UserProfileServiceStart, 'bulkGet'>;
-  /**
-   * Names the feature, such as `workflows`, to keep its cached secrets apart from those of
-   * another feature that shares the same query client.
-   */
-  readonly queryKey: string;
 }
 
 const SecretsUiContext = createContext<SecretsUiServices | null>(null);

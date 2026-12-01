@@ -16,10 +16,7 @@ import type {
 
 export type SecretsHttpError = IHttpFetchError<ResponseErrorBody>;
 
-/**
- * Calls the secrets routes of a feature. Each feature implements it for the routes it registers.
- * No call returns the value of a secret.
- */
+/** Calls the secrets routes that a feature registers, none of which returns the value of a secret. */
 export interface SecretsApi {
   readonly listSecrets: () => Promise<SecretsListResponse>;
   readonly createSecret: (params: CreateSecretParams) => Promise<SecretMetadata>;

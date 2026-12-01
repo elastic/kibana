@@ -39,18 +39,14 @@ describe('useCanManageSecrets', () => {
     expect(renderHook(() => useCanManageSecrets()).result.current).toBe(true);
   });
 
-  it('is false for a user with other workflows privileges only', () => {
+  it('is false without the capability, whether denied or missing while secrets are off', () => {
     setCapabilities({
       [WorkflowsManagementUiActions.manageSecrets]: false,
       [WorkflowsManagementUiActions.update]: true,
     });
-
     expect(renderHook(() => useCanManageSecrets()).result.current).toBe(false);
-  });
 
-  it('is false when the capability does not exist, which is the case while secrets are off', () => {
     setCapabilities({ [WorkflowsManagementUiActions.update]: true });
-
     expect(renderHook(() => useCanManageSecrets()).result.current).toBe(false);
   });
 });

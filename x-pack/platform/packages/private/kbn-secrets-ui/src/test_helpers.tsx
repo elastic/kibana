@@ -30,31 +30,32 @@ export const createSecretsApiMock = (): jest.Mocked<SecretsApi> => ({
 });
 
 /**
- * Wraps a test in what the hooks and components of the package need. Tests that share a query
- * client, such as two features on one page, pass the same one to both.
+ * Wraps a test in what the hooks and components of the package need. A test that drives the
+ * query client itself, such as to refetch, passes its own.
  */
 export const createSecretsUiWrapper = ({
   api,
-  queryKey = 'test',
   queryClient = createTestQueryClient(),
   userProfiles = [],
+  dateFormat = 'MMM D, YYYY @ HH:mm:ss.SSS',
 }: {
   api: SecretsApi;
-  queryKey?: string;
   queryClient?: QueryClient;
   /** The profiles that the authors of the secrets resolve to. */
   userProfiles?: UserProfile[];
+  dateFormat?: string;
 }) => {
   const notifications = notificationServiceMock.createStartContract();
   const bulkGet = jest.fn().mockResolvedValue(userProfiles);
+  const uiSettings = { get: jest.fn().mockReturnValue(dateFormat) };
   const Wrapper = ({ children }: PropsWithChildren<{}>) => (
     <I18nProvider>
       <QueryClientProvider client={queryClient}>
         <SecretsUiProvider
           api={api}
           notifications={notifications}
+          uiSettings={uiSettings}
           userProfile={{ bulkGet }}
-          queryKey={queryKey}
         >
           {children}
         </SecretsUiProvider>

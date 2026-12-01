@@ -32,10 +32,10 @@ export const DeleteSecretModal = ({ secret, onClose }: DeleteSecretModalProps) =
       onCancel={onClose}
       // A failure is reported in a toast, so the modal closes either way.
       onConfirm={() => deleteSecret.mutate({ name: secret.name }, { onSettled: onClose })}
-      cancelButtonText={i18n.translate('xpack.secretsUi.deleteModal.cancel', {
+      cancelButtonText={i18n.translate('xpack.secretsUi.deleteModal.cancelButtonLabel', {
         defaultMessage: 'Cancel',
       })}
-      confirmButtonText={i18n.translate('xpack.secretsUi.deleteModal.confirm', {
+      confirmButtonText={i18n.translate('xpack.secretsUi.deleteModal.confirmButtonLabel', {
         defaultMessage: 'Delete',
       })}
       buttonColor="danger"
@@ -44,9 +44,9 @@ export const DeleteSecretModal = ({ secret, onClose }: DeleteSecretModalProps) =
       data-test-subj="deleteSecretModal"
     >
       <EuiText size="s">
-        {i18n.translate('xpack.secretsUi.deleteModal.body', {
+        {i18n.translate('xpack.secretsUi.deleteModal.description', {
           defaultMessage:
-            'The secret and its value are deleted for good. Some workflows may start failing if they are using this secret.',
+            'The secret and its value are deleted for good. Anything that uses this secret may start failing.',
         })}
       </EuiText>
     </EuiConfirmModal>

@@ -29,7 +29,7 @@ export interface SecretFormValues {
  */
 const getTooLongError = ({ value, max }: { value: string; max: number }): string | undefined =>
   value.length > max
-    ? i18n.translate('xpack.secretsUi.form.tooLongError', {
+    ? i18n.translate('xpack.secretsUi.form.tooLongErrorMessage', {
         defaultMessage: 'Use at most {max} characters.',
         values: { max },
       })
@@ -63,13 +63,13 @@ export const getSecretNameError = ({
     return tooLong;
   }
   if (!isValidSecretName(name)) {
-    return i18n.translate('xpack.secretsUi.form.invalidNameError', {
+    return i18n.translate('xpack.secretsUi.form.invalidNameErrorMessage', {
       defaultMessage:
         'Use lowercase letters, numbers and underscores, and start with a letter or an underscore.',
     });
   }
   if (existingNames.includes(name)) {
-    return i18n.translate('xpack.secretsUi.form.takenNameError', {
+    return i18n.translate('xpack.secretsUi.form.takenNameErrorMessage', {
       defaultMessage: 'A secret named "{name}" already exists.',
       values: { name },
     });
@@ -97,7 +97,7 @@ export const getSecretValueError = ({
     return tooLong;
   }
   if (value.length < SECRET_VALUE_MIN_LENGTH) {
-    return i18n.translate('xpack.secretsUi.form.shortValueError', {
+    return i18n.translate('xpack.secretsUi.form.shortValueErrorMessage', {
       defaultMessage: 'The value must have at least {min} characters.',
       values: { min: SECRET_VALUE_MIN_LENGTH },
     });
