@@ -68332,7 +68332,6 @@
     "xpack.streams.streamDetailAttachmentView.addAttachmentButtonLabel": "Adicionar anexo",
     "xpack.streams.streamDetailCanvas.duplicateDestinationIdsErrorMessage": "Os IDs de destino devem ser únicos.",
     "xpack.streams.streamDetailCanvas.duplicateSourceIdsErrorMessage": "Os IDs de origem devem ser únicos.",
-    "xpack.streams.streamDetailCanvas.unitSavedSuccessTitle": "Unidade salva com sucesso",
     "xpack.streams.streamDetailDashboard.exportContent": "Exportar pacote de conteúdo",
     "xpack.streams.streamDetailDashboard.importContent": "Importar pacote de conteúdo",
     "xpack.streams.streamDetailDashboard.importContentFilePickerPrompt": "Solte um pacote de conteúdo .zip aqui para visualizar e importar.",

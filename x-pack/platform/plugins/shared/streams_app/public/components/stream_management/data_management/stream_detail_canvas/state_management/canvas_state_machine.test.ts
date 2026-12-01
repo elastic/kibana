@@ -661,20 +661,6 @@ describe('canvas id allocation', () => {
     );
     canvas.stop();
   });
-
-  it('reserves the displayed id of an unnamed saved source', async () => {
-    const { canvas, persist, sourcesRef } = await openSourceCreation();
-
-    sourcesRef.send({
-      type: 'source.create',
-      formData: { sourceType: 'otlp', sourceName: 'Intake', signals: ['logs'] },
-    });
-    await waitForUnitReady(canvas);
-
-    expect(persist).not.toHaveBeenCalled();
-    expect(sourcesRef.getSnapshot().matches({ configuring: 'supplyingConfiguration' })).toBe(true);
-    canvas.stop();
-  });
 });
 
 describe('canvas save', () => {
@@ -901,7 +887,7 @@ describe('canvas save', () => {
     ]);
 
     expect(await refuseToSave(processed, unhooked)).toBe(
-      'Reconnect each processing node to a destination or remove its processors before saving.'
+      'Connect each processing node to a destination before saving. To remove a processing node, delete all of its processors.'
     );
   });
 
@@ -945,7 +931,7 @@ describe('canvas save', () => {
     ]);
 
     expect(await refuseToSave(processed, unhooked)).toBe(
-      'Connect a source or a routing rule to each processing and routing node, or remove the disconnected nodes before saving.'
+      'Connect a source or a routing rule to each processing and routing node before saving. To remove a processing node, delete all of its processors.'
     );
   });
 

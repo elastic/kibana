@@ -949,16 +949,12 @@ function StreamsCanvasInner() {
                   source={selectedSource}
                   onClose={closeSourceFlyout}
                   onDelete={(id) => stageComponentDeletes([id], [])}
-                  isStaged={!savedUnit.unit.sources.some(({ id }) => id === selectedSource.id)}
                   isDeleteDisabled={isSaving}
                   readOnly={readOnly}
                 />
               )}
               {!readOnly && isCreateModalOpen && (
-                <CreateSourceModal
-                  sources={sourcesController}
-                  onClose={closeCreateModal}
-                />
+                <CreateSourceModal sources={sourcesController} onClose={closeCreateModal} />
               )}
               {!readOnly && isCreateDestinationModalOpen && (
                 <CreateDestinationModal

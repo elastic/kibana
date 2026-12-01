@@ -75,7 +75,6 @@ interface SourceDetailsFlyoutProps {
   onClose: () => void;
   onDelete?: (sourceId: string) => void;
   isDeleteDisabled?: boolean;
-  isStaged?: boolean;
   /** Hides API key management and deletion for users without the V2 manage privilege. */
   readOnly?: boolean;
 }
@@ -86,7 +85,6 @@ export const SourceDetailsFlyout = ({
   onClose,
   onDelete,
   isDeleteDisabled = false,
-  isStaged = false,
   readOnly = false,
 }: SourceDetailsFlyoutProps) => {
   const {
@@ -159,14 +157,6 @@ export const SourceDetailsFlyout = ({
           <EuiSpacer size="s" />
           <EuiDescriptionList compressed listItems={destinationLinks} />
           <EuiSpacer size="m" />
-          {isStaged ? (
-            <EuiText size="s" color="subdued">
-              <FormattedMessage
-                id="xpack.streams.sources.saveMapToUseSource"
-                defaultMessage="Save changes on the map to start using this source."
-              />
-            </EuiText>
-          ) : null}
           <SourceSetupInstructions
             source={source}
             apiKey={revealedApiKey?.encoded}

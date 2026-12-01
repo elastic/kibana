@@ -68309,7 +68309,6 @@
     "xpack.streams.streamDetailAttachmentView.addAttachmentButtonLabel": "添加附件",
     "xpack.streams.streamDetailCanvas.duplicateDestinationIdsErrorMessage": "目标 ID 必须唯一。",
     "xpack.streams.streamDetailCanvas.duplicateSourceIdsErrorMessage": "源 ID 必须唯一。",
-    "xpack.streams.streamDetailCanvas.unitSavedSuccessTitle": "单元已成功保存",
     "xpack.streams.streamDetailDashboard.exportContent": "导出内容包",
     "xpack.streams.streamDetailDashboard.importContent": "导入内容包",
     "xpack.streams.streamDetailDashboard.importContentFilePickerPrompt": "将内容包 .zip 文件拖放到此处即可预览和导入。",

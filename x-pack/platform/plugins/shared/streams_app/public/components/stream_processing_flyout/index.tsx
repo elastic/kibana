@@ -106,7 +106,6 @@ export function ProcessingFlyout({
 
   const isCatalogueUnsupported = unsupportedVersion !== undefined;
   const canEdit = editable && !isCatalogueUnsupported && !readOnly;
-  const isEditingSlot = canEdit && isEditing;
   // Steps are still listed from an unsupported catalogue, but nothing in it is interpreted, so the
   // list falls back to raw types for display names.
   const listCatalogue = useMemo(
@@ -187,36 +186,32 @@ export function ProcessingFlyout({
         />
       );
     }
+    if (steps.length === 0 && !isEditing) {
+      return <NoProcessorsPrompt canAdd={canEdit} onAddProcessor={createStep} />;
+    }
     return (
-      <>
-        {steps.length === 0 && !isEditingSlot ? (
-          <NoProcessorsPrompt canAdd={canEdit} onAddProcessor={createStep} />
-        ) : null}
-        {steps.length > 0 || isEditingSlot ? (
-          <ProcessorList
-            catalogue={listCatalogue}
-            steps={steps}
-            editingKey={editingKey}
-            isEditing={isEditingSlot}
-            newStepPosition={createPosition}
-            editable={canEdit && !isSaving}
-            telemetry={telemetry}
-            diagnostics={diagnostics}
-            sharedProcessorIds={sharedProcessorIds}
-            componentRefs={componentRefs}
-            checkComponent={checkComponent}
-            componentIds={componentIds}
-            onCreate={createStep}
-            onEdit={editStep}
-            onDelete={deleteStep}
-            onDuplicate={duplicateStep}
-            onMove={moveStep}
-            onCommit={commitStep}
-            onCancel={cancelStep}
-            onChange={changeStep}
-          />
-        ) : null}
-      </>
+      <ProcessorList
+        catalogue={listCatalogue}
+        steps={steps}
+        editingKey={editingKey}
+        isEditing={isEditing}
+        newStepPosition={createPosition}
+        editable={canEdit && !isSaving}
+        telemetry={telemetry}
+        diagnostics={diagnostics}
+        sharedProcessorIds={sharedProcessorIds}
+        componentRefs={componentRefs}
+        checkComponent={checkComponent}
+        componentIds={componentIds}
+        onCreate={createStep}
+        onEdit={editStep}
+        onDelete={deleteStep}
+        onDuplicate={duplicateStep}
+        onMove={moveStep}
+        onCommit={commitStep}
+        onCancel={cancelStep}
+        onChange={changeStep}
+      />
     );
   };
 
@@ -398,8 +393,8 @@ export function ProcessingFlyout({
           <EuiFlexItem grow={false}>
             <ApplyToMapButton
               isApplying={isSaving}
-              isDisabled={!canEdit || !hasChanges || isEditingSlot}
-              isEditing={isEditingSlot}
+              isDisabled={!canEdit || !hasChanges || isEditing}
+              isEditing={isEditing}
               onClick={() => ref.send({ type: 'flyout.save' })}
             />
           </EuiFlexItem>

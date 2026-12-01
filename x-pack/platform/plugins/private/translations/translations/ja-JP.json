@@ -68323,7 +68323,6 @@
     "xpack.streams.streamDetailAttachmentView.addAttachmentButtonLabel": "添付ファイルを追加",
     "xpack.streams.streamDetailCanvas.duplicateDestinationIdsErrorMessage": "宛先 ID は一意でなければなりません。",
     "xpack.streams.streamDetailCanvas.duplicateSourceIdsErrorMessage": "ソース ID は一意でなければなりません。",
-    "xpack.streams.streamDetailCanvas.unitSavedSuccessTitle": "ユニットが正常に保存されました",
     "xpack.streams.streamDetailDashboard.exportContent": "コンテンツパックをエクスポート",
     "xpack.streams.streamDetailDashboard.importContent": "コンテンツパックをインポート",
     "xpack.streams.streamDetailDashboard.importContentFilePickerPrompt": "コンテンツパックの.zipファイルをドロップして、プレビューおよびインポートしてください。",

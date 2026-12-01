@@ -68143,7 +68143,6 @@
     "xpack.streams.streamDetailAttachmentView.addAttachmentButtonLabel": "Anhang hinzufügen",
     "xpack.streams.streamDetailCanvas.duplicateDestinationIdsErrorMessage": "Ziel-IDs müssen eindeutig sein.",
     "xpack.streams.streamDetailCanvas.duplicateSourceIdsErrorMessage": "Quell-IDs müssen eindeutig sein.",
-    "xpack.streams.streamDetailCanvas.unitSavedSuccessTitle": "Einheit erfolgreich gespeichert",
     "xpack.streams.streamDetailDashboard.exportContent": "Inhaltspaket exportieren",
     "xpack.streams.streamDetailDashboard.importContent": "Inhaltspaket importieren",
     "xpack.streams.streamDetailDashboard.importContentFilePickerPrompt": "Legen Sie hier ein Content-Paket (.zip) ab, um eine Vorschau anzusehen und es zu importieren.",

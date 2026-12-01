@@ -115,7 +115,9 @@ const getProcessingDraft = (
   event: ProcessingSaveRequest
 ): ProcessingDraftResult => {
   const cached = draftsBySaveEvent.get(event);
-  if (cached) return cached;
+  if (cached) {
+    return cached;
+  }
   const result = draftProcessing(context, event);
   draftsBySaveEvent.set(event, result);
   return result;
@@ -132,7 +134,9 @@ export const getProcessingStageUpdate = ({
     return {};
   }
   const draft = getProcessingDraft(context, event);
-  if (!draft.ok) return {};
+  if (!draft.ok) {
+    return {};
+  }
   return {
     nextUnit: isEqual(draft.unit, context.unit) ? context.unit : draft.unit,
     processingDiagnostics: context.processingDiagnostics?.filter(({ processorId }) => {

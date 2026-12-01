@@ -37,7 +37,7 @@ const getSourceNameValidationError = ({
   }
 
   return getUnitSources(unitDefinition).some(
-    ({ id, name }) => normalizeSourceName(name ?? id) === normalizedSourceName
+    ({ name }) => name && normalizeSourceName(name) === normalizedSourceName
   )
     ? 'duplicate'
     : undefined;

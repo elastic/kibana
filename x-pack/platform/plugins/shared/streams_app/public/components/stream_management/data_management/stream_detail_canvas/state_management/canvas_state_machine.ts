@@ -131,6 +131,8 @@ const COMPONENT_CHANGE_TRANSITIONS = [
       'syncNextUnitToSources',
     ],
   },
+  // The Map stages deletes itself, so it never reaches this. It undoes a delete a child
+  // machine made on its own.
   { actions: ['syncNextUnitToSources', 'syncNextUnitToDestinations'] },
 ] as const;
 
@@ -854,7 +856,7 @@ async function validateCanvasUnitDefinition({
     throw new Error(
       i18n.translate('xpack.streams.streamDetailCanvas.unconnectedProcessingErrorMessage', {
         defaultMessage:
-          'Reconnect each processing node to a destination or remove its processors before saving.',
+          'Connect each processing node to a destination before saving. To remove a processing node, delete all of its processors.',
       })
     );
   }
@@ -862,7 +864,7 @@ async function validateCanvasUnitDefinition({
     throw new Error(
       i18n.translate('xpack.streams.streamDetailCanvas.unreachableProcessingErrorMessage', {
         defaultMessage:
-          'Connect a source or a routing rule to each processing and routing node, or remove the disconnected nodes before saving.',
+          'Connect a source or a routing rule to each processing and routing node before saving. To remove a processing node, delete all of its processors.',
       })
     );
   }
@@ -1046,7 +1048,7 @@ function createResetHistoryAction(createHistoryRef: CanvasCreateHistoryRef) {
 function createNotifyUnitSavedAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
   return () => {
     core.notifications.toasts.addSuccess({
-      title: i18n.translate('xpack.streams.streamDetailCanvas.unitSavedSuccessTitle', {
+      title: i18n.translate('xpack.streams.streamDetailCanvas.mapSavedSuccessTitle', {
         defaultMessage: 'Map saved',
       }),
     });

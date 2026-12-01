@@ -19,6 +19,20 @@ export interface ProcessingDiagnostic extends Pick<StreamsUnit.Diagnostic, 'code
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+// The distributor locates a processor by its index in the unit document, which is stable because
+// the unit is serialized in the order it is traced against here. Compiler errors carry a JSON
+// pointer such as `/processors/1/config/0`; schema violations have no pointer and start their
+// message with the dotted location instead, `processors.1.config.0...: ...`.
+const PROCESSOR_POINTER = /^\/processors\/(\d+)(?:\/|$)/;
+const PROCESSOR_LOCATION_PREFIX = /^processors\.(\d+)(?:[.:\s]|$)/;
+
+const readProcessorIndex = (path: string | undefined, message: string): number | undefined => {
+  const index = path
+    ? PROCESSOR_POINTER.exec(path)?.[1]
+    : PROCESSOR_LOCATION_PREFIX.exec(message)?.[1];
+  return index === undefined ? undefined : Number(index);
+};
+
 /** The diagnostics the streams unit route returns in the body of a rejected save. */
 const readDiagnostics = (error: unknown): unknown[] => {
   if (!isHttpFetchError(error)) {
@@ -32,7 +46,7 @@ const readDiagnostics = (error: unknown): unknown[] => {
 
 /** Maps diagnostics from the published processor order back to the staged processor IDs. */
 export const getProcessingDiagnostics = (
-  error: Parameters<typeof readDiagnostics>[0],
+  error: unknown,
   staged: Unit
 ): ProcessingDiagnostic[] => {
   const processors = toPublishedUnit(staged).unit.processors ?? [];
@@ -41,11 +55,8 @@ export const getProcessingDiagnostics = (
       return [];
     }
     const { code, message, path } = diagnostic;
-    const index =
-      typeof path === 'string'
-        ? /^\/processors\/(\d+)(?:\/|$)/.exec(path)?.[1]
-        : /^processors\.(\d+)(?:[.:\s]|$)/.exec(message)?.[1];
-    const processor = index === undefined ? undefined : processors[Number(index)];
+    const index = readProcessorIndex(typeof path === 'string' ? path : undefined, message);
+    const processor = index === undefined ? undefined : processors[index];
     return processor
       ? [{ code: typeof code === 'string' ? code : '', message, processorId: processor.id }]
       : [];
