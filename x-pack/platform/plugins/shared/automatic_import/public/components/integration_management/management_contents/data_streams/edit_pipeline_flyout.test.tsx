@@ -1181,6 +1181,29 @@ describe('EditPipelineFlyout', () => {
       expect(mockSelectPipelineTab).not.toHaveBeenCalled();
     });
 
+    it('clears a preview error that needs a pipeline fix once the text is undone', async () => {
+      mockApplyEdits.mockResolvedValueOnce({
+        status: 'failure',
+        field_errors: [{ name: 'test.text', issue: 'approved_field_locked' }],
+      });
+      mockUIState.selectedPipelineTab = 'pipeline';
+      render(<EditPipelineFlyout {...defaultProps} />);
+      mockEditorValue.current = screen.getByTestId('code-editor').textContent ?? '';
+
+      await userEvent.click(screen.getByTestId('code-editor-change'));
+      await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
+      expect(await screen.findByTestId('editPipelineFlyoutFieldErrors')).toBeInTheDocument();
+
+      // The failed text's types aren't staged, so the undo leaves nothing to save.
+      fireEvent.click(screen.getByTestId('code-editor-set'));
+      expect(screen.getByTestId('editPipelineFlyoutSaveButton')).toBeDisabled();
+      await waitFor(
+        () => expect(screen.queryByTestId('editPipelineFlyoutFieldErrors')).not.toBeInTheDocument(),
+        { timeout: 2000 }
+      );
+      expect(mockApplyEdits).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps invalid JSON on the pipeline tab without calling the server', async () => {
       mockUIState.selectedPipelineTab = 'pipeline';
       render(<EditPipelineFlyout {...defaultProps} />);

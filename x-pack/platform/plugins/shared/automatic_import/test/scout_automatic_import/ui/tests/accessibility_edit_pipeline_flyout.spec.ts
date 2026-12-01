@@ -131,8 +131,12 @@ test.describe(
       // Open a custom field's type picker and its options, so the scan covers the editing controls.
       await page.testSubj.click('mappingEditorEditType-custom.bytes');
       await page.testSubj.click('mappingEditorInlineTypeSelect-custom.bytes');
-      await expect(page.testSubj.locator('mappingEditorTypeOption-long')).toBeVisible();
       // The option list renders outside the flyout, so it's scanned separately.
+      await expect(
+        page.testSubj
+          .locator('mappingEditorTypeSelectPanel')
+          .locator('[data-test-subj="mappingEditorTypeOption-long"]')
+      ).toBeVisible();
       const { violations } = await page.checkA11y({
         include: [
           '[data-test-subj="editPipelineFlyout"]',

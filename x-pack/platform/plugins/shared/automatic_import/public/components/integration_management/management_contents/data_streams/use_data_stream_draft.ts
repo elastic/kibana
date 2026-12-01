@@ -396,10 +396,12 @@ export const useDataStreamDraft = ({
         dryRun: true,
       });
       if (response.status === 'failure') {
-        // The failed types are staged, so undoing the text doesn't clear their errors.
-        setPendingTypes(pending);
-        applyFailure(response, pending, false);
-        return isFixableInTable(response, fieldMappings, isDataStreamApproved);
+        // Errors the Table can fix stage their types there, so undoing the text keeps them. Other
+        // errors keep the pipeline editor open and belong to its text.
+        const isFixable = isFixableInTable(response, fieldMappings, isDataStreamApproved);
+        if (isFixable) setPendingTypes(pending);
+        applyFailure(response, pending, !isFixable);
+        return isFixable;
       }
       applyPreview(response, pipelineText, parsed);
       return true;
