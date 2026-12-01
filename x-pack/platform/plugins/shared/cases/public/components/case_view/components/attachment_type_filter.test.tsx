@@ -63,6 +63,7 @@ const caseWithAlerts: CaseUI = {
 
 const caseWithObservables: CaseUI = {
   ...caseWithAlerts,
+  totalObservables: 1,
   observables: [
     {
       id: 'obs-1',
@@ -139,6 +140,28 @@ describe('AttachmentTypeFilter', () => {
     renderWithTestingProviders(
       <AttachmentTypeFilter
         caseData={caseWithObservables}
+        selectedAttachmentTypes={[]}
+        onAttachmentTypesChange={onAttachmentTypesChange}
+      />,
+      {
+        wrapperProps: {
+          unifiedAttachmentTypeRegistry: buildRegistry(),
+          license: platinumLicense,
+        },
+      }
+    );
+
+    await userEvent.click(screen.getByTestId('options-filter-popover-button-attachmentType'));
+
+    expect(
+      await screen.findByTestId('options-filter-popover-item-observables')
+    ).toBeInTheDocument();
+  });
+
+  it('shows the Observables option when the case response lists none of the observables it holds', async () => {
+    renderWithTestingProviders(
+      <AttachmentTypeFilter
+        caseData={{ ...caseWithAlerts, observables: [], totalObservables: 3 }}
         selectedAttachmentTypes={[]}
         onAttachmentTypesChange={onAttachmentTypesChange}
       />,
