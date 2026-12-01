@@ -1262,7 +1262,7 @@ describe('WorkflowTaskManager', () => {
       expect(mockTaskManager.schedule).not.toHaveBeenCalled();
     });
 
-    it('requests an immediate claim on every fallback when asked to', async () => {
+    it('requests an interactive immediate claim on every fallback when asked to', async () => {
       mockTaskManager.runSoon.mockRejectedValueOnce(
         SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'wake')
       );
@@ -1273,7 +1273,7 @@ describe('WorkflowTaskManager', () => {
 
       await workflowTaskManager.runExistingResumeTask('exec', { requestImmediateClaim: true });
 
-      const nudge = { requestImmediateClaim: true };
+      const nudge = { priority: TaskPriority.UserInteractive, requestImmediateClaim: true };
       expect(mockTaskManager.runSoon.mock.calls).toEqual([
         [getWorkflowWakeTaskId('exec'), nudge],
         [getWorkflowGlobalTimeoutResumeTaskId('exec'), nudge],

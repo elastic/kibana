@@ -348,7 +348,7 @@ describe('workflow:resume task runner event fields', () => {
     );
   });
 
-  it('requests an immediate claim when a fast-resume parent is woken after its child', async () => {
+  it('requests an interactive immediate claim when a fast-resume parent is woken after its child', async () => {
     setupPlugin();
     mockGetWorkflowExecutionById.mockResolvedValue({
       status: 'waiting_for_child',
@@ -365,11 +365,10 @@ describe('workflow:resume task runner event fields', () => {
       })
     );
 
-    await runner.run();
-
+    expect(await runner.run()).toMatchObject({ priority: TaskPriority.UserInteractive });
     expect(taskManagerStart.runSoon).toHaveBeenLastCalledWith(
       getWorkflowImmediateResumeTaskId('fast-parent'),
-      { requestImmediateClaim: true }
+      { priority: TaskPriority.UserInteractive, requestImmediateClaim: true }
     );
   });
 

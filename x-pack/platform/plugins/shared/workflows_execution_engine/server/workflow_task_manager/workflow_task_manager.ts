@@ -87,7 +87,8 @@ const toRunSoonOptions = ({
 }): RunSoonOptions | undefined =>
   isUserInteractive || requestImmediateClaim
     ? {
-        ...(isUserInteractive ? { priority: TaskPriority.UserInteractive } : {}),
+        // A fast resume runs in the interactive lane, so a nudged claim is never queued behind it.
+        priority: TaskPriority.UserInteractive,
         ...(requestImmediateClaim ? { requestImmediateClaim: true } : {}),
       }
     : undefined;

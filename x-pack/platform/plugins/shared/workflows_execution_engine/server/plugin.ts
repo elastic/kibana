@@ -818,10 +818,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     );
                     return;
                   }
-                  isUserInteractive =
-                    execution.context?.pendingInteractiveResume === true &&
-                    execution.context?.resumeInput != null;
                   requestImmediateClaim = isFastResume(execution.context);
+                  isUserInteractive =
+                    requestImmediateClaim ||
+                    (execution.context?.pendingInteractiveResume === true &&
+                      execution.context?.resumeInput != null);
                 }
                 const workflowTaskManager = new WorkflowTaskManager(pluginsStart.taskManager);
                 const accepted = await workflowTaskManager.tryRunImmediateResume({
