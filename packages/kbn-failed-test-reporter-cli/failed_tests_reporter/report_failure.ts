@@ -37,19 +37,38 @@ function redactHostnameSuffix(text: string, suffix: string): string {
 
 const REDACT_HOST_SUFFIXES = ['found.no', 'elastic.co', 'qa.elastic.cloud'] as const;
 
+/** Kept out of the redaction so the failure still says how the request authenticated. */
+const AUTH_SCHEME = String.raw`(?:ApiKey|Bearer|Basic|Token|Digest|AWS4-HMAC-SHA256)`;
+
+/** Horizontal whitespace only: a credential must never be matched across a line break. */
+const BLANK = String.raw`[^\S\r\n]`;
+
 /**
- * An `Authorization` header and its credential, as a failure prints it: a JSON-quoted
- * `"authorization": "ApiKey …"` or a bare `Authorization: Bearer …` header line. The scheme is
- * captured separately so it survives redaction and the failure stays readable.
+ * `"authorization": "ApiKey …"`, as a serialized request prints it. The value runs to the closing
+ * quote rather than to the first comma, so comma-separated Digest and SigV4 credentials are
+ * redacted whole.
  */
-const AUTHORIZATION_RE =
-  /(['"]?authorization['"]?\s*[:=]\s*['"]?)((?:ApiKey|Bearer|Basic|Token|Digest)\s+)?([^'"\r\n,}]+)/gi;
+const QUOTED_AUTHORIZATION_RE = new RegExp(
+  String.raw`(["']authorization["']${BLANK}*[:=]${BLANK}*)(["'])(${AUTH_SCHEME}${BLANK}+)?([^"'\r\n]*)`,
+  'gi'
+);
+
+/** `Authorization: Bearer …`, as a raw header line prints it; the value runs to the line end. */
+const BARE_AUTHORIZATION_RE = new RegExp(
+  String.raw`(\bauthorization${BLANK}*[:=]${BLANK}*)(${AUTH_SCHEME}${BLANK}+)?([^\r\n]*)`,
+  'gi'
+);
 
 function redactAuthorizationHeaders(text: string): string {
-  return text.replace(
-    AUTHORIZATION_RE,
-    (_match, prefix, scheme = '') => `${prefix}${scheme}<redacted>`
-  );
+  return text
+    .replace(
+      QUOTED_AUTHORIZATION_RE,
+      (_match, prefix, quote, scheme = '') => `${prefix}${quote}${scheme}<redacted>`
+    )
+    .replace(
+      BARE_AUTHORIZATION_RE,
+      (_match, prefix, scheme = '') => `${prefix}${scheme}<redacted>`
+    );
 }
 
 /**
@@ -57,12 +76,14 @@ function redactAuthorizationHeaders(text: string): string {
  * credentials from text posted to public GitHub issues.
  */
 export function redactSensitiveGithubFailureText(text: string): string {
-  let out = text.replace(/\bconsole\.qa\.cld\.elstc\.co\b/g, '<redacted>');
+  // Credentials go first: the email pattern can otherwise consume the header name along with an
+  // `@elastic.co` username, leaving the rest of the credential with nothing left to match on.
+  let out = redactAuthorizationHeaders(text);
+  out = out.replace(/\bconsole\.qa\.cld\.elstc\.co\b/g, '<redacted>');
   for (const suffix of REDACT_HOST_SUFFIXES) {
     out = redactHostnameSuffix(out, suffix);
   }
-  out = out.replace(/\S+@elastic\.co\b/g, '<redacted>@elastic.co');
-  return redactAuthorizationHeaders(out);
+  return out.replace(/\S+@elastic\.co\b/g, '<redacted>@elastic.co');
 }
 
 function truncateFailureBody(failure: string, maxCharacters: number = 8192): string {

@@ -103,6 +103,34 @@ describe('redactSensitiveGithubFailureText()', () => {
       '"Authorization": "<redacted>"'
     );
   });
+
+  it('redacts a whole comma-separated credential, not just up to the first comma', () => {
+    expect(
+      redactSensitiveGithubFailureText(
+        'Authorization: Digest username="u", nonce="abc", response="fake-hash"'
+      )
+    ).toBe('Authorization: Digest <redacted>');
+    expect(
+      redactSensitiveGithubFailureText(
+        'Authorization: AWS4-HMAC-SHA256 Credential=AK/x, SignedHeaders=h, Signature=fake-signature'
+      )
+    ).toBe('Authorization: AWS4-HMAC-SHA256 <redacted>');
+  });
+
+  it('does not let an empty Authorization value consume the next header', () => {
+    const out = redactSensitiveGithubFailureText('"authorization": "Bearer\n"kbn-xsrf": "true"');
+
+    expect(out).toContain('"kbn-xsrf": "true"');
+  });
+
+  it('redacts a credential whose username looks like an @elastic.co email', () => {
+    const out = redactSensitiveGithubFailureText(
+      '{"authorization":"svc-user@elastic.co:fake-password"}'
+    );
+
+    expect(out).toBe('{"authorization":"<redacted>"}');
+    expect(out).not.toContain('fake-password');
+  });
 });
 
 describe('createFailureIssue()', () => {
