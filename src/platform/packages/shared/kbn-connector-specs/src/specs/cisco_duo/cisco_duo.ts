@@ -295,8 +295,9 @@ export const CiscoDuo: ConnectorSpec = {
             ['maxtime', input.maxtime ?? Date.now()],
             ['limit', input.limit],
             // Duo's v2 log endpoint takes next_offset as a single comma-joined value
-            // (e.g. next_offset=<ms>,<txid>), not repeat-encoded.
-            ['next_offset', input.next_offset?.join(',')],
+            // (e.g. next_offset=<ms>,<txid>), not repeat-encoded. Omit for empty arrays
+            // so we don't send next_offset= on the first-page request.
+            ['next_offset', input.next_offset?.length ? input.next_offset.join(',') : undefined],
             ['sort', input.sort],
             ['users', input.users],
             ['results', input.results],
@@ -535,7 +536,7 @@ export const CiscoDuo: ConnectorSpec = {
             ['mintime', input.mintime],
             ['maxtime', input.maxtime ?? Date.now()],
             ['limit', input.limit],
-            ['next_offset', input.next_offset?.join(',')],
+            ['next_offset', input.next_offset?.length ? input.next_offset.join(',') : undefined],
             ['sort', input.sort],
           ]);
           const body = await duoRequest(ctx, {
@@ -652,7 +653,7 @@ export const CiscoDuo: ConnectorSpec = {
             ['mintime', input.mintime],
             ['maxtime', input.maxtime ?? Date.now()],
             ['limit', input.limit],
-            ['next_offset', input.next_offset?.join(',')],
+            ['next_offset', input.next_offset?.length ? input.next_offset.join(',') : undefined],
             ['sort', input.sort],
           ]);
           const body = await duoRequest(ctx, {

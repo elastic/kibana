@@ -467,7 +467,9 @@ describe('Cisco Duo connector', () => {
     });
 
     it('uses repeat encoding for array filters (users, results, factors)', async () => {
-      // Duo requires repeat encoding: users=DU1&users=DU2, not users[]=DU1&users[]=DU2
+      // Duo requires repeat encoding: users=DU1&users=DU2, not users[]=DU1&users[]=DU2.
+      // This test verifies the paramsSerializer setting AND the wire format for all three
+      // filter arrays so a regression in any of them is caught.
       const request = jest
         .fn()
         .mockResolvedValue(OK_RESPONSE({ authlogs: [], metadata: { total_objects: 0 } }));
@@ -489,10 +491,18 @@ describe('Cisco Duo connector', () => {
         )
       );
       const qs = searchParams.toString();
+      // users — repeat, no brackets
       expect(qs).toContain('users=DU1');
       expect(qs).toContain('users=DU2');
-      expect(qs).not.toMatch(/users%5B/); // no users[
-      expect(qs).not.toMatch(/users\[/); // no users[
+      expect(qs).not.toMatch(/users%5B|users\[/);
+      // results — repeat, no brackets
+      expect(qs).toContain('results=success');
+      expect(qs).toContain('results=denied');
+      expect(qs).not.toMatch(/results%5B|results\[/);
+      // factors — repeat, no brackets
+      expect(qs).toContain('factors=push');
+      expect(qs).toContain('factors=phone');
+      expect(qs).not.toMatch(/factors%5B|factors\[/);
     });
 
     it('sends next_offset as a single comma-joined value (wire format)', async () => {
@@ -512,6 +522,18 @@ describe('Cisco Duo connector', () => {
         )
       );
       expect(searchParams.getAll('next_offset')).toEqual(['1700000000000,abc-txid-123']);
+    });
+
+    it('omits next_offset when passed as an empty array (first-page request)', async () => {
+      // An empty array must not send next_offset= (invalid cursor); it should be omitted.
+      const request = jest.fn().mockResolvedValue(OK_RESPONSE({ authlogs: [], metadata: {} }));
+      const ctx = mockCtx({ request });
+      await CiscoDuo.actions.getAuthenticationLogs.handler(ctx, {
+        mintime: 1700000000000,
+        next_offset: [],
+      });
+      const callConfig = request.mock.calls[0][0];
+      expect(callConfig.params).not.toHaveProperty('next_offset');
     });
   });
 
