@@ -199,6 +199,16 @@ describe('buildHypothesisGraph', () => {
       const graph = buildHypothesisGraph(many, { isHypothesesExpanded: true });
 
       expect(shownHypotheses(graph)).toEqual([2, 1, 0, 4, 3, 5]);
+      // The card stays where it was clicked, ahead of the hypotheses it revealed.
+      expect(kinds(graph).slice(2, 9)).toEqual([
+        'hypothesis',
+        'hypothesis',
+        'hypothesis',
+        'moreHypotheses',
+        'hypothesis',
+        'hypothesis',
+        'hypothesis',
+      ]);
       expect(graph.nodes.find(({ data }) => data.kind === 'moreHypotheses')?.data).toMatchObject({
         isExpanded: true,
       });

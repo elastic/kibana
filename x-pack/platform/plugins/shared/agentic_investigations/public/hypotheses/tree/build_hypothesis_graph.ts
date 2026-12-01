@@ -212,7 +212,25 @@ export const buildHypothesisGraph = (
     createEdge(HYPOTHESIS_TREE_NODE_IDS.trigger, HYPOTHESIS_TREE_NODE_IDS.hypotheses, hasWinner),
   ];
 
+  const moreHypothesesNode: HypothesisGraphNode | undefined = isCollapsible
+    ? {
+        id: HYPOTHESIS_TREE_NODE_IDS.moreHypotheses,
+        data: {
+          kind: 'moreHypotheses',
+          total: hypotheses.length,
+          hiddenCount: hiddenHypotheses.length,
+          hiddenCounts: getHypothesisStatusCounts(hiddenHypotheses),
+          isExpanded: !isCollapsed,
+        },
+      }
+    : undefined;
+
   shownIndexes.forEach((index, rowIndex) => {
+    // Expanded, the card stays where it was clicked and the revealed hypotheses follow it, so it
+    // stays in view and the next Tab reaches the first of them.
+    if (moreHypothesesNode && rowIndex === collapsedCount) {
+      nodes.push(moreHypothesesNode);
+    }
     const id = getHypothesisNodeId(index);
     const isWinner = hasWinner && index === winnerIndex;
     nodes.push({
@@ -222,27 +240,16 @@ export const buildHypothesisGraph = (
     edges.push(createEdge(HYPOTHESIS_TREE_NODE_IDS.hypotheses, id, isWinner));
   });
 
-  if (isCollapsible) {
-    nodes.push({
-      id: HYPOTHESIS_TREE_NODE_IDS.moreHypotheses,
-      data: {
-        kind: 'moreHypotheses',
-        total: hypotheses.length,
-        hiddenCount: hiddenHypotheses.length,
-        hiddenCounts: getHypothesisStatusCounts(hiddenHypotheses),
-        isExpanded: !isCollapsed,
-      },
-    });
-    // Once expanded, the card only collapses the row again and stands for no hypothesis.
-    if (isCollapsed) {
-      edges.push(
-        createEdge(
-          HYPOTHESIS_TREE_NODE_IDS.hypotheses,
-          HYPOTHESIS_TREE_NODE_IDS.moreHypotheses,
-          false
-        )
-      );
-    }
+  // Once expanded, the card only collapses the row again and stands for no hypothesis.
+  if (moreHypothesesNode && isCollapsed) {
+    nodes.push(moreHypothesesNode);
+    edges.push(
+      createEdge(
+        HYPOTHESIS_TREE_NODE_IDS.hypotheses,
+        HYPOTHESIS_TREE_NODE_IDS.moreHypotheses,
+        false
+      )
+    );
   }
 
   if (isRunning) {

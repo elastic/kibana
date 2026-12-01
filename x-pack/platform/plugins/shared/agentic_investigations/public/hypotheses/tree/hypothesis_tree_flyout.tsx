@@ -323,10 +323,14 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         return;
       }
       if (node.data.kind === 'moreHypotheses') {
-        // Collapsing can hide the open hypothesis, so its details close with it.
-        const selected = graph.nodes.find((candidate) => candidate.id === selectedNodeId);
-        if (node.data.isExpanded && selected?.data.kind === 'hypothesis') {
-          setSelectedNodeId(null);
+        const isFoldingOpenHypothesis =
+          node.data.isExpanded &&
+          selectedNodeId !== null &&
+          !buildHypothesisGraph(input, { isActionsExpanded }).nodes.some(
+            (candidate) => candidate.id === selectedNodeId
+          );
+        if (isFoldingOpenHypothesis) {
+          clearSelection();
         }
         setIsHypothesesExpanded(!node.data.isExpanded);
         return;
@@ -339,7 +343,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       setSelectedActionIndex(node.data.kind === 'actions' ? 0 : null);
       centreOnNode(id);
     },
-    [centreOnNode, clearSelection, graph.nodes, selectedNodeId]
+    [centreOnNode, clearSelection, graph.nodes, input, isActionsExpanded, selectedNodeId]
   );
 
   const handleNodeClick: NodeMouseHandler<HypothesisTreeFlowNode> = useCallback(
