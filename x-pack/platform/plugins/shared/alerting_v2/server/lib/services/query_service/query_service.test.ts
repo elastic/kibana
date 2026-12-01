@@ -114,6 +114,17 @@ describe('QueryService', () => {
       );
     });
 
+    it('forwards requestTimeout to the transport options', async () => {
+      mockEsClient.esql.query.mockResolvedValue(mockResponse);
+
+      await queryService.executeQuery({ query: mockQuery, requestTimeout: 60_000 });
+
+      expect(mockEsClient.esql.query).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ requestTimeout: 60_000 })
+      );
+    });
+
     it('should throw and log an error when query fails', async () => {
       mockEsClient.esql.query.mockRejectedValue(new Error('Query failed'));
 
@@ -536,17 +547,19 @@ describe('QueryService', () => {
       );
     });
 
-    it('forwards maxResponseSize to the transport options', async () => {
+    it('forwards maxResponseSize and requestTimeout to the transport options', async () => {
       mockEsClient.esql.query.mockResolvedValue({
         columns: [{ name: 'host', type: 'keyword' }],
         values: [['host-a']],
       });
 
       const maxResponseSize = 1024;
+      const requestTimeout = 60_000;
 
       for await (const _batch of queryService.executeQueryStream({
         query: mockQuery,
         maxResponseSize,
+        requestTimeout,
       })) {
         /** do nothing */
       }
@@ -558,7 +571,7 @@ describe('QueryService', () => {
           filter: undefined,
           params: undefined,
         },
-        expect.objectContaining({ maxResponseSize })
+        expect.objectContaining({ maxResponseSize, requestTimeout })
       );
     });
 

@@ -126,6 +126,26 @@ describe('FetchAlertsStep', () => {
     );
   });
 
+  it('overrides the transport timeout with dispatcher.run.timeout so the tick deadline aborts a slow scan first', async () => {
+    const { queryService, mockEsClient } = createQueryService();
+    const step = new FetchAlertsStep(
+      queryService,
+      MOCK_KIBANA_BASE_URL,
+      createDispatcherConfigService({ run: { timeout: '2m' } }),
+      telemetry
+    );
+
+    mockEsClient.esql.query.mockResolvedValueOnce(createDispatchableAlertEventsResponse([]));
+
+    const state = createDispatcherPipelineState();
+    await step.execute(state, logger);
+
+    expect(mockEsClient.esql.query).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ signal: state.input.signal, requestTimeout: 120_000 })
+    );
+  });
+
   it('caps the scan at dispatcher.run.alerts.max and flags a full batch as truncated', async () => {
     const { queryService, mockEsClient } = createQueryService();
     const step = new FetchAlertsStep(

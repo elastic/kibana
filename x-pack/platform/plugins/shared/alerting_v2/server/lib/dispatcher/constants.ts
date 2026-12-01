@@ -33,7 +33,9 @@ export const MAX_WINDOW_MINUTES = 15;
 export const MAX_WINDOW_SHRINK_LEVEL = 5;
 
 /** Computes the scan overlap and span in ms for a shrink level in `[0, MAX_WINDOW_SHRINK_LEVEL]`. */
-export const getScanWindowMs = (windowShrinkLevel: number): { overlapMs: number; spanMs: number } => {
+export const getScanWindowMs = (
+  windowShrinkLevel: number
+): { overlapMs: number; spanMs: number } => {
   const divisor = 2 ** windowShrinkLevel;
   return {
     overlapMs: (OVERLAP_WINDOW_MINUTES * 60_000) / divisor,

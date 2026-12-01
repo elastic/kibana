@@ -22,6 +22,7 @@ import type { LoggerServiceContract } from '../../services/logger_service/logger
 import { ALERTING_LOG_CODES } from '../../errors/error_codes';
 import { isEsqlSubPlanTooLargeError } from '../../errors/esql_sub_plan_too_large_error';
 import { PRE_FETCH_STUCK_ADVANCE_LAG_MS } from '../constants';
+import { parseDurationToMs } from '../../duration';
 import { ConfigService } from '../../services/config_service/config_service';
 import { buildAlertDetailsUrl } from '../alert_details_url';
 import { KibanaBaseUrlToken } from '../tokens';
@@ -47,6 +48,7 @@ export const FETCH_ALERTS_STEP_NAME = 'fetch_alerts';
 export class FetchAlertsStep implements DispatcherStep {
   public readonly name = FETCH_ALERTS_STEP_NAME;
   private readonly alertsPerTick: number;
+  private readonly requestTimeoutMs: number;
 
   constructor(
     @inject(QueryServiceInternalToken) private readonly queryService: QueryServiceContract,
@@ -55,6 +57,7 @@ export class FetchAlertsStep implements DispatcherStep {
     @inject(DispatcherTelemetryToken) private readonly telemetry: DispatcherTelemetryContract
   ) {
     this.alertsPerTick = configService.get('dispatcher.run.alerts.max');
+    this.requestTimeoutMs = parseDurationToMs(configService.get('dispatcher.run.timeout'));
   }
 
   public async execute(
@@ -79,6 +82,10 @@ export class FetchAlertsStep implements DispatcherStep {
           },
         },
         abortSignal: signal,
+        // The transport default (`elasticsearch.requestTimeout`, 30s) is shorter
+        // than the tick deadline. A transport timeout would throw instead of
+        // aborting, so a slow scan would never shrink the scan window.
+        requestTimeout: this.requestTimeoutMs,
       });
     } catch (err) {
       if (isEsqlSubPlanTooLargeError(err)) {

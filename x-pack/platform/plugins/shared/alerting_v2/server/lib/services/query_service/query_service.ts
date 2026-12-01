@@ -34,6 +34,8 @@ export interface ExecuteQueryParams {
   abortSignal?: AbortSignal;
   /** Maximum allowed response body size in bytes. Passed to the ES transport. */
   maxResponseSize?: number;
+  /** Transport timeout in ms for this request, overriding `elasticsearch.requestTimeout`. */
+  requestTimeout?: number;
   /**
    * Response format to use for this stream. When provided, overrides the
    * feature-flag lookup so the caller can pin the format for the lifetime of
@@ -64,6 +66,7 @@ export class QueryService implements QueryServiceContract {
     params,
     abortSignal,
     maxResponseSize,
+    requestTimeout,
   }: ExecuteQueryParams): Promise<EsqlQueryResponse> {
     this.logger.debug({
       message: 'QueryService: Executing query',
@@ -77,7 +80,11 @@ export class QueryService implements QueryServiceContract {
           filter,
           params,
         },
-        { signal: abortSignal, ...(maxResponseSize !== undefined ? { maxResponseSize } : {}) }
+        {
+          signal: abortSignal,
+          ...(maxResponseSize !== undefined ? { maxResponseSize } : {}),
+          ...(requestTimeout !== undefined ? { requestTimeout } : {}),
+        }
       );
 
       this.logger.debug({
@@ -208,8 +215,9 @@ const buildFormatRequest = ({ query, filter, params }: ExecuteQueryParams): Esql
 
 const buildFormatRequestOptions = (
   context: ExecutionContext,
-  { maxResponseSize }: ExecuteQueryParams
+  { maxResponseSize, requestTimeout }: ExecuteQueryParams
 ): EsqlFormatRequestOptions => ({
   signal: context.signal,
   ...(maxResponseSize !== undefined ? { maxResponseSize } : {}),
+  ...(requestTimeout !== undefined ? { requestTimeout } : {}),
 });

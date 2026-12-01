@@ -382,7 +382,7 @@ describe('DispatcherService', () => {
           },
           params: undefined,
         },
-        { signal: expect.any(AbortSignal) }
+        { signal: expect.any(AbortSignal), requestTimeout: 60_000 }
       );
 
       expect(storageEsClient.bulk).toHaveBeenCalledWith({
@@ -2213,7 +2213,11 @@ describe('DispatcherService', () => {
     ): jest.Mocked<DispatcherPipelineContract> => ({ execute: jest.fn(execute) });
 
     const buildHaltingPipeline = (haltReason: DispatcherHaltReason, scan?: AlertScan) =>
-      buildPipeline(async (input) => ({ completed: false, haltReason, finalState: { input, scan } }));
+      buildPipeline(async (input) => ({
+        completed: false,
+        haltReason,
+        finalState: { input, scan },
+      }));
 
     const buildAbortedOnSignalPipeline = (abortedStep: string | undefined, scan?: AlertScan) =>
       buildPipeline(
