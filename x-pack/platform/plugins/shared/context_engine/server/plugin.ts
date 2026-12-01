@@ -452,8 +452,6 @@ export class ContextEnginePlugin implements Plugin<
         return startDeps.spaces;
       },
       getWorkflowsManagement: () => this.workflowsManagementApiPromise,
-      canReadWorkflows: (request, spaceId) =>
-        checkApiPrivileges(request, spaceId, WorkflowsManagementOperationPrivileges.read),
     });
 
     registerAutomationSuggestionRoutes({

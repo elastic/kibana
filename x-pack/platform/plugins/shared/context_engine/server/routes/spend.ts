@@ -31,8 +31,9 @@ const READ_SECURITY: RouteSecurity = {
 };
 
 /**
- * Reading managed workflows is declared as an extended privilege: it is evaluated with the
- * request's other privileges, never denies the route, and is read from `request.authzResult`.
+ * Reading managed workflows (which includes reading workflows) is declared as an extended
+ * privilege: it is evaluated with the request's other privileges, never denies the route, and is
+ * read from `request.authzResult`.
  */
 const AI_INDEX_SPEND_SECURITY: RouteSecurity = {
   authz: {
@@ -40,6 +41,17 @@ const AI_INDEX_SPEND_SECURITY: RouteSecurity = {
     extendedPrivileges: [...WorkflowsManagementOperationPrivileges.readManaged],
   },
 };
+
+/**
+ * Both privilege decisions come from the single check the route authorization already made. Without
+ * a check result no authorization is in force (security is off), so ordinary reads stay allowed
+ * while managed ones stay closed.
+ */
+const canReadWorkflows = (request: KibanaRequest): boolean =>
+  request.authzResult === undefined ||
+  WorkflowsManagementOperationPrivileges.read.every(
+    (privilege) => request.authzResult?.[privilege] === true
+  );
 
 const canReadManagedWorkflows = (request: KibanaRequest): boolean =>
   WorkflowsManagementOperationPrivileges.readManaged.every(
@@ -60,7 +72,6 @@ export const registerSpendRoutes = ({
   getSpendService,
   getSpaces,
   getWorkflowsManagement,
-  canReadWorkflows,
 }: {
   router: IRouter;
   logger: Logger;
@@ -68,8 +79,6 @@ export const registerSpendRoutes = ({
   getSpaces: () => Promise<SpacesPluginStart | undefined>;
   /** Resolves to `undefined` without workflows management. */
   getWorkflowsManagement: () => Promise<ReadWorkflowsApi | undefined>;
-  /** Whether the request holds the Workflows read privilege in the space. */
-  canReadWorkflows: (request: KibanaRequest, spaceId: string) => Promise<boolean>;
 }) => {
   router.versioned
     .get({
@@ -121,7 +130,7 @@ export const registerSpendRoutes = ({
           // without the privilege to read managed workflows.
           const authorized = await authorizeWorkflowSpend(spend, async (workflowIds) => {
             const workflowsManagement = await getWorkflowsManagement();
-            if (!workflowsManagement || !(await canReadWorkflows(request, spaceId))) {
+            if (!workflowsManagement || !canReadWorkflows(request)) {
               return new Map();
             }
             // Deleted workflows are included, so a removed and deleted automation keeps its row.

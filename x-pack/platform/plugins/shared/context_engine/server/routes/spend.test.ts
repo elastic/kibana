@@ -36,7 +36,6 @@ describe('spend routes', () => {
   let featureFlagEnabled: boolean;
   let spendService: jest.Mocked<SpendServiceApi>;
   let getWorkflowsSourceByIds: jest.Mock;
-  let canReadWorkflows: jest.Mock;
 
   let savedObjectsClient: ReturnType<typeof savedObjectsClientMock.create>;
 
@@ -84,7 +83,6 @@ describe('spend routes', () => {
     featureFlagEnabled = true;
     savedObjectsClient = savedObjectsClientMock.create();
     getWorkflowsSourceByIds = jest.fn().mockResolvedValue([]);
-    canReadWorkflows = jest.fn().mockResolvedValue(true);
     response = httpServerMock.createResponseFactory();
     spendService = {
       getSpaceSpend: jest.fn(),
@@ -108,7 +106,6 @@ describe('spend routes', () => {
       getSpendService: () => spendService,
       getSpaces: async () => undefined,
       getWorkflowsManagement: async () => ({ getWorkflowsSourceByIds }),
-      canReadWorkflows,
     });
   });
 
@@ -269,9 +266,8 @@ describe('spend routes', () => {
     const [readAction, readManagedAction] = WorkflowsManagementOperationPrivileges.readManaged;
 
     it.each([
-      ['neither managed action', { [readAction]: false, [readManagedAction]: false }],
       ['only the base read action', { [readAction]: true, [readManagedAction]: false }],
-      ['only the managed read action', { [readAction]: false, [readManagedAction]: true }],
+      ['no result for the managed action', { [readAction]: true }],
     ])(
       'keeps the plain row and folds managed workflows, deleted ones included, with %s',
       async (_label, authzResult) => {
@@ -286,6 +282,24 @@ describe('spend routes', () => {
         expect(body.other_workflows).toEqual({ count: 2, spend: workflowSpend(5) });
         expect(JSON.stringify(body)).not.toContain('Dreaming');
         expect(JSON.stringify(body)).not.toContain('dreaming');
+      }
+    );
+
+    it.each([
+      ['neither action', { [readAction]: false, [readManagedAction]: false }],
+      ['only the managed read action', { [readAction]: false, [readManagedAction]: true }],
+    ])(
+      'folds every workflow with %s, as plain Workflows read is missing',
+      async (_l, authzResult) => {
+        mockSpendOfManagedAndPlain();
+
+        await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' }, authzResult });
+
+        const [{ body }] = response.ok.mock.calls[0] as unknown as [
+          { body: { workflows: unknown[]; other_workflows: { count: number } } },
+        ];
+        expect(body.workflows).toEqual([]);
+        expect(body.other_workflows.count).toBe(3);
       }
     );
 
@@ -343,14 +357,15 @@ describe('spend routes', () => {
       ],
     });
     getWorkflowsSourceByIds.mockResolvedValue([{ id: 'wf-a' }, { id: 'wf-b' }]);
-    canReadWorkflows.mockResolvedValue(false);
-
-    await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+    await callRoute(AI_INDEX_SPEND_PATH, {
+      params: { aiIndexId: 'tickets' },
+      authzResult: { [WorkflowsManagementOperationPrivileges.read[0]]: false },
+    });
 
     const [{ body }] = response.ok.mock.calls[0] as unknown as [
       { body: { workflows: unknown[]; other_workflows: unknown } },
     ];
-    expect(canReadWorkflows).toHaveBeenCalledWith(expect.anything(), 'default');
+    expect(getWorkflowsSourceByIds).not.toHaveBeenCalled();
     expect(body.workflows).toEqual([]);
     expect(body.other_workflows).toEqual({ count: 2, spend: workflowSpend(3) });
     expect(JSON.stringify(body)).not.toContain('wf-');
