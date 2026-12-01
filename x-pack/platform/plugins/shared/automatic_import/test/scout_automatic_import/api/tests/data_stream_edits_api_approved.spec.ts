@@ -84,6 +84,7 @@ apiTest.describe(
           `${INTEGRATION_API_BASE_PATH}/${APPROVED_EDITS_INTEGRATION_ID}`,
           { headers, responseType: 'json' }
         );
+        expect(stillApproved).toHaveStatusCode(200);
         expect(stillApproved.body.integrationResponse.status).toBe('approved');
 
         const acknowledged = await apiClient.put(`${dataStreamPath}/edits`, {

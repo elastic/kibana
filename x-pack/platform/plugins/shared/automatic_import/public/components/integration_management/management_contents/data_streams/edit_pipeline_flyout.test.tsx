@@ -1363,12 +1363,49 @@ describe('EditPipelineFlyout', () => {
         expect.objectContaining({ changes: [{ name: 'test.field', type: 'long' }] })
       );
 
-      // Undoing the text leaves nothing to save, rather than a staged type to resend.
+      expect(await screen.findByTestId('editPipelineFlyoutFieldErrors')).toBeInTheDocument();
+
+      // Undoing the text leaves nothing to save, rather than a staged type to resend, and clears
+      // the save's errors once typing stops.
       mockEditorValue.current = originalText;
       fireEvent.click(screen.getByTestId('code-editor-set'));
 
       expect(screen.getByTestId('editPipelineFlyoutSaveButton')).toBeDisabled();
+      await waitFor(
+        () => expect(screen.queryByTestId('editPipelineFlyoutFieldErrors')).not.toBeInTheDocument(),
+        { timeout: 2000 }
+      );
       expect(mockApplyEdits).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the type that failed in a rejected pipeline save', async () => {
+      mockUIState.selectedPipelineTab = 'pipeline';
+      render(<EditPipelineFlyout {...defaultProps} />);
+      mockApplyEdits.mockResolvedValueOnce({
+        status: 'failure',
+        field_errors: [
+          { name: 'test.field', issue: 'out_of_range', failing_documents: 1, total_documents: 1 },
+        ],
+      });
+
+      mockEditorValue.current = JSON.stringify({
+        processors: [
+          { set: { field: 'test.field', value: 'test_value' } },
+          {
+            convert: {
+              tag: 'automatic_import_field_type:test.field',
+              field: 'test.field',
+              type: 'long',
+            },
+          },
+        ],
+      });
+      fireEvent.click(screen.getByTestId('code-editor-set'));
+      await userEvent.click(screen.getByTestId('editPipelineFlyoutSaveButton'));
+
+      expect(await screen.findByTestId('editPipelineFlyoutFieldErrors')).toHaveTextContent(
+        'out of range for long'
+      );
     });
 
     it('reads a hand-added generated processor as a type change', async () => {

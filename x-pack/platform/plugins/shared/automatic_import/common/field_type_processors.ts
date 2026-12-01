@@ -70,7 +70,8 @@ const CONVERT_FROM_STRING: Readonly<Record<string, ConvertType>> = {
 };
 
 const CONVERT_TYPE_TO_FIELD_TYPE: Readonly<Record<ConvertType, string>> = {
-  integer: 'integer',
+  // Fleet installs `integer` fields as `long`, so the editor doesn't offer `integer`.
+  integer: 'long',
   long: 'long',
   float: 'float',
   double: 'double',
@@ -158,6 +159,16 @@ const findConvertConfig = (processor: unknown): Record<string, unknown> | undefi
   if (isPlainObject(processor.convert)) return processor.convert;
   if (isPlainObject(processor.foreach)) return findConvertConfig(processor.foreach.processor);
   return undefined;
+};
+
+/** The convert type of a field's generated processor in the pipeline, if it has one. */
+export const getGeneratedConvertType = (
+  pipeline: PipelineDefinition,
+  fieldName: string
+): string | undefined => {
+  const [processor] = groupGeneratedProcessors(pipeline).get(fieldName) ?? [];
+  const type = findConvertConfig(processor)?.type;
+  return typeof type === 'string' ? type : undefined;
 };
 
 /**

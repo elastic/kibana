@@ -45,6 +45,8 @@ import type {
 } from '../../common';
 import {
   AutomaticImportTelemetryEventType,
+  getConvertType,
+  getGeneratedConvertType,
   isSupportedFieldType,
   readBackFieldTypeProcessors,
   stripFieldTypeProcessors,
@@ -264,6 +266,8 @@ interface BuiltFieldTypes {
   finalResponse: estypes.IngestSimulateResponse;
   approvedTypes: Map<string, string>;
   droppedFieldTypes: string[];
+  /** Edits whose processors were removed because the pipeline produces their type by itself. */
+  redundantFieldTypes: string[];
 }
 
 /** The outcome to report for a save that was rejected with an error, if it counts. */
@@ -1151,14 +1155,26 @@ export class AutomaticImportService {
       redundant,
     } = refreshFieldTypeOverrides(baseFieldMapping, attributes.field_type_overrides ?? []);
     // Explicit changes win. Generated processors are read back for fields not in `changes`, so a
-    // deleted, retyped, or hand-added processor updates the field type.
+    // deleted, retyped, or hand-added processor updates the field type. A redundant edit's processor
+    // is skipped only while it's unchanged, so retyping it still counts.
     const changedFields = new Set(changes.map(({ name }) => name));
+    const savedOverridesByName = new Map(
+      savedOverrides.map((override) => [override.name, override])
+    );
+    const unchangedRedundant = redundant.filter((name) => {
+      const override = savedOverridesByName.get(name);
+      return (
+        override !== undefined &&
+        getGeneratedConvertType(pipeline, name) ===
+          getConvertType(override.original_type, override.type)
+      );
+    });
     const readBack = readBackFieldTypeProcessors(
       pipeline,
       storedOverrides.filter(({ name }) => !changedFields.has(name)),
       {
         fieldMapping: baseFieldMapping,
-        skipFields: new Set([...changedFields, ...dropped, ...redundant]),
+        skipFields: new Set([...changedFields, ...dropped, ...unchangedRedundant]),
       }
     );
     const approvedTypes = new Map(approvedFieldTypes.map(({ name, type }) => [name, type]));
@@ -1218,6 +1234,7 @@ export class AutomaticImportService {
       finalPipeline,
       finalResponse,
       approvedTypes,
+      redundantFieldTypes: unchangedRedundant,
       droppedFieldTypes: [
         ...new Set([
           ...dropped,
@@ -1255,6 +1272,7 @@ export class AutomaticImportService {
       finalResponse,
       approvedTypes,
       droppedFieldTypes,
+      redundantFieldTypes,
     }: BuiltFieldTypes,
     { report }: EditsTelemetry
   ): Promise<ApplyDataStreamEditsResponse> {
@@ -1295,7 +1313,11 @@ export class AutomaticImportService {
         removed_approved_fields: removedApprovedFields,
       };
     }
-    const typeChanges = describeTypeChanges(savedOverrides, overrides, droppedFieldTypes);
+    // Dropped and redundant edits aren't type changes: the field keeps its type.
+    const typeChanges = describeTypeChanges(savedOverrides, overrides, [
+      ...droppedFieldTypes,
+      ...redundantFieldTypes,
+    ]);
     const saveDetails = {
       fieldTypeChangeCount: typeChanges.length,
       typeChanges: typeChanges.slice(0, MAX_TELEMETRY_TYPE_CHANGES),

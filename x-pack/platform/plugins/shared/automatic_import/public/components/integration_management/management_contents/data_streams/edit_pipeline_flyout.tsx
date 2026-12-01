@@ -98,12 +98,13 @@ export const EditPipelineFlyout = ({
     () =>
       Object.values(draft.fieldErrors).map((fieldError) => {
         const type =
+          draft.fieldErrorTypes[fieldError.name] ??
           draft.pendingTypes[fieldError.name] ??
           draft.fieldMappings?.find(({ name }) => name === fieldError.name)?.type ??
           '';
         return { name: fieldError.name, message: formatServerError(type, fieldError) };
       }),
-    [draft.fieldErrors, draft.fieldMappings, draft.pendingTypes]
+    [draft.fieldErrorTypes, draft.fieldErrors, draft.fieldMappings, draft.pendingTypes]
   );
 
   const handleFlyoutClose = useCallback(() => {

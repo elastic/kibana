@@ -671,6 +671,33 @@ describe('AutomaticImportService data stream edits', () => {
       expect(getSaved().ingestPipeline.processors).not.toContainEqual(
         generatedConvert('bytes', 'string')
       );
+      // The field's type didn't change, so this isn't reported as a type change.
+      expect(getReportedEdits()).toEqual(
+        expect.objectContaining({ fieldTypeChangeCount: 0, typeChanges: [] })
+      );
+    });
+
+    it('still reads a retyped convert when the pipeline produces the old type by itself', async () => {
+      parsedSamples[1].bytes = 'abc';
+      dataStreamAttributes.field_type_overrides = [
+        { name: 'bytes', type: 'keyword', original_type: 'long' },
+      ];
+      dataStreamAttributes.result = {
+        ingest_pipeline: { processors: [USER_PROCESSOR, generatedConvert('bytes', 'string')] },
+        field_mapping: [{ name: 'bytes', type: 'keyword', is_ecs: false }],
+        pipeline_docs: [],
+      };
+
+      const result = await applyEdits({
+        processors: [USER_PROCESSOR, generatedConvert('bytes', 'boolean')],
+      });
+
+      expect(result).toEqual(
+        expect.objectContaining({
+          status: 'failure',
+          field_errors: [expect.objectContaining({ name: 'bytes' })],
+        })
+      );
     });
 
     it('reports changes for fields the pipeline no longer produces as dropped', async () => {

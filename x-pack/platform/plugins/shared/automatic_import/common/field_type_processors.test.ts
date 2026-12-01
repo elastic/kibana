@@ -187,6 +187,25 @@ describe('syncFieldTypeProcessors', () => {
     ]);
   });
 
+  it('reads a generated convert retyped to integer as long, which Fleet installs it as', () => {
+    expect(
+      readBackFieldTypeProcessors(
+        {
+          processors: [
+            {
+              convert: {
+                tag: 'automatic_import_field_type:source.bytes',
+                field: 'source.bytes',
+                type: 'integer',
+              },
+            },
+          ],
+        },
+        [{ name: 'source.bytes', type: 'long', original_type: 'keyword' }]
+      )
+    ).toEqual({ changes: [{ name: 'source.bytes', type: 'long' }], errors: [] });
+  });
+
   it('converts arrays of plain values without foreach', () => {
     const pipeline = syncFieldTypeProcessors(
       { processors: [] },

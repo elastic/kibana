@@ -81,6 +81,7 @@ export type {
 export {
   getConvertType,
   getFieldTypeProcessorTag,
+  getGeneratedConvertType,
   hasMixedArrayShape,
   readBackFieldTypeProcessors,
   stripFieldTypeProcessors,

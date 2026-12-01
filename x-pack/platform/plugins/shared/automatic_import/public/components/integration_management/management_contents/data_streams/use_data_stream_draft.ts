@@ -88,6 +88,9 @@ export const useDataStreamDraft = ({
   const [preview, setPreview] = useState<DataStreamEditsResult>();
   const [pendingTypes, setPendingTypes] = useState<PendingTypes>(EMPTY_PENDING);
   const [fieldErrors, setFieldErrors] = useState<Record<string, FieldTypeError>>({});
+  // The types sent with the request that returned `fieldErrors`, so messages name the type that
+  // failed even when it wasn't staged.
+  const [fieldErrorTypes, setFieldErrorTypes] = useState<PendingTypes>(EMPTY_PENDING);
   const [pipelineErrors, setPipelineErrors] = useState<PipelineErrors>();
   // A request or JSON error, as opposed to `pipelineErrors`, which lists samples that fail.
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -239,10 +242,19 @@ export const useDataStreamDraft = ({
     }
   }, []);
 
-  const applyFailure = useCallback((response: DataStreamEditsFailure) => {
-    setFieldErrors(byName(response.field_errors));
-    setPipelineErrors(response.pipeline_errors);
-  }, []);
+  /**
+   * Shows a failed request's errors. They count as check results, so returning the text to its
+   * synced state clears them.
+   */
+  const applyFailure = useCallback(
+    (response: DataStreamEditsFailure, submittedTypes: PendingTypes) => {
+      setFieldErrors(byName(response.field_errors));
+      setFieldErrorTypes(submittedTypes);
+      setPipelineErrors(response.pipeline_errors);
+      hasCheckResultsRef.current = true;
+    },
+    []
+  );
 
   const applyPreview = useCallback(
     (response: DataStreamEditsResult, sentText: string, sentPipeline: PipelineDefinition) => {
@@ -284,9 +296,10 @@ export const useDataStreamDraft = ({
 
       const { signal, isCurrent } = begin();
       try {
+        const checkedTypes = foldPipelineEdits(parsed);
         const response = await requestEdits({
           text,
-          changes: toChanges(foldPipelineEdits(parsed)),
+          changes: toChanges(checkedTypes),
           version: baseVersion,
           dryRun: true,
           abortSignal: signal,
@@ -294,7 +307,7 @@ export const useDataStreamDraft = ({
         if (!isCurrent()) return;
         hasCheckResultsRef.current = true;
         if (response.status === 'failure') {
-          applyFailure(response);
+          applyFailure(response, checkedTypes);
           setCheckedRemovedFields(EMPTY_NAMES);
         } else {
           setFieldErrors({});
@@ -319,6 +332,7 @@ export const useDataStreamDraft = ({
       setPreview(undefined);
       setPendingTypes(EMPTY_PENDING);
       setFieldErrors({});
+      setFieldErrorTypes(EMPTY_PENDING);
       setPipelineErrors(undefined);
       setRequestError(null);
       setDroppedFieldTypes([]);
@@ -383,7 +397,7 @@ export const useDataStreamDraft = ({
       });
       if (response.status === 'failure') {
         setPendingTypes(pending);
-        applyFailure(response);
+        applyFailure(response, pending);
         return isFixableInTable(response, fieldMappings, isDataStreamApproved);
       }
       applyPreview(response, pipelineText, parsed);
@@ -439,7 +453,7 @@ export const useDataStreamDraft = ({
         if (response.status === 'failure') {
           // Types read from the pipeline text aren't staged: the next save reads them again from
           // whatever text is there, so undoing the text also undoes them.
-          applyFailure(response);
+          applyFailure(response, pending);
           setPendingBreakingChanges(response.removed_approved_fields ?? []);
           return false;
         }
@@ -503,6 +517,7 @@ export const useDataStreamDraft = ({
     documents,
     pendingTypes,
     fieldErrors,
+    fieldErrorTypes,
     pipelineErrors,
     requestError,
     droppedFieldTypes,

@@ -136,6 +136,12 @@ describe('getFieldTypeCompatibility', () => {
     ).toBe('compatible');
   });
 
+  it('rejects a long non-numeric value quickly', () => {
+    const start = Date.now();
+    expect(getFieldTypeCompatibility('long', [`${'1'.repeat(50000)}x`]).issue).toBe('not_numeric');
+    expect(Date.now() - start).toBeLessThan(200);
+  });
+
   it('reports binary and octal strings, which numeric mappings reject', () => {
     expect(getFieldTypeCompatibility('unsigned_long', ['0b10']).issue).toBe('not_numeric');
     expect(getFieldTypeCompatibility('long', ['0o10']).issue).toBe('not_numeric');

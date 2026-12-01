@@ -128,13 +128,13 @@ test.describe(
     });
 
     test('has no detectable a11y violations on table tab', async ({ page }) => {
-      // Open a custom field's type picker, so the scan covers the editing controls on a loaded table.
+      // Open a custom field's type picker and its options, so the scan covers the editing controls.
       await page.testSubj.click('mappingEditorEditType-custom.bytes');
-      await expect(
-        page.testSubj.locator('mappingEditorInlineTypeSelect-custom.bytes')
-      ).toBeVisible();
+      await page.testSubj.click('mappingEditorInlineTypeSelect-custom.bytes');
+      await expect(page.testSubj.locator('mappingEditorTypeOption-long')).toBeVisible();
+      // The option list renders outside the flyout, so it's scanned separately.
       const { violations } = await page.checkA11y({
-        include: ['[data-test-subj="editPipelineFlyout"]'],
+        include: ['[data-test-subj="editPipelineFlyout"]', '[role="listbox"]'],
       });
       expect(violations).toStrictEqual([]);
     });
