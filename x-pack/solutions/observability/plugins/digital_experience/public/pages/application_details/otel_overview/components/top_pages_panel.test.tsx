@@ -166,8 +166,8 @@ describe('TopPagesPanel', () => {
     expect(screen.getByText(/which this app does not report/)).toBeInTheDocument();
   });
 
-  it('leaves that out once a page has a vital', () => {
-    renderPanel([{ ...PAGES[0], lcpP75Ms: 2100 }]);
+  it('leaves that out for an app that reports routes, whether or not its pages have vitals yet', () => {
+    renderPanel([{ ...PAGES[0], url: '/products/{slug}' }]);
 
     expect(screen.queryByText(/which this app does not report/)).not.toBeInTheDocument();
   });

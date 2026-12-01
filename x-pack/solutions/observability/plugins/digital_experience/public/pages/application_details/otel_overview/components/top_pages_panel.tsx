@@ -160,18 +160,14 @@ export function TopPagesPanel({
     },
   ];
 
-  // Signals are joined to a page by its route: none of them has one without a route.
-  const hasNoSignals =
-    pages.length > 0 &&
-    pages.every(
-      ({ lcpP75Ms, inpP75Ms, clsP75, jsErrors }) =>
-        lcpP75Ms === null && inpP75Ms === null && clsP75 === null && jsErrors === null
-    );
+  // Signals are joined to a page by its route, which the page of an app without one is not: its
+  // key is a URL.
+  const hasNoRoutes = pages.length > 0 && pages.every(({ url }) => url.includes('://'));
 
   return (
     <DataPanel
       title={TITLE}
-      subtitle={hasNoSignals ? `${SUBTITLE} ${NO_ROUTE_NOTE}` : SUBTITLE}
+      subtitle={hasNoRoutes ? `${SUBTITLE} ${NO_ROUTE_NOTE}` : SUBTITLE}
       isLoading={isLoading}
       isEmpty={pages.length === 0}
       emptyMessage={EMPTY_MESSAGE}

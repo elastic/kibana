@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiBasicTable, EuiButtonGroup, EuiLink } from '@elastic/eui';
+import { EuiButtonGroup, EuiInMemoryTable, EuiLink } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -19,6 +19,7 @@ import { DataPanel } from '../../../../components/data_panel';
 import { WebVitalValue } from '../../../../components/web_vital_badges';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../../../../ebt_constants';
 import { useFormatters } from '../../../../hooks/use_formatters';
+import { pageListPagination } from '../../../../utils/page_list_pagination';
 import { usePersistedChoice } from '../../../../hooks/use_persisted_choice';
 import {
   BROWSER_LABEL,
@@ -205,11 +206,12 @@ export function SegmentsPanel({
       showInstrumentationDocs
       data-test-subj="digitalExperienceOverviewSegments"
     >
-      <EuiBasicTable<BreakdownItem>
+      <EuiInMemoryTable<BreakdownItem>
         tableCaption={TITLE}
         items={rows}
         columns={columns}
         rowHeader="name"
+        pagination={pageListPagination(rows.length)}
         tableLayout="auto"
         // Its metric columns don't shrink: a narrow panel scrolls them instead of cutting them off.
         scrollableInline

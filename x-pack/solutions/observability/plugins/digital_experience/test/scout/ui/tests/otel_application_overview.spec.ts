@@ -775,11 +775,12 @@ test.describe(
         })
         .toBeLessThan(2);
 
-      // The last chart reaches the bottom of the panel, minus its padding, instead of leaving room.
+      // The last chart, the sessions, reaches the bottom of the panel, minus its padding, instead of
+      // leaving room.
       await expect
         .poll(async () => {
           const trends = await digitalExperience.otelOverviewTrends.boundingBox();
-          const lastRow = await digitalExperience.otelOverviewLoadTimeTrend.boundingBox();
+          const lastRow = await digitalExperience.otelOverviewSessionsTrend.boundingBox();
           return (
             (trends?.y ?? 0) + (trends?.height ?? 0) - ((lastRow?.y ?? 0) + (lastRow?.height ?? 0))
           );

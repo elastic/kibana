@@ -46,6 +46,7 @@ export class DigitalExperiencePage {
   public readonly otelOverviewVitals: Locator;
   public readonly otelOverviewTrends: Locator;
   public readonly otelOverviewLoadTimeTrend: Locator;
+  public readonly otelOverviewSessionsTrend: Locator;
   public readonly otelOverviewPageLoads: Locator;
   public readonly otelOverviewTopPages: Locator;
   public readonly otelOverviewBreakdowns: Locator;
@@ -148,6 +149,7 @@ export class DigitalExperiencePage {
     this.otelOverviewVitals = page.getByTestId('digitalExperienceOverviewVitals');
     this.otelOverviewTrends = page.getByTestId('digitalExperienceOverviewTrends');
     this.otelOverviewLoadTimeTrend = page.getByTestId('digitalExperienceOverviewLoadTimeTrend');
+    this.otelOverviewSessionsTrend = page.getByTestId('digitalExperienceOverviewSessionsTrend');
     this.otelOverviewPageLoads = page.getByTestId('digitalExperienceOverviewPageLoads');
     this.otelOverviewTopPages = page.getByTestId('digitalExperienceOverviewTopPages');
     this.otelOverviewBreakdowns = page.getByTestId('digitalExperienceOverviewBreakdowns');

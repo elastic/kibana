@@ -115,9 +115,10 @@ describe('usageSearch', () => {
       field: 'digital_experience_filter_device',
       size: 10,
     });
+    // Every country the list pages through, not only the top ten of the other breakdowns.
     expect(pageLoads.aggs.countries?.terms).toEqual({
       field: 'digital_experience_filter_country',
-      size: 10,
+      size: 50,
     });
   });
 

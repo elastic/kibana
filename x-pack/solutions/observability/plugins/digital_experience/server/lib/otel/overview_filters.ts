@@ -7,6 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { partitionFilterValues } from '../../../common/filter_values';
+import { matchedFilterValues } from '../../../common/page_url';
 import type { FacetBucket } from '../../../common/sessions';
 import {
   isFreeTextFilter,
@@ -120,7 +121,9 @@ const filterClause = (
   name: OverviewFilterName,
   filters: OverviewFilters
 ): estypes.QueryDslQueryContainer[] => {
-  const { include, exclude } = partitionFilterValues(filters[name] ?? []);
+  const partitioned = partitionFilterValues(filters[name] ?? []);
+  const include = matchedFilterValues(name, partitioned.include);
+  const exclude = matchedFilterValues(name, partitioned.exclude);
   const field = filterFieldOf(name);
   if (isFreeTextFilter(name)) {
     return [

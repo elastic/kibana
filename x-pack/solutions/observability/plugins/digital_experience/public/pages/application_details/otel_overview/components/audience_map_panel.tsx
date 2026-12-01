@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
-import { EuiButtonGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import React, { useMemo, useState } from 'react';
+import { EuiButtonGroup, EuiFlexGroup, EuiFlexItem, EuiPagination, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { audienceMapQuery } from '../../../../../common/audience_map_esql';
 import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
@@ -15,6 +15,7 @@ import type { Breakdowns } from '../../../../../common/types/usage';
 import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../../../ebt_constants';
 import type { SessionsListUrlQuery } from '../../../../utils/sessions_list_query';
 import { DataPanel } from '../../../../components/data_panel';
+import { LoadErrorPrompt } from '../../../../components/load_error_prompt';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
@@ -100,6 +101,18 @@ const VITAL_OPTIONS = MAP_VITALS.map((vital) => ({
 
 const MAP_HEIGHT = 400;
 
+/** The countries of a page of the list: two columns of ten. */
+const COUNTRIES_PER_PAGE = 20;
+
+const LIST_ERROR_TITLE = i18n.translate('xpack.digitalExperience.overview.audienceMap.listError', {
+  defaultMessage: "Couldn't load the countries",
+});
+
+const PAGINATION_LABEL = i18n.translate(
+  'xpack.digitalExperience.overview.audienceMap.paginationLabel',
+  { defaultMessage: 'Countries pagination' }
+);
+
 /**
  * The countries of the application, as a map of one web vital's p75 or as a list of their page
  * loads. The map is a Lens region map: it reads the Overview's application, environment, filters,
@@ -112,6 +125,8 @@ export function AudienceMapPanel({
   countries,
   totalPageLoads,
   isUsageLoading,
+  usageError,
+  onRetryUsage,
   sessionsHref,
   onSelectFilter,
   lastReloadRequestTime,
@@ -122,6 +137,9 @@ export function AudienceMapPanel({
   /** The denominator of each country's share. */
   totalPageLoads: number;
   isUsageLoading: boolean;
+  /** Why the usage, which the list reads, did not load: the list says so instead of listing none. */
+  usageError?: Error;
+  onRetryUsage: () => void;
   /** The sessions of the application, narrowed by the given filters. */
   sessionsHref: (query: SessionsListUrlQuery) => string;
   /** Includes the country in the filter, or removes it when it is included already. */
@@ -147,6 +165,7 @@ export function AudienceMapPanel({
     CORE_WEB_VITAL.lcp
   );
   const [view, setView] = usePersistedChoice<AudienceView>(VIEW_STORAGE_KEY, VIEWS, 'map');
+  const [listPage, setListPage] = useState(0);
 
   const attributes = useMemo(
     () =>
@@ -168,6 +187,9 @@ export function AudienceMapPanel({
   // The map draws the vitals, which can have a country when the page loads have none, and the list
   // the page loads: each says so for itself.
   const hasMapData = hasCountryData !== false;
+  const pageCount = Math.ceil(countries.length / COUNTRIES_PER_PAGE);
+  // The page of a list that has since got shorter, e.g. under a filter, is the last one.
+  const activePage = Math.min(listPage, Math.max(pageCount - 1, 0));
 
   return (
     <DataPanel
@@ -201,7 +223,7 @@ export function AudienceMapPanel({
         </EuiFlexGroup>
       }
       isLoading={!isMap && isUsageLoading}
-      isEmpty={isMap ? !hasMapData : countries.length === 0}
+      isEmpty={isMap ? !hasMapData : !usageError && countries.length === 0}
       emptyMessage={isMap ? EMPTY_MESSAGE : LIST_EMPTY_MESSAGE}
       showInstrumentationDocs
       data-test-subj="digitalExperienceOverviewAudienceMap"
@@ -220,19 +242,50 @@ export function AudienceMapPanel({
           noPadding
           style={{ height: MAP_HEIGHT }}
         />
-      ) : (
-        <Breakdown
-          label={FILTER_LABELS.country}
-          items={breakdownItems(
-            { filters, sessionsHref, onSelectFilter },
-            countries,
-            'country',
-            APPLICATION_OVERVIEW_EBT_ELEMENTS.COUNTRY_SESSIONS_LINK
-          )}
-          total={totalPageLoads}
-          inTwoColumns
-          data-test-subj="digitalExperienceOverviewCountries"
+      ) : usageError ? (
+        <LoadErrorPrompt
+          data-test-subj="digitalExperienceOverviewAudienceMapError"
+          retryDataTestSubj="digitalExperienceOverviewAudienceMapRetry"
+          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.USAGE_RETRY}
+          title={LIST_ERROR_TITLE}
+          error={usageError}
+          onRetry={onRetryUsage}
+          headingLevel="h3"
         />
+      ) : (
+        <>
+          <Breakdown
+            label={FILTER_LABELS.country}
+            items={breakdownItems(
+              { filters, sessionsHref, onSelectFilter },
+              countries.slice(
+                activePage * COUNTRIES_PER_PAGE,
+                (activePage + 1) * COUNTRIES_PER_PAGE
+              ),
+              'country',
+              APPLICATION_OVERVIEW_EBT_ELEMENTS.COUNTRY_SESSIONS_LINK
+            )}
+            total={totalPageLoads}
+            inTwoColumns
+            data-test-subj="digitalExperienceOverviewCountries"
+          />
+          {pageCount > 1 && (
+            <>
+              <EuiSpacer size="m" />
+              <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiPagination
+                    aria-label={PAGINATION_LABEL}
+                    pageCount={pageCount}
+                    activePage={activePage}
+                    onPageClick={setListPage}
+                    data-test-subj="digitalExperienceOverviewCountriesPagination"
+                  />
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </>
+          )}
+        </>
       )}
     </DataPanel>
   );

@@ -7,6 +7,7 @@
 
 import { escapeStringValue } from '@kbn/esql-utils';
 import { partitionFilterValues } from './filter_values';
+import { matchedFilterValues } from './page_url';
 import {
   OVERVIEW_FILTER_NAMES,
   URL_FILTER_NAMES,
@@ -78,7 +79,9 @@ const anyOf = (conditions: string[]): string =>
  * the field has none of the excluded values, as the searches' `must_not` keeps it too.
  */
 const filterConditions = (name: OverviewFilterName, filters: OverviewFilters): string[] => {
-  const { include, exclude } = partitionFilterValues(filters[name] ?? []);
+  const partitioned = partitionFilterValues(filters[name] ?? []);
+  const include = matchedFilterValues(name, partitioned.include);
+  const exclude = matchedFilterValues(name, partitioned.exclude);
   const column = filterValueOf(name);
   const matching = (values: string[]): string =>
     isFreeTextFilter(name)

@@ -96,6 +96,12 @@ describe('filterRuntimeMappings', () => {
     expect(script.source).toContain('params.pathFields.contains(field)');
   });
 
+  it('matches a page saved with its query string as the page it names', () => {
+    expect(
+      documentFilters({ pageUrl: include('https://shop.example.com/landing?utm_source=email') })
+    ).toEqual([{ terms: { [PAGE_FIELD]: ['https://shop.example.com/landing'] } }]);
+  });
+
   it('has no runtime field for the text of the URL, which is one field', () => {
     expect(Object.keys(filterRuntimeMappings())).not.toContain(
       'digital_experience_filter_pageContains'

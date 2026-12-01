@@ -130,7 +130,7 @@ export const usageSearch = ({
             operatingSystems: { terms: { field: filterFieldOf('os'), size: TOP_ROWS } },
             devices: { terms: { field: filterFieldOf('device'), size: TOP_ROWS } },
             ...(withSegments
-              ? { countries: { terms: { field: filterFieldOf('country'), size: TOP_ROWS } } }
+              ? { countries: { terms: { field: filterFieldOf('country'), size: PAGE_LIST_ROWS } } }
               : {}),
           },
         },

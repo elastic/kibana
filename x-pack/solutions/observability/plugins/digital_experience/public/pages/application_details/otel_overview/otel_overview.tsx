@@ -487,7 +487,8 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           discoverHrefs={discoverHrefs}
           isLoading={overview.isLoading}
           onTimeRangeSelect={setTimeRange}
-          // Its own Lens query, so it loads, fails and refreshes apart from the Overview's request.
+          // A row of the Trends panel, so it goes with the panel when the Overview request fails; its own
+          // Lens query loads and refreshes apart from that request.
           sessionsTrend={
             <SessionsTrend
               serviceName={serviceName}
@@ -509,6 +510,8 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         countries={usage.response?.breakdowns.countries ?? EMPTY_USAGE.breakdowns.countries}
         totalPageLoads={usage.response?.breakdowns.pageLoads ?? 0}
         isUsageLoading={usage.isLoading}
+        usageError={usage.error}
+        onRetryUsage={usage.refresh}
         sessionsHref={sessionsHref}
         onSelectFilter={selectFilterValue}
         lastReloadRequestTime={lastReloadRequestTime}

@@ -60,16 +60,19 @@ const sessionsHref = jest.fn((query: Record<string, unknown>) => {
   return `/sessions?${new URLSearchParams(query as never)}`;
 });
 const onSelectFilter = jest.fn();
+const onRetryUsage = jest.fn();
 
 const renderPanel = ({
   hasCountryData,
   countries = COUNTRIES,
   isUsageLoading = false,
+  usageError,
   lastReloadRequestTime,
 }: {
   hasCountryData?: boolean;
   countries?: Breakdowns['countries'];
   isUsageLoading?: boolean;
+  usageError?: Error;
   lastReloadRequestTime?: number;
 } = {}) =>
   render(
@@ -80,6 +83,8 @@ const renderPanel = ({
         countries={countries}
         totalPageLoads={40}
         isUsageLoading={isUsageLoading}
+        usageError={usageError}
+        onRetryUsage={onRetryUsage}
         sessionsHref={sessionsHref}
         onSelectFilter={onSelectFilter}
         lastReloadRequestTime={lastReloadRequestTime}
@@ -240,6 +245,46 @@ describe('AudienceMapPanel', () => {
       expect(screen.getByTestId('digitalExperienceOverviewAudienceMapEmpty')).toHaveTextContent(
         'No page loads with a country'
       );
+    });
+
+    it('pages through more than twenty countries, twenty at a time', () => {
+      const codes = Array.from({ length: 45 }, (_, index) => `C${index}`);
+      renderPanel({
+        hasCountryData: true,
+        countries: codes.map((name, index) => country(name, 100 - index)),
+      });
+
+      const list = within(screen.getByTestId('digitalExperienceOverviewCountries'));
+      expect(list.getAllByRole('link')).toHaveLength(20);
+      expect(list.getByText('C19')).toBeInTheDocument();
+      expect(list.queryByText('C20')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Page 3 of 3' }));
+
+      expect(
+        within(screen.getByTestId('digitalExperienceOverviewCountries')).getAllByRole('link')
+      ).toHaveLength(5);
+      expect(screen.getByText('C44')).toBeInTheDocument();
+    });
+
+    it('has no pagination while the countries fit on one page', () => {
+      renderPanel({ hasCountryData: true });
+
+      expect(
+        screen.queryByTestId('digitalExperienceOverviewCountriesPagination')
+      ).not.toBeInTheDocument();
+    });
+
+    it('says the usage failed, with a retry, instead of that there are no countries', () => {
+      renderPanel({ hasCountryData: true, countries: [], usageError: new Error('boom') });
+
+      expect(screen.getByTestId('digitalExperienceOverviewAudienceMapError')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('digitalExperienceOverviewAudienceMapEmpty')
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewAudienceMapRetry'));
+      expect(onRetryUsage).toHaveBeenCalledTimes(1);
     });
 
     it('shows a spinner while the usage loads', () => {
