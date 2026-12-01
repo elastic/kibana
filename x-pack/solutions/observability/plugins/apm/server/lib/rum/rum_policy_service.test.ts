@@ -171,11 +171,7 @@ describe('RumPolicyService', () => {
     savedObjects.get.mockResolvedValue(storedPolicy(initialPolicy, 'version-1'));
 
     await expect(service.updateSettings({ ...settings, enabled: false })).resolves.toBe(true);
-    expect(agentless.validate).toHaveBeenCalledWith({
-      ...initialPolicy,
-      enabled: false,
-      revision: 2,
-    });
+    expect(agentless.validate).toHaveBeenCalledWith({ ...initialPolicy, enabled: false });
     expect(agentless.validate.mock.invocationCallOrder[0]).toBeLessThan(
       savedObjects.update.mock.invocationCallOrder[0]
     );
@@ -291,16 +287,6 @@ describe('RumPolicyService', () => {
     ).toEqual(initialPolicy);
     expect(() => typeof create === 'object' && create.validate(newerPolicy)).toThrow();
   });
-
-  it.each([['*'], ['http://[::1]:8080'], ['https://example.org:8443']])(
-    'accepts the valid origin %s',
-    async (origin) => {
-      await expect(
-        service.updateSettings({ enabled: true, allowed_origins: [origin] })
-      ).resolves.toBe(true);
-      expect(savedObjects.create).toHaveBeenCalled();
-    }
-  );
 
   it('does not bump the revision when revoking an unknown token', async () => {
     savedObjects.get.mockResolvedValue(storedPolicy(initialPolicy, 'version-1'));

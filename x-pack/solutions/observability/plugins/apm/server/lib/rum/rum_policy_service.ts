@@ -111,8 +111,14 @@ export class RumPolicyService {
     // they still work when Agentless API is down.
     const saved = this.read();
     const current = (await saved)?.attributes ?? emptyPolicy;
+    // Agentless API ignores the revision of a validation request, but its schema requires one.
     const valid = await this.agentless
-      .validate({ ...current, ...settings, deleted: false, revision: current.revision + 1 })
+      .validate({
+        ...current,
+        ...settings,
+        deleted: false,
+        revision: Math.max(current.revision, 1),
+      })
       .catch(() => {
         throw Boom.badGateway('Could not validate the RUM policy');
       });
