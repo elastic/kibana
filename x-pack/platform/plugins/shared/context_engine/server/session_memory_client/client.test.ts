@@ -50,6 +50,17 @@ const aiIndex = (
   dreaming: 'dreaming' in overrides ? overrides.dreaming : DREAMING_ON,
 });
 
+type AuthenticatedPrincipal = ReturnType<
+  SessionMemoryClientDeps['core']['security']['authc']['getPrincipal']
+>;
+
+const serviceAccount: AuthenticatedPrincipal = {
+  type: 'service_account',
+  serviceAccountId: 'kibana/ops-agent',
+  variant: 'stack',
+};
+const SERVICE_ACCOUNT_USER_ID = 'service_account:kibana/ops-agent';
+
 const userEvent = {
   id: 'evt-1',
   turn_id: 'turn-1',
@@ -61,6 +72,7 @@ const userEvent = {
 describe('session memory client', () => {
   let settings: Record<string, boolean>;
   let callerUserId: string | null;
+  let principal: AuthenticatedPrincipal;
   let grantedPrivileges: Set<string>;
   let notWritableDests: Set<string>;
   let elasticsearchPrivilegeError: Error | undefined;
@@ -90,7 +102,10 @@ describe('session memory client', () => {
           globalAsScopedToClient: jest.fn(() => uiSettingsClient),
         },
         userProfile: { getCurrentProfileId },
-        security: { audit: { asScoped: jest.fn(() => ({ log: auditLog })) } },
+        security: {
+          audit: { asScoped: jest.fn(() => ({ log: auditLog })) },
+          authc: { getPrincipal: jest.fn(() => principal) },
+        },
       },
       authz: {
         checkPrivilegesDynamicallyWithRequest: jest.fn(() => checkPrivileges),
@@ -116,6 +131,7 @@ describe('session memory client', () => {
       [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: true,
     };
     callerUserId = 'jdoe';
+    principal = { type: 'user', username: 'jdoe' };
     grantedPrivileges = new Set([actionOf(apiPrivileges.writeContextEngine)]);
     notWritableDests = new Set();
     elasticsearchPrivilegeError = undefined;
@@ -305,6 +321,47 @@ describe('session memory client', () => {
             user: { target: { id: 'u_other' } },
           }),
         ]);
+      });
+
+      it('is the service account when the caller is one, without a user profile', async () => {
+        principal = serviceAccount;
+        callerUserId = null;
+
+        await save({});
+
+        expect(savedScope()).toEqual({ space: 'marketing', userId: SERVICE_ACCOUNT_USER_ID });
+        expect(getCurrentProfileId).not.toHaveBeenCalled();
+      });
+
+      it('is the service account naming itself, without manage memory', async () => {
+        principal = serviceAccount;
+
+        await save({ userId: SERVICE_ACCOUNT_USER_ID });
+
+        expect(savedScope()).toEqual({ space: 'marketing', userId: SERVICE_ACCOUNT_USER_ID });
+      });
+
+      it('throws Forbidden for a service account naming another user without manage memory', async () => {
+        principal = serviceAccount;
+
+        await expect(save({ userId: 'jdoe' })).rejects.toThrow(apiPrivileges.manageMemory);
+        expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
+      });
+
+      it('throws Forbidden for a service account without the write privilege', async () => {
+        principal = serviceAccount;
+        grantedPrivileges.clear();
+
+        await expect(save({})).rejects.toThrow(MemoryForbiddenError);
+        expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
+      });
+
+      it('throws Forbidden for an API key without a profile', async () => {
+        principal = { type: 'api_key', apiKeyId: 'key-1', variant: 'stack' };
+        callerUserId = null;
+
+        await expect(save({})).rejects.toThrow('The caller has no user profile');
+        expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
       });
 
       it('audits and rethrows when looking up the caller fails', async () => {
@@ -615,6 +672,15 @@ describe('session memory client', () => {
           attributes: input.attributes,
         },
       ]);
+    });
+
+    it('remembers for the service account when the caller is one', async () => {
+      principal = serviceAccount;
+      callerUserId = null;
+
+      await remember();
+
+      expect(remembered()[0]).toEqual({ space: 'marketing', userId: SERVICE_ACCOUNT_USER_ID });
     });
 
     it('revises an existing memory and returns its id', async () => {
@@ -1011,6 +1077,19 @@ describe('session memory client', () => {
       expect(sessionMemory.forget).toHaveBeenCalledWith({ space: 'marketing', userId: 'other' }, [
         'a',
       ]);
+    });
+
+    it('forgets for the service account when the caller is one', async () => {
+      principal = serviceAccount;
+      callerUserId = null;
+      sessionMemory.forget.mockResolvedValue([{ id: 'a', outcome: 'forgotten' }]);
+
+      await forget({ ids: ['a'] });
+
+      expect(sessionMemory.forget).toHaveBeenCalledWith(
+        { space: 'marketing', userId: SERVICE_ACCOUNT_USER_ID },
+        ['a']
+      );
     });
 
     it('throws Forbidden and audits every unique id for a caller without a profile', async () => {
