@@ -677,7 +677,8 @@ describe('SlackChannelsSection', () => {
     setup();
 
     const alerts = await screen.findByRole('checkbox', { name: 'Select row 1' });
-    // Click telemetry collects the attributes of the clicked element and all its ancestors.
+    // Stricter than click telemetry on purpose: no channel ID or name in any attribute of the
+    // checkbox or its ancestors, including ones the collector drops (title, value, href).
     for (const checkbox of screen.getAllByRole('checkbox')) {
       const attributes: string[] = [];
       for (let node: Element | null = checkbox; node; node = node.parentElement) {
