@@ -536,7 +536,7 @@ describe('cloudOnboardingDeploymentService', () => {
         page: 1,
         per_page: 0,
         aggregations: { by_package: { buckets } },
-      } as any);
+      }) as any;
 
     it('counts the deployments of each package with a terms aggregation and no documents', async () => {
       soClient.find.mockResolvedValue(
@@ -793,6 +793,50 @@ describe('cloudOnboardingDeploymentService', () => {
       // Not stored as null: the saved object schema has no null for it.
       expect(writtenAttributes()).not.toHaveProperty('namespace');
       expect(writtenAttributes()).toEqual(expect.objectContaining({ integrationName: 'my-aws' }));
+    });
+  });
+
+  describe('update — dedicatedNamespaceTemplates', () => {
+    const writtenAttributes = () => soClient.create.mock.calls[0][1] as Record<string, unknown>;
+
+    it('stores the switch turned on', async () => {
+      const existing = makeAttributes({});
+      soClient.get.mockResolvedValue(makeSOResponse('deploy-1', existing));
+      soClient.create.mockResolvedValue(makeSOResponse('deploy-1', existing));
+
+      await cloudOnboardingDeploymentService.update(soClient, 'deploy-1', {
+        dedicatedNamespaceTemplates: true,
+      });
+
+      expect(writtenAttributes()).toEqual(
+        expect.objectContaining({ dedicatedNamespaceTemplates: true })
+      );
+    });
+
+    it('keeps the stored value when an update does not mention it', async () => {
+      const existing = makeAttributes({ dedicatedNamespaceTemplates: true });
+      soClient.get.mockResolvedValue(makeSOResponse('deploy-1', existing));
+      soClient.create.mockResolvedValue(makeSOResponse('deploy-1', existing));
+
+      await cloudOnboardingDeploymentService.update(soClient, 'deploy-1', { status: 'deploying' });
+
+      expect(writtenAttributes()).toEqual(
+        expect.objectContaining({ dedicatedNamespaceTemplates: true })
+      );
+    });
+
+    it('turns the switch off with false', async () => {
+      const existing = makeAttributes({ dedicatedNamespaceTemplates: true });
+      soClient.get.mockResolvedValue(makeSOResponse('deploy-1', existing));
+      soClient.create.mockResolvedValue(makeSOResponse('deploy-1', existing));
+
+      await cloudOnboardingDeploymentService.update(soClient, 'deploy-1', {
+        dedicatedNamespaceTemplates: false,
+      });
+
+      expect(writtenAttributes()).toEqual(
+        expect.objectContaining({ dedicatedNamespaceTemplates: false })
+      );
     });
   });
 

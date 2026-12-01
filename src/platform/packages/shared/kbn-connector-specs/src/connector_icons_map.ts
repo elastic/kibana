@@ -51,6 +51,15 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconBigQuery" */ './specs/bigquery/icon')),
   ],
   [
+    '.bitdefender_gravityzone',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconBitdefenderGravityzone" */ './specs/bitdefender_gravityzone/icon'
+        )
+    ),
+  ],
+  [
     '.censys',
     lazy(() => import(/* webpackChunkName: "connectorIconCensys" */ './specs/censys/icon')),
   ],
@@ -337,6 +346,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconawsxray" */ './specs/aws_x_ray/icon')),
   ],
   [
+    '.aws_ssm',
+    lazy(() => import(/* webpackChunkName: "connectorIconAwsSsm" */ './specs/aws_ssm/icon')),
+  ],
+  [
     '.prometheus',
     lazy(() => import(/* webpackChunkName: "connectorIconPrometheus" */ './specs/prometheus/icon')),
   ],
@@ -434,6 +447,10 @@ export const ConnectorIconsMap: Map<
   ],
 
   [
+    '.aws_rds',
+    lazy(() => import(/* webpackChunkName: "connectorIconAwsRds" */ './specs/aws_rds/icon')),
+  ],
+  [
     '.azure_sql',
     lazy(() => import(/* webpackChunkName: "connectorIconazuresql" */ './specs/azure_sql/icon')),
   ],
@@ -445,5 +462,71 @@ export const ConnectorIconsMap: Map<
           /* webpackChunkName: "connectorIconSolarWindsPlatform" */ './specs/solarwinds_platform/icon'
         )
     ),
+  ],
+  [
+    '.microsoft_defender_xdr',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconMicrosoftDefenderXdr" */ './specs/microsoft_defender_xdr/icon'
+        )
+    ),
+  ],
+  [
+    '.microsoft_defender_endpoint2',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconMicrosoftDefenderForEndpoint" */ './specs/microsoft_defender_for_endpoint/icon'
+        )
+    ),
+  ],
+
+  [
+    '.sophos_central',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconsophoscentral" */ './specs/sophos_central/icon')
+    ),
+  ],
+  [
+    '.microsoft_sql_server',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconmicrosoftsqlserver" */ './specs/microsoft_sql_server/icon'
+        )
+    ),
+  ],
+
+  [
+    '.sentinelone2',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconSentinelone2" */ './specs/sentinelone/icon')
+    ),
+  ],
+
+  ['.redis', lazy(() => import(/* webpackChunkName: "connectorIconredis" */ './specs/redis/icon'))],
+
+  [
+    '.trend_vision_one',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconTrendVisionOne" */ './specs/trend_vision_one/icon'
+        )
+    ),
+  ],
+
+  [
+    '.crowdstrike2',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconcrowdstrike2" */ './specs/crowdstrike2/icon')
+    ),
+  ],
+
+  [
+    '.pingone',
+    lazy(() => import(/* webpackChunkName: "connectorIconpingone" */ './specs/pingone/icon')),
   ],
 ]);

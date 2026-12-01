@@ -91,6 +91,12 @@ export {
 } from './constants';
 
 export {
+  ALERTZERO_BALANCED_RECOMMENDED_ENDPOINTS,
+  ALERTZERO_EFFICIENT_RECOMMENDED_ENDPOINTS,
+  ALERTZERO_FRONTIER_RECOMMENDED_ENDPOINTS,
+} from './inference_recommended_endpoints';
+
+export {
   SECURITY_ROLE_API_VERSION,
   WORKER_SERVICE_ACCOUNT_NAMES,
   buildSecurityRoleUrl,
@@ -162,6 +168,7 @@ export {
   HostOrigin,
   HuntCompleteness,
   HuntForThreatHit,
+  HuntForThreatPerIoc,
   HuntForThreatRequestBody,
   HuntForThreatResponse,
   HuntForThreatResult,
@@ -170,6 +177,13 @@ export {
   HuntIncompleteReason,
   HuntIoc,
   HuntIocType,
+  HUNT_EVIDENCE_FIELD_KEYS,
+  HUNT_EVIDENCE_FIELDS_MAX_KEYS,
+  HUNT_EVIDENCE_FIELD_VALUE_MAX,
+  HUNT_MATCHED_IOCS_MAX,
+  HUNT_HIT_NAME_MAX,
+  HUNT_CASE_INSENSITIVE_IOC_TYPES,
+  huntEvidenceFieldsSchema,
   huntResultSchema,
   isoDatetimeSchema,
   HuntIndexScopeResponse,
@@ -195,7 +209,7 @@ export {
   WriteHuntEvidenceRequestBody,
   WriteHuntEvidenceResponse,
 } from './impl/schemas';
-export type { HuntResult } from './impl/schemas';
+export type { HuntEvidenceFieldKey, HuntResult } from './impl/schemas';
 
 export { isWorkerEnableBlocked } from './impl/workers/blocking_reasons';
 
@@ -270,9 +284,16 @@ export {
   getSemanticTextInferenceId,
   isReportsIndexManaged,
 } from './threat_intel_mapping';
-export { HUNT_USABLE_FILTER, INDICATOR_ELIGIBLE_FILTER } from './impl/hunt/usable_report_filter';
+export {
+  HUNT_USABLE_FILTER,
+  INDICATOR_ELIGIBLE_FILTER,
+  REJECTED_EXTRACTION_METHODS,
+  isRejectedExtractionMethod,
+} from './impl/hunt/usable_report_filter';
 export {
   HUNT_ELIGIBLE_IOC_TIERS,
   isHuntEligibleIoc,
   type HuntEligibleIocTier,
 } from './impl/hunt/hunt_eligible_ioc';
+export { isPlaceholderEmailHost, isPlaceholderEmailIoc } from './impl/hunt/placeholder_email';
+export { isNonRoutableIPv4, isNonRoutableIPv6, isNonRoutableIpIoc } from './impl/ip_ranges';

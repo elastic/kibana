@@ -157,8 +157,8 @@ export interface LensRequestData {
 }
 
 export enum LensVisServiceStatus {
-  'initial' = 'initial',
-  'completed' = 'completed',
+  initial = 'initial',
+  completed = 'completed',
 }
 
 export interface LensVisServiceState {
@@ -316,6 +316,10 @@ export interface ChartSectionProps {
    */
   isChartLoading?: boolean;
   /**
+   * Callback to report that a chart of the section finished loading with data
+   */
+  onChartLoaded?: () => void;
+  /**
    * Controls whether or not the chart is visible (used for Show and Hide toggle)
    */
   isComponentVisible: boolean;
@@ -325,6 +329,11 @@ export interface ChartSectionProps {
    * inspectorAdapters.lensRequests via the unified histogram state service.
    */
   setLensRequestAdapter?: (adapter: RequestAdapter | undefined) => void;
+  /**
+   * Optional callback for reporting the only fields the custom chart section can use as a breakdown.
+   * When nothing is reported, any field supported by the default breakdown is accepted.
+   */
+  setBreakdownFieldNames?: (fieldNames: string[] | undefined) => void;
   /**
    * Indicates whether the current tab is selected/active.
    */

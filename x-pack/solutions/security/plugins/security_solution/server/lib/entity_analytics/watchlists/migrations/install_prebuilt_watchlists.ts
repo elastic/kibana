@@ -14,7 +14,7 @@ import type {
 } from '@kbn/core/server';
 import type { EntityAnalyticsMigrationsParams } from '../../migrations';
 import type { MonitoringEntitySource } from '../../../../../common/api/entity_analytics/watchlists/data_source/common.gen';
-import { buildScopedInternalSavedObjectsClientUnsafe } from '../../risk_score/tasks/helpers';
+import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
 import { PRIVILEGED_USER_MODIFIER } from '../../risk_score/modifiers/privileged_users';
 import {
   getPrivilegedUserWatchlistSavedObjectId,
@@ -256,7 +256,8 @@ const getOrCreateWatchlist = async ({
 
   // Genuinely not found — create with the canonical ID.
   logger.info(`Prebuilt watchlist '${attrs.name}' not found, creating...`);
-  const created = await watchlistClient.create(attrs, { id });
+  // The installer owns the reserved prebuilt names, so it skips the user-facing name validation.
+  const created = await watchlistClient.create(attrs, { id, skipNameValidation: true });
   if (!created.id) {
     throw new Error('Prebuilt watchlist creation succeeded but no ID was returned');
   }
@@ -381,7 +382,7 @@ export const installPrebuiltWatchlists = async ({
   }
 
   for (const namespace of namespaces) {
-    const soClient = buildScopedInternalSavedObjectsClientUnsafe({
+    const soClient = buildNamespacedInternalSavedObjectsClientUnsafe({
       coreStart,
       namespace,
       includedHiddenTypes: [watchlistEntitySourceTypeName],

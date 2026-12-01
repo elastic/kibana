@@ -7,6 +7,7 @@
 
 import expect from '@kbn/expect';
 import { get } from 'lodash';
+import { v4 as uuidv4 } from 'uuid';
 import type { QueryDslQueryContainer, SearchHit } from '@elastic/elasticsearch/lib/api/types';
 import type { IValidatedEvent } from '@kbn/event-log-plugin/server';
 import type { Alert } from '@kbn/alerts-as-data-utils';
@@ -26,6 +27,7 @@ import {
   ALERT_START,
   ALERT_STATUS,
   ALERT_TIME_RANGE,
+  ALERT_TRACKED,
   ALERT_UUID,
   ALERT_WORKFLOW_STATUS,
   EVENT_ACTION,
@@ -41,6 +43,8 @@ import type { FtrProviderContext } from '../../../../../common/ftr_provider_cont
 import { Spaces } from '../../../../scenarios';
 import type { TaskManagerDoc } from '../../../../../common/lib';
 import {
+  AlertUtils,
+  TaskManagerUtils,
   getEventLog,
   getTestRuleData,
   getUrlPrefix,
@@ -63,6 +67,8 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
   const supertestWithoutAuth = getService('supertestWithoutAuth');
   const objectRemover = new ObjectRemover(supertestWithoutAuth);
   const esTestIndexTool = new ESTestIndexTool(es, retry);
+  const alertUtils = new AlertUtils({ space: Spaces.space1, supertestWithoutAuth });
+  const taskManagerUtils = new TaskManagerUtils(es, retry);
 
   type PatternFiringAlert = Alert & { patternIndex: number; instancePattern: boolean[] };
   // type AlwaysFiringAlert = Alert & { patternIndex: number; instancePattern: boolean[] };
@@ -184,10 +190,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 2 - 0 new alerts
       // --------------------------
-      let runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 2 }]]));
       executeEvent = events[1];
@@ -214,10 +217,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 3 - 1 new alert
       // --------------------------
-      runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 3 }]]));
       executeEvent = events[2];
@@ -275,10 +275,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 4 - 1 active alert
       // --------------------------
-      runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 4 }]]));
       executeEvent = events[3];
@@ -332,10 +329,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 5 - 1 recovered alert
       // --------------------------
-      runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 5 }]]));
       executeEvent = events[4];
@@ -394,10 +388,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 6 - 0 new alerts
       // --------------------------
-      runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 6 }]]));
       executeEvent = events[5];
@@ -504,10 +495,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 2 - 0 new alerts
       // --------------------------
-      let runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 2 }]]));
       executeEvent = events[1];
@@ -535,10 +523,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 3 - 0 new alerts
       // --------------------------
-      runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 3 }]]));
       executeEvent = events[2];
@@ -654,10 +639,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 2 - 0 new alerts
       // --------------------------
-      let runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 2 }]]));
       executeEvent = events[1];
@@ -684,10 +666,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 3 - 1 new alert
       // --------------------------
-      runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 3 }]]));
       executeEvent = events[2];
@@ -745,10 +724,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 4 - 1 active alert
       // --------------------------
-      runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 4 }]]));
       executeEvent = events[3];
@@ -802,10 +778,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 5 - 1 recovered alert
       // --------------------------
-      runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 5 }]]));
       executeEvent = events[4];
@@ -859,10 +832,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 6 - 0 new alerts
       // --------------------------
-      runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 6 }]]));
       executeEvent = events[5];
@@ -971,10 +941,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 2 - 0 new alerts
       // --------------------------
-      let runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 2 }]]));
       executeEvent = events[1];
@@ -1003,10 +970,7 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
       // --------------------------
       // RUN 3 - 1 new alert
       // --------------------------
-      runSoon = await supertestWithoutAuth
-        .post(`${getUrlPrefix(Spaces.space1.id)}/internal/alerting/rule/${ruleId}/_run_soon`)
-        .set('kbn-xsrf', 'foo');
-      expect(runSoon.status).to.eql(204);
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
 
       events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 3 }]]));
       executeEvent = events[2];
@@ -1031,6 +995,109 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
 
       const source: PatternFiringAlert = alertDocsRun3[0]._source!;
       expect(source[ALERT_STATUS]).to.equal('active');
+    });
+
+    it('should delete a delayed alert doc that the rule does not track', async () => {
+      const response = await supertestWithoutAuth
+        .post(`${getUrlPrefix(Spaces.space1.id)}/api/alerting/rule`)
+        .set('kbn-xsrf', 'foo')
+        .send(
+          getTestRuleData({
+            rule_type_id: 'test.patternFiringAad',
+            schedule: { interval: '1d' },
+            throttle: null,
+            notify_when: null,
+            params: {
+              pattern: { instance: [true, true, true] },
+            },
+            alert_delay: {
+              active: 3,
+            },
+          })
+        );
+
+      expect(response.status).to.eql(200);
+      const ruleId = response.body.id;
+      objectRemover.add(Spaces.space1.id, ruleId, 'rule', 'alerting');
+
+      const getRuleAlertDocs = async (): Promise<Array<SearchHit<PatternFiringAlert>>> => {
+        const { hits } = await es.search<PatternFiringAlert>({
+          index: alertsAsDataIndex,
+          query: { term: { [ALERT_RULE_UUID]: ruleId } },
+        });
+        return hits.hits;
+      };
+
+      // --------------------------
+      // RUN 1 - 1 delayed alert
+      // --------------------------
+      await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 1 }]]));
+      await waitForTaskState(ruleId, (s) => {
+        expect(s.alertInstances?.instance.meta?.activeCount).to.equal(1);
+      });
+
+      const alertDocsRun1 = await getRuleAlertDocs();
+      expect(alertDocsRun1.length).to.equal(1);
+      const trackedDoc = alertDocsRun1[0];
+      expect(trackedDoc._source![ALERT_STATUS]).to.equal('delayed');
+
+      // An older delayed doc for the same alert, which the task state does not know. The rule
+      // keeps the doc from its task state, so no run tracks this one.
+      const leftoverUuid = uuidv4();
+      const leftoverStart = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      await es.index({
+        index: trackedDoc._index,
+        id: leftoverUuid,
+        refresh: 'wait_for',
+        document: {
+          ...trackedDoc._source,
+          [ALERT_UUID]: leftoverUuid,
+          [ALERT_START]: leftoverStart,
+          [ALERT_TIME_RANGE]: { gte: leftoverStart },
+          [ALERT_TRACKED]: true,
+        },
+      });
+
+      // --------------------------
+      // RUN 2 - the alert is still delayed, the leftover doc is deleted
+      // --------------------------
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
+
+      let events: IValidatedEvent[] = await waitForEventLogDocs(
+        ruleId,
+        new Map([['execute', { equal: 2 }]])
+      );
+      expect(get(events[1], 'event.outcome')).to.be('success');
+      expect(get(events[1], RECOVERED_PATH)).to.be(0);
+      expect(get(events[1], DELAYED_PATH)).to.be(1);
+      await waitForTaskState(ruleId, (s) => {
+        expect(s.alertInstances?.instance.meta?.activeCount).to.equal(2);
+        expect(s.alertInstances?.instance.meta?.uuid).to.equal(trackedDoc._id);
+      });
+
+      const alertDocsRun2 = await getRuleAlertDocs();
+      expect(alertDocsRun2.length).to.equal(1);
+      expect(alertDocsRun2[0]._id).to.equal(trackedDoc._id);
+      expect(alertDocsRun2[0]._source![ALERT_STATUS]).to.equal('delayed');
+      expect(alertDocsRun2[0]._source![ALERT_CONSECUTIVE_MATCHES]).to.equal(2);
+
+      // --------------------------
+      // RUN 3 - the alert becomes active in the doc the rule tracks
+      // --------------------------
+      await alertUtils.runSoonWhenIdle(ruleId, retry, taskManagerUtils);
+
+      events = await waitForEventLogDocs(ruleId, new Map([['execute', { equal: 3 }]]));
+      expect(get(events[2], 'event.outcome')).to.be('success');
+      expect(get(events[2], NEW_PATH)).to.be(1);
+      expect(get(events[2], RECOVERED_PATH)).to.be(0);
+      await waitForTaskState(ruleId, (s) => {
+        expect(s.alertInstances?.instance.meta?.activeCount).to.equal(3);
+      });
+
+      const alertDocsRun3 = await getRuleAlertDocs();
+      expect(alertDocsRun3.length).to.equal(1);
+      expect(alertDocsRun3[0]._id).to.equal(trackedDoc._id);
+      expect(alertDocsRun3[0]._source![ALERT_STATUS]).to.equal('active');
     });
   });
 
@@ -1089,13 +1156,19 @@ export default function createAlertsAsDataAlertDelayInstallResourcesTest({
     return searchResult.hits.hits as Array<SearchHit<T>>;
   }
 
-  async function getTaskState(ruleId: string): Promise<RuleTaskState> {
+  async function getTaskDoc(ruleId: string): Promise<TaskManagerDoc> {
     const task = await es.get<TaskManagerDoc>({
       id: `task:${ruleId}`,
       index: '.kibana_task_manager',
     });
 
-    return JSON.parse(task._source!.task.state);
+    return task._source!;
+  }
+
+  async function getTaskState(ruleId: string): Promise<RuleTaskState> {
+    const { task } = await getTaskDoc(ruleId);
+
+    return JSON.parse(task.state);
   }
 
   // The `execute` event log entry is written BEFORE task manager persists the
