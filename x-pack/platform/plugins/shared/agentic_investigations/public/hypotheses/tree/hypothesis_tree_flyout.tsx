@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { css } from '@emotion/react';
 import {
   EuiButtonIcon,
@@ -274,12 +274,6 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   const layoutKey = `${graph.nodes.map(({ id }) => id).join('|')}#${JSON.stringify(
     measuredHeights
   )}`;
-  useEffect(() => {
-    // Waits for React Flow to measure the new nodes before fitting them. Also refits when the
-    // flyout is resized, so no node is left out of view.
-    void fitView(FIT_VIEW_OPTIONS);
-  }, [layoutKey, canvasWidth, canvasHeight, fitView]);
-
   const fitAll = useCallback(() => void fitView(FIT_VIEW_OPTIONS), [fitView]);
 
   const centreOnNode = useCallback(
@@ -304,9 +298,28 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     },
     [canvasWidth, getZoom, measuredHeights, positioned, setCenter]
   );
+  const centreOnNodeRef = useRef(centreOnNode);
+  centreOnNodeRef.current = centreOnNode;
+
+  /**
+   * The fold card toggled while the detail panel is open. Fitting the whole tree would put it
+   * under the panel, so the canvas centres it beside the panel instead.
+   */
+  const toggledFoldIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    // Waits for React Flow to measure the new nodes before fitting them. Also refits when the
+    // flyout is resized, so no node is left out of view.
+    if (toggledFoldIdRef.current !== null) {
+      centreOnNodeRef.current(toggledFoldIdRef.current);
+      return;
+    }
+    void fitView(FIT_VIEW_OPTIONS);
+  }, [layoutKey, canvasWidth, canvasHeight, fitView]);
 
   // Selecting a node centres it beside the detail panel; closing the panel shows the whole tree again.
   const clearSelection = useCallback(() => {
+    toggledFoldIdRef.current = null;
     if (selectedNodeId === null) {
       return;
     }
@@ -331,6 +344,8 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
           );
         if (isFoldingOpenHypothesis) {
           clearSelection();
+        } else if (selectedNodeId !== null) {
+          toggledFoldIdRef.current = id;
         }
         setIsHypothesesExpanded(!node.data.isExpanded);
         return;
@@ -339,6 +354,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
         clearSelection();
         return;
       }
+      toggledFoldIdRef.current = null;
       setSelectedNodeId(id);
       setSelectedActionIndex(node.data.kind === 'actions' ? 0 : null);
       centreOnNode(id);
@@ -360,6 +376,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
           return;
         }
         if (selectedNodeId !== HYPOTHESIS_TREE_NODE_IDS.actions) {
+          toggledFoldIdRef.current = null;
           centreOnNode(HYPOTHESIS_TREE_NODE_IDS.actions);
         }
         setSelectedNodeId(HYPOTHESIS_TREE_NODE_IDS.actions);
@@ -372,6 +389,8 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
           (selectedActionIndex ?? 0) >= COLLAPSED_ACTIONS_LIMIT;
         if (isFoldingOpenAction) {
           clearSelection();
+        } else if (selectedNodeId !== null) {
+          toggledFoldIdRef.current = HYPOTHESIS_TREE_NODE_IDS.actions;
         }
         setIsActionsExpanded(!isActionsExpanded);
       },

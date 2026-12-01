@@ -116,6 +116,10 @@ describe('HypothesisTreeFlyout', () => {
 
     toggleHypotheses();
     expect(detail()).not.toBeInTheDocument();
+    // Expanding again shows the hypothesis without reopening its details.
+    toggleHypotheses();
+    expect(hypothesisNode('Scheduling')).toBeInTheDocument();
+    expect(detail()).not.toBeInTheDocument();
   });
 
   it('unfolds the proposed actions and closes the details of one that folding hides', () => {
@@ -134,5 +138,7 @@ describe('HypothesisTreeFlyout', () => {
     toggleActions();
     expect(detail()).not.toBeInTheDocument();
     expect(screen.queryByTestId('investigationHypothesisTreeAction-3')).not.toBeInTheDocument();
+    toggleActions();
+    expect(detail()).not.toBeInTheDocument();
   });
 });
