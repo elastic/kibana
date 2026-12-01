@@ -55,7 +55,7 @@ Now work the steps below in order. Do not skip ahead. Stop where a step says to.
 
 ## Step 2 — Connect through the Agent Builder MCP server, then brief the user
 
-Prefer this over calling the HTTP routes by hand. It exposes \`platform_context_engine_list_ai_indices\`, \`platform_context_engine_describe_ai_index\` and \`platform_context_engine_query_ai_indices\` (plus \`platform_context_engine_remember\`/\`platform_context_engine_forget\` when memory is on) as callable tools at \`${kibanaUrl}/api/agent_builder/mcp\`.
+Prefer this over calling the HTTP routes by hand. It exposes \`platform_context_engine_list_ai_indices\`, \`platform_context_engine_describe_ai_index\` and \`platform_context_engine_query_ai_indices\` (plus \`platform_context_engine_remember\` when memory is on, and \`platform_context_engine_forget\`) as callable tools at \`${kibanaUrl}/api/agent_builder/mcp\`.
 
 Set up this MCP server, filling in the real value of $KIBANA_API_KEY from your shell:
 

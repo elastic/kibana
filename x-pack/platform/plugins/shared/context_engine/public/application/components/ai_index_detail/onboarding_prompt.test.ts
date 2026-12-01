@@ -31,4 +31,12 @@ describe('buildAiIndexOnboardingPrompt', () => {
     );
     expect(prompt).not.toContain('short-term');
   });
+
+  it('lists forget as available whether or not memory is on', () => {
+    const prompt = buildAiIndexOnboardingPrompt(params);
+
+    expect(prompt).toContain(
+      '(plus `platform_context_engine_remember` when memory is on, and `platform_context_engine_forget`)'
+    );
+  });
 });
