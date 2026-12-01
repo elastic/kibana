@@ -500,6 +500,7 @@ export const MappingEditor = ({
           popoverProps={{
             panelMinWidth: TYPE_SELECT_PANEL_MIN_WIDTH,
             repositionOnScroll: true,
+            panelProps: { 'data-test-subj': 'mappingEditorTypeSelectPanel' },
           }}
           data-test-subj={`mappingEditorInlineTypeSelect-${row.name}`}
         />

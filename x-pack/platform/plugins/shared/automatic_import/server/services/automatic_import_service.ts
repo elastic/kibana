@@ -46,7 +46,7 @@ import type {
 import {
   AutomaticImportTelemetryEventType,
   getConvertType,
-  getGeneratedConvertType,
+  getGeneratedConvertTypes,
   isSupportedFieldType,
   readBackFieldTypeProcessors,
   stripFieldTypeProcessors,
@@ -266,7 +266,7 @@ interface BuiltFieldTypes {
   finalResponse: estypes.IngestSimulateResponse;
   approvedTypes: Map<string, string>;
   droppedFieldTypes: string[];
-  /** Edits whose processors were removed because the pipeline produces their type by itself. */
+  /** Edits the pipeline now produces by itself. Removing them doesn't change the field's type. */
   redundantFieldTypes: string[];
 }
 
@@ -1161,12 +1161,12 @@ export class AutomaticImportService {
     const savedOverridesByName = new Map(
       savedOverrides.map((override) => [override.name, override])
     );
+    const generatedConvertTypes = getGeneratedConvertTypes(pipeline);
     const unchangedRedundant = redundant.filter((name) => {
       const override = savedOverridesByName.get(name);
       return (
         override !== undefined &&
-        getGeneratedConvertType(pipeline, name) ===
-          getConvertType(override.original_type, override.type)
+        generatedConvertTypes.get(name) === getConvertType(override.original_type, override.type)
       );
     });
     const readBack = readBackFieldTypeProcessors(
@@ -1234,7 +1234,7 @@ export class AutomaticImportService {
       finalPipeline,
       finalResponse,
       approvedTypes,
-      redundantFieldTypes: unchangedRedundant,
+      redundantFieldTypes: redundant,
       droppedFieldTypes: [
         ...new Set([
           ...dropped,

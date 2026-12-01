@@ -677,6 +677,25 @@ describe('AutomaticImportService data stream edits', () => {
       );
     });
 
+    it("does not report deleting a redundant edit's convert as a type change", async () => {
+      parsedSamples[1].bytes = 'abc';
+      dataStreamAttributes.field_type_overrides = [
+        { name: 'bytes', type: 'keyword', original_type: 'long' },
+      ];
+      dataStreamAttributes.result = {
+        ingest_pipeline: { processors: [USER_PROCESSOR, generatedConvert('bytes', 'string')] },
+        field_mapping: [{ name: 'bytes', type: 'keyword', is_ecs: false }],
+        pipeline_docs: [],
+      };
+
+      const result = await applyEdits({ processors: [USER_PROCESSOR] });
+
+      expect(result.status).toBe('saved');
+      expect(getReportedEdits()).toEqual(
+        expect.objectContaining({ fieldTypeChangeCount: 0, typeChanges: [] })
+      );
+    });
+
     it('still reads a retyped convert when the pipeline produces the old type by itself', async () => {
       parsedSamples[1].bytes = 'abc';
       dataStreamAttributes.field_type_overrides = [

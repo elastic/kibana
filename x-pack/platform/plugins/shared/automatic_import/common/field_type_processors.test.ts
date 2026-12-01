@@ -187,7 +187,7 @@ describe('syncFieldTypeProcessors', () => {
     ]);
   });
 
-  it('reads a generated convert retyped to integer as long, which Fleet installs it as', () => {
+  it('rejects a generated convert retyped to integer, which the editor does not offer', () => {
     expect(
       readBackFieldTypeProcessors(
         {
@@ -203,7 +203,7 @@ describe('syncFieldTypeProcessors', () => {
         },
         [{ name: 'source.bytes', type: 'long', original_type: 'keyword' }]
       )
-    ).toEqual({ changes: [{ name: 'source.bytes', type: 'long' }], errors: [] });
+    ).toEqual({ changes: [], errors: [{ name: 'source.bytes', issue: 'invalid_convert_type' }] });
   });
 
   it('converts arrays of plain values without foreach', () => {

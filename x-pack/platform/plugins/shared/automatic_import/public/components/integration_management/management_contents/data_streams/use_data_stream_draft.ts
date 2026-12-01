@@ -243,15 +243,15 @@ export const useDataStreamDraft = ({
   }, []);
 
   /**
-   * Shows a failed request's errors. They count as check results, so returning the text to its
-   * synced state clears them.
+   * Shows a failed request's errors. Errors from edited pipeline text count as check results, so
+   * returning the text to its synced state clears them. Errors from staged types stay.
    */
   const applyFailure = useCallback(
-    (response: DataStreamEditsFailure, submittedTypes: PendingTypes) => {
+    (response: DataStreamEditsFailure, submittedTypes: PendingTypes, isFromText: boolean) => {
       setFieldErrors(byName(response.field_errors));
       setFieldErrorTypes(submittedTypes);
       setPipelineErrors(response.pipeline_errors);
-      hasCheckResultsRef.current = true;
+      hasCheckResultsRef.current = isFromText;
     },
     []
   );
@@ -307,7 +307,7 @@ export const useDataStreamDraft = ({
         if (!isCurrent()) return;
         hasCheckResultsRef.current = true;
         if (response.status === 'failure') {
-          applyFailure(response, checkedTypes);
+          applyFailure(response, checkedTypes, true);
           setCheckedRemovedFields(EMPTY_NAMES);
         } else {
           setFieldErrors({});
@@ -396,8 +396,9 @@ export const useDataStreamDraft = ({
         dryRun: true,
       });
       if (response.status === 'failure') {
+        // The failed types are staged, so undoing the text doesn't clear their errors.
         setPendingTypes(pending);
-        applyFailure(response, pending);
+        applyFailure(response, pending, false);
         return isFixableInTable(response, fieldMappings, isDataStreamApproved);
       }
       applyPreview(response, pipelineText, parsed);
@@ -432,10 +433,11 @@ export const useDataStreamDraft = ({
       if (!data || !baseVersion) return false;
       cancelCheck();
       let pending = pendingTypes;
+      const isFromText = isPipelineTab && pipelineText !== syncedTextRef.current;
       if (isPipelineTab) {
         const parsed = parseOrShowError(pipelineText);
         if (!parsed) return false;
-        if (pipelineText !== syncedTextRef.current) pending = foldPipelineEdits(parsed);
+        if (isFromText) pending = foldPipelineEdits(parsed);
       }
 
       setIsSaving(true);
@@ -453,7 +455,7 @@ export const useDataStreamDraft = ({
         if (response.status === 'failure') {
           // Types read from the pipeline text aren't staged: the next save reads them again from
           // whatever text is there, so undoing the text also undoes them.
-          applyFailure(response, pending);
+          applyFailure(response, pending, isFromText);
           setPendingBreakingChanges(response.removed_approved_fields ?? []);
           return false;
         }

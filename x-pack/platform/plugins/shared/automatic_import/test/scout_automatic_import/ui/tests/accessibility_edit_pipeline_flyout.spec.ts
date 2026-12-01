@@ -134,7 +134,10 @@ test.describe(
       await expect(page.testSubj.locator('mappingEditorTypeOption-long')).toBeVisible();
       // The option list renders outside the flyout, so it's scanned separately.
       const { violations } = await page.checkA11y({
-        include: ['[data-test-subj="editPipelineFlyout"]', '[role="listbox"]'],
+        include: [
+          '[data-test-subj="editPipelineFlyout"]',
+          '[data-test-subj="mappingEditorTypeSelectPanel"]',
+        ],
       });
       expect(violations).toStrictEqual([]);
     });

@@ -1378,6 +1378,41 @@ describe('EditPipelineFlyout', () => {
       expect(mockApplyEdits).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps a rejected Table save’s errors when pipeline text is edited and undone', async () => {
+      mockUIState.selectedPipelineTab = 'table';
+      const { rerender } = render(<EditPipelineFlyout {...defaultProps} />);
+      mockApplyEdits.mockResolvedValueOnce({
+        status: 'failure',
+        field_errors: [
+          {
+            name: 'test.number',
+            issue: 'convert_failed',
+            failing_documents: 1,
+            total_documents: 1,
+          },
+        ],
+      });
+
+      await stageType('test.number', 'short');
+      await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
+      expect(await screen.findByTestId('mappingEditorServerErrors')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('tab', { name: 'Ingest pipeline' }));
+      mockUIState.selectedPipelineTab = 'pipeline';
+      rerender(<EditPipelineFlyout {...defaultProps} />);
+      expect(screen.getByTestId('editPipelineFlyoutFieldErrors')).toBeInTheDocument();
+
+      mockEditorValue.current = screen.getByTestId('code-editor').textContent ?? '';
+      fireEvent.click(screen.getByTestId('code-editor-change'));
+      fireEvent.click(screen.getByTestId('code-editor-set'));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      });
+
+      expect(screen.getByTestId('editPipelineFlyoutFieldErrors')).toBeInTheDocument();
+      expect(mockApplyEdits).toHaveBeenCalledTimes(1);
+    });
+
     it('names the type that failed in a rejected pipeline save', async () => {
       mockUIState.selectedPipelineTab = 'pipeline';
       render(<EditPipelineFlyout {...defaultProps} />);

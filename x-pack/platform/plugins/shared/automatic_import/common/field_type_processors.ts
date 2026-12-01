@@ -70,8 +70,7 @@ const CONVERT_FROM_STRING: Readonly<Record<string, ConvertType>> = {
 };
 
 const CONVERT_TYPE_TO_FIELD_TYPE: Readonly<Record<ConvertType, string>> = {
-  // Fleet installs `integer` fields as `long`, so the editor doesn't offer `integer`.
-  integer: 'long',
+  integer: 'integer',
   long: 'long',
   float: 'float',
   double: 'double',
@@ -161,15 +160,14 @@ const findConvertConfig = (processor: unknown): Record<string, unknown> | undefi
   return undefined;
 };
 
-/** The convert type of a field's generated processor in the pipeline, if it has one. */
-export const getGeneratedConvertType = (
-  pipeline: PipelineDefinition,
-  fieldName: string
-): string | undefined => {
-  const [processor] = groupGeneratedProcessors(pipeline).get(fieldName) ?? [];
-  const type = findConvertConfig(processor)?.type;
-  return typeof type === 'string' ? type : undefined;
-};
+/** The convert type of each generated processor in the pipeline, by field name. */
+export const getGeneratedConvertTypes = (pipeline: PipelineDefinition): Map<string, string> =>
+  new Map(
+    [...groupGeneratedProcessors(pipeline)].flatMap(([fieldName, [processor]]) => {
+      const type = findConvertConfig(processor)?.type;
+      return typeof type === 'string' ? [[fieldName, type] as const] : [];
+    })
+  );
 
 /**
  * Returns the indexes of path segments that hold arrays of objects in any sample, so the convert
@@ -444,6 +442,12 @@ export const readBackFieldTypeProcessors = (
     // A processor added by hand to a field whose edit needs none has to convert from the original type.
     if (!expectedConvertType && getConvertType(originalType, processorType) !== convertType) {
       errors.push({ name, issue: 'unsupported_generated_processor' });
+      return [];
+    }
+    // `integer` is only generated for `byte` and `short`. As a field type it isn't offered (Fleet
+    // installs it as `long`), and its conversion differs from `long`, so a retype to it is rejected.
+    if (convertType === 'integer') {
+      errors.push({ name, issue: 'invalid_convert_type' });
       return [];
     }
     return [{ name, type: processorType }];
