@@ -60,13 +60,18 @@ const withAwsIdentity = (
   return { ...updated, cloud_connector_id: connectorId };
 };
 
-/** What this adapter writes to the policy: the identity id and the role ARN values it fills. */
+/**
+ * What this adapter writes to the policy: the identity id, and the role ARN and external ID values
+ * it fills or clears.
+ */
 const ownedIdentityState = (policy: NewPackagePolicy, packageInfo: PackageInfo) => {
   const vars = extractRawCredentialVars(policy, packageInfo);
   return [
     policy.cloud_connector_id ?? undefined,
     vars?.[AWS_CLOUD_CONNECTOR_FIELD_NAMES.ROLE_ARN]?.value,
     vars?.[AWS_CLOUD_CONNECTOR_FIELD_NAMES.AWS_ROLE_ARN]?.value,
+    vars?.[AWS_CLOUD_CONNECTOR_FIELD_NAMES.EXTERNAL_ID]?.value,
+    vars?.[AWS_CLOUD_CONNECTOR_FIELD_NAMES.AWS_EXTERNAL_ID]?.value,
   ];
 };
 
