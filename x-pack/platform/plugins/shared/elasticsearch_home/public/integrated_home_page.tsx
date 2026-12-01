@@ -19,26 +19,16 @@ import {
 
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { i18n } from '@kbn/i18n';
+import { HeaderBackground } from './components/header_background';
 import { IntegratedHomeHeader } from './components/integrated_home_header';
 import { OnboardingWizardCards } from './components/onboarding_wizard_cards';
 import { ProjectBadge } from './components/project_badge';
 import { useHomeConfig, useHomeServices, useTelemetryId } from './context';
-import backgroundImage from './components/assets/header_background.svg';
 
-// Positioning context is the restricted-width content div. The image can hang
+// Positioning context is the restricted-width content div. The artwork can hang
 // outside that box; a background-image cannot.
 const contentCss = css`
   position: relative;
-`;
-
-const backgroundCss = css`
-  position: absolute;
-  z-index: 0;
-  top: 40px;
-  right: -140px;
-  width: auto;
-  height: auto;
-  pointer-events: none;
 `;
 
 const foregroundCss = css`
@@ -59,7 +49,7 @@ export const IntegratedHomePage = () => {
       data-test-subj="elasticsearchIntegratedHomePage"
     >
       <KibanaPageTemplate.Section paddingSize="xl" grow={false} contentProps={{ css: contentCss }}>
-        <img src={backgroundImage} alt="" css={backgroundCss} />
+        <HeaderBackground />
         <EuiSpacer size="xxl" />
         <EuiFlexGroup gutterSize="xl" responsive={false} direction="column" css={foregroundCss}>
           <EuiFlexItem grow={false}>
