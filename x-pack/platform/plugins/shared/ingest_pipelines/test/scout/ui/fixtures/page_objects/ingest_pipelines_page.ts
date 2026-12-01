@@ -22,7 +22,6 @@ export class IngestPipelinesPage {
   public readonly detailsFlyout: Locator;
   public readonly pipelineTreePanel: Locator;
   public readonly navigationBlockConfirmModal: Locator;
-  public readonly geoipEmptyListPrompt: Locator;
   public readonly deleteManagedAssetsCallout: Locator;
   public readonly emptyListPrompt: Locator;
   public readonly configurePipelineHeader: Locator;
@@ -72,7 +71,6 @@ export class IngestPipelinesPage {
     this.detailsFlyout = this.page.testSubj.locator('pipelineDetails');
     this.pipelineTreePanel = this.page.testSubj.locator('pipelineTreePanel');
     this.navigationBlockConfirmModal = this.page.testSubj.locator('navigationBlockConfirmModal');
-    this.geoipEmptyListPrompt = this.page.testSubj.locator('geoipEmptyListPrompt');
     this.deleteManagedAssetsCallout = this.page.testSubj.locator('deleteManagedAssetsCallout');
     this.emptyListPrompt = this.page.getByTestId('emptyList');
     this.configurePipelineHeader = this.page.getByTestId('configurePipelineHeader');
