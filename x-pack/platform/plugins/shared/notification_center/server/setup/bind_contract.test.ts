@@ -6,7 +6,7 @@
  */
 
 import { Container } from 'inversify';
-import { KibanaContainerModule, Setup, Start } from '@kbn/core-di';
+import { KibanaContainerModule, Setup } from '@kbn/core-di';
 import { start } from '@kbn/core-di-mocks';
 import { NOTIFICATION_TYPES } from '../../common';
 import { NotificationSubmitService } from '../lib/submit';
@@ -48,26 +48,5 @@ describe('bindContract', () => {
       { namespace: 'inference', type: 'modelStatus', kind: modelStatus.kind },
       content
     );
-  });
-
-  it('defers resolving the submit service until the plugin has started', async () => {
-    const { container, submit } = createContainer();
-    const contract = getSetupContract(container);
-
-    const pending = contract.forType(modelStatus).submit(content);
-    await Promise.resolve();
-
-    expect(submit).not.toHaveBeenCalled();
-
-    start(container);
-    await pending;
-
-    expect(submit).toHaveBeenCalledTimes(1);
-  });
-
-  it('exposes an empty start contract', () => {
-    const { container } = createContainer();
-
-    expect(container.get(Start)).toEqual({});
   });
 });

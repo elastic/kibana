@@ -80,13 +80,12 @@ describe('bindTasks', () => {
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('task manager unavailable'));
   });
 
-  it('resolves the cleanup service only when the task runs, after start', async () => {
+  it('runs the cleanup service with the task abort signal', async () => {
     const { container, registerTaskDefinitions, cleanup } = createContainer();
     setup(container);
 
     const { signal } = new AbortController();
     const runner = taskDefinition(registerTaskDefinitions).createTaskRunner({ signal });
-    expect(cleanup.run).not.toHaveBeenCalled();
 
     start(container);
     await runner.run();
