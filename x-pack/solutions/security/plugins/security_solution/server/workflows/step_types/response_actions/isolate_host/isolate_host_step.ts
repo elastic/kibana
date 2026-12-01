@@ -65,6 +65,8 @@ export const createIsolateHostStepDefinition = ({
         );
         if (error) return { error };
       } catch (error) {
+        // Deliberately uncoded and retryable (design D5): it happens before dispatch, so a retry cannot
+        // create a second action, unlike the coded pre-flight refusals above.
         return {
           error: ExecutionError.fromError(
             error instanceof Error ? error : new Error('Response action pre-flight failed')

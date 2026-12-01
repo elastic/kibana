@@ -19,6 +19,13 @@ import type { ValidatedResponseActionInput } from './validate_input';
 import { mapDispatchError } from './errors';
 import { buildUnconfirmedOutput } from './outputs';
 
+/**
+ * Pins the public endpoint action routes' version. Without it, Core resolves a public route's version from
+ * config (oldest on ESS, newest on serverless), so a second route version would change the response shape
+ * the step parses after the action was already created.
+ */
+export const RESPONSE_ACTION_API_HEADERS = { 'elastic-api-version': '2023-10-31' } as const;
+
 export const responseActionStepStateSchema = lazySchema(() =>
   z.object({
     action_id: z.string().min(1).max(RESPONSE_ACTION_ID_MAX_LENGTH),
@@ -52,6 +59,7 @@ export const dispatchResponseAction = async (
     const { body } = await contextManager.callKibanaApi<{ data?: Partial<ActionDetails> }>({
       method: 'POST',
       path,
+      headers: { ...RESPONSE_ACTION_API_HEADERS },
       body: input.body,
     });
     const data = body?.data;

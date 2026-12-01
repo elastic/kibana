@@ -19,6 +19,7 @@ import type {
   ResponseActionStepCommonInput,
   ResponseActionStepOutput,
 } from '../../../../../common/workflows/step_types/response_actions/schemas';
+import { RESPONSE_ACTION_API_HEADERS } from './dispatch';
 import type { responseActionStepStateSchema } from './dispatch';
 import { buildFallbackResults, buildTerminalOutput } from './outputs';
 
@@ -59,6 +60,7 @@ export const pollResponseAction = async (
     const { body } = await contextManager.callKibanaApi<{ data?: Partial<ActionDetails> }>({
       method: 'GET',
       path: ACTION_DETAILS_ROUTE.replace('{action_id}', encodeURIComponent(state.action_id)),
+      headers: { ...RESPONSE_ACTION_API_HEADERS },
     });
     const data = body?.data;
     if (!data || !Array.isArray(data.agents)) throw new Error('Unusable action details response');

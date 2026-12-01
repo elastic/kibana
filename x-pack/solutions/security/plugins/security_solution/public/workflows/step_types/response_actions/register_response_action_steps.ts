@@ -8,7 +8,7 @@
 import { firstValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
-import type { ProductFeatureKeyType } from '@kbn/security-solution-features/src/types';
+import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import type { ExperimentalFeatures } from '../../../../common/experimental_features';
 
@@ -28,6 +28,8 @@ export const registerResponseActionWorkflowSteps = (
 
   workflowsExtensions.registerStepDefinition(async () => {
     await deps.getStartServices();
+    // The ESS and serverless plugins set the keys during setup, so they are known once start services resolve.
+    // `null` (never set) fails closed: the step is not offered.
     const keys = await firstValueFrom(deps.productFeatureKeys$);
     if (!keys?.has(ProductFeatureSecurityKey.endpointResponseActions)) {
       return undefined;

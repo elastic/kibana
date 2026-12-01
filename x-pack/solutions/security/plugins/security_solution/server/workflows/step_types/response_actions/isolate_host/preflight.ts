@@ -52,6 +52,9 @@ export const runResponseActionPreflight = async (
     }
   }
 
+  // `request` is the workflow run's fake request: it carries the run's API key but no authenticated user, so
+  // authz is calculated with no user roles. Only require privileges derived from Fleet package privileges;
+  // role-based ones (e.g. hasSuperuserPrivileges, canReadAdminData) would be false for every run.
   const authz = await endpointAppContextService.getEndpointAuthz(request);
   const privilege = privileges.find((key) => !authz[key]);
   if (privilege) {

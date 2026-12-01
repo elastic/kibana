@@ -43,7 +43,7 @@ describe('isolate host step', () => {
       return result;
     };
     const state: ResponseActionStepState = {
-      action_id: 'act/1',
+      action_id: 'action-1',
       started_at: '2026-12-01T00:00:00.000Z',
       deadline_at: '2026-12-01T00:15:00.000Z',
       endpoint_ids: ['a', 'b'],
@@ -122,21 +122,30 @@ describe('isolate host step', () => {
       jest.mocked(service.getProductFeaturesService().isEnabled).mockImplementation(() => {
         throw new Error('unconfigured');
       });
-      callKibanaApi.mockResolvedValue(reply({ id: 'act/1', agents: ['a'] }));
+      callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
       expect(await start()).toEqual({ state });
     });
     it('should send exactly one request with optional fields omitted and persist the default deadline', async () => {
-      callKibanaApi.mockResolvedValue(reply({ id: 'act/1', agents: ['a'] }));
+      callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
       expect(await start({ ...initialInput, comment: 'c' })).toEqual({ state });
       expect(callKibanaApi).toHaveBeenCalledTimes(1);
       expect(callKibanaApi).toHaveBeenCalledWith({
         method: 'POST',
         path: '/api/endpoint/action/isolate',
+        headers: { 'elastic-api-version': '2023-10-31' },
         body: { ...initialInput, agent_type: 'endpoint', comment: 'c' },
       });
     });
+    it("should run the pre-flight as the workflow run's fake request", async () => {
+      const fakeRequest = httpServerMock.createKibanaRequest();
+      jest.mocked(context.contextManager.getFakeRequest).mockReturnValue(fakeRequest);
+      callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
+      await start();
+      expect(service.getEndpointAuthz).toHaveBeenCalledTimes(1);
+      expect(service.getEndpointAuthz).toHaveBeenCalledWith(fakeRequest);
+    });
     it('should preserve optional fields, duplicate ids and a custom timeout', async () => {
-      callKibanaApi.mockResolvedValue(reply({ id: 'act/1' }));
+      callKibanaApi.mockResolvedValue(reply({ id: 'action-1' }));
       const input = {
         endpoint_ids: ['a', 'a'],
         alert_ids: ['alert'],
@@ -149,6 +158,7 @@ describe('isolate host step', () => {
       expect(callKibanaApi).toHaveBeenCalledWith({
         method: 'POST',
         path: '/api/endpoint/action/isolate',
+        headers: { 'elastic-api-version': '2023-10-31' },
         body: {
           endpoint_ids: ['a', 'a'],
           agent_type: 'endpoint',
@@ -227,7 +237,7 @@ describe('isolate host step', () => {
     ] as const)(
       'should apply the status row %j (deadline passed: %s)',
       async (statuses, expired, expected) => {
-        callKibanaApi.mockResolvedValueOnce(reply({ id: 'act/1', agents: ['a', 'b'] }));
+        callKibanaApi.mockResolvedValueOnce(reply({ id: 'action-1', agents: ['a', 'b'] }));
         const started = await start();
         if (!started || !('state' in started) || !started.state) throw new Error('Missing state');
         const ids = ['a', 'b'];
@@ -254,14 +264,15 @@ describe('isolate host step', () => {
           expect(result).toMatchObject({
             output: {
               status: expected,
-              action_ids: ['act/1'],
+              action_ids: ['action-1'],
               results: statuses.map((status, i) => ({ endpoint_id: ids[i], status })),
               dropped_endpoint_ids: ids.filter((_, i) => statuses[i] === 'dropped'),
             },
           });
         expect(callKibanaApi).toHaveBeenLastCalledWith({
           method: 'GET',
-          path: '/api/endpoint/action/act%2F1',
+          path: '/api/endpoint/action/action-1',
+          headers: { 'elastic-api-version': '2023-10-31' },
         });
         expect(callKibanaApi).toHaveBeenCalledTimes(2);
       }
@@ -276,7 +287,7 @@ describe('isolate host step', () => {
         output: {
           status: 'failed',
           error_code: code,
-          action_ids: ['act/1'],
+          action_ids: ['action-1'],
           dropped_endpoint_ids: ['b'],
           results: [
             { endpoint_id: 'a', status: 'pending' },
