@@ -19,6 +19,7 @@ import {
   waitForInvestigationToEnd,
 } from './task';
 import { ungradedPlaceholder } from './placeholder';
+import { orcaAgentFailure } from './orca/report';
 
 jest.mock('timers/promises', () => ({ setTimeout: jest.fn().mockResolvedValue(undefined) }));
 
@@ -495,36 +496,154 @@ it('reports a finished investigation whose conversation never persisted as the h
   }
 });
 
-it('reports an agent failure the recovery read finds, not the provisional missing-conversation error', async () => {
-  const clock = jest
-    .spyOn(Date, 'now')
-    .mockReturnValueOnce(0)
-    .mockReturnValueOnce(0)
-    .mockReturnValue(INVESTIGATION_TIMEOUT_MS + 60_000);
-  try {
-    const fetch = jest
+describe('recovery after a timeout on a finished investigation whose conversation was unreadable', () => {
+  const pastDeadline = () =>
+    jest
+      .spyOn(Date, 'now')
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValue(INVESTIGATION_TIMEOUT_MS + 60_000);
+  /** A pending proposal ends `in_progress` before the round records its verdict. */
+  const noVerdictYet = investigation({
+    id: 'recovered',
+    metadata: { status: 'open', summary: 'Timeouts rose.' },
+  });
+  const finishedRound = { rounds: [{ trace_id: 'agent-trace', steps: [] }] };
+  const failedRound = {
+    rounds: [
+      {
+        trace_id: 'agent-trace',
+        steps: [],
+        interruption: {
+          type: 'failed',
+          error: { code: 'internalError', message: 'connector timed out' },
+        },
+      },
+    ],
+  };
+  /**
+   * Answers investigation and conversation reads from their own queues, repeating the last answer.
+   * The last poll's conversation read fails transiently, so the timeout sees no rounds.
+   */
+  const routedFetch = (reads: {
+    investigation: Array<Investigation | Error>;
+    conversation: Array<object | Error>;
+  }) => {
+    const answer = <T>(queue: T[]) => {
+      const next = queue.length > 1 ? queue.shift() : queue[0];
+      return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+    };
+    return jest
       .fn()
-      .mockResolvedValueOnce({ investigation_id: 'recovered' })
-      .mockResolvedValueOnce(investigation({ id: 'recovered', in_progress: false }))
-      // The last poll fails transiently, so the timeout sees no conversation.
-      .mockRejectedValueOnce(httpError(503, 'conversation index starting'))
-      .mockResolvedValue({
-        rounds: [
-          {
-            steps: [],
-            interruption: {
-              type: 'failed',
-              error: { code: 'internalError', message: 'connector timed out' },
-            },
-          },
-        ],
+      .mockImplementation((path: string) =>
+        path === '/internal/nightshift/investigations'
+          ? Promise.resolve({ investigation_id: 'recovered' })
+          : path.startsWith('/internal/investigations/')
+            ? answer(reads.investigation)
+            : answer(reads.conversation)
+      );
+  };
+  const investigationReads = (fetch: jest.Mock) =>
+    fetch.mock.calls.filter(([path]) => path.startsWith('/internal/investigations/')).length;
+
+  let clock: jest.SpyInstance;
+  beforeEach(() => {
+    clock = pastDeadline();
+  });
+  afterEach(() => clock.mockRestore());
+
+  it('grades the verdict that landed after the deadline, not the snapshot from before it', async () => {
+    const fetch = routedFetch({
+      investigation: [noVerdictYet, investigation({ id: 'recovered' })],
+      conversation: [httpError(503, 'conversation index starting'), finishedRound],
+    });
+
+    const output = await runInvestigation(fetch, example, connector);
+
+    expect(output.execution_error).toBeUndefined();
+    expect(output).toMatchObject({
+      workflow_status: 'complete',
+      structured_report: { conclusion: 'Synthetic timeouts increased.' },
+      traceId: 'agent-trace',
+      conversation_round_count: 1,
+    });
+  });
+
+  it.each([
+    ['fails transiently', httpError(503, 'no shard available')],
+    ['finds nothing', notFound()],
+  ])(
+    'keeps the recovered conversation and snapshot when the re-read %s',
+    async (_, rereadFailure) => {
+      const fetch = routedFetch({
+        investigation: [noVerdictYet, rereadFailure],
+        conversation: [httpError(503, 'conversation index starting'), failedRound],
       });
-    expect((await runInvestigation(fetch, example, connector)).execution_error).toBe(
-      'Investigation round failed: connector timed out'
+
+      const output = await runInvestigation(fetch, example, connector);
+
+      expect(output).toMatchObject({
+        workflow_status: 'complete',
+        execution_error: 'Investigation round failed: connector timed out',
+        structured_report: { summary: 'Timeouts rose.' },
+        traceId: 'agent-trace',
+        conversation_round_count: 1,
+      });
+      // The agent's failure, which ORCA scores 0, not the provisional harness error it leaves out.
+      expect(orcaAgentFailure(output)).toBe('Investigation round failed: connector timed out');
+      expect(investigationReads(fetch)).toBe(2);
+    }
+  );
+
+  it('leaves the run to the harness when the re-read fails for another reason', async () => {
+    const fetch = routedFetch({
+      investigation: [noVerdictYet, httpError(403, 'Forbidden')],
+      conversation: [httpError(503, 'conversation index starting'), finishedRound],
+    });
+
+    const output = await runInvestigation(fetch, example, connector);
+
+    expect(output.execution_error).toMatch(
+      /^Investigation finished but its conversation had no rounds after 30 minutes/
     );
-  } finally {
-    clock.mockRestore();
-  }
+    expect(orcaAgentFailure(output)).toBeUndefined();
+  });
+
+  it('reports an investigation running again after the deadline as timed out, not complete', async () => {
+    const fetch = routedFetch({
+      investigation: [noVerdictYet, investigation({ id: 'recovered', in_progress: true })],
+      conversation: [httpError(503, 'conversation index starting'), finishedRound],
+    });
+
+    const output = await runInvestigation(fetch, example, connector);
+
+    expect(output).toMatchObject({
+      workflow_status: 'running',
+      execution_error: `${STILL_IN_PROGRESS_ERROR_PREFIX}30 minutes`,
+      traceId: 'agent-trace',
+      conversation_round_count: 1,
+    });
+    expect(orcaAgentFailure(output)).toBe(`${STILL_IN_PROGRESS_ERROR_PREFIX}30 minutes`);
+  });
+});
+
+it('reads the investigation once more after a run that finished in time, and not again', async () => {
+  const fetch = jest
+    .fn()
+    .mockResolvedValueOnce({ investigation_id: 'investigation' })
+    .mockResolvedValueOnce(investigation({ metadata: { status: 'open' } }))
+    .mockResolvedValueOnce({ rounds: [{ trace_id: 'agent-trace', steps: [] }] })
+    .mockResolvedValueOnce(investigation());
+
+  const output = await runInvestigation(fetch, example, connector);
+
+  expect(output.execution_error).toBeUndefined();
+  expect(output).toMatchObject({
+    workflow_status: 'complete',
+    structured_report: { conclusion: 'Synthetic timeouts increased.' },
+    traceId: 'agent-trace',
+  });
+  expect(fetch).toHaveBeenCalledTimes(4);
 });
 
 it('reports an investigation that never appeared', async () => {

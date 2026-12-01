@@ -192,6 +192,19 @@ const readFinishedConversation = async (
   return conversation;
 };
 
+/** Reads the investigation again; a transient failure or a 404 keeps the snapshot already read. */
+const rereadInvestigation = async (
+  fetch: HttpHandler,
+  current: Investigation
+): Promise<Investigation> => {
+  try {
+    return (await readInvestigation(fetch, current.id)) ?? current;
+  } catch (error) {
+    if (isTransientReadError(error)) return current;
+    throw error;
+  }
+};
+
 /** What the investigation recorded, in the shape the judges read. */
 export const toInvestigationReport = ({
   metadata,
@@ -342,9 +355,18 @@ export const runInvestigation = async (
     }
     if (!conversation) throw new Error('Investigation conversation has no persisted rounds');
     // The timeout's missing-conversation error stood only until a round could be read: the rounds
-    // now say whether the agent failed, ended without a conclusion, or finished.
+    // now say whether the agent failed, ended without a conclusion, or finished. The snapshot that
+    // error came from predates the deadline, and the round's verdict can land after it, so they are
+    // read against a fresh one. An investigation running again is still past its deadline.
     if (output.execution_error?.startsWith(MISSING_CONVERSATION_ERROR_PREFIX)) {
-      delete output.execution_error;
+      investigation = await rereadInvestigation(fetch, investigation);
+      output.structured_report = toInvestigationReport(investigation);
+      if (investigation.in_progress) {
+        output.workflow_status = 'running';
+        output.execution_error = `${STILL_IN_PROGRESS_ERROR_PREFIX}${timeoutMs / 60_000} minutes`;
+      } else {
+        delete output.execution_error;
+      }
     }
     if (!investigation.in_progress && !isPersisted(conversation)) {
       output.execution_error = UNPERSISTED_CONVERSATION_ERROR;
