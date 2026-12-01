@@ -607,4 +607,44 @@ describe('APIKeysGridPage', () => {
       });
     });
   });
+
+  describe('Creation date search', () => {
+    it('sends a range query on creation when searching by creation date', async () => {
+      const history = createMemoryHistory({ initialEntries: ['/'] });
+
+      coreStart.application.capabilities = {
+        ...coreStart.application.capabilities,
+        api_keys: {
+          save: true,
+        },
+      };
+
+      const { findByText, findByTestId } = renderApiKeysPage(history);
+
+      await findByText(/first-api-key/);
+      coreStart.http.post.mockClear();
+
+      const searchBar = await findByTestId('apiKeysSearchBar');
+      fireEvent.change(searchBar, { target: { value: 'creation>2024-01-01' } });
+
+      await waitFor(() => {
+        const queryCalls = (
+          coreStart.http.post.mock.calls as unknown as Array<[string, { body: string }]>
+        ).filter(([url]) => url === '/internal/security/api_key/_query');
+        expect(queryCalls.length).toBeGreaterThanOrEqual(1);
+        const lastBody = JSON.parse(queryCalls.at(-1)![1].body);
+        expect(lastBody.query.bool.must).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              range: expect.objectContaining({
+                creation: expect.objectContaining({
+                  gte: expect.stringContaining('||+1d/d'),
+                }),
+              }),
+            }),
+          ])
+        );
+      });
+    });
+  });
 });
