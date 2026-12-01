@@ -12,6 +12,8 @@ Workflows is the only consumer for now. A secret belongs to a space, not to a co
 
 That does not hold for a second consumer, which could change the secrets of the first. Before one is added, each secret needs an `allowedConsumers` attribute, which every consumer's routes filter on. A model version adds it, with a mapping and a backfill of `workflows` for the existing secrets. Until then, a secret without it belongs to Workflows. Each consumer then keeps its own privilege, so the Workflows privilege never has to move.
 
+Before the plugin is turned on, it must be decided whether secrets can have more than one consumer and, if so, whether a secret can be shared between consumers or each consumer has its own secrets with their own names. The answers decide the shape of that attribute and whether the id of a secret includes the consumer.
+
 ## Running it locally
 
 Add to `config/kibana.dev.yml`:
