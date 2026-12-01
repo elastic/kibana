@@ -35,7 +35,7 @@ To use the CrowdStrike Falcon connector, create an API client in the Falcon cons
    - **Real time response (admin)**: Write (administrator commands and the script and put-file library).
    - **Quarantined Files**: Read and Write.
    - **Cases** (Case Management): Read (`searchCases`, `getCaseDetails`) and Write (`updateCase`, `addCaseTags`, `removeCaseTags`).
-   - **Custom IOA rules**: Read (`listIOARules`) and Write (`createIOARule`, `updateIOARule`, `deleteIOARule`).
+   - **Custom IOA rules**: Read (`listIOARules`, and `updateIOARule` when `rulegroup_version` is not given) and Write (`createIOARule`, `updateIOARule`, `deleteIOARule`).
    - **IOA exclusions**: Read (`searchIOAExclusions`).
    - **On-demand scans (ODS)**: Read (`getScanResults`) and Write (`createScan`).
    - With the matching subscriptions: **Indicators (Falcon Intelligence)**: Read, **Sandbox (Falcon Sandbox)**: Write, **Sample uploads**: Write, and **Vulnerabilities (Spotlight)**: Read.
@@ -69,7 +69,7 @@ Falcon accepts `put`, `put-and-run` and `run` only at the administrator tier, so
 | Cases (Case Management): Write | `updateCase`, `addCaseTags`, `removeCaseTags` |
 | IOC Management: Read | `searchIOCs`, `findHostsByIndicator` (with Hosts: Read) |
 | IOC Management: Write | `uploadIOC`, `deleteIOC` |
-| Custom IOA rules: Read | `listIOARules` |
+| Custom IOA rules: Read | `listIOARules`, `updateIOARule` (reads the rule group version when `rulegroup_version` is not given) |
 | Custom IOA rules: Write | `createIOARule`, `updateIOARule`, `deleteIOARule` |
 | IOA exclusions: Read | `searchIOAExclusions` |
 | On-demand scans (ODS): Read | `getScanResults` |

@@ -114,6 +114,23 @@ export const awaitDetonation = async (
   timeoutSeconds: number,
   scope: string
 ): Promise<DetonationResult> => {
+  try {
+    return await pollDetonation(ctx, submissionId, timeoutSeconds, scope);
+  } catch (error) {
+    // Falcon already accepted the submission: keep its id so the caller resumes instead of resubmitting.
+    if (error instanceof Error) {
+      error.message = `${error.message} (submission_id ${submissionId}: pass it as submission_id to resume without a new submission)`;
+    }
+    throw error;
+  }
+};
+
+const pollDetonation = async (
+  ctx: ActionContext,
+  submissionId: string,
+  timeoutSeconds: number,
+  scope: string
+): Promise<DetonationResult> => {
   const deadline = timing.now() + timeoutSeconds * 1000;
   let submission = await getSubmission(ctx, submissionId, scope);
   while (!DONE_STATES.includes(String(submission.state)) && timing.now() < deadline) {

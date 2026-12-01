@@ -268,6 +268,20 @@ describe('CrowdStrike Falcon connector', () => {
       });
     });
 
+    it('containHost reports a host failed with the message when its state lookup returns an error', async () => {
+      const { result, calls } = await run('containHost', { ids: [AID, AID2] }, [
+        ok({
+          resources: [{ device_id: AID, status: 'contained' }],
+          errors: [{ code: 500, message: `lookup failed for ${AID2}`, id: AID2 }],
+        }),
+      ]);
+      expect(calls()).toHaveLength(1);
+      expect(outcomesOf(result)).toEqual([
+        { id: AID, status: 'skipped', reason: 'Already contained.' },
+        { id: AID2, status: 'failed', reason: `lookup failed for ${AID2}` },
+      ]);
+    });
+
     it('containHost reports every id as notFound and sends no write when the state read is a 404', async () => {
       const { result, calls } = await run('containHost', { ids: [AID] }, [
         fail(404, 'device not found'),
@@ -911,6 +925,16 @@ describe('CrowdStrike Falcon connector', () => {
         verdict: 'malicious',
         threat_score: 90,
       });
+    });
+
+    it('detonateUrl keeps the submission id in the error when the report read fails', async () => {
+      await expect(
+        run('detonateUrl', { url: 'https://evil.example' }, [
+          ok({ resources: [{ id: 'sub-1' }] }),
+          ok({ resources: [{ id: 'sub-1', state: 'success' }] }),
+          fail(403, 'access denied'),
+        ])
+      ).rejects.toThrow(/submission_id sub-1/);
     });
 
     it('spotlightSearchVulnerability repeats facets and returns the cursor', async () => {

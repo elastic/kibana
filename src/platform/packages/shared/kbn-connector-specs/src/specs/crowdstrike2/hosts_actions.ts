@@ -9,7 +9,7 @@
 
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { DEVICE_ID_PATTERN, SCOPES } from './constants';
-import { falconRequest, lookupResult, offsetPage, resourcesOf } from './client';
+import { errorsOf, falconRequest, lookupResult, offsetPage, resourcesOf } from './client';
 import type { ItemOutcome } from './format';
 import { sentOutcomes, withContainmentState } from './format';
 import type {
@@ -56,6 +56,7 @@ const hostAction = async (
     allowNotFound: true,
     scope: SCOPES.hostsRead,
   });
+  const lookupErrors = errorsOf(current.data);
   const states = new Map<string, string>();
   for (const host of resourcesOf(current.data).map(withContainmentState)) {
     const record = host as { device_id?: unknown; containment_state?: unknown };
@@ -69,7 +70,9 @@ const hostAction = async (
     const state = states.get(id.toLowerCase());
     const reason = state === undefined ? undefined : ALREADY_IN_STATE[actionName][state];
     if (state === undefined) {
-      outcomes.set(id, { id, status: 'notFound' });
+      // A host Falcon names in a lookup error is failed with that message; any other is notFound.
+      const [lookup] = sentOutcomes([id], lookupErrors);
+      outcomes.set(id, lookup.status === 'requested' ? { id, status: 'notFound' } : lookup);
     } else if (reason !== undefined) {
       outcomes.set(id, { id, status: 'skipped', reason });
     } else {
