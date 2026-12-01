@@ -68,6 +68,10 @@ export const toReleases = (rows: ReleaseRow[]): FacetBucket[] =>
       : []
   );
 
+/** An OS name the KPI route accepts as a filter, or `null`. */
+export const toOsName = (osName: string | null | undefined): string | null =>
+  accepted([osName ?? null], MAX_OS_NAME_LENGTH)[0] ?? null;
+
 /** A release the KPI route accepts as a filter, or `null`. */
 export const toRelease = (release: string | null | undefined): string | null =>
   accepted([release ?? null], MAX_RELEASE_LENGTH)[0] ?? null;
