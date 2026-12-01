@@ -643,9 +643,13 @@ describe('resolveMaintenanceChanges', () => {
 
   describe('changes earlier batches of the run already plan', () => {
     it('rejects a change that names an item an earlier batch changes', () => {
-      const resolved = resolve([fact('f-1'), fact('f-2'), fact('f-3')], {
-        merges: [{ survivor: 'f-1', absorbed: ['f-2', 'f-3'], reason: 'Same plan' }],
-      }, { plannedIds: new Set(['f-2']) });
+      const resolved = resolve(
+        [fact('f-1'), fact('f-2'), fact('f-3')],
+        {
+          merges: [{ survivor: 'f-1', absorbed: ['f-2', 'f-3'], reason: 'Same plan' }],
+        },
+        { plannedIds: new Set(['f-2']) }
+      );
 
       expect(resolved.groups).toEqual([]);
       expect(resolved.rejected).toEqual([
