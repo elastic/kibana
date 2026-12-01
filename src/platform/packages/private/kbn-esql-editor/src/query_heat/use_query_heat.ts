@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { css } from '@emotion/react';
 import { useEuiTheme } from '@elastic/eui';
 import type { monaco } from '@kbn/code-editor';
@@ -73,18 +73,18 @@ export const useQueryHeatStyle = () => {
   }, [euiTheme]);
 };
 
-interface UseQueryHeatParams {
-  /** The editor that is mounted, which changes when the editor is mounted again. */
-  editor?: monaco.editor.IStandaloneCodeEditor;
-  heat?: EditorCommandHeat;
-}
-
 /**
  * Shows where a query spent its time next to its commands. The heat only describes the text it was
  * measured on, so it disappears as soon as the query is edited.
  */
-export const useQueryHeat = ({ editor, heat }: UseQueryHeatParams) => {
+export const useQueryHeat = (
+  heat?: EditorCommandHeat
+): ((editor: monaco.editor.IStandaloneCodeEditor) => void) => {
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor>();
+  const [attachedCount, setAttachedCount] = useState(0);
+
   useEffect(() => {
+    const editor = editorRef.current;
     const model = editor?.getModel();
     if (!editor || !model || !heat) {
       return;
@@ -112,5 +112,10 @@ export const useQueryHeat = ({ editor, heat }: UseQueryHeatParams) => {
       contentDisposable.dispose();
       collection.clear();
     };
-  }, [editor, heat]);
+  }, [attachedCount, heat]);
+
+  return useCallback((editor: monaco.editor.IStandaloneCodeEditor) => {
+    editorRef.current = editor;
+    setAttachedCount((count) => count + 1);
+  }, []);
 };

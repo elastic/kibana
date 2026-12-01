@@ -273,8 +273,6 @@ const ESQLEditorInternal = function ESQLEditor({
   const [isCurrentQueryStarred, setIsCurrentQueryStarred] = useState(false);
   const [isLanguageComponentOpen, setIsLanguageComponentOpen] = useState(false);
   const [isVisorOpen, setIsVisorOpen] = useState(false);
-  // The mounted editor, so what depends on it starts again when the editor is mounted again.
-  const [mountedEditor, setMountedEditor] = useState<monaco.editor.IStandaloneCodeEditor>();
   const isVisorOpenRef = useRef(false);
   isVisorOpenRef.current = isVisorOpen;
 
@@ -731,7 +729,7 @@ const ESQLEditorInternal = function ESQLEditor({
     onAfterInsert: expandToFitContent,
   });
 
-  useQueryHeat({ editor: mountedEditor, heat: commandHeat });
+  const showHeatOnEditor = useQueryHeat(commandHeat);
 
   const focusEditor = useCallback(() => editorRef.current?.focus(), []);
 
@@ -889,7 +887,7 @@ const ESQLEditorInternal = function ESQLEditor({
                     reportInitLatency();
 
                     editorRef.current = editor;
-                    setMountedEditor(editor);
+                    showHeatOnEditor(editor);
                     const model = editor.getModel();
                     if (model) {
                       editorModel.current = model;

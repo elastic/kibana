@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import type { monaco } from '@kbn/code-editor';
 import { useQueryHeat } from './use_query_heat';
 import type { EditorCommandHeat } from './query_heat';
@@ -56,18 +56,17 @@ const buildEditor = (initialText: string) => {
   };
 };
 
-type Built = ReturnType<typeof buildEditor>;
-
-const render = (props: { editor?: Built['editor']; heat?: EditorCommandHeat }) =>
-  renderHook((hookProps) => useQueryHeat(hookProps), { initialProps: props });
+const render = (heatToShow?: EditorCommandHeat) =>
+  renderHook(({ shown }) => useQueryHeat(shown), { initialProps: { shown: heatToShow } });
 
 describe('useQueryHeat', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('decorates the commands while the text is the one the heat was measured on', () => {
     const built = buildEditor(query);
+    const { result } = render(heat);
 
-    render({ editor: built.editor, heat });
+    act(() => result.current(built.editor));
 
     const decorations = built.collection.set.mock.calls.at(-1)?.[0];
     expect(decorations).toHaveLength(4);
@@ -80,9 +79,21 @@ describe('useQueryHeat', () => {
     );
   });
 
+  it('decorates an editor that is mounted after the heat was already set', () => {
+    const built = buildEditor(query);
+    const { result } = render(heat);
+    // The editor does not exist yet at the first render, so there was nothing to decorate.
+    expect(built.createCollection).not.toHaveBeenCalled();
+
+    act(() => result.current(built.editor));
+
+    expect(built.collection.set).toHaveBeenCalled();
+  });
+
   it('removes the decorations once the query is edited, and brings them back if it is restored', () => {
     const built = buildEditor(query);
-    render({ editor: built.editor, heat });
+    const { result } = render(heat);
+    act(() => result.current(built.editor));
 
     built.edit(`${query}\n| LIMIT 1`);
     expect(built.collection.set).toHaveBeenLastCalledWith([]);
@@ -94,11 +105,15 @@ describe('useQueryHeat', () => {
   it('does nothing without an editor or without heat, and cleans up after itself', () => {
     const built = buildEditor(query);
 
-    render({ editor: undefined, heat }).unmount();
-    render({ editor: built.editor, heat: undefined }).unmount();
+    render(heat).unmount();
+    const withoutHeat = render(undefined);
+    act(() => withoutHeat.result.current(built.editor));
+    withoutHeat.unmount();
     expect(built.createCollection).not.toHaveBeenCalled();
 
-    render({ editor: built.editor, heat }).unmount();
+    const shown = render(heat);
+    act(() => shown.result.current(built.editor));
+    shown.unmount();
     expect(built.collection.clear).toHaveBeenCalled();
     expect(built.dispose).toHaveBeenCalledTimes(1);
   });
@@ -106,13 +121,23 @@ describe('useQueryHeat', () => {
   it('decorates the new editor when the editor is mounted again, and lets go of the old one', () => {
     const first = buildEditor(query);
     const second = buildEditor(query);
-    const { rerender } = render({ editor: first.editor, heat });
+    const { result } = render(heat);
+    act(() => result.current(first.editor));
     expect(first.collection.set).toHaveBeenCalled();
 
-    rerender({ editor: second.editor, heat });
+    act(() => result.current(second.editor));
 
     expect(first.collection.clear).toHaveBeenCalled();
     expect(first.dispose).toHaveBeenCalled();
     expect(second.collection.set.mock.calls.at(-1)?.[0]).toHaveLength(4);
+  });
+
+  it('gives back the same function every time, so it can be used in an effect', () => {
+    const { result, rerender } = render(heat);
+    const first = result.current;
+
+    rerender({ shown: { ...heat } });
+
+    expect(result.current).toBe(first);
   });
 });
