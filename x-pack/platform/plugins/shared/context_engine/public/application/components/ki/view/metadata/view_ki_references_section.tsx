@@ -11,6 +11,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { useSelectedKi } from '../../../../hooks/use_selected_ki';
+import { isIsoDateTime } from '../../../../../../common/iso_date_time';
 import { KI_URI_SCHEME_SESSION, parseKiUri } from '../../../../../../common/ki_uri';
 import { KiFormattedDate } from '../../shared/ki_formatted_date';
 import type { KiReferenceGroup, KiReferenceItem } from './view_ki_document_helpers';
@@ -62,9 +63,6 @@ interface KiReferenceItemContentProps {
 
 const isSessionUri = (uri: string): boolean => parseKiUri(uri)?.scheme === KI_URI_SCHEME_SESSION;
 
-const isDate = (value: string | undefined): value is string =>
-  value !== undefined && !Number.isNaN(Date.parse(value));
-
 const KiReferenceItemContent = ({
   item,
   onSelectKi,
@@ -105,13 +103,16 @@ const KiReferenceItemContent = ({
     return text;
   }
 
-  if (isSessionUri(uri) && isDate(description)) {
+  if (isSessionUri(uri) && isIsoDateTime(description)) {
     return (
-      <span title={uri} data-test-subj="contextViewKiReferenceSessionTurn">
+      <span className="eui-textBreakWord" data-test-subj="contextViewKiReferenceSessionTurn">
         <FormattedMessage
           id="xpack.contextEngine.viewKi.references.sessionTurn"
-          defaultMessage="Conversation turn {date}"
-          values={{ date: <KiFormattedDate value={description} /> }}
+          defaultMessage="<turn>Conversation turn</turn> {date}"
+          values={{
+            turn: (chunks) => <span title={uri}>{chunks}</span>,
+            date: <KiFormattedDate value={description} />,
+          }}
         />
       </span>
     );

@@ -275,6 +275,19 @@ describe('groupKiReferences', () => {
     ]);
   });
 
+  it('ignores a blank title or label', () => {
+    expect(
+      groupKiReferences([{ uri: 'ki://a', relation: 'relates_to', description: '  ' }], {
+        'ki://a': { index: 'backing-1', title: ' ' },
+      })
+    ).toEqual([
+      {
+        relation: 'relates_to',
+        items: [{ kind: 'ki', id: 'a', uri: 'ki://a', linkable: true, index: 'backing-1' }],
+      },
+    ]);
+  });
+
   it('does not link KIs whose target is deleted or not found', () => {
     expect(
       groupKiReferences(

@@ -1068,6 +1068,18 @@ describe('addReferences', () => {
     ).toEqual([{ uri: 'ki://m-0', relation: 'derived_from', description: 'A label' }]);
   });
 
+  it('does not let an empty label replace a stored one', () => {
+    expect(
+      addReferences(
+        [{ uri: 'ki://m-0', relation: 'derived_from', description: 'A label' }],
+        [{ uri: 'ki://m-0', relation: 'derived_from', description: '' }]
+      )
+    ).toEqual([{ uri: 'ki://m-0', relation: 'derived_from', description: 'A label' }]);
+    expect(addReferences([{ uri: 'ki://m-0', description: '' }], [])).toStrictEqual([
+      { uri: 'ki://m-0' },
+    ]);
+  });
+
   it('keeps one reference per target and relation', () => {
     expect(
       addReferences(

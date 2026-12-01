@@ -140,7 +140,7 @@ const toKiReferenceItem = (
       kind: 'ki',
       id: kiId,
       uri,
-      description: target?.title || stored,
+      description: target?.title?.trim() || stored?.trim() || undefined,
       linkable: targets === undefined || (target !== undefined && target.status !== 'deleted'),
       index: target?.index,
     };

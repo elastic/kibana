@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isIsoDateTime } from '../../common/iso_date_time';
 import { SESSION_TURN_ID_PREFIX } from './ids';
 
 const MAX_LABEL_CHARS = 120;
@@ -35,7 +36,7 @@ export const memoryLabelOf = ({
   if (!id.startsWith(SESSION_TURN_ID_PREFIX)) {
     return labelOf(title);
   }
-  return updatedAt !== undefined && !Number.isNaN(Date.parse(updatedAt)) ? updatedAt : undefined;
+  return isIsoDateTime(updatedAt) ? updatedAt : undefined;
 };
 
 /** The label of each memory that has one, by id. */

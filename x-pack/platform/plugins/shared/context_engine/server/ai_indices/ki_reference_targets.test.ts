@@ -5,20 +5,38 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient } from '@kbn/core/server';
+import { errors } from '@elastic/elasticsearch';
+import type { estypes } from '@elastic/elasticsearch';
+import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
+import { kiIdQuery } from './ki_get';
 import { findReferenceTargets } from './ki_reference_targets';
 
-const INDEX_DEST: AiIndexDest = { type: 'index', value: 'ai-index-idx-sample' };
+const INDEX_DEST: AiIndexDest = { type: 'index', value: 'ai-index-idx-*' };
 const DATA_STREAM_DEST: AiIndexDest = { type: 'data_stream', value: 'ai-index-ds-sample' };
 
+const shards = { total: 1, successful: 1, skipped: 0, failed: 0 };
+const searchResponse = (hits: estypes.SearchHit[]): estypes.SearchResponse => ({
+  took: 1,
+  timed_out: false,
+  _shards: shards,
+  hits: { hits },
+});
+const responseError = (statusCode: number) =>
+  new errors.ResponseError(
+    elasticsearchClientMock.createApiResponse({
+      statusCode,
+      body: { error: { type: 'search_phase_execution_exception', reason: `status ${statusCode}` } },
+    })
+  );
+
 describe('findReferenceTargets', () => {
-  const search = jest.fn();
-  const esClient = { search } as unknown as ElasticsearchClient;
+  let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
 
   beforeEach(() => {
-    search.mockReset();
+    esClient = elasticsearchServiceMock.createElasticsearchClient();
   });
 
   it('does not search when no reference points at a KI', async () => {
@@ -33,27 +51,25 @@ describe('findReferenceTargets', () => {
     });
 
     expect(targets).toEqual({});
-    expect(search).not.toHaveBeenCalled();
+    expect(esClient.search).not.toHaveBeenCalled();
   });
 
   it('resolves KIs of an index without collapsing, including ones without an id field', async () => {
-    search.mockResolvedValue({
-      hits: {
-        hits: [
-          { _id: 'legacy-1', _index: 'ai-index-idx-sample', _source: { title: 'Legacy one' } },
-          { _id: 'legacy-2', _index: 'ai-index-idx-sample', _source: { title: 'Legacy two' } },
-          {
-            _id: 'es-id',
-            _index: 'ai-index-idx-sample',
-            _source: {
-              id: 'fact-1',
-              title: 'A fact',
-              governance: { lifecycle: { status: 'deleted' } },
-            },
+    esClient.search.mockResolvedValue(
+      searchResponse([
+        { _id: 'legacy-1', _index: 'ai-index-idx-a', _source: { title: 'Legacy one' } },
+        { _id: 'legacy-2', _index: 'ai-index-idx-a', _source: { title: 'Legacy two' } },
+        {
+          _id: 'es-id',
+          _index: 'ai-index-idx-a',
+          _source: {
+            id: 'fact-1',
+            title: 'A fact',
+            governance: { lifecycle: { status: 'deleted' } },
           },
-        ],
-      },
-    });
+        },
+      ])
+    );
 
     const targets = await findReferenceTargets(esClient, {
       dest: INDEX_DEST,
@@ -66,74 +82,111 @@ describe('findReferenceTargets', () => {
       ],
     });
 
-    const [request] = search.mock.calls[0];
-    expect(request.collapse).toBeUndefined();
-    expect(request.query.bool.filter).toContainEqual(buildAiIndexSpaceFilter('space-a'));
-    expect(request.query.bool.filter[0].bool.should[0]).toEqual({
-      terms: { id: ['legacy-1', 'legacy-2', 'fact-1'] },
-    });
+    const [request] = esClient.search.mock.calls[0];
+    expect(request).not.toHaveProperty('collapse');
+    expect(request).toEqual(
+      expect.objectContaining({
+        query: {
+          bool: {
+            filter: [
+              {
+                bool: {
+                  should: [
+                    { terms: { id: ['legacy-1', 'legacy-2', 'fact-1'] } },
+                    {
+                      bool: {
+                        filter: [{ ids: { values: ['legacy-1', 'legacy-2', 'fact-1'] } }],
+                        must_not: [{ exists: { field: 'id' } }],
+                      },
+                    },
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
+              buildAiIndexSpaceFilter('space-a'),
+            ],
+          },
+        },
+      })
+    );
     expect(targets).toEqual({
-      'ki://legacy-1': { index: 'ai-index-idx-sample', title: 'Legacy one' },
-      'ki://legacy-2': { index: 'ai-index-idx-sample', title: 'Legacy two' },
-      'ki://fact-1': { index: 'ai-index-idx-sample', title: 'A fact', status: 'deleted' },
+      'ki://legacy-1': { index: 'ai-index-idx-a', title: 'Legacy one' },
+      'ki://legacy-2': { index: 'ai-index-idx-a', title: 'Legacy two' },
+      'ki://fact-1': { index: 'ai-index-idx-a', title: 'A fact', status: 'deleted' },
     });
   });
 
-  it('collapses data stream revisions by id and picks the current one of each', async () => {
-    search.mockResolvedValue({
-      hits: {
-        hits: [
-          {
-            _id: 'collapsed-a',
-            _index: '.ds-ai-index-ds-sample-000002',
-            inner_hits: {
-              revisions: {
-                hits: {
-                  hits: [
-                    {
-                      _id: 'rev-a',
-                      _index: '.ds-ai-index-ds-sample-000002',
-                      sort: [200],
-                      _source: { id: 'entity-a', title: 'Old name' },
-                    },
-                    {
-                      _id: 'rev-z',
-                      _index: '.ds-ai-index-ds-sample-000002',
-                      sort: [200],
-                      _source: { id: 'entity-a', title: 'New name' },
-                    },
-                    {
-                      _id: 'rev-m',
-                      _index: '.ds-ai-index-ds-sample-000001',
-                      sort: [100],
-                      _source: { id: 'entity-a', title: 'Oldest name' },
-                    },
-                  ],
-                },
-              },
-            },
-          },
-          {
-            _id: 'collapsed-b',
-            _index: '.ds-ai-index-ds-sample-000001',
-            inner_hits: {
-              revisions: {
-                hits: {
-                  hits: [
-                    {
-                      _id: 'rev-b',
-                      _index: '.ds-ai-index-ds-sample-000001',
-                      sort: [50],
-                      _source: { id: 'entity-b', title: 'Entity B' },
-                    },
-                  ],
-                },
-              },
-            },
-          },
-        ],
-      },
+  it('prefers the KI in the given backing index when indices share an id', async () => {
+    esClient.search.mockResolvedValue(
+      searchResponse([
+        { _id: 'fact-1', _index: 'ai-index-idx-a', _source: { id: 'fact-1', title: 'In a' } },
+        { _id: 'fact-1', _index: 'ai-index-idx-b', _source: { id: 'fact-1', title: 'In b' } },
+      ])
+    );
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: INDEX_DEST,
+      spaceId: 'default',
+      references: [{ uri: 'ki://fact-1', relation: 'relates_to' }],
+      preferredIndex: 'ai-index-idx-b',
     });
+
+    expect(targets).toEqual({ 'ki://fact-1': { index: 'ai-index-idx-b', title: 'In b' } });
+  });
+
+  it('collapses data stream revisions by id and picks the current one of each', async () => {
+    esClient.search.mockResolvedValue(
+      searchResponse([
+        {
+          _id: 'collapsed-a',
+          _index: '.ds-ai-index-ds-sample-000002',
+          inner_hits: {
+            revisions: {
+              hits: {
+                hits: [
+                  {
+                    _id: 'rev-a',
+                    _index: '.ds-ai-index-ds-sample-000002',
+                    sort: [200],
+                    _source: { id: 'entity-a', title: 'Old name' },
+                  },
+                  {
+                    _id: 'rev-z',
+                    _index: '.ds-ai-index-ds-sample-000002',
+                    sort: [200],
+                    _source: { id: 'entity-a', title: 'New name' },
+                  },
+                  {
+                    _id: 'rev-m',
+                    _index: '.ds-ai-index-ds-sample-000001',
+                    sort: [100],
+                    _source: { id: 'entity-a', title: 'Oldest name' },
+                  },
+                ],
+              },
+            },
+          },
+        },
+        {
+          _id: 'collapsed-b',
+          _index: '.ds-ai-index-ds-sample-000001',
+          inner_hits: {
+            revisions: {
+              hits: {
+                hits: [
+                  {
+                    _id: 'rev-b',
+                    _index: '.ds-ai-index-ds-sample-000001',
+                    sort: [50],
+                    _source: { id: 'entity-b', title: 'Entity B' },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      ])
+    );
 
     const targets = await findReferenceTargets(esClient, {
       dest: DATA_STREAM_DEST,
@@ -144,26 +197,108 @@ describe('findReferenceTargets', () => {
       ],
     });
 
-    const [request] = search.mock.calls[0];
-    expect(request.collapse).toEqual(
+    expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        field: 'id',
-        inner_hits: expect.objectContaining({ name: 'revisions', size: 10 }),
-      })
+        query: {
+          bool: {
+            filter: [
+              { terms: { id: ['entity-a', 'entity-b'] } },
+              buildAiIndexSpaceFilter('default'),
+            ],
+          },
+        },
+        collapse: expect.objectContaining({
+          field: 'id',
+          inner_hits: expect.objectContaining({ name: 'revisions', size: 10 }),
+        }),
+      }),
+      expect.anything()
     );
-    expect(request.query).toEqual({
-      bool: {
-        filter: [{ terms: { id: ['entity-a', 'entity-b'] } }, buildAiIndexSpaceFilter('default')],
-      },
-    });
+    expect(esClient.msearch).not.toHaveBeenCalled();
     expect(targets).toEqual({
       'ki://entity-a': { index: '.ds-ai-index-ds-sample-000002', title: 'New name' },
       'ki://entity-b': { index: '.ds-ai-index-ds-sample-000001', title: 'Entity B' },
     });
   });
 
+  it('searches each KI on its own when the data stream cannot collapse on id', async () => {
+    esClient.search.mockRejectedValue(responseError(400));
+    esClient.msearch.mockResolvedValue({
+      took: 1,
+      responses: [
+        {
+          ...searchResponse([
+            {
+              _id: 'rev-z',
+              _index: '.ds-ai-index-ds-sample-000002',
+              sort: [200],
+              _source: { id: 'entity-a', title: 'New name' },
+            },
+            {
+              _id: 'rev-a',
+              _index: '.ds-ai-index-ds-sample-000001',
+              sort: [100],
+              _source: { id: 'entity-a', title: 'Old name' },
+            },
+          ]),
+          status: 200,
+        },
+        {
+          ...searchResponse([
+            {
+              _id: 'legacy-b',
+              _index: '.ds-ai-index-ds-sample-000001',
+              sort: [50],
+              _source: { title: 'Entity B' },
+            },
+          ]),
+          status: 200,
+        },
+        { status: 404, error: { type: 'index_not_found_exception' } },
+      ],
+    });
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: DATA_STREAM_DEST,
+      spaceId: 'default',
+      references: [
+        { uri: 'ki://entity-a', relation: 'relates_to' },
+        { uri: 'ki://legacy-b', relation: 'relates_to' },
+        { uri: 'ki://entity-c', relation: 'relates_to' },
+      ],
+    });
+
+    const [{ searches = [] }] = esClient.msearch.mock.calls[0];
+    expect(searches).toHaveLength(6);
+    expect(searches[1]).toEqual(
+      expect.objectContaining({
+        size: 10,
+        query: {
+          bool: { filter: [kiIdQuery('entity-a'), buildAiIndexSpaceFilter('default')] },
+        },
+      })
+    );
+    expect(targets).toEqual({
+      'ki://entity-a': { index: '.ds-ai-index-ds-sample-000002', title: 'New name' },
+      'ki://legacy-b': { index: '.ds-ai-index-ds-sample-000001', title: 'Entity B' },
+    });
+  });
+
+  it('fails on other errors', async () => {
+    esClient.search.mockRejectedValue(responseError(500));
+
+    await expect(
+      findReferenceTargets(esClient, {
+        dest: DATA_STREAM_DEST,
+        spaceId: 'default',
+        references: [{ uri: 'ki://entity-a', relation: 'relates_to' }],
+      })
+    ).rejects.toThrow(errors.ResponseError);
+    expect(esClient.msearch).not.toHaveBeenCalled();
+  });
+
   it('leaves out targets the search does not return', async () => {
-    search.mockResolvedValue({ hits: { hits: [] } });
+    esClient.search.mockResolvedValue(searchResponse([]));
 
     const targets = await findReferenceTargets(esClient, {
       dest: INDEX_DEST,

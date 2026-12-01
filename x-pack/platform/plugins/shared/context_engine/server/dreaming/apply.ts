@@ -119,9 +119,11 @@ export const addReferences = (
   for (const reference of [...(current ?? []), ...additions]) {
     const key = referenceKey(reference);
     const existing = byKey.get(key);
-    const description = reference.description ?? existing?.description;
+    const { uri, relation } = existing ?? reference;
+    const description = reference.description || existing?.description || undefined;
     byKey.set(key, {
-      ...(existing ?? reference),
+      uri,
+      ...(relation !== undefined && { relation }),
       ...(description !== undefined && { description }),
     });
   }

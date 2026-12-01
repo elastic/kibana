@@ -215,17 +215,21 @@ describe('ViewKiReferencesSection', () => {
 
     const turn = screen.getByTestId('contextViewKiReferenceSessionTurn');
     expect(turn).toHaveTextContent(/^Conversation turn /);
-    expect(turn).toHaveAttribute('title', 'session://s1/turn-1');
+    expect(turn).not.toHaveAttribute('title');
+    expect(within(turn).getByText('Conversation turn')).toHaveAttribute(
+      'title',
+      'session://s1/turn-1'
+    );
     expect(screen.queryByText('2026-01-15T12:00:00.000Z')).not.toBeInTheDocument();
   });
 
-  it('shows the uri of a session turn whose label is not a date', () => {
+  it.each(['hello', 'Turn 3'])('shows the uri of a session turn labelled %p', (description) => {
     renderSection({
-      references: [{ uri: 'session://s1/turn-1', relation: 'derived_from', description: 'hello' }],
+      references: [{ uri: 'session://s1/turn-1', relation: 'derived_from', description }],
     });
 
     expect(screen.queryByTestId('contextViewKiReferenceSessionTurn')).not.toBeInTheDocument();
-    expect(screen.queryByText('hello')).not.toBeInTheDocument();
+    expect(screen.queryByText(description)).not.toBeInTheDocument();
     expect(screen.getByText('s1/turn-1')).toBeInTheDocument();
   });
 

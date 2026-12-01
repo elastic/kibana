@@ -47,6 +47,7 @@ describe('memoryLabelOf', () => {
       memoryLabelOf({ id: 'session:s-1/turn-1', title: 'What the user said' })
     ).toBeUndefined();
     expect(memoryLabelOf({ id: 'session:s-1/turn-1', updated_at: 'not a date' })).toBeUndefined();
+    expect(memoryLabelOf({ id: 'session:s-1/turn-1', updated_at: 'Turn 3' })).toBeUndefined();
   });
 });
 

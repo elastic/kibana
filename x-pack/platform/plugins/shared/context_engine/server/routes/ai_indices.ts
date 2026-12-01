@@ -949,6 +949,7 @@ export const registerAiIndexRoutes = ({
             dest: aiIndex.dest,
             spaceId,
             references: ki.document.references,
+            preferredIndex: index,
           });
           const body: GetKiResponse = { ...ki, reference_targets: referenceTargets };
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));

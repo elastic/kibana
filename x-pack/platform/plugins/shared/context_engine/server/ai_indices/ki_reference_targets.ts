@@ -7,6 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import { isResponseError } from '@kbn/es-errors';
 import { readKiDocumentLifecycleStatus } from '../../common/ki_lifecycle_status';
 import { kiIdFromUri, kiUri } from '../../common/ki_uri';
 import { buildAiIndexSpaceFilter } from '../../common/space_filter';
@@ -17,7 +18,7 @@ import type {
   KiDocumentReference,
   KiReferenceTarget,
 } from '../../common/http_api/knowledge_indicators';
-import { pickCurrentRevision, REVISION_TIE_WINDOW } from './ki_get';
+import { kiIdQuery, pickCurrentRevision, REVISION_TIE_WINDOW } from './ki_get';
 
 const TARGET_SOURCE = ['id', 'title', 'governance.lifecycle.status'];
 
@@ -34,11 +35,13 @@ const kiIdsQuery = (kiIds: string[]): estypes.QueryDslQueryContainer => ({
   },
 });
 
+const NEWEST_FIRST: estypes.Sort = [{ '@timestamp': { order: 'desc', unmapped_type: 'date' } }];
+
 /**
  * The current revision of each data stream KI. Matches `id` only: collapsing puts every document
  * without one into a single bucket.
  */
-const searchDataStream = async (
+const searchCollapsed = async (
   esClient: ElasticsearchClient,
   dest: AiIndexDest,
   kiIds: string[],
@@ -58,7 +61,7 @@ const searchDataStream = async (
         inner_hits: {
           name: 'revisions',
           size: REVISION_TIE_WINDOW,
-          sort: [{ '@timestamp': { order: 'desc', unmapped_type: 'date' } }],
+          sort: NEWEST_FIRST,
           _source: TARGET_SOURCE,
         },
       },
@@ -70,6 +73,52 @@ const searchDataStream = async (
     const current = pickCurrentRevision(revisions);
     return current ? [current] : [];
   });
+};
+
+/** The current revision of each KI, one search per KI, for data streams that cannot collapse. */
+const searchEach = async (
+  esClient: ElasticsearchClient,
+  dest: AiIndexDest,
+  kiIds: string[],
+  spaceId: string,
+  abortSignal?: AbortSignal
+): Promise<TargetHit[]> => {
+  const { responses } = await esClient.msearch<KiDocument>(
+    {
+      searches: kiIds.flatMap((kiId) => [
+        { index: dest.value, ignore_unavailable: true, allow_no_indices: true },
+        {
+          size: REVISION_TIE_WINDOW,
+          sort: NEWEST_FIRST,
+          _source: TARGET_SOURCE,
+          query: { bool: { filter: [kiIdQuery(kiId), buildAiIndexSpaceFilter(spaceId)] } },
+        },
+      ]),
+    },
+    { signal: abortSignal }
+  );
+  return responses.flatMap((response) => {
+    const current = 'error' in response ? undefined : pickCurrentRevision(response.hits.hits);
+    return current ? [current] : [];
+  });
+};
+
+/** Data streams whose `id` field cannot be collapsed on reject the search with a 400. */
+const searchDataStream = async (
+  esClient: ElasticsearchClient,
+  dest: AiIndexDest,
+  kiIds: string[],
+  spaceId: string,
+  abortSignal?: AbortSignal
+): Promise<TargetHit[]> => {
+  try {
+    return await searchCollapsed(esClient, dest, kiIds, spaceId, abortSignal);
+  } catch (error) {
+    if (isResponseError(error) && error.statusCode === 400) {
+      return searchEach(esClient, dest, kiIds, spaceId, abortSignal);
+    }
+    throw error;
+  }
 };
 
 /** Not collapsed: each KI of an index is one document. */
@@ -96,7 +145,8 @@ const searchIndex = async (
 
 /**
  * Looks up the KIs that `ki://` references point at, as the caller and in the given space. A KI
- * that is missing or hidden in the space is left out.
+ * that is missing or hidden in the space is left out. Where backing indices share a KI id, the one
+ * in `preferredIndex` wins.
  */
 export const findReferenceTargets = async (
   esClient: ElasticsearchClient,
@@ -104,11 +154,13 @@ export const findReferenceTargets = async (
     dest,
     spaceId,
     references,
+    preferredIndex,
     abortSignal,
   }: {
     dest: AiIndexDest;
     spaceId: string;
     references: ReadonlyArray<KiDocumentReference | null> | undefined;
+    preferredIndex?: string;
     abortSignal?: AbortSignal;
   }
 ): Promise<Record<string, KiReferenceTarget>> => {
@@ -127,7 +179,11 @@ export const findReferenceTargets = async (
   const search = dest.type === 'data_stream' ? searchDataStream : searchIndex;
   const hits = await search(esClient, dest, kiIds, spaceId, abortSignal);
   const targets: Record<string, KiReferenceTarget> = {};
-  for (const { _id, _index, _source: document } of hits) {
+  const preferredFirst = [
+    ...hits.filter(({ _index }) => _index === preferredIndex),
+    ...hits.filter(({ _index }) => _index !== preferredIndex),
+  ];
+  for (const { _id, _index, _source: document } of preferredFirst) {
     const id = typeof document?.id === 'string' ? document.id : _id;
     if (id === undefined || !kiIds.includes(id)) {
       continue;
