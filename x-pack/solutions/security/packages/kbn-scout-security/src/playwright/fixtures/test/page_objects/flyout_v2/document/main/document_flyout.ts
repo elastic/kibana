@@ -110,14 +110,10 @@ export class DocumentFlyout {
   }
 
   /**
-   * The Insights section is collapsed by default, so specs that interact with its content must
-   * expand it first. No-op when it is already expanded.
+   * Expand the Insights section and wait for its content to become visible. Specs run in fresh
+   * browser contexts where the section is collapsed by default, so this always clicks the header.
    */
-  async expandInsightsSectionIfCollapsed() {
-    if (await this.insightsSectionContent.isVisible()) {
-      return;
-    }
-
+  async expandInsightsSection() {
     await this.insightsSection.click();
     await this.insightsSectionContent.waitFor({ state: 'visible' });
   }

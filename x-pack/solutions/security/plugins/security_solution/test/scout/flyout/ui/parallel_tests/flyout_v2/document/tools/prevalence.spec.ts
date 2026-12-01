@@ -41,7 +41,7 @@ spaceTest.describe(
       async ({ pageObjects }) => {
         await pageObjects.documentFlyout.openForRule(ruleName);
 
-        await pageObjects.documentFlyout.expandInsightsSectionIfCollapsed();
+        await pageObjects.documentFlyout.expandInsightsSection();
         await pageObjects.prevalenceTool.titleLink.click();
 
         // Header shows the rule name and the alert (warning) icon
