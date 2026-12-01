@@ -6,7 +6,6 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { serviceAccountUserId } from '@kbn/agent-builder-common';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import {
@@ -31,6 +30,7 @@ import {
 import type { SessionEventInput, SessionEventsService } from '../session_events/types';
 import type { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
 import type { SessionMemoryScope, SessionMemoryService } from '../session_memory/types';
+import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
 import { resolveSpaceId } from '../utils/resolve_space_id';
 import {
   ContextEngineDisabledError,
@@ -170,15 +170,6 @@ export const createSessionMemoryClient = (
     }
   };
 
-  /** The caller's own memory key: a service account's id, else the user profile id. */
-  const resolveCallerId = async (): Promise<string | undefined> => {
-    const principal = core.security.authc.getPrincipal(request);
-    if (principal?.type === 'service_account') {
-      return serviceAccountUserId(principal.serviceAccountId);
-    }
-    return (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
-  };
-
   /** Returns the user to write for: `requestedUserId`, else the caller. */
   const resolveTargetUser = async (requestedUserId: string | undefined): Promise<string> => {
     const { privileges } = await checkPrivileges({ kibana: [writeAction, manageMemoryAction] });
@@ -190,7 +181,10 @@ export const createSessionMemoryClient = (
     if (requestedUserId !== undefined && hasPrivilege(manageMemoryAction)) {
       return requestedUserId;
     }
-    const callerUserId = await resolveCallerId();
+    const callerUserId = await resolveCallerMemoryId({
+      principal: core.security.authc.getPrincipal(request),
+      getCurrentProfileId: () => core.userProfile.getCurrentProfileId({ request }),
+    });
     const userId = requestedUserId ?? callerUserId;
     if (userId === undefined) {
       throw new MemoryForbiddenError(NO_PROFILE_MESSAGE);
