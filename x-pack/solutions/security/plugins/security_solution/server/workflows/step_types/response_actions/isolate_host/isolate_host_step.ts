@@ -17,11 +17,11 @@ import {
   RESPONSE_ACTION_STEP_POLL_POLICY,
   RESPONSE_ACTION_STEP_POLL_CEILINGS,
 } from '../poll_settings';
-import type { ValidatedResponseActionInput } from './validate_input';
-import { validateResponseActionInput } from './validate_input';
-import { runResponseActionPreflight } from './preflight';
-import { dispatchResponseAction, responseActionStepStateSchema } from './dispatch';
-import { nextPollDelayMs, pollResponseAction } from './poll';
+import type { ValidatedResponseActionInput } from '../factory/validate_input';
+import { validateResponseActionInput } from '../factory/validate_input';
+import { runResponseActionPreflight } from '../factory/preflight';
+import { dispatchResponseAction, responseActionStepStateSchema } from '../factory/dispatch';
+import { nextPollDelayMs, pollResponseAction } from '../factory/poll';
 
 const ISOLATE_STEP_KIND = 'confirm';
 const ISOLATE_ROUTE = ISOLATE_HOST_ROUTE_V2;

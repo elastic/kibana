@@ -34,9 +34,56 @@ export type DispatchFailure =
   | { kind: 'rejected'; error: ExecutionError }
   | { kind: 'unconfirmed'; reason: string };
 
+export type DispatchErrorRuleCode =
+  | 'INVALID_INPUT'
+  | 'UNSUPPORTED_AGENT_TYPE_COMMAND'
+  | 'AGENTS_NOT_IN_SPACE';
+
+export interface DispatchErrorRule {
+  status: number;
+  match: { bodyCode: string } | { routeMessage: string };
+  code: DispatchErrorRuleCode;
+  message: string;
+}
+
+export const DEFAULT_DISPATCH_ERROR_RULES: readonly DispatchErrorRule[] = [
+  {
+    status: 400,
+    match: { routeMessage: HOST_NOT_ENROLLED },
+    code: 'AGENTS_NOT_IN_SPACE',
+    message:
+      'None of the endpoint_ids is an Elastic Defend host in this space. No action was created.',
+  },
+];
+
+export const assertValidDispatchErrorRules = (
+  rules: readonly DispatchErrorRule[],
+  stepId: string
+): void => {
+  for (const { status, message } of rules) {
+    if (
+      !Number.isInteger(status) ||
+      status < 400 ||
+      status > 499 ||
+      [401, 403, 408].includes(status) ||
+      !message.endsWith('No action was created.')
+    ) {
+      throw new Error(`${stepId}: invalid dispatch error rule`);
+    }
+  }
+};
+
 export const mapDispatchError = (
   error: unknown,
-  { stepId, privilege }: { stepId: string; privilege: string }
+  {
+    stepId,
+    privilege,
+    rules = [],
+  }: {
+    stepId: string;
+    privilege: string;
+    rules?: readonly DispatchErrorRule[];
+  }
 ): DispatchFailure => {
   if (error instanceof KibanaApiCallError) {
     const { status, body } = error;
@@ -47,13 +94,25 @@ export const mapDispatchError = (
       1000
     );
 
-    if (status === 400 && bodyMessage === HOST_NOT_ENROLLED) {
+    const attributes =
+      typeof body === 'object' && body !== null && 'attributes' in body
+        ? body.attributes
+        : undefined;
+    const bodyCode =
+      typeof attributes === 'object' && attributes !== null && 'code' in attributes
+        ? attributes.code
+        : undefined;
+    const rule = [...rules, ...DEFAULT_DISPATCH_ERROR_RULES].find(
+      ({ status: ruleStatus, match }) =>
+        status === ruleStatus &&
+        ('bodyCode' in match
+          ? typeof bodyCode === 'string' && bodyCode === match.bodyCode
+          : typeof bodyMessage === 'string' && bodyMessage === match.routeMessage)
+    );
+    if (rule) {
       return {
         kind: 'rejected',
-        error: toResponseActionExecutionError(
-          'AGENTS_NOT_IN_SPACE',
-          'None of the endpoint_ids is an Elastic Defend host in this space. No action was created.'
-        ),
+        error: toResponseActionExecutionError(rule.code, rule.message),
       };
     }
     // The route reads the action back after creating it; a 404 from that read means the action may exist.

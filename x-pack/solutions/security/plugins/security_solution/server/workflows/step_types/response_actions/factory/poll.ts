@@ -17,6 +17,7 @@ import {
 } from '../../../../../common/workflows/step_types/response_actions/helpers';
 import type {
   ResponseActionStepCommonInput,
+  ResponseActionStepEndpointResult,
   ResponseActionStepOutput,
 } from '../../../../../common/workflows/step_types/response_actions/schemas';
 import { RESPONSE_ACTION_STEP_POLL_POLICY } from '../poll_settings';
@@ -39,7 +40,15 @@ interface PollContinuation {
   nextPollDelayMs?: number;
 }
 
-export const pollResponseAction = async (
+export type ResponseActionStepResultFields = Record<string, string | number | boolean | object>;
+
+export interface ResponseActionStepResultFieldsArgs<TInput extends ResponseActionStepCommonInput> {
+  result: ResponseActionStepEndpointResult;
+  actionDetails: Partial<ActionDetails>;
+  input: TInput;
+}
+
+export const pollResponseAction = async <TInput extends ResponseActionStepCommonInput>(
   {
     contextManager,
     logger,
@@ -47,14 +56,18 @@ export const pollResponseAction = async (
     input,
     attempt,
   }: Pick<
-    PollHandlerContext<
-      z.ZodType<ResponseActionStepCommonInput>,
-      z.ZodObject,
-      typeof responseActionStepStateSchema
-    >,
+    PollHandlerContext<z.ZodType<TInput>, z.ZodObject, typeof responseActionStepStateSchema>,
     'contextManager' | 'logger' | 'state' | 'input' | 'attempt'
   >,
-  { stepId }: { stepId: string }
+  {
+    stepId,
+    toResultFields,
+  }: {
+    stepId: string;
+    toResultFields?: (
+      args: ResponseActionStepResultFieldsArgs<TInput>
+    ) => ResponseActionStepResultFields | undefined;
+  }
 ): Promise<{ output: ResponseActionStepOutput } | PollContinuation> => {
   try {
     if (!state) {
@@ -104,7 +117,37 @@ export const pollResponseAction = async (
         status,
         actionIds: [state.action_id],
         startedAt: state.started_at,
-        results,
+        results: toResultFields
+          ? results.map((result) => {
+              try {
+                const fields = toResultFields({
+                  result: { ...result },
+                  actionDetails: data,
+                  input,
+                });
+                // Optional shared keys must stay absent when the action has no value for them.
+                const extraFields = Object.fromEntries(
+                  Object.entries(fields ?? {}).filter(
+                    ([key]) =>
+                      ![
+                        'endpoint_id',
+                        'agent_type',
+                        'status',
+                        'host_name',
+                        'completed_at',
+                        'error',
+                      ].includes(key)
+                  )
+                );
+                return { ...extraFields, ...result };
+              } catch (error) {
+                logger.warn(
+                  `${stepId}: action ${state.action_id}, result fields: ${error instanceof Error ? error.message : 'Unknown result fields error'}`
+                );
+                return result;
+              }
+            })
+          : results,
       }),
     };
   } catch (error) {
