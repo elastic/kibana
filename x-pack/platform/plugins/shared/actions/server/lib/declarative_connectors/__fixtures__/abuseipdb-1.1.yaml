@@ -1,11 +1,11 @@
 schemaVersion: 1
 id: .abuseipdb
-version: 1.1.0
+version: 1.1
 metadata:
   displayName: AbuseIPDB (Declarative PoC)
   description: IP reputation checking with optional verbose reports and abuse reporting
   icon:
-    path: 1.1.0.svg
+    path: 1.1.svg
     contentHash: sha256:c2ed2c5ebe15e0b513f760b11b0bdd149236d298f06612f468368901ce19e012
   minimumLicense: gold
   isTechnicalPreview: true
