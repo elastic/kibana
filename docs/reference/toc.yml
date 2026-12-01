@@ -128,6 +128,7 @@ toc:
           - file: connectors-kibana/jina-action-type.md
           - file: connectors-kibana/jira-cloud-action-type.md
           - file: connectors-kibana/kubernetes-action-type.md
+          - file: connectors-kibana/microsoft-defender-xdr-action-type.md
           - file: connectors-kibana/microsoft-defender-for-endpoint-action-type.md
           - file: connectors-kibana/microsoft-sql-server-action-type.md
           - file: connectors-kibana/microsoft-teams-action-type.md
@@ -157,6 +158,7 @@ toc:
           - file: connectors-kibana/slack-v2-action-type.md
           - file: connectors-kibana/snowflake-action-type.md
           - file: connectors-kibana/solarwinds-platform-action-type.md
+          - file: connectors-kibana/sophos-central-action-type.md
           - file: connectors-kibana/sublime-security-action-type.md
           - file: connectors-kibana/tavily-action-type.md
           - file: connectors-kibana/threatq-action-type.md

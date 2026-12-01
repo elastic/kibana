@@ -17,7 +17,7 @@ import {
   type BaselineKpis,
 } from './scorecard';
 
-type KpiKey = Exclude<keyof ApplicationOverviewKpisResponse, 'percentile' | 'counts'>;
+type KpiKey = Exclude<keyof ApplicationOverviewKpisResponse, 'percentile' | 'counts' | 'discover'>;
 type KpiValues = Partial<Record<KpiKey, [number | null, number | null]>>;
 
 const DEFAULT_KPIS: Record<KpiKey, [number | null, number | null]> = {
@@ -43,6 +43,15 @@ const kpis = (values: KpiValues = {}): ApplicationOverviewKpisResponse => {
     jsErrors: compared('jsErrors'),
     failedHttpRequests: compared('failedHttpRequests'),
     requestLatency: compared('requestLatency'),
+    discover: {
+      sessions: '',
+      errorFreeSessions: '',
+      pageLoads: '',
+      loadTime: '',
+      jsErrors: '',
+      failedHttpRequests: '',
+      requestLatency: '',
+    },
     counts: {
       sessionsWithErrors: 50,
       loadTimeSamples: 1000,
