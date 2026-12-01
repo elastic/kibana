@@ -15,7 +15,10 @@ import {
   getServiceGroupBoxAriaLabel,
   getServiceGroupMemberCountLabel,
 } from '../../../../common/service_map';
-import { GROUP_BOX_HEADER_HEIGHT } from '../../../../common/service_map/constants';
+import {
+  GROUP_BOX_DRAG_HANDLE_CLASS_NAME,
+  GROUP_BOX_HEADER_HEIGHT,
+} from '../../../../common/service_map/constants';
 import { useServiceMapInteractivity } from './service_map_interactivity_context';
 import { useServiceMapCloseGroup } from './service_map_group_actions_context';
 import { useServiceMapSearchHighlight } from './service_map_search_context';
@@ -48,7 +51,8 @@ export const ServiceGroupBoxNode = memo(({ data }: NodeProps<ServiceGroupBoxNode
     border: ${euiTheme.border.width.thin} dashed ${euiTheme.colors.mediumShade};
     border-radius: ${euiTheme.border.radius.medium};
     background: ${euiTheme.colors.backgroundBaseSubdued};
-    pointer-events: all;
+    /* Only the header takes the pointer: the rest lets it through, to pan the map. */
+    pointer-events: none;
     ${
       isActiveSearchMatch
         ? `
@@ -66,6 +70,7 @@ export const ServiceGroupBoxNode = memo(({ data }: NodeProps<ServiceGroupBoxNode
     gap: ${euiTheme.size.s};
     height: ${GROUP_BOX_HEADER_HEIGHT}px;
     padding: 0 ${euiTheme.size.s} 0 ${euiTheme.size.base};
+    ${isInteractive ? 'pointer-events: all;' : ''}
   `;
 
   const titleStyles = css`
@@ -84,7 +89,7 @@ export const ServiceGroupBoxNode = memo(({ data }: NodeProps<ServiceGroupBoxNode
       data-test-subj={`serviceMapNode-serviceGroupBox-${id}`}
       data-search-active-match={isActiveSearchMatch || undefined}
     >
-      <div css={headerStyles}>
+      <div css={headerStyles} className={GROUP_BOX_DRAG_HANDLE_CLASS_NAME}>
         <EuiText size="s" css={titleStyles} data-test-subj="serviceMapNodeServiceGroupBoxLabel">
           {label}{' '}
           <EuiText

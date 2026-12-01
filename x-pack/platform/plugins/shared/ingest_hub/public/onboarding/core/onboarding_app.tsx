@@ -105,11 +105,9 @@ export async function hydrateOnboardingSession(
     );
     const isAgentBased = item.mechanisms?.includes('agent_based') ?? false;
     const policyIds = item.agentPolicyIds ?? [];
-    // CodeQL[js/clear-text-storage-of-sensitive-data] false positive: only UI selector enums are
-    // stored ('static_keys', 'assume_role', 'identity_federation', etc.). Actual credentials
-    // (access keys, ARNs, tokens) are never written to sessionStorage.
     sessionStorage.setItem(
       getOnboardingSessionKey(integrationId, 'authenticateAndDeployStep'),
+      // codeql[js/clear-text-storage-of-sensitive-data] Stores only auth method enum literals (e.g. 'static_keys', 'assume_role') and IDs; actual credentials (access keys, ARNs, tokens) are never written to sessionStorage
       isAgentBased
         ? JSON.stringify({
             deploymentMethod: 'agent_based',

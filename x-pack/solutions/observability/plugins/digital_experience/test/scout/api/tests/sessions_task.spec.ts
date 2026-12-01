@@ -303,7 +303,7 @@ apiTest.describe(
     // One test, as the stages build on each other: a retry in a fresh worker runs `beforeAll` again.
     apiTest(
       'summarizes the OTel events of a session, and recovers from an invalidated key',
-      async ({ apiClient, esClient, kbnClient }) => {
+      async ({ apiClient, config, esClient, kbnClient }) => {
         apiTest.setTimeout(TEST_TIMEOUT_MS);
         // Far enough back for the task's sync delay.
         const startMs = Date.now() - 20 * MINUTE_MS;
@@ -434,7 +434,10 @@ apiTest.describe(
           expect(onOtherTarget.sessions).toStrictEqual([]);
         });
 
-        await apiTest.step('reports an invalidated key, and stops summarizing', async () => {
+        await apiTest.step('reports an invalidated key, and stops summarizing', async (step) => {
+          // With UIAM the task runs with its UIAM API key, which this suite's server cannot
+          // invalidate: invalidating the Elasticsearch key leaves the task working.
+          step.skip(config.uiam === true, 'The task runs with a UIAM API key');
           const keyIds = await activeTaskApiKeyIds(esClient);
           expect(keyIds.length).toBeGreaterThan(0);
           await esClient.security.invalidateApiKey({ ids: keyIds });

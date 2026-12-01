@@ -223,9 +223,17 @@ export const createSessionMemoryService = (
     });
     const revisions = latest.hits.hits.flatMap(({ _source }) => _source ?? []);
     const byId = new Map(revisions.map((revision) => [revision.id, revision]));
+    // A memory revised again past this read's cursor is left for the read that reaches that
+    // revision, so that one read does not return it a second time.
+    const revisedPastCursor = ({ '@timestamp': revisedAt, id }: StoredSessionMemory): boolean =>
+      next !== undefined &&
+      (revisedAt > next.revisedAt || (revisedAt === next.revisedAt && id > next.id));
     const memories = candidates.flatMap(({ id }) => {
       const revision = byId.get(id);
-      return revision && !isTombstone(revision) && revision.ai_index_id.includes(aiIndexId)
+      return revision &&
+        !isTombstone(revision) &&
+        revision.ai_index_id.includes(aiIndexId) &&
+        !revisedPastCursor(revision)
         ? [toSessionMemory(revision)]
         : [];
     });
