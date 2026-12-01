@@ -30,7 +30,7 @@ describe('foldLinkedAgents', () => {
   const telemetry = agent('ai_agent:install-1@claude_code', {
     hostId: '',
     userName: '',
-    telemetryOnly: true,
+    isAccountRow: true,
     resolvedTo: defend.entityId,
     accountEmails: ['a@example.com'],
     dataSources: ['claude_code.events.otel'],

@@ -45,8 +45,8 @@ export interface AgentRow extends AgentIdentity {
   readonly groupRiskLevel?: RiskSeverity;
   /** Rows linked to this one, folded into it by `foldLinkedAgents`. */
   readonly linkedAgents?: readonly AgentRow[];
-  /** True for a row made from vendor telemetry, which has no host and no OS user. */
-  readonly telemetryOnly?: boolean;
+  /** True for the row of one tool and one account, like Mark's Claude. It has no host and no OS user. */
+  readonly isAccountRow?: boolean;
 }
 
 /** `entity.attributes.ai_agent_activity`: the agent's sessions over the last 30 days. */

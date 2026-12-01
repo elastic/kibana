@@ -16,4 +16,4 @@ export const ACTIVITY_MAX_PROCESS_EVENTS = 5000;
  * space reads only its own events.
  */
 export const getEndpointProcessIndex = (namespace: string): string =>
-  `logs-endpoint.events.process-${namespace}`;
+  `logs-endpoint*.events.process-${namespace}`;

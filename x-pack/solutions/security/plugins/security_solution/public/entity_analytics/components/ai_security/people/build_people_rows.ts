@@ -10,6 +10,7 @@ import type {
   ClaudeCodeUsage,
   CursorAuditUsage,
   PersonRow,
+  PersonAgent,
   PersonTool,
   PersonToolSource,
   PersonUserRow,
@@ -30,6 +31,7 @@ interface PersonDraft {
   telemetryPrompts?: number;
   lastActive?: string;
   agentCount: number;
+  readonly agents: PersonAgent[];
   agentSessions?: number;
 }
 
@@ -72,7 +74,13 @@ export const buildPeopleRows = ({
   const draftFor = (key: string): PersonDraft => {
     const existing = drafts.get(key);
     if (existing) return existing;
-    const draft: PersonDraft = { key, emails: new Set(), tools: new Map(), agentCount: 0 };
+    const draft: PersonDraft = {
+      key,
+      emails: new Set(),
+      tools: new Map(),
+      agentCount: 0,
+      agents: [],
+    };
     drafts.set(key, draft);
     return draft;
   };
@@ -115,6 +123,12 @@ export const buildPeopleRows = ({
     people.forEach((draft) => {
       addTool(draft, agent.agentName, 'agent');
       draft.agentCount += 1;
+      draft.agents.push({
+        entityId: agent.entityId,
+        agentName: agent.agentName,
+        riskLevel: agent.riskLevel,
+        riskScore: agent.riskScore,
+      });
       if (agent.activityProfile) {
         draft.agentSessions = (draft.agentSessions ?? 0) + agent.activityProfile.sessions;
       }
@@ -145,6 +159,7 @@ export const buildPeopleRows = ({
       telemetryPrompts: draft.telemetryPrompts,
       lastActive: draft.lastActive,
       agentCount: draft.agentCount,
+      agents: draft.agents,
       agentSessions: draft.agentSessions,
       watchlistIds: Array.from(new Set(group.flatMap((row) => row.watchlistIds))),
       riskLevel: primary?.riskLevel,

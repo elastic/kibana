@@ -65,12 +65,33 @@ export const toCriticality = (value: unknown): CriticalityLevelWithUnassigned | 
  * Splits an install ID into its fields. The agent name and host ID never hold `@`, so anything
  * after the second `@` is the OS user name.
  */
-/** `ai_agent:{user.id}@claude_code`: the row a Claude Code telemetry document makes. */
-export const isTelemetryAgentId = (entityId: string): boolean =>
-  entityId.startsWith(AI_AGENT_ID_PREFIX) && entityId.endsWith('@claude_code');
+/**
+ * `ai_agent:{account email}@{tool}`: one tool for one account, like Mark's Claude. An install ID
+ * starts with the tool, so the tool in front rules it out.
+ */
+export const isAccountRowId = (entityId: string): boolean => {
+  if (!entityId.startsWith(AI_AGENT_ID_PREFIX)) return false;
+  const rest = entityId.slice(AI_AGENT_ID_PREFIX.length);
+  return /@(claude_code|cursor)$/.test(rest) && !/^(claude_code|cursor)@/.test(rest);
+};
+
+/** The machines an account row's installs run on, by host ID. A row with no installs has none. */
+export const getMachines = (row: {
+  readonly hostId: string;
+  readonly hostName?: string;
+  readonly linkedAgents?: ReadonlyArray<{ hostId: string; hostName?: string }>;
+}): Array<{ hostId: string; hostName?: string }> => {
+  const byId = new Map<string, { hostId: string; hostName?: string }>();
+  for (const member of [row, ...(row.linkedAgents ?? [])]) {
+    if (member.hostId && !byId.has(member.hostId)) {
+      byId.set(member.hostId, { hostId: member.hostId, hostName: member.hostName });
+    }
+  }
+  return Array.from(byId.values());
+};
 
 export const parseAgentId = (entityId: string): AgentIdentity | undefined => {
-  if (!entityId.startsWith(AI_AGENT_ID_PREFIX)) return undefined;
+  if (!entityId.startsWith(AI_AGENT_ID_PREFIX) || isAccountRowId(entityId)) return undefined;
   const [agentName, hostId, ...userParts] = entityId.slice(AI_AGENT_ID_PREFIX.length).split('@');
   const userName = userParts.join('@');
   if (!agentName || !hostId || !userName) return undefined;

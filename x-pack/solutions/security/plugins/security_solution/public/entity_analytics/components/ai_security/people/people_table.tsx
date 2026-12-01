@@ -25,6 +25,7 @@ import {
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { getEmptyTagValue } from '../../../../common/components/empty_value';
+import { RISK_SEVERITY_COLOUR } from '../../../common/utils';
 import { RiskScoreCell } from '../../home/entities_table/risk_score_cell';
 import { TruncatedBadgeList } from '../../../../flyout_v2/entity/shared/components/entity_source_value';
 import { getAgentIconType } from '../components/agent_logo';
@@ -58,6 +59,7 @@ import {
   PERSON_TOOL_FROM_AGENT,
   PERSON_TOOL_FROM_AUDIT_LOG,
   PERSON_TOOL_FROM_TELEMETRY,
+  PERSON_AGENT_RISK_TOOLTIP,
   PERSON_VIEW_AGENTS,
   WATCHLISTS_OVERFLOW_TITLE,
 } from '../translations';
@@ -292,23 +294,49 @@ export const PeopleTable = memo(
                 name: COLUMN_PERSON_AGENTS,
                 nameTooltip: { content: COLUMN_PERSON_AGENTS_TOOLTIP },
                 sortable: true,
-                width: '104px',
+                width: '320px',
                 render: (count: number, row: PersonRow) =>
                   count > 0 ? (
-                    <EuiToolTip
-                      content={
-                        row.agentSessions === undefined
-                          ? PERSON_VIEW_AGENTS
-                          : PERSON_AGENT_SESSIONS(row.agentSessions)
-                      }
+                    <EuiFlexGroup
+                      gutterSize="xs"
+                      alignItems="center"
+                      responsive={false}
+                      wrap={true}
                     >
-                      <EuiLink
-                        onClick={() => onViewAgents(row)}
-                        data-test-subj="aiSecurityPeopleAgents"
-                      >
-                        {count}
-                      </EuiLink>
-                    </EuiToolTip>
+                      <EuiFlexItem grow={false}>
+                        <EuiToolTip
+                          content={
+                            row.agentSessions === undefined
+                              ? PERSON_VIEW_AGENTS
+                              : PERSON_AGENT_SESSIONS(row.agentSessions)
+                          }
+                        >
+                          <EuiLink
+                            onClick={() => onViewAgents(row)}
+                            data-test-subj="aiSecurityPeopleAgents"
+                          >
+                            {count}
+                          </EuiLink>
+                        </EuiToolTip>
+                      </EuiFlexItem>
+                      {row.agents.map((agent) => (
+                        <EuiFlexItem grow={false} key={agent.entityId}>
+                          <EuiToolTip content={PERSON_AGENT_RISK_TOOLTIP}>
+                            <EuiBadge
+                              color={
+                                agent.riskLevel ? RISK_SEVERITY_COLOUR[agent.riskLevel] : 'hollow'
+                              }
+                              tabIndex={0}
+                              data-test-subj="aiSecurityPeopleAgentScore"
+                            >
+                              {`${getAgentDisplayName(agent.agentName)} ${
+                                agent.riskScore === undefined ? '-' : agent.riskScore.toFixed(0)
+                              }`}
+                            </EuiBadge>
+                          </EuiToolTip>
+                        </EuiFlexItem>
+                      ))}
+                    </EuiFlexGroup>
                   ) : (
                     <span data-test-subj="aiSecurityPeopleAgents">{getEmptyTagValue()}</span>
                   ),

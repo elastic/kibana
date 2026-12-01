@@ -46,6 +46,14 @@ export interface PersonTool {
 }
 
 /** One row of the People tab: a person and their AI usage. */
+/** One of a person's agents, with its own score. The person's score doesn't include it. */
+export interface PersonAgent {
+  readonly entityId: string;
+  readonly agentName: string;
+  readonly riskLevel?: RiskSeverity;
+  readonly riskScore?: number;
+}
+
 export interface PersonRow {
   /** The person's primary user entity ID, or `email:<address>` when no user row carries the email. */
   readonly key: string;
@@ -61,6 +69,7 @@ export interface PersonRow {
   readonly lastActive?: string;
   /** Stored `ai_agent` rows that act for this person. */
   readonly agentCount: number;
+  readonly agents: readonly PersonAgent[];
   /** Sessions those agents ran in the last 30 days, as Elastic Defend saw them. */
   readonly agentSessions?: number;
   readonly watchlistIds: readonly string[];

@@ -222,6 +222,11 @@ export const NO_HOST_TELEMETRY_ONLY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.noHostTelemetryOnly',
   { defaultMessage: 'No host reported' }
 );
+export const MACHINE_COUNT = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.machineCount', {
+    defaultMessage: '{count, plural, one {# machine} other {# machines}}',
+    values: { count },
+  });
 export const COLUMN_HOST = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.host',
   { defaultMessage: 'Host' }
@@ -403,6 +408,10 @@ export const PERSON_AGENT_SESSIONS = (sessions: number) =>
       '{sessions, plural, one {# session} other {# sessions}} seen on machines in the last 30 days. Select to view the agents.',
     values: { sessions },
   });
+export const PERSON_AGENT_RISK_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.agentRiskTooltip',
+  { defaultMessage: "The agent's own risk score. It isn't part of the person's score." }
+);
 export const PERSON_VIEW_AGENTS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.people.viewAgents',
   { defaultMessage: 'View the agents' }

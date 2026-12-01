@@ -495,7 +495,7 @@ describe('AgentActivity', () => {
           parentEntityId: 'agent',
           commandLine: 'npm test',
           documentId: 'doc-1',
-          index: '.ds-logs-endpoint.events.process-default',
+          index: '.ds-logs-endpoint*.events.process-default',
           entryLeaderEntityId: 'leader-1',
           entryLeaderStart: '2026-11-26T09:00:00.000Z',
         }),

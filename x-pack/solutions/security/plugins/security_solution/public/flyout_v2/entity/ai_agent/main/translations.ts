@@ -149,3 +149,60 @@ export const GRAPH_OPEN_FULL = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.graph.openFull',
   { defaultMessage: 'Open graph view' }
 );
+
+export const ACCOUNT_SUMMARY_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.summaryTitle',
+  { defaultMessage: 'Account' }
+);
+export const ACCOUNT_GROUP_RISK = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.groupRisk',
+  { defaultMessage: 'Risk across installs' }
+);
+export const ACCOUNT_OWN_RISK = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.ownRisk',
+  { defaultMessage: 'Risk from its own telemetry' }
+);
+export const ACCOUNT_SOURCES = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.sources',
+  { defaultMessage: 'Seen by' }
+);
+export const ACCOUNT_INSTALLS_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.installsTitle',
+  { defaultMessage: 'Installs' }
+);
+export const ACCOUNT_NO_INSTALLS = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.noInstalls',
+  { defaultMessage: 'No install is linked to this account. Only its telemetry reports it.' }
+);
+export const ACCOUNT_SESSIONS_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.sessionsTitle',
+  { defaultMessage: 'Sessions on every machine' }
+);
+export const ACCOUNT_COLUMN_MACHINE = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.columnMachine',
+  { defaultMessage: 'Machine' }
+);
+export const ACCOUNT_COLUMN_RUNS_AS = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.columnRunsAs',
+  { defaultMessage: 'Runs as' }
+);
+export const ACCOUNT_COLUMN_LAST_SEEN = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.columnLastSeen',
+  { defaultMessage: 'Last seen' }
+);
+export const ACCOUNT_COLUMN_RISK = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.columnRisk',
+  { defaultMessage: 'Risk' }
+);
+export const ACCOUNT_COLUMN_STARTED = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.columnStarted',
+  { defaultMessage: 'Started' }
+);
+export const ACCOUNT_COLUMN_ALERTS = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.columnAlerts',
+  { defaultMessage: 'Alerts' }
+);
+export const ACCOUNT_OPEN_INSTALL = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.account.openInstall',
+  { defaultMessage: 'Open install' }
+);

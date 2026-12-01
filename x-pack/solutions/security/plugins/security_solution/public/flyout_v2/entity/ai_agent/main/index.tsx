@@ -20,11 +20,15 @@ import {
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useAiAgentContext } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agents';
 import { useAiAgentSessions } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
-import { parseAgentId } from '../../../../entity_analytics/components/ai_security/utils';
+import {
+  isAccountRowId,
+  parseAgentId,
+} from '../../../../entity_analytics/components/ai_security/utils';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { EntitySummaryGrid } from '../../shared/components/entity_summary_grid';
+import { AccountAgent } from './account_agent';
 import { AiAgentHeader, isUnsanctionedAgent } from './header';
 import { Footer } from './footer';
 import { AttributionSection } from './components/attribution_section';
@@ -56,7 +60,11 @@ type TabId = 'overview' | 'activity' | 'graph';
  * summary, alerts worst first, related agents and install details. Agent activity and the
  * relationships graph have their own tabs. Agent criticality is read only.
  */
-export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({ entityId, entityName, scopeId }) {
+const InstallAgent: FC<AiAgentProps> = memo(function InstallAgent({
+  entityId,
+  entityName,
+  scopeId,
+}) {
   const [selectedTab, setSelectedTab] = useState<TabId>('overview');
   const [isRelatedAgentsOpen, setIsRelatedAgentsOpen] = useState(false);
   const relatedAgentsRef = useRef<HTMLDivElement>(null);
@@ -196,4 +204,9 @@ export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({ entityId, entit
       </EuiFlyoutFooter>
     </>
   );
+});
+
+/** An account row (one tool, one account) has its own flyout. Anything else is an install. */
+export const AiAgent: FC<AiAgentProps> = memo(function AiAgent(props) {
+  return isAccountRowId(props.entityId) ? <AccountAgent {...props} /> : <InstallAgent {...props} />;
 });

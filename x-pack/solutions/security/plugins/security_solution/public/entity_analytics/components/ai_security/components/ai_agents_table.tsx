@@ -28,7 +28,7 @@ import { TruncatedBadgeList } from '../../../../flyout_v2/entity/shared/componen
 import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
 import { useWatchlistLookup } from '../hooks/use_watchlist_lookup';
 import type { AgentActivityProfile, AgentInventoryRow, SignedInAccount } from '../types';
-import { getAccountEmails, getAccountLabel, getAgentDisplayName } from '../utils';
+import { getAccountEmails, getAccountLabel, getAgentDisplayName, getMachines } from '../utils';
 import {
   getAgentRiskSortValue,
   getSessionsSortValue,
@@ -43,6 +43,7 @@ import {
   COLUMN_ALERTS,
   COLUMN_HOST,
   COLUMN_SEEN_BY,
+  MACHINE_COUNT,
   NO_HOST_TELEMETRY_ONLY,
   COLUMN_LAST_SEEN,
   COLUMN_RUNS_AS,
@@ -231,12 +232,26 @@ export const AiAgentsTable = memo(
           sortable: true,
           truncateText: true,
           render: (hostName: string | undefined, row: AgentInventoryRow) => {
+            const machines = getMachines(row);
+            if (row.isAccountRow && machines.length !== 1) {
+              const label =
+                machines.length === 0 ? NO_HOST_TELEMETRY_ONLY : MACHINE_COUNT(machines.length);
+              return (
+                <EuiToolTip content={machines.map((m) => m.hostName ?? m.hostId).join(', ')}>
+                  <EuiText size="s" tabIndex={0} data-test-subj="aiAgentsTableMachines">
+                    {label}
+                  </EuiText>
+                </EuiToolTip>
+              );
+            }
             const criticality = row.storeContext?.hostCriticality;
             return (
               <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
                 <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
                   <EuiText size="s" className="eui-textTruncate" title={hostName ?? row.hostId}>
-                    {hostName ?? (row.hostId || NO_HOST_TELEMETRY_ONLY)}
+                    {hostName ??
+                      machines[0]?.hostName ??
+                      (machines[0]?.hostId || NO_HOST_TELEMETRY_ONLY)}
                   </EuiText>
                 </EuiFlexItem>
                 {criticality && criticality !== 'unassigned' && (
