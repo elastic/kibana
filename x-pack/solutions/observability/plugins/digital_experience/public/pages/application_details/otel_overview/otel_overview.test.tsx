@@ -85,8 +85,8 @@ jest.mock('./components/vitals_trend_panel', () => ({
 jest.mock('./components/audience_map_panel', () => ({
   AudienceMapPanel: jest.fn(() => null),
 }));
-jest.mock('./components/sessions_trend_panel', () => ({
-  SessionsTrendPanel: jest.fn(() => null),
+jest.mock('./components/sessions_trend_chart', () => ({
+  SessionsTrend: jest.fn(() => null),
 }));
 // Stand in for the Unified Search bars, which the Overview's own test does not render: the date
 // picker's Refresh button loads the Overview again.
@@ -941,7 +941,7 @@ describe('OtelOverview', () => {
     await waitFor(() => expect(reloadTime()).toEqual(expect.any(Number)));
   });
 
-  it('tells the country map whether the page loads have a country, once the usage is known', async () => {
+  it('tells the country map whether the vitals have a country, once the usage is known', async () => {
     renderOverview();
     const hasCountryData = () =>
       jest.mocked(AudienceMapPanel).mock.calls.at(-1)?.[0].hasCountryData;
@@ -951,6 +951,17 @@ describe('OtelOverview', () => {
     await screen.findByTitle('https://shop.example.com/');
 
     expect(hasCountryData()).toBe(true);
+  });
+
+  it("gives the country list the usage's countries and page loads", async () => {
+    renderOverview();
+
+    await screen.findByTitle('https://shop.example.com/');
+
+    const props = jest.mocked(AudienceMapPanel).mock.calls.at(-1)?.[0];
+    expect(props?.countries).toEqual(USAGE_RESPONSE.breakdowns.countries);
+    expect(props?.totalPageLoads).toBe(USAGE_RESPONSE.breakdowns.pageLoads);
+    expect(props?.isUsageLoading).toBe(false);
   });
 
   it('shows the usage panels below the trends', async () => {

@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiPanel, EuiSpacer, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
+import { EuiSpacer, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { sessionsTrendQuery } from '../../../../../common/sessions_trend_esql';
 import { useEnvironment } from '../../../../hooks/use_environment';
@@ -15,24 +15,32 @@ import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { sessionsTrendAttributes, sessionsTrendConfig } from '../utils/sessions_trend_lens';
+import { TrendRow } from './overview_trends';
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.sessionsTrend.title', {
-  defaultMessage: 'Sessions over time',
+  defaultMessage: 'Sessions',
 });
 
-const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.sessionsTrend.subtitle', {
+const HINT = i18n.translate('xpack.digitalExperience.overview.sessionsTrend.hint', {
   defaultMessage:
-    'The sessions with any event in each interval, scaled up when only a share of the sessions is recorded. A session that spans intervals counts in each.',
+    'The sessions with any event in each interval, scaled up when only a share of the sessions is recorded. A session that spans intervals counts in each, so the intervals do not add up to the total of the KPIs.',
 });
 
-const CHART_HEIGHT = 320;
+const NO_SESSIONS = i18n.translate('xpack.digitalExperience.overview.sessionsTrend.empty', {
+  defaultMessage: 'No sessions in this time range.',
+});
+
+const SESSIONS_CHART_TITLE = i18n.translate(
+  'xpack.digitalExperience.overview.sessionsTrend.chartTitle',
+  { defaultMessage: 'Sessions over time' }
+);
 
 /**
- * The sessions per interval of the time range as a Lens chart: it reads the Overview's application,
+ * A row of the Trends panel with the sessions per interval of the time range as a Lens chart: it reads the Overview's application,
  * environment, filters, KQL query and range, and has Lens's actions (Inspect, Open in Discover, Add
  * to dashboard). None where Lens is disabled.
  */
-export function SessionsTrendPanel({
+export function SessionsTrend({
   serviceName,
   lastReloadRequestTime,
 }: {
@@ -53,7 +61,7 @@ export function SessionsTrendPanel({
     () =>
       sessionsTrendAttributes(
         sessionsTrendConfig({
-          title: TITLE,
+          title: SESSIONS_CHART_TITLE,
           query: sessionsTrendQuery({ serviceName, environment, filters }),
           color: euiTheme.colors.vis.euiColorVis0,
         })
@@ -69,29 +77,32 @@ export function SessionsTrendPanel({
   const { EmbeddableComponent } = lens;
 
   return (
-    <EuiPanel
-      hasBorder
-      data-test-subj="digitalExperienceOverviewSessionsTrend"
-      css={{ height: '100%' }}
-    >
-      <EuiTitle size="xs">
-        <h2>{TITLE}</h2>
-      </EuiTitle>
-      <EuiText size="xs" color="subdued">
-        {SUBTITLE}
-      </EuiText>
+    <>
       <EuiSpacer size="s" />
-      <EmbeddableComponent
-        id="digitalExperienceOverviewSessionsTrend"
-        attributes={attributes}
-        timeRange={timeRange}
-        lastReloadRequestTime={lastReloadRequestTime}
-        query={query}
-        viewMode="view"
-        withDefaultActions
-        noPadding
-        style={{ height: CHART_HEIGHT }}
-      />
-    </EuiPanel>
+      <TrendRow
+        data-test-subj="digitalExperienceOverviewSessionsTrend"
+        label={TITLE}
+        hint={HINT}
+        discoverHref={undefined}
+        // The chart has its own loading state and its own request.
+        isLoading={false}
+        hasData
+        emptyMessage={NO_SESSIONS}
+      >
+        <EmbeddableComponent
+          id="digitalExperienceOverviewSessionsTrend"
+          attributes={attributes}
+          timeRange={timeRange}
+          lastReloadRequestTime={lastReloadRequestTime}
+          query={query}
+          viewMode="view"
+          withDefaultActions
+          // The row has the label.
+          hidePanelTitles
+          noPadding
+          style={{ height: '100%' }}
+        />
+      </TrendRow>
+    </>
   );
 }

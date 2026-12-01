@@ -49,6 +49,8 @@ export class DigitalExperiencePage {
   public readonly otelOverviewPageLoads: Locator;
   public readonly otelOverviewTopPages: Locator;
   public readonly otelOverviewBreakdowns: Locator;
+  public readonly otelOverviewAudienceListView: Locator;
+  public readonly otelOverviewCountries: Locator;
   public readonly errorsTab: Locator;
   public readonly errorsPanel: Locator;
   /** The errors panel once it has loaded and has no error to list; not while it is loading. */
@@ -149,6 +151,10 @@ export class DigitalExperiencePage {
     this.otelOverviewPageLoads = page.getByTestId('digitalExperienceOverviewPageLoads');
     this.otelOverviewTopPages = page.getByTestId('digitalExperienceOverviewTopPages');
     this.otelOverviewBreakdowns = page.getByTestId('digitalExperienceOverviewBreakdowns');
+    this.otelOverviewAudienceListView = page.getByTestId(
+      'digitalExperienceOverviewAudienceMapView-list'
+    );
+    this.otelOverviewCountries = page.getByTestId('digitalExperienceOverviewCountries');
     this.errorsTab = page.getByTestId('digitalExperienceTab-errors');
     this.errorsPanel = page.getByTestId('digitalExperienceErrorsPanel');
     this.errorsPanelEmpty = page.getByTestId('digitalExperienceErrorsPanelEmpty');

@@ -29,7 +29,7 @@ import {
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { countryName } from '../../../../utils/country_name';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
-import type { BreakdownFilterName } from './breakdowns_panel';
+import type { BreakdownFilterName } from './breakdown_list';
 import { FILTER_EBT_ELEMENTS, FILTER_LABELS } from './overview_filter_labels';
 
 const SEGMENT_STORAGE_KEY = 'xpack.digitalExperience.overview.segment';

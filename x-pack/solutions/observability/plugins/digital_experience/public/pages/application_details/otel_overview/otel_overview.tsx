@@ -6,6 +6,7 @@
  */
 
 import React, { useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer, useEuiTheme } from '@elastic/eui';
 import { omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
@@ -57,7 +58,7 @@ import { OverviewFilterPills } from './components/overview_filters';
 import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
 import { SegmentsPanel } from './components/segments_panel';
-import { SessionsTrendPanel } from './components/sessions_trend_panel';
+import { SessionsTrend } from './components/sessions_trend_chart';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
 import { TopPagesPanel } from './components/top_pages_panel';
@@ -162,6 +163,7 @@ function OverviewPanels({
   discoverHrefs,
   isLoading,
   onTimeRangeSelect,
+  sessionsTrend,
 }: {
   overview: Omit<ApplicationOverview, 'trendHistogram'>;
   /** `undefined` until the first response. */
@@ -173,6 +175,8 @@ function OverviewPanels({
   discoverHrefs: OverviewDiscoverHrefs;
   isLoading: boolean;
   onTimeRangeSelect: TimeRangeSelect;
+  /** A row under the trends, with a query of its own. */
+  sessionsTrend: ReactNode;
 }) {
   return (
     <>
@@ -192,7 +196,9 @@ function OverviewPanels({
             discoverHrefs={discoverHrefs}
             isLoading={isLoading}
             onTimeRangeSelect={onTimeRangeSelect}
-          />
+          >
+            {sessionsTrend}
+          </OverviewTrends>
         </EuiFlexItem>
       </EuiFlexGroup>
     </>
@@ -356,6 +362,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const searchParams = useOverviewSearchParams();
   const formatters = useFormatters();
   const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
+  const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   // Refresh reloads the Lens chart through this, as its range doesn't change for a relative one.
   const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
   // In the URL, so a reload or Share keeps it; the application page's header toggles it.
@@ -480,30 +487,32 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           discoverHrefs={discoverHrefs}
           isLoading={overview.isLoading}
           onTimeRangeSelect={setTimeRange}
+          // Its own Lens query, so it loads, fails and refreshes apart from the Overview's request.
+          sessionsTrend={
+            <SessionsTrend
+              serviceName={serviceName}
+              lastReloadRequestTime={lastReloadRequestTime}
+            />
+          }
         />
       )}
       {/* Its own Lens query, so it loads, fails and refreshes apart from the Overview's request. */}
       <VitalsTrendPanel serviceName={serviceName} lastReloadRequestTime={lastReloadRequestTime} />
       <EuiSpacer size="m" />
-      {/* Each Lens chart has its own query, so it loads, fails and refreshes apart from the rest. */}
-      <EuiFlexGroup gutterSize="m" alignItems="stretch" wrap>
-        <EuiFlexItem grow={2} css={SIDE_PANEL_CSS}>
-          <SessionsTrendPanel
-            serviceName={serviceName}
-            lastReloadRequestTime={lastReloadRequestTime}
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={3} css={WIDE_PANEL_CSS}>
-          {/* Drawn while the usage loads or fails: it says there is no country once it knows. */}
-          <AudienceMapPanel
-            serviceName={serviceName}
-            hasCountryData={
-              usage.isLoading || usage.error ? undefined : usage.response?.hasCountryVitals === true
-            }
-            lastReloadRequestTime={lastReloadRequestTime}
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      {/* Its own Lens query, so it loads, fails and refreshes apart from the rest; the list is the usage's. */}
+      <AudienceMapPanel
+        serviceName={serviceName}
+        // Drawn while the usage loads or fails: it says there is no country once it knows.
+        hasCountryData={
+          usage.isLoading || usage.error ? undefined : usage.response?.hasCountryVitals === true
+        }
+        countries={usage.response?.breakdowns.countries ?? EMPTY_USAGE.breakdowns.countries}
+        totalPageLoads={usage.response?.breakdowns.pageLoads ?? 0}
+        isUsageLoading={usage.isLoading}
+        sessionsHref={sessionsHref}
+        onSelectFilter={selectFilterValue}
+        lastReloadRequestTime={lastReloadRequestTime}
+      />
       <EuiSpacer size="m" />
       <UsageAndErrorsPanels
         serviceName={serviceName}

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import { useEnvironment } from '../../../../hooks/use_environment';
@@ -14,6 +14,8 @@ import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../../hooks/use_time_range';
+import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
+import type { Breakdowns } from '../../../../../common/types/usage';
 import { AudienceMapPanel } from './audience_map_panel';
 
 jest.mock('../../../../hooks/use_environment');
@@ -44,15 +46,42 @@ const lastProps = (): EmbeddableProps => {
 
 const stateOf = (props: EmbeddableProps): string => JSON.stringify(props.attributes.state);
 
+const country = (name: string, pageLoads: number) => ({
+  name,
+  pageLoads,
+  lcpP75Ms: null,
+  inpP75Ms: null,
+  jsErrors: null,
+});
+
+const COUNTRIES: Breakdowns['countries'] = [country('DE', 30), country('FR', 10)];
+
+const sessionsHref = jest.fn((query: Record<string, unknown>) => {
+  return `/sessions?${new URLSearchParams(query as never)}`;
+});
+const onSelectFilter = jest.fn();
+
 const renderPanel = ({
   hasCountryData,
+  countries = COUNTRIES,
+  isUsageLoading = false,
   lastReloadRequestTime,
-}: { hasCountryData?: boolean; lastReloadRequestTime?: number } = {}) =>
+}: {
+  hasCountryData?: boolean;
+  countries?: Breakdowns['countries'];
+  isUsageLoading?: boolean;
+  lastReloadRequestTime?: number;
+} = {}) =>
   render(
     <EuiProvider>
       <AudienceMapPanel
         serviceName="shop"
         hasCountryData={hasCountryData}
+        countries={countries}
+        totalPageLoads={40}
+        isUsageLoading={isUsageLoading}
+        sessionsHref={sessionsHref}
+        onSelectFilter={onSelectFilter}
         lastReloadRequestTime={lastReloadRequestTime}
       />
     </EuiProvider>
@@ -63,6 +92,7 @@ beforeEach(() => {
   window.localStorage.clear();
   jest.mocked(useKibanaServices).mockReturnValue({
     lens: { EmbeddableComponent },
+    uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
   jest
     .mocked(useEnvironment)
@@ -137,13 +167,100 @@ describe('AudienceMapPanel', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('is left out where Lens is disabled', () => {
+  it('shows the map first, and the list once the list is picked, and keeps the pick', () => {
+    const { unmount } = renderPanel({ hasCountryData: true });
+    expect(screen.getByTestId('lensEmbeddable')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewCountries')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewAudienceMapView-list'));
+    expect(screen.queryByTestId('lensEmbeddable')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+    // The vital shades the map only.
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewAudienceMap-inp')
+    ).not.toBeInTheDocument();
+    unmount();
+
+    renderPanel({ hasCountryData: true });
+    expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+  });
+
+  describe('list of countries', () => {
+    beforeEach(() => {
+      window.localStorage.setItem(
+        'xpack.digitalExperience.overview.audienceMapView',
+        JSON.stringify('list')
+      );
+    });
+
+    it('lists the countries by name with their share of the page loads', () => {
+      renderPanel({ hasCountryData: true });
+
+      const list = within(screen.getByTestId('digitalExperienceOverviewCountries'));
+      expect(list.getByText('Germany')).toBeInTheDocument();
+      expect(list.getByText('France')).toBeInTheDocument();
+      expect(list.getByText('30', { selector: 'strong' })).toBeInTheDocument();
+      expect(list.getByText(/75%/)).toBeInTheDocument();
+    });
+
+    it('links each country to its sessions, and filters the Overview by it on a click', () => {
+      renderPanel({ hasCountryData: true });
+
+      expect(screen.getByRole('link', { name: 'Sessions on DE' })).toHaveAttribute(
+        'href',
+        '/sessions?country=DE'
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Filter by FR' }));
+      expect(onSelectFilter).toHaveBeenCalledWith('country', 'FR');
+    });
+
+    it('shows every country, however many, over two lists', () => {
+      const codes = ['US', 'DE', 'GB', 'FR', 'JP', 'AU', 'MX'];
+      renderPanel({
+        hasCountryData: true,
+        countries: codes.map((name, index) => country(name, 70 - index * 10)),
+      });
+
+      const list = within(screen.getByTestId('digitalExperienceOverviewCountries'));
+      expect(list.getAllByRole('link')).toHaveLength(codes.length);
+      const [first, second] = list.getAllByRole('list');
+      expect(within(first).getByText('France')).toBeInTheDocument();
+      expect(within(second).getByText('Japan')).toBeInTheDocument();
+    });
+
+    it('lists the page loads even when no vital has a country', () => {
+      renderPanel({ hasCountryData: false });
+
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+    });
+
+    it('says so when no page load has a country', () => {
+      renderPanel({ hasCountryData: true, countries: [] });
+
+      expect(screen.getByTestId('digitalExperienceOverviewAudienceMapEmpty')).toHaveTextContent(
+        'No page loads with a country'
+      );
+    });
+
+    it('shows a spinner while the usage loads', () => {
+      renderPanel({ hasCountryData: true, countries: [], isUsageLoading: true });
+
+      expect(screen.getByTestId('digitalExperienceOverviewAudienceMapLoading')).toBeInTheDocument();
+    });
+  });
+
+  it('is only the list where Lens is disabled', () => {
     jest
       .mocked(useKibanaServices)
-      .mockReturnValue({} as unknown as ReturnType<typeof useKibanaServices>);
+      .mockReturnValue({ uiSettings: createUiSettingsMock() } as unknown as ReturnType<
+        typeof useKibanaServices
+      >);
 
     renderPanel({ hasCountryData: true });
 
-    expect(screen.queryByTestId('digitalExperienceOverviewAudienceMap')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceOverviewAudienceMapView-map')
+    ).not.toBeInTheDocument();
   });
 });

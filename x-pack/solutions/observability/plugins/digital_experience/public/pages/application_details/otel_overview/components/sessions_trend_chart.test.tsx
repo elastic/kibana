@@ -14,7 +14,7 @@ import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
 import { useTimeRange } from '../../../../hooks/use_time_range';
-import { SessionsTrendPanel } from './sessions_trend_panel';
+import { SessionsTrend } from './sessions_trend_chart';
 
 jest.mock('../../../../hooks/use_environment');
 jest.mock('../../../../hooks/use_kibana_services');
@@ -45,7 +45,7 @@ const lastProps = (): EmbeddableProps => {
 const renderPanel = (lastReloadRequestTime?: number) =>
   render(
     <EuiProvider>
-      <SessionsTrendPanel serviceName="shop" lastReloadRequestTime={lastReloadRequestTime} />
+      <SessionsTrend serviceName="shop" lastReloadRequestTime={lastReloadRequestTime} />
     </EuiProvider>
   );
 
@@ -68,7 +68,7 @@ beforeEach(() => {
   });
 });
 
-describe('SessionsTrendPanel', () => {
+describe('SessionsTrend', () => {
   it("charts the sessions over the Overview's range, query, environment and filters", () => {
     renderPanel();
 
