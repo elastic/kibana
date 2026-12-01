@@ -15,6 +15,8 @@ export const MAX_TRANSCRIPTS_BATCH_TOKENS = 1_000_000;
 export const DEFAULT_TRANSCRIPTS_BATCH_TOKENS = 50_000;
 /** Events saved this recently are left for the next run: their turn may still be running. */
 export const DEFAULT_TRANSCRIPT_SETTLE_MINUTES = 5;
+export const MIN_TRANSCRIPT_SETTLE_MINUTES = 0;
+export const MAX_TRANSCRIPT_SETTLE_MINUTES = 60;
 
 /** A session memory or turn as dreaming reads it: the shape of the memories `applyDreamChanges` takes. */
 export const dreamingMemorySchema = lazySchema(() =>

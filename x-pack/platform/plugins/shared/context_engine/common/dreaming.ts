@@ -147,6 +147,11 @@ export interface AiIndexDreamingConfig {
   instructions?: string;
   /** The AI connector dreaming prompts. Missing: Context Engine's default model. */
   connector_id?: string;
+  /**
+   * How long, in minutes, transcript dreaming leaves events it has just saved for the next run,
+   * so a turn still running is not read half way. 0 to 60. Missing: 5.
+   */
+  settle_minutes?: number;
   /** Fact types to build. Missing or empty: no facts. */
   facts?: DreamingFactType[] | null;
   /** Entity types. Missing: no entities. */

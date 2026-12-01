@@ -201,6 +201,27 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
     expect(findStep(render().steps, 'init').with).not.toHaveProperty('batches');
   });
 
+  it('leaves recently saved events for the next run for the configured settle minutes', () => {
+    const settle = (settleMinutes?: number) =>
+      findStep(
+        pageSteps(
+          parse(
+            CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW.yamlTemplate({ ...values, settleMinutes })
+          )
+        ),
+        'read_transcripts'
+      ).with?.settle_minutes;
+
+    expect(settle(0)).toBe(0);
+    expect(settle(20)).toBe(20);
+  });
+
+  it('settles for 5 minutes, the step default, when the template values carry no settle minutes', () => {
+    expect(findStep(pageSteps(render()), 'read_transcripts').with).toEqual(
+      expect.objectContaining({ settle_minutes: 5 })
+    );
+  });
+
   it('reads up to a token budget, and runs the batches the read packed, 4 at a time', () => {
     expect(findStep(pageSteps(render()), 'read_transcripts').with).toEqual(
       expect.objectContaining({

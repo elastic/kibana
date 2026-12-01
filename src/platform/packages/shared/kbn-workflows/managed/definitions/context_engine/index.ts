@@ -67,12 +67,20 @@ export interface ContextEngineDreamingWorkflowTemplateValues extends ManagedWork
   intervalMinutes: number;
   /** The AI connector id; empty for Context Engine's default model. */
   connectorId: string;
+  /**
+   * Minutes the transcript read leaves recently saved events for the next run. Only transcript
+   * dreaming uses it; when missing, it is {@link DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.
+   */
+  settleMinutes?: number;
   instructions: string;
   factTypes: Array<{ type: string; description?: string }>;
   entityTypes: Array<{ type: string; description?: string; attributes?: string[] }>;
   /** The relationship types to link; when empty, the relationships step is skipped. */
   relationshipTypes: Array<{ type: string; description?: string }>;
 }
+
+/** Keep equal to the default of the `context-engine.readSessionTranscripts` step's `settle_minutes`. */
+const DEFAULT_TRANSCRIPT_SETTLE_MINUTES = 5;
 
 const TEMPLATE_TOKEN = /__[A-Z_]+__/g;
 
@@ -124,7 +132,7 @@ export type ContextEngineTranscriptDreamingWorkflowTemplateValues =
 export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW = {
   id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 9,
+  version: 10,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(TRANSCRIPT_DREAMING_YAML, {
@@ -132,6 +140,7 @@ export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW = {
       __AI_INDEX_ID__: values.aiIndexId,
       __CONCURRENCY_KEY__: memoryConcurrencyKeyFor(values.instanceKey),
       __INTERVAL_MINUTES__: values.intervalMinutes,
+      __SETTLE_MINUTES__: values.settleMinutes ?? DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
       __BATCH_WORKFLOW_ID__: `${CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID}-${values.instanceKey}`,
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,

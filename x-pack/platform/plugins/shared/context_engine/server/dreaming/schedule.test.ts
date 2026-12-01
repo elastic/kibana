@@ -13,17 +13,20 @@ import {
   CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
   CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW,
   CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
+import { DEFAULT_TRANSCRIPT_SETTLE_MINUTES } from '../../common/step_types/dreaming_memory';
 import type { AiIndexService } from '../ai_indices/service';
 import type { DreamingWorkflowsApi } from './schedule';
 import { DreamingNotSetUpError } from './dreaming_not_set_up_error';
 import { DreamingRunNothingStartedError } from './dreaming_run_nothing_started_error';
 import {
   createDreamingScheduleService,
+  dreamingTemplateValuesFor,
   dreamingWorkflowIdFor,
   maintenanceWorkflowIdFor,
   relationshipsWorkflowIdFor,
@@ -134,6 +137,7 @@ describe('createDreamingScheduleService', () => {
         memoriesIndex: 'ai-index-idx-support',
         intervalMinutes: 360,
         connectorId: '',
+        settleMinutes: DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
         instructions: 'Remember what customers prefer.',
         factTypes: dreaming.facts,
         entityTypes: dreaming.entities.nodes,
@@ -157,11 +161,42 @@ describe('createDreamingScheduleService', () => {
       expect.objectContaining({
         intervalMinutes: 1440,
         connectorId: 'my-connector',
+        settleMinutes: DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
         instructions: '',
         entityTypes: [],
         relationshipTypes: [],
       })
     );
+  });
+
+  it('passes the configured settle minutes, 0 included', async () => {
+    await createService(workflowsManagement).reconcile({
+      aiIndex: aiIndex({
+        dreaming: { enabled: true, settle_minutes: 0, facts: [{ type: 'note' }] },
+      }),
+      spaceId: SPACE,
+      request,
+    });
+
+    expect(client.install.mock.calls[0][1].values).toEqual(
+      expect.objectContaining({ settleMinutes: 0 })
+    );
+  });
+
+  it('defaults settle minutes to what the transcript workflow renders when it gets none', () => {
+    const values = dreamingTemplateValuesFor(
+      aiIndex({ dreaming: { enabled: true, facts: [{ type: 'note' }] } }),
+      { enabled: true, facts: [{ type: 'note' }] },
+      SPACE
+    );
+
+    expect(values.settleMinutes).toBe(DEFAULT_TRANSCRIPT_SETTLE_MINUTES);
+    expect(
+      CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW.yamlTemplate({
+        ...values,
+        settleMinutes: undefined,
+      })
+    ).toContain(`settle_minutes: ${DEFAULT_TRANSCRIPT_SETTLE_MINUTES}`);
   });
 
   it('enables the workflow as the caller, and attaches it to the AI index', async () => {

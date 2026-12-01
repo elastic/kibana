@@ -36,6 +36,7 @@ import {
   type RunAiIndexDreamingResponse,
 } from '../../common/dreaming';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
+import { DEFAULT_TRANSCRIPT_SETTLE_MINUTES } from '../../common/step_types/dreaming_memory';
 import { parseIntervalMinutes } from '../../common/validation';
 import type { AiIndexService } from '../ai_indices/service';
 import type { WorkflowEnablementApi } from '../feedback_analysis/schedule';
@@ -154,6 +155,7 @@ export const dreamingTemplateValuesFor = (
       parseIntervalMinutes(dreaming.schedule?.interval ?? DEFAULT_DREAMING_INTERVAL) ??
       MIN_DREAMING_INTERVAL_MINUTES,
     connectorId: dreaming.connector_id ?? '',
+    settleMinutes: dreaming.settle_minutes ?? DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
     instructions: dreaming.instructions ?? '',
     factTypes: facts,
     entityTypes: entities,
