@@ -326,9 +326,9 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
         const redirect = isIdPInitiatedSLORequest
           ? await this.performIdPInitiatedSingleLogout(request, this.realm || state?.realm)
           : state
-          ? await this.performUserInitiatedSingleLogout(state.accessToken!, state.refreshToken!)
-          : // Once Elasticsearch can consume logout response we'll be sending it here. See https://github.com/elastic/elasticsearch/issues/40901
-            null;
+            ? await this.performUserInitiatedSingleLogout(state.accessToken!, state.refreshToken!)
+            : // Once Elasticsearch can consume logout response we'll be sending it here. See https://github.com/elastic/elasticsearch/issues/40901
+              null;
 
         // Having non-null `redirect` field within logout response means that IdP
         // supports SAML Single Logout and we should redirect user to the specified
@@ -488,7 +488,10 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
       this.logger.debug(`Login was performed with requestId: ${inResponseToRequestId}`);
 
       if (stateRequestIds.length && inResponseToRequestId) {
-        redirectURLForRequestId = stateRequestIdMap[inResponseToRequestId].redirectURL;
+        redirectURLForRequestId = this.getInternalRedirectURL(
+          request,
+          stateRequestIdMap[inResponseToRequestId].redirectURL
+        );
       } else {
         this.logger.info(
           'No requestId found in SAML response or state does not contain requestId.'
@@ -908,7 +911,7 @@ export class SAMLAuthenticationProvider extends BaseAuthenticationProvider<Provi
     if (originalURLHash != null) {
       return this.authenticateViaHandshake(
         request,
-        `${this.options.getRequestOriginalURL(request)}${originalURLHash}`,
+        this.getRequestOriginalURLWithHash(request, originalURLHash),
         session
       );
     }

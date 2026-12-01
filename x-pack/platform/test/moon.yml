@@ -166,15 +166,14 @@ dependsOn:
   - '@kbn/core-spaces-common'
   - '@kbn/deeplinks-analytics'
   - '@kbn/core-user-profile-common'
-  - '@kbn/synthtrace-client'
   - '@kbn/significant-events-plugin'
+  - '@kbn/osquery-plugin'
 tags:
   - test-helper
   - package
   - dev
   - group-platform
   - shared
-  - jest-unit-tests
 fileGroups:
   src:
     - index.d.ts

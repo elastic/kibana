@@ -2706,6 +2706,46 @@ describe('Agent policy', () => {
       esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
     });
 
+    it('should not copy denied overrides stored before they were rejected', async () => {
+      const basePolicy = {
+        id: 'source-policy',
+        name: 'source',
+        namespace: 'default',
+        is_managed: false,
+        overrides: {
+          receivers: { otlp: {} },
+          'service.pipelines': {},
+          'agent.download.timeout': '2h',
+        },
+      } as unknown as AgentPolicy;
+      const getSpy = jest
+        .spyOn(agentPolicyService, 'get')
+        .mockResolvedValueOnce(basePolicy)
+        .mockResolvedValueOnce({ ...basePolicy, id: 'copied-policy' });
+      const createSpy = jest
+        .spyOn(agentPolicyService, 'create')
+        .mockResolvedValue({ ...basePolicy, id: 'copied-policy' });
+      const deploySpy = jest.spyOn(agentPolicyService, 'deployPolicy').mockResolvedValue();
+
+      try {
+        await agentPolicyService.copy(soClient, esClient, 'source-policy', { name: 'copy' });
+
+        expect(createSpy).toHaveBeenCalledWith(
+          soClient,
+          esClient,
+          expect.objectContaining({
+            name: 'copy',
+            overrides: { 'agent.download.timeout': '2h' },
+          }),
+          undefined
+        );
+      } finally {
+        getSpy.mockRestore();
+        createSpy.mockRestore();
+        deploySpy.mockRestore();
+      }
+    });
+
     it('should throw error for agent policy which has managed package policy', async () => {
       mockedPackagePolicyService.findAllForAgentPolicy.mockReturnValue([
         {
@@ -2806,7 +2846,8 @@ describe('Agent policy', () => {
             policy_ids: ['mocked'],
           },
         ],
-        expect.anything()
+        // The new agent policy has no agents to check
+        expect.objectContaining({ acknowledgeAgentVersionIncompatibility: true })
       );
       expect(mockedPackagePolicyService.bulkUpdate).toBeCalledWith(
         expect.anything(),
@@ -2818,7 +2859,8 @@ describe('Agent policy', () => {
             policy_id: 'policy_1',
             policy_ids: ['policy_1', 'policy_2', 'mocked'],
           },
-        ]
+        ],
+        { acknowledgeAgentVersionIncompatibility: true }
       );
     });
 

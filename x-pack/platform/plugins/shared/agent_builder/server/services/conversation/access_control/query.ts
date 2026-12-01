@@ -19,7 +19,7 @@ const buildPublicConversationFilter = () => {
  * Matches conversations owned by the current user, on `user_id` when the document stored one and on
  * username only when it did not. Mirrors `isConversationOwner`.
  */
-const buildOwnedConversationFilter = ({ user }: { user: UserIdAndName }) => {
+export const buildOwnedConversationFilter = ({ user }: { user: UserIdAndName }) => {
   const shouldClauses: Array<Record<string, unknown>> = [];
 
   if (user.id !== undefined) {

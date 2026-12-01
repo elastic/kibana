@@ -30728,6 +30728,7 @@ paths:
           required: false
           schema:
             type: string
+            x-kibana-planned-max-length: 256
         - description: Sort order, ascending or descending
           in: query
           name: sortOrder
@@ -44679,7 +44680,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Upgrade a package policy to a newer package version.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all AND integrations-all.
+        Upgrade a package policy to a newer package version. When some package policies are upgraded and the others are only blocked because some active agents don't satisfy the package's agent version condition, the response is a 200 with a result per package policy: check each item's `success` field. When any other upgrade fails, the response is the first such failure. When none succeeds and every failure is an agent version block, the response is the first block.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all AND integrations-all.
       operationId: post-fleet-package-policies-upgrade
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -44907,6 +44908,8 @@ paths:
                         type: array
                       maxItems: 1
                       type: array
+                    agent_version_block:
+                      $ref: '#/components/schemas/Kibana_HTTP_APIs_package_policy_agent_version_block'
                     body:
                       additionalProperties: false
                       type: object
@@ -120208,6 +120211,8 @@ paths:
     get:
       description: |
         Get the health status of the Kibana task manager.
+
+        Per-task-type details are returned only to users with the `manage_taskManager` Kibana privilege (included in the `all` base privilege when granted in all spaces) or the `monitor` cluster privilege. For other users, fields keyed by task type, such as `workload.task_types`, `workload.schedule`, `runtime.drift_by_type`, and the per-type `runtime.execution` stats, are returned empty, so an empty value does not mean there are no tasks of that type.
       operationId: task-manager-health
       responses:
         '200':
@@ -134696,6 +134701,21 @@ components:
     Kibana_HTTP_APIs_agent_policy_response:
       additionalProperties: false
       properties:
+        active_agents_per_version:
+          description: Number of active agents per version, excluding OpAMP agents. These are the agents package-level agent version conditions apply to.
+          items:
+            additionalProperties: false
+            type: object
+            properties:
+              count:
+                type: number
+              version:
+                type: string
+            required:
+              - version
+              - count
+          maxItems: 1000
+          type: array
         advanced_settings:
           additionalProperties: false
           type: object
@@ -137542,6 +137562,10 @@ components:
     Kibana_HTTP_APIs_create_managed_integration_request:
       additionalProperties: false
       properties:
+        acknowledge_agent_version_incompatibility:
+          description: When true, create or upgrade the package policy even though some active agents on its agent policies don't satisfy the package's agent version condition. Without it, the request is rejected, because those agents would stop collecting the integration's data. The `force` flag does not bypass this check.
+          type: boolean
+          x-state: Generally available; added in 9.5.0
         additional_datastreams_permissions:
           description: Additional data stream permissions that will be added to the agent policy.
           items:
@@ -137764,6 +137788,10 @@ components:
     Kibana_HTTP_APIs_create_package_policy_request:
       additionalProperties: false
       properties:
+        acknowledge_agent_version_incompatibility:
+          description: When true, create or upgrade the package policy even though some active agents on its agent policies don't satisfy the package's agent version condition. Without it, the request is rejected, because those agents would stop collecting the integration's data. The `force` flag does not bypass this check.
+          type: boolean
+          x-state: Generally available; added in 9.5.0
         additional_datastreams_permissions:
           description: Additional data stream permissions that will be added to the agent policy.
           items:
@@ -138544,7 +138572,7 @@ components:
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-                description: Color configuration for ESQL datatable rows. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+                description: Color configuration for ES|QL datatable rows. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
               column:
                 description: Column to use
                 type: string
@@ -138627,7 +138655,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         column:
           description: Column to use
           type: string
@@ -138688,7 +138716,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the metric
           type: string
@@ -138766,7 +138794,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -138847,7 +138875,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to cumulatively sum. When omitted, cumulative sum is applied to the count of records.
           type: string
@@ -138924,7 +138952,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -139001,7 +139029,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -139081,7 +139109,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the metric
           type: string
@@ -139167,7 +139195,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -139248,7 +139276,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the metric
           type: string
@@ -139330,7 +139358,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the metric
           type: string
@@ -139412,7 +139440,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the metric
           type: string
@@ -139494,7 +139522,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -139576,7 +139604,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValue'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data.
+          description: Color configuration for datatable metrics. Use dynamic coloring for numeric data and categorical/gradient mode for categorical data. Defaults to `auto`. Ignored without `apply_color_to`.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -139853,6 +139881,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Color configuration for datatable rows. Defaults to `auto`. Ignored without `apply_color_to`.
         drop_partial_intervals:
           description: When `true`, drops partial intervals from the results.
           type: boolean
@@ -139916,6 +139945,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Color configuration for datatable rows. Defaults to `auto`. Ignored without `apply_color_to`.
         filters:
           items:
             $ref: '#/components/schemas/Kibana_HTTP_APIs_filterWithLabel'
@@ -139966,6 +139996,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Color configuration for datatable rows. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the histogram.
           type: string
@@ -140029,6 +140060,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Color configuration for datatable rows. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the range.
           type: string
@@ -140096,6 +140128,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorMapping'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Color configuration for datatable rows. Defaults to `auto`. Ignored without `apply_color_to`.
         excludes:
           additionalProperties: false
           type: object
@@ -140375,6 +140408,11 @@ components:
           additionalProperties: false
           type: object
           properties:
+            attributes:
+              additionalProperties: true
+              description: Details of the error. `type` is `agent_version_incompatible` when the package policy was not upgraded because some active agents do not satisfy the package agent version condition.
+              type: object
+              properties: {}
             message:
               type: string
           required:
@@ -142319,7 +142357,7 @@ components:
               type: object
               properties:
                 mode:
-                  description: Tick placement mode.
+                  description: Tick placement mode. Defaults to `bands`. Ignored when the ticks are not visible.
                   enum:
                     - auto
                     - bands
@@ -142428,7 +142466,7 @@ components:
           type: object
           properties:
             mode:
-              description: Tick placement mode.
+              description: Tick placement mode. Defaults to `bands`. Ignored when the ticks are not visible.
               enum:
                 - auto
                 - bands
@@ -142514,7 +142552,7 @@ components:
           type: object
           properties:
             mode:
-              description: Tick placement mode.
+              description: Tick placement mode. Defaults to `bands`. Ignored when the ticks are not visible.
               enum:
                 - auto
                 - bands
@@ -142607,7 +142645,7 @@ components:
           type: object
           properties:
             mode:
-              description: Tick placement mode.
+              description: Tick placement mode. Defaults to `bands`. Ignored when the ticks are not visible.
               enum:
                 - auto
                 - bands
@@ -142702,7 +142740,7 @@ components:
           type: object
           properties:
             mode:
-              description: Tick placement mode.
+              description: Tick placement mode. Defaults to `bands`. Ignored when the ticks are not visible.
               enum:
                 - auto
                 - bands
@@ -142793,7 +142831,7 @@ components:
           type: object
           properties:
             mode:
-              description: Tick placement mode.
+              description: Tick placement mode. Defaults to `bands`. Ignored when the ticks are not visible.
               enum:
                 - auto
                 - bands
@@ -142884,7 +142922,7 @@ components:
           type: object
           properties:
             mode:
-              description: Tick placement mode.
+              description: Tick placement mode. Defaults to `bands`. Ignored when the ticks are not visible.
               enum:
                 - auto
                 - bands
@@ -142975,7 +143013,7 @@ components:
           type: object
           properties:
             mode:
-              description: Tick placement mode.
+              description: Tick placement mode. Defaults to `bands`. Ignored when the ticks are not visible.
               enum:
                 - auto
                 - bands
@@ -143066,7 +143104,7 @@ components:
           type: object
           properties:
             mode:
-              description: Tick placement mode.
+              description: Tick placement mode. Defaults to `bands`. Ignored when the ticks are not visible.
               enum:
                 - auto
                 - bands
@@ -143891,6 +143929,22 @@ components:
                   - message
               name:
                 type: string
+              skipped_package_policies:
+                description: Package policies not upgraded because some of their active agents do not satisfy the agent version condition of the new package version.
+                items:
+                  additionalProperties: false
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+                    version_condition:
+                      type: string
+                  required:
+                    - id
+                maxItems: 10000
+                type: array
               success:
                 type: boolean
             required:
@@ -149030,7 +149084,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValuePalette'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_legacyColorByValueAbsolute'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration based on the metric value.
+          description: Color configuration based on the metric value. Defaults to `auto`. Ignored without `apply_color_to`.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -149113,7 +149167,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValuePalette'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_legacyColorByValueAbsolute'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration based on the metric value.
+          description: Color configuration based on the metric value. Defaults to `auto`. Ignored without `apply_color_to`.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -149195,7 +149249,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValuePalette'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_legacyColorByValueAbsolute'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration based on the metric value.
+          description: Color configuration based on the metric value. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the metric
           type: string
@@ -149436,7 +149490,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValuePalette'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_legacyColorByValueAbsolute'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration based on the metric value.
+          description: Color configuration based on the metric value. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the metric
           type: string
@@ -149520,7 +149574,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValuePalette'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_legacyColorByValueAbsolute'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration based on the metric value.
+          description: Color configuration based on the metric value. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the metric
           type: string
@@ -149604,7 +149658,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValuePalette'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_legacyColorByValueAbsolute'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration based on the metric value.
+          description: Color configuration based on the metric value. Defaults to `auto`. Ignored without `apply_color_to`.
         field:
           description: Field to be used for the metric
           type: string
@@ -149688,7 +149742,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValuePalette'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_legacyColorByValueAbsolute'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration based on the metric value.
+          description: Color configuration based on the metric value. Defaults to `auto`. Ignored without `apply_color_to`.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -149772,7 +149826,7 @@ components:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_colorByValuePalette'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_legacyColorByValueAbsolute'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
-          description: Color configuration based on the metric value.
+          description: Color configuration based on the metric value. Defaults to `auto`. Ignored without `apply_color_to`.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -153281,7 +153335,7 @@ components:
               type: object
               properties:
                 placement:
-                  description: Label placement relative to the secondary metric value (before or after).
+                  description: Label placement relative to the secondary metric value (before or after). Defaults to `before`. Ignored when the label is not visible.
                   enum:
                     - before
                     - after
@@ -156743,7 +156797,7 @@ components:
         overrides:
           additionalProperties:
             nullable: true
-          description: Override settings that are defined in the agent policy. Input settings cannot be overridden. The override option should be used only in unusual circumstances and not as a routine procedure.
+          description: Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. The override option should be used only in unusual circumstances and not as a routine procedure.
           nullable: true
           type: object
         package_agent_version_conditions:
@@ -159022,6 +159076,34 @@ components:
         - has_policies
       title: package_metadata
       type: object
+    Kibana_HTTP_APIs_package_policy_agent_version_block:
+      additionalProperties: false
+      description: Set when some active agents don't satisfy the package-level agent version condition of the target package version.
+      properties:
+        blocked_count:
+          description: Number of active agents that don't satisfy the condition and would stop collecting the integration's data. Omitted when the user can't read agents.
+          type: number
+        min_version:
+          description: Lowest agent version satisfying the condition, when every blocked agent runs below it. Omitted when the user can't read agents.
+          type: string
+        observed_versions:
+          description: Versions reported by those agents. Omitted when the user can't read agents.
+          items:
+            type: string
+          maxItems: 1000
+          type: array
+        package_name:
+          type: string
+        package_version:
+          type: string
+        version_condition:
+          type: string
+      required:
+        - package_name
+        - package_version
+        - version_condition
+      title: package_policy_agent_version_block
+      type: object
     Kibana_HTTP_APIs_package_policy_package:
       additionalProperties: false
       properties:
@@ -159547,6 +159629,11 @@ components:
           additionalProperties: false
           type: object
           properties:
+            attributes:
+              additionalProperties: true
+              description: Details of the error. `type` is `agent_version_incompatible` when the package policy was not upgraded because some active agents do not satisfy the package agent version condition.
+              type: object
+              properties: {}
             message:
               type: string
           required:
@@ -159785,6 +159872,7 @@ components:
                 anyOf:
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+                description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
               column:
                 description: Column to use
                 type: string
@@ -160092,6 +160180,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -160128,6 +160217,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -160167,6 +160257,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to cumulatively sum. When omitted, cumulative sum is applied to the count of records.
           type: string
@@ -160202,6 +160293,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -160237,6 +160329,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -160275,6 +160368,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -160319,6 +160413,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -160358,6 +160453,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -160398,6 +160494,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -160438,6 +160535,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -160478,6 +160576,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -160518,6 +160617,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -162152,7 +162252,7 @@ components:
           items:
             description: Cluster privileges that define the cluster level actions that users can perform.
             type: string
-          maxItems: 100
+          maxItems: 1000
           type: array
         indices:
           items:
@@ -162162,7 +162262,7 @@ components:
         remote_cluster:
           items:
             $ref: '#/components/schemas/Kibana_HTTP_APIs_security_role_remote_cluster_privileges'
-          maxItems: 100
+          maxItems: 1000
           type: array
         remote_indices:
           items:
@@ -162173,7 +162273,7 @@ components:
           items:
             description: A username that members of this role can impersonate.
             type: string
-          maxItems: 100
+          maxItems: 1000
           type: array
       title: security_role_elasticsearch
       type: object
@@ -162196,14 +162296,14 @@ components:
           items:
             description: The data streams, indices, and aliases to which the permissions in this entry apply. It supports wildcards (*).
             type: string
-          maxItems: 100
+          maxItems: 1000
           minItems: 1
           type: array
         privileges:
           items:
             description: The index level privileges that the role members have for the data streams and indices.
             type: string
-          maxItems: 100
+          maxItems: 1000
           minItems: 1
           type: array
         query:
@@ -162263,7 +162363,7 @@ components:
             items:
               description: The privileges that the role member has for the feature.
               type: string
-            maxItems: 100
+            maxItems: 1000
             type: array
           type: object
         spaces:
@@ -162349,14 +162449,14 @@ components:
           items:
             description: A list of remote cluster aliases. It supports literal strings as well as wildcards and regular expressions.
             type: string
-          maxItems: 100
+          maxItems: 1000
           minItems: 1
           type: array
         privileges:
           items:
             description: The cluster level privileges for the remote cluster. The allowed values are a subset of the cluster privileges.
             type: string
-          maxItems: 100
+          maxItems: 1000
           minItems: 1
           type: array
       required:
@@ -162375,7 +162475,7 @@ components:
           items:
             description: A list of remote cluster aliases. It supports literal strings as well as wildcards and regular expressions.
             type: string
-          maxItems: 100
+          maxItems: 1000
           minItems: 1
           type: array
         field_security:
@@ -162390,14 +162490,14 @@ components:
           items:
             description: A list of remote aliases, data streams, or indices to which the permissions apply. It supports wildcards (*).
             type: string
-          maxItems: 100
+          maxItems: 1000
           minItems: 1
           type: array
         privileges:
           items:
             description: The index level privileges that role members have for the specified indices.
             type: string
-          maxItems: 100
+          maxItems: 1000
           minItems: 1
           type: array
         query:
@@ -162478,6 +162578,10 @@ components:
     Kibana_HTTP_APIs_simplified_create_package_policy_request:
       additionalProperties: false
       properties:
+        acknowledge_agent_version_incompatibility:
+          description: When true, create or upgrade the package policy even though some active agents on its agent policies don't satisfy the package's agent version condition. Without it, the request is rejected, because those agents would stop collecting the integration's data. The `force` flag does not bypass this check.
+          type: boolean
+          x-state: Generally available; added in 9.5.0
         additional_datastreams_permissions:
           description: Additional data stream permissions that will be added to the agent policy.
           items:
@@ -165983,6 +166087,7 @@ components:
                 anyOf:
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+                description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
               column:
                 description: Column to use
                 type: string
@@ -166290,6 +166395,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -166326,6 +166432,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -166365,6 +166472,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to cumulatively sum. When omitted, cumulative sum is applied to the count of records.
           type: string
@@ -166400,6 +166508,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -166435,6 +166544,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -166473,6 +166583,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -166517,6 +166628,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -166556,6 +166668,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -166596,6 +166709,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -166636,6 +166750,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -166676,6 +166791,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -166716,6 +166832,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -167558,6 +167675,10 @@ components:
     Kibana_HTTP_APIs_update_package_policy_request:
       additionalProperties: false
       properties:
+        acknowledge_agent_version_incompatibility:
+          description: When true, create or upgrade the package policy even though some active agents on its agent policies don't satisfy the package's agent version condition. Without it, the request is rejected, because those agents would stop collecting the integration's data. The `force` flag does not bypass this check.
+          type: boolean
+          x-state: Generally available; added in 9.5.0
         additional_datastreams_permissions:
           description: Additional data stream permissions that will be added to the agent policy.
           items:
@@ -168115,6 +168236,10 @@ components:
     Kibana_HTTP_APIs_upgrade_package_policies_request:
       additionalProperties: false
       properties:
+        acknowledge_agent_version_incompatibility:
+          description: When true, create or upgrade the package policy even though some active agents on its agent policies don't satisfy the package's agent version condition. Without it, the request is rejected, because those agents would stop collecting the integration's data. The `force` flag does not bypass this check.
+          type: boolean
+          x-state: Generally available; added in 9.5.0
         acknowledge_breaking_changes:
           default: false
           description: When true, acknowledge the breaking changes listed in the package changelog for the versions being upgraded. Without it, an upgrade whose version range includes breaking changes is rejected. The `force` flag does not bypass this check.
@@ -168559,6 +168684,7 @@ components:
                 anyOf:
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+                description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
               column:
                 description: Column to use
                 type: string
@@ -168872,6 +168998,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -168908,6 +169035,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -168947,6 +169075,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to cumulatively sum. When omitted, cumulative sum is applied to the count of records.
           type: string
@@ -168982,6 +169111,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -169017,6 +169147,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -169055,6 +169186,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -169099,6 +169231,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -169138,6 +169271,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -169178,6 +169312,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -169218,6 +169353,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         field:
           description: Field to be used for the metric
           type: string
@@ -169258,6 +169394,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -169298,6 +169435,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the metric. Defaults to `auto`. Ignored with a non-collapsed `group_by` dimension.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -171617,6 +171755,7 @@ components:
                 anyOf:
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
                   - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+                description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
               column:
                 description: Column to use
                 type: string
@@ -173232,6 +173371,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         field:
           description: Field to be used for the metric
           type: string
@@ -173274,6 +173414,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -173319,6 +173460,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         field:
           description: Field to cumulatively sum. When omitted, cumulative sum is applied to the count of records.
           type: string
@@ -173360,6 +173502,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -173401,6 +173544,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -173445,6 +173589,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         field:
           description: Field to be used for the metric
           type: string
@@ -173495,6 +173640,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         filter:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_filterSimple'
         format:
@@ -173540,6 +173686,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         field:
           description: Field to be used for the metric
           type: string
@@ -173586,6 +173733,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         field:
           description: Field to be used for the metric
           type: string
@@ -173632,6 +173780,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         field:
           description: Field to be used for the metric
           type: string
@@ -173678,6 +173827,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
@@ -173724,6 +173874,7 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_staticColor'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_autoColor'
+          description: Static color of the Y metric. Defaults to `auto`. Ignored with a non-collapsed `breakdown_by`.
         empty_as_null:
           default: false
           description: When `true`, treats empty buckets as null instead of zero.
