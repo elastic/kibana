@@ -55,6 +55,12 @@ export interface VisibleContextDeps {
   /** Base transformer (tool-specific summarization); substitution marks are layered on top. */
   resultTransformer: ToolCallResultTransformer;
   logger: Logger;
+  /**
+   * Whether a dynamic tool is registered now. The compaction notice leaves out the snapshot tools
+   * that are not: the tools of a deleted attachment, which the registry dropped after the summary
+   * was generated. Needed by the research prompt only; without it the snapshot renders whole.
+   */
+  isDynamicToolRegistered?: (toolId: string) => boolean;
 }
 
 /** The context as the summary and the substitution marks leave it. */
@@ -123,7 +129,9 @@ export const renderVisibleContext = async (
   // the answer agent has no tools, so it should not get dynamic tool definitions
   const notices = noticeRendererFor(conversation, { withToolDefinitions: phase === 'research' });
   const dynamicToolDefinitions =
-    phase === 'research' ? await researchDynamicToolDefinitions(conversation, run) : undefined;
+    phase === 'research'
+      ? await researchDynamicToolDefinitions(conversation, run, deps)
+      : undefined;
   const history = await prepareMessages({
     conversation,
     roundResultTransformer: view.historyTransformer,
@@ -146,15 +154,19 @@ export const renderVisibleContext = async (
 };
 
 /**
- * The definitions the notice ahead of the history carries: the summary's snapshot, then the bound
- * tools no event announces that the snapshot does not already carry (a summary stored before bound
- * tools were dynamic lacks them). Resolved now, as the run's tools may have changed the attachments.
+ * The definitions the notice ahead of the history carries: the summary's snapshot but the tools
+ * no longer registered (a deleted attachment's), then the bound tools no event announces that the
+ * snapshot does not already carry (a summary stored before bound tools were dynamic lacks them).
+ * Resolved now, as the run's tools may have changed the attachments.
  */
 const researchDynamicToolDefinitions = async (
   conversation: ProcessedConversation,
-  run: CurrentRun
+  run: CurrentRun,
+  { isDynamicToolRegistered = () => true }: VisibleContextDeps
 ): Promise<DynamicToolDefinition[]> => {
-  const snapshot = run.compactionSummary?.dynamic_tools ?? [];
+  const snapshot = (run.compactionSummary?.dynamic_tools ?? []).filter((definition) =>
+    isDynamicToolRegistered(definition.tool_id)
+  );
   const carried = new Set(snapshot.map((definition) => definition.tool_id));
   const unannounced = ((await conversation.unannouncedBoundToolDefinitions?.()) ?? []).filter(
     (definition) => !carried.has(definition.tool_id)
