@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isEqual } from 'lodash';
 import {
   LAST_SEEN_AT_ATTRIBUTE,
   OCCURRENCES_ATTRIBUTE,
@@ -23,6 +24,7 @@ import {
   accessPatternsOf,
   renderContent,
   withoutAccessPatternAttributes,
+  withoutPatternsSection,
 } from '../dreaming/access_patterns';
 import {
   addReferences,
@@ -133,7 +135,9 @@ const withText = (
 ) => ({
   ...(title !== undefined && { title }),
   ...(description !== undefined && { description }),
-  ...(content !== undefined && { content: renderContent(content, patterns) }),
+  ...(content !== undefined && {
+    content: renderContent(withoutPatternsSection(content, accessPatternsOf(current)), patterns),
+  }),
 });
 
 const sameText = (a: Text, b: Text): boolean =>
@@ -252,7 +256,11 @@ export const resolveMaintenanceChanges = (
       if (isUserScoped(ki)) {
         return `${id} belongs to one user`;
       }
-      if (!sameText(toMaintenanceItem(ki), shownItem)) {
+      const current = toMaintenanceItem(ki);
+      if (
+        !sameText(current, shownItem) ||
+        !isEqual(current.access_patterns, shownItem.access_patterns)
+      ) {
         return `${id} changed after it was reviewed`;
       }
     }

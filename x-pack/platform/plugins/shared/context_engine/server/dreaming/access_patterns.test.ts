@@ -6,12 +6,11 @@
  */
 
 import {
-  accessPatternAttributes,
   accessPatternsOf,
   baseContent,
-  contentWithoutPatterns,
   keepVerifiedPatterns,
   renderContent,
+  withoutPatternsSection,
 } from './access_patterns';
 import type { DreamingOperation } from './resolve_change_set';
 
@@ -33,29 +32,16 @@ describe('access patterns', () => {
     expect(renderContent('Plain.', [])).toBe('Plain.');
   });
 
-  it('leaves out of a KI content only the section rendered from its stored patterns', () => {
+  it('leaves out of content only the section rendered from the given patterns', () => {
     const patterns = [pattern('FROM a | LIMIT 1')];
-    const ki = {
-      id: 'e',
-      type: 'entity.person',
-      title: 'Bob',
-      attributes: accessPatternAttributes(patterns),
-    };
+    const rendered = renderContent('Bob is an SRE.', patterns) ?? '';
 
-    expect(
-      contentWithoutPatterns({ ...ki, content: renderContent('Bob is an SRE.', patterns) })
-    ).toBe('Bob is an SRE.');
-    expect(contentWithoutPatterns({ ...ki, content: renderContent(undefined, patterns) })).toBe('');
-    expect(
-      contentWithoutPatterns({ ...ki, content: 'Bob.\n\n## Access patterns\nAsk Bob first.' })
-    ).toBe('Bob.\n\n## Access patterns\nAsk Bob first.');
-    expect(
-      contentWithoutPatterns({
-        ...ki,
-        attributes: {},
-        content: renderContent('Bob is an SRE.', patterns),
-      })
-    ).toBe(renderContent('Bob is an SRE.', patterns));
+    expect(withoutPatternsSection(rendered, patterns)).toBe('Bob is an SRE.');
+    expect(withoutPatternsSection(renderContent(undefined, patterns) ?? '', patterns)).toBe('');
+    expect(withoutPatternsSection('Bob.\n\n## Access patterns\nAsk Bob first.', patterns)).toBe(
+      'Bob.\n\n## Access patterns\nAsk Bob first.'
+    );
+    expect(withoutPatternsSection(rendered, [])).toBe(rendered);
   });
 
   it('reads the patterns a KI carries, skipping malformed ones', () => {

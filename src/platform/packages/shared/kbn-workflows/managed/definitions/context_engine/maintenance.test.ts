@@ -294,6 +294,9 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     );
     expect(rendered).toContain('person_edited true was edited by a person: never absorb it');
     expect(rendered).toContain(
+      'access_patterns show how to query an item. Use them to tell items apart, but never put them in a title or content: maintenance keeps them.'
+    );
+    expect(rendered).toContain(
       'An item with lost_source_ids can only be rewritten or summarized: never merge it or name it in a contradiction.'
     );
     expect(rendered).toContain(

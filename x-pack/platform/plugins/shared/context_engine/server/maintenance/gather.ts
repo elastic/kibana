@@ -9,6 +9,7 @@ import {
   ABOUT_RELATIONSHIP_TYPE,
   DREAMING_MEMORY_KI_TYPES,
   LAST_SEEN_AT_ATTRIBUTE,
+  MAX_DREAMING_ACCESS_PATTERNS,
   RELATIONSHIP_KEY_ATTRIBUTE,
   RELATIONSHIP_KI_TYPE,
 } from '../../common/dreaming';
@@ -27,10 +28,11 @@ import {
   type MaintenanceReviewItem,
   type MaintenanceReviewReason,
 } from '../../common/step_types/gather_maintenance';
+import { accessPatternsSchema } from '../../common/step_types/apply_dream_changes';
 import { kiUri } from '../../common/ki_uri';
 import { isKiDeleted } from '../ai_indices/ki_revision';
 import { isPersonEdited } from '../ai_indices/ki_write';
-import { contentWithoutPatterns } from '../dreaming/access_patterns';
+import { accessPatternsOf, withoutPatternsSection } from '../dreaming/access_patterns';
 import { kindOf, occurrencesOf, type DreamedKi } from '../dreaming/dreamed_ki';
 import { isMemoryKiId, memoryUri } from '../dreaming/ids';
 import {
@@ -78,14 +80,16 @@ export const parseRelationship = (ki: DreamedKi): ParsedRelationship | undefined
 
 export const toMaintenanceItem = (ki: DreamedKi): MaintenanceItem => {
   const lastSeenAt = ki.attributes?.[LAST_SEEN_AT_ATTRIBUTE];
-  const content = contentWithoutPatterns(ki);
+  const stored = accessPatternsOf(ki);
+  const patterns = accessPatternsSchema.safeParse(stored.slice(0, MAX_DREAMING_ACCESS_PATTERNS));
   return {
     id: ki.id,
     kind: kindOf(ki) ?? 'fact',
     type: ki.type,
     title: ki.title,
     ...(ki.description !== undefined && { description: ki.description }),
-    ...(content !== undefined && { content }),
+    ...(ki.content !== undefined && { content: withoutPatternsSection(ki.content, stored) }),
+    ...(patterns.success && patterns.data.length > 0 && { access_patterns: patterns.data }),
     occurrences: occurrencesOf(ki),
     ...(typeof lastSeenAt === 'string' && { last_seen_at: lastSeenAt }),
     ...(isPersonEdited(ki) && { person_edited: true }),

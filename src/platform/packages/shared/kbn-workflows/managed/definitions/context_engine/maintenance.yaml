@@ -169,6 +169,7 @@ steps:
                 - An item with lost_source_ids can only be rewritten or summarized: never merge it or name it in a contradiction.
                 - Only facts contradict each other. Two entities for the same thing are a merge.
                 - An item with person_edited true was edited by a person: never absorb it, and never rewrite or summarize it. You may merge others into it.
+                - access_patterns show how to query an item. Use them to tell items apart, but never put them in a title or content: maintenance keeps them.
 
                 INSTRUCTIONS:
 

@@ -558,6 +558,32 @@ describe('resolveMaintenanceChanges', () => {
     ]);
   });
 
+  it('rejects a change to an item whose access patterns changed after the batch was gathered', () => {
+    const pattern = {
+      question_type: 'plan',
+      esql_template: 'FROM plans | WHERE customer == ?',
+      esql_example: 'FROM plans | WHERE customer == "Acme"',
+      returns: 'Acme plan',
+    };
+    const kis = [
+      fact('f-1'),
+      fact('f-2', {
+        attributes: { 'memory.number_of_occurrences': 1, ...accessPatternAttributes([pattern]) },
+      }),
+    ];
+
+    const resolved = resolve(
+      kis,
+      { merges: [{ survivor: 'f-1', absorbed: ['f-2'], reason: 'Same plan' }] },
+      { extra: { 'f-2': { access_patterns: undefined } } }
+    );
+
+    expect(resolved.groups).toEqual([]);
+    expect(resolved.rejected).toEqual([
+      { item: 'merge into f-1', reason: 'f-2 changed after it was reviewed' },
+    ]);
+  });
+
   it('drops the access patterns of an item rewritten after it lost memories', () => {
     const patterns = [
       {
@@ -577,7 +603,15 @@ describe('resolveMaintenanceChanges', () => {
 
     const resolved = resolve(
       kis,
-      { rewrites: [{ id: 'f-1', content: 'A customer is on Pro.', reason: 'm-1 deleted' }] },
+      {
+        rewrites: [
+          {
+            id: 'f-1',
+            content: renderContent('A customer is on Pro.', patterns) ?? '',
+            reason: 'm-1 deleted',
+          },
+        ],
+      },
       { extra: { 'f-1': { lost_source_ids: ['m-1'] } } }
     );
 

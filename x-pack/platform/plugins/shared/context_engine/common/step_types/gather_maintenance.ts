@@ -9,6 +9,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
+import { accessPatternsSchema } from './apply_dream_changes';
 import { aiIndexIdSchema, MAX_KI_ID_LENGTH } from './ki';
 
 export const GATHER_MAINTENANCE_STEP_ID = 'context-engine.gatherMaintenance' as const;
@@ -46,6 +47,9 @@ export const maintenanceItemSchema = lazySchema(() =>
     title: z.string(),
     description: z.string().optional(),
     content: z.string().optional(),
+    access_patterns: accessPatternsSchema
+      .optional()
+      .describe('How to query it; kept by maintenance, shown to tell items apart'),
     occurrences: z.number().describe('How many memories it was seen in'),
     last_seen_at: z.string().optional().describe('When the latest memory it was seen in was saved'),
     person_edited: z

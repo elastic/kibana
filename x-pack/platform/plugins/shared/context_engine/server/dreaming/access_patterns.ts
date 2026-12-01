@@ -79,11 +79,13 @@ export const accessPatternsOf = (ki: DreamedKi | undefined): AccessPattern[] => 
   });
 };
 
-/** A KI's content without the access patterns section rendered from its stored patterns. */
-export const contentWithoutPatterns = (ki: DreamedKi): string | undefined => {
-  const { content } = ki;
-  const section = renderContent(undefined, accessPatternsOf(ki));
-  if (content === undefined || section === undefined) {
+/** Content without a trailing access patterns section rendered from these patterns. */
+export const withoutPatternsSection = (
+  content: string,
+  patterns: readonly AccessPattern[]
+): string => {
+  const section = renderContent(undefined, patterns);
+  if (section === undefined) {
     return content;
   }
   if (content === section) {

@@ -618,7 +618,7 @@ describe('gatherMaintenance', () => {
     expect(output.batches[0].items[0].person_edited).toBe(true);
   });
 
-  it('shows the content of items without their access patterns', async () => {
+  it('shows the access patterns of items apart from their content', async () => {
     const patterns = [
       {
         question_type: 'preference',
@@ -637,7 +637,9 @@ describe('gatherMaintenance', () => {
 
     const output = await gatherMaintenance(fakeReader(stored, { changed: [stored[1]] }), options);
 
-    expect(output.batches[0].items[0].content).toBe('Bob prefers tea.');
+    expect(output.batches[0].items[0]).toEqual(
+      expect.objectContaining({ content: 'Bob prefers tea.', access_patterns: patterns })
+    );
   });
 
   it('never shows an entity the facts about it that its audience cannot see', async () => {
