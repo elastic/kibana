@@ -74,6 +74,15 @@ describe('getCompletionItemProvider - step mock output', () => {
     expect(labels).not.toContain('took');
   });
 
+  it('does not suggest an existing key when retyping it', async () => {
+    const labels = await getSuggestionLabels(`${STEP}
+        took: 1
+        took|<-`);
+
+    expect(labels).toContain('hits');
+    expect(labels).not.toContain('took');
+  });
+
   it('suggests nested keys on a blank line under a nested key', async () => {
     const labels = await getSuggestionLabels(`${STEP}
         hits:

@@ -130,12 +130,17 @@ export function getStepMockOutputSuggestions(
     return [];
   }
 
+  const { absoluteOffset } = autocompleteContext;
   const existingKeys = new Set(
     isMap(mappingNode)
-      ? mappingNode.items.map(({ key }) => (isScalar(key) ? String(key.value) : ''))
+      ? mappingNode.items.flatMap(({ key }) =>
+          isScalar(key) &&
+          !(key.range && key.range[0] <= absoluteOffset && absoluteOffset <= key.range[1])
+            ? [String(key.value)]
+            : []
+        )
       : []
   );
-  existingKeys.delete(trimmedLine);
 
   const shape = getShape(targetSchema);
   return Object.entries(shape)
