@@ -70,6 +70,12 @@ const renderForm = (hiddenSections?: ConnectorFormHiddenSection[]) =>
   );
 
 describe('SpecConnectorFormFields hiddenSections', () => {
+  // The connector fields load these modules lazily. Importing them up front keeps that cold
+  // import out of the first test's time budget.
+  beforeAll(async () => {
+    await Promise.all([import('@kbn/response-ops-form-generator'), import('@elastic/eui')]);
+  }, 60_000);
+
   beforeEach(() => jest.clearAllMocks());
 
   it('shows the action selector by default', async () => {

@@ -108,6 +108,29 @@ export const Elasticsearch: ConnectorSpec = {
         },
       },
     ],
+    setupGuide: {
+      buttonLabel: i18n.translate('connectorSpecs.elasticsearch.setupGuide.buttonLabel', {
+        defaultMessage: 'How to create an API key',
+      }),
+      title: i18n.translate('connectorSpecs.elasticsearch.setupGuide.title', {
+        defaultMessage: 'Create an Elasticsearch API key',
+      }),
+      content: [
+        i18n.translate('connectorSpecs.elasticsearch.setupGuide.intro', {
+          defaultMessage:
+            'Run this request in Kibana Dev Tools on the remote Elasticsearch cluster. It creates a read-only API key with `read` and `view_index_metadata` privileges on `logs-*`, `metrics-*`, and `traces-*`.',
+        }),
+        `\`\`\`json\n${CREATE_API_KEY_REQUEST}\n\`\`\``,
+        i18n.translate('connectorSpecs.elasticsearch.setupGuide.outro', {
+          defaultMessage:
+            'Copy the `encoded` value from the response into the **API Key** field. Change the index patterns in `names` if your data is in other indices.',
+        }),
+        i18n.translate('connectorSpecs.elasticsearch.setupGuide.actions', {
+          defaultMessage:
+            'This key supports the `search`, `esql`, and `getMapping` actions, and `request` for index-level read APIs. `listIndices` and `getClusterInfo` also need the `monitor` cluster privilege, and `listIndices` needs the `monitor` index privilege on the listed indices. Add these privileges to the key or deselect these actions.',
+        }),
+      ].join('\n\n'),
+    },
   },
 
   schema: lazySchema(() =>
@@ -223,26 +246,6 @@ export const Elasticsearch: ConnectorSpec = {
         return callEsApi(ctx, 'GET', '/');
       },
     },
-  },
-
-  setupGuide: {
-    buttonLabel: i18n.translate('connectorSpecs.elasticsearch.setupGuide.buttonLabel', {
-      defaultMessage: 'How to create an API key',
-    }),
-    title: i18n.translate('connectorSpecs.elasticsearch.setupGuide.title', {
-      defaultMessage: 'Create an Elasticsearch API key',
-    }),
-    content: [
-      i18n.translate('connectorSpecs.elasticsearch.setupGuide.intro', {
-        defaultMessage:
-          'Run this request in Kibana Dev Tools on the remote Elasticsearch cluster. It creates a read-only API key with `read` and `view_index_metadata` privileges on `logs-*`, `metrics-*`, and `traces-*`.',
-      }),
-      `\`\`\`json\n${CREATE_API_KEY_REQUEST}\n\`\`\``,
-      i18n.translate('connectorSpecs.elasticsearch.setupGuide.outro', {
-        defaultMessage:
-          'Copy the `encoded` value from the response into the **API Key** field. Change the index patterns in `names` if your data is in other indices.',
-      }),
-    ].join('\n\n'),
   },
 
   skill: [

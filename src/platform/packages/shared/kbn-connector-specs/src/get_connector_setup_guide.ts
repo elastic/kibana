@@ -12,4 +12,4 @@ import { getConnectorSpec } from './get_connector_spec';
 
 /** Returns the setup guide of the registered spec for this type id, if it has one. */
 export const getConnectorSetupGuide = (actionTypeId: string): ConnectorSetupGuide | undefined =>
-  getConnectorSpec(actionTypeId)?.setupGuide;
+  getConnectorSpec(actionTypeId)?.auth?.setupGuide;
