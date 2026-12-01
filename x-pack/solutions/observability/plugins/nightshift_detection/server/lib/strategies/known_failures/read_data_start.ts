@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getErrorMessage } from '../../errors/get_error_message';
 import type { GeneratorContext } from '../types';
 import { compileDataStartQuery } from './compile_known_failure_query';
 
@@ -13,9 +14,11 @@ const MINUTE_MS = 60_000;
 /**
  * Returns a function that reads the start of the first minute with any data in a knowledge
  * indicator's index, looking from `from` on. It throws when there is none. Each answer is kept for
- * the tick, so indicators reading the same index from the same minute share one read.
+ * the tick, so indicators reading the same index from the same minute share one read. A failed read
+ * is logged once here, since its error stays out of the notes that readers without Elasticsearch
+ * privileges see.
  */
-export function memoizeDataStart({ esClient, cpsEnabled, abortSignal }: GeneratorContext) {
+export function memoizeDataStart({ esClient, cpsEnabled, abortSignal, logger }: GeneratorContext) {
   const dataFromByQuery = new Map<string, Promise<number>>();
   return ({ esql, from }: { esql: string; from: number }): Promise<number> => {
     const query = compileDataStartQuery({ esql, from, cpsEnabled });
@@ -37,6 +40,11 @@ export function memoizeDataStart({ esClient, cpsEnabled, abortSignal }: Generato
         }
         return Math.floor(firstMs / MINUTE_MS) * MINUTE_MS;
       });
+    dataFrom.catch((error) => {
+      logger.warn(
+        `Could not read when the data of a knowledge indicator begins: ${getErrorMessage(error)}`
+      );
+    });
     dataFromByQuery.set(query, dataFrom);
     return dataFrom;
   };
