@@ -351,7 +351,11 @@ describe('AiIndexDetailPage', () => {
       await waitFor(() =>
         expect(mockUseAiIndexSpend).toHaveBeenCalledWith(aiIndex.id, { enabled: false })
       );
-      expect(mockUseAiIndexSpend).not.toHaveBeenCalledWith(aiIndex.id, { enabled: true });
+      // A call with a loaded index id enables the query unless it explicitly passes enabled: false.
+      const enabledCalls = mockUseAiIndexSpend.mock.calls.filter(
+        ([id, options]) => id === aiIndex.id && options?.enabled !== false
+      );
+      expect(enabledCalls).toEqual([]);
     });
   });
 

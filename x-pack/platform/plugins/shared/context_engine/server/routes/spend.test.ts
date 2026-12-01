@@ -266,21 +266,28 @@ describe('spend routes', () => {
       ]);
     };
 
-    it('folds managed workflows, deleted ones included, without the managed read privilege', async () => {
-      mockSpendOfManagedAndPlain();
-      await callRoute(AI_INDEX_SPEND_PATH, {
-        params: { aiIndexId: 'tickets' },
-        authzResult: managedReadAuthz(false),
-      });
+    const [readAction, readManagedAction] = WorkflowsManagementOperationPrivileges.readManaged;
 
-      const [{ body }] = response.ok.mock.calls[0] as unknown as [
-        { body: { workflows: Array<{ workflow_id: string }>; other_workflows: unknown } },
-      ];
-      expect(body.workflows.map(({ workflow_id: id }) => id)).toEqual(['wf-plain']);
-      expect(body.other_workflows).toEqual({ count: 2, spend: workflowSpend(5) });
-      expect(JSON.stringify(body)).not.toContain('Dreaming');
-      expect(JSON.stringify(body)).not.toContain('dreaming');
-    });
+    it.each([
+      ['neither managed action', { [readAction]: false, [readManagedAction]: false }],
+      ['only the base read action', { [readAction]: true, [readManagedAction]: false }],
+      ['only the managed read action', { [readAction]: false, [readManagedAction]: true }],
+    ])(
+      'keeps the plain row and folds managed workflows, deleted ones included, with %s',
+      async (_label, authzResult) => {
+        mockSpendOfManagedAndPlain();
+
+        await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' }, authzResult });
+
+        const [{ body }] = response.ok.mock.calls[0] as unknown as [
+          { body: { workflows: Array<{ workflow_id: string }>; other_workflows: unknown } },
+        ];
+        expect(body.workflows.map(({ workflow_id: id }) => id)).toEqual(['wf-plain']);
+        expect(body.other_workflows).toEqual({ count: 2, spend: workflowSpend(5) });
+        expect(JSON.stringify(body)).not.toContain('Dreaming');
+        expect(JSON.stringify(body)).not.toContain('dreaming');
+      }
+    );
 
     it('keeps managed workflows with the managed read privilege', async () => {
       mockSpendOfManagedAndPlain();

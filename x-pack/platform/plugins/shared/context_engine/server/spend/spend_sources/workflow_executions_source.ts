@@ -121,6 +121,14 @@ const toRecords = (
 };
 
 /**
+ * Cached tokens are a subset of the input, and pricing caps them at the input of each record. The
+ * cap is applied per slice before summing, so excess cached tokens of one slice cannot discount
+ * the uncached input of another.
+ */
+const cachedWithinInput = ({ cachedTokens, inputTokens }: UsageRecord) =>
+  Math.min(cachedTokens, inputTokens);
+
+/**
  * Sums the records of the slices of time, so that how many records a space has depends on its AI
  * indices, workflows and connectors, not on how staggered the attachments are.
  */
@@ -137,9 +145,9 @@ const rollUp = (records: UsageRecord[]): UsageRecord[] => {
     if (existing) {
       existing.inputTokens += record.inputTokens;
       existing.outputTokens += record.outputTokens;
-      existing.cachedTokens += record.cachedTokens;
+      existing.cachedTokens += cachedWithinInput(record);
     } else {
-      rolled.set(key, { ...record });
+      rolled.set(key, { ...record, cachedTokens: cachedWithinInput(record) });
     }
   }
   return [...rolled.values()];

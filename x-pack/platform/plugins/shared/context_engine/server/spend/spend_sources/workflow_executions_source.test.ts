@@ -349,6 +349,35 @@ describe('createWorkflowExecutionsSpendSource', () => {
       );
     });
 
+    it('caps the cached tokens of each slice at its input before summing', async () => {
+      const slice = (input: number, cached: number) => ({
+        doc_count: 1,
+        input: sum(input),
+        output: sum(0),
+        cached: sum(cached),
+        steps: emptySteps,
+      });
+      esClient.search.mockResolvedValue({
+        aggregations: { partial: { buckets: { p0: slice(100, 500), p1: slice(1000, 0) } } },
+      } as never);
+
+      const records = await source.getUsage({
+        ...query,
+        aiIndices: [
+          {
+            id: 'tickets',
+            automations: [
+              { workflowId: 'wf', removedAt: new Date('2026-10-05T00:00:00.000Z') },
+              { workflowId: 'wf', attachedAt: new Date('2026-10-20T00:00:00.000Z') },
+            ],
+          },
+        ],
+      });
+
+      // Summing the raw cached tokens would give 500 of 1100 input.
+      expect(records).toEqual([expect.objectContaining({ inputTokens: 1100, cachedTokens: 100 })]);
+    });
+
     it('stops scheduling searches once one fails', async () => {
       esClient.search.mockRejectedValue(new Error('boom'));
 
