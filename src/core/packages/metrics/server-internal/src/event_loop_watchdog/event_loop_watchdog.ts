@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import Fs from 'node:fs/promises';
 import type { ManagedWorker, WorkerLoggingConfig } from '@kbn/core-threads-server-internal';
 import { createManagedWorker } from '@kbn/core-threads-server-internal';
 import type { Logger } from '@kbn/logging';
@@ -20,14 +21,13 @@ import {
   monotonicUs,
 } from './constants';
 
-// The worker used 20-24 MB of heap over 10 minutes in dev, with the require hook loaded.
-const WORKER_MAX_OLD_GENERATION_SIZE_MB = 32;
+// The worker needs enough memory to hold at least a large profile and its JSON string during a write
+const WORKER_MAX_OLD_GENERATION_SIZE_MB = 64;
 const WORKER_MAX_YOUNG_GENERATION_SIZE_MB = 16;
 
 export interface EventLoopWatchdogParams {
   logger: Logger;
   thresholdsMs: Readonly<Record<Phase, number>>;
-  statsIntervalMs: number;
   logging: WorkerLoggingConfig;
   profiling: WatchdogProfilingData;
   /** Overrides the worker entry, for tests. */
@@ -53,7 +53,7 @@ export class EventLoopWatchdog {
     if (this.stopping) {
       throw new Error('Cannot start the event loop watchdog while it is stopping');
     }
-    const { logger, thresholdsMs, statsIntervalMs, logging, profiling, workerEntry } = this.params;
+    const { logger, thresholdsMs, logging, profiling, workerEntry } = this.params;
     // Resolve first: if it throws, no heartbeat timer is left behind.
     const entry = workerEntry ?? require.resolve('./worker');
     const shared = new BigInt64Array(
@@ -73,7 +73,6 @@ export class EventLoopWatchdog {
     const workerData: WatchdogWorkerData = {
       shared: shared.buffer as SharedArrayBuffer,
       thresholdsMs,
-      statsIntervalMs,
       logging,
       profiling,
     };
@@ -111,9 +110,16 @@ export class EventLoopWatchdog {
       logger.error(
         `Event loop watchdog log lines are off: logger [${logging.context}] has level [${logging.level}], and block warnings are written at [warn]`
       );
-    } else if (!level.supports(LogLevel.Info)) {
+    }
+  }
+
+  /** Warns each time profiling turns on if the logger level hides profile lines without a file. */
+  private warnIfProfileLinesHidden(): void {
+    const { logger, logging } = this.params;
+    const level = LogLevel.fromId(logging.level);
+    if (logging.format && level.supports(LogLevel.Warn) && !level.supports(LogLevel.Info)) {
       logger.warn(
-        `Event loop watchdog stats log lines are off: logger [${logging.context}] has level [${logging.level}], and they are written at [info]`
+        `Event loop watchdog profile log lines without a file are off: logger [${logging.context}] has level [${logging.level}], and they are written at [info]`
       );
     }
   }
@@ -156,7 +162,42 @@ export class EventLoopWatchdog {
     const on = this.shared !== undefined && this.profilingEnabled;
     if (on !== this.profilingLoggedOn) {
       this.profilingLoggedOn = on;
-      this.params.logger.info(`Event loop watchdog profiling ${on ? 'on' : 'off'} for this node`);
+      const { diagnosticDir } = this.params.profiling;
+      // The full directory: capture lines only give the file name.
+      const dir = on && diagnosticDir ? `. Profile directory: ${diagnosticDir}` : '';
+      this.params.logger.info(
+        `Event loop watchdog profiling ${on ? 'on' : 'off'} for this node${dir}`
+      );
+      if (on) {
+        this.warnIfProfileLinesHidden();
+        void this.checkProfileDir();
+      }
+    }
+  }
+
+  /** Warns each time profiling turns on if profile files can't be written. */
+  private async checkProfileDir(): Promise<void> {
+    const { logger, profiling } = this.params;
+    const dir = profiling.diagnosticDir;
+    if (dir === undefined) {
+      logger.warn(
+        "Event loop watchdog profiling is on, but no profile directory is set. Set ops.eventLoopWatchdog.profiling.dir or Node's --diagnostic-dir to write profile files."
+      );
+      return;
+    }
+    try {
+      await Fs.access(dir, Fs.constants.W_OK);
+    } catch (error) {
+      // Profiling can turn off while the check runs; the warning would then be out of date.
+      if (!this.profilingLoggedOn) {
+        return;
+      }
+      // The error code, not the message: the message repeats the directory.
+      logger.warn(
+        `Event loop watchdog profiling is on, but the profile directory ${dir} can't be written (${
+          error.code ?? error.message
+        }). Profile file writes will fail.`
+      );
     }
   }
 

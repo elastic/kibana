@@ -5,6 +5,7 @@
  * 2.0.
  */
 import { KQLSyntaxError } from '@kbn/es-query';
+import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 import type { KbnSearchError } from '@kbn/data-plugin/server/search/report_search_error';
 
 const USER_ERRORS_EXCEPTIONS = [
@@ -71,6 +72,11 @@ export const isMlJobMissingError = (error: unknown): boolean => {
 export const checkErrorDetails = (error: unknown): { isUserError: boolean } => {
   // Thrown in Kibana while the rule query is parsed, before any search runs.
   if (error instanceof KQLSyntaxError) {
+    return { isUserError: true };
+  }
+
+  // The response size depends on the rule's query and the data it matches.
+  if (isMaximumResponseSizeExceededError(error)) {
     return { isUserError: true };
   }
 
