@@ -165,7 +165,7 @@ describe('EngineRunner', () => {
     expect(activity.recorded.at(-1)).toMatchObject({ step: 'write', action: 'failed', count: 1 });
 
     expect(result).toMatchObject({
-      strategies: [{ id: TEST_STRATEGY_ID, signals: 1, error: expect.any(String) }],
+      strategies: [{ id: TEST_STRATEGY_ID, signals: 1, breached: 0, error: expect.any(String) }],
     });
     expect(
       await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
