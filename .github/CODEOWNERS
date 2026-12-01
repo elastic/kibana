@@ -1036,6 +1036,7 @@ x-pack/platform/packages/private/kbn-infra-forge @elastic/nightshift-sre-agent-t
 x-pack/platform/packages/private/kbn-random-sampling @elastic/kibana-dashboards
 x-pack/platform/packages/private/kbn-scout-release-testing @elastic/appex-qa
 x-pack/platform/packages/private/kbn-secrets @elastic/workflows-eng
+x-pack/platform/packages/private/kbn-secrets-ui @elastic/workflows-eng
 x-pack/platform/packages/private/maps/vector_tile_utils @elastic/kibana-dashboards
 x-pack/platform/packages/private/ml/agg_utils @elastic/search-ml-ux
 x-pack/platform/packages/private/ml/aiops_components @elastic/search-ml-ux
@@ -1167,7 +1168,6 @@ x-pack/platform/packages/shared/kbn-proposals-common @elastic/alertzero-common-l
 x-pack/platform/packages/shared/kbn-proposals-ui @elastic/alertzero-common-layer
 x-pack/platform/packages/shared/kbn-sample-parser @elastic/streams-ui @elastic/nightshift-sre-agent-team
 x-pack/platform/packages/shared/kbn-search-index-documents @elastic/search-ml-ux
-x-pack/platform/packages/shared/kbn-secrets-ui @elastic/workflows-eng
 x-pack/platform/packages/shared/kbn-shared-components @elastic/search-ml-ux
 x-pack/platform/packages/shared/kbn-significant-events-schema @elastic/nightshift
 x-pack/platform/packages/shared/kbn-slo-constants @elastic/nightshift-sre-agent-team

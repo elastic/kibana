@@ -15,7 +15,7 @@ project:
   description: Moon project for @kbn/secrets-ui
   channel: ''
   owner: '@elastic/workflows-eng'
-  sourceRoot: x-pack/platform/packages/shared/kbn-secrets-ui
+  sourceRoot: x-pack/platform/packages/private/kbn-secrets-ui
 dependsOn:
   - '@kbn/core-http-browser'
   - '@kbn/content-management-user-profiles'

@@ -8,5 +8,5 @@
 module.exports = {
   preset: '@kbn/jest',
   rootDir: '../../../../..',
-  roots: ['<rootDir>/x-pack/platform/packages/shared/kbn-secrets-ui'],
+  roots: ['<rootDir>/x-pack/platform/packages/private/kbn-secrets-ui'],
 };
