@@ -524,17 +524,25 @@ describe('Cisco Duo connector', () => {
       expect(searchParams.getAll('next_offset')).toEqual(['1700000000000,abc-txid-123']);
     });
 
-    it('omits next_offset when passed as an empty array (first-page request)', async () => {
-      // An empty array must not send next_offset= (invalid cursor); it should be omitted.
-      const request = jest.fn().mockResolvedValue(OK_RESPONSE({ authlogs: [], metadata: {} }));
-      const ctx = mockCtx({ request });
-      await CiscoDuo.actions.getAuthenticationLogs.handler(ctx, {
-        mintime: 1700000000000,
-        next_offset: [],
-      });
-      const callConfig = request.mock.calls[0][0];
-      expect(callConfig.params).not.toHaveProperty('next_offset');
-    });
+    it.each([
+      ['getAuthenticationLogs', OK_RESPONSE({ authlogs: [], metadata: {} })] as const,
+      ['getAdministratorLogs', OK_RESPONSE({ items: [], metadata: {} })] as const,
+      ['getTelephonyLogs', OK_RESPONSE({ items: [], metadata: {} })] as const,
+    ])(
+      'omits next_offset for an empty array in %s (first-page request)',
+      async (action, mockResponse) => {
+        // An empty array must not send next_offset= (invalid cursor); it must be omitted.
+        // All three v2 log handlers implement this fix independently.
+        const request = jest.fn().mockResolvedValue(mockResponse);
+        const ctx = mockCtx({ request });
+        await (
+          CiscoDuo.actions[action] as {
+            handler: (ctx: unknown, input: unknown) => Promise<unknown>;
+          }
+        ).handler(ctx, { mintime: 1700000000000, next_offset: [] });
+        expect(request.mock.calls[0][0].params).not.toHaveProperty('next_offset');
+      }
+    );
   });
 
   describe('getAdministratorLogs', () => {
