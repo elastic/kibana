@@ -174,7 +174,10 @@ export const copyForThread = (parent: Conversation, cutEventId?: string): Thread
   };
 };
 
-/** A thread as its readers see it: its own history from `thread_started` on, without the copied parent events. */
+/**
+ * A thread as its readers see it: its own history from `thread_started` on, without the events
+ * copied from the parent, their rounds or the compaction summary of them.
+ */
 export const threadWithoutParentHistory = (
   thread: ConversationWithPermissions
 ): ConversationWithPermissions => {
@@ -187,11 +190,13 @@ export const threadWithoutParentHistory = (
 
   const ownEvents = events.slice(start);
   const ownRoundIds = new Set(eventsToRounds(ownEvents).map(({ id }) => id));
+  const { compaction_summary: _compactionSummary, ...state } = thread.state ?? {};
 
   return {
     ...thread,
     events: ownEvents,
     rounds: thread.rounds.filter(({ id }) => ownRoundIds.has(id)),
+    ...(thread.state ? { state } : {}),
   };
 };
 

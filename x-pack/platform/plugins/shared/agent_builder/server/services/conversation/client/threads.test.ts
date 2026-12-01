@@ -251,6 +251,28 @@ describe('threadWithoutParentHistory', () => {
     expect(thread.rounds.map(({ id }) => id)).toEqual(['r2']);
   });
 
+  it('drops the compaction summary of the copied history and keeps the rest of the state', () => {
+    const threadStarted = {
+      id: 'thread-started',
+      type: TimelineEventType.threadStarted,
+      created_at: '2026-01-01T00:02:00.000Z',
+      actor: { type: EventActorType.user, id: 'u1', username: 'user1' },
+      data: {},
+    } as TimelineEvent;
+    const conversation = conversationOf(
+      [...completedRoundTimeline('r1'), threadStarted],
+      summaryOf({ covered_round_ids: ['r1'] })
+    );
+    const stored = withPermissions({
+      ...conversation,
+      state: { ...conversation.state, dynamic_tool_ids: ['tool-1'] },
+    });
+
+    const thread = threadWithoutParentHistory(stored);
+
+    expect(thread.state).toEqual({ dynamic_tool_ids: ['tool-1'] });
+  });
+
   it('returns a conversation without thread_started as is', () => {
     const conversation = withPermissions(conversationOf(twoRounds));
 
