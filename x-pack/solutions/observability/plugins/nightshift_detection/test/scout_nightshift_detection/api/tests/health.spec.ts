@@ -106,14 +106,17 @@ apiTest.describe(
     apiTest(
       'a space without the detection account reads as not set up',
       async ({ apiClient, samlAuth }) => {
-        // The default space needs a visible run, or a missing space filter would also read as null.
-        const { cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin');
-        const tickedAt = Date.now();
-        await tickUntilRun(apiClient, adminCookie);
-
         const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_READ_ROLE);
-        const { ranSince } = await readHealthAfterRun({ apiClient, cookieHeader, since: tickedAt });
-        expect(ranSince).toBe(true);
+
+        // The default space needs a visible run, or a missing space filter would also read as null.
+        // Any run counts, so a tick is only started when there is none yet.
+        const defaultSpace = await readHealth(apiClient, cookieHeader);
+        if (defaultSpace.body.last_run_at === null) {
+          const { cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin');
+          await tickUntilRun(apiClient, adminCookie);
+          const { ranSince } = await readHealthAfterRun({ apiClient, cookieHeader, since: 0 });
+          expect(ranSince).toBe(true);
+        }
 
         const response = await readHealth(apiClient, cookieHeader, `s/${OTHER_SPACE_ID}/`);
 
@@ -136,6 +139,9 @@ apiTest.describe(
         const { cookieHeader } = await samlAuth.asInteractiveUser(
           NIGHTSHIFT_DEFAULT_SPACE_READ_ROLE
         );
+
+        // The grant has to work where it was assigned, or the 403 below proves nothing.
+        expect(await readHealth(apiClient, cookieHeader)).toHaveStatusCode(200);
 
         const response = await readHealth(apiClient, cookieHeader, `s/${OTHER_SPACE_ID}/`);
 
