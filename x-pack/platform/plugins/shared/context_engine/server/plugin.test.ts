@@ -17,7 +17,7 @@ describe('ContextEnginePlugin', () => {
     const plugin = new ContextEnginePlugin(coreMock.createPluginInitializerContext({}));
     const coreSetup = coreMock.createSetup();
 
-    plugin.setup(coreSetup as unknown as Parameters<ContextEnginePlugin['setup']>[0], {
+    plugin.setup(coreSetup, {
       features: featuresPluginMock.createSetup(),
       taskManager: taskManagerMock.createSetup(),
       workflowsExtensions: workflowsExtensionsMock.createSetup(),

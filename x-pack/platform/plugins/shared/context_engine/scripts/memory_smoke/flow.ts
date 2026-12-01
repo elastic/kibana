@@ -95,7 +95,8 @@ const requestError = (message: string, response: FlowResponse): Error =>
   new Error(`${message}: HTTP ${response.status} ${JSON.stringify(response.body)}`);
 
 const DEFAULT_PROBE_INTERVAL_MS = 2_000;
-const ACTIVE_EXECUTION_STATUSES = ['pending', 'waiting', 'running', 'waiting_for_input'];
+// Every other status (pending, waiting, waiting_for_input, waiting_for_child, running, queued) is in progress.
+const TERMINAL_EXECUTION_STATUSES = ['completed', 'failed', 'cancelled', 'skipped', 'timed_out'];
 
 const PUBLIC_HEADERS = {
   'kbn-xsrf': 'context-engine-memory-smoke',
@@ -200,10 +201,13 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
     let last: Awaited<ReturnType<typeof listExecutions>> | undefined;
     while (Date.now() - startedAt < timeoutMs) {
       last = await listExecutions(workflowId);
-      const executions = last.status === 200 ? (last.body.results ?? []) : [];
+      if (last.status !== 200) {
+        throw requestError('Listing the dreaming executions failed', last);
+      }
+      const executions = last.body.results ?? [];
       if (
         executions.length > 0 &&
-        !executions.some(({ status }) => ACTIVE_EXECUTION_STATUSES.includes(status))
+        executions.every(({ status }) => TERMINAL_EXECUTION_STATUSES.includes(status))
       ) {
         return;
       }
@@ -274,7 +278,7 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
         user_id: userId,
         include: [`ai_index:${aiIndexId}`],
       });
-      if (last.status >= 400 && last.status !== 429 && last.status < 500) {
+      if (last.status >= 400 && last.status !== 429) {
         throw requestError('Recall failed', last);
       }
       const results = last.status === 200 ? last.body.results : [];

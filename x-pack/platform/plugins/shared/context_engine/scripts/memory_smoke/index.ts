@@ -6,6 +6,7 @@
  */
 
 import { Client } from '@elastic/elasticsearch';
+import { asyncExitHook } from 'exit-hook';
 import { createFailError } from '@kbn/dev-cli-errors';
 import { run } from '@kbn/dev-cli-runner';
 import {
@@ -22,6 +23,8 @@ import { createMemorySmokeScenario } from './scenario';
 const SESSION_MEMORY_DATA_STREAM = '.context-engine-session-memory';
 const DEFAULT_TIMEOUT_SECONDS = 180;
 const REMEMBERED_VISIBLE_TIMEOUT_MS = 60_000;
+const INTERRUPT_SETTLE_MS = 35_000;
+const INTERRUPT_CLEANUP_WAIT_MS = 120_000;
 const INSTALL_RUN_TIMEOUT_MS = 90_000;
 const INSTALL_RUN_APPEAR_MS = 30_000;
 const RECALL_INTERVAL_MS = 3_000;
@@ -166,17 +169,28 @@ run(
     });
 
     let authorization = basicAuthorization(detected.username, detected.password);
-    const send = createKibanaSend({
+    const rawSend = createKibanaSend({
       kibanaUrl: config.kibanaUrl,
       getAuthorization: () => authorization,
     });
+    let cancelled = false;
+    const ensureActive = () => {
+      if (cancelled) {
+        throw createFailError('Interrupted.');
+      }
+    };
+    // Once cancelled, the scenario cannot start another request that cleanup would miss.
+    const send: FlowSend = async (options) => {
+      ensureActive();
+      return rawSend(options);
+    };
     const flow = createMemorySmokeFlow({ send, spaceId });
+    const cleanupFlow = createMemorySmokeFlow({ send: rawSend, spaceId });
     const scenario = createMemorySmokeScenario();
 
     const esClient = new Client({
       node: config.esUrl,
       auth: { username: detected.username, password: detected.password },
-      headers: { 'x-elastic-product-origin': 'kibana' },
     });
 
     const savedSettings: SavedSetting[] = [];
@@ -184,13 +198,9 @@ run(
     let rememberId: string | undefined;
     let aiIndexRegistered = false;
     let backingIndexCreated = false;
-    let cleanedUp = false;
+    let cleanupRun: Promise<void> | undefined;
 
-    const cleanup = async () => {
-      if (cleanedUp) {
-        return;
-      }
-      cleanedUp = true;
+    const runCleanup = async () => {
       const step = async (name: string, action: () => Promise<unknown>) => {
         try {
           await action();
@@ -201,11 +211,11 @@ run(
 
       if (rememberId) {
         const id = rememberId;
-        await step('forget the memory', () => flow.forget([id]));
+        await step('forget the memory', () => cleanupFlow.forget([id]));
       }
       if (aiIndexRegistered) {
         await step('delete the AI index', () =>
-          flow.deleteAiIndex(scenario.aiIndexId, {
+          cleanupFlow.deleteAiIndex(scenario.aiIndexId, {
             deleteKnowledgeIndicators: true,
             deleteAutomations: true,
           })
@@ -223,7 +233,8 @@ run(
             query: { term: { session_id: scenario.sessionId } },
             refresh: true,
           },
-          { ignore: [404] }
+          // Only this request needs to present itself as Kibana to reach the system data stream.
+          { ignore: [404], headers: { 'x-elastic-product-origin': 'kibana' } }
         );
       } catch (error) {
         log.warning(
@@ -254,11 +265,26 @@ run(
       await step('close the Elasticsearch client', () => esClient.close());
     };
 
-    const onSigint = () => {
-      log.warning('Interrupted, cleaning up.');
-      cleanup().finally(() => process.exit(130));
+    const cleanup = () => {
+      cleanupRun = cleanupRun ?? runCleanup();
+      return cleanupRun;
     };
-    process.once('SIGINT', onSigint);
+
+    let markSettled: () => void = () => {};
+    const mainSettled = new Promise<void>((resolve) => {
+      markSettled = resolve;
+    });
+
+    // run() installs its own SIGINT exit hook, which exits at once. An async exit hook makes it wait.
+    const removeExitHook = asyncExitHook(
+      async () => {
+        log.warning('Interrupted, cleaning up.');
+        cancelled = true;
+        await Promise.race([mainSettled, sleep(INTERRUPT_SETTLE_MS)]);
+        await cleanup();
+      },
+      { wait: INTERRUPT_CLEANUP_WAIT_MS }
+    );
 
     let verdict: 'PASS' | 'FAIL' = 'FAIL';
     let failure = 'The scenario did not finish.';
@@ -284,6 +310,7 @@ run(
         await writeSetting(send, setting, true);
       }
       await sleep(SETTINGS_CACHE_WAIT_MS);
+      ensureActive();
 
       const profile = await esClient.security.activateUserProfile({
         grant_type: 'password',
@@ -303,10 +330,12 @@ run(
       if (!profileUid) {
         throw createFailError('No user profile uid is available for the connecting user.');
       }
+      ensureActive();
       authorization = `ApiKey ${apiKey.encoded}`;
 
       await esClient.indices.create({ index: scenario.backingIndex });
       backingIndexCreated = true;
+      ensureActive();
       const registered = await flow.registerAiIndex(scenario.aiIndexId, scenario.backingIndex);
       if (registered.status !== 201) {
         throw createFailError(
@@ -331,11 +360,19 @@ run(
       if (!dreamingWorkflowId) {
         throw createFailError('Dreaming installed no dreaming workflow for the AI index.');
       }
-      await flow.waitUntilDreamingSettled({
-        workflowId: dreamingWorkflowId,
-        timeoutMs: INSTALL_RUN_TIMEOUT_MS,
-        appearMs: INSTALL_RUN_APPEAR_MS,
-      });
+      // A readiness wait only: if it cannot tell, the verdict still comes from `_recall` alone.
+      try {
+        await flow.waitUntilDreamingSettled({
+          workflowId: dreamingWorkflowId,
+          timeoutMs: INSTALL_RUN_TIMEOUT_MS,
+          appearMs: INSTALL_RUN_APPEAR_MS,
+        });
+      } catch (error) {
+        ensureActive();
+        log.warning(
+          `Could not confirm the install-time dreaming run finished: ${describeError(error)}`
+        );
+      }
 
       const body = {
         session_id: scenario.sessionId,
@@ -397,8 +434,9 @@ run(
       }
       log.error(failure);
     } finally {
-      process.removeListener('SIGINT', onSigint);
       await cleanup();
+      removeExitHook();
+      markSettled();
     }
 
     if (verdict === 'PASS') {

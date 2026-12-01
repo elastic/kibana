@@ -559,7 +559,7 @@ Two runs of one scenario check the whole memory path: `_remember` stores a uniqu
   | `--space` | The Kibana space. Default: `default`. |
   | `--timeout` | Seconds to wait for recall. Default: 180. |
 
-  The script turns on `contextEngine:enabled` and `contextEngine:memoryEnabled`, creates a temporary AI index, memory and API key, and removes them and restores the settings when it ends, including on Ctrl-C. Where the connecting user cannot delete from `.context-engine-session-memory`, it warns and lists the leftovers instead. It is not part of any CI pipeline.
+  The script turns on `contextEngine:enabled` and `contextEngine:memoryEnabled`, creates a temporary AI index, memory and API key, and removes them and restores the settings when it ends, including on Ctrl-C. Where the connecting user cannot delete from `.context-engine-session-memory`, it warns and lists the leftovers instead. Installing dreaming schedules a run straight away, so both modes first wait for that run to finish before they remember the fact. This is a readiness wait only: it does not retry anything, and in the local script a failed or inconclusive wait logs a warning and never changes the verdict. It is not part of any CI pipeline.
 
 ## Improvements
 

@@ -37,6 +37,7 @@ const TEST_TIMEOUT_MS =
 const INSTALL_RUN_TIMEOUT_MS = 90_000;
 const INSTALL_RUN_APPEAR_MS = 30_000;
 const WORKFLOW_DELETED_TIMEOUT_MS = 30_000;
+const TEARDOWN_TIMEOUT_MS = 3 * 60_000;
 const HOOK_TIMEOUT_MS = MODEL_WARM_UP_TIMEOUT_MS + INSTALL_RUN_TIMEOUT_MS + 2 * 60_000;
 
 interface GlobalUiSettingsResponse {
@@ -227,6 +228,7 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ kbnClient, esClient }) => {
+      apiTest.setTimeout(TEARDOWN_TIMEOUT_MS);
       const cleanupErrors: unknown[] = [];
       const attempt = async (step: () => Promise<unknown>) => {
         try {
@@ -262,8 +264,8 @@ apiTest.describe(
           expect([200, 404]).toContain(deleted.status);
         });
         await attempt(async () => {
+          const deadline = Date.now() + WORKFLOW_DELETED_TIMEOUT_MS;
           for (const workflowId of workflowIds) {
-            const deadline = Date.now() + WORKFLOW_DELETED_TIMEOUT_MS;
             let status = (await flow.getWorkflow(workflowId)).status;
             while (status !== 404 && Date.now() < deadline) {
               await sleep(1_000);
@@ -297,7 +299,8 @@ apiTest.describe(
         );
       }
       if (restrictedClient) {
-        await attempt(() => restrictedClient!.close());
+        const client = restrictedClient;
+        await attempt(() => client.close());
       }
       await attempt(() => esClient.security.deleteUser({ username }, { ignore: [404] }));
       await attempt(() => esClient.security.deleteRole({ name: roleName }, { ignore: [404] }));
