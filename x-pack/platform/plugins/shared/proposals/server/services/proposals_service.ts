@@ -2399,9 +2399,10 @@ export interface ReleaseGateParams {
   spaceId: string;
   request: KibanaRequest;
   /**
-   * Set when a person waits on this decision, as on a proposal card, so the writes it makes
-   * refresh at once. Left unset by a caller that releases many gates together, such as closing an
-   * investigation, whose writes then share the next scheduled refresh.
+   * Set when a person waits on this decision, as on a proposal card, so the writes this call
+   * makes refresh at once. Left unset by a caller that releases many gates together, such as
+   * closing an investigation, so those writes share the next scheduled refresh. The resolve
+   * run's later writes refresh according to the decision's `decisionMode` either way.
    */
   interactive?: boolean;
 }
