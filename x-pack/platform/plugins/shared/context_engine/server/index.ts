@@ -28,8 +28,6 @@ export type {
   RecallJsonResponse,
   RecallResult,
 } from '../common/http_api/recall';
-export { AiIndexNotFoundError } from './ai_indices/errors/ai_index_not_found_error';
-export { AiIndexWriteForbiddenError } from './ai_indices/errors/ai_index_write_forbidden_error';
 export {
   ContextEngineDisabledError,
   MemoryDisabledError,

@@ -6,7 +6,6 @@
  */
 
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { AiIndexNotFoundError, AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import {
   ContextEngineDisabledError,
   MEMORY_DISABLED_MESSAGE,
@@ -32,7 +31,6 @@ describe('toMemoryWriteErrorResponse', () => {
 
   it.each([
     ['memory is turned off', new MemoryDisabledError(), MEMORY_DISABLED_MESSAGE],
-    ['an AI index is missing', new AiIndexNotFoundError('ops'), "AI index 'ops' not found"],
     [
       'the memory to revise is missing',
       new SessionMemoryNotFoundError('m1'),
@@ -44,10 +42,8 @@ describe('toMemoryWriteErrorResponse', () => {
     expect(response.notFound).toHaveBeenCalledWith({ body: { message } });
   });
 
-  it.each([
-    ['the caller may not act for the user', new MemoryForbiddenError('no profile')],
-    ['an AI index is not writable', new AiIndexWriteForbiddenError('ops')],
-  ])('answers 403 when %s', (_name, error) => {
+  it('answers 403 when the caller may not act for the user', () => {
+    const error = new MemoryForbiddenError('no profile');
     toMemoryWriteErrorResponse(error, response);
 
     expect(response.forbidden).toHaveBeenCalledWith({ body: { message: error.message } });

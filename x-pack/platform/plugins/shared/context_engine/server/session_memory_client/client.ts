@@ -14,13 +14,15 @@ import {
 } from '@kbn/management-settings-ids';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
+import { isDreamingOn } from '../../common/dreaming';
+import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import type { SaveSessionEventsResponse } from '../../common/http_api/session_events';
 import type {
   ForgetSessionMemoryResult,
   RememberSessionMemoryResponse,
 } from '../../common/http_api/session_memory';
 import { apiPrivileges } from '../../common/features';
-import { AiIndexWriteForbiddenError } from '../ai_indices/errors';
+import { AiIndexNotFoundError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
 import {
   sessionEventsSaveAuditEvent,
@@ -47,7 +49,7 @@ export interface SaveSessionEventsInput {
   sessionId: string;
   /** The user the events belong to. Defaults to the caller; another user needs `contextEngine:manage_memory`. */
   userId?: string;
-  /** Each must exist in the space and be writable by the caller. */
+  /** Candidate AI indices. Only those in the space with dreaming on and a backing index writable by the caller are kept. */
   aiIndexIds?: readonly string[];
   events: readonly SessionEventInput[];
 }
@@ -58,7 +60,7 @@ export interface RememberSessionMemoryInput {
   sessionId: string;
   /** The user the memory belongs to. Defaults to the caller; another user needs `contextEngine:manage_memory`. */
   userId?: string;
-  /** Each must exist in the space and be writable by the caller. */
+  /** Candidate AI indices. Only those in the space with dreaming on and a backing index writable by the caller are kept. */
   aiIndexIds?: readonly string[];
   content: string;
   attributes?: Readonly<Record<string, string>>;
@@ -72,8 +74,9 @@ export interface ForgetSessionMemoriesInput {
 
 /**
  * Writes session events and memories on behalf of one request. Every method checks that Context
- * Engine (and, except for `forget`, memory) is on, that the caller may write for the target user
- * and to each AI index, and audits the outcome.
+ * Engine (and, except for `forget`, memory) is on, checks that the caller may write for the target
+ * user, keeps only AI indices in the space with dreaming on that the caller may write to, and
+ * audits the outcome.
  */
 export interface SessionMemoryClient {
   /** Saves the events of a session and returns one result per event, in input order. */
@@ -195,32 +198,67 @@ export const createSessionMemoryClient = (
     return userId;
   };
 
+  const getAiIndex = async (id: string): Promise<AiIndexItem | undefined> => {
+    try {
+      return await aiIndexService.get(id, space);
+    } catch (error) {
+      if (error instanceof AiIndexNotFoundError) {
+        return undefined;
+      }
+      throw error;
+    }
+  };
+
   /**
-   * Throws `AiIndexNotFoundError` for an AI index missing from the space, and
-   * `AiIndexWriteForbiddenError` when the caller cannot write an AI index's backing index. Run it
-   * only for an authorized caller: looking up a managed AI index can create it.
+   * Keeps only AI indices in this space that exist, have dreaming on, and have a backing index the
+   * caller can write to. Run it only for an authorized caller: looking up a managed AI index can
+   * create it.
    */
-  const assertAiIndicesWritable = async (aiIndexIds: readonly string[]): Promise<void> => {
+  const filterTaggingAiIndices = async (aiIndexIds: readonly string[]): Promise<string[]> => {
     if (aiIndexIds.length === 0) {
-      return;
+      return [];
     }
-    const aiIndices = await Promise.all(aiIndexIds.map((id) => aiIndexService.get(id, space)));
-    const dests = unique(aiIndices.map(({ dest }) => dest.value));
-    const { privileges } = await checkPrivileges({
-      elasticsearch: {
-        cluster: [],
-        index: Object.fromEntries(dests.map((dest) => [dest, ['write']])),
-      },
-    });
-    const notWritable = aiIndices.find(
-      ({ dest }) =>
-        !privileges.elasticsearch.index[dest.value]?.some(
-          ({ privilege, authorized }) => privilege === 'write' && authorized
-        )
+    const items = await Promise.all(aiIndexIds.map(getAiIndex));
+    const dests = unique(
+      items.flatMap((item) => (item && isDreamingOn(item.dreaming) ? [item.dest.value] : []))
     );
-    if (notWritable) {
-      throw new AiIndexWriteForbiddenError(notWritable.id);
+    const indexPrivileges =
+      dests.length > 0
+        ? (
+            await checkPrivileges({
+              elasticsearch: {
+                cluster: [],
+                index: Object.fromEntries(dests.map((dest) => [dest, ['write']])),
+              },
+            })
+          ).privileges.elasticsearch.index
+        : {};
+    const isWritable = (dest: string) =>
+      indexPrivileges[dest]?.some(
+        ({ privilege, authorized }) => privilege === 'write' && authorized
+      ) ?? false;
+
+    const kept: string[] = [];
+    const dropped: string[] = [];
+    for (const [index, id] of aiIndexIds.entries()) {
+      const item = items[index];
+      if (!item) {
+        dropped.push(`${id} (missing)`);
+      } else if (!isDreamingOn(item.dreaming)) {
+        dropped.push(`${item.id} (dreaming_off)`);
+      } else if (!isWritable(item.dest.value)) {
+        dropped.push(`${item.id} (not_writable)`);
+      } else {
+        kept.push(item.id);
+      }
     }
+
+    if (dropped.length > 0) {
+      logger.debug(
+        `Dropped AI indices from session memory tag in space '${space}': ${dropped.join(', ')}`
+      );
+    }
+    return kept;
   };
 
   return {
@@ -234,10 +272,10 @@ export const createSessionMemoryClient = (
       let response: SaveSessionEventsResponse;
       try {
         targetUserId = await resolveTargetUser(requestedUserId);
-        await assertAiIndicesWritable(uniqueAiIndexIds);
+        const taggedAiIndexIds = await filterTaggingAiIndices(uniqueAiIndexIds);
         response = await sessionEvents.saveEvents(
           { space, userId: targetUserId },
-          { sessionId, aiIndexIds: uniqueAiIndexIds, events }
+          { sessionId, aiIndexIds: taggedAiIndexIds, events }
         );
       } catch (error) {
         audit({ error: toError(error) });
@@ -271,13 +309,14 @@ export const createSessionMemoryClient = (
         );
 
       let scope: SessionMemoryScope;
+      let taggedAiIndexIds: string[];
       try {
         targetUserId = await resolveTargetUser(requestedUserId);
-        await assertAiIndicesWritable(uniqueAiIndexIds);
         scope = { space, userId: targetUserId };
         if (id !== undefined && !(await sessionMemory.get(scope, id))) {
           throw new SessionMemoryNotFoundError(id);
         }
+        taggedAiIndexIds = await filterTaggingAiIndices(uniqueAiIndexIds);
       } catch (error) {
         audit({ memoryId: id, error: toError(error) });
         throw error;
@@ -290,7 +329,7 @@ export const createSessionMemoryClient = (
             id: memoryId,
             sessionId,
             content,
-            aiIndexIds: uniqueAiIndexIds,
+            aiIndexIds: taggedAiIndexIds,
             attributes,
           });
           audit({ memoryId });

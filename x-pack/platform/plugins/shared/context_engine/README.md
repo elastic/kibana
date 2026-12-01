@@ -423,16 +423,16 @@ Naming another user in `user_id` also needs `contextEngine:manage_memory`, for e
 API key of a harness that saves events for many users. It is not part of All, so an
 administrator grants it explicitly. Without it the request gets a 403.
 
-Each AI index in `ai_index_ids` must exist in the space, or the route returns 404. The caller
-needs the Elasticsearch `write` privilege on each backing index, checked with `has_privileges`,
-or the route returns 403. If any AI index fails, the route rejects the request and saves
-nothing.
+`ai_index_ids` is filtered before saving: only AI indices that exist in the request space, have
+dreaming turned on, and have a backing index the caller holds the Elasticsearch `write` privilege on
+(checked with `has_privileges`) are kept. Any other id is dropped and logged at debug level, and the
+events are still saved (untagged if none remain).
 
 After route authorization, request validation, and feature-flag checks pass, each request writes
 one `memory_save_event` audit event. It records the user the events belong to in `user.target.id`,
 the session in `kibana.saved_object`, and how many events were saved and failed. Requests
-rejected by user-resolution or AI-index checks, failed writes, and batches where every event
-fails are recorded as failures. Core adds the caller, the space and the request id.
+rejected by user-resolution checks, failed writes, and batches where every event fails are
+recorded as failures. Core adds the caller, the space and the request id.
 
 ## Session memory
 
@@ -469,9 +469,10 @@ event. When this Kibana instance is at its in-flight background write limit, the
 `429` with a `Retry-After` header.
 
 The space comes from the request URL. The route returns 404 while `contextEngine:enabled` or
-the memory setting is off. Each AI index in `ai_index_ids` must exist in the request space, or
-the route returns 404. The caller must hold the Elasticsearch `write` privilege on each
-backing index, or the route returns 403. A rejected request writes nothing.
+the memory setting is off. `ai_index_ids` is filtered before writing: only AI indices that exist in
+the request space, have dreaming turned on, and have a backing index the caller holds the
+Elasticsearch `write` privilege on (checked with `has_privileges`) are kept. Any other id is dropped
+and logged at debug level, and the memory is still written (untagged if none remain).
 
 ### Forget
 
