@@ -548,6 +548,7 @@ describe('getOutputSchemaForStepType', () => {
       );
 
       expect(Object.keys(getShape(result))).toContain('verdict');
+      expect(result.safeParse({ took: 1 }).success).toBe(true);
       expect(getSchemaAtPath(result, 'verdict').schema).toBeInstanceOf(z.ZodObject);
       expect(getSchemaAtPath(result, 'verdict.field').schema).toBeInstanceOf(z.ZodString);
       expect(getSchemaAtPath(result, 'dynamic_key.field').schema).toBeInstanceOf(z.ZodString);
@@ -566,6 +567,51 @@ describe('getOutputSchemaForStepType', () => {
 
       expect(getSchemaAtPath(result, 'verdict.score').schema).toBeInstanceOf(z.ZodNumber);
       expect(result.safeParse({ took: 1, verdict: 'critical' }).success).toBe(true);
+      expect(result.safeParse({ took: 1 }).success).toBe(true);
+    });
+
+    it('adds undeclared mock keys as optional fields', () => {
+      mockConnectorsMap.set('elasticsearch.search', {
+        type: 'elasticsearch.search',
+        outputSchema: z.object({ took: z.number() }),
+      });
+
+      const result = getOutputSchemaForStepType(
+        registry,
+        nodeWithMock('elasticsearch.search', { verdict: 'critical' })
+      );
+
+      expect(getSchemaAtPath(result, 'verdict').schema).toBeInstanceOf(z.ZodString);
+      expect(result.safeParse({ took: 1 }).success).toBe(true);
+    });
+
+    it('adds mock keys named like object prototype members', () => {
+      mockConnectorsMap.set('elasticsearch.search', {
+        type: 'elasticsearch.search',
+        outputSchema: z.object({ took: z.number() }),
+      });
+
+      const result = getOutputSchemaForStepType(
+        registry,
+        nodeWithMock('elasticsearch.search', { toString: 'mocked' })
+      );
+
+      expect(getSchemaAtPath(result, 'toString').schema).toBeInstanceOf(z.ZodString);
+    });
+
+    it('enriches optional open fields without making them required', () => {
+      mockConnectorsMap.set('elasticsearch.search', {
+        type: 'elasticsearch.search',
+        outputSchema: z.object({ data: z.unknown().optional() }),
+      });
+
+      const result = getOutputSchemaForStepType(
+        registry,
+        nodeWithMock('elasticsearch.search', { data: { score: 96 } })
+      );
+
+      expect(getSchemaAtPath(result, 'data.score').schema).toBeInstanceOf(z.ZodNumber);
+      expect(result.safeParse({}).success).toBe(true);
     });
 
     it('ignores a scalar mock while it is being authored', () => {

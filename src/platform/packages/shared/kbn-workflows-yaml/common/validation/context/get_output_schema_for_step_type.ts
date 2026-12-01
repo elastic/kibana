@@ -8,6 +8,7 @@
  */
 
 import { getBuiltInStepDefinition, hitlAuditOutputFields } from '@kbn/workflows';
+import { unwrapSchema } from '@kbn/workflows/common/utils/zod';
 import type { GraphNodeUnion, WorkflowExecuteGraphNode } from '@kbn/workflows/graph';
 import { isAtomic, isWorkflowExecute } from '@kbn/workflows/graph';
 import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
@@ -204,16 +205,26 @@ function applyMockOutputSchema(baseSchema: z.ZodSchema, node: GraphNodeUnion): z
   }
   if (baseSchema instanceof z.ZodObject && inferredMock instanceof z.ZodObject) {
     const catchall = baseSchema.def.catchall as z.ZodType | undefined;
-    const mockShape: Record<string, z.ZodType> = {};
+    const mockShape = Object.create(null) as Record<string, z.ZodType>;
     for (const [key, mockFieldSchema] of Object.entries(inferredMock.shape)) {
-      const existingField =
-        baseSchema.shape[key] ?? (catchall instanceof z.ZodNever ? undefined : catchall);
+      const isDeclared = Object.hasOwn(baseSchema.shape, key);
+      const existingField = isDeclared
+        ? (baseSchema.shape[key] as z.ZodType)
+        : catchall instanceof z.ZodNever
+          ? undefined
+          : catchall;
+      const existingInner = existingField && unwrapSchema(existingField);
+      let fieldSchema: z.ZodType | undefined;
       if (!existingField) {
-        mockShape[key] = mockFieldSchema as z.ZodType;
-      } else if (existingField instanceof z.ZodUnknown || existingField instanceof z.ZodAny) {
-        mockShape[key] = z.union([mockFieldSchema as z.ZodType, existingField]);
-      } else if (!baseSchema.shape[key]) {
-        mockShape[key] = existingField;
+        fieldSchema = mockFieldSchema as z.ZodType;
+      } else if (existingInner instanceof z.ZodUnknown || existingInner instanceof z.ZodAny) {
+        fieldSchema = z.union([mockFieldSchema as z.ZodType, existingField]);
+      } else if (!isDeclared) {
+        fieldSchema = existingField;
+      }
+      if (fieldSchema) {
+        // Keys the connector doesn't declare may be absent from real output.
+        mockShape[key] = isDeclared ? fieldSchema : fieldSchema.optional();
       }
     }
     return baseSchema.safeExtend(mockShape);
