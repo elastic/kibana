@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ServiceGroupingSource, ServiceMapGrouping, ServiceMapResponse } from '@kbn/apm-types';
 import { ApmDocumentType, RollupInterval } from '@kbn/apm-types';
@@ -81,9 +82,7 @@ const getServiceGrouping = ({ serviceGrouping }: ServiceMapResponse): ServiceMap
   return serviceGrouping;
 };
 
-// The suite runs in its own space, so saved groups that other suites leave in the default space
-// can't change what the map matches
-const SPACE_ID = 'apm-service-map-grouping';
+const SPACE_ID = `apm-service-map-grouping-${randomUUID()}`;
 
 const [TEAM_ZERO, TEAM_ONE] = SERVICE_MAP_GROUPING_TEAMS;
 const TEAM_ZERO_CORE = TEAM_ZERO.slice(0, 3);
