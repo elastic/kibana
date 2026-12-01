@@ -20,13 +20,18 @@ import { formatThreadEvent } from './thread_event_presentation';
  * Kibana-internal identifier no tool consumes. An attachment event is rendered from its data by
  * `formatAttachmentEvent`, which emits the complete block unescaped: its representation is ignored.
  */
-export const formatConversationEvent = (event: ProcessedStandaloneEvent): string =>
-  isAttachmentEvent(event)
-    ? formatAttachmentEvent(event)
-    : isThreadEvent(event)
-    ? formatThreadEvent(event)
-    : generateXmlTree({
-        tagName: 'conversation_event',
-        attributes: { type: event.type, timestamp: formatDate(event.created_at) },
-        children: [event.representation.value],
-      });
+export const formatConversationEvent = (event: ProcessedStandaloneEvent): string => {
+  if (isAttachmentEvent(event)) {
+    return formatAttachmentEvent(event);
+  }
+
+  if (isThreadEvent(event)) {
+    return formatThreadEvent(event);
+  }
+
+  return generateXmlTree({
+    tagName: 'conversation_event',
+    attributes: { type: event.type, timestamp: formatDate(event.created_at) },
+    children: [event.representation.value],
+  });
+};
