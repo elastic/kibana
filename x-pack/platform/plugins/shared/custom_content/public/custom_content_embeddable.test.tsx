@@ -554,6 +554,54 @@ describe('customContentEmbeddableFactory', () => {
         `${dashboardRange.from}/${dashboardRange.to}`
       );
     });
+
+    describe('dashboard time slice', () => {
+      const slice: [number, number] = [
+        Date.parse('2026-03-01T10:00:00.000Z'),
+        Date.parse('2026-03-01T11:00:00.000Z'),
+      ];
+      const parentWithSlice = { ...parentWithTime, timeslice$: new BehaviorSubject(slice) };
+
+      it('follows the slider as it moves, and the dashboard range once the slice is cleared', async () => {
+        const timeslice$ = new BehaviorSubject<[number, number] | undefined>(slice);
+        const { embeddable } = await buildEmbeddable(baseState, { ...parentWithTime, timeslice$ });
+        await act(async () => render(<embeddable.Component />));
+        const expectRange = (range: string) =>
+          waitFor(() =>
+            expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
+              'data-time-range',
+              range
+            )
+          );
+
+        await expectRange('2026-03-01T10:00:00.000Z/2026-03-01T11:00:00.000Z');
+
+        await act(async () =>
+          timeslice$.next([
+            Date.parse('2026-03-01T12:00:00.000Z'),
+            Date.parse('2026-03-01T13:00:00.000Z'),
+          ])
+        );
+        await expectRange('2026-03-01T12:00:00.000Z/2026-03-01T13:00:00.000Z');
+
+        await act(async () => timeslice$.next(undefined));
+        await expectRange(`${dashboardRange.from}/${dashboardRange.to}`);
+      });
+
+      it('keeps its own time range over the time slice', async () => {
+        const { embeddable } = await buildEmbeddable(
+          { ...baseState, time_range: panelRange },
+          parentWithSlice
+        );
+        await act(async () => render(<embeddable.Component />));
+        await waitFor(() => expect(capturedComponentProps?.isFetchContextReady).toBe(true));
+
+        expect(screen.getByTestId('mockCustomContentComponent')).toHaveAttribute(
+          'data-time-range',
+          `${panelRange.from}/${panelRange.to}`
+        );
+      });
+    });
   });
 
   describe('inspector', () => {
@@ -782,6 +830,7 @@ describe('customContentEmbeddableFactory', () => {
         isNewPanel: false,
         hasTemplate: true,
         hasEsqlQuery: true,
+        esqlQueryCount: 1,
       });
 
       await renderFlyoutContent();
@@ -1101,6 +1150,7 @@ describe('customContentEmbeddableFactory', () => {
       expect(mockTelemetry.trackAgentUpdateApplied).toHaveBeenCalledTimes(1);
       expect(mockTelemetry.trackAgentUpdateApplied).toHaveBeenCalledWith({
         hasEsqlQuery: false,
+        esqlQueryCount: 0,
         templateSizeBytes: '<p>mine</p>'.length,
       });
       expectGenerating(false);
@@ -1117,6 +1167,11 @@ describe('customContentEmbeddableFactory', () => {
       );
 
       expect(embeddable.api.serializeState().esql_query).toEqual(['FROM a', 'FROM b']);
+      expect(mockTelemetry.trackAgentUpdateApplied).toHaveBeenCalledWith({
+        hasEsqlQuery: true,
+        esqlQueryCount: 2,
+        templateSizeBytes: '<p>mine</p>'.length,
+      });
     });
 
     it('ignores additional queries that come without a main query, and does not keep them for later', async () => {
