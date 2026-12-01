@@ -48,6 +48,38 @@ export interface ResponseActionStepResultFieldsArgs<TInput extends ResponseActio
   input: TInput;
 }
 
+const addResultFields = <TInput extends ResponseActionStepCommonInput>(
+  results: ResponseActionStepEndpointResult[],
+  actionDetails: Partial<ActionDetails>,
+  input: TInput,
+  toResultFields:
+    | ((
+        args: ResponseActionStepResultFieldsArgs<TInput>
+      ) => ResponseActionStepResultFields | undefined)
+    | undefined,
+  onError: (message: string) => void
+): ResponseActionStepEndpointResult[] => {
+  if (!toResultFields) return results;
+  return results.map((result) => {
+    try {
+      const fields = toResultFields({ result: { ...result }, actionDetails, input });
+      // Optional shared keys must stay absent when the action has no value for them.
+      const extraFields = Object.fromEntries(
+        Object.entries(fields ?? {}).filter(
+          ([key]) =>
+            !['endpoint_id', 'agent_type', 'status', 'host_name', 'completed_at', 'error'].includes(
+              key
+            )
+        )
+      );
+      return { ...extraFields, ...result };
+    } catch (error) {
+      onError(error instanceof Error ? error.message : 'Unknown result fields error');
+      return result;
+    }
+  });
+};
+
 export const pollResponseAction = async <TInput extends ResponseActionStepCommonInput>(
   {
     contextManager,
@@ -117,37 +149,9 @@ export const pollResponseAction = async <TInput extends ResponseActionStepCommon
         status,
         actionIds: [state.action_id],
         startedAt: state.started_at,
-        results: toResultFields
-          ? results.map((result) => {
-              try {
-                const fields = toResultFields({
-                  result: { ...result },
-                  actionDetails: data,
-                  input,
-                });
-                // Optional shared keys must stay absent when the action has no value for them.
-                const extraFields = Object.fromEntries(
-                  Object.entries(fields ?? {}).filter(
-                    ([key]) =>
-                      ![
-                        'endpoint_id',
-                        'agent_type',
-                        'status',
-                        'host_name',
-                        'completed_at',
-                        'error',
-                      ].includes(key)
-                  )
-                );
-                return { ...extraFields, ...result };
-              } catch (error) {
-                logger.warn(
-                  `${stepId}: action ${state.action_id}, result fields: ${error instanceof Error ? error.message : 'Unknown result fields error'}`
-                );
-                return result;
-              }
-            })
-          : results,
+        results: addResultFields(results, data, input, toResultFields, (message) => {
+          logger.warn(`${stepId}: action ${state.action_id}, result fields: ${message}`);
+        }),
       }),
     };
   } catch (error) {
