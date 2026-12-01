@@ -8,6 +8,7 @@
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
+import { isAllowedCycleHook } from '@kbn/agent-builder-server/allow_lists';
 import { AGENTIC_INVESTIGATIONS_PLUGIN_ID } from '../common/constants';
 import {
   ESCALATIONS_UI_CAPABILITY_MANAGE,
@@ -256,6 +257,7 @@ describe('AgenticInvestigationsPlugin', () => {
       expect(agentBuilder.hooks.registerCycleHook).toHaveBeenCalledWith(
         expect.objectContaining({ id: UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID, when: 'first' })
       );
+      expect(isAllowedCycleHook(UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID)).toBe(true);
     });
 
     it('does not resolve the authorization service until a step actually runs', () => {

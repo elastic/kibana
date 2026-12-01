@@ -15,7 +15,7 @@ import type {
 import type { SubjectsService } from './subjects_service';
 
 export const UNAVAILABLE_INVESTIGATION_NOTICE_HOOK_ID =
-  'agentic-investigations-unavailable-investigation-notice';
+  'nightshift.investigation-unavailable-notice';
 
 export const UNAVAILABLE_INVESTIGATION_NOTICE =
   'This Slack thread was linked to an investigation that was deleted or is not available to this ' +
