@@ -174,6 +174,24 @@ export const createSessionMemoryService = (
     return uniqueIds.map((id) => toForgetResult(id, latestById.get(id), errorsById.get(id)));
   },
 
+  hasAny: async (scope, aiIndexId) => {
+    assertScope(scope);
+    const response = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      // The data stream does not exist before the first write.
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: 0,
+      terminate_after: 1,
+      track_total_hits: 1,
+      query: {
+        bool: { filter: [...scopeFilter(scope), { term: { ai_index_id: aiIndexId } }] },
+      },
+    });
+    const { total = 0 } = response.hits;
+    return (typeof total === 'number' ? total : total.value) > 0;
+  },
+
   readRevised: async ({ space, aiIndexId, since, after, size }) => {
     if (space.trim() === '') {
       throw new Error('Reading session memories requires a non-empty space');
@@ -223,9 +241,17 @@ export const createSessionMemoryService = (
     });
     const revisions = latest.hits.hits.flatMap(({ _source }) => _source ?? []);
     const byId = new Map(revisions.map((revision) => [revision.id, revision]));
+    // A memory revised again past this read's cursor is left for the read that reaches that
+    // revision, so that one read does not return it a second time.
+    const revisedPastCursor = ({ '@timestamp': revisedAt, id }: StoredSessionMemory): boolean =>
+      next !== undefined &&
+      (revisedAt > next.revisedAt || (revisedAt === next.revisedAt && id > next.id));
     const memories = candidates.flatMap(({ id }) => {
       const revision = byId.get(id);
-      return revision && !isTombstone(revision) && revision.ai_index_id.includes(aiIndexId)
+      return revision &&
+        !isTombstone(revision) &&
+        revision.ai_index_id.includes(aiIndexId) &&
+        !revisedPastCursor(revision)
         ? [toSessionMemory(revision)]
         : [];
     });

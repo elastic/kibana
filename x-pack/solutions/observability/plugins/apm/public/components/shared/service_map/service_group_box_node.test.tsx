@@ -9,6 +9,7 @@ import React, { useEffect } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import type { ServiceGroupBoxNodeData } from '../../../../common/service_map';
+import { GROUP_BOX_DRAG_HANDLE_CLASS_NAME } from '../../../../common/service_map/constants';
 import { ServiceGroupBoxNode } from './service_group_box_node';
 import { ServiceMapInteractivityProvider } from './service_map_interactivity_context';
 import { ServiceMapGroupActionsProvider } from './service_map_group_actions_context';
@@ -78,6 +79,35 @@ describe('ServiceGroupBoxNode', () => {
       'aria-label',
       'Open service group: shop, 3 services. Press Enter or Escape to close the group.'
     );
+  });
+
+  describe('dragging the group', () => {
+    it('moves the group from its header, which takes the pointer', () => {
+      renderBox({ closeGroup: jest.fn() });
+
+      const handle = screen
+        .getByTestId('serviceMapNodeServiceGroupBoxLabel')
+        .closest(`.${GROUP_BOX_DRAG_HANDLE_CLASS_NAME}`);
+
+      expect(handle).toBeInTheDocument();
+      expect(handle).toHaveStyle({ pointerEvents: 'all' });
+    });
+
+    it('lets the pointer through the rest of the box, so the map can be panned over it', () => {
+      renderBox({ closeGroup: jest.fn() });
+
+      expect(screen.getByRole('group')).toHaveStyle({ pointerEvents: 'none' });
+    });
+
+    it('does not take the pointer when the map is not interactive', () => {
+      renderBox({ isInteractive: false, closeGroup: jest.fn() });
+
+      const handle = screen
+        .getByTestId('serviceMapNodeServiceGroupBoxLabel')
+        .closest(`.${GROUP_BOX_DRAG_HANDLE_CLASS_NAME}`);
+
+      expect(handle).not.toHaveStyle({ pointerEvents: 'all' });
+    });
   });
 
   it('closes the group from a labelled button', () => {
