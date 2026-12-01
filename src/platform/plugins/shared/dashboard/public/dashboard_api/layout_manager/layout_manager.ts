@@ -90,7 +90,7 @@ export function initializeLayoutManager(
   initialPanels: DashboardState['panels'],
   initialPinnedPanels: DashboardState['pinned_panels'],
   trackPanel: ReturnType<typeof initializeTrackPanel>['api'],
-  /** When `true`, the grid is replaced by an awaiting screen, so grid panels are not rendered */
+  /** when `true`, the grid is replaced by an awaiting screen, so grid panels are not rendered */
   awaitingRequiredFilters$: Observable<boolean> = of(false)
 ) {
   // --------------------------------------------------------------------------------------
@@ -116,9 +116,7 @@ export function initializeLayoutManager(
   });
 
   /**
-   * The ids of the children that are actually going to be rendered, which must match `DashboardViewport`:
-   * pinned panels are always rendered, while grid panels are not rendered when they sit in a collapsed
-   * section or while the grid is replaced by the awaiting screen.
+   * IDs of the children that will be rendered, i.e. pinned panels + grid panels (unless collapsed or awaiting filters)
    */
   const visibleChildren$ = combineLatest([layout$, awaitingRequiredFilters$]).pipe(
     map(([{ panels, pinnedPanels }, awaitingRequiredFilters]) => {
@@ -150,7 +148,7 @@ export function initializeLayoutManager(
   );
 
   /**
-   * Emits the ids of the sections that were just collapsed or expanded, which only changes which panels are
+   * Emits the IDs of the sections that were just collapsed or expanded, which only changes which panels are
    * rendered. Sections that are added expanded do not emit.
    */
   const sectionToggled$: Observable<string[]> = layout$.pipe(

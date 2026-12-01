@@ -11,8 +11,8 @@ import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import { embeddableService } from '../../services/kibana_services';
 
 /**
- * Whether any pinned panel (only controls can be pinned) will be awaiting filters it is required to provide.
- * Resolved from the registered embeddable definitions, so that it is known before any panel is mounted.
+ * Whether any pinned panel will be awaiting filters it is required to provide. Resolved from
+ * the embeddable definitions so that it is known before any panel is mounted
  */
 export const getInitiallyAwaitingFilters = async (
   pinnedPanels: DashboardState['pinned_panels']
