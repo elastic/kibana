@@ -140,9 +140,9 @@ If the user gives an LLM Gateway id (`llm-gateway/<model>`, e.g. `llm-gateway/cl
 or says "via the llm gateway" or "via agent router", pass it through verbatim as an
 `EVAL_MODEL_GROUPS` entry. Do not set `EVAL_INCLUDE_EIS_MODELS` for LLM Gateway-only runs.
 
-Availability cannot be checked locally: the LLM Gateway key is a Buildkite secret. Tell the user
-that CI validates the id against the gateway's model list for that key and fails with the list of
-available models if it does not match.
+Availability cannot be checked locally: CI gets its own gateway token from the Buildkite identity of
+the build. Tell the user that CI validates the id against the gateway's model list for that token
+and fails with the list of available models if it does not match.
 
 ### Mixing
 
@@ -215,8 +215,9 @@ Show the URL to the user.
 
 ## Notes
 
-- Buildkite secrets (`KBN_EVALS_CONFIG_B64` for the LLM Gateway, `KIBANA_EIS_CCM_API_KEY` for EIS) are
-  injected inside the CI step. The user never has them locally; do not check for them.
+- Buildkite secrets (`KBN_EVALS_CONFIG_B64`, `KIBANA_EIS_CCM_API_KEY` for EIS) are injected inside the
+  CI step, and the LLM Gateway token is minted there from the build's identity. The user never has
+  them locally; do not check for them.
 - `FTR_EIS_CCM=1` is set by the pipeline itself (`on_demand_evals.yml`); never pass it.
 - The pipeline fans out one step per suite and then one step per connector, so multi-suite and
   multi-model runs cost no extra wall-clock beyond the slowest step.

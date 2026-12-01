@@ -51,9 +51,9 @@ function parseVaultConfig() {
   }
 }
 
-// CI notify triage uses this LLM Gateway model.
-// Model must support OpenAI-style tool calling with `tool_choice`.
-const TRIAGE_LLM_GATEWAY_MODEL = 'google/gemini-3.7-flash';
+// CI notify triage uses this LLM Gateway model. Use the gateway's own model name (see `els models`),
+// It must support OpenAI-style tool calling with `tool_choice`.
+const TRIAGE_LLM_GATEWAY_MODEL = 'gemini-3.7-flash';
 
 /**
  * Build the CI-notification triage connector. The base URL comes from LLM_GATEWAY_BASE_URL or the

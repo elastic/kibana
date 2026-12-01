@@ -65,6 +65,12 @@ const configSchema = schema.object(
          * OpenAI-compatible base URL of the LLM Gateway (Agent Router), used for non-EIS models.
          */
         baseUrl: schema.string({ minLength: 1 }),
+        workloadIdentityProvider: schema.maybe(
+          schema.string({ minLength: 1 })
+        ),
+        serviceAccount: schema.maybe(
+          schema.string({ minLength: 1 })
+        ),
       },
       { unknowns: 'allow' }
     ),

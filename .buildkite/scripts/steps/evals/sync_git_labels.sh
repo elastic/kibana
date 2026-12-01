@@ -61,15 +61,34 @@ fi
 # Decode vault config from KBN_EVALS_CONFIG_B64 to a temp file so create_models_labels.sh
 # can read LLM Gateway credentials (baseUrl, apiKey).
 VAULT_CONFIG_TMP=""
+GATEWAY_LABELS_OK="false"
 
 echo "--- LLM Gateway model discovery"
 if [[ -n "${KBN_EVALS_CONFIG_B64:-}" ]]; then
-  VAULT_CONFIG_TMP="$(mktemp)"
-  printf '%s' "$KBN_EVALS_CONFIG_B64" | base64 -d > "$VAULT_CONFIG_TMP"
-  LABEL_ARGS+=(--from-llm-gateway-vault-config "$VAULT_CONFIG_TMP")
-  LABEL_ARGS+=(--judge-from-llm-gateway-vault-config "$VAULT_CONFIG_TMP")
+  # The gateway needs a token to list its models. This gets one from the Buildkite identity of the build.
+  source .buildkite/scripts/common/llm_gateway_token.sh
+  if export_llm_gateway_token; then
+    VAULT_CONFIG_TMP="$(mktemp)"
+    printf '%s' "$KBN_EVALS_CONFIG_B64" | base64 -d > "$VAULT_CONFIG_TMP"
+    LABEL_ARGS+=(--from-llm-gateway-vault-config "$VAULT_CONFIG_TMP")
+    LABEL_ARGS+=(--judge-from-llm-gateway-vault-config "$VAULT_CONFIG_TMP")
+    GATEWAY_LABELS_OK="true"
+  else
+    echo "Warning: could not get an LLM Gateway token; skipping LLM Gateway model labels" >&2
+  fi
 else
   echo "Warning: KBN_EVALS_CONFIG_B64 not set; skipping LLM Gateway model labels" >&2
+fi
+
+# Without the gateway as a source, --prune would see every models:llm-gateway/* label as stale and
+# deprecate it, so do not prune in that case.
+if [[ "$GATEWAY_LABELS_OK" != "true" ]]; then
+  echo "Warning: not pruning stale labels, because the LLM Gateway models were not listed" >&2
+  PRUNE_FREE_ARGS=()
+  for arg in "${LABEL_ARGS[@]}"; do
+    [[ "$arg" == "--prune" ]] || PRUNE_FREE_ARGS+=("$arg")
+  done
+  LABEL_ARGS=("${PRUNE_FREE_ARGS[@]}")
 fi
 
 # Clean up temp file on exit

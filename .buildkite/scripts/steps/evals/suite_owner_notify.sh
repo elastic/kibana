@@ -173,8 +173,9 @@ if ! node -e "require('yaml')" 2>/dev/null; then
   .buildkite/scripts/bootstrap.sh
 fi
 
-if [[ -z "${KBN_EVALS_CONFIG_B64:-}" && ( -z "${LLM_GATEWAY_BASE_URL:-}" || -z "${LLM_GATEWAY_TOKEN:-}" ) ]]; then
-  echo "WARNING: KBN_EVALS_CONFIG_B64 and LLM_GATEWAY_* are unset; triage needs the LLM Gateway base URL and token"
+source .buildkite/scripts/common/llm_gateway_token.sh
+if ! export_llm_gateway_token; then
+  echo "WARNING: could not get an LLM Gateway token; the triage summary will be unavailable"
 fi
 
 FAILING_PROJECTS_CSV="$(IFS=,; echo "${failing_projects[*]}")"

@@ -306,7 +306,7 @@ describe('resolveTriageConnector', () => {
             taskType: 'chat_completion',
             inferenceId: TRIAGE_LLM_GATEWAY_CONNECTOR_ID,
             providerConfig: {
-              model_id: 'google/gemini-3.7-flash-stale',
+              model_id: 'gemini-3.7-flash-stale',
               url: 'https://example.invalid/chat',
             },
           },
@@ -318,8 +318,8 @@ describe('resolveTriageConnector', () => {
 
     const { connector, modelId } = resolveTriageConnector();
 
-    expect(modelId).toBe('llm-gateway-google-gemini-3-7-flash');
-    expect(connector.config.providerConfig.model_id).toBe('google/gemini-3.7-flash');
+    expect(modelId).toBe('llm-gateway-gemini-3-7-flash');
+    expect(connector.config.providerConfig.model_id).toBe('gemini-3.7-flash');
     expect(connector.secrets.providerSecrets.api_key).toBe('sk-test');
   });
 });

@@ -58,8 +58,10 @@ if [[ "$NEED_LLM_GATEWAY_CONNECTORS" == "true" ]]; then
     exit 1
   fi
 
-  if [[ -z "${LLM_GATEWAY_TOKEN:-}" ]]; then
-    echo "ERROR: Missing LLM_GATEWAY_TOKEN: the gateway needs a token to list models."
+  # The gateway needs a token to list its models. This gets one from the Buildkite identity of the build.
+  source .buildkite/scripts/common/llm_gateway_token.sh
+  if ! export_llm_gateway_token; then
+    echo "ERROR: Could not get an LLM Gateway token, which the gateway needs to list its models."
     exit 1
   fi
 

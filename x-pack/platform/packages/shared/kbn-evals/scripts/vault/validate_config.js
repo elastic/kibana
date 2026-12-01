@@ -185,6 +185,17 @@ function validateTracingExporters(config) {
   }
 }
 
+function validateLlmGateway(config) {
+  const { workloadIdentityProvider, serviceAccount } = config.llmGateway;
+
+  if (workloadIdentityProvider !== undefined) {
+    assertNonEmptyString(config, 'llmGateway.workloadIdentityProvider');
+  }
+  if (serviceAccount !== undefined) {
+    assertNonEmptyString(config, 'llmGateway.serviceAccount');
+  }
+}
+
 function validateConfigShape(config) {
   if (!config || typeof config !== 'object' || Array.isArray(config)) {
     die('Invalid kbn-evals CI config: root must be a JSON object');
@@ -196,6 +207,7 @@ function validateConfigShape(config) {
   assertNonEmptyString(config, 'evaluationsEs.url');
   assertNonEmptyString(config, 'evaluationsEs.apiKey');
 
+  validateLlmGateway(config);
   validateEvaluationsKbn(config);
   validateGcsCredentials(config);
   validateTracingEs(config);

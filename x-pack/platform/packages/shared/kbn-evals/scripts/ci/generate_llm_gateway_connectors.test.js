@@ -35,13 +35,13 @@ describe('generateLlmGatewayConnectors', () => {
         { id: 'openai/gpt-5.4', supported_parameters: TOOLS },
         { id: 'anthropic/claude-sonnet-4.6', supported_parameters: TOOLS },
         { id: 'openai/gpt-5.4-image-2', supported_parameters: ['temperature'] },
-        { id: 'google/gemini-3.7-flash' },
+        { id: 'gemini-3.7-flash' },
       ]),
     });
 
     expect(Object.keys(connectors).sort()).toEqual([
       'llm-gateway-anthropic-claude-sonnet-4-6',
-      'llm-gateway-google-gemini-3-7-flash',
+      'llm-gateway-gemini-3-7-flash',
       'llm-gateway-openai-gpt-5-4',
     ]);
     expect(modelIdOf(connectors['llm-gateway-openai-gpt-5-4'])).toBe('openai/gpt-5.4');
