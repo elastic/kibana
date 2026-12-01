@@ -75,6 +75,9 @@ export const InsightsSection = memo(
       [hit, isAlert]
     );
     const { rule, loading: isRuleLoading } = useRuleWithFallback(ruleId);
+    // Only wait for the rule until it is first resolved. A background refetch of an already loaded rule (for example after
+    // saving an exception) must not disable and re-enable the prevalence query, as that refetches the stale entry.
+    const isLoadingInvestigationFields = isRuleLoading && !rule;
     const investigationFields = useMemo(
       () => rule?.investigation_fields?.field_names ?? [],
       [rule?.investigation_fields?.field_names]
@@ -161,7 +164,7 @@ export const InsightsSection = memo(
         <PrevalenceOverview
           hit={hit}
           investigationFields={investigationFields}
-          isLoadingInvestigationFields={isRuleLoading}
+          isLoadingInvestigationFields={isLoadingInvestigationFields}
           showIcon={false}
           onShowPrevalenceDetails={onShowPrevalenceDetails}
         />

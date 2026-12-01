@@ -218,6 +218,20 @@ describe('InsightsSection', () => {
     );
   });
 
+  it('does not hold prevalence back while an already loaded rule is refetched in the background', () => {
+    mockUseRuleWithFallback.mockReturnValue({
+      rule: { investigation_fields: { field_names: ['host.name'] } },
+      loading: true,
+    } as unknown as ReturnType<typeof useRuleWithFallback>);
+
+    const { getByTestId } = renderInsightsSection();
+
+    expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
+      'data-loading-investigation-fields',
+      'false'
+    );
+  });
+
   it('lets prevalence query once the rule is loaded', () => {
     mockUseRuleWithFallback.mockReturnValue({
       rule: { investigation_fields: { field_names: ['host.name'] } },
