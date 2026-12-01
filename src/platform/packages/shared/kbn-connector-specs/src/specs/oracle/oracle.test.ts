@@ -161,6 +161,25 @@ describe('OracleConnector', () => {
       );
     });
 
+    it.each([
+      'a.example.com,b.example.com',
+      'a.example.com:1522',
+      'a.example.com/svc',
+      'a.example.com?wallet_location=x',
+      'a b',
+      '(ADDRESS=(HOST=x))',
+      '[::1]',
+    ])('rejects the host %s, which is not a single address', (host) => {
+      expect(configSchema.safeParse(makeConfig({ host })).success).toBe(false);
+    });
+
+    it.each(['db.example.com', 'db_1.internal', '10.0.0.5', '::1', 'fe80::1', '2001:db8::5'])(
+      'accepts the host %s',
+      (host) => {
+        expect(configSchema.safeParse(makeConfig({ host })).success).toBe(true);
+      }
+    );
+
     it.each(['host', 'serviceName'])('rejects a config missing %s', (field) => {
       const config = makeConfig();
       delete (config as Record<string, unknown>)[field];

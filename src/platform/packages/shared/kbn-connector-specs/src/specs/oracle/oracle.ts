@@ -53,6 +53,9 @@ import {
   SearchRowsInputSchema,
 } from './types';
 
+// A DNS name or IPv4 address, or an IPv6 literal without brackets (the client adds them).
+const SINGLE_HOST_PATTERN = /^(?:[A-Za-z0-9_.-]+|[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)$/;
+
 const getCurrentSchema = async (ctx: ActionContext): Promise<string> => {
   const { rows } = await runQuery(
     ctx,
@@ -130,8 +133,12 @@ export const OracleConnector: ConnectorSpec = {
         .string()
         .min(1)
         .max(253)
-        .refine((value) => !/^[a-z][a-z0-9+.-]*:\/\//i.test(value), {
-          message: 'Host must be a hostname or IP address, without a protocol prefix',
+        // The host is placed in an Easy Connect string, where `,` lists several addresses and `/` or `?` start the
+        // service name and parameters. Accept exactly one hostname or IP address so the outbound host and proxy
+        // checks apply to the only address the driver can dial.
+        .regex(SINGLE_HOST_PATTERN, {
+          message:
+            'Host must be a single hostname or IP address, without a protocol prefix, port, or path',
         })
         .describe(
           i18n.translate('connectorSpecs.oracle.config.host.description', {
