@@ -14,7 +14,7 @@ apiTest.describe('Maps - get map', { tag: [...tags.stateful.classic] }, () => {
   let viewerCookieHeader: Record<string, string>;
   let mapId: string;
 
-  apiTest.beforeAll(async ({ samlAuth, kbnClient, apiClient }) => {
+  apiTest.beforeAll(async ({ samlAuth, apiClient }) => {
     editorCookieHeader = (await samlAuth.asInteractiveUser('editor')).cookieHeader;
     viewerCookieHeader = (await samlAuth.asInteractiveUser('viewer')).cookieHeader;
 
