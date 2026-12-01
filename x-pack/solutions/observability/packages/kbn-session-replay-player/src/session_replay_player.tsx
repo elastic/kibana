@@ -23,6 +23,7 @@ import { noticeForPhase, promptForPhase } from './components/phase_prompts';
 import { PlayerControlsBar } from './components/player_controls_bar';
 import { PlayerStage } from './components/player_stage';
 import { LoadingNoticeCallout, StatePrompt } from './components/state_prompt';
+import type { StagePrompt } from './components/state_prompt';
 import { useFullscreen } from './components/use_fullscreen';
 import { usePlayingClock } from './components/use_playing_clock';
 import { useReplayEvents } from './loading/use_replay_events';
@@ -43,6 +44,8 @@ export interface SessionReplayPlayerInternals {
 
 type SessionReplayPlayerViewProps = SessionReplayPlayerProps & {
   internals?: SessionReplayPlayerInternals;
+  /** Starts the player over; offered to the viewer when the renderer could not start. */
+  onRestart?: () => void;
 };
 
 const styles = {
@@ -96,6 +99,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       borderRadius = 'none',
       onTimeUpdate,
       internals,
+      onRestart,
       'data-test-subj': dataTestSubj = 'sessionReplayPlayer',
     },
     ref
@@ -111,6 +115,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
     const [speed, setSpeed] = useState(DEFAULT_PLAYBACK_SPEED);
     const [skipIdle, setSkipIdle] = useState(false);
     const [, setLoadedBatches] = useState(0);
+    const [rendererError, setRendererError] = useState<Error>();
 
     const updateOffset = useCallback((offset: number) => {
       lastOffsetRef.current = offset;
@@ -188,6 +193,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       initialOffsetMs: Math.max(initialOffsetMs ?? 0, 0),
       callbacks,
       loadSessionFactory: internals?.loadSessionFactory,
+      onError: setRendererError,
       onSession: (created) => {
         sessionRef.current = created;
         setSession(created);
@@ -395,7 +401,9 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       [seek, play, pause]
     );
 
-    const prompt = promptForPhase(phase, recording, retry);
+    const prompt: StagePrompt | undefined = rendererError
+      ? { kind: 'failed', error: rendererError, onRetry: onRestart ?? retry }
+      : promptForPhase(phase, recording, retry);
     const notice = noticeForPhase(phase, { onRetry: retryLoading, onContinue: continueLoading });
 
     return (
@@ -411,7 +419,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
             <StatePrompt prompt={prompt} />
           </div>
         )}
-        {phase.kind === 'ready' && (
+        {phase.kind === 'ready' && !rendererError && (
           <>
             {notice && <LoadingNoticeCallout notice={notice} borderRadius={borderRadius} />}
             {!session && <EuiProgress size="xs" color="primary" />}
@@ -463,7 +471,16 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
  */
 export const SessionReplayPlayer = forwardRef<SessionReplayPlayerHandle, SessionReplayPlayerProps>(
   function SessionReplayPlayer(props, ref) {
-    return <SessionReplayPlayerView key={props.sessionId} ref={ref} {...props} />;
+    const [attempt, setAttempt] = useState(0);
+    const restart = useCallback(() => setAttempt((count) => count + 1), []);
+    return (
+      <SessionReplayPlayerView
+        key={`${props.sessionId}:${attempt}`}
+        ref={ref}
+        {...props}
+        onRestart={restart}
+      />
+    );
   }
 );
 

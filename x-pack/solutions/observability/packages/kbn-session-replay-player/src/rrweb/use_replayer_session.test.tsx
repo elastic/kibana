@@ -131,6 +131,56 @@ describe('useReplayerSession', () => {
     expect(sessions).toHaveLength(0);
   });
 
+  it('reports an error when rrweb fails to load', async () => {
+    const failure = new Error('chunk failed to load');
+    const onError = jest.fn();
+    const loadSessionFactory = jest.fn(async () => {
+      throw failure;
+    });
+    const { result, rerender, args, onSession } = setup({ loadSessionFactory, onError });
+    feed(result, events.slice(0, 6));
+
+    rerender({ ...args, ready: true, loadSessionFactory, onError });
+    await flush();
+
+    expect(onError).toHaveBeenCalledWith(failure);
+    expect(onSession).not.toHaveBeenCalledWith(expect.anything());
+  });
+
+  it('reports an error when the session cannot be created', async () => {
+    const onError = jest.fn();
+    const loadSessionFactory = jest.fn(async () => () => {
+      throw new Error('cannot build');
+    });
+    const { result, rerender, args } = setup({ loadSessionFactory, onError });
+    feed(result, events.slice(0, 6));
+
+    rerender({ ...args, ready: true, loadSessionFactory, onError });
+    await flush();
+
+    expect(onError).toHaveBeenCalledWith(new Error('cannot build'));
+  });
+
+  it('does not report a failure that arrives after the owner is gone', async () => {
+    let fail: () => void = () => undefined;
+    const onError = jest.fn();
+    const loadSessionFactory = jest.fn(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          fail = () => reject(new Error('late'));
+        })
+    );
+    const { result, rerender, args, unmount } = setup({ loadSessionFactory, onError });
+    feed(result, events.slice(0, 6));
+    rerender({ ...args, ready: true, loadSessionFactory, onError });
+
+    unmount();
+    fail();
+    await flush();
+
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('rebuilds the session when the recording changes', async () => {
     const { result, rerender, args, sessions } = setup();
     feed(result, events.slice(0, 6));

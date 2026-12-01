@@ -26,6 +26,8 @@ export type PlayerPhase =
       readonly loading: LoadingState;
       /** Offset the user asked for while it was not loaded yet; set while buffering. */
       readonly seekTargetMs?: number;
+      /** What playback does once the target of a buffering seek has loaded; set while buffering. */
+      readonly resumePlayback?: 'playing' | 'paused';
     };
 
 export type PlayerAction =
@@ -65,11 +67,16 @@ const settleBuffering = (phase: ReadyPhase, loadedEndMs: number | undefined): Re
   const targetLoaded =
     seekTargetMs !== undefined && loadedEndMs !== undefined && loadedEndMs >= seekTargetMs;
   if (targetLoaded) {
-    return { ...phase, playback: 'playing', seekTargetMs: undefined };
+    return {
+      ...phase,
+      playback: phase.resumePlayback ?? 'playing',
+      seekTargetMs: undefined,
+      resumePlayback: undefined,
+    };
   }
   return isLoadingMore(phase.loading)
     ? phase
-    : { ...phase, playback: 'paused', seekTargetMs: undefined };
+    : { ...phase, playback: 'paused', seekTargetMs: undefined, resumePlayback: undefined };
 };
 
 const withLoading = (phase: ReadyPhase, loading: LoadingState): ReadyPhase => ({
@@ -140,12 +147,12 @@ export const playerReducer = (phase: PlayerPhase, action: PlayerAction): PlayerP
 
     case 'play':
       return phase.kind === 'ready' && phase.playback !== 'buffering'
-        ? { ...phase, playback: 'playing', seekTargetMs: undefined }
+        ? { ...phase, playback: 'playing', seekTargetMs: undefined, resumePlayback: undefined }
         : phase;
 
     case 'pause':
       return phase.kind === 'ready' && phase.playback !== 'ended'
-        ? { ...phase, playback: 'paused', seekTargetMs: undefined }
+        ? { ...phase, playback: 'paused', seekTargetMs: undefined, resumePlayback: undefined }
         : phase;
 
     case 'seek': {
@@ -154,19 +161,27 @@ export const playerReducer = (phase: PlayerPhase, action: PlayerAction): PlayerP
       }
       const beyondLoaded = action.loadedEndMs === undefined || action.offsetMs > action.loadedEndMs;
       if (beyondLoaded && (isLoadingMore(phase.loading) || phase.loading === 'awaitingContinue')) {
-        return { ...phase, playback: 'buffering', seekTargetMs: action.offsetMs };
+        // A seek that waits for pages carries on as the player was: paused stays paused.
+        const resumePlayback =
+          phase.playback === 'buffering'
+            ? phase.resumePlayback
+            : phase.playback === 'paused'
+              ? 'paused'
+              : 'playing';
+        return { ...phase, playback: 'buffering', seekTargetMs: action.offsetMs, resumePlayback };
       }
       return {
         ...phase,
         playback:
           phase.playback === 'ended' || phase.playback === 'buffering' ? 'paused' : phase.playback,
         seekTargetMs: undefined,
+        resumePlayback: undefined,
       };
     }
 
     case 'finished':
       return phase.kind === 'ready'
-        ? { ...phase, playback: 'ended', seekTargetMs: undefined }
+        ? { ...phase, playback: 'ended', seekTargetMs: undefined, resumePlayback: undefined }
         : phase;
 
     default:

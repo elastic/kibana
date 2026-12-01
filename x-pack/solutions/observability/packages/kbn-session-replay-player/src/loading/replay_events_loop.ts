@@ -102,7 +102,9 @@ export class ReplayEventsLoop {
     this.running = true;
     try {
       while (!this.aborted) {
-        if (this.playableCount >= this.nextThreshold) {
+        // A recording is not cut short before its first frame: with nothing to play, there would
+        // be nothing to show while the user decides whether to carry on.
+        if (this.playableCount >= this.nextThreshold && this.hasPlayablePrefix) {
           this.options.onSizeThreshold();
           return;
         }

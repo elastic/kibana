@@ -168,9 +168,13 @@ describe('playerReducer', () => {
       });
     });
 
-    it('resumes playing once the loaded range reaches the buffering target', () => {
+    it('resumes playing once the loaded range reaches the target, when it was playing', () => {
       const phase = run(
-        [{ type: 'seek', offsetMs: 9_000, loadedEndMs: 5_000 }, loaded({ loadedEndMs: 7_000 })],
+        [
+          { type: 'play' },
+          { type: 'seek', offsetMs: 9_000, loadedEndMs: 5_000 },
+          loaded({ loadedEndMs: 7_000 }),
+        ],
         ready()
       );
       expect(phase).toMatchObject({ playback: 'buffering', seekTargetMs: 9_000 });
@@ -178,7 +182,45 @@ describe('playerReducer', () => {
       expect(run([loaded({ loadedEndMs: 9_500 })], phase)).toMatchObject({
         playback: 'playing',
         seekTargetMs: undefined,
+        resumePlayback: undefined,
       });
+    });
+
+    it('stays paused once the loaded range reaches the target, when it was paused', () => {
+      const phase = run(
+        [{ type: 'seek', offsetMs: 9_000, loadedEndMs: 5_000 }, loaded({ loadedEndMs: 7_000 })],
+        ready()
+      );
+
+      expect(run([loaded({ loadedEndMs: 9_500 })], phase)).toMatchObject({
+        playback: 'paused',
+        seekTargetMs: undefined,
+        resumePlayback: undefined,
+      });
+    });
+
+    it('keeps what to resume to when the seek target changes while buffering', () => {
+      const phase = run(
+        [
+          { type: 'play' },
+          { type: 'seek', offsetMs: 9_000, loadedEndMs: 5_000 },
+          { type: 'seek', offsetMs: 9_500, loadedEndMs: 5_000 },
+        ],
+        ready()
+      );
+
+      expect(run([loaded({ loadedEndMs: 9_900 })], phase)).toMatchObject({ playback: 'playing' });
+    });
+
+    it('resumes playing when playback had reached the end of what was loaded', () => {
+      const ended = run([{ type: 'finished' }], ready());
+
+      expect(
+        run(
+          [{ type: 'seek', offsetMs: 5_001, loadedEndMs: 5_000 }, loaded({ loadedEndMs: 9_000 })],
+          ended
+        )
+      ).toMatchObject({ playback: 'playing' });
     });
 
     it('stops buffering and pauses when loading ends before the target', () => {
@@ -234,7 +276,11 @@ describe('playerReducer', () => {
 
     it('keeps buffering while the user decides, and resumes after continuing', () => {
       const asking = run(
-        [{ type: 'seek', offsetMs: 9_000, loadedEndMs: 5_000 }, { type: 'sizeThresholdReached' }],
+        [
+          { type: 'play' },
+          { type: 'seek', offsetMs: 9_000, loadedEndMs: 5_000 },
+          { type: 'sizeThresholdReached' },
+        ],
         ready()
       );
       expect(asking).toMatchObject({ playback: 'buffering', loading: 'awaitingContinue' });

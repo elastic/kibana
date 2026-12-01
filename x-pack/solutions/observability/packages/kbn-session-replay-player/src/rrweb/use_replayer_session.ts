@@ -30,6 +30,8 @@ export interface UseReplayerSessionArgs {
   initialOffsetMs?: number;
   callbacks: ReplayerSessionCallbacks;
   onSession: (session: ReplayerSession | undefined) => void;
+  /** Called when rrweb fails to load or a session cannot be created. */
+  onError?: (error: Error) => void;
   loadSessionFactory?: LoadSessionFactory;
 }
 
@@ -51,12 +53,20 @@ export const useReplayerSession = ({
   initialOffsetMs = 0,
   callbacks,
   onSession,
+  onError,
   loadSessionFactory = loadRrwebSessionFactory,
 }: UseReplayerSessionArgs): UseReplayerSessionResult => {
   const pending = useRef<ReplayEvent[]>([]);
   const sessionRef = useRef<ReplayerSession>();
-  const latest = useRef({ speed, initialOffsetMs, callbacks, onSession, loadSessionFactory });
-  latest.current = { speed, initialOffsetMs, callbacks, onSession, loadSessionFactory };
+  const latest = useRef({
+    speed,
+    initialOffsetMs,
+    callbacks,
+    onSession,
+    onError,
+    loadSessionFactory,
+  });
+  latest.current = { speed, initialOffsetMs, callbacks, onSession, onError, loadSessionFactory };
 
   useEffect(() => {
     pending.current = [];
@@ -90,9 +100,10 @@ export const useReplayerSession = ({
         created.pause(latest.current.initialOffsetMs);
         latest.current.onSession(created);
       })
-      .catch(() => {
-        // A failed import or construction leaves the player without a session; the host-visible
-        // state stays what the loader reports.
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          latest.current.onError?.(error instanceof Error ? error : new Error(String(error)));
+        }
       });
 
     return () => {

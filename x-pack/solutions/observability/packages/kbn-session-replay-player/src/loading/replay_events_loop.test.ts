@@ -239,6 +239,29 @@ describe('ReplayEventsLoop', () => {
     });
   });
 
+  describe('size threshold before the first frame', () => {
+    it('carries on past the threshold until the recording is playable, then asks', async () => {
+      const events = [
+        ...Array.from({ length: 6 }, (_, index) => clickEvent(T0 + index)),
+        metaEvent(T0 + 10),
+        fullSnapshotEvent(T0 + 11),
+        ...Array.from({ length: 6 }, (_, index) => clickEvent(T0 + 20 + index)),
+      ];
+      const loader = createInMemoryLoader(events, { pageSize: 2 });
+      const { loop, recorder } = createLoop({
+        loadEvents: loader.loadEvents,
+        sizeThresholdEvents: 4,
+      });
+
+      loop.start();
+      await until(() => recorder.thresholds === 1);
+
+      expect(recorder.batches.at(-1)?.hasPlayablePrefix).toBe(true);
+      expect(recorder.batches.some(({ hasPlayablePrefix }) => !hasPlayablePrefix)).toBe(true);
+      expect(recorder.batches.some(({ complete }) => complete)).toBe(false);
+    });
+  });
+
   describe('abort', () => {
     it('aborts the request in flight and delivers nothing afterwards', async () => {
       let received: AbortSignal | undefined;

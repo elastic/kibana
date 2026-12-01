@@ -489,16 +489,54 @@ describe('SessionReplayPlayer', () => {
     });
   });
 
+  describe('when rrweb cannot start', () => {
+    it('says so with an action that starts the player over', async () => {
+      const onRestart = jest.fn();
+      setup({
+        props: {
+          onRestart,
+          internals: {
+            loadSessionFactory: async () => {
+              throw new Error('Loading chunk failed');
+            },
+          },
+        },
+      });
+
+      expect(await screen.findByTestId('sessionReplayFailed')).toBeInTheDocument();
+      expect(screen.getByText('Loading chunk failed')).toBeInTheDocument();
+      expect(screen.queryByRole('slider', { name: 'Replay position' })).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('sessionReplayRetry'));
+
+      expect(onRestart).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('events that have not loaded yet', () => {
-    it('waits for a seek target and then plays from it', async () => {
+    it('waits for a seek target and then plays from it, when it was playing', async () => {
+      const { sessions } = setup({ pageSize: 4, latencyMs: 200, withMeta: true });
+      await untilReady();
+      const session = () => sessions.filter((s) => !s.destroyed())[0];
+      fireEvent.click(screen.getByTestId('sessionReplayPlay'));
+
+      fireEvent.keyDown(slider(), { key: 'End' });
+
+      await waitFor(() => expect(session().calls).toContain('play:9000'));
+      expect(screen.queryByTestId('sessionReplayBuffering')).not.toBeInTheDocument();
+    });
+
+    it('waits for a seek target and stays paused there, when it was paused', async () => {
       const { sessions } = setup({ pageSize: 4, latencyMs: 200, withMeta: true });
       await untilReady();
       const session = () => sessions.filter((s) => !s.destroyed())[0];
 
       fireEvent.keyDown(slider(), { key: 'End' });
 
-      await waitFor(() => expect(session().calls).toContain('play:9000'));
+      await waitFor(() => expect(session().calls).toContain('pause:9000'));
+      expect(session().calls).not.toContain('play:9000');
       expect(screen.queryByTestId('sessionReplayBuffering')).not.toBeInTheDocument();
+      expect(screen.getByTestId('sessionReplayPlay')).toBeInTheDocument();
     });
 
     it('shows that it is waiting while the target loads', async () => {

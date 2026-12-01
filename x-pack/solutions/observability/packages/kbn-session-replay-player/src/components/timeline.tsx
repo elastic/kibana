@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { mathWithUnits, useEuiTheme } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
@@ -22,6 +22,9 @@ import { TimelineMarker, markerOffsetOf } from './timeline_marker';
 import { timelineStyles } from './timeline.styles';
 import { offsetForKey } from './timeline_keyboard';
 import { useElementSize } from './use_element_size';
+
+const NO_MARKERS: readonly ReplayMarker[] = [];
+const NO_LINE_SEGMENTS: ReturnType<typeof layoutLineSegments> = { segments: [], breaks: [] };
 
 export interface TimelineProps {
   offsetMs: number;
@@ -111,7 +114,7 @@ export const Timeline = ({
   durationMs,
   loadedEndMs,
   startTimestamp,
-  markers = [],
+  markers = NO_MARKERS,
   markerStyles,
   idleRanges = [],
   onSeek,
@@ -128,24 +131,33 @@ export const Timeline = ({
   const loaded =
     loadedEndMs === undefined || safeDuration === 0 ? 1 : Math.min(loadedEndMs / safeDuration, 1);
 
-  const layoutOptions =
-    startTimestamp === undefined
-      ? undefined
-      : {
-          startTimestamp,
-          endTimestamp: startTimestamp + safeDuration,
-          widthPx: railWidth,
-          styles: markerStyles,
-        };
-  const buckets = layoutOptions ? layoutMarkerLanes(markers, layoutOptions) : [];
+  // The layout depends on the markers and the size of the bar, not on the playhead, which moves
+  // several times a second during playback.
+  const layoutOptions = useMemo(
+    () =>
+      startTimestamp === undefined
+        ? undefined
+        : {
+            startTimestamp,
+            endTimestamp: startTimestamp + safeDuration,
+            widthPx: railWidth,
+            styles: markerStyles,
+          },
+    [startTimestamp, safeDuration, railWidth, markerStyles]
+  );
+  const buckets = useMemo(
+    () => (layoutOptions ? layoutMarkerLanes(markers, layoutOptions) : []),
+    [markers, layoutOptions]
+  );
   const hasStartGap = buckets.some(isIconAtStart);
   /** Centres an icon at the start in the extra room before the line. */
   const startIconOffset = mathWithUnits(theme.euiTheme.size.base, (gap) => gap / -2);
   const aboveReachPx = laneReachPx(buckets, 'above');
   const belowReachPx = laneReachPx(buckets, 'below');
-  const { segments, breaks } = layoutOptions
-    ? layoutLineSegments(markers, layoutOptions)
-    : { segments: [], breaks: [] };
+  const { segments, breaks } = useMemo(
+    () => (layoutOptions ? layoutLineSegments(markers, layoutOptions) : NO_LINE_SEGMENTS),
+    [markers, layoutOptions]
+  );
   const hasSegments = segments.length > 0;
 
   const paintedIdleRanges =
