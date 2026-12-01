@@ -128,6 +128,7 @@ export default function alertTests({ getService }: FtrProviderContext) {
           ruleTypeName: 'Test: Always Firing',
           muteAll: false,
           snoozeSchedule: [],
+          apiKeyCreatedByUser: false,
         });
 
         before(async () => {
@@ -476,6 +477,7 @@ instanceStateValue: true
             ruleTypeName: 'Test: Always Firing',
             muteAll: false,
             snoozeSchedule: [],
+            apiKeyCreatedByUser: false,
           });
 
           // @ts-expect-error _source: unknown
