@@ -43,17 +43,17 @@ If the listener doesn't support TCPS, set **TLS** to **Disabled** in the connect
 
 You can't route the connector through an HTTP proxy. If `xpack.actions.proxyUrl` applies to the listener, the connector refuses to connect instead of bypassing the proxy. Add the host name to `xpack.actions.proxyBypassHosts` to allow a direct connection.
 
-## Get connection details [oracle-api-credentials]
+## Create connectors in {{kib}} [define-oracle-ui]
+
+You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
+
+### Get connection details [oracle-api-credentials]
 
 To collect the details you'll need to configure the connection:
 
 1. Confirm the database has a listener on a TCP port that {{kib}} can reach, and note the service name it registers (for example, from `SELECT SYS_CONTEXT('USERENV', 'SERVICE_NAME') FROM DUAL`).
 2. Create a database user with the permissions you want {{kib}} to have (refer to [Database user permissions](#oracle-security)).
 3. Note the host name, the port, the service name, and the user credentials.
-
-## Create connectors in {{kib}} [define-oracle-ui]
-
-You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
 ### Connector configuration [oracle-connector-configuration]
 
@@ -86,7 +86,7 @@ While you create or edit the connector in {{kib}}, select **Test** in the connec
 The Oracle Database connector has the following actions:
 
 Query
-:   Run a read-only SQL query against the database. The action returns at most `maxRows` rows, stops at the {{kib}} maximum response size (`xpack.actions.maxResponseContentLength`), and marks the result as truncated when more rows exist. Refer to [Query result formats](#oracle-query-results) for how it returns dates and large objects.
+:   Run a read-only SQL query against the database. The action returns at most `maxRows` rows, stops at the {{kib}} maximum response size (`xpack.actions.maxResponseContentLength`), and marks the result as truncated when more rows exist. Refer to [Query result formats](#oracle-query-results) for how it returns dates and large objects. If you drop, re-create, or truncate a table and query it within a couple of seconds, the action can fail with `ORA-01466: unable to read data - table definition has changed`. Run the query again.
     - **sql** (required): The `SELECT` or `WITH` query to run. Use `FETCH FIRST n ROWS ONLY` to limit results, because `LIMIT` is not valid in Oracle SQL. Don't include a trailing semicolon.
     - **maxRows** (optional): Maximum number of rows to return (1 to 1,000, default: 100).
 
@@ -116,7 +116,7 @@ The **Query** and **Search Rows** actions return values as follows:
 
 - `DATE` and `TIMESTAMP` values are wall-clock strings without a time zone, such as `2026-01-02T03:04:05`.
 - Timestamps with a time zone are UTC instants that end in `Z`.
-- If the {{kib}} host's time zone observes daylight saving time, a `DATE` or `TIMESTAMP` value in the skipped hour of the spring clock change doesn't exist in that zone. The action returns it one hour later than stored.
+- If the {{kib}} host's time zone observes daylight saving time, a `DATE` or `TIMESTAMP` value in the hour that the spring clock change skips comes back one hour later than stored.
 - Text large object (LOB) values are cut at 10,000 characters.
 - Binary LOB values are described, not returned.
 
@@ -147,7 +147,7 @@ Grant `SELECT` on each table or view you want the connector to see. The schema d
 The **Query** action enforces read-only access in two ways:
 
 - It accepts only `SELECT` and `WITH` statements. It rejects statements separated by a semicolon, `SELECT ... FOR UPDATE`, inline `WITH FUNCTION` or `WITH PROCEDURE` declarations, database links, and the `UTL_*` and `DBMS_*` packages.
-- It runs each query in a read-only transaction, so Oracle rejects data changes made by the query itself. If a query reads a table right after a schema change to that table, the connector retries it.
+- It runs each query in a read-only transaction, so Oracle rejects data changes made by the query itself.
 
 Neither measure stops a function that the user is allowed to run from changing data, for example one that runs as an autonomous transaction.
 
