@@ -167,8 +167,8 @@ export const CiscoDuo: ConnectorSpec = {
     '- Call `getTelephonyLogs` for SMS and phone call event investigation.',
     '',
     '### Step-up authentication (requires Auth API credentials)',
-    '1. Call `preauthUser` to check available factors and devices.',
-    '2. Call `authenticate` with the chosen factor and device to challenge the user.',
+    "1. Call `preauthUser` to check a user's enrollment state and available factors.",
+    '   (`authenticate` is workflow-only and cannot be called here — trigger a workflow step to send the challenge.)',
     '',
     '### Pagination',
     '- List endpoints (listUsers, listGroups, listUserPhones, listUserGroups, listUserTokens) use offset-based pagination: pass offset and limit.',
@@ -561,11 +561,9 @@ export const CiscoDuo: ConnectorSpec = {
       scope: 'write',
       description:
         'Send a second-factor authentication request to a Duo user via the Auth API. ' +
-        'For push and phone factors, the connector waits (up to ~60 s) for the user to ' +
-        'respond and returns the result (allow, deny, or fraud); if Duo does not return a ' +
-        'terminal result before the timeout, the step fails — handle that on the workflow ' +
-        'error path. For sms, a one-time code is sent to the device; the step returns ' +
-        'immediately without verification. ' +
+        'The connector waits (up to ~60 s) for the user to respond and returns the result ' +
+        '(allow, deny, or fraud); if Duo does not return a terminal result before the ' +
+        'timeout, the step fails — handle that on the workflow error path. ' +
         'Requires Auth API credentials to be configured.',
       input: AuthenticateInputSchema,
       handler: async (ctx, input: AuthenticateInput) => {

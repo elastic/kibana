@@ -358,7 +358,7 @@ describe('Cisco Duo connector', () => {
       expect(request.mock.calls[0][0].data).not.toContain('async=1');
     });
 
-    it('handles synchronous passcode response', async () => {
+    it('returns allow result for push factor', async () => {
       const request = jest.fn().mockResolvedValue(
         OK_RESPONSE({
           result: 'allow',
@@ -369,8 +369,8 @@ describe('Cisco Duo connector', () => {
       const ctx = mockCtx({ request });
       const result = await CiscoDuo.actions.authenticate.handler(ctx, {
         user_id: 'DU1234',
-        factor: 'passcode' as const,
-        passcode: '123456',
+        factor: 'push' as const,
+        device: 'auto',
       });
       expect(result).toEqual({
         response: { result: 'allow', status: 'allow', status_msg: 'Success. Logging you in...' },
@@ -447,8 +447,23 @@ describe('Cisco Duo connector', () => {
           sort: 'ts:desc',
         })
       );
-      // maxtime defaults to Date.now() when omitted — confirm it was sent
-      expect(callConfig.params.maxtime).toBeDefined();
+    });
+
+    it('defaults maxtime to Date.now() when omitted', async () => {
+      const FIXED_NOW = 1700000060000;
+      jest.useFakeTimers();
+      jest.setSystemTime(FIXED_NOW);
+      try {
+        const request = jest
+          .fn()
+          .mockResolvedValue(OK_RESPONSE({ authlogs: [], metadata: { total_objects: 0 } }));
+        const ctx = mockCtx({ request });
+        await CiscoDuo.actions.getAuthenticationLogs.handler(ctx, { mintime: 1700000000000 });
+        const callConfig = request.mock.calls[0][0];
+        expect(callConfig.params.maxtime).toBe(String(FIXED_NOW));
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('uses repeat encoding for array filters (users, results, factors)', async () => {
@@ -487,6 +502,23 @@ describe('Cisco Duo connector', () => {
         'https://api-test1234.duosecurity.com/admin/v2/logs/activity'
       );
     });
+
+    it('defaults maxtime to Date.now() when omitted', async () => {
+      const FIXED_NOW = 1700000060000;
+      jest.useFakeTimers();
+      jest.setSystemTime(FIXED_NOW);
+      try {
+        const request = jest
+          .fn()
+          .mockResolvedValue(OK_RESPONSE({ items: [], metadata: { total_objects: 0 } }));
+        const ctx = mockCtx({ request });
+        await CiscoDuo.actions.getAdministratorLogs.handler(ctx, { mintime: 1700000000000 });
+        const callConfig = request.mock.calls[0][0];
+        expect(callConfig.params.maxtime).toBe(String(FIXED_NOW));
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   describe('getTelephonyLogs', () => {
@@ -500,6 +532,23 @@ describe('Cisco Duo connector', () => {
       expect(request.mock.calls[0][0].url).toBe(
         'https://api-test1234.duosecurity.com/admin/v2/logs/telephony'
       );
+    });
+
+    it('defaults maxtime to Date.now() when omitted', async () => {
+      const FIXED_NOW = 1700000060000;
+      jest.useFakeTimers();
+      jest.setSystemTime(FIXED_NOW);
+      try {
+        const request = jest
+          .fn()
+          .mockResolvedValue(OK_RESPONSE({ items: [], metadata: { total_objects: 0 } }));
+        const ctx = mockCtx({ request });
+        await CiscoDuo.actions.getTelephonyLogs.handler(ctx, { mintime: 1700000000000 });
+        const callConfig = request.mock.calls[0][0];
+        expect(callConfig.params.maxtime).toBe(String(FIXED_NOW));
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 
@@ -857,7 +906,8 @@ describe('Cisco Duo connector', () => {
 
     it('authenticate schema rejects the passcode factor (OTPs logged in step history)', () => {
       const schema = CiscoDuo.actions.authenticate.input;
-      const result = schema.safeParse({ user_id: 'DU1', factor: 'passcode' });
+      // Even with a valid passcode value, the factor enum does not include 'passcode'
+      const result = schema.safeParse({ user_id: 'DU1', factor: 'passcode', passcode: '123456' });
       expect(result.success).toBe(false);
     });
 
