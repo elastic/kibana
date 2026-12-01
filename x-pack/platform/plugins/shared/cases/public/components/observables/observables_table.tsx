@@ -78,6 +78,8 @@ const getColumns = (
     name: i18n.OBSERVABLE_TYPE,
     field: 'typeKey',
     sortable: true,
+    // With the table sized by content, widths are minimums: built-in type labels stay on one line.
+    width: '100px',
     'data-test-subj': 'cases-observables-table-type',
     render: (typeKey: string) => (
       <ObservableTypeLabel typeKey={typeKey} observableTypes={observableTypes} />
@@ -92,6 +94,8 @@ const getColumns = (
     name: i18n.DATE_ADDED,
     field: 'createdAt',
     sortable: true,
+    // Keeps the date and time on one line.
+    width: '150px',
     'data-test-subj': 'cases-observables-table-date-added',
     dataType: 'date',
   },
@@ -99,7 +103,7 @@ const getColumns = (
     name: i18n.OBSERVABLE_ACTIONS,
     field: 'actions',
     'data-test-subj': 'cases-observables-table-actions',
-    width: '120px',
+    width: '80px',
     actions: [
       {
         name: i18n.OBSERVABLE_ACTIONS,
@@ -244,9 +248,11 @@ export const ObservablesTable = ({
           </EuiFilterGroup>
         }
       />
-      <EuiSpacer size="xs" />
+      <EuiSpacer size="s" />
       <EuiBasicTable
         tableCaption={i18n.OBSERVABLES_TABLE}
+        // Sizes the columns by their content: long values get room, short dates and types stay on one line.
+        tableLayout="auto"
         items={observables}
         itemId="id"
         rowHeader="id"
@@ -268,18 +274,21 @@ export const ObservablesTable = ({
       />
       {/* Kept on a later page that failed to load, so Previous still leads back. */}
       {(list.total > 0 || list.hasPreviousPage) && (
-        <ObservablesPagination
-          pageIndex={list.pageIndex}
-          pageSize={list.pageSize}
-          total={list.total}
-          pageItemCount={observables.length}
-          hasPreviousPage={list.hasPreviousPage}
-          hasNextPage={list.hasNextPage}
-          isPreviousData={list.isPreviousData}
-          goToPreviousPage={list.goToPreviousPage}
-          goToNextPage={list.goToNextPage}
-          setPageSize={list.setPageSize}
-        />
+        <>
+          <EuiSpacer size="s" />
+          <ObservablesPagination
+            pageIndex={list.pageIndex}
+            pageSize={list.pageSize}
+            total={list.total}
+            pageItemCount={observables.length}
+            hasPreviousPage={list.hasPreviousPage}
+            hasNextPage={list.hasNextPage}
+            isPreviousData={list.isPreviousData}
+            goToPreviousPage={list.goToPreviousPage}
+            goToNextPage={list.goToNextPage}
+            setPageSize={list.setPageSize}
+          />
+        </>
       )}
     </>
   );
