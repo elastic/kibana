@@ -8,14 +8,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Criteria, EuiBasicTableColumn, EuiTableSelectionType } from '@elastic/eui';
 
-import {
-  EuiBasicTable,
-  EuiEmptyPrompt,
-  EuiFilterGroup,
-  EuiSkeletonText,
-  EuiSpacer,
-  EuiText,
-} from '@elastic/eui';
+import { EuiBasicTable, EuiEmptyPrompt, EuiSkeletonText, EuiSpacer, EuiText } from '@elastic/eui';
 
 import { OBSERVABLE_TYPES_BUILTIN } from '../../../common/constants';
 import type { ObservableSortField } from '../../../common/types/api';
@@ -30,7 +23,7 @@ import { ObservablesPagination } from './observables_pagination';
 import type { ObservablesList } from './use_observables_list';
 import { useCanRunCaseWorkflow } from '../workflows/use_run_case_workflow';
 import { useCasesContext } from '../cases_context/use_cases_context';
-import { MultiSelectFilter } from '../all_cases/components/multi_select_filter';
+import { ObservableTypeFilter } from './observable_type_filter';
 
 const SORT_FIELDS: ReadonlySet<string> = new Set<ObservableSortField>([
   'createdAt',
@@ -39,8 +32,6 @@ const SORT_FIELDS: ReadonlySet<string> = new Set<ObservableSortField>([
 ]);
 
 const isSortField = (field: string): field is ObservableSortField => SORT_FIELDS.has(field);
-
-const TYPE_FILTER_ID = 'observableType';
 
 /** A custom type deleted from the case settings leaves its observables with an unknown key. */
 const ObservableTypeLabel = ({
@@ -205,15 +196,6 @@ export const ObservablesTable = ({
     () => [...OBSERVABLE_TYPES_BUILTIN, ...currentConfiguration.observableTypes],
     [currentConfiguration.observableTypes]
   );
-  const typeFilterOptions = useMemo(
-    () => observableTypes.map(({ key, label }) => ({ key, label })),
-    [observableTypes]
-  );
-  const onTypeFilterChange = useCallback(
-    ({ selectedOptionKeys }: { selectedOptionKeys: string[] }) =>
-      setSelectedTypeKeys(selectedOptionKeys),
-    [setSelectedTypeKeys]
-  );
 
   const columns = useMemo(
     () => getColumns(caseData, observableTypes, canRunWorkflow),
@@ -236,16 +218,11 @@ export const ObservablesTable = ({
         canRunWorkflow={canRunWorkflow}
         onBulkActionSuccess={onBulkActionSuccess}
         filters={
-          <EuiFilterGroup compressed>
-            <MultiSelectFilter
-              id={TYPE_FILTER_ID}
-              buttonLabel={i18n.FILTER_OBSERVABLES_BY_TYPE}
-              options={typeFilterOptions}
-              selectedOptionKeys={selectedTypeKeys}
-              onChange={onTypeFilterChange}
-              isLoading={loadingCaseConfigure}
-            />
-          </EuiFilterGroup>
+          <ObservableTypeFilter
+            customTypes={currentConfiguration.observableTypes}
+            selectedTypeKeys={selectedTypeKeys}
+            onChange={setSelectedTypeKeys}
+          />
         }
       />
       <EuiSpacer size="s" />
