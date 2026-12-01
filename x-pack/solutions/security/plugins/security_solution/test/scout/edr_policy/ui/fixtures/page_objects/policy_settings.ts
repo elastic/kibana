@@ -17,7 +17,7 @@ export class PolicySettingsPage {
   constructor(private readonly page: ScoutPage) {
     this.saveButton = this.page.testSubj.locator('policyDetailsSaveButton');
     this.malwareProtectionSwitch = this.page.testSubj.locator(
-      'endpointPolicyForm-perOsMalware-enableDisableSwitch'
+      'endpointPolicyForm-malware-enableDisableSwitch'
     );
     this.protectionUpdatesTab = this.page.testSubj.locator('policyProtectionUpdatesTab');
   }
