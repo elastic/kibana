@@ -115,9 +115,9 @@ apiTest.describe(
         if (!defaultSpace.body.last_run_at) {
           const { cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin');
           await tickUntilRun(apiClient, adminCookie);
-          const { ranSince } = await readHealthAfterRun({ apiClient, cookieHeader, since: 0 });
-          expect(ranSince).toBe(true);
         }
+        const { ranSince } = await readHealthAfterRun({ apiClient, cookieHeader, since: 0 });
+        expect(ranSince).toBe(true);
 
         const response = await readHealth(apiClient, cookieHeader, `s/${OTHER_SPACE_ID}/`);
 
