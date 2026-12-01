@@ -4,6 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import type { ReactNode } from 'react';
 import React from 'react';
 
 import { EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
@@ -19,6 +20,10 @@ import * as i18n from './translations';
 
 export interface ObservablesUtilityBarProps {
   caseData: CaseUI;
+  /** How many observables match the search and filters, across every page. */
+  totalObservables: number;
+  /** Filter controls shown before the count. */
+  filters?: ReactNode;
   isLoading: boolean;
   onExtractObservablesChanged: (isOn: boolean) => void;
   /** Currently selected observables for bulk operations. */
@@ -31,6 +36,8 @@ export interface ObservablesUtilityBarProps {
 
 export const ObservablesUtilityBar = ({
   caseData,
+  totalObservables,
+  filters,
   isLoading,
   onExtractObservablesChanged,
   selectedObservables,
@@ -43,10 +50,11 @@ export const ObservablesUtilityBar = ({
 
   return (
     <EuiFlexGroup alignItems="center" gutterSize="xs">
+      {filters != null && <EuiFlexItem grow={false}>{filters}</EuiFlexItem>}
       <EuiFlexItem>
-        {caseData.observables.length > 0 && (
+        {totalObservables > 0 && (
           <EuiText size="xs" color="subdued" data-test-subj="cases-observables-table-results-count">
-            {i18n.SHOWING_OBSERVABLES(caseData.observables.length)}
+            {i18n.SHOWING_OBSERVABLES(totalObservables)}
           </EuiText>
         )}
       </EuiFlexItem>

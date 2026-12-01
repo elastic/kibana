@@ -66,7 +66,7 @@ export const AttachmentTypeFilter = React.memo<AttachmentTypeFilterProps>(
       const observablesOption =
         observablesAuthorized &&
         isObservablesFeatureEnabled &&
-        caseData.observables.length > 0 &&
+        (caseData.totalObservables ?? caseData.observables.length) > 0 &&
         !excluded.has(OBSERVABLES_FILTER_ID)
           ? [{ key: OBSERVABLES_FILTER_ID, label: i18n.OBSERVABLES }]
           : [];
@@ -78,7 +78,8 @@ export const AttachmentTypeFilter = React.memo<AttachmentTypeFilterProps>(
       availableTypes,
       observablesAuthorized,
       isObservablesFeatureEnabled,
-      caseData.observables,
+      caseData.totalObservables,
+      caseData.observables.length,
       excluded,
     ]);
 
