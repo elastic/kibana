@@ -1318,14 +1318,16 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
       },
     },
     // The inner null filter runs after the outer rank, so documents without `memory` still count
-    // towards the outer top N, while no null `memory` row takes an inner slot.
+    // towards the outer top N, while no null `memory` row takes an inner slot. Outer size is 4
+    // because only elastic-elastic-elastic.org has `memory` in this archive; size 2 (the two
+    // busiest hosts) yields an empty result after the inner null filter.
     {
       group: 'top_n',
       dataset: logs,
       description: 'two terms with a sparse inner field exclude the inner null group',
       columns: {
         col1: terms('host.keyword', {
-          size: 2,
+          size: 4,
           orderBy: { type: 'column', columnId: 'col3' },
           orderDirection: 'desc',
         }),
@@ -1343,13 +1345,18 @@ export const buildTopNCases = (): EsqlConversionCase[] => {
           field: 'host.keyword',
           score: 'rank_host_keyword = COUNT(*)',
           sort: 'rank_host_keyword DESC, host.keyword ASC',
-          size: 2,
+          size: 4,
         })} | INLINE STATS rank_host_keyword = COUNT(*) BY host.keyword | WHERE memory IS NOT NULL | STATS COUNT(*) BY rank_host_keyword, host.keyword, memory | SORT \`COUNT(*)\` DESC, memory ASC | LIMIT 2 BY host.keyword | SORT rank_host_keyword DESC, host.keyword ASC, \`COUNT(*)\` DESC, memory ASC | DROP rank_host_keyword`,
         columnNames: ['COUNT(*)', 'host.keyword', 'memory'],
         expectedSourceIds: {
           'COUNT(*)': ['col3'],
           'host.keyword': ['col1'],
           memory: ['col2'],
+        },
+        expectedLastRow: {
+          'host.keyword': 'elastic-elastic-elastic.org',
+          memory: 0,
+          'COUNT(*)': 12,
         },
       },
     },
