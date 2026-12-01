@@ -16,7 +16,6 @@ const SUMMARY = createRunSummary({
   startedAt: 0,
   endedAt: 100,
   result: { run_id: 'run-1', status: 'busy', strategies: [] },
-  isAborted: false,
 });
 
 describe('RunSummaryStore', () => {

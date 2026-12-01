@@ -12,7 +12,7 @@ import type { StrategyRunResult } from './tick';
  * - `ok`: every due strategy covered its window.
  * - `partial`: some due strategies failed.
  * - `failed`: every due strategy failed, or the run threw before it finished.
- * - `aborted`: the caller cancelled the run before every due strategy finished.
+ * - `aborted`: the caller cancelled the run and a strategy failed because of it.
  * - `busy`: another run held the space, so this one did nothing.
  * - `paused`: the space is paused (#2086).
  */
