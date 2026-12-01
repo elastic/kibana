@@ -20,9 +20,7 @@ import {
   type UniversalSearchSectionHandlers,
 } from './use_universal_search_section';
 
-interface UseRuleCreateSearchOptions
-  extends UniversalSearchSectionHandlers,
-    TemplatesSearchSectionHandlers {
+export interface UseRuleCreateSearchOptions extends UniversalSearchSectionHandlers, TemplatesSearchSectionHandlers {
   /** Called before the typed text is sent to the agent, to close the create rule flyout. */
   onClose: () => void;
 }

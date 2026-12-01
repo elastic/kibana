@@ -24,8 +24,14 @@ const mockGetUrlForApp = jest.fn((appId: string, options?: { path?: string }) =>
 const mockDocTitleChange = jest.fn();
 const mockFindItems = jest.fn();
 
+const mockUseSetBreadcrumbs = jest.fn();
+
 jest.mock('../../application/breadcrumb_context', () => ({
-  useSetBreadcrumbs: () => jest.fn(),
+  // The page calls this once per render, so its calls count the renders of the page.
+  useSetBreadcrumbs: () => {
+    mockUseSetBreadcrumbs();
+    return jest.fn();
+  },
 }));
 
 let mockAgentBuilderShow = true;
@@ -118,11 +124,13 @@ jest.mock('@kbn/alerting-v2-rule-form', () => {
       onClose,
       onHistoryBack,
       closeRequestRef,
+      builderType,
     }: {
       onCreateRule: (payload: unknown) => void;
       onClose: () => void;
       onHistoryBack: () => void;
       closeRequestRef?: { current: (() => void) | null };
+      builderType?: string;
     }) => {
       latestComposeHistoryBack = onHistoryBack;
       ReactActual.useEffect(() => {
@@ -136,7 +144,12 @@ jest.mock('@kbn/alerting-v2-rule-form', () => {
       }, [closeRequestRef, onClose]);
       return ReactActual.createElement(
         'button',
-        { 'data-test-subj': 'composeDiscoverFlyout', onClick: () => onCreateRule({}) },
+        {
+          'data-test-subj': 'composeDiscoverFlyout',
+          // Both the ES|QL and the builder modes render this flyout, so the mode is exposed.
+          'data-builder-type': builderType ?? 'esql',
+          onClick: () => onCreateRule({}),
+        },
         'Compose Discover flyout'
       );
     },
@@ -748,10 +761,42 @@ describe('RulesListPage', () => {
 
     fireEvent.click(esqlItem);
 
-    expect(screen.getByTestId('composeDiscoverFlyout')).toBeInTheDocument();
+    expect(screen.getByTestId('composeDiscoverFlyout')).toHaveAttribute('data-builder-type', 'esql');
     await waitFor(() => {
       expect(screen.queryByTestId('ruleCreateSearchItem-universal-esql')).not.toBeInTheDocument();
     });
+  });
+
+  it('does not re-render the rules list page while typing in the create rule search', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+    const searchInput = await screen.findByTestId('ruleCreateSearchInput');
+    const rendersBeforeTyping = mockUseSetBreadcrumbs.mock.calls.length;
+
+    fireEvent.change(searchInput, { target: { value: 'esql' } });
+    await screen.findByTestId('ruleCreateSearchItem-universal-esql');
+
+    expect(mockUseSetBreadcrumbs).toHaveBeenCalledTimes(rendersBeforeTyping);
+  });
+
+  it('opens the threshold builder when Threshold is selected from the create rule search', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+
+    fireEvent.change(screen.getByTestId('ruleCreateSearchInput'), {
+      target: { value: 'threshold' },
+    });
+
+    fireEvent.click(await screen.findByTestId('ruleCreateSearchItem-universal-threshold'));
+
+    expect(screen.getByTestId('composeDiscoverFlyout')).toHaveAttribute(
+      'data-builder-type',
+      'threshold'
+    );
   });
 
   it('navigates to the sequence builder when selected from the create rule search', async () => {
@@ -900,7 +945,10 @@ describe('RulesListPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /threshold rule/i }));
 
     expect(screen.getByTestId('ruleCreateOptionsFlyout')).toBeInTheDocument();
-    expect(screen.getByTestId('composeDiscoverFlyout')).toBeInTheDocument();
+    expect(screen.getByTestId('composeDiscoverFlyout')).toHaveAttribute(
+      'data-builder-type',
+      'threshold'
+    );
   });
 
   it('stays on the rules list after creating a rule from the flyout', async () => {
