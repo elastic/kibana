@@ -10,26 +10,30 @@
 import { z } from 'zod/v4';
 import { isoDateTime } from '../iso_datetime';
 import type { JsonSchema } from './types';
+import { applyPattern } from './re2_pattern';
 
-export function parseString(schema: JsonSchema): z.ZodType {
-  // Handle URL format specially - z.url() returns ZodUrl, not ZodString
-  // Note: z.url() doesn't support min/max/pattern, so we return early
-  if (schema.format === 'uri') {
-    return z.url();
-  }
-
-  let zs = z.string();
-
+const applyStringConstraints = <T extends z._ZodString>(zs: T, schema: JsonSchema): T => {
+  let result = zs;
   if (schema.minLength !== undefined) {
-    zs = zs.min(schema.minLength);
+    result = result.min(schema.minLength) as T;
   }
   if (schema.maxLength !== undefined) {
-    zs = zs.max(schema.maxLength);
+    // Abort so an oversized value never reaches the pattern check.
+    result = result.max(schema.maxLength, { abort: true }) as T;
+  }
+  if (schema.pattern) {
+    result = applyPattern(result, schema.pattern);
+  }
+  return result;
+};
+
+export function parseString(schema: JsonSchema): z.ZodType {
+  // z.url() returns ZodURL, not ZodString, so it can't share the format switch below.
+  if (schema.format === 'uri') {
+    return applyStringConstraints(z.url(), schema);
   }
 
-  if (schema.pattern) {
-    zs = zs.regex(new RegExp(schema.pattern));
-  }
+  let zs = applyStringConstraints(z.string(), schema);
 
   if (schema.format) {
     switch (schema.format) {
@@ -39,19 +43,8 @@ export function parseString(schema: JsonSchema): z.ZodType {
       case 'uuid':
         zs = zs.uuid();
         break;
-      case 'date-time': {
-        let dateTimeSchema = isoDateTime();
-        if (schema.minLength !== undefined) {
-          dateTimeSchema = dateTimeSchema.min(schema.minLength);
-        }
-        if (schema.maxLength !== undefined) {
-          dateTimeSchema = dateTimeSchema.max(schema.maxLength);
-        }
-        if (schema.pattern) {
-          dateTimeSchema = dateTimeSchema.regex(new RegExp(schema.pattern));
-        }
-        return dateTimeSchema;
-      }
+      case 'date-time':
+        return applyStringConstraints(isoDateTime(), schema);
       case 'date':
         zs = zs.date();
         break;

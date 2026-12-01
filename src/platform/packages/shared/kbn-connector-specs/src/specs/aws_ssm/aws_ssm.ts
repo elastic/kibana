@@ -29,7 +29,10 @@ import { stopAutomationExecution } from './tools/stop_automation_execution';
 
 // Commercial and GovCloud Regions only: China (`cn-*`) and ISO (`*-iso*`) Regions serve SSM from
 // other domains than the `amazonaws.com` one callSsmApi sends requests to.
-const REGION_PATTERN = /^(?!cn-)(?![a-z]{2}-iso)[a-z]{2}(-[a-z]+)+-\d$/;
+// No lookarounds, so the pattern compiles with RE2 when the UI rebuilds the schema from JSON Schema.
+// The first label is not `cn`; the second label does not start with `iso`.
+const REGION_PATTERN =
+  /^(?:[abd-z][a-z]|c[a-mo-z])-(?:[a-hj-z][a-z]*|is?|i[a-rt-z][a-z]*|is[a-np-z][a-z]*)(?:-[a-z]+)*-\d$/;
 
 /** AWS Systems Manager connector, authenticated with SigV4-signed AWS credentials. */
 export const AwsSsmConnector: ConnectorSpec = {
