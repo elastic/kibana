@@ -35,6 +35,8 @@ import {
 } from '../session_memory_client/errors';
 import type { GetAiIndexDataReadServiceParams } from '../types';
 import { formatEsError } from '../utils/format_es_error';
+import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
+import type { MemoryCaller } from '../utils/resolve_caller_memory_id';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
 import { errorResponseSchema } from './schemas/ai_indices_schema';
 import { withContextEngineFeatureFlag } from './with_feature_flag';
@@ -48,11 +50,11 @@ const MEMORY_READ_SECURITY: RouteSecurity = {
 
 const canRecallUser = async (
   request: KibanaRequest,
-  userProfile: { getCurrentProfileId: () => Promise<string | null> },
+  caller: MemoryCaller,
   requestedUserId: string
 ): Promise<boolean> =>
   request.authzResult?.[apiPrivileges.manageMemory] === true ||
-  (await userProfile.getCurrentProfileId()) === requestedUserId;
+  (await resolveCallerMemoryId(caller)) === requestedUserId;
 
 const recallIncludeEntrySchema = schema.boundedString({
   minLength: 1,
@@ -73,7 +75,7 @@ const recallBodySchema = schema.object({
     validate: validateNonBlank,
     meta: {
       description:
-        "Filters results to one user's memories and user-scoped context. Naming another user requires `contextEngine:manage_memory`.",
+        "Filters results to one user's memories and user-scoped context, as a Kibana user profile UID, or `service_account:<id>` for a service account. Naming another user requires `contextEngine:manage_memory`.",
     },
   }),
   session_ids: schema.maybe(
@@ -219,9 +221,13 @@ export const registerRecallRoutes = ({
           return response.notFound({ body: { message: MEMORY_DISABLED_MESSAGE } });
         }
 
-        const { elasticsearch, userProfile } = await ctx.core;
+        const { elasticsearch, userProfile, security } = await ctx.core;
         try {
-          if (!(await canRecallUser(request, userProfile, request.body.user_id))) {
+          const caller: MemoryCaller = {
+            principal: security.authc.getPrincipal(),
+            getCurrentProfileId: () => userProfile.getCurrentProfileId(),
+          };
+          if (!(await canRecallUser(request, caller, request.body.user_id))) {
             return response.forbidden({ body: { message: MANAGE_MEMORY_REQUIRED_MESSAGE } });
           }
 
