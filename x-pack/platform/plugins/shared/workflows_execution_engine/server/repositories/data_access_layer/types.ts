@@ -31,10 +31,10 @@ export interface CreateDataClientDeps {
   logger: Logger;
 }
 
-export type ExecutionSourceProjectionField<TExecution extends { id: string }> = Extract<
-  keyof TExecution,
-  string
->;
+/** A top-level field of the execution document, or a dotted path under one (e.g. `context.foo`). */
+export type ExecutionSourceProjectionField<TExecution extends { id: string }> =
+  | Extract<keyof TExecution, string>
+  | `${Extract<keyof TExecution, string>}.${string}`;
 
 export interface GetExecutionsByIdsOptions<TExecution extends { id: string }> {
   sourceIncludes?: ExecutionSourceProjectionField<TExecution>[];
@@ -110,7 +110,15 @@ export type DataClient<TExecution extends { id: string }> = ReadonlyDataClient<T
 export type WorkflowExecutionsDataClient = DataClient<EsWorkflowExecution>;
 export type StepExecutionsDataClient = DataClient<EsWorkflowStepExecution>;
 
-/** Pair of workflow/step data access instances plus lifecycle hooks from `createDataClientBundle`. */
+/** Lifecycle and factory for one execution entity (workflow or step). Same role as `ExecutionsIoLifecycle`. */
+export interface EntityLifecycle<TClient> {
+  initSetup: (coreSetup: CoreSetup) => Promise<void>;
+  initStart: (coreStart: CoreStart) => Promise<void>;
+  stop: () => Promise<void>;
+  createClient: () => TClient;
+}
+
+/** Assembled workflow and step access. Implemented by `DeferredDataClientBundle`. */
 export interface DataClientBundle {
   initSetup: (coreSetup: CoreSetup) => Promise<void>;
   initStart: (coreStart: CoreStart) => Promise<void>;
@@ -149,13 +157,15 @@ interface BulkPlainItemBase<TDocument extends { id: string }> {
   updater?: never;
 }
 
-export interface BulkCreateItem<TDocument extends { id: string }>
-  extends BulkPlainItemBase<TDocument> {
+export interface BulkCreateItem<
+  TDocument extends { id: string },
+> extends BulkPlainItemBase<TDocument> {
   operation: 'create';
 }
 
-export interface BulkUpdateOrUpsertItem<TDocument extends { id: string }>
-  extends BulkPlainItemBase<TDocument> {
+export interface BulkUpdateOrUpsertItem<
+  TDocument extends { id: string },
+> extends BulkPlainItemBase<TDocument> {
   operation: 'update' | 'upsert';
   retryOnConflict?: number;
 }
@@ -166,7 +176,7 @@ export type BulkPlainItem<TDocument extends { id: string }> =
 
 export interface BulkUpdaterItem<
   TDocument extends { id: string },
-  K extends keyof TDocument & string = keyof TDocument & string
+  K extends keyof TDocument & string = keyof TDocument & string,
 > {
   document?: never;
   operation: 'update';
@@ -185,7 +195,7 @@ export function isBulkUpdaterItem<TDocument extends { id: string }>(
 /** Preserves `K` at array boundaries where `BulkItem` union inference would widen it. */
 export function bulkUpdaterItem<
   TDocument extends { id: string },
-  K extends keyof TDocument & string
+  K extends keyof TDocument & string,
 >(item: BulkUpdaterItem<TDocument, K>): BulkUpdaterItem<TDocument, K> {
   return item;
 }

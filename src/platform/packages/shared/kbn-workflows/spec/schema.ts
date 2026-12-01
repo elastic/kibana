@@ -1223,6 +1223,41 @@ export const ElasticsearchRequestStepInputSchema = lazySchema(() =>
   })
 );
 
+/**
+ * Params of the generic `kibana.request` step, which calls a Kibana API by method and path.
+ *
+ * This is the editor and Run contract: `method` and `path` sit directly under `with`. The engine also
+ * still runs the older nested form (`with.request`) and `KibanaStepInputSchema` still accepts it, but
+ * the editor rejects it, so write new workflows in the flat form.
+ */
+export const KibanaRequestStepInputSchema = lazySchema(() =>
+  z.object({
+    method: KibanaHttpMethodSchema.optional().describe('The HTTP method to use for the request.'),
+    path: z.string(),
+    body: z.any().optional(),
+    headers: z.any().optional(),
+    query: z.record(z.string(), z.any()).optional(),
+    form_data: z
+      .record(
+        z.string(),
+        z.object({
+          content: z.string().describe('File content or field value'),
+          filename: z.string().optional().describe('Filename hint (e.g. "export.ndjson")'),
+          content_type: z
+            .string()
+            .optional()
+            .describe('MIME type of the content (e.g. "application/ndjson")'),
+        })
+      )
+      .optional()
+      .describe(
+        'Multipart form-data fields. Use instead of body for APIs that require file uploads (e.g. /api/saved_objects/_import). Mutually exclusive with body.'
+      ),
+    fetcher: KibanaFetcherConfigSchema,
+    ...KibanaStepMetaSchema,
+  })
+);
+
 export const WorkflowRunAsModeSchema = z.enum(['default', 'inherit', 'override']);
 export type WorkflowRunAsMode = z.infer<typeof WorkflowRunAsModeSchema>;
 
@@ -1289,6 +1324,100 @@ export const WorkflowExecuteAsyncStepOutputSchema = z.object({
   startedAt: z.string().optional(),
 });
 
+export const WORKFLOW_AWAIT_EXECUTIONS_MAX_IDS = 100;
+
+const AwaitedExecutionIdSchema = lazySchema(() => z.string().min(1).max(1024));
+
+export const WorkflowAwaitExecutionsModeSchema = lazySchema(() =>
+  z
+    .enum(['fail-fast', 'settled'])
+    .describe(
+      'fail-fast (default): fail as soon as one execution ends in any status other than completed. ' +
+        'The remaining executions keep running; they are not cancelled. ' +
+        'settled: wait for every execution to reach a terminal status and report each result.'
+    )
+);
+export type WorkflowAwaitExecutionsMode = z.infer<typeof WorkflowAwaitExecutionsModeSchema>;
+
+export const AWAIT_EXECUTIONS_SOURCE_MESSAGE =
+  'Provide exactly one of `from-steps` or `execution-ids`.';
+
+export const WorkflowAwaitExecutionsStepInputSchema = lazySchema(() =>
+  z
+    .object({
+      'from-steps': z
+        .array(
+          z
+            .string()
+            .min(1)
+            .max(1024)
+            .regex(/^(?![\s\S]*\{[{%])[\s\S]+$/, 'Step names in from-steps must be literal names')
+        )
+        .min(1)
+        .max(WORKFLOW_AWAIT_EXECUTIONS_MAX_IDS)
+        .optional()
+        .describe(
+          'Names of earlier steps whose workflow.executeAsync executions to await. A step that ' +
+            'contains others (parallel, foreach, if) covers every workflow.executeAsync run inside it, ' +
+            'including each loop iteration. When the await is inside the same loop or retry as the ' +
+            'referenced step, only executions from its current iteration or attempt are awaited; ' +
+            'place the await after the loop to collect every iteration. The listed steps can resolve ' +
+            `to at most ${WORKFLOW_AWAIT_EXECUTIONS_MAX_IDS} executions in total; more fails the step ` +
+            'after the executions have started.'
+        ),
+      'execution-ids': z
+        .union([
+          AwaitedExecutionIdSchema,
+          z.array(AwaitedExecutionIdSchema).min(1).max(WORKFLOW_AWAIT_EXECUTIONS_MAX_IDS),
+        ])
+        .optional()
+        .describe(
+          'Execution IDs to await, for example IDs returned by a sub-workflow that started them. ' +
+            'Prefer `from-steps` for workflow.executeAsync steps in this workflow. Only executions ' +
+            'started by this run or by one of its sub-workflows can be awaited; any other ID fails ' +
+            'the step as not found.'
+        ),
+      mode: WorkflowAwaitExecutionsModeSchema.optional(),
+    })
+    .refine(
+      (input) => (input['from-steps'] === undefined) !== (input['execution-ids'] === undefined),
+      { message: AWAIT_EXECUTIONS_SOURCE_MESSAGE }
+    )
+);
+
+export const WorkflowAwaitExecutionsStepSchema = lazySchema(() =>
+  BaseStepSchema.extend({
+    type: z.literal('workflow.awaitExecutions'),
+    with: WorkflowAwaitExecutionsStepInputSchema,
+    ...TimeoutPropSchema.shape,
+  }).merge(StepWithOnFailureSchema)
+);
+export type WorkflowAwaitExecutionsStep = z.infer<typeof WorkflowAwaitExecutionsStepSchema>;
+
+export const AwaitedExecutionResultSchema = lazySchema(() =>
+  z.object({
+    executionId: z.string(),
+    workflowId: z.string(),
+    status: z.string(),
+    output: z.unknown().optional(),
+    error: z.object({ type: z.string(), message: z.string() }).optional(),
+    startedAt: z.string().optional(),
+    finishedAt: z.string().optional(),
+  })
+);
+export type AwaitedExecutionResult = z.infer<typeof AwaitedExecutionResultSchema>;
+
+export const WorkflowAwaitExecutionsStepOutputSchema = lazySchema(() =>
+  z.object({
+    results: z
+      .array(AwaitedExecutionResultSchema)
+      .describe('One entry per awaited execution, in the order the IDs were given.'),
+  })
+);
+export type WorkflowAwaitExecutionsStepOutput = z.infer<
+  typeof WorkflowAwaitExecutionsStepOutputSchema
+>;
+
 export const WorkflowOutputStepInputSchema = lazySchema(() => z.record(z.string(), z.any()));
 export const WorkflowOutputStepConfigSchema = lazySchema(() =>
   z.object({
@@ -1352,6 +1481,7 @@ const StepSchema = z.lazy(() =>
     ParallelStepSchema,
     WorkflowExecuteStepSchema,
     WorkflowExecuteAsyncStepSchema,
+    WorkflowAwaitExecutionsStepSchema,
     WorkflowOutputStepSchema,
     WorkflowFailStepSchema,
     LoopBreakStepSchema,
@@ -1378,6 +1508,7 @@ export const BuiltInStepTypes = [
   WaitForApprovalStepSchema.shape.type.value,
   WorkflowExecuteStepSchema.shape.type.value,
   WorkflowExecuteAsyncStepSchema.shape.type.value,
+  WorkflowAwaitExecutionsStepSchema.shape.type.value,
   WorkflowOutputStepSchema.shape.type.value,
   WorkflowFailStepSchema.shape.type.value,
   LoopBreakStepSchema.shape.type.value,
