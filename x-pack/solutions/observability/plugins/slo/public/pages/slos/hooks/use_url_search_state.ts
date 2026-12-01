@@ -9,7 +9,7 @@ import type { Filter } from '@kbn/es-query';
 import {
   createKbnUrlStateStorage,
   createSessionStorageStateStorage,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import deepmerge from 'deepmerge';
 import { pick } from 'lodash';
 import { useCallback, useEffect, useRef, useState } from 'react';
