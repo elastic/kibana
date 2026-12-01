@@ -6,7 +6,7 @@
  */
 
 import { of } from 'rxjs';
-import { KibanaServices } from '../../../../../../../../../common/lib/kibana';
+import { getMockKibanaServices } from '../../../test_utils/rule_upgrade_flyout';
 import { assertRuleUpgradePreview } from '../../../test_utils/assert_rule_upgrade_preview';
 import { assertRuleUpgradeAfterReview } from '../../../test_utils/assert_rule_upgrade_after_review';
 import { assertDiffAfterSavingUnchangedValue } from '../../../test_utils/assert_diff_after_saving_unchanged_value';
@@ -15,7 +15,7 @@ import { assertFieldValidation } from '../../../test_utils/assert_field_validati
 describe('Upgrade diffable rule "eql_query" (eql rule type) after preview in flyout', () => {
   beforeAll(() => {
     // Mock EQL validation response. It shouldn't contain "errors" field for a valid EQL query.
-    (KibanaServices.get().data.search.search as jest.Mock).mockReturnValue(of({}));
+    (getMockKibanaServices().data.search.search as jest.Mock).mockReturnValue(of({}));
   });
 
   const ruleType = 'eql';

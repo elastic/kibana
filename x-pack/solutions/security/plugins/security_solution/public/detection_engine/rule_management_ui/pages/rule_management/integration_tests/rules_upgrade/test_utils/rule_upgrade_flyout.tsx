@@ -29,7 +29,10 @@ import {
   ThreeWayMergeOutcome,
 } from '../../../../../../../../common/api/detection_engine';
 import { KibanaServices } from '../../../../../../../common/lib/kibana';
-import { RuleUpgradeTestProviders } from './rule_upgrade_test_providers';
+import {
+  getMockKibanaContextProvider,
+  RuleUpgradeTestProviders,
+} from './rule_upgrade_test_providers';
 
 /** **********************************************/
 // Mocks necessary to render Rule Upgrade Flyout
@@ -44,11 +47,19 @@ jest.mock('../../../../../../../common/components/user_privileges');
  */
 const mockedResponses = new Map<string, unknown>();
 
+/**
+ * Returns `KibanaServices` after initializing them with the mocks `RuleUpgradeTestProviders` uses.
+ */
+export const getMockKibanaServices = () => {
+  getMockKibanaContextProvider();
+  return KibanaServices.get();
+};
+
 export async function renderRuleUpgradeFlyout(): Promise<ReturnType<typeof render>> {
   // KibanaServices.get().http.fetch persists globally
   // it's important to clear the state for the later assertions
-  (KibanaServices.get().http.fetch as jest.Mock).mockClear();
-  (KibanaServices.get().http.fetch as jest.Mock).mockImplementation((requestedPath) =>
+  (getMockKibanaServices().http.fetch as jest.Mock).mockClear();
+  (getMockKibanaServices().http.fetch as jest.Mock).mockImplementation((requestedPath) =>
     mockedResponses.get(requestedPath)
   );
   (useUserPrivileges as jest.Mock).mockReturnValue({
@@ -160,17 +171,17 @@ export function mockAvailableDataViews(
   dataViews: DataViewSpec[],
   stickyFields: DataViewFieldMap
 ): void {
-  (KibanaServices.get().data.dataViews.getIdsWithTitle as jest.Mock).mockResolvedValue(
+  (getMockKibanaServices().data.dataViews.getIdsWithTitle as jest.Mock).mockResolvedValue(
     dataViews.map(({ id, title }) => ({ id, title }))
   );
 
-  (KibanaServices.get().data.dataViews.create as jest.Mock).mockImplementation((dataViewSpec) =>
+  (getMockKibanaServices().data.dataViews.create as jest.Mock).mockImplementation((dataViewSpec) =>
     createMockDataView({
       ...dataViewSpec,
       fields: { ...(dataViewSpec.fields ?? {}), ...stickyFields },
     })
   );
-  (KibanaServices.get().data.dataViews.get as jest.Mock).mockImplementation((id: string) => {
+  (getMockKibanaServices().data.dataViews.get as jest.Mock).mockImplementation((id: string) => {
     const dataView = dataViews.find((dv) => dv.id === id);
 
     invariant(
@@ -254,7 +265,7 @@ export function extractSingleKibanaFetchBodyBy({
   path,
   method,
 }: ExtractKibanaFetchRequestByParams): Record<string, unknown> {
-  const kibanaFetchMock = KibanaServices.get().http.fetch as jest.Mock;
+  const kibanaFetchMock = getMockKibanaServices().http.fetch as jest.Mock;
   const ruleUpgradeRequests = kibanaFetchMock.mock.calls.filter(
     ([_path, _options]) => _path === path && _options.method === method
   );
