@@ -6,11 +6,10 @@
  */
 
 import { parse } from 'yaml';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { buildFieldsZodValidator, ExecutionStatus } from '@kbn/workflows';
 import type { WorkflowYaml } from '@kbn/workflows/spec/schema';
-import { validateWorkflowInputs } from '@kbn/workflows-execution-engine/server/lib/validate_workflow_inputs';
-import { WorkflowExecutionRepository } from '@kbn/workflows-execution-engine/server/repositories/workflow_execution_repository';
-import { createMockWorkflowDataClient } from '@kbn/workflows-execution-engine/server/repositories/data_access_layer/mocks';
+import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
+import { WorkflowRunFixture } from '@kbn/workflows-execution-engine/test_helpers';
 import {
   getManagedWorkflowDefinition,
   ENDPOINT_POLICY_MANAGEMENT_FIELD_REFERENCE_WORKFLOW_ID,
@@ -31,17 +30,11 @@ import {
   getEndpointPolicyRolloutStatusStepCommonDefinition,
   assessEndpointPolicyChangeStepCommonDefinition,
   applyEndpointPolicyChangeStepCommonDefinition,
-} from '../../../common/workflows/step_types/endpoint/policies/steps';
-import { WorkflowTemplatingEngine } from '@kbn/workflows-execution-engine/server/templating_engine';
+} from '../../../../common/workflows/step_types/endpoint/policies/steps';
 import {
   POLICY_IDENTIFIER_MAX_LENGTH,
   POLICY_PATH_MAX_LENGTH,
-} from '../../../common/workflows/step_types/endpoint/policies/input_schemas';
-
-jest.mock(
-  '@kbn/workflows-execution-engine/server/topics/publish_finished_workflow_execution',
-  () => ({ publishFinishedWorkflowExecution: jest.fn() })
-);
+} from '../../../../common/workflows/step_types/endpoint/policies/input_schemas';
 
 const paddedIdentifier = ` \t${'p'.repeat(POLICY_IDENTIFIER_MAX_LENGTH)}\n `;
 const paddedPath = ` \t${'p'.repeat(POLICY_PATH_MAX_LENGTH)}\n `;
@@ -127,46 +120,52 @@ const cases = [
   },
 ];
 
-const renderer = new WorkflowTemplatingEngine();
-
 describe('policy management workflow inputs', () => {
   it.each(cases)(
     '$workflowId accepts step-valid inputs through trigger validation and forwards them to its step',
     async ({ workflowId, stepDefinition, samples }) => {
       const definition = getManagedWorkflowDefinition(workflowId);
-      if (!definition) {
-        throw new Error('Missing managed workflow definition');
-      }
-      const { yaml } = definition;
-      if (!yaml) {
+      if (!definition?.yaml) {
         throw new Error('Missing managed workflow YAML');
       }
+      const { yaml } = definition;
       const workflow = parse(yaml) as WorkflowYaml;
       expect(workflow.steps).toHaveLength(1);
       const [step] = workflow.steps;
       expect(step.type).toBe(stepDefinition.id);
-      if (!('with' in step)) {
-        throw new Error('Missing step inputs');
+      const manualTrigger = workflow.triggers.find((trigger) => trigger.type === 'manual');
+      if (!manualTrigger || !('inputs' in manualTrigger)) {
+        throw new Error('Missing manual trigger inputs');
       }
-      const repository = new WorkflowExecutionRepository(createMockWorkflowDataClient());
-      jest.spyOn(repository, 'updateWorkflowExecution').mockResolvedValue(undefined);
-      const logger = loggingSystemMock.createLogger();
+      if (Array.isArray(manualTrigger.inputs)) {
+        throw new Error('Expected manual trigger inputs in JSON Schema object format');
+      }
+      const inputValidator = buildFieldsZodValidator(manualTrigger.inputs);
+      const fixture = new WorkflowRunFixture({ spaceId: 'policy-management' });
       for (const inputs of samples) {
         const expected = stepDefinition.inputSchema.parse(inputs);
-        const execution: Parameters<typeof validateWorkflowInputs>[0] = {
-          id: 'input-validation',
+        const handler = jest.fn(async (_context: StepHandlerContext) => ({ output: {} }));
+        fixture.dependencies.workflowsExtensions.getStepDefinition.mockImplementation((id) =>
+          id === stepDefinition.id ? { ...stepDefinition, handler } : undefined
+        );
+        fixture.dependencies.workflowsExtensions.hasStepDefinition.mockImplementation(
+          (id) => id === stepDefinition.id
+        );
+        await fixture.runWorkflow({
+          workflowYaml: yaml,
           workflowId,
-          spaceId: 'policy-management',
-          createdAt: '2026-01-01T00:00:00.000Z',
+          inputs,
           triggeredBy: 'manual',
-          workflowDefinition: workflow,
-          context: { inputs },
-        };
-        expect(await validateWorkflowInputs(execution, repository, logger)).toBe(true);
-        const validatedInputs = execution.context?.inputs;
-        const rendered = renderer.render(step.with, { inputs: validatedInputs });
-        expect(rendered).toEqual(validatedInputs);
-        expect(stepDefinition.inputSchema.parse(rendered)).toEqual(expected);
+        });
+        const execution = fixture.workflowExecutionRepositoryMock.workflowExecutions.get(
+          'fake_workflow_execution_id'
+        );
+        expect(() => inputValidator.parse(execution?.context?.inputs)).not.toThrow();
+        expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
+        expect(handler).toHaveBeenCalledTimes(1);
+        const [{ input }] = handler.mock.calls[0];
+        expect(stepDefinition.inputSchema.parse(input)).toEqual(expected);
+        expect(input).toEqual(execution?.context?.inputs);
       }
     }
   );
