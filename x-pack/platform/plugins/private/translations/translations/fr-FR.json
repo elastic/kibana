@@ -18743,7 +18743,6 @@
     "xpack.alertingV2.ruleLibrary.pageTitle": "Bibliothèque de règles",
     "xpack.alertingV2.ruleLibrary.searchPlaceholder": "Modèles de règles de recherche",
     "xpack.alertingV2.ruleLibrary.sort.name": "Nom",
-    "xpack.alertingV2.ruleLibrary.sort.tags": "Balises",
     "xpack.alertingV2.ruleLibrary.universalRulesOnlyCalloutBody": "Parcourez les modèles de règles Universal et créez de nouvelles règles à partir de ces modèles.",
     "xpack.alertingV2.ruleLibraryApp.pageName": "Bibliothèque de règles",
     "xpack.alertingV2.rulesApp.pageName": "Règles Universal",

@@ -18804,7 +18804,6 @@
     "xpack.alertingV2.ruleLibrary.pageTitle": "ルールライブラリ",
     "xpack.alertingV2.ruleLibrary.searchPlaceholder": "ルールテンプレートを検索",
     "xpack.alertingV2.ruleLibrary.sort.name": "名前",
-    "xpack.alertingV2.ruleLibrary.sort.tags": "タグ",
     "xpack.alertingV2.ruleLibrary.universalRulesOnlyCalloutBody": "ユニバーサルルールのテンプレートを確認し、それらを基に新しいルールを作成してください。",
     "xpack.alertingV2.ruleLibraryApp.pageName": "ルールライブラリ",
     "xpack.alertingV2.rulesApp.pageName": "ユニバーサルルール",

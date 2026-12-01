@@ -18768,7 +18768,6 @@
     "xpack.alertingV2.ruleLibrary.pageTitle": "Regelbibliothek",
     "xpack.alertingV2.ruleLibrary.searchPlaceholder": "Suchregelvorlagen",
     "xpack.alertingV2.ruleLibrary.sort.name": "Name",
-    "xpack.alertingV2.ruleLibrary.sort.tags": "Tags",
     "xpack.alertingV2.ruleLibrary.universalRulesOnlyCalloutBody": "Durchsuchen Sie Vorlagen für Universal-Regeln und erstellen Sie daraus neue Regeln.",
     "xpack.alertingV2.ruleLibraryApp.pageName": "Regelbibliothek",
     "xpack.alertingV2.rulesApp.pageName": "Universal-Regeln",
