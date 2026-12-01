@@ -133,7 +133,12 @@ describe('Activity log of a tick', () => {
       }),
     ]);
     // Health reads as kibana_system, so the space filter alone keeps other-run out; and only the
-    // fields it computes from.
+    // fields it computes from. Writes are best effort, so check other-run was stored first.
+    const { count: otherRuns } = await esClient.count({
+      index: runSummariesDataStream.name,
+      query: { term: { run_id: 'other-run' } },
+    });
+    expect(otherRuns).toBe(1);
     const { lastHour } = await new RunSummaryStore(
       dataStreams,
       esClient,
