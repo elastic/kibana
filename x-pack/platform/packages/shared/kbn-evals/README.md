@@ -294,6 +294,53 @@ can't bypass the gate. A passing verdict from an earlier PR commit is reused whe
 `requireDecisionOnPaths` changed since, so unrelated pushes don't re-run the suite. A regression is
 never reused: the next commit re-runs the suite, so a noisy result can clear.
 
+##### Pinned-baseline regression report
+
+> **Experimental**: `regressionReportGates` and `--report-gates` are a temporary path and
+> will be replaced by an extended `regressionGate`
+> ([elastic/search-team#17503](https://github.com/elastic/search-team/issues/17503)). Do not
+> adopt them in new suites; a suite cannot carry both configs. `--baseline-pinned` and the
+> pinning workflow below are not affected by that change.
+
+A regression suite can compare PR runs against a pinned baseline instead of the latest run on
+`main`: an immutable snapshot of one blessed execution's scores, stored on the evaluations
+cluster. Set `pinnedBaseline` on the suite entry, and optionally `regressionReportGates` to
+supply the report thresholds (without it the CLI's built-in placeholders apply):
+
+```json
+"pinnedBaseline": true,
+"regressionReportGates": {
+  "defaults": { "failRelativeChange": 0.15, "warnRelativeChange": 0.08, "alpha": 0.05 },
+  "evaluators": { "Factuality": { "warnRelativeChange": 0.05 } }
+}
+```
+
+The PR comment then opens with a report-only verdict over every (dataset, evaluator) slice:
+fail on a significant worsening of at least `failRelativeChange` of the baseline mean, warn at
+`warnRelativeChange` or on any significant worsening. Unlike the merge gate above, the report
+never blocks a PR. The thresholds are placeholders until the suite's noise floor is measured.
+
+**Who pins, and how.** A baseline exists per (suite, task model) and is only created or moved
+deliberately:
+
+- The scheduled baseline pipeline runs the suite with `EVAL_PIN_BASELINE=1`, which pins the
+  run's scores after a clean export (`run_suite.sh` refuses filtered, sharded, or
+  export-incomplete runs).
+- A suite owner can pin a specific green run by hand:
+  `node scripts/evals ext pin-baseline --suite <suite-id> --execution-id <bk-BUILD::suite::model> --reason "..."`
+  (needs `EVAL_KBN_URL`/`EVAL_KBN_API_KEY` for the evaluations cluster and the `manage_evals`
+  privilege). Pass `--expect-scores <n>` to refuse the pin unless the baseline holds exactly
+  that many scores.
+- Pinning an already-pinned execution re-promotes its stored snapshot: that is the rollback
+  path after a bad pin.
+
+Until a baseline is pinned for each of the suite's models, a PR that runs the suite (its
+own label, or `evals:all`) gets an informational "No pinned baseline" note instead of a
+comparison. Seed the baselines before flipping `pinnedBaseline` on; `agent-builder-regression`
+shipped with the flag on accepting that window, because the owner seeds its baselines as
+soon as the registry routes deploy and nothing consumes the suite's comparisons until the
+suite is announced.
+
 #### Per-spec model groups
 
 The weekly run normally runs every model in a suite against every spec. To run a spec against
@@ -322,11 +369,23 @@ fewer models, list it under `specModelGroups` in
 - Only the weekly run (`KBN_EVALS_WEEKLY=1`) applies this. PR and on-demand runs still run every
   model against every spec.
 
+On every run, a suite's fanout steps share one Buildkite concurrency group across builds, limited
+to `fanoutConcurrency` steps at once (4 when unset):
+
+- A shard can set `concurrencyGroup` to a key of the suite's `concurrencyGroups` (for example
+  `"concurrencyGroups": { "sandbox-heavy": 2 }`) to count against that limit instead, so expensive
+  shards can be capped without holding back the rest. A step that runs every spec (a grep run, or a
+  suite without shards) takes the group with the lowest limit.
+- `stepTimeoutInMinutes` bounds each fanout step (120 when unset); `shardStepTimeoutInMinutes`, when
+  set, bounds a one-shard step instead.
+- A shard id of the form `<base>-<index>-of-<count>` marks slices of one shard. Every slice lists
+  the same spec files, and the suite reads its part from the id.
+
 `spec_model_groups.test.js` fails PR CI if an entry points at a missing file, lists a file twice,
 names a model outside the weekly list, or leaves a spec on disk unlisted.
 
 **Preview the fanout locally.** `get_fanout_matrix.js` prints one `{ connectorId, shardId,
-specFiles, judge? }` line per CI step. It needs an endpoint for every weekly model, so fake them from the
+specFiles, judge?, concurrencyGroup? }` line per CI step. It needs an endpoint for every weekly model, so fake them from the
 suite config. Drop `KBN_EVALS_WEEKLY=1` to see the PR / on-demand fanout.
 
 ```bash
