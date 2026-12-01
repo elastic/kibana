@@ -661,6 +661,36 @@ describe('canvas id allocation', () => {
     );
     canvas.stop();
   });
+
+  it('keeps a new source off the id of an undone destination that Redo can restore', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas } = startCanvas(persist, staged);
+    await waitForUnitReady(canvas);
+    const { sourcesRef } = canvas.getSnapshot().context;
+    await waitFor(sourcesRef, (snapshot) => snapshot.matches({ environment: 'ready' }));
+    canvas.send({
+      type: 'unit.changed',
+      unitDefinition: withUnitDestinations(staged, [
+        ...getUnitDestinations(staged),
+        { id: 'archive', type: 'elasticsearch', supported_telemetry: ['logs'] },
+      ]),
+      destinationIds: ['archive'],
+      intent: 'create',
+    });
+    canvas.send({ type: 'unit.stage', unitDefinition: staged });
+
+    sourcesRef.send({ type: 'modal.openCreate' });
+    sourcesRef.send({
+      type: 'source.create',
+      formData: { sourceType: 'otlp', sourceName: 'Archive', signals: ['logs'] },
+    });
+    await waitFor(sourcesRef, (snapshot) => !snapshot.matches({ configuring: 'persisting' }));
+    await waitForUnitReady(canvas);
+
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(getUnitSources(persist.mock.calls[0][0]).map(({ id }) => id)).toContain('archive-2');
+    canvas.stop();
+  });
 });
 
 describe('canvas save', () => {
@@ -1107,6 +1137,46 @@ describe('canvas save', () => {
     canvas.stop();
   });
 
+  it('refuses to re-create an S3 destination whose new id overflows its credential names', async () => {
+    const saved = loadedUnit();
+    const name = 'a'.repeat(238);
+    const { canvas } = startCanvas(async (unit) => unit, saved);
+    await waitForUnitReady(canvas);
+    const { destinationsRef } = canvas.getSnapshot().context;
+    const createS3 = () => {
+      destinationsRef.send({ type: 'modal.openCreate' });
+      destinationsRef.send({
+        type: 'destination.create',
+        formData: {
+          ...EMPTY_DESTINATION_CREATION_FORM,
+          destinationName: name,
+          storageKind: 'external_storage',
+          s3: {
+            region: 'eu-west-1',
+            bucket: 'demo-bucket',
+            prefix: '',
+            accessKeyId: 'AKIA',
+            secretAccessKey: 'shh',
+          },
+        },
+      });
+    };
+
+    createS3();
+    expect(
+      getUnitDestinations(canvas.getSnapshot().context.nextUnit).map(({ id }) => id)
+    ).toContain(name);
+    canvas.send({ type: 'unit.stage', unitDefinition: saved });
+    createS3();
+
+    const { unit, nextUnit } = canvas.getSnapshot().context;
+    expect(nextUnit).toBe(unit);
+    expect(destinationsRef.getSnapshot().matches({ configuring: 'supplyingConfiguration' })).toBe(
+      true
+    );
+    canvas.stop();
+  });
+
   it('keeps the router open to reconnecting a staged-disconnected signal after a create', async () => {
     const saved = routedUnit();
     const from = { kind: 'source', id: 'metrics-src' } as const;
@@ -1417,6 +1487,53 @@ describe('canvas destination keys', () => {
     await save(ready);
     expect(mintCount()).toBe(2);
     expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-2' });
+    expect(deletedKeyIds()).toEqual(['key-1']);
+  });
+
+  it('mints a new key for the retry when deleting the unused key may have failed', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(kibanaError(400));
+    const respond = fetch.getMockImplementation();
+    fetch.mockImplementation(async (endpoint: string, options: unknown) => {
+      if (endpoint === DELETE && deletedKeyIds().length === 1) {
+        throw lostResponse();
+      }
+      return respond?.(endpoint, options);
+    });
+
+    await save(failed);
+    expect(deletedKeyIds()).toEqual(['key-1']);
+
+    await save(ready);
+    expect(mintCount()).toBe(2);
+    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-2' });
+    expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
+  });
+
+  it('mints a new key for the retry after a source save replaced what the lost save stored', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(lostResponse());
+    await save(failed);
+
+    actor.send({
+      type: 'unit.changed',
+      unitDefinition: withUnitSources(unitWithLocal, [
+        ...getUnitSources(unitWithLocal),
+        { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
+      ]),
+      sourceIds: ['intake'],
+      intent: 'create',
+    });
+    await waitFor(actor, ready);
+    expect(getUnitDestinations(persist.mock.calls[1][0]).map(({ id }) => id)).not.toContain(
+      'local-es'
+    );
+
+    await save(ready);
+    expect(mintCount()).toBe(2);
+    expect(persist).toHaveBeenLastCalledWith(expect.objectContaining({ unit: expect.anything() }), {
+      [credential]: 'secret-2',
+    });
     expect(deletedKeyIds()).toEqual(['key-1']);
   });
 

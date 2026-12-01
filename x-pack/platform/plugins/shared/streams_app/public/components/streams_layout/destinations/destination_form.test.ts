@@ -513,6 +513,19 @@ describe('S3', () => {
     );
   });
 
+  it('checks the credential name length against the id a re-create gets after Undo', () => {
+    const name = 'a'.repeat(238);
+    const formData = { ...s3Form({}), destinationName: name };
+    expect(getDestinationCreationFormErrors({ formData, unitDefinition }).destinationName).toBe(
+      undefined
+    );
+    expect(
+      getDestinationCreationFormErrors({ formData, unitDefinition, reservedIds: [name] })
+        .destinationName
+    ).toBe('tooLong');
+    expect(canSubmitDestinationForm({ formData, unitDefinition, reservedIds: [name] })).toBe(false);
+  });
+
   it('rejects a name whose credential name is already referenced in the unit', () => {
     const unit: StreamsUnit.GetResponse = {
       ...unitDefinition,

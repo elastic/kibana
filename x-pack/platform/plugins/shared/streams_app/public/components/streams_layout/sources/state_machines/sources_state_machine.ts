@@ -103,6 +103,8 @@ export interface SourcesStateContext {
   sourceEnvironmentError?: string;
   selectedSourceId?: string;
   pendingApiKeyId?: string;
+  /** Ids of destinations created on the Map since the last save, which Undo and Redo can restore. */
+  draftDestinationIds: readonly string[];
   hasReceivedUnit: boolean;
   parentRef: AnyActorRef;
 }
@@ -114,7 +116,12 @@ const getReservedUnitDefinition = ({
   withReservedComponents(unitDefinition, persistedUnitDefinition);
 
 export type SourcesStateEvent =
-  | { type: 'unit.loaded'; unitDefinition: Unit; persistedUnitDefinition?: Unit }
+  | {
+      type: 'unit.loaded';
+      unitDefinition: Unit;
+      persistedUnitDefinition?: Unit;
+      draftDestinationIds?: readonly string[];
+    }
   | { type: 'unit.save.started' }
   | { type: 'unit.save.finished' }
   | {
@@ -122,6 +129,7 @@ export type SourcesStateEvent =
       sourceIds: string[];
       unitDefinition: Unit;
       persistedUnitDefinition?: Unit;
+      draftDestinationIds?: readonly string[];
     }
   | {
       type: 'unit.persistenceFailed';
@@ -358,6 +366,7 @@ export const sourcesStateMachine = setup({
       return {
         ...sidecars,
         persistedUnitDefinition: event.persistedUnitDefinition ?? event.unitDefinition,
+        draftDestinationIds: event.draftDestinationIds ?? [],
         hasReceivedUnit: true,
         creationContext: context.creationContext?.createdSource
           ? {
@@ -402,7 +411,10 @@ export const sourcesStateMachine = setup({
       const name = sourceName.trim();
       const id = createSourceId({
         name,
-        existingIds: collectUnitComponentIds(getReservedUnitDefinition(context).unit),
+        existingIds: [
+          ...collectUnitComponentIds(getReservedUnitDefinition(context).unit),
+          ...context.draftDestinationIds,
+        ],
       });
       const unitSource = createUnitSource({
         id,
@@ -715,6 +727,7 @@ export const sourcesStateMachine = setup({
     apiKeysBySourceId: input.apiKeysBySourceId ?? {},
     sourceEnvironment: input.sourceEnvironment ?? {},
     availableSourceTypes: getAvailableSourceTypes(input.sourceEnvironment ?? {}),
+    draftDestinationIds: [],
     hasReceivedUnit: false,
     parentRef: input.parentRef,
   }),

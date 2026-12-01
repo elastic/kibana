@@ -107,7 +107,7 @@ const draftProcessing = (
     : applyProcessingDraft(isolated.unit, slot, processors, reservedIds);
 };
 
-// The guard and the action of one processing.save transition receive the same event.
+/** The guard and the action of one `processing.save` transition receive the same event. */
 const draftsBySaveEvent = new WeakMap<ProcessingSaveRequest, ProcessingDraftResult>();
 
 const getProcessingDraft = (

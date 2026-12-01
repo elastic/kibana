@@ -29,8 +29,10 @@ export interface DestinationCreationForm {
 /** Form state for creating a destination; validated against the current unit. */
 export const useDestinationCreationForm = ({
   unitDefinition,
+  reservedIds,
 }: {
   unitDefinition: Unit;
+  reservedIds?: readonly string[];
 }): DestinationCreationForm => {
   const methods = useForm<DestinationCreationFormData>({
     defaultValues: EMPTY_DESTINATION_CREATION_FORM,
@@ -38,7 +40,7 @@ export const useDestinationCreationForm = ({
   const formData = methods.watch();
   const { touchedFields, dirtyFields, isSubmitted } = useFormState({ control: methods.control });
 
-  const errors = getDestinationCreationFormErrors({ formData, unitDefinition });
+  const errors = getDestinationCreationFormErrors({ formData, unitDefinition, reservedIds });
 
   return {
     methods,
@@ -49,6 +51,6 @@ export const useDestinationCreationForm = ({
       dirtyFields,
       isSubmitted,
     }),
-    canSubmit: canSubmitDestinationForm({ formData, unitDefinition }),
+    canSubmit: canSubmitDestinationForm({ formData, unitDefinition, reservedIds }),
   };
 };

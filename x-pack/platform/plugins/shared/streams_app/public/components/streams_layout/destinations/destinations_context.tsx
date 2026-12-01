@@ -49,6 +49,7 @@ export interface DestinationsController {
   isRefreshingUnit: boolean;
   unitDefinition: Unit;
   reservedUnitDefinition: Unit;
+  draftDestinationIds: readonly string[];
   isUnitSaving: boolean;
   persistenceError?: string;
   apiKeyError?: string;
@@ -204,6 +205,10 @@ export const useDestinations = ({
     () => withReservedComponents(unitDefinition, persistedUnitDefinition),
     [unitDefinition, persistedUnitDefinition]
   );
+  const draftDestinationIds = useSelector(
+    destinationsActorRef,
+    (state) => state.context.draftDestinationIds
+  );
   const apiKeyError = useSelector(destinationsActorRef, (state) => state.context.apiKeyError);
   const isCreatingDestination = useSelector(
     destinationsActorRef,
@@ -296,6 +301,7 @@ export const useDestinations = ({
       isRefreshingUnit,
       unitDefinition,
       reservedUnitDefinition,
+      draftDestinationIds,
       isUnitSaving,
       persistenceError,
       apiKeyError,
@@ -345,6 +351,7 @@ export const useDestinations = ({
       tableState,
       unitDefinition,
       reservedUnitDefinition,
+      draftDestinationIds,
     ]
   );
 };

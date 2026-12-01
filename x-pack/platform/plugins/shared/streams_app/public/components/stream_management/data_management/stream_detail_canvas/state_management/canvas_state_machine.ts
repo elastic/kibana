@@ -134,8 +134,8 @@ const COMPONENT_CHANGE_TRANSITIONS = [
       'syncNextUnitToSources',
     ],
   },
-  // The Map stages deletes itself, so it never reaches this. It undoes a delete a child
-  // machine made on its own.
+  // Nothing on the Map sends a delete through a child machine. If one does, this resyncs the
+  // child so the delete is undone.
   { actions: ['syncNextUnitToSources', 'syncNextUnitToDestinations'] },
 ] as const;
 
@@ -219,7 +219,21 @@ export const canvasStateMachine = setup({
       }
       const unit = event.output;
       const nextUnit = applySourceCreate(context.nextUnit, unit, context.sourceSave.sourceIds);
-      return { unit, nextUnit: isEqual(nextUnit, unit) ? unit : nextUnit };
+      const { heldDestinationKeys = {}, supersededDestinationKeys = [] } = context;
+      return {
+        unit,
+        nextUnit: isEqual(nextUnit, unit) ? unit : nextUnit,
+        // The source save wrote a unit without the staged destinations, so the server has revoked
+        // any held key it stored. The next Save mints fresh keys and deletes these.
+        heldDestinationKeys: undefined,
+        supersededDestinationKeys: [
+          ...supersededDestinationKeys,
+          ...Object.entries(heldDestinationKeys).map(([destinationId, { id: apiKeyId }]) => ({
+            destinationId,
+            apiKeyId,
+          })),
+        ],
+      };
     }),
     rebaseHistoryOnSavedSource: getPlaceholderFor(createRebaseHistoryOnSavedSourceAction),
     notifySourceSaved: sendTo(
@@ -229,6 +243,7 @@ export const canvasStateMachine = setup({
         sourceIds: context.sourceSave?.sourceIds ?? [],
         unitDefinition: context.nextUnit,
         persistedUnitDefinition: context.unit,
+        draftDestinationIds: Object.keys(context.draftDestinations),
       })
     ),
     notifySourceSaveFailed: sendTo(
@@ -391,6 +406,7 @@ export const canvasStateMachine = setup({
         type: 'unit.loaded' as const,
         unitDefinition: context.nextUnit,
         persistedUnitDefinition: context.unit,
+        draftDestinationIds: Object.keys(context.draftDestinations),
       })
     ),
     syncNextUnitToDestinations: sendTo(
@@ -927,29 +943,30 @@ function createPersistUnitDefinitionActor({
     );
     return keys.filter((_, index) => results[index].status === 'rejected');
   };
-  /** The sent keys a later retry may still need: all of them unless the save surely did not land. */
+  /** The sent keys a retry may reuse: all of them unless the save surely did not land. */
   const getKeysToHold = async (
     error: unknown,
     sent: Record<string, HeldDestinationKey>
-  ): Promise<Record<string, HeldDestinationKey>> => {
+  ): Promise<DestinationKeyState> => {
     // Without a Kibana error response the PUT may still land.
     if (!isKibanaErrorResponse(error) || Object.keys(sent).length === 0) {
-      return sent;
+      return { held: sent, superseded: [] };
     }
     const stored = await loadUnitDefinition().catch(() => undefined);
     if (!stored) {
-      return sent;
+      return { held: sent, superseded: [] };
     }
     const storedIds = new Set(getUnitDestinations(stored).map(({ id }) => id));
     const unused = Object.entries(sent)
       .filter(([destinationId]) => !storedIds.has(destinationId))
       .map(([destinationId, { id: apiKeyId }]) => ({ destinationId, apiKeyId }));
-    const undeleted = new Set((await deleteKeys(unused)).map(({ apiKeyId }) => apiKeyId));
-    return Object.fromEntries(
-      Object.entries(sent).filter(
-        ([destinationId, { id }]) => storedIds.has(destinationId) || undeleted.has(id)
-      )
-    );
+    return {
+      held: Object.fromEntries(
+        Object.entries(sent).filter(([destinationId]) => storedIds.has(destinationId))
+      ),
+      // A delete whose response was lost may still have revoked the key, so it is never sent again.
+      superseded: await deleteKeys(unused),
+    };
   };
 
   return fromPromise(
@@ -1006,8 +1023,9 @@ function createPersistUnitDefinitionActor({
           Object.keys(secretsToSave).length > 0 ? secretsToSave : undefined
         );
       } catch (error) {
+        const kept = await getKeysToHold(error, sent);
         throw new CanvasSaveError(
-          { held: await getKeysToHold(error, sent), superseded },
+          { held: kept.held, superseded: [...superseded, ...kept.superseded] },
           { cause: error }
         );
       }
