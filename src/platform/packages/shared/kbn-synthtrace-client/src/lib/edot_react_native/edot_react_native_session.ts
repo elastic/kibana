@@ -67,6 +67,8 @@ export interface EdotReactNativeCrashTemplate {
 /** Where a freeze blocked the main thread, as `FreezeOptions.frames`. */
 export interface EdotReactNativeFreezeTemplate {
   frames: readonly string[];
+  /** The screen whose code blocks the main thread; any screen when unset. */
+  screen?: string;
 }
 
 export interface EdotReactNativeAppModel {
@@ -82,7 +84,8 @@ export interface EdotReactNativeAppModel {
   freezes?: Partial<Record<MobilePlatform, readonly EdotReactNativeFreezeTemplate[]>>;
   /**
    * The hang threshold EDOT iOS is configured with, in milliseconds; `DEFAULT_HANG_THRESHOLD_MS`
-   * when unset. A lower one reports shorter, and more, hangs.
+   * when unset. A lower one reports shorter hangs; how often they happen is the health profile's
+   * `hangRate`, which must be raised separately to report more of them.
    */
   hangThresholdMs?: number;
 }
@@ -141,10 +144,6 @@ const ANR_THRESHOLD_MS = 5_000;
 const DEFAULT_HANG_THRESHOLD_MS = 2_000;
 // How far past its threshold the main thread stays blocked, as a share of the threshold
 const FREEZE_OVERRUN: Distribution = { median: 0.6, sigma: 0.8, max: 9 };
-// Share of freezes the user or the system ends by killing the app
-const FATAL_FREEZE_SHARE = 0.05;
-// Share of ANRs in a broadcast receiver or service, which the user doesn't see
-const BACKGROUND_ANR_SHARE = 0.2;
 const JAVASCRIPT_EXCEPTION = 'com.facebook.react.common.JavascriptException';
 const DEFAULT_FAILURE_STATUS_CODES = [500, 502, 503, 504] as const;
 // How often the SDKs' batch processors export what has ended since, in milliseconds. A crash loses
@@ -220,21 +219,28 @@ const COMMON_FREEZES: Readonly<Record<MobilePlatform, readonly EdotReactNativeFr
   ],
 };
 
-/** The freeze of a screen view, as `FreezeOptions` for the platform's SDK. */
-const describeFreeze = ({ client, app, random }: SessionContext): FreezeOptions => {
+/**
+ * The freeze of a screen view, as `FreezeOptions` for the platform's SDK. It happens on the screen
+ * the user sees, so an ANR is user-perceived, and the session goes on after it, so it isn't fatal.
+ */
+const describeFreeze = (
+  { client, app, random }: SessionContext,
+  screenName: string
+): FreezeOptions => {
   const isAndroid = client.platform === MOBILE_PLATFORM.ANDROID;
   const thresholdMs = isAndroid
     ? ANR_THRESHOLD_MS
     : (app.hangThresholdMs ?? DEFAULT_HANG_THRESHOLD_MS);
-  const { frames } = pick(random, [
-    ...(app.freezes?.[client.platform] ?? []),
-    ...COMMON_FREEZES[client.platform],
-  ]);
+  const { frames } = pick(
+    random,
+    [...(app.freezes?.[client.platform] ?? []), ...COMMON_FREEZES[client.platform]].filter(
+      ({ screen }) => screen === undefined || screen === screenName
+    )
+  );
   return {
     durationMs: thresholdMs * (1 + sample(FREEZE_OVERRUN, random)),
     thresholdMs,
-    fatal: random() < FATAL_FREEZE_SHARE,
-    ...(isAndroid ? { userPerceived: random() >= BACKGROUND_ANR_SHARE } : {}),
+    ...(isAndroid ? { userPerceived: true } : {}),
     frames,
   };
 };
@@ -724,7 +730,7 @@ const viewScreen = (
       (client.platform === MOBILE_PLATFORM.ANDROID ? health.anrRate : health.hangRate) ?? 0;
     if (random() < freezeRate * client.freezeFactor) {
       const time = Math.round(between(random, appeared, lastForegroundTime));
-      events.push(client.freeze(describeFreeze(ctx)).timestamp(time));
+      events.push(client.freeze(describeFreeze(ctx, screen.name)).timestamp(time));
     }
 
     if (random() < (health.handledErrorRate ?? 0)) {

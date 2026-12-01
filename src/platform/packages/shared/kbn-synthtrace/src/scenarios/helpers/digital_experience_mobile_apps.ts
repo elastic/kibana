@@ -477,6 +477,7 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
                 'com.example.trailmap.recording.TrackRecorder.flush(TrackRecorder.kt:88)',
                 'com.example.trailmap.recording.RecordingViewModel.stop(RecordingViewModel.kt:54)',
               ],
+              screen: 'TrailDetail',
             },
           ],
         },
@@ -554,6 +555,7 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
               'com.example.trailmap.map.TileCache.readTile(TileCache.kt:120)',
               'com.example.trailmap.map.MapFragment.onResume(MapFragment.kt:73)',
             ],
+            screen: 'Map',
           },
         ],
       },
@@ -570,7 +572,12 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
         health: { crashRate: 0.14, hangRate: 0.02, coldLaunch: { median: 2800, sigma: 0.35 } },
         crashes: { ios: [{ type: 'SIGTRAP', message: 'TRAP_BRKPT' }] },
         freezes: {
-          ios: [{ frames: ['PricingCache.recompute()', 'QuoteViewController.viewWillAppear(_:)'] }],
+          ios: [
+            {
+              frames: ['PricingCache.recompute()', 'QuoteViewController.viewWillAppear(_:)'],
+              screen: 'Quote',
+            },
+          ],
         },
       },
       {
@@ -634,6 +641,7 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
               'RouteRenderer.drawPolyline(_:)',
               'TripViewController.viewDidLayoutSubviews()',
             ],
+            screen: 'Trip',
           },
         ],
       },
@@ -667,9 +675,15 @@ export const DIGITAL_EXPERIENCE_NATIVE_APPS: readonly DigitalExperienceMobileApp
               frames: [
                 'com.example.transit.departures.DeparturesAdapter.onBindViewHolder(DeparturesAdapter.kt:61)',
               ],
+              screen: 'Departures',
             },
           ],
-          ios: [{ frames: ['DateFormatter.string(from:)', 'DeparturesCell.configure(with:)'] }],
+          ios: [
+            {
+              frames: ['DateFormatter.string(from:)', 'DeparturesCell.configure(with:)'],
+              screen: 'Departures',
+            },
+          ],
         },
       },
       {

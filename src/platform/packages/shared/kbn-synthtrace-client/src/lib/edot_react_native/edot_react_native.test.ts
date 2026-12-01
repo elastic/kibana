@@ -1139,7 +1139,7 @@ describe('edotReactNative', () => {
           .timestamp(TIMESTAMP)
           .serialize();
         const [hang] = ios()
-          .freeze({ durationMs: 2_500, thresholdMs: 2_000, fatal: true })
+          .freeze({ durationMs: 2_500, thresholdMs: 2_000, fatal: true, userPerceived: false })
           .timestamp(TIMESTAMP)
           .serialize();
         expect(anr._index).toBe('logs-generic.otel-default');
@@ -1395,8 +1395,14 @@ describe('edotReactNative', () => {
         const model: EdotReactNativeAppModel = {
           ...APP_MODEL,
           freezes: {
-            android: [{ frames: ['com.example.Cache.read(Cache.kt:7)'] }],
-            ios: [{ frames: ['Cache.read()'] }],
+            android: [
+              { frames: ['com.example.Cache.read(Cache.kt:7)'] },
+              { frames: ['com.example.Forecast.render(Forecast.kt:3)'], screen: 'Forecast' },
+            ],
+            ios: [
+              { frames: ['Cache.read()'] },
+              { frames: ['Forecast.render()'], screen: 'Forecast' },
+            ],
           },
           hangThresholdMs: 250,
         };
@@ -1419,21 +1425,24 @@ describe('edotReactNative', () => {
         anrs.forEach(({ attributes }) => {
           expect(attributes?.[ATTR_ERROR_THRESHOLD]).toBe(5_000);
           expect(attributes?.[ATTR_ERROR_DURATION]).toBeGreaterThan(5_000);
-          expect(typeof attributes?.[ATTR_ERROR_USER_PERCEIVED]).toBe('boolean');
+          expect(attributes?.[ATTR_ERROR_USER_PERCEIVED]).toBe(true);
         });
         hangs.forEach(({ attributes }) => {
           expect(attributes?.[ATTR_ERROR_THRESHOLD]).toBe(250);
           expect(attributes?.[ATTR_ERROR_DURATION]).toBeGreaterThan(250);
           expect(attributes).not.toHaveProperty(ATTR_ERROR_USER_PERCEIVED);
         });
-        const stacks = [...anrs, ...hangs].map(({ attributes }) =>
-          String(attributes?.['exception.stacktrace'])
+        const freezes = [...anrs, ...hangs];
+        freezes.forEach(({ attributes }) => expect(attributes?.[ATTR_ERROR_FATAL]).toBe(false));
+        const stackOf = ({ attributes }: OtelLogDocument) =>
+          String(attributes?.['exception.stacktrace']);
+        expect(freezes.some((doc) => stackOf(doc).includes('Cache.read'))).toBe(true);
+        expect(freezes.some((doc) => !stackOf(doc).includes('Cache.read'))).toBe(true);
+        const onForecast = freezes.filter((doc) => stackOf(doc).includes('Forecast.render'));
+        expect(onForecast.length).toBeGreaterThan(0);
+        onForecast.forEach(({ attributes }) =>
+          expect(attributes?.[ATTR_SCREEN_NAME]).toBe('Forecast')
         );
-        expect(stacks.some((stack) => stack.includes('Cache.read'))).toBe(true);
-        expect(stacks.some((stack) => !stack.includes('Cache.read'))).toBe(true);
-        const perceived = anrs.map(({ attributes }) => attributes?.[ATTR_ERROR_USER_PERCEIVED]);
-        expect(perceived).toContain(true);
-        expect(perceived).toContain(false);
       });
 
       it('freezes more on devices short on memory and CPU', () => {

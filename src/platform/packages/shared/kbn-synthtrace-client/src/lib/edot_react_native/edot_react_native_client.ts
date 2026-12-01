@@ -30,6 +30,7 @@ import {
   ATTR_SCREEN_NAME,
   ATTR_SESSION_PREVIOUS_ID,
   ATTR_START_TYPE,
+  ERROR_KIND_ANR,
   EVENT_APP_START,
   EVENT_SCREEN_CLICK,
   EVENT_SESSION_END,
@@ -370,7 +371,9 @@ export abstract class EdotReactNativeClientBase {
         [ATTR_ERROR_DURATION]: asFloat(durationMs),
         [ATTR_ERROR_THRESHOLD]: thresholdMs,
         [ATTR_ERROR_FATAL]: fatal,
-        ...(userPerceived !== undefined ? { [ATTR_ERROR_USER_PERCEIVED]: userPerceived } : {}),
+        ...(kind === ERROR_KIND_ANR && userPerceived !== undefined
+          ? { [ATTR_ERROR_USER_PERCEIVED]: userPerceived }
+          : {}),
         ...this.logAttributes,
       },
       { severityNumber: SEVERITY_ERROR }
