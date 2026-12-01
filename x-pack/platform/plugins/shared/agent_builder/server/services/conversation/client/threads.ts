@@ -22,6 +22,7 @@ import {
   createBadRequestError,
   isExecutionTerminalEvent,
   isMessageEvent,
+  isSteerMessageEvent,
   isThreadStartedEvent,
   isTimelineEvent,
   parseExecutionId,
@@ -103,7 +104,8 @@ const pausedRoundStart = (events: ConversationEvent[], pause: ExecutionTerminate
 /**
  * The number of parent events a thread copies. Without an id: everything up to the last terminal
  * event or trailing standalone message, minus a round paused on a prompt. A `user_message` id
- * cuts just before it, an `execution_terminated` id just after it.
+ * cuts just before it, unless it is a steer sent during a run; an `execution_terminated` id just
+ * after it.
  */
 export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: string): number => {
   if (cutEventId === undefined) {
@@ -115,6 +117,12 @@ export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: stri
 
   const index = events.findIndex((event) => event.id === cutEventId);
   const event = events[index];
+
+  if (event && isSteerMessageEvent(event)) {
+    throw createBadRequestError(
+      `Event ${cutEventId} was sent during a run, so a thread cannot start before it`
+    );
+  }
 
   if (event?.type === TimelineEventType.userMessage) {
     return index;

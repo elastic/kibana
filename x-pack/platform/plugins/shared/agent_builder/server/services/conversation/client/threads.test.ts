@@ -104,6 +104,17 @@ describe('cutIndexForThread', () => {
     );
   });
 
+  it('refuses a cut before a steer sent during a run', () => {
+    const steer = {
+      ...userMessageEvent('steer'),
+      id: 'steer-message',
+      data: { message: 'focus on errors', steer: { execution_id: 'r2::execution' } },
+    } as TimelineEvent;
+    const events = [...twoRounds, steer];
+
+    expect(() => cutIndexForThread(events, steer.id)).toThrow(/sent during a run/);
+  });
+
   it('refuses a cut at any other event or an unknown id', () => {
     const started = twoRounds.find((event) => event.type === TimelineEventType.executionStarted);
 
