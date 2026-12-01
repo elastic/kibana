@@ -82,6 +82,39 @@ export const createConnectorCatalogStorage = ({
     }
   };
 
+  const getMissing = async <Entry>(
+    entries: Entry[],
+    getId: (entry: Entry) => string,
+    { signal }: CatalogRequestOptions = {}
+  ): Promise<Entry[]> => {
+    if (entries.length === 0) {
+      return [];
+    }
+    try {
+      const { docs } = await esClient.mget(
+        { index: CONNECTOR_TYPE_CATALOG_INDEX, ids: entries.map(getId), _source: false },
+        { signal }
+      );
+      // Elasticsearch returns mget results in request order.
+      return docs.flatMap((doc, index) => {
+        if ('error' in doc) {
+          if (doc.error.type === INDEX_NOT_FOUND_ERROR_TYPE) {
+            return [entries[index]];
+          }
+          throw new Error(
+            `Failed to read connector catalog document "${doc._id}": ${doc.error.type}: ${doc.error.reason}`
+          );
+        }
+        return doc.found ? [] : [entries[index]];
+      });
+    } catch (error) {
+      if (isResponseErrorWithStatus(error, 404)) {
+        return entries;
+      }
+      throw error;
+    }
+  };
+
   return {
     // Reads use realtime get/mget on the alias, not the adapter `get` (a search).
     getManifest: async ({ signal }: CatalogRequestOptions = {}) => {
@@ -132,6 +165,9 @@ export const createConnectorCatalogStorage = ({
         throw error;
       }
     },
+
+    getMissingDefinitions: (refs, options) => getMissing(refs, getCatalogDefinitionDocId, options),
+    getMissingAssets: (sha256s, options) => getMissing(sha256s, getCatalogAssetDocId, options),
 
     createDefinition: (definition: StoredCatalogDefinition) =>
       createOnly(

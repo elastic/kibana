@@ -221,6 +221,79 @@ describe('createConnectorCatalogStorage', () => {
     });
   });
 
+  describe.each([
+    {
+      name: 'getMissingDefinitions',
+      inputs: [
+        { id: '.a', version: '1.0.0' },
+        { id: '.b', version: '2.0.0' },
+      ],
+      ids: ['definition:.a@1.0.0', 'definition:.b@2.0.0'],
+    },
+    { name: 'getMissingAssets', inputs: ['abc', 'def'], ids: ['asset:abc', 'asset:def'] },
+  ] as const)('$name', ({ name, inputs, ids }) => {
+    const readMissing = (signal?: AbortSignal) =>
+      name === 'getMissingDefinitions'
+        ? storage.getMissingDefinitions([...inputs], { signal })
+        : storage.getMissingAssets([...inputs], { signal });
+
+    it('does not call Elasticsearch for an empty list', async () => {
+      await expect(storage[name]([])).resolves.toEqual([]);
+      expect(esClient.mget).not.toHaveBeenCalled();
+    });
+
+    it('checks all ids in 1 mget without sources and returns only missing entries', async () => {
+      esClient.mget.mockResolvedValue({
+        docs: [
+          { _index: CONNECTOR_TYPE_CATALOG_INDEX, _id: ids[0], found: true },
+          { _index: CONNECTOR_TYPE_CATALOG_INDEX, _id: ids[1], found: false },
+        ],
+      });
+      const { signal } = new AbortController();
+
+      await expect(readMissing(signal)).resolves.toEqual([inputs[1]]);
+      expect(esClient.mget).toHaveBeenCalledTimes(1);
+      expect(esClient.mget).toHaveBeenCalledWith(
+        { index: CONNECTOR_TYPE_CATALOG_INDEX, ids, _source: false },
+        { signal }
+      );
+    });
+
+    it('returns all entries when mget reports the index missing on each document', async () => {
+      esClient.mget.mockResolvedValue({
+        docs: ids.map((_id) => ({
+          _index: CONNECTOR_TYPE_CATALOG_INDEX,
+          _id,
+          error: { type: 'index_not_found_exception' },
+        })),
+      });
+
+      await expect(readMissing()).resolves.toEqual(inputs);
+    });
+
+    it('returns all entries when mget throws a 404 for the index', async () => {
+      esClient.mget.mockRejectedValue(createResponseError(404, 'index_not_found_exception'));
+
+      await expect(readMissing()).resolves.toEqual(inputs);
+    });
+
+    it('rejects with the id when mget returns another per-document error', async () => {
+      esClient.mget.mockResolvedValue({
+        docs: [
+          {
+            _index: CONNECTOR_TYPE_CATALOG_INDEX,
+            _id: ids[0],
+            error: { type: 'no_shard_available_action_exception', reason: 'shard is down' },
+          },
+        ],
+      });
+
+      await expect(readMissing()).rejects.toThrow(
+        `${ids[0]}": no_shard_available_action_exception: shard is down`
+      );
+    });
+  });
+
   describe('create-only writes', () => {
     it('createDefinition uses op_type create', async () => {
       esClient.index.mockResolvedValue({
