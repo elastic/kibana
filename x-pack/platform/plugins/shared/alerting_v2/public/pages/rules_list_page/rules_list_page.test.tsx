@@ -24,8 +24,14 @@ const mockGetUrlForApp = jest.fn((appId: string, options?: { path?: string }) =>
 const mockDocTitleChange = jest.fn();
 const mockFindItems = jest.fn();
 
+const mockUseSetBreadcrumbs = jest.fn();
+
 jest.mock('../../application/breadcrumb_context', () => ({
-  useSetBreadcrumbs: () => jest.fn(),
+  // The page calls this once per render, so its calls count the renders of the page.
+  useSetBreadcrumbs: () => {
+    mockUseSetBreadcrumbs();
+    return jest.fn();
+  },
 }));
 
 let mockAgentBuilderShow = true;
@@ -750,6 +756,20 @@ describe('RulesListPage', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('ruleCreateSearchItem-universal-esql')).not.toBeInTheDocument();
     });
+  });
+
+  it('does not re-render the rules list page while typing in the create rule search', async () => {
+    mockUnifiedRuleCreationEnabled = true;
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('createRuleButton'));
+    const searchInput = await screen.findByTestId('ruleCreateSearchInput');
+    const rendersBeforeTyping = mockUseSetBreadcrumbs.mock.calls.length;
+
+    fireEvent.change(searchInput, { target: { value: 'esql' } });
+    await screen.findByTestId('ruleCreateSearchItem-universal-esql');
+
+    expect(mockUseSetBreadcrumbs).toHaveBeenCalledTimes(rendersBeforeTyping);
   });
 
   it('opens the threshold builder when Threshold is selected from the create rule search', async () => {
