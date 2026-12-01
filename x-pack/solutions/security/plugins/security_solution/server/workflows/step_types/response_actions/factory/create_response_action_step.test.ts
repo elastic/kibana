@@ -185,7 +185,7 @@ describe('response action step factory', () => {
       );
     });
 
-    it.each([401, 403, 408, 399, 500, 400.5])(
+    it.each([401, 403, 408, 399, 500, 400.5, NaN])(
       'should reject forbidden rule status %s at construction',
       (status) => {
         expect(() => build({ errorRules: [{ ...rule, status }] })).toThrow(definition.id);
