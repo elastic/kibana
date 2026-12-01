@@ -60,6 +60,12 @@ export interface UseFetchPrevalenceParams {
    * The from and to values for the query
    */
   interval: { from: string; to: string };
+  /**
+   * When false, the query is not run. Used to wait for all the inputs that make up highlightedFieldsFilters
+   * (for example the investigation fields defined on the rule) before running the expensive aggregation,
+   * so we don't run it a second time when these inputs resolve. Defaults to true.
+   */
+  enabled?: boolean;
 }
 
 export interface UseFetchPrevalenceResult {
@@ -94,6 +100,7 @@ export interface UseFetchPrevalenceResult {
 export const useFetchPrevalence = ({
   highlightedFieldsFilters,
   interval: { from, to },
+  enabled = true,
 }: UseFetchPrevalenceParams): UseFetchPrevalenceResult => {
   const {
     services: {
@@ -120,9 +127,13 @@ export const useFetchPrevalence = ({
     shouldExcludeColdAndFrozenTiers
   );
 
+  // The signal provided by react-query is forwarded to the search, so that the (potentially long running) async search
+  // is cancelled when the query is no longer observed, for example when the flyout is closed.
   const { data, isLoading, isError } = useQuery(
     [QUERY_KEY, highlightedFieldsFilters, from, to],
-    () => createFetchData<RawAggregatedDataResponse>(searchService, searchRequest)
+    ({ signal }) =>
+      createFetchData<RawAggregatedDataResponse>(searchService, searchRequest, signal),
+    { enabled }
   );
 
   return {

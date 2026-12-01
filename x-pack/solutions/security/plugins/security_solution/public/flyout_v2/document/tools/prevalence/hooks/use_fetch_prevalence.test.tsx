@@ -32,6 +32,7 @@ const interval = {
 };
 
 const searchServiceMock = {} as unknown;
+const signal = new AbortController().signal;
 const uiSettingsGetMock = jest.fn();
 let mockServerless: unknown;
 
@@ -94,7 +95,7 @@ describe('useFetchPrevalence', () => {
     );
 
     const queryFn = (useQuery as jest.Mock).mock.calls[0][1];
-    await queryFn();
+    await queryFn({ signal });
 
     expect(createFetchData).toHaveBeenCalledWith(
       searchServiceMock,
@@ -102,8 +103,30 @@ describe('useFetchPrevalence', () => {
         params: expect.objectContaining({
           index: ['security-*'],
         }),
-      })
+      }),
+      signal
     );
+  });
+
+  it('forwards the react-query abort signal to the search, so it is cancelled when the query is no longer observed', async () => {
+    renderHook(() => useFetchPrevalence({ highlightedFieldsFilters, interval }));
+
+    const queryFn = (useQuery as jest.Mock).mock.calls[0][1];
+    await queryFn({ signal });
+
+    expect((createFetchData as jest.Mock).mock.calls[0][2]).toBe(signal);
+  });
+
+  it('runs the query by default', () => {
+    renderHook(() => useFetchPrevalence({ highlightedFieldsFilters, interval }));
+
+    expect((useQuery as jest.Mock).mock.calls[0][2]).toEqual({ enabled: true });
+  });
+
+  it('does not run the query when disabled, to wait for all the inputs of the filters to be resolved', () => {
+    renderHook(() => useFetchPrevalence({ highlightedFieldsFilters, interval, enabled: false }));
+
+    expect((useQuery as jest.Mock).mock.calls[0][2]).toEqual({ enabled: false });
   });
 
   it('does not exclude cold/frozen tiers when ui setting is disabled', () => {
@@ -127,7 +150,7 @@ describe('useFetchPrevalence', () => {
     expect(filters[0].query.bool.filter).toHaveLength(1);
 
     const queryFn = (useQuery as jest.Mock).mock.calls[0][1];
-    queryFn();
+    queryFn({ signal });
 
     expect(createFetchData).toHaveBeenCalledWith(
       searchServiceMock,
@@ -135,7 +158,8 @@ describe('useFetchPrevalence', () => {
         params: expect.objectContaining({
           index: ['security-*'],
         }),
-      })
+      }),
+      signal
     );
   });
 

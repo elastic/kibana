@@ -61,8 +61,19 @@ jest.mock('./correlations_overview', () => ({
   ),
 }));
 jest.mock('./prevalence_overview', () => ({
-  PrevalenceOverview: ({ onShowPrevalenceDetails }: { onShowPrevalenceDetails: () => void }) => (
-    <button type="button" data-test-subj="prevalenceOverviewMock" onClick={onShowPrevalenceDetails}>
+  PrevalenceOverview: ({
+    onShowPrevalenceDetails,
+    isLoadingInvestigationFields,
+  }: {
+    onShowPrevalenceDetails: () => void;
+    isLoadingInvestigationFields?: boolean;
+  }) => (
+    <button
+      type="button"
+      data-test-subj="prevalenceOverviewMock"
+      data-loading-investigation-fields={String(isLoadingInvestigationFields)}
+      onClick={onShowPrevalenceDetails}
+    >
       {'Show prevalence'}
     </button>
   ),
@@ -190,6 +201,34 @@ describe('InsightsSection', () => {
 
     expect(mockUseExpandSection).toHaveBeenCalledWith(
       expect.objectContaining({ defaultValue: false })
+    );
+  });
+
+  it('makes prevalence wait for the rule, so the investigation fields are known before it queries', () => {
+    mockUseRuleWithFallback.mockReturnValue({
+      rule: null,
+      loading: true,
+    } as unknown as ReturnType<typeof useRuleWithFallback>);
+
+    const { getByTestId } = renderInsightsSection();
+
+    expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
+      'data-loading-investigation-fields',
+      'true'
+    );
+  });
+
+  it('lets prevalence query once the rule is loaded', () => {
+    mockUseRuleWithFallback.mockReturnValue({
+      rule: { investigation_fields: { field_names: ['host.name'] } },
+      loading: false,
+    } as unknown as ReturnType<typeof useRuleWithFallback>);
+
+    const { getByTestId } = renderInsightsSection();
+
+    expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
+      'data-loading-investigation-fields',
+      'false'
     );
   });
 

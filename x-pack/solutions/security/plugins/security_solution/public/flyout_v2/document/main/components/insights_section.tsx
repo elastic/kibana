@@ -74,7 +74,7 @@ export const InsightsSection = memo(
           : (getFieldValue(hit, 'signal.rule.id') as string),
       [hit, isAlert]
     );
-    const { rule } = useRuleWithFallback(ruleId);
+    const { rule, loading: isRuleLoading } = useRuleWithFallback(ruleId);
     const investigationFields = useMemo(
       () => rule?.investigation_fields?.field_names ?? [],
       [rule?.investigation_fields?.field_names]
@@ -161,6 +161,7 @@ export const InsightsSection = memo(
         <PrevalenceOverview
           hit={hit}
           investigationFields={investigationFields}
+          isLoadingInvestigationFields={isRuleLoading}
           showIcon={false}
           onShowPrevalenceDetails={onShowPrevalenceDetails}
         />
