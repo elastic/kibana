@@ -267,8 +267,10 @@ safe-outputs:
               const body = comment.body || '';
               // Live PR-state badge (open/draft/merged/closed) linking to the fix PR.
               const badge = `[<img src="https://img.shields.io/github/pulls/detail/state/${owner}/${repo}/${prNumber}">](${prUrl})`;
-              // Fill the placeholders the agent left in the outcome comment.
-              const updated = body.replaceAll('%%FIX_PR_URL%%', prUrl).replaceAll('%%FIX_PR_BADGE%%', badge);
+              // gh-aw escapes `_` as `\_` when it posts the comment, so match both forms.
+              const updated = body
+                .replace(/%%FIX\\?_PR\\?_URL%%/g, () => prUrl)
+                .replace(/%%FIX\\?_PR\\?_BADGE%%/g, () => badge);
               if (updated === body) {
                 core.info('No fix-PR placeholders found; nothing to do.');
                 return;
