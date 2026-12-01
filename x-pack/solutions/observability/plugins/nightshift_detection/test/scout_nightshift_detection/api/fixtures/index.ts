@@ -46,6 +46,12 @@ export const NIGHTSHIFT_READ_ROLE: KibanaRole = {
   kibana: [{ base: [], feature: { [NIGHTSHIFT_FEATURE_ID]: ['read'] }, spaces: ['*'] }],
 };
 
+/** Holds `read_nightshift` in the default space only. */
+export const NIGHTSHIFT_DEFAULT_SPACE_READ_ROLE: KibanaRole = {
+  elasticsearch: { cluster: [], indices: [] },
+  kibana: [{ base: [], feature: { [NIGHTSHIFT_FEATURE_ID]: ['read'] }, spaces: ['default'] }],
+};
+
 /** Opens Kibana without any Nightshift privilege; the role API needs some feature, so an unrelated one. */
 export const NIGHTSHIFT_NO_ACCESS_ROLE: KibanaRole = {
   elasticsearch: { cluster: [], indices: [] },

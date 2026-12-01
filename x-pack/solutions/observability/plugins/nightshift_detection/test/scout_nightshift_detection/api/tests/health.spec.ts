@@ -13,6 +13,7 @@ import {
   apiTest,
   COMMON_HEADERS,
   HEALTH_PATH,
+  NIGHTSHIFT_DEFAULT_SPACE_READ_ROLE,
   NIGHTSHIFT_NO_ACCESS_ROLE,
   NIGHTSHIFT_READ_ROLE,
   setNightshiftEnabled,
@@ -100,7 +101,14 @@ apiTest.describe(
     apiTest(
       'a space without the detection account reads as not set up',
       async ({ apiClient, samlAuth }) => {
+        // The default space needs a visible run, or a missing space filter would also read as null.
+        const { cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin');
+        const tickedAt = Date.now();
+        await tickUntilRun(apiClient, adminCookie);
+
         const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_READ_ROLE);
+        const { ranSince } = await readHealthAfterRun({ apiClient, cookieHeader, since: tickedAt });
+        expect(ranSince).toBe(true);
 
         const response = await readHealth(apiClient, cookieHeader, `s/${OTHER_SPACE_ID}/`);
 
@@ -116,5 +124,18 @@ apiTest.describe(
 
       expect(response).toHaveStatusCode(403);
     });
+
+    apiTest(
+      'refuses a reader whose Nightshift read is granted in another space',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser(
+          NIGHTSHIFT_DEFAULT_SPACE_READ_ROLE
+        );
+
+        const response = await readHealth(apiClient, cookieHeader, `s/${OTHER_SPACE_ID}/`);
+
+        expect(response).toHaveStatusCode(403);
+      }
+    );
   }
 );
