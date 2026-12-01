@@ -27,7 +27,7 @@ interface UseCanvasHistoryArgs<NodeType extends Node, EdgeType extends Edge, Ext
   onRestore: (extra: Extra) => void;
 }
 
-export interface CanvasHistory {
+export interface CanvasHistory<Extra = unknown> {
   /** Capture the current state BEFORE a mutating action so it can be undone. */
   record: () => void;
   /** Remember the current canvas until a later save succeeds or fails. */
@@ -40,6 +40,8 @@ export interface CanvasHistory {
   redo: () => void;
   /** Clear the stacks, e.g. when the underlying data is reloaded. */
   reset: () => void;
+  /** Apply a change saved outside the stacks to every stored snapshot. */
+  rebase: (update: (extra: Extra) => Extra) => void;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -51,7 +53,7 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
   setNodes,
   setEdges,
   onRestore,
-}: UseCanvasHistoryArgs<NodeType, EdgeType, Extra>): CanvasHistory {
+}: UseCanvasHistoryArgs<NodeType, EdgeType, Extra>): CanvasHistory<Extra> {
   const latestRef = useRef<Snapshot<NodeType, EdgeType, Extra>>({ nodes, edges, extra });
   latestRef.current = { nodes, edges, extra };
   const onRestoreRef = useRef(onRestore);
@@ -152,6 +154,18 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
     setFuture([]);
   }, []);
 
+  const rebase = useCallback((update: (extra: Extra) => Extra) => {
+    const apply = (snapshot: Snapshot<NodeType, EdgeType, Extra>) => ({
+      ...snapshot,
+      extra: update(snapshot.extra),
+    });
+    setPast((stack) => stack.map(apply));
+    setFuture((stack) => stack.map(apply));
+    if (heldRef.current) {
+      heldRef.current = apply(heldRef.current);
+    }
+  }, []);
+
   return {
     record,
     hold,
@@ -160,6 +174,7 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
     undo,
     redo,
     reset,
+    rebase,
     canUndo: past.length > 0,
     canRedo: future.length > 0,
   };

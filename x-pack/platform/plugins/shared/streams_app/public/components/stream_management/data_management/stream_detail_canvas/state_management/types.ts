@@ -33,10 +33,18 @@ import type { SourcesActorRef } from '../../../../streams_layout/sources/state_m
 import type { SourceApiKeyGenerationDeps } from '../../../../streams_layout/sources/source_api_keys';
 import type { SourceEnvironmentLoader } from '../../../../streams_layout/sources/source_environment';
 
+/** What each Undo step stores besides the graph. */
+export interface CanvasEditSnapshot {
+  unit: Unit;
+  nodePositions: Record<string, XYPosition>;
+}
+
 export interface CanvasCreateHistoryHandlers {
   record: () => void;
   /** Clear the stack after a successful persist so undo cannot restore revoked keys. */
   reset: () => void;
+  /** Apply a change saved outside the Undo stack, such as a new source, to every step. */
+  rebase: (update: (snapshot: CanvasEditSnapshot) => CanvasEditSnapshot) => void;
 }
 
 export interface CanvasCreateHistoryRef {
@@ -80,6 +88,19 @@ export interface CanvasProcessingFlyout {
   line?: UnitLine;
 }
 
+/** A destination key sent in a PUT whose outcome is unknown, kept so a retry can send it again. */
+export interface HeldDestinationKey {
+  id: string;
+  encoded: string;
+  /** Client time when the mint was requested, never later than the server's `created_at`. */
+  mintedAt: number;
+}
+
+export interface DestinationKeyRef {
+  destinationId: string;
+  apiKeyId: string;
+}
+
 export interface CanvasRoutingFlyout {
   /** A new routing node on a line, or an existing routing node. */
   target: RoutingFlyoutTarget;
@@ -92,8 +113,8 @@ export interface CanvasState {
   unit: Unit;
   nextUnit: Unit;
   draftDestinations: Record<string, { secrets?: StreamsUnit.Secrets; apiKeyPatterns?: string[] }>;
-  draftSourceKeys: Record<string, string[]>;
-  draftSourceKeyRequests: Record<string, number>;
+  /** The source create being saved on top of `unit`. */
+  sourceSave?: { unit: Unit; sourceIds: string[] };
   routingFlyout?: CanvasRoutingFlyout;
   flyoutStagedUnit?: Unit;
   processingFlyout?: CanvasProcessingFlyout;
@@ -101,7 +122,9 @@ export interface CanvasState {
   /** Diagnostics of the last failed save that point at routing nodes of `nextUnit`. */
   routingDiagnostics?: RoutingDiagnostic[];
   processingDiagnostics?: ProcessingDiagnostic[];
-  retryDestinationKeys?: Record<string, string>;
+  heldDestinationKeys?: Record<string, HeldDestinationKey>;
+  /** Held keys a retry replaced. Deleted once a save succeeds, as a saved destination may use one until then. */
+  supersededDestinationKeys?: DestinationKeyRef[];
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;
   error?: Error;
@@ -124,10 +147,6 @@ export type CanvasUrlEvent =
       secrets?: StreamsUnit.Secrets;
       draftApiKeyPatterns?: string[];
     }
-  | { type: 'source.draftKeyRequested'; sourceId: string }
-  | { type: 'source.draftKeyReceived'; sourceId: string; apiKeyId?: string }
-  | { type: 'source.draftKeyDeleted'; sourceId: string; apiKeyId: string }
-  | { type: 'draftKeys.renewed'; expiredSourceKeyIds: string[] }
   | { type: 'unit.stage'; unitDefinition: Unit }
   | { type: 'unit.save' }
   | { type: 'unit.reload' }
@@ -139,6 +158,8 @@ export type CanvasUrlEvent =
   | { type: 'xstate.error.actor.validateUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.persistUnitDefinition'; output: Unit }
   | { type: 'xstate.error.actor.persistUnitDefinition'; error: unknown }
+  | { type: 'xstate.done.actor.persistSourceCreate'; output: Unit }
+  | { type: 'xstate.error.actor.persistSourceCreate'; error: unknown }
   | { type: 'flyout.open'; flyoutName: string; flyoutKind?: CanvasFlyoutKind }
   | { type: 'flyout.tab'; flyoutTab: string }
   | { type: 'flyout.close' }

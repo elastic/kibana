@@ -69,7 +69,7 @@ import {
   type DestinationDetailActorRef,
 } from './destination_detail_state_machine';
 import { removeComponentFromPipelines } from '../../../../services/unit_connections';
-import { draftComponentId, withReservedComponents } from '../../../../services/unit_pipeline';
+import { withReservedComponents } from '../../../../services/unit_pipeline';
 import type { Unit } from '../../../../services/unit_repository';
 import { getFormattedError } from '../../../../util/errors';
 
@@ -126,6 +126,8 @@ export interface ResolvedIndicesError {
 export interface DestinationsStateContext {
   unitDefinition: Unit;
   persistedUnitDefinition: Unit;
+  /** Ids of destinations created on the Map since the last save, kept so a re-create cannot reuse their secrets. */
+  draftDestinationIds: readonly string[];
   creationContext?: DestinationCreationContext;
   selectedDestinationId?: string;
   persistenceError?: string;
@@ -150,7 +152,12 @@ const getReservedUnitDefinition = ({
   withReservedComponents(unitDefinition, persistedUnitDefinition);
 
 export type DestinationsStateEvent =
-  | { type: 'unit.loaded'; unitDefinition: Unit; persistedUnitDefinition?: Unit }
+  | {
+      type: 'unit.loaded';
+      unitDefinition: Unit;
+      persistedUnitDefinition?: Unit;
+      draftDestinationIds?: readonly string[];
+    }
   | { type: 'unit.staged' }
   | { type: 'unit.save.started' }
   | { type: 'unit.save.finished' }
@@ -184,13 +191,14 @@ export type DestinationsStateEvent =
   | { type: 'timefilter.changed'; timeRange: DestinationIndexStatsTimeRange }
   | { type: 'destinationDetail.hide'; destinationId: string; viewerId: string };
 
-const allocateDestinationId = (context: DestinationsStateContext, name: string): string => {
-  const id = createDestinationId({
+const allocateDestinationId = (context: DestinationsStateContext, name: string): string =>
+  createDestinationId({
     name,
-    existingIds: collectUnitComponentIds(getReservedUnitDefinition(context).unit),
+    existingIds: [
+      ...collectUnitComponentIds(getReservedUnitDefinition(context).unit),
+      ...context.draftDestinationIds,
+    ],
   });
-  return context.stageOnMap ? draftComponentId(id) : id;
-};
 
 /** Values for the unit PUT `secrets`. The created node references them by credential name. */
 const getCreateSecrets = (
@@ -416,6 +424,7 @@ export const destinationsStateMachine = setup({
       return {
         unitDefinition: event.unitDefinition,
         persistedUnitDefinition: event.persistedUnitDefinition ?? event.unitDefinition,
+        draftDestinationIds: (event.type === 'unit.loaded' && event.draftDestinationIds) || [],
         hasReceivedUnit: true,
         persistenceError: undefined,
         selectedDestinationId:
@@ -706,6 +715,7 @@ export const destinationsStateMachine = setup({
   context: ({ input }) => ({
     unitDefinition: input.unitDefinition,
     persistedUnitDefinition: input.unitDefinition,
+    draftDestinationIds: [],
     hasReceivedUnit: false,
     parentRef: input.parentRef,
     stageOnMap: input.stageOnMap,

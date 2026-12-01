@@ -18,7 +18,7 @@ export type Unit = StreamsUnit.GetResponse;
 
 export interface UnitRepository {
   load: () => Promise<Unit>;
-  persist: (unit: Unit, secrets?: StreamsUnit.Secrets, draftApiKeyIds?: string[]) => Promise<Unit>;
+  persist: (unit: Unit, secrets?: StreamsUnit.Secrets) => Promise<Unit>;
 }
 
 const DEFAULT_SOURCE_ID = 'nop-input';
@@ -87,19 +87,15 @@ export const createUnitRepository = ({
       throw error;
     }
   },
-  persist: async (stagedUnit, secrets, draftApiKeyIds) => {
+  persist: async (stagedUnit, secrets) => {
+    // A component save (create a destination, save processing) persists the staged
+    // unit while lines may be unhooked. What comes back is the unit as stored; the
+    // canvas keeps its own staged copy.
     const unit = toPublishedUnit(stagedUnit);
-    const endpoint = draftApiKeyIds?.length
-      ? 'PUT /internal/streams/unit/{id}/draft'
-      : 'PUT /internal/streams/unit/{id}';
-    const response = await streamsRepositoryClient.fetch(endpoint, {
+    const response = await streamsRepositoryClient.fetch('PUT /internal/streams/unit/{id}', {
       params: {
         path: { id: unitId },
-        body: {
-          ...unit,
-          ...(secrets && { secrets }),
-          ...(draftApiKeyIds?.length && { draft_api_key_ids: draftApiKeyIds }),
-        },
+        body: secrets ? { ...unit, secrets } : unit,
       },
       signal: null,
     });
@@ -171,6 +167,10 @@ const getRemoteClusterUnverifiedText = ({
       });
   }
 };
+
+/** Kibana answered with an error, so the request has finished. Lost responses and proxy errors don't count. */
+export const isKibanaErrorResponse = (error: unknown): boolean =>
+  isHttpFetchError(error) && typeof error.body?.statusCode === 'number';
 
 export const isNotFoundError = (error: unknown): boolean =>
   isHttpFetchError(error) && error.body?.statusCode === 404;

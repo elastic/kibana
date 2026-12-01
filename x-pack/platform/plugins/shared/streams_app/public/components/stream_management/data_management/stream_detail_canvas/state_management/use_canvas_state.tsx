@@ -7,9 +7,6 @@
 import React, { useContext, useRef, useMemo } from 'react';
 import { createActorContext } from '@xstate/react';
 import type { XYPosition } from '@xyflow/react';
-import type { SnapshotFrom } from 'xstate';
-import { releaseDraftApiKeys } from '../../../../../services/draft_api_keys';
-import type { SourceApiKeyGenerationDeps } from '../../../../streams_layout/sources/source_api_keys';
 import type { Unit } from '../../../../../services/unit_repository';
 import type { RoutingDiagnostic } from '../../../../../services/unit_diagnostics';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
@@ -29,6 +26,7 @@ const CanvasCreateHistoryContext =
 const noopCreateHistory: CanvasCreateHistoryHandlers = {
   record: () => {},
   reset: () => {},
+  rebase: () => {},
 };
 
 const useCanvasStateSelector = CanvasStateContext.useSelector;
@@ -78,106 +76,16 @@ export const useCanvasHasUnsavedChanges = () => {
   return useCanvasStateSelector((state) => state.context.unit !== state.context.nextUnit);
 };
 
-type CanvasSnapshot = SnapshotFrom<typeof canvasStateMachine>;
-
-const isCanvasSaving = (state: CanvasSnapshot): boolean =>
-  state.matches({ ready: { unit: 'validating' } }) ||
-  state.matches({ ready: { unit: 'persisting' } });
-
-export const useCanvasIsSaving = () => useCanvasStateSelector(isCanvasSaving);
+export const useCanvasIsSaving = () => {
+  return useCanvasStateSelector(
+    (state) =>
+      state.matches({ ready: { unit: 'validating' } }) ||
+      state.matches({ ready: { unit: 'persisting' } })
+  );
+};
 
 export const useCanvasFlyoutStagedUnit = (): Unit | undefined =>
   useCanvasStateSelector((state) => state.context.flyoutStagedUnit);
-
-export const useCanvasDraftKeyHeartbeat = ({
-  streamsRepositoryClient,
-  unitId,
-}: SourceApiKeyGenerationDeps): void => {
-  const canvas = CanvasStateContext.useActorRef();
-  const draftSourceKeys = useCanvasStateSelector((state) => state.context.draftSourceKeys);
-  const lifecycle = useRef<symbol>();
-
-  React.useEffect(() => {
-    const apiKeyIds = Object.values(draftSourceKeys).flat();
-    if (apiKeyIds.length === 0) {
-      return;
-    }
-    const controller = new AbortController();
-    let renewing = false;
-    const renew = async () => {
-      if (renewing) {
-        return;
-      }
-      renewing = true;
-      try {
-        const { renewed } = await streamsRepositoryClient.fetch(
-          'POST /internal/streams/unit/{id}/draft_api_keys/heartbeat',
-          {
-            params: { path: { id: unitId }, body: { apiKeyIds } },
-            signal: controller.signal,
-          }
-        );
-        if (controller.signal.aborted) {
-          return;
-        }
-        const active = new Set(renewed);
-        const expiredSourceKeyIds = apiKeyIds.filter((id) => !active.has(id));
-        if (expiredSourceKeyIds.length) {
-          canvas.send({ type: 'draftKeys.renewed', expiredSourceKeyIds });
-        }
-      } catch {
-        // Retry transient errors on the next interval.
-      } finally {
-        renewing = false;
-      }
-    };
-    const scheduleRenewal = () => void renew();
-    scheduleRenewal();
-    const interval = window.setInterval(scheduleRenewal, 60_000);
-    window.addEventListener('focus', scheduleRenewal);
-    return () => {
-      controller.abort();
-      window.clearInterval(interval);
-      window.removeEventListener('focus', scheduleRenewal);
-    };
-  }, [canvas, draftSourceKeys, streamsRepositoryClient, unitId]);
-
-  React.useEffect(() => {
-    const token = Symbol();
-    lifecycle.current = token;
-    let pageHiding = false;
-
-    const release = (snapshot: CanvasSnapshot) => {
-      if (!isCanvasSaving(snapshot)) {
-        void releaseDraftApiKeys(
-          { streamsRepositoryClient, unitId },
-          Object.values(snapshot.context.draftSourceKeys).flat(),
-          true
-        );
-      }
-    };
-    const onPageHide = (event: PageTransitionEvent) => {
-      if (!event.persisted) {
-        pageHiding = true;
-        release(canvas.getSnapshot());
-      }
-    };
-    window.addEventListener('pagehide', onPageHide);
-    return () => {
-      window.removeEventListener('pagehide', onPageHide);
-      if (pageHiding) {
-        return;
-      }
-      const snapshot = canvas.getSnapshot();
-      // Strict Mode replays effect setup in the same turn.
-      queueMicrotask(() => {
-        if (lifecycle.current === token) {
-          release(snapshot);
-        }
-      });
-    };
-  }, [canvas, streamsRepositoryClient, unitId]);
-};
 
 export const useCanvasIsInitializing = () => {
   return useCanvasStateSelector(

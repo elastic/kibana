@@ -83,7 +83,7 @@ const processor = {
 const startCanvas = (
   persistUnitDefinition: (unit: Unit) => Promise<Unit>,
   unit: Unit = loadedUnit(),
-  history = { record: jest.fn(), reset: jest.fn() }
+  history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() }
 ) => {
   const core = coreMock.createStart();
   // The destinations machine resolves each destination's indices when it loads.
@@ -652,11 +652,12 @@ describe('canvas id allocation', () => {
       type: 'source.create',
       formData: { sourceType: 'otlp', sourceName: 'US Store', signals: ['logs'] },
     });
+    await waitFor(sourcesRef, (snapshot) => !snapshot.matches({ configuring: 'persisting' }));
     await waitForUnitReady(canvas);
 
-    expect(persist).not.toHaveBeenCalled();
+    expect(persist).toHaveBeenCalledTimes(1);
     expect(canvas.getSnapshot().context.nextUnit.unit.sources).toContainEqual(
-      expect.objectContaining({ id: expect.stringMatching(/^us-store-2-/), name: 'US Store' })
+      expect.objectContaining({ id: 'us-store-2', name: 'US Store' })
     );
     canvas.stop();
   });
@@ -685,93 +686,153 @@ describe('canvas save', () => {
   const withArchive = (unit: Unit): Unit =>
     withUnitDestinations(unit, [...getUnitDestinations(unit), archive]);
 
-  it('offers the API key before saving a source and its connection', async () => {
+  const sourceKeyResponse = async (path: unknown) =>
+    (typeof path === 'string' ? path : (path as { path: string }).path) ===
+    '/internal/streams/sources/api_key'
+      ? {
+          id: 'source-key',
+          name: 'New intake',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          encodedApiKey: 'test-encoded-key',
+        }
+      : { destinations: {} };
+
+  const startSourceCreate = async (
+    persist: (unit: Unit) => Promise<Unit>,
+    { staged }: { staged?: (saved: Unit) => Unit } = {}
+  ) => {
     const saved = withArchive(loadedUnit());
-    const persist = jest.fn(async (unit: Unit) => unit);
-    const history = { record: jest.fn(), reset: jest.fn() };
+    const history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() };
     const { canvas, http } = startCanvas(persist, saved, history);
     await waitForUnitReady(canvas);
+    history.reset.mockClear();
     const { sourcesRef } = canvas.getSnapshot().context;
     await waitFor(sourcesRef, (snapshot) => snapshot.matches({ environment: 'ready' }));
-
-    http.fetch.mockImplementation(async (path) =>
-      (typeof path === 'string' ? path : path.path) === '/internal/streams/sources/api_key'
-        ? {
-            id: 'draft-source-key',
-            name: 'New intake',
-            createdAt: '2026-01-01T00:00:00.000Z',
-            encodedApiKey: 'test-encoded-key',
-          }
-        : { destinations: {} }
-    );
+    const stagedUnit = staged?.(saved);
+    if (stagedUnit) {
+      canvas.send({ type: 'unit.stage', unitDefinition: stagedUnit });
+    }
+    http.fetch.mockImplementation(sourceKeyResponse);
     sourcesRef.send({ type: 'modal.openCreate' });
     sourcesRef.send({
       type: 'source.create',
       formData: { sourceType: 'otlp', sourceName: 'New intake', signals: ['logs'] },
     });
+    return { canvas, http, history, saved, sourcesRef, stagedUnit };
+  };
 
-    expect(http.fetch).toHaveBeenCalledWith(
-      '/internal/streams/sources/api_key',
-      expect.objectContaining({
-        method: 'POST',
-        body: expect.stringContaining('"draft":true'),
-      })
+  const connectSourceToArchive = (unit: Unit): Unit =>
+    connectLine(unit, { kind: 'source', id: 'src' }, { kind: 'destination', id: 'archive' });
+
+  const sourceIds = (unit: Unit) => getUnitSources(unit).map(({ id }) => id);
+
+  it('saves only the new source at create and keeps other edits unsaved', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas, http, history, saved, sourcesRef, stagedUnit } = await startSourceCreate(
+      persist,
+      { staged: connectSourceToArchive }
     );
     await waitFor(sourcesRef, (snapshot) =>
       snapshot.matches({ configuring: 'viewingEndpointInformation' })
     );
-    expect(sourcesRef.getSnapshot().context.revealedApiKey?.encoded).toBe('test-encoded-key');
-    const { unit, nextUnit } = canvas.getSnapshot().context;
-    expect(unit).toBe(saved);
-    expect(persist).not.toHaveBeenCalled();
-    expect(history.record).toHaveBeenCalledTimes(1);
-
-    const created = nextUnit.unit.sources.find(({ name }) => name === 'New intake');
-    if (!created) throw new Error('Expected the new source in the draft');
-    const connected = connectLine(
-      nextUnit,
-      { kind: 'source', id: created.id },
-      { kind: 'destination', id: 'archive' }
-    );
-    canvas.send({ type: 'unit.stage', unitDefinition: connected });
-    canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
     expect(persist).toHaveBeenCalledTimes(1);
-    expect(persist).toHaveBeenCalledWith(connected, undefined, ['draft-source-key']);
-    expect(canvas.getSnapshot().context.unit).toEqual(connected);
+    const [[published]] = persist.mock.calls;
+    const created = getUnitSources(published).find(({ name }) => name === 'New intake');
+    expect(created?.id).toBe('new-intake');
+    expect(published.unit.pipelines).toEqual(saved.unit.pipelines);
+    expect(http.fetch).toHaveBeenCalledWith(
+      '/internal/streams/sources/api_key',
+      expect.objectContaining({ method: 'POST', body: expect.not.stringContaining('draft') })
+    );
+    expect(sourcesRef.getSnapshot().context.revealedApiKey?.encoded).toBe('test-encoded-key');
+
+    const { unit, nextUnit } = canvas.getSnapshot().context;
+    expect(unit).toBe(published);
+    expect(nextUnit.unit.pipelines).toEqual(stagedUnit?.unit.pipelines);
+    expect(sourceIds(nextUnit)).toContain('new-intake');
+    expect(history.record).not.toHaveBeenCalled();
+    expect(history.reset).not.toHaveBeenCalled();
     canvas.stop();
   });
 
-  it('returns to the saved unit after removing a draft source', async () => {
-    const saved = loadedUnit();
+  it('reads as saved after a source create when nothing else is unsaved', async () => {
     const persist = jest.fn(async (unit: Unit) => unit);
-    const { canvas } = startCanvas(persist, saved);
+    const { canvas, sourcesRef } = await startSourceCreate(persist);
+    await waitFor(sourcesRef, (snapshot) =>
+      snapshot.matches({ configuring: 'viewingEndpointInformation' })
+    );
     await waitForUnitReady(canvas);
-    const { sourcesRef } = canvas.getSnapshot().context;
-    await waitFor(sourcesRef, (snapshot) => snapshot.matches({ environment: 'ready' }));
 
-    sourcesRef.send({ type: 'modal.openCreate' });
-    sourcesRef.send({
-      type: 'source.create',
-      formData: { sourceType: 'otlp', sourceName: 'Draft', signals: ['logs'] },
-    });
+    const { unit, nextUnit } = canvas.getSnapshot().context;
+    expect(nextUnit).toBe(unit);
+    canvas.stop();
+  });
 
-    const { nextUnit } = canvas.getSnapshot().context;
-    const sources = getUnitSources(nextUnit);
-    expect(sources.map(({ name }) => name)).toContain('Draft');
-    canvas.send({
-      type: 'unit.stage',
-      unitDefinition: withUnitSources(
-        nextUnit,
-        sources.filter(({ name }) => name !== 'Draft')
-      ),
+  it('adds the saved source to older Undo steps, so Undo then Save keeps it', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas, history, saved, sourcesRef } = await startSourceCreate(persist, {
+      staged: connectSourceToArchive,
     });
+    await waitFor(sourcesRef, (snapshot) =>
+      snapshot.matches({ configuring: 'viewingEndpointInformation' })
+    );
+    await waitForUnitReady(canvas);
+
+    expect(history.rebase).toHaveBeenCalledTimes(1);
+    const [[update]] = history.rebase.mock.calls;
+    const olderStep = update({ unit: saved, nodePositions: {} });
+    expect(sourceIds(olderStep.unit)).toContain('new-intake');
+
+    // Undo restores the step from before the staged edit.
+    canvas.send({ type: 'unit.stage', unitDefinition: olderStep.unit });
+    expect(canvas.getSnapshot().context.nextUnit).toBe(canvas.getSnapshot().context.unit);
+    canvas.send({ type: 'unit.stage', unitDefinition: connectSourceToArchive(olderStep.unit) });
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+    expect(persist).toHaveBeenCalledTimes(2);
+    expect(sourceIds(persist.mock.calls[1][0])).toContain('new-intake');
+    canvas.stop();
+  });
+
+  it('keeps the other unsaved edits and the Undo history when the source save fails', async () => {
+    const persist = jest.fn(async (): Promise<Unit> => {
+      throw new Error('PUT failed');
+    });
+    const { canvas, history, saved, sourcesRef, stagedUnit } = await startSourceCreate(persist, {
+      staged: connectSourceToArchive,
+    });
+    await waitFor(sourcesRef, (snapshot) => snapshot.matches({ configuring: 'failed' }));
+    await waitForUnitReady(canvas);
+
+    const { unit, nextUnit } = canvas.getSnapshot().context;
+    expect(unit).toBe(saved);
+    expect(nextUnit).toBe(stagedUnit);
+    expect(history.record).not.toHaveBeenCalled();
+    expect(history.reset).not.toHaveBeenCalled();
+    expect(history.rebase).not.toHaveBeenCalled();
+    canvas.stop();
+  });
+
+  it('deletes a source created in this session on the next Save', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas, sourcesRef } = await startSourceCreate(persist);
+    await waitFor(sourcesRef, (snapshot) =>
+      snapshot.matches({ configuring: 'viewingEndpointInformation' })
+    );
+    await waitForUnitReady(canvas);
+    const { unit } = canvas.getSnapshot().context;
+    const withoutSource = withUnitSources(
+      unit,
+      getUnitSources(unit).filter(({ id }) => id !== 'new-intake')
+    );
+
+    canvas.send({ type: 'unit.stage', unitDefinition: withoutSource });
     canvas.send({ type: 'unit.save' });
     await waitForUnitReady(canvas);
 
-    expect(persist).not.toHaveBeenCalled();
-    expect(canvas.getSnapshot().context.nextUnit).toBe(saved);
+    expect(persist).toHaveBeenLastCalledWith(withoutSource, undefined);
     canvas.stop();
   });
 
@@ -978,77 +1039,6 @@ describe('canvas save', () => {
     canvas.stop();
   });
 
-  it.each([
-    { published: false, outcome: 'mints a fresh key after the PUT fails' },
-    { published: true, outcome: 'reuses the published key after losing the PUT response' },
-  ])('$outcome', async ({ published }) => {
-    const persist = jest.fn(async (unit: Unit) => unit);
-    persist.mockRejectedValueOnce(new Error('PUT failed'));
-    const { canvas, http } = startCanvas(persist);
-    await waitForUnitReady(canvas);
-    const { destinationsRef } = canvas.getSnapshot().context;
-    http.fetch.mockResolvedValueOnce({ canCreate: true });
-
-    destinationsRef.send({ type: 'modal.openCreate' });
-    destinationsRef.send({
-      type: 'destination.create',
-      formData: { ...EMPTY_DESTINATION_CREATION_FORM, destinationName: 'Archive' },
-    });
-    await waitFor(canvas, ({ context }) => context.nextUnit.unit.destinations.length === 2);
-    const { nextUnit } = canvas.getSnapshot().context;
-    const destination = nextUnit.unit.destinations[1];
-    expect(http.fetch).toHaveBeenLastCalledWith(
-      '/internal/streams/destinations/api_key/privileges',
-      expect.objectContaining({ method: 'POST' })
-    );
-    expect(persist).not.toHaveBeenCalled();
-
-    http.fetch.mockResolvedValueOnce({ id: 'first-key', encodedApiKey: 'first-secret' });
-    http.fetch.mockResolvedValueOnce({
-      acknowledged: true,
-      promoted: published ? ['first-key'] : [],
-    });
-    canvas.send({ type: 'unit.save' });
-    await waitFor(canvas, (snapshot) => snapshot.matches({ ready: { unit: 'saveFailed' } }));
-
-    expect(persist).toHaveBeenLastCalledWith(
-      nextUnit,
-      { [localElasticsearchCredentialName(destination.id)]: 'first-secret' },
-      ['first-key']
-    );
-    expect(http.fetch).toHaveBeenLastCalledWith(
-      '/internal/streams/unit/default/draft_api_keys/release',
-      expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({ apiKeyIds: ['first-key'] }),
-      })
-    );
-    expect(canvas.getSnapshot().context.nextUnit).toBe(nextUnit);
-
-    if (published) {
-      http.fetch.mockResolvedValueOnce({ acknowledged: true, promoted: ['first-key'] });
-    } else {
-      http.fetch.mockResolvedValueOnce({ id: 'second-key', encodedApiKey: 'second-secret' });
-    }
-    canvas.send({ type: 'unit.save' });
-    await waitForUnitReady(canvas);
-    expect(persist).toHaveBeenLastCalledWith(
-      nextUnit,
-      published
-        ? undefined
-        : { [localElasticsearchCredentialName(destination.id)]: 'second-secret' },
-      [published ? 'first-key' : 'second-key']
-    );
-    expect(
-      http.fetch.mock.calls.filter(
-        ([path]) =>
-          (typeof path === 'string' ? path : path.path) ===
-          '/internal/streams/unit/default/draft_api_keys/release'
-      )
-    ).toHaveLength(published ? 2 : 1);
-    canvas.stop();
-  });
-
   it('stages a destination with the wiring and drops both on reload without saving', async () => {
     const saved = loadedUnit();
     const withNewDestination = withArchive(saved);
@@ -1058,7 +1048,7 @@ describe('canvas save', () => {
       { kind: 'destination', id: 'archive' }
     );
     const persist = jest.fn(async (unit: Unit) => unit);
-    const history = { record: jest.fn(), reset: jest.fn() };
+    const history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() };
     const { canvas } = startCanvas(persist, saved, history);
     await waitForUnitReady(canvas);
 
@@ -1131,41 +1121,6 @@ describe('canvas save', () => {
     canvas.stop();
   });
 
-  it.each(['unit.save', 'unit.reload'] as const)(
-    'releases the key of a removed draft source after %s discards its undo entry',
-    async (type) => {
-      const saved = loadedUnit();
-      const persist = jest.fn(async (unit: Unit) => unit);
-      const { canvas, http } = startCanvas(persist, saved);
-      await waitForUnitReady(canvas);
-
-      canvas.send({ type: 'source.draftKeyRequested', sourceId: 'draft-source' });
-      canvas.send({
-        type: 'source.draftKeyReceived',
-        sourceId: 'draft-source',
-        apiKeyId: 'unused-source-key',
-      });
-      canvas.send({ type: 'unit.stage', unitDefinition: withArchive(saved) });
-      expect(http.fetch).not.toHaveBeenCalledWith(
-        '/internal/streams/unit/default/draft_api_keys/release',
-        expect.anything()
-      );
-
-      canvas.send({ type });
-      await waitForUnitReady(canvas);
-
-      expect(http.fetch).toHaveBeenCalledWith(
-        '/internal/streams/unit/default/draft_api_keys/release',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ apiKeyIds: ['unused-source-key'] }),
-        })
-      );
-      expect(canvas.getSnapshot().context.draftSourceKeys).toEqual({});
-      canvas.stop();
-    }
-  );
-
   it('keeps the router open to reconnecting a staged-disconnected signal after a create', async () => {
     const saved = routedUnit();
     const from = { kind: 'source', id: 'metrics-src' } as const;
@@ -1234,7 +1189,7 @@ describe('canvasStateMachine', () => {
       loadUnitDefinition: load,
       persistUnitDefinition: persist,
       createHistoryRef: {
-        current: { record: jest.fn(), reset: jest.fn() },
+        current: { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() },
       },
     });
     const idle = createMachine({ initial: 'idle', states: { idle: {} } });
@@ -1309,6 +1264,191 @@ describe('canvasStateMachine', () => {
     expect(actor.getSnapshot().context.draftDestinations).toEqual({});
     expect(actor.getSnapshot().context.nextUnit).toBe(unit);
     expect(persist).not.toHaveBeenCalled();
+  });
+});
+
+describe('canvas destination keys', () => {
+  const MINT = 'POST /internal/streams/destinations/api_key';
+  const DELETE = 'DELETE /internal/streams/destinations/api_key';
+  const unit = createDefaultUnit();
+  const localDestination = (id: string): UnitDestination => ({
+    id,
+    name: id,
+    type: 'elasticsearch',
+    supported_telemetry: ['logs'],
+  });
+  const withLocal = (base: Unit, id: string) =>
+    withUnitDestinations(base, [...getUnitDestinations(base), localDestination(id)]);
+  const unitWithLocal = withLocal(unit, 'local-es');
+  const credential = localElasticsearchCredentialName('local-es');
+  const kibanaError = (statusCode: number) =>
+    Object.assign(new Error('Rejected'), {
+      name: 'HttpFetchError',
+      request: {},
+      body: { statusCode, error: 'Error', message: 'Rejected' },
+    });
+  const lostResponse = () => new TypeError('Failed to fetch');
+
+  let fetch: jest.Mock;
+  let persist: jest.Mock;
+  let load: jest.Mock;
+  let actor: CanvasActor;
+  let now: number;
+
+  beforeEach(async () => {
+    now = Date.parse('2026-01-01T00:00:00.000Z');
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    let minted = 0;
+    fetch = jest.fn(async (endpoint: string) => {
+      if (endpoint !== MINT) {
+        return { invalidatedApiKeys: [] };
+      }
+      minted++;
+      return { id: `key-${minted}`, name: 'n', createdAt: '', encodedApiKey: `secret-${minted}` };
+    });
+    persist = jest.fn(async (unitDefinition: Unit) => unitDefinition);
+    load = jest.fn(async () => unit);
+    const implementations = createCanvasMachineImplementations({
+      core: coreMock.createStart(),
+      urlStateStorageContainer: {
+        get: () => undefined,
+        set: jest.fn(),
+      } as unknown as IKbnUrlStateStorage,
+      apiKeyGenerationDeps: {
+        streamsRepositoryClient: { fetch },
+        unitId: STREAMS_DEFAULT_UNIT_ID,
+      } as unknown as DestinationApiKeyGenerationDeps,
+      timeState,
+      timeState$: EMPTY,
+      loadUnitDefinition: load,
+      persistUnitDefinition: persist,
+      createHistoryRef: {
+        current: { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() },
+      },
+    });
+    const idle = createMachine({ initial: 'idle', states: { idle: {} } });
+    actor = createActor(
+      canvasStateMachine.provide({
+        ...implementations,
+        actors: {
+          ...implementations.actors,
+          sourcesMachine: idle as unknown as typeof sourcesStateMachine,
+          destinationsMachine: idle as unknown as typeof destinationsStateMachine,
+        },
+      }),
+      { input: defaultCanvasUrlState }
+    );
+    actor.start();
+    await waitFor(actor, ready);
+  });
+
+  afterEach(() => {
+    actor.stop();
+    jest.restoreAllMocks();
+  });
+
+  const stageLocal = (unitDefinition: Unit, id: string) => {
+    actor.send({
+      type: 'unit.changed',
+      unitDefinition,
+      destinationIds: [id],
+      intent: 'create',
+      draftApiKeyPatterns: ['logs-*'],
+    });
+  };
+  const save = async (outcome: (snapshot: CanvasSnapshot) => boolean) => {
+    actor.send({ type: 'unit.save' });
+    await waitFor(actor, outcome);
+  };
+  const mintCount = () => fetch.mock.calls.filter(([endpoint]) => endpoint === MINT).length;
+  const deletedKeyIds = () =>
+    fetch.mock.calls
+      .filter(([endpoint]) => endpoint === DELETE)
+      .map(([, { params }]) => params.body.apiKeyId);
+
+  it('mints the key during Save and sends it with the unit', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    expect(mintCount()).toBe(0);
+
+    await save(ready);
+
+    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-1' });
+    expect(mintCount()).toBe(1);
+    expect(deletedKeyIds()).toEqual([]);
+  });
+
+  it('deletes the key when Kibana rejects the save and the destination is not stored', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(kibanaError(400));
+
+    await save(failed);
+
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(deletedKeyIds()).toEqual(['key-1']);
+    await save(ready);
+    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-2' });
+  });
+
+  it('keeps the key for the retry when the response is lost', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(lostResponse());
+
+    await save(failed);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(deletedKeyIds()).toEqual([]);
+
+    await save(ready);
+    expect(mintCount()).toBe(1);
+    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-1' });
+    expect(deletedKeyIds()).toEqual([]);
+  });
+
+  it('keeps the key when the destination is stored despite the error', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(kibanaError(500));
+    load.mockResolvedValueOnce(unitWithLocal);
+
+    await save(failed);
+    expect(deletedKeyIds()).toEqual([]);
+
+    await save(ready);
+    expect(mintCount()).toBe(1);
+    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-1' });
+  });
+
+  it('mints a new key for a retry after the grace period and deletes the old one only once a save lands', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(lostResponse());
+    await save(failed);
+
+    now += 6 * 60 * 1000;
+    persist.mockRejectedValueOnce(lostResponse());
+    await save(failed);
+    expect(mintCount()).toBe(2);
+    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-2' });
+    expect(deletedKeyIds()).toEqual([]);
+
+    await save(ready);
+    expect(mintCount()).toBe(2);
+    expect(persist).toHaveBeenLastCalledWith(unitWithLocal, { [credential]: 'secret-2' });
+    expect(deletedKeyIds()).toEqual(['key-1']);
+  });
+
+  it('deletes only the keys minted in an attempt whose next mint fails', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    stageLocal(withLocal(unitWithLocal, 'other-es'), 'other-es');
+    const mint = fetch.getMockImplementation();
+    fetch.mockImplementation(async (endpoint: string, options: unknown) => {
+      if (endpoint === MINT && mintCount() === 2) {
+        throw new Error('Mint failed');
+      }
+      return mint?.(endpoint, options);
+    });
+
+    await save(failed);
+
+    expect(persist).not.toHaveBeenCalled();
+    expect(deletedKeyIds()).toEqual(['key-1']);
   });
 });
 

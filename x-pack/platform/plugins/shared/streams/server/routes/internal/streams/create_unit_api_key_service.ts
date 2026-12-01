@@ -7,10 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import { StreamsUnitService } from '../../../lib/saved_objects/streams_unit_service';
-import {
-  DRAFT_API_KEY_LEASE_MS,
-  invalidateUnitApiKeys,
-} from '../../../lib/unit_config/unit_api_keys';
+import { invalidateUnitApiKeys } from '../../../lib/unit_config/unit_api_keys';
 import type {
   InvalidateApiKeysAsInternalUser,
   UnitApiKey,
@@ -42,23 +39,18 @@ export const createUnitApiKeyService = ({
 export const recordComponentApiKey = async ({
   unitApiKeyService,
   unitId,
-  draft,
   apiKey,
   invalidate,
   logger,
 }: {
   unitApiKeyService: StreamsUnitService;
   unitId: string;
-  draft?: true;
   apiKey: UnitApiKey;
   invalidate: InvalidateApiKeysAsInternalUser;
   logger: Logger;
 }): Promise<void> => {
   try {
-    await unitApiKeyService.recordApiKey(
-      unitId,
-      draft ? { ...apiKey, draft_expires_at: Date.now() + DRAFT_API_KEY_LEASE_MS } : apiKey
-    );
+    await unitApiKeyService.recordApiKey(unitId, apiKey);
   } catch (error) {
     logger.error(`Failed to record Streams ${apiKey.component_type} API key: ${error}`);
     await invalidateUnitApiKeys({ ids: [apiKey.key_id], invalidate, logger });

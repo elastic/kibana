@@ -92,21 +92,18 @@ const createDestinationApiKeyRoute = createServerRoute({
       requiredPrivileges: [STREAMS_V2_API_PRIVILEGES.manage],
     },
   },
-  params: lazySchema(() =>
-    z.object({
-      body: z.object({
-        destinationId: destinationIdSchema,
-        patterns: patternsSchema,
-        unitId: streamsUnitIdentifierSchema.optional(),
-        draft: z.literal(true).optional(),
-      }),
-    })
-  ),
+  params: z.object({
+    body: z.object({
+      destinationId: destinationIdSchema,
+      patterns: patternsSchema,
+      unitId: streamsUnitIdentifierSchema.optional(),
+    }),
+  }),
   handler: async ({ getScopedClients, request, params, logger }) => {
     const clients = await getScopedClients({ request });
     const { scopedClusterClient, isSecurityEnabled } = clients;
     const {
-      body: { destinationId, patterns, unitId = STREAMS_DEFAULT_UNIT_ID, draft },
+      body: { destinationId, patterns, unitId = STREAMS_DEFAULT_UNIT_ID },
     } = params;
 
     await assertStreamsCanvasEnabled(clients.uiSettingsClient);
@@ -136,7 +133,6 @@ const createDestinationApiKeyRoute = createServerRoute({
     await recordComponentApiKey({
       unitApiKeyService: createUnitApiKeyService({ clients, logger }),
       unitId,
-      draft,
       apiKey: {
         key_id: id,
         component_type: 'destination',

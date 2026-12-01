@@ -28,10 +28,8 @@ import {
   type OnConnectStart,
   type OnNodesDelete,
   type OnReconnect,
-  type XYPosition,
 } from '@xyflow/react';
 import type { ResolvedDestinationIndex } from '@kbn/streams-plugin/common';
-import type { SourceApiKeyGenerationDeps } from '../../../streams_layout/sources/source_api_keys';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { usePageLeavePrompt } from '../../../../hooks/use_page_leave_prompt';
 import { useStreamsPrivileges } from '../../../../hooks/use_streams_privileges';
@@ -90,7 +88,6 @@ import {
   useCanvasIsInitializing,
   useCanvasIsSaving,
   useCanvasFlyoutStagedUnit,
-  useCanvasDraftKeyHeartbeat,
   useCanvasIsUnitUnavailable,
   useCanvasNodePositions,
   useCanvasUnitDefinition,
@@ -102,6 +99,7 @@ import {
   useCanvasRoutingFlyout,
   useCanvasProcessingFlyout,
 } from './state_management';
+import type { CanvasEditSnapshot } from './state_management/types';
 import {
   useSourceApiKeyGenerationDeps,
   useSourceEnvironmentLoader,
@@ -207,18 +205,13 @@ export function StreamsCanvas() {
       persistUnitDefinition={unitDefinitionRepository.persist}
     >
       <StatsManagerProvider unitId={unitId} pollIntervalMs={STATS_POLL_INTERVAL_MS}>
-        <StreamsCanvasInner apiKeyGenerationDeps={apiKeyGenerationDeps} />
+        <StreamsCanvasInner />
       </StatsManagerProvider>
     </CanvasStateContextProvider>
   );
 }
 
-function StreamsCanvasInner({
-  apiKeyGenerationDeps,
-}: {
-  apiKeyGenerationDeps: SourceApiKeyGenerationDeps;
-}) {
-  useCanvasDraftKeyHeartbeat(apiKeyGenerationDeps);
+function StreamsCanvasInner() {
   useSyncStatsWithSavedUnit();
   const { euiTheme } = useEuiTheme();
   const {
@@ -390,7 +383,7 @@ function StreamsCanvasInner({
     },
     [changeUnitConnection, nodePositions, restoreNodePositions, unitDefinition]
   );
-  const { record, reset, undo, redo, canUndo, canRedo } = useCanvasHistory({
+  const { record, reset, rebase, undo, redo, canUndo, canRedo } = useCanvasHistory({
     nodes,
     edges,
     extra: {
@@ -401,7 +394,7 @@ function StreamsCanvasInner({
     setEdges,
     onRestore: restoreHistory,
   });
-  useBindCanvasCreateHistory({ record, reset });
+  useBindCanvasCreateHistory({ record, reset, rebase });
 
   // The unit an edit on this canvas last staged, until the graph sync below sees
   // it. This is how the sync tells a node the user just placed from one that
@@ -1039,7 +1032,6 @@ function StreamsCanvasInner({
                 <CreateSourceModal
                   sources={sourcesController}
                   onClose={closeCreateModal}
-                  stageOnMap
                 />
               )}
               {!readOnly && isCreateDestinationModalOpen && (
@@ -1246,11 +1238,6 @@ export const buildConfiguredDestinationNode = (
     },
   };
 };
-
-interface CanvasEditSnapshot {
-  unit: Unit;
-  nodePositions: Record<string, XYPosition>;
-}
 
 const withoutDeletedComponents = (
   unit: Unit,

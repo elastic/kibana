@@ -54,14 +54,9 @@ interface CreateSourceModalProps {
     | 'isCreateFailed'
   >;
   onClose: () => void;
-  stageOnMap?: boolean;
 }
 
-export const CreateSourceModal = ({
-  sources,
-  onClose,
-  stageOnMap = false,
-}: CreateSourceModalProps) => {
+export const CreateSourceModal = ({ sources, onClose }: CreateSourceModalProps) => {
   const {
     createSource,
     reservedUnitDefinition,
@@ -168,16 +163,6 @@ export const CreateSourceModal = ({
               name={createdSource.name ?? createdSource.id}
             />
             <EuiSpacer size="m" />
-            {stageOnMap && (
-              <>
-                <EuiText size="s" color="subdued">
-                  {i18n.translate('xpack.streams.sources.saveMapToUseSource', {
-                    defaultMessage: 'Save changes on the map to start using this source.',
-                  })}
-                </EuiText>
-                <EuiSpacer size="s" />
-              </>
-            )}
             <SourceSetupInstructions source={createdSource} apiKey={revealedApiKey?.encoded} />
             {revealedApiKey && (
               <>

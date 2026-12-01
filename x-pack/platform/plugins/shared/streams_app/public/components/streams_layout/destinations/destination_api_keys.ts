@@ -24,11 +24,7 @@ export interface DestinationApiKey {
 
 export interface DestinationApiKeyServices {
   checkPrivileges: (patterns: string[]) => Promise<void>;
-  generate: (
-    destinationId: string,
-    patterns: string[],
-    draft?: boolean
-  ) => Promise<DestinationApiKey>;
+  generate: (destinationId: string, patterns: string[]) => Promise<DestinationApiKey>;
   delete: (destinationId: string, apiKeyId: string) => Promise<void>;
 }
 
@@ -50,12 +46,12 @@ export const createDestinationApiKeyServices = ({
       );
     }
   },
-  generate: async (destinationId, patterns, draft) => {
+  generate: async (destinationId, patterns) => {
     const response = await streamsRepositoryClient.fetch(
       'POST /internal/streams/destinations/api_key',
       {
         params: {
-          body: { destinationId, patterns, unitId, ...(draft ? { draft: true } : {}) },
+          body: { destinationId, patterns, unitId },
         },
         signal: null,
       }

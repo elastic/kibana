@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { v4 as uuidv4 } from 'uuid';
 import { isEqual } from 'lodash';
 import { streamsUnitIdentifierSchema } from '@kbn/streams-schema';
 import type { Unit } from './unit_repository';
@@ -345,6 +344,3 @@ export const pruneUnit = (previous: Unit, next: Unit): Unit => {
     : replaceUnit(next, { pipelines });
   return removeOrphanedProcessors(withPipelines, referencedProcessorIds(previous));
 };
-
-export const draftComponentId = (id: string): string =>
-  `${id.slice(0, 64).replace(/-+$/, '')}-${uuidv4()}`;

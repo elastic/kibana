@@ -335,23 +335,6 @@ describe('StreamsPlugin unit republish task', () => {
     expect(taskManagerStart.runSoon).toHaveBeenCalledWith('streams:republish-units');
   });
 
-  it('schedules draft API key cleanup with canvas enabled and no distributor URL', async () => {
-    const { taskManagerSetup, taskManagerStart } = startPlugin(
-      getConfig({ canvas: { enabled: true } } as Partial<StreamsConfig>)
-    );
-    await flushPromises();
-
-    expect(taskManagerSetup.registerTaskDefinitions).toHaveBeenCalledWith({
-      'streams:republish-units': expect.objectContaining({ timeout: '2m' }),
-    });
-    expect(taskManagerStart.ensureScheduled).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'streams:republish-units',
-        schedule: { interval: '30m' },
-      })
-    );
-  });
-
   const setupRepublishRun = async () => {
     const { createConfigDistributorClient: actualCreateClient } = jest.requireActual<
       typeof import('./lib/unit_config/config_distributor_client')
@@ -445,20 +428,19 @@ describe('StreamsPlugin unit republish task', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('registers the task but removes it when canvas is disabled', async () => {
+  it.each([
+    ['canvas is disabled', { distributor: { url: 'http://localhost:18081', ssl: {} } }],
+    ['the distributor URL is unset', { canvas: { enabled: true } }],
+  ])('registers the task but removes instead of scheduling it when %s', async (_, overrides) => {
     const { taskManagerSetup, taskManagerStart } = startPlugin(
-      getConfig({
-        distributor: { url: 'http://localhost:18081', ssl: {} },
-      } as Partial<StreamsConfig>)
+      getConfig(overrides as Partial<StreamsConfig>)
     );
     await flushPromises();
 
     expect(taskManagerSetup.registerTaskDefinitions).toHaveBeenCalledWith({
       'streams:republish-units': expect.objectContaining({ timeout: '2m' }),
     });
-    expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'streams:republish-units' })
-    );
+    expect(taskManagerStart.ensureScheduled).not.toHaveBeenCalled();
     expect(taskManagerStart.removeIfExists).toHaveBeenCalledWith('streams:republish-units');
   });
 });

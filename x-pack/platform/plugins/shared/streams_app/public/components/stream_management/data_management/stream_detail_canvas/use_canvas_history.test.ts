@@ -185,6 +185,24 @@ describe('useCanvasHistory', () => {
     expect(result.current.marker).toBe(0);
   });
 
+  it('rebase updates the stored steps on both stacks', () => {
+    const { result } = renderHook(() => useHistoryHarness());
+
+    act(() => result.current.history.record());
+    act(() => result.current.setMarker(1));
+    act(() => result.current.history.record());
+    act(() => result.current.setMarker(2));
+    act(() => result.current.history.undo());
+    expect(result.current.marker).toBe(1);
+
+    act(() => result.current.history.rebase((marker) => marker + 10));
+    act(() => result.current.history.undo());
+    expect(result.current.marker).toBe(10);
+    act(() => result.current.history.redo());
+    act(() => result.current.history.redo());
+    expect(result.current.marker).toBe(12);
+  });
+
   it('is a no-op to undo or redo when the stacks are empty', () => {
     const { result } = renderHook(() => useHistoryHarness());
 

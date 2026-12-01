@@ -91,7 +91,7 @@ test.describe('Stream map component saves', { tag: tags.serverless.observability
     writes = [];
     await browserAuth.loginAsAdmin();
     await mockComponentCatalogue(page);
-    await page.route(/\/internal\/streams\/unit\/default(?:\/draft)?$/, async (route) => {
+    await page.route('**/internal/streams/unit/default', async (route) => {
       if (route.request().method() === 'PUT') {
         writes.push(route.request().postDataJSON());
         await route.fulfill({ json: { acknowledged: true } });

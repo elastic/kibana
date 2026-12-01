@@ -212,29 +212,6 @@ describe('parseUnitPutBody', () => {
     expect(assertUnitPutEnvelope(parsed)).toEqual({ secrets: { 'es-prod': 'x' } });
   });
 
-  it('accepts the draft API key IDs separately from the unit configuration', () => {
-    const parsed = parseUnitPutBody({
-      body: { unit, draft_api_key_ids: ['pending-key'] },
-      contentType: 'application/json',
-    });
-
-    expect(assertUnitPutEnvelope(parsed)).toEqual({
-      draft_api_key_ids: ['pending-key'],
-    });
-    expect(parsed.unit).toEqual(unit);
-  });
-
-  it('rejects malformed draft API key IDs', () => {
-    const parsed = parseUnitPutBody({
-      body: { unit, draft_api_key_ids: [7] },
-      contentType: 'application/json',
-    });
-
-    expect(() => assertUnitPutEnvelope(parsed)).toThrow(
-      expect.objectContaining({ statusCode: 400 })
-    );
-  });
-
   it('rejects api_keys in the JSON envelope, which only Kibana writes', () => {
     expect(() =>
       parseUnitPutBody({

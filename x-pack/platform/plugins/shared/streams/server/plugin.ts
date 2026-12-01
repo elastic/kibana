@@ -103,6 +103,7 @@ export class StreamsPlugin implements Plugin<
   private statsTelemetryService = new StatsTelemetryService();
   private processorSuggestionsService: ProcessorSuggestionsService;
   private patternExtractionService?: PatternExtractionService;
+  private republishUnitsEnabled = false;
   private readonly republishLogger: Logger;
   private readonly stopController = new AbortController();
   private attachmentService?: AttachmentService;
@@ -367,13 +368,13 @@ export class StreamsPlugin implements Plugin<
         'xpack.streams.distributor.url is not configured; unit publish and validation and the component catalogue are unavailable.'
       );
     }
+    this.republishUnitsEnabled = this.config.canvas.enabled && Boolean(this.config.distributor.url);
     registerRepublishUnitsTask({
       taskManager: plugins.taskManager,
       logger: this.republishLogger,
-      enabled: this.config.canvas.enabled,
-      republishEnabled: Boolean(this.config.distributor.url),
+      enabled: this.republishUnitsEnabled,
       stopSignal: this.stopController.signal,
-      getUnitService: async () => {
+      getRepublisher: async () => {
         const [coreStart, pluginsStart] = await core.getStartServices();
         return new StreamsUnitService({
           soClient: coreStart.savedObjects.getUnsafeInternalClient({
@@ -381,8 +382,6 @@ export class StreamsPlugin implements Plugin<
             excludedExtensions: [SPACES_EXTENSION_ID],
           }),
           logger: this.republishLogger,
-          invalidateApiKeys: (ids) =>
-            coreStart.security.authc.apiKeys.invalidateAsInternalUser({ ids }),
           validateUnit: unitConfigHooks.validate,
           publishUnit: unitConfigHooks.publish,
           prepareCredentials: unitConfigHooks.prepareCredentials,
@@ -587,7 +586,7 @@ export class StreamsPlugin implements Plugin<
     this.processorSuggestionsService.setConsoleStart(plugins.console);
 
     const republishTaskDeps = { taskManager: plugins.taskManager, logger: this.republishLogger };
-    if (this.config.canvas.enabled) {
+    if (this.republishUnitsEnabled) {
       void scheduleRepublishUnitsTask(republishTaskDeps);
     } else {
       // Assumes every node has the same config, so a disabled node never removes a task another node needs.
