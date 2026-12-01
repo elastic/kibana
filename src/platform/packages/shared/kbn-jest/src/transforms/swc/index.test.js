@@ -10,7 +10,11 @@
 import Path from 'path';
 import { SourceMap } from 'node:module';
 import vm from 'vm';
-import transformer from '.';
+
+// The transformer reads KBN_JEST_LAZY_REQUIRE when it loads. These tests cover its default output,
+// so they load it with the variable unset even when the whole run uses lazy requires.
+delete process.env.KBN_JEST_LAZY_REQUIRE;
+const transformer = require('.');
 
 const makeTransformOptions = (rootDir = process.cwd(), overrides = {}) => ({
   config: {
