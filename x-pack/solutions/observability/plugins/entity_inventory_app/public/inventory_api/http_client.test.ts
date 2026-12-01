@@ -27,6 +27,7 @@ const LIST_RESPONSE: ListResponse = {
     totalMs: 0,
   },
   unavailableColumns: [],
+  unsupportedMetrics: [],
 };
 
 const setup = () => {
