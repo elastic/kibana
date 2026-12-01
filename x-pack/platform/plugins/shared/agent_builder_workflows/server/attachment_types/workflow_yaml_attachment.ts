@@ -14,6 +14,8 @@ import { platformCoreTools } from '@kbn/agent-builder-common/tools';
 import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import { hasWorkflowReadPrivilege } from '@kbn/agent-builder-tools-base/workflows';
 import { workflowTools } from '../../common/constants';
 
 type WorkflowsManagementApi = WorkflowsServerPluginSetup['management'];
@@ -38,7 +40,10 @@ type WorkflowYamlData = z.infer<typeof workflowYamlDataSchema>;
 
 const workflowYamlOriginSchema = z.string().describe('The workflow ID to resolve');
 
-const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
+const createWorkflowYamlAttachmentType = (
+  api: WorkflowsManagementApi,
+  getSecurity: () => SecurityPluginStart | undefined
+) => ({
   id: WORKFLOW_YAML_ATTACHMENT_TYPE,
   isReadonly: true,
   validate: (input: unknown) => {
@@ -57,9 +62,12 @@ const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
   },
   resolve: async (
     origin: string,
-    context: AttachmentResolveContext
+    { request, spaceId }: AttachmentResolveContext
   ): Promise<WorkflowYamlData | undefined> => {
-    const workflow = await api.getWorkflow(origin, context.spaceId);
+    if (!(await hasWorkflowReadPrivilege({ security: getSecurity(), request, spaceId }))) {
+      return undefined;
+    }
+    const workflow = await api.getWorkflow(origin, spaceId);
     if (!workflow) return undefined;
     return { yaml: workflow.yaml, workflowId: workflow.id, name: workflow.name };
   },
@@ -139,10 +147,11 @@ const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
 
 export function registerWorkflowYamlAttachment(
   agentBuilder: AgentBuilderPluginSetup,
-  api: WorkflowsManagementApi
+  api: WorkflowsManagementApi,
+  getSecurity: () => SecurityPluginStart | undefined
 ): void {
   agentBuilder.attachments.registerType(
-    createWorkflowYamlAttachmentType(api) as Parameters<
+    createWorkflowYamlAttachmentType(api, getSecurity) as Parameters<
       typeof agentBuilder.attachments.registerType
     >[0]
   );
