@@ -80,14 +80,15 @@ const cursorAuditGate = {
 const cursorGate = { or: [cursorTelemetryGate, cursorAuditGate] };
 
 /**
- * The tool's name and the account's email and nothing else, no host and no OS user. Elastic Defend
- * documents always have a host, so the first branch takes them. The AI agent account maintainer
+ * The tool's name and the account's email and no host. Elastic Defend documents always have a host,
+ * so no event makes a row this way. The AI agent account maintainer
  * hands this shape to the store's create-from-source path to make the row of one tool and one account.
  */
 const accountSourceGate = {
   and: [
     isNotEmptyCondition('process.ai_agent.name'),
     isNotEmptyCondition('process.ai_agent.email'),
+    { not: isNotEmptyCondition('host.id') },
   ],
 };
 
