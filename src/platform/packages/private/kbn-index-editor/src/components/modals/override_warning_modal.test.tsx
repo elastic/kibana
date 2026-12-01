@@ -12,7 +12,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { getOverrideConfirmation, OverrideWarningModal } from './override_warning_modal';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { BehaviorSubject } from 'rxjs';
 import type { KibanaContextExtra } from '../../types';
 

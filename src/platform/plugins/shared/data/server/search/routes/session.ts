@@ -9,7 +9,7 @@
 
 import { schema } from '@kbn/config-schema';
 import type { Logger } from '@kbn/core/server';
-import { reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { reportServerError } from '@kbn/kibana-utils-server';
 import type { DataPluginRouter } from '../types';
 import type {
   SearchSessionRestResponse,

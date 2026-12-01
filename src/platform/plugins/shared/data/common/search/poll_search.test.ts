@@ -8,7 +8,7 @@
  */
 
 import { pollSearch } from './poll_search';
-import { AbortError, AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortError, AbortReason } from '@kbn/kibana-utils-common';
 
 describe('pollSearch', () => {
   function getMockedSearch$(resolveOnI = 1) {

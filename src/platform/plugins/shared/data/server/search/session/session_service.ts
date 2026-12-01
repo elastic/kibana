@@ -21,7 +21,7 @@ import type {
 } from '@kbn/core/server';
 import type { AuthenticatedUser } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core-saved-objects-server';
-import { defer } from '@kbn/kibana-utils-plugin/common';
+import { defer } from '@kbn/kibana-utils-common';
 import type { IKibanaSearchRequest, ISearchOptions } from '@kbn/search-types';
 import { debounce } from 'lodash';
 import { i18n } from '@kbn/i18n';

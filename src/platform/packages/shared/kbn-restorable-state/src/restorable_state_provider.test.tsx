@@ -20,7 +20,7 @@ const mockCustomLocalStorageKey = 'test-restorable-state';
 let mockStoredValue: string | undefined;
 
 // mock localStorage
-jest.mock('@kbn/kibana-utils-plugin/public', () => ({
+jest.mock('@kbn/kibana-utils-browser', () => ({
   Storage: jest.fn().mockImplementation(() => ({
     get: jest.fn((key) => {
       if (key !== mockCustomLocalStorageKey) {

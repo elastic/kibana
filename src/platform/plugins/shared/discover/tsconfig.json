@@ -28,7 +28,6 @@
     "@kbn/home-plugin",
     "@kbn/share-plugin",
     "@kbn/usage-collection-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/data-view-field-editor-plugin",
     "@kbn/field-formats-plugin",
@@ -176,7 +175,9 @@
     "@kbn/core-http-browser",
     "@kbn/core-http-browser-mocks",
     "@kbn/discover-session-constants",
-    "@kbn/esql-browser"
+    "@kbn/esql-browser",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common"
   ],
   "exclude": ["target/**/*"]
 }

@@ -10,10 +10,7 @@
 import React from 'react';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import { createMemoryHistory } from 'history';
-import {
-  createKbnUrlStateStorage,
-  type IKbnUrlStateStorage,
-} from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage, type IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { discoverServiceMock } from '../../__mocks__/services';
 import type { MainRouteProps } from './discover_main_route';
@@ -21,7 +18,7 @@ import { DiscoverMainRoute } from './discover_main_route';
 import * as resolveEsqlSourceModule from './data_fetching/resolve_esql_source';
 import { MemoryRouter } from 'react-router-dom';
 import { Route } from '@kbn/shared-ux-router';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import { createDiscoverSessionMock } from '@kbn/saved-search-plugin/common/mocks';
 import type { DiscoverSession } from '@kbn/saved-search-plugin/common';
 import { EsqlSource } from '@kbn/data-source';

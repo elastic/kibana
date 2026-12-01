@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 
 export const VIEW_MODE_NEW_BADGE_STORAGE_KEY = 'unifiedDataTable:hasSeenViewModeNewBadge';
 

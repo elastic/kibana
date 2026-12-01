@@ -10,7 +10,7 @@
 import type { ConnectionRequestParams } from '@elastic/transport';
 import { errors } from '@elastic/elasticsearch';
 import type { KibanaResponseFactory } from '@kbn/core/server';
-import { KbnError } from '@kbn/kibana-utils-plugin/common';
+import { KbnError } from '@kbn/kibana-utils-common';
 import type { SanitizedConnectionRequestParams } from '@kbn/search-types';
 import { sanitizeRequestParams } from './sanitize_request_params';
 

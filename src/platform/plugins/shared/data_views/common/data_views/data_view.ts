@@ -10,7 +10,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { FieldFormatsStartCommon } from '@kbn/field-formats-plugin/common';
 import { castEsToKbnFieldTypeName } from '@kbn/field-types';
-import { CharacterNotAllowedInField } from '@kbn/kibana-utils-plugin/common';
+import { CharacterNotAllowedInField } from '@kbn/kibana-utils-common';
 import type { DataViewBase } from '@kbn/es-query';
 import { each, mapValues, pick, pickBy, reject } from 'lodash';
 import type { DataViewField, IIndexPatternFieldList } from '../fields';

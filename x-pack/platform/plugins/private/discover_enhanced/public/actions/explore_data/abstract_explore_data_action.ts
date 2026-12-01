@@ -9,7 +9,7 @@ import type { CoreStart } from '@kbn/core/public';
 import type { DiscoverAppLocatorParams } from '@kbn/discover-plugin/common';
 import type { DiscoverStart } from '@kbn/discover-plugin/public';
 import { i18n } from '@kbn/i18n';
-import type { StartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import type { StartServicesGetter } from '@kbn/kibana-utils-browser';
 import type {
   CanAccessViewMode,
   EmbeddableApiContext,

@@ -7,7 +7,6 @@
   "kbn_references": [
     "@kbn/core",
     "@kbn/data-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/spaces-plugin",
     "@kbn/saved-objects-tagging-oss-plugin",
     "@kbn/i18n",
@@ -35,6 +34,8 @@
     "@kbn/esql-language",
     "@kbn/core-test-helpers-model-versions",
     "@kbn/core-http-browser-mocks",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common",
   ],
   "exclude": ["target/**/*"]
 }

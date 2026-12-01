@@ -15,7 +15,7 @@ import type { DataView } from '@kbn/data-views-plugin/public';
 import { useHistory } from 'react-router-dom';
 import { isObject } from 'lodash';
 import type { DataPublicPluginStart, FilterManager } from '@kbn/data-plugin/public';
-import { getStatesFromKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { getStatesFromKbnUrl } from '@kbn/kibana-utils-browser';
 import { useDiscoverServices } from './use_discover_services';
 import { TAB_STATE_URL_KEY } from '../../common/constants';
 

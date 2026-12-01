@@ -10,7 +10,7 @@
 import type { TransportResult } from '@elastic/elasticsearch';
 import { tap } from 'rxjs';
 import type { IScopedClusterClient, Logger } from '@kbn/core/server';
-import { getKbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { getKbnServerError } from '@kbn/kibana-utils-server';
 import type { SearchConfigSchema } from '../../../config';
 import type {
   EqlSearchStrategyRequest,

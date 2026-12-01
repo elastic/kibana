@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { AbortError } from '@kbn/kibana-utils-plugin/public';
+import { AbortError } from '@kbn/kibana-utils-browser';
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { render, screen } from '@testing-library/react';
 import { SearchTimeoutError, TimeoutErrorMode } from './timeout_error';

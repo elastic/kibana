@@ -21,12 +21,10 @@ dependsOn:
   - '@kbn/data-views-plugin'
   - '@kbn/unified-doc-viewer'
   - '@kbn/discover-utils'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/expressions-plugin'
   - '@kbn/test-jest-helpers'
   - '@kbn/i18n-react'
   - '@kbn/field-types'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/cell-actions'
   - '@kbn/utility-types'
   - '@kbn/data-view-field-editor-plugin'
@@ -55,6 +53,7 @@ dependsOn:
   - '@kbn/code-editor-mock'
   - '@kbn/ui-callout'
   - '@kbn/discover-session-constants'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package

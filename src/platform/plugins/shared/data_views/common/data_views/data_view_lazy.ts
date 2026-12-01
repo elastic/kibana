@@ -12,7 +12,7 @@ import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/type
 import type { FieldFormatsStartCommon } from '@kbn/field-formats-plugin/common';
 import { castEsToKbnFieldTypeName } from '@kbn/field-types';
 import { each, pickBy, mapValues, pick, assign, chain } from 'lodash';
-import { CharacterNotAllowedInField } from '@kbn/kibana-utils-plugin/common';
+import { CharacterNotAllowedInField } from '@kbn/kibana-utils-common';
 import { AbstractDataView } from './abstract_data_views';
 import { DataViewField } from '../fields';
 import { fieldMatchesFieldsRequested, fieldsMatchFieldsRequested } from './data_view_lazy_util';

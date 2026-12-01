@@ -25,7 +25,7 @@ import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { FileUploadPluginStart } from '@kbn/file-upload-plugin/public';
 import type { KqlPluginStart } from '@kbn/kql/public';
 import type { DatatableColumn } from '@kbn/expressions-plugin/common';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 
 describe('createFlyout', () => {
   const coreStart = {

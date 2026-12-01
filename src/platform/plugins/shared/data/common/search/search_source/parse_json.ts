@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { InvalidJSONProperty } from '@kbn/kibana-utils-plugin/common';
+import { InvalidJSONProperty } from '@kbn/kibana-utils-common';
 import type { SerializedSearchSourceFields } from './types';
 
 export const parseSearchSourceJSON = (searchSourceJSON: string) => {

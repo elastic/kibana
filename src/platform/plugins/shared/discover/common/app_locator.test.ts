@@ -7,12 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import {
-  hashedItemStore,
-  getStatesFromKbnUrl,
-  setStateToKbnUrl,
-} from '@kbn/kibana-utils-plugin/public';
-import { mockStorage } from '@kbn/kibana-utils-plugin/public/storage/hashed_item_store/mock';
+import { hashedItemStore, getStatesFromKbnUrl, setStateToKbnUrl } from '@kbn/kibana-utils-browser';
+import { StubBrowserStorage } from '@kbn/test-jest-helpers';
 import { FilterStateStore } from '@kbn/es-query';
 import type { DiscoverAppLocatorParams } from './app_locator';
 import { DISCOVER_APP_LOCATOR } from './app_locator';
@@ -29,6 +25,7 @@ import { NEW_TAB_ID } from './constants';
 
 const dataViewId: string = 'c367b774-a4c2-11ea-bb37-0242ac130002';
 const savedSearchId: string = '571aaf70-4c88-11e8-b3d7-01146121b73d';
+const mockStorage = new StubBrowserStorage();
 
 interface SetupParams {
   useHash?: boolean;

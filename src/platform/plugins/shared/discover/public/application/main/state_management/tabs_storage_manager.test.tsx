@@ -10,7 +10,7 @@
 import { omit } from 'lodash';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
 import type { UnifiedHistogramVisContext } from '@kbn/unified-histogram';
-import { createKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-browser';
 import { createDiscoverSessionMock } from '@kbn/saved-search-plugin/common/mocks';
 import { mockControlState } from '../../../__mocks__/esql_controls';
 import { createDiscoverServicesMock } from '../../../__mocks__/services';

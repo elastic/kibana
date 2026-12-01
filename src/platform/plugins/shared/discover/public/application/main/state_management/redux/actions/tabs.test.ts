@@ -9,7 +9,7 @@
 
 import { EMPTY_CONTEXT_AWARENESS_TOOLKIT } from '../../../../../context_awareness/toolkit';
 import { waitFor } from '@testing-library/react';
-import { type IKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-plugin/public';
+import { type IKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-browser';
 import { TEST_PROFILE_STATE_DEF } from '../../../../../context_awareness/__mocks__/profile_state';
 import {
   ProfileStateType,

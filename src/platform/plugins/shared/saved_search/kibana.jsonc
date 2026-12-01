@@ -21,7 +21,7 @@
       "spaces",
       "savedObjectsTaggingOss"
     ],
-    "requiredBundles": ["kibanaUtils"],
+    "requiredBundles": [],
     "extraPublicDirs": [
       "common"
     ]

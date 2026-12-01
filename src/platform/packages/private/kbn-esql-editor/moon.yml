@@ -32,7 +32,6 @@ dependsOn:
   - '@kbn/content-management-favorites-public'
   - '@kbn/usage-collection-plugin'
   - '@kbn/content-management-favorites-common'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/esql-types'
   - '@kbn/i18n-react'
@@ -52,6 +51,7 @@ dependsOn:
   - '@kbn/es-types'
   - '@kbn/ui-ai-components'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package

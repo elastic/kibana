@@ -9,12 +9,12 @@
 
 import { differenceBy, orderBy, pick, uniqBy, omit } from 'lodash';
 import { v4 as uuid } from 'uuid';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import {
   createStateContainer,
   type IKbnUrlStateStorage,
   syncState,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import type { TabItem } from '@kbn/unified-tabs';
 import type { DiscoverSession } from '@kbn/saved-search-plugin/common';
 import { VisorMode } from '@kbn/esql-editor';

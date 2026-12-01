@@ -10,7 +10,7 @@
 import type { SerializableRecord } from '@kbn/utility-types';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { isFilterPinned } from '@kbn/es-query';
-import { getStatesFromKbnUrl, setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { getStatesFromKbnUrl, setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { LocatorDefinition } from '@kbn/share-plugin/common';
 
 export const STATE_STORAGE_KEY = '_a';

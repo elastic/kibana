@@ -9,7 +9,7 @@
 
 import { schema } from '@kbn/config-schema';
 import type { CoreSetup } from '@kbn/core/server';
-import { reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { reportServerError } from '@kbn/kibana-utils-server';
 import type { SavedQueryRouteHandlerContext } from './route_handler_context';
 import { SAVED_QUERY_BASE_URL } from '../../common/constants';
 

@@ -19,9 +19,9 @@
   "kbn_references": [
     "@kbn/i18n",
     "@kbn/core",
-    "@kbn/kibana-utils-plugin",
     "@kbn/data-views-plugin",
     "@kbn/search-types",
     "@kbn/test-jest-helpers",
+    "@kbn/kibana-utils-common",
   ]
 }

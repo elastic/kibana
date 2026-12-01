@@ -17,7 +17,7 @@ import type { ThemeServiceStart } from '@kbn/react-kibana-context-common';
 import type { FileUploadManager } from '@kbn/file-upload';
 import type { KqlPluginStart } from '@kbn/kql/public';
 import type { FileUploadPluginStart, MessageImporter } from '@kbn/file-upload-plugin/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { DatatableColumnMeta } from '@kbn/expressions-plugin/common';
 import type { IndexUpdateService } from './services/index_update_service';
 import type { IndexEditorTelemetryService } from './telemetry/telemetry_service';

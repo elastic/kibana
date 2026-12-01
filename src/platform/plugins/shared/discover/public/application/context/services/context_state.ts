@@ -12,12 +12,12 @@ import type { History } from 'history';
 import type { NotificationsStart, IUiSettingsClient } from '@kbn/core/public';
 import type { Filter } from '@kbn/es-query';
 import { compareFilters, COMPARE_ALL_OPTIONS, FilterStateStore } from '@kbn/es-query';
-import type { ReduxLikeStateContainer } from '@kbn/kibana-utils-plugin/public';
+import type { ReduxLikeStateContainer } from '@kbn/kibana-utils-browser';
 import {
   createStateContainer,
   createKbnUrlStateStorage,
   syncStates,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 
 import type { DataPublicPluginStart, FilterManager } from '@kbn/data-plugin/public';
 import { connectToQueryState } from '@kbn/data-plugin/public';

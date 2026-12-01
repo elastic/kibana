@@ -9,7 +9,7 @@
 
 import { isEqual } from 'lodash';
 import { BehaviorSubject, skip } from 'rxjs';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import type {
   RootProfileService,
   DataSourceProfileService,

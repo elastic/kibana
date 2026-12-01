@@ -10,7 +10,6 @@
     "@kbn/as-code-data-views-schema",
     "@kbn/as-code-data-views-transforms",
     "@kbn/config-schema",
-    "@kbn/kibana-utils-plugin",
     "@kbn/as-code-shared-schemas",
     "@kbn/usage-collection-plugin",
     "@kbn/as-code-shared-telemetry",
@@ -19,7 +18,8 @@
     "@kbn/core-http-server-mocks",
     "@kbn/field-formats-plugin",
     "@kbn/zod",
-    "@kbn/core-spaces-common"
+    "@kbn/core-spaces-common",
+    "@kbn/kibana-utils-common"
   ],
   "exclude": ["target/**/*"]
 }

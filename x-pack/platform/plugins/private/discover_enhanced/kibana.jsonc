@@ -22,8 +22,6 @@
       "share",
       "usageCollection"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ]
+    "requiredBundles": []
   }
 }

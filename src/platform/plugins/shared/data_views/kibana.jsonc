@@ -20,9 +20,7 @@
       "usageCollection",
       "cps"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ],
+    "requiredBundles": [],
     "runtimePluginDependencies": [
       "security"
     ],

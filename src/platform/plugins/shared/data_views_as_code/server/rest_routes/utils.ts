@@ -16,7 +16,7 @@ import type {
 import { telemetryHandler } from '@kbn/as-code-shared-telemetry';
 import { logRequest, writeErrorHandler } from '@kbn/as-code-utils';
 import { ValidationError } from '@kbn/config-schema';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { DuplicateDataViewError } from '@kbn/data-views-plugin/common';
 import type { ErrorIndexPatternNotFound } from '@kbn/data-views-plugin/server/error';
 import type { DataViewsAsCodeServerPluginStartDependencies } from '../types';

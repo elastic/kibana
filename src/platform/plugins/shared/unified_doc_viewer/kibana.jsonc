@@ -11,6 +11,6 @@
     "server": false,
     "requiredPlugins": ["data", "fieldFormats", "share", "embeddable", "discoverShared", "apmShared"],
     "optionalPlugins": ["fieldsMetadata"],
-    "requiredBundles": ["kibanaUtils"]
+    "requiredBundles": []
   }
 }

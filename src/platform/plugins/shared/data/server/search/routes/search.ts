@@ -10,7 +10,7 @@
 import { first } from 'rxjs';
 import { addSpanLabels } from '@kbn/apm-utils';
 import { schema } from '@kbn/config-schema';
-import { reportServerError } from '@kbn/kibana-utils-plugin/server';
+import { reportServerError } from '@kbn/kibana-utils-server';
 import type { IncomingMessage } from 'http';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type { Logger } from '@kbn/logging';
