@@ -28,7 +28,7 @@ export const createClassicDiscoverExtension = ({
   isCompatible: (ep) => hasDiscoverLinkResolver(resolvers, getActionContext(ep).ruleTypeId),
   execute: async ([ep], http) => {
     const { alertUuid, ruleTypeId } = getActionContext(ep);
-    if (!ruleTypeId) return undefined;
+    if (!alertUuid || !ruleTypeId) return undefined;
 
     const alert = await fetchClassicAlertById({
       ruleTypeIds: [ruleTypeId],

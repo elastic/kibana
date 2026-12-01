@@ -28,7 +28,7 @@ const makeClassicEpisode = (ruleTypeId: string) =>
     supports_actions: false,
     source_id: CLASSIC_ALERTS_DATA_SOURCE.id,
     source_action_context: { alertUuid: 'alert-1', ruleTypeId },
-  } as unknown as AlertEpisode);
+  }) as unknown as AlertEpisode;
 
 jest.mock('@kbn/core-di-browser', () => ({
   ...jest.requireActual('@kbn/core-di-browser'),

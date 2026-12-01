@@ -51,7 +51,7 @@ const EXPECTED_TIME_RANGE = {
 };
 
 const makeAlert = (fields: Record<string, unknown>) =>
-  ({ start: ALERT_START, fields } as unknown as TopAlert);
+  ({ start: ALERT_START, fields }) as unknown as TopAlert;
 
 const mockServices = (discover: unknown) =>
   useKibanaMock.mockReturnValue({ services: { discover } } as unknown as ReturnType<

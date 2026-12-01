@@ -14,7 +14,7 @@ import {
   type LocatorHost,
 } from '@kbn/rule-data-utils';
 import type { EpisodeDataSource, SeverityExtension } from '../types/episode_data_source';
-import { classicActionExtensions } from './action_extensions';
+import { classicActionExtensions, getActionContext } from './action_extensions';
 import { createClassicDiscoverExtension } from './discover_extension';
 import { STACK_DISCOVER_LINK_RESOLVERS } from './utils/get_classic_alert_discover_target';
 import type { AlertDiscoverLinkResolvers } from '../utils/discover_href_for_alert';
@@ -128,8 +128,12 @@ export const createClassicEpisodeSource = ({
 
   resolveRules: ({ services, ids }) => resolveClassicRules({ ids, services }),
 
-  fetchSearchFields: ({ services, abortSignal }) =>
-    fetchClassicSearchFields({ ruleTypeIds, services, abortSignal }),
+  fetchSearchFields: ({ services, abortSignal, ruleTypeIds: scopedRuleTypeIds }) =>
+    fetchClassicSearchFields({
+      ruleTypeIds: scopedRuleTypeIds?.length ? scopedRuleTypeIds : ruleTypeIds,
+      services,
+      abortSignal,
+    }),
 
   actionExtensions: [
     ...classicActionExtensions,
@@ -139,6 +143,17 @@ export const createClassicEpisodeSource = ({
   ],
 
   useWriteAccess: useClassicWriteAccess,
+
+  supportsConditionalSnooze: true,
+
+  getRuleTypeIds: (episodes) => {
+    const ids = new Set<string>();
+    for (const episode of episodes) {
+      const { ruleTypeId } = getActionContext(episode);
+      if (ruleTypeId) ids.add(ruleTypeId);
+    }
+    return [...ids];
+  },
 
   getRuleDetailsHref: (ruleId) =>
     `${host.appBasePath ?? `/app/${host.app}`}${host.pathPrefix}${getRuleDetailsRoute(ruleId)}`,

@@ -455,6 +455,15 @@ export const ConnectorIconsMap: Map<
     ),
   ],
   [
+    '.microsoft_defender_xdr',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconMicrosoftDefenderXdr" */ './specs/microsoft_defender_xdr/icon'
+        )
+    ),
+  ],
+  [
     '.microsoft_defender_endpoint2',
     lazy(
       () =>
@@ -464,6 +473,13 @@ export const ConnectorIconsMap: Map<
     ),
   ],
 
+  [
+    '.sophos_central',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconsophoscentral" */ './specs/sophos_central/icon')
+    ),
+  ],
   [
     '.microsoft_sql_server',
     lazy(

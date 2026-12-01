@@ -157,7 +157,7 @@ describe('createEpisodeActions', () => {
         supports_actions: false,
         source_id: CLASSIC_EPISODE_SOURCE_ID,
         source_action_context: { alertUuid: 'alert-1', ruleTypeId } as ClassicAlertActionContext,
-      } as AlertEpisode);
+      }) as AlertEpisode;
     const openInDiscover = actions.find(({ id }) => id === 'ALERTING_V2_OPEN_EPISODE_IN_DISCOVER');
 
     expect(actions).toHaveLength(10);
