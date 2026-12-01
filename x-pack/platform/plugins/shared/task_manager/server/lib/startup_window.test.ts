@@ -5,24 +5,14 @@
  * 2.0.
  */
 
-import { Subject } from 'rxjs';
-import type { ServiceStatus } from '@kbn/core/server';
-import { ServiceStatusLevels } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { createStartupWindow } from './startup_window';
 
-const GRACE_PERIOD_MS = 30_000;
-
-function status(level: ServiceStatus['level']): ServiceStatus {
-  return { level, summary: level.toString() };
-}
+const DELAY_MS = 30_000;
 
 describe('createStartupWindow', () => {
-  let overall$: Subject<ServiceStatus>;
-
   beforeEach(() => {
     jest.useFakeTimers();
-    overall$ = new Subject<ServiceStatus>();
   });
 
   afterEach(() => {
@@ -30,61 +20,56 @@ describe('createStartupWindow', () => {
   });
 
   function createWindow() {
-    return createStartupWindow({
-      overall$,
-      gracePeriodMs: GRACE_PERIOD_MS,
-      logger: loggingSystemMock.createLogger(),
-    });
+    return createStartupWindow(loggingSystemMock.createLogger());
   }
 
-  test('is open until Kibana becomes available', () => {
+  test('is open until closeAfter is called', () => {
     const startupWindow = createWindow();
 
-    overall$.next(status(ServiceStatusLevels.unavailable));
-    overall$.next(status(ServiceStatusLevels.degraded));
-    jest.advanceTimersByTime(GRACE_PERIOD_MS * 10);
+    jest.advanceTimersByTime(DELAY_MS * 10);
 
     expect(startupWindow.isOpen()).toBe(true);
   });
 
-  test('closes once the grace period has passed after Kibana becomes available', () => {
+  test('closes once the delay has passed after closeAfter is called', () => {
     const startupWindow = createWindow();
 
-    overall$.next(status(ServiceStatusLevels.available));
-    jest.advanceTimersByTime(GRACE_PERIOD_MS - 1);
+    startupWindow.closeAfter(DELAY_MS);
+    jest.advanceTimersByTime(DELAY_MS - 1);
     expect(startupWindow.isOpen()).toBe(true);
 
     jest.advanceTimersByTime(1);
     expect(startupWindow.isOpen()).toBe(false);
   });
 
-  test('stays closed when Kibana stops being available afterwards', () => {
+  test('ignores later closeAfter calls', () => {
     const startupWindow = createWindow();
 
-    overall$.next(status(ServiceStatusLevels.available));
-    jest.advanceTimersByTime(GRACE_PERIOD_MS);
-    overall$.next(status(ServiceStatusLevels.unavailable));
-    overall$.next(status(ServiceStatusLevels.available));
-    jest.advanceTimersByTime(GRACE_PERIOD_MS);
+    startupWindow.closeAfter(DELAY_MS);
+    jest.advanceTimersByTime(DELAY_MS / 2);
+    startupWindow.closeAfter(DELAY_MS);
+    jest.advanceTimersByTime(DELAY_MS / 2);
 
     expect(startupWindow.isOpen()).toBe(false);
   });
 
-  test('keeps the grace period running when Kibana stops being available during it', () => {
+  test('does not reopen after closing', () => {
     const startupWindow = createWindow();
 
-    overall$.next(status(ServiceStatusLevels.available));
-    overall$.next(status(ServiceStatusLevels.degraded));
-    jest.advanceTimersByTime(GRACE_PERIOD_MS);
+    startupWindow.closeAfter(DELAY_MS);
+    jest.advanceTimersByTime(DELAY_MS);
+    startupWindow.closeAfter(DELAY_MS);
 
     expect(startupWindow.isOpen()).toBe(false);
   });
 
-  test('stop unsubscribes from the status', () => {
+  test('stop closes the window and cancels the pending close', () => {
     const startupWindow = createWindow();
 
+    startupWindow.closeAfter(DELAY_MS);
     startupWindow.stop();
 
-    expect(overall$.observed).toBe(false);
+    expect(startupWindow.isOpen()).toBe(false);
+    expect(jest.getTimerCount()).toBe(0);
   });
 });

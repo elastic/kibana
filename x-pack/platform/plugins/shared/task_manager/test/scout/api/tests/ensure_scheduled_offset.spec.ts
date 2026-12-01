@@ -23,8 +23,8 @@ interface ScheduledTask {
   scheduledAt: string;
 }
 
-// Offsets are only applied during Kibana startup, which the test server may have finished just
-// before these tests start, so they wait out the startup grace period first.
+// Offsets are only applied shortly after Task Manager's start(), which the test server may have
+// finished just before these tests start, so they wait out that grace period first.
 apiTest.describe(
   'Task Manager ensureScheduled runAt offset',
   { tag: ['@local-stateful-classic'] },
@@ -88,7 +88,7 @@ apiTest.describe(
         // Without an offset the store stamps runAt and scheduledAt at (nearly) the same moment.
         for (const { runAt, scheduledAt } of tasks) {
           const offsetMs = Math.abs(Date.parse(runAt) - Date.parse(scheduledAt));
-          expect(offsetMs).toBeLessThan(EnsureScheduledOffsetMs);
+          expect(offsetMs).toBeLessThan(100);
         }
       }
     );

@@ -181,7 +181,7 @@ export class TaskManagerPlugin implements Plugin<
   private startContract?: TaskManagerStartContract;
   private enrichFakeRequest?: FakeRequestEnricher;
   private claimNudgeService?: TaskManagerClaimNudgeService;
-  private startupWindow?: StartupWindow;
+  private startupWindow: StartupWindow;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.initContext = initContext;
@@ -192,6 +192,7 @@ export class TaskManagerPlugin implements Plugin<
     this.shouldRunBackgroundTasks = this.nodeRoles.backgroundTasks;
     this.adHocTaskCounter = new AdHocTaskCounter();
     this.canEncryptSavedObjects = false;
+    this.startupWindow = createStartupWindow(this.logger);
   }
 
   isNodeBackgroundTasksOnly() {
@@ -222,11 +223,6 @@ export class TaskManagerPlugin implements Plugin<
       isServerless,
       logger: this.logger,
       getClusterClient: () => clusterClientPromise,
-    });
-    this.startupWindow = createStartupWindow({
-      overall$: core.status.overall$,
-      gracePeriodMs: EnsureScheduledStartupGraceSecs * 1000,
-      logger: this.logger,
     });
 
     core.metrics
@@ -542,7 +538,7 @@ export class TaskManagerPlugin implements Plugin<
       definitions: this.definitions,
       taskPollingLifecycle: this.taskPollingLifecycle,
       claimNudgeService: this.claimNudgeService,
-      isStartupWindowOpen: () => this.startupWindow?.isOpen() ?? false,
+      isStartupWindowOpen: () => this.startupWindow.isOpen(),
     });
 
     scheduleEventLogTelemetryTask(this.logger, taskScheduling).catch(() => {});
@@ -586,13 +582,14 @@ export class TaskManagerPlugin implements Plugin<
       },
     };
 
+    this.startupWindow.closeAfter(EnsureScheduledStartupGraceSecs * 1000);
     return this.startContract;
   }
 
   public async stop() {
     this.licenseSubscriber?.cleanup();
     this.claimNudgeService?.stop();
-    this.startupWindow?.stop();
+    this.startupWindow.stop();
 
     // Stop polling for tasks
     if (this.taskPollingLifecycle) {

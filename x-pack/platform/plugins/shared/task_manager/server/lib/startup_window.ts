@@ -5,51 +5,35 @@
  * 2.0.
  */
 
-import type { Observable } from 'rxjs';
-import { delay, filter, take } from 'rxjs';
-import type { Logger, ServiceStatus } from '@kbn/core/server';
-import { ServiceStatusLevels } from '@kbn/core/server';
+import type { Logger } from '@kbn/core/server';
 
 export interface StartupWindow {
   isOpen(): boolean;
+  closeAfter(delayMs: number): void;
   stop(): void;
 }
 
-interface CreateStartupWindowOpts {
-  overall$: Observable<ServiceStatus>;
-  gracePeriodMs: number;
-  logger: Logger;
-}
-
 /**
- * Returns a window that stays open until Kibana's overall status is first `available`, plus a
- * grace period, and never reopens.
+ * Returns a window that is open until `delayMs` after the first `closeAfter()` call, and never
+ * reopens.
  */
-export function createStartupWindow({
-  overall$,
-  gracePeriodMs,
-  logger,
-}: CreateStartupWindowOpts): StartupWindow {
+export function createStartupWindow(logger: Logger): StartupWindow {
   let open = true;
-  const subscription = overall$
-    .pipe(
-      filter(({ level }) => level === ServiceStatusLevels.available),
-      take(1),
-      delay(gracePeriodMs)
-    )
-    .subscribe(() => {
-      open = false;
-      logger.debug(
-        `Kibana became available more than ${gracePeriodMs}ms ago, ensureScheduled no longer offsets runAt`
-      );
-    });
+  let timer: NodeJS.Timeout | undefined;
 
   return {
     isOpen() {
       return open;
     },
+    closeAfter(delayMs: number) {
+      if (timer || !open) {
+        return;
+      }
+      timer = setTimeout(() => { open = false }, delayMs);
+    },
     stop() {
-      subscription.unsubscribe();
+      clearTimeout(timer);
+      open = false;
     },
   };
 }
