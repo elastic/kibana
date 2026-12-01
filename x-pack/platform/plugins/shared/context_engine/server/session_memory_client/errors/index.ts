@@ -11,6 +11,7 @@ export {
   MANAGE_MEMORY_REQUIRED_MESSAGE,
   MemoryForbiddenError,
   NO_PROFILE_MESSAGE,
+  READ_REQUIRED_MESSAGE,
   WRITE_REQUIRED_MESSAGE,
 } from './memory_forbidden_error';
 export { RememberCapacityError } from './remember_capacity_error';
