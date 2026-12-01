@@ -36,8 +36,7 @@ const mockKibana = () => {
 
 const dataViewMock = dataViewPluginMocks.createStartContract();
 
-// Failing: See https://github.com/elastic/kibana/issues/253621
-describe.skip('Expression', () => {
+describe('Expression', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useRealTimers();
