@@ -11,14 +11,13 @@ import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 import { RECALL_PATH } from '../common/constants';
 import { ContextEnginePlugin } from './plugin';
-import type { ContextEngineStartDependencies } from './types';
 
 describe('ContextEnginePlugin', () => {
   it('serves the public _recall route', () => {
     const plugin = new ContextEnginePlugin(coreMock.createPluginInitializerContext({}));
-    const coreSetup = coreMock.createSetup<ContextEngineStartDependencies>();
+    const coreSetup = coreMock.createSetup();
 
-    plugin.setup(coreSetup, {
+    plugin.setup(coreSetup as unknown as Parameters<ContextEnginePlugin['setup']>[0], {
       features: featuresPluginMock.createSetup(),
       taskManager: taskManagerMock.createSetup(),
       workflowsExtensions: workflowsExtensionsMock.createSetup(),
