@@ -477,6 +477,9 @@ describe('ConversationClient', () => {
         input: 'Why is the disk full?',
       });
       expect(indexedDocument(THREAD_ID)?.title).toBe('Side question');
+      expect(mockEsClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({ id: PARENT_ID, refresh: false })
+      );
     });
 
     it('records the last copied event as the cut of a thread cut before a message', async () => {

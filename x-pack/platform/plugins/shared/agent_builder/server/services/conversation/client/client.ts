@@ -1249,7 +1249,7 @@ class ConversationClientImpl implements ConversationClient {
     try {
       await this.appendEvents(
         { id: parentId, events: [threadCreated] },
-        { source, access: 'converse' }
+        { source, access: 'converse', refresh: false }
       );
     } catch (error) {
       await this.delete(threadId).catch((deleteError) => {

@@ -103,9 +103,8 @@ apiTest.describe(
         expect(created).toHaveStatusCode(200);
         track(threadId);
 
-        const { conversation, execution_id: executionId } = created.body as CreateThreadResponse;
+        const { conversation } = created.body as CreateThreadResponse;
         expect(conversation.id).toBe(threadId);
-        expect(executionId).toBeUndefined();
 
         const thread = await asAdmin.get(CONVERSATION_PATH(threadId), { responseType: 'json' });
         expect(thread).toHaveStatusCode(200);
@@ -148,21 +147,39 @@ apiTest.describe(
     });
 
     apiTest(
-      'starts the first run on the input, with the parent history in context',
+      'records the input as a preview, and answers a converse on the thread with the parent history',
       async ({ asAdmin }) => {
         const threadId = uuidv4();
         const threadInput = 'Why is the disk full?';
-        const requestsBefore = llmProxy.interceptedRequests.length;
-        await setupAgentDirectAnswer({ proxy: llmProxy, title: 'Thread', response: 'Disk full' });
 
         const created = await asAdmin.post(THREAD_PATH(parentId), {
-          body: { conversation_id: threadId, input: threadInput, connector_id: connectorId },
+          body: { conversation_id: threadId, input: threadInput },
           responseType: 'json',
         });
         expect(created).toHaveStatusCode(200);
         track(threadId);
-        expect((created.body as CreateThreadResponse).execution_id).toBeDefined();
 
+        const { conversation } = created.body as CreateThreadResponse;
+        expect(conversation.events?.map(({ type }) => type)).toStrictEqual([
+          TimelineEventType.threadStarted,
+        ]);
+
+        const parent = await asAdmin.get(CONVERSATION_PATH(parentId), { responseType: 'json' });
+        const threadCreated = (parent.body as GetConversationResponse).events?.find(
+          ({ type, data }) =>
+            type === TimelineEventType.threadCreated &&
+            (data as { conversation_id: string }).conversation_id === threadId
+        );
+        expect((threadCreated?.data as { input?: string }).input).toBe(threadInput);
+
+        const requestsBefore = llmProxy.interceptedRequests.length;
+        await setupAgentDirectAnswer({ proxy: llmProxy, title: 'Thread', response: 'Disk full' });
+
+        const converse = await asAdmin.post(`${chatApiPath}/converse`, {
+          body: { conversation_id: threadId, input: threadInput, connector_id: connectorId },
+          responseType: 'json',
+        });
+        expect(converse).toHaveStatusCode(200);
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         const answerRequest = llmProxy.interceptedRequests
@@ -171,17 +188,6 @@ apiTest.describe(
         const messages = JSON.stringify(answerRequest?.requestBody.messages);
         expect(messages).toContain(PARENT_INPUT);
         expect(messages).toContain(threadInput);
-
-        await expect
-          .poll(async () => {
-            const thread = await asAdmin.get(CONVERSATION_PATH(threadId), {
-              responseType: 'json',
-            });
-            return (thread.body as GetConversationResponse).events?.some(
-              ({ type }) => type === TimelineEventType.executionTerminated
-            );
-          })
-          .toBe(true);
       }
     );
 

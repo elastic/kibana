@@ -192,10 +192,5 @@ export const getConverseHelpers = ({
     executionOptions?: ResolvedExecutionOptions;
   }) => options.executionService.maybeExecuteAgent(toExecuteParams(options));
 
-  return {
-    resolveConnectorIdFromPayload,
-    validateConfigurationOverrides,
-    executeAgent,
-    maybeExecuteAgent,
-  };
+  return { validateConfigurationOverrides, executeAgent, maybeExecuteAgent };
 };

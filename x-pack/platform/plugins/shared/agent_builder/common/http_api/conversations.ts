@@ -87,20 +87,12 @@ export interface AddConversationEventsResponse {
 }
 
 export interface CreateThreadRequest {
-  /** The new thread's id, chosen by the client so a resent request finds the same thread. */
   conversation_id: string;
   cut_event_id?: string;
-  /** The thread's first user message. */
   input?: string;
   title?: string;
-  connector_id?: string | null;
-  inference_id?: string | null;
-  project_routing?: string;
-  reasoning_level?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
 }
 
 export interface CreateThreadResponse {
-  /** The first run, when the request has an input. */
-  execution_id?: string;
   conversation: ConversationWithPermissions;
 }

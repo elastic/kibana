@@ -551,7 +551,6 @@ const THREAD_ID = '6f1f9a52-3c1e-4a3e-9d8f-1a2b3c4d5e6f';
 describe('registerInternalConversationRoutes - _thread', () => {
   let routeHandler: (ctx: any, req: any, res: any) => Promise<any>;
   let createThread: jest.Mock;
-  let get: jest.Mock;
   let executeAgent: jest.Mock;
 
   const thread = { id: THREAD_ID, agent_id: 'agent-1', events: [] };
@@ -577,12 +576,11 @@ describe('registerInternalConversationRoutes - _thread', () => {
     jest.clearAllMocks();
 
     createThread = jest.fn().mockResolvedValue(thread);
-    get = jest.fn().mockResolvedValue(thread);
     executeAgent = jest.fn().mockResolvedValue({ executionId: 'exec-1' });
 
     const getInternalServices = jest.fn().mockReturnValue({
       conversations: {
-        getScopedClient: jest.fn().mockResolvedValue({ createThread, get }),
+        getScopedClient: jest.fn().mockResolvedValue({ createThread }),
       },
       execution: { executeAgent },
     });
@@ -636,40 +634,22 @@ describe('registerInternalConversationRoutes - _thread', () => {
     expect(response.payload).toEqual({ conversation: thread });
   });
 
-  it('starts the first run on the input, without browser tools', async () => {
+  it('records the input as a preview and never starts a run', async () => {
     const response = await routeHandler(
       createMockContext() as any,
-      createRequest({ input: 'Why this host?', connector_id: 'connector-1' }),
+      createRequest({ input: 'Why this host?' }),
       kibanaResponseFactory
     );
 
-    const [{ params, useTaskManager }] = executeAgent.mock.calls[0];
-
-    expect(params).toMatchObject({
-      agentId: 'agent-1',
-      conversationId: THREAD_ID,
-      connectorId: 'connector-1',
-      nextInput: { message: 'Why this host?' },
-    });
-    expect(params.triggerMode).toBeUndefined();
-    expect(params.browserApiTools).toBeUndefined();
-    expect(useTaskManager).toBe(true);
-    expect(response.payload).toMatchObject({ execution_id: 'exec-1' });
-  });
-
-  it('refuses both a connector and an inference endpoint before creating the thread', async () => {
-    const response = await routeHandler(
-      createMockContext() as any,
-      createRequest({ input: 'Why this host?', connector_id: 'c-1', inference_id: 'i-1' }),
-      kibanaResponseFactory
+    expect(createThread).toHaveBeenCalledWith(
+      { parentId: 'parent-1', threadId: THREAD_ID, input: 'Why this host?' },
+      { source: 'http_api' }
     );
-
-    expect(response.status).toBe(400);
-    expect(createThread).not.toHaveBeenCalled();
     expect(executeAgent).not.toHaveBeenCalled();
+    expect(response.payload).toEqual({ conversation: thread });
   });
 
-  it('answers conflict on a resend and starts no run', async () => {
+  it('answers conflict on a resend', async () => {
     createThread.mockRejectedValue(
       createConversationAlreadyExistsError({ conversationId: THREAD_ID })
     );
