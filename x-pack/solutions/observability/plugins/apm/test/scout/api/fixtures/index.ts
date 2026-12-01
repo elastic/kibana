@@ -42,6 +42,11 @@ export {
   SERVICE_MAP_STATS_START_DATE,
   SERVICE_MAP_STATS_WORKER,
 } from './constants';
-export { getServiceMap, toSourceQuery } from './helpers';
+export {
+  createServiceGroup,
+  deleteServiceGroupsByName,
+  getServiceMap,
+  toSourceQuery,
+} from './helpers';
 export { serviceMapGrouping } from './synthtrace/service_map_grouping';
 export { serviceMapStats } from './synthtrace/service_map_stats';

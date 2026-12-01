@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ApiClientFixture } from '@kbn/scout-oblt';
+import type { ApiClientFixture, KbnClient } from '@kbn/scout-oblt';
 import type { ApmDocumentType, RollupInterval } from '@kbn/apm-types';
 
 /**
@@ -35,3 +35,39 @@ export const toSourceQuery = ({
   rollupInterval,
   useDurationSummary: String(useDurationSummary),
 });
+
+/** Saves a service group in the default space and returns its id. */
+export const createServiceGroup = async (
+  kbnClient: KbnClient,
+  { groupName, kuery }: { groupName: string; kuery: string }
+): Promise<string> => {
+  const { data } = await kbnClient.request<{ id: string }>({
+    method: 'POST',
+    path: '/internal/apm/service-group',
+    body: { groupName, kuery },
+  });
+  return data.id;
+};
+
+/** Deletes every service group in the default space with one of the given names. */
+export const deleteServiceGroupsByName = async (
+  kbnClient: KbnClient,
+  groupNames: readonly string[]
+): Promise<void> => {
+  const { data } = await kbnClient.request<{
+    serviceGroups: Array<{ id: string; groupName: string }>;
+  }>({
+    method: 'GET',
+    path: '/internal/apm/service-groups',
+  });
+
+  for (const { id, groupName } of data.serviceGroups) {
+    if (groupNames.includes(groupName)) {
+      await kbnClient.request({
+        method: 'DELETE',
+        path: '/internal/apm/service-group',
+        query: { serviceGroupId: id },
+      });
+    }
+  }
+};
