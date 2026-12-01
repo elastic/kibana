@@ -151,7 +151,8 @@ export interface CreateDatasetFormValues {
 export const emptyCreateDatasetSettingsFormValues = (): CreateDatasetSettingsFormValues => ({
   format: '',
   file_exclusions_mode: 'default',
-  file_exclusions: [],
+  // A custom list starts from the defaults it replaces, so they can be edited rather than retyped.
+  file_exclusions: [...DEFAULT_FILE_EXCLUSIONS],
   partition_detection: '',
   schema_resolution: '',
   partition_path: '',

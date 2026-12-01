@@ -35,16 +35,11 @@ const toFileExclusionsMode = (id: string): FileExclusionsMode | undefined =>
 /** Chooses between Elasticsearch's default file exclusions and a custom list, which may be empty. */
 export function FileExclusionsField({ control }: { control: Control<CreateDatasetFormValues> }) {
   const { field: modeField } = useController({ name: 'settings.file_exclusions_mode', control });
-  const { field: listField } = useController({ name: 'settings.file_exclusions', control });
   const isCustom = modeField.value === 'custom';
 
   const onModeChange = (id: string) => {
     const mode = toFileExclusionsMode(id);
     if (!mode) return;
-    // Start a custom list from the defaults it replaces, so they can be edited rather than retyped.
-    if (mode === 'custom' && listField.value.length === 0) {
-      listField.onChange([...DEFAULT_FILE_EXCLUSIONS]);
-    }
     modeField.onChange(mode);
   };
 

@@ -89,6 +89,18 @@ describe('FileExclusionsField', () => {
     expect(getValue()).toEqual({ mode: 'default', list: [] });
   });
 
+  it('keeps an intentionally empty custom list when switching modes', () => {
+    const { getValue, selectMode } = renderField({
+      file_exclusions_mode: 'custom',
+      file_exclusions: [],
+    });
+
+    selectMode(createDatasetWizardStrings.settingsFileExclusionsDefaultModeLabel);
+    selectMode(createDatasetWizardStrings.settingsFileExclusionsCustomModeLabel);
+
+    expect(getValue()).toEqual({ mode: 'custom', list: [] });
+  });
+
   it('keeps an entered custom list when switching modes', () => {
     const { getValue, selectMode } = renderField({
       file_exclusions_mode: 'custom',

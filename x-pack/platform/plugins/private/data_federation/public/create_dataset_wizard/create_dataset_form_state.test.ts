@@ -9,6 +9,7 @@ import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
 import { emptyDatasetFormValues } from './dataset_form_initial_values';
 import {
   buildDatasetSettingsFromFormValues,
+  DEFAULT_FILE_EXCLUSIONS,
   emptyCreateDatasetSettingsFormValues,
   validateDelimiter,
   validateDistinctCsvCharacter,
@@ -277,7 +278,7 @@ describe('create_dataset_form_state', () => {
       expect(empty()).toEqual({
         format: '',
         file_exclusions_mode: 'default',
-        file_exclusions: [],
+        file_exclusions: [...DEFAULT_FILE_EXCLUSIONS],
         partition_detection: '',
         schema_resolution: '',
         partition_path: '',

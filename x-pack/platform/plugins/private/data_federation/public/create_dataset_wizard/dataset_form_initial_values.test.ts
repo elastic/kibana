@@ -7,7 +7,7 @@
 
 import { getByteLength, isValidIndexName, MAX_INDEX_NAME_BYTES } from '../../common';
 import type { DataSetWithName } from '../../common/dataset_types';
-import type { FileExclusionsMode } from './create_dataset_form_state';
+import { DEFAULT_FILE_EXCLUSIONS, type FileExclusionsMode } from './create_dataset_form_state';
 import {
   cloneDataSetToFormValues,
   dataSetFromListItem,
@@ -42,7 +42,7 @@ describe('dataset_form_initial_values', () => {
     expect(values.settings.schema_resolution).toBe('');
     expect(values.settings.partition_path).toBe('');
     expect(values.settings.file_exclusions_mode).toBe('default');
-    expect(values.settings.file_exclusions).toEqual([]);
+    expect(values.settings.file_exclusions).toEqual([...DEFAULT_FILE_EXCLUSIONS]);
     expect(values.settings.delimiter).toBe('');
     expect(values.settings.header_row).toBe('');
     expect(values.settings.skip_rows).toBe('');
@@ -139,11 +139,11 @@ describe('dataset_form_initial_values', () => {
     expect(result.settings.file_exclusions).toEqual(['**/tmp/**']);
   });
 
-  it.each<[string, DataSetWithName['settings'], FileExclusionsMode]>([
-    ['an explicit empty list', { file_exclusions: [] }, 'custom'],
-    ['an omitted setting', { format: 'csv' }, 'default'],
-    ['missing settings', undefined, 'default'],
-  ])('maps %s to the %p file exclusions mode', (_label, settings, expected) => {
+  it.each<[string, DataSetWithName['settings'], FileExclusionsMode, string[]]>([
+    ['an explicit empty list', { file_exclusions: [] }, 'custom', []],
+    ['an omitted setting', { format: 'csv' }, 'default', [...DEFAULT_FILE_EXCLUSIONS]],
+    ['missing settings', undefined, 'default', [...DEFAULT_FILE_EXCLUSIONS]],
+  ])('maps %s to the %p file exclusions mode', (_label, settings, expectedMode, expectedList) => {
     const result = dataSetToFormValues({
       name: 'id',
       data_source: 'source',
@@ -151,8 +151,8 @@ describe('dataset_form_initial_values', () => {
       settings,
     });
 
-    expect(result.settings.file_exclusions).toEqual([]);
-    expect(result.settings.file_exclusions_mode).toBe(expected);
+    expect(result.settings.file_exclusions).toEqual(expectedList);
+    expect(result.settings.file_exclusions_mode).toBe(expectedMode);
   });
 
   describe('getClonedDatasetName', () => {
