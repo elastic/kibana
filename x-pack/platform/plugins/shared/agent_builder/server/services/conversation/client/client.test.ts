@@ -474,6 +474,22 @@ describe('ConversationClient', () => {
       expect(indexedDocument(THREAD_ID)?.title).toBe('Side question');
     });
 
+    it('records the last copied event as the cut of a thread cut before a message', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      await client.createThread(
+        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r2::user_message' },
+        { source: 'http_api' }
+      );
+
+      const threadCreated = indexedDocument(PARENT_ID)?.events?.at(-1);
+
+      expect(threadCreated?.data).toEqual({
+        conversation_id: THREAD_ID,
+        cut_event_id: completedRoundTimeline('r1').at(-1)?.id,
+      });
+    });
+
     it('refuses to start a thread from a thread', async () => {
       serveParentAndIndexed(
         parentDocument({

@@ -1220,7 +1220,6 @@ class ConversationClientImpl implements ConversationClient {
     }
 
     const copy = copyForThread(parent, cutEventId);
-    const resolvedCutEventId = cutEventId ?? copy.cutEventId;
 
     const thread = await this.create(
       {
@@ -1240,7 +1239,7 @@ class ConversationClientImpl implements ConversationClient {
     const threadCreated = threadCreatedEvent(
       {
         conversation_id: threadId,
-        ...(resolvedCutEventId ? { cut_event_id: resolvedCutEventId } : {}),
+        ...(copy.cutEventId ? { cut_event_id: copy.cutEventId } : {}),
         ...(input ? { input } : {}),
       },
       { created_at: thread.created_at, actor: currentUserActor(this.getUser()) }
