@@ -159,14 +159,33 @@ describe('Test preconfiguration schema', () => {
         ).not.toThrow();
       });
 
-      it.each(['username', 'realm', 'config_path', 'keytab'])(
-        'should not accept a blank %s',
-        (setting) => {
+      it.each(['username', 'realm', 'config_path'])('should not accept a blank %s', (setting) => {
+        expect(() =>
+          PreconfiguredOutputsSchema.validate(
+            kerberosOutput({ ...validKerberos, [setting]: '   ' })
+          )
+        ).toThrow(/must not be blank/);
+      });
+
+      it.each(['', '   '])(
+        'should not accept a blank keytab for the keytab authentication (%j)',
+        (keytab) => {
+          expect(() =>
+            PreconfiguredOutputsSchema.validate(kerberosOutput({ ...validKerberos, keytab }))
+          ).toThrow(/must not be blank/);
+        }
+      );
+
+      // `xpack.fleet.outputs` is validated at startup: an existing password output with an empty
+      // keytab, which that authentication ignores, must keep working
+      it.each(['', '   '])(
+        'should accept a blank keytab for the password authentication (%j)',
+        (keytab) => {
           expect(() =>
             PreconfiguredOutputsSchema.validate(
-              kerberosOutput({ ...validKerberos, [setting]: '   ' })
+              kerberosOutput({ ...validKerberos, auth_type: 'password', keytab })
             )
-          ).toThrow(/must not be blank/);
+          ).not.toThrow();
         }
       );
     });

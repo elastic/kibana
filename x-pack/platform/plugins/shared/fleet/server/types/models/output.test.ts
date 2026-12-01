@@ -202,7 +202,7 @@ describe('Output model', () => {
         ).toThrow();
       });
 
-      describe.each(['username', 'realm', 'config_path', 'keytab'])('a blank %s', (setting) => {
+      describe.each(['username', 'realm', 'config_path'])('a blank %s', (setting) => {
         const validKerberos = {
           auth_type: 'keytab',
           config_path: '/etc/krb5.conf',
@@ -238,6 +238,46 @@ describe('Output model', () => {
             UpdateOutputSchema.validate(update({ ...validKerberos, [setting]: '   ' }))
           ).toThrow(/must not be blank/);
         });
+      });
+
+      describe('a blank keytab', () => {
+        const withKeytab = (authType: string, keytab: string) => ({
+          auth_type: authType,
+          config_path: '/etc/krb5.conf',
+          keytab,
+          username: 'kafka',
+          realm: 'EXAMPLE.COM',
+        });
+
+        it.each(['', '   '])(
+          'should not be accepted for the keytab authentication (%j)',
+          (keytab) => {
+            expect(() =>
+              schema
+                .object(KafkaSchema)
+                .validate(kerberosOutput({ kerberos: withKeytab('keytab', keytab) }))
+            ).toThrow(/must not be blank/);
+            expect(() =>
+              UpdateOutputSchema.validate({
+                name: 'test-kafka-output',
+                type: 'kafka',
+                auth_type: kafkaAuthType.Kerberos,
+                kerberos: withKeytab('keytab', keytab),
+              })
+            ).toThrow(/must not be blank/);
+          }
+        );
+
+        it.each(['', '   '])(
+          'should be accepted for the password authentication, which ignores it (%j)',
+          (keytab) => {
+            expect(() =>
+              schema
+                .object(KafkaSchema)
+                .validate(kerberosOutput({ kerberos: withKeytab('password', keytab) }))
+            ).not.toThrow();
+          }
+        );
       });
 
       it('should limit the length of the username', () => {
