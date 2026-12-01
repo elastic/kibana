@@ -201,8 +201,8 @@ describe('collectEsqlDiagnostics', () => {
 
   describe('multi-line queries', () => {
     it('reports a missing pipe on line 2 when the line also has Liquid in a string', async () => {
-      // Parser errors carry an absolute column. Read as a column within line 2,
-      // it landed inside the masked Liquid span and the error was dropped.
+      // The error sits at column 1 of line 2, before the masked Liquid span,
+      // so it must be reported and not dropped.
       const { diagnostics } = await collectEsqlDiagnostics(
         workflow(
           esqlStep(
@@ -233,6 +233,25 @@ describe('collectEsqlDiagnostics', () => {
       expect(diagnostics[0].message).toMatch(
         /token recognition error at: '''.*\(line 10, column 22\)$/
       );
+    });
+
+    it('positions a parser error on line 3 by its column within the line', async () => {
+      // Lines 1 and 2 are long, so reading the column as an absolute offset
+      // would land the error on line 9 or 10 instead of line 11.
+      const { diagnostics } = await collectEsqlDiagnostics(
+        workflow(
+          esqlStep(
+            'missing_pipe_line_3',
+            'FROM logs-app METADATA _id, _index, _version\n| WHERE host.name == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"\nLIMIT 10'
+          )
+        ),
+        {}
+      );
+      expect(diagnostics).toEqual([
+        expect.objectContaining({
+          message: expect.stringMatching(/mismatched input 'LIMIT'.*\(line 11, column 9\)$/),
+        }),
+      ]);
     });
   });
 

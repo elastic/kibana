@@ -260,14 +260,8 @@ function extractInnerRange(
     return { start: diagnostic.location.min, end: diagnostic.location.max + 1 };
   }
   if (isEditorError(diagnostic)) {
-    const { message } = diagnostic;
-    const start = editorErrorToOffset(
-      esql,
-      diagnostic.startLineNumber,
-      diagnostic.startColumn,
-      message
-    );
-    const end = editorErrorToOffset(esql, diagnostic.endLineNumber, diagnostic.endColumn, message);
+    const start = editorErrorToOffset(esql, diagnostic.startLineNumber, diagnostic.startColumn);
+    const end = editorErrorToOffset(esql, diagnostic.endLineNumber, diagnostic.endColumn);
     if (start === null || end === null) {
       return null;
     }
@@ -277,25 +271,11 @@ function extractInnerRange(
 }
 
 /**
- * The ES|QL grammar reports syntax errors from two ANTLR listeners that place
- * columns differently. The lexer (`token recognition error at: …`) uses the
- * column within the line. The parser (`mismatched input …`, `extraneous
- * input …`, …) uses the offending token's offset from the start of the query,
- * plus one, whatever the line.
+ * Both the lexer (`token recognition error …`) and the parser (`mismatched
+ * input …`, …) report a line and a column within that line, since
+ * `@elastic/esql-parser` 4.45.0.
  */
-function isLexerError(message: string): boolean {
-  return message.includes('token recognition error');
-}
-
-function editorErrorToOffset(
-  text: string,
-  line: number,
-  column: number,
-  message: string
-): number | null {
-  if (!isLexerError(message)) {
-    return column >= 1 ? Math.min(column - 1, text.length) : null;
-  }
+function editorErrorToOffset(text: string, line: number, column: number): number | null {
   return lineColToOffset(text, line, column);
 }
 
