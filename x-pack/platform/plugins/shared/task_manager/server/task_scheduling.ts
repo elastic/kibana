@@ -384,10 +384,17 @@ export class TaskScheduling {
         // A claim that loses the race against this write is dropped by the claimer and leaves the
         // task owned until `retryAt`, which can be as far away as the schedule interval. A live
         // run keeps pushing `retryAt` forward with its heartbeat, so only an abandoned claim
-        // is reclaimed.
+        // is reclaimed. The deadline is only ever shortened: a task that is already due, or due
+        // sooner, keeps its `retryAt` instead of being postponed by this write.
+        const reclaimDeadline = new Date(Date.now() + parseIntervalAsMillisecond(DEFAULT_TIMEOUT));
         const reclaimable =
           !restarting && task.status !== TaskStatus.Idle
-            ? { retryAt: new Date(Date.now() + parseIntervalAsMillisecond(DEFAULT_TIMEOUT)) }
+            ? {
+                retryAt:
+                  task.retryAt && task.retryAt.getTime() < reclaimDeadline.getTime()
+                    ? task.retryAt
+                    : reclaimDeadline,
+              }
             : {};
         const updatedTask =
           taskParams === undefined ? task : { ...task, params: taskParams, ...reclaimable };

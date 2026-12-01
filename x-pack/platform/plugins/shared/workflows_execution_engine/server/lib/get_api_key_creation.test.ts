@@ -38,7 +38,7 @@ describe('getApiKeyCreation', () => {
 
     // Only the key's own request can read its own details. The internal user cannot.
     expect(asScoped).toHaveBeenCalledWith(request);
-    expect(security.getApiKey).toHaveBeenCalledWith({ id: 'key-1' });
+    expect(security.getApiKey).toHaveBeenCalledWith({ id: 'key-1' }, { signal: undefined });
   });
 
   it.each([
@@ -73,11 +73,49 @@ describe('getApiKeyCreation', () => {
     await expect(getApiKeyCreation(request, client)).resolves.toBeUndefined();
   });
 
-  it('has no answer instead of throwing when Elasticsearch rejects the request', async () => {
+  // Elasticsearch refusing the key means it cannot be verified, which is an answer.
+  it.each([401, 403, 404])('has no answer when Elasticsearch answers %s', async (statusCode) => {
     const { client } = createClient({
-      authenticate: jest.fn().mockRejectedValue(new Error('unauthorized')),
+      authenticate: jest
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('refused'), { statusCode })),
     });
 
     await expect(getApiKeyCreation(request, client)).resolves.toBeUndefined();
+  });
+
+  // A failure that may pass is not an answer. The caller has to be able to tell it apart, or a
+  // valid schedule is reported as needing a refresh, and a cancelled task goes on as if skipped.
+  it.each([
+    ['a server error', Object.assign(new Error('unavailable'), { statusCode: 503 })],
+    ['a connection failure', new Error('socket hang up')],
+    ['a cancelled request', Object.assign(new Error('aborted'), { name: 'AbortError' })],
+  ])('rethrows %s instead of treating it as an unverified key', async (_name, failure) => {
+    const { client } = createClient({ authenticate: jest.fn().mockRejectedValue(failure) });
+
+    await expect(getApiKeyCreation(request, client)).rejects.toBe(failure);
+  });
+
+  it('rethrows a failure of the second lookup too', async () => {
+    const failure = new Error('socket hang up');
+    const { client } = createClient({
+      authenticate: jest.fn().mockResolvedValue(esKeyAuthentication),
+      getApiKey: jest.fn().mockRejectedValue(failure),
+    });
+
+    await expect(getApiKeyCreation(request, client)).rejects.toBe(failure);
+  });
+
+  it('passes the cancellation signal to both lookups', async () => {
+    const { signal } = new AbortController();
+    const { client, security } = createClient({
+      authenticate: jest.fn().mockResolvedValue(esKeyAuthentication),
+      getApiKey: jest.fn().mockResolvedValue({ api_keys: [{ id: 'key-1', creation: 1234 }] }),
+    });
+
+    await getApiKeyCreation(request, client, signal);
+
+    expect(security.authenticate).toHaveBeenCalledWith({}, { signal });
+    expect(security.getApiKey).toHaveBeenCalledWith({ id: 'key-1' }, { signal });
   });
 });

@@ -22,6 +22,7 @@ import type {
   ManagedWorkflowManagement,
   ManagedWorkflowTemplateValues,
 } from '@kbn/workflows/managed';
+import { computeScheduleFingerprint } from '@kbn/workflows/server';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
 import { WorkflowConflictError } from '@kbn/workflows-yaml';
 import {
@@ -208,6 +209,8 @@ const mockPrepareReturnsInitialVersion = (
           name: id,
           enabled,
           yaml,
+          // The real prepare fingerprints the yaml it is given.
+          scheduledDefinitionHash: computeScheduleFingerprint(yaml),
           definition: { name: id, enabled } as WorkflowYaml,
           version: INITIAL_WORKFLOW_VERSION,
           createdBy: actor,
@@ -284,6 +287,8 @@ const createCrudServiceMock = () => {
             name: id,
             enabled,
             yaml,
+            // The real prepare fingerprints the yaml it is given.
+            scheduledDefinitionHash: computeScheduleFingerprint(yaml),
             definition: { name: id, enabled } as WorkflowYaml,
             createdBy: actor,
             lastUpdatedBy: actor,
@@ -755,6 +760,45 @@ describe('ManagedWorkflowsService', () => {
         });
 
         expect(document.scheduledRevision).toBe(expected);
+      });
+    });
+
+    describe('schedule fingerprint of a managed document', () => {
+      // The scheduled runner compares the stored fingerprint with the yaml it loads. Writing the
+      // enabled state rewrites the yaml after prepare fingerprinted it, so it must be fingerprinted
+      // again, or every scheduled run of the workflow is skipped.
+      it('matches the stored yaml on a fresh install of a definition without an enabled key', async () => {
+        mockManagedWorkflowDefinitions = [
+          createDefinition({ yaml: 'name: Managed Workflow\ntriggers: []\nsteps: []\n' }),
+        ];
+        const { crudService, service } = createService();
+        crudService.getWorkflowDocumentWithVersion.mockResolvedValue(null);
+
+        await service.installManagedWorkflow(WORKFLOW_ID, { spaceId: SPACE_ID }, PLUGIN_ID);
+
+        const document = crudService.createWorkflowDocument.mock.calls.at(-1)![2];
+        expect(document.yaml).toContain('enabled:');
+        expect(document.scheduledDefinitionHash).toBe(computeScheduleFingerprint(document.yaml));
+      });
+
+      it('matches the stored yaml when an upgrade keeps a workflow the user disabled', async () => {
+        mockManagedWorkflowDefinitions = [createDefinition()];
+        const { crudService, service } = createService();
+        crudService.getWorkflowDocumentWithVersion.mockResolvedValue(
+          createVersionedDocument(
+            createWorkflowSource({
+              definitionHash: 'old-hash',
+              enabled: false,
+              scheduledRevision: 'bound-revision',
+            })
+          )
+        );
+
+        await service.installManagedWorkflow(WORKFLOW_ID, { spaceId: SPACE_ID }, PLUGIN_ID);
+
+        const { document } = crudService.writeWorkflowDocumentWithOcc.mock.calls.at(-1)![2];
+        expect(document.yaml).toContain('enabled: false');
+        expect(document.scheduledDefinitionHash).toBe(computeScheduleFingerprint(document.yaml));
       });
     });
 

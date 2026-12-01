@@ -2080,8 +2080,7 @@ describe('TaskStore', () => {
       expect(invalidationSoClientMock.bulkCreate).not.toHaveBeenCalled();
     });
 
-    test('updates the task without requiring a new key when security is disabled', async () => {
-      // No key can be granted without security, and a task cannot run as a user there anyway.
+    const createSecurityDisabledStore = () => {
       const securityDisabledStore = new TaskStore({
         logger,
         index: 'tasky',
@@ -2102,6 +2101,12 @@ describe('TaskStore', () => {
         apiKeyStrategy: new EsApiKeyStrategy(),
       });
       securityDisabledStore.registerEncryptedSavedObjectsClient(esoClient);
+      return securityDisabledStore;
+    };
+
+    test('updates the task without requiring a new key when security is disabled', async () => {
+      // No key can be granted without security, and a task cannot run as a user there anyway.
+      const securityDisabledStore = createSecurityDisabledStore();
       savedObjectsClient.bulkUpdate.mockResolvedValue({
         saved_objects: [
           {
@@ -2135,6 +2140,45 @@ describe('TaskStore', () => {
       );
       expect(logger.error).not.toHaveBeenCalled();
       expect(getApiKeyAndUserScope).not.toHaveBeenCalled();
+    });
+
+    test('does not carry the old credential into a refresh when security is disabled', async () => {
+      // The plain repository does not encrypt, so a decrypted key would be stored as plain text.
+      // Without security a task cannot run as a user, so the refresh writes none.
+      savedObjectsClient.bulkUpdate.mockResolvedValue({
+        saved_objects: [
+          {
+            id: 'task:324242',
+            type: 'task',
+            attributes: { ...bulkUpdateTask, state: '{}', params: '{}' },
+            references: [],
+            version: '124',
+          },
+        ],
+      });
+
+      const [result] = await createSecurityDisabledStore().bulkUpdate(
+        [
+          {
+            ...bulkUpdateTask,
+            params: { scheduledRevision: 'new-revision' },
+            apiKey: mockApiKey,
+            uiamApiKey: 'uiam-key',
+            userScope: mockUserScope,
+          },
+        ],
+        {
+          validate: false,
+          mergeAttributes: false,
+          options: { request: mockRequest, regenerateApiKey: true, requireNewApiKey: true },
+        }
+      );
+
+      expect(result).toMatchObject(asOk({ id: 'task:324242' }));
+      const [[[written]]] = savedObjectsClient.bulkUpdate.mock.calls;
+      expect(written.attributes).not.toHaveProperty('apiKey');
+      expect(written.attributes).not.toHaveProperty('uiamApiKey');
+      expect(written.attributes).not.toHaveProperty('userScope');
     });
 
     test('ties the replaced API key to the current run when regenerating the key of a running task', async () => {
@@ -5126,7 +5170,7 @@ describe('TaskStore', () => {
           };
         };
 
-        const finderReturning = (task: ReturnType<typeof uiamTask>) => ({
+        const finderReturning = (task: Record<string, unknown>) => ({
           close: jest.fn(),
           find: function* finder() {
             yield { saved_objects: [task] };
@@ -5224,6 +5268,62 @@ describe('TaskStore', () => {
 
           expect(savedObjectsClient.bulkDelete).not.toHaveBeenCalled();
           expect(markForInvalidation).not.toHaveBeenCalled();
+        });
+
+        describe('when neither read returns a secret', () => {
+          // A decrypting finder strips the key of an object it could not decrypt. Whether the
+          // task can ever be decrypted decides if reading it again can help.
+          const finderThatCouldNotDecrypt = () =>
+            finderReturning({
+              ...uiamTask('task1', 'encryptedUiamKey'),
+              attributes: _.omit(uiamTask('task1', 'x').attributes, 'uiamApiKey'),
+            });
+
+          test('reads again and then fails without deleting when the read failed for a reason that may pass', async () => {
+            esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest
+              .fn()
+              .mockResolvedValue(finderThatCouldNotDecrypt());
+            esoClient.getDecryptedAsInternalUser.mockRejectedValue(new Error('connection refused'));
+
+            await expect(removingStore.remove('task1')).rejects.toThrow(
+              'Unable to decrypt the task API keys'
+            );
+
+            expect(savedObjectsClient.delete).not.toHaveBeenCalled();
+            expect(markForInvalidation).not.toHaveBeenCalled();
+            expect(savedObjectsClient.get.mock.calls.length).toBeGreaterThan(1);
+          });
+
+          test('still removes the task when the encryption itself failed, as reading again cannot help', async () => {
+            const encryptionError = new Error('Unable to decrypt attribute "uiamApiKey"');
+            removingStore.registerEncryptedSavedObjectsClient(
+              esoClient,
+              (error) => error === encryptionError
+            );
+            esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest
+              .fn()
+              .mockResolvedValue(finderThatCouldNotDecrypt());
+            esoClient.getDecryptedAsInternalUser.mockRejectedValue(encryptionError);
+
+            await expect(removingStore.remove('task1')).resolves.toBeUndefined();
+
+            expect(savedObjectsClient.delete).toHaveBeenCalled();
+          });
+
+          test('removes a task that needs no secret to be revoked whatever the failure', async () => {
+            savedObjectsClient.get.mockResolvedValue(taskWithApiKey('task1', 'encryptedKey'));
+            esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue(
+              finderReturning({
+                ...taskWithApiKey('task1', 'x'),
+                attributes: _.omit(taskWithApiKey('task1', 'x').attributes, 'apiKey'),
+              })
+            );
+            esoClient.getDecryptedAsInternalUser.mockRejectedValue(new Error('connection refused'));
+
+            await expect(removingStore.remove('task1')).resolves.toBeUndefined();
+
+            expect(savedObjectsClient.delete).toHaveBeenCalled();
+          });
         });
 
         test('still removes a task whose key needs no secret to be revoked', async () => {

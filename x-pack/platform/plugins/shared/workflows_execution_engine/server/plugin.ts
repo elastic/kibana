@@ -1180,7 +1180,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 );
                 const legacyKeyCreation =
                   legacyOwnerSavedLast && isLegacyBinding
-                    ? await getApiKeyCreation(fakeRequest, coreStart.elasticsearch.client)
+                    ? await getApiKeyCreation(
+                        fakeRequest,
+                        coreStart.elasticsearch.client,
+                        taskAbortController.signal
+                      )
                     : undefined;
                 const isBound = isLegacyBinding
                   ? legacyKeyCreation !== undefined &&

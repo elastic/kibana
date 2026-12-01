@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { chunk } from 'lodash';
 import pMap from 'p-map';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
@@ -19,6 +20,8 @@ const VERSION_CONFLICT_STATUS = 409;
 const NOT_FOUND_STATUS = 404;
 /** Conditional removal reads and deletes each task, so a large batch is bounded. */
 const CONDITIONAL_UNSCHEDULE_CONCURRENCY = 10;
+/** Tasks looked up in one request when deciding which ones to remove. */
+const TASK_LOOKUP_BATCH_SIZE = 100;
 
 const getScheduledWorkflowTaskId = (workflowId: string) => `workflow:${workflowId}:scheduled`;
 
@@ -179,6 +182,30 @@ export class WorkflowTaskScheduler {
   }
 
   /**
+   * The workflows, out of these, that have a scheduled task. Most workflows of a large page have
+   * none, so this is one lookup per batch instead of one per workflow. A batch that cannot be
+   * looked up counts as having all its tasks, since removing a task that is not there is harmless.
+   */
+  private async findWorkflowsWithTasks(workflowIds: string[]): Promise<string[]> {
+    const found: string[] = [];
+    for (const batch of chunk(workflowIds, TASK_LOOKUP_BATCH_SIZE)) {
+      try {
+        const results = await this.taskManager.bulkGet(batch.map(getScheduledWorkflowTaskId));
+        const existing = new Set(
+          results.flatMap((result) => (result.tag === 'ok' ? [result.value.id] : []))
+        );
+        found.push(...batch.filter((id) => existing.has(getScheduledWorkflowTaskId(id))));
+      } catch (error) {
+        this.logger.warn(
+          `Failed to look up scheduled tasks for ${batch.length} workflows: ${error}`
+        );
+        found.push(...batch);
+      }
+    }
+    return found;
+  }
+
+  /**
    * Unschedules scheduled workflow tasks for multiple workflows via bulkRemove. With
    * `shouldRemove`, each task is instead removed on its own, and only while the condition still
    * holds when Task Manager is about to delete it, so a task refreshed in the meantime survives.
@@ -193,7 +220,7 @@ export class WorkflowTaskScheduler {
 
     if (shouldRemove) {
       await pMap(
-        workflowIds,
+        await this.findWorkflowsWithTasks(workflowIds),
         async (workflowId) => {
           try {
             await this.taskManager.removeIfExists(getScheduledWorkflowTaskId(workflowId), () =>

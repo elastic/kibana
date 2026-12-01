@@ -19,7 +19,7 @@ import {
   type ManagedWorkflowId,
   type ManagedWorkflowTemplateValues,
 } from '@kbn/workflows/managed';
-import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import { computeScheduleFingerprint, GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import type {
   ExecuteManagedWorkflowOptions,
   GetManagedWorkflowStatusOptions,
@@ -1463,8 +1463,15 @@ export class ManagedWorkflowsService {
       managedVersion: definition.version,
     };
 
+    const withEnabledState = this.applyManagedEnabledState(
+      managedWorkflowData,
+      enabled ?? workflowData.enabled
+    );
     const document = {
-      ...this.applyManagedEnabledState(managedWorkflowData, enabled ?? workflowData.enabled),
+      ...withEnabledState,
+      // Writing the enabled state rewrites the yaml after prepare fingerprinted it, and the runner
+      // compares the fingerprint with the yaml it loads.
+      scheduledDefinitionHash: computeScheduleFingerprint(withEnabledState.yaml),
       ...(createdAt ? { created_at: createdAt } : {}),
       ...(workflowUid ? { workflowUid } : {}),
     };

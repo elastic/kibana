@@ -4753,7 +4753,28 @@ describe('bound workflow deletion errors', () => {
       expect(soft.shouldRemoveTask).toBeUndefined();
     });
 
-    it('keeps the task of a workflow that exists again and removes the rest', async () => {
+    // Only a workflow that is live, enabled, valid and scheduled can own the task, because only
+    // that one has, or is about to create, a schedule to put in its place.
+    const live = { deleted_at: null, enabled: true, valid: true, triggerTypes: ['scheduled'] };
+    it.each([
+      ['keeps the task of a workflow created again with a schedule', live, false],
+      [
+        'removes it when the workflow was created again without a schedule',
+        { ...live, triggerTypes: ['manual'] },
+        true,
+      ],
+      [
+        'removes it when the workflow was created again disabled',
+        { ...live, enabled: false },
+        true,
+      ],
+      ['removes it when the workflow was created again invalid', { ...live, valid: false }, true],
+      [
+        'removes it when the workflow was only soft deleted',
+        { ...live, deleted_at: '2026-01-01' },
+        true,
+      ],
+    ])('%s', async (_name, source, expectedRemoval) => {
       const { service, request, core, deleteDocuments } = setup();
       deleteDocuments.mockReset().mockResolvedValue({
         total: 1,
@@ -4764,14 +4785,22 @@ describe('bound workflow deletion errors', () => {
       await service.deleteWorkflows(['ordinary'], 'default', { force: true }, request);
       const { shouldRemoveTask } = deleteDocuments.mock.calls[0][0];
       const get = core.elasticsearch.client.asInternalUser.get as unknown as jest.Mock;
+      get.mockResolvedValueOnce({ _source: { spaceId: 'default', ...source } });
 
-      // Created again under the same id.
-      get.mockResolvedValueOnce({ _source: { spaceId: 'default', deleted_at: null } });
-      await expect(shouldRemoveTask!('ordinary')).resolves.toBe(false);
+      await expect(shouldRemoveTask!('ordinary')).resolves.toBe(expectedRemoval);
+    });
 
-      get.mockResolvedValueOnce({ _source: { spaceId: 'default', deleted_at: '2026-01-01' } });
-      await expect(shouldRemoveTask!('ordinary')).resolves.toBe(true);
-
+    it('removes the task when no workflow exists any more', async () => {
+      const { service, request, core, deleteDocuments } = setup();
+      deleteDocuments.mockReset().mockResolvedValue({
+        total: 1,
+        deleted: 1,
+        failures: [],
+        successfulIds: ['ordinary'],
+      });
+      await service.deleteWorkflows(['ordinary'], 'default', { force: true }, request);
+      const { shouldRemoveTask } = deleteDocuments.mock.calls[0][0];
+      const get = core.elasticsearch.client.asInternalUser.get as unknown as jest.Mock;
       get.mockRejectedValueOnce(
         new errors.ResponseError({
           statusCode: 404,
@@ -4781,6 +4810,7 @@ describe('bound workflow deletion errors', () => {
           meta: {} as any,
         })
       );
+
       await expect(shouldRemoveTask!('ordinary')).resolves.toBe(true);
     });
   });

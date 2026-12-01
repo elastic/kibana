@@ -1716,6 +1716,50 @@ describe('TaskScheduling', () => {
       }
     );
 
+    test.each([
+      ['already past due, so it recovers now', -60 * 1000],
+      ['due in a minute, which is sooner than the new deadline', 60 * 1000],
+    ])('does not postpone the retry of a task that is %s', async (_description, retryInMs) => {
+      const retryAt = new Date(Date.now() + retryInMs);
+      const task = taskManagerMock.createTask({
+        id,
+        schedule: { interval: '24h' },
+        status: TaskStatus.Running,
+        retryAt,
+      });
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
+
+      await new TaskScheduling(taskSchedulingOpts).bulkUpdateSchedules(
+        [id],
+        { interval: '1m' },
+        { includeRunningTasks: true, taskParams: { scheduledRevision: 'saved-revision' } }
+      );
+
+      const [{ retryAt: written }] = mockTaskStore.bulkUpdate.mock.calls[0][0];
+      expect(written).toEqual(retryAt);
+    });
+
+    test('sets the retry of a running task that has none to about five minutes ahead', async () => {
+      const task = taskManagerMock.createTask({
+        id,
+        schedule: { interval: '24h' },
+        status: TaskStatus.Running,
+        retryAt: null,
+      });
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(task)]);
+      const before = Date.now();
+
+      await new TaskScheduling(taskSchedulingOpts).bulkUpdateSchedules(
+        [id],
+        { interval: '1m' },
+        { includeRunningTasks: true, taskParams: { scheduledRevision: 'saved-revision' } }
+      );
+
+      const [{ retryAt }] = mockTaskStore.bulkUpdate.mock.calls[0][0];
+      expect(retryAt!.getTime()).toBeGreaterThanOrEqual(before + 5 * 60 * 1000);
+      expect(retryAt!.getTime()).toBeLessThanOrEqual(Date.now() + 5 * 60 * 1000);
+    });
+
     test('should not update failed task even if includeRunningTasks is true', async () => {
       const task = taskManagerMock.createTask({
         id,

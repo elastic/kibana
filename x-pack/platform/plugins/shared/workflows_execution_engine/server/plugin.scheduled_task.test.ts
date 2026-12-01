@@ -605,6 +605,61 @@ describe('workflow:scheduled task runner', () => {
       expect(mockRunWorkflow).not.toHaveBeenCalled();
     });
 
+    describe('looking up the key', () => {
+      const legacyRunner = () => {
+        setupPlugin();
+        mockGetWorkflow.mockResolvedValue({
+          id: workflowId,
+          enabled: true,
+          valid: true,
+          yaml: 'name: test',
+          lastUpdatedAt: new Date(savedAt),
+          lastUpdatedBy: 'alice',
+          definition: { name: 'test', triggers: [{ type: 'scheduled' }], steps: [] },
+        });
+        (getAuthenticatedUser as jest.Mock).mockResolvedValue({
+          executedBy: 'alice',
+          user: { name: 'n', username: 'alice' },
+        });
+        const taskInstance = createTaskInstance();
+        delete taskInstance.params.scheduledRevision;
+        const setCustomTaskRunEventFields = jest.fn();
+        const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+          taskManagerMock.createRunContext({
+            taskInstance,
+            fakeRequest: {} as KibanaRequest,
+            setCustomTaskRunEventFields,
+          })
+        );
+        return { runner, setCustomTaskRunEventFields };
+      };
+
+      it('cancels the lookup with the task', async () => {
+        (getApiKeyCreation as jest.Mock).mockResolvedValue(savedAt + 1_000);
+        const { runner } = legacyRunner();
+
+        await runner.run();
+
+        expect(getApiKeyCreation).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          expect.any(AbortSignal)
+        );
+      });
+
+      it('fails the run instead of skipping it when the lookup fails for a reason that may pass', async () => {
+        (getApiKeyCreation as jest.Mock).mockRejectedValue(new Error('connection refused'));
+        const { runner, setCustomTaskRunEventFields } = legacyRunner();
+
+        await expect(runner.run()).rejects.toThrow('connection refused');
+
+        expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+        expect(setCustomTaskRunEventFields).toHaveBeenCalledWith(
+          expect.objectContaining({ outcome: 'failed' })
+        );
+      });
+    });
+
     it('skips when the age of the key cannot be established', async () => {
       // For example a Cloud key, or Elasticsearch refusing the lookup.
       await runLegacyTask({

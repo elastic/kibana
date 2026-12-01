@@ -67,6 +67,10 @@ const makeMockTaskManager = (
     schedule: jest.fn().mockResolvedValue(makeTaskInstance('test-task-id')),
     get: jest.fn().mockResolvedValue(makeTaskInstance('test-task-id')),
     fetch: jest.fn().mockResolvedValue(makeFetchResult([])),
+    // Every task exists unless a test says otherwise.
+    bulkGet: jest
+      .fn()
+      .mockImplementation(async (ids: string[]) => ids.map((id) => ({ tag: 'ok', value: { id } }))),
     bulkRemove: jest.fn().mockResolvedValue({ statuses: [] }),
     removeIfExists: jest.fn().mockResolvedValue(undefined),
     bulkUpdateSchedules: jest.fn().mockResolvedValue({ tasks: [], errors: [] }),
@@ -437,6 +441,63 @@ describe('WorkflowTaskScheduler', () => {
           false,
         ]);
         expect(shouldRemove.mock.calls.map(([id]) => id)).toEqual(['wf-1', 'wf-2']);
+      });
+
+      describe('finding the tasks that exist', () => {
+        // A page of a disable-all can hold a thousand workflows, most of them without a task.
+        const taskId = (workflowId: string) => `workflow:${workflowId}:scheduled`;
+        const missing = (workflowId: string) => ({
+          tag: 'err',
+          error: { id: taskId(workflowId), type: 'task', error: { statusCode: 404 } },
+        });
+
+        it('looks the tasks up in one batch and removes only the ones that exist', async () => {
+          const mockTm = makeMockTaskManager();
+          mockTm.bulkGet.mockResolvedValue([
+            { tag: 'ok', value: { id: taskId('wf-1') } },
+            missing('wf-2'),
+            { tag: 'ok', value: { id: taskId('wf-3') } },
+          ] as never);
+          const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+          const shouldRemove = jest.fn().mockResolvedValue(true);
+
+          await scheduler.bulkUnscheduleWorkflowTasks(['wf-1', 'wf-2', 'wf-3'], shouldRemove);
+
+          expect(mockTm.bulkGet).toHaveBeenCalledTimes(1);
+          expect(mockTm.bulkGet).toHaveBeenCalledWith([
+            taskId('wf-1'),
+            taskId('wf-2'),
+            taskId('wf-3'),
+          ]);
+          expect(mockTm.removeIfExists.mock.calls.map(([id]) => id)).toEqual([
+            taskId('wf-1'),
+            taskId('wf-3'),
+          ]);
+        });
+
+        it('looks up a large page in bounded batches', async () => {
+          const mockTm = makeMockTaskManager();
+          const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+          const ids = Array.from({ length: 250 }, (_, index) => `wf-${index}`);
+
+          await scheduler.bulkUnscheduleWorkflowTasks(ids, async () => true);
+
+          expect(mockTm.bulkGet.mock.calls.map(([batch]) => batch.length)).toEqual([100, 100, 50]);
+          expect(mockTm.removeIfExists).toHaveBeenCalledTimes(250);
+        });
+
+        it('tries every task in a batch it could not look up', async () => {
+          const mockTm = makeMockTaskManager();
+          mockTm.bulkGet.mockRejectedValue(new Error('mget failed'));
+          const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+          await scheduler.bulkUnscheduleWorkflowTasks(['wf-1', 'wf-2'], async () => true);
+
+          expect(mockTm.removeIfExists).toHaveBeenCalledTimes(2);
+          expect(mockLogger.warn).toHaveBeenCalledWith(
+            expect.stringContaining('Failed to look up scheduled tasks')
+          );
+        });
       });
 
       it('keeps going and logs when one removal fails', async () => {

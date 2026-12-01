@@ -660,6 +660,9 @@ export class TaskStore {
           // A result without a key means decryption failed for that task, not that another
           // snapshot's credential was seen.
           const finderCandidate = hasDecryptedCredential(decrypted) ? decrypted : undefined;
+          // Whether the real-time read failed for a reason that reading again may fix. A failure
+          // of the encryption itself (for example a lost key) will not pass.
+          let readMayPass = false;
           try {
             const latest =
               await this.esoClient?.getDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
@@ -670,10 +673,15 @@ export class TaskStore {
           } catch (error) {
             this.errors$.next(error);
             decrypted = undefined;
+            readMayPass = !this.isEncryptionError?.(error);
           }
           // Neither read produced a credential (for example the encryption key was lost), so none
-          // from another snapshot can be paired with this task. Return it as stored.
+          // from another snapshot can be paired with this task. Return it as stored, unless a
+          // removal needs the secret to revoke a key and a failure that may pass left it unread.
           if (!finderCandidate && !hasDecryptedCredential(decrypted)) {
+            if (forRevocation && readMayPass && this.revocationNeedsSecret(task)) {
+              throw new TaskCredentialMismatchError(task.id);
+            }
             return task;
           }
           if (!hasMatchingDecryptedKeys(task, decrypted)) {
@@ -1175,19 +1183,26 @@ export class TaskStore {
             validate,
           });
           const updatedFields = apiKeySOFieldsMap.get(taskInstance.id);
-          // Without security no key can be granted, and a task cannot run as a user there.
-          const requireNewApiKey =
-            options?.requireNewApiKey === true && this.getIsSecurityEnabled();
+          // Without security no key can be granted, and a task cannot run as a user there. A refresh
+          // then writes no credential at all: the plain repository used without security does not
+          // encrypt, so carrying the decrypted old key would store it as plain text.
+          const refreshesCredential = options?.requireNewApiKey === true;
+          const keyless = refreshesCredential && !this.getIsSecurityEnabled();
+          const requireNewApiKey = refreshesCredential && !keyless;
           if (requireNewApiKey && !updatedFields?.apiKey && !updatedFields?.uiamApiKey) {
             throw new Error('Could not refresh the task credentials');
           }
-          const apiKey = requireNewApiKey
-            ? updatedFields?.apiKey
-            : updatedFields?.apiKey || doc.apiKey;
-          const uiamApiKey = requireNewApiKey
-            ? updatedFields?.uiamApiKey
-            : updatedFields?.uiamApiKey || doc.uiamApiKey;
-          const userScope = updatedFields?.userScope || doc.userScope;
+          const apiKey = keyless
+            ? undefined
+            : requireNewApiKey
+              ? updatedFields?.apiKey
+              : updatedFields?.apiKey || doc.apiKey;
+          const uiamApiKey = keyless
+            ? undefined
+            : requireNewApiKey
+              ? updatedFields?.uiamApiKey
+              : updatedFields?.uiamApiKey || doc.uiamApiKey;
+          const userScope = keyless ? undefined : updatedFields?.userScope || doc.userScope;
           const { credential, encryptedCredential, unrecognizedCost } = doc;
           // The encryption-aware client can't rewrite such a task: a merged update re-encrypts the
           // API key without credential in its AAD, and a full replace encrypts encryptedCredential

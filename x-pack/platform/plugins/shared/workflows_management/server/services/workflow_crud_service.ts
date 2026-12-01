@@ -1655,7 +1655,7 @@ export class WorkflowCrudService {
         force: force ?? false,
         spaceId,
         taskScheduler: this.deps.getTaskScheduler(),
-        ...(force ? { shouldRemoveTask: (id: string) => this.isGoneOrDeleted(id) } : {}),
+        ...(force ? { shouldRemoveTask: (id: string) => this.hasNoLiveScheduledWorkflow(id) } : {}),
         workflowExecutionsDataClient: this.deps.workflowExecutionsDataClient,
         stepExecutionsDataClient: this.deps.stepExecutionsDataClient,
         logger: this.deps.logger,
@@ -1865,7 +1865,9 @@ export class WorkflowCrudService {
       workflowExecutionsDataClient: this.deps.workflowExecutionsDataClient,
       stepExecutionsDataClient: this.deps.stepExecutionsDataClient,
       taskScheduler: this.deps.getTaskScheduler(),
-      ...(options?.force ? { shouldRemoveTask: (id: string) => this.isGoneOrDeleted(id) } : {}),
+      ...(options?.force
+        ? { shouldRemoveTask: (id: string) => this.hasNoLiveScheduledWorkflow(id) }
+        : {}),
       logger: this.deps.logger,
       getWorkflowExecutions: (params, sp) =>
         this.deps.executionQueryService.getWorkflowExecutions(params, sp),
@@ -2081,21 +2083,31 @@ export class WorkflowCrudService {
   }
 
   /**
-   * Whether no live workflow exists under this id. A hard delete frees the id, so a workflow
-   * created again under it owns the task, and a cleanup that was about to remove the old one must
-   * leave it alone. Ids are unique across spaces, so the space does not matter.
+   * Whether no live workflow could own the scheduled task of this id. A hard delete frees the id,
+   * so a workflow created again under it can take the task over. Only one that is live, enabled,
+   * valid and scheduled can: it has, or is about to create, a schedule to put in its place. Any
+   * other leaves the old task with nothing to run, so a cleanup that was about to remove it must
+   * go ahead. Ids are unique across spaces, so the space does not matter.
    */
-  private async isGoneOrDeleted(id: string): Promise<boolean> {
+  private async hasNoLiveScheduledWorkflow(id: string): Promise<boolean> {
     try {
       const { _source: source } = await this.deps
         .getCoreStart()
-        .elasticsearch.client.asInternalUser.get<Pick<WorkflowProperties, 'deleted_at'>>({
+        .elasticsearch.client.asInternalUser.get<
+          Pick<WorkflowProperties, 'deleted_at' | 'enabled' | 'valid' | 'triggerTypes'>
+        >({
           id,
           index: workflowIndexName,
           realtime: true,
-          _source_includes: ['deleted_at'],
+          _source_includes: ['deleted_at', 'enabled', 'valid', 'triggerTypes'],
         });
-      return Boolean(source?.deleted_at);
+      return !(
+        source &&
+        !source.deleted_at &&
+        source.enabled &&
+        source.valid &&
+        source.triggerTypes?.includes('scheduled')
+      );
     } catch (error) {
       if (isNotFoundError(error)) {
         return true;
