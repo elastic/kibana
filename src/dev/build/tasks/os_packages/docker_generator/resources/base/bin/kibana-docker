@@ -34,6 +34,7 @@ kibana_vars=(
     csp.frame_src
     csp.img_src
     csp.object_src
+    csp.media_src
     csp.form_action
     csp.frame_ancestors
     csp.report_uri
@@ -151,7 +152,6 @@ kibana_vars=(
     ops.eventLoopWatchdog.startup.profiling.cooldown
     ops.eventLoopWatchdog.startup.profiling.maxDuration
     ops.eventLoopWatchdog.startup.profiling.startAfter
-    ops.eventLoopWatchdog.statsInterval
     ops.interval
     path.data
     pid.file
