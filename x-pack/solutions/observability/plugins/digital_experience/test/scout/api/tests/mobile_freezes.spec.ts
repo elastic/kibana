@@ -16,6 +16,7 @@ import {
   FREEZE_TOTALS,
   LATER_TIMESTAMP,
   MOBILE_APPS,
+  SECOND_ANR_TIMESTAMP,
   TIMESTAMP,
 } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -111,16 +112,22 @@ apiTest.describe('Digital Experience mobile freezes API', { tag: DIGITAL_EXPERIE
     expect(await getTotals({ release: '9.9.9' })).toStrictEqual(NO_FREEZES);
   });
 
-  apiTest('counts only the freezes of the time range, without its end', async ({ apiClient }) => {
-    const response = await apiClient.get(
-      mobileFreezesPath(MOBILE_APPS.freezesMobile, { end: LATER_TIMESTAMP }),
-      { headers, responseType: 'json' }
-    );
+  apiTest(
+    'counts only the freezes of the time range, with its start and without its end',
+    async ({ apiClient }) => {
+      const response = await apiClient.get(
+        mobileFreezesPath(MOBILE_APPS.freezesMobile, {
+          start: SECOND_ANR_TIMESTAMP,
+          end: LATER_TIMESTAMP,
+        }),
+        { headers, responseType: 'json' }
+      );
 
-    expect(response).toHaveStatusCode(200);
-    // The ANR at `LATER_TIMESTAMP` is on the range's end
-    expect((response.body as MobileFreezesResponse).totals).toStrictEqual(FREEZES_AT_TIMESTAMP);
-  });
+      expect(response).toHaveStatusCode(200);
+      // The second ANR is on the range's start, the ANR at `LATER_TIMESTAMP` on its end
+      expect((response.body as MobileFreezesResponse).totals).toStrictEqual({ anr: 1, hang: 0 });
+    }
+  );
 
   apiTest('answers 400 for a range that starts after it ends', async ({ apiClient }) => {
     const response = await apiClient.get(

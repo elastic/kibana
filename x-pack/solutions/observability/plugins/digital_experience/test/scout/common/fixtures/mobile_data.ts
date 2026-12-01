@@ -129,6 +129,9 @@ const BOUNDARY_APP_STARTS: Array<{
 export const BOUNDARY_COLD_START = { avg: 30_000, count: 2 };
 export const BOUNDARY_PREVIOUS_COLD_START = { avg: 1500, count: 1 };
 
+/** The second ANR of `MOBILE_APPS.freezesMobile`, in the same bucket as `TIMESTAMP`. */
+export const SECOND_ANR_TIMESTAMP = '2021-01-18T12:30:20.000Z';
+
 /** The release and environment of the freezes of `MOBILE_APPS.freezesMobile` at `LATER_TIMESTAMP`. */
 export const FREEZE_LATER_RELEASE = '1.1.0';
 export const FREEZE_ENVIRONMENT = 'staging';
@@ -146,7 +149,7 @@ const FREEZES: Array<{
   environment?: string;
 }> = [
   { freeze: 'anr', sessionId: 'freeze-a-1' },
-  { freeze: 'anr', sessionId: 'freeze-a-2', timestamp: '2021-01-18T12:30:20.000Z' },
+  { freeze: 'anr', sessionId: 'freeze-a-2', timestamp: SECOND_ANR_TIMESTAMP },
   { freeze: 'hang', sessionId: 'FREEZE-I-1' },
   {
     freeze: 'anr',

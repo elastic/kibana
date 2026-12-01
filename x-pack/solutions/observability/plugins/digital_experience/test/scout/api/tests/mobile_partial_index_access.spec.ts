@@ -13,7 +13,7 @@ import type {
   MobileFreezesResponse,
   MobileKpisResponse,
 } from '../../../../common/types/mobile';
-import { MOBILE_APPS } from '../../common/fixtures/mobile_data';
+import { FREEZE_TOTALS, MOBILE_APPS } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { findMobileApplication, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -42,6 +42,15 @@ const OTEL_LOGS_AND_TRACES_ROLE = {
   elasticsearch: {
     cluster: [],
     indices: [{ names: ['logs-*.otel-*', 'traces-*.otel-*'], privileges: ['read'] }],
+  },
+};
+
+/** Reads the OTel logs but not the traces. */
+const NO_OTEL_TRACES_ROLE = {
+  ...NO_OTEL_LOGS_ROLE,
+  elasticsearch: {
+    cluster: [],
+    indices: [{ names: ['logs-*.otel-*'], privileges: ['read'] }],
   },
 };
 
@@ -156,6 +165,27 @@ apiTest.describe(
         const { points, totals } = response.body as MobileFreezesResponse;
         expect(points).toStrictEqual([]);
         expect(totals).toStrictEqual({ anr: 0, hang: 0 });
+      }
+    );
+
+    apiTest(
+      'reads every bucket of the freezes from the logs alone, without access to the traces',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser(NO_OTEL_TRACES_ROLE);
+
+        const response = await apiClient.get(mobileFreezesPath(MOBILE_APPS.freezesMobile), {
+          headers: { ...COMMON_HEADERS, ...cookieHeader },
+          responseType: 'json',
+        });
+
+        expect(response).toHaveStatusCode(200);
+        const { points, totals, histogram } = response.body as MobileFreezesResponse;
+        expect(totals).toStrictEqual(FREEZE_TOTALS);
+        // The empty buckets too, from the date histogram over the logs
+        expect(histogram.interval.unit).toBe('s');
+        expect(points).toHaveLength(
+          (histogram.end - histogram.start) / (histogram.interval.value * 1000)
+        );
       }
     );
 
