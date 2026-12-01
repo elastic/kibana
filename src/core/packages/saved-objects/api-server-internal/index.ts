@@ -14,3 +14,9 @@ export {
   PointInTimeFinder,
 } from './src';
 export type { ISavedObjectsClientProvider } from './src';
+export type {
+  SavedObjectsFindResponseWithAcl,
+  SavedObjectsRepositoryFindInternalOptions,
+  SavedObjectsRepositoryGetInternalOptions,
+  SavedObjectWithAcl,
+} from './src/lib/internal_options';
