@@ -17,6 +17,21 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
     editorCookieHeader = (await samlAuth.asInteractiveUser('editor')).cookieHeader;
   });
 
+  const createdMapIds: string[] = [];
+
+  apiTest.afterEach(async ({ kbnClient }) => {
+    const ids = createdMapIds.splice(0);
+    await Promise.all(
+      ids.map(async (id) => {
+        try {
+          await kbnClient.savedObjects.delete({ type: 'map', id });
+        } catch (e) {
+          // map was already deleted by the test
+        }
+      })
+    );
+  });
+
   const createMap = async (kbnClient: KbnClient) => {
     const { id } = await kbnClient.savedObjects.create({
       type: 'map',
@@ -27,6 +42,7 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
         uiStateJSON: '{}',
       },
     });
+    createdMapIds.push(id);
     return id;
   };
 
@@ -60,7 +76,6 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
         headers: { ...testData.INTERNAL_HEADERS, ...viewerCookieHeader },
       });
       expect(response).toHaveStatusCode(403);
-      await kbnClient.savedObjects.delete({ type: 'map', id: mapId });
     }
   );
 });
