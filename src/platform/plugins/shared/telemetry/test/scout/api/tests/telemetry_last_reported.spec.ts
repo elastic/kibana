@@ -1,0 +1,58 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { expect } from '@kbn/scout/api';
+import { apiTest, testData, type TelemetrySavedObjectAttributes } from '../fixtures';
+
+const { INTERNAL_HEADERS, LAST_REPORTED_PATH } = testData;
+
+apiTest.describe('Telemetry last reported API', { tag: ['@local-stateful-classic'] }, () => {
+  let headers: Record<string, string>;
+  let originalAttributes: TelemetrySavedObjectAttributes | undefined;
+
+  apiTest.beforeAll(async ({ apiServices, samlAuth }) => {
+    const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+    headers = { ...INTERNAL_HEADERS, ...cookieHeader };
+    originalAttributes = await apiServices.telemetrySavedObject.get();
+  });
+
+  apiTest.afterAll(async ({ apiServices }) => {
+    await apiServices.telemetrySavedObject.restore(originalAttributes);
+  });
+
+  apiTest('GET returns no lastReported when none is stored', async ({ apiClient, apiServices }) => {
+    await apiServices.telemetrySavedObject.delete();
+
+    const response = await apiClient.get(LAST_REPORTED_PATH, { headers, responseType: 'json' });
+
+    expect(response).toHaveStatusCode(200);
+    expect(response.body).toStrictEqual({});
+  });
+
+  apiTest('PUT stores lastReported', async ({ apiClient, apiServices }) => {
+    await apiServices.telemetrySavedObject.delete();
+    const requestTime = Date.now();
+
+    const response = await apiClient.put(LAST_REPORTED_PATH, { headers });
+
+    expect(response).toHaveStatusCode(200);
+    const attributes = await apiServices.telemetrySavedObject.get();
+    expect(attributes?.lastReported).toBeGreaterThanOrEqual(requestTime);
+  });
+
+  apiTest('GET returns the stored lastReported', async ({ apiClient, apiServices }) => {
+    const lastReported = Date.now();
+    await apiServices.telemetrySavedObject.set({ lastReported });
+
+    const response = await apiClient.get(LAST_REPORTED_PATH, { headers, responseType: 'json' });
+
+    expect(response).toHaveStatusCode(200);
+    expect(response.body).toStrictEqual({ lastReported });
+  });
+});

@@ -115,6 +115,7 @@ plugins:
     - subscription_status
     - synthetics
     - task_manager
+    - telemetry
     - transform
     - triggers_actions_ui
     - unified_search

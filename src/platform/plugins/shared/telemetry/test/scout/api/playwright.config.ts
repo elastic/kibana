@@ -7,13 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { FtrProviderContext } from '../../ftr_provider_context';
+import { createPlaywrightConfig } from '@kbn/scout';
 
-export default function ({ loadTestFile }: FtrProviderContext) {
-  describe('Telemetry', () => {
-    loadTestFile(require.resolve('./opt_in'));
-    loadTestFile(require.resolve('./telemetry_config'));
-    loadTestFile(require.resolve('./telemetry_last_reported'));
-    loadTestFile(require.resolve('./telemetry_optin_notice_seen'));
-  });
-}
+export default createPlaywrightConfig({
+  testDir: './tests',
+});
