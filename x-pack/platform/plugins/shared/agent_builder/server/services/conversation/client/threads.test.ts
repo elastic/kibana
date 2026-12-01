@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import type { CompactionSummary, Conversation, TimelineEvent } from '@kbn/agent-builder-common';
+import type {
+  CompactionSummary,
+  Conversation,
+  ConversationWithPermissions,
+  TimelineEvent,
+} from '@kbn/agent-builder-common';
 import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
 import {
   completedRoundTimeline,
@@ -221,6 +226,11 @@ describe('copyForThread', () => {
 });
 
 describe('threadWithoutParentHistory', () => {
+  const withPermissions = (conversation: Conversation): ConversationWithPermissions => ({
+    ...conversation,
+    permissions: { rename: true, delete: true, update_access_control: false },
+  });
+
   it('drops the events copied from the parent and their rounds', () => {
     const threadStarted = {
       id: 'thread-started',
@@ -235,14 +245,14 @@ describe('threadWithoutParentHistory', () => {
       ...completedRoundTimeline('r2'),
     ];
 
-    const thread = threadWithoutParentHistory(conversationOf(events));
+    const thread = threadWithoutParentHistory(withPermissions(conversationOf(events)));
 
     expect(thread.events).toEqual([threadStarted, ...completedRoundTimeline('r2')]);
     expect(thread.rounds.map(({ id }) => id)).toEqual(['r2']);
   });
 
   it('returns a conversation without thread_started as is', () => {
-    const conversation = conversationOf(twoRounds);
+    const conversation = withPermissions(conversationOf(twoRounds));
 
     expect(threadWithoutParentHistory(conversation)).toBe(conversation);
   });
