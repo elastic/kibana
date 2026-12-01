@@ -25,34 +25,25 @@ import {
 import { apiPrivileges } from '../../common/features';
 import type { RecallIncludeEntry } from '../../common/http_api/recall';
 import { validateNonBlank } from '../../common/validation';
-import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { AiIndexThrottledError } from '../ai_indices/errors';
-import { needsMemoryEnabled, validateRecallIncludeEntry } from '../recall/include';
-import type { RecallService } from '../recall/service';
+import { validateRecallIncludeEntry } from '../recall/include';
+import type { RecallClient } from '../recall_client/client';
 import {
-  MANAGE_MEMORY_REQUIRED_MESSAGE,
-  MEMORY_DISABLED_MESSAGE,
+  ContextEngineDisabledError,
+  MemoryDisabledError,
+  MemoryForbiddenError,
 } from '../session_memory_client/errors';
-import type { GetAiIndexDataReadServiceParams } from '../types';
 import { formatEsError } from '../utils/format_es_error';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
 import { errorResponseSchema } from './schemas/ai_indices_schema';
-import { withContextEngineFeatureFlag } from './with_feature_flag';
 
+/** `manageMemory` is declared so the API docs list it; the recall client enforces it, along with the other checks. */
 const MEMORY_READ_SECURITY: RouteSecurity = {
   authz: {
     requiredPrivileges: [apiPrivileges.readContextEngine],
     extendedPrivileges: [apiPrivileges.manageMemory],
   },
 };
-
-const canRecallUser = async (
-  request: KibanaRequest,
-  userProfile: { getCurrentProfileId: () => Promise<string | null> },
-  requestedUserId: string
-): Promise<boolean> =>
-  request.authzResult?.[apiPrivileges.manageMemory] === true ||
-  (await userProfile.getCurrentProfileId()) === requestedUserId;
 
 const recallIncludeEntrySchema = schema.boundedString({
   minLength: 1,
@@ -73,7 +64,7 @@ const recallBodySchema = schema.object({
     validate: validateNonBlank,
     meta: {
       description:
-        "Filters results to one user's memories and user-scoped context. Naming another user requires `contextEngine:manage_memory`.",
+        "Filters results to one user's memories and user-scoped context, as a Kibana user profile UID, or `service_account:<id>` for a service account. Naming another user requires `contextEngine:manage_memory`.",
     },
   }),
   session_ids: schema.maybe(
@@ -158,15 +149,11 @@ const recallResponseSchema = () =>
 export const registerRecallRoutes = ({
   router,
   logger,
-  getRecallService,
-  getAiIndexDataReadService,
-  isMemoryEnabled,
+  getRecallClient,
 }: {
   router: IRouter;
   logger: Logger;
-  getRecallService: () => Promise<RecallService>;
-  getAiIndexDataReadService: (params: GetAiIndexDataReadServiceParams) => AiIndexDataReadServiceApi;
-  isMemoryEnabled: (request: KibanaRequest) => Promise<boolean>;
+  getRecallClient: (request: KibanaRequest) => Promise<RecallClient>;
 }): void => {
   router.versioned
     .post({
@@ -214,25 +201,28 @@ export const registerRecallRoutes = ({
           },
         },
       },
-      withContextEngineFeatureFlag(async (ctx, request, response) => {
-        if (needsMemoryEnabled(request.body.include) && !(await isMemoryEnabled(request))) {
-          return response.notFound({ body: { message: MEMORY_DISABLED_MESSAGE } });
-        }
-
-        const { elasticsearch, userProfile } = await ctx.core;
+      async (_ctx, request, response) => {
+        const {
+          query,
+          user_id: userId,
+          include,
+          session_ids: sessionIds,
+          token_budget: tokenBudget,
+        } = request.body;
         try {
-          if (!(await canRecallUser(request, userProfile, request.body.user_id))) {
-            return response.forbidden({ body: { message: MANAGE_MEMORY_REQUIRED_MESSAGE } });
-          }
-
-          const aiIndexDataReadService = getAiIndexDataReadService({
-            esClient: elasticsearch.client.asCurrentUser,
-            request,
-          });
-          const recallService = await getRecallService();
-          const body = await recallService.recall({ aiIndexDataReadService }, request.body);
+          const client = await getRecallClient(request);
+          const body = await client.recall({ query, userId, include, sessionIds, tokenBudget });
           return response.ok({ body });
         } catch (error) {
+          if (error instanceof ContextEngineDisabledError) {
+            return response.notFound({ body: { message: 'Not Found' } });
+          }
+          if (error instanceof MemoryDisabledError) {
+            return response.notFound({ body: { message: error.message } });
+          }
+          if (error instanceof MemoryForbiddenError) {
+            return response.forbidden({ body: { message: error.message } });
+          }
           if (isResponseError(error) && error.statusCode === 429) {
             return response.customError({
               statusCode: 429,
@@ -248,6 +238,6 @@ export const registerRecallRoutes = ({
           logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
           throw error;
         }
-      })
+      }
     );
 };
