@@ -938,6 +938,17 @@ describe('Cisco Duo connector', () => {
       expect(reqUrl).not.toContain('/some/path');
     });
 
+    it('getApiUrl preserves a non-default HTTPS port', async () => {
+      const request = jest.fn().mockResolvedValue(OK_RESPONSE({ users: [] }));
+      const ctx = mockCtx({
+        config: { apiUrl: 'https://api-test1234.duosecurity.com:8443' },
+        request,
+      });
+      await CiscoDuo.actions.listUsers.handler(ctx, {});
+      const reqUrl: string = request.mock.calls[0][0].url;
+      expect(reqUrl).toMatch(/^https:\/\/api-test1234\.duosecurity\.com:8443\//);
+    });
+
     it('signRequest encodes RFC 3986 reserved characters in param values', async () => {
       const { signRequest } = await import('./client');
       const base = {
