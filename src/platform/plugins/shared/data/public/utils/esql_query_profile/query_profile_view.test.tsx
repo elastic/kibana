@@ -727,15 +727,33 @@ describe('QueryProfileView', () => {
           searchWith: { esql: esqlAgain } as unknown as Pick<ISearchStart, 'esql'>,
         });
         await show();
-        const before = sharedFirstShare();
+        expect(sharedFirstShare()).toBeCloseTo(0.6, 2);
 
         // The By command tab, which holds the button, goes away with this tab.
         await userEvent.click(screen.getByTestId('esqlQueryProfileTimelineTab'));
         await userEvent.click(await screen.findByTestId('esqlQueryProfileRunAgain'));
 
         await waitFor(() => expect(esqlAgain).toHaveBeenCalledTimes(2));
-        await waitFor(() => expect(sharedFirstShare()).not.toBe(before));
+        // The source took 5 ms of the 45 ms of operator time of the new profile, and not 60 of 100.
+        await waitFor(() => expect(sharedFirstShare()).toBeCloseTo(5 / 45, 2));
         expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+      });
+
+      it('takes the shares off the editor once the request they were taken for has changed', async () => {
+        const { requests } = renderWithEditor(QUERY);
+        await show();
+        expect(sharedFirstShare()).toBeCloseTo(0.6, 2);
+
+        act(() => requests.reset());
+        act(() => {
+          logRequest(requests, 'Documents', {
+            query: QUERY,
+            include_execution_metadata: true,
+            filter: { range: { '@timestamp': { gte: 'now-1h' } } },
+          });
+        });
+
+        await waitFor(() => expect(screen.getByTestId('sharedHeat')).toBeEmptyDOMElement());
       });
 
       it('does not offer shares from a profile of a request that has changed since', async () => {

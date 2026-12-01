@@ -92,4 +92,35 @@ describe('the shared heat of the query on an editor', () => {
 
     expect(renders).toBe(before);
   });
+
+  it('has no shares for a name that only exists on every object, such as toString', () => {
+    const readers = ['toString', 'constructor', '__proto__'].map((name) =>
+      renderHook(() => useQueryProfileHeat(name))
+    );
+
+    readers.forEach(({ result }) => expect(result.current).toBeUndefined());
+  });
+
+  it('gives the shares of the new editor on the first render after the id changes', () => {
+    const other = heatOf('FROM other');
+    act(() => {
+      setQueryProfileHeat('tab-a', heat);
+      setQueryProfileHeat('tab-b', other);
+    });
+    const rendered: Array<QueryProfileHeat | undefined> = [];
+    const { rerender } = renderHook(
+      ({ editorId }) => {
+        const shared = useQueryProfileHeat(editorId);
+        rendered.push(shared);
+        return shared;
+      },
+      { initialProps: { editorId: 'tab-a' } }
+    );
+    rendered.length = 0;
+
+    rerender({ editorId: 'tab-b' });
+
+    // Not those of tab-a, even for a render, since a reader could act on them.
+    expect(rendered[0]).toBe(other);
+  });
 });

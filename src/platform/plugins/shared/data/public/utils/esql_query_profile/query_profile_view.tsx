@@ -32,7 +32,11 @@ import type { QueryProfileView as QueryProfileViewModel } from './profile/types'
 import { ByCommandTab, computeCommandHeat, hasCommandBreakdown } from './by_command/by_command_tab';
 import type { EditorTarget } from './by_command/by_command_tab';
 import { buildQueryProfileHeat } from './by_command/query_profile_heat';
-import { setQueryProfileHeat, useQueryProfileHeat } from './by_command/query_profile_heat_store';
+import {
+  clearQueryProfileHeat,
+  setQueryProfileHeat,
+  useQueryProfileHeat,
+} from './by_command/query_profile_heat_store';
 import type { QueryHeat } from './by_command/map_operators_to_commands';
 import { listEsqlInspectorRequests } from './esql_inspector_requests';
 import { loadEsqlQueryProfile } from './profile/load_esql_query_profile';
@@ -361,14 +365,20 @@ export const QueryProfileView = ({
     () => (view && query ? computeCommandHeat(view, query) : undefined),
     [view, query]
   );
-  // A profile taken again for the query that is shown on the editor replaces its shares, whichever
-  // tab is open, so the editor never keeps the numbers of an older run.
-  const shownQuery = useQueryProfileHeat(editor?.id)?.query;
+  // The shares on the editor are those of the profile of this query. A profile taken again replaces
+  // them, whichever tab is open, so the editor never keeps the numbers of an older run. And once the
+  // inspected request has changed, the profile is of an older request, so its shares are taken off.
+  const shownQuery = useQueryProfileHeat(editorId)?.query;
   useEffect(() => {
-    if (editor && heat && shownQuery === editor.query) {
-      setQueryProfileHeat(editor.id, buildQueryProfileHeat(heat, editor.query));
+    if (editorId === undefined || query === undefined || shownQuery !== query) {
+      return;
     }
-  }, [editor, heat, shownQuery]);
+    if (hasRequestChanged) {
+      clearQueryProfileHeat(editorId);
+    } else if (editor && heat) {
+      setQueryProfileHeat(editorId, buildQueryProfileHeat(heat, editor.query));
+    }
+  }, [editorId, editor, heat, hasRequestChanged, query, shownQuery]);
   const showByCommand = hasCommandBreakdown(heat);
   const activeTab =
     showByCommand && (tab === 'byCommand' || !view?.hasTimeline) ? 'byCommand' : 'timeline';
