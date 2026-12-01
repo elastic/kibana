@@ -378,7 +378,7 @@ export function registerInternalConversationRoutes({
   // create a thread from a conversation
   router.post(
     {
-      path: `${internalApiPath}/conversations/{parent_id}/_thread`,
+      path: `${internalApiPath}/conversations/{parent_id}/threads`,
       validate: {
         params: schema.object({
           parent_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),

@@ -1,5 +1,5 @@
 {
-  "sha1": "23e550fa293c5afb016fd5eeba54870cc9e09f65",
+  "sha1": "16b2b0d5849fc593d94277c1a2c2633dba78879f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1313,8 +1313,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-dd0951a08830731",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread creates an empty thread with the parent history, and records it on the parent",
+      "id": "7f6e5f5e0a18156-f3a8808eb1db8ce",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads creates an empty thread with the parent history, and records it on the parent",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1329,8 +1329,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-9bd32bbdcb23c40",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread a resend answers 409 and records the thread once",
+      "id": "7f6e5f5e0a18156-e76a00605e1a764",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads a resend answers 409 and records the thread once",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1345,8 +1345,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-99ead785c0006b1",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread starts no run, and answers a converse on the thread with the parent history",
+      "id": "7f6e5f5e0a18156-0a8730257243b6c",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads starts no run, and answers a converse on the thread with the parent history",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1361,8 +1361,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-23fa5b155aedd32",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread creates a thread of a parent without events",
+      "id": "7f6e5f5e0a18156-a3c9081b264bfc0",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads creates a thread of a parent without events",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1377,8 +1377,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-55344bf361df93a",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread refuses to start a thread from a thread",
+      "id": "7f6e5f5e0a18156-5f2a9bc8ca0f339",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads refuses to start a thread from a thread",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1393,8 +1393,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-dd95e9e0dbd512a",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread answers 404 for a missing parent",
+      "id": "7f6e5f5e0a18156-70b0b8b6e24c83d",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads answers 404 for a missing parent",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1409,8 +1409,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-3b8eb0f6bd316a7",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread answers 404 to another user for a private parent they cannot converse on",
+      "id": "7f6e5f5e0a18156-e4205940af3f458",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads answers 404 to another user for a private parent they cannot converse on",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1425,8 +1425,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-fe3db687c2d6f44",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread answers 400 for a cut at an event that is not a message or an end",
+      "id": "7f6e5f5e0a18156-a9826dfa290a4a8",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads answers 400 for a cut at an event that is not a message or an end",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -1441,8 +1441,8 @@
       }
     },
     {
-      "id": "7f6e5f5e0a18156-cf1c97ee7b92982",
-      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread answers 404 while the threads setting is off",
+      "id": "7f6e5f5e0a18156-4339a86b0eafc99",
+      "title": "Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads answers 404 while the threads setting is off",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",

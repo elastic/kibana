@@ -27,11 +27,11 @@ import { apiTest, API_AGENT_BUILDER, COMMON_HEADERS, INTERNAL_AGENT_BUILDER } fr
 const CONVERSATIONS_PATH = `${API_AGENT_BUILDER}/conversations`;
 const CONVERSATION_PATH = (id: string) => `${CONVERSATIONS_PATH}/${encodeURIComponent(id)}`;
 const THREAD_PATH = (parentId: string) =>
-  `${INTERNAL_AGENT_BUILDER}/conversations/${encodeURIComponent(parentId)}/_thread`;
+  `${INTERNAL_AGENT_BUILDER}/conversations/${encodeURIComponent(parentId)}/threads`;
 const PARENT_INPUT = 'What is wrong with host-1?';
 
 apiTest.describe(
-  'Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/_thread',
+  'Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads',
   { tag: [...tags.stateful.classic, ...tags.serverless.search] },
   () => {
     let llmProxy: LlmProxy;

@@ -545,10 +545,10 @@ describe('registerInternalConversationRoutes - _steer', () => {
   });
 });
 
-const THREAD_PATH = `${internalApiPath}/conversations/{parent_id}/_thread`;
+const THREAD_PATH = `${internalApiPath}/conversations/{parent_id}/threads`;
 const THREAD_ID = '6f1f9a52-3c1e-4a3e-9d8f-1a2b3c4d5e6f';
 
-describe('registerInternalConversationRoutes - _thread', () => {
+describe('registerInternalConversationRoutes - threads', () => {
   let routeHandler: (ctx: any, req: any, res: any) => Promise<any>;
   let createThread: jest.Mock;
   let executeAgent: jest.Mock;
