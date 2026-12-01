@@ -126,7 +126,9 @@ describe('memory smoke cleanup', () => {
     it.each([400, 409])(
       'forgets an attempt that was definitively rejected with %i',
       async (status) => {
-        const { cleanup, esClient, flow, state, warnings } = setup();
+        const { cleanup, esClient, flow, state, warnings } = setup({
+          state: { apiKeyAttempted: true },
+        });
         settleAttempt(state, 'aiIndexAttempted', status);
         settleAttempt(state, 'backingIndexAttempted', status);
         settleAttempt(state, 'apiKeyAttempted', status);
@@ -143,7 +145,10 @@ describe('memory smoke cleanup', () => {
     it.each([undefined, 408, 500, 503])(
       'keeps an attempt with an ambiguous outcome (%s) so cleanup reconciles it',
       async (status) => {
-        const { cleanup, esClient, flow, state } = setup({ deleteAiIndex: [aiIndexNotFound] });
+        const { cleanup, esClient, flow, state } = setup({
+          deleteAiIndex: [aiIndexNotFound],
+          state: { apiKeyAttempted: true },
+        });
         settleAttempt(state, 'aiIndexAttempted', status);
         settleAttempt(state, 'backingIndexAttempted', status);
         settleAttempt(state, 'apiKeyAttempted', status);
