@@ -7,12 +7,16 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  EuiButton,
   EuiEmptyPrompt,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiNotificationBadge,
   EuiPanel,
   EuiSpacer,
+  EuiTab,
+  EuiTabs,
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
@@ -48,10 +52,14 @@ import {
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
 import type { AgentInventoryRow } from '../components/ai_security/types';
 import { getAgentTitle } from '../components/ai_security/utils';
+import { PeopleTab } from '../components/ai_security/people/people_tab';
+import { usePeople } from '../components/ai_security/people/use_people';
+import type { PersonRow } from '../components/ai_security/people/types';
 import {
+  AGENTS_EMPTY_BODY,
+  AGENTS_EMPTY_TITLE,
+  AGENTS_EMPTY_VIEW_PEOPLE,
   ALERTS_UNAVAILABLE,
-  EMPTY_BODY,
-  EMPTY_TITLE,
   GROUP_BY_HOST,
   GROUP_BY_PERSON,
   GROUP_BY_TITLE,
@@ -61,12 +69,17 @@ import {
   PAGE_TITLE,
   POC_BADGE,
   SEARCH_PLACEHOLDER,
+  TAB_AGENTS,
+  TAB_AGENTS_DESCRIPTION,
+  TAB_PEOPLE,
+  TAB_PEOPLE_DESCRIPTION,
   TILES_TITLE,
 } from '../components/ai_security/translations';
 
 export const AI_SECURITY_PAGE_TEST_ID = 'entityAnalyticsAiSecurityPage';
 
 type GroupBy = 'none' | AgentGroupByOption;
+type PageTab = 'agents' | 'people';
 
 const GROUP_BY_LABELS: Readonly<Record<AgentGroupByOption, string>> = {
   person: GROUP_BY_PERSON,
@@ -81,13 +94,17 @@ const GROUP_BY_SETTINGS = { hideCustomFieldOption: true };
 const isGroupByOption = (key: string): key is AgentGroupByOption =>
   AGENT_GROUP_BY_OPTIONS.some((option) => option === key);
 
-/** AI security page (proof of concept): one row per install from the Entity Store. */
+/**
+ * AI security page (proof of concept). Agents is one row per install from the Entity Store. People
+ * is one row per person using an AI tool, from stored user rows and telemetry read at page load.
+ */
 export const EntityAnalyticsAiSecurityPage = () => {
   const spaceId = useSpaceId();
   const { data, isLoading, isError, dataUpdatedAt } = useAiAgentsInventory();
-  const { openAiAgentFlyout } = useFlyoutApi();
+  const { openAiAgentFlyout, openUserFlyout } = useFlyoutApi();
   const watchlistLookup = useWatchlistLookup();
   const rows = useMemo(() => data?.rows ?? [], [data]);
+  const people = usePeople(rows, !isLoading);
   const unsanctionedWatchlistId = getUnsanctionedAiAgentsWatchlistSavedObjectId(
     spaceId ?? 'default'
   );
@@ -95,6 +112,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const [activeTile, setActiveTile] = useState<AiAgentTileId | null>(null);
   const [search, setSearch] = useState('');
   const [groupBy, setGroupBy] = useState<GroupBy>('none');
+  const [tab, setTab] = useState<PageTab>('agents');
 
   const unsanctionedDescription = useUnsanctionedSourcesDescription(unsanctionedWatchlistId);
   const tileDescriptions = useMemo(
@@ -136,6 +154,23 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [openAiAgentFlyout]
   );
 
+  const onOpenPerson = useCallback(
+    (row: PersonRow) => {
+      if (!row.entityId) return;
+      openUserFlyout({
+        userName: row.emails[0] ?? row.name,
+        entityId: row.entityId,
+        scopeId: AI_SECURITY_SCOPE_ID,
+      });
+    },
+    [openUserFlyout]
+  );
+  const onViewAgents = useCallback((row: PersonRow) => {
+    setActiveTile(null);
+    setSearch(row.emails[0] ?? row.name);
+    setTab('agents');
+  }, []);
+
   return (
     <SecuritySolutionPageWrapper data-test-subj={AI_SECURITY_PAGE_TEST_ID}>
       <HeaderPage
@@ -145,13 +180,54 @@ export const EntityAnalyticsAiSecurityPage = () => {
         backOptions={{ pageId: SecurityPageName.entityAnalyticsHomePage, text: ENTITY_ANALYTICS }}
         rightSideItems={[<HuntAiAgentsButton key="huntWithAi" />]}
       />
-      {isError ? (
+      <EuiTabs data-test-subj="aiSecurityTabs">
+        <EuiTab
+          isSelected={tab === 'agents'}
+          onClick={() => setTab('agents')}
+          append={
+            isLoading || isError ? undefined : (
+              <EuiNotificationBadge color="subdued">{rows.length}</EuiNotificationBadge>
+            )
+          }
+          data-test-subj="aiSecurityTab-agents"
+        >
+          {TAB_AGENTS}
+        </EuiTab>
+        <EuiTab
+          isSelected={tab === 'people'}
+          onClick={() => setTab('people')}
+          append={
+            people.isLoading || people.isError ? undefined : (
+              <EuiNotificationBadge color="subdued">{people.rows.length}</EuiNotificationBadge>
+            )
+          }
+          data-test-subj="aiSecurityTab-people"
+        >
+          {TAB_PEOPLE}
+        </EuiTab>
+      </EuiTabs>
+      <EuiSpacer size="s" />
+      <EuiText size="s" color="subdued" data-test-subj="aiSecurityTabDescription">
+        {tab === 'agents' ? TAB_AGENTS_DESCRIPTION : TAB_PEOPLE_DESCRIPTION}
+      </EuiText>
+      <EuiSpacer size="m" />
+      {tab === 'people' ? (
+        <PeopleTab people={people} onOpenPerson={onOpenPerson} onViewAgents={onViewAgents} />
+      ) : isError ? (
         <KbnDangerCallout announceOnMount title={LOAD_ERROR} />
       ) : !isLoading && rows.length === 0 ? (
         <EuiEmptyPrompt
           iconType="sparkles"
-          title={<h2>{EMPTY_TITLE}</h2>}
-          body={<p>{EMPTY_BODY}</p>}
+          title={<h2>{AGENTS_EMPTY_TITLE}</h2>}
+          body={<p>{AGENTS_EMPTY_BODY}</p>}
+          actions={
+            people.rows.length > 0 ? (
+              <EuiButton onClick={() => setTab('people')} data-test-subj="aiSecurityViewPeople">
+                {AGENTS_EMPTY_VIEW_PEOPLE(people.rows.length)}
+              </EuiButton>
+            ) : undefined
+          }
+          data-test-subj="aiSecurityAgentsEmpty"
         />
       ) : (
         <>

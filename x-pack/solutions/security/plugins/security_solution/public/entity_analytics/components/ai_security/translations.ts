@@ -274,22 +274,184 @@ export const OPEN_FLYOUT = i18n.translate(
     defaultMessage: 'Open agent details',
   }
 );
-export const EMPTY_TITLE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.emptyTitle',
-  {
-    defaultMessage: 'No AI agents in the Entity Store',
-  }
-);
-export const EMPTY_BODY = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.emptyBody',
-  {
-    defaultMessage:
-      'Agents appear once Elastic Defend reports process.ai_agent fields and the Entity Store extracts them.',
-  }
-);
 export const LOAD_ERROR = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.loadError',
   {
     defaultMessage: 'AI agents could not be loaded',
   }
+);
+
+export const TAB_AGENTS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.tabs.agents',
+  { defaultMessage: 'Agents' }
+);
+export const TAB_PEOPLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.tabs.people',
+  { defaultMessage: 'People' }
+);
+export const TAB_AGENTS_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.tabs.agentsDescription',
+  { defaultMessage: 'AI agents running on your machines.' }
+);
+export const TAB_PEOPLE_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.tabs.peopleDescription',
+  { defaultMessage: 'People using AI tools.' }
+);
+export const AGENTS_EMPTY_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.agentsEmptyTitle',
+  { defaultMessage: 'No AI agents seen on your machines' }
+);
+export const AGENTS_EMPTY_BODY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.agentsEmptyBody',
+  {
+    defaultMessage:
+      'Agents come from Elastic Defend on your machines, and it has reported none in this space.',
+  }
+);
+export const AGENTS_EMPTY_VIEW_PEOPLE = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.agentsEmptyViewPeople', {
+    defaultMessage: 'See {count, plural, one {# person} other {# people}} using AI tools',
+    values: { count },
+  });
+export const PEOPLE_EMPTY_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.peopleEmptyTitle',
+  { defaultMessage: 'No one seen using AI tools' }
+);
+export const PEOPLE_EMPTY_BODY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.peopleEmptyBody',
+  {
+    defaultMessage:
+      'People appear when Claude Code or Cursor telemetry names their account, or when an agent on a machine is signed in as them.',
+  }
+);
+export const PEOPLE_LOAD_ERROR = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.peopleLoadError',
+  { defaultMessage: 'People could not be loaded' }
+);
+export const PEOPLE_TELEMETRY_UNAVAILABLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.peopleTelemetryUnavailable',
+  {
+    defaultMessage: 'AI tool telemetry could not be read, so some usage is not shown.',
+  }
+);
+export const PEOPLE_SEARCH_PLACEHOLDER = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.peopleSearchPlaceholder',
+  { defaultMessage: 'Search person, email or AI tool' }
+);
+export const PEOPLE_SHOWN = (shown: number, total: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.peopleShown', {
+    defaultMessage: 'Showing {shown} of {total} {total, plural, one {person} other {people}}',
+    values: { shown, total },
+  });
+export const COLUMN_PERSON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.columns.person',
+  { defaultMessage: 'Person' }
+);
+export const COLUMN_AI_TOOLS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.columns.aiTools',
+  { defaultMessage: 'AI tools' }
+);
+export const COLUMN_PERSON_SESSIONS_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.columns.sessionsTooltip',
+  {
+    defaultMessage:
+      'Claude Code sessions in the last 30 days, from its telemetry. Cursor reports no sessions.',
+  }
+);
+export const COLUMN_LAST_ACTIVE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.columns.lastActive',
+  { defaultMessage: 'Last active' }
+);
+export const COLUMN_PERSON_AGENTS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.columns.agents',
+  { defaultMessage: 'Agents' }
+);
+export const COLUMN_PERSON_AGENTS_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.columns.agentsTooltip',
+  { defaultMessage: 'AI agents on your machines that act for this person.' }
+);
+export const PERSON_AGENT_SESSIONS = (sessions: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.people.agentSessions', {
+    defaultMessage:
+      '{sessions, plural, one {# session} other {# sessions}} seen on machines in the last 30 days. Select to view the agents.',
+    values: { sessions },
+  });
+export const PERSON_VIEW_AGENTS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.viewAgents',
+  { defaultMessage: 'View the agents' }
+);
+export const COLUMN_PERSON_RISK = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.columns.risk',
+  { defaultMessage: 'Risk' }
+);
+export const COLUMN_PERSON_RISK_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.columns.riskTooltip',
+  { defaultMessage: "The person's own risk score." }
+);
+export const PERSON_NO_USER_RECORD = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.noUserRecord',
+  { defaultMessage: 'No user record' }
+);
+export const PERSON_NO_USER_RECORD_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.noUserRecordTooltip',
+  {
+    defaultMessage:
+      'No user in the Entity Store has this email, so there is no risk score or watchlist for this account.',
+  }
+);
+export const PERSON_OPEN_USER = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.openUser',
+  { defaultMessage: 'Open user details' }
+);
+export const PERSON_TOOL_FROM_TELEMETRY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.toolFromTelemetry',
+  { defaultMessage: 'Seen in its telemetry' }
+);
+export const PERSON_TOOL_FROM_AUDIT_LOG = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.toolFromAuditLog',
+  { defaultMessage: 'Seen in its audit log, which has sign-ins and admin events but no sessions' }
+);
+export const PERSON_TOOL_FROM_AGENT = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.toolFromAgent',
+  { defaultMessage: 'Seen running on a machine' }
+);
+export const PERSON_EXPAND_SESSIONS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.expandSessions',
+  { defaultMessage: 'Show sessions' }
+);
+export const PERSON_COLLAPSE_SESSIONS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.collapseSessions',
+  { defaultMessage: 'Hide sessions' }
+);
+export const PERSON_SESSIONS_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.sessionsTitle',
+  { defaultMessage: 'Claude Code sessions, from telemetry' }
+);
+export const PERSON_SESSIONS_EMPTY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.sessionsEmpty',
+  { defaultMessage: 'No Claude Code sessions in the last 30 days.' }
+);
+export const PERSON_SESSIONS_ERROR = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.sessionsError',
+  { defaultMessage: 'Sessions could not be loaded' }
+);
+export const PERSON_SESSION_STARTED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.sessionStarted',
+  { defaultMessage: 'Started' }
+);
+export const PERSON_SESSION_PROMPTS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.sessionPrompts',
+  { defaultMessage: 'Prompts' }
+);
+export const PERSON_SESSION_TOOL_CALLS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.sessionToolCalls',
+  { defaultMessage: 'Tool calls' }
+);
+export const PERSON_SESSION_TOOLS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.sessionTools',
+  { defaultMessage: 'Tools' }
+);
+export const PERSON_SESSION_PROMPT = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.people.sessionPrompt',
+  { defaultMessage: 'Prompt' }
 );

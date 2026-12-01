@@ -29,10 +29,19 @@ export const getEndpointNetworkIndex = (namespace: string): string =>
 export const getClaudeCodeOtelIndex = (namespace: string): string =>
   `logs-claude_code.events*-${namespace}`;
 
+/** Cursor's audit log: sign-ins and admin events per account. It has no sessions, prompts or tool calls. */
+export const getCursorAuditIndex = (namespace: string): string => `logs-cursor.audit-${namespace}`;
+
 export const POC_MOCK_TAG = 'poc-mock';
 
 /** Agents read at most this many rows on the page. */
 export const AI_AGENTS_MAX_ROWS = 1000;
+
+/** The People tab reads at most this many accounts from each telemetry source. */
+export const PEOPLE_MAX_ROWS = 1000;
+
+/** A person's expanded row lists at most this many telemetry sessions, newest first. */
+export const PERSON_SESSIONS_MAX_ROWS = 20;
 
 /** The Agent activity tab and the header's session count cover this many days, ending now. */
 export const SESSIONS_WINDOW_DAYS = 30;
@@ -49,4 +58,6 @@ export const AI_AGENTS_QUERY_KEYS = {
   sessionDetail: 'ai-agent-session-detail',
   sessionCommands: 'ai-agent-session-commands',
   rulePhrases: 'ai-agent-rule-phrases',
+  people: 'ai-security-people',
+  personSessions: 'ai-security-person-sessions',
 } as const;
