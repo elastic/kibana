@@ -32,12 +32,23 @@ The public component is lazy-loaded with `React.lazy` and `Suspense` and pre-bou
 
 ## How a request runs
 
-A request to `GET /internal/change_history_insights/providers/{providerId}/objects/{objectId}` runs in four steps and uses two Elasticsearch queries for Elasticsearch-backed providers:
+A request to `GET /internal/change_history_insights/providers/{providerId}/objects/{objectId}` runs in five steps and uses two Elasticsearch queries for Elasticsearch-backed providers:
 
 1. **Authorize the caller.** The framework checks the provider's `requiredPrivileges` in the request space and calls the mandatory `provider.authorize(ctx, objectId)`.
 2. **Fetch version history.** The framework queries `.kibana_change_history` with `core.elasticsearch.client.asInternalUser` via `@kbn/change-history`, over-fetching `limit + 1` items (default `limit` is 10).
 3. **Build version windows.** Pure functions turn consecutive history items into contiguous `[from, to)` `VersionWindow` intervals, assign each window a `state`, clamp inverted timestamps, and compute `changeSummary` from adjacent snapshots.
 4. **Fetch metrics in one batch.** The framework calls `provider.getMetrics(ctx, { objectId, windows })` once with every `active` and `inactive` window. An Elasticsearch provider runs a single `date_range` aggregation over those windows instead of one query per version. The framework then computes `perDay` rates for count metrics on `active` windows and suppresses extrapolated rates on windows shorter than one hour.
+5. **Compare versions.** A pure function sets `baselineVersionId` on each `active` version to the nearest older `active` version and attaches a `MetricComparison` to each metric, with no extra Elasticsearch query. The UI renders these verdicts as they are.
+
+### Comparison verdicts
+
+`MetricValue.comparison` is a `MetricComparison`. Rate metrics compare `perDay`, other metrics compare `value`.
+
+- `improved` or `regressed` when the metric moved and `lowerIsBetter` is set, `changed` when it moved and `lowerIsBetter` is not set, and `no_change` when it did not move. These carry `direction` and `percentChange`. A move away from zero counts as ±100%.
+- `insufficient_data` with `reason: 'window_too_short'` when either side of a rate metric has no `perDay` rate.
+- `insufficient_data` with `reason: 'low_sample_count'` when `current.value + baseline.value` is below the metric's `minSampleCount`. This hides noise such as a jump from 0 to 1 event while keeping a drop from 10 to 0.
+
+The comparison is omitted when either side has no value.
 
 ### Version window states
 
@@ -64,6 +75,7 @@ export interface MetricDefinition {
   readonly format?: 'number' | 'percent' | 'duration_ms';
   readonly computePerDayRate?: boolean;
   readonly lowerIsBetter?: boolean;
+  readonly minSampleCount?: number;
 }
 
 export interface ProviderRequestContext {
@@ -139,5 +151,5 @@ The route derives `spaceId` from the request and pass it to privilege checks, `s
 
 ## Initial scope
 
-- **First provider.** `alerting_v2` registers `'alerting-v2-rule'` using static scope `('alerting-v2', 'rules', 'alerting-rule')`, privileges `ALERTING_V2_API_PRIVILEGES.rules.read` and `ALERTING_V2_API_PRIVILEGES.alerts.read`, a single `date_range` aggregation over `.rule-events`, and `isInactiveVersion` that marks versions whose rule snapshot has `enabled: false`.
+- **First provider.** `alerting_v2` registers `'alerting-v2-rule'` using static scope `('alerting-v2', 'rules', 'alerting-rule')`, privileges `ALERTING_V2_API_PRIVILEGES.rules.read` and `ALERTING_V2_API_PRIVILEGES.alerts.read`, a single `date_range` aggregation over `.rule-events`, `minSampleCount: 5` on every metric, and `isInactiveVersion` that marks versions whose rule snapshot has `enabled: false`.
 - **Deferred.** Dashboard insights are out of initial scope because `core.userActivity` writes to logging appenders rather than a built-in Elasticsearch data stream.

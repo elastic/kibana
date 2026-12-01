@@ -20,4 +20,11 @@ export type {
   ChangeHistoryInsightsPublicStart,
   GetInsightsParams,
 } from './types';
-export type { ObjectInsightsResponse, VersionInsight } from '../common';
+export type {
+  InsufficientDataReason,
+  MetricComparison,
+  MetricComparisonDirection,
+  MetricComparisonVerdict,
+  ObjectInsightsResponse,
+  VersionInsight,
+} from '../common';

@@ -28,6 +28,9 @@ export interface AlertingInsightsProviderDeps {
   readonly getInternalEsClient: () => ElasticsearchClient;
 }
 
+/** Below this many events across both versions, a percent change is noise rather than signal. */
+const MIN_ALERT_METRIC_SAMPLE_COUNT = 5;
+
 const FIELDS_BUMPED_ON_EVERY_SAVE: ReadonlySet<string> = new Set([
   'version',
   'created_at',
@@ -98,6 +101,7 @@ export const createAlertingInsightsProvider = ({
       format: 'number',
       computePerDayRate: true,
       lowerIsBetter: true,
+      minSampleCount: MIN_ALERT_METRIC_SAMPLE_COUNT,
     },
     {
       id: 'unique_alerts',
@@ -107,6 +111,7 @@ export const createAlertingInsightsProvider = ({
       format: 'number',
       computePerDayRate: true,
       lowerIsBetter: true,
+      minSampleCount: MIN_ALERT_METRIC_SAMPLE_COUNT,
     },
     {
       id: 'recovered_events',
@@ -115,6 +120,7 @@ export const createAlertingInsightsProvider = ({
       }),
       format: 'number',
       computePerDayRate: true,
+      minSampleCount: MIN_ALERT_METRIC_SAMPLE_COUNT,
     },
   ],
 

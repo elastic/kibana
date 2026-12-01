@@ -23,4 +23,13 @@ export type {
   ProviderRequestContext,
   RawVersionMetrics,
 } from './types';
-export type { MetricDefinition, MetricFormat, VersionWindow, VersionWindowState } from '../common';
+export type {
+  InsufficientDataReason,
+  MetricComparison,
+  MetricComparisonDirection,
+  MetricComparisonVerdict,
+  MetricDefinition,
+  MetricFormat,
+  VersionWindow,
+  VersionWindowState,
+} from '../common';

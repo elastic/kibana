@@ -14,6 +14,10 @@ export {
 } from './constants';
 
 export type {
+  InsufficientDataReason,
+  MetricComparison,
+  MetricComparisonDirection,
+  MetricComparisonVerdict,
   MetricDefinition,
   MetricFormat,
   MetricValue,

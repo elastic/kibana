@@ -6,7 +6,6 @@
  */
 
 import {
-  computeMetricDelta,
   formatDuration,
   formatMetricValue,
   formatPercentChange,
@@ -64,46 +63,6 @@ describe('formatPerDayRate', () => {
 
   it('returns null when the rate is suppressed', () => {
     expect(formatPerDayRate(null)).toBeNull();
-  });
-});
-
-describe('computeMetricDelta', () => {
-  it('returns null when either value is missing', () => {
-    expect(computeMetricDelta(null, 5)).toBeNull();
-    expect(computeMetricDelta(5, null)).toBeNull();
-  });
-
-  it('returns null when both values are zero', () => {
-    expect(computeMetricDelta(0, 0)).toBeNull();
-  });
-
-  it('computes increases and decreases relative to the previous value', () => {
-    expect(computeMetricDelta(150, 100)).toEqual({
-      percentChange: 50,
-      direction: 'up',
-    });
-    expect(computeMetricDelta(75, 100)).toEqual({
-      percentChange: -25,
-      direction: 'down',
-    });
-    expect(computeMetricDelta(0, 40)).toEqual({
-      percentChange: -100,
-      direction: 'down',
-    });
-  });
-
-  it('reports flat when the value did not change', () => {
-    expect(computeMetricDelta(7, 7)).toEqual({
-      percentChange: 0,
-      direction: 'flat',
-    });
-  });
-
-  it('reports a finite change when growing from zero', () => {
-    expect(computeMetricDelta(12, 0)).toEqual({
-      percentChange: 100,
-      direction: 'up',
-    });
   });
 });
 

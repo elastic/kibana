@@ -58,6 +58,25 @@ describe('ProviderRegistry', () => {
     expect(registry.get('rules')).toBeUndefined();
   });
 
+  it.each([-1, 1.5, Number.NaN])('rejects a minSampleCount of %s', (minSampleCount) => {
+    const registry = new ProviderRegistry();
+    const metrics = [{ id: 'executions', label: 'Executions', minSampleCount }];
+
+    expect(() => registry.register(createProvider({ metrics }))).toThrow();
+    expect(registry.get('rules')).toBeUndefined();
+  });
+
+  it('accepts a non-negative integer minSampleCount', () => {
+    const registry = new ProviderRegistry();
+    const metrics = [
+      { id: 'executions', label: 'Executions', minSampleCount: 0 },
+      { id: 'failures', label: 'Failures', minSampleCount: 5 },
+    ];
+
+    registry.register(createProvider({ metrics }));
+    expect(registry.get('rules')).toBeDefined();
+  });
+
   it('rejects registrations after being sealed', () => {
     const registry = new ProviderRegistry();
     registry.register(createProvider());

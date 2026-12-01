@@ -19,7 +19,7 @@ import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import type { EsTestCluster } from '@kbn/test';
 import { createTestEsCluster } from '@kbn/test';
 import { ToolingLog } from '@kbn/tooling-log';
-import type { MetricValue } from '../common';
+import type { MetricComparison, MetricValue, VersionInsight } from '../common';
 import { MS_PER_DAY } from '../common';
 import { ProviderRegistry } from '../server/registry/provider_registry';
 import { ChangeHistoryClientPool } from '../server/services/change_history_pool';
@@ -75,6 +75,22 @@ const repeat = (count: number, make: (index: number) => RuleEventSeed): RuleEven
 
 const metric = (value: number | null, perDay: number | null): MetricValue => ({ value, perDay });
 
+const rawMetricsOf = ({ metrics }: VersionInsight) =>
+  Object.fromEntries(
+    Object.entries(metrics).map(([id, { value, perDay }]) => [id, metric(value, perDay)])
+  );
+
+const comparisonsOf = ({ metrics }: VersionInsight) =>
+  Object.fromEntries(Object.entries(metrics).map(([id, { comparison }]) => [id, comparison]));
+
+const lowSampleCount = (baselineVersionId: string): MetricComparison => ({
+  baselineVersionId,
+  verdict: 'insufficient_data',
+  reason: 'low_sample_count',
+});
+
+const MIN_SAMPLE_COUNT = 5;
+
 const createRuleEventsProvider = (esClient: Client): InsightsProvider => ({
   id: PROVIDER_ID,
   label: 'Alerting rules',
@@ -86,6 +102,7 @@ const createRuleEventsProvider = (esClient: Client): InsightsProvider => ({
       format: 'number',
       computePerDayRate: true,
       lowerIsBetter: true,
+      minSampleCount: MIN_SAMPLE_COUNT,
     },
     {
       id: 'unique_alerts',
@@ -93,12 +110,14 @@ const createRuleEventsProvider = (esClient: Client): InsightsProvider => ({
       format: 'number',
       computePerDayRate: true,
       lowerIsBetter: true,
+      minSampleCount: MIN_SAMPLE_COUNT,
     },
     {
       id: 'recovered_events',
       label: 'Recovered events',
       format: 'number',
       computePerDayRate: true,
+      minSampleCount: MIN_SAMPLE_COUNT,
     },
   ],
   async authorize() {
@@ -396,7 +415,7 @@ describe('InsightsService against Elasticsearch', () => {
         action: 'rule_create',
       },
     ]);
-    expect(result.versions.map(({ metrics }) => metrics)).toEqual([
+    expect(result.versions.map(rawMetricsOf)).toEqual([
       {
         breached_events: metric(0, 0),
         unique_alerts: metric(0, 0),
@@ -413,6 +432,34 @@ describe('InsightsService against Elasticsearch', () => {
         recovered_events: metric(2, 1),
       },
     ]);
+
+    const [v3, v2, v1] = result.versions;
+    const v2Id = v2.window.versionId;
+    const v1Id = v1.window.versionId;
+    expect(v3.baselineVersionId).toBe(v2Id);
+    expect(comparisonsOf(v3)).toEqual({
+      breached_events: lowSampleCount(v2Id),
+      unique_alerts: lowSampleCount(v2Id),
+      recovered_events: lowSampleCount(v2Id),
+    });
+    expect(v2.baselineVersionId).toBe(v1Id);
+    expect(comparisonsOf(v2)).toEqual({
+      breached_events: {
+        baselineVersionId: v1Id,
+        verdict: 'improved',
+        direction: 'down',
+        percentChange: -60,
+      },
+      unique_alerts: {
+        baselineVersionId: v1Id,
+        verdict: 'improved',
+        direction: 'down',
+        percentChange: -50,
+      },
+      recovered_events: lowSampleCount(v1Id),
+    });
+    expect(v1.baselineVersionId).toBeUndefined();
+    expect(Object.values(comparisonsOf(v1))).toEqual([undefined, undefined, undefined]);
 
     expect(getMetrics).toHaveBeenCalledTimes(1);
     expect(getMetrics).toHaveBeenCalledWith(ctx, {
@@ -532,7 +579,7 @@ describe('InsightsService against Elasticsearch', () => {
     expect(metricsSearch).toHaveBeenCalledTimes(1);
   });
 
-  it('reports a disabled version as inactive with raw counts and no daily rate', async () => {
+  it('reports a disabled version as inactive and compares the re-enabled version with the one before', async () => {
     const nowMs = Date.now();
     const reEnabledMs = nowMs - MS_PER_DAY;
     const disabledMs = reEnabledMs - 2 * MS_PER_HOUR;
@@ -566,55 +613,82 @@ describe('InsightsService against Elasticsearch', () => {
       objectId: RULE_ID,
     });
 
-    expect(versions.map(({ window, action, metrics }) => ({ ...window, action, metrics }))).toEqual(
-      [
-        {
-          versionId: expect.any(String),
-          sequence: 3,
-          from: toIso(reEnabledMs),
-          to: toIso(nowMs),
-          durationMs: MS_PER_DAY,
-          isCurrent: true,
-          state: 'active',
-          action: 'rule_enable',
-          metrics: {
-            breached_events: metric(10, 10),
-            unique_alerts: metric(2, 2),
-            recovered_events: metric(0, 0),
-          },
+    expect(
+      versions.map((insight) => ({
+        ...insight.window,
+        action: insight.action,
+        metrics: rawMetricsOf(insight),
+      }))
+    ).toEqual([
+      {
+        versionId: expect.any(String),
+        sequence: 3,
+        from: toIso(reEnabledMs),
+        to: toIso(nowMs),
+        durationMs: MS_PER_DAY,
+        isCurrent: true,
+        state: 'active',
+        action: 'rule_enable',
+        metrics: {
+          breached_events: metric(10, 10),
+          unique_alerts: metric(2, 2),
+          recovered_events: metric(0, 0),
         },
-        {
-          versionId: expect.any(String),
-          sequence: 2,
-          from: toIso(disabledMs),
-          to: toIso(reEnabledMs),
-          durationMs: 2 * MS_PER_HOUR,
-          isCurrent: false,
-          state: 'inactive',
-          action: 'rule_disable',
-          metrics: {
-            breached_events: metric(0, null),
-            unique_alerts: metric(0, null),
-            recovered_events: metric(0, null),
-          },
+      },
+      {
+        versionId: expect.any(String),
+        sequence: 2,
+        from: toIso(disabledMs),
+        to: toIso(reEnabledMs),
+        durationMs: 2 * MS_PER_HOUR,
+        isCurrent: false,
+        state: 'inactive',
+        action: 'rule_disable',
+        metrics: {
+          breached_events: metric(0, null),
+          unique_alerts: metric(0, null),
+          recovered_events: metric(0, null),
         },
-        {
-          versionId: expect.any(String),
-          sequence: 1,
-          from: toIso(createdMs),
-          to: toIso(disabledMs),
-          durationMs: 2 * MS_PER_DAY,
-          isCurrent: false,
-          state: 'active',
-          action: 'rule_create',
-          metrics: {
-            breached_events: metric(20, 10),
-            unique_alerts: metric(4, 2),
-            recovered_events: metric(0, 0),
-          },
+      },
+      {
+        versionId: expect.any(String),
+        sequence: 1,
+        from: toIso(createdMs),
+        to: toIso(disabledMs),
+        durationMs: 2 * MS_PER_DAY,
+        isCurrent: false,
+        state: 'active',
+        action: 'rule_create',
+        metrics: {
+          breached_events: metric(20, 10),
+          unique_alerts: metric(4, 2),
+          recovered_events: metric(0, 0),
         },
-      ]
-    );
+      },
+    ]);
+
+    const [reEnabled, disabled, created] = versions;
+    const createdId = created.window.versionId;
+    expect(reEnabled.baselineVersionId).toBe(createdId);
+    expect(comparisonsOf(reEnabled)).toEqual({
+      breached_events: {
+        baselineVersionId: createdId,
+        verdict: 'no_change',
+        direction: 'flat',
+        percentChange: 0,
+      },
+      unique_alerts: {
+        baselineVersionId: createdId,
+        verdict: 'no_change',
+        direction: 'flat',
+        percentChange: 0,
+      },
+      recovered_events: lowSampleCount(createdId),
+    });
+    expect(disabled.baselineVersionId).toBeUndefined();
+    expect(Object.values(comparisonsOf(disabled))).toEqual([undefined, undefined, undefined]);
+    expect(created.baselineVersionId).toBeUndefined();
+
     expect(getMetrics).toHaveBeenCalledTimes(1);
     expect(getMetrics.mock.calls[0][1].windows).toEqual(versions.map(({ window }) => window));
     expect(metricsSearch).toHaveBeenCalledTimes(1);

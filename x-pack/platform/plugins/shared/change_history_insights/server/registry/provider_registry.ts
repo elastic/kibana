@@ -25,10 +25,18 @@ export class ProviderRegistry {
       throw new Error(`Change history insights provider [${id}] is already registered`);
     }
     const metricIds = new Set<string>();
-    for (const { id: metricId } of metrics) {
+    for (const { id: metricId, minSampleCount } of metrics) {
       if (metricIds.has(metricId)) {
         throw new Error(
           `Change history insights provider [${id}] defines metric [${metricId}] more than once`
+        );
+      }
+      if (
+        minSampleCount !== undefined &&
+        !(Number.isInteger(minSampleCount) && minSampleCount >= 0)
+      ) {
+        throw new Error(
+          `Change history insights provider [${id}] metric [${metricId}] minSampleCount must be a non-negative integer`
         );
       }
       metricIds.add(metricId);

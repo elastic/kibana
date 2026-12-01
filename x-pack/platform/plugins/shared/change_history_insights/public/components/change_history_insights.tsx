@@ -29,6 +29,8 @@ import { i18n } from '@kbn/i18n';
 import type { HttpStart } from '@kbn/core-http-browser';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import type {
+  InsufficientDataReason,
+  MetricComparisonDirection,
   MetricDefinition,
   MetricValue,
   ObjectInsightsResponse,
@@ -38,9 +40,7 @@ import type {
 import type { ChangeHistoryInsightsDataProps, ChangeHistoryInsightsFetchProps } from '../types';
 import { getErrorMessage } from '../api/insights_client';
 import { useChangeHistoryInsights } from '../hooks/use_change_history_insights';
-import type { DeltaDirection, MetricDelta } from './formatters';
 import {
-  computeMetricDelta,
   formatDuration,
   formatMetricValue,
   formatPercentChange,
@@ -55,30 +55,15 @@ export type ChangeHistoryInsightsViewProps =
   | ChangeHistoryInsightsViewFetchProps
   | ChangeHistoryInsightsDataProps;
 
-interface VersionRow {
-  readonly insight: VersionInsight;
-  readonly baseline: VersionInsight | undefined;
-}
+const IMPROVED_LABEL = i18n.translate('xpack.changeHistoryInsights.delta.improvement', {
+  defaultMessage: 'Improved',
+});
 
-type DeltaAssessment = 'improvement' | 'regression' | 'neutral';
+const REGRESSED_LABEL = i18n.translate('xpack.changeHistoryInsights.delta.regression', {
+  defaultMessage: 'Regressed',
+});
 
-const ASSESSMENT_COLOR: Readonly<Record<DeltaAssessment, 'success' | 'danger' | 'hollow'>> = {
-  improvement: 'success',
-  regression: 'danger',
-  neutral: 'hollow',
-};
-
-const ASSESSMENT_LABEL: Readonly<Record<DeltaAssessment, string | undefined>> = {
-  improvement: i18n.translate('xpack.changeHistoryInsights.delta.improvement', {
-    defaultMessage: 'Improved',
-  }),
-  regression: i18n.translate('xpack.changeHistoryInsights.delta.regression', {
-    defaultMessage: 'Regressed',
-  }),
-  neutral: undefined,
-};
-
-const DELTA_ICON: Readonly<Record<DeltaDirection, string>> = {
+const DELTA_ICON: Readonly<Record<MetricComparisonDirection, string>> = {
   up: 'sortUp',
   down: 'sortDown',
   flat: 'minus',
@@ -90,16 +75,6 @@ const dateFormatter = new Intl.DateTimeFormat(i18n.getLocale(), {
   dateStyle: 'medium',
   timeStyle: 'short',
 });
-
-const assessDelta = (
-  direction: DeltaDirection,
-  lowerIsBetter: boolean | undefined
-): DeltaAssessment => {
-  if (direction === 'flat' || lowerIsBetter === undefined) {
-    return 'neutral';
-  }
-  return (direction === 'down') === lowerIsBetter ? 'improvement' : 'regression';
-};
 
 const getMetric = (insight: VersionInsight, metricId: string): MetricValue =>
   insight.metrics[metricId] ?? MISSING_METRIC;
@@ -115,29 +90,6 @@ const getComparableValue = (
   return computePerDayRate ? perDay : value;
 };
 
-const getMetricDelta = (row: VersionRow, metric: MetricDefinition): MetricDelta | null => {
-  if (row.insight.window.state !== 'active' || !row.baseline) {
-    return null;
-  }
-  return computeMetricDelta(
-    getComparableValue(row.insight, metric),
-    getComparableValue(row.baseline, metric)
-  );
-};
-
-const buildRows = (versions: readonly VersionInsight[]): VersionRow[] => {
-  const rows: VersionRow[] = [];
-  let baseline: VersionInsight | undefined;
-  for (let index = versions.length - 1; index >= 0; index--) {
-    const insight = versions[index];
-    rows.unshift({ insight, baseline });
-    if (insight.window.state === 'active') {
-      baseline = insight;
-    }
-  }
-  return rows;
-};
-
 const getMaxValue = (versions: readonly VersionInsight[], metric: MetricDefinition): number =>
   versions.reduce((max, insight) => Math.max(max, getComparableValue(insight, metric) ?? 0), 0);
 
@@ -150,28 +102,112 @@ const getVersionLabel = ({ versionId, sequence }: VersionInsight['window']): str
       });
 
 const DeltaBadge = ({
-  delta: { direction, percentChange },
-  lowerIsBetter,
+  color,
+  direction,
+  percentChange,
+  label,
 }: {
-  readonly delta: MetricDelta;
-  readonly lowerIsBetter: boolean | undefined;
+  readonly color: 'success' | 'danger' | 'hollow';
+  readonly direction: MetricComparisonDirection;
+  readonly percentChange: number;
+  readonly label?: string;
+}) => (
+  <EuiBadge
+    color={color}
+    iconType={DELTA_ICON[direction]}
+    data-test-subj="changeHistoryInsightsDelta"
+  >
+    {formatPercentChange(percentChange)}
+    {label && (
+      <EuiScreenReaderOnly>
+        <span> {label}</span>
+      </EuiScreenReaderOnly>
+    )}
+  </EuiBadge>
+);
+
+const SubduedNote = ({
+  label,
+  tooltip,
+  'data-test-subj': dataTestSubj,
+}: {
+  readonly label: string;
+  readonly tooltip: string;
+  readonly 'data-test-subj'?: string;
+}) => (
+  <EuiText size="xs" color="subdued" data-test-subj={dataTestSubj}>
+    {label} <EuiIconTip type="info" size="s" color="subdued" content={tooltip} />
+  </EuiText>
+);
+
+/** A suppressed rate on the current version already has its own note, so only a short baseline is called out. */
+const InsufficientDataNote = ({
+  reason,
+  isRateSuppressed,
+}: {
+  readonly reason: InsufficientDataReason;
+  readonly isRateSuppressed: boolean;
 }) => {
-  const assessment = assessDelta(direction, lowerIsBetter);
-  const assessmentLabel = ASSESSMENT_LABEL[assessment];
-  return (
-    <EuiBadge
-      color={ASSESSMENT_COLOR[assessment]}
-      iconType={DELTA_ICON[direction]}
-      data-test-subj="changeHistoryInsightsDelta"
-    >
-      {formatPercentChange(percentChange)}
-      {assessmentLabel && (
-        <EuiScreenReaderOnly>
-          <span> {assessmentLabel}</span>
-        </EuiScreenReaderOnly>
-      )}
-    </EuiBadge>
-  );
+  switch (reason) {
+    case 'low_sample_count':
+      return (
+        <SubduedNote
+          data-test-subj="changeHistoryInsightsComparisonNote"
+          label={i18n.translate('xpack.changeHistoryInsights.comparison.lowVolume', {
+            defaultMessage: 'Low volume',
+          })}
+          tooltip={i18n.translate('xpack.changeHistoryInsights.comparison.lowVolumeTooltip', {
+            defaultMessage:
+              'Too few events across this version and the one it is compared with to compare them reliably.',
+          })}
+        />
+      );
+    case 'window_too_short':
+      return isRateSuppressed ? null : (
+        <SubduedNote
+          data-test-subj="changeHistoryInsightsComparisonNote"
+          label={i18n.translate('xpack.changeHistoryInsights.comparison.baselineTooShort', {
+            defaultMessage: 'Baseline too short',
+          })}
+          tooltip={i18n.translate(
+            'xpack.changeHistoryInsights.comparison.baselineTooShortTooltip',
+            {
+              defaultMessage:
+                'The version this one is compared with was live for less than an hour, so its daily rate cannot be compared.',
+            }
+          )}
+        />
+      );
+    default: {
+      const unhandledReason: never = reason;
+      return unhandledReason;
+    }
+  }
+};
+
+const ComparisonIndicator = ({
+  metric: { perDay, comparison },
+}: {
+  readonly metric: MetricValue;
+}) => {
+  if (!comparison) {
+    return null;
+  }
+  switch (comparison.verdict) {
+    case 'improved':
+      return <DeltaBadge color="success" {...comparison} label={IMPROVED_LABEL} />;
+    case 'regressed':
+      return <DeltaBadge color="danger" {...comparison} label={REGRESSED_LABEL} />;
+    case 'changed':
+    case 'no_change':
+      return <DeltaBadge color="hollow" {...comparison} />;
+    case 'insufficient_data':
+      return <InsufficientDataNote reason={comparison.reason} isRateSuppressed={perDay === null} />;
+    default: {
+      const unhandledComparison: never = comparison;
+      return unhandledComparison;
+    }
+  }
 };
 
 const ComparisonBar = ({ ratio }: { readonly ratio: number }) => {
@@ -199,19 +235,19 @@ const ComparisonBar = ({ ratio }: { readonly ratio: number }) => {
 };
 
 const MetricCell = ({
-  row,
+  insight,
   metric,
   maxValue,
 }: {
-  readonly row: VersionRow;
+  readonly insight: VersionInsight;
   readonly metric: MetricDefinition;
   readonly maxValue: number;
 }) => {
   const { euiTheme } = useEuiTheme();
-  const { value, perDay } = getMetric(row.insight, metric.id);
-  const { state } = row.insight.window;
-  const comparableValue = getComparableValue(row.insight, metric);
-  const delta = getMetricDelta(row, metric);
+  const metricValue = getMetric(insight, metric.id);
+  const { value, perDay } = metricValue;
+  const { state } = insight.window;
+  const comparableValue = getComparableValue(insight, metric);
   const rate = formatPerDayRate(perDay);
   const isRateSuppressed =
     rate === null && metric.computePerDayRate === true && state === 'active' && value !== null;
@@ -229,9 +265,9 @@ const MetricCell = ({
             <strong>{formatMetricValue(value, metric.format)}</strong>
           </EuiText>
         </EuiFlexItem>
-        {delta && (
+        {metricValue.comparison && (
           <EuiFlexItem grow={false}>
-            <DeltaBadge delta={delta} lowerIsBetter={metric.lowerIsBetter} />
+            <ComparisonIndicator metric={metricValue} />
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
@@ -241,20 +277,15 @@ const MetricCell = ({
         </EuiText>
       )}
       {isRateSuppressed && (
-        <EuiText size="xs" color="subdued">
-          {i18n.translate('xpack.changeHistoryInsights.metric.rateTooShort', {
+        <SubduedNote
+          label={i18n.translate('xpack.changeHistoryInsights.metric.rateTooShort', {
             defaultMessage: 'Too short for rate',
-          })}{' '}
-          <EuiIconTip
-            type="info"
-            size="s"
-            color="subdued"
-            content={i18n.translate('xpack.changeHistoryInsights.metric.rateTooShortTooltip', {
-              defaultMessage:
-                'This version was live for less than an hour, so a daily rate would be misleading.',
-            })}
-          />
-        </EuiText>
+          })}
+          tooltip={i18n.translate('xpack.changeHistoryInsights.metric.rateTooShortTooltip', {
+            defaultMessage:
+              'This version was live for less than an hour, so a daily rate would be misleading.',
+          })}
+        />
       )}
       {comparableValue !== null && (
         <>
@@ -297,7 +328,7 @@ const StateBadge = ({ state }: { readonly state: VersionWindowState }) => {
   }
 };
 
-const VersionCell = ({ insight: { window } }: VersionRow) => (
+const VersionCell = ({ window }: VersionInsight) => (
   <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
     <EuiFlexItem grow={false}>
       <EuiText size="s">
@@ -317,7 +348,7 @@ const VersionCell = ({ insight: { window } }: VersionRow) => (
   </EuiFlexGroup>
 );
 
-const ChangedCell = ({ insight: { window, actor, changeSummary, action } }: VersionRow) => (
+const ChangedCell = ({ window, actor, changeSummary, action }: VersionInsight) => (
   <div>
     <EuiText size="s">{changeSummary ?? action}</EuiText>
     <EuiText size="xs" color="subdued">
@@ -334,39 +365,41 @@ const ChangedCell = ({ insight: { window, actor, changeSummary, action } }: Vers
 
 const SummaryBar = ({
   latest,
+  baseline,
   metricDefinitions,
 }: {
-  readonly latest: VersionRow;
+  readonly latest: VersionInsight;
+  readonly baseline: VersionInsight | undefined;
   readonly metricDefinitions: readonly MetricDefinition[];
 }) => (
   <EuiPanel hasBorder paddingSize="m" data-test-subj="changeHistoryInsightsSummary">
     <EuiText size="xs" color="subdued">
-      {latest.baseline
+      {baseline
         ? i18n.translate('xpack.changeHistoryInsights.summary.comparedWithPrevious', {
             defaultMessage: '{latest} compared with {previous}',
             values: {
-              latest: getVersionLabel(latest.insight.window),
-              previous: getVersionLabel(latest.baseline.window),
+              latest: getVersionLabel(latest.window),
+              previous: getVersionLabel(baseline.window),
             },
           })
         : i18n.translate('xpack.changeHistoryInsights.summary.noPrevious', {
             defaultMessage: '{latest}, no earlier version to compare with',
-            values: { latest: getVersionLabel(latest.insight.window) },
+            values: { latest: getVersionLabel(latest.window) },
           })}
     </EuiText>
     <EuiSpacer size="s" />
     <EuiFlexGroup gutterSize="l" wrap responsive={false}>
       {metricDefinitions.map((metric) => {
-        const delta = getMetricDelta(latest, metric);
+        const metricValue = getMetric(latest, metric.id);
         return (
           <EuiFlexItem grow={false} key={metric.id}>
             <EuiStat
-              title={formatMetricValue(getMetric(latest.insight, metric.id).value, metric.format)}
+              title={formatMetricValue(metricValue.value, metric.format)}
               description={metric.label}
               titleSize="s"
               reverse
             >
-              {delta && <DeltaBadge delta={delta} lowerIsBetter={metric.lowerIsBetter} />}
+              <ComparisonIndicator metric={metricValue} />
             </EuiStat>
           </EuiFlexItem>
         );
@@ -384,15 +417,22 @@ const InsightsContent = ({
   readonly onRefresh?: () => void;
   readonly isRefreshing?: boolean;
 }) => {
-  const rows = useMemo(() => buildRows(versions), [versions]);
-  const latest = rows.find(({ insight }) => insight.window.state === 'active');
+  const items = useMemo(() => [...versions], [versions]);
+  const latest = versions.find(({ window }) => window.state === 'active');
+  const baselineVersionId = latest?.baselineVersionId;
+  const baseline =
+    baselineVersionId === undefined
+      ? undefined
+      : versions.find(({ window }) => window.versionId === baselineVersionId);
 
-  const columns = useMemo((): Array<EuiBasicTableColumn<VersionRow>> => {
-    const metricColumns = metricDefinitions.map((metric): EuiBasicTableColumn<VersionRow> => {
+  const columns = useMemo((): Array<EuiBasicTableColumn<VersionInsight>> => {
+    const metricColumns = metricDefinitions.map((metric): EuiBasicTableColumn<VersionInsight> => {
       const maxValue = getMaxValue(versions, metric);
       return {
         name: metric.label,
-        render: (row: VersionRow) => <MetricCell row={row} metric={metric} maxValue={maxValue} />,
+        render: (insight: VersionInsight) => (
+          <MetricCell insight={insight} metric={metric} maxValue={maxValue} />
+        ),
       };
     });
     return [
@@ -400,19 +440,19 @@ const InsightsContent = ({
         name: i18n.translate('xpack.changeHistoryInsights.column.version', {
           defaultMessage: 'Version',
         }),
-        render: (row: VersionRow) => <VersionCell {...row} />,
+        render: (insight: VersionInsight) => <VersionCell {...insight} />,
       },
       {
         name: i18n.translate('xpack.changeHistoryInsights.column.changed', {
           defaultMessage: 'Changed',
         }),
-        render: (row: VersionRow) => <ChangedCell {...row} />,
+        render: (insight: VersionInsight) => <ChangedCell {...insight} />,
       },
       {
         name: i18n.translate('xpack.changeHistoryInsights.column.timeLive', {
           defaultMessage: 'Time live',
         }),
-        render: ({ insight }: VersionRow) => formatDuration(insight.window.durationMs),
+        render: ({ window }: VersionInsight) => formatDuration(window.durationMs),
       },
       ...metricColumns,
     ];
@@ -475,13 +515,17 @@ const InsightsContent = ({
         <>
           {latest && metricDefinitions.length > 0 && (
             <>
-              <SummaryBar latest={latest} metricDefinitions={metricDefinitions} />
+              <SummaryBar
+                latest={latest}
+                baseline={baseline}
+                metricDefinitions={metricDefinitions}
+              />
               <EuiSpacer size="m" />
             </>
           )}
-          <EuiBasicTable<VersionRow>
-            items={rows}
-            itemId={(row) => row.insight.window.versionId}
+          <EuiBasicTable<VersionInsight>
+            items={items}
+            itemId={({ window }) => window.versionId}
             columns={columns}
             tableCaption={i18n.translate('xpack.changeHistoryInsights.table.caption', {
               defaultMessage: 'Metrics for each version',

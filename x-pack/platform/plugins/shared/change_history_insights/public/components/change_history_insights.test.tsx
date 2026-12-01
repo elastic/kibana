@@ -9,10 +9,29 @@ import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import type { ObjectInsightsResponse, VersionInsight } from '../../common';
+import type {
+  InsufficientDataReason,
+  MetricComparison,
+  MetricComparisonDirection,
+  MetricComparisonVerdict,
+  ObjectInsightsResponse,
+  VersionInsight,
+} from '../../common';
 import { ChangeHistoryInsightsView } from './change_history_insights';
 
 const HOUR = 60 * 60 * 1000;
+
+const compared = (
+  baselineVersionId: string,
+  verdict: MetricComparisonVerdict,
+  direction: MetricComparisonDirection,
+  percentChange: number
+): MetricComparison => ({ baselineVersionId, verdict, direction, percentChange });
+
+const insufficient = (
+  baselineVersionId: string,
+  reason: InsufficientDataReason
+): MetricComparison => ({ baselineVersionId, verdict: 'insufficient_data', reason });
 
 const version = (
   overrides: Partial<VersionInsight['window']>,
@@ -58,11 +77,24 @@ const insights: ObjectInsightsResponse = {
     version(
       { versionId: 'v4', sequence: 4, durationMs: HOUR / 2, isCurrent: true },
       {
-        executions: { value: 3, perDay: null },
-        failures: { value: 15, perDay: null },
-        successRate: { value: 0.99, perDay: null },
+        executions: {
+          value: 3,
+          perDay: null,
+          comparison: insufficient('v2', 'window_too_short'),
+        },
+        failures: {
+          value: 15,
+          perDay: null,
+          comparison: insufficient('v2', 'window_too_short'),
+        },
+        successRate: {
+          value: 0.99,
+          perDay: null,
+          comparison: compared('v2', 'improved', 'up', 10),
+        },
       },
       {
+        baselineVersionId: 'v2',
         actor: { username: 'jdoe', fullName: 'Jane Doe' },
         changeSummary: 'Changed threshold',
       }
@@ -74,7 +106,8 @@ const insights: ObjectInsightsResponse = {
         executions: { value: 100, perDay: 50 },
         failures: { value: 0, perDay: 0 },
         successRate: { value: 0.9, perDay: null },
-      }
+      },
+      { baselineVersionId: 'abcdef0123456789' }
     ),
     version(
       { versionId: 'abcdef0123456789' },
@@ -92,6 +125,11 @@ const deltaTexts = (container: HTMLElement): string[] =>
   within(container)
     .queryAllByTestId('changeHistoryInsightsDelta')
     .map((badge) => badge.textContent ?? '');
+
+const noteTexts = (container: HTMLElement): string[] =>
+  within(container)
+    .queryAllByTestId('changeHistoryInsightsComparisonNote')
+    .map((note) => note.textContent ?? '');
 
 const tableRows = (): HTMLElement[] =>
   within(screen.getByTestId('changeHistoryInsightsTable')).getAllByRole('row').slice(1);
@@ -141,7 +179,7 @@ describe('ChangeHistoryInsightsView', () => {
       expect(within(oldest).queryByText('Too short for rate')).not.toBeInTheDocument();
     });
 
-    it('compares each version with the next older non-deleted version using metric polarity', () => {
+    it('renders the server comparison for each version and nothing where there is none', () => {
       render(<ChangeHistoryInsightsView data={insights} />);
 
       const [current, deleted, middle, oldest] = tableRows();
@@ -149,6 +187,73 @@ describe('ChangeHistoryInsightsView', () => {
       expect(deltaTexts(deleted)).toEqual([]);
       expect(deltaTexts(middle)).toEqual([]);
       expect(deltaTexts(oldest)).toEqual([]);
+    });
+
+    it('leaves a too-short current window to the rate note instead of repeating it', () => {
+      render(<ChangeHistoryInsightsView data={insights} />);
+
+      const [current] = tableRows();
+      expect(within(current).getAllByText('Too short for rate')).toHaveLength(2);
+      expect(noteTexts(current)).toEqual([]);
+      expect(noteTexts(screen.getByTestId('changeHistoryInsightsSummary'))).toEqual([]);
+    });
+
+    it('renders regressed, low volume, and short baseline verdicts', () => {
+      const data: ObjectInsightsResponse = {
+        ...insights,
+        metricDefinitions: [
+          { id: 'failures', label: 'Failures', lowerIsBetter: true },
+          { id: 'breaches', label: 'Breaches', lowerIsBetter: true, minSampleCount: 5 },
+          { id: 'alerts', label: 'Alerts', computePerDayRate: true, lowerIsBetter: true },
+        ],
+        versions: [
+          version(
+            { versionId: 'v2', sequence: 2, durationMs: 24 * HOUR, isCurrent: true },
+            {
+              failures: {
+                value: 30,
+                perDay: null,
+                comparison: compared('v1', 'regressed', 'up', 50),
+              },
+              breaches: {
+                value: 1,
+                perDay: null,
+                comparison: insufficient('v1', 'low_sample_count'),
+              },
+              alerts: {
+                value: 12,
+                perDay: 12,
+                comparison: insufficient('v1', 'window_too_short'),
+              },
+            },
+            { baselineVersionId: 'v1' }
+          ),
+          version(
+            { versionId: 'v1', sequence: 1, durationMs: HOUR / 2 },
+            {
+              failures: { value: 20, perDay: null },
+              breaches: { value: 0, perDay: null },
+              alerts: { value: 4, perDay: null },
+            }
+          ),
+        ],
+      };
+      render(<ChangeHistoryInsightsView data={data} />);
+      const insufficientNotes = [
+        expect.stringMatching(/^Low volume/),
+        expect.stringMatching(/^Baseline too short/),
+      ];
+
+      const [current, previous] = tableRows();
+      expect(deltaTexts(current)).toEqual(['+50% Regressed']);
+      expect(noteTexts(current)).toEqual(insufficientNotes);
+      expect(deltaTexts(previous)).toEqual([]);
+      expect(noteTexts(previous)).toEqual([]);
+
+      const summary = screen.getByTestId('changeHistoryInsightsSummary');
+      expect(within(summary).getByText('v2 compared with v1')).toBeInTheDocument();
+      expect(deltaTexts(summary)).toEqual(['+50% Regressed']);
+      expect(noteTexts(summary)).toEqual(insufficientNotes);
     });
 
     it('summarizes the latest version against the previous one', () => {
@@ -160,7 +265,7 @@ describe('ChangeHistoryInsightsView', () => {
       expect(deltaTexts(summary)).toEqual(['+10% Improved']);
     });
 
-    it('compares rate metrics per day and other metrics by raw value', () => {
+    it('renders no change and neutral changes, and scales bars by the comparable value', () => {
       const data: ObjectInsightsResponse = {
         ...insights,
         metricDefinitions: [
@@ -171,9 +276,18 @@ describe('ChangeHistoryInsightsView', () => {
           version(
             { versionId: 'v2', sequence: 2, durationMs: 24 * HOUR, isCurrent: true },
             {
-              alerts: { value: 10, perDay: 10 },
-              avgDuration: { value: 200, perDay: null },
-            }
+              alerts: {
+                value: 10,
+                perDay: 10,
+                comparison: compared('v1', 'no_change', 'flat', 0),
+              },
+              avgDuration: {
+                value: 200,
+                perDay: null,
+                comparison: compared('v1', 'changed', 'up', 100),
+              },
+            },
+            { baselineVersionId: 'v1' }
           ),
           version(
             { versionId: 'v1', sequence: 1, durationMs: 48 * HOUR },
@@ -226,7 +340,19 @@ describe('ChangeHistoryInsightsView', () => {
               versions: [
                 version(
                   { versionId: 'v3', sequence: 3, durationMs: 24 * HOUR, isCurrent: true },
-                  { breaches: { value: 10, perDay: 10 }, uniqueAlerts: { value: 3, perDay: null } }
+                  {
+                    breaches: {
+                      value: 10,
+                      perDay: 10,
+                      comparison: compared('v1', 'no_change', 'flat', 0),
+                    },
+                    uniqueAlerts: {
+                      value: 3,
+                      perDay: null,
+                      comparison: compared('v1', 'no_change', 'flat', 0),
+                    },
+                  },
+                  { baselineVersionId: 'v1' }
                 ),
                 disabled({}),
                 firstActive,

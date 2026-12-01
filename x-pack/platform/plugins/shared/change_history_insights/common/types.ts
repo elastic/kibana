@@ -13,6 +13,8 @@ export interface MetricDefinition {
   readonly format?: MetricFormat;
   readonly computePerDayRate?: boolean;
   readonly lowerIsBetter?: boolean;
+  /** Minimum combined raw count of both versions required before a comparison verdict is emitted. */
+  readonly minSampleCount?: number;
 }
 
 /**
@@ -34,14 +36,35 @@ export interface VersionWindow {
   readonly state: VersionWindowState;
 }
 
+export type MetricComparisonDirection = 'up' | 'down' | 'flat';
+export type MetricComparisonVerdict = 'improved' | 'regressed' | 'changed' | 'no_change';
+export type InsufficientDataReason = 'window_too_short' | 'low_sample_count';
+
+/** A metric compared with the same metric on the version's baseline. */
+export type MetricComparison =
+  | {
+      readonly baselineVersionId: string;
+      readonly verdict: 'insufficient_data';
+      readonly reason: InsufficientDataReason;
+    }
+  | {
+      readonly baselineVersionId: string;
+      readonly verdict: MetricComparisonVerdict;
+      readonly direction: MetricComparisonDirection;
+      readonly percentChange: number;
+    };
+
 /** `null` means the value is missing or expired, which is distinct from zero. */
 export interface MetricValue {
   readonly value: number | null;
   readonly perDay: number | null;
+  readonly comparison?: MetricComparison;
 }
 
 export interface VersionInsight {
   readonly window: VersionWindow;
+  /** The nearest older `active` version, set only on `active` versions that have one. */
+  readonly baselineVersionId?: string;
   readonly action: string;
   readonly actor: { readonly username: string; readonly fullName?: string };
   readonly changeSummary?: string;

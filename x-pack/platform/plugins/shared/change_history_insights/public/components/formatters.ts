@@ -8,13 +8,6 @@
 import { i18n } from '@kbn/i18n';
 import type { MetricFormat } from '../../common';
 
-export type DeltaDirection = 'up' | 'down' | 'flat';
-
-export interface MetricDelta {
-  readonly percentChange: number;
-  readonly direction: DeltaDirection;
-}
-
 const MS_PER_SECOND = 1000;
 const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
@@ -119,24 +112,6 @@ export const formatPerDayRate = (perDay: number | null): string | null =>
         defaultMessage: '{rate}/day',
         values: { rate: formatNumber(perDay, { maximumFractionDigits: 1 }) },
       });
-
-/** A relative change from zero is undefined, so report any move away from zero as ±100%. */
-const computeDeltaFromZero = (current: number): number => Math.sign(current) * 100;
-
-export const computeMetricDelta = (
-  current: number | null,
-  previous: number | null
-): MetricDelta | null => {
-  if (current === null || previous === null || (current === 0 && previous === 0)) {
-    return null;
-  }
-  const percentChange =
-    previous === 0
-      ? computeDeltaFromZero(current)
-      : ((current - previous) / Math.abs(previous)) * 100;
-  const direction: DeltaDirection = percentChange > 0 ? 'up' : percentChange < 0 ? 'down' : 'flat';
-  return { percentChange, direction };
-};
 
 export const formatPercentChange = (percentChange: number): string =>
   formatNumber(percentChange / 100, {

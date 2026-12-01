@@ -69,10 +69,17 @@ describe('createAlertingInsightsProvider', () => {
       'read_alerting-v2-rules',
       'read_alerting-v2-alerts',
     ]);
-    expect(provider.metrics.map(({ id }) => id)).toEqual([
-      'breached_events',
-      'unique_alerts',
-      'recovered_events',
+    expect(
+      provider.metrics.map(({ id, computePerDayRate, lowerIsBetter, minSampleCount }) => ({
+        id,
+        computePerDayRate,
+        lowerIsBetter,
+        minSampleCount,
+      }))
+    ).toEqual([
+      { id: 'breached_events', computePerDayRate: true, lowerIsBetter: true, minSampleCount: 5 },
+      { id: 'unique_alerts', computePerDayRate: true, lowerIsBetter: true, minSampleCount: 5 },
+      { id: 'recovered_events', computePerDayRate: true, minSampleCount: 5 },
     ]);
   });
 

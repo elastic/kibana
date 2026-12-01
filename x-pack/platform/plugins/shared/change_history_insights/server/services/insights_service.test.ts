@@ -176,10 +176,22 @@ describe('InsightsService', () => {
         versions: [
           {
             window: v2Window,
+            baselineVersionId: 'v1',
             action: 'rule_update',
             actor: { username: 'jdoe', fullName: 'Jane Doe' },
             changeSummary: 'Raised threshold',
-            metrics: { executions: { value: 20, perDay: 10 } },
+            metrics: {
+              executions: {
+                value: 20,
+                perDay: 10,
+                comparison: {
+                  baselineVersionId: 'v1',
+                  verdict: 'changed',
+                  direction: 'up',
+                  percentChange: 100,
+                },
+              },
+            },
           },
           {
             window: v1Window,
@@ -225,26 +237,46 @@ describe('InsightsService', () => {
       });
 
       expect(
-        versions.map(({ window: { versionId, state, isCurrent, durationMs }, metrics }) => ({
-          versionId,
-          state,
-          isCurrent,
-          durationMs,
-          metrics,
-        }))
+        versions.map(
+          ({
+            window: { versionId, state, isCurrent, durationMs },
+            baselineVersionId,
+            metrics,
+          }) => ({
+            versionId,
+            state,
+            isCurrent,
+            durationMs,
+            baselineVersionId,
+            metrics,
+          })
+        )
       ).toEqual([
         {
           versionId: 'v3',
           state: 'active',
           isCurrent: true,
           durationMs: MS_PER_DAY,
-          metrics: { executions: { value: 10, perDay: 10 } },
+          baselineVersionId: 'v1',
+          metrics: {
+            executions: {
+              value: 10,
+              perDay: 10,
+              comparison: {
+                baselineVersionId: 'v1',
+                verdict: 'no_change',
+                direction: 'flat',
+                percentChange: 0,
+              },
+            },
+          },
         },
         {
           versionId: 'v2',
           state: 'inactive',
           isCurrent: false,
           durationMs: 2 * 60 * 60 * 1000,
+          baselineVersionId: undefined,
           metrics: { executions: { value: 0, perDay: null } },
         },
         {
@@ -252,6 +284,7 @@ describe('InsightsService', () => {
           state: 'active',
           isCurrent: false,
           durationMs: 4 * MS_PER_DAY,
+          baselineVersionId: undefined,
           metrics: { executions: { value: 40, perDay: 10 } },
         },
       ]);

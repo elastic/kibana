@@ -11,6 +11,7 @@ import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import type { ObjectInsightsResponse } from '../../common';
 import { DEFAULT_INSIGHTS_LIMIT } from '../../common';
 import { buildVersionWindows } from '../domain/build_version_windows';
+import { attachComparisons } from '../domain/compute_comparisons';
 import { computeMetrics } from '../domain/compute_metrics';
 import { formatFallbackSummary } from '../domain/format_fallback_summary';
 import type { ProviderRegistry } from '../registry/provider_registry';
@@ -96,14 +97,18 @@ export class InsightsService {
       objectId,
       objectTitle: authorized.title,
       metricDefinitions: provider.metrics,
-      versions: entries.map(({ document, previousDocument, window }) => ({
-        window,
-        action: document.event.action,
-        actor: { username: document.user.name, fullName: document.user.full_name },
-        changeSummary:
-          provider.summarizeChange?.(document, previousDocument) ?? formatFallbackSummary(document),
-        metrics: computeMetrics(provider.metrics, window, rawMetrics[window.versionId]),
-      })),
+      versions: attachComparisons(
+        entries.map(({ document, previousDocument, window }) => ({
+          window,
+          action: document.event.action,
+          actor: { username: document.user.name, fullName: document.user.full_name },
+          changeSummary:
+            provider.summarizeChange?.(document, previousDocument) ??
+            formatFallbackSummary(document),
+          metrics: computeMetrics(provider.metrics, window, rawMetrics[window.versionId]),
+        })),
+        provider.metrics
+      ),
       hasMore,
     };
   }

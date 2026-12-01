@@ -6,9 +6,16 @@
  */
 
 import type { ChangeHistoryDocument } from '@kbn/change-history';
-import type { MetricDefinition, VersionWindow } from '../../common';
+import type {
+  MetricDefinition,
+  MetricValue,
+  VersionInsight,
+  VersionWindow,
+  VersionWindowState,
+} from '../../common';
 import { MS_PER_DAY } from '../../common';
 import { buildVersionWindows } from './build_version_windows';
+import { attachComparisons } from './compute_comparisons';
 import { computeMetrics } from './compute_metrics';
 import { formatFallbackSummary } from './format_fallback_summary';
 
@@ -323,6 +330,207 @@ describe('computeMetrics', () => {
       });
     }
   );
+});
+
+describe('attachComparisons', () => {
+  const metric = (value: number | null, perDay: number | null = null): MetricValue => ({
+    value,
+    perDay,
+  });
+
+  const insight = (
+    versionId: string,
+    metrics: Record<string, MetricValue>,
+    state: VersionWindowState = 'active'
+  ): VersionInsight => ({
+    window: createWindow({ versionId, state }),
+    action: 'rule_update',
+    actor: { username: 'elastic' },
+    metrics,
+  });
+
+  const compare = (
+    definition: MetricDefinition,
+    current: MetricValue,
+    baseline: MetricValue
+  ): MetricValue['comparison'] =>
+    attachComparisons(
+      [insight('v2', { [definition.id]: current }), insight('v1', { [definition.id]: baseline })],
+      [definition]
+    )[0].metrics[definition.id].comparison;
+
+  const breaches: MetricDefinition = {
+    id: 'breaches',
+    label: 'Breaches',
+    computePerDayRate: true,
+    lowerIsBetter: true,
+    minSampleCount: 5,
+  };
+
+  it('compares each active version with the next older active version', () => {
+    const versions = attachComparisons(
+      [
+        insight('v3', { breaches: metric(10, 5) }),
+        insight('v2', { breaches: metric(20, 10) }),
+        insight('v1', { breaches: metric(40, 20) }),
+      ],
+      [breaches]
+    );
+
+    expect(versions.map(({ baselineVersionId }) => baselineVersionId)).toEqual([
+      'v2',
+      'v1',
+      undefined,
+    ]);
+    expect(versions.map(({ metrics }) => metrics.breaches)).toEqual([
+      {
+        value: 10,
+        perDay: 5,
+        comparison: {
+          baselineVersionId: 'v2',
+          verdict: 'improved',
+          direction: 'down',
+          percentChange: -50,
+        },
+      },
+      {
+        value: 20,
+        perDay: 10,
+        comparison: {
+          baselineVersionId: 'v1',
+          verdict: 'improved',
+          direction: 'down',
+          percentChange: -50,
+        },
+      },
+      { value: 40, perDay: 20 },
+    ]);
+  });
+
+  it.each(['inactive', 'deleted'] as const)(
+    'skips an %s version as a baseline and leaves it without a comparison',
+    (state) => {
+      const [current, skipped, oldest] = attachComparisons(
+        [
+          insight('v3', { breaches: metric(10, 10) }),
+          insight('v2', { breaches: metric(0) }, state),
+          insight('v1', { breaches: metric(40, 10) }),
+        ],
+        [breaches]
+      );
+
+      expect(current.baselineVersionId).toBe('v1');
+      expect(current.metrics.breaches.comparison).toEqual({
+        baselineVersionId: 'v1',
+        verdict: 'no_change',
+        direction: 'flat',
+        percentChange: 0,
+      });
+      expect(skipped.baselineVersionId).toBeUndefined();
+      expect(skipped.metrics.breaches.comparison).toBeUndefined();
+      expect(oldest.baselineVersionId).toBeUndefined();
+    }
+  );
+
+  it('reports a window too short for a rate on either side', () => {
+    expect(compare(breaches, metric(30, null), metric(40, 10))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'insufficient_data',
+      reason: 'window_too_short',
+    });
+    expect(compare(breaches, metric(30, 10), metric(1, null))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'insufficient_data',
+      reason: 'window_too_short',
+    });
+  });
+
+  it('reports a low sample count instead of a 0-to-1 jump, but keeps a 10-to-0 drop', () => {
+    expect(compare(breaches, metric(1, 1), metric(0, 0))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'insufficient_data',
+      reason: 'low_sample_count',
+    });
+    expect(compare(breaches, metric(0, 0), metric(10, 10))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'improved',
+      direction: 'down',
+      percentChange: -100,
+    });
+  });
+
+  it('counts the combined raw values toward the minimum sample count', () => {
+    expect(compare(breaches, metric(2, 2), metric(2, 1))?.verdict).toBe('insufficient_data');
+    expect(compare(breaches, metric(3, 3), metric(2, 1))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'regressed',
+      direction: 'up',
+      percentChange: 200,
+    });
+  });
+
+  it.each([
+    [true, 'improved', 'regressed'],
+    [false, 'regressed', 'improved'],
+    [undefined, 'changed', 'changed'],
+  ] as const)(
+    'with lowerIsBetter %s reports %s for a drop and %s for a rise',
+    (lowerIsBetter, down, up) => {
+      const definition: MetricDefinition = { id: 'm', label: 'M', lowerIsBetter };
+      expect(compare(definition, metric(75), metric(100))).toEqual({
+        baselineVersionId: 'v1',
+        verdict: down,
+        direction: 'down',
+        percentChange: -25,
+      });
+      expect(compare(definition, metric(150), metric(100))).toEqual({
+        baselineVersionId: 'v1',
+        verdict: up,
+        direction: 'up',
+        percentChange: 50,
+      });
+    }
+  );
+
+  it('reports 0 vs 0 as low sample count below the floor and no change without one', () => {
+    expect(compare(breaches, metric(0, 0), metric(0, 0))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'insufficient_data',
+      reason: 'low_sample_count',
+    });
+    expect(compare({ ...breaches, minSampleCount: 0 }, metric(0, 0), metric(0, 0))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'no_change',
+      direction: 'flat',
+      percentChange: 0,
+    });
+  });
+
+  it('compares non-rate metrics by raw value and reports a rise from zero as +100%', () => {
+    const latency: MetricDefinition = { id: 'latency', label: 'Latency', format: 'duration_ms' };
+    expect(compare(latency, metric(200, 1), metric(100, 1))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'changed',
+      direction: 'up',
+      percentChange: 100,
+    });
+    expect(compare(latency, metric(12), metric(0))).toEqual({
+      baselineVersionId: 'v1',
+      verdict: 'changed',
+      direction: 'up',
+      percentChange: 100,
+    });
+  });
+
+  it('omits the comparison when either value is missing but still names the baseline', () => {
+    const [current] = attachComparisons(
+      [insight('v2', { breaches: metric(null) }), insight('v1', { breaches: metric(40, 10) })],
+      [breaches]
+    );
+    expect(current.baselineVersionId).toBe('v1');
+    expect(current.metrics.breaches).toEqual({ value: null, perDay: null });
+    expect(compare(breaches, metric(40, 10), metric(null))).toBeUndefined();
+  });
 });
 
 describe('formatFallbackSummary', () => {
