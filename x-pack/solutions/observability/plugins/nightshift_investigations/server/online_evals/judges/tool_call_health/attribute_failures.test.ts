@@ -1,0 +1,139 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { ALLOWED_SCORE_TAGS } from '../../score_tags';
+import { attributeFailures, FAILURE_TAGS, failureTags } from './attribute_failures';
+import { findWarningsAbout, OUR_AGENT_TEXT, type AgentText } from './agent_text';
+
+const ourText: AgentText[] = [
+  {
+    source: 'connectors.md',
+    text: 'Then call the service:\n```bash\ncurl "$CONNECTOR_CONFIG_APIURL/..."\n```\nRun `python3 script.py`.',
+  },
+  {
+    source: 'elastic.md',
+    text: '- Common mistakes: `first` and `last` are reserved; without `LIMIT`, results stop at 1000 rows.',
+  },
+];
+
+describe('attributeFailures', () => {
+  it('points at our text when it names the variable the sandbox lacked', () => {
+    const [failure] = attributeFailures(
+      [
+        {
+          call: 2,
+          cause: 'unresolved_reference',
+          subject: 'CONNECTOR_CONFIG_APIURL',
+          subjectKind: 'variable',
+        },
+      ],
+      [],
+      ourText
+    );
+
+    expect(failure).toMatchObject({ source: 'our_text', foundIn: ['connectors.md'] });
+  });
+
+  it('only counts a missing command our text runs as a command', () => {
+    const failures = attributeFailures(
+      [
+        { call: 1, cause: 'command_not_found', subject: 'python3', subjectKind: 'command' },
+        { call: 2, cause: 'command_not_found', subject: 'script.py', subjectKind: 'command' },
+      ],
+      [],
+      ourText
+    );
+
+    expect(failures.map(({ source }) => source)).toEqual(['our_text', 'agent']);
+  });
+
+  it('separates a word our text warns about from one it only uses', () => {
+    const failures = attributeFailures(
+      [
+        { call: 1, cause: 'query_error', subject: 'first', subjectKind: 'query_word' },
+        { call: 2, cause: 'query_error', subject: 'LIMIT', subjectKind: 'query_word' },
+      ],
+      [],
+      ourText
+    );
+
+    expect(failures.map(({ source }) => source)).toEqual(['our_warning', 'agent']);
+  });
+
+  it('points at a skill the agent loaded when only the customer text names it', () => {
+    const [failure] = attributeFailures(
+      [
+        {
+          call: 2,
+          cause: 'missing_path',
+          subject: '/workspace/runbooks/payments.md',
+          subjectKind: 'path',
+        },
+      ],
+      [
+        {
+          tool_id: 'load_skill',
+          result: [
+            {
+              type: 'other',
+              data: {
+                skill: { id: 'payments' },
+                content: 'Start with `cat /workspace/runbooks/payments.md`.',
+              },
+            },
+          ],
+        },
+      ],
+      ourText
+    );
+
+    expect(failure).toMatchObject({ source: 'customer_text', foundIn: ['skill payments'] });
+  });
+
+  it('puts remote failures on the environment, whatever the command', () => {
+    const [failure] = attributeFailures([{ call: 1, cause: 'auth' }], [], ourText);
+
+    expect(failure.source).toBe('environment');
+  });
+
+  it('tags each cause and source once, from the allowed vocabulary', () => {
+    const failures = attributeFailures(
+      [
+        { call: 1, cause: 'auth' },
+        { call: 2, cause: 'auth' },
+        { call: 3, cause: 'query_error', subject: 'first', subjectKind: 'query_word' },
+      ],
+      [],
+      ourText
+    );
+
+    expect(failureTags(failures)).toEqual([
+      'cause:auth',
+      'cause:query_error',
+      'source:environment',
+      'source:our_warning',
+    ]);
+    expect(FAILURE_TAGS.every((tag) => ALLOWED_SCORE_TAGS.has(tag))).toBe(true);
+  });
+});
+
+describe('OUR_AGENT_TEXT', () => {
+  it('includes the connector manifest, the bash tool description and the connector guides', () => {
+    const sources = OUR_AGENT_TEXT.map(({ source }) => source);
+
+    expect(sources).toEqual(
+      expect.arrayContaining([
+        '/workspace/connectors.md',
+        'nightshift_sandbox_bash description',
+        '/workspace/.connector-docs/elastic.md',
+      ])
+    );
+    expect(findWarningsAbout(OUR_AGENT_TEXT, 'first')).toContain(
+      '/workspace/.connector-docs/elastic.md'
+    );
+  });
+});

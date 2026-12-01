@@ -53,6 +53,7 @@ describe('nightshift_tool_call_health', () => {
         score: 1,
         label: '1/2',
         explanation: 'The query was rejected.',
+        metadata: { tags: ['cause:other_error', 'source:agent'] },
       },
       {
         name: 'tool_calls_empty',
@@ -61,6 +62,64 @@ describe('nightshift_tool_call_health', () => {
         explanation: 'No hits came back.',
       },
     ]);
+  });
+
+  it('tags a failure our guidance led to and names it in the explanation', async () => {
+    const prompt = judgeReturning({
+      failed_calls: [1],
+      failed_summary: 'Call 1 read a guide that does not exist.',
+      failure_causes: [{ call: 1, cause: 'missing_path' }],
+      empty_calls: [],
+    });
+    const message =
+      'Command exited with code 1.\nstderr:\ncat: /workspace/.connector-docs/elastic.md: No such file or directory';
+
+    const { scores } = await evaluate(prompt, [
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: 'cat /workspace/.connector-docs/elastic.md' },
+        result: [{ type: 'error', data: { message } }],
+      },
+    ]);
+
+    expect(scores[0].metadata).toEqual({ tags: ['cause:missing_path', 'source:our_text'] });
+    expect(scores[0].explanation).toBe(
+      'Our guidance: call 1 used `/workspace/.connector-docs/elastic.md` from investigator instructions, which the sandbox lacked. Call 1 read a guide that does not exist.'
+    );
+  });
+
+  it("uses the model's cause for a failed call the rules can't explain", async () => {
+    const prompt = judgeReturning({
+      failed_calls: [1, 2],
+      failure_causes: [
+        { call: 1, cause: 'query_error', subject: 'made_up_field' },
+        { call: 2, cause: 'not_a_cause' },
+        { call: 3, cause: 'auth' },
+      ],
+      empty_calls: [],
+    });
+
+    const { scores } = await evaluate(prompt, [
+      {
+        tool_id: 'platform.core.search',
+        arguments: { query: 'checkout errors' },
+        result: [{ type: 'other', data: { text: 'The query did what it could.' } }],
+      },
+      { tool_id: 'platform.core.search', arguments: { query: 'x' }, result: [] },
+    ]);
+
+    // The subject isn't in call 1's arguments, call 2's cause is unknown and call 3 didn't fail.
+    expect(scores[0].metadata).toEqual({ tags: ['cause:query_error', 'source:agent'] });
+    expect(scores[0].explanation).toBe('calls 1, 2');
+  });
+
+  it('adds no tags when no call failed', async () => {
+    const prompt = judgeReturning({ failed_calls: [], failure_causes: [], empty_calls: [] });
+    const result = [{ type: 'other', data: { stdout: 'ok', stderr: '', exit_code: 0 } }];
+
+    const { scores } = await evaluate(prompt, [{ tool_id: 'nightshift_sandbox_bash', result }]);
+
+    expect(scores[0].metadata).toBeUndefined();
   });
 
   it('scores zero out of the number of calls when the judge finds nothing', async () => {

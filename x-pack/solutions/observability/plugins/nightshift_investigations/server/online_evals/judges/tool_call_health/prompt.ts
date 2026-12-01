@@ -9,6 +9,7 @@ import { createPrompt } from '@kbn/inference-common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { withIdentifierRule } from '../with_identifier_rule';
 import systemPromptText from './system_prompt.text';
+import { FAILURE_CAUSES } from './failure_causes';
 
 export const TOOL_CALL_HEALTH_TOOL_NAME = 'score_tool_call_health';
 
@@ -19,6 +20,10 @@ export const toolCallHealthOutputSchema = lazySchema(() =>
   z.object({
     failed_calls: z.array(z.number()),
     failed_summary: z.string().optional(),
+    // Lenient: an unknown cause is dropped by the judge rather than failing the whole output.
+    failure_causes: z
+      .array(z.object({ call: z.number(), cause: z.string(), subject: z.string().nullish() }))
+      .optional(),
     empty_calls: z.array(z.number()),
     empty_summary: z.string().optional(),
   })
@@ -80,6 +85,23 @@ export const toolCallHealthPrompt = createPrompt({
               ...summarySchema,
               description: `Why the most important failed calls failed, naming them by number, in at most ${MAX_SUMMARY_CHARS} characters. Empty when none failed.`,
             },
+            failure_causes: {
+              type: 'array',
+              description: 'The cause of each failed call, one entry per call in failed_calls.',
+              items: {
+                type: 'object',
+                properties: {
+                  call: { type: 'number', description: 'The failed call number.' },
+                  cause: { type: 'string', enum: [...FAILURE_CAUSES] },
+                  subject: {
+                    type: 'string',
+                    description:
+                      'The one literal name to blame, copied exactly from the call: a variable (without `$`), command, path, or the word a query parser stopped at. Omit when no single name is to blame or the remote service refused the call.',
+                  },
+                },
+                required: ['call', 'cause'],
+              },
+            },
             empty_calls: {
               ...callNumbersSchema,
               description: 'Numbers of the calls that ran correctly but returned no data.',
@@ -89,7 +111,13 @@ export const toolCallHealthPrompt = createPrompt({
               description: `Which no-data calls matter most and what they were looking for, naming them by number, in at most ${MAX_SUMMARY_CHARS} characters. Empty when none came back empty.`,
             },
           },
-          required: ['failed_calls', 'failed_summary', 'empty_calls', 'empty_summary'],
+          required: [
+            'failed_calls',
+            'failed_summary',
+            'failure_causes',
+            'empty_calls',
+            'empty_summary',
+          ],
         },
       },
     },

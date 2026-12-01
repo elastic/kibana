@@ -5,14 +5,27 @@
  * 2.0.
  */
 
-import type { EvaluatorResult, RegisteredEvaluatorDefinition } from '@kbn/evals-plugin/server';
+import type {
+  EvaluatorResult,
+  RegisteredEvaluatorDefinition,
+  ToolCallEvidence,
+} from '@kbn/evals-plugin/server';
 import { renderToolCalls, roundEvidenceSchema } from '../render_round';
 import { capExplanation, runJudge } from '../run_judge';
+import { attributeFailures, failureTags, type AttributedFailure } from './attribute_failures';
+import {
+  detectFailures,
+  FAILURE_CAUSES,
+  type DetectedFailure,
+  type FailureCause,
+  type SubjectKind,
+} from './failure_causes';
 import {
   MAX_SUMMARY_CHARS,
   TOOL_CALL_HEALTH_TOOL_NAME,
   toolCallHealthOutputSchema,
   toolCallHealthPrompt,
+  type ToolCallHealthOutput,
 } from './prompt';
 
 /**
@@ -21,6 +34,9 @@ import {
  * investigations: the same calls were flagged, at about half the prompt size.
  */
 const MAX_FIELD_CHARS = 2_000;
+
+/** Failures named in the explanation; the tags count every one. */
+const MAX_GUIDANCE_NOTES = 2;
 
 type Score = EvaluatorResult['scores'][number];
 
@@ -64,13 +80,76 @@ const callsScore = (
   explanation: explain(calls, summary, noun),
 });
 
+const KNOWN_CAUSES: ReadonlySet<string> = new Set(FAILURE_CAUSES);
+
+const SUBJECT_KINDS: Partial<Record<FailureCause, SubjectKind>> = {
+  unresolved_reference: 'variable',
+  command_not_found: 'command',
+  missing_path: 'path',
+  query_error: 'query_word',
+};
+
+/**
+ * The model's cause for each failed call the rules didn't explain. A subject the call's arguments
+ * don't contain is dropped, so a made-up name can't be traced to our text.
+ */
+const modelFailures = (
+  causes: ToolCallHealthOutput['failure_causes'],
+  failed: readonly number[],
+  explained: ReadonlySet<number>,
+  steps: readonly ToolCallEvidence[]
+): DetectedFailure[] => {
+  const seen = new Set<number>();
+  return (causes ?? []).flatMap(({ call, cause, subject }) => {
+    if (
+      !failed.includes(call) ||
+      explained.has(call) ||
+      seen.has(call) ||
+      !KNOWN_CAUSES.has(cause)
+    ) {
+      return [];
+    }
+    seen.add(call);
+    const name = subject?.trim().replace(/^\$\{?|\}$/g, '');
+    const subjectKind = SUBJECT_KINDS[cause as FailureCause];
+    const inCall = name && JSON.stringify(steps[call - 1]?.arguments ?? '').includes(name);
+    return [
+      {
+        call,
+        cause: cause as FailureCause,
+        ...(inCall && subjectKind ? { subject: name, subjectKind } : {}),
+      },
+    ];
+  });
+};
+
+/** What our own guidance got wrong, or warned about in vain, for the explanation. */
+const guidanceNotes = (failures: readonly AttributedFailure[]): string[] => {
+  const seen = new Set<string>();
+  return failures.flatMap(({ call, subject, source, foundIn, silent }) => {
+    if (!subject || seen.has(subject)) return [];
+    if (source === 'our_text') {
+      seen.add(subject);
+      const hidden = silent ? ', hidden by a fallback' : '';
+      return [
+        `call ${call} used \`${subject}\` from ${foundIn[0]}, which the sandbox lacked${hidden}`,
+      ];
+    }
+    if (source === 'our_warning') {
+      seen.add(subject);
+      return [`call ${call} tripped on \`${subject}\` despite the warning in ${foundIn[0]}`];
+    }
+    return [];
+  });
+};
+
 export const toolCallHealthJudge: RegisteredEvaluatorDefinition = {
   name: 'nightshift_tool_call_health',
-  version: '1.0.0',
+  version: '1.1.0',
   kind: 'llm',
   direction: 'minimize',
   description:
-    'Reference-free: how many tool calls of a nightshift investigation failed and how many returned no data, counting a "successful" response that did not achieve the call\'s purpose.',
+    'Reference-free: how many tool calls of a nightshift investigation failed and how many returned no data, counting a "successful" response that did not achieve the call\'s purpose. Tags the failed calls with their causes and whether our own guidance led to them.',
   evidenceSchema: roundEvidenceSchema,
   async evaluate({ round, inferenceClient }) {
     if (!inferenceClient) {
@@ -103,9 +182,38 @@ export const toolCallHealthJudge: RegisteredEvaluatorDefinition = {
     // A call is failed or empty, never both.
     const empty = toCallNumbers(output.empty_calls, callCount, new Set(failed));
 
+    // The rules read exit codes and error bodies; the model explains the failed calls they miss.
+    // The count stays the model's, while the rules also catch a name a fallback hid.
+    const detected = detectFailures(round.steps);
+    const explained = new Set(detected.map(({ call }) => call));
+    const failures = attributeFailures(
+      [...detected, ...modelFailures(output.failure_causes, failed, explained, round.steps)],
+      round.steps
+    );
+    const tags = failureTags(failures);
+    const notes = guidanceNotes(failures).slice(0, MAX_GUIDANCE_NOTES);
+
+    const failedScore = callsScore(
+      'tool_calls_failed',
+      'failed',
+      failed,
+      output.failed_summary,
+      callCount
+    );
+
     return {
       scores: [
-        callsScore('tool_calls_failed', 'failed', failed, output.failed_summary, callCount),
+        {
+          ...failedScore,
+          ...(notes.length > 0
+            ? {
+                explanation: capExplanation(
+                  `Our guidance: ${notes.join('; ')}. ${failedScore.explanation}`
+                ),
+              }
+            : {}),
+          ...(tags.length > 0 ? { metadata: { tags } } : {}),
+        },
         callsScore('tool_calls_empty', 'no-data', empty, output.empty_summary, callCount),
       ],
     };

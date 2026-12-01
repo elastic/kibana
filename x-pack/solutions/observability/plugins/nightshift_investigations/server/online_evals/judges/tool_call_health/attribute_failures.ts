@@ -1,0 +1,91 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ToolCallEvidence } from '@kbn/evals-plugin/server';
+import { findInText, findWarningsAbout, OUR_AGENT_TEXT, type AgentText } from './agent_text';
+import { FAILURE_CAUSES, REMOTE_CAUSES, toResults, type DetectedFailure } from './failure_causes';
+
+/**
+ * Who a failure points at. `our_text` is the one to fix in code: our guidance names something
+ * the sandbox didn't have. `our_warning` means our guidance already warns about it and the agent
+ * still tripped, so rewording it again is unlikely to help.
+ */
+export const FAILURE_SOURCES = [
+  'our_text',
+  'our_warning',
+  'customer_text',
+  'environment',
+  'agent',
+] as const;
+
+export type FailureSource = (typeof FAILURE_SOURCES)[number];
+
+export interface AttributedFailure extends DetectedFailure {
+  source: FailureSource;
+  /** Where the agent read the name, for `our_text`, `our_warning` and `customer_text`. */
+  foundIn: string[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Skills the agent loaded in this round: guidance the customer wrote. */
+const loadedSkillText = (steps: readonly ToolCallEvidence[]): AgentText[] =>
+  steps
+    .filter(({ tool_id: toolId }) => toolId?.endsWith('load_skill'))
+    .flatMap(({ result }) => toResults(result))
+    .flatMap((item) => {
+      const data = isRecord(item) ? item.data : undefined;
+      if (!isRecord(data) || typeof data.content !== 'string') return [];
+      const skillId = isRecord(data.skill) ? data.skill.id : undefined;
+      return [{ source: `skill ${String(skillId ?? '')}`.trim(), text: data.content }];
+    });
+
+export const attributeFailures = (
+  failures: readonly DetectedFailure[],
+  steps: readonly ToolCallEvidence[],
+  ourText: readonly AgentText[] = OUR_AGENT_TEXT
+): AttributedFailure[] => {
+  const customerText = loadedSkillText(steps);
+  return failures.map((failure) => {
+    const { cause, subject, subjectKind } = failure;
+    if (REMOTE_CAUSES.has(cause)) {
+      return { ...failure, source: 'environment', foundIn: [] };
+    }
+    if (subject && subjectKind === 'query_word') {
+      const warnings = findWarningsAbout(ourText, subject);
+      return warnings.length > 0
+        ? { ...failure, source: 'our_warning', foundIn: warnings }
+        : { ...failure, source: 'agent', foundIn: [] };
+    }
+    if (subject && subjectKind && subjectKind !== 'query_word') {
+      const asCommand = subjectKind === 'command';
+      const inOurs = findInText(ourText, subject, { asCommand });
+      if (inOurs.length > 0) {
+        return { ...failure, source: 'our_text', foundIn: inOurs };
+      }
+      const inCustomer = findInText(customerText, subject, { asCommand });
+      if (inCustomer.length > 0) {
+        return { ...failure, source: 'customer_text', foundIn: inCustomer };
+      }
+    }
+    return { ...failure, source: 'agent', foundIn: [] };
+  });
+};
+
+/** One tag per cause and per source, from fixed vocabularies, so no customer text gets in. */
+export const failureTags = (failures: readonly AttributedFailure[]): string[] => [
+  ...new Set([
+    ...failures.map(({ cause }) => `cause:${cause}`),
+    ...failures.map(({ source }) => `source:${source}`),
+  ]),
+];
+
+export const FAILURE_TAGS: readonly string[] = [
+  ...FAILURE_CAUSES.map((cause) => `cause:${cause}`),
+  ...FAILURE_SOURCES.map((source) => `source:${source}`),
+];
