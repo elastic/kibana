@@ -30,6 +30,27 @@ const NIGHTSHIFT_NO_ACCESS_ROLE: KibanaRole = {
   kibana: [{ base: [], feature: { advancedSettings: ['read'] }, spaces: ['*'] }],
 };
 
+const RECONCILE_WORKFLOW_PATH =
+  'api/workflows/workflow/system-nightshift-detection-reconcile-default';
+const WORKFLOWS_API_VERSION = { 'elastic-api-version': '2023-10-31' } as const;
+
+/** Managed workflows can't be edited, only turned on and off. */
+const setReconcileWorkflowEnabled = async ({
+  apiClient,
+  cookieHeader,
+  enabled,
+}: {
+  apiClient: ApiClientFixture;
+  cookieHeader: Record<string, string>;
+  enabled: boolean;
+}) => {
+  const response = await apiClient.put(RECONCILE_WORKFLOW_PATH, {
+    headers: { ...COMMON_HEADERS, ...cookieHeader, ...WORKFLOWS_API_VERSION },
+    body: { enabled },
+  });
+  expect(response).toHaveStatusCode(200);
+};
+
 const readStrategies = (
   apiClient: ApiClientFixture,
   cookieHeader: Record<string, string>,
@@ -47,14 +68,21 @@ apiTest.describe(
     let adminCookie: Record<string, string>;
     let ruleId: string;
 
-    // A managed rule of Known failures, which the space's detection account lists. Nothing
-    // reconciles the space during the spec, so the rule stays until teardown.
+    // A managed rule of Known failures, which the space's detection account lists.
     apiTest.beforeAll(async ({ apiClient, apiServices, samlAuth, config }) => {
       if (!config.isCloud) {
         await setNightshiftEnabled(apiServices, true);
       }
       await apiServices.spaces.create({ id: OTHER_SPACE_ID, name: OTHER_SPACE_ID });
       ({ cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin'));
+
+      // A source change earlier in the suite starts the reconcile workflow, which deletes every
+      // managed rule no strategy wants, this one included. Off, with any run it has pending cancelled.
+      await setReconcileWorkflowEnabled({ apiClient, cookieHeader: adminCookie, enabled: false });
+      const cancelled = await apiClient.post(`${RECONCILE_WORKFLOW_PATH}/executions/cancel`, {
+        headers: { ...COMMON_HEADERS, ...adminCookie, ...WORKFLOWS_API_VERSION },
+      });
+      expect(cancelled).toHaveStatusCode(200);
 
       const created = await apiClient.post(RULES_PATH, {
         headers: { ...COMMON_HEADERS, ...adminCookie },
@@ -81,6 +109,7 @@ apiTest.describe(
       await apiClient.delete(`${RULES_PATH}/${ruleId}`, {
         headers: { ...COMMON_HEADERS, ...adminCookie },
       });
+      await setReconcileWorkflowEnabled({ apiClient, cookieHeader: adminCookie, enabled: true });
       await apiServices.spaces.delete(OTHER_SPACE_ID);
       if (!config.isCloud) {
         await setNightshiftEnabled(apiServices, null);
