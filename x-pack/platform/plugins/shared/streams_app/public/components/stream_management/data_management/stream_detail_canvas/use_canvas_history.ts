@@ -30,12 +30,6 @@ interface UseCanvasHistoryArgs<NodeType extends Node, EdgeType extends Edge, Ext
 export interface CanvasHistory<Extra = unknown> {
   /** Capture the current state BEFORE a mutating action so it can be undone. */
   record: () => void;
-  /** Remember the current canvas until a later save succeeds or fails. */
-  hold: () => void;
-  /** Keep the held snapshot as an undo step. */
-  commit: () => void;
-  /** Drop the held snapshot. */
-  discard: () => void;
   undo: () => void;
   redo: () => void;
   /** Clear the stacks, e.g. when the underlying data is reloaded. */
@@ -44,6 +38,8 @@ export interface CanvasHistory<Extra = unknown> {
   rebase: (update: (extra: Extra) => Extra) => void;
   canUndo: boolean;
   canRedo: boolean;
+  /** Changes on every Undo and Redo, so the graph sync runs even when the unit stays the same. */
+  restoreCount: number;
 }
 
 export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, Extra>({
@@ -61,6 +57,7 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
 
   const [past, setPast] = useState<Array<Snapshot<NodeType, EdgeType, Extra>>>([]);
   const [future, setFuture] = useState<Array<Snapshot<NodeType, EdgeType, Extra>>>([]);
+  const [restoreCount, setRestoreCount] = useState(0);
 
   const pastRef = useRef(past);
   pastRef.current = past;
@@ -73,9 +70,6 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
   // nodes, and that write can look like a new edit. Hold the lock until this
   // commit's effects have run, then release it so the next real edit is recorded.
   const isApplyingRef = useRef(false);
-  // A create is undone only after its save succeeds. Hold the pre-create canvas
-  // here, and ignore other history writes until that save settles.
-  const heldRef = useRef<Snapshot<NodeType, EdgeType, Extra> | null>(null);
 
   useEffect(() => {
     isApplyingRef.current = false;
@@ -91,34 +85,13 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
   }, []);
 
   const record = useCallback(() => {
-    if (isApplyingRef.current || heldRef.current) {
+    if (isApplyingRef.current) {
       return;
     }
     const snapshot = captureSnapshot();
     setPast((stack) => [...stack, snapshot].slice(-HISTORY_LIMIT));
     setFuture([]);
   }, [captureSnapshot]);
-
-  const hold = useCallback(() => {
-    if (isApplyingRef.current || heldRef.current) {
-      return;
-    }
-    heldRef.current = captureSnapshot();
-  }, [captureSnapshot]);
-
-  const commit = useCallback(() => {
-    const held = heldRef.current;
-    if (!held) {
-      return;
-    }
-    heldRef.current = null;
-    setPast((stack) => [...stack, held].slice(-HISTORY_LIMIT));
-    setFuture([]);
-  }, []);
-
-  const discard = useCallback(() => {
-    heldRef.current = null;
-  }, []);
 
   const undo = useCallback(() => {
     const stack = pastRef.current;
@@ -129,6 +102,7 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
     const previous = stack[stack.length - 1];
     setFuture([...futureRef.current, captureSnapshot()]);
     setPast(stack.slice(0, -1));
+    setRestoreCount((count) => count + 1);
     setNodes(previous.nodes);
     setEdges(previous.edges);
     onRestoreRef.current(previous.extra);
@@ -143,13 +117,13 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
     const next = stack[stack.length - 1];
     setPast([...pastRef.current, captureSnapshot()]);
     setFuture(stack.slice(0, -1));
+    setRestoreCount((count) => count + 1);
     setNodes(next.nodes);
     setEdges(next.edges);
     onRestoreRef.current(next.extra);
   }, [captureSnapshot, setNodes, setEdges]);
 
   const reset = useCallback(() => {
-    heldRef.current = null;
     setPast([]);
     setFuture([]);
   }, []);
@@ -161,21 +135,16 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
     });
     setPast((stack) => stack.map(apply));
     setFuture((stack) => stack.map(apply));
-    if (heldRef.current) {
-      heldRef.current = apply(heldRef.current);
-    }
   }, []);
 
   return {
     record,
-    hold,
-    commit,
-    discard,
     undo,
     redo,
     reset,
     rebase,
     canUndo: past.length > 0,
     canRedo: future.length > 0,
+    restoreCount,
   };
 }

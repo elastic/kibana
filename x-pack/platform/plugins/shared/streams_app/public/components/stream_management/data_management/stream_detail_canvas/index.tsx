@@ -59,11 +59,11 @@ import { ConnectionTargetsProvider } from './nodes/connection_handle';
 import { CanvasToolbar } from './canvas_toolbar';
 import { CanvasReadOnlyProvider } from './canvas_read_only_context';
 import { UnitReadOnlyCallout } from '../../../streams_layout/unit_read_only_callout';
-import { applyLayout, getConnectedNodeIds } from './layout';
-import { getGraphNodeIds, syncCanvasNodeMetadata, syncCanvasEdgeData } from './sync_graph_nodes';
+import { applyLayout } from './layout';
 import { useCanvasKeyboardShortcuts } from './use_canvas_a11y';
 import { useCanvasHistory } from './use_canvas_history';
 import { useCloseRemovedDestinationFlyout } from './use_close_removed_destination_flyout';
+import { useSyncCanvasGraph } from './use_sync_canvas_graph';
 import { useStagedSourceConnectedDestinationIds } from './use_staged_source_connected_destination_ids';
 import { useSyncStatsWithSavedUnit } from './use_sync_stats_with_saved_unit';
 import { IndexInspectFlyout } from '../../../index_inspect/index_inspect_flyout';
@@ -383,7 +383,7 @@ function StreamsCanvasInner() {
     },
     [changeUnitConnection, nodePositions, restoreNodePositions, unitDefinition]
   );
-  const { record, reset, rebase, undo, redo, canUndo, canRedo } = useCanvasHistory({
+  const { record, reset, rebase, undo, redo, canUndo, canRedo, restoreCount } = useCanvasHistory({
     nodes,
     edges,
     extra: {
@@ -409,92 +409,18 @@ function StreamsCanvasInner() {
     [changeUnitConnection, record]
   );
 
-  // Tidy newly placed flyout nodes once. Undo and Redo restore their positions.
-  const seenFlyoutStagedUnitRef = useRef<Unit>();
-
-  const graphNodeIdsRef = useRef('');
-  const graphEdgeIdsRef = useRef('');
-  const knownNodeIdsRef = useRef<ReadonlySet<string>>(new Set());
-
-  useEffect(() => {
-    const isFlyoutStage =
-      flyoutStagedUnit === unitDefinition && seenFlyoutStagedUnitRef.current !== flyoutStagedUnit;
-    if (isFlyoutStage) {
-      seenFlyoutStagedUnitRef.current = flyoutStagedUnit;
-    }
-    const isUserEdit = userEditUnitRef.current === unitDefinition || isFlyoutStage;
-    if (userEditUnitRef.current === unitDefinition) {
-      userEditUnitRef.current = undefined;
-    }
-    const nextNodeIds = getGraphNodeIds(graph.nodes);
-    const nextEdgeIds = graph.edges.map((edge) => edge.id).join('\n');
-    if (graphNodeIdsRef.current === nextNodeIds) {
-      setNodes((current) => syncCanvasNodeMetadata(current, graph.nodes));
-      if (graphEdgeIdsRef.current !== nextEdgeIds) {
-        graphEdgeIdsRef.current = nextEdgeIds;
-        setEdges(graph.edges);
-      } else {
-        setEdges((current) => syncCanvasEdgeData(current, graph.edges));
-      }
-      return;
-    }
-    graphNodeIdsRef.current = nextNodeIds;
-    graphEdgeIdsRef.current = nextEdgeIds;
-
-    const knownNodeIds = knownNodeIdsRef.current;
-    knownNodeIdsRef.current = new Set(graph.nodes.map((node) => node.id));
-
-    const positionedNodes = graph.nodes.map((node) => {
-      const storedPosition = nodePositionsRef.current[node.id];
-      return storedPosition ? { ...node, position: storedPosition } : node;
-    });
-    setEdges(graph.edges);
-
-    // A routing or processing node placed on a line makes that flow one column
-    // longer, so tidy the flow it joined as "Tidy up selection" would with that
-    // flow selected. Other flows keep their positions. Only an edit on this canvas
-    // or a routing or processing flyout save places a node: one that the initial load, undo,
-    // redo or a reload brings in keeps its stored position.
-    const placedNodeIds = new Set(
-      isUserEdit
-        ? graph.nodes
-            .filter(
-              ({ id, type }) =>
-                (type === ROUTING_NODE_TYPE || type === PROCESSING_NODE_TYPE) &&
-                !knownNodeIds.has(id)
-            )
-            .map(({ id }) => id)
-        : []
-    );
-    if (placedNodeIds.size === 0) {
-      setNodes(positionedNodes);
-      return;
-    }
-
-    // Tidy from where the nodes are on screen right now, as the menu action does.
-    const liveNodesById = new Map(liveNodesRef.current.map((node) => [node.id, node]));
-    const liveNodes = positionedNodes.map((node) => {
-      const liveNode = liveNodesById.get(node.id);
-      return liveNode
-        ? { ...node, position: liveNode.position, measured: liveNode.measured }
-        : node;
-    });
-    const flowNodeIds = getConnectedNodeIds(placedNodeIds, graph.edges);
-    // The placed node is not on screen yet, so keep the flow where its other nodes are.
-    const tidiedNodes = applyLayout(liveNodes, graph.edges, {
-      onlyIds: flowNodeIds,
-      anchorIds: new Set([...flowNodeIds].filter((id) => !placedNodeIds.has(id))),
-    });
-    setNodes(tidiedNodes);
-    // Store the tidied positions so the next graph change does not undo them.
-    updateNodePositions(
-      Object.fromEntries(
-        tidiedNodes
-          .filter(({ id }) => flowNodeIds.has(id))
-          .map(({ id, position }) => [id, position])
-      )
-    );
-  }, [graph, unitDefinition, flyoutStagedUnit, setNodes, setEdges, updateNodePositions]);
+  useSyncCanvasGraph({
+    graph,
+    unitDefinition,
+    flyoutStagedUnit,
+    restoreCount,
+    nodePositionsRef,
+    liveNodesRef,
+    userEditUnitRef,
+    setNodes,
+    setEdges,
+    updateNodePositions,
+  });
 
   // Tracks whether a pointer drag is in progress so we snapshot each gesture
   // exactly once.
