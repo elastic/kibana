@@ -2,6 +2,8 @@
 
 The investigation plugin and the offline investigation suite select their judges from [the registry](src/registry.ts). Each runner selects its existing judges there. For identical investigation evidence and judge responses, the evaluators produce the same scores as before.
 
+See [Adding a Nightshift investigation judge](AGENTS.md) for instructions on choosing runners, registering a new judge and testing it.
+
 Keep each judge's implementation, prompts and tests together. Choose its folder by which runners use it.
 
 | Folder | What belongs here |
