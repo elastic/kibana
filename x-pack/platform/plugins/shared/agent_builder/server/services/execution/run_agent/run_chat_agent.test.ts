@@ -15,6 +15,7 @@ import type {
 import {
   AgentExecutionMode,
   ChatEventType,
+  ConversationAccessControlMode,
   ConversationOriginType,
   ConversationRoundStatus,
   ConversationRoundStepType,
@@ -504,7 +505,9 @@ describe('runDefaultAgentMode', () => {
       );
 
       expect(selectToolsMock).toHaveBeenCalledWith(
-        expect.objectContaining({ capabilities: { attachmentTools: false, apiTools: true } })
+        expect.objectContaining({
+          capabilities: { attachmentTools: false, apiTools: true, bashTool: true },
+        })
       );
     });
 
@@ -518,7 +521,9 @@ describe('runDefaultAgentMode', () => {
       );
 
       expect(selectToolsMock).toHaveBeenCalledWith(
-        expect.objectContaining({ capabilities: { attachmentTools: true, apiTools: true } })
+        expect.objectContaining({
+          capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
+        })
       );
     });
   });
@@ -717,6 +722,45 @@ describe('runDefaultAgentMode', () => {
       expect(updaterPassedToTools()).toBeUndefined();
       expect(context.conversationClient.patchMetadata).not.toHaveBeenCalled();
     });
+  });
+
+  it('passes the access control of the conversation to the after-execution hooks', async () => {
+    const context = createAgentHandlerContextMock();
+    jest.spyOn(context.modelProvider, 'getDefaultModel').mockResolvedValue({
+      connector: { name: 'test-connector' },
+      chatModel: {} as any,
+    } as any);
+    context.toolManager.getToolIdMapping.mockReturnValue(new Map());
+    context.toolManager.getDynamicToolIds.mockReturnValue([]);
+    getPendingTurnMock.mockReturnValue(undefined);
+    selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+    prepareConversationMock.mockResolvedValue({
+      timeline: [],
+      nextInput: { message: 'hello', attachments: [] },
+      attachments: [],
+      attachmentTypes: [],
+      attachmentStateManager: context.attachmentStateManager,
+    } as any);
+    extractRoundMock.mockResolvedValue(createRound({ id: 'round-1' }));
+    createAgentGraphMock.mockReturnValue({ streamEvents: jest.fn(() => []) } as any);
+    const accessControl = { access_mode: ConversationAccessControlMode.Public, entries: [] };
+
+    await runDefaultAgentMode(
+      {
+        nextInput: { message: 'hello' },
+        agentConfiguration: { tools: [] } as any,
+        conversation: createEmptyConversation({ id: 'conv-1', access_control: accessControl }),
+      },
+      context
+    );
+
+    expect(context.hooks.run).toHaveBeenCalledWith(
+      HookLifecycle.afterExecution,
+      expect.objectContaining({
+        conversationId: 'conv-1',
+        conversationAccessControl: accessControl,
+      })
+    );
   });
 
   it('passes an image resolver built from the attachment state manager to the prompt factory', async () => {
