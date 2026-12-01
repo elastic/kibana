@@ -41,6 +41,19 @@ if [[ "$TARGET" == "stateful" ]]; then
   CONFIGS+=("${STATEFUL_ONLY_CONFIGS[@]}")
 fi
 
+# Name `startFleetServer()` gives the container: `dev-fleet-server.<port>`.
+FLEET_SERVER_CONTAINER="dev-fleet-server.8220"
+
+# A fixture setup that times out never stops its Fleet Server. The next config would reuse that
+# container, which is still tied to the previous config's Elasticsearch, and no host could enroll.
+remove_leftover_fleet_server() {
+  if docker container inspect "$FLEET_SERVER_CONTAINER" >/dev/null 2>&1; then
+    echo "Removing leftover Fleet Server container $FLEET_SERVER_CONTAINER"
+    docker rm --force "$FLEET_SERVER_CONTAINER" >/dev/null ||
+      echo "Could not remove Fleet Server container $FLEET_SERVER_CONTAINER"
+  fi
+}
+
 upload_events_if_available() {
   if [[ "${SCOUT_REPORTER_ENABLED:-}" =~ ^(1|true)$ ]]; then
     if [ -d ".scout/reports" ] && [ "$(ls -A .scout/reports 2>/dev/null)" ]; then
@@ -76,6 +89,8 @@ for CONFIG_PATH in "${CONFIGS[@]}"; do
   echo "--- Scout EDR Real Fleet Tests"
   echo "Config: $CONFIG_PATH"
   echo "Mode: --arch $ARCH --domain $DOMAIN"
+
+  remove_leftover_fleet_server
 
   start=$(date +%s)
 
