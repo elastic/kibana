@@ -154,6 +154,10 @@ export default class CiStatsJestReporter extends BaseReporter {
     }
 
     const wallDurationMs = Date.now() - this.startTime;
+    if (this.maxWorkers > 1) {
+      this.group.meta.maxWorkers = this.maxWorkers;
+      this.group.meta.wallDurationMs = wallDurationMs;
+    }
     this.group.durationMs =
       this.maxWorkers > 1 && wallDurationMs > 0 && this.totalTestFileRuntimeMs > wallDurationMs
         ? Math.round(

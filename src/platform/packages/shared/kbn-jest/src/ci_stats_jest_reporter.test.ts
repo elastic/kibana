@@ -88,6 +88,7 @@ describe('CiStatsJestReporter', () => {
         expect.objectContaining({
           group: expect.objectContaining({
             durationMs: Math.round(4_000 * Math.pow(10_000 / 4_000, 0.75)),
+            meta: { maxWorkers: 6, wallDurationMs: 4_000 },
           }),
         })
       );
