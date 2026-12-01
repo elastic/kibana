@@ -31,6 +31,7 @@ export const INITIAL_LIST_RESPONSE: ListResponse = {
     totalMs: 0,
   },
   unavailableColumns: [],
+  unsupportedMetrics: [],
 };
 
 export type EntityListResult = FetchResult<ListResponse>;
