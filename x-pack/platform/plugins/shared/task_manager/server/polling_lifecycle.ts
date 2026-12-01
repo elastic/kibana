@@ -130,6 +130,7 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
   private poller: TaskPoller<string, TimedFillPoolResult>;
   private started = false;
   private stopped = false;
+  private areESAndSOAvailable = false;
   private readonly executionControlService: TaskExecutionControlService;
   private executionControlSubscription?: Subscription;
   private backpressureSubscription?: Subscription;
@@ -324,6 +325,9 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
       pollInterval$: this.pollIntervalConfiguration$,
       claimNudge$: claimNudgeService?.claimNudge$,
       backpressure$: claimNudgeSuppressed$,
+      // Claiming needs ES and SO, so skip cycles while they are unavailable instead of failing each one.
+      // Pausing rather than stopping the poller keeps its poll interval backoff if their status flaps.
+      isPaused: () => !this.areESAndSOAvailable,
       getCapacity: () => {
         const capacity = this.pool.availableCapacity();
         if (!capacity) {
@@ -343,16 +347,29 @@ export class TaskPollingLifecycle implements ITaskEventEmitter<TaskLifecycleEven
 
     this.subscribeToPoller(this.poller.events$);
 
-    elasticsearchAndSOAvailability$.subscribe((areESAndSOAvailable) => {
-      if (areESAndSOAvailable && !this.started) {
-        // set synchronously so repeat availability emissions (e.g. ES
-        // reconnects) can never trigger a second reconciliation or poller start
-        this.started = true;
-        // fire-and-forget: reconcileAndStartPolling never rejects (it handles
-        // its own errors) and starts the poller when it settles
-        void this.reconcileAndStartPolling();
-      }
-    });
+    elasticsearchAndSOAvailability$
+      .pipe(distinctUntilChanged())
+      .subscribe((areESAndSOAvailable) => {
+        this.areESAndSOAvailable = areESAndSOAvailable;
+        if (areESAndSOAvailable && !this.started) {
+          // set synchronously so repeat availability emissions (e.g. ES
+          // reconnects) can never trigger a second reconciliation or poller start
+          this.started = true;
+          // fire-and-forget: reconcileAndStartPolling never rejects (it handles
+          // its own errors) and starts the poller when it settles
+          void this.reconcileAndStartPolling();
+        } else if (this.started && !this.stopped) {
+          if (areESAndSOAvailable) {
+            this.logger.info(
+              'Elasticsearch and saved objects are available, resuming task claiming.'
+            );
+          } else {
+            this.logger.warn(
+              'Elasticsearch or saved objects are unavailable, pausing task claiming until they are available again.'
+            );
+          }
+        }
+      });
   }
 
   private handleExecutionControlTransition(

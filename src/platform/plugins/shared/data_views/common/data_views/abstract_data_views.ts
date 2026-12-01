@@ -29,8 +29,6 @@ import { metaUnitsToFormatter } from './meta_units_to_formatter';
 
 import type { DataViewAttributes, FieldAttrs, FieldAttrSet } from '..';
 
-import type { DataViewField } from '../fields';
-
 interface SavedObjectBody {
   fieldAttrs?: string;
   title?: string;
@@ -141,30 +139,33 @@ export abstract class AbstractDataView {
 
     // it's importing field attributes when a data view is imported from a spec and those attributes aren't provided in the fieldAttrs
     const extractedFieldAttrs = spec?.fields
-      ? Object.entries(spec.fields).reduce((acc, [key, value]) => {
-          const attrs: FieldAttrSet = {};
-          let hasAttrs = false;
+      ? Object.entries(spec.fields).reduce(
+          (acc, [key, value]) => {
+            const attrs: FieldAttrSet = {};
+            let hasAttrs = false;
 
-          if (value.count) {
-            attrs.count = value.count;
-            hasAttrs = true;
-          }
+            if (value.count) {
+              attrs.count = value.count;
+              hasAttrs = true;
+            }
 
-          if (value.customLabel) {
-            attrs.customLabel = value.customLabel;
-            hasAttrs = true;
-          }
+            if (value.customLabel) {
+              attrs.customLabel = value.customLabel;
+              hasAttrs = true;
+            }
 
-          if (value.customDescription) {
-            attrs.customDescription = value.customDescription;
-            hasAttrs = true;
-          }
+            if (value.customDescription) {
+              attrs.customDescription = value.customDescription;
+              hasAttrs = true;
+            }
 
-          if (hasAttrs) {
-            acc[key] = attrs;
-          }
-          return acc;
-        }, {} as Record<string, FieldAttrSet>)
+            if (hasAttrs) {
+              acc[key] = attrs;
+            }
+            return acc;
+          },
+          {} as Record<string, FieldAttrSet>
+        )
       : {};
 
     this.allowNoIndex = spec?.allowNoIndex || false;
@@ -268,7 +269,9 @@ export abstract class AbstractDataView {
    * Provide a field, get its formatter
    * @param field field to get formatter for
    */
-  getFormatterForField(field: DataViewField | DataViewField['spec']): FieldFormat {
+  getFormatterForField(
+    field: Pick<FieldSpec, 'name' | 'type' | 'esTypes' | 'defaultFormatter'>
+  ): FieldFormat {
     const fieldFormat = this.getFormatterForFieldNoDefault(field.name);
     if (fieldFormat) {
       return fieldFormat;

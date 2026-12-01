@@ -121,7 +121,7 @@ export const parseEsqlResolutionScoreRow =
       number,
       string | string[],
       string | string[],
-      string
+      string,
     ];
 
     // No source counts here: base scoring already counted these alerts, so counting them again

@@ -30,6 +30,7 @@ import {
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
 import { createWorkflowsInboxProvider } from './inbox/workflows_inbox_provider';
+import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
 import { WorkflowPagesService } from './pages/workflow_pages_service';
 import { registerConnectorEventTriggers } from './triggers/register_connector_event_triggers';
 import type {
@@ -42,15 +43,12 @@ import type {
 import { registerUISettings } from './ui_settings';
 import { stepSchemas } from '../common/step_schemas';
 
-export class WorkflowsPlugin
-  implements
-    Plugin<
-      WorkflowsServerPluginSetup,
-      WorkflowsServerPluginStart,
-      WorkflowsServerPluginSetupDeps,
-      WorkflowsServerPluginStartDeps
-    >
-{
+export class WorkflowsPlugin implements Plugin<
+  WorkflowsServerPluginSetup,
+  WorkflowsServerPluginStart,
+  WorkflowsServerPluginSetupDeps,
+  WorkflowsServerPluginStartDeps
+> {
   private readonly logger: Logger;
   private config: WorkflowsManagementConfig;
   private readonly kibanaVersion: string;
@@ -74,7 +72,15 @@ export class WorkflowsPlugin
   ) {
     this.logger.debug('Workflows Management: Setup');
 
-    registerUISettings(core, plugins);
+    registerUISettings(core, plugins, { pagesEnabled: this.config.pages.enabled });
+    registerLibraryEventTypes(core.analytics);
+    if (plugins.usageCollection) {
+      registerLibraryUsageCollector({
+        usageCollection: plugins.usageCollection,
+        libraryConfig: this.config.library,
+        getStartServices: core.getStartServices,
+      });
+    }
 
     plugins.features?.registerKibanaFeature(
       getWorkflowsManagementFeatureConfig({ pagesEnabled: this.config.pages.enabled })
@@ -144,6 +150,7 @@ export class WorkflowsPlugin
       spaces,
       workflowsService,
       audit,
+      analytics: core.analytics,
     });
 
     core.http.registerRouteHandlerContext<WorkflowsRequestHandlerContext, 'workflowsManagement'>(

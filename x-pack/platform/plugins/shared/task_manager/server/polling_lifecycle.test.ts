@@ -269,6 +269,111 @@ describe('TaskPollingLifecycle', () => {
       expect(resetInFlightTasksMock).toHaveBeenCalledTimes(1);
     });
 
+    test('pauses polling while the ES and SavedObjects services are unavailable and resumes when they are available again', async () => {
+      clock.restore();
+      const elasticsearchAndSOAvailability$ = new Subject<boolean>();
+      const pollingLifecycle = new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        config: { ...taskManagerOpts.config, poll_interval: 100 },
+        elasticsearchAndSOAvailability$,
+      });
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'polling started',
+          () => mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length > 0
+        )
+      ).toBe(true);
+
+      taskManagerLogger.warn.mockClear();
+      elasticsearchAndSOAvailability$.next(false);
+      const callsAfterPause =
+        mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length;
+
+      await delay(300);
+      expect(mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable).toHaveBeenCalledTimes(
+        callsAfterPause
+      );
+      expect(taskManagerLogger.warn).toHaveBeenCalledWith(
+        'Elasticsearch or saved objects are unavailable, pausing task claiming until they are available again.'
+      );
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'polling resumed',
+          () =>
+            mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length >
+            callsAfterPause
+        )
+      ).toBe(true);
+      expect(resetInFlightTasksMock).toHaveBeenCalledTimes(1);
+      pollingLifecycle.stop();
+    });
+
+    test('waits for the ES and SavedObjects services to be available again if they become unavailable during the startup task reconciliation', async () => {
+      clock.restore();
+      let resolveReconciliation: () => void = () => {};
+      resetInFlightTasksMock.mockReturnValue(
+        new Promise<void>((resolve) => {
+          resolveReconciliation = resolve;
+        })
+      );
+      const elasticsearchAndSOAvailability$ = new Subject<boolean>();
+      const pollingLifecycle = new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        config: { ...taskManagerOpts.config, poll_interval: 100 },
+        elasticsearchAndSOAvailability$,
+      });
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'reconciliation started',
+          () => resetInFlightTasksMock.mock.calls.length > 0
+        )
+      ).toBe(true);
+      elasticsearchAndSOAvailability$.next(false);
+
+      resolveReconciliation();
+      await delay(100);
+      expect(mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable).not.toHaveBeenCalled();
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'polling started',
+          () => mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length > 0
+        )
+      ).toBe(true);
+      expect(resetInFlightTasksMock).toHaveBeenCalledTimes(1);
+      pollingLifecycle.stop();
+    });
+
+    test('keeps the polling schedule when the ES and SavedObjects availability flaps', async () => {
+      clock.restore();
+      const elasticsearchAndSOAvailability$ = new Subject<boolean>();
+      new TaskPollingLifecycle({ ...taskManagerOpts, elasticsearchAndSOAvailability$ });
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'polling started',
+          () => mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length > 0
+        )
+      ).toBe(true);
+
+      elasticsearchAndSOAvailability$.next(false);
+      elasticsearchAndSOAvailability$.next(true);
+      elasticsearchAndSOAvailability$.next(false);
+      elasticsearchAndSOAvailability$.next(true);
+      await delay(100);
+
+      // a restarted poller would claim immediately instead of waiting for the next poll interval
+      expect(mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable).toHaveBeenCalledTimes(1);
+    });
+
     test('provides TaskClaiming with the capacity available when strategy = CLAIM_STRATEGY_MGET', () => {
       const elasticsearchAndSOAvailability$ = new Subject<boolean>();
       new TaskPollingLifecycle({
@@ -342,6 +447,35 @@ describe('TaskPollingLifecycle', () => {
       resolveReconciliation();
       await delay(100);
       expect(mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable).not.toHaveBeenCalled();
+    });
+
+    test('does not resume polling on ES and SavedObjects availability changes after stop() is called', async () => {
+      clock.restore();
+      const elasticsearchAndSOAvailability$ = new Subject<boolean>();
+      const pollingLifecycle = new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        config: { ...taskManagerOpts.config, poll_interval: 100 },
+        elasticsearchAndSOAvailability$,
+      });
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'polling started',
+          () => mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length > 0
+        )
+      ).toBe(true);
+
+      pollingLifecycle.stop();
+      const callsAfterStop =
+        mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length;
+      elasticsearchAndSOAvailability$.next(false);
+      elasticsearchAndSOAvailability$.next(true);
+
+      await delay(300);
+      expect(mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable).toHaveBeenCalledTimes(
+        callsAfterStop
+      );
     });
   });
 

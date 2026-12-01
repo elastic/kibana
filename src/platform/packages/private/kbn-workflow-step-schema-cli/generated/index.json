@@ -10,6 +10,7 @@
     ".azure-blob",
     ".bedrock",
     ".bigquery",
+    ".bitdefender_gravityzone",
     ".box",
     ".brave-search",
     ".buildkite",
@@ -173,6 +174,21 @@
     "bigquery.getQueryResults",
     "bigquery.listDatasets",
     "bigquery.runQuery",
+    "bitdefender_gravityzone.addToBlocklist",
+    "bitdefender_gravityzone.deleteQuarantineItem",
+    "bitdefender_gravityzone.getBlocklistItems",
+    "bitdefender_gravityzone.getEndpoint",
+    "bitdefender_gravityzone.getTask",
+    "bitdefender_gravityzone.isolateEndpoint",
+    "bitdefender_gravityzone.listGroups",
+    "bitdefender_gravityzone.listPolicies",
+    "bitdefender_gravityzone.listQuarantineItems",
+    "bitdefender_gravityzone.quarantineFile",
+    "bitdefender_gravityzone.removeFromBlocklist",
+    "bitdefender_gravityzone.restoreEndpointFromIsolation",
+    "bitdefender_gravityzone.restoreQuarantineItem",
+    "bitdefender_gravityzone.scanEndpoint",
+    "bitdefender_gravityzone.searchEndpoints",
     "box.aiExtractFreeform",
     "box.aiExtractStructuredFromMetadataTemplate",
     "box.aiQaHub",
@@ -261,12 +277,16 @@
     "console",
     "context-engine.applyDreamChanges",
     "context-engine.applyDreamRelationships",
+    "context-engine.applyMaintenanceChanges",
     "context-engine.createKi",
     "context-engine.deleteKi",
+    "context-engine.gatherMaintenance",
     "context-engine.getDreamingStatus",
     "context-engine.getFeedbackContext",
-    "context-engine.readTraceTranscripts",
+    "context-engine.readSessionMemories",
+    "context-engine.readSessionTranscripts",
     "context-engine.recordImprovements",
+    "context-engine.recordMaintenanceRun",
     "context-engine.updateKi",
     "context-engine.verifyKi",
     "d3security.run",
@@ -294,6 +314,7 @@
     "datadog.searchLogs",
     "datadog.unmuteMonitor",
     "datadog.updateIncident",
+    "digital-experience.getScorecardReport",
     "dropbox.callTool",
     "dropbox.createSharedLink",
     "dropbox.getFileContent",
@@ -875,6 +896,7 @@
     "shodan.searchHosts",
     "significantEvents.classifyDetections",
     "significantEvents.resolveModel",
+    "significantEvents.resolveWrittenDetections",
     "slack",
     "slack2.addReaction",
     "slack2.askQuestion",
@@ -1001,6 +1023,7 @@
     "waitForApproval",
     "waitForInput",
     "while",
+    "workflow.awaitExecutions",
     "workflow.execute",
     "workflow.executeAsync",
     "workflow.fail",
@@ -1110,11 +1133,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "ee6589e0ed4fdb9d9b956996472514642a898ed5edf30e000f5f9dbc38756400"
+      "sha256": "b7d8a88e497082b23649041a077f86c3f79cf76fce3f4a33c95928828111a75f"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "6b075a35e8479cd3114245ee64ec477b466c75f69ca9c8339dd42ba97ed407c3"
+      "sha256": "70e4449b9cf8fbbb2863693177a03db6cb82a413bacce8acdacef4fe0d0d2368"
     }
   }
 }
