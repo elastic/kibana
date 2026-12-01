@@ -298,7 +298,7 @@ describe('createSessionMemoryService', () => {
         id,
         '@timestamp': timestamp,
         ...overrides,
-      } as StoredSessionMemory);
+      }) as StoredSessionMemory;
     const input = {
       space: 'default',
       aiIndexId: 'ops-memory',
@@ -395,6 +395,27 @@ describe('createSessionMemoryService', () => {
 
       expect(memories).toEqual([]);
       expect(next).toEqual({ revisedAt: '2026-11-09T01:00:00.000Z', id: 'memory-2' });
+    });
+
+    it('leaves a memory revised again past the cursor for the read that reaches that revision', async () => {
+      esClient.search
+        .mockResolvedValueOnce(
+          searchResponse([
+            revision('memory-1', '2026-11-09T01:00:00.000Z'),
+            revision('memory-2', '2026-11-09T01:01:00.000Z'),
+          ])
+        )
+        .mockResolvedValueOnce(
+          searchResponse([
+            revision('memory-1', '2026-11-09T05:00:00.000Z'),
+            revision('memory-2', '2026-11-09T01:01:00.000Z'),
+          ])
+        );
+
+      const { memories, next } = await service.readRevised({ ...input, size: 2 });
+
+      expect(memories.map(({ id }) => id)).toEqual(['memory-2']);
+      expect(next).toEqual({ revisedAt: '2026-11-09T01:01:00.000Z', id: 'memory-2' });
     });
 
     it('reads nothing more when nothing was revised', async () => {
