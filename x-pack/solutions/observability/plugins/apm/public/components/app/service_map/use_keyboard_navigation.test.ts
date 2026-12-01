@@ -62,7 +62,7 @@ function createEdge(source: string, target: string): ServiceMapEdge {
 const container = document.createElement('div');
 container.tabIndex = 0;
 
-// A key is pressed on the element that has the focus, and bubbles up to the document.
+// A key is pressed on the element that has the focus, and bubbles up through the map.
 const dispatchKey = (event: KeyboardEvent) =>
   (document.activeElement ?? document).dispatchEvent(event);
 
@@ -1200,7 +1200,7 @@ describe('useKeyboardNavigation', () => {
 
     const press = (key: string) =>
       act(() => {
-        dispatchKey(new KeyboardEvent('keydown', { key, bubbles: true }));
+        dispatchKey(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
       });
 
     beforeEach(() => {
@@ -1319,28 +1319,18 @@ describe('useKeyboardNavigation', () => {
       expect(onNodeSelect).not.toHaveBeenCalled();
     });
 
-    it('acts in the map the key was pressed in, even if something moves the focus meanwhile', () => {
-      const onNodeSelect = jest.fn();
-      const onNodeSelectOther = jest.fn();
-      // Registered first, so it runs before the handlers of the maps.
-      const moveFocus = () => otherElements.a.focus();
-      document.addEventListener('keydown', moveFocus);
-      renderHook(() => useKeyboardNavigation({ ...defaultProps, nodes, onNodeSelect }));
-      renderHook(() =>
-        useKeyboardNavigation({
-          ...defaultProps,
-          containerRef: { current: otherContainer },
-          nodes,
-          onNodeSelect: onNodeSelectOther,
-        })
-      );
+    it('claims the key before the listeners of the document, such as the one that leaves fullscreen', () => {
+      const seenByDocument: boolean[] = [];
+      const onDocumentKeyDown = (event: KeyboardEvent) =>
+        seenByDocument.push(event.defaultPrevented);
+      document.addEventListener('keydown', onDocumentKeyDown);
+      renderHook(() => useKeyboardNavigation({ ...defaultProps, nodes: [group] }));
 
-      elements.a.focus();
-      press('Enter');
-      document.removeEventListener('keydown', moveFocus);
+      elements.shop.focus();
+      press('Escape');
+      document.removeEventListener('keydown', onDocumentKeyDown);
 
-      expect(onNodeSelect).toHaveBeenCalledTimes(1);
-      expect(onNodeSelectOther).not.toHaveBeenCalled();
+      expect(seenByDocument).toEqual([true]);
     });
 
     it('does nothing when the focus is outside every map', () => {
@@ -1372,7 +1362,7 @@ describe('useKeyboardNavigation', () => {
 
   describe('cleanup', () => {
     it('removes event listener on unmount', () => {
-      const removeEventListenerSpy = jest.spyOn(document, 'removeEventListener');
+      const removeEventListenerSpy = jest.spyOn(container, 'removeEventListener');
 
       const { unmount } = renderHook(() => useKeyboardNavigation(defaultProps));
 
