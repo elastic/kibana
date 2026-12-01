@@ -374,7 +374,7 @@ describe('workspace_panel', () => {
     expect(isSaveable()).toBe(false);
   });
 
-  describe('enzyme tests', () => {
+  describe('expression rendering', () => {
     it('should show proper workspace prompts when auto-apply disabled', async () => {
       const framePublicAPI = createMockFramePublicAPI();
       framePublicAPI.datasourceLayers = {

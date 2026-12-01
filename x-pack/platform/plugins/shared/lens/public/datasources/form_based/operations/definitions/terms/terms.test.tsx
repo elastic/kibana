@@ -157,6 +157,7 @@ describe('terms', () => {
 
   beforeEach(() => {
     jest.mocked(EuiComboBox).mockClear();
+    jest.mocked(FieldSelect).mockClear();
     layer = {
       indexPatternId: '1',
       columnOrder: ['col1', 'col2'],
