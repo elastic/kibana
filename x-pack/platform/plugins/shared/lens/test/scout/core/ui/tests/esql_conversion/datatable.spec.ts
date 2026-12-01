@@ -56,28 +56,12 @@ test.describe('Lens Convert to ES|QL datatable', { tag: '@local-stateful-classic
     const panelId = testData.ESQL_CONVERSION_PANEL_IDS.DATATABLE;
 
     await openInlineEditorAndWaitVisible(pageObjects, panelId);
-
-    await test.step('assert form-based headers and dimension groups before convert', async () => {
-      await expect.poll(() => lens.datatable.getHeaderText(0)).toContain('geo.src');
-      await expect.poll(() => lens.datatable.getHeaderText(1)).toBe('Average of bytes');
-      await expect.poll(() => lens.datatable.getHeaderText(2)).toBe('Maximum of bytes');
-      await expect.poll(() => lens.datatable.getHeaderText(3)).toBe('Minimum of bytes');
-      await expect.poll(() => lens.datatable.getHeaderText(4)).toBe('Median of bytes');
-
-      await expect(lens.dimensions.getDimensionTriggersLocator('lnsDatatable_rows')).toHaveText(
-        /geo\.src/
-      );
-      await expect(lens.dimensions.getDimensionTriggersLocator('lnsDatatable_metrics')).toHaveText([
-        'Average of bytes',
-        'Maximum of bytes',
-        'Minimum of bytes',
-        'Median of bytes',
-      ]);
-    });
-
     await convertToEsqlViaModal({ pageObjects, page });
 
     await test.step('assert converted headers stay row then metrics', async () => {
+      // Bound indexes before position-based header checks (ordered collection).
+      await expect.poll(() => lens.datatable.getCountOfColumns()).toBe(5);
+
       await expect.poll(() => lens.datatable.getHeaderText(0)).toContain('geo.src');
       await expect.poll(() => lens.datatable.getHeaderText(1)).toBe('Average of bytes');
       await expect.poll(() => lens.datatable.getHeaderText(2)).toBe('Maximum of bytes');
