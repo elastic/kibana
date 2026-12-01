@@ -22,14 +22,18 @@ export const EMPTY_USAGE: ApplicationUsage = {
   frustratedPages: [],
 };
 
-/** The request for the pages, breakdowns and clicks narrowed by `searchParams`. */
+/**
+ * The request for the pages, breakdowns and clicks narrowed by `searchParams`. `withSegments` also
+ * reads the countries and the vitals of each breakdown row, which only the Overview shows.
+ */
 export const usageRequestOf = (
-  searchParams: OverviewSearchParams
+  searchParams: OverviewSearchParams,
+  { withSegments = false }: { withSegments?: boolean } = {}
 ): ApplicationRequest<ApplicationUsageResponse> => {
   return (apiClient, options) => {
     return apiClient.fetch(
       'GET /internal/digital_experience/applications/{serviceName}/usage',
-      withOverviewFilters(options, searchParams)
+      withOverviewFilters(options, searchParams, withSegments ? { withSegments: 'true' } : {})
     );
   };
 };

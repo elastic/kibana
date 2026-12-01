@@ -14,12 +14,23 @@ export const SESSION_WEIGHT_FIELD = 'digital_experience_session_weight';
 /**
  * `1 / rate` for a document of a session recorded at `rate`, and 1 for one without a rate (an SDK
  * that doesn't report it records every session) or with one outside of (0, 1]: the same rule as
- * the ES|QL queries' (`sessionRateEval`). The field is skipped where no index maps it.
+ * the ES|QL queries' (`sessionRateEval`). The field is skipped where no index maps it, and a rate
+ * an index maps as text ("0.25") is parsed, as `TO_DOUBLE` does, instead of failing the search.
  */
 const WEIGHT_SCRIPT = `
   double weight = 1;
   if (doc.containsKey(params.field) && doc[params.field].size() > 0) {
-    double rate = ((Number) doc[params.field].value).doubleValue();
+    def value = doc[params.field].value;
+    double rate = 0;
+    if (value instanceof Number) {
+      rate = ((Number) value).doubleValue();
+    } else {
+      try {
+        rate = Double.parseDouble(value.toString().trim());
+      } catch (NumberFormatException e) {
+        rate = 0;
+      }
+    }
     if (rate > 0 && rate <= 1) {
       weight = 1 / rate;
     }

@@ -6,6 +6,7 @@
  */
 
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
+import { applicationConditions } from './application_esql';
 import { cleanedValue, TIME_BUCKETS } from './esql_values';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
 import { NULLIFY_UNMAPPED_FIELDS, SOURCE_SESSION_ID_FIELD } from './otel_source_fields';
@@ -15,7 +16,7 @@ import {
   esqlLogConditions,
 } from './overview_filters_esql';
 import { SESSION_RATE_COLUMN, sessionRateEval } from './session_sampling';
-import { applicationConditions, type VitalTrendQueryParams } from './vitals_trend_esql';
+import type { VitalTrendQueryParams } from './vitals_trend_esql';
 
 /** The columns of `sessionsTrendQuery`'s rows. */
 export const SESSIONS_TREND_COLUMNS = { time: 'time', sessions: 'sessions' } as const;

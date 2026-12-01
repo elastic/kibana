@@ -12,6 +12,7 @@ import { usageSearch } from './search_request';
 const PAGE_FIELD = 'digital_experience_filter_pageUrl';
 
 const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
+const SEGMENT_PARAMS = { ...PARAMS, withSegments: true };
 
 const inEnvironment = (request: ReturnType<typeof usageSearch>) => {
   return request.aggs.inEnvironment;
@@ -99,7 +100,7 @@ describe('usageSearch', () => {
   });
 
   it('reads the breakdowns from the fields the filters read, so a row is a value to filter on', () => {
-    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs;
+    const { pageLoads } = inEnvironment(usageSearch(SEGMENT_PARAMS)).aggs;
 
     expect(pageLoads.aggs.browsers.terms).toEqual({
       field: 'digital_experience_filter_browser',
@@ -113,27 +114,43 @@ describe('usageSearch', () => {
       field: 'digital_experience_filter_device',
       size: 10,
     });
-    expect(pageLoads.aggs.countries.terms).toEqual({
+    expect(pageLoads.aggs.countries?.terms).toEqual({
       field: 'digital_experience_filter_country',
       size: 10,
     });
   });
 
   it('reads the vitals and errors of each segment from the same fields, over the vital and error events', () => {
-    const { segmentSignals } = inEnvironment(usageSearch(PARAMS)).aggs;
+    const { segmentSignals } = inEnvironment(usageSearch(SEGMENT_PARAMS)).aggs;
 
-    expect(segmentSignals.filter.bool.filter).toEqual([
+    expect(segmentSignals?.filter.bool.filter).toEqual([
       { terms: { event_name: ['browser.web_vital', 'exception'] } },
     ]);
-    expect(segmentSignals.aggs.browsers.terms).toEqual({
+    expect(segmentSignals?.aggs.browsers.terms).toEqual({
       field: 'digital_experience_filter_browser',
       size: 30,
     });
-    expect(segmentSignals.aggs.countries.terms).toEqual({
+    expect(segmentSignals?.aggs.countries.terms).toEqual({
       field: 'digital_experience_filter_country',
       size: 30,
     });
-    expect(Object.keys(segmentSignals.aggs.devices.aggs)).toEqual(['lcp', 'inp', 'jsErrors']);
+    expect(Object.keys(segmentSignals?.aggs.devices.aggs ?? {})).toEqual([
+      'lcp',
+      'inp',
+      'jsErrors',
+    ]);
+  });
+
+  it('leaves the countries and the signals of the segments out unless asked, as the frustration page shows none', () => {
+    const { pageLoads, segmentSignals } = inEnvironment(usageSearch(PARAMS)).aggs;
+
+    expect(Object.keys(pageLoads.aggs)).toEqual([
+      'topPages',
+      'browsers',
+      'operatingSystems',
+      'devices',
+    ]);
+    expect(segmentSignals).toBeUndefined();
   });
 
   it('counts the clicks by selector with its tag name', () => {

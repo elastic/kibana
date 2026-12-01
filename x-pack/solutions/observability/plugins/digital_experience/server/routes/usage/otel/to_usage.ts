@@ -25,7 +25,7 @@ import type { UsageAggregations } from './search_response';
 
 type Frustration = UsageAggregations['inEnvironment']['frustration'];
 type PageSignals = UsageAggregations['inEnvironment']['pageSignals'];
-type SegmentSignals = UsageAggregations['inEnvironment']['segmentSignals']['browsers'];
+type SegmentSignals = NonNullable<UsageAggregations['inEnvironment']['segmentSignals']>['browsers'];
 
 const NO_PAGE_SIGNALS = { lcpP75Ms: null, inpP75Ms: null, clsP75: null, jsErrors: null };
 
@@ -76,7 +76,7 @@ const toBreakdowns = (logs?: UsageAggregations): Breakdowns => {
     browsers: toItems(pageLoads?.browsers.buckets, segments?.browsers),
     operatingSystems: toItems(pageLoads?.operatingSystems.buckets, segments?.operatingSystems),
     devices: toItems(pageLoads?.devices.buckets, segments?.devices),
-    countries: toItems(pageLoads?.countries.buckets, segments?.countries),
+    countries: toItems(pageLoads?.countries?.buckets, segments?.countries),
   };
 };
 

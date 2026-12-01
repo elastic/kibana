@@ -69,6 +69,14 @@ const frustrationAggs = {
   sessions: { cardinality: { field: SESSION_ID } },
 };
 
+export interface UsageSearchOptions {
+  /**
+   * Also read the countries and the vitals and JS errors of every breakdown row, which only the
+   * Overview shows: they cost a terms aggregation with percentiles per breakdown.
+   */
+  withSegments?: boolean;
+}
+
 /**
  * What users load and do in one application: top pages and breakdowns (navigation timings), top
  * clicks, frustration signals and the web vitals and JS errors of the pages, over the selected
@@ -81,8 +89,9 @@ const frustrationAggs = {
 export const usageSearch = ({
   environment,
   filters = {},
+  withSegments = false,
   ...application
-}: ApplicationSearchParams) => {
+}: ApplicationSearchParams & UsageSearchOptions) => {
   return {
     ...otelSearchDefaults(OTEL_LOGS_INDEX),
     runtime_mappings: filterRuntimeMappings(),
@@ -120,7 +129,9 @@ export const usageSearch = ({
             browsers: { terms: { field: filterFieldOf('browser'), size: TOP_ROWS } },
             operatingSystems: { terms: { field: filterFieldOf('os'), size: TOP_ROWS } },
             devices: { terms: { field: filterFieldOf('device'), size: TOP_ROWS } },
-            countries: { terms: { field: filterFieldOf('country'), size: TOP_ROWS } },
+            ...(withSegments
+              ? { countries: { terms: { field: filterFieldOf('country'), size: TOP_ROWS } } }
+              : {}),
           },
         },
         // The web vitals and JS errors of the top pages, joined to them by the route: they carry
@@ -145,17 +156,21 @@ export const usageSearch = ({
         // The web vitals and JS errors of each browser, system, device and country, joined to the
         // rows of the breakdowns by name: the events carry the resource attributes of their page
         // load, and no URL, so the URL text filter doesn't apply.
-        segmentSignals: {
-          filter: {
-            bool: { filter: termsQuery(OTEL_EVENT_NAME, [EVENT_WEB_VITAL, EVENT_EXCEPTION]) },
-          },
-          aggs: {
-            browsers: segmentSignalsAgg('browser'),
-            operatingSystems: segmentSignalsAgg('os'),
-            devices: segmentSignalsAgg('device'),
-            countries: segmentSignalsAgg('country'),
-          },
-        },
+        ...(withSegments
+          ? {
+              segmentSignals: {
+                filter: {
+                  bool: { filter: termsQuery(OTEL_EVENT_NAME, [EVENT_WEB_VITAL, EVENT_EXCEPTION]) },
+                },
+                aggs: {
+                  browsers: segmentSignalsAgg('browser'),
+                  operatingSystems: segmentSignalsAgg('os'),
+                  devices: segmentSignalsAgg('device'),
+                  countries: segmentSignalsAgg('country'),
+                },
+              },
+            }
+          : {}),
         clicks: {
           ...eventCount(EVENT_USER_ACTION_CLICK),
           aggs: {

@@ -369,7 +369,10 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     () => kpisRequestOf(searchParams, percentileParam),
     [searchParams, percentileParam]
   );
-  const usageRequest = useMemo(() => usageRequestOf(searchParams), [searchParams]);
+  const usageRequest = useMemo(
+    () => usageRequestOf(searchParams, { withSegments: true }),
+    [searchParams]
+  );
   const overview = useApplicationData(serviceName, overviewRequest);
   const kpis = useApplicationData(serviceName, kpisRequest);
   const usage = useApplicationData(serviceName, usageRequest);

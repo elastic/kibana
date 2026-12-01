@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { css } from '@emotion/react';
 import {
   EuiButtonIcon,
   EuiFlexGroup,
@@ -13,6 +14,7 @@ import {
   EuiLink,
   EuiSpacer,
   EuiTitle,
+  useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
@@ -30,8 +32,23 @@ import { BROWSER_LABEL, DEVICE_LABEL, OPERATING_SYSTEM_LABEL } from '../../../..
 import { countryName } from '../../../../utils/country_name';
 import { FILTER_EBT_ELEMENTS, FILTER_LABELS } from './overview_filter_labels';
 
-/** The least width of a breakdown beside the others. */
-const BREAKDOWN_CSS = { minInlineSize: 220 };
+/**
+ * The four breakdowns in a row while they fit, then two by two, and stacked on a narrow page, so
+ * a row is never left with a lone breakdown that fills it. Measured in the width of the panel, not
+ * of the window, as a flyout or the navigation beside the page narrows it.
+ */
+const breakdownGridCss = (gap: string) =>
+  css({
+    display: 'grid',
+    gap,
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    '@container (min-width: 520px)': {
+      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    },
+    '@container (min-width: 1000px)': {
+      gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+    },
+  });
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.breakdowns.title', {
   defaultMessage: 'Browsers, operating systems, devices and countries',
@@ -112,6 +129,7 @@ export function BreakdownsPanel({
   /** Includes the value in the filter, or removes it when it is included already. */
   onSelectFilter: (filter: BreakdownFilterName, value: string) => void;
 }) {
+  const { euiTheme } = useEuiTheme();
   const { pageLoads: totalPageLoads, browsers, operatingSystems, devices, countries } = breakdowns;
 
   const toItems = (
@@ -176,53 +194,54 @@ export function BreakdownsPanel({
       showInstrumentationDocs
       data-test-subj="digitalExperienceOverviewBreakdowns"
     >
-      {/* Side by side while the panel is wide enough, stacked otherwise, whatever the window. */}
-      <EuiFlexGroup gutterSize="xl" wrap>
-        <EuiFlexItem css={BREAKDOWN_CSS}>
-          <Breakdown
-            label={BROWSER_LABEL}
-            items={toItems(
-              browsers,
-              'browser',
-              APPLICATION_OVERVIEW_EBT_ELEMENTS.BROWSER_SESSIONS_LINK
-            )}
-            total={totalPageLoads}
-            data-test-subj="digitalExperienceOverviewBrowsers"
-          />
-        </EuiFlexItem>
-        <EuiFlexItem css={BREAKDOWN_CSS}>
-          <Breakdown
-            label={OPERATING_SYSTEM_LABEL}
-            items={toItems(
-              operatingSystems,
-              'os',
-              APPLICATION_OVERVIEW_EBT_ELEMENTS.OS_SESSIONS_LINK
-            )}
-            total={totalPageLoads}
-            data-test-subj="digitalExperienceOverviewOperatingSystems"
-          />
-        </EuiFlexItem>
-        <EuiFlexItem css={BREAKDOWN_CSS}>
-          <Breakdown
-            label={DEVICE_LABEL}
-            items={toItems(devices, 'device')}
-            total={totalPageLoads}
-            data-test-subj="digitalExperienceOverviewDevices"
-          />
-        </EuiFlexItem>
-        <EuiFlexItem css={BREAKDOWN_CSS}>
-          <Breakdown
-            label={FILTER_LABELS.country}
-            items={toItems(
-              countries,
-              'country',
-              APPLICATION_OVERVIEW_EBT_ELEMENTS.COUNTRY_SESSIONS_LINK
-            )}
-            total={totalPageLoads}
-            data-test-subj="digitalExperienceOverviewCountries"
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <div css={{ containerType: 'inline-size' }}>
+        <div css={breakdownGridCss(euiTheme.size.xl)}>
+          <div>
+            <Breakdown
+              label={BROWSER_LABEL}
+              items={toItems(
+                browsers,
+                'browser',
+                APPLICATION_OVERVIEW_EBT_ELEMENTS.BROWSER_SESSIONS_LINK
+              )}
+              total={totalPageLoads}
+              data-test-subj="digitalExperienceOverviewBrowsers"
+            />
+          </div>
+          <div>
+            <Breakdown
+              label={OPERATING_SYSTEM_LABEL}
+              items={toItems(
+                operatingSystems,
+                'os',
+                APPLICATION_OVERVIEW_EBT_ELEMENTS.OS_SESSIONS_LINK
+              )}
+              total={totalPageLoads}
+              data-test-subj="digitalExperienceOverviewOperatingSystems"
+            />
+          </div>
+          <div>
+            <Breakdown
+              label={DEVICE_LABEL}
+              items={toItems(devices, 'device')}
+              total={totalPageLoads}
+              data-test-subj="digitalExperienceOverviewDevices"
+            />
+          </div>
+          <div>
+            <Breakdown
+              label={FILTER_LABELS.country}
+              items={toItems(
+                countries,
+                'country',
+                APPLICATION_OVERVIEW_EBT_ELEMENTS.COUNTRY_SESSIONS_LINK
+              )}
+              total={totalPageLoads}
+              data-test-subj="digitalExperienceOverviewCountries"
+            />
+          </div>
+        </div>
+      </div>
     </DataPanel>
   );
 }
