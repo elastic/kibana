@@ -45,6 +45,10 @@ describe('mergeStreamsBySchema', () => {
         pattern: 'r:metrics-app.*-default',
         streams: 3,
         metric_fields: 2,
+        metric_families: [
+          { family: 'latency', metrics: 1 },
+          { family: 'requests', metrics: 1 },
+        ],
         entity_values: ['agent', 'allocator', 'billing'],
       },
     ]);

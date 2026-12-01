@@ -152,7 +152,14 @@ export const sharedValuesInColumn = async (
     values,
     pipeline,
     windowMinutes,
-  }: { entityColumn: string; values: string[]; pipeline: string; windowMinutes: number }
+    timeSeries = false,
+  }: {
+    entityColumn: string;
+    values: string[];
+    pipeline: string;
+    windowMinutes: number;
+    timeSeries?: boolean;
+  }
 ): Promise<string[]> => {
   if (!FIELD_NAME.test(entityColumn) || values.length === 0) {
     return [];
@@ -163,7 +170,8 @@ export const sharedValuesInColumn = async (
 | WHERE \`${entityColumn}\` IN (${values.slice(0, MAX_VALUES_PER_QUERY).map(escape).join(', ')})
 | STATS n = COUNT(*) BY \`${entityColumn}\`
 | LIMIT 200`,
-    windowMinutes
+    windowMinutes,
+    { timeSeries }
   );
   const { rows } = await runBudgetedQuery({
     esClient: context.esClient,
@@ -190,7 +198,14 @@ export const findLinks = async (
     entityColumns,
     pipeline,
     windowMinutes,
-  }: { kiValues: KiFieldValue[]; entityColumns: string[]; pipeline: string; windowMinutes: number }
+    timeSeries = false,
+  }: {
+    kiValues: KiFieldValue[];
+    entityColumns: string[];
+    pipeline: string;
+    windowMinutes: number;
+    timeSeries?: boolean;
+  }
 ) => {
   const values = [...new Set(kiValues.map(({ value }) => value))];
   const links: Array<{
@@ -206,7 +221,13 @@ export const findLinks = async (
     let shared: Set<string>;
     try {
       shared = new Set(
-        await sharedValuesInColumn(context, { entityColumn, values, pipeline, windowMinutes })
+        await sharedValuesInColumn(context, {
+          entityColumn,
+          values,
+          pipeline,
+          windowMinutes,
+          timeSeries,
+        })
       );
     } catch {
       // A column the check cannot filter on, or a spent budget, yields no link; it never fails the proposal.

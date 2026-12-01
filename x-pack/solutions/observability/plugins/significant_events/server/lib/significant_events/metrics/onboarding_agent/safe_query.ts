@@ -48,7 +48,10 @@ const commandTexts = (query: string): Array<{ name: string; text: string }> => {
 export const buildSafeQuery = (
   sourceEsql: string,
   pipeline: string,
-  { maxWindowHours = MAX_WINDOW_HOURS }: { maxWindowHours?: number } = {}
+  {
+    maxWindowHours = MAX_WINDOW_HOURS,
+    timeSeries = false,
+  }: { maxWindowHours?: number; timeSeries?: boolean } = {}
 ): string => {
   const trimmed = pipeline.trim().replace(/^\|\s*/, '');
   const commands = commandTexts(`FROM placeholder | ${trimmed}`).slice(1);
@@ -79,7 +82,39 @@ export const buildSafeQuery = (
   } else if (!(Number(/limit\s+(\d+)/i.exec(last.text)?.[1]) <= QUERY_ROW_LIMIT)) {
     throw new UnsafeQueryError(`LIMIT can be ${QUERY_ROW_LIMIT} at most.`);
   }
-  return `${buildMetricsSourceQuery(sourceEsql)}\n| ${commands.map(({ text }) => text).join('\n| ')}`;
+  return `${sourceQuery(sourceEsql, timeSeries)}\n| ${commands.map(({ text }) => text).join('\n| ')}`;
+};
+
+/** The index patterns when the source is a single FROM, otherwise null. */
+const plainSourcePatterns = (sourceEsql: string): string[] | null => {
+  const { root, errors } = Parser.parse(sourceEsql);
+  if (errors.length > 0 || root.commands.length !== 1 || root.commands[0].name !== 'from') {
+    return null;
+  }
+  const patterns = getSourceIndexPatterns(sourceEsql);
+  return patterns.length > 0 ? patterns : null;
+};
+
+// TS reads counters per series (RATE, INCREASE); it needs the source's indices, not its query.
+const sourceQuery = (sourceEsql: string, timeSeries: boolean): string => {
+  if (!timeSeries) {
+    return buildMetricsSourceQuery(sourceEsql);
+  }
+  const patterns = plainSourcePatterns(sourceEsql);
+  if (!patterns) {
+    throw new UnsafeQueryError(
+      'This source cannot be read as time series: its query does more than FROM.'
+    );
+  }
+  return `SET unmapped_fields = "NULLIFY"; TS ${patterns.join(', ')}`;
+};
+
+/** The source with each document's series id (`_tsid`), or null when the source is not a plain FROM. */
+export const buildTsidSourceQuery = (sourceEsql: string): string | null => {
+  const patterns = plainSourcePatterns(sourceEsql);
+  return patterns
+    ? `SET unmapped_fields = "NULLIFY"; FROM ${patterns.join(', ')} METADATA _tsid`
+    : null;
 };
 
 const TIME_RANGE = /@timestamp\s*(>=?|<=?|==)|NOW\(\)/i;
@@ -92,7 +127,8 @@ const TIME_RANGE = /@timestamp\s*(>=?|<=?|==)|NOW\(\)/i;
 export const buildCheckQueries = (
   sourceEsql: string,
   pipeline: string,
-  windowMinutes: number
+  windowMinutes: number,
+  { timeSeries = false }: { timeSeries?: boolean } = {}
 ): { check: string; runnable: string } => {
   const trimmed = pipeline.trim().replace(/^\|\s*/, '');
   const commands = commandTexts(`FROM placeholder | ${trimmed}`).slice(1);
@@ -106,11 +142,11 @@ export const buildCheckQueries = (
   }
   const body = commands.map(({ text }) => text).join('\n| ');
   return {
-    check: `${buildMetricsSourceQuery(sourceEsql)}\n| ${body}`,
+    check: `${sourceQuery(sourceEsql, timeSeries)}\n| ${body}`,
     runnable: buildSafeQuery(
       sourceEsql,
       `WHERE @timestamp > NOW() - ${windowMinutes} minutes\n| ${body}`,
-      { maxWindowHours: 1 }
+      { maxWindowHours: 1, timeSeries }
     ),
   };
 };

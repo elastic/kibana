@@ -33,6 +33,11 @@ export class MetricsOnboardingBudget {
   readonly toolDurations = new Map<string, number>();
   /** The last accepted submission of this run. */
   submission?: { proposals: MetricsProposal[]; rejected: RejectedProposal[] };
+  /** Every submission of this run: what was accepted (by whom the query was written) and why the rest was rejected. */
+  readonly submissions: Array<{
+    accepted: Array<{ metric: string; built_by: MetricsProposal['built_by'] }>;
+    rejected: RejectedProposal[];
+  }> = [];
   /** Results reused across tool calls in one run, such as the dry-run type KIs. */
   readonly cache = new Map<string, Promise<unknown>>();
 

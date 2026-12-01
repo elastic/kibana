@@ -35,6 +35,7 @@ import {
   sharedValuesInColumn,
   toKiFieldValues,
 } from '../../../lib/significant_events/metrics/onboarding_agent/log_entities';
+import { resolveProposalQuery } from '../../../lib/significant_events/metrics/onboarding_agent/proposal_query';
 import { getSourceOverview } from '../../../lib/significant_events/metrics/onboarding_agent/source_overview';
 import {
   metricsProposalSchema,
@@ -167,7 +168,7 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.getKnownDefinitions,
     description:
-      'The known measurement definitions in full: entity fields, formula fields, threshold hint with its documented source, and the check query (esql_pipeline) to reuse. Exact.',
+      'The known measurement definitions in full: entity fields, formula fields, threshold hint with its documented source, and the check query. A proposal reuses one with query kind known_definition and its signal. Exact.',
     schema: noParams,
     run: async (_params, context) => describeKnownDefinitions(context),
   }),
@@ -192,7 +193,7 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.submitProposals,
     description:
-      'Submits the complete list of proposals; the last submission is the result. Runs each check query over its window and verifies each link. Returns accepted and rejected proposals with reasons; fix the rejected ones and submit the full list again.',
+      'Submits the complete list of proposals; the last submission is the result. Code writes each spec query from the field facts, checks that each entity is one series, runs every check query over its window and verifies each link. Returns accepted and rejected proposals with reasons; fix the rejected ones and submit the full list again.',
     schema: lazySchema(() => z.object({ proposals: z.array(metricsProposalSchema).max(40) })),
     countsAgainstBudget: false,
     run: async ({ proposals }, context) => {
@@ -213,15 +214,18 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
         source: context.source,
         proposals,
         maxProposals: context.budget.limits.maxProposals,
+        resolveQuery: (proposal) => resolveProposalQuery(context, proposal),
         verifyLink: async (
           { metric_field: metricField, ki_id: kiId, ki_field: kiField },
-          { esql_pipeline: pipeline, window_minutes: windowMinutes }
+          { window_minutes: windowMinutes },
+          { pipeline, timeSeries }
         ) =>
           (
             await sharedValuesInColumn(context, {
               entityColumn: metricField,
               pipeline,
               windowMinutes,
+              timeSeries,
               values: kiValues
                 .filter((entry) => entry.ki_id === kiId && entry.ki_field === kiField)
                 .map(({ value }) => value),
@@ -230,18 +234,29 @@ export const createMetricsOnboardingTools = (deps: ToolDeps): BuiltinSkillBounde
         findLinks:
           kiValues.length === 0
             ? undefined
-            : ({
-                entity_fields: entityColumns,
-                esql_pipeline: pipeline,
-                window_minutes: windowMinutes,
-              }) => findLinks(context, { kiValues, entityColumns, pipeline, windowMinutes }),
+            : (
+                { entity_fields: entityColumns, window_minutes: windowMinutes },
+                { pipeline, timeSeries }
+              ) =>
+                findLinks(context, {
+                  kiValues,
+                  entityColumns,
+                  pipeline,
+                  windowMinutes,
+                  timeSeries,
+                }),
       });
       // The full proposals stay on the run; the model only needs what was accepted and why not.
       context.budget.submission = { proposals: accepted, rejected };
+      context.budget.submissions.push({
+        accepted: accepted.map(({ metric, built_by: builtBy }) => ({ metric, built_by: builtBy })),
+        rejected,
+      });
       return {
-        accepted: accepted.map(({ metric, window, links }) => ({
+        accepted: accepted.map(({ metric, window, links, built_by: builtBy }) => ({
           metric,
           window,
+          built_by: builtBy,
           ...(links.length > 0 ? { links: links.length } : {}),
         })),
         rejected,
@@ -267,7 +282,7 @@ export const createMetricsExplorationTools = (deps: ToolDeps): BuiltinSkillBound
   defineTool(deps, {
     id: METRICS_ONBOARDING_TOOL_IDS.profileMetrics,
     description:
-      "Profiles up to 20 metrics in one call; one compact card each, computed server side: type and note keys, 24 hour spread (percentiles, or mean where percentiles mislead), p95 over 7 days, datasets, series count for the given dimensions, and the increase per 5 minutes for counters. Use cards as the data's own spread.",
+      "Profiles up to 20 metrics in one call; one compact card each, computed server side: type, note keys, 24 hour spread (percentiles, or mean where percentiles mislead), p95 over 7 days, datasets, entities for the given dimensions and the dimensions that still split them into several series, and for counters their temporality (cumulative or delta, from the data), the right aggregation and the rate per entity. Use cards as the data's own spread.",
     schema: lazySchema(() =>
       z.object({
         metrics: z

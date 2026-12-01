@@ -7,6 +7,8 @@
 
 // Deterministic pruning of a metrics source's fields before the agent sees them.
 
+import { topFamilies } from './metric_families';
+
 const RATE_SUFFIXES = ['.rate', '_rate', '.per_sec', '_per_sec', '.persec', '_persec'];
 
 /** Pairs a field with its rate twin (same name plus a rate suffix) and keeps only the base. */
@@ -48,6 +50,7 @@ export const inactiveReason = ({ count, min, max }: FieldActivity): InactiveReas
 };
 
 const SEPARATORS = ['.', '-', '_', ':'];
+const MAX_STREAM_METRIC_FAMILIES = 8;
 
 const commonPrefix = (values: readonly string[]): string => {
   let prefix = values[0] ?? '';
@@ -69,6 +72,8 @@ export interface StreamFamily {
   pattern: string;
   streams: number;
   metric_fields: number;
+  /** The family's own metric families, largest first. */
+  metric_families: Array<{ family: string; metrics: number }>;
   /** What differs between the streams' names, usually an entity such as a service. */
   entity_values: string[];
 }
@@ -107,6 +112,7 @@ export const mergeStreamsBySchema = (
       pattern: `${prefix}*${suffix}`,
       streams: sorted.length,
       metric_fields: signature.split('|').length,
+      metric_families: topFamilies(signature.split('|'), MAX_STREAM_METRIC_FAMILIES),
       entity_values: sorted
         .map((stream) => stream.slice(prefix.length, stream.length - suffix.length))
         .slice(0, maxValues),

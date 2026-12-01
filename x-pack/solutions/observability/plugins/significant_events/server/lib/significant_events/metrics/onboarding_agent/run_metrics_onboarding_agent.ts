@@ -20,7 +20,11 @@ import { METRICS_ONBOARDING_AGENT_ID } from '../../../../agent_builder/agents/me
 import { METRICS_ONBOARDING_TOOL_IDS } from '../../../../agent_builder/skills/metrics_onboarding';
 import { chatTokenCountFromModelUsage } from '../../features/chat_token_count';
 import type { MetricsProposal, RejectedProposal } from './proposals';
-import { createRunBudget, type MetricsOnboardingBudgetLimits } from './run_budget';
+import {
+  createRunBudget,
+  type MetricsOnboardingBudget,
+  type MetricsOnboardingBudgetLimits,
+} from './run_budget';
 import type { getSourceOverview } from './source_overview';
 
 export interface MetricsOnboardingTraceStep {
@@ -63,6 +67,8 @@ export interface MetricsOnboardingRunResult {
   trace: MetricsOnboardingTraceStep[];
   tokens: ChatCompletionTokenCount;
   token_composition: MetricsOnboardingTokenComposition;
+  /** Every submission: accepted proposals and rejections with their reasons. */
+  submissions: MetricsOnboardingBudget['submissions'];
   /** What source_overview returned to the model, so a run shows what the agent saw. */
   source_overview?: Awaited<ReturnType<typeof getSourceOverview>>;
   budget: ReturnType<ReturnType<typeof createRunBudget>['snapshot']>;
@@ -228,6 +234,7 @@ export const runMetricsOnboardingAgent = async ({
     trace,
     tokens: chatTokenCountFromModelUsage(usage) ?? { ...EMPTY_TOKENS },
     token_composition: tokenComposition,
+    submissions: budget.submissions,
     source_overview: [...results.values()]
       .filter(({ data }) => sameTool(data.tool_id, METRICS_ONBOARDING_TOOL_IDS.sourceOverview))
       .map(({ data }) => data.results.find(({ type }) => type !== 'error')?.data)

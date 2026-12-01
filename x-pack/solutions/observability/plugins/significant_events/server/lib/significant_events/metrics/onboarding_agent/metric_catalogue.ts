@@ -6,7 +6,14 @@
  */
 
 import pLimit from 'p-limit';
+import {
+  COUNTER_AGGREGATION,
+  getCounterTemporality,
+  type CounterTemporality,
+} from './counter_temporality';
 import { getFieldInventory, type InventoryContext, type InventoryField } from './field_inventory';
+import { groupFamilies, matchesFamily, subfamilies } from './metric_families';
+import { findSplittingDimensions } from './proposal_query';
 import type { MetricsOnboardingBudget } from './run_budget';
 import { runBudgetedQuery, type QueryRow } from './run_query';
 import { buildSafeQuery, getSourceIndexPatterns, toEsqlFieldName } from './safe_query';
@@ -25,7 +32,7 @@ export const FIELD_NOTES: Readonly<Record<string, string>> = {
   exponential_histogram: 'A distribution per document. PERCENTILE accepts it.',
   tdigest: 'A distribution per document. PERCENTILE accepts it.',
   counter:
-    'A running total per series. ES|QL rejects MIN, MAX, AVG and PERCENTILE on counter fields: convert first (EVAL v = TO_DOUBLE(field)). Activity is the increase per series over the window (MAX(v) - MIN(v) BY the series fields), not the raw value.',
+    'ES|QL rejects MIN, MAX, AVG, SUM and PERCENTILE on counter fields until converted with TO_DOUBLE. Cumulative or delta decides the aggregation; catalogue fields and profile cards give temporality and aggregation from the data. Never MAX minus MIN. COUNT of an unconverted counter can return no rows at all.',
   gauge: 'A point-in-time value. AVG, MAX and percentiles over samples are meaningful.',
   untyped:
     'The mapping does not say gauge or counter. A large increase_p95 next to a small spread suggests a counter.',
@@ -34,11 +41,6 @@ export const FIELD_NOTES: Readonly<Record<string, string>> = {
 export interface CatalogueContext extends InventoryContext {
   budget: MetricsOnboardingBudget;
 }
-
-const familyOf = (name: string): string => {
-  const parts = name.split('.');
-  return parts.length >= 3 ? parts.slice(0, 2).join('.') : parts[0];
-};
 
 const fieldKind = ({ metric_type: metricType, dimension, numeric }: InventoryField) =>
   metricType ?? (dimension ? 'dimension' : numeric ? 'untyped_numeric' : 'keyword');
@@ -60,34 +62,50 @@ const countBy = (values: string[]) =>
 export const presentNotes = (fields: InventoryField[]) =>
   Object.fromEntries([...new Set(fields.flatMap(noteKeys))].map((key) => [key, FIELD_NOTES[key]]));
 
-const fieldLine = (field: InventoryField) => ({
+const counterFacts = (temporality?: CounterTemporality) =>
+  temporality
+    ? {
+        temporality: temporality.temporality,
+        aggregation: COUNTER_AGGREGATION[temporality.temporality],
+      }
+    : {};
+
+const fieldLine = (field: InventoryField, temporality?: CounterTemporality) => ({
   name: field.name,
   ...(toEsqlFieldName(field.name) !== field.name ? { esql_name: toEsqlFieldName(field.name) } : {}),
   type: field.mapping_types.join('|'),
   kind: fieldKind(field),
   ...(field.rate_field ? { rate_field: field.rate_field } : {}),
   ...(field.steady_value !== undefined ? { steady_value: field.steady_value } : {}),
+  ...counterFacts(temporality),
 });
 
-/** Compact family summary: counts per kind and mapping types, metrics-heavy families first. */
+/**
+ * Compact family summary: names grouped by their leading tokens (dots and underscores alike), with
+ * a metric count, kinds and mapping types. Largest and most varied families first.
+ */
 export const summarizeFamilies = (fields: InventoryField[]) => {
-  const families = new Map<string, InventoryField[]>();
-  for (const field of fields) {
-    const key = familyOf(field.name);
-    families.set(key, [...(families.get(key) ?? []), field]);
-  }
-  const summaries = [...families.entries()]
-    .map(([name, members]) => ({
-      family: name,
-      kinds: countBy(members.map(fieldKind)),
-      types: [...new Set(members.flatMap(({ mapping_types: types }) => types))],
-      metrics: members.filter(({ numeric, dimension }) => numeric && !dimension).length,
-    }))
+  const byName = new Map(fields.map((field) => [field.name, field]));
+  const summaries = [...groupFamilies(fields.map(({ name }) => name)).entries()]
+    .map(([family, names]) => {
+      const members = names.flatMap((name) => byName.get(name) ?? []);
+      const kinds = countBy(members.map(fieldKind));
+      return {
+        family,
+        metrics: members.filter(({ numeric, dimension }) => numeric && !dimension).length,
+        kinds,
+        types: [...new Set(members.flatMap(({ mapping_types: types }) => types))],
+      };
+    })
     .filter(({ metrics, kinds }) => metrics > 0 || (kinds.dimension ?? 0) > 0)
-    .sort((left, right) => right.metrics - left.metrics);
+    .sort(
+      (left, right) =>
+        right.metrics - left.metrics ||
+        Object.keys(right.kinds).length - Object.keys(left.kinds).length
+    );
   return {
     families_total: summaries.length,
-    families: summaries.slice(0, MAX_FAMILIES).map(({ metrics, ...rest }) => rest),
+    families: summaries.slice(0, MAX_FAMILIES),
   };
 };
 
@@ -99,14 +117,23 @@ export const getMetricCatalogue = async (
   const { fields } = await getFieldInventory(context);
   if (field) {
     const match = fields.find(({ name }) => name === field);
-    return match
-      ? { ...fieldLine(match), notes: noteKeys(match).map((key) => FIELD_NOTES[key]) }
-      : { field, error: 'No live field has this name (it may have been pruned).' };
+    if (!match) {
+      return { field, error: 'No live field has this name (it may have been pruned).' };
+    }
+    const temporality = await getCounterTemporality(context, [match.name]);
+    return {
+      ...fieldLine(match, temporality.get(match.name)),
+      notes: noteKeys(match).map((key) => FIELD_NOTES[key]),
+    };
   }
   if (family) {
-    const matching = fields.filter(({ name }) => name === family || name.startsWith(`${family}.`));
-    const metricsFirst = [...matching].sort(
-      (left, right) => Number(right.numeric) - Number(left.numeric)
+    const matching = fields.filter(({ name }) => matchesFamily(name, family));
+    const shown = [...matching]
+      .sort((left, right) => Number(right.numeric) - Number(left.numeric))
+      .slice(0, MAX_FAMILY_FIELDS);
+    const temporality = await getCounterTemporality(
+      context,
+      shown.map(({ name }) => name)
     );
     return {
       family,
@@ -114,17 +141,14 @@ export const getMetricCatalogue = async (
       ...(matching.length > MAX_FAMILY_FIELDS
         ? {
             truncated: true,
-            sub_families: countBy(
-              matching.map(({ name }) =>
-                name
-                  .split('.')
-                  .slice(0, family.split('.').length + 1)
-                  .join('.')
-              )
+            sub_families: subfamilies(
+              matching.map(({ name }) => name),
+              family,
+              MAX_FAMILIES
             ),
           }
         : {}),
-      fields: metricsFirst.slice(0, MAX_FAMILY_FIELDS).map(fieldLine),
+      fields: shown.map((line) => fieldLine(line, temporality.get(line.name))),
     };
   }
   return {
@@ -152,16 +176,20 @@ export interface ProfileRequest {
 
 /**
  * One compact card per metric, computed server side: mapping, spread over 24 hours (and p95 over
- * 7 days), its datasets, series count, and for counters the increase per 5 minutes per series.
+ * 7 days), its datasets, entities and the dimensions that still split them, and for counters
+ * their temporality, the right aggregation and the rate per entity.
  */
 export const profileMetrics = async (context: CatalogueContext, requests: ProfileRequest[]) => {
   const { fields } = await getFieldInventory(context);
   const byName = new Map(fields.map((field) => [field.name, field]));
-  const run = async (pipeline: string): Promise<QueryRow | undefined> =>
+  const run = async (
+    pipeline: string,
+    { timeSeries = false }: { timeSeries?: boolean } = {}
+  ): Promise<QueryRow | undefined> =>
     (
       await runBudgetedQuery({
         esClient: context.esClient,
-        query: buildSafeQuery(context.source.esql, pipeline),
+        query: buildSafeQuery(context.source.esql, pipeline, { timeSeries }),
         budget: context.budget,
         signal: context.signal,
       })
@@ -214,34 +242,62 @@ export const profileMetrics = async (context: CatalogueContext, requests: Profil
       card.error = error instanceof Error ? error.message : String(error);
       return card;
     }
-    if (dims.length > 0) {
+    if (isCounter) {
+      const temporality = (await getCounterTemporality(context, [field])).get(field);
+      Object.assign(card, counterFacts(temporality));
+      if (temporality) {
+        card.temporality_evidence =
+          temporality.basis === 'mapping'
+            ? 'No series changed in the last 10 minutes; cumulative from the counter mapping.'
+            : `${temporality.series_monotonic} of ${temporality.series_checked} changing series only grew over 10 minutes.`;
+      }
+      // Per entity: increase per second for cumulative counters, amount per second for delta ones.
+      const by = dims.length > 0 ? ` BY ${dims.join(', ')}` : '';
       try {
-        const series = await run(
-          `WHERE @timestamp > NOW() - 1 hour AND ${metric} IS NOT NULL${extra}
-| STATS n = COUNT(${value}) BY ${dims.join(', ')}
-| STATS series = COUNT(*)
+        const rate =
+          temporality?.temporality === 'cumulative'
+            ? await run(
+                `WHERE @timestamp > NOW() - 1 hour AND ${metric} IS NOT NULL${extra}
+| STATS rate = SUM(RATE(${metric}))${by}
+| STATS rate_per_s_p50 = PERCENTILE(rate, 50), rate_per_s_p95 = PERCENTILE(rate, 95), entities = COUNT(*)
+| LIMIT 1`,
+                { timeSeries: true }
+              )
+            : temporality?.temporality === 'delta'
+              ? await run(
+                  `WHERE @timestamp > NOW() - 1 hour AND ${metric} IS NOT NULL${extra}
+| STATS amount = SUM(${value})${by}
+| EVAL rate = amount / 3600
+| STATS rate_per_s_p50 = PERCENTILE(rate, 50), rate_per_s_p95 = PERCENTILE(rate, 95), entities = COUNT(*)
 | LIMIT 1`
-        );
-        card.series_1h = series?.series ?? 0;
-      } catch (error) {
-        card.series_error = error instanceof Error ? error.message : String(error);
-      }
-      if (isCounter || !mapping.metric_type) {
-        try {
-          const increase = await run(
-            `WHERE @timestamp > NOW() - 24 hours AND ${metric} IS NOT NULL${extra}
-| STATS increase = MAX(${value}) - MIN(${value}) BY bucket = BUCKET(@timestamp, 5 minutes), ${dims.join(', ')}
-| STATS increase_p50 = PERCENTILE(increase, 50), increase_p95 = PERCENTILE(increase, 95)
-| LIMIT 1`
-          );
-          card.increase_per_5m = {
-            p50: round(increase?.increase_p50),
-            p95: round(increase?.increase_p95),
+                )
+              : undefined;
+        if (rate) {
+          card.rate_per_entity_1h = {
+            p50: round(rate.rate_per_s_p50),
+            p95: round(rate.rate_per_s_p95),
+            entities: rate.entities,
           };
-        } catch {
-          // Not every numeric type supports MAX - MIN; the card stays without it.
         }
+      } catch (error) {
+        card.rate_error = error instanceof Error ? error.message : String(error);
       }
+    }
+    try {
+      const { entities, splitting } = await findSplittingDimensions(context, {
+        fields: [field],
+        entityFields: dimensions.slice(0, 4),
+        filter,
+        windowMinutes: 60,
+        budget: context.budget,
+      });
+      card.entities_1h = entities;
+      // Dimensions that still split one entity into several series: group by them, filter or combine.
+      card.splitting_dimensions = splitting
+        .slice(0, 8)
+        .map(({ dimension, max_values: values }) => `${dimension} (${values})`);
+    } catch (error) {
+      card.series_error = error instanceof Error ? error.message : String(error);
     }
     return card;
   };
@@ -249,7 +305,15 @@ export const profileMetrics = async (context: CatalogueContext, requests: Profil
   const limit = pLimit(PROFILE_CONCURRENCY);
   return {
     cards: await Promise.all(
-      requests.slice(0, MAX_PROFILES).map((request) => limit(() => profile(request)))
+      requests.slice(0, MAX_PROFILES).map((request) =>
+        // One bad request (an unsupported field name) must not fail the other cards.
+        limit(() =>
+          profile(request).catch((error) => ({
+            field: request.field,
+            error: error instanceof Error ? error.message : String(error),
+          }))
+        )
+      )
     ),
     ...(requests.length > MAX_PROFILES ? { skipped: requests.length - MAX_PROFILES } : {}),
   };

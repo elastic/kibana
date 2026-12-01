@@ -10,6 +10,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { ExploreSource } from './known_knowledge';
 import { MetricsOnboardingBudget } from './run_budget';
 import { runBudgetedQuery, type QueryRow } from './run_query';
+import type { ResolvedProposalQuery } from './proposal_query';
 import { buildCheckQueries } from './safe_query';
 
 const text = (max: number) => z.string().max(max);
@@ -32,13 +33,25 @@ export const metricsProposalSchema = lazySchema(() =>
     why: text(1000),
     entity_fields: z.array(text(300)).max(8).describe('Fields that identify one series.'),
     entity_type: text(100).nullable(),
-    metric_type: z.enum(['gauge', 'counter', 'state']),
     unit: text(40),
     direction: z.enum(['higher_is_worse', 'lower_is_worse']),
     bounded: z.boolean(),
-    esql_pipeline: text(4000).describe(
-      'Check query after FROM, with no @timestamp range or NOW(): STATS value = ... BY the entity fields.'
-    ),
+    query: z
+      .object({
+        kind: z.enum(['spec', 'known_definition', 'esql']),
+        field: text(300).optional(),
+        aggregation_intent: z.enum(['level', 'rate', 'ratio', 'state']).optional(),
+        denominator_field: text(300).optional(),
+        filter: text(1000).optional().describe('ES|QL condition that fixes dimensions.'),
+        across: z.array(text(300)).max(8).optional(),
+        combine: z.enum(['sum', 'max', 'min', 'avg']).optional(),
+        signal: text(200).optional(),
+        esql_pipeline: text(4000).optional(),
+        justification: text(1000).optional(),
+      })
+      .describe(
+        'spec: field and aggregation_intent; code writes the query. known_definition: signal (and entity_type). esql: your own check pipeline after FROM, no time range, STATS value = ... BY the entity fields, with a justification why spec cannot express it.'
+      ),
     window_minutes: z.number().int().min(1).max(60),
     suggested_check: z.object({
       kind: z.enum(['fixed_threshold', 'learned_normal', 'change_point', 'state']),
@@ -74,10 +87,11 @@ export type MetricsProposalInput = z.infer<typeof metricsProposalSchema>;
 
 export type MetricsProposalLink = MetricsProposalInput['links'][number];
 
-export interface MetricsProposal extends Omit<
-  MetricsProposalInput,
-  'esql_pipeline' | 'window_minutes' | 'links'
-> {
+export interface MetricsProposal extends Omit<MetricsProposalInput, 'window_minutes' | 'links'> {
+  /** Who wrote the check query, and the field facts code used. */
+  built_by: ResolvedProposalQuery['built_by'];
+  time_series: boolean;
+  facts?: ResolvedProposalQuery['facts'];
   /** Links whose shared values were checked against the metrics source at submission. */
   links: Array<MetricsProposalLink & { verified_shared_count: number; found_by: 'agent' | 'code' }>;
   /** The check query, without a time range. */
@@ -107,6 +121,7 @@ export const validateProposals = async ({
   source,
   proposals,
   maxProposals,
+  resolveQuery,
   verifyLink,
   findLinks,
   signal,
@@ -115,10 +130,19 @@ export const validateProposals = async ({
   source: ExploreSource;
   proposals: MetricsProposalInput[];
   maxProposals: number;
+  /** The check pipeline for a proposal; throws with a reason the agent can act on. */
+  resolveQuery: (proposal: MetricsProposalInput) => Promise<ResolvedProposalQuery>;
   /** Counts the KI's values for ki_field that occur in metric_field. */
-  verifyLink: (link: MetricsProposalLink, proposal: MetricsProposalInput) => Promise<number>;
+  verifyLink: (
+    link: MetricsProposalLink,
+    proposal: MetricsProposalInput,
+    resolved: ResolvedProposalQuery
+  ) => Promise<number>;
   /** Links found in code for an accepted proposal, added to the agent's own. */
-  findLinks?: (proposal: MetricsProposalInput) => Promise<MetricsProposal['links']>;
+  findLinks?: (
+    proposal: MetricsProposalInput,
+    resolved: ResolvedProposalQuery
+  ) => Promise<MetricsProposal['links']>;
   signal?: AbortSignal;
 }): Promise<{ accepted: MetricsProposal[]; rejected: RejectedProposal[] }> => {
   const budget = new MetricsOnboardingBudget({
@@ -149,10 +173,12 @@ export const validateProposals = async ({
       continue;
     }
     try {
+      const resolved = await resolveQuery(proposal);
       const { check, runnable } = buildCheckQueries(
         source.esql,
-        proposal.esql_pipeline,
-        proposal.window_minutes
+        resolved.pipeline,
+        proposal.window_minutes,
+        { timeSeries: resolved.timeSeries }
       );
       const result = await runBudgetedQuery({ esClient, query: runnable, budget, signal });
       if (result.row_count === 0) {
@@ -183,7 +209,7 @@ export const validateProposals = async ({
       const verified: MetricsProposal['links'] = await Promise.all(
         proposal.links.map(async (link) => ({
           ...link,
-          verified_shared_count: await verifyLink(link, proposal),
+          verified_shared_count: await verifyLink(link, proposal, resolved),
           found_by: 'agent' as const,
         }))
       );
@@ -198,17 +224,15 @@ export const validateProposals = async ({
         `${field}|${kiId}`;
       const agentLinks = new Set(verified.map(linkKey));
       const found = findLinks
-        ? (await findLinks(proposal)).filter((link) => !agentLinks.has(linkKey(link)))
+        ? (await findLinks(proposal, resolved)).filter((link) => !agentLinks.has(linkKey(link)))
         : [];
-      const {
-        esql_pipeline: _pipeline,
-        window_minutes: windowMinutes,
-        links: _links,
-        ...rest
-      } = proposal;
+      const { window_minutes: windowMinutes, links: _links, ...rest } = proposal;
       seen.add(key);
       accepted.push({
         ...rest,
+        built_by: resolved.built_by,
+        time_series: resolved.timeSeries,
+        ...(resolved.facts ? { facts: resolved.facts } : {}),
         links: [...verified, ...found],
         esql: check,
         window: `${windowMinutes} minutes`,
