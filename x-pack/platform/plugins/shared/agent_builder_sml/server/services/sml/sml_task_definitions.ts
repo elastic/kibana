@@ -95,17 +95,6 @@ export const registerSmlCrawlerTaskDefinition = ({
             const { smlService, elasticsearch, savedObjects, uiSettings, logger } =
               await getCrawlerDeps();
 
-            const definition = smlService.getTypeDefinition(attachmentType);
-            if (!definition) {
-              logger.warn(
-                `SML crawler task: type definition '${attachmentType}' not found — removing task. Registered types: [${smlService
-                  .listTypeDefinitions()
-                  .map((t) => t.id)
-                  .join(', ')}]`
-              );
-              return { state: {}, shouldDeleteTask: true };
-            }
-
             const soClient = savedObjects.createInternalRepository();
             const uiSettingsClient = uiSettings.asScopedToClient(soClient);
             const experimentalFeaturesEnabled = await uiSettingsClient.get<boolean>(
@@ -119,6 +108,17 @@ export const registerSmlCrawlerTaskDefinition = ({
             }
 
             logger.debug(`SML crawler task starting for type '${attachmentType}'`);
+
+            const definition = smlService.getTypeDefinition(attachmentType);
+            if (!definition) {
+              logger.warn(
+                `SML crawler task: type definition '${attachmentType}' not found — skipping. Registered types: [${smlService
+                  .listTypeDefinitions()
+                  .map((t) => t.id)
+                  .join(', ')}]`
+              );
+              return { state: {} };
+            }
 
             const esClient = elasticsearch.client.asInternalUser;
 
@@ -148,9 +148,39 @@ export const registerSmlCrawlerTaskDefinition = ({
   });
 };
 
+const getSmlCrawlerTaskId = (typeId: string): string => `${SML_CRAWLER_TASK_TYPE}:${typeId}`;
+
+const removeOrphanedSmlCrawlerTasks = async ({
+  taskManager,
+  registeredTaskIds,
+  logger,
+}: {
+  taskManager: TaskManagerStartContract;
+  registeredTaskIds: ReadonlySet<string>;
+  logger: Logger;
+}): Promise<void> => {
+  try {
+    const { docs } = await taskManager.fetch({
+      query: { term: { 'task.taskType': SML_CRAWLER_TASK_TYPE } },
+      size: 100,
+    });
+    const orphanedTaskIds = docs.map(({ id }) => id).filter((id) => !registeredTaskIds.has(id));
+    if (orphanedTaskIds.length === 0) {
+      return;
+    }
+
+    await taskManager.bulkRemove(orphanedTaskIds);
+    logger.info(
+      `Removed SML crawler tasks for unregistered types: [${orphanedTaskIds.join(', ')}]`
+    );
+  } catch (error) {
+    logger.error(`Failed to remove orphaned SML crawler tasks: ${(error as Error).message}`);
+  }
+};
+
 /**
- * Schedule SML crawler tasks for all registered types that provide a `list` hook.
- * Should be called during plugin start.
+ * Schedule SML crawler tasks for all registered types that provide a `list` hook, and remove
+ * tasks for types that are no longer registered. Should be called during plugin start.
  */
 export const scheduleSmlCrawlerTasks = async ({
   taskManager,
@@ -163,8 +193,14 @@ export const scheduleSmlCrawlerTasks = async ({
 }) => {
   const types = smlService.listTypeDefinitions();
 
+  await removeOrphanedSmlCrawlerTasks({
+    taskManager,
+    registeredTaskIds: new Set(types.map(({ id }) => getSmlCrawlerTaskId(id))),
+    logger,
+  });
+
   for (const definition of types) {
-    const taskId = `${SML_CRAWLER_TASK_TYPE}:${definition.id}`;
+    const taskId = getSmlCrawlerTaskId(definition.id);
     const interval = definition.fetchFrequency?.() ?? '10m';
 
     try {

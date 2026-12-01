@@ -48,6 +48,8 @@ const mockGetCrawlerDeps = jest.fn().mockResolvedValue({
 const mockTaskManager = {
   registerTaskDefinitions: jest.fn(),
   ensureScheduled: jest.fn().mockResolvedValue(undefined),
+  fetch: jest.fn().mockResolvedValue({ docs: [] }),
+  bulkRemove: jest.fn().mockResolvedValue(undefined),
 };
 
 const createMockDefinition = (overrides: Partial<SmlTypeDefinition> = {}): SmlTypeDefinition => ({
@@ -88,6 +90,8 @@ describe('sml_task_definitions', () => {
     });
     mockSmlService.listTypeDefinitions.mockReturnValue([]);
     mockSmlService.getCrawler.mockReturnValue(mockCrawler);
+    mockTaskManager.fetch.mockResolvedValue({ docs: [] });
+    mockTaskManager.bulkRemove.mockResolvedValue(undefined);
   });
 
   describe('registerSmlCrawlerTaskDefinition', () => {
@@ -151,29 +155,17 @@ describe('sml_task_definitions', () => {
       });
     });
 
-    it('warns and deletes the task when type definition not found', async () => {
+    it('warns and returns when type definition not found', async () => {
       mockSmlService.getTypeDefinition.mockReturnValue(undefined);
       mockSmlService.listTypeDefinitions.mockReturnValue([{ id: 'dashboard' }]);
 
       const runner = getRegisteredTaskRunner({ attachmentType: 'unknown-type' });
       const result = await runner.run();
 
-      expect(result).toEqual({ state: {}, shouldDeleteTask: true });
+      expect(result).toEqual({ state: {} });
       expect(mockLogger.warn).toHaveBeenCalledWith(
-        "SML crawler task: type definition 'unknown-type' not found — removing task. Registered types: [dashboard]"
+        "SML crawler task: type definition 'unknown-type' not found — skipping. Registered types: [dashboard]"
       );
-      expect(mockCrawler.crawl).not.toHaveBeenCalled();
-    });
-
-    it('deletes the task for an unregistered type even when experimental features are disabled', async () => {
-      mockUiSettingsClient.get.mockResolvedValue(false);
-      mockSmlService.getTypeDefinition.mockReturnValue(undefined);
-
-      const runner = getRegisteredTaskRunner({ attachmentType: 'unknown-type' });
-      const result = await runner.run();
-
-      expect(result).toEqual({ state: {}, shouldDeleteTask: true });
-      expect(mockUiSettingsClient.get).not.toHaveBeenCalled();
       expect(mockCrawler.crawl).not.toHaveBeenCalled();
     });
 
@@ -301,6 +293,72 @@ describe('sml_task_definitions', () => {
       expect(mockLogger.error).toHaveBeenCalledWith(
         "Failed to schedule SML crawler task for type 'visualization': schedule failed"
       );
+    });
+
+    it('removes tasks for types that are no longer registered', async () => {
+      mockSmlService.listTypeDefinitions.mockReturnValue([
+        createMockDefinition({ id: 'visualization' }),
+      ]);
+      mockTaskManager.fetch.mockResolvedValue({
+        docs: [
+          { id: 'agent_builder_sml:sml_crawler:visualization' },
+          { id: 'agent_builder_sml:sml_crawler:rule' },
+          { id: 'agent_builder_sml:sml_crawler:action_policy' },
+        ],
+      });
+
+      await scheduleSmlCrawlerTasks({
+        taskManager: mockTaskManager as unknown as TaskManagerStartContract,
+        smlService: mockSmlService as unknown as SmlService,
+        logger: mockLogger as unknown as Logger,
+      });
+
+      expect(mockTaskManager.fetch).toHaveBeenCalledWith({
+        query: { term: { 'task.taskType': SML_CRAWLER_TASK_TYPE } },
+        size: 100,
+      });
+      expect(mockTaskManager.bulkRemove).toHaveBeenCalledWith([
+        'agent_builder_sml:sml_crawler:rule',
+        'agent_builder_sml:sml_crawler:action_policy',
+      ]);
+      expect(mockTaskManager.ensureScheduled).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'agent_builder_sml:sml_crawler:visualization' })
+      );
+    });
+
+    it('does not remove tasks when every task has a registered type', async () => {
+      mockSmlService.listTypeDefinitions.mockReturnValue([
+        createMockDefinition({ id: 'visualization' }),
+      ]);
+      mockTaskManager.fetch.mockResolvedValue({
+        docs: [{ id: 'agent_builder_sml:sml_crawler:visualization' }],
+      });
+
+      await scheduleSmlCrawlerTasks({
+        taskManager: mockTaskManager as unknown as TaskManagerStartContract,
+        smlService: mockSmlService as unknown as SmlService,
+        logger: mockLogger as unknown as Logger,
+      });
+
+      expect(mockTaskManager.bulkRemove).not.toHaveBeenCalled();
+    });
+
+    it('logs error and still schedules tasks when removing orphaned tasks fails', async () => {
+      mockSmlService.listTypeDefinitions.mockReturnValue([
+        createMockDefinition({ id: 'visualization' }),
+      ]);
+      mockTaskManager.fetch.mockRejectedValue(new Error('fetch failed'));
+
+      await scheduleSmlCrawlerTasks({
+        taskManager: mockTaskManager as unknown as TaskManagerStartContract,
+        smlService: mockSmlService as unknown as SmlService,
+        logger: mockLogger as unknown as Logger,
+      });
+
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Failed to remove orphaned SML crawler tasks: fetch failed'
+      );
+      expect(mockTaskManager.ensureScheduled).toHaveBeenCalledTimes(1);
     });
   });
 });
