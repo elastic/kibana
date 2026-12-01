@@ -177,36 +177,39 @@ describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identit
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
-  it('clears an inherited external ID even when the identity and role ARN already match', async () => {
-    const onUpdate = jest.fn();
-    let latest: NewPackagePolicy | undefined;
-    const packageInfo = packageWithRoleArnVar('role_arn');
-    (packageInfo as { vars: unknown[] }).vars.push({
-      name: 'external_id',
-      type: 'text',
-      title: 'External ID',
-    });
-    const copied = {
-      ...policyWithRoleArnVar('role_arn'),
-      cloud_connector_id: 'connector-1',
-      vars: {
-        role_arn: { type: 'text', value: roleArn },
-        external_id: { type: 'text', value: 'inherited-external-id' },
-      },
-    } as unknown as NewPackagePolicy;
+  it.each([['external_id'], ['aws.credentials.external_id']])(
+    'clears an inherited %s even when the identity and role ARN already match',
+    async (externalIdVar) => {
+      const onUpdate = jest.fn();
+      let latest: NewPackagePolicy | undefined;
+      const packageInfo = packageWithRoleArnVar('role_arn');
+      (packageInfo as { vars: unknown[] }).vars.push({
+        name: externalIdVar,
+        type: 'text',
+        title: 'External ID',
+      });
+      const copied = {
+        ...policyWithRoleArnVar('role_arn'),
+        cloud_connector_id: 'connector-1',
+        vars: {
+          role_arn: { type: 'text', value: roleArn },
+          [externalIdVar]: { type: 'text', value: 'inherited-external-id' },
+        },
+      } as unknown as NewPackagePolicy;
 
-    render(
-      <Host
-        packageInfo={packageInfo}
-        initialPolicy={copied}
-        onUpdate={onUpdate}
-        onPolicy={(policy) => {
-          latest = policy;
-        }}
-      />
-    );
+      render(
+        <Host
+          packageInfo={packageInfo}
+          initialPolicy={copied}
+          onUpdate={onUpdate}
+          onPolicy={(policy) => {
+            latest = policy;
+          }}
+        />
+      );
 
-    await waitFor(() => expect(latest?.vars?.external_id?.value).toBeUndefined());
-    expect(onUpdate).toHaveBeenCalledTimes(1);
-  });
+      await waitFor(() => expect(latest?.vars?.[externalIdVar]?.value).toBeUndefined());
+      expect(onUpdate).toHaveBeenCalledTimes(1);
+    }
+  );
 });

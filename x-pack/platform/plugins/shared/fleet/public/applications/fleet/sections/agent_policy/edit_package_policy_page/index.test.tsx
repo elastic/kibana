@@ -573,7 +573,8 @@ describe('edit package policy page', () => {
     });
   });
 
-  it('does not write var_group selections while a replace-define-step extension owns the define step', async () => {
+  // The package from the default mock, with one var group the policy has no saved selection for.
+  const mockPackageWithVarGroups = () => {
     const getPackageInfo = (sendGetPackageInfoByKey as MockFn).getMockImplementation()!;
     (sendGetPackageInfoByKey as MockFn).mockImplementationOnce(async (...args: unknown[]) => {
       const response = await getPackageInfo(...args);
@@ -597,6 +598,25 @@ describe('edit package policy page', () => {
         },
       };
     });
+  };
+
+  it('writes the derived var_group selections to the policy through the built-in define step', async () => {
+    mockPackageWithVarGroups();
+
+    render();
+
+    // Read from the policy the configure step receives, not from the separately derived prop.
+    // The var group selector's own effect also writes a missing selection, so this guards that the
+    // writes reach the policy on the built-in path; it does not isolate the hook's mount effect.
+    await waitFor(() => {
+      expect(lastStepConfigureProps?.packagePolicy.var_group_selections).toEqual({
+        auth_method: 'api_key',
+      });
+    });
+  });
+
+  it('does not write var_group selections while a replace-define-step extension owns the define step', async () => {
+    mockPackageWithVarGroups();
     let policySeenByExtension: any;
     const RecordingExtension = (props: any) => {
       policySeenByExtension = props.newPolicy;
