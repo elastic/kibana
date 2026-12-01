@@ -5,9 +5,6 @@
  * 2.0.
  */
 
-jest.mock('../routes');
-jest.mock('../usage');
-
 import { BehaviorSubject } from 'rxjs';
 
 import {
