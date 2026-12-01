@@ -10,19 +10,18 @@ import type {
   ConversationRoundStep,
   DynamicToolDefinition,
 } from '@kbn/agent-builder-common';
-import { isToolCallStep } from '@kbn/agent-builder-common';
-import { isOtherResult } from '@kbn/agent-builder-common/tools';
+import { isDynamicToolsResult, isToolCallStep } from '@kbn/agent-builder-common';
 import { historyView, listVisibleUnits, resolveVisibility, unitSteps } from './context_coverage';
 import type { ProcessedConversation } from './prepare_conversation';
 
 /**
- * The ids of the dynamic tools whose definition the model can see: in the `dynamic_tools` field of
- * a tool result the compaction summary does not hide (`load_skill`, or the extra result a SKILL.md
- * read gets), or in the summary's own snapshot.
+ * The ids of the dynamic tools whose definition the model can see: in a `dynamic_tools` result the
+ * compaction summary does not hide (`load_skill`, or the extra result a SKILL.md read gets), or in
+ * the summary's own snapshot.
  *
  * A tool restored from `dynamic_tool_ids` without one would be reachable but undescribed, as for a
- * skill loaded before dynamic tools existed (its `load_skill` result only lists ids): it is left
- * out, and the model loads the skill again when it needs it.
+ * skill loaded before dynamic tools existed (its `load_skill` result carries no definitions): it is
+ * left out, and the model loads the skill again when it needs it.
  */
 export const describedDynamicToolIds = ({
   conversation,
@@ -57,16 +56,8 @@ export const describedDynamicToolIds = ({
   return new Set(definitions.map((definition) => definition.tool_id));
 };
 
-/** The definitions an `other` result carries in its `dynamic_tools` field, as `load_skill` writes them. */
+/** The definitions the step's `dynamic_tools` results carry. */
 const stepToolDefinitions = (step: ConversationRoundStep): DynamicToolDefinition[] =>
   isToolCallStep(step)
-    ? step.results.filter(isOtherResult).flatMap((result) => {
-        const definitions = result.data.dynamic_tools;
-        return Array.isArray(definitions) ? definitions.filter(isDynamicToolDefinition) : [];
-      })
+    ? step.results.filter(isDynamicToolsResult).flatMap((result) => result.data.tools)
     : [];
-
-const isDynamicToolDefinition = (value: unknown): value is DynamicToolDefinition =>
-  typeof value === 'object' &&
-  value !== null &&
-  typeof (value as Partial<DynamicToolDefinition>).tool_id === 'string';

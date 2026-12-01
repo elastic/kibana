@@ -7,7 +7,7 @@
 
 import type { JsonObject } from '@kbn/utility-types';
 import type { UserIdAndName, UserPrincipalType } from '../base/users';
-import type { ToolDefinitionWithSchema, ToolOrigin, ToolType } from '../tools/definition';
+import type { DynamicToolDefinition, ToolOrigin, ToolType } from '../tools/definition';
 import type { ToolResult } from '../tools/tool_result';
 import type { ExecutionStatus, SerializedExecutionError } from '../agents/execution_status';
 import type {
@@ -1099,14 +1099,4 @@ export interface CompactionSummary {
    * is seen through its own tool result. Absent when no dynamic tool was registered.
    */
   dynamic_tools?: DynamicToolDefinition[];
-}
-
-/**
- * A tool reachable through the `execute_dynamic_tool` meta-tool, as written into the transcript.
- * `parameters` is the same JSON schema the provider receives for a natively bound tool.
- */
-export interface DynamicToolDefinition {
-  tool_id: string;
-  description: string;
-  parameters: ToolDefinitionWithSchema['schema'];
 }

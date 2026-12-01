@@ -39,6 +39,7 @@ export {
   createErrorResult,
   createNonInteractiveDeclinedResult,
   createOtherResult,
+  createDynamicToolsResult,
   isToolResultId,
 } from './utils';
 export { describeZodSchema, formatSchemaForLlm } from './schema_utils';

@@ -66,7 +66,10 @@ describe('loadSkillTools', () => {
       ]);
 
       await expect(load({})).resolves.toMatchObject({
-        loadedToolIds: ['registry-1', 'registry-2'],
+        dynamicTools: [
+          expect.objectContaining({ tool_id: 'registry-1' }),
+          expect.objectContaining({ tool_id: 'registry-2' }),
+        ],
       });
     });
 
@@ -74,7 +77,7 @@ describe('loadSkillTools', () => {
       ctx.toolProvider.list.mockResolvedValue([createMockedExecutableTool({ id: 'registry-1' })]);
 
       await expect(load({ requiresAllRegistryTools: false })).resolves.toMatchObject({
-        loadedToolIds: ['registry-1'],
+        dynamicTools: [expect.objectContaining({ tool_id: 'registry-1' })],
       });
     });
   });
@@ -115,7 +118,7 @@ describe('loadSkillTools', () => {
       runContext: ctx.runContext,
     });
 
-    expect(result).toEqual({ loadedToolIds: [], dynamicTools: [] });
+    expect(result).toEqual({ dynamicTools: [] });
     expect(ctx.toolManager.addTools).toHaveBeenCalledWith({
       type: ToolManagerToolType.dynamic,
       source: 'skills',
@@ -179,7 +182,6 @@ describe('loadSkillTools', () => {
         ...dynamicToolsInput,
         logger: ctx.logger,
       });
-      expect(result.loadedToolIds).toEqual(['inline-1', 'registry-1']);
       expect(result.dynamicTools).toEqual([
         {
           tool_id: 'inline-1',

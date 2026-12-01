@@ -7,7 +7,11 @@
 
 import { z } from '@kbn/zod/v4';
 import { internalTools, ToolType } from '@kbn/agent-builder-common';
-import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
+import {
+  createDynamicToolsResult,
+  createErrorResult,
+  createOtherResult,
+} from '@kbn/agent-builder-server';
 import type {
   AgentBuilderAnalytics,
   AgentBuilderTracking,
@@ -29,7 +33,7 @@ const skillParamDescription = `The 'skill' parameter accepts the skill name, the
 const description = `Load a skill.
 
 Returns the skill content, its referenced files, and the tools the skill makes available.
-Loading a skill also registers its specialized tools so you can use them in subsequent calls: 'dynamic_tools' carries their definitions.
+Loading a skill also registers its specialized tools so you can use them in subsequent calls: a 'dynamic_tools' result carries their definitions.
 
 ${skillParamDescription}`;
 
@@ -102,9 +106,8 @@ export const createLoadSkillTool = ({
             name: rc.name,
             path: getSkillReferencedContentAbsolutePath({ skill, referencedContent: rc }),
           })),
-          loaded_tools: loaded.loadedToolIds,
-          ...(loaded.dynamicTools.length > 0 ? { dynamic_tools: loaded.dynamicTools } : {}),
         }),
+        ...(loaded.dynamicTools.length > 0 ? [createDynamicToolsResult(loaded.dynamicTools)] : []),
       ],
     };
   },

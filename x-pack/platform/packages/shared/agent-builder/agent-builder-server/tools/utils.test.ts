@@ -6,13 +6,18 @@
  */
 
 import {
+  type DynamicToolDefinition,
   NON_INTERACTIVE_DECLINED_REASON,
   ToolResultType,
+  isDynamicToolsResult,
   isNonInteractiveDeclinedResult,
+  isOtherResult,
 } from '@kbn/agent-builder-common';
 import {
+  createDynamicToolsResult,
   createErrorResult,
   createNonInteractiveDeclinedResult,
+  createOtherResult,
   getToolResultId,
   isToolResultId,
 } from './utils';
@@ -52,5 +57,27 @@ describe('createNonInteractiveDeclinedResult', () => {
         createErrorResult({ message: 'boom', metadata: { declined_reason: 'user' } })
       )
     ).toBe(false);
+  });
+});
+
+describe('createDynamicToolsResult', () => {
+  const definition: DynamicToolDefinition = {
+    tool_id: 'skill.search',
+    description: 'Search the skill index',
+    parameters: { type: 'object', properties: { query: { type: 'string' } } },
+  };
+
+  it('builds a dynamic tools result carrying the definitions', () => {
+    const result = createDynamicToolsResult([definition]);
+
+    expect(result.type).toBe(ToolResultType.dynamicTools);
+    expect(isToolResultId(result.tool_result_id)).toBe(true);
+    expect(result.data).toEqual({ tools: [definition] });
+  });
+
+  it('is the only result the dynamic tools guard recognises', () => {
+    expect(isDynamicToolsResult(createDynamicToolsResult([definition]))).toBe(true);
+    expect(isDynamicToolsResult(createOtherResult({ tools: [definition] }))).toBe(false);
+    expect(isOtherResult(createDynamicToolsResult([definition]))).toBe(false);
   });
 });

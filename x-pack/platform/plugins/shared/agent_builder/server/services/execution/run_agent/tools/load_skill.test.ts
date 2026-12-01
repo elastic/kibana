@@ -74,9 +74,9 @@ describe('load_skill tool', () => {
         },
         content: 'skill content body',
         referenced_files: [],
-        loaded_tools: [],
       },
     });
+    expect((result.results[0] as any).data).not.toHaveProperty('loaded_tools');
   });
 
   it('resolves hidden skills, since built-in capability skills are hidden from listings', async () => {
@@ -222,7 +222,7 @@ describe('load_skill tool', () => {
       ctx.toolProvider.list.mockResolvedValue([registryTool]);
     });
 
-    it('registers the tools as dynamic tools and returns their definitions', async () => {
+    it('registers the tools as dynamic tools and returns their definitions in a dynamic tools result', async () => {
       const tool = createLoadSkillTool();
       const result = await callHandler(tool, { skill: 'my-skill' }, ctx);
 
@@ -231,37 +231,48 @@ describe('load_skill tool', () => {
         ...dynamicToolsInput,
         logger: ctx.logger,
       });
-      expect((result.results[0] as any).data).toMatchObject({
-        loaded_tools: ['inline-1', 'registry-1'],
-        dynamic_tools: [
-          {
-            tool_id: 'inline-1',
-            description: 'Inline tool',
-            parameters: expect.objectContaining({ required: ['query'] }),
-          },
-          {
-            tool_id: 'registry-1',
-            description: 'Registry tool',
-            parameters: expect.objectContaining({ required: ['id'] }),
-          },
-        ],
+      expect(result.results).toHaveLength(2);
+      expect(result.results[0]).toMatchObject({
+        type: ToolResultType.other,
+        data: { skill: { id: 'test-skill' }, content: 'skill content body' },
+      });
+      expect((result.results[0] as any).data).not.toHaveProperty('loaded_tools');
+      expect((result.results[0] as any).data).not.toHaveProperty('dynamic_tools');
+      expect(result.results[1]).toMatchObject({
+        type: ToolResultType.dynamicTools,
+        data: {
+          tools: [
+            {
+              tool_id: 'inline-1',
+              description: 'Inline tool',
+              parameters: expect.objectContaining({ required: ['query'] }),
+            },
+            {
+              tool_id: 'registry-1',
+              description: 'Registry tool',
+              parameters: expect.objectContaining({ required: ['id'] }),
+            },
+          ],
+        },
       });
     });
 
-    it('omits dynamic_tools when the skill has no tools', async () => {
+    it('returns no dynamic tools result when the skill has no tools', async () => {
       ctx.skills.list.mockResolvedValue([createMockSkill()]);
 
       const tool = createLoadSkillTool();
       const result = await callHandler(tool, { skill: 'my-skill' }, ctx);
 
-      const data = (result.results[0] as any).data;
-      expect(data.loaded_tools).toEqual([]);
-      expect(data).not.toHaveProperty('dynamic_tools');
+      expect(result.results).toHaveLength(1);
+      expect(result.results[0]).toMatchObject({
+        type: ToolResultType.other,
+        data: { skill: { id: 'test-skill' }, content: 'skill content body' },
+      });
     });
 
-    it('describes dynamic_tools', () => {
+    it('describes the dynamic tools result', () => {
       expect(createLoadSkillTool().description).toContain(
-        "'dynamic_tools' carries their definitions"
+        "a 'dynamic_tools' result carries their definitions"
       );
     });
   });

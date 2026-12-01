@@ -162,5 +162,5 @@ export interface ToolManager {
    * Gets the summarizer function for a tool by its internal tool ID.
    * Returns undefined if the tool is not found or has no summarizer.
    */
-  getSummarizer(toolId: string): ToolReturnSummarizerFn | undefined;  
+  getSummarizer(toolId: string): ToolReturnSummarizerFn | undefined;
 }

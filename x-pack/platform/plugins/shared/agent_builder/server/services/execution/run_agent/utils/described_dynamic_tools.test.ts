@@ -23,7 +23,10 @@ const definition = (toolId: string): DynamicToolDefinition => ({
   parameters: { type: 'object', properties: {} },
 });
 
-/** A `load_skill` call, with the definitions of the tools it registered when it has any. */
+/**
+ * A `load_skill` call: the skill result, then a `dynamic_tools` result with the definitions of the
+ * tools it registered when it has any.
+ */
 const loadSkillCall = (id: string, toolIds: string[], { withDefinitions = true } = {}) =>
   ({
     type: ConversationRoundStepType.toolCall,
@@ -34,11 +37,17 @@ const loadSkillCall = (id: string, toolIds: string[], { withDefinitions = true }
       {
         type: ToolResultType.other,
         tool_result_id: `${id}-r`,
-        data: {
-          loaded_tools: toolIds,
-          ...(withDefinitions ? { dynamic_tools: toolIds.map(definition) } : {}),
-        },
+        data: { skill: { id: 'skill' }, content: '' },
       },
+      ...(withDefinitions
+        ? [
+            {
+              type: ToolResultType.dynamicTools,
+              tool_result_id: `${id}-d`,
+              data: { tools: toolIds.map(definition) },
+            },
+          ]
+        : []),
     ],
     progression: [],
   }) as unknown as ToolCallStep;

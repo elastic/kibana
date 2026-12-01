@@ -17,7 +17,7 @@ import type {
 import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
 import { ToolManagerToolType } from '@kbn/agent-builder-server/runner';
 import type { SkillBoundedTool } from '@kbn/agent-builder-server/skills';
-import { ToolOrigin, ToolType } from '@kbn/agent-builder-common';
+import { ToolOrigin, ToolResultType, ToolType } from '@kbn/agent-builder-common';
 import type { AnalyticsService, TrackingService } from '../../telemetry';
 import { createToolHandlerContextMock, type ToolHandlerContextMock } from '../../test_utils/runner';
 import { createMockedExecutableTool } from '../../test_utils/tools';
@@ -590,9 +590,9 @@ describe('createLoadSkillToolsAfterRead', () => {
           results: [
             fileResult,
             expect.objectContaining({
-              type: 'other',
+              type: ToolResultType.dynamicTools,
               data: {
-                dynamic_tools: [
+                tools: [
                   {
                     tool_id: 'inline-1',
                     description: 'Inline tool',

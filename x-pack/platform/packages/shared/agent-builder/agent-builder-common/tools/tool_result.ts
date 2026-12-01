@@ -7,6 +7,7 @@
 
 import type { EsqlEsqlColumnInfo, FieldValue } from '@elastic/elasticsearch/lib/api/types';
 import type { TimeRange } from '../attachments/attachment_types';
+import type { DynamicToolDefinition } from './definition';
 
 export enum ToolResultType {
   resource = 'resource',
@@ -19,6 +20,7 @@ export enum ToolResultType {
   error = 'error',
   fileReference = 'file_reference',
   image = 'image',
+  dynamicTools = 'dynamic_tools',
 }
 
 interface ToolResultTypeDataMap {
@@ -32,6 +34,7 @@ interface ToolResultTypeDataMap {
   [ToolResultType.fileReference]: FileReferenceResultData;
   [ToolResultType.other]: OtherResultData;
   [ToolResultType.image]: ImageResultData;
+  [ToolResultType.dynamicTools]: DynamicToolsResultData;
 }
 
 export type ToolResultDataOf<Type extends ToolResultType> = ToolResultTypeDataMap[Type];
@@ -193,6 +196,19 @@ export interface FileReferenceResultData {
 
 export type FileReferenceResult = ToolResultMixin<ToolResultType.fileReference>;
 
+// dynamic tools
+
+/**
+ * The definitions of the dynamic tools a tool call made available, such as the tools of a loaded
+ * skill. The model reaches them through `execute_dynamic_tool`, so the definitions are its only
+ * description of them: they must reach it whole.
+ */
+export interface DynamicToolsResultData {
+  tools: DynamicToolDefinition[];
+}
+
+export type DynamicToolsResult = ToolResultMixin<ToolResultType.dynamicTools>;
+
 // Type guards
 
 export const isResourceResult = (result: ToolResult): result is ResourceResult => {
@@ -238,6 +254,10 @@ export const isNonInteractiveDeclinedResult = (result: ToolResult): result is Er
 
 export const isFileReferenceResult = (result: ToolResult): result is FileReferenceResult => {
   return result.type === ToolResultType.fileReference;
+};
+
+export const isDynamicToolsResult = (result: ToolResult): result is DynamicToolsResult => {
+  return result.type === ToolResultType.dynamicTools;
 };
 
 export const isVisualizationResult = (result: ToolResult): result is VisualizationResult => {

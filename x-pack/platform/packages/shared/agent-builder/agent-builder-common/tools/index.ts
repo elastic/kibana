@@ -10,6 +10,7 @@ export {
   ToolOrigin,
   type ToolDefinition,
   type ToolDefinitionWithSchema,
+  type DynamicToolDefinition,
   type ToolConfirmationPolicyMode,
   type ToolConfirmationPolicy,
 } from './definition';
@@ -87,6 +88,8 @@ export {
   type VisualizationResult,
   type OtherResult,
   type FileReferenceResult,
+  type DynamicToolsResult,
+  type DynamicToolsResultData,
   NON_INTERACTIVE_DECLINED_REASON,
   isErrorResult,
   isNonInteractiveDeclinedResult,
@@ -97,6 +100,7 @@ export {
   isResourceListResult,
   isVisualizationResult,
   isFileReferenceResult,
+  isDynamicToolsResult,
 } from './tool_result';
 export { type BrowserApiToolMetadata } from './browser_tool_metadata';
 export {

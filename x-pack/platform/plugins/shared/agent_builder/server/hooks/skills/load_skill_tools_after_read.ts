@@ -6,7 +6,7 @@
  */
 
 import type { AfterToolCallHookContext, HookHandlerResult } from '@kbn/agent-builder-server';
-import { createOtherResult, type HookLifecycle } from '@kbn/agent-builder-server';
+import { createDynamicToolsResult, type HookLifecycle } from '@kbn/agent-builder-server';
 import { internalTools } from '@kbn/agent-builder-common/tools';
 import { loadSkillTools } from '../../services/skills/load_skill_tools';
 import { isSkillFileEntry } from '../../services/execution/runner/store/volumes/skills/utils';
@@ -72,7 +72,7 @@ export const createLoadSkillToolsAfterRead = ({
     return {
       toolReturn: {
         ...context.toolReturn,
-        results: [...results, createOtherResult({ dynamic_tools: dynamicTools })],
+        results: [...results, createDynamicToolsResult(dynamicTools)],
       },
     };
   };
