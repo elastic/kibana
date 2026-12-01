@@ -101,6 +101,7 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
 
     expect(steps.map(({ name }) => name)).toEqual([
       'load',
+      'rank_existing',
       'read_existing',
       'consolidate',
       'apply_changes',
@@ -110,6 +111,7 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
       ai_index_id: '{{ consts.ai_index_id }}',
       memories: '${{ steps.load.output.memories }}',
       changes: '${{ steps.consolidate.output.content }}',
+      run_id: '${{ inputs.run_id | default: execution.id }}',
       dry_run: '${{ inputs.dry_run == true }}',
     });
     expect(findStep(steps, 'consolidate')['on-failure']).toEqual({
@@ -265,14 +267,15 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
   });
 
   it('reads the existing facts and entities most like the batch first, not the newest ones', () => {
+    const rankExisting = findStep(render().steps, 'rank_existing').with;
     const readExisting = findStep(render().steps, 'read_existing').with;
-    const bool = readExisting?.query?.bool as {
+    const bool = rankExisting?.query?.bool as {
       filter: Array<Record<string, unknown>>;
       should: Array<Record<string, any>>;
     };
     const engine = createWorkflowLiquidEngine();
     const scope = {
-      inputs: { ids: ['m-1', 'm-2'] },
+      inputs: { ids: ['session-memory:m-1', 'session-memory:m-2'] },
       steps: {
         load: {
           output: {
@@ -287,9 +290,22 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
     const [cited, title, content] = bool.should;
 
     expect(readExisting?._source).toEqual(expect.arrayContaining(['description', 'content']));
+    expect(rankExisting?.size).toBe(300);
+    expect(rankExisting?.sort).toBeUndefined();
+    expect(rankExisting?.collapse).toEqual({ field: 'id' });
     expect(readExisting?.size).toBe(300);
-    expect(readExisting?.sort).toEqual([{ _score: 'desc' }, { updated_at: 'desc' }]);
+    expect(readExisting?.sort).toEqual([{ updated_at: 'desc' }]);
     expect(readExisting?.collapse).toEqual({ field: 'id' });
+    expect(
+      engine.evalValueSync(
+        String((readExisting?.query?.bool?.filter as any[])[0].terms.id).slice(3, -2).trim(),
+        {
+          steps: {
+            rank_existing: { output: { hits: { hits: [{ fields: { id: { first: 'fact-1' } } }] } } },
+          },
+        }
+      )
+    ).toEqual(['fact-1']);
     expect(bool.filter[0]).toEqual({
       bool: {
         should: [
@@ -302,16 +318,16 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
     expect(bool).not.toHaveProperty('minimum_should_match');
     expect(
       engine.evalValueSync(String(cited.terms['references.uri']).slice(3, -2).trim(), scope)
-    ).toEqual(['ki://m-1', 'ki://m-2']);
+    ).toEqual(['session-memory://m-1', 'session-memory://m-2']);
     expect(cited.terms.boost).toBeGreaterThan(1);
-    expect(engine.parseAndRenderSync(title.match.title.query, scope)).toBe('Seat Meal');
-    expect(engine.parseAndRenderSync(content.match.content.query, scope)).toBe(
+    expect(engine.parseAndRenderSync(title.match.title.query, scope).trim()).toBe('Seat Meal');
+    expect(engine.parseAndRenderSync(content.match.content.query, scope).trim()).toBe(
       'Bob wants an aisle seat. Bob is vegetarian.'
     );
   });
 
   it('keeps what it searches by within a bound, however large its memories are', () => {
-    const bool = findStep(render().steps, 'read_existing').with?.query?.bool as {
+    const bool = findStep(render().steps, 'rank_existing').with?.query?.bool as {
       should: Array<Record<string, any>>;
     };
     const memories = Array.from({ length: 100 }, (_, index) => ({

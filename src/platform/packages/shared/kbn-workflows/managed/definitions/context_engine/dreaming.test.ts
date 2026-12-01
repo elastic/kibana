@@ -349,6 +349,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
           'workflow-id': '{{ consts.batch_workflow_id }}',
           inputs: {
             ids: '${{ foreach.item }}',
+            run_id: '${{ execution.id }}',
             dry_run: '${{ inputs.dry_run == true }}',
           },
         },

@@ -179,16 +179,16 @@ export const dreamingTemplateValuesFor = (
 
 const DREAMING_WORKFLOWS = [
   {
-    definitionId: CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
-    label: 'dreaming',
-    workflowIdFor: dreamingWorkflowIdFor,
-    attach: true,
-  },
-  {
     definitionId: CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
     label: 'the dreaming batch workflow',
     workflowIdFor: dreamingBatchWorkflowIdFor,
     attach: false,
+  },
+  {
+    definitionId: CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
+    label: 'dreaming',
+    workflowIdFor: dreamingWorkflowIdFor,
+    attach: true,
   },
   {
     definitionId: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,

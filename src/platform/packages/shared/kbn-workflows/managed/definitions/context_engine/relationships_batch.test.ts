@@ -166,6 +166,7 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     expect(steps.map(({ name }) => name)).toEqual([
       'read_items',
       'items',
+      'rank_entities',
       'read_entities',
       'read_relationships',
       'mentions',
@@ -194,17 +195,26 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
     );
   });
 
-  it('reads the entities most like its items first, not the newest ones', () => {
+  it('ranks the entities most like its items first, then reads their latest revisions', () => {
+    const rank = findStep(batchSteps(), 'rank_entities').with;
     const read = findStep(batchSteps(), 'read_entities').with;
-    const should = read?.query?.bool?.should as Array<{ match: { title: { query: string } } }>;
+    const should = rank?.query?.bool?.should as Array<{ match: { title: { query: string } } }>;
     const engine = createWorkflowLiquidEngine();
     const long = 'word '.repeat(2000);
 
-    expect(read?.size).toBe(300);
-    expect(read?.sort).toEqual([{ _score: 'desc' }, { updated_at: 'desc' }]);
-    expect(read?.query?.bool?.filter).toEqual(
+    expect(rank?.size).toBe(300);
+    expect(rank?.sort).toBeUndefined();
+    expect(rank?.collapse).toEqual({ field: 'id' });
+    expect(rank?.query?.bool?.filter).toEqual(
       expect.arrayContaining([{ prefix: { type: { value: 'entity.' } } }])
     );
+    expect(read?.sort).toEqual([{ updated_at: 'desc' }]);
+    expect(read?.collapse).toEqual({ field: 'id' });
+    expect(
+      evaluate(read?.query?.bool?.filter?.[0]?.terms?.id, {
+        steps: { rank_entities: { output: { hits: { hits: [{ fields: { id: { first: 'e-1' } } }] } } } },
+      })
+    ).toEqual(['e-1']);
     const query = engine.parseAndRenderSync(should[0].match.title.query, {
       variables: { items: [{ title: 'Bob', content: 'Bob lives in Lyon.' }] },
     });
@@ -215,6 +225,23 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
         variables: { items: [{ title: 'Bob', content: long }] },
       }).length
     ).toBeLessThanOrEqual(1000 + 1 + 3000);
+  });
+
+  it('gives each item a share of the search text, so a large first item does not crowd out the rest', () => {
+    const should = findStep(batchSteps(), 'rank_entities').with?.query?.bool?.should as Array<{
+      match: { title: { query: string } };
+    }>;
+    const items = [
+      { title: 'First', content: 'word '.repeat(4000) },
+      { title: 'Second', content: 'Lyon' },
+    ];
+
+    const query = createWorkflowLiquidEngine().parseAndRenderSync(should[0].match.title.query, {
+      variables: { items },
+    });
+
+    expect(query).toContain('Second');
+    expect(query).toContain('Lyon');
   });
 
   it('retries the model call and fails the run otherwise, so the next run links the same items', () => {

@@ -36,6 +36,9 @@ triggers:
           description: The ids of the memories of the batch, as readSessionMemories batched them.
           items:
             type: string
+        run_id:
+          type: string
+          description: The execution of the run the batch belongs to, which names the facts the batches of the run write.
         dry_run:
           type: boolean
           default: false
@@ -47,29 +50,17 @@ steps:
       ai_index_id: '{{ consts.ai_index_id }}'
       ids: '${{ inputs.ids }}'
 
-  # The existing items most like this batch rank first: the ones that cite its memories, then the
-  # ones that share terms with its titles and content.
-  - name: read_existing
+  # The existing items most like this batch: the ones that cite its memories, then the ones that
+  # share terms with its titles and content. Each memory gets an equal share of the search text.
+  - name: rank_existing
     type: elasticsearch.search
     with:
       index: '{{ consts.memories_index }}'
       ignore_unavailable: true
       size: 300
-      sort:
-        - _score: desc
-        - updated_at: desc
       collapse:
         field: id
-      _source:
-        - id
-        - type
-        - title
-        - description
-        - content
-        - attributes
-        - references
-        - permissions
-        - governance.lifecycle.status
+      _source: false
       query:
         bool:
           filter:
@@ -105,14 +96,62 @@ steps:
                 minimum_should_match: 1
           should:
             - terms:
-                references.uri: '${{ inputs.ids | join: "|ki://" | prepend: "ki://" | split: "|" }}'
+                references.uri: '${{ inputs.ids | join: "|" | replace: "session-memory:", "session-memory://" | split: "|" }}'
                 boost: 10
             - match:
                 title:
-                  query: '{{ steps.load.output.memories | map: "title" | join: " " | truncate: 1000 }}'
+                  query: '{%- assign n = steps.load.output.memories.size | at_least: 1 -%}{%- assign each = 1000 | divided_by: n | minus: 1 -%}{%- for m in steps.load.output.memories -%}{{ m.title | truncate: each }} {% endfor -%}'
             - match:
                 content:
-                  query: '{{ steps.load.output.memories | map: "content" | join: " " | truncate: 3000 }}'
+                  query: '{%- assign n = steps.load.output.memories.size | at_least: 1 -%}{%- assign each = 3000 | divided_by: n | minus: 1 -%}{%- for m in steps.load.output.memories -%}{{ m.content | truncate: each }} {% endfor -%}'
+
+  # The latest revision of each ranked item, not the revision that ranked best.
+  - name: read_existing
+    type: elasticsearch.search
+    with:
+      index: '{{ consts.memories_index }}'
+      ignore_unavailable: true
+      size: 300
+      sort:
+        - updated_at: desc
+      collapse:
+        field: id
+      _source:
+        - id
+        - type
+        - title
+        - description
+        - content
+        - attributes
+        - references
+        - permissions
+        - governance.lifecycle.status
+      query:
+        bool:
+          filter:
+            - terms:
+                id: '${{ steps.rank_existing.output.hits.hits | map: "fields.id.first" }}'
+            - bool:
+                should:
+                  - bool:
+                      must_not:
+                        nested:
+                          path: permissions.kibana.privileges
+                          query:
+                            match_all: {}
+                          ignore_unmapped: true
+                  - nested:
+                      path: permissions.kibana.privileges
+                      ignore_unmapped: true
+                      query:
+                        bool:
+                          should:
+                            - term:
+                                permissions.kibana.privileges.space: '{{ workflow.spaceId }}'
+                            - term:
+                                permissions.kibana.privileges.space: '*'
+                          minimum_should_match: 1
+                minimum_should_match: 1
 
   - name: consolidate
     type: ai.prompt
@@ -329,6 +368,7 @@ steps:
       ai_index_id: '{{ consts.ai_index_id }}'
       memories: '${{ steps.load.output.memories }}'
       changes: '${{ steps.consolidate.output.content }}'
+      run_id: '${{ inputs.run_id | default: execution.id }}'
       dry_run: '${{ inputs.dry_run == true }}'
 
   - name: batch_output

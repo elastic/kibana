@@ -91,6 +91,48 @@ steps:
     with:
       items: '${{ steps.read_items.output.hits.hits | map: "_source" }}'
 
+  - name: rank_entities
+    type: elasticsearch.search
+    with:
+      index: '{{ consts.memories_index }}'
+      ignore_unavailable: true
+      size: 300
+      collapse:
+        field: id
+      _source: false
+      query:
+        bool:
+          should:
+            - match:
+                title:
+                  query: '{%- assign n = variables.items.size | at_least: 1 -%}{%- assign each = 1000 | divided_by: n | minus: 1 -%}{%- for m in variables.items -%}{{ m.title | truncate: each }} {% endfor -%}{%- assign n = variables.items.size | at_least: 1 -%}{%- assign each = 3000 | divided_by: n | minus: 1 -%}{%- for m in variables.items -%}{{ m.content | truncate: each }} {% endfor -%}'
+          filter:
+            - prefix:
+                type:
+                  value: 'entity.'
+            - bool:
+                should:
+                  - bool:
+                      must_not:
+                        nested:
+                          path: permissions.kibana.privileges
+                          query:
+                            match_all: {}
+                          ignore_unmapped: true
+                  - nested:
+                      path: permissions.kibana.privileges
+                      ignore_unmapped: true
+                      query:
+                        bool:
+                          should:
+                            - term:
+                                permissions.kibana.privileges.space: '{{ workflow.spaceId }}'
+                            - term:
+                                permissions.kibana.privileges.space: '*'
+                          minimum_should_match: 1
+                minimum_should_match: 1
+
+  # The latest revision of each ranked entity, not the revision that ranked best.
   - name: read_entities
     type: elasticsearch.search
     with:
@@ -98,7 +140,6 @@ steps:
       ignore_unavailable: true
       size: 300
       sort:
-        - _score: desc
         - updated_at: desc
       collapse:
         field: id
@@ -111,14 +152,9 @@ steps:
         - governance.lifecycle.status
       query:
         bool:
-          should:
-            - match:
-                title:
-                  query: '{{ variables.items | map: "title" | join: " " | truncate: 1000 }} {{ variables.items | map: "content" | join: " " | truncate: 3000 }}'
           filter:
-            - prefix:
-                type:
-                  value: 'entity.'
+            - terms:
+                id: '${{ steps.rank_entities.output.hits.hits | map: "fields.id.first" }}'
             - bool:
                 should:
                   - bool:
