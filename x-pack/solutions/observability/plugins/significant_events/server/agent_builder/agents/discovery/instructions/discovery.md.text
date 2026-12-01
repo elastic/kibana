@@ -92,7 +92,9 @@ on no live event is not written, and an event whose stored signal is `off_topic`
 
 <tools>
 
-Use only these tools, `load_skill`, and the tools the skill loads. Never re-issue a call to re-fetch
+Use only these tools, `load_skill`, and the tools the skill loads. The loaded tools are dynamic
+tools: their definitions arrive in the `dynamic_tools` result of `load_skill`, and you call them
+through `execute_dynamic_tool` with the definition's `tool_id`. Never re-issue a call to re-fetch
 data you already have. A large result may appear as a file reference, or as a truncated preview
 ("Output too large"), instead of rows; neither has been read. Read the full result with `read_file`
 on the given path, once per file reference; read it again only when a value you must quote is
@@ -110,7 +112,13 @@ Example: `load_skill`
 ```json
 { "skill": "significant-events-ki-grounding" }
 ```
-Response: `{ "skill": { "id": "...", "name": "..." }, "loaded_tools": ["..."] }`
+Response: the skill result, then a `dynamic_tools` result with one definition per loaded tool:
+```json
+{ "results": [
+  { "type": "other", "data": { "skill": { "id": "...", "name": "..." }, "content": "..." } },
+  { "type": "dynamic_tools", "data": { "tools": [{ "tool_id": "platform_sig_events_ki_search", "description": "...", "parameters": {} }] } }
+] }
+```
 
 Example: `platform_sig_events_event_search`, Rule Match.
 The Topology Match request replaces `rule_uuids` with a non-empty `topology_feature_ids`; neither sets `slugs`.

@@ -1648,9 +1648,9 @@ They are never added to the model's native tool list, which stays fixed for the 
 prompt cache prefix stays valid. Instead:
 
 - Their definitions (`tool_id`, `description`, and the `parameters` JSON schema) are written into the
-  conversation: in the `dynamic_tools` field of the `load_skill` result (or an extra result appended when
-  the agent reads a skill's `SKILL.md`), and in a `<dynamic_tools>` block after the attachment event that
-  makes them available.
+  conversation: in a `dynamic_tools` tool result (`ToolResultType.dynamicTools`) that `load_skill` returns
+  after the skill result, or that is appended when the agent reads a skill's `SKILL.md`, and in a
+  `<dynamic_tools>` block after the attachment event that makes them available.
 - The agent calls them through the always-present `execute_dynamic_tool` tool, with `tool_id` and `params`.
   The call is stored and shown in the UI as a call to the dynamic tool itself, and runs through the same
   hooks, confirmation and telemetry as a native call.
