@@ -28,7 +28,7 @@
       "fieldsMetadata"
     ],
     "optionalPlugins": ["dataViewEditor", "security", "usageCollection", "spaces", "alerting", "cps"],
-    "requiredBundles": ["esUiShared", "discover", "kibanaUtils", "kibanaReact"],
+    "requiredBundles": ["esUiShared", "discover", "kibanaReact"],
     "extraPublicDirs": ["common"]
   }
 }

@@ -20,7 +20,6 @@
     "@kbn/index-management-plugin",
     "@kbn/usage-collection-plugin",
     // required bundles
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/es-ui-shared-plugin",
     "@kbn/data-plugin",
@@ -38,6 +37,7 @@
     "@kbn/data-view-validation",
     "@kbn/index-management-shared-types",
     "@kbn/ui-callout",
+    "@kbn/kibana-utils-common",
 
   ],
   "exclude": [

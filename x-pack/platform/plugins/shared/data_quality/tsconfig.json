@@ -16,7 +16,6 @@
     "@kbn/i18n",
     "@kbn/io-ts-utils",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/management-plugin",
     "@kbn/react-kibana-context-render",
     "@kbn/shared-ux-router",
@@ -31,6 +30,8 @@
     "@kbn/core-application-common",
     "@kbn/rule-data-utils",
     "@kbn/data-quality",
+    "@kbn/kibana-utils-common",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": ["target/**/*"]
 }

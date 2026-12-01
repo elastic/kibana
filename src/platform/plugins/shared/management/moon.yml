@@ -20,7 +20,6 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/home-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/utility-types'
   - '@kbn/share-plugin'
   - '@kbn/i18n'
@@ -39,6 +38,7 @@ dependsOn:
   - '@kbn/cps'
   - '@kbn/cps-utils'
   - '@kbn/core-application-browser-mocks'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

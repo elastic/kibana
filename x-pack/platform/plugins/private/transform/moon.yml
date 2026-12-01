@@ -37,7 +37,6 @@ dependsOn:
   - '@kbn/kibana-react-plugin'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/discover-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/core-http-browser'
   - '@kbn/std'
@@ -100,6 +99,7 @@ dependsOn:
   - '@kbn/mock-idp-utils'
   - '@kbn/ui-callout'
   - '@kbn/shared-ux-label-formatter'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

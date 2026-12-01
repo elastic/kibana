@@ -21,7 +21,6 @@
     "optionalPlugins": [],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils",
     ],
     "extraPublicDirs": [
       "common",

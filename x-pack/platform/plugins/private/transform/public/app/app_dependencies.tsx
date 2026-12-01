@@ -27,7 +27,7 @@ import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/
 import type { SavedSearchPublicPluginStart } from '@kbn/saved-search-plugin/public';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';

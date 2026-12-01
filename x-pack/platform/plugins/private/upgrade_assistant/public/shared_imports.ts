@@ -25,7 +25,7 @@ export {
   NotAuthorizedSection,
 } from '@kbn/es-ui-shared-plugin/public';
 
-export { Storage } from '@kbn/kibana-utils-plugin/public';
+export { Storage } from '@kbn/kibana-utils-browser';
 
 export { KibanaContextProvider, reactRouterNavigate } from '@kbn/kibana-react-plugin/public';
 

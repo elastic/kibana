@@ -29,7 +29,6 @@
     "@kbn/share-plugin",
     "@kbn/data-plugin",
     "@kbn/i18n",
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/i18n-react",
     "@kbn/analytics",
@@ -50,7 +49,8 @@
     "@kbn/core-doc-links-browser-mocks",
     "@kbn/scout",
     "@kbn/ui-callout",
-    "@kbn/std"
+    "@kbn/std",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": [
     "target/**/*",
