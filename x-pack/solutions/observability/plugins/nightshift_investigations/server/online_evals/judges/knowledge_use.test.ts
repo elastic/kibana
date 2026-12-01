@@ -63,7 +63,11 @@ describe('knowledge use judges', () => {
 
   describe('nightshift_wiki_page_influence', () => {
     const judgeOutput = {
-      items_steered: ['wiki_service_checkout', 'wiki_service_checkout', 'wiki_service_made_up'],
+      items_steered: [
+        '/workspace/wiki/services/checkout.md',
+        '/workspace/wiki/services/checkout.md',
+        ' ',
+      ],
       influence: 2,
       influence_reasoning: 'The dependency note framed the search.',
       missed_influence: 1,
@@ -121,9 +125,9 @@ describe('knowledge use judges', () => {
       });
       const closing = messages[14];
       expect(closing.role).toBe('user');
-      // every opened page is put to the model, including one the agent never quoted
-      expect(closing.content).toContain('- wiki_service_checkout');
-      expect(closing.content).toContain('- wiki_runbook_pool-exhaustion');
+      // the model works from the trace; the opened pages are only counted, not listed to it
+      expect(closing.content).toContain('score_wiki_page_influence');
+      expect(closing.content).not.toContain('wiki_service_checkout');
 
       expect(scores).toEqual([
         {
@@ -131,14 +135,14 @@ describe('knowledge use judges', () => {
           score: 1,
           label: '1/2 pages',
           explanation: 'Number of the pages opened that changed what the investigation did',
-          metadata: { item_ids: ['wiki_service_checkout'], items_opened: 2 },
+          metadata: { item_ids: ['/workspace/wiki/services/checkout.md'], items_opened: 2 },
         },
         {
           name: 'wiki_pages_steered_ratio',
           score: 0.5,
           label: '1/2 pages',
           explanation: 'Share of the pages opened that changed what the investigation did',
-          metadata: { item_ids: ['wiki_service_checkout'], items_opened: 2 },
+          metadata: { item_ids: ['/workspace/wiki/services/checkout.md'], items_opened: 2 },
         },
         {
           name: 'wiki_page_influence',
@@ -164,7 +168,10 @@ describe('knowledge use judges', () => {
             function: {
               arguments: {
                 ...judgeOutput,
-                items_steered: ['wiki_service_page-0', 'wiki_service_page-1'],
+                items_steered: [
+                  '/workspace/wiki/services/page-0.md',
+                  '/workspace/wiki/services/page-1.md',
+                ],
               },
             },
           },
@@ -198,7 +205,7 @@ describe('knowledge use judges', () => {
             function: {
               arguments: {
                 ...judgeOutput,
-                items_steered: ['wiki_service_checkout'],
+                items_steered: ['/workspace/wiki/services/checkout.md'],
                 influence: 2,
               },
             },
@@ -254,7 +261,14 @@ describe('knowledge use judges', () => {
       };
       const chatComplete = jest.fn().mockResolvedValue({
         toolCalls: [
-          { function: { arguments: { ...judgeOutput, items_steered: ['wiki_service_checkout'] } } },
+          {
+            function: {
+              arguments: {
+                ...judgeOutput,
+                items_steered: ['/workspace/wiki/services/checkout.md'],
+              },
+            },
+          },
         ],
       });
 
@@ -264,9 +278,6 @@ describe('knowledge use judges', () => {
         log,
       });
 
-      expect(chatComplete.mock.calls[0][0].messages.at(-1).content).toContain(
-        '- wiki_service_checkout'
-      );
       expect(scores[0]).toEqual(expect.objectContaining({ score: 1, label: '1/1 page' }));
     });
 
@@ -294,11 +305,18 @@ describe('knowledge use judges', () => {
     it('counts the page that was printed when a same-named page in another folder is missing', async () => {
       const chatComplete = jest.fn().mockResolvedValue({
         toolCalls: [
-          { function: { arguments: { ...judgeOutput, items_steered: ['wiki_service_checkout'] } } },
+          {
+            function: {
+              arguments: {
+                ...judgeOutput,
+                items_steered: ['/workspace/wiki/services/checkout.md'],
+              },
+            },
+          },
         ],
       });
 
-      await wikiPageInfluenceJudge.evaluate({
+      const { scores } = await wikiPageInfluenceJudge.evaluate({
         round: round('The payments-service was slow.', [
           {
             tool_id: 'nightshift_sandbox_bash',
@@ -321,9 +339,13 @@ describe('knowledge use judges', () => {
         log,
       });
 
-      const closing = chatComplete.mock.calls[0][0].messages.at(-1).content;
-      expect(closing).toContain('- wiki_service_checkout');
-      expect(closing).not.toContain('wiki_runbook_checkout');
+      // only the page that printed is counted as opened
+      expect(scores[0]).toEqual(
+        expect.objectContaining({
+          label: '1/1 page',
+          metadata: { item_ids: ['/workspace/wiki/services/checkout.md'], items_opened: 1 },
+        })
+      );
     });
 
     it('does not count a page the failed command reported missing', async () => {
@@ -409,7 +431,7 @@ describe('knowledge use judges', () => {
         log,
       });
 
-    it('counts a memory whose lines a recursive search printed, and passes only those lines', async () => {
+    it('counts a memory whose lines a recursive search printed, and not a hit that is only a count', async () => {
       const chatComplete = jest.fn().mockResolvedValue({
         toolCalls: [
           {
@@ -425,7 +447,7 @@ describe('knowledge use judges', () => {
           },
         ],
       });
-      await memoryInfluenceJudge.evaluate({
+      const { scores } = await memoryInfluenceJudge.evaluate({
         round: round('The gateway-5xx-rate is its usual baseline.', [
           bash(
             'grep -Rn baseline /workspace/memories',
@@ -436,9 +458,9 @@ describe('knowledge use judges', () => {
         log,
       });
 
-      const closing = chatComplete.mock.calls[0][0].messages.at(-1).content;
-      expect(closing).toContain('memory_gateway-5xx-baseline');
-      expect(closing).not.toContain('memory_other');
+      expect(scores[0]).toEqual(
+        expect.objectContaining({ metadata: { item_ids: [], items_opened: 1 } })
+      );
     });
 
     it('does not count a search that only listed file names or counted hits', async () => {
@@ -480,7 +502,7 @@ describe('knowledge use judges', () => {
         '/workspace/memories/gateway-5xx-baseline.md',
         'Treat gateway-5xx-rate as a normal baseline.'
       ),
-      id: 'memory_gateway-5xx-baseline',
+      id: '/workspace/memories/gateway-5xx-baseline.md',
       answer: 'The gateway-5xx-rate is its usual baseline.',
       names: [
         'memories_steered',
@@ -496,7 +518,7 @@ describe('knowledge use judges', () => {
         '/workspace/decision-trees/decision_tree_slo-burn-rate.md',
         'flowchart TD: check slo_burn_rate first'
       ),
-      id: 'symptom:slo-burn-rate',
+      id: '/workspace/decision-trees/decision_tree_slo-burn-rate.md',
       answer: 'The slo_burn_rate was low-volume noise.',
       names: [
         'decision_trees_steered',
@@ -507,7 +529,7 @@ describe('knowledge use judges', () => {
       notApplicable: 'no Decision Trees were opened',
     },
   ])('$judge.name', ({ judge, opened, id, answer, names, notApplicable }) => {
-    it('scores only the kind of item it judges, and lists the opened ones to the model', async () => {
+    it('scores only the kind of item it judges, counting the steered ones by path', async () => {
       const chatComplete = jest.fn().mockResolvedValue({
         toolCalls: [
           {
@@ -530,11 +552,10 @@ describe('knowledge use judges', () => {
         log,
       });
 
-      const closing = chatComplete.mock.calls[0][0].messages.at(-1).content;
-      expect(closing).toContain(`- ${id}`);
-      expect(closing).not.toContain('wiki_service_checkout');
       expect(scores.map(({ name }) => name)).toEqual(names);
-      expect(scores[0]).toEqual(expect.objectContaining({ score: 1 }));
+      expect(scores[0]).toEqual(
+        expect.objectContaining({ score: 1, metadata: { item_ids: [id], items_opened: 1 } })
+      );
       expect(scores[2]).toEqual(expect.objectContaining({ score: 1, label: 'decisive (3/3)' }));
     });
 

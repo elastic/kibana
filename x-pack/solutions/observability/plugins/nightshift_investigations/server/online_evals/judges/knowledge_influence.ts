@@ -42,7 +42,7 @@ const buildTool = (
       items_steered: {
         type: 'array',
         items: { type: 'string' },
-        description: `Ids of the ${noun} that changed a check the agent ran, a hypothesis it pursued or dropped, or its conclusion. Items that only said where to look are not steering. Use only the listed ids.`,
+        description: `Workspace paths, as the agent used them, of the ${noun} that changed a check the agent ran, a hypothesis it pursued or dropped, or its conclusion. Items that only said where to look are not steering.`,
       },
       influence: {
         type: 'number',
@@ -143,10 +143,7 @@ export const createKnowledgeInfluenceJudge = ({
               omittedToolCalls > 0
                 ? `${omittedToolCalls} tool calls from the middle of the investigation were left out to fit your context.`
                 : undefined,
-              `The agent opened these ${noun}. Their text is in the tool results above.\n${opened
-                .map(({ id }) => `- ${id}`)
-                .join('\n')}`,
-              `Score whether these ${noun} changed what the investigation did by calling ${toolName}.`,
+              `Score whether the ${noun} the agent opened changed what the investigation did by calling ${toolName}.`,
             ]
               .filter((part): part is string => part !== undefined)
               .join('\n\n'),
@@ -156,24 +153,25 @@ export const createKnowledgeInfluenceJudge = ({
         outputSchema: knowledgeInfluenceOutputSchema,
       });
 
-      // The judge may echo ids it was not given; count only items it was asked about.
-      const askedIds = new Set(opened.map(({ id }) => id));
-      const steeredIds = [...new Set(output.items_steered)].filter((id) => askedIds.has(id));
-      const metadata = { item_ids: steeredIds, items_opened: opened.length };
+      // The judge names the items from the trace; the opened count only bounds the ratio.
+      const steeredPaths = [
+        ...new Set(output.items_steered.map((path) => path.trim()).filter(Boolean)),
+      ].slice(0, opened.length);
+      const metadata = { item_ids: steeredPaths, items_opened: opened.length };
 
       return {
         scores: [
           {
             name: scoreNames.steered,
-            score: steeredIds.length,
-            label: countLabel(steeredIds.length),
+            score: steeredPaths.length,
+            label: countLabel(steeredPaths.length),
             explanation: `Number of the ${unit.plural} opened that changed what the investigation did`,
             metadata,
           },
           {
             name: scoreNames.steeredRatio,
-            score: Math.round((steeredIds.length / opened.length) * 1000) / 1000,
-            label: countLabel(steeredIds.length),
+            score: Math.round((steeredPaths.length / opened.length) * 1000) / 1000,
+            label: countLabel(steeredPaths.length),
             explanation: `Share of the ${unit.plural} opened that changed what the investigation did`,
             metadata,
           },
