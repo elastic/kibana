@@ -199,6 +199,21 @@ describe('useSettlingProposalsPolling', () => {
     expect(invalidate).toHaveBeenCalledTimes(2);
   });
 
+  it('refreshes on the first tick after the page was frozen past the interval', async () => {
+    const { Wrapper, invalidate } = createWrapper();
+    renderHook(() => useSettlingProposalsPolling([executing]), { wrapper: Wrapper });
+    await tick();
+    expect(invalidate).toHaveBeenCalledTimes(1);
+
+    // A frozen page moves the clock without running the timer callbacks it missed.
+    jest.setSystemTime(Date.now() + PROPOSAL_SETTLING_POLL_INTERVAL_MS);
+    await act(async () => {
+      jest.advanceTimersByTime(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+    });
+
+    expect(invalidate).toHaveBeenCalledTimes(2);
+  });
+
   it('skips a refresh while the window has no focus', async () => {
     focusManager.setFocused(false);
     const { Wrapper, invalidate } = createWrapper();

@@ -36,18 +36,19 @@ export const useSettlingProposalsPolling = (proposals: Iterable<Proposal>): void
     if (!hasSettling) {
       return;
     }
-    let ticksSinceRefresh = 0;
+    let lastRefreshAt = Date.now();
     const poll = setInterval(() => {
-      ticksSinceRefresh += 1;
       const interval = getSettlingPollInterval(listedRef.current);
+      // Half a tick of slack: callbacks run late by varying amounts, and a 3 s refresh must not
+      // slip to 4 s.
       if (
         interval === false ||
         !focusManager.isFocused() ||
-        ticksSinceRefresh * PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS < interval
+        Date.now() - lastRefreshAt < interval - PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS / 2
       ) {
         return;
       }
-      ticksSinceRefresh = 0;
+      lastRefreshAt = Date.now();
       // Join a refetch that is still running. Do not cancel it. The queue sections refetch all
       // loaded pages one after another, and that can take longer than one interval.
       void queryClient.invalidateQueries(

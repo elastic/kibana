@@ -19,7 +19,7 @@ interface UnseenDecision {
 
 const counts = new Map<string, number>();
 const unseen = new Map<string, UnseenDecision>();
-const approvalStartedAt = new Map<string, number>();
+const approvedAt = new Map<string, number>();
 const listeners = new Set<Listener>();
 
 const keyOf = (kind: DecisionKind, id: string): string => `${kind}:${id}`;
@@ -45,9 +45,6 @@ export const inFlightDecisions = {
     const key = keyOf(kind, id);
     counts.set(key, (counts.get(key) ?? 0) + 1);
     unseen.delete(id);
-    if (kind === 'approve') {
-      approvalStartedAt.set(id, Date.now());
-    }
     notify();
   },
 
@@ -87,17 +84,22 @@ export const inFlightDecisions = {
     return unseen.get(id)?.releasedAt;
   },
 
-  /** Whether this tab started approving the proposal less than `ms` ago. */
+  /** Records that the server accepted this tab's approval of the proposal. */
+  recordApproval(id: string): void {
+    approvedAt.set(id, Date.now());
+  },
+
+  /** Whether the server accepted this tab's approval of the proposal less than `ms` ago. */
   approvedWithin(id: string, ms: number): boolean {
-    const startedAt = approvalStartedAt.get(id);
-    return startedAt !== undefined && Date.now() - startedAt < ms;
+    const acceptedAt = approvedAt.get(id);
+    return acceptedAt !== undefined && Date.now() - acceptedAt < ms;
   },
 
   /** Empties the store. For tests. */
   reset(): void {
     counts.clear();
     unseen.clear();
-    approvalStartedAt.clear();
+    approvedAt.clear();
     notify();
   },
 

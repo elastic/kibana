@@ -281,7 +281,7 @@ describe('getSettlingPollInterval', () => {
 
   it('polls faster for a proposal this tab approved, until the window ends', () => {
     const now = jest.spyOn(Date, 'now').mockReturnValue(4_000_000);
-    inFlightDecisions.start('approve', 'run-1');
+    inFlightDecisions.recordApproval('run-1');
 
     now.mockReturnValue(4_000_000 + PROPOSAL_FAST_SETTLING_WINDOW_MS - 1);
     expect(getSettlingPollInterval([running])).toBe(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
@@ -291,7 +291,7 @@ describe('getSettlingPollInterval', () => {
   });
 
   it('polls faster when any listed proposal is one this tab approved', () => {
-    inFlightDecisions.start('approve', 'run-2');
+    inFlightDecisions.recordApproval('run-2');
 
     expect(
       getSettlingPollInterval([running, { id: 'run-2', decision: 'approved', status: 'executing' }])
@@ -299,7 +299,7 @@ describe('getSettlingPollInterval', () => {
   });
 
   it('does not poll for a proposal this tab approved once it has settled', () => {
-    inFlightDecisions.start('approve', 'done-1');
+    inFlightDecisions.recordApproval('done-1');
 
     expect(
       getSettlingPollInterval([{ id: 'done-1', decision: 'approved', status: 'succeeded' }])
@@ -613,7 +613,7 @@ describe('useProposal', () => {
       useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
         typeof useKibana
       >);
-      inFlightDecisions.start('approve', 'run-1');
+      inFlightDecisions.recordApproval('run-1');
 
       const { Wrapper } = createWrapper();
       renderHook(() => useProposal('run-1'), { wrapper: Wrapper });
@@ -1500,6 +1500,41 @@ describe('useApproveProposal', () => {
 
     await expect(result.current.mutateAsync({ id: 'p-1', body: {} })).rejects.toThrow('HTTP 409');
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.proposals.all });
+  });
+
+  it('polls the proposal faster once the server accepts the approval', async () => {
+    const http = makeHttp();
+    http.post.mockResolvedValue({ id: 'p-1', status: 'pending' });
+    http.get.mockResolvedValue({ decision: 'approved' });
+    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+      typeof useKibana
+    >);
+
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
+    await result.current.mutateAsync({ id: 'p-1', body: {} });
+
+    expect(
+      getSettlingPollInterval([{ id: 'p-1', decision: 'approved', status: 'executing' }])
+    ).toBe(PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS);
+  });
+
+  it('does not poll faster when the server rejects the approval', async () => {
+    const http = makeHttp();
+    http.post.mockRejectedValue(makeHttpFetchError(409));
+    // Another approval won, and its action is running.
+    http.get.mockResolvedValue({ id: 'p-1', decision: 'approved', status: 'executing' });
+    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+      typeof useKibana
+    >);
+
+    const { Wrapper } = createWrapper();
+    const { result } = renderHook(() => useApproveProposal(), { wrapper: Wrapper });
+    await expect(result.current.mutateAsync({ id: 'p-1', body: {} })).rejects.toThrow('HTTP 409');
+
+    expect(
+      getSettlingPollInterval([{ id: 'p-1', decision: 'approved', status: 'executing' }])
+    ).toBe(PROPOSAL_SETTLING_POLL_INTERVAL_MS);
   });
 
   it('refetches again once the decision that won is searchable', async () => {

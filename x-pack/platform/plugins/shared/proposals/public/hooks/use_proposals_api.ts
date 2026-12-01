@@ -567,6 +567,7 @@ export const useApproveProposal = () => {
       }),
     onMutate: ({ id }) => inFlightDecisions.start('approve', id),
     onSuccess: async (approved, { id }) => {
+      inFlightDecisions.recordApproval(id);
       const lifted = await settleDecision(services.http!, 'approve', id, approved);
       await invalidateProposals(queryClient);
       if (lifted) {
