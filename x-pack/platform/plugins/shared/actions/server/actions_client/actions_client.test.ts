@@ -25,7 +25,7 @@ import { ActionExecutor, TaskRunnerFactory, asHttpRequestExecutionSource } from 
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { actionsConfigMock } from '../actions_config.mock';
 import { getActionsConfigurationUtilities } from '../actions_config';
-import { defaultInboundEventsLimitConfigs } from '../config';
+import { defaultCatalogLimitConfigs, defaultInboundEventsLimitConfigs } from '../config';
 import { licenseStateMock } from '../lib/license_state.mock';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import {
@@ -569,7 +569,7 @@ describe('create()', () => {
         ...defaultInboundEventsLimitConfigs,
       },
       connectorSigningKeys: { enabled: false },
-      catalog: { enabled: false },
+      catalog: { enabled: false, ...defaultCatalogLimitConfigs },
     });
 
     const localActionTypeRegistryParams = {

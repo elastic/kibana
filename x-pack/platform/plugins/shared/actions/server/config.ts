@@ -6,7 +6,8 @@
  */
 
 import type { TypeOf } from '@kbn/config-schema';
-import { offeringBasedSchema, schema } from '@kbn/config-schema';
+import { ByteSizeValue, offeringBasedSchema, schema } from '@kbn/config-schema';
+import { duration as momentDuration } from 'moment';
 import type { Logger } from '@kbn/core/server';
 import { customHostSettingsSchema } from '@kbn/actions-utils';
 import {
@@ -102,6 +103,12 @@ export const defaultInboundEventsRateLimitConfig = {
 export const defaultInboundEventsLimitConfigs = {
   admission: defaultInboundEventsAdmissionConfig,
   rateLimit: defaultInboundEventsRateLimitConfig,
+};
+
+export const defaultCatalogLimitConfigs = {
+  responseTimeout: momentDuration(30, 'seconds'),
+  maxResponseContentLength: ByteSizeValue.parse('10mb'),
+  maxManifestEntries: 1000,
 };
 
 const inboundEventsAdmissionSchema = schema.object(
@@ -395,14 +402,42 @@ export const configSchema = schema.object({
   connectorSigningKeys: schema.object({
     enabled: schema.boolean({ defaultValue: false }),
   }),
-  catalog: schema.object({
-    enabled: schema.conditional(
-      schema.contextRef('dev'),
-      true,
-      schema.boolean({ defaultValue: false }),
-      schema.oneOf([schema.literal(false)], { defaultValue: false })
-    ),
-  }),
+  catalog: schema.object(
+    {
+      enabled: schema.conditional(
+        schema.contextRef('dev'),
+        true,
+        schema.boolean({ defaultValue: false }),
+        schema.oneOf([schema.literal(false)], { defaultValue: false })
+      ),
+      url: schema.maybe(
+        schema.conditional(
+          schema.contextRef('dev'),
+          true,
+          schema.uri({ scheme: ['https', 'http'] }),
+          schema.uri({ scheme: ['https'] })
+        )
+      ),
+      responseTimeout: schema.duration({
+        defaultValue: defaultCatalogLimitConfigs.responseTimeout,
+      }),
+      maxResponseContentLength: schema.byteSize({
+        defaultValue: defaultCatalogLimitConfigs.maxResponseContentLength,
+        min: 1,
+      }),
+      maxManifestEntries: schema.number({
+        defaultValue: defaultCatalogLimitConfigs.maxManifestEntries,
+        min: 1,
+      }),
+    },
+    {
+      validate({ enabled, url }) {
+        if (enabled && !url) {
+          return 'must specify [catalog.url] when [catalog.enabled] is true';
+        }
+      },
+    }
+  ),
 });
 
 export type ActionsConfig = TypeOf<typeof configSchema>;

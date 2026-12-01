@@ -41,6 +41,11 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "maxManifestEntries": 1000,
+          "maxResponseContentLength": ByteSizeValue {
+            "valueInBytes": 10485760,
+          },
+          "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -119,6 +124,11 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "maxManifestEntries": 1000,
+          "maxResponseContentLength": ByteSizeValue {
+            "valueInBytes": 10485760,
+          },
+          "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -306,6 +316,11 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "maxManifestEntries": 1000,
+          "maxResponseContentLength": ByteSizeValue {
+            "valueInBytes": 10485760,
+          },
+          "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -520,6 +535,11 @@ describe('config validation', () => {
         },
         "catalog": Object {
           "enabled": false,
+          "maxManifestEntries": 1000,
+          "maxResponseContentLength": ByteSizeValue {
+            "valueInBytes": 10485760,
+          },
+          "responseTimeout": "PT30S",
         },
         "connectorSigningKeys": Object {
           "enabled": false,
@@ -835,7 +855,10 @@ describe('config validation', () => {
     });
 
     test('accepts true in development mode', () => {
-      const result = configSchema.validate({ catalog: { enabled: true } }, { dev: true });
+      const result = configSchema.validate(
+        { catalog: { enabled: true, url: 'https://catalog.test' } },
+        { dev: true }
+      );
       expect(result.catalog.enabled).toBe(true);
     });
 
@@ -853,6 +876,67 @@ describe('config validation', () => {
     test('rejects true when the dev context is not provided', () => {
       expect(() => configSchema.validate({ catalog: { enabled: true } })).toThrow(
         '[catalog.enabled]: expected value to equal [false]'
+      );
+    });
+  });
+
+  describe('catalog.url', () => {
+    test('is optional when the catalog is disabled', () => {
+      expect(configSchema.validate({ catalog: { enabled: false } }).catalog.url).toBeUndefined();
+    });
+
+    test('is required when the catalog is enabled', () => {
+      expect(() => configSchema.validate({ catalog: { enabled: true } }, { dev: true })).toThrow(
+        'must specify [catalog.url] when [catalog.enabled] is true'
+      );
+    });
+
+    test('accepts an http URL in development mode', () => {
+      const url = 'http://catalog.test';
+      expect(
+        configSchema.validate({ catalog: { enabled: true, url } }, { dev: true }).catalog.url
+      ).toBe(url);
+    });
+
+    test('rejects an http URL outside development mode', () => {
+      expect(() =>
+        configSchema.validate({ catalog: { url: 'http://catalog.test' } }, { dev: false })
+      ).toThrow(/expected URI with scheme \[https\]/);
+    });
+
+    test('rejects a value that is not a URL', () => {
+      expect(() => configSchema.validate({ catalog: { url: 'catalog' } })).toThrow(/catalog\.url/);
+    });
+  });
+
+  describe('catalog limits', () => {
+    test('defaults to 30 seconds, 10 MB, and 1000 entries', () => {
+      const { catalog } = configSchema.validate({});
+
+      expect(catalog.responseTimeout.asMilliseconds()).toBe(30_000);
+      expect(catalog.maxResponseContentLength.getValueInBytes()).toBe(10 * 1024 * 1024);
+      expect(catalog.maxManifestEntries).toBe(1000);
+    });
+
+    test('accepts custom limits', () => {
+      const { catalog } = configSchema.validate({
+        catalog: { responseTimeout: '2s', maxResponseContentLength: '1kb', maxManifestEntries: 5 },
+      });
+
+      expect(catalog.responseTimeout.asMilliseconds()).toBe(2000);
+      expect(catalog.maxResponseContentLength.getValueInBytes()).toBe(1024);
+      expect(catalog.maxManifestEntries).toBe(5);
+    });
+
+    test('rejects an entry limit below 1', () => {
+      expect(() => configSchema.validate({ catalog: { maxManifestEntries: 0 } })).toThrow(
+        /catalog\.maxManifestEntries/
+      );
+    });
+
+    test('rejects a response size limit of 0 bytes', () => {
+      expect(() => configSchema.validate({ catalog: { maxResponseContentLength: '0b' } })).toThrow(
+        /catalog\.maxResponseContentLength/
       );
     });
   });
