@@ -549,7 +549,7 @@ Two runs of one scenario check the whole memory path: `_remember` stores a uniqu
   node scripts/scout.js run-tests --arch stateful --domain classic --testFiles x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts
   ```
 
-- **Local, with a real model**: `node scripts/context_engine_memory_smoke.js` runs the scenario against a stack that is already running, with an Elastic Inference Service (EIS) connector as the dreaming model. Start Elasticsearch with EIS (`node scripts/eis.js`) and Kibana with `--eis` first, so Kibana has a chat-capable EIS connector. It passes or fails only on the `_recall` response and exits 0 or 1.
+- **Local, with a real model**: `node scripts/context_engine_memory_smoke.js` runs the scenario against a stack that is already running, with an Elastic Inference Service (EIS) connector as the dreaming model. Start Elasticsearch with `pnpm es snapshot --eis` (which sets the trial license, the EIS URL and the Cloud Connected Mode key) and Kibana with `pnpm start --eis` first, so Kibana has a chat-capable EIS connector. It passes or fails only on the `_recall` response and exits 0 or 1.
 
   | Flag | Meaning |
   |---|---|

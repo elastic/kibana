@@ -147,7 +147,7 @@ const findEisConnector = async (send: FlowSend, spaceId: string): Promise<string
     : undefined;
   if (!eis) {
     throw createFailError(
-      'No chat-capable EIS connector found. Start Elasticsearch with EIS (`node scripts/eis.js`) and Kibana with `--eis`, or pass --connector-id.'
+      'No chat-capable EIS connector found. Start Elasticsearch with `pnpm es snapshot --eis` and Kibana with `pnpm start --eis`, or pass --connector-id.'
     );
   }
   return eis.id;
@@ -201,8 +201,12 @@ run(
     const savedSettings: SavedSetting[] = [];
     let apiKeyId: string | undefined;
     let rememberId: string | undefined;
-    let aiIndexRegistered = false;
-    let backingIndexCreated = false;
+    // Set before the request is sent, so a create that Elasticsearch or Kibana commits after the
+    // response deadline is still removed. The names are unique to this run.
+    let aiIndexAttempted = false;
+    let backingIndexAttempted = false;
+    let apiKeyAttempted = false;
+    const apiKeyName = `memory-smoke-${scenario.runId}`;
     let forgottenId: string | undefined;
     let sessionMemoryCleanedFor: string | undefined | null = null;
     let cleanupRun: Promise<void> = Promise.resolve();
@@ -223,8 +227,7 @@ run(
         forgottenId = id;
         await step('forget the memory', () => cleanupFlow.forget([id]));
       }
-      if (aiIndexRegistered) {
-        aiIndexRegistered = false;
+      if (aiIndexAttempted) {
         await step('delete the AI index', async () => {
           const deleted = await cleanupFlow.deleteAiIndex(scenario.aiIndexId, {
             deleteKnowledgeIndicators: true,
@@ -232,6 +235,9 @@ run(
           });
           const errors =
             deleted.status === 200 ? (deleted.body as { errors?: string[] }).errors : [];
+          if (deleted.status === 404) {
+            return;
+          }
           if (deleted.status !== 200 || (errors && errors.length > 0)) {
             log.warning(
               `Deleting AI index ${scenario.aiIndexId} did not finish cleanly: HTTP ${
@@ -241,8 +247,7 @@ run(
           }
         });
       }
-      if (backingIndexCreated) {
-        backingIndexCreated = false;
+      if (backingIndexAttempted) {
         await step('delete the backing index', () =>
           esClient.indices.delete({ index: scenario.backingIndex }, { ignore: [404] })
         );
@@ -288,11 +293,10 @@ run(
           )
         );
       }
-      const keyId = apiKeyId;
-      if (keyId) {
-        apiKeyId = undefined;
+      if (apiKeyAttempted) {
+        const keyId = apiKeyId;
         await step('invalidate the API key', () =>
-          esClient.security.invalidateApiKey({ ids: [keyId] })
+          esClient.security.invalidateApiKey(keyId ? { ids: [keyId] } : { name: apiKeyName })
         );
       }
     };
@@ -352,8 +356,9 @@ run(
         username: detected.username,
         password: detected.password,
       });
+      apiKeyAttempted = true;
       const apiKey = await esClient.security.createApiKey({
-        name: `memory-smoke-${scenario.runId}`,
+        name: apiKeyName,
         expiration: '1h',
       });
       apiKeyId = apiKey.id;
@@ -368,16 +373,16 @@ run(
       ensureActive();
       authorization = `ApiKey ${apiKey.encoded}`;
 
+      backingIndexAttempted = true;
       await esClient.indices.create({ index: scenario.backingIndex });
-      backingIndexCreated = true;
       ensureActive();
+      aiIndexAttempted = true;
       const registered = await flow.registerAiIndex(scenario.aiIndexId, scenario.backingIndex);
       if (registered.status !== 201) {
         throw createFailError(
           `Registering the AI index failed: HTTP ${registered.status} ${JSON.stringify(registered.body)}`
         );
       }
-      aiIndexRegistered = true;
 
       const dreamingConfig = await flow.putDreaming(
         scenario.aiIndexId,
