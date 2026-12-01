@@ -85,7 +85,7 @@ describe('AutomaticImportService data stream edits', () => {
   let parsedSamples: Doc[];
   let reportEvent: jest.Mock;
   /** How the simulated pipeline's `on_failure` records a failed convert. */
-  let onFailure: 'standard' | 'tagless' | 'none';
+  let onFailure: 'standard' | 'tagless' | 'marker' | 'none';
 
   const fieldsMetadataClient = {
     find: jest.fn().mockResolvedValue({ toPlain: () => ({}) }),
@@ -137,6 +137,9 @@ describe('AutomaticImportService data stream edits', () => {
         const failure = processor.convert ? runConvert(source, processor.convert) : undefined;
         if (failure && onFailure === 'none') {
           return { error: { type: 'illegal_argument_exception', reason: 'unable to convert' } };
+        }
+        if (failure && onFailure === 'marker') {
+          return { doc: { _source: { ...source, event: { kind: 'pipeline_error' } } } };
         }
         if (failure) {
           const message = onFailure === 'tagless' ? 'Processor convert failed' : failure;
@@ -643,6 +646,33 @@ describe('AutomaticImportService data stream edits', () => {
       ).rejects.toBeInstanceOf(InvalidFieldTypeChangeError);
     });
 
+    it('removes a generated convert once the pipeline produces its type by itself', async () => {
+      // The values no longer fit the original long, so the pipeline's output is keyword already.
+      parsedSamples[1].bytes = 'abc';
+      dataStreamAttributes.field_type_overrides = [
+        { name: 'bytes', type: 'keyword', original_type: 'long' },
+      ];
+      dataStreamAttributes.result = {
+        ingest_pipeline: { processors: [USER_PROCESSOR, generatedConvert('bytes', 'string')] },
+        field_mapping: [{ name: 'bytes', type: 'keyword', is_ecs: false }],
+        pipeline_docs: [],
+      };
+
+      const result = await applyEdits({
+        processors: [
+          USER_PROCESSOR,
+          generatedConvert('bytes', 'string'),
+          { set: { field: 'extra', value: 'x' } },
+        ],
+      });
+
+      expect(result.status).toBe('saved');
+      expect(getSaved().fieldTypeOverrides).toEqual([]);
+      expect(getSaved().ingestPipeline.processors).not.toContainEqual(
+        generatedConvert('bytes', 'string')
+      );
+    });
+
     it('reports changes for fields the pipeline no longer produces as dropped', async () => {
       const result = await applyEdits({ changes: [{ name: 'missing', type: 'long' }] });
 
@@ -877,7 +907,7 @@ describe('AutomaticImportService data stream edits', () => {
       });
     });
 
-    it.each(['tagless', 'none'] as const)(
+    it.each(['tagless', 'marker', 'none'] as const)(
       'reports samples the generated convert fails on when on_failure is %s',
       async (mode) => {
         onFailure = mode;
@@ -1267,6 +1297,19 @@ describe('AutomaticImportService data stream edits', () => {
           fieldTypeChangeCount: 1,
           typeChanges: ['keyword:long'],
         })
+      );
+    });
+
+    it('reports only known field types, never request text', async () => {
+      (dataStreamAttributes.result as Doc).field_mapping = [
+        { name: 'port', type: 'keyword', is_ecs: false },
+      ];
+
+      await expect(
+        applyEdits({ changes: [{ name: 'port', type: 'secret value from the request' }] })
+      ).rejects.toBeInstanceOf(InvalidFieldTypeChangeError);
+      expect(getReportedEdits()).toEqual(
+        expect.objectContaining({ outcome: 'field_errors', typeChanges: ['keyword:other'] })
       );
     });
 

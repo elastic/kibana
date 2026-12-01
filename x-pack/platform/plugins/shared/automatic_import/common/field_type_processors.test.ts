@@ -18,7 +18,6 @@ const USER_PROCESSOR = { set: { field: 'event.kind', value: 'event' } };
 describe('getConvertType', () => {
   it('converts strings to the edited numeric, boolean, or ip type', () => {
     expect(getConvertType('keyword', 'long')).toBe('long');
-    expect(getConvertType('keyword', 'integer')).toBe('integer');
     expect(getConvertType('keyword', 'short')).toBe('integer');
     expect(getConvertType('keyword', 'byte')).toBe('integer');
     expect(getConvertType('keyword', 'half_float')).toBe('float');

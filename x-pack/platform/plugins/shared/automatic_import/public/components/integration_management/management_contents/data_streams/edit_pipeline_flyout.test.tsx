@@ -532,7 +532,7 @@ describe('EditPipelineFlyout', () => {
       const onClose = jest.fn();
       render(<EditPipelineFlyout {...defaultProps} onClose={onClose} />);
 
-      await stageType('test.number', 'integer');
+      await stageType('test.number', 'short');
 
       expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
       expect(screen.getByTestId('mappingEditorApplyButton')).toBeEnabled();
@@ -544,7 +544,7 @@ describe('EditPipelineFlyout', () => {
         dataStreamId: 'ds-1',
         version: 'WzEsMV0=',
         ingestPipeline: expect.stringContaining('"processors"'),
-        changes: [{ name: 'test.number', type: 'integer' }],
+        changes: [{ name: 'test.number', type: 'short' }],
         dryRun: false,
         acknowledgeBreakingChanges: false,
         sessionId: 'test-session-id',
@@ -556,7 +556,7 @@ describe('EditPipelineFlyout', () => {
       mockApplyEdits.mockReturnValue(new Promise(() => {}));
       render(<EditPipelineFlyout {...defaultProps} />);
 
-      await stageType('test.number', 'integer');
+      await stageType('test.number', 'short');
       await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
 
       expect(screen.getByTestId('mappingEditorEditType-test.field')).toBeDisabled();
@@ -577,12 +577,12 @@ describe('EditPipelineFlyout', () => {
       const onClose = jest.fn();
       render(<EditPipelineFlyout {...defaultProps} onClose={onClose} />);
 
-      await stageType('test.number', 'integer');
+      await stageType('test.number', 'short');
       await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
 
       expect(
         await screen.findByText(
-          'Values are out of range for integer. Affects 1 of 1 sample documents.'
+          'Values are out of range for short. Affects 1 of 1 sample documents.'
         )
       ).toBeInTheDocument();
       expect(screen.getByTestId('mappingEditorServerErrors')).toHaveTextContent('test.number');
@@ -631,7 +631,7 @@ describe('EditPipelineFlyout', () => {
         screen.getByPlaceholderText('Filter by field, type, value'),
         failingField
       );
-      await stageType(failingField, 'integer');
+      await stageType(failingField, 'short');
       await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
 
       expect(await screen.findByTestId('mappingEditorServerErrors')).toHaveTextContent(
@@ -657,7 +657,7 @@ describe('EditPipelineFlyout', () => {
       });
       render(<EditPipelineFlyout {...defaultProps} />);
 
-      await stageType('test.number', 'integer');
+      await stageType('test.number', 'short');
       await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
       expect(await screen.findByTestId('mappingEditorServerErrors')).toHaveTextContent(
         'test.number'
@@ -1336,6 +1336,41 @@ describe('EditPipelineFlyout', () => {
       });
     });
 
+    it('does not resend types from a rejected pipeline once the text is undone', async () => {
+      mockUIState.selectedPipelineTab = 'pipeline';
+      render(<EditPipelineFlyout {...defaultProps} />);
+      const originalText = screen.getByTestId('code-editor').textContent ?? '';
+      mockApplyEdits.mockResolvedValueOnce({
+        status: 'failure',
+        field_errors: [{ name: 'test.field', issue: 'not_numeric' }],
+      });
+
+      mockEditorValue.current = JSON.stringify({
+        processors: [
+          { set: { field: 'test.field', value: 'test_value' } },
+          {
+            convert: {
+              tag: 'automatic_import_field_type:test.field',
+              field: 'test.field',
+              type: 'long',
+            },
+          },
+        ],
+      });
+      fireEvent.click(screen.getByTestId('code-editor-set'));
+      await userEvent.click(screen.getByTestId('editPipelineFlyoutSaveButton'));
+      expect(mockApplyEdits).toHaveBeenLastCalledWith(
+        expect.objectContaining({ changes: [{ name: 'test.field', type: 'long' }] })
+      );
+
+      // Undoing the text leaves nothing to save, rather than a staged type to resend.
+      mockEditorValue.current = originalText;
+      fireEvent.click(screen.getByTestId('code-editor-set'));
+
+      expect(screen.getByTestId('editPipelineFlyoutSaveButton')).toBeDisabled();
+      expect(mockApplyEdits).toHaveBeenCalledTimes(1);
+    });
+
     it('reads a hand-added generated processor as a type change', async () => {
       mockUIState.selectedPipelineTab = 'pipeline';
       mockEditorValue.current = JSON.stringify({
@@ -1580,7 +1615,7 @@ describe('EditPipelineFlyout', () => {
     it('keeps staged mapping changes when switching documents', async () => {
       render(<EditPipelineFlyout {...defaultProps} />);
 
-      await stageType('test.number', 'integer');
+      await stageType('test.number', 'short');
 
       const paginationNav = screen.getByRole('navigation', { name: /edit pipeline pagination/i });
       await userEvent.click(within(paginationNav).getByTestId('pagination-button-next'));
@@ -1652,7 +1687,7 @@ describe('EditPipelineFlyout', () => {
       const onClose = jest.fn();
       render(<EditPipelineFlyout {...defaultProps} onClose={onClose} />);
 
-      await stageType('test.number', 'integer');
+      await stageType('test.number', 'short');
       await userEvent.click(screen.getByRole('button', { name: /close/i }));
 
       expect(screen.getByText('You have unsaved changes in this editor.')).toBeInTheDocument();

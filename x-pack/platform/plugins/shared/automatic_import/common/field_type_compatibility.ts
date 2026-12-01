@@ -13,7 +13,7 @@ export const SUPPORTED_FIELD_TYPES = [
   'match_only_text',
   'byte',
   'short',
-  'integer',
+  // No `integer`: Fleet installs package `integer` fields as `long`.
   'long',
   'unsigned_long',
   'half_float',
@@ -159,6 +159,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
 const HEX_INTEGER_PATTERN = /^(-?)0x([0-9a-fA-F]+)$/;
+const DECIMAL_NUMBER_PATTERN = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
 
 // The `convert` processor also reads `0x` hexadecimal whole numbers. Mappings don't.
 const toInteger = (value: unknown, allowHex = false): bigint | undefined => {
@@ -179,6 +180,8 @@ const toNumber = (value: unknown, allowHex = false): number | undefined => {
   if (HEX_INTEGER_PATTERN.test(value.trim())) {
     return allowHex ? Number(toInteger(value, true)) : undefined;
   }
+  // `Number` also reads `0b` binary and `0o` octal strings, which numeric mappings reject.
+  if (!DECIMAL_NUMBER_PATTERN.test(value.trim())) return undefined;
   const parsed = Number(value.trim());
   return Number.isFinite(parsed) ? parsed : undefined;
 };

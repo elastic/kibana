@@ -61,7 +61,6 @@ const NON_STRING_TYPES: ReadonlySet<string> = new Set([
 const CONVERT_FROM_STRING: Readonly<Record<string, ConvertType>> = {
   byte: 'integer',
   short: 'integer',
-  integer: 'integer',
   long: 'long',
   half_float: 'float',
   float: 'float',

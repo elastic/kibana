@@ -136,6 +136,12 @@ describe('getFieldTypeCompatibility', () => {
     ).toBe('compatible');
   });
 
+  it('reports binary and octal strings, which numeric mappings reject', () => {
+    expect(getFieldTypeCompatibility('unsigned_long', ['0b10']).issue).toBe('not_numeric');
+    expect(getFieldTypeCompatibility('long', ['0o10']).issue).toBe('not_numeric');
+    expect(getFieldTypeCompatibility('double', ['1e3', '.5', '-2.5']).status).toBe('compatible');
+  });
+
   it('only reads hexadecimal values that a convert processor parses', () => {
     expect(getFieldTypeCompatibility('long', ['0x1F']).issue).toBe('not_numeric');
     expect(getFieldTypeCompatibility('double', ['-0x1F']).issue).toBe('not_numeric');

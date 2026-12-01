@@ -99,6 +99,7 @@ describe('field type overrides', () => {
           { name: 'size', type: 'long', original_type: 'keyword' },
         ],
         dropped: ['source.ip', 'vendor', 'gone'],
+        redundant: [],
       });
     });
 
@@ -108,7 +109,7 @@ describe('field type overrides', () => {
           [{ name: 'port', type: 'long', is_ecs: false }],
           [{ name: 'port', type: 'long', original_type: 'keyword' }]
         )
-      ).toEqual({ overrides: [], dropped: [] });
+      ).toEqual({ overrides: [], dropped: [], redundant: ['port'] });
     });
   });
 
@@ -167,6 +168,12 @@ describe('field type overrides', () => {
         overrides: [],
         reverted: [{ name: 'loc', originalType: 'geo_point' }],
       });
+    });
+
+    it('rejects integer, which Fleet installs as long', () => {
+      expect(() =>
+        mergeFieldTypeChanges(mappings, [], [{ name: 'port', type: 'integer' }])
+      ).toThrow(InvalidFieldTypeChangeError);
     });
 
     it('rejects an unsupported type that is not the original', () => {

@@ -129,6 +129,12 @@ apiTest.describe(
                 tag: 'automatic_import_field_type:scout.bytes',
               }),
             },
+            {
+              foreach: expect.objectContaining({
+                field: 'scout.rules',
+                tag: 'automatic_import_field_type:scout.rules.port',
+              }),
+            },
           ])
         );
 

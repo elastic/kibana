@@ -82,7 +82,7 @@ export function getAutoImportApiService(kbnClient: KbnClient): AutoImportApiServ
           },
         },
       });
-      await kbnClient.request({
+      const { data } = await kbnClient.request<{ errors?: boolean }>({
         method: 'POST',
         path: `${BASE_PATH}/${integrationId}/data_streams/${dataStreamId}/upload`,
         headers: VERSION_HEADER,
@@ -90,6 +90,10 @@ export function getAutoImportApiService(kbnClient: KbnClient): AutoImportApiServ
         // Samples are appended with generated ids, so a retried upload would duplicate them.
         retries: 0,
       });
+      // The upload returns 200 even when some samples weren't indexed.
+      if (data.errors) {
+        throw new Error(`Some samples for ${integrationId}/${dataStreamId} were not indexed`);
+      }
     },
 
     async createPendingDataStream(integrationId, dataStreamId) {

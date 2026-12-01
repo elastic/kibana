@@ -45,6 +45,7 @@ import type {
 } from '../../common';
 import {
   AutomaticImportTelemetryEventType,
+  isSupportedFieldType,
   readBackFieldTypeProcessors,
   stripFieldTypeProcessors,
   syncFieldTypeProcessors,
@@ -81,7 +82,7 @@ import {
   refreshFieldTypeOverrides,
 } from './field_types/field_type_overrides';
 import { collectConversionErrors } from './field_types/field_type_conversion_checks';
-import { describeHandledFailure } from './field_types/handled_failures';
+import { describeHandledFailure, getHandledFailureText } from './field_types/handled_failures';
 import {
   collectApprovedChangeErrors,
   findRemovedApprovedFields,
@@ -1037,9 +1038,12 @@ export class AutomaticImportService {
     const savedTypes = new Map(
       (savedResult?.field_mapping ?? []).map(({ name, type }) => [name, type])
     );
+    // Requested types aren't validated yet, so only known types are reported, never request text.
+    const toReportedType = (type: string | undefined): string =>
+      type !== undefined && isSupportedFieldType(type) ? type : 'other';
     const attemptedTypeChanges = changes
       .filter(({ name, type }) => savedTypes.get(name) !== type)
-      .map(({ name, type }) => `${savedTypes.get(name) ?? 'unknown'}:${type}`);
+      .map(({ name, type }) => `${toReportedType(savedTypes.get(name))}:${toReportedType(type)}`);
     setContext({
       dataStreamApproved: isApproved,
       pipelineChanged:
@@ -1141,17 +1145,21 @@ export class AutomaticImportService {
       analyzedTypes
     );
 
-    const { overrides: storedOverrides, dropped } = refreshFieldTypeOverrides(
-      baseFieldMapping,
-      attributes.field_type_overrides ?? []
-    );
+    const {
+      overrides: storedOverrides,
+      dropped,
+      redundant,
+    } = refreshFieldTypeOverrides(baseFieldMapping, attributes.field_type_overrides ?? []);
     // Explicit changes win. Generated processors are read back for fields not in `changes`, so a
     // deleted, retyped, or hand-added processor updates the field type.
     const changedFields = new Set(changes.map(({ name }) => name));
     const readBack = readBackFieldTypeProcessors(
       pipeline,
       storedOverrides.filter(({ name }) => !changedFields.has(name)),
-      { fieldMapping: baseFieldMapping, skipFields: new Set([...changedFields, ...dropped]) }
+      {
+        fieldMapping: baseFieldMapping,
+        skipFields: new Set([...changedFields, ...dropped, ...redundant]),
+      }
     );
     const approvedTypes = new Map(approvedFieldTypes.map(({ name, type }) => [name, type]));
     // After approval, a hand-added processor can't give a field added since then a new type.
@@ -1421,13 +1429,19 @@ export class AutomaticImportService {
   }): Promise<Map<number, string | undefined>> {
     if (finalResponse === baseResponse) return new Map();
     // Unlike the other checks, any new `error` field counts: only the generated processors differ
-    // between the two simulations, so a new one can only come from them.
-    const getFailedIndexes = (response: estypes.IngestSimulateResponse) =>
-      processSimulationResults(response, samples).failedSamples.flatMap(({ sampleIndex }) =>
-        sampleIndex === undefined ? [] : [sampleIndex]
-      );
-    const baseFailedIndexes = new Set(getFailedIndexes(baseResponse));
-    const failedIndexes = getFailedIndexes(finalResponse).filter(
+    // between the two simulations, so a new one can only come from them. Documents a handler only
+    // marked with `event.kind: pipeline_error` count too.
+    const getFailedIndexes = (response: estypes.IngestSimulateResponse): Set<number> =>
+      new Set([
+        ...processSimulationResults(response, samples).failedSamples.flatMap(({ sampleIndex }) =>
+          sampleIndex === undefined ? [] : [sampleIndex]
+        ),
+        ...response.docs.flatMap((doc, index) =>
+          getHandledFailureText(doc?.doc?._source) === undefined ? [] : [index]
+        ),
+      ]);
+    const baseFailedIndexes = getFailedIndexes(baseResponse);
+    const failedIndexes = [...getFailedIndexes(finalResponse)].filter(
       (index) => !baseFailedIndexes.has(index)
     );
     if (failedIndexes.length === 0) return new Map();

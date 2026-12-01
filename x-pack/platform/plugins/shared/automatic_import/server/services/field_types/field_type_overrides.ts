@@ -111,19 +111,24 @@ export const mergeFieldTypeChanges = (
 export const refreshFieldTypeOverrides = (
   fieldMapping: FieldMappingEntry[],
   overrides: FieldTypeOverride[]
-): { overrides: FieldTypeOverride[]; dropped: string[] } => {
+): { overrides: FieldTypeOverride[]; dropped: string[]; redundant: string[] } => {
   const mappingByName = new Map(fieldMapping.map((mapping) => [mapping.name, mapping]));
   const dropped: string[] = [];
+  // Edits the pipeline now produces by itself, so their generated processors can go.
+  const redundant: string[] = [];
   const refreshed = overrides.flatMap((override) => {
     const mapping = mappingByName.get(override.name);
     if (!mapping || mapping.is_ecs || mapping.type === 'group') {
       dropped.push(override.name);
       return [];
     }
-    if (mapping.type === override.type) return [];
+    if (mapping.type === override.type) {
+      redundant.push(override.name);
+      return [];
+    }
     return [{ ...override, original_type: mapping.type }];
   });
-  return { overrides: refreshed, dropped };
+  return { overrides: refreshed, dropped, redundant };
 };
 
 /**

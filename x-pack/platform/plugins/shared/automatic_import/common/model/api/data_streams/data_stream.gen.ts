@@ -42,7 +42,6 @@ export const SupportedFieldType = lazySchema(() =>
     'match_only_text',
     'byte',
     'short',
-    'integer',
     'long',
     'unsigned_long',
     'half_float',

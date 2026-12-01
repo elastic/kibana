@@ -437,7 +437,8 @@ export const useDataStreamDraft = ({
           sessionId,
         });
         if (response.status === 'failure') {
-          setPendingTypes(pending);
+          // Types read from the pipeline text aren't staged: the next save reads them again from
+          // whatever text is there, so undoing the text also undoes them.
           applyFailure(response);
           setPendingBreakingChanges(response.removed_approved_fields ?? []);
           return false;
