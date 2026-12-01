@@ -11,11 +11,9 @@ import { apiTest, testData } from '../fixtures';
 
 apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () => {
   let editorCookieHeader: Record<string, string>;
-  let viewerCookieHeader: Record<string, string>;
 
   apiTest.beforeAll(async ({ samlAuth }) => {
     editorCookieHeader = (await samlAuth.asInteractiveUser('editor')).cookieHeader;
-    viewerCookieHeader = (await samlAuth.asInteractiveUser('viewer')).cookieHeader;
   });
 
   const createMap = async (apiClient: any) => {
@@ -55,12 +53,16 @@ apiTest.describe('Maps - delete map', { tag: [...tags.stateful.classic] }, () =>
     expect(response.body.message).toBe('A map with ID [does-not-exist] was not found.');
   });
 
-  apiTest('should return 403 for a user without write access', async ({ apiClient, kbnClient }) => {
-    const mapId = await createMap(apiClient);
-    const response = await apiClient.delete(`${testData.MAPS_API_PATH}/${mapId}`, {
-      headers: { ...testData.INTERNAL_HEADERS, ...viewerCookieHeader },
-    });
-    expect(response).toHaveStatusCode(403);
-    await kbnClient.savedObjects.delete({ type: 'map', id: mapId });
-  });
+  apiTest(
+    'should return 403 for a user without write access',
+    async ({ apiClient, kbnClient, samlAuth }) => {
+      const { cookieHeader: viewerCookieHeader } = await samlAuth.asInteractiveUser('viewer');
+      const mapId = await createMap(apiClient);
+      const response = await apiClient.delete(`${testData.MAPS_API_PATH}/${mapId}`, {
+        headers: { ...testData.INTERNAL_HEADERS, ...viewerCookieHeader },
+      });
+      expect(response).toHaveStatusCode(403);
+      await kbnClient.savedObjects.delete({ type: 'map', id: mapId });
+    }
+  );
 });
