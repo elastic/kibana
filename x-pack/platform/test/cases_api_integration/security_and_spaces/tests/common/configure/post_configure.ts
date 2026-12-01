@@ -13,7 +13,11 @@ import {
 } from '@kbn/cases-plugin/common/types/domain';
 import {
   MAX_CUSTOM_FIELD_LABEL_LENGTH,
+  MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES,
+  MAX_OBSERVABLE_TYPE_PATHS,
+  MAX_OBSERVABLE_TYPE_SETTINGS,
   MAX_WORKFLOW_TAGS_PER_CONFIGURATION,
+  OBSERVABLE_TYPE_AGENT_ID,
 } from '@kbn/cases-plugin/common/constants';
 import { ObjectRemover as ActionsRemover } from '../../../../../alerting_api_integration/common/lib';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
@@ -161,6 +165,158 @@ export default ({ getService }: FtrProviderContext): void => {
           expect(configuration.extractObservables).to.be(true);
         });
       });
+    });
+
+    describe('observable type settings', () => {
+      const customType = { key: 'employee-id', label: 'Employee ID' };
+      const builtinSettings = {
+        key: OBSERVABLE_TYPE_AGENT_ID.key,
+        paths: [{ path: 'agent.id', enabled: false, excludedValues: ['static-id'] }],
+      };
+      const customSettings = {
+        key: 'employee-id',
+        valuePattern: '^E\\d{6}$',
+        paths: [{ path: 'user.employee_id', enabled: true }],
+      };
+      const observableTypeSettings = [builtinSettings, customSettings];
+
+      it('should create a configuration with the settings of a built-in and a custom type', async () => {
+        const configuration = await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: { observableTypes: [customType], observableTypeSettings },
+          })
+        );
+
+        expect(configuration.observableTypes).to.eql([customType]);
+        expect(configuration.observableTypeSettings).to.eql(observableTypeSettings);
+
+        const [persisted] = await getConfiguration({ supertest });
+        expect(persisted.observableTypeSettings).to.eql(observableTypeSettings);
+      });
+
+      it('should drop the settings of the previous configuration when the request has no settings', async () => {
+        await createConfiguration(
+          supertest,
+          getConfigurationRequest({
+            overrides: { observableTypes: [customType], observableTypeSettings },
+          })
+        );
+
+        const configuration = await createConfiguration(supertest, getConfigurationRequest());
+
+        expect(configuration.observableTypeSettings).to.eql([]);
+
+        const persisted = await getConfiguration({ supertest });
+        expect(persisted.length).to.be(1);
+        expect(persisted[0].observableTypeSettings).to.eql([]);
+      });
+
+      it('should return empty settings when the request has no settings', async () => {
+        const configuration = await createConfiguration(supertest, getConfigurationRequest());
+
+        expect(configuration.observableTypeSettings).to.eql([]);
+      });
+
+      const rejectedRequests: Array<[string, Record<string, unknown>[], string?]> = [
+        [
+          'a key that is not a built-in or a custom type',
+          [{ key: 'unknown-type' }],
+          'does not exist',
+        ],
+        [
+          'two entries for one type',
+          [{ key: OBSERVABLE_TYPE_AGENT_ID.key }, { key: OBSERVABLE_TYPE_AGENT_ID.key }],
+          'more than one settings entry',
+        ],
+        [
+          'a value pattern on a built-in type',
+          [{ key: OBSERVABLE_TYPE_AGENT_ID.key, valuePattern: '^a$' }],
+          'cannot have a value pattern',
+        ],
+        [
+          'a value pattern that does not compile',
+          [{ ...customSettings, valuePattern: '(' }],
+          'is not valid RE2 syntax',
+        ],
+        [
+          'a value pattern that RE2 does not support',
+          [{ ...customSettings, valuePattern: '(?=E)\\d+' }],
+          'is not valid RE2 syntax',
+        ],
+        [
+          'duplicated fields in one entry',
+          [
+            {
+              ...customSettings,
+              paths: [
+                { path: 'user.employee_id', enabled: true },
+                { path: 'user.employee_id', enabled: false },
+              ],
+            },
+          ],
+          'has duplicated paths',
+        ],
+        [
+          'a field padded with whitespace beyond the maximum length',
+          [{ ...customSettings, paths: [{ path: `a${' '.repeat(256)}`, enabled: true }] }],
+        ],
+        [
+          `more than ${MAX_OBSERVABLE_TYPE_PATHS} fields in one entry`,
+          [
+            {
+              ...customSettings,
+              paths: Array.from({ length: MAX_OBSERVABLE_TYPE_PATHS + 1 }, (_, i) => ({
+                path: `user.field_${i}`,
+                enabled: true,
+              })),
+            },
+          ],
+          'The length of the field paths is too long',
+        ],
+        [
+          `more than ${MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES} excluded values in one field`,
+          [
+            {
+              ...builtinSettings,
+              paths: [
+                {
+                  path: 'agent.id',
+                  enabled: true,
+                  excludedValues: Array.from(
+                    { length: MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES + 1 },
+                    (_, i) => `value-${i}`
+                  ),
+                },
+              ],
+            },
+          ],
+          'The length of the field excludedValues is too long',
+        ],
+        [
+          `more than ${MAX_OBSERVABLE_TYPE_SETTINGS} entries`,
+          Array.from({ length: MAX_OBSERVABLE_TYPE_SETTINGS + 1 }, (_, i) => ({
+            key: `type-${i}`,
+          })),
+          'The length of the field observableTypeSettings is too long',
+        ],
+      ];
+
+      for (const [name, settings, expectedMessage] of rejectedRequests) {
+        it(`should not create a configuration with ${name}`, async () => {
+          const response = (await createConfiguration(
+            supertest,
+            getConfigurationRequest({
+              overrides: { observableTypes: [customType], observableTypeSettings: settings },
+            }),
+            400
+          )) as unknown as { message: string };
+
+          if (expectedMessage !== undefined) {
+            expect(response.message.includes(expectedMessage)).to.be(true);
+          }
+        });
+      }
     });
 
     it('should create a configuration with workflowTags', async () => {
