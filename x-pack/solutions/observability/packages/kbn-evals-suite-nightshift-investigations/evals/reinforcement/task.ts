@@ -800,10 +800,10 @@ export const runReinforcementExample = async ({
               ? 'Decision-tree reinforcement was skipped. Select NIGHTSHIFT_DATASETS=reinforcement so decision trees and the sandbox are enabled.'
               : `Workflow ${execution.status}; reinforce step ${reinforce?.status ?? 'missing'}`)
         : notFollowUp
-        ? `The round replays a follow-up, but prepare_turn ran it as ${
-            turnKind ?? 'an unknown turn'
-          }, so replay_causal_confirmed was ignored.`
-        : undefined,
+          ? `The round replays a follow-up, but prepare_turn ran it as ${
+              turnKind ?? 'an unknown turn'
+            }, so replay_causal_confirmed was ignored.`
+          : undefined,
       submissions,
       ...(priorTree ? {} : { tree_id: trees[0]?.tree_id }),
       submitted_mermaid: trees[0]?.submitted_mermaid,
