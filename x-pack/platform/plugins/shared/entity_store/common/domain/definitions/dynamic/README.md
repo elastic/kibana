@@ -25,7 +25,7 @@ dynamic: {
 
 ## Field
 
-`defaultColumns`: the columns visible by default, in display order. At most 521 names (every identity field and attribute, plus `last_seen`). Each name is a literal field path of at most 512 characters, and none is repeated.
+`defaultColumns`: the columns visible by default, in display order. At most 1033 names (every identity field, attribute and metric, plus `last_seen`). Each name is a literal field path of at most 512 characters, and none is repeated.
 
 The first column leads the row and names the entity, so the definition sets which field does that (`host.name` first for hosts, rather than the identity's first field `host.id`). When the leading column has no value for an entity, the app shows the first non-null identity field in the identity's ranking order. The app does not read the field yet.
 
@@ -33,7 +33,7 @@ The first column leads the row and names the entity, so the definition sets whic
 
 One whole-definition rule applies to the list only when `dynamic` is present, at both `entitySchema` and registration. It comes on top of the rules listed in the entity store README.
 
-- Every default column is an identity field, an attribute of some source or `last_seen`, but not `entity.id`.
+- Every default column is an identity field, an attribute or a metric of some source, or `last_seen`, but not `entity.id`.
 
 The rule is implemented in `dynamic_definition_rules.ts` and shares one helper with the `suggestedFilters` check.
 

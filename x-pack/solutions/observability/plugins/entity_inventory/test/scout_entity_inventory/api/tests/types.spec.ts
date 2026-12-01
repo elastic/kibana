@@ -86,7 +86,8 @@ apiTest.describe(
       expect(labels['kubernetes.namespace']).toBe('Namespace');
       expect(labels['k8s.cluster.name']).toBe('Cluster');
       expect(labels['kubernetes.deployment.name']).toBe('Deployment');
-      expect(labels['k8s.deployment.available']).toBe('Available replicas');
+      // A metric column has no label yet: display labels may name only identity fields and attributes.
+      expect(labels['k8s.deployment.available']).toBeUndefined();
       expect(labels.last_seen).toBe('Last seen');
     });
 
