@@ -182,6 +182,7 @@ describe('persistenceLoop', () => {
 
     expect(order).toEqual(['io', 'state']);
     expect(params.stepIoService.flush).toHaveBeenCalledTimes(1);
+    expect(params.workflowExecutionCursor.stop).not.toHaveBeenCalled();
   });
 
   it('writes the workflow document when a terminal flush cannot store the queued IO', async () => {
@@ -217,6 +218,7 @@ describe('persistenceLoop', () => {
         retryable: false,
       },
     });
+    expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
   });
 
   it('fails a running execution when a flush cannot store the queued IO', async () => {
@@ -237,5 +239,6 @@ describe('persistenceLoop', () => {
       },
     });
     expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
   });
 });

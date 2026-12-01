@@ -33,7 +33,6 @@ import type { ScopeData } from './workflow_scope_stack';
 import { WorkflowScopeStack } from './workflow_scope_stack';
 import type { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_execution_telemetry_client';
 import type { IWorkflowEventLogger } from '../workflow_event_logger';
-import { recordUnstoredIo } from '../workflow_execution_loop/persistence_loop';
 
 interface WorkflowExecutionRuntimeManagerInit {
   workflowExecutionState: WorkflowExecutionState;
@@ -466,11 +465,6 @@ export class WorkflowExecutionRuntimeManager {
     };
     this.workflowExecutionState.updateWorkflowExecution(updatedWorkflowExecution);
     this.logWorkflowStart();
-    try {
-      await this.stepIoService.flush();
-    } catch {
-      recordUnstoredIo(this.workflowExecutionState);
-    }
     await this.workflowExecutionState.flushWorkflowAndSteps();
   }
 

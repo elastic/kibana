@@ -97,6 +97,7 @@ describe('workflowExecutionLoop', () => {
     expect(params.workflowExecutionState.flushWorkflowAndSteps).toHaveBeenCalled();
     expect(flushOrder).toEqual(['io', 'state']);
     expect(params.workflowExecutionState.updateWorkflowExecution).not.toHaveBeenCalled();
+    expect(params.workflowExecutionCursor.stop).not.toHaveBeenCalled();
     expect(params.eventQueue.flush).toHaveBeenCalled();
     expect(publishWorkflowExecutionFinished).not.toHaveBeenCalled();
   });
@@ -130,6 +131,7 @@ describe('workflowExecutionLoop', () => {
         retryable: false,
       },
     });
+    expect(params.workflowExecutionCursor.stop).toHaveBeenCalled();
   });
 
   it('does not publish a waiting_for_input save', async () => {

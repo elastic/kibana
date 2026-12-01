@@ -54,6 +54,7 @@ export async function flushState(
         await params.stepIoService.flush();
       } catch {
         recordUnstoredIo(params.workflowExecutionState);
+        params.workflowExecutionCursor.stop();
       }
       await params.workflowExecutionState.flushWorkflowAndSteps();
     })(),
