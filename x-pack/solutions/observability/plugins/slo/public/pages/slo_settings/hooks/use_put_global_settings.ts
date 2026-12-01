@@ -34,9 +34,9 @@ export function usePutGlobalSettings(): UseMutationResult<
         params: { body },
       }),
     {
-      // A read still in flight would overwrite the saved settings when it lands after the save.
-      onMutate: () => queryClient.cancelQueries({ queryKey: GLOBAL_SETTINGS_QUERY_KEY }),
-      onSuccess: (data) => {
+      onSuccess: async (data) => {
+        // A read still in flight would overwrite the saved settings when it lands after the save.
+        await queryClient.cancelQueries({ queryKey: GLOBAL_SETTINGS_QUERY_KEY });
         queryClient.setQueryData(GLOBAL_SETTINGS_QUERY_KEY, data);
         toasts.addSuccess({
           title: i18n.translate('xpack.slo.globalSettings.successNotification', {

@@ -68,4 +68,33 @@ describe('usePutGlobalSettings', () => {
 
     expect(queryClient.getQueryData(GLOBAL_SETTINGS_QUERY_KEY)).toEqual(settings(500));
   });
+
+  it('keeps a pending read when the save fails', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper: FC<PropsWithChildren<{}>> = ({ children }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    let resolveRead: (value: GetSLOGlobalSettingsResponse) => void = () => {};
+    const read = new Promise<GetSLOGlobalSettingsResponse>((resolve) => {
+      resolveRead = resolve;
+    });
+    queryClient
+      .fetchQuery({ queryKey: GLOBAL_SETTINGS_QUERY_KEY, queryFn: () => read })
+      .catch(() => {});
+    mockFetch.mockRejectedValue(new Error('Forbidden'));
+
+    const { result } = renderHook(() => usePutGlobalSettings(), { wrapper });
+    act(() => {
+      result.current.mutate({ sliRetention: { enabled: true, periodDays: 500 } });
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    await act(async () => {
+      resolveRead(settings(600));
+      await read;
+    });
+
+    expect(queryClient.getQueryData(GLOBAL_SETTINGS_QUERY_KEY)).toEqual(settings(600));
+  });
 });
