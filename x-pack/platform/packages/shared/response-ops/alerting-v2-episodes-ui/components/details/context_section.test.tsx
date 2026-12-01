@@ -17,7 +17,7 @@ import {
   createQueryClientWrapper,
   createTestQueryClient,
 } from '../../hooks/test_utils';
-import { AlertEpisodeGroupingSection } from './grouping_section';
+import { AlertEpisodeContextSection } from './context_section';
 
 jest.mock('../../utils/run_esql_async_search');
 
@@ -63,7 +63,7 @@ const wrapper = createQueryClientWrapper(queryClient);
 const renderSection = () =>
   render(
     <I18nProvider>
-      <AlertEpisodeGroupingSection episodeId="ep-1" services={mockServices} />
+      <AlertEpisodeContextSection episodeId="ep-1" services={mockServices} />
     </I18nProvider>,
     { wrapper }
   );
@@ -77,7 +77,7 @@ const waitForQueriesToSettle = async () => {
   await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 };
 
-describe('AlertEpisodeGroupingSection', () => {
+describe('AlertEpisodeContextSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     queryClient.clear();
@@ -92,10 +92,10 @@ describe('AlertEpisodeGroupingSection', () => {
     renderSection();
 
     await waitFor(() =>
-      expect(screen.getByTestId('alertingV2EpisodeGroupingSection')).toBeInTheDocument()
+      expect(screen.getByTestId('alertingV2EpisodeContextSection')).toBeInTheDocument()
     );
 
-    expect(screen.getByTestId('alertingV2EpisodeGroupingSectionTags')).toBeInTheDocument();
+    expect(screen.getByTestId('alertingV2EpisodeContextSectionTags')).toBeInTheDocument();
     expect(screen.getByText('Grouping')).toBeInTheDocument();
   });
 
@@ -107,7 +107,7 @@ describe('AlertEpisodeGroupingSection', () => {
 
     const { unmount } = renderSection();
     await waitFor(() =>
-      expect(screen.getByTestId('alertingV2EpisodeGroupingSection')).toBeInTheDocument()
+      expect(screen.getByTestId('alertingV2EpisodeContextSection')).toBeInTheDocument()
     );
     const normalTitle = screen.getByText('Grouping').className;
     unmount();
@@ -115,12 +115,12 @@ describe('AlertEpisodeGroupingSection', () => {
 
     render(
       <I18nProvider>
-        <AlertEpisodeGroupingSection episodeId="ep-1" services={mockServices} compressed />
+        <AlertEpisodeContextSection episodeId="ep-1" services={mockServices} compressed />
       </I18nProvider>,
       { wrapper }
     );
     await waitFor(() =>
-      expect(screen.getByTestId('alertingV2EpisodeGroupingSection')).toBeInTheDocument()
+      expect(screen.getByTestId('alertingV2EpisodeContextSection')).toBeInTheDocument()
     );
 
     // EuiTitle encodes its size in the emotion class, so compressed must differ.
@@ -132,7 +132,7 @@ describe('AlertEpisodeGroupingSection', () => {
 
     renderSection();
 
-    expect(screen.getByTestId('alertingV2EpisodeGroupingSectionLoading')).toBeInTheDocument();
+    expect(screen.getByTestId('alertingV2EpisodeContextSectionLoading')).toBeInTheDocument();
   });
 
   it('keeps the loading panel while the rule is loading', async () => {
@@ -144,7 +144,7 @@ describe('AlertEpisodeGroupingSection', () => {
     renderSection();
 
     await waitFor(() => expect(mockHttp.get).toHaveBeenCalled());
-    expect(screen.getByTestId('alertingV2EpisodeGroupingSectionLoading')).toBeInTheDocument();
+    expect(screen.getByTestId('alertingV2EpisodeContextSectionLoading')).toBeInTheDocument();
   });
 
   it('renders an error when the episode query fails', async () => {
@@ -153,7 +153,7 @@ describe('AlertEpisodeGroupingSection', () => {
     renderSection();
 
     await waitFor(() =>
-      expect(screen.getByTestId('alertingV2EpisodeGroupingSectionError')).toBeInTheDocument()
+      expect(screen.getByTestId('alertingV2EpisodeContextSectionError')).toBeInTheDocument()
     );
   });
 
@@ -168,7 +168,7 @@ describe('AlertEpisodeGroupingSection', () => {
     renderSection();
 
     await waitFor(() => expect(mockHttp.get).toHaveBeenCalled());
-    expect(screen.getByTestId('alertingV2EpisodeGroupingSectionLoading')).toBeInTheDocument();
+    expect(screen.getByTestId('alertingV2EpisodeContextSectionLoading')).toBeInTheDocument();
   });
 
   it('renders an error when the data lookup fails', async () => {
@@ -183,7 +183,7 @@ describe('AlertEpisodeGroupingSection', () => {
     renderSection();
 
     await waitFor(() =>
-      expect(screen.getByTestId('alertingV2EpisodeGroupingSectionError')).toBeInTheDocument()
+      expect(screen.getByTestId('alertingV2EpisodeContextSectionError')).toBeInTheDocument()
     );
   });
 
@@ -195,8 +195,8 @@ describe('AlertEpisodeGroupingSection', () => {
 
     await waitFor(() => expect(mockHttp.get).toHaveBeenCalled());
 
-    expect(screen.queryByTestId('alertingV2EpisodeGroupingSection')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('alertingV2EpisodeGroupingSectionTags')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('alertingV2EpisodeContextSection')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('alertingV2EpisodeContextSectionTags')).not.toBeInTheDocument();
   });
 
   it('renders nothing when the rule has no grouping fields', async () => {
@@ -209,7 +209,7 @@ describe('AlertEpisodeGroupingSection', () => {
 
     await waitFor(() => expect(mockHttp.get).toHaveBeenCalled());
 
-    expect(screen.queryByTestId('alertingV2EpisodeGroupingSection')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('alertingV2EpisodeContextSection')).not.toBeInTheDocument();
   });
 
   describe('reason', () => {
@@ -221,9 +221,9 @@ describe('AlertEpisodeGroupingSection', () => {
 
       renderSection();
 
-      const panel = await screen.findByTestId('alertingV2EpisodeGroupingSection');
-      const reason = screen.getByTestId('alertingV2EpisodeGroupingSectionReason');
-      const tags = screen.getByTestId('alertingV2EpisodeGroupingSectionTags');
+      const panel = await screen.findByTestId('alertingV2EpisodeContextSection');
+      const reason = screen.getByTestId('alertingV2EpisodeContextSectionReason');
+      const tags = screen.getByTestId('alertingV2EpisodeContextSectionTags');
 
       expect(panel).toContainElement(reason);
       expect(panel).toContainElement(tags);
@@ -241,7 +241,7 @@ describe('AlertEpisodeGroupingSection', () => {
 
       renderSection();
 
-      const reason = await screen.findByTestId('alertingV2EpisodeGroupingSectionReason');
+      const reason = await screen.findByTestId('alertingV2EpisodeContextSectionReason');
       expect(reason).toHaveTextContent('<img src=x onerror=alert(1)>');
       expect(reason.querySelector('img')).toBeNull();
     });
@@ -254,7 +254,7 @@ describe('AlertEpisodeGroupingSection', () => {
 
       renderSection();
 
-      expect(await screen.findByTestId('alertingV2EpisodeGroupingSectionReason')).toHaveStyleRule(
+      expect(await screen.findByTestId('alertingV2EpisodeContextSectionReason')).toHaveStyleRule(
         'overflow-wrap',
         /break-word/
       );
@@ -266,10 +266,10 @@ describe('AlertEpisodeGroupingSection', () => {
 
       renderSection();
 
-      const panel = await screen.findByTestId('alertingV2EpisodeGroupingSection');
-      expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeGroupingSectionReason'));
+      const panel = await screen.findByTestId('alertingV2EpisodeContextSection');
+      expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeContextSectionReason'));
       expect(screen.queryByText('Grouping')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('alertingV2EpisodeGroupingSectionTags')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('alertingV2EpisodeContextSectionTags')).not.toBeInTheDocument();
     });
 
     it('keeps the reason when the rule is not found', async () => {
@@ -283,7 +283,7 @@ describe('AlertEpisodeGroupingSection', () => {
 
       renderSection();
 
-      expect(await screen.findByTestId('alertingV2EpisodeGroupingSectionReason')).toHaveTextContent(
+      expect(await screen.findByTestId('alertingV2EpisodeContextSectionReason')).toHaveTextContent(
         'Some reason'
       );
       expect(screen.queryByText('Grouping')).not.toBeInTheDocument();
@@ -300,9 +300,9 @@ describe('AlertEpisodeGroupingSection', () => {
 
       renderSection();
 
-      const panel = await screen.findByTestId('alertingV2EpisodeGroupingSection');
-      expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeGroupingSectionReason'));
-      expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeGroupingSectionError'));
+      const panel = await screen.findByTestId('alertingV2EpisodeContextSection');
+      expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeContextSectionReason'));
+      expect(panel).toContainElement(screen.getByTestId('alertingV2EpisodeContextSectionError'));
     });
 
     it('renders nothing when there is neither a reason nor a grouping', async () => {
@@ -312,11 +312,11 @@ describe('AlertEpisodeGroupingSection', () => {
       renderSection();
 
       await waitForQueriesToSettle();
-      expect(screen.queryByTestId('alertingV2EpisodeGroupingSection')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('alertingV2EpisodeContextSection')).not.toBeInTheDocument();
       expect(
-        screen.queryByTestId('alertingV2EpisodeGroupingSectionLoading')
+        screen.queryByTestId('alertingV2EpisodeContextSectionLoading')
       ).not.toBeInTheDocument();
-      expect(screen.queryByTestId('alertingV2EpisodeGroupingSectionError')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('alertingV2EpisodeContextSectionError')).not.toBeInTheDocument();
     });
   });
 });

@@ -26,7 +26,7 @@ import { EpisodeReasonText } from './reason_text';
 import type { AlertEpisodeDetailsServices } from './types';
 import * as i18n from './translations';
 
-export interface AlertEpisodeGroupingSectionProps {
+export interface AlertEpisodeContextSectionProps {
   episodeId: string;
   services: Pick<
     AlertEpisodeDetailsServices,
@@ -37,15 +37,15 @@ export interface AlertEpisodeGroupingSectionProps {
 }
 
 /**
- * Renders the episode's grouping field badges in a bordered panel, using the same
- * badges as the episodes table rule cell. The rule reason of the episode, when it has one, goes
- * first in the same panel, and it is shown even when the grouping is not.
+ * Renders the episode context in a bordered panel: the rule reason of the episode, when it has
+ * one, goes first, followed by the grouping field badges, which are the same ones the episodes
+ * table rule cell shows. Each part is shown even when the other is not.
  */
-export const AlertEpisodeGroupingSection = ({
+export const AlertEpisodeContextSection = ({
   episodeId,
   services,
   compressed,
-}: AlertEpisodeGroupingSectionProps) => {
+}: AlertEpisodeContextSectionProps) => {
   const {
     data: episode,
     isLoading,
@@ -69,7 +69,7 @@ export const AlertEpisodeGroupingSection = ({
 
   if (isLoading || isDataLoading || isRuleLoading(ruleState)) {
     return (
-      <EuiPanel hasBorder paddingSize="m" data-test-subj="alertingV2EpisodeGroupingSectionLoading">
+      <EuiPanel hasBorder paddingSize="m" data-test-subj="alertingV2EpisodeContextSectionLoading">
         <EuiSkeletonRectangle width="100%" height={20} />
       </EuiPanel>
     );
@@ -93,7 +93,7 @@ export const AlertEpisodeGroupingSection = ({
   }
 
   const groupingError = (
-    <EuiText size="s" color="danger" data-test-subj="alertingV2EpisodeGroupingSectionError">
+    <EuiText size="s" color="danger" data-test-subj="alertingV2EpisodeContextSectionError">
       {i18n.METADATA_LIST_GROUPING_ERROR}
     </EuiText>
   );
@@ -103,7 +103,7 @@ export const AlertEpisodeGroupingSection = ({
   }
 
   return (
-    <EuiPanel hasBorder paddingSize="m" data-test-subj="alertingV2EpisodeGroupingSection">
+    <EuiPanel hasBorder paddingSize="m" data-test-subj="alertingV2EpisodeContextSection">
       {reason && (
         <>
           <EuiTitle size={getPanelTitleSize(compressed)}>
@@ -113,7 +113,7 @@ export const AlertEpisodeGroupingSection = ({
           <EpisodeReasonText
             reason={reason}
             size={getPanelTextSize(compressed)}
-            data-test-subj="alertingV2EpisodeGroupingSectionReason"
+            data-test-subj="alertingV2EpisodeContextSectionReason"
           />
           {(hasGroupingError || hasGrouping) && <EuiSpacer size="m" />}
         </>
@@ -129,7 +129,7 @@ export const AlertEpisodeGroupingSection = ({
             fields={groupingFields}
             data={groupingData}
             dataView={sourceDataView}
-            data-test-subj="alertingV2EpisodeGroupingSectionTags"
+            data-test-subj="alertingV2EpisodeContextSectionTags"
           />
         </>
       )}

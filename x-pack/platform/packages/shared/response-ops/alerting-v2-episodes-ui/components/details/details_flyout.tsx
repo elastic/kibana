@@ -35,7 +35,7 @@ import { AlertEpisodeStatusHealth } from '../status/status_badge';
 import { AlertEpisodeAssigneeCell } from '../assignee_cell';
 import { UserProfileDisplay } from '../user_profile_display';
 import { CopyableShortId } from '../copyable_short_id';
-import { AlertEpisodeGroupingSection } from './grouping_section';
+import { AlertEpisodeContextSection } from './context_section';
 import { AlertEpisodeTrendChartSection } from './trend_chart_section';
 import { AlertEpisodeTimelineHeatmapsSection } from './timeline_heatmaps_section';
 import { AlertEpisodeRuleOverviewPanelSection } from './rule_overview_panel_section';
@@ -482,7 +482,7 @@ export const AlertEpisodeDetailsFlyout = ({
                 data-test-subj="alertingV2EpisodeFlyoutAccordionAbout"
               >
                 <EuiFlexGroup direction="column" gutterSize="m" responsive={false}>
-                  <AlertEpisodeGroupingSection
+                  <AlertEpisodeContextSection
                     episodeId={episodeId}
                     services={services}
                     compressed
