@@ -41,8 +41,14 @@ export function memoizeDataStart({ esClient, cpsEnabled, abortSignal, logger }: 
         return Math.floor(firstMs / MINUTE_MS) * MINUTE_MS;
       });
     dataFrom.catch((error) => {
+      // A cancelled tick aborts the read; that is not a failed lookup worth a warning.
+      if (abortSignal.aborted) {
+        return;
+      }
       logger.warn(
-        `Could not read when the data of a knowledge indicator begins: ${getErrorMessage(error)}`
+        `Could not read when the data of a knowledge indicator begins: ${getErrorMessage(
+          error
+        )}. Query: ${query}`
       );
     });
     dataFromByQuery.set(query, dataFrom);

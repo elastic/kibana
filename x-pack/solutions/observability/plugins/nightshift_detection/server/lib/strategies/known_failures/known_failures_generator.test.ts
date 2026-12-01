@@ -396,6 +396,22 @@ describe('KnownFailuresGenerator', () => {
     expect(result.notes.join()).not.toContain('index_not_found_exception');
   });
 
+  it('does not log a data start lookup that failed because the tick was cancelled', async () => {
+    const base = createContext({
+      rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])],
+      readDataStart: async () => {
+        throw new Error('aborted');
+      },
+    });
+
+    await new KnownFailuresGenerator().generate({
+      ...base,
+      abortSignal: AbortSignal.abort(),
+    } as unknown as GeneratorContext);
+
+    expect(base.logger.warn).not.toHaveBeenCalled();
+  });
+
   it('reports what it found, with a note, when the data start lookup finds no data', async () => {
     const result = await new KnownFailuresGenerator().generate(
       createContext({
