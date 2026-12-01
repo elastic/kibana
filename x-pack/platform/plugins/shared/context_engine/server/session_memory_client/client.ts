@@ -30,6 +30,7 @@ import {
 import type { SessionEventInput, SessionEventsService } from '../session_events/types';
 import type { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
 import type { SessionMemoryScope, SessionMemoryService } from '../session_memory/types';
+import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
 import { resolveSpaceId } from '../utils/resolve_space_id';
 import {
   ContextEngineDisabledError,
@@ -180,7 +181,10 @@ export const createSessionMemoryClient = (
     if (requestedUserId !== undefined && hasPrivilege(manageMemoryAction)) {
       return requestedUserId;
     }
-    const callerUserId = (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
+    const callerUserId = await resolveCallerMemoryId({
+      principal: core.security.authc.getPrincipal(request),
+      getCurrentProfileId: () => core.userProfile.getCurrentProfileId({ request }),
+    });
     const userId = requestedUserId ?? callerUserId;
     if (userId === undefined) {
       throw new MemoryForbiddenError(NO_PROFILE_MESSAGE);

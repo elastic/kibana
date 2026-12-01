@@ -147,7 +147,7 @@ describe('useActionTypeModel', () => {
       '/internal/actions/connector_types/spec-connector/spec',
       {
         signal: expect.any(AbortSignal),
-        query: { spec_version: '1' },
+        query: { version: '1' },
       }
     );
     rerender({ specVersion: undefined });
