@@ -515,6 +515,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
         workflowsExtensions.registerStepDefinition.mock.calls.map(([def]) => def.id).sort()
       ).toEqual(
         [
+          'alertzero.forensics.renderSummary',
           'alertzero.investigation.summarize',
           'alertzero.reportWorkerOutcome',
           'alertzero.resolveProposals',
