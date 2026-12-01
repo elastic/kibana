@@ -17,12 +17,13 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
   const aiops = getService('aiops');
   const browser = getService('browser');
   const testSubjects = getService('testSubjects');
-  const { common, discover, header, timePicker, unifiedFieldList } = getPageObjects([
+  const { common, discover, header, timePicker, unifiedFieldList, unifiedTabs } = getPageObjects([
     'common',
     'discover',
     'header',
     'timePicker',
     'unifiedFieldList',
+    'unifiedTabs',
   ]);
 
   const defaultSettings = {
@@ -82,6 +83,39 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
         )
       );
       expect(messages.sort()).to.eql(['payment failed on host 1', 'payment failed on host 2']);
+    });
+
+    it('renders a sparkline and drills into its pattern in the same Discover tab', async () => {
+      const source = [
+        'FROM logstash-* | WHERE @timestamp IS NOT NULL | LIMIT 2',
+        'EVAL message = TO_TEXT("checkout payment failed") | KEEP @timestamp, message',
+      ].join(' | ');
+      await monacoEditor.setCodeEditorValue(source);
+      await testSubjects.click('querySubmitButton');
+      await discover.waitUntilTabIsLoaded();
+      const originalTabId = await (
+        await unifiedTabs.getSelectedTab()
+      )?.element.getAttribute('data-test-subj');
+      expect(originalTabId).to.be.ok();
+      await testSubjects.click('dscFindPatternsButton');
+      await discover.waitUntilTabIsLoaded();
+      expect(await dataGrid.getHeaderFields()).to.eql(['count', 'sparkline', 'pattern']);
+      const sparklineCell = await dataGrid.getCellElementByColumnName(0, 'sparkline');
+      await sparklineCell.findByCssSelector('[data-ech-render-complete="true"]');
+      expect(await (await dataGrid.getCellElementByColumnName(0, 'count')).getVisibleText()).to.be(
+        '2'
+      );
+
+      await dataGrid.clickCellExpandButton(0, { columnName: 'pattern' });
+      await dataGrid.clickCellExpandPopoverAction('patterns-action-view-docs-in-discover');
+      await discover.waitUntilTabIsLoaded();
+      expect(
+        await (await unifiedTabs.getSelectedTab())?.element.getAttribute('data-test-subj')
+      ).to.be(originalTabId);
+      expect(await monacoEditor.getCodeEditorValue()).to.contain(
+        source + '\n  | WHERE message RLIKE '
+      );
+      expect(await discover.getHitCountInt()).to.be(2);
     });
 
     it('should render categorize fields correctly', async () => {
