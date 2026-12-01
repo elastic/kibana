@@ -5,12 +5,13 @@
  * 2.0.
  */
 
-import type { SecretMetadata, SecretsListResponse } from '@kbn/secrets';
+import type { SecretAuthor, SecretMetadata, SecretsListResponse } from '@kbn/secrets';
 import type { SecretsRouteDependencies } from './types';
 
 /**
  * Resolves the authors of the secrets the caller may list as the internal user, so that callers
- * do not need `bulkGetUserProfiles`; a failed lookup resolves no author.
+ * do not need `bulkGetUserProfiles`, and returns no more of a profile than the list shows; a failed
+ * lookup resolves no author.
  */
 export const resolveSecretAuthors = async (
   { workflowsService, logger }: Pick<SecretsRouteDependencies, 'workflowsService' | 'logger'>,
@@ -27,7 +28,15 @@ export const resolveSecretAuthors = async (
 
   try {
     const { userProfile } = await workflowsService.getCoreStart();
-    return await userProfile.bulkGet({ uids, dataPath: 'avatar' });
+    const profiles = await userProfile.bulkGet<SecretAuthor['data']>({
+      uids,
+      dataPath: 'avatar',
+    });
+    return profiles.map(({ uid, user: { username, full_name: fullName }, data: { avatar } }) => ({
+      uid,
+      user: { username, full_name: fullName },
+      data: { avatar },
+    }));
   } catch (error) {
     logger.debug(`Failed to resolve secret authors: ${error.message}`);
     return [];

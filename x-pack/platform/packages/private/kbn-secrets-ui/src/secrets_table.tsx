@@ -18,15 +18,14 @@ import moment from 'moment';
 import React, { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
-import type { SecretMetadata, SecretsListResponse } from '@kbn/secrets';
+import type { SecretAuthor, SecretMetadata, SecretsListResponse } from '@kbn/secrets';
 import { UserAvatar, getUserDisplayName } from '@kbn/user-profile-components';
-import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { useSecretsUiServices } from './services';
 
 interface AuthorCellProps {
   /** `null` when the author had no profile, such as an API key. */
   profileId: string | null;
-  profiles: ReadonlyMap<string, UserProfileWithAvatar>;
+  profiles: ReadonlyMap<string, SecretAuthor>;
 }
 
 const AuthorCell = ({ profileId, profiles }: AuthorCellProps) => {

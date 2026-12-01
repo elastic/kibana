@@ -6,7 +6,7 @@
  */
 
 import '@testing-library/jest-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { SECRET_VALUE_MAX_LENGTH } from '@kbn/secrets';
@@ -48,6 +48,13 @@ const getSaveButton = () => screen.getByTestId('secretSaveButton');
 describe('SecretFlyout when creating a secret', () => {
   it('sends the name, the description and the value, then closes', async () => {
     const { api, onClose } = renderFlyout();
+    // Save submits the form from the footer, which is also what lets Enter in a field submit it.
+    // user-event ignores the `form` attribute when simulating Enter, so the wiring is checked.
+    expect(getSaveButton()).toHaveAttribute('type', 'submit');
+    expect(getSaveButton()).toHaveProperty(
+      'form',
+      screen.getByTestId('secretNameInput').closest('form')
+    );
 
     await userEvent.type(screen.getByTestId('secretNameInput'), 'api_key');
     await userEvent.type(screen.getByTestId('secretDescriptionInput'), 'Used by X');
@@ -126,6 +133,19 @@ describe('SecretFlyout when creating a secret', () => {
 
     await waitFor(() => expect(screen.queryByTestId('secretSaveError')).not.toBeInTheDocument());
   });
+
+  it('cannot be changed or saved again while a save is still running, so it saves what it shows', async () => {
+    const { api } = renderFlyout();
+    api.createSecret.mockReturnValue(new Promise(() => {}));
+    await userEvent.type(screen.getByTestId('secretNameInput'), 'api_key');
+    await userEvent.type(screen.getByTestId('secretValueInput'), VALUE);
+    await userEvent.click(getSaveButton());
+
+    expect(screen.getByTestId('secretNameInput')).toBeDisabled();
+    expect(screen.getByTestId('secretDescriptionInput')).toBeDisabled();
+    expect(screen.getByTestId('secretValueInput')).toBeDisabled();
+    expect(getSaveButton()).toBeDisabled();
+  });
 });
 
 describe('SecretFlyout when editing a secret', () => {
@@ -159,5 +179,30 @@ describe('SecretFlyout when editing a secret', () => {
       description: 'Used by X!',
       value: undefined,
     });
+  });
+
+  it('refuses a pasted or dropped value with line breaks instead of silently dropping them, until the value changes', async () => {
+    const { api } = renderFlyout({ editing: secret });
+    await userEvent.type(screen.getByTestId('secretDescriptionInput'), '!');
+
+    await userEvent.click(screen.getByTestId('secretValueInput'));
+    await userEvent.paste('-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----');
+    expect(screen.getByTestId('secretValueInput')).toHaveValue('');
+    expect(await screen.findByText('Line breaks are not supported.')).toBeInTheDocument();
+
+    // The empty value would keep the current one, so saving now would not rotate the credential.
+    await userEvent.click(getSaveButton());
+    expect(screen.getByText('Line breaks are not supported.')).toBeInTheDocument();
+    expect(api.updateSecret).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByTestId('secretValueInput'), VALUE);
+    expect(screen.queryByText('Line breaks are not supported.')).not.toBeInTheDocument();
+
+    // user-event cannot drop text, and jsdom inserts none, so the refusal is the prevented drop.
+    const dropped = fireEvent.drop(screen.getByTestId('secretValueInput'), {
+      dataTransfer: { getData: () => 'line one\nline two' },
+    });
+    expect(dropped).toBe(false);
+    expect(await screen.findByText('Line breaks are not supported.')).toBeInTheDocument();
   });
 });

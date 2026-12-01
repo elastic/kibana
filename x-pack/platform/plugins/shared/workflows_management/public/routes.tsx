@@ -10,6 +10,7 @@ import type { RouteComponentProps } from 'react-router-dom';
 import type { ScopedHistory } from '@kbn/core-application-browser';
 import { I18nProvider } from '@kbn/i18n-react';
 import { Route, Router, Routes } from '@kbn/shared-ux-router';
+import { APP_PATHS } from './app_paths';
 import { WorkflowExecutionsRouteGate } from './components/workflow_executions_route_gate';
 import { WorkflowsAppLayout } from './components/workflows_app_layout';
 import { WorkflowsAvailabilityWrapper } from './components/workflows_availability';
@@ -51,7 +52,7 @@ export const WorkflowsRoutes = React.memo<WorkflowsAppDeps>(({ history }) => (
               <Route path="/library/import" exact component={LibraryTemplateImportPage} />
               <Route path="/library/:slug" exact component={LibraryTemplateDetailPage} />
               <Route path="/library" exact component={LibraryCatalogBrowserPage} />
-              <Route path="/secrets" exact component={SecretsPage} />
+              <Route path={APP_PATHS.secrets} exact component={SecretsPage} />
               <Route path={['/create', '/:id']} component={WorkflowDetailPageRoute} />
               <Route path="/" exact component={WorkflowsPage} />
             </Routes>

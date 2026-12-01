@@ -9,8 +9,7 @@ import '@testing-library/jest-dom';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import type { SecretMetadata } from '@kbn/secrets';
-import type { UserProfile } from '@kbn/user-profile-components';
+import type { SecretAuthor, SecretMetadata } from '@kbn/secrets';
 import { SecretsTable } from './secrets_table';
 import { createSecretsApiMock, createSecretsUiWrapper } from './test_helpers';
 
@@ -25,16 +24,14 @@ const createSecret = (changes: Partial<SecretMetadata> & Pick<SecretMetadata, 'n
 const JANE_PROFILE_ID = 'u_jane_0';
 const ALEX_PROFILE_ID = 'u_alex_0';
 
-const jane: UserProfile = {
+const jane: SecretAuthor = {
   uid: JANE_PROFILE_ID,
-  enabled: true,
   user: { username: 'jdoe', full_name: 'Jane Doe' },
   data: {},
 };
 
-const alex: UserProfile = {
+const alex: SecretAuthor = {
   uid: ALEX_PROFILE_ID,
-  enabled: true,
   user: { username: 'asmith', full_name: 'Alex Smith' },
   data: {},
 };
@@ -51,7 +48,7 @@ const renderTable = ({
   secrets = [githubToken, slackToken],
   authors = [jane, alex],
   dateFormat,
-}: { secrets?: SecretMetadata[]; authors?: UserProfile[]; dateFormat?: string } = {}) => {
+}: { secrets?: SecretMetadata[]; authors?: SecretAuthor[]; dateFormat?: string } = {}) => {
   const { Wrapper } = createSecretsUiWrapper({ api: createSecretsApiMock(), dateFormat });
   const onCreate = jest.fn();
   const onEdit = jest.fn();

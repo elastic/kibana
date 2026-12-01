@@ -20,7 +20,7 @@ const pageTitle = i18n.translate('workflows.secretsPage.pageTitle', {
 });
 
 /**
- * The secrets of the current space (`/app/workflows/secrets`). The route is always registered; the
+ * The secrets of the current space (`/app/workflows/manage/secrets`). The route is always registered; the
  * page sends users who may not manage secrets back to the workflows list.
  */
 export const SecretsPage = React.memo(() => {

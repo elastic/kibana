@@ -8,7 +8,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { SecretMetadata } from '@kbn/secrets';
 import { useCreateSecret, useDeleteSecret, useSecrets, useUpdateSecret } from './hooks';
-import { createSecretsApiMock, createSecretsUiWrapper } from './test_helpers';
+import {
+  createSecretsApiMock,
+  createSecretsUiWrapper,
+  createTestQueryClient,
+} from './test_helpers';
 
 const secret: SecretMetadata = {
   name: 'api_key',
@@ -85,6 +89,19 @@ describe('useCreateSecret', () => {
     expect(notifications.toasts.addSuccess).not.toHaveBeenCalled();
     expect(notifications.toasts.addDanger).not.toHaveBeenCalled();
     expect(api.listSecrets).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not keep the value in the shared cache once the caller is gone', async () => {
+    const api = createSecretsApiMock();
+    api.createSecret.mockResolvedValue(secret);
+    const queryClient = createTestQueryClient();
+    const { Wrapper } = createSecretsUiWrapper({ api, queryClient });
+    const { result, unmount } = renderHook(() => useCreateSecret(), { wrapper: Wrapper });
+
+    await act(() => result.current.mutateAsync(params));
+    unmount();
+
+    await waitFor(() => expect(queryClient.getMutationCache().getAll()).toHaveLength(0));
   });
 });
 

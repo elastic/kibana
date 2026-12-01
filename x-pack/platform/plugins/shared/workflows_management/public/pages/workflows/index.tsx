@@ -31,6 +31,7 @@ import {
   serializeWorkflowsUrlSearchParams,
 } from './url_search_params';
 import { PLUGIN_ID, WORKFLOWS_DOCUMENTATION_URL } from '../../../common';
+import { APP_PATHS } from '../../app_paths';
 import { useCanManageSecrets } from '../../entities/secrets';
 import { useWorkflowFiltersOptions } from '../../entities/workflows/model/use_workflow_stats';
 import { ImportWorkflowsFlyout } from '../../features/import_workflows/ui/import_workflows_flyout';
@@ -135,7 +136,7 @@ export function WorkflowsPage() {
 
   const canManageSecrets = useCanManageSecrets();
   const navigateToSecrets = useCallback(() => {
-    application.navigateToApp(PLUGIN_ID, { path: '/secrets' });
+    application.navigateToApp(PLUGIN_ID, { path: APP_PATHS.secrets });
   }, [application]);
 
   const { data: workflows, isLoading: isLoadingWorkflows } = useWorkflows(search);

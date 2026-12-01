@@ -43,6 +43,9 @@ const useOnSecretChanged = (): ((successMessage: string) => void) => {
   };
 };
 
+/** A mutation keeps the value it sent in the shared cache, so it is dropped once nothing observes it. */
+const VALUE_MUTATION_CACHE_TIME = 0;
+
 /** Creates a secret, leaving a failure to the caller, which shows it next to the fields that caused it. */
 export const useCreateSecret = (): UseMutationResult<
   SecretMetadata,
@@ -53,6 +56,7 @@ export const useCreateSecret = (): UseMutationResult<
   const onSecretChanged = useOnSecretChanged();
   return useMutation<SecretMetadata, SecretsHttpError, CreateSecretParams>({
     mutationFn: api.createSecret,
+    cacheTime: VALUE_MUTATION_CACHE_TIME,
     onSuccess: (_data, { name }) =>
       onSecretChanged(
         i18n.translate('xpack.secretsUi.createSuccessToastTitle', {
@@ -73,6 +77,7 @@ export const useUpdateSecret = (): UseMutationResult<
   const onSecretChanged = useOnSecretChanged();
   return useMutation<SecretMetadata, SecretsHttpError, UpdateSecretParams>({
     mutationFn: api.updateSecret,
+    cacheTime: VALUE_MUTATION_CACHE_TIME,
     onSuccess: (_data, { name }) =>
       onSecretChanged(
         i18n.translate('xpack.secretsUi.updateSuccessToastTitle', {

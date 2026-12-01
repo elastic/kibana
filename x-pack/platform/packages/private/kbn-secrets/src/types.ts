@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { UserProfile } from '@kbn/core-user-profile-common';
+import type { UserProfileUserInfo } from '@kbn/core-user-profile-common';
 import type { UserProfileAvatarData } from '@kbn/core-user-settings-types';
 
 /** A secret without its value: what list and write operations return. */
@@ -42,9 +42,20 @@ export interface UpdateSecretParams extends Pick<SecretMetadata, 'description'> 
 
 export type DeleteSecretParams = Pick<SecretMetadata, 'name'>;
 
+/** Who changed a secret, as far as showing it takes: no contact details. */
+export interface SecretAuthor {
+  /** The user profile id that `createdBy` and `updatedBy` refer to. */
+  readonly uid: string;
+  readonly user: Pick<UserProfileUserInfo, 'username' | 'full_name'>;
+  readonly data: { readonly avatar?: UserProfileAvatarData };
+}
+
 /** What a list route returns: the secrets, with their authors resolved once each. */
 export interface SecretsListResponse {
   readonly secrets: readonly SecretMetadata[];
-  /** An author whose profile could not be resolved is missing. */
-  readonly authors: ReadonlyArray<UserProfile<{ avatar?: UserProfileAvatarData }>>;
+  /**
+   * Empty unless the caller may manage secrets. An author whose profile could not be resolved
+   * is missing.
+   */
+  readonly authors: readonly SecretAuthor[];
 }

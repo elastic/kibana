@@ -24,7 +24,7 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { i18n } from '@kbn/i18n';
 import type { SecretMetadata } from '@kbn/secrets';
@@ -37,6 +37,7 @@ import {
   getInitialSecretFormValues,
   getSecretDescriptionError,
   getSecretNameError,
+  getInsertedValueError,
   getSecretValueError,
 } from './secret_form';
 import type { SecretFormValues } from './secret_form';
@@ -52,6 +53,7 @@ interface SecretFlyoutProps {
 /** Creates a secret, or edits the value and the description of an existing one. */
 export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutProps) => {
   const titleId = useGeneratedHtmlId({ prefix: 'secretFlyoutTitle' });
+  const formId = useGeneratedHtmlId({ prefix: 'secretFlyoutForm' });
   const isEditing = secret !== undefined;
 
   const createSecret = useCreateSecret();
@@ -61,6 +63,7 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
   const {
     control,
     handleSubmit,
+    setError,
     watch,
     formState: { isDirty },
   } = useForm<SecretFormValues>({
@@ -68,13 +71,28 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
     defaultValues: getInitialSecretFormValues(secret),
   });
   const canSave = !isEditing || isDirty;
+  // A save closes the flyout with the values it sent, so a change made meanwhile would be lost.
+  const isSaving = saveSecret.isLoading;
+  // A refused paste or drop leaves the previous value, which may be valid, so the refusal holds until the value changes.
+  const insertErrorRef = useRef<string>();
+  const refuseInvalidInsert = (event: React.SyntheticEvent, inserted: string) => {
+    const insertError = getInsertedValueError(inserted);
+    if (insertError) {
+      event.preventDefault();
+      insertErrorRef.current = insertError;
+      setError('value', { message: insertError });
+    }
+  };
 
   // The error of a failed save is about the values that were sent, not the ones being typed.
-  const { reset: resetSaveError } = saveSecret;
+  const { reset: resetSaveError, isError: hasSaveError } = saveSecret;
   useEffect(() => {
+    if (!hasSaveError) {
+      return;
+    }
     const { unsubscribe } = watch(() => resetSaveError());
     return unsubscribe;
-  }, [watch, resetSaveError]);
+  }, [watch, resetSaveError, hasSaveError]);
 
   const save = (values: SecretFormValues) => {
     if (secret) {
@@ -100,7 +118,7 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        <EuiForm component="form" onSubmit={handleSubmit(save)}>
+        <EuiForm id={formId} component="form" onSubmit={handleSubmit(save)}>
           <Controller
             name="name"
             control={control}
@@ -128,7 +146,7 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
                   onChange={field.onChange}
                   onBlur={field.onBlur}
                   inputRef={field.ref}
-                  disabled={isEditing}
+                  disabled={isEditing || isSaving}
                   isInvalid={error !== undefined}
                   fullWidth
                   data-test-subj="secretNameInput"
@@ -164,6 +182,7 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
                   onBlur={field.onBlur}
                   inputRef={field.ref}
                   rows={3}
+                  disabled={isSaving}
                   isInvalid={error !== undefined}
                   fullWidth
                   data-test-subj="secretDescriptionInput"
@@ -175,7 +194,10 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
           <Controller
             name="value"
             control={control}
-            rules={{ validate: (value) => getSecretValueError({ value, isEditing }) }}
+            rules={{
+              validate: (value) =>
+                insertErrorRef.current ?? getSecretValueError({ value, isEditing }),
+            }}
             render={({ field, fieldState: { error } }) => (
               <EuiFormRow
                 label={i18n.translate('xpack.secretsUi.flyout.valueLabel', {
@@ -196,11 +218,19 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
                 <EuiFieldPassword
                   name={field.name}
                   value={field.value}
-                  onChange={field.onChange}
+                  onChange={(event) => {
+                    insertErrorRef.current = undefined;
+                    field.onChange(event);
+                  }}
                   onBlur={field.onBlur}
                   inputRef={field.ref}
+                  onPaste={(event) =>
+                    refuseInvalidInsert(event, event.clipboardData.getData('text'))
+                  }
+                  onDrop={(event) => refuseInvalidInsert(event, event.dataTransfer.getData('text'))}
                   type="dual"
                   autoComplete="new-password"
+                  disabled={isSaving}
                   isInvalid={error !== undefined}
                   fullWidth
                   data-test-subj="secretValueInput"
@@ -229,14 +259,17 @@ export const SecretFlyout = ({ secret, existingNames, onClose }: SecretFlyoutPro
         <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty onClick={onClose} data-test-subj="secretCancelButton">
-              {i18n.translate('xpack.secretsUi.flyout.cancelButtonLabel', { defaultMessage: 'Cancel' })}
+              {i18n.translate('xpack.secretsUi.flyout.cancelButtonLabel', {
+                defaultMessage: 'Cancel',
+              })}
             </EuiButtonEmpty>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiButton
               fill
-              onClick={handleSubmit(save)}
-              isLoading={saveSecret.isLoading}
+              type="submit"
+              form={formId}
+              isLoading={isSaving}
               isDisabled={!canSave}
               data-test-subj="secretSaveButton"
             >

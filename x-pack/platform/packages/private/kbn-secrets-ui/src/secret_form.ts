@@ -105,6 +105,14 @@ export const getSecretValueError = ({
   return undefined;
 };
 
+/** What is wrong with a pasted or dropped value, if anything; the single-line input would silently drop its line breaks. */
+export const getInsertedValueError = (inserted: string): string | undefined =>
+  /[\r\n]/.test(inserted)
+    ? i18n.translate('xpack.secretsUi.form.multilineValueErrorMessage', {
+        defaultMessage: 'Line breaks are not supported.',
+      })
+    : undefined;
+
 export const buildCreateSecretParams = ({
   name,
   description,

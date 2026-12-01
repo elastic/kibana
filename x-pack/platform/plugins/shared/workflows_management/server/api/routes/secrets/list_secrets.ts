@@ -11,7 +11,7 @@ import { toSecretsRouteErrorResponse } from './secrets_route_error_response';
 import type { SecretsRouteDependencies } from './types';
 import { SECRETS_PATH } from '../../../../common/lib/api_constants';
 import { INTERNAL_API_VERSION } from '../utils/route_constants';
-import { SECRETS_LIST_SECURITY } from '../utils/route_security';
+import { hasManageSecretsPrivilege, SECRETS_LIST_SECURITY } from '../utils/route_security';
 import { withAvailabilityCheck } from '../utils/with_availability_check';
 
 export const registerListSecretsRoute = ({
@@ -27,7 +27,7 @@ export const registerListSecretsRoute = ({
       security: SECRETS_LIST_SECURITY,
       summary: 'List the secrets of the space',
       description:
-        'Returns the name and description of each secret, never its value, and the profiles of their authors.',
+        'Returns the name and description of each secret, never its value, and to users who may manage secrets, who changed them.',
     })
     .addVersion(
       { version: INTERNAL_API_VERSION, validate: false },
@@ -36,7 +36,10 @@ export const registerListSecretsRoute = ({
           try {
             const client = await getSecretsClient(request);
             const secrets = await client.list();
-            const authors = await resolveSecretAuthors({ workflowsService, logger }, secrets);
+            // Workflow authors list the secrets to reference them, and need not know who changed them.
+            const authors = hasManageSecretsPrivilege(request)
+              ? await resolveSecretAuthors({ workflowsService, logger }, secrets)
+              : [];
             const body: SecretsListResponse = { secrets, authors };
             return response.ok({ body });
           } catch (error) {

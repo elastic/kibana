@@ -15,6 +15,7 @@ import { WORKFLOWS_MANAGEMENT_FEATURE_ID } from '@kbn/workflows';
 import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
 import { SecretsPage } from './secrets_page';
 import { INTERNAL_API_VERSION, SECRETS_PATH } from '../../../common/lib/api_constants';
+import { APP_PATHS } from '../../app_paths';
 import { createStartServicesMock } from '../../mocks';
 import { TestProvider } from '../../shared/mocks/test_providers';
 
@@ -52,12 +53,12 @@ const renderPage = ({ canManageSecrets }: { canManageSecrets: boolean }) => {
   services.http.delete.mockResolvedValue(undefined);
   render(
     <Routes>
-      <Route path="/secrets" component={SecretsPage} />
+      <Route path={APP_PATHS.secrets} component={SecretsPage} />
       <Route path="/" render={() => <div data-test-subj="workflowsListPage" />} />
     </Routes>,
     {
       wrapper: ({ children }) => (
-        <TestProvider services={services} initialEntries={['/secrets']}>
+        <TestProvider services={services} initialEntries={[APP_PATHS.secrets]}>
           {children}
         </TestProvider>
       ),

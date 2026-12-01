@@ -15,6 +15,7 @@ import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
 import { useShowManagedWorkflowsSetting, useWorkflows } from '@kbn/workflows-ui';
 import { WorkflowsPage } from '.';
 import { PLUGIN_ID } from '../../../common';
+import { APP_PATHS } from '../../app_paths';
 import { useWorkflowFiltersOptions } from '../../entities/workflows/model/use_workflow_stats';
 import { TestWrapper } from '../../shared/test_utils/test_wrapper';
 
@@ -294,7 +295,7 @@ describe('WorkflowsPage authorization', () => {
     await openAppMenuOverflow();
     fireEvent.click(await screen.findByTestId('workflowsSecretsButton'));
 
-    expect(mockNavigateToApp).toHaveBeenCalledWith(PLUGIN_ID, { path: '/secrets' });
+    expect(mockNavigateToApp).toHaveBeenCalledWith(PLUGIN_ID, { path: APP_PATHS.secrets });
   });
 
   it('hides the secrets entry from a user who cannot manage secrets', async () => {
