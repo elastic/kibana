@@ -61,7 +61,6 @@ import {
   STEERS_PER_RUN_MAX,
   TimelineEventType,
   ConversationParentRelation,
-  DEFAULT_THREAD_TITLE,
   type ThreadCreatedEvent,
   type ThreadStartedEvent,
   type UserMessageEvent,
@@ -1249,7 +1248,7 @@ class ConversationClientImpl implements ConversationClient {
       {
         id: threadId,
         agent_id: parent.agent_id,
-        title: title ?? DEFAULT_THREAD_TITLE,
+        title: title ?? '',
         rounds: copy.rounds,
         events: [...copy.events, threadStarted],
         parent_conversation: { id: parentId, relation: ConversationParentRelation.thread },

@@ -14,7 +14,6 @@ import {
   ConversationActivityEventType,
   ConversationParentRelation,
   ConversationRoundStatus,
-  DEFAULT_THREAD_TITLE,
   EventActorType,
   ExecutionStatus,
   TimelineEventType,
@@ -406,7 +405,7 @@ describe('ConversationClient', () => {
 
       const document = indexedDocument(THREAD_ID);
 
-      expect(document?.title).toBe(DEFAULT_THREAD_TITLE);
+      expect(document?.title).toBe('');
       const types = document?.events?.map(({ type }) => type);
 
       expect(document?.parent_conversation).toEqual({

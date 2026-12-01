@@ -36,7 +36,6 @@ import {
   CONVERSATION_SCHEMA_VERSION,
   ConversationRoundStatus,
   DEFAULT_CONVERSATION_TITLE,
-  DEFAULT_THREAD_TITLE,
   ExecutionStatus,
 } from '@kbn/agent-builder-common';
 import type {
@@ -808,11 +807,11 @@ describe('handleAgentExecution', () => {
       expect(generateTitleMock).not.toHaveBeenCalled();
     });
 
-    it('generates a title for a stored thread that still has the default thread title', async () => {
+    it('generates a title for a stored thread without a title', async () => {
       const conversation = createEmptyConversation({
         id: 'conversation-1',
         agent_id: 'test-agent',
-        title: DEFAULT_THREAD_TITLE,
+        title: '',
       });
       const conversationClient = createConversationClientMock();
       conversationClient.get.mockResolvedValue(conversation);
