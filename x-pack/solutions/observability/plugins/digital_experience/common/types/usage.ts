@@ -83,10 +83,10 @@ export interface FrustratedPage extends FrustrationCounts {
 /**
  * What users load and do in one application over the time range and environment: its top pages,
  * browsers, operating systems and devices, top clicked elements and frustration signals; every
- * list holds up to `TOP_ROWS` rows.
+ * list holds up to `TOP_ROWS` rows, the top pages up to `PAGE_LIST_ROWS`.
  */
 export interface ApplicationUsage {
-  /** By page loads, descending; the URLs of navigation timings only. */
+  /** By page loads, descending, up to `PAGE_LIST_ROWS`; the pages of navigation timings only. */
   topPages: TopPage[];
   breakdowns: Breakdowns;
   /**

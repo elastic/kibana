@@ -56,7 +56,7 @@ describe('usageSearch', () => {
     });
     // By the indexed route, no script: these events carry no URL to fall back to. More candidates
     // than rows, as the pages with the most vitals need not be the most loaded.
-    expect(pageSignals.aggs.pages.terms).toEqual({ field: 'attributes.url.template', size: 30 });
+    expect(pageSignals.aggs.pages.terms).toEqual({ field: 'attributes.url.template', size: 150 });
     expect(pageSignals.aggs.pages.aggs.lcp).toEqual({
       filter: { term: { 'browser.web_vital.name': { value: 'lcp', case_insensitive: true } } },
       aggs: {
@@ -91,7 +91,8 @@ describe('usageSearch', () => {
     // The route of the page, or its URL for an app that reports none: the field the page filter reads
     expect(pageLoads.aggs.topPages.terms).toEqual({
       field: 'digital_experience_filter_pageUrl',
-      size: 10,
+      // The pages the table pages through, ten at a time.
+      size: 50,
     });
     expect(pageLoads.aggs.topPages.aggs.loadTime.percentiles).toMatchObject({
       field: 'browser.navigation_timing.load_event_end',

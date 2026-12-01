@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiBasicTable, EuiLink } from '@elastic/eui';
+import { EuiInMemoryTable, EuiLink } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -21,6 +21,7 @@ import {
 } from '../../../../ebt_constants';
 import { loadTimeLabel, PAGE_LOADS_LABEL } from '../../../../labels';
 import { formatDurationMs } from '../../../../utils/format_duration';
+import { pageListPagination } from '../../../../utils/page_list_pagination';
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { DataPanel } from '../../../../components/data_panel';
@@ -34,7 +35,12 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', 
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.topPages.subtitle', {
   defaultMessage:
-    'The ten pages loaded the most, with their load time, web vitals (p75) and JS errors, grouped by route where the app reports one. Select a page to filter the Overview by it.',
+    'The pages loaded the most, with their load time, web vitals (p75) and JS errors, grouped by route where the app reports one and by URL without its query string otherwise. Select a page to filter the Overview by it.',
+});
+
+const NO_ROUTE_NOTE = i18n.translate('xpack.digitalExperience.overview.topPages.noRouteNote', {
+  defaultMessage:
+    'The web vitals and JS errors of a page are matched to it by its route, which this app does not report, so they are left out.',
 });
 
 const PAGE_LABEL = i18n.translate('xpack.digitalExperience.overview.topPages.pageLabel', {
@@ -154,21 +160,30 @@ export function TopPagesPanel({
     },
   ];
 
+  // Signals are joined to a page by its route: none of them has one without a route.
+  const hasNoSignals =
+    pages.length > 0 &&
+    pages.every(
+      ({ lcpP75Ms, inpP75Ms, clsP75, jsErrors }) =>
+        lcpP75Ms === null && inpP75Ms === null && clsP75 === null && jsErrors === null
+    );
+
   return (
     <DataPanel
       title={TITLE}
-      subtitle={SUBTITLE}
+      subtitle={hasNoSignals ? `${SUBTITLE} ${NO_ROUTE_NOTE}` : SUBTITLE}
       isLoading={isLoading}
       isEmpty={pages.length === 0}
       emptyMessage={EMPTY_MESSAGE}
       showInstrumentationDocs
       data-test-subj="digitalExperienceOverviewTopPages"
     >
-      <EuiBasicTable<TopPage>
+      <EuiInMemoryTable<TopPage>
         tableCaption={TITLE}
         items={pages}
         columns={columns}
         rowHeader="url"
+        pagination={pageListPagination(pages.length)}
         tableLayout="auto"
         // Its metric columns don't shrink: a narrow panel scrolls them instead of cutting them off.
         scrollableInline

@@ -131,6 +131,47 @@ describe('TopPagesPanel', () => {
     ).toHaveAttribute('aria-pressed', 'false');
   });
 
+  describe('with many pages', () => {
+    const manyPages = (count: number): TopPage[] =>
+      Array.from({ length: count }, (_, index) => ({
+        url: `https://shop.example.com/products/${index}`,
+        pageLoads: 1000 - index,
+        loadTimeP75Ms: 2000,
+        ...NO_SIGNALS,
+      }));
+
+    it('pages through them ten at a time, most loaded first', () => {
+      renderPanel(manyPages(25));
+
+      expect(screen.getByText('/products/0')).toBeInTheDocument();
+      expect(screen.getByText('/products/9')).toBeInTheDocument();
+      expect(screen.queryByText('/products/10')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('pagination-button-next'));
+
+      expect(screen.getByText('/products/10')).toBeInTheDocument();
+      expect(screen.queryByText('/products/0')).not.toBeInTheDocument();
+    });
+
+    it('has no pagination while the pages fit on one', () => {
+      renderPanel(manyPages(10));
+
+      expect(screen.queryByTestId('pagination-button-next')).not.toBeInTheDocument();
+    });
+  });
+
+  it('says why the vitals and errors are empty when no page has a route to join them by', () => {
+    renderPanel([PAGES[0]]);
+
+    expect(screen.getByText(/which this app does not report/)).toBeInTheDocument();
+  });
+
+  it('leaves that out once a page has a vital', () => {
+    renderPanel([{ ...PAGES[0], lcpP75Ms: 2100 }]);
+
+    expect(screen.queryByText(/which this app does not report/)).not.toBeInTheDocument();
+  });
+
   it('shows a spinner, not the rows, while loading', () => {
     renderPanel(PAGES, true);
 
