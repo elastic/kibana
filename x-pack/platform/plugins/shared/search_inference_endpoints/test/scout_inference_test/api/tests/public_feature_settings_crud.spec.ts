@@ -89,7 +89,7 @@ apiTest.describe('Public feature settings CRUD', { tag: [...INFERENCE_LOCAL_TAGS
             feature_id: savedFeature.feature_id,
             endpoints: [{ id: '.new-endpoint', parameters: { reasoning: { effort: 'medium' } } }],
           },
-          SAMPLE_FEATURES.attackDiscoveryClaude,
+          { feature_id: 'agent_builder', endpoints: [{ id: '.endpoint-b' }] },
         ],
       };
       const writeResponse = await apiClient.put(
