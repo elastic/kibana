@@ -136316,6 +136316,8 @@ paths:
     get:
       description: |
         Get the health status of the Kibana task manager.
+
+        Per-task-type details are returned only to users with the `manage_taskManager` Kibana privilege (included in the `all` base privilege when granted in all spaces) or the `monitor` cluster privilege. For other users, fields keyed by task type, such as `workload.task_types`, `workload.schedule`, `runtime.drift_by_type`, and the per-type `runtime.execution` stats, are returned empty, so an empty value does not mean there are no tasks of that type.
       operationId: task-manager-health
       responses:
         '200':
@@ -171169,11 +171171,14 @@ components:
               description: Kerberos service name of the Kafka brokers.
               type: string
             username:
-              description: Kerberos username. Required when `auth_type` is `password`; the password is set in `secrets.kerberos.password`.
+              description: Kerberos username (the principal). Required. When `auth_type` is `keytab`, it is the principal to look up in the keytab file; when it is `password`, the password is set in `secrets.kerberos.password`.
+              maxLength: 256
+              minLength: 1
               type: string
           required:
             - auth_type
             - config_path
+            - username
             - realm
         key:
           type: string
@@ -173659,11 +173664,14 @@ components:
               description: Kerberos service name of the Kafka brokers.
               type: string
             username:
-              description: Kerberos username. Required when `auth_type` is `password`; the password is set in `secrets.kerberos.password`.
+              description: Kerberos username (the principal). Required. When `auth_type` is `keytab`, it is the principal to look up in the keytab file; when it is `password`, the password is set in `secrets.kerberos.password`.
+              maxLength: 256
+              minLength: 1
               type: string
           required:
             - auth_type
             - config_path
+            - username
             - realm
         key:
           type: string
@@ -179825,11 +179833,14 @@ components:
               description: Kerberos service name of the Kafka brokers.
               type: string
             username:
-              description: Kerberos username. Required when `auth_type` is `password`; the password is set in `secrets.kerberos.password`.
+              description: Kerberos username (the principal). Required. When `auth_type` is `keytab`, it is the principal to look up in the keytab file; when it is `password`, the password is set in `secrets.kerberos.password`.
+              maxLength: 256
+              minLength: 1
               type: string
           required:
             - auth_type
             - config_path
+            - username
             - realm
         key:
           type: string
