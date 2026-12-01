@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+// Evals gate test: no behaviour change.
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 

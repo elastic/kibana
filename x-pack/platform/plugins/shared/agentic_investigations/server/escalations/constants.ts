@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+// Evals gate test: no behaviour change.
+
 import { ApiPrivileges } from '@kbn/core-security-server';
 
 export const ESCALATIONS_API_PRIVILEGE_READ = ApiPrivileges.read('escalations');
