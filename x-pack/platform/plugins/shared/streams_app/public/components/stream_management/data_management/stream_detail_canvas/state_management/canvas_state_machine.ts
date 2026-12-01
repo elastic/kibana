@@ -114,7 +114,10 @@ interface DestinationKeyState {
 }
 
 class CanvasSaveError extends Error {
-  constructor(public readonly destinationKeys: DestinationKeyState, options: ErrorOptions) {
+  constructor(
+    public readonly destinationKeys: DestinationKeyState,
+    options: ErrorOptions
+  ) {
     super(getFormattedError(options.cause).message, options);
   }
 }

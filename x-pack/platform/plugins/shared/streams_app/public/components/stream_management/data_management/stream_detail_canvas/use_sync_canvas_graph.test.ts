@@ -78,7 +78,7 @@ describe('useSyncCanvasGraph', () => {
       result.current.setNodes((current) =>
         current.map((node) => (node.id === 'b' ? { ...node, position: moved } : node))
       );
-      result.current.setNodePositions({ 'b': moved });
+      result.current.setNodePositions({ b: moved });
     });
   };
 

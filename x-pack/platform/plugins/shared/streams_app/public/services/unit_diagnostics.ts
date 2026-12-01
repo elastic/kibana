@@ -45,10 +45,7 @@ const readDiagnostics = (error: unknown): unknown[] => {
 };
 
 /** Maps diagnostics from the published processor order back to the staged processor IDs. */
-export const getProcessingDiagnostics = (
-  error: unknown,
-  staged: Unit
-): ProcessingDiagnostic[] => {
+export const getProcessingDiagnostics = (error: unknown, staged: Unit): ProcessingDiagnostic[] => {
   const processors = toPublishedUnit(staged).unit.processors ?? [];
   return readDiagnostics(error).flatMap((diagnostic) => {
     if (!isRecord(diagnostic) || typeof diagnostic.message !== 'string') {

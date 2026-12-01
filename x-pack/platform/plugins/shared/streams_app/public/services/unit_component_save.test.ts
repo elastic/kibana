@@ -33,7 +33,11 @@ describe('applySourceCreate', () => {
       ...saved,
       unit: {
         ...saved.unit,
-        sources: [...saved.unit.sources, web, { id: 'other', type: 'otlp', supported_telemetry: [] }],
+        sources: [
+          ...saved.unit.sources,
+          web,
+          { id: 'other', type: 'otlp', supported_telemetry: [] },
+        ],
         pipelines: [],
       },
     };
