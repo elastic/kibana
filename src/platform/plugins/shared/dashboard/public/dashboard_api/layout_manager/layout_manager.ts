@@ -140,7 +140,7 @@ export function initializeLayoutManager(
 
   /**
    * The APIs of the rendered children. An API lingers in `children$` after its panel unmounts, but its
-   * subscriptions are gone, so state it published while mounted (e.g. loading) would never be reset.
+   * subscriptions are gone, so state it published while mounted (e.g. loading) would never be reset
    */
   const renderedChildren$ = combineLatest([children$, visibleChildren$]).pipe(
     map(([children, visibleChildren]) => pick(children, visibleChildren))

@@ -9,7 +9,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 
-import { EuiFormRow, EuiRadioGroup, EuiSpacer, EuiSwitch } from '@elastic/eui';
+import { EuiFormRow, EuiRadioGroup, EuiSwitch } from '@elastic/eui';
 import { DEFAULT_DSL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
 import type { OptionsListDSLControlState, OptionsListSearchTechnique } from '@kbn/controls-schemas';
 
@@ -124,32 +124,29 @@ export const OptionsListEditorOptions = ({
         label={OptionsListStrings.editor.getSelectionOptionsTitle()}
         data-test-subj="optionsListControl__selectionOptionsRadioGroup"
       >
-        <>
-          <EuiRadioGroup
-            compressed
-            options={selectionOptions}
-            idSelected={singleSelect ? 'single' : 'multi'}
-            onChange={(id) => {
-              const newSingleSelect = id === 'single';
-              setSingleSelect(newSingleSelect);
-              updateState({ single_select: newSingleSelect });
-            }}
-            name="selectionType"
-          />
-          {isPinned && (
-            <>
-              <EuiSpacer size="s" />
-              <RequiredSelectionsSwitch
-                initialState={initialState}
-                updateState={updateState}
-                label={OptionsListStrings.editor.getRequiredSelectionsLabel(singleSelect)}
-                tooltip={OptionsListStrings.editor.getRequiredSelectionsTooltip(singleSelect)}
-                data-test-subj="optionsListControl__requiredSelectionsAdditionalSetting"
-              />
-            </>
-          )}
-        </>
+        <EuiRadioGroup
+          compressed
+          options={selectionOptions}
+          idSelected={singleSelect ? 'single' : 'multi'}
+          onChange={(id) => {
+            const newSingleSelect = id === 'single';
+            setSingleSelect(newSingleSelect);
+            updateState({ single_select: newSingleSelect });
+          }}
+          name="selectionType"
+        />
       </EuiFormRow>
+      {isPinned && (
+        <EuiFormRow>
+          <RequiredSelectionsSwitch
+            initialState={initialState}
+            updateState={updateState}
+            label={OptionsListStrings.editor.getRequiredSelectionsLabel(singleSelect)}
+            tooltip={OptionsListStrings.editor.getRequiredSelectionsTooltip(singleSelect)}
+            data-test-subj="optionsListControl__requiredSelectionsAdditionalSetting"
+          />
+        </EuiFormRow>
+      )}
       {compatibleSearchTechniques.length > 1 && (
         <EuiFormRow
           label={OptionsListStrings.editor.getSearchOptionsTitle()}

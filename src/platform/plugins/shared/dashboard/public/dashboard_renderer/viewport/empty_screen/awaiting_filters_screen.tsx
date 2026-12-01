@@ -25,7 +25,7 @@ import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
 import { useApplyUnpublishedChanges } from '../../../dashboard_api/use_apply_unpublished_changes';
 import { useDashboardApi } from '../../../dashboard_api/use_dashboard_api';
 import { useDashboardInternalApi } from '../../../dashboard_api/use_dashboard_internal_api';
-import { coreServices } from '../../../services/kibana_services';
+import { coreServices, screenshotModeService } from '../../../services/kibana_services';
 
 /**
  * Titles of the required pinned controls that have no selection yet, whether or not it has been applied.
@@ -86,10 +86,12 @@ export function AwaitingFiltersScreen() {
   );
   // read-only previews (e.g. dashboard history) disable control interaction, so viewers cannot select values
   const isReadOnly = viewMode === 'non-interactive';
+  // reporting hides the controls, so the export must show a static message: no skeleton, no prompt to select values, no actions
+  const isScreenshotMode = screenshotModeService.isScreenshotMode();
 
   const title = (
     <h2>
-      {isReadOnly
+      {isReadOnly && !isScreenshotMode
         ? i18n.translate('dashboard.emptyScreen.requiredControlsEmptyTitle', {
             defaultMessage: 'Required controls are empty',
           })
@@ -101,11 +103,22 @@ export function AwaitingFiltersScreen() {
 
   // the search bar (and its Apply button) may be hidden, e.g. when embedded, so offer Apply here too
   const showApplyAction =
-    !isReadOnly && labels !== undefined && labels.length === 0 && hasUnpublishedChanges;
+    !isReadOnly &&
+    !isScreenshotMode &&
+    labels !== undefined &&
+    labels.length === 0 &&
+    hasUnpublishedChanges;
 
   const body = (
     <EuiText size="s" color="subdued">
-      {labels === undefined ? (
+      {isScreenshotMode ? (
+        <span data-test-subj="dashboardAwaitingRequiredFiltersScreenshot">
+          {i18n.translate('dashboard.emptyScreen.awaitingRequiredControlsScreenshotSubtitle', {
+            defaultMessage:
+              'This dashboard is waiting for values in its required controls, so its panels are not shown.',
+          })}
+        </span>
+      ) : labels === undefined ? (
         <EuiSkeletonText
           lines={1}
           size="s"

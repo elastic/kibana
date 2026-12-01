@@ -269,7 +269,7 @@ describe('filters manager: awaiting required filters', () => {
         ['control1', 'control2'],
         { initiallyAwaitingFilters: true }
       );
-      const control1 = buildControl('control1');
+      const control1 = buildControl('control1', { required: true });
       setChildren([control1]);
       await flush();
       expect(awaitingRequiredFilters$.value).toBe(true);
@@ -279,8 +279,15 @@ describe('filters manager: awaiting required filters', () => {
       expectPublished(filtersManager, [region]);
       expect(awaitingRequiredFilters$.value).toBe(true);
 
-      setChildren([control1, buildControl('control2')]);
+      // the empty required controls are still awaiting a selection, but fetching must resume
+      // so that they can load their options
+      const control2 = buildControl('control2', { required: true });
+      setChildren([control1, control2]);
       await flush();
+      expect(awaitingRequiredFilters$.value).toBe(true);
+      expect(await firstValueFrom(filtersManager.internalApi.initialPublishPending$)).toBe(false);
+
+      await emit(control2.appliedFilters$, [filterFrom('control2')]);
       expect(awaitingRequiredFilters$.value).toBe(false);
     });
 

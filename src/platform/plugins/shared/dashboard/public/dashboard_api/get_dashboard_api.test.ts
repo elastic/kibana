@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { filter, firstValueFrom } from 'rxjs';
+import { BehaviorSubject, filter, firstValueFrom } from 'rxjs';
+
+import type { DashboardState } from '@kbn/as-code-dashboard-schema';
+import type { Filter } from '@kbn/es-query';
+import type { DefaultEmbeddableApi } from '@kbn/embeddable-plugin/public';
 
 import type { DashboardChangeSource } from '../../common/change_sources';
 import { DEFAULT_DASHBOARD_STATE } from '../../common/default_dashboard_state';
@@ -58,21 +62,36 @@ describe('initializeSettingsManager', () => {
 
 describe('pause fetch', () => {
   test.each([true, false])(
-    'does not pause fetching while awaiting required filters when auto-apply is %s',
+    'does not pause fetching while an empty required control keeps the dashboard awaiting, when auto-apply is %s',
     async (autoApplyFilters) => {
       const { api } = getDashboardApi({
         incomingEmbeddables: [],
         initialState: {
           ...DEFAULT_DASHBOARD_STATE,
           options: { ...DEFAULT_DASHBOARD_STATE.options, auto_apply_filters: autoApplyFilters },
+          pinned_panels: [
+            { id: 'requiredControl', type: 'options_list_control', config: {} },
+          ] as DashboardState['pinned_panels'],
         },
         initiallyAwaitingFilters: true,
       });
+      // the required control has no selection, so the dashboard keeps awaiting its filters
+      api.registerChildApi({
+        type: 'options_list_control',
+        uuid: 'requiredControl',
+        required$: new BehaviorSubject<boolean | undefined>(true),
+        setRequired: jest.fn(),
+        blockingError$: new BehaviorSubject<Error | undefined>(undefined),
+        appliedFilters$: new BehaviorSubject<Filter[] | undefined>(undefined),
+        filtersLoading$: new BehaviorSubject<boolean>(false),
+      } as unknown as DefaultEmbeddableApi);
+
       // required controls can only be given a selection once they have fetched their options
       // the grid opening re-pauses briefly until its controls have published, so wait for the unpause
       expect(await firstValueFrom(api.isFetchPaused$.pipe(filter((paused) => !paused)))).toBe(
         false
       );
+      expect(api.awaitingRequiredFilters$.value).toBe(true);
     }
   );
 });
