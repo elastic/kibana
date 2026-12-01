@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout-oblt';
+import { apiTest, type ApiClientFixture } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { MobileFreezesResponse } from '../../../../common/types/mobile';
 import {
@@ -118,19 +118,15 @@ apiTest.describe('Digital Experience mobile freezes API', { tag: DIGITAL_EXPERIE
   apiTest(
     'counts only the freezes of the time range, with its start and without its end',
     async ({ apiClient }) => {
-      const getTotals = async (query: Record<string, string>) => {
-        const response = await apiClient.get(mobileFreezesPath(MOBILE_APPS.freezesMobile, query), {
-          headers,
-          responseType: 'json',
-        });
-        expect(response).toHaveStatusCode(200);
-        return (response.body as MobileFreezesResponse).totals;
-      };
-
       // The second ANR on the start counts, the ANR and hang before it don't
-      expect(await getTotals({ start: SECOND_ANR_TIMESTAMP })).toStrictEqual({ anr: 2, hang: 0 });
+      expect(await getTotals(apiClient, { start: SECOND_ANR_TIMESTAMP })).toStrictEqual({
+        anr: 2,
+        hang: 0,
+      });
       // The ANR on the end doesn't count
-      expect(await getTotals({ end: LATER_TIMESTAMP })).toStrictEqual(FREEZES_AT_TIMESTAMP);
+      expect(await getTotals(apiClient, { end: LATER_TIMESTAMP })).toStrictEqual(
+        FREEZES_AT_TIMESTAMP
+      );
     }
   );
 
