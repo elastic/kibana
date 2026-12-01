@@ -31,7 +31,18 @@ export const getApiUrl = (ctx: ActionContext): string => {
   if (!raw) {
     throw new Error('Cisco Duo connector is missing the required Duo API hostname.');
   }
-  return raw.replace(/\/+$/, '');
+  const url = raw.replace(/\/+$/, '');
+  try {
+    const { protocol, hostname } = new URL(url);
+    if (protocol !== 'https:' && !['localhost', '127.0.0.1', '::1'].includes(hostname)) {
+      throw new Error(
+        'Duo API hostname must use HTTPS. HTTP is only accepted for loopback addresses (localhost, 127.0.0.1).'
+      );
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('HTTPS')) throw err;
+  }
+  return url;
 };
 
 export const getAdminCredentials = (
@@ -90,10 +101,18 @@ export const signRequest = async (opts: {
   integrationKey: string;
   secretKey: string;
 }): Promise<string> => {
-  // Duo HMAC v2: each repeated param expands to a separate key=value pair, all sorted together.
+  // Duo HMAC v2 uses strict RFC 3986 encoding: only A-Za-z0-9-_.~ stay unencoded.
+  // encodeURIComponent leaves !'()* unencoded; encode those too.
+  const rfc3986Encode = (s: string) =>
+    encodeURIComponent(s).replace(
+      /[!'()*]/g,
+      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+    );
+
+  // Each repeated param expands to a separate key=value pair, all sorted together.
   const sortedParams = Object.entries(opts.params)
     .flatMap(([k, v]) => (Array.isArray(v) ? v.map((vi) => [k, vi] as const) : [[k, v] as const]))
-    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .map(([k, v]) => `${rfc3986Encode(k)}=${rfc3986Encode(v)}`)
     .sort()
     .join('&');
 
@@ -182,9 +201,11 @@ export async function duoRequest(
   };
 
   if (opts.method === 'GET' || opts.method === 'DELETE') {
-    // Query parameters for GET/DELETE
+    // Query parameters for GET/DELETE — use indexes:null so axios serializes arrays as
+    // key=v1&key=v2 (repeat), which matches the HMAC canonical string.
     if (Object.keys(params).length > 0) {
       config.params = params;
+      config.paramsSerializer = { indexes: null };
     }
   } else {
     // Form-encoded body for POST — repeat encoding for array values
@@ -220,17 +241,22 @@ export function throwApiError(err: unknown, fallback: string): never {
   const axiosErr = err as AxiosError<DuoResponse>;
   const response = axiosErr?.response;
   if (response) {
-    const { status, data: body } = response;
+    const { status, data: body, headers } = response;
     if (body?.stat === 'FAIL') {
       const detail = body.message_detail ? ` (${body.message_detail})` : '';
       const msg = `${body.message ?? fallback}${detail} (HTTP ${status}, code ${
         body.code ?? 'unknown'
       })`;
       const wrapped = new Error(msg);
-      (wrapped as Error & { status: number }).status = status;
+      // Preserve status and response so the Actions executor can inspect them (e.g. for 429).
+      (wrapped as Error & { status: number; response: unknown }).status = status;
+      (wrapped as Error & { status: number; response: unknown }).response = { status, headers };
       throw wrapped;
     }
-    throw new Error(`${fallback} (HTTP ${status})`);
+    const wrapped = new Error(`${fallback} (HTTP ${status})`);
+    (wrapped as Error & { status: number; response: unknown }).status = status;
+    (wrapped as Error & { status: number; response: unknown }).response = { status, headers };
+    throw wrapped;
   }
   const original = err instanceof Error ? err.message : String(err);
   throw new Error(`${fallback}: ${original}`);

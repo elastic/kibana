@@ -90,7 +90,7 @@ export const CiscoDuo: ConnectorSpec = {
         defaults: {},
         overrides: {
           label: i18n.translate('core.kibanaConnectorSpecs.ciscoDuo.auth.label', {
-            defaultMessage: 'HMAC v5 (credentials in config)',
+            defaultMessage: 'HMAC v2 (credentials in config)',
           }),
         },
       },
@@ -229,13 +229,11 @@ export const CiscoDuo: ConnectorSpec = {
     '',
     '### Account containment',
     '1. Call `updateUser` with status=disabled to block all access immediately.',
-    '2. Call `deleteUserPhone` to remove a compromised or attacker-registered device.',
-    '3. Call `addUserToGroup` to place the user in a quarantine policy group.',
+    '2. Call `addUserToGroup` to place the user in a quarantine policy group.',
+    '   (Removing a specific phone or leaving a group requires a workflow step, not an agent tool call.)',
     '',
     '### Account recovery',
     '1. Call `updateUser` with status=active to restore normal access.',
-    '2. Call `createBypassCode` to generate temporary bypass codes for a locked-out user.',
-    '3. Call `removeUserFromGroup` to remove from a quarantine group after remediation.',
     '',
     '### Log investigation',
     '- Call `getAuthenticationLogs` with a time range to review authentication events.',
@@ -268,6 +266,7 @@ export const CiscoDuo: ConnectorSpec = {
           const params = buildParams([
             ['username', input.username],
             ['email', input.email],
+            ['status', input.status],
             ['limit', input.limit],
             ['offset', input.offset],
           ]);
@@ -394,7 +393,7 @@ export const CiscoDuo: ConnectorSpec = {
     // -----------------------------------------------------------------------
 
     createBypassCode: {
-      isTool: true,
+      isTool: false,
       scope: 'write',
       description:
         'Generate temporary bypass codes for a Duo user. Codes allow authentication ' +
@@ -684,14 +683,10 @@ export const CiscoDuo: ConnectorSpec = {
                 return { response: lastStatus };
               }
             }
-            // Timed out waiting for user response
-            return {
-              response: lastStatus ?? {
-                result: 'timeout',
-                status: 'timeout',
-                status_msg: 'Authentication timed out waiting for user response',
-              },
-            };
+            // Timed out — throw so the caller can distinguish from an explicit deny.
+            throw new Error(
+              'Authentication timed out: Duo did not respond within the allowed time. The transaction has been abandoned.'
+            );
           }
 
           // Synchronous response (passcode factor)

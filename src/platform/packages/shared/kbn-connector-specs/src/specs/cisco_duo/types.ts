@@ -41,6 +41,10 @@ export const ListUsersInputSchema = lazySchema(() =>
     .object({
       username: z.string().max(256).optional().describe('Filter by exact username.'),
       email: z.string().max(256).optional().describe('Filter by exact email address.'),
+      status: z
+        .enum(['active', 'bypass', 'disabled', 'locked out', 'pending deletion'])
+        .optional()
+        .describe('Filter by account status.'),
       limit: z
         .number()
         .int()
@@ -120,10 +124,12 @@ export const GetAuthenticationLogsInputSchema = lazySchema(() =>
         .optional()
         .describe('Maximum records per page (1-1000, default 100).'),
       next_offset: z
-        .string()
-        .max(512)
+        .array(z.string().max(256))
+        .max(2)
         .optional()
-        .describe('Pagination cursor from metadata.next_offset of a previous response.'),
+        .describe(
+          'Pagination cursor: pass the metadata.next_offset array from the previous response as-is.'
+        ),
       sort: z
         .enum(SORT_ORDER)
         .optional()
@@ -303,10 +309,12 @@ export const GetAdministratorLogsInputSchema = lazySchema(() =>
         .optional()
         .describe('Maximum records per page (1-1000, default 100).'),
       next_offset: z
-        .string()
-        .max(512)
+        .array(z.string().max(256))
+        .max(2)
         .optional()
-        .describe('Pagination cursor from metadata.next_offset of a previous response.'),
+        .describe(
+          'Pagination cursor: pass the metadata.next_offset array from the previous response as-is.'
+        ),
       sort: z
         .enum(SORT_ORDER)
         .optional()
@@ -354,6 +362,10 @@ export const AuthenticateInputSchema = lazySchema(() =>
     .refine((d) => d.username || d.user_id, {
       message: 'Either username or user_id is required for authentication.',
       path: ['username'],
+    })
+    .refine((d) => d.factor !== 'passcode' || Boolean(d.passcode), {
+      message: 'passcode is required when factor is passcode.',
+      path: ['passcode'],
     })
 );
 export type AuthenticateInput = z.infer<typeof AuthenticateInputSchema>;
@@ -412,10 +424,12 @@ export const GetTelephonyLogsInputSchema = lazySchema(() =>
         .optional()
         .describe('Maximum records per page (1-1000, default 100).'),
       next_offset: z
-        .string()
-        .max(512)
+        .array(z.string().max(256))
+        .max(2)
         .optional()
-        .describe('Pagination cursor from metadata.next_offset of a previous response.'),
+        .describe(
+          'Pagination cursor: pass the metadata.next_offset array from the previous response as-is.'
+        ),
       sort: z
         .enum(SORT_ORDER)
         .optional()

@@ -109,16 +109,23 @@ describe('Cisco Duo connector', () => {
   // isTool flags (H3: risky actions get isTool: false)
   // -------------------------------------------------------------------------
 
-  it('marks destructive actions as isTool: false (irreversible or containment)', () => {
+  it('marks high-risk actions as isTool: false', () => {
     expect(CiscoDuo.actions.deleteUser.isTool).toBe(false);
     expect(CiscoDuo.actions.deleteUserPhone.isTool).toBe(false);
     expect(CiscoDuo.actions.removeUserFromGroup.isTool).toBe(false);
+    // Bypass codes are credentials — keep out of autonomous agent tool calls.
+    expect(CiscoDuo.actions.createBypassCode.isTool).toBe(false);
   });
 
-  it('marks all non-destructive actions as isTool: true', () => {
-    const apiOnlyActions = new Set(['deleteUser', 'deleteUserPhone', 'removeUserFromGroup']);
+  it('marks all other actions as isTool: true', () => {
+    const nonToolActions = new Set([
+      'deleteUser',
+      'deleteUserPhone',
+      'removeUserFromGroup',
+      'createBypassCode',
+    ]);
     for (const [name, action] of Object.entries(CiscoDuo.actions)) {
-      if (apiOnlyActions.has(name)) continue;
+      if (nonToolActions.has(name)) continue;
       expect(action.isTool).toBe(true);
     }
   });

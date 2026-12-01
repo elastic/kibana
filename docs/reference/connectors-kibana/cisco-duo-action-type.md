@@ -31,7 +31,7 @@ Duo API hostname
 :   Your tenant-specific Duo API hostname with `https` (for example `https://api-XXXXXXXX.duosecurity.com`). Obtain from the Duo Admin Panel when creating the API application. HTTPS is required; HTTP is accepted only on loopback addresses for testing.
 
 Admin API integration key
-:   The integration key (ikey) from the Admin API application in the Duo Admin Panel. The application needs **Grant resource - Read**, **Grant resource - Write**, and **Grant read log** permissions.
+:   The integration key (ikey) from the Admin API application in the Duo Admin Panel. The application needs **Grant resource - Read**, **Grant resource - Write**, **Grant read log**, and **Grant read information** permissions.
 
 Admin API secret key
 :   The secret key (skey) from the Admin API application. Shown only once when the application is created.
@@ -48,7 +48,7 @@ Auth API secret key (optional)
 2. Navigate to **Applications** → **Protect an Application**.
 3. Find **Admin API** and click **Protect**.
 4. Copy the **Integration key**, **Secret key**, and **API hostname**.
-5. Under Permissions, enable **Grant resource - Read**, **Grant resource - Write**, and **Grant read log**.
+5. Under Permissions, enable **Grant resource - Read**, **Grant resource - Write**, **Grant read log**, and **Grant read information**.
 6. For the `authenticate` and `preauthUser` actions, repeat steps 2-4 for **Auth API** and copy its integration key and secret key.
 
 ### Test connectors [cisco-duo-connector-test]
