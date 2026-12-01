@@ -163,6 +163,9 @@ export const ConversationCardCompact = memo<ConversationCardCompactProps>(
                   </EuiText>
                 </EuiFlexItem>
               ) : null}
+              {/* First among the row's actions, as on the full card, so the page's control
+                  sits in the same place whichever layout a section uses. */}
+              <RowActionsSlot>{renderRowActions?.(investigation)}</RowActionsSlot>
               <EuiFlexItem grow={false}>
                 <ConversationsActionsGroup
                   investigation={investigation}
@@ -175,7 +178,6 @@ export const ConversationCardCompact = memo<ConversationCardCompactProps>(
               </EuiFlexItem>
             </EuiFlexGroup>
           </EuiFlexItem>
-          <RowActionsSlot>{renderRowActions?.(investigation)}</RowActionsSlot>
         </EuiFlexGroup>
       </StyledEuiPanel>
     );

@@ -127,6 +127,16 @@ describe('ConversationCardCompact', () => {
       expect(screen.getByRole('button', { name: 'Act on inv-1' })).toBeInTheDocument();
     });
 
+    it('puts the row actions before the card\u2019s own action icons, in every layout', () => {
+      renderRow({ renderRowActions: rowActions });
+
+      const buttons = screen.getAllByRole('button');
+      const rowAction = screen.getByRole('button', { name: 'Act on inv-1' });
+      const chat = screen.getByRole('button', { name: 'Open in chat' });
+
+      expect(buttons.indexOf(rowAction)).toBeLessThan(buttons.indexOf(chat));
+    });
+
     it('adds no wrapper when the prop is absent', () => {
       renderRow();
 
