@@ -336,6 +336,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         steps: pendingTurn?.steps ?? [],
         cursor: compactionSummary?.summarized_up_to,
       }),
+      resumeAnchors: processedConversation.resumeAnchors,
     }),
     ...chatInputEvents,
   ];

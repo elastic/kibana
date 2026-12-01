@@ -479,19 +479,44 @@ describe('translateLegacySummary', () => {
 });
 
 describe('visibleAttachmentEvents', () => {
-  /** Round `a` (two cycles) with `att-a`, a standalone `att-s`, then round `b` with `att-b`. */
+  /**
+   * Round `a` (two cycles) with `att-a1` after its first call, `att-a2` after its second, `att-ao`
+   * after its outcome and `att-ar` after the first call again, through a resume anchor; then a
+   * standalone `att-s` and round `b` with `att-b`.
+   */
   const fixtureWithAttachments = () => {
     // the rounds' events are at the epoch; entries sharing it keep their timeline order
     const createdAt = new Date(0).toISOString();
     const events: ProcessedTimelineEvent[] = [
       ...timelineFromRounds([{ id: 'a', input: input('first'), steps: [call('a1'), call('a2')] }]),
       attachmentEventFixture({
-        id: 'att-a',
+        id: 'att-a1',
         executionId: 'a::execution',
         toolCallId: 'a1',
         createdAt,
       }),
-      attachmentEventFixture({ id: 'att-s', attachmentId: 'att-2', createdAt }),
+      attachmentEventFixture({
+        id: 'att-a2',
+        attachmentId: 'att-2',
+        executionId: 'a::execution',
+        toolCallId: 'a2',
+        createdAt,
+      }),
+      attachmentEventFixture({
+        id: 'att-ao',
+        attachmentId: 'att-3',
+        executionId: 'a::execution',
+        createdAt,
+      }),
+      attachmentEventFixture({
+        id: 'att-ar',
+        attachmentId: 'att-4',
+        executionId: 'a::execution',
+        source: 'chat_input',
+        triggerEventId: 'resume-a',
+        createdAt,
+      }),
+      attachmentEventFixture({ id: 'att-s', attachmentId: 'att-5', createdAt }),
       ...timelineFromRounds([{ id: 'b', input: input('second'), steps: [call('b1')] }]),
       attachmentEventFixture({
         id: 'att-b',
@@ -501,17 +526,22 @@ describe('visibleAttachmentEvents', () => {
       }),
     ];
     const { entries } = historyView(conversationOf(events));
-    return { events, entries };
+    const resumeAnchors = new Map([
+      ['resume-a', [{ type: 'tool_call' as const, tool_call_id: 'a1' }]],
+    ]);
+    return { events, entries, resumeAnchors };
   };
 
   const visibleIds = (cursor?: Parameters<typeof resolveVisibility>[0]['cursor']) => {
-    const { events, entries } = fixtureWithAttachments();
+    const { events, entries, resumeAnchors } = fixtureWithAttachments();
     const visibility = resolveVisibility({ entries, roundId: 'c', steps: [], cursor });
-    return visibleAttachmentEvents({ events, entries, visibility }).map((event) => event.id);
+    return visibleAttachmentEvents({ events, entries, visibility, resumeAnchors }).map(
+      (event) => event.id
+    );
   };
 
   it('keeps every attachment event without a cursor', () => {
-    expect(visibleIds()).toEqual(['att-a', 'att-s', 'att-b']);
+    expect(visibleIds()).toEqual(['att-a1', 'att-a2', 'att-ao', 'att-ar', 'att-s', 'att-b']);
   });
 
   it('leaves out the events of the entries the cursor hides whole', () => {
@@ -520,7 +550,14 @@ describe('visibleAttachmentEvents', () => {
     expect(visibleIds({ round_id: 'b', tool_call_id: 'b1' })).toEqual([]);
   });
 
-  it('keeps the events of a partially hidden round', () => {
-    expect(visibleIds({ round_id: 'a', tool_call_id: 'a1' })).toEqual(['att-a', 'att-s', 'att-b']);
+  it('leaves out the events a partially hidden round renders after its hidden steps', () => {
+    // `att-a1` and `att-ar` render after call `a1`, which the cursor hides; the rest of the round
+    // still renders: its second cycle and its outcome
+    expect(visibleIds({ round_id: 'a', tool_call_id: 'a1' })).toEqual([
+      'att-a2',
+      'att-ao',
+      'att-s',
+      'att-b',
+    ]);
   });
 });

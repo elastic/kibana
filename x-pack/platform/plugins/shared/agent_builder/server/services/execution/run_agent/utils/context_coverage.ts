@@ -12,8 +12,14 @@ import type {
   ConversationRoundStep,
   ToolCallStep,
 } from '@kbn/agent-builder-common';
-import { isAttachmentEvent, isToolCallStep, TimelineEventType } from '@kbn/agent-builder-common';
+import {
+  isAskUserQuestionStep,
+  isAttachmentEvent,
+  isToolCallStep,
+  TimelineEventType,
+} from '@kbn/agent-builder-common';
 import type { ProcessedRoundInput } from '@kbn/agent-builder-server';
+import { placeRoundAttachmentEvents, type ResumeAnchors } from './attachment_placement';
 import type { ProcessedConversation } from './prepare_conversation';
 import {
   groupTimelineEntries,
@@ -306,18 +312,49 @@ const entryAttachmentEvents = (
 };
 
 /**
+ * The events of a partially hidden round that render after one of its hidden steps: placed, as the
+ * renderer places them, after a tool call or an answered question before `fromStep`. The events
+ * after its visible steps and after its outcome still render.
+ */
+const hiddenStepAttachmentEvents = (
+  round: TimelineRound<ProcessedTimelineEvent>,
+  fromStep: number,
+  resumeAnchors: ResumeAnchors
+): AttachmentTimelineEvent[] => {
+  const placement = placeRoundAttachmentEvents({
+    steps: round.steps,
+    events: round.events.filter(isAttachmentEvent),
+    resumeAnchors,
+    userMessageId: round.userMessage.id,
+  });
+  return round.steps.slice(0, fromStep).flatMap((step) => {
+    if (isToolCallStep(step)) {
+      return placement.afterToolCall.get(step.tool_call_id) ?? [];
+    }
+    if (isAskUserQuestionStep(step)) {
+      return placement.afterQuestion.get(step.prompt_id) ?? [];
+    }
+    return [];
+  });
+};
+
+/**
  * The attachment events of `events` that may still render under a compaction cursor: all of them
- * but those of the entries the cursor hides whole. A partially hidden round keeps all of its
- * events, and so does the resumed round, which is not among the entries.
+ * but those of the entries the cursor hides whole and those a partially hidden round renders
+ * after its hidden steps. The resumed round, which is not among the entries, keeps all of its
+ * events.
  */
 export const visibleAttachmentEvents = ({
   events,
   entries,
   visibility,
+  resumeAnchors = new Map(),
 }: {
   events: ProcessedTimelineEvent[];
   entries: Array<TimelineEntry<ProcessedTimelineEvent>>;
   visibility: ContextVisibility;
+  /** The conversation's resume anchors, which place the events of a resumed pause. */
+  resumeAnchors?: ResumeAnchors;
 }): AttachmentTimelineEvent[] => {
   const hidden = new Set(
     entries
@@ -325,6 +362,12 @@ export const visibleAttachmentEvents = ({
       .flatMap(entryAttachmentEvents)
       .map((event) => event.id)
   );
+  const partial = entries[visibility.hiddenEntryCount];
+  if (partial && isTimelineRound(partial) && visibility.entryFromStep > 0) {
+    hiddenStepAttachmentEvents(partial, visibility.entryFromStep, resumeAnchors).forEach((event) =>
+      hidden.add(event.id)
+    );
+  }
   return events.filter(isAttachmentEvent).filter((event) => !hidden.has(event.id));
 };
 
