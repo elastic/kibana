@@ -608,6 +608,52 @@ describe('knowledge use judges', () => {
       expect(result.notApplicable).toBeUndefined();
     });
 
+    it('does not count a page whose ./ path is missing after the command changed directory', async () => {
+      const result = await wikiPageInfluenceJudge.evaluate({
+        round: round('answer', [
+          {
+            tool_id: 'nightshift_sandbox_bash',
+            arguments: {
+              command: 'cd /workspace/wiki/services && cat ./checkout.md | head -40',
+              working_directory: '/workspace',
+            },
+            result: [
+              {
+                type: 'other',
+                data: { stdout: '', stderr: 'cat: ./checkout.md: No such file or directory' },
+              },
+            ],
+          },
+        ]),
+        inferenceClient: { chatComplete: jest.fn() } as unknown as BoundInferenceClient,
+        log,
+      });
+
+      expect(result.notApplicable).toBeDefined();
+    });
+
+    it('does not treat a command that only mentions grep as a second search', async () => {
+      const { scores } = await runWithScore([
+        {
+          tool_id: 'nightshift_sandbox_bash',
+          arguments: {
+            command: 'cd memories && grep -Rn baseline . ; cd /tmp && echo grep',
+            working_directory: '/workspace',
+          },
+          result: [
+            {
+              type: 'other',
+              data: { stdout: './gateway.md:3:Treat gateway-5xx-rate as a baseline.' },
+            },
+          ],
+        },
+      ]);
+
+      expect(scores[0]).toEqual(
+        expect.objectContaining({ metadata: { item_ids: [], items_opened: 1 } })
+      );
+    });
+
     it('skips relative search hits when the searches ran in different directories', async () => {
       const result = await run([
         {

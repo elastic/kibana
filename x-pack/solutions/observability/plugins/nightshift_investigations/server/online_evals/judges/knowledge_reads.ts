@@ -14,7 +14,10 @@ import {
   type RawRoundResult,
   type RawRoundStep,
 } from '../../investigation_round/round_loader';
-import { splitBashSegmentsWithCwd } from '../../investigation_round/seeded_filter';
+import {
+  extractSegmentVerb,
+  splitBashSegmentsWithCwd,
+} from '../../investigation_round/seeded_filter';
 import { extractWorkspaceReads } from '../../investigation_round/workspace_reads';
 import { DECISION_TREE_WORKSPACE_ROOT } from '../../decision_trees/materialize';
 import { MEMORY_WORKSPACE_ROOT } from '../../memory/materialize';
@@ -139,7 +142,7 @@ const basename = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
 const missingIds = (
   text: string,
   opened: ReadonlyArray<{ kind: KnowledgeKind; id: string }>,
-  baseDir: string
+  baseDirs: readonly string[]
 ): Set<string> => {
   if (opened.length === 0) {
     return new Set();
@@ -153,10 +156,11 @@ const missingIds = (
         const sameName = suffixes.filter((other) => basename(other) === basename(suffix)).length;
         return missingPaths.some((path) => {
           if (path.startsWith('./') || path.startsWith('../')) {
-            // Relative to the directory the command ran in, so it names one exact file.
-            return (
-              Path.posix.resolve(baseDir.toLowerCase(), path) ===
-              `${KNOWLEDGE_ROOT_BY_KIND[kind]}/${suffix}`.toLowerCase()
+            // Relative to a directory the command ran in, so it names one exact file.
+            return baseDirs.some(
+              (dir) =>
+                Path.posix.resolve(dir.toLowerCase(), path) ===
+                `${KNOWLEDGE_ROOT_BY_KIND[kind]}/${suffix}`.toLowerCase()
             );
           }
           return path.includes('/')
@@ -185,16 +189,32 @@ const idsOpenedBy = (step: ToolStep): Record<KnowledgeKind, string[]> => {
     ...memoryIds.map((id) => ({ kind: 'memory' as const, id })),
     ...decisionTreeIds.map((id) => ({ kind: 'decision_tree' as const, id })),
   ];
-  const { working_directory: workingDirectory } = step.params;
+  const { command, working_directory: workingDirectory } = step.params;
+  // The directories the command's segments ran in, since a `cd` earlier in it changes where a
+  // relative path points.
+  const baseDirs = [
+    ...new Set(
+      typeof command === 'string'
+        ? splitBashSegmentsWithCwd(
+            command,
+            typeof workingDirectory === 'string' ? workingDirectory : undefined
+          ).map(({ cwd }) => cwd)
+        : []
+    ),
+  ];
   const missing = missingIds(
     step.resultText ?? '',
     opened,
-    Path.posix.resolve(
-      '/workspace',
-      typeof workingDirectory === 'string' && workingDirectory.trim()
-        ? workingDirectory.trim()
-        : '.'
-    )
+    baseDirs.length > 0
+      ? baseDirs
+      : [
+          Path.posix.resolve(
+            '/workspace',
+            typeof workingDirectory === 'string' && workingDirectory.trim()
+              ? workingDirectory.trim()
+              : '.'
+          ),
+        ]
   );
   const present = (ids: string[]): string[] => ids.filter((id) => !missing.has(id));
   return {
@@ -205,6 +225,7 @@ const idsOpenedBy = (step: ToolStep): Record<KnowledgeKind, string[]> => {
   };
 };
 
+const SEARCH_VERBS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack']);
 const SEARCH_VERB_RE = /\b(?:grep|egrep|fgrep|rg|ag|ack)\b/;
 const SEARCH_HIT_RE = /^([^\s:]+\.md):(.*)$/;
 const COUNT_ONLY_RE = /^\d+$/;
@@ -233,7 +254,7 @@ const searchExcerpts = (step: ToolStep): Map<string, string> => {
       command,
       typeof workingDirectory === 'string' ? workingDirectory : undefined
     )
-      .filter(({ segment }) => SEARCH_VERB_RE.test(segment))
+      .filter(({ segment }) => SEARCH_VERBS.has(extractSegmentVerb(segment) ?? ''))
       .map(({ cwd }) => cwd)
   );
   const [baseDir] = searchDirs.size === 1 ? [...searchDirs] : [undefined];
