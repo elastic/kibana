@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { filter, isEmpty, map, omit, reduce } from 'lodash';
-import type { EuiAccordionProps } from '@elastic/eui';
+import { filter, isEmpty, map, omit, pickBy, reduce } from 'lodash';
+import type { EuiAccordionProps, EuiStepsProps } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import {
   EuiFlexGroup,
@@ -15,10 +15,11 @@ import {
   EuiButton,
   EuiSpacer,
   EuiBottomBar,
-  EuiHorizontalRule,
   EuiAccordion,
+  EuiSteps,
 } from '@elastic/eui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import deepEqual from 'fast-deep-equal';
 import { FormProvider, useForm as useHookForm } from 'react-hook-form';
@@ -30,6 +31,7 @@ import { PolicyAssignmentList } from './policy_assignment_list';
 import { QueriesField } from './queries_field';
 import { ConfirmDeployAgentPolicyModal } from './confirmation_modal';
 import { useAgentPolicies } from '../../agent_policies';
+import { expandToSharedIntegrations } from '../../agent_policies/expand_to_shared_integrations';
 import { useCreatePack } from '../use_create_pack';
 import { useUpdatePack } from '../use_update_pack';
 import { convertPackQueriesToSO, convertSOQueriesToPack, storedQueryVersion } from './utils';
@@ -69,6 +71,35 @@ const euiAccordionCss = ({ euiTheme }: UseEuiTheme) => ({
   },
 });
 
+// Tighter step padding, following Fleet's single-page package policy layout.
+// Non-final steps get 40px below the content so the next step title has room.
+const packFormStepsCss = ({ euiTheme }: UseEuiTheme) => ({
+  '.euiStep__content': {
+    paddingBlockStart: euiTheme.size.xs,
+    paddingBlockEnd: euiTheme.size.m,
+  },
+  '.euiStep:not(:last-child) .euiStep__content': {
+    paddingBlockEnd: euiTheme.size.xxl,
+  },
+});
+
+const DEFINITION_STEP_TITLE = i18n.translate('xpack.osquery.pack.form.definitionStepTitle', {
+  defaultMessage: 'Definition',
+});
+const SCHEDULE_STEP_TITLE = i18n.translate('xpack.osquery.pack.form.scheduleStepTitle', {
+  defaultMessage: 'Schedule',
+});
+const QUERIES_STEP_TITLE = i18n.translate('xpack.osquery.pack.form.queriesStepTitle', {
+  defaultMessage: 'Queries',
+});
+const POLICY_ASSIGNMENT_STEP_TITLE = i18n.translate(
+  'xpack.osquery.pack.form.policyAssignmentStepTitle',
+  { defaultMessage: 'Policy assignment' }
+);
+const SHARDS_ACCORDION_LABEL = i18n.translate('xpack.osquery.pack.form.shardsAccordionLabel', {
+  defaultMessage: 'Partial deployments (shards)',
+});
+
 interface PackFormProps {
   defaultValue?: PackItem;
   editMode?: boolean;
@@ -76,6 +107,33 @@ interface PackFormProps {
   isPrebuilt?: boolean;
   onDirtyStateChange?: (isDirty: boolean) => void;
 }
+
+/**
+ * The agent policies a save stores as the pack's targets: the ones the user selected and
+ * the ones with a shard. Agent policies that only share an integration with them are not
+ * added: Fleet delivers to them anyway, and storing them would make the pack follow them
+ * to any integration they move to later. This matches the API, which keeps `policy_ids`
+ * as sent and returns a warning.
+ */
+export const getSubmittedPolicyIds = (
+  selectedPolicyIds: readonly string[],
+  shards: Record<string, number> | undefined
+): string[] => [...new Set([...selectedPolicyIds, ...Object.keys(shards ?? {}).filter(Boolean)])];
+
+/**
+ * The agent policies a save deploys to: the submitted targets plus every other agent
+ * policy of a shared integration they use. The deploy confirmation counts these.
+ */
+export const getDeliveredPolicyIds = (
+  selectedPolicyIds: readonly string[],
+  shards: Record<string, number> | undefined,
+  groupsByPackagePolicyId: Record<string, { policyIds: string[] }> | undefined
+): string[] => [
+  ...expandToSharedIntegrations(
+    getSubmittedPolicyIds(selectedPolicyIds, shards),
+    groupsByPackagePolicyId
+  ),
+];
 
 const PackFormComponent: React.FC<PackFormProps> = ({
   defaultValue,
@@ -97,7 +155,15 @@ const PackFormComponent: React.FC<PackFormProps> = ({
     notifications: { toasts },
   } = useKibana().services;
 
-  const { data: { agentPoliciesById } = {} } = useAgentPolicies();
+  const {
+    data: { agentPoliciesById, groupsByPackagePolicyId } = {},
+    isFetching: isFetchingAgentPolicies,
+    isError: isAgentPoliciesError,
+  } = useAgentPolicies();
+  // `useAgentPolicies` starts from `initialData: []`, so "no policies yet" alone is not an
+  // answer. Until Fleet answers, the shared-integration groups and agent counts are unknown.
+  const isAgentPoliciesLoading =
+    isFetchingAgentPolicies && isEmpty(agentPoliciesById) && !isAgentPoliciesError;
 
   // Cancel returns to the Packs list. The read-only Pack details page was
   // removed, so edit mode no longer navigates back to `packs/:packId`.
@@ -172,13 +238,28 @@ const PackFormComponent: React.FC<PackFormProps> = ({
         : legacyPayload),
       policy_ids: defaultPolicyIds ?? [],
       queries: convertPackQueriesToSO(payload.queries),
-      shards: omit(payload.shards, '*') ?? {},
+      // The server only targets `policy_ids`; a shard keyed by any other agent policy is
+      // never applied. Drop it, or the form would treat it as a target and save it as one.
+      // Keep a shard Fleet still delivers (a legacy pack whose saved references drifted),
+      // or an untouched save would send empty targets and detach the live schedule.
+      shards: pickBy(
+        omit(payload.shards, '*') ?? {},
+        (_, policyId) =>
+          !payload.policy_ids ||
+          payload.policy_ids.includes(policyId) ||
+          Boolean(payload.effective_policy_ids?.includes(policyId))
+      ),
       schedule: deserializedSchedule,
       min_osquery_version: payloadMinOsqueryVersion ? [payloadMinOsqueryVersion] : [],
       result_type: payloadResultType ?? '',
       platform: payload.platform ?? '',
     };
   };
+
+  const receivingPolicyIds = useMemo(
+    () => defaultValue?.effective_policy_ids?.filter((id) => !defaultValue.policy_ids.includes(id)),
+    [defaultValue?.effective_policy_ids, defaultValue?.policy_ids]
+  );
 
   const defaultPackType = defaultValue?.shards?.['*'] ? 'global' : 'policy';
 
@@ -345,16 +426,7 @@ const PackFormComponent: React.FC<PackFormProps> = ({
         platform: platformValue,
         ...restPayload
       }: PackFormData) => {
-        const mappedShards = !isEmpty(shards)
-          ? (filter(
-              map(shards, (shard, key) => {
-                if (!isEmpty(key)) {
-                  return key;
-                }
-              })
-            ) as string[])
-          : [];
-        const policies = [...payloadAgentPolicyIds, ...mappedShards];
+        const policies = getSubmittedPolicyIds(payloadAgentPolicyIds, shards);
 
         // Emit schedule fields only when the user touched the schedule or the pack
         // already has one — otherwise an untouched legacy pack triggers a spurious
@@ -387,7 +459,7 @@ const PackFormComponent: React.FC<PackFormProps> = ({
 
         return {
           ...restPayload,
-          policy_ids: policies ?? [],
+          policy_ids: [...policies],
           // On edit, round-trip each query's id so the server preserves schedule_id.
           queries: convertSOQueriesToPack(payloadQueries, { includeId: editMode }),
           shards: getShards() ?? {},
@@ -431,10 +503,15 @@ const PackFormComponent: React.FC<PackFormProps> = ({
 
   const handleSubmitForm = useMemo(() => handleSubmit(onSubmit), [handleSubmit, onSubmit]);
 
+  const deliveredPolicyIds = useMemo(
+    () => getDeliveredPolicyIds(policyIds ?? [], shards, groupsByPackagePolicyId),
+    [policyIds, shards, groupsByPackagePolicyId]
+  );
+
   const agentCount = useMemo(
     () =>
       reduce(
-        policyIds,
+        deliveredPolicyIds,
         (acc, policyId) => {
           const agentPolicy = agentPoliciesById && agentPoliciesById[policyId];
 
@@ -442,7 +519,7 @@ const PackFormComponent: React.FC<PackFormProps> = ({
         },
         0
       ),
-    [policyIds, agentPoliciesById]
+    [deliveredPolicyIds, agentPoliciesById]
   );
 
   const handleSaveClick = useCallback(async () => {
@@ -457,14 +534,27 @@ const PackFormComponent: React.FC<PackFormProps> = ({
       return;
     }
 
-    if (agentCount) {
+    // A failed policy lookup leaves the agent count unknown: ask rather than deploy blind.
+    if (
+      agentCount ||
+      (isAgentPoliciesError && getSubmittedPolicyIds(policyIds ?? [], shards).length > 0)
+    ) {
       setShowConfirmationModal(true);
 
       return;
     }
 
     handleSubmitForm();
-  }, [agentCount, handleSubmitForm, scheduleErrors, showScheduleErrorsToast, trigger]);
+  }, [
+    agentCount,
+    handleSubmitForm,
+    isAgentPoliciesError,
+    policyIds,
+    scheduleErrors,
+    shards,
+    showScheduleErrorsToast,
+    trigger,
+  ]);
 
   const handleConfirmConfirmationClick = useCallback(async () => {
     setShowConfirmationModal(false);
@@ -537,109 +627,157 @@ const PackFormComponent: React.FC<PackFormProps> = ({
     return options.filter(({ key }) => !currentValues.includes(key));
   }, [shards, policyIds, options]);
 
-  return (
-    <>
-      <FormProvider {...hooksForm}>
-        {showMigrationAdvisory && defaultValue?.saved_object_id && (
-          <PackMigrationAdvisory packId={defaultValue.saved_object_id} />
-        )}
-        <EuiFlexGroup>
-          <EuiFlexItem>
-            <NameField euiFieldProps={euiFieldProps} />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiSpacer size="m" />
-
-        {/* Pack-level OS default sits between Name and Description, per the
-            Definition mock. It is a default that fans out onto queries which
-            do not set their own platform — not a pack-level gate. */}
-        <EuiFlexGroup>
-          <EuiFlexItem>
-            <PackPlatformField euiFieldProps={euiFieldProps} />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiSpacer size="m" />
-
-        <EuiFlexGroup>
-          <EuiFlexItem>
-            <DescriptionField euiFieldProps={euiFieldProps} />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiSpacer size="m" />
-
-        <EuiFlexGroup alignItems="flexStart">
-          <EuiFlexItem>
-            <PackVersionField euiFieldProps={euiFieldProps} />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <PackResultTypeField euiFieldProps={euiFieldProps} />
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiSpacer size="m" />
-
-        <EuiFlexGroup>
-          <PackTypeSelectable
-            packType={packType}
-            setPackType={changePackType}
-            isDisabled={isReadOnly}
-          />
-        </EuiFlexGroup>
-        <EuiSpacer size="m" />
-
-        {packType === 'policy' && (
+  // Steps are presentational only: none carries a `status`, so no step gates
+  // another and an existing pack stays editable from any step. With the
+  // rruleScheduling flag off the Schedule step is omitted, not rendered empty.
+  const steps = useMemo<EuiStepsProps['steps']>(
+    () => [
+      {
+        title: DEFINITION_STEP_TITLE,
+        'data-test-subj': 'osqueryPackFormStep-definition',
+        children: (
           <>
-            <EuiFlexGroup>
-              <EuiFlexItem css={overflowCss}>
-                {/* Scheduled agent policies / shards / Type stay editable for prebuilt
-                    packs (a writePacks user may re-target them) — only a fully read-only
-                    user is blocked. Matches the prebuiltPackModeDescription callout. */}
-                <PolicyAssignmentList isReadOnly={isReadOnly} />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiSpacer size="m" />
-
-            <EuiFlexGroup>
-              <EuiFlexItem css={overflowCss}>
-                <EuiAccordion
-                  css={euiAccordionCss}
-                  id="shardsToggle"
-                  forceState={shardsToggleState}
-                  onToggle={handleToggle}
-                  buttonContent="Partial deployment (shards)"
-                >
-                  <EuiSpacer size="xs" />
-                  <PackShardsField options={availableOptions} isDisabled={isReadOnly} />
-                </EuiAccordion>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-            <EuiSpacer size="m" />
-          </>
-        )}
-
-        {isRruleSchedulingEnabled && schedule ? (
-          <>
+            {showMigrationAdvisory && defaultValue?.saved_object_id && (
+              <PackMigrationAdvisory packId={defaultValue.saved_object_id} />
+            )}
             <EuiFlexGroup>
               <EuiFlexItem>
+                <NameField euiFieldProps={euiFieldProps} />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+            <EuiSpacer size="m" />
+
+            {/* Pack-level OS default sits between Name and Description, per the
+                Definition mock. It is a default that fans out onto queries which
+                do not set their own platform — not a pack-level gate. */}
+            <EuiFlexGroup>
+              <EuiFlexItem>
+                <PackPlatformField euiFieldProps={euiFieldProps} />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+            <EuiSpacer size="m" />
+
+            <EuiFlexGroup>
+              <EuiFlexItem>
+                <DescriptionField euiFieldProps={euiFieldProps} />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+            <EuiSpacer size="m" />
+
+            <EuiFlexGroup alignItems="flexStart">
+              <EuiFlexItem>
+                <PackVersionField euiFieldProps={euiFieldProps} />
+              </EuiFlexItem>
+              <EuiFlexItem>
+                <PackResultTypeField euiFieldProps={euiFieldProps} />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </>
+        ),
+      },
+      ...(isRruleSchedulingEnabled && schedule
+        ? [
+            {
+              title: SCHEDULE_STEP_TITLE,
+              'data-test-subj': 'osqueryPackFormStep-schedule',
+              children: (
+                // `title={null}`: the step owns the heading. ScheduleSection
+                // defaults its title to "Schedule", which would render twice.
                 <ScheduleSection
+                  title={null}
                   value={schedule}
                   onChange={handleScheduleChange}
                   disabled={isContentDisabled}
                   showErrors={showScheduleErrors || scheduleErrors.length > 0}
                 />
-              </EuiFlexItem>
+              ),
+            },
+          ]
+        : []),
+      {
+        title: QUERIES_STEP_TITLE,
+        'data-test-subj': 'osqueryPackFormStep-queries',
+        children: (
+          <QueriesField
+            euiFieldProps={euiFieldProps}
+            packHasExplicitSchedule={packHasExplicitSchedule}
+          />
+        ),
+      },
+      {
+        title: POLICY_ASSIGNMENT_STEP_TITLE,
+        'data-test-subj': 'osqueryPackFormStep-policyAssignment',
+        children: (
+          <>
+            <EuiFlexGroup>
+              <PackTypeSelectable
+                packType={packType}
+                setPackType={changePackType}
+                isDisabled={isReadOnly}
+              />
             </EuiFlexGroup>
-            <EuiSpacer size="m" />
+
+            {packType === 'policy' && (
+              <>
+                <EuiSpacer size="m" />
+                <EuiFlexGroup>
+                  <EuiFlexItem css={overflowCss}>
+                    {/* Scheduled agent policies / shards / Type stay editable for prebuilt
+                        packs (a writePacks user may re-target them) — only a fully read-only
+                        user is blocked. Matches the prebuiltPackModeDescription callout. */}
+                    <PolicyAssignmentList
+                      isReadOnly={isReadOnly}
+                      receivingPolicyIds={receivingPolicyIds}
+                    />
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+                <EuiSpacer size="m" />
+
+                <EuiFlexGroup>
+                  <EuiFlexItem css={overflowCss}>
+                    <EuiAccordion
+                      css={euiAccordionCss}
+                      id="shardsToggle"
+                      forceState={shardsToggleState}
+                      onToggle={handleToggle}
+                      buttonContent={SHARDS_ACCORDION_LABEL}
+                    >
+                      <EuiSpacer size="xs" />
+                      <PackShardsField options={availableOptions} isDisabled={isReadOnly} />
+                    </EuiAccordion>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              </>
+            )}
           </>
-        ) : null}
+        ),
+      },
+    ],
+    [
+      availableOptions,
+      receivingPolicyIds,
+      changePackType,
+      defaultValue?.saved_object_id,
+      euiFieldProps,
+      handleScheduleChange,
+      handleToggle,
+      isContentDisabled,
+      isReadOnly,
+      isRruleSchedulingEnabled,
+      packHasExplicitSchedule,
+      packType,
+      schedule,
+      scheduleErrors.length,
+      shardsToggleState,
+      showMigrationAdvisory,
+      showScheduleErrors,
+    ]
+  );
 
-        <EuiSpacer size="xl" />
-
-        <EuiHorizontalRule />
-
-        <QueriesField
-          euiFieldProps={euiFieldProps}
-          packHasExplicitSchedule={packHasExplicitSchedule}
-        />
+  return (
+    <>
+      <FormProvider {...hooksForm}>
+        <EuiSteps css={packFormStepsCss} steps={steps} headingElement="h2" titleSize="xs" />
       </FormProvider>
       <EuiSpacer size="xxl" />
       <EuiSpacer size="xxl" />
@@ -662,7 +800,7 @@ const PackFormComponent: React.FC<PackFormProps> = ({
                   // Prebuilt packs keep an enabled save so writePacks users can
                   // persist scheduled-policy/shards changes; only a read-only
                   // (readPacks-only) user has saving disabled.
-                  isDisabled={isReadOnly}
+                  isDisabled={isReadOnly || isAgentPoliciesLoading}
                   color="primary"
                   fill
                   size="m"
@@ -677,8 +815,8 @@ const PackFormComponent: React.FC<PackFormProps> = ({
                     />
                   ) : (
                     <FormattedMessage
-                      id="xpack.osquery.pack.form.savePackButtonLabel"
-                      defaultMessage="Save pack"
+                      id="xpack.osquery.pack.form.createPackButtonLabel"
+                      defaultMessage="Create pack"
                     />
                   )}
                 </EuiButton>
@@ -691,8 +829,8 @@ const PackFormComponent: React.FC<PackFormProps> = ({
         <ConfirmDeployAgentPolicyModal
           onCancel={handleHideConfirmationModal}
           onConfirm={handleConfirmConfirmationClick}
-          agentCount={agentCount}
-          agentPolicyCount={policyIds.length}
+          agentCount={isAgentPoliciesError ? undefined : agentCount}
+          agentPolicyCount={deliveredPolicyIds.length}
         />
       )}
     </>

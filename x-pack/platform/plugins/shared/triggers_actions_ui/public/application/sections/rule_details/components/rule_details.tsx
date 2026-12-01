@@ -102,6 +102,14 @@ const DISABLED_LABEL = i18n.translate(
   { defaultMessage: 'Disabled' }
 );
 
+const CLASSIC_RULES_BADGE: AppHeaderBadge = {
+  label: i18n.translate('xpack.triggersActionsUI.sections.ruleDetails.classicRulesBadge', {
+    defaultMessage: 'Classic',
+  }),
+  color: 'hollow',
+  'data-test-subj': 'classicRulesBadge',
+};
+
 export const RuleDetails: React.FunctionComponent<RuleDetailsProps> = ({
   rule,
   ruleType,
@@ -123,6 +131,7 @@ export const RuleDetails: React.FunctionComponent<RuleDetailsProps> = ({
     userProfile,
     notifications: { toasts },
     setBreadcrumbs,
+    showClassicBadge,
   } = useKibana().services;
   const { capabilities } = application;
 
@@ -151,14 +160,14 @@ export const RuleDetails: React.FunctionComponent<RuleDetailsProps> = ({
     uids: auditProfileUids,
   });
   const creator = rule.createdByProfileUid
-    ? profilesByUid.get(rule.createdByProfileUid) ?? rule.createdBy ?? ''
-    : rule.createdBy ?? '';
+    ? (profilesByUid.get(rule.createdByProfileUid) ?? rule.createdBy ?? '')
+    : (rule.createdBy ?? '');
   const updater = rule.updatedByProfileUid
-    ? profilesByUid.get(rule.updatedByProfileUid) ?? rule.updatedBy ?? ''
-    : rule.updatedBy ?? '';
+    ? (profilesByUid.get(rule.updatedByProfileUid) ?? rule.updatedBy ?? '')
+    : (rule.updatedBy ?? '');
   const apiKeyOwner = rule.apiKeyOwnerProfileUid
-    ? profilesByUid.get(rule.apiKeyOwnerProfileUid) ?? rule.apiKeyOwner ?? ''
-    : rule.apiKeyOwner ?? '';
+    ? (profilesByUid.get(rule.apiKeyOwnerProfileUid) ?? rule.apiKeyOwner ?? '')
+    : (rule.apiKeyOwner ?? '');
 
   useEffect(() => {
     (async () => {
@@ -353,6 +362,7 @@ export const RuleDetails: React.FunctionComponent<RuleDetailsProps> = ({
   const statusColor = getHealthColor(rule.executionStatus.status);
 
   const badges: AppHeaderBadge[] = [
+    ...(showClassicBadge ? [CLASSIC_RULES_BADGE] : []),
     {
       label:
         rule.executionStatus.status.charAt(0).toUpperCase() + rule.executionStatus.status.slice(1),

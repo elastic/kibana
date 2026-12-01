@@ -10,9 +10,12 @@
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { DataViewType } from '@kbn/data-views-plugin/common';
 import type { DataViewFieldBase } from '@kbn/es-query';
+import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 import type { SavedObjectReference } from '@kbn/core-saved-objects-common';
-import type { Column, DataSourceBase, SerializedDataSource } from '../types';
+import type { Column, DataSourceBase, FormatterField, SerializedDataSource } from '../types';
 import { columnFromDataViewField } from '../to_column';
+import { getFormatterEsTypes } from '../formatter_field';
+import type { FilterableSource } from '../filterable_source';
 
 /**
  * `DataSource` implementation backed by a {@link DataView}.
@@ -71,6 +74,26 @@ export class DataViewSource implements DataSourceBase {
   public getColumn(name: string): Column | undefined {
     const field = this.dataView.fields.getByName(name);
     return field ? columnFromDataViewField(field) : undefined;
+  }
+
+  public getFormatter(field: FormatterField): FieldFormat {
+    // a field the data view knows keeps its own metadata, whatever shape it is passed in
+    return this.dataView.getFormatterForField(
+      this.dataView.fields.getByName(field.name) ?? {
+        name: field.name,
+        type: field.type,
+        esTypes: getFormatterEsTypes(field),
+        defaultFormatter: field.defaultFormatter,
+      }
+    );
+  }
+
+  public async getFilterableFields(): Promise<readonly Column[]> {
+    return this.getColumns();
+  }
+
+  public toFilterableSource(): Promise<FilterableSource> {
+    return Promise.resolve(this.dataView);
   }
 
   public isTimeBased(): boolean {

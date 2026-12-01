@@ -7,27 +7,31 @@
 
 import { ToolType } from '@kbn/agent-builder-common';
 import { createOtherResult } from '@kbn/agent-builder-server';
-import type { StartServicesAccessor } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import type { z } from '@kbn/zod/v4';
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { createToolHandlerContext } from '../../../__mocks__/test_helpers';
-import type { ListPoliciesDto, ListPolicyItem } from '../services/list_endpoint_policies';
-import type { EndpointPolicyManagementService } from '../services/endpoint_policy_management_service';
+import type {
+  ListPoliciesDto,
+  ListPolicyItem,
+} from '../../../../endpoint/services/policy_management/services/list_endpoint_policies';
+import type { EndpointPolicyManagementService } from '../../../../endpoint/services/policy_management/services/endpoint_policy_management_service';
 import { policyFactory } from '../../../../../common/endpoint/models/policy_config';
-import { hashPolicyConfig } from '../domain/hash_policy_config';
-import { normalize } from '../domain/normalize_policy_config';
+import { hashPolicyConfig } from '../../../../endpoint/services/policy_management/domain/hash_policy_config';
+import { normalize } from '../../../../endpoint/services/policy_management/domain/normalize_policy_config';
 import { createPolicyTool } from './create_policy_tool';
 import { LIST_POLICIES_TOOL_ID, createListPoliciesTool, listPoliciesSchema } from './list_policies';
-import { estimateGuardedEnvelopeTokens, toPresentationHash } from './trim_policy_result';
+import {
+  estimateGuardedEnvelopeTokens,
+  toPresentationHash,
+} from '../../../../endpoint/services/policy_management/presentation/trim_policy_result';
 
 jest.mock('./create_policy_tool', () => ({
   createPolicyTool: jest.fn(),
 }));
 
 const SPACE_ID = 'space-marketing';
-const getStartServices = jest.fn() as unknown as StartServicesAccessor;
 const mockedCreatePolicyTool = jest.mocked(createPolicyTool);
 const mockService = {
   listPolicies: jest.fn(),
@@ -47,6 +51,7 @@ const createPosture = () => ({
   },
   linuxProtectionModes: {
     malware: 'prevent',
+    ransomware: 'prevent',
     behavior: 'prevent',
   },
   globalTelemetryEnabled: false,
@@ -86,7 +91,6 @@ const getResult = async (params: z.input<typeof listPoliciesSchema> = {}) => {
   const parsed = listPoliciesSchema.parse(params);
   const tool = createListPoliciesTool({
     endpointAppContextService: createMockEndpointAppContextService(),
-    getStartServices,
   });
   const result = await tool.handler(parsed, createContext());
   if (!('results' in result)) {
@@ -113,12 +117,10 @@ describe('createListPoliciesTool', () => {
   it('registers the approved id, schema, and 8000-token budget without wrapper authorization', () => {
     createListPoliciesTool({
       endpointAppContextService: createMockEndpointAppContextService(),
-      getStartServices,
     });
 
     expect(mockedCreatePolicyTool).toHaveBeenCalledWith({
       endpointAppContextService: expect.anything(),
-      getStartServices,
       id: LIST_POLICIES_TOOL_ID,
       description: expect.any(String),
       schema: listPoliciesSchema,

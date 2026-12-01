@@ -10,22 +10,26 @@ import type { AgentBuilderPluginStart, ScopedModel } from '@kbn/agent-builder-se
 import type { ConnectorTelemetryMetadata } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
+import { NightshiftModelBlockedError } from '@kbn/significant-events-schema';
 import {
-  NightshiftModelBlockedError,
-  SIGNIFICANT_EVENTS_INFERENCE_PARENT_FEATURE_ID,
-  SIGNIFICANT_EVENTS_INFERENCE_PRODUCT_FEATURE,
-  SIGNIFICANT_EVENTS_INFERENCE_PRODUCT_SOLUTION,
-  SIGNIFICANT_EVENTS_INVESTIGATION_INFERENCE_FEATURE_ID,
-} from '@kbn/significant-events-schema';
+  NIGHTSHIFT_USAGE_PARENT_ID,
+  NIGHTSHIFT_USAGE_PRODUCT_FEATURE,
+  NIGHTSHIFT_USAGE_PRODUCT_SOLUTION,
+} from '@kbn/nightshift-shared';
+import type { ModelUsageCollector } from './model_usage_collector';
 
-/** Attributes Cortex and Semantic Memory optimize LLM calls to Nightshift investigation spend. */
-export const createInvestigationOptimizeTelemetry = (
+/**
+ * Attributes a background job's LLM calls (memory optimize, Wiki optimize, decision trees) to its
+ * own Nightshift use case, all within the investigation cost group.
+ */
+export const createInvestigationBackgroundTelemetry = (
+  usageId: string,
   interactionId: string
 ): ConnectorTelemetryMetadata => ({
-  pluginId: SIGNIFICANT_EVENTS_INVESTIGATION_INFERENCE_FEATURE_ID,
-  aggregateBy: SIGNIFICANT_EVENTS_INFERENCE_PARENT_FEATURE_ID,
-  productSolution: SIGNIFICANT_EVENTS_INFERENCE_PRODUCT_SOLUTION,
-  productFeature: SIGNIFICANT_EVENTS_INFERENCE_PRODUCT_FEATURE,
+  pluginId: usageId,
+  aggregateBy: NIGHTSHIFT_USAGE_PARENT_ID,
+  productSolution: NIGHTSHIFT_USAGE_PRODUCT_SOLUTION,
+  productFeature: NIGHTSHIFT_USAGE_PRODUCT_FEATURE,
   interactionId,
 });
 
@@ -43,6 +47,7 @@ export const createOptimizeModel = async ({
   savedObjects,
   uiSettings,
   telemetryMetadata,
+  modelUsage,
   logger,
 }: {
   request: KibanaRequest;
@@ -53,6 +58,8 @@ export const createOptimizeModel = async ({
   savedObjects: CoreStart['savedObjects'] | undefined;
   uiSettings: CoreStart['uiSettings'] | undefined;
   telemetryMetadata?: ConnectorTelemetryMetadata;
+  /** Collects the LLM usage of the returned model, for the background activity event. */
+  modelUsage?: ModelUsageCollector;
   logger: Logger;
 }): Promise<ScopedModel | undefined> => {
   if (!agentBuilder || !inference || !savedObjects || !uiSettings) {
@@ -85,6 +92,7 @@ export const createOptimizeModel = async ({
     defaultConnectorId: connectorId,
     ...(telemetryMetadata ? { telemetryMetadata } : {}),
   });
+  modelUsage?.addModelProvider(modelProvider.getUsageStats);
 
   try {
     const model = await modelProvider.getDefaultModel();

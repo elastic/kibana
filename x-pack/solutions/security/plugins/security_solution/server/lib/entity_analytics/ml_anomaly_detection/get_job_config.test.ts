@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MitreDataUnavailableError } from '@kbn/security-mitre-attack-common';
 import { httpServerMock, loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import type { MlPluginSetup } from '@kbn/ml-plugin/server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
@@ -367,7 +368,11 @@ describe('getJobConfig', () => {
       techniques: [{ id: 'T9001', name: 'Managed Technique' }],
       subtechniques: [],
     });
-    const mitreDataClient: MitreAttackDataClient = { list: mockList, getById: jest.fn() };
+    const mitreDataClient: MitreAttackDataClient = {
+      list: mockList,
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    };
 
     const result = await getJobConfig({
       jobIds: ['test-job'],
@@ -421,7 +426,11 @@ describe('getJobConfig', () => {
     });
 
     const failingList = jest.fn().mockRejectedValue(new Error('mitre service unavailable'));
-    const mitreDataClient: MitreAttackDataClient = { list: failingList, getById: jest.fn() };
+    const mitreDataClient: MitreAttackDataClient = {
+      list: failingList,
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    };
 
     const result = await getJobConfig({
       jobIds: ['test-job'],
@@ -457,13 +466,14 @@ describe('getJobConfig', () => {
     });
 
     // Simulates the state where the managed SO has not yet been populated.
-    const emptyList = jest.fn().mockResolvedValue({
-      framework: 'enterprise',
-      tactics: [],
-      techniques: [],
-      subtechniques: [],
-    });
-    const mitreDataClient: MitreAttackDataClient = { list: emptyList, getById: jest.fn() };
+    const emptyList = jest
+      .fn()
+      .mockRejectedValue(new MitreDataUnavailableError('population_failed'));
+    const mitreDataClient: MitreAttackDataClient = {
+      list: emptyList,
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    };
 
     const result = await getJobConfig({
       jobIds: ['test-job'],
@@ -482,7 +492,7 @@ describe('getJobConfig', () => {
       threatTechniques: ['T1110'],
     });
     expect(logger.debug).toHaveBeenCalledWith(
-      expect.stringContaining('Managed MITRE data is not initialized')
+      expect.stringContaining('MITRE data unavailable: population_failed')
     );
   });
 
@@ -561,11 +571,15 @@ describe('managed MITRE list caching', () => {
     } as unknown as MlPluginSetup;
   });
 
-  it('caches the managed result so list() is called only once across two requests', async () => {
+  it('calls list() on every request so runtime data changes are always visible', async () => {
     const mockList = makeMockList();
-    const mitreDataClient: MitreAttackDataClient = { list: mockList, getById: jest.fn() };
+    const mitreDataClient: MitreAttackDataClient = {
+      list: mockList,
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    };
 
-    // First call — populates cache
+    // First call
     await getJobConfig({
       jobIds: ['test-job'],
       logger,
@@ -574,7 +588,7 @@ describe('managed MITRE list caching', () => {
       soClient,
       mitreDataClient,
     });
-    // Second call — should use cache
+    // Second call — managed results are never cached, so list() is called again.
     mockJobsFn.mockResolvedValue({ jobs: [makeJobWithCustomSettings()] });
     await getJobConfig({
       jobIds: ['test-job'],
@@ -585,14 +599,18 @@ describe('managed MITRE list caching', () => {
       mitreDataClient,
     });
 
-    expect(mockList).toHaveBeenCalledTimes(1);
+    expect(mockList).toHaveBeenCalledTimes(2);
   });
 
-  it('does not cache an empty response and calls list() again on the next request', async () => {
+  it('calls list() again on the next request when the managed collection is empty', async () => {
     const mockList = makeMockList(true /* empty */);
-    const mitreDataClient: MitreAttackDataClient = { list: mockList, getById: jest.fn() };
+    const mitreDataClient: MitreAttackDataClient = {
+      list: mockList,
+      getById: jest.fn(),
+      getStatus: jest.fn().mockReturnValue({ status: 'ready' }),
+    };
 
-    // First call — empty result, must NOT be cached
+    // First call — empty result causes degraded-mode fallback.
     await getJobConfig({
       jobIds: ['test-job'],
       logger,
@@ -601,7 +619,7 @@ describe('managed MITRE list caching', () => {
       soClient,
       mitreDataClient,
     });
-    // Second call — should retry list() because the cache was not set
+    // Second call — list() is called again because managed results are never cached.
     mockJobsFn.mockResolvedValue({ jobs: [makeJobWithCustomSettings()] });
     await getJobConfig({
       jobIds: ['test-job'],

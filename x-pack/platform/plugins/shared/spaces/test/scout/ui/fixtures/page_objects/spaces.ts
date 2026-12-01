@@ -7,7 +7,8 @@
 
 import { CHROME_HEADER_TEST_SUBJECTS } from '@kbn/core-chrome-browser-components';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import type { ScoutPage } from '@kbn/scout';
+import type { KibanaUrl, ScoutPage } from '@kbn/scout';
+import { expect } from '@kbn/scout/ui';
 
 export type SpaceSolution = 'es' | 'oblt' | 'security' | 'classic';
 
@@ -20,7 +21,10 @@ export type SpaceSolution = 'es' | 'oblt' | 'security' | 'classic';
  * specs, per Scout convention.
  */
 export class SpacesPage {
-  constructor(private readonly page: ScoutPage) {}
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {}
 
   async isProjectHeaderVisible() {
     return await this.page.testSubj.locator(CHROME_HEADER_TEST_SUBJECTS.root).isVisible();
@@ -196,8 +200,10 @@ export class SpacesPage {
   }
 
   async gotoEditSpace(spaceId: string) {
-    await this.page.gotoApp(`management/kibana/spaces/edit/${spaceId}`);
-    await this.viewPageLocator().waitFor({ state: 'visible' });
+    await this.page.goto(this.kbnUrl.app(`management/kibana/spaces/edit/${spaceId}`), {
+      waitUntil: 'commit',
+    });
+    await this.viewPageLocator().waitFor({ state: 'visible', timeout: 30_000 });
   }
 
   async gotoCreateSpace() {
@@ -338,8 +344,13 @@ export class SpacesPage {
     await this.page.testSubj.click('save-space-button');
   }
 
-  async confirmModal() {
-    await this.page.testSubj.click('confirmModalConfirmButton');
+  async confirmSaveAndWaitForReload() {
+    // Only the reload's load event distinguishes the grid; settle the current load first.
+    await this.page.waitForLoadState('load', { timeout: 30_000 });
+    await Promise.all([
+      this.page.waitForEvent('load', { timeout: 30_000 }),
+      this.page.testSubj.click('confirmModalConfirmButton'),
+    ]);
   }
 
   /** Opens the solution-view dropdown (idempotent) and selects the given solution. */
@@ -365,11 +376,27 @@ export class SpacesPage {
     return await this.spaceAvatarLocator(spaceId).innerText();
   }
 
+  /**
+   * The avatar preview in the "Define an avatar" panel, rendered straight from the
+   * form's `imageUrl`. The space id is omitted so this also works while creating a
+   * space, where the id is still being derived from the name.
+   */
+  avatarPreviewLocator() {
+    return this.page.locator(
+      '[data-test-subj="customizeAvatarSection"] [data-test-subj^="space-avatar-"]'
+    );
+  }
+
   /** Uploads an avatar image via the hidden file input behind the "image" trigger. */
   async uploadAvatar(filePath: string) {
     await this.page.testSubj.click('image');
     // The file input is rendered alongside the "image" trigger; target it directly.
     await this.page.locator('input[type="file"]').setInputFiles(filePath);
+    // The file is read async: the submit is rejected until `imageUrl` lands in form state.
+    await expect(this.avatarPreviewLocator()).toHaveCSS(
+      'background-image',
+      /^url\(["']?data:image\//
+    );
   }
 
   async toggleFeatureCategoryCheckbox(category: string) {

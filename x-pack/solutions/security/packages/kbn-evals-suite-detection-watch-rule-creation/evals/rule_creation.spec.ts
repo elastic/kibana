@@ -43,7 +43,7 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
       // would still report a pass. Probe once here and fail setup loudly instead.
       //
       // The probe input must be WINNABLE: the managed workflow's quality gate refuses
-      // catch-all gaps and confidence < 0.3 (see rule_creation.yaml), so a deliberately
+      // catch-all gaps and confidence < 0.3 (see coverage_rule_creation.yaml), so a deliberately
       // vague probe would be correctly declined, produce no agent turn, and prove nothing
       // about tracing. Verified 2026-08-31: the earlier low-confidence probe passed on an
       // execution that produced no rule at all.
@@ -85,7 +85,7 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
       esClient,
       traceEsClient,
       log,
-      connector,
+      evaluationConnector,
     }) => {
       const evaluateDataset = createEvaluateDataset({
         ruleCreationClient,
@@ -97,7 +97,10 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
         // Judge provenance: stamped into every Gap Addressed score document so a
         // self-judging model (judge connector == subject connector) is visible
         // in the data, not inferred later.
-        judgeProvenance: { judgeConnectorId: connector.id, judgeConnectorName: connector.name },
+        judgeProvenance: {
+          judgeConnectorId: evaluationConnector.id,
+          judgeConnectorName: evaluationConnector.name,
+        },
       });
 
       await evaluateDataset({
@@ -120,7 +123,7 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
       esClient,
       traceEsClient,
       log,
-      connector,
+      evaluationConnector,
     }) => {
       const evaluateDataset = createEvaluateDataset({
         ruleCreationClient,
@@ -132,7 +135,10 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
         // Judge provenance: stamped into every Gap Addressed score document so a
         // self-judging model (judge connector == subject connector) is visible
         // in the data, not inferred later.
-        judgeProvenance: { judgeConnectorId: connector.id, judgeConnectorName: connector.name },
+        judgeProvenance: {
+          judgeConnectorId: evaluationConnector.id,
+          judgeConnectorName: evaluationConnector.name,
+        },
       });
 
       await evaluateDataset({
@@ -156,7 +162,7 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
       esClient,
       traceEsClient,
       log,
-      connector,
+      evaluationConnector,
     }) => {
       const evaluateDataset = createEvaluateDataset({
         ruleCreationClient,
@@ -168,7 +174,10 @@ evaluate.describe('Rule Creation Worker', { tag: tags.serverless.security.comple
         // Judge provenance: stamped into every Gap Addressed score document so a
         // self-judging model (judge connector == subject connector) is visible
         // in the data, not inferred later.
-        judgeProvenance: { judgeConnectorId: connector.id, judgeConnectorName: connector.name },
+        judgeProvenance: {
+          judgeConnectorId: evaluationConnector.id,
+          judgeConnectorName: evaluationConnector.name,
+        },
       });
 
       await evaluateDataset({

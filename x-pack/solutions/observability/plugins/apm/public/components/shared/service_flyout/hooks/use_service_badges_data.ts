@@ -59,6 +59,9 @@ export function useServiceBadgesData({
       if (!canReadAlerts || !start || !end) return;
 
       return callApmApi('GET /internal/apm/services/{serviceName}/alerts_count', {
+        // Active-alert badges must not use the APM client LRU cache: when end < now
+        // (absolute picker / post-Refresh), cached snapshots diverge across surfaces.
+        isCachable: false,
         params: {
           path: { serviceName },
           query: { start, end, environment },
@@ -103,7 +106,7 @@ export function useServiceBadgesData({
   );
 
   const alertsResolved = alertsStatus === FETCH_STATUS.SUCCESS;
-  const alertsCount = alertsResolved ? alertsData?.alertsCount ?? 0 : 0;
+  const alertsCount = alertsResolved ? (alertsData?.alertsCount ?? 0) : 0;
   const canShowAlerts = canReadAlerts && alertsResolved && alertsCount > 0;
 
   const anomalyResolved = anomalyStatus === FETCH_STATUS.SUCCESS;

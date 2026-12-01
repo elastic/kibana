@@ -5,24 +5,29 @@
  * 2.0.
  */
 
-import { isEqual } from 'lodash';
+import { isEqual, omit } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { asyncMapWithLimit } from '@kbn/std';
-import type { KibanaRequest, Logger } from '@kbn/core/server';
+import type { AnalyticsServiceStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type { SortCombinations } from '@elastic/elasticsearch/lib/api/types';
 import type { JSONSchema7 } from 'json-schema';
 import {
   ACTION_WORKFLOW_INPUT,
-  actionMetadataSchema,
   convertJsonSchemaToZod,
   ExecutionStatus,
   isHitlWaitStepType,
+  isTerminalStatus,
 } from '@kbn/workflows';
+import { RESOLVE_PROPOSAL_WORKFLOW_ID } from '@kbn/workflows/managed';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
-import type { ActionMetadata } from '@kbn/workflows';
+import type { ActionMetadata, WorkflowDetailDto, WorkflowExecutionDto } from '@kbn/workflows';
 import type { AttachmentPublicClient } from '@kbn/agent-builder-server';
 import {
   DEFAULT_PROPOSAL_TITLE,
+  isGatelessProposal,
+  isTodoProposal,
+  isTerminal,
+  PROPOSAL_CATEGORY_TODO,
   PROPOSAL_ATTACHMENT_TYPE,
   PROPOSALS_RESUME_CHANNEL,
 } from '@kbn/proposals-common';
@@ -36,12 +41,16 @@ import type {
   ProposalChartsSummaryQuery,
   ProposalChartsSummaryResponse,
   ProposalDecision,
+  ProposalDecisionMode,
   ProposalFilters,
+  ProposalGate,
   ProposalStatus,
   ProposalUser,
   ProposalWithMetadata,
 } from '@kbn/proposals-common';
 import type { ReviseProposalRequest } from '@kbn/proposals-common';
+import { parseActionMetadata } from './action_catalog';
+import { PROPOSALS_TRIGGER_SOURCE } from './create_proposal';
 import {
   anchorQuery,
   bucketedEventQuery,
@@ -52,10 +61,18 @@ import type { ChartsWindow } from './esql';
 import type { ProposalDocument, ProposalsStorageClient } from '../storage/proposals_storage';
 import { CONFIDENCE_RANK_FIELD, IMPACT_RANK_FIELD, toSortRanks } from '../storage/sort_ranks';
 import {
+  ProposalAlreadyExistsError,
   ProposalConflictError,
+  ProposalForbiddenError,
   ProposalInvalidActionInputError,
+  ProposalInvalidGateError,
+  ProposalInvalidIdError,
+  ProposalLookupTruncatedError,
   ProposalNotFoundError,
+  ProposalWriteConflictError,
 } from './errors';
+import { reportProposalDecided, reportProposalReopened } from '../telemetry/proposal_decided_event';
+import type { ResolveProposalUser } from './resolve_proposal_user';
 
 type WorkflowsManagementApi = WorkflowsServerPluginSetup['management'];
 
@@ -77,6 +94,9 @@ interface StoredProposal {
   primaryTerm?: number;
 }
 
+/** The version a write is guarded by, or the one it produced. */
+type WriteVersion = Pick<StoredProposal, 'seqNo' | 'primaryTerm'>;
+
 /**
  * Every field the gate workflow can advance. All optional: a call may move the
  * status, record the decision, or annotate, and the guards in `update` decide
@@ -87,17 +107,163 @@ export interface UpdateProposalParams {
   status?: ProposalStatus;
   decision?: ProposalDecision;
   decidedBy?: ProposalUser;
+  decisionMode?: ProposalDecisionMode;
   dismissReason?: DismissReason;
   rationale?: string;
   executionError?: string;
 }
 
+/** The workflow run writing a gate update, as whoever it runs as. */
+export interface ProposalUpdateCaller {
+  workflowId: string;
+  executionId: string;
+  request: KibanaRequest;
+  /** The release mark a gateless approval started this resolve run for, as its `releasedAt` input. */
+  releasedAt?: string;
+  /** How the run was started, as the step's context reports it. A step test can override it. */
+  triggeredBy?: string;
+}
+
+export interface ProposalUpdateOptions {
+  /**
+   * Look up the action's own execution among the caller's children and stamp it as
+   * `actionExecutionId` when this update settles the action (`succeeded`/`failed`). Only for the
+   * gate's resolve run, which executes the action as a direct child: any other caller could
+   * link an unrelated run of the same workflow.
+   */
+  linkActionExecution?: boolean;
+  /**
+   * The caller skipped the `manage_proposals` check, so it may only write to a proposal it
+   * owns: a gated proposal's own gate execution, or a gateless one's resolve run.
+   */
+  unprivileged?: boolean;
+}
+
 export interface ProposalsServiceDeps {
   storage: ProposalsStorageClient;
   logger: Logger;
+  /** Reports a decision once it is written. */
+  analytics: AnalyticsServiceStart;
   getWorkflowsApi: () => WorkflowsManagementApi;
   getAttachmentsClient: (request: KibanaRequest) => Promise<AttachmentPublicClient>;
+  /**
+   * Who is acting, derived from the request. A gateless decision is written
+   * here rather than by the gate workflow, so the attribution the gate used to
+   * resolve has to be resolved here too — never taken from a body.
+   */
+  resolveUser: ResolveProposalUser;
 }
+
+/**
+ * What `create()` is told, discriminated on the gate so the two shapes cannot
+ * be mixed up: a gated proposal without the execution that decides it, or a
+ * gateless one carrying something only a gate could settle, fails to compile.
+ *
+ * `gate` is optional on the gated branch because gated is what every caller
+ * before this field already was; `none` is always explicit.
+ *
+ * A gateless proposal may carry an action: approving it starts
+ * `system-resolve-proposal` directly, as the approver, instead of resuming a
+ * parked gate that would start it.
+ */
+export type CreateProposalParams =
+  | (CreateProposalRequest & { gate?: 'workflow'; workflowExecutionId: string })
+  | (Omit<CreateProposalRequest, 'workflowExecutionId' | 'expiresAt'> & {
+      gate: 'none';
+      workflowExecutionId?: never;
+      /** Nothing would ever settle a gateless proposal at its deadline. */
+      expiresAt?: never;
+    });
+
+/**
+ * Elasticsearch's default `max_result_window`: the most live revisions one search can return, so
+ * also the most chains `getLatestRevisions` reads in one call.
+ */
+const MAX_LATEST_REVISIONS = 10_000;
+
+const gateEndedError = (status: ExecutionStatus): string =>
+  `The gate execution ended as ${status} before it settled the proposal.`;
+
+const resolveEndedError = (status: ExecutionStatus): string =>
+  `The resolve execution ended as ${status} before it settled the proposal.`;
+
+/** The longest proposal id the routes accept (`routes/shared.ts`), so the longest a caller may choose. */
+const MAX_PROPOSAL_ID_LENGTH = 256;
+/** Elasticsearch's `_id` limit, which non-ASCII ids reach before the character limit. */
+const MAX_PROPOSAL_ID_BYTES = 512;
+
+/** How many times an approval re-reads the proposal to record its resolve run. */
+const RECORD_RESOLVE_EXECUTION_ATTEMPTS = 3;
+
+/**
+ * How long a gateless approval may stay undecided without its resolve run on
+ * record before a read lifts its mark. The run is recorded within a second;
+ * past this, recording gave up, and a run that then ended without deciding
+ * would leave a mark nothing follows up.
+ */
+const UNRECORDED_RELEASE_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * Delays between reloads while a write that won a race is not yet searchable.
+ * Together they outlast one default refresh interval.
+ */
+const RELOAD_BACKOFF_MS = [50, 100, 200, 400, 800, 1000] as const;
+
+const isNewerThan = (stored: WriteVersion, previous: WriteVersion): boolean =>
+  stored.seqNo === undefined ||
+  previous.seqNo === undefined ||
+  stored.seqNo > previous.seqNo ||
+  (stored.primaryTerm ?? 0) > (previous.primaryTerm ?? 0);
+
+/** An ended execution a proposal was waiting on, and how it ended. */
+interface Settlement {
+  executionId: string;
+  status: ExecutionStatus;
+}
+
+/**
+ * A gateless proposal whose approval started the resolve run, which is then
+ * the one workflow allowed to advance it.
+ */
+const isReleasedGatelessAction = (
+  proposal: Pick<Proposal, 'actionWorkflowId' | 'gateReleasedAt'>
+) => proposal.actionWorkflowId !== undefined && proposal.gateReleasedAt !== undefined;
+
+/**
+ * Whether `caller` is the resolve run a gateless approval started. The run can
+ * write before the approval records it, so until then it is known by how it was
+ * started (by this plugin) and by the mark it was started for: a run of an
+ * earlier, lifted approval carries another. Its first write records it (see
+ * `update`), so the window ends there. Every field comes from the step's
+ * context, which a step test can override, so this refuses ordinary runs, not
+ * a deliberate impersonation (see the README's "Gateless proposals may carry an action").
+ */
+const isOwningResolveRun = (
+  proposal: Pick<Proposal, 'actionWorkflowId' | 'gateReleasedAt' | 'resolveExecutionId'>,
+  { workflowId, executionId, releasedAt, triggeredBy }: Omit<ProposalUpdateCaller, 'request'>
+): boolean =>
+  isReleasedGatelessAction(proposal) &&
+  workflowId === RESOLVE_PROPOSAL_WORKFLOW_ID &&
+  (proposal.resolveExecutionId === undefined
+    ? triggeredBy === PROPOSALS_TRIGGER_SOURCE && releasedAt === proposal.gateReleasedAt
+    : proposal.resolveExecutionId === executionId);
+
+/** An undecided gateless approval whose resolve run went unrecorded for too long. */
+const isUnrecordedRelease = (proposal: Proposal, now: number): boolean =>
+  isGatelessProposal(proposal) &&
+  proposal.status === 'pending' &&
+  proposal.gateReleasedAt !== undefined &&
+  proposal.resolveExecutionId === undefined &&
+  now - Date.parse(proposal.gateReleasedAt) > UNRECORDED_RELEASE_TIMEOUT_MS;
+
+/** Whether the only write between two loads was the approval recording its resolve run. */
+const isOnlyResolveExecutionRecorded = (
+  before: StoredProposalRecord,
+  after: StoredProposalRecord
+): boolean =>
+  before.resolveExecutionId === undefined &&
+  after.resolveExecutionId !== undefined &&
+  isEqual(omit(before, 'resolveExecutionId'), omit(after, 'resolveExecutionId'));
 
 /**
  * Owns every write to the proposals index, and the invariants that go with it:
@@ -109,6 +275,29 @@ export interface ProposalsServiceDeps {
  * covers the API, the workflows resume route, the Inbox and Agent Builder at
  * once. The routes only release the gate.
  */
+const PRIORITY_SORT: SortCombinations[] = [
+  { [IMPACT_RANK_FIELD]: { order: 'asc' } },
+  { [CONFIDENCE_RANK_FIELD]: { order: 'asc' } },
+  // Soonest deadline first; proposals without one come after those with.
+  { expiresAt: { order: 'asc', missing: '_last' } },
+  // Final tiebreak, so paging over equally-ranked proposals is stable.
+  { createdAt: { order: 'desc' } },
+];
+
+/**
+ * A conversation's history, newest first. A decision or a status change does not move a row.
+ * A retry copies `createdAt`, `rootProposalId` and `revision` from its original, so
+ * `supersededBy` tells the attempts apart. The current attempt has none and comes first. Each
+ * older attempt has the id of its own retry. The order is total, so paging cannot repeat or
+ * skip a row.
+ */
+const NEWEST_SORT: SortCombinations[] = [
+  { createdAt: { order: 'desc' } },
+  { rootProposalId: { order: 'asc' } },
+  { revision: { order: 'asc' } },
+  { supersededBy: { order: 'asc', missing: '_first' } },
+];
+
 export class ProposalsService {
   constructor(private readonly deps: ProposalsServiceDeps) {}
 
@@ -117,12 +306,37 @@ export class ProposalsService {
    * path has already resolved it: a caller that needs the approval policy —
    * the gate workflow does, to honour `always-gate` — would otherwise have to
    * fetch the same definition a second time.
+   *
+   * `id`, when supplied, is the id the proposal is created under instead of a
+   * random one, claimed with `op_type: 'create'`. An id that already exists is
+   * refused with {@link ProposalAlreadyExistsError} and nothing is read or
+   * returned: what a duplicate should mean is the caller's to decide, which is
+   * the point of the caller choosing the id.
    */
   async create(
-    params: CreateProposalRequest,
+    params: CreateProposalParams,
     { spaceId, user, request }: { spaceId: string; user?: ProposalUser; request: KibanaRequest }
   ): Promise<ProposalWithMetadata> {
-    const id = uuidv4();
+    // A blank id could be stored, but `load` refuses it, so nothing could read the proposal.
+    if (
+      params.id !== undefined &&
+      (blankToUndefined(params.id) === undefined ||
+        params.id.length > MAX_PROPOSAL_ID_LENGTH ||
+        Buffer.byteLength(params.id, 'utf8') > MAX_PROPOSAL_ID_BYTES)
+    ) {
+      throw new ProposalInvalidIdError(
+        `A proposal id must be 1 to ${MAX_PROPOSAL_ID_LENGTH} characters (${MAX_PROPOSAL_ID_BYTES} bytes) long and not blank`
+      );
+    }
+    // A browser resolves these as path segments even when encoded, so the
+    // proposal routes could never reach the record.
+    if (params.id === '.' || params.id === '..') {
+      throw new ProposalInvalidIdError(`A proposal id cannot be "${params.id}"`);
+    }
+    const id = params.id ?? uuidv4();
+    // Omission is the gated path, so a document written before the field
+    // existed and a caller that never heard of it mean the same thing.
+    const gate: ProposalGate = params.gate ?? 'workflow';
     // Workflow callers reach us through Liquid templates, which render an
     // absent input as an empty string. Left as-is, `expiresAt: ''` is rejected
     // by the `date` mapping and an empty `actionWorkflowId` would make a
@@ -133,9 +347,24 @@ export class ProposalsService {
     // grouping, the impact (intrinsic to the action rather than to the situation
     // that produced it), and rejecting an `actionInput` the action could not
     // accept — before an analyst is asked to approve something that cannot run.
-    const metadata = actionWorkflowId
-      ? await this.resolveAndValidateAction(actionWorkflowId, params.actionInput, spaceId, request)
-      : undefined;
+    // A gateless proposal is refused outright unless its action could run:
+    // approving it starts the action directly, with no gate that would fail first.
+    const metadata =
+      actionWorkflowId === undefined
+        ? undefined
+        : gate === 'none'
+          ? await this.assertActionProposable(
+              actionWorkflowId,
+              params.actionInput,
+              spaceId,
+              request
+            )
+          : await this.resolveAndValidateAction(
+              actionWorkflowId,
+              params.actionInput,
+              spaceId,
+              request
+            );
 
     // Caller first in both: it knows the situation the proposal came out of,
     // which the action's own metadata cannot. A category can end up absent —
@@ -147,6 +376,18 @@ export class ProposalsService {
     // caller always "wins" with an empty string, the action's own metadata is
     // never consulted, and the queue silently drops a proposal it cannot group.
     const category = blankToUndefined(params.category) ?? metadata?.category;
+    // A to-do is carried out by the analyst, so approving must not run an action.
+    if (actionWorkflowId !== undefined && category === PROPOSAL_CATEGORY_TODO) {
+      throw new ProposalInvalidActionInputError(
+        `A "${PROPOSAL_CATEGORY_TODO}" proposal is carried out by the analyst, so it cannot ` +
+          `run action workflow [${actionWorkflowId}]`
+      );
+    }
+    assertGateConsistent(gate, {
+      workflowExecutionId: blankToUndefined(params.workflowExecutionId),
+      expiresAt: blankToUndefined(params.expiresAt),
+    });
+
     const impact = blankToUndefined(params.impact) ?? metadata?.impact ?? 'low';
     // Required on the stored document, so a blank has to resolve to something
     // rather than to an omission: it feeds the queue's secondary sort rank.
@@ -166,19 +407,33 @@ export class ProposalsService {
       impact,
       confidence,
       category,
+      // The producer's call, not this service's: only it knows whether declining what it
+      // proposes is a judgement that has to be justified.
+      skipDiscardReason: params.skipDiscardReason,
       origin: params.origin,
+      gate,
       ...toSortRanks({ impact, confidence }),
       expiresAt: blankToUndefined(params.expiresAt),
       workflowExecutionId: blankToUndefined(params.workflowExecutionId),
       createdAt: new Date().toISOString(),
-      createdBy: user,
+      // The step passes the Worker it resolved; any other caller is named from
+      // its request, user or service account.
+      createdBy: user ?? (await this.deps.resolveUser(request)),
       // A fresh proposal is a single-member revision chain rooted at itself.
       // `clone()` retries deliberately do not touch it: a retry is not a revision.
       rootProposalId: id,
       revision: 1,
     };
 
-    await this.deps.storage.index({ id, document, op_type: 'create' });
+    try {
+      await this.deps.storage.index({ id, document, op_type: 'create' });
+    } catch (error) {
+      // Only a caller-chosen id can already exist: a random one never collides.
+      if (params.id !== undefined && isVersionConflict(error)) {
+        throw new ProposalAlreadyExistsError(`Proposal [${id}] already exists`);
+      }
+      throw error;
+    }
 
     await this.attachToConversation(id, params.conversationId, document.title, request);
 
@@ -225,7 +480,8 @@ export class ProposalsService {
 
   async get(id: string, spaceId: string, request: KibanaRequest): Promise<ProposalWithMetadata> {
     const { proposal } = await this.load(id, spaceId);
-    return this.withMetadata(stripRanks(proposal), spaceId, request);
+    const [current] = await this.settleOrphans([stripRanks(proposal)], spaceId, request);
+    return this.withMetadata(current, spaceId, request);
   }
 
   /**
@@ -240,7 +496,7 @@ export class ProposalsService {
    * proposals sharing an action costs one `getWorkflow` rather than one each.
    */
   async list(
-    query: ListProposalsQuery,
+    query: ListProposalsQuery & InProcessProposalFilters,
     spaceId: string,
     request: KibanaRequest,
     /** Replaces the default priority sort; the queues page by recency instead. */
@@ -251,35 +507,39 @@ export class ProposalsService {
       size: query.size,
       from: query.from,
       query: { bool: { filter: toFilterClauses(query, spaceId) } },
-      sort: sort ?? [
-        { [IMPACT_RANK_FIELD]: { order: 'asc' } },
-        { [CONFIDENCE_RANK_FIELD]: { order: 'asc' } },
-        // Soonest deadline first; proposals without one come after those with.
-        { expiresAt: { order: 'asc', missing: '_last' } },
-        // Final tiebreak, so paging over equally-ranked proposals is stable.
-        { createdAt: { order: 'desc' } },
-      ],
+      sort: sort ?? (query.order === 'newest' ? NEWEST_SORT : PRIORITY_SORT),
     });
 
-    const proposals = await this.withMetadataBatch(
-      response.hits.hits
-        .filter((hit): hit is typeof hit & { _id: string } => hit._id !== undefined)
-        .map((hit) => toProposal(hit._id, hit._source as ProposalDocument)),
+    const current = await this.settleOrphans(
+      response.hits.hits.reduce<Proposal[]>((proposals, hit) => {
+        if (hit._id !== undefined) {
+          proposals.push(toProposal(hit._id, hit._source));
+        }
+        return proposals;
+      }, []),
       spaceId,
       request
     );
+    // A proposal settled on this read no longer matches the status it was searched by.
+    const matching = current.filter(
+      ({ status }) =>
+        (!query.status || status === query.status) &&
+        (!query.statuses || query.statuses.includes(status))
+    );
+    const settledAway = current.length - matching.length;
 
-    return {
-      proposals,
-      total:
-        typeof response.hits.total === 'number'
-          ? response.hits.total
-          : response.hits.total?.value ?? proposals.length,
-    };
+    const proposals = await this.withMetadataBatch(matching, spaceId, request);
+
+    const total =
+      typeof response.hits.total === 'number'
+        ? response.hits.total
+        : (response.hits.total?.value ?? current.length);
+    return { proposals, total: total - settledAway };
   }
 
   /**
-   * Per bucket, how many proposals were open at any point during it. Open means
+   * Per bucket, how many proposals were open at any point during it, except the bucket still in
+   * progress, which counts what is open now. Open means
    * `status: 'pending'`, so an expiry closes a proposal the same way a decision
    * does. An anchor count seeds a running sum that opens and closes then move,
    * keeping this to four queries rather than one per bucket.
@@ -359,13 +619,17 @@ export class ProposalsService {
         runningSums[cat] = Math.max(0, (runningSums[cat] ?? 0) - count);
       }
 
+      // The bucket in progress reports what is open now, so it agrees with the queues and
+      // `currentOpen` rather than counting proposals already closed within it.
+      const counts = i === bucketCount - 1 ? { ...runningSums } : openDuring;
+
       // Keeps the key set stable: a category whose only event here was a close
       // is absent from the pre-close snapshot.
       for (const cat of Object.keys(runningSums)) {
-        openDuring[cat] ??= 0;
+        counts[cat] ??= 0;
       }
 
-      buckets.push({ timestamp, counts: openDuring });
+      buckets.push({ timestamp, counts });
     }
 
     return { buckets, currentOpen: parseEsqlScalar(currentOpenResponse, 'currentOpen') };
@@ -389,10 +653,11 @@ export class ProposalsService {
 
   /**
    * Releases the parked gate so the workflow can record the decision behind it.
-   * Writes nothing but the annotations below, and only once every refusal has
-   * passed — so there is nothing to roll back when a resume fails, and the
-   * decision reaches the record by exactly one path regardless of which surface
-   * released the gate.
+   * Writes nothing but the release mark and the annotations below, and only
+   * once every refusal has passed — so the decision reaches the record by
+   * exactly one path regardless of which surface released the gate. The one
+   * write a refusal makes is settling a proposal whose gate has ended, since
+   * nothing else can settle it anymore.
    *
    * The caller is expected to have been authorized already — the routes do it
    * declaratively, and the workflow re-checks the resumer behind the gate.
@@ -401,14 +666,30 @@ export class ProposalsService {
     id: string,
     { approved, actionInput, dismissReason, rationale, spaceId, request }: ReleaseGateParams
   ): Promise<Proposal> {
-    const { proposal, seqNo, primaryTerm } = await this.load(id, spaceId);
+    const stored = await this.load(id, spaceId);
+    const { proposal, seqNo, primaryTerm } = stored;
 
-    // Every refusal comes first, so a rejected release leaves the record
-    // exactly as it found it. Ordering matters more than it looks: an
-    // annotation written ahead of a conflict would leave a dismiss reason on a
-    // proposal that was never dismissed, and a later approval would land on top
-    // of it.
+    // No gate to release. An approved action is resolved by the same workflow a
+    // gate would have started; anything else is written here, synchronously.
+    if (isGatelessProposal(proposal)) {
+      const current = await this.settleStaleRelease(stored, spaceId, request);
+      if (approved && current.proposal.actionWorkflowId !== undefined) {
+        return this.releaseGatelessAction(current, { actionInput, rationale, spaceId, request });
+      }
+      return this.decideDirectly(current, { approved, dismissReason, rationale, request });
+    }
+
+    // Every refusal comes first, so a rejected release never leaves an
+    // annotation behind. Ordering matters more than it looks: an annotation
+    // written ahead of a conflict would leave a dismiss reason on a proposal
+    // that was never dismissed, and a later approval would land on top of it.
     this.assertDecidable(proposal);
+
+    // Refused without settling: the live gate expires the proposal itself at the
+    // deadline, and settling here could race a decision released just before it.
+    if (isPastDeadline(proposal, Date.now())) {
+      throw new ProposalConflictError(`Proposal [${id}] passed its decision deadline`);
+    }
 
     if (approved && actionInput !== undefined && !sameInput(actionInput, proposal.actionInput)) {
       throw new ProposalConflictError(
@@ -416,52 +697,344 @@ export class ProposalsService {
       );
     }
 
-    const annotated = await this.annotate(
+    const execution = await this.getGateExecution(proposal, spaceId, request);
+    if (isTerminalStatus(execution.status)) {
+      await this.settleOrphan(id, { executionId: execution.id, status: execution.status }, spaceId);
+      throw new ProposalConflictError(
+        `Proposal [${id}] can no longer be decided: ${gateEndedError(execution.status)}`
+      );
+    }
+    if (execution.status !== ExecutionStatus.WAITING_FOR_INPUT || execution.finishedAt) {
+      throw new ProposalConflictError(
+        `Execution [${execution.id}] is not waiting for input (status: ${execution.status})`
+      );
+    }
+    // The execution keeps reading as waiting until the resumed gate runs, so a
+    // second release would get this far. Resolving the step before writing
+    // refuses one whose gate another resumer already claimed, which would
+    // otherwise bump the version the gate's own decision write is guarded by.
+    const stepExecutionId = findWaitingGateStepId(execution.stepExecutions);
+    if (stepExecutionId === undefined) {
+      throw new ProposalConflictError(
+        `Proposal [${id}] is already being decided: its gate has no unclaimed step waiting`
+      );
+    }
+
+    const released = await this.markReleased(
       proposal,
       { dismissReason, rationale },
       { seqNo, primaryTerm }
     );
 
-    await this.resumeGate(annotated, { spaceId, request, approved });
+    try {
+      await this.resumeGate(execution.id, stepExecutionId, { spaceId, request, approved });
+    } catch (error) {
+      // Only a resume the engine turned away is undone, because it is the one
+      // failure that proves the gate will never act on this release. Any other
+      // leaves its outcome unknown, and lifting the mark under a resume that
+      // did land would reopen the window it closes; a mark left standing only
+      // holds revisions back until the proposal is decided or expires.
+      if (isRefusedResume(error)) {
+        await this.revertRelease(proposal, released);
+      }
+      throw error;
+    }
 
-    return stripRanks(annotated);
+    return stripRanks(released.proposal);
   }
 
   /**
-   * Writes the decision's free-text annotations and nothing else.
+   * Writes the decision of a proposal no gate owns, through `applyUpdate()` so
+   * that every decision — gated or not — passes the same guards: the valid
+   * decision/status pairs, the terminal-status check and decision immutability.
+   * One write, guarded by the sequence number the record was loaded under, so
+   * two concurrent deciders resolve the way two concurrent revisions do: the
+   * first lands, the second gets a {@link ProposalConflictError} the routes
+   * turn into a 409.
    *
-   * This is the one thing a route still writes, and it exists because
-   * `waitForApproval` reconstructs its resume payload as
-   * `{ approved: approved === true }` and discards the rest — so a dismiss
-   * reason or a rationale cannot reach the workflow through the gate. The line
-   * is "the route annotates, the workflow decides". A dismissal arriving
-   * through the platform's own resume API simply carries no reason, which is
-   * fine because both fields are optional.
+   * `no_action` under both decisions, because a gateless proposal carries
+   * nothing to run: approving records that the analyst did it themselves.
    *
-   * A resume that fails after this point does leave the annotation behind on an
-   * undecided proposal. That window cannot be closed without a transaction, and
-   * it is the better trade: annotating after the resume would race the
-   * workflow's own decision write and lose the reason outright.
+   * No `gateReleasedAt`: the mark exists to hold revisions back while an
+   * asynchronous gate catches up with a decision already given, and this write
+   * is the decision.
+   *
+   * The decider comes from the request, which is the same principal the gate
+   * attributes today, since the gate runs as that request. Authorization is
+   * the caller's, exactly as for every other method here.
    */
-  private async annotate(
-    proposal: StoredProposalRecord,
-    { dismissReason, rationale }: Pick<ReleaseGateParams, 'dismissReason' | 'rationale'>,
-    { seqNo, primaryTerm }: { seqNo?: number; primaryTerm?: number }
-  ): Promise<StoredProposalRecord> {
-    if (dismissReason === undefined && rationale === undefined) {
-      return proposal;
+  private async decideDirectly(
+    { proposal, seqNo, primaryTerm }: StoredProposal,
+    {
+      approved,
+      dismissReason,
+      rationale,
+      request,
+    }: Pick<ReleaseGateParams, 'approved' | 'dismissReason' | 'rationale' | 'request'>
+  ): Promise<Proposal> {
+    // Ahead of the write, so a refusal leaves no annotation behind, exactly as
+    // on the gated path.
+    this.assertDecidable(proposal);
+    this.assertLiveRevision(proposal);
+    this.assertNotReleased(proposal);
+
+    return this.applyUpdate(
+      { proposal, seqNo, primaryTerm },
+      {
+        id: proposal.id,
+        decision: approved ? 'approved' : 'dismissed',
+        status: 'no_action',
+        decidedBy: await this.deps.resolveUser(request),
+        decisionMode: 'manual',
+        dismissReason,
+        rationale,
+      }
+    );
+  }
+
+  /**
+   * Approves a gateless proposal that carries an action by starting
+   * `system-resolve-proposal` as the approver: the same workflow a gate starts
+   * once it is answered, so the privilege check, the adoption of the live
+   * revision, the decision write and the action all happen exactly as on the
+   * gated path, and only that workflow writes the decision.
+   *
+   * The release mark is stamped first, under the loaded sequence number, so the
+   * first approver wins and no revision can land before the decision does. The
+   * mark is reverted if the run cannot be started, since nothing would ever
+   * decide the proposal otherwise. The run is given the mark as `releasedAt`,
+   * which is how `update` knows it until it is recorded. Once started, the
+   * run's execution id is recorded so a run that ends without settling the
+   * proposal is followed up on read (see `settleOrphans`).
+   *
+   * The decision lands asynchronously, as it does behind a gate: the returned
+   * record is still undecided.
+   */
+  private async releaseGatelessAction(
+    { proposal, seqNo, primaryTerm }: StoredProposal,
+    {
+      actionInput,
+      rationale,
+      spaceId,
+      request,
+    }: Pick<ReleaseGateParams, 'actionInput' | 'rationale' | 'spaceId' | 'request'>
+  ): Promise<Proposal> {
+    const { id, actionWorkflowId } = proposal;
+    this.assertDecidable(proposal);
+    this.assertLiveRevision(proposal);
+    this.assertNotReleased(proposal);
+    if (actionInput !== undefined && !sameInput(actionInput, proposal.actionInput)) {
+      throw new ProposalConflictError(
+        `Proposal [${id}] was modified since it was rendered; re-read it before approving`
+      );
+    }
+    // The resolve workflow reads a blank decider as an automatic approval, so
+    // an approver it cannot name must not get as far as starting it.
+    const username = (await this.deps.resolveUser(request))?.username;
+    if (!username) {
+      throw new ProposalForbiddenError(
+        `Proposal [${id}] can only be approved by a user the decision can be attributed to`
+      );
     }
 
-    const annotated: StoredProposalRecord = {
+    const released = await this.markReleased(proposal, { rationale }, { seqNo, primaryTerm });
+
+    let resolveExecutionId: string;
+    try {
+      ({ workflowExecutionId: resolveExecutionId } = await this.deps
+        .getWorkflowsApi()
+        .executeWorkflow({
+          workflowId: RESOLVE_PROPOSAL_WORKFLOW_ID,
+          spaceId,
+          request,
+          inputs: {
+            proposalId: id,
+            actionWorkflowId,
+            approved: true,
+            decidedBy: username,
+            releasedAt: released.proposal.gateReleasedAt,
+          },
+          // Not `manual`, so the inputs reach the run as the literals validated here rather
+          // than as expressions, and so `update` can tell this run from one a user started.
+          triggeredBy: PROPOSALS_TRIGGER_SOURCE,
+          waitForCompletion: false,
+        }));
+    } catch (error) {
+      await this.revertRelease(proposal, released);
+      throw error;
+    }
+
+    const recorded = await this.recordResolveExecution(released.proposal, resolveExecutionId);
+    return stripRanks(recorded ?? released.proposal);
+  }
+
+  /**
+   * Stores the resolve run an approval started. That run writes to the same
+   * record and either write can land first: Task Manager can claim the run
+   * before this write's refresh completes, and started from inside Task
+   * Manager the run executes inline and has already finished. So this write is
+   * reloaded and retried on a conflict, and `update()` re-applies the run's own
+   * write when this is the only thing that landed under it.
+   *
+   * Best effort. A run that is not recorded here records itself with its first
+   * write (see `update`); only a run that ends before writing anything is left
+   * for the five-minute lift. Skipped once the mark is gone, since the run it
+   * named has then ended and been followed up already, and once the run has
+   * recorded itself.
+   */
+  private async recordResolveExecution(
+    { id, spaceId, gateReleasedAt }: StoredProposalRecord,
+    resolveExecutionId: string
+  ): Promise<StoredProposalRecord | undefined> {
+    let conflicted: WriteVersion | undefined;
+    for (let attempt = 1; attempt <= RECORD_RESOLVE_EXECUTION_ATTEMPTS; attempt++) {
+      try {
+        const { proposal, ...version } = conflicted
+          ? await this.loadNewerThan(id, spaceId, conflicted)
+          : await this.load(id, spaceId);
+        if (proposal.gateReleasedAt !== gateReleasedAt) {
+          return undefined;
+        }
+        // The run recorded itself with its first write.
+        if (proposal.resolveExecutionId !== undefined) {
+          return proposal;
+        }
+        const recorded: StoredProposalRecord = { ...proposal, resolveExecutionId };
+        const { id: _id, ...document } = recorded;
+        conflicted = version;
+        // Refreshed now rather than at the next refresh: a run write that loses to this one
+        // waits for it to be searchable (see `loadNewerThan`), and a refresh interval can
+        // outlast that wait.
+        await this.writeDocument(id, document, version, { refresh: true });
+        return recorded;
+      } catch (error) {
+        if (!(error instanceof ProposalWriteConflictError)) {
+          this.deps.logger.warn(
+            `Could not record resolve execution [${resolveExecutionId}] on proposal [${id}]: ${error}`
+          );
+          return undefined;
+        }
+      }
+    }
+    this.deps.logger.warn(
+      `Could not record resolve execution [${resolveExecutionId}] on proposal [${id}]: ` +
+        `it kept changing underneath ${RECORD_RESOLVE_EXECUTION_ATTEMPTS} attempts`
+    );
+    return undefined;
+  }
+
+  /**
+   * A gateless proposal still carrying a release mark whose resolve run has
+   * ended is settled before it is decided again, so an approver refused by
+   * that run, or one whose run crashed, is not turned away by a mark nothing
+   * will ever clear. Returns the record to decide.
+   */
+  private async settleStaleRelease(
+    stored: StoredProposal,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<StoredProposal> {
+    if (stored.proposal.gateReleasedAt === undefined) {
+      return stored;
+    }
+    const [settled] = await this.settleOrphans([stripRanks(stored.proposal)], spaceId, request);
+    return settled === undefined || settled.gateReleasedAt === stored.proposal.gateReleasedAt
+      ? stored
+      : this.load(stored.proposal.id, spaceId);
+  }
+
+  /**
+   * A gateless proposal is decided on the revision it names. Behind a gate, a
+   * decision on an older revision reaches the live one through the gate they
+   * share; with no gate, it would land on a row nothing reads any more, and an
+   * approval would start a run that refuses to decide the live one.
+   */
+  private assertLiveRevision(proposal: StoredProposalRecord): void {
+    if (proposal.supersededBy !== undefined) {
+      throw new ProposalConflictError(
+        `Proposal [${proposal.id}] was superseded by [${proposal.supersededBy}]; decide its latest revision instead`
+      );
+    }
+  }
+
+  /**
+   * A gateless proposal is released only by an approval that started its
+   * resolve run. Until that run decides, a second approval would start a
+   * second run, and a dismissal would race the first one's decision.
+   */
+  private assertNotReleased(proposal: StoredProposalRecord): void {
+    if (proposal.gateReleasedAt !== undefined) {
+      throw new ProposalConflictError(
+        `Proposal [${proposal.id}] is already being decided: its approval is being resolved`
+      );
+    }
+  }
+
+  /**
+   * Stamps `gateReleasedAt` and writes the decision's free-text annotations,
+   * under the loaded sequence number, so this and a concurrent `revise()`
+   * cannot both land: whichever writes second conflicts.
+   *
+   * The mark is what `revise()` refuses. The gate writes the decision only
+   * after it has adopted the chain head, so without it a revision appended
+   * between the resume and that write is the one the approval would execute.
+   *
+   * The annotations are here because `waitForApproval` reconstructs its resume
+   * payload as `{ approved: approved === true }` and discards the rest — so a
+   * dismiss reason or a rationale cannot reach the workflow through the gate.
+   * The line is "the route annotates, the workflow decides". A dismissal
+   * arriving through the platform's own resume API simply carries no reason,
+   * which is fine because both fields are optional.
+   *
+   * A resume that fails ambiguously after this point leaves both behind on an
+   * undecided proposal. That window cannot be closed without a transaction, and
+   * it is the better trade: writing after the resume would race the workflow's
+   * own decision write, losing the reason and reopening the revise window.
+   */
+  private async markReleased(
+    proposal: StoredProposalRecord,
+    { dismissReason, rationale }: Pick<ReleaseGateParams, 'dismissReason' | 'rationale'>,
+    { seqNo, primaryTerm }: WriteVersion
+  ): Promise<StoredProposal> {
+    // Later than any mark a read lifted, even on an instance whose clock is
+    // behind the one that stamped it: the UI tells a retry from the lifted
+    // approval by comparing the two.
+    const lifted = Date.parse(proposal.liftedGateReleasedAt ?? '');
+    const releasedAt = Number.isNaN(lifted) ? Date.now() : Math.max(Date.now(), lifted + 1);
+    const released: StoredProposalRecord = {
       ...proposal,
+      gateReleasedAt: new Date(releasedAt).toISOString(),
       ...(dismissReason !== undefined ? { dismissReason } : {}),
       ...(rationale !== undefined ? { rationale } : {}),
     };
-    const { id, ...document } = annotated;
+    const { id, ...document } = released;
 
-    await this.writeDocument(id, document, { seqNo, primaryTerm });
+    const version = await this.writeDocument(id, document, { seqNo, primaryTerm });
 
-    return annotated;
+    return { proposal: released, ...version };
+  }
+
+  /**
+   * Puts back the record a refused release replaced, so it can be revised again
+   * and keeps no annotation for a decision that never happened. Guarded by the
+   * release write's own sequence number, so a record that moved since is left
+   * as it is. Best effort: the caller has to see the refused resume, not this.
+   */
+  private async revertRelease(
+    { id, ...original }: StoredProposalRecord,
+    { seqNo, primaryTerm }: WriteVersion
+  ): Promise<void> {
+    try {
+      await this.writeDocument(id, original, { seqNo, primaryTerm });
+    } catch (error) {
+      if (error instanceof ProposalConflictError) {
+        this.deps.logger.debug(`Proposal [${id}] moved before its release could be reverted`);
+      } else {
+        this.deps.logger.warn(
+          `Could not revert the release of proposal [${id}] after it was refused: ${error}`
+        );
+      }
+    }
   }
 
   /**
@@ -472,9 +1045,110 @@ export class ProposalsService {
    * so a second approver cannot reattribute the first one's call. Both live
    * here rather than in the workflow YAML so they hold for every caller.
    */
-  async update(params: UpdateProposalParams, spaceId: string): Promise<Proposal> {
+  async update(
+    params: UpdateProposalParams,
+    spaceId: string,
+    caller: ProposalUpdateCaller,
+    { linkActionExecution = false, unprivileged = false }: ProposalUpdateOptions = {}
+  ): Promise<Proposal> {
+    const stored = await this.load(params.id, spaceId);
+
+    // This is the gate workflow's entry point, behind `proposals.updateProposal`
+    // and `proposals.settleIncompleteProposal`, and any workflow can call the
+    // latter without `manage_proposals`. A gateless proposal has no workflow to
+    // advance it, so a write arriving here is addressed to the wrong record —
+    // unless it comes from the resolve run its approval started. The direct
+    // path writes through `applyUpdate` instead. A gated proposal is open to any
+    // workflow that holds the privilege, as a Worker expiring proposals it raised
+    // earlier does; without it, only to its own gate.
+    const isGateless = isGatelessProposal(stored.proposal);
+    if (
+      isGateless
+        ? !isOwningResolveRun(stored.proposal, caller)
+        : unprivileged && stored.proposal.workflowExecutionId !== caller.executionId
+    ) {
+      throw new ProposalConflictError(
+        `Proposal [${params.id}] is not owned by this workflow execution, so it cannot update it`
+      );
+    }
+
+    const actionExecutionId = linkActionExecution
+      ? await this.findActionExecutionId(stored.proposal, params.status, caller, spaceId)
+      : undefined;
+    // The run's first write records it, so a run whose approval could not record
+    // it is still followed up on read, and nothing else can pass for it after.
+    const resolveExecutionId =
+      isGateless && stored.proposal.resolveExecutionId === undefined
+        ? caller.executionId
+        : undefined;
+    const update = { ...params, actionExecutionId, resolveExecutionId };
+    try {
+      return await this.applyUpdate(stored, update);
+    } catch (error) {
+      if (
+        !(error instanceof ProposalWriteConflictError) ||
+        !isReleasedGatelessAction(stored.proposal)
+      ) {
+        throw error;
+      }
+      // The approval that started this run records the run on the proposal
+      // once it has started, and that write can land between this load and
+      // this write. It changes nothing the guards read, so the update is
+      // re-applied to the record it produced, provided it recorded this run;
+      // any other change still conflicts.
+      const current = await this.loadNewerThan(params.id, spaceId, stored);
+      if (
+        !isOnlyResolveExecutionRecorded(stored.proposal, current.proposal) ||
+        !isOwningResolveRun(current.proposal, caller)
+      ) {
+        throw error;
+      }
+      return this.applyUpdate(current, update);
+    }
+  }
+
+  /**
+   * The action workflow run started by `caller`, if this update settles one. The resolve run
+   * executes the action as a direct child, so it is the newest child of that run whose workflow
+   * is the proposal's action. Best-effort: an unreadable run only costs the link, so it is logged
+   * rather than failing a settle the action has already earned.
+   */
+  private async findActionExecutionId(
+    proposal: Proposal,
+    status: ProposalStatus | undefined,
+    caller: ProposalUpdateCaller,
+    spaceId: string
+  ): Promise<string | undefined> {
+    const { actionWorkflowId, actionExecutionId } = proposal;
+    if (
+      !actionWorkflowId ||
+      actionExecutionId !== undefined ||
+      (status !== 'succeeded' && status !== 'failed')
+    ) {
+      return undefined;
+    }
+    try {
+      const children = await this.deps
+        .getWorkflowsApi()
+        .getChildWorkflowExecutions(caller.executionId, spaceId, caller.request);
+      return children.filter(({ workflowId }) => workflowId === actionWorkflowId).at(-1)
+        ?.executionId;
+    } catch (error) {
+      this.deps.logger.warn(
+        `Could not resolve the action execution for proposal [${proposal.id}]: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return undefined;
+    }
+  }
+
+  /** `update` against a record already loaded, written under that load's sequence number. */
+  private async applyUpdate(
+    { proposal, seqNo, primaryTerm }: StoredProposal,
+    params: UpdateProposalParams & { actionExecutionId?: string; resolveExecutionId?: string }
+  ): Promise<Proposal> {
     const { id } = params;
-    const { proposal, seqNo, primaryTerm } = await this.load(id, spaceId);
 
     // The status vocabulary admits `superseded`, but it is only correct alongside
     // the successor that replaced the row, which only `revise()` establishes.
@@ -529,15 +1203,31 @@ export class ProposalsService {
       decision,
       ...(settledAt !== undefined ? { decidedAt: settledAt } : {}),
       ...(params.decision !== undefined
-        ? { decidedBy: params.decidedBy ?? proposal.decidedBy }
+        ? {
+            decidedBy: params.decidedBy ?? proposal.decidedBy,
+            decisionMode: params.decisionMode,
+          }
         : {}),
       ...(params.dismissReason !== undefined ? { dismissReason: params.dismissReason } : {}),
       ...(params.rationale !== undefined ? { rationale: params.rationale } : {}),
       ...(params.executionError !== undefined ? { executionError: params.executionError } : {}),
+      ...(params.actionExecutionId !== undefined
+        ? { actionExecutionId: params.actionExecutionId }
+        : {}),
+      ...(params.resolveExecutionId !== undefined
+        ? { resolveExecutionId: params.resolveExecutionId }
+        : {}),
     };
     const { id: _id, ...document } = updated;
 
     await this.writeDocument(id, document, { seqNo, primaryTerm });
+
+    // The one place a decision is recorded, whichever route reached it: the gate workflow's
+    // update step, or a gateless proposal decided directly. Reported only after the write
+    // landed, so a refused or conflicting decision is never counted.
+    if (params.decision !== undefined) {
+      reportProposalDecided(this.deps.analytics, this.deps.logger, updated);
+    }
 
     return stripRanks(updated);
   }
@@ -555,8 +1245,18 @@ export class ProposalsService {
    * `workflowExecutionId` is the original's, because the gate execution is
    * still running and parked — approving the clone resumes that same execution.
    */
-  async clone({ id, executionError }: CloneProposalParams, spaceId: string): Promise<string> {
+  async clone(
+    { id, executionError }: CloneProposalParams,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<string> {
     const { proposal, seqNo, primaryTerm } = await this.load(id, spaceId);
+
+    if (isGatelessProposal(proposal)) {
+      throw new ProposalConflictError(
+        `Proposal [${id}] cannot be cloned: it has no gate execution to re-offer it through`
+      );
+    }
 
     // Asserted here rather than left to the caller, because this is reachable
     // as a registered step: any workflow could otherwise re-open a succeeded
@@ -591,9 +1291,15 @@ export class ProposalsService {
       supersededBy: undefined,
       decidedBy: undefined,
       decidedAt: undefined,
+      decisionMode: undefined,
       dismissReason: undefined,
       rationale: undefined,
       executionError: undefined,
+      // The retry has not run yet; the original keeps the link to the run that failed.
+      actionExecutionId: undefined,
+      // The original was released to reach `failed`, and inheriting the mark
+      // would refuse every revision of the retry for good.
+      gateReleasedAt: undefined,
       // Why the attempt this one re-offers failed. Denormalised from the
       // predecessor so the queue can say so from the row it already has.
       previousExecutionError: failure,
@@ -616,7 +1322,111 @@ export class ProposalsService {
 
     await this.writeDocument(id, superseded, { seqNo, primaryTerm });
 
+    await this.attachToConversation(cloneId, document.conversationId, document.title, request);
+
     return cloneId;
+  }
+
+  /**
+   * Re-offers a marked-applied to-do after a mistaken mark: appends a pending,
+   * gateless successor and points the original at it. The original keeps its
+   * decision (immutable). To-dos only — an action that ran cannot be un-run.
+   *
+   * Written the way `revise()` writes a revision: the successor is indexed
+   * already linked, then the original is marked under the sequence number this
+   * call loaded. Concurrent reopens therefore leave exactly one successor —
+   * the loser's link write conflicts and it deletes the row it created. The
+   * successor is gateless even when the original is a gated to-do predating
+   * this path, because nothing waits on a to-do either way.
+   */
+  async reopen(
+    id: string,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<{ proposalId: string }> {
+    const { proposal, seqNo, primaryTerm } = await this.load(id, spaceId);
+
+    if (!isTodoProposal(proposal)) {
+      throw new ProposalConflictError(
+        `Proposal [${id}] is not a to-do, and only a to-do proposal can be marked as not applied`
+      );
+    }
+    if (proposal.decision !== 'approved' || proposal.status !== 'no_action') {
+      throw new ProposalConflictError(
+        `Proposal [${id}] was not marked as applied: it is ${proposal.decision ?? 'undecided'}/${
+          proposal.status
+        }`
+      );
+    }
+    if (proposal.supersededBy !== undefined) {
+      throw new ProposalConflictError(
+        `Proposal [${id}] was already superseded by ${proposal.supersededBy}`
+      );
+    }
+
+    const successorId = uuidv4();
+    const { id: _id, ...original } = proposal;
+
+    const document: ProposalDocument = {
+      ...original,
+      // Stamped with the reopen rather than inherited, as the gate's create step
+      // used to: the successor is offered now, by whoever took the mark back, and
+      // nothing else on either row records that. It therefore moves to the top of
+      // a newest-first list, which is where a freshly re-offered to-do belongs.
+      createdAt: new Date().toISOString(),
+      createdBy: await this.deps.resolveUser(request),
+      // Gateless whatever the original was: a to-do runs nothing, so there is
+      // no execution to park and no deadline anyone would settle.
+      gate: 'none',
+      workflowExecutionId: undefined,
+      expiresAt: undefined,
+      gateReleasedAt: undefined,
+      rootProposalId: original.rootProposalId,
+      supersedes: id,
+      revision: original.revision + 1,
+      supersededBy: undefined,
+      status: 'pending',
+      decision: undefined,
+      decidedBy: undefined,
+      decidedAt: undefined,
+      decisionMode: undefined,
+      dismissReason: undefined,
+      rationale: undefined,
+      executionError: undefined,
+    };
+
+    // Created before the original is marked, the ordering `revise()` and
+    // `clone()` use: a lost second write shows both rows rather than a pointer
+    // to a successor that does not exist.
+    await this.deps.storage.index({ id: successorId, document, op_type: 'create' });
+
+    try {
+      await this.writeDocument(
+        id,
+        { ...original, supersededBy: successorId },
+        { seqNo, primaryTerm }
+      );
+    } catch (error) {
+      // Only a conflict is compensated for: it is the one failure that proves
+      // the mark did not apply, so this successor is unreachable and a
+      // concurrent reopen's is the live one. Any other error leaves the
+      // outcome unknown, and deleting could orphan a mark that did land.
+      if (error instanceof ProposalConflictError) {
+        await this.retireOrphanRevision(successorId);
+      }
+      throw error;
+    }
+
+    // Only once the link landed, so the card never points at a row the chain
+    // disowned.
+    await this.attachToConversation(successorId, document.conversationId, document.title, request);
+
+    reportProposalReopened(this.deps.analytics, this.deps.logger, {
+      proposal,
+      successorId,
+    });
+
+    return { proposalId: successorId };
   }
 
   /**
@@ -640,6 +1450,12 @@ export class ProposalsService {
       throw new ProposalConflictError(
         `Proposal [${id}] was already decided as ${proposal.decision} and cannot be revised`
       );
+    }
+    // Released but not yet decided: the gate adopts the chain head before it
+    // writes the decision, so a revision appended now would be the one executed
+    // under an approval given to this one.
+    if (proposal.gateReleasedAt !== undefined) {
+      throw new ProposalConflictError(`Proposal [${id}] is being decided and cannot be revised`);
     }
     if (proposal.status !== 'pending') {
       throw new ProposalConflictError(
@@ -680,10 +1496,8 @@ export class ProposalsService {
     const nextTitle = blankToUndefined(title);
 
     const revisionId = uuidv4();
-    const rootProposalId = original.rootProposalId ?? id;
-    // `?? 1` covers records created before this field existed. Bound to a `number`
-    // local so the spread below does not widen it back to `number | undefined`.
-    const revision: number = (original.revision ?? 1) + 1;
+    const { rootProposalId } = original;
+    const revision = original.revision + 1;
 
     const document: ProposalDocument = {
       ...original,
@@ -695,9 +1509,11 @@ export class ProposalsService {
       decision: undefined,
       decidedBy: undefined,
       decidedAt: undefined,
+      decisionMode: undefined,
       dismissReason: undefined,
       rationale: undefined,
       executionError: undefined,
+      gateReleasedAt: undefined,
       // `previousExecutionError` rides along with the spread untouched: a
       // revision corrects a proposal, it does not run anything, so the last
       // attempt to fail is still the one the predecessor was re-offered for.
@@ -742,6 +1558,8 @@ export class ProposalsService {
       throw error;
     }
 
+    await this.attachToConversation(revisionId, document.conversationId, document.title, request);
+
     return { proposalId: revisionId, revision };
   }
 
@@ -763,15 +1581,91 @@ export class ProposalsService {
   }
 
   /**
-   * Resolves the live revision of the chain a given proposal belongs to,
-   * regardless of which revision's id was passed in. Used by the gate
-   * workflow so a decision is never written against a stale, already
-   * superseded pointer once a revision has landed while the gate was parked.
-   *
-   * A query on `rootProposalId` plus `supersededBy` absent is O(1) — it does
-   * not walk `supersedes` pointers hop by hop, so the cost does not grow with
-   * the length of the chain.
+   * The proposal a gate workflow execution created, or undefined while its create step has not
+   * run yet. Revisions inherit the execution id, so the original (revision 1) is the one returned.
    */
+  async findByWorkflowExecutionId(
+    workflowExecutionId: string,
+    spaceId: string
+  ): Promise<Proposal | undefined> {
+    if (blankToUndefined(workflowExecutionId) === undefined) {
+      return undefined;
+    }
+    const response = await this.deps.storage.search({
+      track_total_hits: false,
+      size: 1,
+      query: {
+        bool: { filter: [{ term: { workflowExecutionId } }, { term: { spaceId } }] },
+      },
+      sort: [{ createdAt: { order: 'asc' } }],
+    });
+    const hit = response.hits.hits[0];
+    return hit?._source && hit._id !== undefined
+      ? toProposal(hit._id, hit._source as ProposalDocument)
+      : undefined;
+  }
+
+  /**
+   * Proposals awaiting a decision per conversation (pending, not superseded, deadline not passed),
+   * in one aggregation. Conversations without any are absent from the map.
+   */
+  async countPendingByConversationIds(
+    conversationIds: string[],
+    spaceId: string
+  ): Promise<Map<string, number>> {
+    const ids = [...new Set(conversationIds.filter((id) => blankToUndefined(id) !== undefined))];
+    if (ids.length === 0) {
+      return new Map();
+    }
+    const response = await this.deps.storage.search({
+      track_total_hits: false,
+      size: 0,
+      query: {
+        bool: {
+          filter: [
+            ...toFilterClauses(
+              {
+                status: 'pending',
+                excludeSuperseded: true,
+                // Past its deadline a proposal awaits no decision, even before the gate settles it.
+                excludeExpired: true,
+              },
+              spaceId
+            ),
+            { terms: { conversationId: ids } },
+          ],
+        },
+      },
+      aggs: {
+        by_conversation: { terms: { field: 'conversationId', size: ids.length } },
+      },
+    });
+    const buckets = response.aggregations?.by_conversation.buckets ?? [];
+    return new Map(buckets.map(({ key, doc_count: count }) => [String(key), count]));
+  }
+
+  /**
+   * Proposals matching the filters per conversation, in one aggregation. Conversations without
+   * any are absent from the map.
+   */
+  async countByConversation(
+    filters: ProposalFilters & { decidedWithinHours?: number } & InProcessProposalFilters,
+    spaceId: string,
+    size: number
+  ): Promise<Map<string, number>> {
+    const response = await this.deps.storage.search({
+      track_total_hits: false,
+      size: 0,
+      query: { bool: { filter: toFilterClauses(filters, spaceId) } },
+      aggs: {
+        by_conversation: { terms: { field: 'conversationId', size } },
+      },
+    });
+    const buckets = response.aggregations?.by_conversation.buckets ?? [];
+    return new Map(buckets.map(({ key, doc_count: count }) => [String(key), count]));
+  }
+
+  /** Resolves any proposal in a revision chain to its live revision using the root ID. */
   async getLatestRevision(
     id: string,
     spaceId: string
@@ -790,16 +1684,7 @@ export class ProposalsService {
   }> {
     const { proposal } = await this.load(id, spaceId);
 
-    if (proposal.rootProposalId === undefined) {
-      // A record written before `rootProposalId` existed: the term query below
-      // cannot find it, so following the pointers is the only way to reach the
-      // live head. Without this the fallback answers with the stale member it
-      // was asked about — exactly the id a parked gate holds across an
-      // upgrade, and the row `update()` then refuses to settle.
-      return this.walkSupersededChain(proposal, spaceId);
-    }
-
-    const rootProposalId = proposal.rootProposalId;
+    const { rootProposalId } = proposal;
 
     const response = await this.deps.storage.search({
       track_total_hits: false,
@@ -810,6 +1695,11 @@ export class ProposalsService {
           must_not: [{ exists: { field: 'supersededBy' } }],
         },
       },
+      // A released revision wins. A revision that lost its race to the release
+      // stays live until its cleanup lands, and an unsorted read could adopt it.
+      // `revise()` refuses a released row, so at most one live row in a chain
+      // carries the mark, and it is the revision the approver answered.
+      sort: [{ gateReleasedAt: { order: 'desc', missing: '_last', unmapped_type: 'date' } }],
     });
 
     const hit = response.hits.hits[0];
@@ -820,7 +1710,7 @@ export class ProposalsService {
       // caller's id" instead of failing the gate outright.
       return {
         proposalId: proposal.id,
-        revision: proposal.revision ?? 1,
+        revision: proposal.revision,
         status: proposal.status,
         decision: proposal.decision,
         actionInput: proposal.actionInput,
@@ -830,7 +1720,7 @@ export class ProposalsService {
     const source = hit._source as ProposalDocument;
     return {
       proposalId: hit._id,
-      revision: source.revision ?? 1,
+      revision: source.revision,
       status: source.status,
       decision: source.decision,
       actionInput: source.actionInput,
@@ -838,38 +1728,68 @@ export class ProposalsService {
   }
 
   /**
-   * Follows `supersededBy` hop by hop, for chains that predate
-   * `rootProposalId`. Bounded rather than open-ended: a corrupt chain that
-   * points in a circle would otherwise spin forever, and stopping after a
-   * finite number of hops degrades to the last member reached — the same
-   * "answer with what we have" the root query's fallback gives.
+   * The live revision of every chain rooted at one of `rootProposalIds`, read in one search and
+   * keyed by root id. A root with no live revision is absent rather than an error, and so is one
+   * whose live revision `filters` excludes.
+   *
+   * Returns every head or throws {@link ProposalLookupTruncatedError}: a caller that reads a
+   * missing chain as free would create a duplicate.
    */
-  private async walkSupersededChain(
-    start: StoredProposalRecord,
-    spaceId: string
-  ): Promise<{
-    proposalId: string;
-    revision: number;
-    status: ProposalStatus;
-    decision: ProposalDecision | undefined;
-    actionInput: Record<string, unknown> | undefined;
-  }> {
-    let current = start;
-
-    for (let hop = 0; hop < MAX_LEGACY_CHAIN_HOPS; hop++) {
-      if (current.supersededBy === undefined) {
-        break;
-      }
-      current = (await this.load(current.supersededBy, spaceId)).proposal;
+  async getLatestRevisions(
+    rootProposalIds: string[],
+    spaceId: string,
+    filters: Partial<Pick<ProposalFilters, 'origin' | 'excludeExpired'>> = {}
+  ): Promise<Map<string, Proposal>> {
+    const ids = [...new Set(rootProposalIds.filter((id) => blankToUndefined(id) !== undefined))];
+    if (ids.length === 0) {
+      return new Map();
+    }
+    if (ids.length > MAX_LATEST_REVISIONS) {
+      throw new ProposalLookupTruncatedError(
+        `Cannot read ${ids.length} proposal chains in one lookup: the limit is ${MAX_LATEST_REVISIONS}`
+      );
     }
 
-    return {
-      proposalId: current.id,
-      revision: current.revision ?? 1,
-      status: current.status,
-      decision: current.decision,
-      actionInput: current.actionInput,
-    };
+    const response = await this.deps.storage.search({
+      track_total_hits: true,
+      size: MAX_LATEST_REVISIONS,
+      // A failed shard would otherwise drop its heads from both the hits and the total.
+      allow_partial_search_results: false,
+      query: {
+        bool: {
+          filter: [
+            ...toFilterClauses(
+              { excludeExpired: false, ...filters, excludeSuperseded: true },
+              spaceId
+            ),
+            { terms: { rootProposalId: ids } },
+          ],
+        },
+      },
+      // A chain caught between the two writes of a revision has two live rows. The released one
+      // wins, for the reason `getLatestRevision` gives; otherwise the later revision, which is the
+      // one the chain settles on once its predecessor is marked. A retry keeps its original's
+      // revision, so between the two writes of `clone()` only the release orders them.
+      sort: [
+        { gateReleasedAt: { order: 'desc', missing: '_last', unmapped_type: 'date' } },
+        { revision: { order: 'desc' } },
+      ],
+    });
+
+    const { hits, total } = response.hits;
+    if (total.value > hits.length) {
+      throw new ProposalLookupTruncatedError(
+        `The lookup matched ${total.value} live revisions but returned ${hits.length}`
+      );
+    }
+
+    const heads = new Map<string, Proposal>();
+    for (const hit of hits) {
+      if (hit._id !== undefined && !heads.has(hit._source.rootProposalId)) {
+        heads.set(hit._source.rootProposalId, toProposal(hit._id, hit._source));
+      }
+    }
+    return heads;
   }
 
   /**
@@ -884,6 +1804,41 @@ export class ProposalsService {
   ): Promise<ActionMetadata | undefined> {
     const definition = await this.fetchActionDefinition(actionWorkflowId, spaceId, request);
     return definition && this.readActionMetadata(actionWorkflowId, definition);
+  }
+
+  /**
+   * Refuses an action a proposal could never run: a workflow that cannot be read in the space,
+   * is disabled, is not an action workflow (no valid `consts.actionMetadata`), or does not
+   * accept `actionInput` on its manual trigger. For a caller that starts the gate workflow and
+   * would otherwise only see the gate fail after it answered, and for a gateless proposal, which
+   * has no gate to fail. Returns the action's metadata.
+   */
+  async assertActionProposable(
+    actionWorkflowId: string,
+    actionInput: Record<string, unknown> | undefined,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<ActionMetadata> {
+    const workflow = await this.fetchActionWorkflow(actionWorkflowId, spaceId, request);
+    const definition = workflow?.definition as ActionWorkflowDefinition | null | undefined;
+    if (!workflow || !definition) {
+      throw new ProposalInvalidActionInputError(
+        `Action workflow [${actionWorkflowId}] does not exist in this space or cannot be read`
+      );
+    }
+    if (!workflow.enabled) {
+      throw new ProposalInvalidActionInputError(
+        `Action workflow [${actionWorkflowId}] is disabled`
+      );
+    }
+    const metadata = this.readActionMetadata(actionWorkflowId, definition);
+    if (!metadata) {
+      throw new ProposalInvalidActionInputError(
+        `Workflow [${actionWorkflowId}] is not an action workflow: it declares no valid consts.actionMetadata`
+      );
+    }
+    this.assertActionInputValid(actionWorkflowId, definition, actionInput);
+    return metadata;
   }
 
   /**
@@ -941,11 +1896,20 @@ export class ProposalsService {
     spaceId: string,
     request: KibanaRequest
   ): Promise<ActionWorkflowDefinition | undefined> {
+    const workflow = await this.fetchActionWorkflow(actionWorkflowId, spaceId, request);
+    return (workflow?.definition ?? undefined) as ActionWorkflowDefinition | undefined;
+  }
+
+  private async fetchActionWorkflow(
+    actionWorkflowId: string,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<WorkflowDetailDto | undefined> {
     try {
       const workflow = await this.deps
         .getWorkflowsApi()
         .getWorkflow(actionWorkflowId, spaceId, request);
-      return workflow?.definition as ActionWorkflowDefinition | undefined;
+      return workflow ?? undefined;
     } catch (error) {
       this.deps.logger.warn(
         `Failed to read action workflow [${actionWorkflowId}]: ${
@@ -960,19 +1924,11 @@ export class ProposalsService {
     actionWorkflowId: string,
     definition: ActionWorkflowDefinition
   ): ActionMetadata | undefined {
-    const candidate = definition.consts?.actionMetadata;
-    if (!candidate) {
-      return undefined;
-    }
-
-    const parsed = actionMetadataSchema.safeParse(candidate);
-    if (!parsed.success) {
-      this.deps.logger.warn(
-        `Action workflow [${actionWorkflowId}] declares invalid consts.actionMetadata: ${parsed.error.message}`
-      );
-      return undefined;
-    }
-    return parsed.data;
+    return parseActionMetadata(
+      actionWorkflowId,
+      definition.consts?.actionMetadata,
+      this.deps.logger
+    );
   }
 
   private async load(id: string, spaceId: string): Promise<StoredProposal> {
@@ -1004,6 +1960,29 @@ export class ProposalsService {
   }
 
   /**
+   * Reloads after a guarded write lost a race, until the write that won is
+   * visible. `load` searches, and a search only sees a write once the index
+   * refreshes, so a plain reload can return the very version that just
+   * conflicted. Gives up after the backoff and returns what it last read,
+   * which the caller's next guarded write then refuses.
+   */
+  private async loadNewerThan(
+    id: string,
+    spaceId: string,
+    conflicted: WriteVersion
+  ): Promise<StoredProposal> {
+    let stored = await this.load(id, spaceId);
+    for (const delayMs of RELOAD_BACKOFF_MS) {
+      if (isNewerThan(stored, conflicted)) {
+        return stored;
+      }
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      stored = await this.load(id, spaceId);
+    }
+    return stored;
+  }
+
+  /**
    * Whether a decision can still be made. Both axes have to be checked, for
    * different reasons.
    *
@@ -1014,8 +1993,8 @@ export class ProposalsService {
    * The `status` catches what the decision cannot: the workflow settles an
    * undecided proposal as `expired` on attempt exhaustion or a failure before
    * anyone decided, which leaves no decision behind. A deadline that has
-   * passed but not yet been swept to `expired` still reads `pending` here
-   * which is accepted lag, rather than a second check against `expiresAt`.
+   * passed but not yet been settled still reads `pending` here, so
+   * `releaseGate` checks `expiresAt` itself.
    *
    * `pending` is the only status that is valid while undecided, so anything
    * else is already settled.
@@ -1033,38 +2012,44 @@ export class ProposalsService {
     }
   }
 
-  /** Optimistically-concurrent write, with the lost race reported as a conflict. */
+  /**
+   * Optimistically-concurrent write, with the lost race reported as a conflict.
+   * Returns the version it produced, for a follow-up write that must not land
+   * on top of anyone else's.
+   */
   private async writeDocument(
     id: string,
     document: ProposalDocument,
-    { seqNo, primaryTerm }: { seqNo?: number; primaryTerm?: number }
-  ): Promise<void> {
+    { seqNo, primaryTerm }: WriteVersion,
+    { refresh }: { refresh?: true } = {}
+  ): Promise<WriteVersion> {
     try {
-      await this.deps.storage.index({
-        id,
-        document,
-        ...(seqNo !== undefined && primaryTerm !== undefined
-          ? { if_seq_no: seqNo, if_primary_term: primaryTerm }
-          : {}),
-      });
+      const { _seq_no: writtenSeqNo, _primary_term: writtenPrimaryTerm } =
+        await this.deps.storage.index({
+          id,
+          document,
+          ...(seqNo !== undefined && primaryTerm !== undefined
+            ? { if_seq_no: seqNo, if_primary_term: primaryTerm }
+            : {}),
+          ...(refresh && { refresh }),
+        });
+      return { seqNo: writtenSeqNo, primaryTerm: writtenPrimaryTerm };
     } catch (error) {
       if (isVersionConflict(error)) {
-        throw new ProposalConflictError(`Proposal [${id}] was modified by another actor first`);
+        throw new ProposalWriteConflictError(
+          `Proposal [${id}] was modified by another actor first`
+        );
       }
       throw error;
     }
   }
 
-  /**
-   * Releases the parked gate. The waiting step is resolved here and passed
-   * explicitly: the platform's own lookup only matches `waitForInput`, and when
-   * it resolves nothing it resumes without claiming the step or stamping the
-   * audit envelope.
-   */
-  private async resumeGate(
+  /** The execution behind the proposal's gate, whatever its status. */
+  private async getGateExecution(
     proposal: StoredProposalRecord,
-    { spaceId, request, approved }: { spaceId: string; request: KibanaRequest; approved: boolean }
-  ): Promise<void> {
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<WorkflowExecutionDto> {
     if (!proposal.workflowExecutionId) {
       // Unreachable by construction — the gate workflow's create step is the
       // only way to make a proposal, and it stamps its own execution id. Kept
@@ -1076,30 +2061,231 @@ export class ProposalsService {
       );
     }
 
-    const api = this.deps.getWorkflowsApi();
-    const execution = await api.getWorkflowExecution(proposal.workflowExecutionId, spaceId, {
-      request,
-    });
+    const execution = await this.deps
+      .getWorkflowsApi()
+      .getWorkflowExecution(proposal.workflowExecutionId, spaceId, { request });
     if (!execution) {
       throw new ProposalConflictError(
         `Execution [${proposal.workflowExecutionId}] for proposal [${proposal.id}] not found`
       );
     }
-    if (execution.status !== ExecutionStatus.WAITING_FOR_INPUT || execution.finishedAt) {
-      throw new ProposalConflictError(
-        `Execution [${proposal.workflowExecutionId}] is not waiting for input (status: ${execution.status})`
-      );
+    return execution;
+  }
+
+  /**
+   * Releases the parked gate. The waiting step is resolved by the caller and
+   * passed explicitly: the platform's own lookup only matches `waitForInput`,
+   * and when it resolves nothing it resumes without claiming the step or
+   * stamping the audit envelope.
+   */
+  private async resumeGate(
+    executionId: string,
+    stepExecutionId: string,
+    { spaceId, request, approved }: { spaceId: string; request: KibanaRequest; approved: boolean }
+  ): Promise<void> {
+    await this.deps
+      .getWorkflowsApi()
+      .resumeWorkflowExecution(executionId, spaceId, { approved }, request, {
+        channel: PROPOSALS_RESUME_CHANNEL,
+        stepExecutionId,
+      });
+  }
+
+  /**
+   * Settles the pending and executing proposals whose gate execution has
+   * ended. A cancelled or timed-out gate runs no handler, so without this the
+   * record would wait forever on an execution that is gone.
+   *
+   * Only an ended gate settles, never the deadline alone: a live gate expires
+   * its own proposal at the deadline, and a decision released just before it
+   * may still be on its way to the gate, whose write would then conflict and
+   * lose it. The gates are read in one bulk read, and an execution that is
+   * missing or unreadable is left alone. Best effort: a failed lookup or write
+   * is logged and the proposal is returned as read, because a read must not
+   * fail on it.
+   *
+   * A gateless action proposal is followed through the resolve run its
+   * approval started instead. That run never parks, so it ending is not by
+   * itself a problem — only ending with the proposal unsettled is. Nothing
+   * else would expire a gateless proposal, so it never is here either. An
+   * approval whose run never got recorded is lifted once it has stayed
+   * undecided for `UNRECORDED_RELEASE_TIMEOUT_MS`.
+   */
+  private async settleOrphans(
+    proposals: Proposal[],
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<Proposal[]> {
+    const settlements = new Map<string, Settlement>();
+    const awaitingRun: Array<{ proposal: Proposal; executionId: string }> = [];
+    const now = Date.now();
+    const unrecorded = proposals.filter((proposal) => isUnrecordedRelease(proposal, now));
+    for (const proposal of proposals) {
+      const executionId = isGatelessProposal(proposal)
+        ? proposal.resolveExecutionId
+        : proposal.workflowExecutionId;
+      if (isUnsettled(proposal) && executionId) {
+        awaitingRun.push({ proposal, executionId });
+      }
     }
 
-    const stepExecutionId = findWaitingGateStepId(execution.stepExecutions);
-
-    await api.resumeWorkflowExecution(
-      proposal.workflowExecutionId,
+    const endedRuns = await this.findEndedGates(
+      awaitingRun.map(({ executionId }) => executionId),
       spaceId,
-      { approved },
-      request,
-      { channel: PROPOSALS_RESUME_CHANNEL, ...(stepExecutionId ? { stepExecutionId } : {}) }
+      request
     );
+    for (const { proposal, executionId } of awaitingRun) {
+      const status = endedRuns.get(executionId);
+      if (status !== undefined) {
+        settlements.set(proposal.id, { executionId, status });
+      }
+    }
+
+    if (settlements.size === 0 && unrecorded.length === 0) {
+      return proposals;
+    }
+    const settled = new Map([
+      ...(await asyncMapWithLimit(
+        [...settlements],
+        10,
+        async ([id, settlement]) => [id, await this.settleOrphan(id, settlement, spaceId)] as const
+      )),
+      ...(await asyncMapWithLimit(
+        unrecorded,
+        10,
+        async ({ id, gateReleasedAt }) =>
+          [id, await this.liftUnrecordedRelease(id, gateReleasedAt, spaceId)] as const
+      )),
+    ]);
+    return proposals.map((proposal) => settled.get(proposal.id) ?? proposal);
+  }
+
+  /**
+   * Lifts the mark of an approval whose resolve run was never recorded, while
+   * it is still the same undecided approval. A run that turns up afterwards
+   * finds no mark and is refused by `update`.
+   */
+  private async liftUnrecordedRelease(
+    id: string,
+    gateReleasedAt: string | undefined,
+    spaceId: string
+  ): Promise<Proposal | undefined> {
+    try {
+      const stored = await this.load(id, spaceId);
+      const { proposal } = stored;
+      if (
+        proposal.gateReleasedAt !== gateReleasedAt ||
+        !isUnrecordedRelease(stripRanks(proposal), Date.now())
+      ) {
+        return stripRanks(proposal);
+      }
+      return await this.liftRelease(stored);
+    } catch (error) {
+      if (error instanceof ProposalConflictError) {
+        this.deps.logger.debug(`Proposal [${id}] moved before its approval could be lifted`);
+      } else {
+        this.deps.logger.warn(
+          `Could not lift the unrecorded approval of proposal [${id}]: ${error}`
+        );
+      }
+      return undefined;
+    }
+  }
+
+  /** The terminal status of each readable gate execution among `executionIds`. */
+  private async findEndedGates(
+    executionIds: string[],
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<Map<string, ExecutionStatus>> {
+    if (executionIds.length === 0) {
+      return new Map();
+    }
+    try {
+      const executions = await this.deps
+        .getWorkflowsApi()
+        .getWorkflowExecutionStatuses(executionIds, spaceId, { request });
+      return new Map(
+        executions
+          .filter(({ status }) => isTerminalStatus(status))
+          .map(({ id, status }) => [id, status])
+      );
+    } catch (error) {
+      this.deps.logger.warn(`Could not read the gate executions of unsettled proposals: ${error}`);
+      return new Map();
+    }
+  }
+
+  /**
+   * Settles a proposal whose gate ended, but only while it is still unsettled,
+   * checked on the same load the write is guarded by: `update` accepts the same
+   * terminal status twice, so a gate that settled it first would otherwise have
+   * its real error replaced. Returns the stored record when the gate got there
+   * first, and undefined when the write did not land.
+   *
+   * A gateless proposal whose resolve run ended before deciding it — the run
+   * refused the approver, or crashed before its first write — is undecided
+   * and still marked. The mark is lifted rather than the proposal expired, so
+   * it can be decided again, but only while it still names the run that ended:
+   * a mark a later approval stamped belongs to a run still going.
+   */
+  private async settleOrphan(
+    id: string,
+    { executionId, status }: Settlement,
+    spaceId: string
+  ): Promise<Proposal | undefined> {
+    try {
+      const stored = await this.load(id, spaceId);
+      const { proposal } = stored;
+      if (!isUnsettled(proposal)) {
+        return stripRanks(proposal);
+      }
+      if (isGatelessProposal(proposal)) {
+        if (proposal.resolveExecutionId !== executionId) {
+          return stripRanks(proposal);
+        }
+        if (proposal.status === 'pending') {
+          return await this.liftRelease(stored);
+        }
+      }
+      return await this.applyUpdate(stored, {
+        id,
+        // `executing` is only ever approved, and `pending` only ever undecided.
+        status: proposal.status === 'executing' ? 'failed' : 'expired',
+        executionError: isGatelessProposal(proposal)
+          ? resolveEndedError(status)
+          : gateEndedError(status),
+      });
+    } catch (error) {
+      if (error instanceof ProposalConflictError) {
+        this.deps.logger.debug(`Proposal [${id}] moved before it could be settled: ${error}`);
+      } else {
+        this.deps.logger.warn(
+          `Could not settle proposal [${id}] after execution [${executionId}] ended as ${status}: ${error}`
+        );
+      }
+      return undefined;
+    }
+  }
+
+  /**
+   * Clears what an approval whose resolve run never decided left behind on a
+   * gateless proposal: the mark, the approver's rationale, and the run. The
+   * mark is kept as `liftedGateReleasedAt`, so the approver can tell this read
+   * from one that predates its approval. Guarded by the loaded sequence number,
+   * like every other write.
+   */
+  private async liftRelease({ proposal, seqNo, primaryTerm }: StoredProposal): Promise<Proposal> {
+    const {
+      id,
+      gateReleasedAt,
+      rationale: _rationale,
+      resolveExecutionId: _resolveExecutionId,
+      ...rest
+    } = proposal;
+    const document = { ...rest, liftedGateReleasedAt: gateReleasedAt };
+    await this.writeDocument(id, document, { seqNo, primaryTerm });
+    return stripRanks({ id, ...document });
   }
 
   private async withMetadata(
@@ -1176,12 +2362,22 @@ export interface ReviseProposalParams extends ReviseProposalRequest {
 
 type QueryFilterList = Array<Record<string, unknown>>;
 
+/** Filters only in-process callers may use; none is part of the HTTP list contract. */
+export interface InProcessProposalFilters {
+  categories?: string[];
+  statuses?: ProposalStatus[];
+  conversationIds?: string[];
+}
+
 /**
  * Translates the shared filter vocabulary once, so every read applies it
  * identically. The space term is always present: no read crosses a space.
  */
 const toFilterClauses = (
-  filters: ProposalFilters & { category?: string; decidedWithinHours?: number },
+  filters: ProposalFilters & {
+    category?: string;
+    decidedWithinHours?: number;
+  } & InProcessProposalFilters,
   spaceId: string
 ): QueryFilterList => {
   const filter: QueryFilterList = [{ term: { spaceId } }];
@@ -1200,6 +2396,15 @@ const toFilterClauses = (
   }
   if (filters.category) {
     filter.push({ term: { category: filters.category } });
+  }
+  if (filters.categories) {
+    filter.push({ terms: { category: filters.categories } });
+  }
+  if (filters.statuses) {
+    filter.push({ terms: { status: filters.statuses } });
+  }
+  if (filters.conversationIds) {
+    filter.push({ terms: { conversationId: filters.conversationIds } });
   }
   if (filters.decidedWithinHours !== undefined) {
     filter.push({ range: { decidedAt: { gte: `now-${filters.decidedWithinHours}h` } } });
@@ -1236,26 +2441,13 @@ const stripRanks = ({ ranks, ...proposal }: StoredProposalRecord): Proposal => p
 const toProposal = (id: string, document: ProposalDocument): Proposal =>
   stripRanks({ id, ...document });
 
-/**
- * Ceiling on the legacy pointer walk in `getLatestRevision`. A chain longer
- * than this is a corruption or an attack, and either way the walk has to end.
- */
-const MAX_LEGACY_CHAIN_HOPS = 100;
+/** Still waiting on its gate: undecided, or approved with the action running. */
+const isUnsettled = ({ status, supersededBy }: Proposal): boolean =>
+  (status === 'pending' || status === 'executing') && supersededBy === undefined;
 
-/**
- * A status that has settled. `pending` and `executing` are the only two a
- * proposal can still be moved out of.
- */
-const isTerminal = (status: ProposalStatus): boolean =>
-  status === 'succeeded' ||
-  status === 'failed' ||
-  status === 'expired' ||
-  status === 'no_action' ||
-  // Undecided, unlike the other four, but equally unable to move: a
-  // superseded proposal is not the live revision anymore, and a caller that
-  // still holds its id (a stale workflow variable, a retried step) must not
-  // be able to resurrect it via update().
-  status === 'superseded';
+/** Only an undecided proposal has a deadline to pass: an executing action runs past it. */
+const isPastDeadline = ({ status, expiresAt }: Proposal, now: number): boolean =>
+  status === 'pending' && expiresAt !== undefined && Date.parse(expiresAt) <= now;
 
 /**
  * The only legal decision/status pairs. Exhaustive on purpose: the two axes are
@@ -1270,6 +2462,50 @@ const VALID_STATUSES: Record<'undecided' | ProposalDecision, readonly ProposalSt
   undecided: ['pending', 'expired', 'superseded'],
   dismissed: ['no_action'],
   approved: ['no_action', 'executing', 'succeeded', 'failed'],
+};
+
+/**
+ * The runtime half of {@link CreateProposalParams}: the type cannot see a
+ * blank that Liquid rendered, nor a `category` resolved from the action's own
+ * metadata, so the combination is checked again here.
+ *
+ * A gated proposal needs the execution that decides it, because the decision
+ * is written behind that gate and a record without one can never be decided.
+ * A gateless one must carry nothing only a gate could settle: no gate
+ * execution, and no deadline, since nothing would expire it. It may carry an
+ * action, which its approval runs through `system-resolve-proposal`; a to-do
+ * carrying one is refused before this check.
+ */
+const assertGateConsistent = (
+  gate: ProposalGate,
+  {
+    workflowExecutionId,
+    expiresAt,
+  }: {
+    workflowExecutionId?: string;
+    expiresAt?: string;
+  }
+): void => {
+  if (gate === 'workflow') {
+    if (workflowExecutionId === undefined) {
+      throw new ProposalInvalidGateError(
+        'A gated proposal needs the workflowExecutionId of the gate that decides it'
+      );
+    }
+    return;
+  }
+
+  const carried = [
+    ['workflowExecutionId', workflowExecutionId],
+    ['expiresAt', expiresAt],
+  ].filter(([, value]) => value !== undefined);
+
+  if (carried.length > 0) {
+    throw new ProposalInvalidGateError(
+      `A gateless proposal cannot carry ${carried.map(([field]) => field).join(', ')}: ` +
+        'nothing would settle it'
+    );
+  }
 };
 
 const assertValidPair = (
@@ -1312,7 +2548,7 @@ const findWaitingGateStepId = (
     status: string;
     startedAt: string;
     finishedAt?: string;
-    hitl?: { respondedAt?: string };
+    hitl?: { respondedAt?: string } | null;
   }>
 ): string | undefined =>
   stepExecutions
@@ -1357,6 +2593,14 @@ const isVersionConflict = (error: unknown): boolean => {
   const metaStatus = (error as { meta?: { statusCode?: number } })?.meta?.statusCode;
   return status === 409 || metaStatus === 409;
 };
+
+/**
+ * A resume the engine turned away before scheduling anything: the gate step was
+ * claimed by someone else, or the execution is no longer waiting. Matched by
+ * name because `@kbn/workflows` does not export the class from its entry point.
+ */
+const isRefusedResume = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'WorkflowExecutionInvalidStatusError';
 
 /**
  * Columns are looked up by name, not position: `drop_null_columns: true` (the

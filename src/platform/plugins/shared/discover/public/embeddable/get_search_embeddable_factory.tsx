@@ -16,7 +16,7 @@ import type { EmbeddablePublicDefinition } from '@kbn/embeddable-plugin/public';
 import { FilterStateStore } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import type { FetchContext } from '@kbn/presentation-publishing';
+import type { FetchContext, ViewMode } from '@kbn/presentation-publishing';
 import {
   initializeTimeRangeManager,
   initializeTitleManager,
@@ -24,6 +24,8 @@ import {
   timeRangeComparators,
   titleComparators,
   useBatchedPublishingSubjects,
+  apiHasDisableTriggers,
+  getViewModeSubject,
 } from '@kbn/presentation-publishing';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 import type { SearchResponseIncompleteWarning } from '@kbn/search-response-warnings/src/types';
@@ -46,7 +48,11 @@ import { initializeFetch, isEsqlMode } from './initialize_fetch';
 import { initializeInlineEditingApi } from './initialize_inline_editing_api';
 import { initializeSearchEmbeddableApi } from './initialize_search_embeddable_api';
 import type { SearchEmbeddableApi, SearchEmbeddablePanelApiState } from './types';
-import { deserializeState, serializeState } from './utils/serialization_utils';
+import {
+  deserializeState,
+  getPanelTableSettings,
+  serializeState,
+} from './utils/serialization_utils';
 import { createInMemoryContextAwarenessToolkit } from '../context_awareness';
 import { ScopedServicesProvider } from '../components/scoped_services_provider';
 import { isFieldStatsMode } from './utils/is_field_stats_mode';
@@ -76,10 +82,17 @@ export const getSearchEmbeddableFactory = ({
       parentApi,
       uuid,
     }) => {
+      const viewMode$ = getViewModeSubject(parentApi) ?? new BehaviorSubject<ViewMode>('view');
+      const disableTriggers$ = apiHasDisableTriggers(parentApi)
+        ? parentApi.disableTriggers$
+        : new BehaviorSubject<boolean>(false);
+
       const runtimeState = await deserializeState({
         serializedState: initialState,
         discoverServices,
       });
+      // The last state the dashboard applied, which the panel's table settings are serialized against
+      let latestRuntimeState = runtimeState;
 
       /** One Discover context awareness */
       const solutionNavId =
@@ -98,9 +111,9 @@ export const getSearchEmbeddableFactory = ({
       );
       const selectedTabId$ = new BehaviorSubject<string | undefined>(runtimeState.selectedTabId);
 
-      const tabs = runtimeState.tabs ?? [];
+      const tabs = [...(runtimeState.tabs ?? [])];
 
-      const defaultState = { selected_tab_id: tabs[0]?.id };
+      const defaultState: { selected_tab_id?: string } = { selected_tab_id: tabs[0]?.id };
 
       /** All other state */
       const searchError$ = new BehaviorSubject<Error | undefined>(undefined);
@@ -123,9 +136,8 @@ export const getSearchEmbeddableFactory = ({
 
       const serialize = (savedObjectId?: string) =>
         serializeState({
-          uuid,
-          initialState: runtimeState,
-          savedSearch: searchEmbeddable.api.savedSearch$.getValue(),
+          runtimeState: latestRuntimeState,
+          tableSettings: getPanelTableSettings(searchEmbeddable.stateManager),
           serializeTitles: titleManager.getLatestState,
           serializeTimeRange: timeRangeManager.getLatestState,
           serializeDynamicActions: drilldownsManager.getLatestState,
@@ -171,14 +183,22 @@ export const getSearchEmbeddableFactory = ({
         ),
         getComparators: () => {
           const isByValue = !savedObjectId$.getValue();
+          const selectedTabId = selectedTabId$.getValue();
           const shouldSkipTabComparators =
-            isTabDeleted(selectedTabId$.getValue(), tabs) || inlineEditingApi.isEditing();
+            isTabDeleted(selectedTabId, tabs) || inlineEditingApi.isEditing();
+          const selectedSessionTab = latestRuntimeState.tabs?.find(
+            ({ id }) => id === selectedTabId
+          )?.tab;
 
           return {
             ...drilldownsManager.comparators,
             ...titleComparators,
             ...timeRangeComparators,
-            ...getDiscoverSessionEmbeddableComparators(isByValue, shouldSkipTabComparators),
+            ...getDiscoverSessionEmbeddableComparators(
+              isByValue,
+              shouldSkipTabComparators,
+              selectedSessionTab
+            ),
             nonPersistedDisplayOptions: 'skip',
           };
         },
@@ -192,6 +212,9 @@ export const getSearchEmbeddableFactory = ({
             discoverServices,
           });
 
+          latestRuntimeState = nextRuntimeState;
+          tabs.splice(0, tabs.length, ...(nextRuntimeState.tabs ?? []));
+          defaultState.selected_tab_id = tabs[0]?.id;
           selectedTabId$.next(nextRuntimeState.selectedTabId);
           await searchEmbeddable.reinitializeState(nextRuntimeState);
           inlineEditingApi.stopInlineEditing();
@@ -252,7 +275,12 @@ export const getSearchEmbeddableFactory = ({
             discoverServices.capabilities.discover_v2.save && !Boolean(savedObjectId$.getValue())
           );
         },
-        canUnlinkFromLibrary: async () => Boolean(savedObjectId$.getValue()),
+        // A deleted tab or one without a Data View has no tab to turn into a by-value panel
+        canUnlinkFromLibrary: async () =>
+          Boolean(
+            savedObjectId$.getValue() &&
+            latestRuntimeState.tabs?.find(({ id }) => id === selectedTabId$.getValue())?.tab
+          ),
         saveToLibrary: async (title: string) => {
           const description = titleManager.api.description$.getValue();
           const savedObjectId = await save({
@@ -268,6 +296,7 @@ export const getSearchEmbeddableFactory = ({
         getSerializedStateByValue: () => serialize(undefined),
         getSerializedStateByReference: (newId: string) => serialize(newId),
         getInspectorAdapters: () => searchEmbeddable.stateManager.inspectorAdapters.getValue(),
+        supportsJsonExport: true,
         supportedTriggers: () => {
           return [ON_OPEN_PANEL_MENU];
         },
@@ -275,7 +304,7 @@ export const getSearchEmbeddableFactory = ({
       });
 
       const addFilter: DocViewFilterFn = async (mapping, values, operation) => {
-        const dataView = api.dataViews$.getValue()?.[0];
+        const dataView = api.dataSources$.getValue()?.[0];
         if (!dataView || !mapping) {
           return;
         }
@@ -301,6 +330,14 @@ export const getSearchEmbeddableFactory = ({
       const enableFilters = runtimeState.nonPersistedDisplayOptions?.enableFilters !== false;
       const enableDocumentViewer =
         runtimeState.nonPersistedDisplayOptions?.enableDocumentViewer !== false;
+      const documentViewerFlyoutType =
+        runtimeState.nonPersistedDisplayOptions?.documentViewerFlyoutType;
+      const autoApplyDiscoverColumnDefaults = Boolean(
+        runtimeState.nonPersistedDisplayOptions?.autoApplyDiscoverColumnDefaults
+      );
+      const wrapToolbar = runtimeState.nonPersistedDisplayOptions?.wrapToolbar !== false;
+      const showKeyboardShortcuts = runtimeState.nonPersistedDisplayOptions?.showKeyboardShortcuts;
+      const showSortSelector = runtimeState.nonPersistedDisplayOptions?.showSortSelector;
 
       const expandedDoc$ = new BehaviorSubject<DataTableRecord | undefined>(undefined);
       const initialDocViewerTabId$ = new BehaviorSubject<string | undefined>(undefined);
@@ -330,7 +367,11 @@ export const getSearchEmbeddableFactory = ({
         toolkit,
       });
 
-      const { cleanup: cleanupFetch, cancelRequests: _cancelRequests } = initializeFetch({
+      const {
+        cleanup: cleanupFetch,
+        cancelRequests: _cancelRequests,
+        fetchMore,
+      } = initializeFetch({
         api: {
           ...api,
           parentApi,
@@ -338,7 +379,7 @@ export const getSearchEmbeddableFactory = ({
           ...timeRangeManager.api,
           defaultTitle$,
           savedSearch$: searchEmbeddable.api.savedSearch$,
-          dataViews$: searchEmbeddable.api.dataViews$,
+          dataSources$: searchEmbeddable.api.dataSources$,
           savedObjectId$,
           dataLoading$,
           fetchContext$,
@@ -352,6 +393,7 @@ export const getSearchEmbeddableFactory = ({
         setDataLoading: (dataLoading: boolean | undefined) => dataLoading$.next(dataLoading),
         setSearchError: (error: Error | undefined) => searchError$.next(error),
         setApproximationApplied: searchEmbeddable.internalApi.setApproximationApplied,
+        esqlSource$: searchEmbeddable.esqlSource$,
       });
       cancelRequests = _cancelRequests;
 
@@ -366,14 +408,16 @@ export const getSearchEmbeddableFactory = ({
             selectedTabId,
             isInlineEditDirty,
             searchError,
+            disableTriggers,
           ] = useBatchedPublishingSubjects(
             api.savedSearch$,
-            api.dataViews$,
+            api.dataSources$,
             inlineEditingApi.isInlineEditing$,
             inlineEditingApi.draftSelectedTabId$,
             selectedTabId$,
             inlineEditingApi.inlineEditDirty$,
-            searchError$
+            searchError$,
+            disableTriggers$
           );
 
           const expandedDoc = useObservable(expandedDoc$, expandedDoc$.getValue());
@@ -399,7 +443,7 @@ export const getSearchEmbeddableFactory = ({
           }, []);
 
           const selectedTabIdForDisplay = isInlineEditing
-            ? draftSelectedTabId ?? selectedTabId
+            ? (draftSelectedTabId ?? selectedTabId)
             : selectedTabId;
           const isSelectedTabDeletedForDisplay = isTabDeleted(selectedTabIdForDisplay, tabs);
           const hasPendingInlineTabChanges = isInlineEditing && isInlineEditDirty;
@@ -479,10 +523,13 @@ export const getSearchEmbeddableFactory = ({
                       api={{
                         ...api,
                         fetchContext$,
+                        viewMode$,
                       }}
                       dataView={dataView!}
                       onAddFilter={
-                        isEsqlMode(savedSearch) || !enableFilters ? undefined : addFilter
+                        isEsqlMode(savedSearch) || !enableFilters || disableTriggers
+                          ? undefined
+                          : addFilter
                       }
                       stateManager={searchEmbeddable.stateManager}
                     />
@@ -493,16 +540,29 @@ export const getSearchEmbeddableFactory = ({
                       }
                     >
                       <SearchEmbeddableGridComponent
-                        api={{ ...api, fetchWarnings$, fetchContext$, abortSignal$ }}
+                        documentViewerFlyoutType={documentViewerFlyoutType}
+                        autoApplyDiscoverColumnDefaults={autoApplyDiscoverColumnDefaults}
+                        wrapToolbar={wrapToolbar}
+                        showKeyboardShortcuts={showKeyboardShortcuts}
+                        showSortSelector={showSortSelector}
+                        api={{ ...api, fetchWarnings$, fetchContext$, abortSignal$, viewMode$ }}
                         dataView={dataView!}
-                        onAddFilter={enableFilters ? addFilter : undefined}
-                        enableDocumentViewer={enableDocumentViewer}
-                        expandedDoc={enableDocumentViewer ? expandedDoc : undefined}
+                        esqlSource$={searchEmbeddable.esqlSource$}
+                        onFetchMoreRecords={fetchMore}
+                        onAddFilter={enableFilters && !disableTriggers ? addFilter : undefined}
+                        enableDocumentViewer={enableDocumentViewer && !disableTriggers}
+                        expandedDoc={
+                          enableDocumentViewer && !disableTriggers ? expandedDoc : undefined
+                        }
                         initialDocViewerTabId={
-                          enableDocumentViewer ? initialDocViewerTabId : undefined
+                          enableDocumentViewer && !disableTriggers
+                            ? initialDocViewerTabId
+                            : undefined
                         }
                         docViewerRef={docViewerRef}
-                        setExpandedDoc={enableDocumentViewer ? setExpandedDoc : undefined}
+                        setExpandedDoc={
+                          enableDocumentViewer && !disableTriggers ? setExpandedDoc : undefined
+                        }
                         inlineEditing={{
                           isActive: isInlineEditing,
                           hasPendingChanges: hasPendingInlineTabChanges,

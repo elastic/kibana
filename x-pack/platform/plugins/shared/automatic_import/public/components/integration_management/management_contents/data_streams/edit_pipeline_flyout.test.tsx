@@ -8,6 +8,7 @@
 import React from 'react';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { CodeEditor } from '@kbn/code-editor';
 import { EditPipelineFlyout } from './edit_pipeline_flyout';
 import type { DataStreamResponse } from '../../../../../common';
 import type { GetDataStreamResultsResponse } from '../../../../common/lib/api';
@@ -63,6 +64,11 @@ jest.mock('../../../../common', () => ({
       isLoading: false,
     },
   }),
+}));
+
+const mockUseAuthorization = jest.fn();
+jest.mock('../../../../common/hooks/use_authorization', () => ({
+  useAuthorization: () => mockUseAuthorization(),
 }));
 
 const mockSelectPipelineTab = jest.fn();
@@ -142,6 +148,7 @@ describe('EditPipelineFlyout', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseAuthorization.mockReturnValue({ canEditIntegration: true });
     mockMutateAsync.mockResolvedValue(createMockResults());
     mockReportCodeEditorCopyClicked.mockClear();
     mockUIState.selectedPipelineTab = 'table';
@@ -267,6 +274,31 @@ describe('EditPipelineFlyout', () => {
       expect(screen.getByText('value')).toBeInTheDocument();
     });
 
+    it('expands arrays of objects into their fields', () => {
+      mockUseGetDataStreamResults.mockReturnValue({
+        data: {
+          ...createMockResults(),
+          results: [
+            {
+              rules: [{ name: 'block-ssh' }, { name: 'allow-web', owner: 'admin' }],
+            },
+          ],
+        },
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: jest.fn(),
+      });
+
+      render(<EditPipelineFlyout {...defaultProps} />);
+
+      expect(screen.queryByText('rules')).not.toBeInTheDocument();
+      expect(screen.getByText('rules.name')).toBeInTheDocument();
+      expect(screen.getByText('["block-ssh","allow-web"]')).toBeInTheDocument();
+      expect(screen.getByText('rules.owner')).toBeInTheDocument();
+      expect(screen.getByText('admin')).toBeInTheDocument();
+    });
+
     it('should show search box with correct placeholder', () => {
       render(<EditPipelineFlyout {...defaultProps} />);
 
@@ -282,6 +314,14 @@ describe('EditPipelineFlyout', () => {
       expect(screen.getByText('message')).toBeInTheDocument();
     });
 
+    it('should offer 100 rows per page', async () => {
+      render(<EditPipelineFlyout {...defaultProps} />);
+
+      await userEvent.click(screen.getByTestId('tablePaginationPopoverButton'));
+
+      expect(screen.getByTestId('tablePagination-100-rows')).toBeInTheDocument();
+    });
+
     it('should switch to table tab when clicked', async () => {
       mockUIState.selectedPipelineTab = 'pipeline';
 
@@ -291,6 +331,37 @@ describe('EditPipelineFlyout', () => {
       await userEvent.click(tableTab);
 
       expect(mockSelectPipelineTab).toHaveBeenCalledWith('table');
+    });
+  });
+
+  describe('without the edit privilege', () => {
+    beforeEach(() => {
+      mockUseAuthorization.mockReturnValue({ canEditIntegration: false });
+    });
+
+    it('hides the Save button', () => {
+      mockUIState.selectedPipelineTab = 'pipeline';
+
+      render(<EditPipelineFlyout {...defaultProps} />);
+
+      expect(screen.queryByTestId('editPipelineFlyoutSaveButton')).not.toBeInTheDocument();
+    });
+
+    it('renders the pipeline editor as read-only', () => {
+      mockUIState.selectedPipelineTab = 'pipeline';
+
+      render(<EditPipelineFlyout {...defaultProps} />);
+
+      expect(CodeEditor).toHaveBeenCalledWith(
+        expect.objectContaining({ options: expect.objectContaining({ readOnly: true }) }),
+        expect.anything()
+      );
+    });
+
+    it('still shows the results table', () => {
+      render(<EditPipelineFlyout {...defaultProps} />);
+
+      expect(screen.getByText('Test Data Stream')).toBeInTheDocument();
     });
   });
 

@@ -49,6 +49,12 @@ export const getConnectorsDict = (): Record<string, ConnectorClientSideDefinitio
     externalDocsUrl: '',
     platinumOnly: true,
   },
+  exchange_server: {
+    docsUrl: docLinks.connectorsExchangeServer,
+    externalAuthDocsUrl: '',
+    externalDocsUrl: '',
+    platinumOnly: true,
+  },
   github: {
     docsUrl: docLinks.connectorsGithub,
     externalAuthDocsUrl: '',
@@ -208,7 +214,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'azure_blob_storage.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['cloud', 'azure', 'blob', 's3', 'connector'],
+    keywords: ['cloud', 'azure', 'blob', 's3', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.azureBlob.name', {
       defaultMessage: 'Azure Blob Storage',
     }),
@@ -225,7 +231,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'confluence_cloud.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['confluence', 'cloud', 'connector'],
+    keywords: ['confluence', 'cloud', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.confluence.name', {
       defaultMessage: 'Confluence Cloud & Server',
     }),
@@ -243,7 +249,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isNative: true,
     isTechPreview: true,
-    keywords: ['confluence', 'data', 'center', 'connector'],
+    keywords: ['confluence', 'data', 'center', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.confluence_data_center.name', {
       defaultMessage: 'Confluence Data Center',
     }),
@@ -258,7 +264,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isNative: true,
     isTechPreview: false,
-    keywords: ['dropbox', 'connector'],
+    keywords: ['dropbox', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.dropbox.name', {
       defaultMessage: 'Dropbox',
     }),
@@ -272,7 +278,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'jira_cloud.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['jira', 'cloud', 'connector'],
+    keywords: ['jira', 'cloud', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.jira.name', {
       defaultMessage: 'Jira Cloud',
     }),
@@ -289,7 +295,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'jira_server.svg',
     isBeta: false,
     isNative: false,
-    keywords: ['jira', 'server', 'connector'],
+    keywords: ['jira', 'server', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.jiraServer.name', {
       defaultMessage: 'Jira Server',
     }),
@@ -307,7 +313,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isTechPreview: true,
     isNative: true,
-    keywords: ['jira', 'data', 'center', 'connector'],
+    keywords: ['jira', 'data', 'center', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.jira_data_center.name', {
       defaultMessage: 'Jira Data Center',
     }),
@@ -321,7 +327,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'github.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['github', 'cloud', 'connector'],
+    keywords: ['github', 'cloud', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.github.name', {
       defaultMessage: 'GitHub & GitHub Enterprise Server',
     }),
@@ -336,7 +342,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isNative: true,
     isTechPreview: true,
-    keywords: ['gitlab', 'cloud', 'connector'],
+    keywords: ['gitlab', 'cloud', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.gitlab.name', {
       defaultMessage: 'GitLab',
     }),
@@ -353,7 +359,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'google_cloud_storage.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['google', 'cloud', 'blob', 's3', 'connector'],
+    keywords: ['google', 'cloud', 'blob', 's3', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.googleCloud.name', {
       defaultMessage: 'Google Cloud Storage',
     }),
@@ -370,7 +376,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'google_drive.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['google', 'drive', 'connector'],
+    keywords: ['google', 'drive', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.googleDrive.name', {
       defaultMessage: 'Google Drive',
     }),
@@ -384,7 +390,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'graphql.svg',
     isBeta: false,
     isNative: false,
-    keywords: ['graphql', 'connector'],
+    keywords: ['graphql', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.graphQL.name', {
       defaultMessage: 'GraphQL',
     }),
@@ -399,7 +405,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'mongodb.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['mongo', 'mongodb', 'database', 'nosql', 'connector'],
+    keywords: ['mongo', 'mongodb', 'database', 'nosql', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.mongodb.name', {
       defaultMessage: 'MongoDB',
     }),
@@ -413,7 +419,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'mysql.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['mysql', 'sql', 'database', 'connector'],
+    keywords: ['mysql', 'sql', 'database', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.mysql.name', {
       defaultMessage: 'MySQL',
     }),
@@ -427,7 +433,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'mssql.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['mssql', 'microsoft', 'sql', 'database', 'connector'],
+    keywords: ['mssql', 'microsoft', 'sql', 'database', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.microsoftSQL.name', {
       defaultMessage: 'Microsoft SQL',
     }),
@@ -444,7 +450,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'network_drive.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['network', 'drive', 'file', 'directory', 'connector'],
+    keywords: ['network', 'drive', 'file', 'directory', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.networkDrive.name', {
       defaultMessage: 'Network drive',
     }),
@@ -458,7 +464,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'notion.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['notion', 'connector'],
+    keywords: ['notion', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.notion.name', {
       defaultMessage: 'Notion',
     }),
@@ -475,7 +481,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'postgresql.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['postgresql', 'sql', 'database', 'connector'],
+    keywords: ['postgresql', 'sql', 'database', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.postgresql.name', {
       defaultMessage: 'PostgreSQL',
     }),
@@ -490,7 +496,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isNative: false,
     isTechPreview: true,
-    keywords: ['redis', 'connector'],
+    keywords: ['redis', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.redis.name', {
       defaultMessage: 'Redis',
     }),
@@ -507,7 +513,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'salesforce.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['salesforce', 'cloud', 'connector'],
+    keywords: ['salesforce', 'cloud', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.salesforce.name', {
       defaultMessage: 'Salesforce',
     }),
@@ -524,7 +530,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'salesforce.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['salesforce', 'cloud', 'connector', 'sandbox'],
+    keywords: ['salesforce', 'cloud', 'content crawlers', 'sandbox'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.salesforceBox.name', {
       defaultMessage: 'Salesforce Sandbox',
     }),
@@ -542,7 +548,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isNative: true,
     isTechPreview: false,
-    keywords: ['servicenow', 'cloud', 'connector'],
+    keywords: ['servicenow', 'cloud', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.serviceNow.name', {
       defaultMessage: 'ServiceNow',
     }),
@@ -560,7 +566,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isNative: true,
     isTechPreview: false,
-    keywords: ['sharepoint', 'office365', 'cloud', 'connector'],
+    keywords: ['sharepoint', 'office365', 'cloud', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.sharepointOnline.name', {
       defaultMessage: 'Sharepoint Online',
     }),
@@ -574,7 +580,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'gmail.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['gmail', 'connector'],
+    keywords: ['gmail', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.gmail.name', {
       defaultMessage: 'Gmail',
     }),
@@ -588,7 +594,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'oracle.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['oracle', 'sql', 'database', 'connector'],
+    keywords: ['oracle', 'sql', 'database', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.oracle.name', {
       defaultMessage: 'Oracle',
     }),
@@ -602,7 +608,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'onedrive.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['network', 'drive', 'file', 'connector'],
+    keywords: ['network', 'drive', 'file', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.oneDrive.name', {
       defaultMessage: 'OneDrive',
     }),
@@ -616,7 +622,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 's3.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['s3', 'cloud', 'amazon', 'connector'],
+    keywords: ['s3', 'cloud', 'amazon', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.s3.name', {
       defaultMessage: 'S3',
     }),
@@ -631,7 +637,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isNative: true,
     isTechPreview: true,
-    keywords: ['slack', 'connector'],
+    keywords: ['slack', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.slack.name', {
       defaultMessage: 'Slack',
     }),
@@ -649,7 +655,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: true,
     isNative: true,
     isTechPreview: false,
-    keywords: ['sharepoint', 'cloud', 'connector'],
+    keywords: ['sharepoint', 'cloud', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.sharepointServer.name', {
       defaultMessage: 'Sharepoint Server',
     }),
@@ -664,7 +670,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isNative: true,
     isTechPreview: true,
-    keywords: ['cloud', 'box'],
+    keywords: ['cloud', 'box', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.box.name', {
       defaultMessage: 'Box',
     }),
@@ -678,11 +684,28 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'outlook.svg',
     isBeta: false,
     isNative: true,
-    keywords: ['outlook', 'connector'],
+    keywords: ['outlook', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.outlook.name', {
       defaultMessage: 'Outlook',
     }),
     serviceType: 'outlook',
+  },
+  {
+    categories: ['search', 'elastic_stack', 'custom', 'connector', 'connector_client', 'outlook'],
+    description: i18n.translate(
+      'searchConnectors.content.nativeConnectors.exchangeServer.description',
+      {
+        defaultMessage: 'Search over your content on Exchange Server.',
+      }
+    ),
+    iconPath: 'outlook.svg',
+    isBeta: false,
+    isNative: true,
+    keywords: ['exchange', 'outlook', 'content crawlers'],
+    name: i18n.translate('searchConnectors.content.nativeConnectors.exchangeServer.name', {
+      defaultMessage: 'Exchange Server',
+    }),
+    serviceType: 'exchange_server',
   },
   {
     categories: ['search', 'elastic_stack', 'custom', 'connector', 'connector_client', 'teams'],
@@ -693,7 +716,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isNative: true,
     isTechPreview: true,
-    keywords: ['teams', 'connector'],
+    keywords: ['teams', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.teams.name', {
       defaultMessage: 'Teams',
     }),
@@ -708,7 +731,7 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     isBeta: false,
     isNative: true,
     isTechPreview: true,
-    keywords: ['zoom', 'connector'],
+    keywords: ['zoom', 'content crawlers'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.zoom.name', {
       defaultMessage: 'Zoom',
     }),
@@ -725,9 +748,9 @@ export const CONNECTOR_DEFINITIONS: ConnectorServerSideDefinition[] = [
     iconPath: 'custom.svg',
     isBeta: false,
     isNative: false,
-    keywords: ['custom', 'connector', 'code'],
+    keywords: ['custom', 'content crawlers', 'code'],
     name: i18n.translate('searchConnectors.content.nativeConnectors.customConnector.name', {
-      defaultMessage: 'Customized connector',
+      defaultMessage: 'Customized content crawler',
     }),
     serviceType: '',
   },

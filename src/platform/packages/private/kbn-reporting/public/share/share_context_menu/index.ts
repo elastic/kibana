@@ -25,7 +25,7 @@ export type StartServices = [
     | 'notifications'
   >,
   unknown,
-  unknown
+  unknown,
 ];
 
 export interface ExportModalShareOpts {
@@ -33,6 +33,16 @@ export interface ExportModalShareOpts {
   startServices$: Rx.Observable<StartServices>;
   csvConfig?: ClientConfigType['csv'];
   isServerless?: boolean;
+}
+
+export interface ScreenCaptureExportShareOpts extends Pick<
+  ExportModalShareOpts,
+  'apiClient' | 'startServices$'
+> {
+  /**
+   * marks the PDF/PNG export as experimental in the export flyout
+   */
+  isExperimental?: boolean;
 }
 
 export interface ExportPanelShareOpts {

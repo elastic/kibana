@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
-import { render, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { QueryClientProvider } from '@kbn/react-query';
 import type { EuiThemeComputed } from '@elastic/eui';
 import { EuiProvider } from '@elastic/eui';
@@ -88,6 +88,23 @@ jest.mock('../use_update_pack', () => ({
   }),
 }));
 
+// Mock the version options hook so tests don't need a live schema endpoint.
+const MOCK_PACK_VERSION_OPTIONS = [
+  { label: '5.23.1' },
+  { label: '5.23.0' },
+  { label: '5.0.1' },
+  { label: '5.0.0' },
+];
+jest.mock('../queries/use_osquery_version_options', () => ({
+  useOsqueryVersionOptions: () => ({
+    options: MOCK_PACK_VERSION_OPTIONS,
+    osqueryVersion: '5.23.1',
+    pkgVersion: undefined,
+    helpText:
+      'osquery agent version, not the integration version. Latest osquery known to Osquery Manager 1.35.0: 5.23.1. Agents run the osquery bundled with their Elastic Agent version.',
+  }),
+}));
+
 const renderWithContext = (Element: React.ReactElement) =>
   render(
     <EuiProvider>
@@ -150,6 +167,452 @@ describe('PackForm', () => {
     expect(mockUseRouterNavigate).toHaveBeenCalledWith('packs');
   });
 
+  it.each([
+    {
+      label: 'keeps a partial shared selection as saved (does not add co-tenants)',
+      shared: true,
+      expected: ['A'],
+    },
+    { label: 'preserves unshared selections', shared: false, expected: ['A'] },
+  ])('$label on submit', async ({ shared, expected }) => {
+    mockUseAgentPolicies.mockReturnValue({
+      data: {
+        agentPoliciesById: {
+          A: { id: 'A', name: 'Alpha', agents: 0 },
+          B: { id: 'B', name: 'Beta', agents: 0 },
+        },
+        groupsByPackagePolicyId: shared
+          ? { integration: { id: 'integration', name: 'Shared hosts', policyIds: ['A', 'B'] } }
+          : {},
+        groupIdByPolicyId: shared ? { A: 'integration', B: 'integration' } : {},
+      },
+      isFetching: false,
+      isError: false,
+    });
+    const { getByTestId } = renderWithContext(
+      <PackForm
+        editMode
+        defaultValue={{
+          saved_object_id: 'partial-pack',
+          id: 'partial-pack',
+          name: 'partial-pack',
+          description: '',
+          created_at: '2024-01-01',
+          created_by: 'test-user',
+          updated_at: '2024-01-01',
+          updated_by: 'test-user',
+          references: [],
+          enabled: true,
+          queries: {},
+          policy_ids: ['A'],
+        }}
+      />
+    );
+
+    fireEvent.click(getByTestId('update-pack-button'));
+    await waitFor(() => expect(mockUpdateAsync).toHaveBeenCalled());
+    expect(mockUpdateAsync.mock.calls[0][0].policy_ids).toEqual(expected);
+  });
+
+  it('asks for deploy confirmation when only an added shared-integration member has agents', async () => {
+    mockUseAgentPolicies.mockReturnValue({
+      data: {
+        agentPoliciesById: {
+          A: { id: 'A', name: 'Alpha', agents: 0 },
+          B: { id: 'B', name: 'Beta', agents: 5 },
+        },
+        groupsByPackagePolicyId: {
+          integration: { id: 'integration', name: 'Shared hosts', policyIds: ['A', 'B'] },
+        },
+        groupIdByPolicyId: { A: 'integration', B: 'integration' },
+      },
+      isFetching: false,
+      isError: false,
+    });
+    const { getByTestId, findByText } = renderWithContext(
+      <PackForm
+        editMode
+        defaultValue={{
+          saved_object_id: 'partial-pack',
+          id: 'partial-pack',
+          name: 'partial-pack',
+          description: '',
+          created_at: '2024-01-01',
+          created_by: 'test-user',
+          updated_at: '2024-01-01',
+          updated_by: 'test-user',
+          references: [],
+          enabled: true,
+          queries: {},
+          policy_ids: ['A'],
+        }}
+      />
+    );
+
+    fireEvent.click(getByTestId('update-pack-button'));
+    expect(
+      await findByText('This action will update 2 agent policies affecting 5 agents')
+    ).toBeInTheDocument();
+    expect(mockUpdateAsync).not.toHaveBeenCalled();
+  });
+
+  it('is clean again after undoing an edit on a pack whose shared shards were normalized', async () => {
+    mockUseAgentPolicies.mockReturnValue({
+      data: {
+        agentPoliciesById: {
+          A: { id: 'A', name: 'Alpha', agents: 0 },
+          B: { id: 'B', name: 'Beta', agents: 0 },
+        },
+        groupsByPackagePolicyId: {
+          integration: { id: 'integration', name: 'Shared hosts', policyIds: ['A', 'B'] },
+        },
+        groupIdByPolicyId: { A: 'integration', B: 'integration' },
+      },
+      isFetching: false,
+      isError: false,
+    });
+    const onDirtyStateChange = jest.fn();
+    const { container } = renderWithContext(
+      <PackForm
+        editMode
+        onDirtyStateChange={onDirtyStateChange}
+        defaultValue={{
+          saved_object_id: 'normalized-pack',
+          id: 'normalized-pack',
+          name: 'normalized-pack',
+          description: '',
+          created_at: '2024-01-01',
+          created_by: 'test-user',
+          updated_at: '2024-01-01',
+          updated_by: 'test-user',
+          references: [],
+          enabled: true,
+          queries: {},
+          policy_ids: ['A', 'B'],
+          // Loads as one integration row at 50, so the shards normalize to {A: 50, B: 50}.
+          shards: { A: 10, B: 50 },
+        }}
+      />
+    );
+
+    const nameInput = container.querySelector('input[name="name"]') as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'renamed' } });
+    await waitFor(() => expect(onDirtyStateChange).toHaveBeenLastCalledWith(true));
+    fireEvent.change(nameInput, { target: { value: 'normalized-pack' } });
+    await waitFor(() => expect(onDirtyStateChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it('ignores a stored shard of an agent policy that is not a target', async () => {
+    mockUseAgentPolicies.mockReturnValue({
+      data: {
+        agentPoliciesById: {
+          A: { id: 'A', name: 'Alpha', agents: 0 },
+          B: { id: 'B', name: 'Beta', agents: 0 },
+        },
+        groupsByPackagePolicyId: {
+          integration: { id: 'integration', name: 'Shared hosts', policyIds: ['A', 'B'] },
+        },
+        groupIdByPolicyId: { A: 'integration', B: 'integration' },
+      },
+      isFetching: false,
+      isError: false,
+    });
+    const { getByTestId } = renderWithContext(
+      <PackForm
+        editMode
+        defaultValue={{
+          saved_object_id: 'api-pack',
+          id: 'api-pack',
+          name: 'api-pack',
+          description: '',
+          created_at: '2024-01-01',
+          created_by: 'test-user',
+          updated_at: '2024-01-01',
+          updated_by: 'test-user',
+          references: [],
+          enabled: true,
+          queries: {},
+          // Set through the API: the server only applies shards of targeted policies, so
+          // Fleet runs A's 25 and B's 90 is never used.
+          policy_ids: ['A'],
+          shards: { A: 25, B: 90 },
+        }}
+      />
+    );
+
+    expect(within(getByTestId('packShardsForm-0')).getByRole('spinbutton')).toHaveValue(25);
+    fireEvent.click(getByTestId('update-pack-button'));
+    await waitFor(() => expect(mockUpdateAsync).toHaveBeenCalled());
+    expect(mockUpdateAsync.mock.calls[0][0].policy_ids).toEqual(['A']);
+    expect(mockUpdateAsync.mock.calls[0][0].shards).toEqual({ A: 25 });
+  });
+
+  it('disables saving until Fleet has answered the agent policies lookup', () => {
+    mockUseAgentPolicies.mockReturnValue({
+      data: { agentPoliciesById: {}, groupsByPackagePolicyId: {}, groupIdByPolicyId: {} },
+      isFetching: true,
+      isError: false,
+    });
+    const { getByTestId } = renderWithContext(<PackForm />);
+
+    expect(getByTestId('save-pack-button')).toBeDisabled();
+  });
+
+  it('asks for confirmation instead of saving blind when the agent policies lookup failed', async () => {
+    mockUseAgentPolicies.mockReturnValue({
+      data: { agentPoliciesById: {}, groupsByPackagePolicyId: {}, groupIdByPolicyId: {} },
+      isFetching: false,
+      isError: true,
+    });
+    const { getByTestId } = renderWithContext(
+      <PackForm
+        editMode
+        defaultValue={{
+          saved_object_id: 'unknown-count-pack',
+          id: 'unknown-count-pack',
+          name: 'unknown-count-pack',
+          description: '',
+          created_at: '2024-01-01',
+          created_by: 'test-user',
+          updated_at: '2024-01-01',
+          updated_by: 'test-user',
+          references: [],
+          enabled: true,
+          queries: {},
+          policy_ids: ['A'],
+        }}
+      />
+    );
+
+    fireEvent.click(getByTestId('update-pack-button'));
+    await waitFor(() => expect(getByTestId('confirmModalConfirmButton')).toBeInTheDocument());
+    expect(mockUpdateAsync).not.toHaveBeenCalled();
+  });
+
+  it('keeps an edit that sets a shard back to its loaded value', async () => {
+    mockUseAgentPolicies.mockReturnValue({
+      data: {
+        agentPoliciesById: { A: { id: 'A', name: 'Alpha', agents: 0 } },
+        groupsByPackagePolicyId: {},
+        groupIdByPolicyId: {},
+      },
+      isFetching: false,
+      isError: false,
+    });
+    const { getByTestId } = renderWithContext(
+      <PackForm
+        editMode
+        defaultValue={{
+          saved_object_id: 'undo-pack',
+          id: 'undo-pack',
+          name: 'undo-pack',
+          description: '',
+          created_at: '2024-01-01',
+          created_by: 'test-user',
+          updated_at: '2024-01-01',
+          updated_by: 'test-user',
+          references: [],
+          enabled: true,
+          queries: {},
+          policy_ids: ['A'],
+          shards: { A: 25 },
+        }}
+      />
+    );
+
+    const percentage = within(getByTestId('packShardsForm-0')).getByRole('spinbutton');
+    fireEvent.change(percentage, { target: { value: '50' } });
+    await waitFor(() => expect(percentage).toHaveValue(50));
+    fireEvent.change(percentage, { target: { value: '25' } });
+    await waitFor(() => expect(percentage).toHaveValue(25));
+
+    fireEvent.click(getByTestId('update-pack-button'));
+    await waitFor(() => expect(mockUpdateAsync).toHaveBeenCalled());
+    expect(mockUpdateAsync.mock.calls[0][0].shards).toEqual({ A: 25 });
+  });
+
+  it('keeps the shard of a policy Fleet still delivers when saved policy_ids is empty', async () => {
+    mockUseAgentPolicies.mockReturnValue({
+      data: {
+        agentPoliciesById: { A: { id: 'A', name: 'Alpha', agents: 0 } },
+        groupsByPackagePolicyId: {},
+        groupIdByPolicyId: {},
+      },
+      isFetching: false,
+      isError: false,
+    });
+    const { getByTestId } = renderWithContext(
+      <PackForm
+        editMode
+        defaultValue={{
+          saved_object_id: 'drifted-shard-pack',
+          id: 'drifted-shard-pack',
+          name: 'drifted-shard-pack',
+          description: '',
+          created_at: '2024-01-01',
+          created_by: 'test-user',
+          updated_at: '2024-01-01',
+          updated_by: 'test-user',
+          references: [],
+          enabled: true,
+          queries: {},
+          // Legacy pack: references lost A, but Fleet still runs the pack on A at 25%.
+          policy_ids: [],
+          effective_policy_ids: ['A'],
+          shards: { A: 25 },
+        }}
+      />
+    );
+
+    fireEvent.click(getByTestId('update-pack-button'));
+    await waitFor(() => expect(mockUpdateAsync).toHaveBeenCalled());
+    expect(mockUpdateAsync.mock.calls[0][0].policy_ids).toEqual(['A']);
+    expect(mockUpdateAsync.mock.calls[0][0].shards).toEqual({ A: 25 });
+  });
+
+  it('sets 25% for a shared integration and submits member shards', async () => {
+    mockUseAgentPolicies.mockReturnValue({
+      data: {
+        agentPoliciesById: {
+          A: { id: 'A', name: 'Alpha', agents: 0 },
+          B: { id: 'B', name: 'Beta', agents: 0 },
+        },
+        groupsByPackagePolicyId: {
+          integration: { id: 'integration', name: 'Shared hosts', policyIds: ['A', 'B'] },
+        },
+        groupIdByPolicyId: { A: 'integration', B: 'integration' },
+      },
+      isFetching: false,
+      isError: false,
+    });
+    const { getByTestId, getByText, getByRole } = renderWithContext(
+      <PackForm
+        editMode
+        defaultValue={{
+          saved_object_id: 'sharded-pack',
+          id: 'sharded-pack',
+          name: 'sharded-pack',
+          description: '',
+          created_at: '2024-01-01',
+          created_by: 'test-user',
+          updated_at: '2024-01-01',
+          updated_by: 'test-user',
+          references: [],
+          enabled: true,
+          queries: {},
+          policy_ids: ['A', 'B'],
+          shards: { A: 10, B: 50 },
+        }}
+      />
+    );
+
+    const row = getByTestId('packShardsForm-0');
+    expect(within(row).getByRole('combobox')).toHaveValue('Alpha, Beta');
+    expect(getByText('One value applies to the whole integration')).toBeInTheDocument();
+    expect(getByRole('checkbox', { name: /Shared hosts/ })).toBeDisabled();
+    const percentage = within(row).getByRole('spinbutton');
+    expect(percentage).toHaveValue(50);
+    fireEvent.change(percentage, { target: { value: '25' } });
+    fireEvent.click(getByTestId('update-pack-button'));
+    await waitFor(() => expect(mockUpdateAsync).toHaveBeenCalled());
+    expect(mockUpdateAsync.mock.calls[0][0].shards).toEqual({ A: 25, B: 25 });
+    expect(mockUpdateAsync.mock.calls[0][0].policy_ids).toEqual(['A', 'B']);
+  });
+
+  it('keeps a shared integration at 100% when an untouched pack is saved with one member sharded', async () => {
+    mockUseAgentPolicies.mockReturnValue({
+      data: {
+        agentPoliciesById: {
+          A: { id: 'A', name: 'Alpha', agents: 0 },
+          B: { id: 'B', name: 'Beta', agents: 0 },
+        },
+        groupsByPackagePolicyId: {
+          integration: { id: 'integration', name: 'Shared hosts', policyIds: ['A', 'B'] },
+        },
+        groupIdByPolicyId: { A: 'integration', B: 'integration' },
+      },
+      isFetching: false,
+      isError: false,
+    });
+    const { getByTestId, queryByText } = renderWithContext(
+      <PackForm
+        editMode
+        defaultValue={{
+          saved_object_id: 'legacy-shard-pack',
+          id: 'legacy-shard-pack',
+          name: 'legacy-shard-pack',
+          description: '',
+          created_at: '2024-01-01',
+          created_by: 'test-user',
+          updated_at: '2024-01-01',
+          updated_by: 'test-user',
+          references: [],
+          enabled: true,
+          queries: {},
+          policy_ids: ['A', 'B'],
+          effective_policy_ids: ['A', 'B'],
+          shards: { A: 10 },
+        }}
+      />
+    );
+
+    expect(within(getByTestId('packShardsForm-0')).getByRole('spinbutton')).toHaveValue(100);
+    expect(queryByText('Included via shared integration')).not.toBeInTheDocument();
+    expect(
+      queryByText('Shared integration includes additional agent policies')
+    ).not.toBeInTheDocument();
+    fireEvent.click(getByTestId('update-pack-button'));
+    await waitFor(() => expect(mockUpdateAsync).toHaveBeenCalled());
+    expect(mockUpdateAsync.mock.calls[0][0].shards).toEqual({ A: 100, B: 100 });
+  });
+
+  it.each([false, true])(
+    'marks effective drift owners without adopting them (read-only: %s)',
+    async (isReadOnly) => {
+      mockUseAgentPolicies.mockReturnValue({
+        data: {
+          agentPoliciesById: {
+            A: { id: 'A', name: 'Alpha', agents: 0 },
+            E: { id: 'E', name: 'Drift owner', agents: 0 },
+          },
+          groupsByPackagePolicyId: {},
+          groupIdByPolicyId: {},
+        },
+        isFetching: false,
+        isError: false,
+      });
+      const { getByText, getByTestId, getByRole } = renderWithContext(
+        <PackForm
+          editMode
+          isReadOnly={isReadOnly}
+          defaultValue={{
+            saved_object_id: 'drift-pack',
+            id: 'drift-pack',
+            name: 'drift-pack',
+            description: '',
+            created_at: '2024-01-01',
+            created_by: 'test-user',
+            updated_at: '2024-01-01',
+            updated_by: 'test-user',
+            references: [],
+            enabled: true,
+            queries: {},
+            policy_ids: ['A'],
+            effective_policy_ids: ['A', 'E'],
+          }}
+        />
+      );
+
+      expect(getByText('Receives this pack via shared integration')).toBeInTheDocument();
+      expect(getByRole('checkbox', { name: /Drift owner/ })).not.toBeChecked();
+      if (!isReadOnly) {
+        fireEvent.click(getByTestId('update-pack-button'));
+        await waitFor(() => expect(mockUpdateAsync).toHaveBeenCalled());
+        expect(mockUpdateAsync.mock.calls[0][0].policy_ids).toEqual(['A']);
+      }
+    }
+  );
+
   describe('read-only mode', () => {
     const readOnlyDefaultValue = {
       id: 'ro-pack',
@@ -177,6 +640,39 @@ describe('PackForm', () => {
 
       expect(radioInput(getByTestId('osqueryPackTypePolicy'))).toBeDisabled();
       expect(radioInput(getByTestId('osqueryPackTypeGlobal'))).toBeDisabled();
+    });
+
+    // `isDisabled` must reach EuiFormRow (not EuiFieldText, which forwards it to the
+    // DOM). The row-level disabled label is the observable proof: when the prop only
+    // reached the input, the label stayed enabled. (React's unknown-prop warning is
+    // logged once per process, so it can't be asserted reliably here.)
+    // Scoped to the input's own row: EUI ids are all "generated-id" under Jest.
+    const labelFor = (container: HTMLElement, inputName: string) =>
+      container
+        .querySelector(`input[name="${inputName}"]`)
+        ?.closest('.euiFormRow')
+        ?.querySelector('label.euiFormLabel');
+
+    it('disables the Name and Description rows, label and input, for a read-only user', () => {
+      const { container } = renderWithContext(
+        <PackForm editMode={true} isReadOnly={true} defaultValue={readOnlyDefaultValue} />
+      );
+
+      for (const fieldName of ['name', 'description']) {
+        expect(container.querySelector(`input[name="${fieldName}"]`)).toBeDisabled();
+        expect(labelFor(container, fieldName)).toHaveClass('euiFormLabel-isDisabled');
+      }
+    });
+
+    it('keeps the Name and Description rows enabled when writable', () => {
+      const { container } = renderWithContext(
+        <PackForm editMode={true} isReadOnly={false} defaultValue={readOnlyDefaultValue} />
+      );
+
+      for (const fieldName of ['name', 'description']) {
+        expect(container.querySelector(`input[name="${fieldName}"]`)).not.toBeDisabled();
+        expect(labelFor(container, fieldName)).not.toHaveClass('euiFormLabel-isDisabled');
+      }
     });
 
     it('keeps the pack Type selectable cards enabled when writable', () => {
@@ -1338,6 +1834,259 @@ describe('PackForm', () => {
       } finally {
         getItemSpy.mockRestore();
       }
+    });
+
+    it('version picker shows options from the mocked schema version (5.23.1 at top)', async () => {
+      const { getByTestId } = renderWithContext(<PackForm editMode={false} />);
+
+      fireEvent.click(within(getByTestId('pack-version-field')).getByTestId('comboBoxSearchInput'));
+
+      // First option is the live version from the mock
+      const list = getByTestId('comboBoxOptionsList pack-version-field-optionsList');
+      expect(within(list).getByText('5.23.1')).toBeInTheDocument();
+    });
+
+    it('typing an invalid version in pack version field shows an error', async () => {
+      const { getByTestId, getByText } = renderWithContext(<PackForm editMode={false} />);
+
+      const comboBox = within(getByTestId('pack-version-field')).getByTestId('comboBoxSearchInput');
+      fireEvent.change(comboBox, { target: { value: 'latest' } });
+      fireEvent.keyDown(comboBox, { key: 'Enter', code: 'Enter' });
+
+      await waitFor(() => {
+        expect(getByText(/Version must be a numeric string/)).toBeInTheDocument();
+      });
+    });
+
+    it('blocks save while a rejected typed version is shown', async () => {
+      mockCreateAsync = jest.fn().mockResolvedValue({ data: { name: 'v5-pack' } });
+      const { getByTestId, getByText, container } = renderWithContext(
+        <PackForm editMode={false} />
+      );
+
+      const nameInput = container.querySelector('input[name="name"]') as HTMLInputElement;
+      fireEvent.change(nameInput, { target: { value: 'v5-pack' } });
+
+      const comboBox = within(getByTestId('pack-version-field')).getByTestId('comboBoxSearchInput');
+      fireEvent.change(comboBox, { target: { value: '5.x' } });
+      fireEvent.keyDown(comboBox, { key: 'Enter', code: 'Enter' });
+      await waitFor(() => {
+        expect(getByText(/Version must be a numeric string/)).toBeInTheDocument();
+      });
+
+      fireEvent.click(getByTestId('save-pack-button'));
+      // Let the submit's async validation settle before asserting it was blocked.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(mockCreateAsync).not.toHaveBeenCalled();
+    });
+
+    it('shows help text with the osquery version known to the package', () => {
+      const { getByText } = renderWithContext(<PackForm editMode={false} />);
+
+      expect(
+        getByText(
+          'osquery agent version, not the integration version. Latest osquery known to Osquery Manager 1.35.0: 5.23.1. Agents run the osquery bundled with their Elastic Agent version.'
+        )
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('stepped layout', () => {
+    const stepTitles = (container: HTMLElement) =>
+      Array.from(container.querySelectorAll('.euiStep__title')).map((el) => el.textContent);
+
+    afterEach(() => {
+      ExperimentalFeaturesService.init({
+        experimentalFeatures: { ...allowedExperimentalValues, rruleScheduling: false },
+      });
+    });
+
+    it('should render four steps in order when rruleScheduling is enabled', () => {
+      ExperimentalFeaturesService.init({
+        experimentalFeatures: { ...allowedExperimentalValues, rruleScheduling: true },
+      });
+
+      const { container } = renderWithContext(<PackForm editMode={false} />);
+
+      expect(stepTitles(container)).toEqual([
+        'Definition',
+        'Schedule',
+        'Queries',
+        'Policy assignment',
+      ]);
+    });
+
+    it('should omit the Schedule step and render three steps when rruleScheduling is disabled', () => {
+      const { container, queryByTestId } = renderWithContext(<PackForm editMode={false} />);
+
+      expect(stepTitles(container)).toEqual(['Definition', 'Queries', 'Policy assignment']);
+      expect(queryByTestId('osqueryPackFormStep-schedule')).toBeNull();
+    });
+
+    it('should render exactly one Schedule heading inside the Schedule step', () => {
+      ExperimentalFeaturesService.init({
+        experimentalFeatures: { ...allowedExperimentalValues, rruleScheduling: true },
+      });
+
+      const { getAllByRole, getByTestId } = renderWithContext(<PackForm editMode={false} />);
+
+      const scheduleHeadings = getAllByRole('heading', { name: 'Schedule' });
+      expect(scheduleHeadings).toHaveLength(1);
+      // The heading comes from the step chrome, not from ScheduleSection.
+      expect(scheduleHeadings[0]).toHaveClass('euiStep__title');
+      expect(
+        within(getByTestId('osquery-schedule-section')).queryByRole('heading', {
+          name: 'Schedule',
+        })
+      ).toBeNull();
+    });
+
+    it('should not render any step in a disabled state', () => {
+      ExperimentalFeaturesService.init({
+        experimentalFeatures: { ...allowedExperimentalValues, rruleScheduling: true },
+      });
+
+      const { container, queryByText } = renderWithContext(<PackForm editMode={false} />);
+
+      expect(container.querySelectorAll('.euiStep')).toHaveLength(4);
+      expect(queryByText(/is disabled/)).toBeNull();
+    });
+
+    it('should place pack Type and policy controls inside the Policy assignment step, after Queries', () => {
+      const { getByTestId } = renderWithContext(<PackForm editMode={false} />);
+
+      const policyStep = getByTestId('osqueryPackFormStep-policyAssignment');
+      const queriesStep = getByTestId('osqueryPackFormStep-queries');
+
+      expect(within(policyStep).getByTestId('osqueryPackTypePolicy')).toBeInTheDocument();
+      expect(within(policyStep).getByTestId('osqueryPackTypeGlobal')).toBeInTheDocument();
+      expect(within(policyStep).getByText('Partial deployments (shards)')).toBeInTheDocument();
+      // Sibling steps, so the position is exactly FOLLOWING (no containment bits).
+      expect(queriesStep.compareDocumentPosition(policyStep)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    });
+
+    it('should show the inheritance copy in the Queries step', () => {
+      const { getByTestId } = renderWithContext(<PackForm editMode={false} />);
+
+      expect(
+        within(getByTestId('osqueryPackFormStep-queries')).getByText(
+          "These queries inherit the pack's settings, but you can customize the defaults by editing them individually."
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('should render the same steps with disabled controls for a read-only user', () => {
+      const { container, getByTestId } = renderWithContext(
+        <PackForm
+          editMode={true}
+          isReadOnly={true}
+          defaultValue={{
+            id: 'ro-pack',
+            saved_object_id: 'ro-pack',
+            name: 'Read-only Pack',
+            description: '',
+            enabled: true,
+            queries: {},
+            created_at: '2024-01-01',
+            created_by: 'test-user',
+            updated_at: '2024-01-01',
+            updated_by: 'test-user',
+            policy_ids: [],
+            references: [],
+          }}
+        />
+      );
+
+      expect(stepTitles(container)).toEqual(['Definition', 'Queries', 'Policy assignment']);
+      expect(getByTestId('update-pack-button')).toBeDisabled();
+    });
+
+    it('should lock the Definition step but keep Policy assignment editable for a prebuilt pack', () => {
+      // A prebuilt pack is the one case where steps disagree: its content is
+      // immutable, but a writePacks user can still re-target its policies.
+      mockUseAgentPolicies.mockReturnValue({
+        data: {
+          agentPoliciesById: {
+            'policy-1': { id: 'policy-1', name: 'Alpha Policy', agents: 0 },
+          },
+        },
+        isFetching: false,
+        isError: false,
+      });
+
+      const { container, getByTestId } = renderWithContext(
+        <PackForm
+          editMode={true}
+          isReadOnly={false}
+          isPrebuilt={true}
+          defaultValue={{
+            id: 'prebuilt-pack',
+            saved_object_id: 'prebuilt-pack',
+            name: 'Prebuilt Pack',
+            description: '',
+            enabled: true,
+            queries: {},
+            created_at: '2024-01-01',
+            created_by: 'test-user',
+            updated_at: '2024-01-01',
+            updated_by: 'test-user',
+            policy_ids: [],
+            references: [],
+          }}
+        />
+      );
+
+      expect(stepTitles(container)).toEqual(['Definition', 'Queries', 'Policy assignment']);
+
+      const definitionStep = getByTestId('osqueryPackFormStep-definition');
+      for (const fieldName of ['name', 'description']) {
+        expect(definitionStep.querySelector(`input[name="${fieldName}"]`)).toBeDisabled();
+      }
+
+      const policyStep = getByTestId('osqueryPackFormStep-policyAssignment');
+      expect(
+        within(policyStep).getByTestId('osqueryPackTypePolicy').querySelector('input[type="radio"]')
+      ).not.toBeDisabled();
+      expect(
+        within(policyStep).getByRole('checkbox', { name: 'Select policy Alpha Policy' })
+      ).not.toBeDisabled();
+      expect(getByTestId('update-pack-button')).not.toBeDisabled();
+    });
+
+    it('should label the create button "Create pack" and the edit button "Update pack"', () => {
+      const { getByTestId, unmount } = renderWithContext(<PackForm editMode={false} />);
+      expect(getByTestId('save-pack-button')).toHaveTextContent('Create pack');
+      unmount();
+
+      const { getByTestId: getByTestIdEdit } = renderWithContext(
+        <PackForm
+          editMode={true}
+          defaultValue={{
+            id: 'p',
+            saved_object_id: 'p',
+            name: 'Pack',
+            description: '',
+            enabled: true,
+            queries: {},
+            created_at: '2024-01-01',
+            created_by: 'test-user',
+            updated_at: '2024-01-01',
+            updated_by: 'test-user',
+            policy_ids: [],
+            references: [],
+          }}
+        />
+      );
+      expect(getByTestIdEdit('update-pack-button')).toHaveTextContent('Update pack');
+    });
+
+    it('should render the Description label without an embedded "(optional)"', () => {
+      const { getByText, queryByText } = renderWithContext(<PackForm editMode={false} />);
+
+      expect(getByText('Description', { selector: 'label' })).toBeInTheDocument();
+      expect(queryByText('Description (optional)')).toBeNull();
     });
   });
 });

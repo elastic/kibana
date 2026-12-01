@@ -171,6 +171,17 @@ export const tactics: MitreTactic[] = [
 export const techniques: MitreTechnique[] = [
   {
     label: i18n.translate(
+      'xpack.securitySolution.detectionEngine.mitreAttackTechniques.aiEnabledExfiltrationDescription',
+      { defaultMessage: 'AI-Enabled Exfiltration (T1700)' }
+    ),
+    id: 'T1700',
+    name: 'AI-Enabled Exfiltration',
+    reference: 'https://attack.mitre.org/techniques/T1700/',
+    tactics: ['exfiltration'],
+    value: 'aiEnabledExfiltration',
+  },
+  {
+    label: i18n.translate(
       'xpack.securitySolution.detectionEngine.mitreAttackTechniques.abuseElevationControlMechanismDescription',
       { defaultMessage: 'Abuse Elevation Control Mechanism (T1548)' }
     ),
@@ -267,6 +278,17 @@ export const techniques: MitreTechnique[] = [
     reference: 'https://attack.mitre.org/techniques/T1557/',
     tactics: ['credential-access', 'collection'],
     value: 'adversaryInTheMiddle',
+  },
+  {
+    label: i18n.translate(
+      'xpack.securitySolution.detectionEngine.mitreAttackTechniques.antiAutomationEvasionDescription',
+      { defaultMessage: 'Anti-Automation Evasion (T1696)' }
+    ),
+    id: 'T1696',
+    name: 'Anti-Automation Evasion',
+    reference: 'https://attack.mitre.org/techniques/T1696/',
+    tactics: ['stealth'],
+    value: 'antiAutomationEvasion',
   },
   {
     label: i18n.translate(
@@ -828,6 +850,17 @@ export const techniques: MitreTechnique[] = [
     reference: 'https://attack.mitre.org/techniques/T1652/',
     tactics: ['discovery'],
     value: 'deviceDriverDiscovery',
+  },
+  {
+    label: i18n.translate(
+      'xpack.securitySolution.detectionEngine.mitreAttackTechniques.directPromptInjectionDescription',
+      { defaultMessage: 'Direct Prompt Injection (T1699)' }
+    ),
+    id: 'T1699',
+    name: 'Direct Prompt Injection',
+    reference: 'https://attack.mitre.org/techniques/T1699/',
+    tactics: ['execution'],
+    value: 'directPromptInjection',
   },
   {
     label: i18n.translate(
@@ -1400,6 +1433,17 @@ export const techniques: MitreTechnique[] = [
     reference: 'https://attack.mitre.org/techniques/T1202/',
     tactics: ['stealth'],
     value: 'indirectCommandExecution',
+  },
+  {
+    label: i18n.translate(
+      'xpack.securitySolution.detectionEngine.mitreAttackTechniques.indirectPromptInjectionDescription',
+      { defaultMessage: 'Indirect Prompt Injection (T1698)' }
+    ),
+    id: 'T1698',
+    name: 'Indirect Prompt Injection',
+    reference: 'https://attack.mitre.org/techniques/T1698/',
+    tactics: ['execution'],
+    value: 'indirectPromptInjection',
   },
   {
     label: i18n.translate(
@@ -2228,6 +2272,17 @@ export const techniques: MitreTechnique[] = [
   },
   {
     label: i18n.translate(
+      'xpack.securitySolution.detectionEngine.mitreAttackTechniques.stealApplicationSpecificPasswordsDescription',
+      { defaultMessage: 'Steal Application Specific Passwords (T1697)' }
+    ),
+    id: 'T1697',
+    name: 'Steal Application Specific Passwords',
+    reference: 'https://attack.mitre.org/techniques/T1697/',
+    tactics: ['credential-access'],
+    value: 'stealApplicationSpecificPasswords',
+  },
+  {
+    label: i18n.translate(
       'xpack.securitySolution.detectionEngine.mitreAttackTechniques.stealWebSessionCookieDescription',
       { defaultMessage: 'Steal Web Session Cookie (T1539)' }
     ),
@@ -2628,6 +2683,18 @@ export const subtechniques: MitreSubTechnique[] = [
   },
   {
     label: i18n.translate(
+      'xpack.securitySolution.detectionEngine.mitreAttackSubtechniques.aiResultPoisoningT1608Description',
+      { defaultMessage: 'AI Result Poisoning (T1608.007)' }
+    ),
+    id: 'T1608.007',
+    name: 'AI Result Poisoning',
+    reference: 'https://attack.mitre.org/techniques/T1608/007/',
+    tactics: ['resource-development'],
+    techniqueId: 'T1608',
+    value: 'aiResultPoisoning',
+  },
+  {
+    label: i18n.translate(
       'xpack.securitySolution.detectionEngine.mitreAttackSubtechniques.arpCachePoisoningT1557Description',
       { defaultMessage: 'ARP Cache Poisoning (T1557.002)' }
     ),
@@ -2961,6 +3028,30 @@ export const subtechniques: MitreSubTechnique[] = [
     tactics: ['execution'],
     techniqueId: 'T1059',
     value: 'autoHotKeyAutoIt',
+  },
+  {
+    label: i18n.translate(
+      'xpack.securitySolution.detectionEngine.mitreAttackSubtechniques.automateCaptchaCompletionT1696Description',
+      { defaultMessage: 'Automate CAPTCHA Completion (T1696.001)' }
+    ),
+    id: 'T1696.001',
+    name: 'Automate CAPTCHA Completion',
+    reference: 'https://attack.mitre.org/techniques/T1696/001/',
+    tactics: ['stealth'],
+    techniqueId: 'T1696',
+    value: 'automateCaptchaCompletion',
+  },
+  {
+    label: i18n.translate(
+      'xpack.securitySolution.detectionEngine.mitreAttackSubtechniques.avoidCaptchaT1696Description',
+      { defaultMessage: 'Avoid CAPTCHA (T1696.002)' }
+    ),
+    id: 'T1696.002',
+    name: 'Avoid CAPTCHA',
+    reference: 'https://attack.mitre.org/techniques/T1696/002/',
+    tactics: ['stealth'],
+    techniqueId: 'T1696',
+    value: 'avoidCaptcha',
   },
   {
     label: i18n.translate(
@@ -5097,6 +5188,18 @@ export const subtechniques: MitreSubTechnique[] = [
     tactics: ['privilege-escalation', 'persistence'],
     techniqueId: 'T1546',
     value: 'imageFileExecutionOptionsInjection',
+  },
+  {
+    label: i18n.translate(
+      'xpack.securitySolution.detectionEngine.mitreAttackSubtechniques.impairAutonomousDefensesT1685Description',
+      { defaultMessage: 'Impair Autonomous Defenses (T1685.007)' }
+    ),
+    id: 'T1685.007',
+    name: 'Impair Autonomous Defenses',
+    reference: 'https://attack.mitre.org/techniques/T1685/007/',
+    tactics: ['defense-impairment'],
+    techniqueId: 'T1685',
+    value: 'impairAutonomousDefenses',
   },
   {
     label: i18n.translate(
@@ -8313,127 +8416,5 @@ export const subtechniques: MitreSubTechnique[] = [
     tactics: ['persistence'],
     techniqueId: 'T1505',
     value: 'vSphereInstallationBundles',
-  },
-];
-
-/**
- * An array of full Mitre Attack Threat objects that are taken directly from the `mitre_tactics_techniques.ts` file
- *
- * Is built alongside and sampled from the data in the file so to always be valid with the most up to date MITRE ATT&CK data
- */
-export const getMockThreatData = () => [
-  {
-    tactic: {
-      name: 'Credential Access',
-      id: 'TA0006',
-      reference: 'https://attack.mitre.org/tactics/TA0006/',
-    },
-    technique: {
-      name: 'OS Credential Dumping',
-      id: 'T1003',
-      reference: 'https://attack.mitre.org/techniques/T1003/',
-      tactics: ['credential-access'],
-    },
-    subtechnique: {
-      name: '/etc/passwd and /etc/shadow',
-      id: 'T1003.008',
-      reference: 'https://attack.mitre.org/techniques/T1003/008/',
-      tactics: ['credential-access'],
-      techniqueId: 'T1003',
-    },
-  },
-  {
-    tactic: {
-      name: 'Defense Impairment',
-      id: 'TA0112',
-      reference: 'https://attack.mitre.org/tactics/TA0112/',
-    },
-    technique: {
-      name: 'Disable or Modify Tools',
-      id: 'T1685',
-      reference: 'https://attack.mitre.org/techniques/T1685/',
-      tactics: ['defense-impairment'],
-    },
-    subtechnique: {
-      name: 'Clear Linux or Mac System Logs',
-      id: 'T1685.006',
-      reference: 'https://attack.mitre.org/techniques/T1685/006/',
-      tactics: ['defense-impairment'],
-      techniqueId: 'T1685',
-    },
-  },
-  {
-    tactic: {
-      name: 'Credential Access',
-      id: 'TA0006',
-      reference: 'https://attack.mitre.org/tactics/TA0006/',
-    },
-    technique: {
-      name: 'Credentials from Password Stores',
-      id: 'T1555',
-      reference: 'https://attack.mitre.org/techniques/T1555/',
-      tactics: ['credential-access'],
-    },
-    subtechnique: {
-      name: 'Credentials from Web Browsers',
-      id: 'T1555.003',
-      reference: 'https://attack.mitre.org/techniques/T1555/003/',
-      tactics: ['credential-access'],
-      techniqueId: 'T1555',
-    },
-  },
-  {
-    tactic: {
-      name: 'Privilege Escalation',
-      id: 'TA0004',
-      reference: 'https://attack.mitre.org/tactics/TA0004/',
-    },
-    technique: {
-      name: 'Abuse Elevation Control Mechanism',
-      id: 'T1548',
-      reference: 'https://attack.mitre.org/techniques/T1548/',
-      tactics: ['privilege-escalation'],
-    },
-    subtechnique: {
-      name: 'Elevated Execution with Prompt',
-      id: 'T1548.004',
-      reference: 'https://attack.mitre.org/techniques/T1548/004/',
-      tactics: ['privilege-escalation'],
-      techniqueId: 'T1548',
-    },
-  },
-];
-
-/**
- * An array of specifically chosen Mitre Attack Threat objects that is taken directly from the `mitre_tactics_techniques.ts` file
- *
- * These objects have identical technique fields but are assigned to different tactics
- */
-export const getDuplicateTechniqueThreatData = () => [
-  {
-    tactic: {
-      name: 'Privilege Escalation',
-      id: 'TA0004',
-      reference: 'https://attack.mitre.org/tactics/TA0004/',
-    },
-    technique: {
-      name: 'Event Triggered Execution',
-      id: 'T1546',
-      reference: 'https://attack.mitre.org/techniques/T1546/',
-      tactics: ['privilege-escalation', 'persistence'],
-    },
-  },
-  {
-    tactic: {
-      name: 'Persistence',
-      id: 'TA0003',
-      reference: 'https://attack.mitre.org/tactics/TA0003/',
-    },
-    technique: {
-      name: 'Event Triggered Execution',
-      id: 'T1546',
-      reference: 'https://attack.mitre.org/techniques/T1546/',
-      tactics: ['privilege-escalation', 'persistence'],
-    },
   },
 ];
