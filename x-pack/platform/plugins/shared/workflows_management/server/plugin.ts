@@ -72,7 +72,7 @@ export class WorkflowsPlugin implements Plugin<
   ) {
     this.logger.debug('Workflows Management: Setup');
 
-    registerUISettings(core, plugins);
+    registerUISettings(core, plugins, { pagesEnabled: this.config.pages.enabled });
     registerLibraryEventTypes(core.analytics);
     if (plugins.usageCollection) {
       registerLibraryUsageCollector({
