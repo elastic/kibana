@@ -120,6 +120,8 @@ export interface AiIndexSpendTarget {
 
 const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[] => {
   const history = (document.automation_history ?? []).filter(({ type }) => type === 'workflow');
+  const isActive = (workflowId: string) =>
+    document.automations.some(({ type, value }) => type === 'workflow' && value === workflowId);
   const legacy = document.automations
     .filter(
       ({ type, value }) =>
@@ -131,7 +133,11 @@ const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[]
     ...history.map((entry: AiIndexAutomationInterval): AiIndexSpendAutomation => ({
       workflowId: entry.value,
       ...(entry.attached_at !== undefined && { attachedAt: entry.attached_at }),
-      ...(entry.removed_at !== undefined && { removedAt: entry.removed_at }),
+      // An open interval of an automation that is no longer attached was closed by a writer that
+      // did not record it; the document was last written then.
+      ...(entry.removed_at !== undefined
+        ? { removedAt: entry.removed_at }
+        : !isActive(entry.value) && { removedAt: document.date_modified }),
     })),
     ...legacy,
   ];
@@ -298,6 +304,7 @@ export class AiIndexService {
         history: existing?.document.automation_history,
         previousAutomations: existing?.document.automations,
         nextAutomations: document.automations,
+        previousModifiedAt: existing?.document.date_modified,
         now: nowDate,
       }),
       date_created: existing?.document.date_created ?? now,

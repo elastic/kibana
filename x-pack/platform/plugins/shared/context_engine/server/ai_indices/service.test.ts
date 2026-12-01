@@ -730,6 +730,32 @@ describe('AiIndexService', () => {
       ]);
     });
 
+    it('treats an open interval of a detached automation as closed when the document was last written', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automations: [],
+          date_modified: '2026-07-10T08:00:00.000Z',
+          automation_history: [
+            { type: 'workflow', value: 'stale', attached_at: '2026-07-03T00:00:00.000Z' },
+          ],
+        })
+      );
+
+      await expect(service.listSpendTargets(DEFAULT_SPACE)).resolves.toEqual([
+        {
+          id: 'customer_support',
+          automations: [
+            {
+              workflowId: 'stale',
+              attachedAt: '2026-07-03T00:00:00.000Z',
+              removedAt: '2026-07-10T08:00:00.000Z',
+            },
+          ],
+        },
+      ]);
+    });
+
     it('returns recorded periods, including removed ones, and an active legacy entry as open', async () => {
       mockSearchHits(
         storedHit({
@@ -905,6 +931,31 @@ describe('AiIndexService', () => {
       await service.addAutomation('customer_support', DEFAULT_SPACE, wf('new'));
 
       expect(writtenHistory()?.map(({ value }) => value)).toEqual(['recent', 'new']);
+    });
+
+    it('closes an open interval whose automation a writer dropped without closing it', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automations: [wf('kept')],
+          date_modified: '2026-07-10T08:00:00.000Z',
+          automation_history: [
+            { ...wf('kept'), attached_at: '2026-07-02T00:00:00.000Z' },
+            { ...wf('stale'), attached_at: '2026-07-03T00:00:00.000Z' },
+          ],
+        })
+      );
+
+      await service.setDreaming('customer_support', DEFAULT_SPACE, { enabled: false } as never);
+
+      expect(writtenHistory()).toEqual([
+        { ...wf('kept'), attached_at: '2026-07-02T00:00:00.000Z' },
+        {
+          ...wf('stale'),
+          attached_at: '2026-07-03T00:00:00.000Z',
+          removed_at: '2026-07-10T08:00:00.000Z',
+        },
+      ]);
     });
 
     it('keeps the history when the document is rewritten without changing automations', async () => {

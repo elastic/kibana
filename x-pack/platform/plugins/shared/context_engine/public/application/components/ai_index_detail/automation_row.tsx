@@ -259,18 +259,23 @@ export const AutomationRow = ({
               />
             </EuiFlexItem>
           ) : null}
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs">
-              <EuiLink
-                href={executionHistoryHref}
-                data-test-subj="contextAutomationExecutionHistoryLink"
-              >
-                {i18n.translate('xpack.contextEngine.aiIndexDetail.automations.executionHistory', {
-                  defaultMessage: 'Execution history',
-                })}
-              </EuiLink>
-            </EuiText>
-          </EuiFlexItem>
+          {hasWorkflowDefinition ? (
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs">
+                <EuiLink
+                  href={executionHistoryHref}
+                  data-test-subj="contextAutomationExecutionHistoryLink"
+                >
+                  {i18n.translate(
+                    'xpack.contextEngine.aiIndexDetail.automations.executionHistory',
+                    {
+                      defaultMessage: 'Execution history',
+                    }
+                  )}
+                </EuiLink>
+              </EuiText>
+            </EuiFlexItem>
+          ) : null}
         </EuiFlexGroup>
       </ItemRow>
       {isPreviewOpen ? (

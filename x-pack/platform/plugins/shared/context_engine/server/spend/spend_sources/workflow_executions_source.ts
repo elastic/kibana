@@ -18,6 +18,7 @@ const MAX_WORKFLOW_BUCKETS = 10_000;
 const MAX_CONNECTOR_BUCKETS = 100;
 /** Partial periods per search, so one search stays far below the bucket and clause limits. */
 const MAX_PARTIAL_PERIODS_PER_SEARCH = 200;
+const MAX_CONCURRENT_PARTIAL_SEARCHES = 4;
 
 interface SumAgg {
   value: number | null;
@@ -251,10 +252,20 @@ export const createWorkflowExecutionsSpendSource = ({
       });
     };
 
-    const results = await Promise.all([
-      searchWhole(),
-      ...chunk(partial, MAX_PARTIAL_PERIODS_PER_SEARCH).map(searchPartial),
-    ]);
-    return results.flat();
+    const batches = chunk(partial, MAX_PARTIAL_PERIODS_PER_SEARCH);
+    const partialResults: UsageRecord[][] = [];
+    let nextBatch = 0;
+    const runBatches = async () => {
+      while (nextBatch < batches.length) {
+        const index = nextBatch++;
+        partialResults[index] = await searchPartial(batches[index]);
+      }
+    };
+    const workers = Array.from(
+      { length: Math.min(MAX_CONCURRENT_PARTIAL_SEARCHES, batches.length) },
+      runBatches
+    );
+    const [wholeRecords] = await Promise.all([searchWhole(), ...workers]);
+    return [...wholeRecords, ...partialResults.flat()];
   },
 });

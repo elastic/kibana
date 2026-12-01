@@ -30,12 +30,19 @@ export const deriveAutomationHistory = ({
   history = [],
   previousAutomations,
   nextAutomations,
+  previousModifiedAt,
   now,
 }: {
   history?: readonly AiIndexAutomationInterval[];
   /** `undefined` when the document is new. */
   previousAutomations: readonly AiIndexAutomation[] | undefined;
   nextAutomations: readonly AiIndexAutomation[];
+  /**
+   * When the stored document was last written. An open interval whose automation is not being
+   * kept and was not active in the stored document (written by a node that did not close it)
+   * ends then.
+   */
+  previousModifiedAt?: string;
   now: Date;
 }): AiIndexAutomationInterval[] => {
   const windowStart = new Date(getSpendPeriod(now).start).getTime();
@@ -55,13 +62,16 @@ export const deriveAutomationHistory = ({
   }
 
   const previous = previousAutomations ?? [];
-  const result = intervals.map((entry) =>
-    entry.removed_at === undefined &&
-    previous.some((automation) => isSameAutomation(automation, entry)) &&
-    !nextAutomations.some((automation) => isSameAutomation(automation, entry))
-      ? { ...entry, removed_at: nowIso }
-      : entry
-  );
+  const result = intervals.map((entry) => {
+    if (
+      entry.removed_at !== undefined ||
+      nextAutomations.some((automation) => isSameAutomation(automation, entry))
+    ) {
+      return entry;
+    }
+    const wasActive = previous.some((automation) => isSameAutomation(automation, entry));
+    return { ...entry, removed_at: wasActive ? nowIso : (previousModifiedAt ?? nowIso) };
+  });
 
   for (const automation of nextAutomations) {
     if (

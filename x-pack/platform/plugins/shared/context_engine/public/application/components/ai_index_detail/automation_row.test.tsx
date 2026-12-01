@@ -257,13 +257,22 @@ describe('AutomationRow', () => {
   it('links to the execution history of the workflow', () => {
     renderAutomationRow({
       automation: { type: 'workflow', value: 'wf id/1' },
-      workflowSummary: createWorkflowSummary({ id: 'wf id/1' }),
+      workflowSummary: createWorkflowSummary({
+        id: 'wf id/1',
+        definition: workflowWithoutManualInputs,
+      }),
     });
 
     expect(screen.getByTestId('contextAutomationExecutionHistoryLink')).toHaveAttribute(
       'href',
       '/app/workflows/wf%20id%2F1?tab=executions'
     );
+  });
+
+  it('hides the execution history link when the workflow cannot be read', () => {
+    renderAutomationRow({ workflowSummary: createWorkflowSummary({ definition: null }) });
+
+    expect(screen.queryByTestId('contextAutomationExecutionHistoryLink')).not.toBeInTheDocument();
   });
 
   it('renders an Enabled badge when enabled is true', () => {
