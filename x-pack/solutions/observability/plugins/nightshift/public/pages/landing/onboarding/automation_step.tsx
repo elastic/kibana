@@ -6,7 +6,7 @@
  */
 
 import { css } from '@emotion/react';
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiBanner,
@@ -18,7 +18,6 @@ import {
   EuiIcon,
   EuiIllustration,
   EuiLoadingSpinner,
-  EuiSkeletonRectangle,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -232,66 +231,6 @@ function useOnboardingAutomationPermissions(): {
   return { canManage, editDisabledReason };
 }
 
-/** Shimmer placeholder while lazy-loaded InvestigationCard mounts (matches card padding/layout). */
-function TrialInvestigationCardSkeleton({
-  showEntityChips,
-}: {
-  showEntityChips: boolean;
-}): React.ReactElement {
-  const { euiTheme } = useEuiTheme();
-  return (
-    <div
-      data-test-subj="nightshiftOnboardingTrialInvestigationCardLoading"
-      aria-busy={true}
-      aria-label={i18n.translate(
-        'xpack.nightshift.onboarding.automate.trialInvestigationCardLoadingAria',
-        { defaultMessage: 'Loading investigation' }
-      )}
-      css={css`
-        box-sizing: border-box;
-        /* Same padding as InvestigationCard (borderless in this shell). */
-        padding: ${euiTheme.size.l} ${euiTheme.size.base} ${euiTheme.size.l} ${euiTheme.size.l};
-      `}
-    >
-      {/* Age row (top-left) + title/summary (+ entity chips) — mirrors InvestigationCard height. */}
-      <div
-        css={css`
-          display: flex;
-          flex-direction: column;
-          /* Extra space under the age line so shell height matches the loaded card. */
-          gap: calc(${euiTheme.size.base} + ${euiTheme.size.xs});
-        `}
-      >
-        <EuiSkeletonRectangle width={96} height={euiTheme.size.m} borderRadius="m" />
-        <div
-          css={css`
-            display: flex;
-            flex-direction: column;
-            gap: ${euiTheme.size.s};
-          `}
-        >
-          <EuiSkeletonRectangle width="88%" height={euiTheme.size.base} borderRadius="m" />
-          <EuiSkeletonRectangle width="72%" height={euiTheme.size.m} borderRadius="m" />
-          {showEntityChips ? (
-            <div
-              css={css`
-                display: flex;
-                flex-wrap: wrap;
-                gap: ${euiTheme.size.xs};
-                /* Match InvestigationCard's extra gap above entity badges. */
-                margin-block-start: ${euiTheme.size.xs};
-              `}
-            >
-              <EuiSkeletonRectangle width={88} height={euiTheme.size.l} borderRadius="m" />
-              <EuiSkeletonRectangle width={72} height={euiTheme.size.l} borderRadius="m" />
-            </div>
-          ) : null}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function TrialInvestigationCard({
   investigation,
   isSelected = false,
@@ -302,23 +241,7 @@ function TrialInvestigationCard({
   onOpenInvestigation: (investigation: InvestigationSummary) => void;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
-  const hasAgenticInvestigations = useKibana().services.agenticInvestigations != null;
-  const showEntityChips = (investigation.impact?.entities?.length ?? 0) > 0;
-  const cardSkeleton = <TrialInvestigationCardSkeleton showEntityChips={showEntityChips} />;
-  // Per mount so Suspense tracks this card chunk only (no artificial delay when cached).
-  const LazyTrialInvestigationCard = useMemo(
-    () =>
-      lazy(async () => {
-        const { waitForTrialInvestigationCardImportGate } =
-          await import('./trial_investigation_card_import_gate');
-        await waitForTrialInvestigationCardImportGate();
-        const { InvestigationCard } =
-          await import('@kbn/agentic-investigations-plugin/public/conversation_templates/templates/investigation/card');
-        return { default: InvestigationCard };
-      }),
-    []
-  );
-
+  const InvestigationCard = useKibana().services.agenticInvestigations?.InvestigationCard;
   const { in_progress: isActive } = investigation;
   const investigations = useMemo(() => [investigation], [investigation]);
   const renderAssignees = useInvestigationAssignees(investigations);
@@ -336,6 +259,7 @@ function TrialInvestigationCard({
   const selectedBorder = isActive
     ? euiTheme.colors.borderStrongAssistance
     : euiTheme.colors.borderStrongSuccess;
+
   return (
     <div
       data-test-subj="nightshiftOnboardingTrialInvestigation"
@@ -356,62 +280,58 @@ function TrialInvestigationCard({
         overflow: visible;
       `}
     >
-      <div
-        css={css`
-          box-sizing: border-box;
-          position: relative;
-          z-index: 1;
-          /* Overlap the shell border on L/T/R so the two strokes read as one. */
-          margin: -${borderWidth} -${borderWidth} 0;
-          width: calc(100% + 2 * ${borderWidth});
-          border-radius: ${cardRadius};
-          overflow: hidden;
-          border: ${borderWidth} solid
-            ${isActive ? 'transparent' : euiTheme.colors.borderBaseSuccess};
-          background-color: ${euiTheme.colors.emptyShade};
-          ${
-            cellBorder
-              ? css`
-                  background-image:
-                    linear-gradient(${euiTheme.colors.emptyShade}, ${euiTheme.colors.emptyShade}),
-                    ${cellBorder};
-                  background-origin: border-box;
-                  background-clip: padding-box, border-box;
-                `
-              : ''
-          }
-          /* Solid strong ring when open — keeps panel radius (gradient can clip corners). */
-          ${
-            isSelected
-              ? css`
-                  border-color: ${selectedBorder};
-                  background-image: none;
-                  background-color: ${euiTheme.colors.emptyShade};
-                `
-              : ''
-          }
-        `}
-      >
-        {!hasAgenticInvestigations ? (
-          cardSkeleton
-        ) : (
-          <Suspense fallback={cardSkeleton}>
-            <LazyTrialInvestigationCard
-              borderless
-              investigation={investigation}
-              /* Outline-only selection: skip InvestigationCard's blue selected fill. */
-              onClick={onOpenInvestigation}
-              actions={
-                <InvestigationCardActions
-                  investigation={investigation}
-                  assignees={renderAssignees(investigation)}
-                  ebtElement={NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_TRIAL_INVESTIGATION}
-                />
-              }
-            />
-          </Suspense>
-        )}
-      </div>
+      {InvestigationCard && (
+        <div
+          css={css`
+            box-sizing: border-box;
+            position: relative;
+            z-index: 1;
+            /* Overlap the shell border on L/T/R so the two strokes read as one. */
+            margin: -${borderWidth} -${borderWidth} 0;
+            width: calc(100% + 2 * ${borderWidth});
+            border-radius: ${cardRadius};
+            overflow: hidden;
+            border: ${borderWidth} solid
+              ${isActive ? 'transparent' : euiTheme.colors.borderBaseSuccess};
+            background-color: ${euiTheme.colors.emptyShade};
+            ${
+              cellBorder
+                ? css`
+                    background-image:
+                      linear-gradient(${euiTheme.colors.emptyShade}, ${euiTheme.colors.emptyShade}),
+                      ${cellBorder};
+                    background-origin: border-box;
+                    background-clip: padding-box, border-box;
+                  `
+                : ''
+            }
+            /* Solid strong ring when open — keeps panel radius (gradient can clip corners). */
+            ${
+              isSelected
+                ? css`
+                    border-color: ${selectedBorder};
+                    background-image: none;
+                    background-color: ${euiTheme.colors.emptyShade};
+                  `
+                : ''
+            }
+          `}
+        >
+          <InvestigationCard
+            borderless
+            investigation={investigation}
+            /* Outline-only selection: skip InvestigationCard's blue selected fill. */
+            onClick={onOpenInvestigation}
+            actions={
+              <InvestigationCardActions
+                investigation={investigation}
+                assignees={renderAssignees(investigation)}
+                ebtElement={NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_TRIAL_INVESTIGATION}
+              />
+            }
+          />
+        </div>
+      )}
       <EuiFlexGroup
         alignItems="center"
         gutterSize="none"

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import {
@@ -16,10 +16,6 @@ import {
 } from '../../../data/automations/use_automations';
 import { useInvestigatorServiceAccount } from '../../../data/service_accounts/use_investigator_service_account';
 import { OnboardingAutomationStep } from './automation_step';
-import {
-  holdTrialInvestigationCardLoad,
-  resetTrialInvestigationCardLoad,
-} from './trial_investigation_card_lazy_control';
 
 jest.mock('../../../data/automations/use_automations', () => ({
   useDeleteAutomation: jest.fn(),
@@ -31,29 +27,28 @@ jest.mock('../../../data/service_accounts/use_investigator_service_account', () 
   useInvestigatorServiceAccount: jest.fn(),
 }));
 
-const mockUseKibana = jest.fn();
 jest.mock('../../../hooks/use_kibana', () => ({
-  useKibana: () => mockUseKibana(),
+  useKibana: () => ({
+    services: {
+      agenticInvestigations: {
+        InvestigationCard: ({
+          investigation: cardInvestigation,
+          onClick,
+        }: {
+          investigation: InvestigationSummary;
+          onClick?: (value: InvestigationSummary) => void;
+        }) => (
+          <button
+            type="button"
+            data-test-subj="investigationCard"
+            onClick={() => onClick?.(cardInvestigation)}
+          />
+        ),
+      },
+      application: { capabilities: { nightshift: { manage: true } } },
+    },
+  }),
 }));
-
-jest.mock(
-  '@kbn/agentic-investigations-plugin/public/conversation_templates/templates/investigation/card',
-  () => {
-    const { MockTrialInvestigationCard } = jest.requireActual(
-      './trial_investigation_card_lazy_control'
-    ) as typeof import('./trial_investigation_card_lazy_control');
-    return { InvestigationCard: MockTrialInvestigationCard };
-  }
-);
-
-const mockKibanaServices = ({
-  agenticInvestigations = {},
-}: { agenticInvestigations?: object | null } = {}) => ({
-  services: {
-    agenticInvestigations,
-    application: { capabilities: { nightshift: { manage: true } } },
-  },
-});
 
 jest.mock('../../automations/flyouts/create_flyout/create_automation_flyout', () => ({
   CreateAutomationFlyout: () => <div data-test-subj="createAutomationFlyout" />,
@@ -157,14 +152,12 @@ const renderStep = (
 
 describe('OnboardingAutomationStep', () => {
   beforeEach(() => {
-    resetTrialInvestigationCardLoad();
     mockUseDeleteAutomation.mockReturnValue({ mutate: jest.fn(), isLoading: false });
     mockUseCreateAutomation.mockReturnValue({ mutate: jest.fn(), isLoading: false });
     mockServiceAccount();
-    mockUseKibana.mockReturnValue(mockKibanaServices());
   });
 
-  it('keeps the trial result banner, and offers one first-automation card', async () => {
+  it('keeps the trial result banner, and offers one first-automation card', () => {
     const onInvestigationClick = jest.fn();
     renderStep([], onInvestigationClick);
 
@@ -174,9 +167,10 @@ describe('OnboardingAutomationStep', () => {
     expect(
       screen.queryByTestId('nightshiftOnboardingTrialCreateAutomation')
     ).not.toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigation')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByTestId('investigationCard'));
+    expect(
+      screen.queryByTestId('nightshiftOnboardingTrialInvestigationOpen')
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('investigationCard'));
     expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
 
     expect(screen.getByTestId('nightshiftOnboardingFirstAutomationIllustration')).toContainHTML(
@@ -194,45 +188,11 @@ describe('OnboardingAutomationStep', () => {
     expect(screen.getByTestId('createAutomationFlyout')).toBeInTheDocument();
   });
 
-  it('keeps the trial card openable without a view results button while the flyout is open', async () => {
-    const onInvestigationClick = jest.fn();
-    renderStep([], onInvestigationClick, true);
-
-    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigation')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigationStatus')).toHaveTextContent(
-      'Investigation results are ready'
-    );
-    expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByTestId('investigationCard'));
-    expect(onInvestigationClick).toHaveBeenCalledWith(investigation);
-  });
-
-  it('shows a card shimmer while the investigation card is still loading', async () => {
-    const releaseCard = holdTrialInvestigationCardLoad();
-    mockUseKibana.mockReturnValue(mockKibanaServices());
-    renderStep();
+  it('does not show a view results button while the investigation flyout is open', () => {
+    renderStep([], jest.fn(), true);
 
     expect(
-      screen.getByTestId('nightshiftOnboardingTrialInvestigationCardLoading')
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftOnboardingTrialInvestigationStatus')).toHaveTextContent(
-      'Investigation results are ready'
-    );
-    // Completed trial keeps the success checkmark (not a status-row spinner) while the card loads.
-    expect(
-      screen
-        .getByTestId('nightshiftOnboardingTrialInvestigation')
-        .querySelector('[data-euiicon-type="checkCircleFill"]')
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /view results/i })).not.toBeInTheDocument();
-
-    await act(async () => {
-      releaseCard();
-    });
-
-    expect(await screen.findByTestId('investigationCard')).toBeInTheDocument();
-    expect(
-      screen.queryByTestId('nightshiftOnboardingTrialInvestigationCardLoading')
+      screen.queryByTestId('nightshiftOnboardingTrialInvestigationOpen')
     ).not.toBeInTheDocument();
   });
 
