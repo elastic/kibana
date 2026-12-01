@@ -193,8 +193,9 @@ export const QueryInputSchema = lazySchema(() =>
       .enum(['ALL_ATTRIBUTES', 'ALL_PROJECTED_ATTRIBUTES', 'SPECIFIC_ATTRIBUTES', 'COUNT'])
       .optional()
       .describe(
-        'What to return: "ALL_ATTRIBUTES" (default), "ALL_PROJECTED_ATTRIBUTES" (index only), ' +
-          '"SPECIFIC_ATTRIBUTES" (requires projectionExpression), or "COUNT" (returns only the count of matching items).'
+        'What to return: "ALL_ATTRIBUTES" (default for a table), "ALL_PROJECTED_ATTRIBUTES" (index only, and the default for an index), ' +
+          '"SPECIFIC_ATTRIBUTES" (requires projectionExpression), or "COUNT" (returns only the count of matching items). ' +
+          'Omit it unless you need a non-default value, because ALL_ATTRIBUTES fails on a global secondary index that does not project every attribute.'
       ),
   })
 );
@@ -257,8 +258,9 @@ export const ScanInputSchema = lazySchema(() =>
       .enum(['ALL_ATTRIBUTES', 'ALL_PROJECTED_ATTRIBUTES', 'SPECIFIC_ATTRIBUTES', 'COUNT'])
       .optional()
       .describe(
-        'What to return: "ALL_ATTRIBUTES" (default), "ALL_PROJECTED_ATTRIBUTES" (index only), ' +
-          '"SPECIFIC_ATTRIBUTES" (requires projectionExpression), or "COUNT" (returns only the count of matching items).'
+        'What to return: "ALL_ATTRIBUTES" (default for a table), "ALL_PROJECTED_ATTRIBUTES" (index only, and the default for an index), ' +
+          '"SPECIFIC_ATTRIBUTES" (requires projectionExpression), or "COUNT" (returns only the count of matching items). ' +
+          'Omit it unless you need a non-default value, because ALL_ATTRIBUTES fails on a global secondary index that does not project every attribute.'
       ),
   })
 );
