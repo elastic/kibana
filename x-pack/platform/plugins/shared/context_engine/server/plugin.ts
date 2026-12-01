@@ -49,6 +49,7 @@ import { createFeedbackAnalysisScheduleService } from './feedback_analysis/sched
 import { createFeedbackAnalysisChangeHandler } from './feedback_analysis/change_handler';
 import { createDreamingChangeHandler } from './dreaming/change_handler';
 import type { DreamingScheduleService, DreamingWorkflowsApi } from './dreaming/schedule';
+import { readyManagedWorkflows } from './dreaming/ready_managed_workflows';
 import { createDreamingScheduleService } from './dreaming/schedule';
 import {
   createSourceAutomationsChangeHandler,
@@ -623,6 +624,13 @@ export class ContextEnginePlugin implements Plugin<
         startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
       getWorkflowsManagement: () => this.workflowsManagementApiPromise,
       getAiIndexService: () => aiIndexService,
+    });
+
+    // Not awaited: it upgrades the stored workflows in the background and logs its own failures.
+    void readyManagedWorkflows({
+      logger: this.logger,
+      getManagedWorkflowsClient: () =>
+        startDeps.workflowsExtensions.initManagedWorkflowsClient(CONTEXT_ENGINE_WORKFLOW_OWNER),
     });
 
     const soClient = coreStart.savedObjects.createInternalRepository();
