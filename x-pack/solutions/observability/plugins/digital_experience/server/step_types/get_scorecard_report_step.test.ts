@@ -55,17 +55,22 @@ const run = async (
   } = {
     service_name: 'shop',
     lookback_days: 7,
-  }
+  },
+  options: { publicBaseUrl?: string; spaceId?: string } = {}
 ) => {
   const abortSignal = new AbortController().signal;
   const coreLogger = loggingSystemMock.createLogger();
   const definition = getScorecardReportStepDefinition(
     coreLogger,
-    async () => authz as unknown as AuthorizationServiceSetup
+    async () => authz as unknown as AuthorizationServiceSetup,
+    options.publicBaseUrl
   );
   const result = await definition.handler({
     input,
-    contextManager: { getScopedEsClient: () => scopedEsClient, getFakeRequest: () => request },
+    contextManager: {
+      getScopedEsClient: () => scopedEsClient,
+      getFakeRequest: () => ({ ...request, spaceId: options.spaceId }),
+    },
     abortSignal,
     logger: loggingSystemMock.createLogger(),
   } as unknown as Parameters<typeof definition.handler>[0]);
@@ -198,5 +203,29 @@ describe('digital-experience.getScorecardReport', () => {
 
     expect(checkPrivileges).not.toHaveBeenCalled();
     expect(getScorecardReportMock).toHaveBeenCalled();
+  });
+
+  it('links to the scorecard in Kibana when publicBaseUrl is configured', async () => {
+    getScorecardReportMock.mockResolvedValue({ ...REPORT, environment: 'production' });
+
+    const { result } = await run(
+      { service_name: 'shop', environment: 'production', lookback_days: 3 },
+      { publicBaseUrl: 'https://kibana.example.com/', spaceId: 'ops' }
+    );
+
+    expect(result.output?.summary).toContain(
+      '[View full scorecard in Kibana](https://kibana.example.com/s/ops/app/digital_experience/shop/reports/scorecard?environment=production&rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z)'
+    );
+  });
+
+  it('omits the space prefix in the Kibana link for the default space', async () => {
+    const { result } = await run(
+      { service_name: 'shop', lookback_days: 3 },
+      { publicBaseUrl: 'https://kibana.example.com', spaceId: 'default' }
+    );
+
+    expect(result.output?.summary).toContain(
+      '[View full scorecard in Kibana](https://kibana.example.com/app/digital_experience/shop/reports/scorecard?rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z)'
+    );
   });
 });

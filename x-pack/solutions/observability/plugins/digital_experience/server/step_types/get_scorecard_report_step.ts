@@ -13,17 +13,45 @@ import { ExecutionError } from '@kbn/workflows/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { z } from '@kbn/zod/v4';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../common/feature';
+import { DigitalExperienceLocatorDefinition } from '../../common/locator';
 import {
   getScorecardReportStepCommonDefinition,
   InputSchema,
 } from '../../common/step_types/get_scorecard_report_step';
+import type { ScorecardReport } from '../../common/types/scorecard';
 import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
 import { getScorecardReport } from '../lib/report/get_scorecard_report';
 import { buildScorecardSummary } from '../lib/report/scorecard_summary';
 
+const scorecardLocator = new DigitalExperienceLocatorDefinition();
+
+const buildScorecardUrl = async (
+  report: ScorecardReport,
+  publicBaseUrl: string | undefined,
+  spaceId: string | undefined
+): Promise<string | undefined> => {
+  if (!publicBaseUrl) {
+    return undefined;
+  }
+  const { app, path } = await scorecardLocator.getLocation({
+    serviceName: report.serviceName,
+    tab: 'reports',
+    report: 'scorecard',
+    rangeFrom: new Date(report.period.start).toISOString(),
+    rangeTo: new Date(report.period.end).toISOString(),
+    ...(report.environment && report.environment !== ENVIRONMENT_ALL_VALUE
+      ? { environment: report.environment }
+      : {}),
+  });
+  const base = publicBaseUrl.replace(/\/+$/, '');
+  const spacePrefix = spaceId && spaceId !== 'default' ? `/s/${encodeURIComponent(spaceId)}` : '';
+  return `${base}${spacePrefix}/app/${app}${path}`;
+};
+
 export const getScorecardReportStepDefinition = (
   coreLogger: Logger,
-  getAuthz: () => Promise<AuthorizationServiceSetup | undefined>
+  getAuthz: () => Promise<AuthorizationServiceSetup | undefined>,
+  publicBaseUrl?: string
 ) =>
   createServerStepDefinition({
     ...getScorecardReportStepCommonDefinition,
@@ -95,7 +123,11 @@ export const getScorecardReportStepDefinition = (
           environment: normalizedEnvironment,
         });
 
-        return { output: { report, summary: buildScorecardSummary(report, timeZone) } };
+        const scorecardUrl = await buildScorecardUrl(report, publicBaseUrl, request.spaceId);
+
+        return {
+          output: { report, summary: buildScorecardSummary(report, timeZone, scorecardUrl) },
+        };
       } catch (error) {
         logger.error('Could not get the Digital Experience scorecard', error);
         if (error instanceof ExecutionError) {

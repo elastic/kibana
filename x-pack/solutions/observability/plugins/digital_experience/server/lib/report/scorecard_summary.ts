@@ -8,11 +8,15 @@
 import moment from 'moment-timezone';
 import { ENVIRONMENT_ALL_VALUE, getEnvironmentLabel } from '@kbn/apm-types';
 import { i18n } from '@kbn/i18n';
+import type { VitalRating } from '../../../common/core_web_vitals';
 import type {
+  AssessedCoreWebVital,
+  CoreWebVitalsAssessment,
   MeasureUnit,
   ScorecardMeasure,
   ScorecardPeriod,
   ScorecardReport,
+  ScorecardSection,
   ScorecardVerdict,
 } from '../../../common/types/scorecard';
 
@@ -36,6 +40,11 @@ const formatValue = (value: number | null, unit: MeasureUnit): string => {
   }
 };
 
+const formatGoodShare = (share: number): string => {
+  const rounded = (share * 100).toFixed(1);
+  return `${rounded.endsWith('.0') ? rounded.slice(0, -2) : rounded}%`;
+};
+
 const DIRECTION_LABELS: Record<ScorecardVerdict, string> = {
   better: i18n.translate('xpack.digitalExperience.report.summary.better', {
     defaultMessage: 'better',
@@ -50,17 +59,96 @@ const DIRECTION_LABELS: Record<ScorecardVerdict, string> = {
   unknown: '',
 };
 
-const formatChange = ({ change, changeUnit, direction }: ScorecardMeasure): string => {
-  const label = DIRECTION_LABELS[direction];
-  if (change === null) {
-    // e.g. errors rising from zero: no percentage, but still worse.
-    return label ? ` (${label})` : '';
-  }
+const RATING_LABELS: Record<VitalRating, string> = {
+  good: i18n.translate('xpack.digitalExperience.report.summary.ratingGood', {
+    defaultMessage: 'Good',
+  }),
+  needsImprovement: i18n.translate(
+    'xpack.digitalExperience.report.summary.ratingNeedsImprovement',
+    {
+      defaultMessage: 'Needs improvement',
+    }
+  ),
+  poor: i18n.translate('xpack.digitalExperience.report.summary.ratingPoor', {
+    defaultMessage: 'Poor',
+  }),
+};
+
+const ASSESSED_VITAL_LABELS: Record<AssessedCoreWebVital, string> = {
+  lcp: i18n.translate('xpack.digitalExperience.report.summary.lcpLabel', {
+    defaultMessage: 'LCP',
+  }),
+  inp: i18n.translate('xpack.digitalExperience.report.summary.inpLabel', {
+    defaultMessage: 'INP',
+  }),
+  cls: i18n.translate('xpack.digitalExperience.report.summary.clsLabel', {
+    defaultMessage: 'CLS',
+  }),
+};
+
+const ASSESSMENT_TITLES: Record<CoreWebVitalsAssessment['status'], string> = {
+  passed: i18n.translate('xpack.digitalExperience.report.summary.assessmentPassed', {
+    defaultMessage: 'Passes the Core Web Vitals assessment.',
+  }),
+  failed: i18n.translate('xpack.digitalExperience.report.summary.assessmentFailed', {
+    defaultMessage: 'Fails the Core Web Vitals assessment.',
+  }),
+  notAssessed: i18n.translate('xpack.digitalExperience.report.summary.assessmentNotAssessed', {
+    defaultMessage: 'Not enough samples to assess the Core Web Vitals.',
+  }),
+};
+
+const ASSESSMENT_RESULTS: Record<CoreWebVitalsAssessment['status'], string> = {
+  passed: i18n.translate('xpack.digitalExperience.report.summary.assessmentPassedResult', {
+    defaultMessage: 'passed',
+  }),
+  failed: i18n.translate('xpack.digitalExperience.report.summary.assessmentFailedResult', {
+    defaultMessage: 'failed',
+  }),
+  notAssessed: i18n.translate(
+    'xpack.digitalExperience.report.summary.assessmentNotAssessedResult',
+    { defaultMessage: 'not assessed' }
+  ),
+};
+
+const COLUMN_LABELS = {
+  measure: i18n.translate('xpack.digitalExperience.report.summary.measureColumn', {
+    defaultMessage: 'Measure',
+  }),
+  value: i18n.translate('xpack.digitalExperience.report.summary.valueColumn', {
+    defaultMessage: 'This period',
+  }),
+  rating: i18n.translate('xpack.digitalExperience.report.summary.ratingColumn', {
+    defaultMessage: 'Rating',
+  }),
+  good: i18n.translate('xpack.digitalExperience.report.summary.goodColumn', {
+    defaultMessage: 'Good samples',
+  }),
+  previous: i18n.translate('xpack.digitalExperience.report.summary.previousColumn', {
+    defaultMessage: 'Previous',
+  }),
+  change: i18n.translate('xpack.digitalExperience.report.summary.changeColumn', {
+    defaultMessage: 'Change',
+  }),
+};
+
+const formatSignedDelta = (change: number, changeUnit: ScorecardMeasure['changeUnit']): string => {
   const suffix = changeUnit === 'percentagePoints' ? ' pp' : '%';
   const amount = Math.abs(change * 100).toFixed(1);
-  const signed =
-    Number(amount) === 0 ? `0.0${suffix}` : `${change > 0 ? '+' : '−'}${amount}${suffix}`;
-  return label ? ` (${signed}, ${label})` : ` (${signed})`;
+  return Number(amount) === 0 ? `0.0${suffix}` : `${change > 0 ? '+' : '−'}${amount}${suffix}`;
+};
+
+const formatChangeCell = ({ change, changeUnit, direction }: ScorecardMeasure): string => {
+  const label = DIRECTION_LABELS[direction];
+  let text: string;
+  if (change === null) {
+    // e.g. errors rising from zero: no percentage, but still worse.
+    text = label || NO_VALUE;
+  } else {
+    const signed = formatSignedDelta(change, changeUnit);
+    text = label ? `${signed} (${label})` : signed;
+  }
+  return direction === 'worse' && text !== NO_VALUE ? `**${text}**` : text;
 };
 
 const formatDay = (timestamp: number, timeZone: string): string =>
@@ -74,16 +162,125 @@ const formatPeriod = ({ start, end }: ScorecardPeriod, timeZone: string): string
 };
 
 // Intraword underscores (e.g. `checkout_web`) aren't emphasis in GFM, so leave them unescaped for
-// the email connector's plain-text part.
-const MARKDOWN_SPECIAL_CHARS = /[\\*~`[\]()!<>]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu;
+// the email connector's plain-text part. Escape `|` as well so table cells stay intact.
+const MARKDOWN_SPECIAL_CHARS = /[\\*~`[\]()!<>|]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu;
 
 const escapeMarkdown = (value: string): string =>
   value.replace(/[\r\n]+/g, ' ').replace(MARKDOWN_SPECIAL_CHARS, '\\$&');
 
-/** The scorecard as email Markdown: a line per measure with its change. */
+// Trusted i18n labels (like "Page load time (p75)") keep parentheses unescaped for plain-text
+// email readability, while still stripping line breaks and escaping table column separators.
+const escapeTableCell = (value: string): string =>
+  value.replace(/[\r\n]+/g, ' ').replace(/\|/g, '\\|');
+
+// Parentheses and whitespace break Markdown `[text](url)` syntax even when percent-encoded earlier.
+const escapeMarkdownUrl = (url: string): string =>
+  url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20');
+
+const formatAssessment = ({ current, previous }: ScorecardReport['coreWebVitals']): string => {
+  const details = [
+    ...(current.failing.length > 0
+      ? [
+          i18n.translate('xpack.digitalExperience.report.summary.assessmentFailing', {
+            defaultMessage: 'Not good at the 75th percentile: {vitals}.',
+            values: {
+              vitals: current.failing.map((vital) => ASSESSED_VITAL_LABELS[vital]).join(', '),
+            },
+          }),
+        ]
+      : []),
+    i18n.translate('xpack.digitalExperience.report.summary.assessmentPrevious', {
+      defaultMessage: 'Previous period: {result}.',
+      values: { result: ASSESSMENT_RESULTS[previous.status] },
+    }),
+  ].join(' ');
+
+  return `**${ASSESSMENT_TITLES[current.status]}** ${details}`;
+};
+
+const formatHighlightItem = (measure: ScorecardMeasure): string => {
+  const value = formatValue(measure.value, measure.unit);
+  const label = measure.label.replace(/[\r\n]+/g, ' ');
+  if (measure.change === null) {
+    return `${label}: ${value}`;
+  }
+  return `${label}: ${value} (${formatSignedDelta(measure.change, measure.changeUnit)})`;
+};
+
+const formatHighlights = (sections: ScorecardSection[]): string | undefined => {
+  const measures = sections.flatMap(({ measures: sectionMeasures }) => sectionMeasures);
+  const worse = measures.filter(({ direction }) => direction === 'worse');
+  const better = measures.filter(({ direction }) => direction === 'better');
+
+  const lines: string[] = [];
+  if (worse.length > 0) {
+    lines.push(
+      i18n.translate('xpack.digitalExperience.report.summary.needsAttention', {
+        defaultMessage: '**Needs attention:** {items}',
+        values: { items: worse.map(formatHighlightItem).join(' · ') },
+      })
+    );
+  }
+  if (better.length > 0) {
+    lines.push(
+      i18n.translate('xpack.digitalExperience.report.summary.improved', {
+        defaultMessage: '**Improved:** {items}',
+        values: { items: better.map(formatHighlightItem).join(' · ') },
+      })
+    );
+  }
+  return lines.length > 0 ? lines.join('\n\n') : undefined;
+};
+
+const formatRow = (cells: string[]): string => `| ${cells.join(' | ')} |`;
+
+const formatSectionTable = ({ id, title, measures }: ScorecardSection): string => {
+  const isWebVitals = id === 'webVitals';
+  const headers = isWebVitals
+    ? [
+        COLUMN_LABELS.measure,
+        COLUMN_LABELS.value,
+        COLUMN_LABELS.rating,
+        COLUMN_LABELS.good,
+        COLUMN_LABELS.previous,
+        COLUMN_LABELS.change,
+      ]
+    : [COLUMN_LABELS.measure, COLUMN_LABELS.value, COLUMN_LABELS.previous, COLUMN_LABELS.change];
+
+  const rows = measures.map((measure) =>
+    formatRow(
+      isWebVitals
+        ? [
+            escapeTableCell(measure.label),
+            formatValue(measure.value, measure.unit),
+            measure.rating ? RATING_LABELS[measure.rating] : NO_VALUE,
+            measure.ratings ? formatGoodShare(measure.ratings.good) : NO_VALUE,
+            formatValue(measure.previous, measure.unit),
+            formatChangeCell(measure),
+          ]
+        : [
+            escapeTableCell(measure.label),
+            formatValue(measure.value, measure.unit),
+            formatValue(measure.previous, measure.unit),
+            formatChangeCell(measure),
+          ]
+    )
+  );
+
+  return [
+    `### ${title.replace(/[\r\n]+/g, ' ')}`,
+    '',
+    formatRow(headers),
+    formatRow(headers.map(() => '---')),
+    ...rows,
+  ].join('\n');
+};
+
+/** The scorecard as email Markdown: CWV verdict, highlights, tables, and optional Kibana link. */
 export const buildScorecardSummary = (
-  { serviceName, environment, period, previousPeriod, sections }: ScorecardReport,
-  timeZone = 'UTC'
+  { serviceName, environment, period, previousPeriod, coreWebVitals, sections }: ScorecardReport,
+  timeZone = 'UTC',
+  scorecardUrl?: string
 ): string => {
   const safeServiceName = escapeMarkdown(serviceName);
   const environmentLabel =
@@ -107,15 +304,19 @@ export const buildScorecardSummary = (
     },
   });
 
-  const body = sections.map(({ title: sectionTitle, measures }) =>
-    [
-      `**${sectionTitle}**`,
-      ...measures.map(
-        (measure) =>
-          `- ${measure.label}: ${formatValue(measure.value, measure.unit)}${formatChange(measure)}`
-      ),
-    ].join('\n')
-  );
+  const highlights = formatHighlights(sections);
+  const viewLink = scorecardUrl
+    ? `[${i18n.translate('xpack.digitalExperience.report.summary.viewInKibana', {
+        defaultMessage: 'View full scorecard in Kibana',
+      })}](${escapeMarkdownUrl(scorecardUrl)})`
+    : undefined;
 
-  return [`**${title}**`, periods, ...body].join('\n\n');
+  return [
+    `## ${title}`,
+    periods,
+    formatAssessment(coreWebVitals),
+    ...(highlights ? [highlights] : []),
+    ...sections.map(formatSectionTable),
+    ...(viewLink ? [viewLink] : []),
+  ].join('\n\n');
 };

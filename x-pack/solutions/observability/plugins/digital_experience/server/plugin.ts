@@ -95,10 +95,14 @@ export class Plugin implements PluginType<
 
     plugins.workflowsExtensions?.registerManagedWorkflowOwner(MANAGED_WORKFLOW_OWNER);
     plugins.workflowsExtensions?.registerStepDefinition(
-      getScorecardReportStepDefinition(this.logger, async () => {
-        const [, pluginsStart] = await core.getStartServices();
-        return pluginsStart.security?.authz;
-      })
+      getScorecardReportStepDefinition(
+        this.logger,
+        async () => {
+          const [, pluginsStart] = await core.getStartServices();
+          return pluginsStart.security?.authz;
+        },
+        core.http.basePath.publicBaseUrl
+      )
     );
 
     const { taskManager, encryptedSavedObjects } = plugins;
