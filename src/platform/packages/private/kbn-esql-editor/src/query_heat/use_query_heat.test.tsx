@@ -90,6 +90,29 @@ describe('useQueryHeat', () => {
     expect(built.collection.set).toHaveBeenCalled();
   });
 
+  it('follows the heat while the editor stays mounted, which is how Show on query is used', () => {
+    const built = buildEditor(query);
+    const { result, rerender } = render(undefined);
+    // The editor is attached once, with nothing to show yet, and is never attached again.
+    act(() => result.current(built.editor));
+    expect(built.createCollection).not.toHaveBeenCalled();
+
+    rerender({ shown: heat });
+
+    expect(built.collection.set.mock.calls.at(-1)?.[0]).toHaveLength(4);
+
+    rerender({ shown: undefined });
+
+    expect(built.collection.clear).toHaveBeenCalled();
+    expect(built.createCollection).toHaveBeenCalledTimes(1);
+
+    rerender({ shown: heat });
+
+    // Shown again by the same editor, which was not attached again.
+    expect(built.createCollection).toHaveBeenCalledTimes(2);
+    expect(built.collection.set.mock.calls.at(-1)?.[0]).toHaveLength(4);
+  });
+
   it('removes the decorations once the query is edited, and brings them back if it is restored', () => {
     const built = buildEditor(query);
     const { result } = render(heat);
