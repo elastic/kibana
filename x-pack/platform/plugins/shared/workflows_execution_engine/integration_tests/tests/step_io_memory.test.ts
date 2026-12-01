@@ -7,8 +7,8 @@
 
 /**
  * Step IO retention gauges (LRU cache size, not process heap):
- *   1. tiny/empty payloads → inputs and outputs admitted; cache ≤ io_retention_budget
- *   2. output > minPayloadSize → outputs never admitted; fitting inputs stay
+ *   1. tiny/empty payloads → outputs admitted; inputs are not cached; cache ≤ io_retention_budget
+ *   2. output > minPayloadSize → outputs never admitted; inputs are not cached
  *   3. output ≤ minPayloadSize → cache ≤ io_retention_budget;
  *      early consumers rehydrate after LRU eviction
  *
@@ -201,8 +201,8 @@ describe('StepIoService (LRU): cache retention', () => {
     expect(leafSteps).toHaveLength(STEP_COUNT);
     expect(leafSteps.every((step) => step.status === ExecutionStatus.COMPLETED)).toBe(true);
     expect(outputsRetainedInMock).toBe(0);
-    // Tiny inputs and outputs fit under minPayloadSize and under the budget, so all stay cached.
-    expect(cacheEntries).toBe(STEP_COUNT * 2);
+    // Tiny outputs fit under minPayloadSize and under the budget. Inputs are not cached.
+    expect(cacheEntries).toBe(STEP_COUNT);
     expect(cacheBytes).toBeGreaterThan(0);
     expect(cacheBytes).toBeLessThanOrEqual(IO_RETENTION_BUDGET_BYTES);
   });
@@ -245,10 +245,9 @@ describe('StepIoService (LRU): cache retention', () => {
     expect(leafSteps.every((step) => step.status === ExecutionStatus.COMPLETED)).toBe(true);
     expect(outputsRetainedInMock).toBe(0);
     expect(outputFetchCalls).toBe(0);
-    // Oversized outputs stay out. The fitting inputs remain.
-    expect(cacheEntries).toBe(STEP_COUNT);
-    expect(cacheBytes).toBeGreaterThan(0);
-    expect(cacheBytes).toBeLessThanOrEqual(IO_RETENTION_BUDGET_BYTES);
+    // Oversized outputs stay out, and inputs are not cached.
+    expect(cacheEntries).toBe(0);
+    expect(cacheBytes).toBe(0);
     // Guard: if every over-admit payload were retained, it would dwarf the budget.
     expect(unboundedIoBytes).toBeGreaterThan(IO_RETENTION_BUDGET_BYTES);
   });
@@ -323,8 +322,8 @@ describe('StepIoService (LRU): cache retention', () => {
     }
     expect(cacheBytes).toBeGreaterThan(0);
     expect(cacheBytes).toBeLessThanOrEqual(IO_RETENTION_BUDGET_BYTES);
-    // Inputs stay, and producer outputs overflow the budget, so the LRU cannot hold every admitted entry.
+    // Only outputs are cached, and they overflow the budget, so the LRU cannot hold every one.
     expect(cacheEntries).toBeGreaterThan(0);
-    expect(cacheEntries).toBeLessThan(LRU_PRODUCER_COUNT * 2);
+    expect(cacheEntries).toBeLessThan(LRU_PRODUCER_COUNT);
   });
 });

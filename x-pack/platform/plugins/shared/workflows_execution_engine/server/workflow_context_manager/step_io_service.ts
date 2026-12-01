@@ -149,6 +149,18 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       return result;
     }
 
+    const missingResult = await this.fetchAndCacheMissing(missing);
+    missingResult.entries().forEach(([key, value]) => {
+      result.set(key, value);
+    });
+    return result;
+  }
+
+  /** Loads cache misses. A write that arrived during the fetch wins over the stored document. */
+  private async fetchAndCacheMissing(
+    missing: readonly StepIoRef[]
+  ): Promise<Map<string, StepIoBatchValue>> {
+    const result = new Map<string, StepIoBatchValue>();
     const docs = await this.fetchStoredValues(
       missing.map((ref) => executionIoId(ref.type, ref.executionId))
     );
@@ -156,7 +168,6 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
 
     for (const { executionId, contextId, type } of missing) {
       const ioId = executionIoId(type, executionId);
-      // A write that arrived while the fetch was in flight is newer than the stored document.
       const live = this.pendingIo.get(ioId);
       if (live !== undefined) {
         result.set(ioId, live.value);
@@ -165,7 +176,7 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
         if (doc !== undefined) {
           result.set(ioId, doc.value);
           const size = doc.size ?? safeOutputSize(doc.value) ?? undefined;
-          if (this.outputFitsCache(size)) {
+          if (this.shouldCache(type, size)) {
             this.cache.set(composeStepIoCacheKey(type, contextId), doc);
           }
         }
@@ -246,13 +257,22 @@ export class StepIoService implements StepIoWriter, StepIoLifecycle {
       this.measuredSizes.set(executionId, measuredBytes);
     }
     const cacheKey = composeStepIoCacheKey(type, contextId);
-    if (this.outputFitsCache(sizeForCache)) {
+    if (this.shouldCache(type, sizeForCache)) {
       this.cache.set(cacheKey, ioEntry);
-    } else {
+    } else if (type === 'output') {
       this.cache.delete(cacheKey);
     }
 
     return ioEntry;
+  }
+
+  /**
+   * Inputs stay out of the LRU. Later steps re-read outputs, and the byte
+   * budget is for those. An input is read while its step or foreach is
+   * current; caching it would evict the outputs the next steps need.
+   */
+  private shouldCache(type: 'input' | 'output', bytes: number | undefined): boolean {
+    return type === 'output' && this.outputFitsCache(bytes);
   }
 
   /**
