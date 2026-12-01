@@ -213,7 +213,13 @@ run(
 
     // One pass removes what exists now and is safe to repeat, so a resource that finishes being
     // created after an earlier pass is removed by the next one. Only what the scenario created is touched.
+    // Once the scenario has settled and its last pass is done, nothing can be created late any more.
+    let esClosed = false;
+
     const runCleanup = async () => {
+      if (esClosed) {
+        return;
+      }
       const step = async (name: string, action: () => Promise<unknown>) => {
         try {
           await action();
@@ -296,7 +302,9 @@ run(
       if (apiKeyAttempted) {
         const keyId = apiKeyId;
         await step('invalidate the API key', () =>
-          esClient.security.invalidateApiKey(keyId ? { ids: [keyId] } : { name: apiKeyName })
+          esClient.security.invalidateApiKey(
+            keyId ? { ids: [keyId] } : { name: apiKeyName, owner: true }
+          )
         );
       }
     };
@@ -475,6 +483,7 @@ run(
       log.error(failure);
     } finally {
       await cleanup();
+      esClosed = true;
       await esClient.close().catch(() => undefined);
       removeExitHook();
       markSettled();
