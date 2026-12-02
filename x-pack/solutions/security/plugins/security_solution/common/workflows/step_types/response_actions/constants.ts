@@ -6,7 +6,7 @@
  */
 
 /**
- * Shared contract of the Elastic Defend response action workflow steps (elastic/security-team#20175).
+ * Shared contract of the Elastic Defend response action workflow steps.
  * Codes can only be added to after the steps ship as `tech_preview`; never rename one.
  */
 
