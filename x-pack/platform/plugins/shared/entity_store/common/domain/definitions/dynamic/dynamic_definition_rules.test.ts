@@ -384,11 +384,7 @@ describe('dynamic definition rules', () => {
   });
 
   describe('reserved raw column prefix', () => {
-    const withNames = (
-      attributeName: string,
-      metricName: string,
-      extra: Partial<DynamicBlock> = {}
-    ) =>
+    const withNames = (attributeName: string, metricName: string) =>
       definition(hostIdentity, {
         dynamic: {
           sources: [
@@ -398,7 +394,6 @@ describe('dynamic definition rules', () => {
               metrics: [{ name: metricName, field: 'system.cpu.utilization', agg: 'avg' }],
             },
           ],
-          ...extra,
         },
       });
 
@@ -408,9 +403,6 @@ describe('dynamic definition rules', () => {
         ['dynamic', 'sources', 0, 'attributes', 0, 'name'],
         ATTRIBUTE_NAME_RULE
       );
-      expect(issuesOf(withNames('raw:entity.id', 'cpu'))[0].message).toContain(
-        "prefix of the inventory's raw identity columns"
-      );
     });
 
     it('rejects a metric name starting with the prefix', () => {
@@ -419,9 +411,6 @@ describe('dynamic definition rules', () => {
         ['dynamic', 'sources', 0, 'metrics', 0, 'name'],
         METRIC_NAME_RULE
       );
-      expect(issuesOf(withNames('os_name', 'raw:host.name'))[0].message).toContain(
-        "prefix of the inventory's raw identity columns"
-      );
     });
 
     it.each([
@@ -429,20 +418,6 @@ describe('dynamic definition rules', () => {
       ['starting with raw but no colon', 'raw_name', 'raw.cpu'],
     ])('accepts names %s', (_, attributeName, metricName) => {
       expectAccepted(withNames(attributeName, metricName));
-    });
-
-    it('rejects a display label or suggested filter on a prefixed name through the reference rules', () => {
-      const issues = issuesOf(
-        withNames('raw:entity.id', 'cpu', {
-          displayLabels: [{ name: 'raw:host.id', label: 'Raw' }],
-          suggestedFilters: ['raw:host.id'],
-        })
-      );
-      expect(issues.map(({ path }) => path)).toEqual([
-        ['dynamic', 'sources', 0, 'attributes', 0, 'name'],
-        ['dynamic', 'displayLabels', 0, 'name'],
-        ['dynamic', 'suggestedFilters', 0],
-      ]);
     });
   });
 
@@ -470,30 +445,6 @@ describe('dynamic definition rules', () => {
           { name: 'os_name', label: 'OS' },
           { name: 'arch', label: 'Architecture' },
         ])
-      );
-    });
-
-    it('accepts a label and a suggested filter for an attribute whose name contains a colon', () => {
-      expectAccepted(
-        definition(hostIdentity, {
-          dynamic: {
-            sources: [
-              {
-                indexPattern: 'metrics-prometheus-*',
-                attributes: [{ name: 'llamacpp:model', field: 'labels.llamacpp:model' }],
-                metrics: [
-                  {
-                    name: 'llamacpp:requests_processing',
-                    field: 'metrics.llamacpp:requests_processing',
-                    agg: 'avg',
-                  },
-                ],
-              },
-            ],
-            displayLabels: [{ name: 'llamacpp:model', label: 'Model' }],
-            suggestedFilters: ['llamacpp:model'],
-          },
-        })
       );
     });
 

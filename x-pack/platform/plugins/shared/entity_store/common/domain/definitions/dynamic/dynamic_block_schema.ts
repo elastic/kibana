@@ -72,7 +72,7 @@ export const LITERAL_FIELD_PATH_PATTERN = /^[A-Za-z0-9_@-]+(?:\.[A-Za-z0-9_@-]+)
  * Valid only where ES|QL reads it as a backquoted identifier, which the inventory generator always
  * emits; identity fields, which the id compiler emits unquoted, stay on `LITERAL_FIELD_PATH_PATTERN`.
  */
-export const QUOTED_FIELD_PATH_PATTERN = /^[A-Za-z0-9_@:-]+(?:\.[A-Za-z0-9_@:-]+)*$/;
+const QUOTED_FIELD_PATH_PATTERN = /^[A-Za-z0-9_@:-]+(?:\.[A-Za-z0-9_@:-]+)*$/;
 /** One index pattern per source: no whitespace and no comma-separated list. */
 export const INDEX_PATTERN_PATTERN = /^[^\s,]+$/;
 
@@ -82,24 +82,11 @@ export const isLiteralFieldPath = (value: string): boolean =>
   value.length <= MAX_FIELD_PATH_LENGTH &&
   LITERAL_FIELD_PATH_PATTERN.test(value);
 
-/** Whether `value` is a non-empty quoted field path within `MAX_FIELD_PATH_LENGTH`. */
-export const isQuotedFieldPath = (value: string): boolean =>
-  value.length > 0 &&
-  value.length <= MAX_FIELD_PATH_LENGTH &&
-  QUOTED_FIELD_PATH_PATTERN.test(value);
-
-/** A literal field path, grouped and filtered on directly so it must push down to the index. */
-export const literalFieldPathSchema = lazySchema(() =>
-  z.string().min(1).max(MAX_FIELD_PATH_LENGTH).regex(LITERAL_FIELD_PATH_PATTERN, {
-    message: 'must be a literal field path (no wildcards, expressions, quoting or whitespace)',
-  })
-);
-
 /**
  * A field path an attribute or metric reads, or a column name that refers to one: a literal field
  * path whose segments may also contain `:`. The inventory generator backquotes it.
  */
-export const quotedFieldPathSchema = lazySchema(() =>
+const quotedFieldPathSchema = lazySchema(() =>
   z.string().min(1).max(MAX_FIELD_PATH_LENGTH).regex(QUOTED_FIELD_PATH_PATTERN, {
     message:
       'must be a field path: dot-separated segments of letters, digits, `_`, `@`, `-` and `:` (no wildcards, expressions, quoting or whitespace)',

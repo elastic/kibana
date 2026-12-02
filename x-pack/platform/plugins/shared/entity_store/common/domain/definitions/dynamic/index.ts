@@ -21,15 +21,12 @@ export {
   MAX_VALUE_LABELS,
   METRIC_AGGS,
   METRIC_UNITS,
-  QUOTED_FIELD_PATH_PATTERN,
   dynamicAttributeSchema,
   dynamicBlockSchema,
   dynamicMetricSchema,
   dynamicSourceSchema,
   dynamicValueLabelsSchema,
   isLiteralFieldPath,
-  isQuotedFieldPath,
-  quotedFieldPathSchema,
 } from './dynamic_block_schema';
 export type {
   DynamicAttribute,
