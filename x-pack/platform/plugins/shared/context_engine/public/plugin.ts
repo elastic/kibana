@@ -22,7 +22,11 @@ import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids'
 import { from, map, switchMap } from 'rxjs';
 import { CONTEXT_ENGINE_APP_ID, CONTEXT_ENGINE_APP_PATH } from '../common/features';
 import type { ContextEngineAppChromeAdapter } from './app_chrome_adapter';
-import { registerMaintenanceStepDefinitions, registerStepDefinitions } from './step_types';
+import {
+  registerMaintenanceStepDefinitions,
+  registerSessionTranscriptStepDefinitions,
+  registerStepDefinitions,
+} from './step_types';
 import type {
   AgentBuilderIntegration,
   ContextEnginePluginSetup,
@@ -41,15 +45,12 @@ const VISIBLE_LOCATIONS: readonly AppDeepLinkLocations[] = [
   'globalSearch',
 ];
 
-export class ContextEnginePlugin
-  implements
-    Plugin<
-      ContextEnginePluginSetup,
-      ContextEnginePluginStart,
-      ContextEngineSetupDependencies,
-      ContextEngineStartDependencies
-    >
-{
+export class ContextEnginePlugin implements Plugin<
+  ContextEnginePluginSetup,
+  ContextEnginePluginStart,
+  ContextEngineSetupDependencies,
+  ContextEngineStartDependencies
+> {
   private agentBuilderPromise: Promise<AgentBuilderPluginStart | undefined> =
     Promise.resolve(undefined);
   private appChromeAdapter: ContextEngineAppChromeAdapter | undefined;
@@ -67,6 +68,7 @@ export class ContextEnginePlugin
       import('./step_types/verify_ki_step').then((m) => m.VerifyKiStepDefinition)
     );
     registerMaintenanceStepDefinitions(setupDeps.workflowsExtensions);
+    registerSessionTranscriptStepDefinitions(setupDeps.workflowsExtensions);
 
     this.setupAgentBuilderStart(core);
     registerStepDefinitions({
@@ -99,12 +101,9 @@ export class ContextEnginePlugin
       updater$: from(startServices).pipe(
         switchMap(([coreStart]) =>
           coreStart.uiSettings.get$<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID, false).pipe(
-            map(
-              (settingEnabled): AppUpdater =>
-                () => ({
-                  status: settingEnabled ? AppStatus.accessible : AppStatus.inaccessible,
-                })
-            )
+            map((settingEnabled): AppUpdater => () => ({
+              status: settingEnabled ? AppStatus.accessible : AppStatus.inaccessible,
+            }))
           )
         )
       ),
