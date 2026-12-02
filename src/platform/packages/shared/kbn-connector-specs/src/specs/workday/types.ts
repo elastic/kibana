@@ -158,6 +158,7 @@ export const GetTimeOffBalanceInputSchema = lazySchema(() =>
       ),
     effective: z.iso
       .date()
+      .max(10)
       .optional()
       .describe(
         'Return balances as of this date (ISO 8601 format, e.g. "2025-06-01"). Omit for current balances.'
@@ -184,12 +185,14 @@ export const ListTimeOffEntriesInputSchema = lazySchema(() =>
       ),
     fromDate: z.iso
       .date()
+      .max(10)
       .optional()
       .describe(
         'Start of the date range (ISO 8601 date, e.g. "2025-01-01"). Omit for no lower bound.'
       ),
     toDate: z.iso
       .date()
+      .max(10)
       .optional()
       .describe(
         'End of the date range (ISO 8601 date, e.g. "2025-12-31"). Omit for no upper bound.'
@@ -307,8 +310,14 @@ export const ListHolidaysInputSchema = lazySchema(() =>
         'One or more worker WIDs to retrieve holidays for. Required — omitting returns empty results. ' +
           'Obtain WIDs from whoAmI (current user) or searchWorkers.'
       ),
-    fromDate: z.iso.date().describe('Start of the date range (ISO 8601 date, e.g. "2025-01-01").'),
-    toDate: z.iso.date().describe('End of the date range (ISO 8601 date, e.g. "2025-12-31").'),
+    fromDate: z.iso
+      .date()
+      .max(10)
+      .describe('Start of the date range (ISO 8601 date, e.g. "2025-01-01").'),
+    toDate: z.iso
+      .date()
+      .max(10)
+      .describe('End of the date range (ISO 8601 date, e.g. "2025-12-31").'),
     limit: z
       .number()
       .int()
