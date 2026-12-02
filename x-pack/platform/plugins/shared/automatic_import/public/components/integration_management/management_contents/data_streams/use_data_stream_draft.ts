@@ -19,6 +19,7 @@ import type {
   PipelineErrors,
 } from '../../../../../common';
 import {
+  getConvertType,
   getGeneratedConvertTypes,
   readBackFieldTypeProcessors,
   syncFieldTypeProcessors,
@@ -64,12 +65,12 @@ const EMPTY_PENDING: PendingTypes = {};
 const EMPTY_NAMES: string[] = [];
 
 /** The saved data, with what the latest successful preview changed. */
-/** Whether the pipeline text has a generated processor for the field. */
-const hasGeneratedProcessor = (text: string, fieldName: string): boolean => {
+/** The convert type of each generated processor in the pipeline text, by field name. */
+const readGeneratedConvertTypes = (text: string): Map<string, string> => {
   try {
-    return getGeneratedConvertTypes(parsePipeline(text)).has(fieldName);
+    return getGeneratedConvertTypes(parsePipeline(text));
   } catch {
-    return false;
+    return new Map();
   }
 };
 
@@ -196,6 +197,28 @@ export const useDataStreamDraft = ({
     [fieldMappings, getDraftEdits, isDataStreamApproved, pendingTypes]
   );
 
+  /**
+   * Whether staging the saved type for a field can be dropped instead of sent as a revert. It
+   * can't while the synced text has a generated processor that would restore another type, since
+   * the server would read that processor back as a type change.
+   */
+  const isPlainRevert = useCallback(
+    (fieldName: string, type: string, convertTypes: Map<string, string>): boolean => {
+      const savedType = data?.field_mapping.find(({ name }) => name === fieldName)?.type;
+      const baseType =
+        preview?.field_mapping.find(({ name }) => name === fieldName)?.type ?? savedType;
+      if (type !== savedType || baseType !== savedType) return false;
+      const convertType = convertTypes.get(fieldName);
+      if (convertType === undefined) return true;
+      const savedOverride = savedOverrides.find(({ name }) => name === fieldName);
+      return (
+        savedOverride !== undefined &&
+        convertType === getConvertType(savedOverride.original_type, savedOverride.type)
+      );
+    },
+    [data, preview, savedOverrides]
+  );
+
   const stageType = useCallback(
     (fieldName: string, nextType: string) => {
       setFieldErrors((current) => {
@@ -203,22 +226,19 @@ export const useDataStreamDraft = ({
         const { [fieldName]: _cleared, ...remaining } = current;
         return remaining;
       });
-      const savedType = data?.field_mapping.find(({ name }) => name === fieldName)?.type;
-      const baseType =
-        preview?.field_mapping.find(({ name }) => name === fieldName)?.type ?? savedType;
-      // While the pipeline text still has a generated processor for this field, the server would
-      // read it back as a type change, so the revert stays explicit to remove it.
-      const isProcessorGone =
-        pipelineText === syncedTextRef.current && !hasGeneratedProcessor(pipelineText, fieldName);
+      // Unsynced text can still hold a processor that a preview hasn't rebuilt yet.
+      const isDropped =
+        pipelineText === syncedTextRef.current &&
+        isPlainRevert(fieldName, nextType, readGeneratedConvertTypes(pipelineText));
       setPendingTypes((current) => {
-        if (isProcessorGone && nextType === savedType && baseType === savedType) {
+        if (isDropped) {
           const { [fieldName]: _removed, ...remaining } = current;
           return remaining;
         }
         return { ...current, [fieldName]: nextType };
       });
     },
-    [data, pipelineText, preview]
+    [isPlainRevert, pipelineText]
   );
 
   /** Sends the pipeline text and type changes, as a preview or a save. */
@@ -402,7 +422,12 @@ export const useDataStreamDraft = ({
         : stringifyPipeline(rebuilt);
     syncedTextRef.current = text;
     setPipelineText(text);
-  }, [draftDocuments, getDraftEdits, isEditable, pendingTypes, pipelineText]);
+    // The rebuild removes the processors that reverts were staged to remove, so they're dropped.
+    const staged = Object.entries(pendingTypes);
+    const convertTypes = getGeneratedConvertTypes(rebuilt);
+    const kept = staged.filter(([name, type]) => !isPlainRevert(name, type, convertTypes));
+    if (kept.length < staged.length) setPendingTypes(Object.fromEntries(kept));
+  }, [draftDocuments, getDraftEdits, isEditable, isPlainRevert, pendingTypes, pipelineText]);
 
   /**
    * Previews pipeline edits on the server. Resolves to true when the Table tab can be shown, which

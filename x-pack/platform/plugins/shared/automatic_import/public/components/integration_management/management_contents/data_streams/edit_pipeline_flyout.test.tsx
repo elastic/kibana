@@ -1116,6 +1116,66 @@ describe('EditPipelineFlyout', () => {
       );
     });
 
+    it('clears a revert whose generated processor already matches the saved type', async () => {
+      mockUseGetDataStreamResults.mockReturnValue({
+        data: createMockResults({
+          field_type_overrides: [{ name: 'test.number', type: 'long', original_type: 'keyword' }],
+          ingest_pipeline: {
+            processors: [
+              {
+                convert: {
+                  tag: 'automatic_import_field_type:test.number',
+                  field: 'test.number',
+                  type: 'long',
+                },
+              },
+            ],
+          },
+        }),
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: jest.fn(),
+      });
+      mockUIState.selectedPipelineTab = 'table';
+      render(<EditPipelineFlyout {...defaultProps} />);
+
+      await stageType('test.number', 'double');
+      await stageType('test.number', 'long');
+
+      expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mappingEditorApplyButton')).toBeDisabled();
+    });
+
+    it('drops a revert once the pipeline rebuild removes its processor', async () => {
+      mockUIState.selectedPipelineTab = 'table';
+      const { rerender } = render(<EditPipelineFlyout {...defaultProps} />);
+      const showTab = async (tab: 'table' | 'pipeline') => {
+        await userEvent.click(
+          screen.getByRole('tab', { name: tab === 'table' ? 'Table' : 'Ingest pipeline' })
+        );
+        await waitFor(() => expect(mockSelectPipelineTab).toHaveBeenLastCalledWith(tab));
+        mockUIState.selectedPipelineTab = tab;
+        rerender(<EditPipelineFlyout {...defaultProps} />);
+      };
+
+      await stageType('test.number', 'keyword');
+      await showTab('pipeline');
+      await showTab('table');
+      await stageType('test.number', 'long');
+      await showTab('pipeline');
+      expect(screen.getByTestId('code-editor')).not.toHaveTextContent(
+        'automatic_import_field_type:test.number'
+      );
+
+      await userEvent.click(screen.getByTestId('code-editor-change'));
+      await userEvent.click(screen.getByTestId('editPipelineFlyoutSaveButton'));
+
+      const [[request]] = mockApplyEdits.mock.calls.slice(-1);
+      expect(request.dryRun).toBe(false);
+      expect(request.changes).not.toContainEqual({ name: 'test.number', type: 'long' });
+    });
+
     it('sends the revert when the saved type is picked after a failed preview', async () => {
       mockApplyEdits.mockResolvedValueOnce({
         status: 'failure',
