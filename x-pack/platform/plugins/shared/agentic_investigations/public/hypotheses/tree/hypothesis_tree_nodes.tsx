@@ -16,13 +16,13 @@ import {
   EuiIcon,
   EuiLink,
   EuiLoadingSpinner,
-  EuiMarkdownFormat,
   EuiPanel,
   EuiText,
   EuiToolTip,
   useEuiTheme,
   type IconType,
 } from '@elastic/eui';
+import { TimeAwareMarkdown } from '@kbn/agentic-investigations-common';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { HypothesisStatus } from '../../../common/hypotheses/hypotheses';
 import type { InvestigationProposalSummary } from '../../../common/investigations/investigation';
@@ -497,7 +497,7 @@ const BodyText = ({
 
 const ClampedMarkdown = ({ text, lines }: { text: string; lines: number }): React.ReactElement => (
   <div css={clampLines(lines)}>
-    <EuiMarkdownFormat textSize="s">{text}</EuiMarkdownFormat>
+    <TimeAwareMarkdown textSize="s">{text}</TimeAwareMarkdown>
   </div>
 );
 

@@ -27,7 +27,7 @@ const titleOf = (content: string): string => {
     : firstLine;
 };
 
-const toMemory = (
+export const toMemory = (
   { id, sessionId, content, attributes, revisedAt }: SessionMemory,
   spaceId: string
 ): ReadSessionMemoriesOutput['memories'][number] => ({

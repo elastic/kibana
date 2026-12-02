@@ -21,6 +21,7 @@ import { of } from 'rxjs';
 import type { ISearchStart } from '../../search';
 import { getEsqlQueryProfileViewDescription } from '.';
 import { QueryProfileView } from './query_profile_view';
+import { clearQueryProfileHeat, useQueryProfileHeat } from './by_command/query_profile_heat_store';
 
 const QUERY = 'FROM logs\n| WHERE a > 1\n| STATS c = COUNT(*) BY a\n| SORT c DESC';
 
@@ -127,6 +128,41 @@ const renderProfileOf = (query: string, search: Pick<ISearchStart, 'esql'>) => {
   logRequest(requests, 'Documents', { query, include_execution_metadata: true });
   return renderView(<QueryProfileView adapters={{ requests }} search={search} />);
 };
+
+describe('the query of the editor of the host', () => {
+  const view = getEsqlQueryProfileViewDescription(() => ({
+    search: {
+      esql: jest.fn(async () => ({ rawResponse: { profile } })),
+    } as unknown as ISearchStart,
+    http: {} as HttpStart,
+    application: {} as ApplicationStart,
+  }));
+  const Panel = view.component;
+  const open = (options: unknown) => {
+    const requests = new RequestAdapter();
+    logRequest(requests, 'Documents', { query: QUERY, include_execution_metadata: true });
+    return renderView(<Panel adapters={{ requests }} title="Inspector" options={options} />);
+  };
+
+  it('is read from the options the host opened the inspector with', async () => {
+    open({ editorQuery: QUERY, editorId: 'tab-a' });
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileByCommandTab'));
+
+    expect(await screen.findByTestId('esqlQueryProfileShowOnQuery')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['no options', undefined],
+    ['options of another kind', { editorQuery: 5, editorId: 'tab-a' }],
+    ['an editor that has no name', { editorQuery: QUERY }],
+  ])('is left out with %s', async (_, options) => {
+    open(options);
+    await userEvent.click(await screen.findByTestId('esqlQueryProfileByCommandTab'));
+
+    await screen.findByTestId('esqlQueryProfileByCommand');
+    expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+  });
+});
 
 describe('getEsqlQueryProfileViewDescription', () => {
   const view = getEsqlQueryProfileViewDescription(() => ({
@@ -527,12 +563,72 @@ describe('QueryProfileView', () => {
       );
     });
 
-    it('says so when the profile has no timing for drivers', async () => {
+    it('says so when the profile has no timing for drivers, and still has the JSON to look at', async () => {
       renderProfileOf('FROM untimed', search);
 
       expect(
         await screen.findByText('This profile did not include timing for individual drivers.')
       ).toBeInTheDocument();
+      // The only tab left, and the one that is open, since there is nothing else to show.
+      expect(screen.getByTestId('esqlQueryProfileJsonTab')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.getByTestId('esqlQueryProfileJsonCode')).toHaveTextContent(
+        '"took_millis": 100'
+      );
+    });
+  });
+
+  describe('the tabs and their panel', () => {
+    it('has one panel, named after the tab that is open, which every tab points at', async () => {
+      renderProfileOf(QUERY, search);
+      await screen.findByTestId('esqlQueryProfileDuration');
+
+      const panel = screen.getByRole('tabpanel', { name: 'Timeline' });
+      screen
+        .getAllByRole('tab')
+        .forEach((tab) => expect(tab).toHaveAttribute('aria-controls', panel.id));
+
+      await userEvent.click(screen.getByTestId('esqlQueryProfileByCommandTab'));
+      expect(await screen.findByRole('tabpanel', { name: 'By command' })).toHaveAttribute(
+        'id',
+        panel.id
+      );
+
+      await userEvent.click(screen.getByTestId('esqlQueryProfileJsonTab'));
+      expect(await screen.findByRole('tabpanel', { name: 'JSON' })).toContainElement(
+        screen.getByTestId('esqlQueryProfileJson')
+      );
+    });
+  });
+
+  describe('json', () => {
+    it('is the last tab, and shows the profile as Elasticsearch sent it once it is opened', async () => {
+      renderProfileOf(QUERY, search);
+      await screen.findByTestId('esqlQueryProfileDuration');
+
+      const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
+      expect(tabs).toEqual(['Timeline', 'By command', 'JSON']);
+      // Not made before it is opened, since the profile can be long.
+      expect(screen.queryByTestId('esqlQueryProfileJson')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId('esqlQueryProfileJsonTab'));
+
+      const code = screen.getByTestId('esqlQueryProfileJsonCode');
+      // The profile itself, starting with its own first key, and not the view built from it.
+      expect(code.textContent).toMatch(/^\{\s*"query": \{\s*"took_millis": 2000/);
+      expect(screen.queryByTestId('esqlQueryProfileTimeline')).not.toBeInTheDocument();
+    });
+
+    it('goes back to the other tabs', async () => {
+      renderProfileOf(QUERY, search);
+      await userEvent.click(await screen.findByTestId('esqlQueryProfileJsonTab'));
+
+      await userEvent.click(screen.getByTestId('esqlQueryProfileByCommandTab'));
+
+      expect(await screen.findByTestId('esqlQueryProfileByCommand')).toBeInTheDocument();
+      expect(screen.queryByTestId('esqlQueryProfileJson')).not.toBeInTheDocument();
     });
   });
 
@@ -605,6 +701,141 @@ describe('QueryProfileView', () => {
 
       expect(await screen.findByTestId('esqlQueryProfileByCommand')).toBeInTheDocument();
       expect(screen.queryByTestId('esqlQueryProfileTimelineTab')).not.toBeInTheDocument();
+    });
+
+    describe('show on query', () => {
+      /** What the editor of tab-a would read, written where the test can see it. */
+      const SharedHeat = () => {
+        const shared = useQueryProfileHeat('tab-a');
+        return <div data-test-subj="sharedHeat">{JSON.stringify(shared)}</div>;
+      };
+      const sharedFirstShare = () =>
+        JSON.parse(screen.getByTestId('sharedHeat').textContent || 'null')?.commands[0]?.share;
+
+      const renderWithEditor = (
+        editorQuery?: string,
+        { requests = new RequestAdapter(), searchWith = search } = {}
+      ) => {
+        if (requests.getRequests().length === 0) {
+          logRequest(requests, 'Documents', { query: QUERY, include_execution_metadata: true });
+        }
+        return {
+          requests,
+          ...renderView(
+            <>
+              <QueryProfileView
+                adapters={{ requests }}
+                search={searchWith}
+                editorQuery={editorQuery}
+                editorId="tab-a"
+              />
+              <SharedHeat />
+            </>
+          ),
+        };
+      };
+      const openByCommand = async () =>
+        userEvent.click(await screen.findByTestId('esqlQueryProfileByCommandTab'));
+      const show = async () => {
+        await openByCommand();
+        await userEvent.click(await screen.findByTestId('esqlQueryProfileShowOnQuery'));
+      };
+
+      afterEach(() => act(() => clearQueryProfileHeat('tab-a')));
+
+      it('is offered when the profiled query is the one in the editor, whatever the space around it', async () => {
+        renderWithEditor(`\n${QUERY}  `);
+
+        await show();
+
+        expect(screen.getByTestId('esqlQueryProfileShowOnQuery')).toHaveTextContent(
+          'Hide on query'
+        );
+      });
+
+      it.each([
+        ['the editor has another query', 'FROM other | LIMIT 1'],
+        ['the host has no editor', undefined],
+      ])('is not offered when %s', async (_, editorQuery) => {
+        renderWithEditor(editorQuery);
+        await openByCommand();
+
+        await screen.findByTestId('esqlQueryProfileByCommand');
+        expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+      });
+
+      it('puts the numbers of a new profile on the editor even while another tab is open', async () => {
+        const slowerSource = {
+          ...profile,
+          drivers: [
+            {
+              ...profile.drivers[0],
+              operators: profile.drivers[0].operators.map((operator) =>
+                operator.operator === 'LuceneSourceOperator'
+                  ? { ...operator, status: { ...operator.status, process_nanos: 5_000_000 } }
+                  : operator
+              ),
+            },
+            profile.drivers[1],
+          ],
+        };
+        const esqlAgain = jest
+          .fn()
+          .mockResolvedValueOnce({ rawResponse: { profile } })
+          .mockResolvedValue({ rawResponse: { profile: slowerSource } });
+        renderWithEditor(QUERY, {
+          searchWith: { esql: esqlAgain } as unknown as Pick<ISearchStart, 'esql'>,
+        });
+        await show();
+        expect(sharedFirstShare()).toBeCloseTo(0.6, 2);
+
+        // The By command tab, which holds the button, goes away with this tab.
+        await userEvent.click(screen.getByTestId('esqlQueryProfileTimelineTab'));
+        await userEvent.click(await screen.findByTestId('esqlQueryProfileRunAgain'));
+
+        await waitFor(() => expect(esqlAgain).toHaveBeenCalledTimes(2));
+        // The source took 5 ms of the 45 ms of operator time of the new profile, and not 60 of 100.
+        await waitFor(() => expect(sharedFirstShare()).toBeCloseTo(5 / 45, 2));
+        expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+      });
+
+      it('takes the shares off the editor once the request they were taken for has changed', async () => {
+        const { requests } = renderWithEditor(QUERY);
+        await show();
+        expect(sharedFirstShare()).toBeCloseTo(0.6, 2);
+
+        // In one step, so that there is never a moment without a request that would clear them anyway.
+        act(() => {
+          requests.reset();
+          logRequest(requests, 'Documents', {
+            query: QUERY,
+            include_execution_metadata: true,
+            filter: { range: { '@timestamp': { gte: 'now-1h' } } },
+          });
+        });
+
+        await waitFor(() => expect(screen.getByTestId('sharedHeat')).toBeEmptyDOMElement());
+      });
+
+      it('does not offer shares from a profile of a request that has changed since', async () => {
+        const { requests } = renderWithEditor(QUERY);
+        await openByCommand();
+        await screen.findByTestId('esqlQueryProfileShowOnQuery');
+
+        // The same query is fetched again, for a new time range, so the profile is of an older request.
+        act(() => {
+          requests.reset();
+          logRequest(requests, 'Documents', {
+            query: QUERY,
+            include_execution_metadata: true,
+            filter: { range: { '@timestamp': { gte: 'now-1h' } } },
+          });
+        });
+
+        await screen.findByTestId('esqlQueryProfileRequestChanged');
+        expect(screen.queryByTestId('esqlQueryProfileShowOnQuery')).not.toBeInTheDocument();
+        expect(screen.getByTestId('sharedHeat')).toBeEmptyDOMElement();
+      });
     });
 
     it('has no tab when the profile does not tie operators to commands, as with older Elasticsearch', async () => {

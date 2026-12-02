@@ -172,6 +172,19 @@ describe('SetupWizardStepLayout', () => {
     expect(onContinue).toHaveBeenCalledWith(isSaved ? onSave : undefined);
   });
 
+  it('uses the step label for Continue when given, also on the last step', () => {
+    renderLayout({ controls: { isDone: true, isLastStep: true }, continueLabel: 'Save and go' });
+
+    expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent('Save and go');
+  });
+
+  it('shows the step description from the step when given, next to the docs link', () => {
+    renderLayout({ description: 'Already set up.' });
+
+    expect(screen.getByText(/Already set up\./)).toBeInTheDocument();
+    expect(screen.queryByText(step.texts.description)).toBeNull();
+  });
+
   it('calls Back, Skip and Exit', () => {
     const { onBack, onSkip, onExit } = renderLayout();
 
