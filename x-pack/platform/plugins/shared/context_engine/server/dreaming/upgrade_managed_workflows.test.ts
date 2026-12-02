@@ -40,4 +40,16 @@ describe('upgradeManagedWorkflows', () => {
     expect(ready).not.toHaveBeenCalled();
     expect(loggingSystemMock.collect(logger).warn).toHaveLength(1);
   });
+
+  it('does not warn when the batch workflows are installed', async () => {
+    const logger = loggingSystemMock.createLogger();
+
+    await upgradeManagedWorkflows({
+      logger,
+      installMissingBatchWorkflows: jest.fn().mockResolvedValue(undefined),
+      getManagedWorkflowsClient: async () => ({ ready: jest.fn().mockResolvedValue(undefined) }),
+    });
+
+    expect(loggingSystemMock.collect(logger).warn).toHaveLength(0);
+  });
 });

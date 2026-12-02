@@ -818,6 +818,19 @@ describe('createDreamingScheduleService', () => {
       expect(client.listInstalledWorkflowStates).toHaveBeenCalledTimes(2);
     });
 
+    it('does nothing, without retrying, when Workflows is not available', async () => {
+      client.listInstalledWorkflowStates.mockRejectedValue(
+        new Error('Workflows is not available in this environment')
+      );
+
+      await expect(
+        createService(workflowsManagement).installMissingBatchWorkflows()
+      ).resolves.toBeUndefined();
+
+      expect(client.listInstalledWorkflowStates).toHaveBeenCalledTimes(1);
+      expect(client.install).not.toHaveBeenCalled();
+    });
+
     it('rejects when a batch install fails', async () => {
       client.listInstalledWorkflowStates.mockResolvedValue([
         state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, { instanceKey: suffix }),

@@ -102,7 +102,8 @@ export interface DreamingScheduleService {
    * Installs the dreaming and relationships batch workflows that an installed workflow lacks, from
    * the values it was installed with, and confirms each is stored. A batch workflow that is already
    * installed is left as it is. Rejects when an install fails or does not store the workflow, so a
-   * caller can hold back the upgrade of the workflows that run them.
+   * caller can hold back the upgrade of the workflows that run them. Does nothing when Workflows is
+   * not available.
    */
   installMissingBatchWorkflows(): Promise<void>;
   /** Removes the dreaming and maintenance workflows of an AI index. */
@@ -192,6 +193,11 @@ const BATCH_DEFINITION_ID_BY_PARENT: ReadonlyMap<string, DreamingBatchDefinition
   [CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID],
   [CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID],
 ]);
+
+const WORKFLOWS_UNAVAILABLE_MESSAGE = 'Workflows is not available in this environment';
+
+const isWorkflowsUnavailableError = (error: unknown): boolean =>
+  error instanceof Error && error.message === WORKFLOWS_UNAVAILABLE_MESSAGE;
 
 const LISTING_RETRIES = 5;
 const LISTING_RETRY_MS = 2000;
@@ -499,10 +505,24 @@ export const createDreamingScheduleService = ({
 
     async installMissingBatchWorkflows() {
       const client = await getManagedWorkflowsClient();
-      const states = await pRetry(() => client.listInstalledWorkflowStates(), {
-        retries: LISTING_RETRIES,
-        minTimeout: LISTING_RETRY_MS,
-      });
+      let states: Awaited<ReturnType<typeof client.listInstalledWorkflowStates>>;
+      try {
+        states = await pRetry(() => client.listInstalledWorkflowStates(), {
+          retries: LISTING_RETRIES,
+          minTimeout: LISTING_RETRY_MS,
+          onFailedAttempt: (error) => {
+            if (isWorkflowsUnavailableError(error)) {
+              throw error;
+            }
+          },
+        });
+      } catch (error) {
+        if (isWorkflowsUnavailableError(error)) {
+          log.debug(() => 'Workflows is not available, so there are no batch workflows to install');
+          return;
+        }
+        throw error;
+      }
       for (const { definitionId, spaceId, templateValues } of states) {
         const batchDefinitionId = definitionId
           ? BATCH_DEFINITION_ID_BY_PARENT.get(definitionId)
