@@ -58,6 +58,10 @@ test.describe(
       await expect(digitalExperience.otelOverviewTopPages).toContainText('1.20 s');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('Safari');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('iPhone');
+      // The fixture's page loads are from Germany and France, by their ISO codes, listed in the
+      // map's panel once the list is picked.
+      await digitalExperience.otelOverviewAudienceListView.click();
+      await expect(digitalExperience.otelOverviewCountries).toContainText('Germany');
       await expect(digitalExperience.otelOverviewTopClicks).toContainText('#add-to-cart');
     });
 
@@ -771,11 +775,12 @@ test.describe(
         })
         .toBeLessThan(2);
 
-      // The last chart reaches the bottom of the panel, minus its padding, instead of leaving room.
+      // The last chart, the sessions, reaches the bottom of the panel, minus its padding, instead of
+      // leaving room.
       await expect
         .poll(async () => {
           const trends = await digitalExperience.otelOverviewTrends.boundingBox();
-          const lastRow = await digitalExperience.otelOverviewLoadTimeTrend.boundingBox();
+          const lastRow = await digitalExperience.otelOverviewSessionsTrend.boundingBox();
           return (
             (trends?.y ?? 0) + (trends?.height ?? 0) - ((lastRow?.y ?? 0) + (lastRow?.height ?? 0))
           );

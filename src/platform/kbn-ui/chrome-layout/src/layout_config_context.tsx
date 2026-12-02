@@ -27,6 +27,7 @@ export type LayoutConfig = Pick<
   | 'applicationBottomBarHeight'
   | 'applicationMarginTop'
   | 'applicationMarginBottom'
+  | 'applicationMarginLeft'
   | 'applicationMarginRight'
 > & {
   appearance?: LayoutAppearance;

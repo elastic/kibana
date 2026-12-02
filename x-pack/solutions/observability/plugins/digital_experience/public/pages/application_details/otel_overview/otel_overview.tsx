@@ -6,6 +6,7 @@
  */
 
 import React, { useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiSpacer, useEuiTheme } from '@elastic/eui';
 import { omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
@@ -48,6 +49,7 @@ import { ERRORS_FETCH_ERROR_TITLE } from '../../errors/errors_tab';
 import type { ApplicationErrors } from '../../errors/hooks/use_application_errors';
 import { useApplicationErrors } from '../../errors/hooks/use_application_errors';
 import { AllFiltersFlyout } from './components/all_filters_flyout';
+import { AudienceMapPanel } from './components/audience_map_panel';
 import { BreakdownsPanel } from './components/breakdowns_panel';
 import { EntryPagesPanel } from './components/entry_pages_panel';
 import { CoreWebVitalsPanel } from './components/core_web_vitals_panel';
@@ -55,6 +57,8 @@ import { FrustrationPanel } from './components/frustration_panel';
 import { OverviewFilterPills } from './components/overview_filters';
 import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
+import { SegmentsPanel } from './components/segments_panel';
+import { SessionsTrend } from './components/sessions_trend_chart';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
 import { TopPagesPanel } from './components/top_pages_panel';
@@ -159,6 +163,7 @@ function OverviewPanels({
   discoverHrefs,
   isLoading,
   onTimeRangeSelect,
+  sessionsTrend,
 }: {
   overview: Omit<ApplicationOverview, 'trendHistogram'>;
   /** `undefined` until the first response. */
@@ -170,6 +175,8 @@ function OverviewPanels({
   discoverHrefs: OverviewDiscoverHrefs;
   isLoading: boolean;
   onTimeRangeSelect: TimeRangeSelect;
+  /** A row under the trends, with a query of its own. */
+  sessionsTrend: ReactNode;
 }) {
   return (
     <>
@@ -189,7 +196,9 @@ function OverviewPanels({
             discoverHrefs={discoverHrefs}
             isLoading={isLoading}
             onTimeRangeSelect={onTimeRangeSelect}
-          />
+          >
+            {sessionsTrend}
+          </OverviewTrends>
         </EuiFlexItem>
       </EuiFlexGroup>
     </>
@@ -261,6 +270,13 @@ function UsageAndErrorsPanels({
             breakdowns={breakdowns}
             isLoading={isLoading}
             sessionsHref={sessionsHref}
+            filters={filters}
+            onSelectFilter={onSelectFilter}
+          />
+          <EuiSpacer size="m" />
+          <SegmentsPanel
+            breakdowns={breakdowns}
+            isLoading={isLoading}
             filters={filters}
             onSelectFilter={onSelectFilter}
           />
@@ -346,6 +362,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const searchParams = useOverviewSearchParams();
   const formatters = useFormatters();
   const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
+  const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   // Refresh reloads the Lens chart through this, as its range doesn't change for a relative one.
   const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
   // In the URL, so a reload or Share keeps it; the application page's header toggles it.
@@ -359,7 +376,10 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     () => kpisRequestOf(searchParams, percentileParam),
     [searchParams, percentileParam]
   );
-  const usageRequest = useMemo(() => usageRequestOf(searchParams), [searchParams]);
+  const usageRequest = useMemo(
+    () => usageRequestOf(searchParams, { withSegments: true }),
+    [searchParams]
+  );
   const overview = useApplicationData(serviceName, overviewRequest);
   const kpis = useApplicationData(serviceName, kpisRequest);
   const usage = useApplicationData(serviceName, usageRequest);
@@ -467,10 +487,35 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           discoverHrefs={discoverHrefs}
           isLoading={overview.isLoading}
           onTimeRangeSelect={setTimeRange}
+          // A row of the Trends panel, so it goes with the panel when the Overview request fails; its own
+          // Lens query loads and refreshes apart from that request.
+          sessionsTrend={
+            <SessionsTrend
+              serviceName={serviceName}
+              lastReloadRequestTime={lastReloadRequestTime}
+            />
+          }
         />
       )}
       {/* Its own Lens query, so it loads, fails and refreshes apart from the Overview's request. */}
       <VitalsTrendPanel serviceName={serviceName} lastReloadRequestTime={lastReloadRequestTime} />
+      <EuiSpacer size="m" />
+      {/* Its own Lens query, so it loads, fails and refreshes apart from the rest; the list is the usage's. */}
+      <AudienceMapPanel
+        serviceName={serviceName}
+        // Drawn while the usage loads or fails: it says there is no country once it knows.
+        hasCountryData={
+          usage.isLoading || usage.error ? undefined : usage.response?.hasCountryVitals === true
+        }
+        countries={usage.response?.breakdowns.countries ?? EMPTY_USAGE.breakdowns.countries}
+        totalPageLoads={usage.response?.breakdowns.pageLoads ?? 0}
+        isUsageLoading={usage.isLoading}
+        usageError={usage.error}
+        onRetryUsage={usage.refresh}
+        sessionsHref={sessionsHref}
+        onSelectFilter={selectFilterValue}
+        lastReloadRequestTime={lastReloadRequestTime}
+      />
       <EuiSpacer size="m" />
       <UsageAndErrorsPanels
         serviceName={serviceName}
