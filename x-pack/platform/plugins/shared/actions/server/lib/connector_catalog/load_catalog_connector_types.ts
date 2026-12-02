@@ -8,6 +8,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { ActionTypeRegistry } from '../../action_type_registry';
 import { ensureSufficientLicense } from '../ensure_sufficient_license';
+import { isExactSpecVersion } from '../resolve_connector_spec_version';
 import { getErrorMessage } from './get_error_message';
 import type {
   CatalogActionType,
@@ -15,8 +16,6 @@ import type {
   ConnectorCatalogStorage,
   StoredCatalogDefinition,
 } from './types';
-
-const VERSION_PATTERN = /^\d+(\.\d+)*$/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
@@ -43,7 +42,7 @@ const parseManifestRows = (raw: string, logger: Logger): CatalogDefinitionRef[] 
     if (typeof id !== 'string' || id === '') {
       return [];
     }
-    if (typeof version !== 'string' || !VERSION_PATTERN.test(version)) {
+    if (typeof version !== 'string' || !isExactSpecVersion(version)) {
       return [];
     }
     return [{ id, version }];
