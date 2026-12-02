@@ -39,7 +39,7 @@ export const ATTRIBUTION_TITLE = i18n.translate(
 );
 export const SIGNED_IN_AS_LABEL = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.signedInAs',
-  { defaultMessage: 'Signed in as' }
+  { defaultMessage: 'Requester' }
 );
 export const HOST_LABEL = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.host',
@@ -51,7 +51,63 @@ export const RUNS_AS_LABEL = i18n.translate(
 );
 export const NO_SIGNED_IN_ACCOUNT = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.noSignedInAccount',
-  { defaultMessage: 'No signed-in account' }
+  { defaultMessage: 'No requester' }
+);
+export const AGENT_RISK_LABEL = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.agentRisk',
+  { defaultMessage: "Agent's risk" }
+);
+export const PERSON_RISK_LABEL = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.personRisk',
+  { defaultMessage: "Person's risk" }
+);
+export const LINKED_BY_EMAIL_RULE = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.linkedByEmailRule',
+  { defaultMessage: 'Linked by the email rule (email_exact_match)' }
+);
+export const AUTHENTICATED_BY_VENDOR = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.authenticatedByVendor',
+  { defaultMessage: 'Authenticated by the vendor' }
+);
+export const NOT_LINKED_TO_PERSON = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.notLinked',
+  { defaultMessage: 'Not linked to a person' }
+);
+export const REPORTED_BY_DEFEND = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.reportedByDefend',
+  { defaultMessage: 'Reported by Elastic Defend' }
+);
+export const USERS_WITH_EMAIL_TITLE = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.usersWithEmail.title',
+  { defaultMessage: 'Users with this email' }
+);
+export const USERS_WITH_EMAIL_NOTE = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.usersWithEmail.note',
+  { defaultMessage: 'Matched by email when you opened this. Not linked in Entity Store.' }
+);
+export const USERS_WITH_EMAIL_NONE = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.usersWithEmail.none',
+  { defaultMessage: 'No user has this email.' }
+);
+export const USERS_WITH_EMAIL_SEVERAL = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.usersWithEmail.several',
+  { defaultMessage: 'More than one user has this email, so none is picked.' }
+);
+export const USERS_WITH_EMAIL_FAILED = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.usersWithEmail.failed',
+  { defaultMessage: "Couldn't read the users with this email." }
+);
+export const OWNER_LABEL = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.owner',
+  { defaultMessage: 'Owner' }
+);
+export const OWNER_NO_SOURCE = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.ownerNoSource',
+  { defaultMessage: 'No source yet' }
+);
+export const INFERRED_FROM_COMMAND = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.inferredFromCommand',
+  { defaultMessage: 'Processes below: inferred from the command text' }
 );
 export const MFA_OFF = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.attribution.mfaOff',

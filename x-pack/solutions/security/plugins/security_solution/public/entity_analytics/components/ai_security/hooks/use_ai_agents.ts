@@ -25,7 +25,9 @@ import {
   buildAgentAlertsQuery,
   buildAgentContextQuery,
   buildAgentInventoryQuery,
+  buildAgentsForAccountsQuery,
   buildEntitiesByIdQuery,
+  buildGroupQuery,
   buildSignedInAsQuery,
 } from '../queries/agent_queries';
 import {
@@ -42,7 +44,6 @@ import type {
   AgentIdentity,
   AgentInventoryRow,
   AgentRow,
-  InventoryPerson,
 } from '../types';
 import {
   firstString,
@@ -50,6 +51,7 @@ import {
   getSignedInAccounts,
   toNumber,
   toStringArray,
+  type AccountLookup,
 } from '../utils';
 
 export type SearchService = DataPublicPluginStart['search'];
@@ -115,33 +117,60 @@ export interface AgentInventory {
   readonly alertsUnavailable: boolean;
 }
 
-/** The agents and the resolved people they act for. A failed people read leaves the raw emails. */
-const readAgentsAndPeople = async (
+/**
+ * The agents, the user row of each agent's account, and the person that row is linked to. The agent
+ * names the account's user ID, the row's `resolution.resolved_to` names the person, and that is the
+ * only way a person is found. A failed read of either leaves the accounts without a person.
+ */
+const readAgentsAndAccounts = async (
   search: SearchService,
   space: string,
   signal?: AbortSignal
-): Promise<{ agents: AgentRow[]; peopleById: Map<string, InventoryPerson> }> => {
+): Promise<{ agents: AgentRow[]; accountsById: Map<string, AccountLookup> }> => {
   const agents = (await esqlRecords(search, buildAgentInventoryQuery(space), 'inventory', signal))
     .map(toAgentRow)
     .filter(isDefined);
-  const personIds = Array.from(new Set(agents.flatMap((agent) => agent.accountIds)));
-  const people = personIds.length
-    ? await optionalRecords(
-        search,
-        buildEntitiesByIdQuery(space, personIds, personIds.length),
-        'people',
-        signal
-      )
-    : { records: [] };
-  return {
-    agents,
-    peopleById: new Map(
-      people.records
-        .map(toInventoryPerson)
-        .filter(isDefined)
-        .map((person) => [person.entityId, person])
-    ),
-  };
+  const accountIds = Array.from(new Set(agents.flatMap((agent) => agent.accountIds)));
+  const accountRecords = accountIds.length
+    ? (
+        await optionalRecords(
+          search,
+          buildEntitiesByIdQuery(space, accountIds, accountIds.length),
+          'accounts',
+          signal
+        )
+      ).records
+    : [];
+  const accountRows = accountRecords.map(toRelatedEntity).filter(isDefined);
+  const targetIds = Array.from(
+    new Set(accountRows.flatMap((row) => row.resolvedTo.slice(0, 1)))
+  ).filter((id) => !accountIds.includes(id));
+  const targetRecords = targetIds.length
+    ? (
+        await optionalRecords(
+          search,
+          buildEntitiesByIdQuery(space, targetIds, targetIds.length),
+          'people',
+          signal
+        )
+      ).records
+    : [];
+  const recordsById = new Map(
+    [...accountRecords, ...targetRecords].map((record) => [
+      firstString(record['entity.id']),
+      record,
+    ])
+  );
+  const accountsById = new Map<string, AccountLookup>(
+    accountIds.map((id) => {
+      const row = accountRows.find((candidate) => candidate.entityId === id);
+      // A row other rows resolve to is the person's target itself, and carries the group's risk.
+      const personId = row?.resolvedTo[0] ?? (row?.groupRiskScore !== undefined ? id : undefined);
+      const record = personId ? recordsById.get(personId) : undefined;
+      return [id, { hasRow: !!row, person: record ? toInventoryPerson(record) : undefined }];
+    })
+  );
+  return { agents, accountsById };
 };
 
 /** One row per agent install in the space, with its open alert count and the people it acts for. */
@@ -153,8 +182,8 @@ export const useAiAgentsInventory = () => {
     enabled: !!spaceId,
     queryFn: async ({ signal }): Promise<AgentInventory> => {
       const space = spaceId ?? 'default';
-      const [{ agents, peopleById }, alerts] = await Promise.all([
-        readAgentsAndPeople(data.search, space, signal),
+      const [{ agents, accountsById }, alerts] = await Promise.all([
+        readAgentsAndAccounts(data.search, space, signal),
         optionalRecords(data.search, buildAgentAlertCountsQuery(space), 'alert_counts', signal),
       ]);
       const alertCounts = new Map(
@@ -174,7 +203,7 @@ export const useAiAgentsInventory = () => {
             alertCount: counts?.open ?? 0,
             recentSevereAlertCount: counts?.recentCritical ?? 0,
           };
-          return { ...row, accounts: getSignedInAccounts(row, peopleById) };
+          return { ...row, accounts: getSignedInAccounts(row, accountsById) };
         }),
         alertsUnavailable: alerts.failed,
       };
@@ -208,7 +237,6 @@ export const useAiAgentContext = (entityId: string) => {
           buildAgentContextQuery({
             spaceId: space,
             identity,
-            accountEmails: agent?.accountEmails ?? [],
             accountIds: agent?.accountIds ?? [],
             dependsOnIds: agent?.dependsOnIds ?? [],
           }),
@@ -225,27 +253,49 @@ export const useAiAgentContext = (entityId: string) => {
               signal
             ),
       ]);
-      const related = relatedRecords.map(toRelatedEntity).filter(isDefined);
+      const direct = relatedRecords.map(toRelatedEntity).filter(isDefined);
 
-      const knownIds = new Set(related.map((row) => row.entityId));
-      const missingTargets = Array.from(
-        new Set(related.flatMap((row) => row.resolvedTo).filter((id) => !knownIds.has(id)))
+      // The person's group: the target the account row is linked to, and every row linked to it.
+      // The agents of those rows work for the same person.
+      const accountIds = agent?.accountIds ?? [];
+      const targetIds = Array.from(
+        new Set([
+          ...accountIds,
+          ...direct
+            .filter((row) => accountIds.includes(row.entityId))
+            .flatMap((row) => row.resolvedTo.slice(0, 1)),
+        ])
       );
-      const targets = missingTargets.length
-        ? await esqlRecords(
-            data.search,
-            buildEntitiesByIdQuery(space, missingTargets),
-            'targets',
-            signal
-          )
+      const groupRows = targetIds.length
+        ? (await optionalRecords(data.search, buildGroupQuery(space, targetIds), 'group', signal))
+            .records
         : [];
+      const group = groupRows.map(toRelatedEntity).filter(isDefined);
+      const groupIds = Array.from(new Set([...targetIds, ...group.map((row) => row.entityId)]));
+      const sameAccountAgents = groupIds.length
+        ? (
+            await optionalRecords(
+              data.search,
+              buildAgentsForAccountsQuery(space, groupIds),
+              'group_agents',
+              signal
+            )
+          ).records
+        : [];
+      const related = Array.from(
+        new Map(
+          [...direct, ...group, ...sameAccountAgents.map(toRelatedEntity).filter(isDefined)].map(
+            (row) => [row.entityId, row]
+          )
+        ).values()
+      );
 
       return {
         identity,
         ...buildAgentContext({
           identity,
           agent,
-          related: [...related, ...targets.map(toRelatedEntity).filter(isDefined)],
+          related,
           signedInAs: firstString(signedInRecords.records[0]?.['process.ai_agent.email']),
           signedInAt: firstString(signedInRecords.records[0]?.['@timestamp']),
         }),

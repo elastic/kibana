@@ -59,6 +59,7 @@ import {
   NO_WATCHLISTS_REASON,
   COLUMN_WATCHLISTS,
   HOST_CRITICALITY_TOOLTIP,
+  LINK_REPORTED_BY_DEFEND,
   OPEN_FLYOUT,
   WATCHLISTS_OVERFLOW_TITLE,
 } from '../translations';
@@ -82,7 +83,8 @@ const getLastSeen = (row: AgentInventoryRow): string | undefined =>
 
 const accountTooltip = (account: SignedInAccount): string => {
   const emails = getAccountEmails(account).join(', ');
-  return account.person && emails ? `${account.person.name} (${emails})` : emails;
+  const text = account.person && emails ? `${account.person.name} (${emails})` : emails;
+  return account.hasAccountRow ? text : `${text}. ${LINK_REPORTED_BY_DEFEND}`;
 };
 
 /** Who the agent belongs to: the first account, and a count of the rest. Part of the Agent cell. */
@@ -262,6 +264,17 @@ export const AiAgentsTable = memo(
                     <PersonText accounts={row.accounts} />
                   </EuiFlexGroup>
                 </EuiFlexItem>
+                {row.accounts[0] && !row.accounts[0].hasAccountRow && (
+                  <EuiFlexItem grow={false}>
+                    <EuiText
+                      size="xs"
+                      color="subdued"
+                      data-test-subj="aiAgentsTableReportedByDefend"
+                    >
+                      {LINK_REPORTED_BY_DEFEND}
+                    </EuiText>
+                  </EuiFlexItem>
+                )}
                 {badges.length > 0 && (
                   <EuiFlexItem grow={false}>
                     <EuiFlexGroup gutterSize="xs" responsive={false} wrap>

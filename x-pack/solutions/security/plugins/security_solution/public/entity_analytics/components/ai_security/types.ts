@@ -30,9 +30,12 @@ export interface AgentRow extends AgentIdentity {
   readonly riskScore?: number;
   readonly criticality?: CriticalityLevelWithUnassigned;
   readonly watchlistIds: readonly string[];
-  /** Accounts this install has used (`acts_on_behalf_of` raw emails). The set never shrinks. */
+  /** The account's email as its source reported it (`user.email` on the row). An install has none. */
   readonly accountEmails: readonly string[];
-  /** Resolved person IDs, once a maintainer writes them. */
+  /**
+   * The user ID of the account the agent works for (`acts_on_behalf_of.ids`), which the agent
+   * definition builds at extraction. The row may not exist: a Defend-only customer has none.
+   */
   readonly accountIds: readonly string[];
   readonly dependsOnIds: readonly string[];
   readonly dataSources: readonly string[];
@@ -73,11 +76,14 @@ export interface InventoryPerson {
   readonly watchlistIds: readonly string[];
 }
 
-/** One account an install signed in with: the resolved person when the store has one. */
+/** The account an agent works for: its email, and the person the store has linked it to, if any. */
 export interface SignedInAccount {
+  /** The person: the resolution target of the account's user row. Absent when nothing is linked. */
   readonly person?: InventoryPerson;
-  /** The raw emails on the agent row that belong to this account. */
+  /** The account's email as its source reported it. */
   readonly emails: readonly string[];
+  /** False when the store has no user row for the account, which is what a Defend-only customer has. */
+  readonly hasAccountRow: boolean;
 }
 
 export interface AgentInventoryRow extends AgentRow {
@@ -108,20 +114,36 @@ export interface RelatedEntity {
   readonly criticality?: CriticalityLevelWithUnassigned;
   readonly watchlistIds: readonly string[];
   readonly resolvedTo: readonly string[];
-  readonly accountEmails: readonly string[];
+  /** The risk of the row's whole resolution group, which the store keeps on the group's target. */
+  readonly groupRiskLevel?: RiskSeverity;
+  readonly groupRiskScore?: number;
   readonly accountIds: readonly string[];
   readonly ownsInferredIds: readonly string[];
   readonly agentName?: string;
   readonly mfaEnabled?: boolean;
 }
 
-/** The person an agent acts for, from one of its accounts. */
+/** One account an agent works for, and the person the store links it to. */
 export interface AgentPerson {
+  /** The account's email, as its source reported it. */
   readonly email: string;
-  /** User rows for the email, with the resolution target first when one is known. */
-  readonly rows: readonly RelatedEntity[];
+  /** The account's user ID, which the agent names. */
+  readonly accountId?: string;
+  /** The account's user row. Absent for a Defend-only customer, whose account has none. */
+  readonly accountRow?: RelatedEntity;
+  /** The person: the account row's resolution target. Absent when nothing is linked. */
   readonly primary?: RelatedEntity;
+  /** The account row and the person's rows, the person first. */
+  readonly rows: readonly RelatedEntity[];
   readonly watchlistIds: readonly string[];
+}
+
+/** A user row whose email matches an account's, shown through its resolution target. */
+export interface UserWithEmail {
+  /** The person: the resolution target of the matched rows, or the row itself when none. */
+  readonly target: RelatedEntity;
+  /** The matched rows that resolve to it. */
+  readonly matchedIds: readonly string[];
 }
 
 export interface AgentContext {
@@ -130,6 +152,7 @@ export interface AgentContext {
   readonly runsAs?: RelatedEntity;
   readonly people: readonly AgentPerson[];
   readonly otherAgentsOnHost: readonly RelatedEntity[];
+  /** Other agents that work for the same person, by the store's resolution of their accounts. */
   readonly otherInstallsOnAccount: readonly RelatedEntity[];
   /** Newest `process.ai_agent.email` on the agent's own events. */
   readonly signedInAs?: string;

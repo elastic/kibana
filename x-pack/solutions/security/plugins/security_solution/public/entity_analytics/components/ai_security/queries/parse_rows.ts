@@ -49,9 +49,8 @@ export const toRelatedEntity = (row: EsqlRecord): RelatedEntity | undefined => {
     criticality: toCriticality(row['asset.criticality']),
     watchlistIds: toStringArray(row['entity.attributes.watchlists']),
     resolvedTo: toStringArray(row['entity.relationships.resolution.resolved_to']),
-    accountEmails: toStringArray(
-      row['entity.relationships.acts_on_behalf_of.raw_identifiers.user.email']
-    ),
+    groupRiskLevel: toRiskLevel(row['entity.relationships.resolution.risk.calculated_level']),
+    groupRiskScore: toNumber(row['entity.relationships.resolution.risk.calculated_score_norm']),
     accountIds: toStringArray(row['entity.relationships.acts_on_behalf_of.ids']),
     ownsInferredIds: toStringArray(row['entity.relationships.owns_inferred.ids']),
     agentName: firstString(row['process.ai_agent.name']),
@@ -103,9 +102,7 @@ export const toAgentRow = (row: EsqlRecord): AgentRow | undefined => {
     riskScore: toNumber(row['entity.risk.calculated_score_norm']),
     criticality: toCriticality(row['asset.criticality']),
     watchlistIds: toStringArray(row['entity.attributes.watchlists']),
-    accountEmails: toStringArray(
-      row['entity.relationships.acts_on_behalf_of.raw_identifiers.user.email']
-    ),
+    accountEmails: isAccountRow ? toStringArray(row['user.email']) : [],
     accountIds: toStringArray(row['entity.relationships.acts_on_behalf_of.ids']),
     dependsOnIds: toStringArray(row['entity.relationships.depends_on.ids']),
     dataSources: toStringArray(row['entity.source']),

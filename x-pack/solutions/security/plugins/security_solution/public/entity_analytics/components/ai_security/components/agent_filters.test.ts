@@ -142,13 +142,13 @@ describe('filterBySearch', () => {
     row({
       entityId: 'avery-install',
       accountEmails: ['aquinn@example.com'],
-      accounts: [{ person: avery, emails: ['aquinn@example.com'] }],
+      accounts: [{ person: avery, emails: ['aquinn@example.com'], hasAccountRow: true }],
     }),
     row({
       entityId: 'other',
       hostName: 'ci-build',
       watchlistIds: ['departing'],
-      accounts: [{ emails: ['sam@example.com'] }],
+      accounts: [{ emails: ['sam@example.com'], hasAccountRow: true }],
     }),
   ];
   const ids = (query: string) => filterBySearch(rows, query, lookup).map((r) => r.entityId);

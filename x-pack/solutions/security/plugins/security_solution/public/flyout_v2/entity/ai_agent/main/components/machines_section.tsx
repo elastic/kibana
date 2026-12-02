@@ -14,7 +14,7 @@ import { ExpandablePanel } from '../../../../shared/components/expandable_panel'
 import type { AgentSession } from '../../../../../entity_analytics/components/ai_security/activity/types';
 import type { SessionsState } from '../../../../../entity_analytics/components/ai_security/sessions/sessions_state';
 import { AI_AGENT_TEST_IDS } from '../test_ids';
-import { ACCOUNT_SESSIONS_STATE } from '../translations';
+import { ACCOUNT_SESSIONS_STATE, REPORTED_BY_DEFEND } from '../translations';
 
 export interface MachineLine {
   readonly key: string;
@@ -146,13 +146,18 @@ export const MachinesSection = memo(({ sessions, state, installMachine }: Machin
     );
   } else {
     body = (
-      <EuiBasicTable<MachineLine>
-        tableCaption={TITLE}
-        items={machines}
-        columns={columns}
-        tableLayout="fixed"
-        compressed
-      />
+      <>
+        <EuiBasicTable<MachineLine>
+          tableCaption={TITLE}
+          items={machines}
+          columns={columns}
+          tableLayout="fixed"
+          compressed
+        />
+        <EuiText size="xs" color="subdued" data-test-subj={AI_AGENT_TEST_IDS.reportedByDefend}>
+          {REPORTED_BY_DEFEND}
+        </EuiText>
+      </>
     );
   }
   return (

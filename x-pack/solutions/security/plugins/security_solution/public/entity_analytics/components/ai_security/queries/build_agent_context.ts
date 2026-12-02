@@ -17,15 +17,17 @@ export interface BuildAgentContextParams {
   readonly signedInAt?: string;
 }
 
-const isPersonRow = (row: RelatedEntity): boolean =>
-  row.engineType === 'user' && row.namespace !== 'local';
+const unique = <T>(values: readonly T[]): T[] => Array.from(new Set(values));
 
-const lower = (value: string | undefined): string | undefined => value?.toLowerCase();
+/** `user:{email}@{tool}`: the email in an account's user ID, when no source gave it. */
+const emailOfAccountId = (accountId: string): string =>
+  accountId.slice('user:'.length, accountId.lastIndexOf('@'));
 
 /**
- * Joins the agent to its wider context. People come from the resolved `acts_on_behalf_of.ids`
- * when a maintainer wrote them, and otherwise from the raw emails matched on `user.email` at query
- * time. A row resolved into another (`resolution.resolved_to`) gives way to its target.
+ * Joins the agent to its wider context. The agent names its account's user ID, the account's row
+ * says which person the store linked it to (`resolution.resolved_to`), and that person is the
+ * resolution target. Nothing here compares an email: an account with no row, or with no link, has
+ * no person.
  */
 export const buildAgentContext = ({
   identity,
@@ -50,55 +52,38 @@ export const buildAgentContext = ({
     : undefined;
 
   const accountIds = agent?.accountIds ?? [];
-  const accountEmails = agent?.accountEmails ?? [];
-  const resolvedPeople = accountIds
-    .map((id) => byId.get(id))
-    .filter((row): row is RelatedEntity => !!row);
-  const emails = Array.from(
-    new Set([
-      ...accountEmails,
-      ...resolvedPeople.map((row) => row.email).filter((email): email is string => !!email),
-    ])
-  );
-
-  const people: AgentPerson[] = emails.map((email) => {
-    const rows = related.filter(
-      (row) =>
-        isPersonRow(row) && (lower(row.email) === lower(email) || accountIds.includes(row.entityId))
-    );
-    const emailRows = rows.filter((row) => lower(row.email) === lower(email));
-    const resolvedTarget = emailRows
-      .flatMap((row) => row.resolvedTo)
-      .map((id) => byId.get(id))
-      .find((row): row is RelatedEntity => !!row);
-    const primary =
-      emailRows.find((row) => accountIds.includes(row.entityId)) ??
-      resolvedTarget ??
-      emailRows.find((row) => row.resolvedTo.length === 0) ??
-      emailRows[0];
-    const personRows = Array.from(
-      new Set([
-        ...(primary ? [primary] : []),
-        ...emailRows,
-        ...(resolvedTarget ? [resolvedTarget] : []),
-      ])
-    );
+  const people: AgentPerson[] = accountIds.map((accountId) => {
+    const accountRow = byId.get(accountId);
+    const target = accountRow?.resolvedTo[0] ? byId.get(accountRow.resolvedTo[0]) : undefined;
+    // A row other rows resolve to is the person's target itself, and carries the group's risk.
+    const primary = target ?? (accountRow?.groupRiskScore !== undefined ? accountRow : undefined);
+    const rows = unique([primary, accountRow].filter((row): row is RelatedEntity => !!row));
     return {
-      email,
-      rows: personRows,
+      email: agent?.accountEmails[0] ?? accountRow?.email ?? emailOfAccountId(accountId),
+      accountId,
+      accountRow,
       primary,
-      watchlistIds: Array.from(new Set(personRows.flatMap((row) => row.watchlistIds))),
+      rows,
+      watchlistIds: unique(rows.flatMap((row) => row.watchlistIds)),
     };
   });
 
+  // The person's group: the targets and every row resolved to them. An agent whose account is in it
+  // works for the same person, through another tool or on another machine.
+  const groupIds = new Set([
+    ...accountIds,
+    ...people.flatMap((person) => person.rows.map((row) => row.entityId)),
+    ...related
+      .filter(
+        (row) => row.engineType === 'user' && row.resolvedTo.some((id) => groupHasId(people, id))
+      )
+      .map((row) => row.entityId),
+  ]);
   const agentRows = related.filter(
     (row) => row.engineType === AI_AGENT_ENGINE_TYPE && row.entityId !== identity.entityId
   );
-  const emailSet = new Set(accountEmails.map(lower));
-  const otherInstallsOnAccount = agentRows.filter(
-    (row) =>
-      row.accountEmails.some((email) => emailSet.has(lower(email))) ||
-      row.accountIds.some((id) => accountIds.includes(id))
+  const otherInstallsOnAccount = agentRows.filter((row) =>
+    row.accountIds.some((id) => groupIds.has(id))
   );
 
   return {
@@ -112,3 +97,6 @@ export const buildAgentContext = ({
     signedInAt: signedInAs ? signedInAt : undefined,
   };
 };
+
+const groupHasId = (people: readonly AgentPerson[], id: string): boolean =>
+  people.some((person) => person.primary?.entityId === id || person.accountId === id);

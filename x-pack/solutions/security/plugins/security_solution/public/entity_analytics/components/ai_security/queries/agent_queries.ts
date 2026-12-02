@@ -40,8 +40,10 @@ export const ENTITY_ROW_COLUMNS = [
   'entity.risk.calculated_score_norm',
   'asset.criticality',
   'entity.attributes.watchlists',
-  'entity.relationships.acts_on_behalf_of.raw_identifiers.user.email',
   'entity.relationships.acts_on_behalf_of.ids',
+  'entity.relationships.resolution.resolved_to',
+  'entity.relationships.resolution.risk.calculated_level',
+  'entity.relationships.resolution.risk.calculated_score_norm',
   'entity.relationships.depends_on.ids',
   'entity.relationships.owns_inferred.ids',
   'process.ai_agent.name',
@@ -54,8 +56,6 @@ export const ENTITY_ROW_COLUMNS = [
   'entity.attributes.mfa_enabled',
   ...Object.keys(AI_AGENT_CONTEXT_FIELD_TYPES).map((key) => `${AI_AGENT_CONTEXT_FIELD}.${key}`),
 ] as const;
-
-const ACCOUNT_EMAILS_FIELD = 'entity.relationships.acts_on_behalf_of.raw_identifiers.user.email';
 
 /** `field` holds any of `values`. `IN` returns null on multi-valued fields, so this ORs `MV_CONTAINS`. */
 const anyOf = (field: string, values: readonly string[]): string =>
@@ -96,20 +96,19 @@ export const buildAgentAlertCountsQuery = (spaceId: string): string =>
 export interface AgentContextQueryParams {
   readonly spaceId: string;
   readonly identity: AgentIdentity;
-  readonly accountEmails: readonly string[];
   readonly accountIds: readonly string[];
   readonly dependsOnIds: readonly string[];
 }
 
 /**
  * Every row that gives the agent context: the agent itself, its host, the local user it runs as,
- * the people behind its accounts (by resolved ID or by `user.email`), other agents on the host
- * and other installs that used the same accounts.
+ * the user rows of its account, other agents on the host and other agents that name the same
+ * account. Nothing here matches on an email: the agent names its account's user ID, and the
+ * store's resolution says who that account is.
  */
 export const buildAgentContextQuery = ({
   spaceId,
   identity,
-  accountEmails,
   accountIds,
   dependsOnIds,
 }: AgentContextQueryParams): string => {
@@ -137,15 +136,6 @@ export const buildAgentContextQuery = ({
         ]
       : []),
   ];
-  if (accountEmails.length > 0) {
-    conditions.push(
-      `(entity.EngineMetadata.Type == "user" AND ${anyOf('user.email', accountEmails)})`,
-      `(entity.EngineMetadata.Type == "${AI_AGENT_ENGINE_TYPE}" AND ${anyOf(
-        ACCOUNT_EMAILS_FIELD,
-        accountEmails
-      )})`
-    );
-  }
   if (accountIds.length > 0) {
     conditions.push(
       `(entity.EngineMetadata.Type == "${AI_AGENT_ENGINE_TYPE}" AND ${anyOf(
@@ -162,6 +152,56 @@ export const buildAgentContextQuery = ({
     '| LIMIT 500',
   ].join('\n');
 };
+
+/**
+ * The resolution group of each target: the targets, every user row resolved to them, and the agents
+ * that name any of those rows as their account. The group is what the store linked, so an agent of
+ * the same person through another tool is found without comparing an email.
+ */
+export const buildGroupQuery = (spaceId: string, targetIds: readonly string[]): string =>
+  [
+    SET_UNMAPPED_NULLIFY,
+    `FROM ${getEntityAlias(spaceId)}`,
+    `| WHERE entity.id IN (${toList(
+      targetIds
+    )}) OR (entity.EngineMetadata.Type == "user" AND entity.relationships.resolution.resolved_to IN (${toList(
+      targetIds
+    )}))`,
+    `| KEEP ${ENTITY_ROW_COLUMNS.join(', ')}`,
+    '| LIMIT 500',
+  ].join('\n');
+
+/** The agents whose account is any of these user rows. */
+export const buildAgentsForAccountsQuery = (
+  spaceId: string,
+  accountIds: readonly string[]
+): string =>
+  [
+    SET_UNMAPPED_NULLIFY,
+    `FROM ${getEntityAlias(spaceId)}`,
+    `| WHERE entity.EngineMetadata.Type == "${AI_AGENT_ENGINE_TYPE}" AND ${anyOf(
+      'entity.relationships.acts_on_behalf_of.ids',
+      accountIds
+    )}`,
+    `| KEEP ${ENTITY_ROW_COLUMNS.join(', ')}`,
+    '| LIMIT 500',
+  ].join('\n');
+
+/**
+ * The user rows whose email is this one, ignoring case. Read when the flyout of a Defend-only agent
+ * opens, to show who has that email. It is a lookup for the page to show and links nothing. The
+ * email field can hold several values, so the lower-cased column is searched with `MV_CONTAINS`.
+ */
+export const buildUsersWithEmailQuery = (spaceId: string, email: string): string =>
+  [
+    SET_UNMAPPED_NULLIFY,
+    `FROM ${getEntityAlias(spaceId)}`,
+    '| WHERE entity.EngineMetadata.Type == "user"',
+    '| EVAL email_lower = TO_LOWER(user.email)',
+    `| WHERE MV_CONTAINS(email_lower, ${escapeStringValue(email.toLowerCase())})`,
+    `| KEEP ${ENTITY_ROW_COLUMNS.join(', ')}`,
+    '| LIMIT 50',
+  ].join('\n');
 
 /** Rows by ID, used to follow `resolution.resolved_to` to the person's primary row. */
 export const buildEntitiesByIdQuery = (

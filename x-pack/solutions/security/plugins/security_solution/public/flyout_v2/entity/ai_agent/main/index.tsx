@@ -123,12 +123,9 @@ export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({
   }
 
   // One person's tool is named for the person, with their email under it.
-  const person = identity.isAccountRow
-    ? data?.people.find(
-        ({ email }) => email.toLowerCase() === getAccountEmail(entityId).toLowerCase()
-      )?.primary
-    : undefined;
-  const personName = person?.fullName;
+  // The person is the one the store linked the account to. An account with no link is named by its email.
+  const person = identity.isAccountRow ? data?.people[0]?.primary : undefined;
+  const personName = person?.fullName ?? person?.name;
   const title = getAgentTitle(identity, agent?.hostName, personName);
   const subtitle = identity.isAccountRow && personName ? getAccountEmail(entityId) : undefined;
 

@@ -26,7 +26,6 @@ const userRow = (mfaEnabled: boolean, source = 'okta'): RelatedEntity => ({
   mfaEnabled,
   watchlistIds: [],
   resolvedTo: [],
-  accountEmails: [],
   accountIds: [],
   ownsInferredIds: [],
 });

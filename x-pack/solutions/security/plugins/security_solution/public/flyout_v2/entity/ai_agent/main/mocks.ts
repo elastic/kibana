@@ -27,7 +27,7 @@ export const mockAgentRow: AgentRow = {
   lastSeen: '2026-11-26T10:00:00.000Z',
   watchlistIds: [],
   accountEmails: ['avery.quinn@example.com'],
-  accountIds: [],
+  accountIds: ['user:avery.quinn@example.com@claude_code'],
   dependsOnIds: ['host:host-1'],
   dataSources: [],
 };
@@ -37,7 +37,6 @@ export const mockRelatedRow = (
 ): RelatedEntity => ({
   watchlistIds: [],
   resolvedTo: [],
-  accountEmails: [],
   accountIds: [],
   ownsInferredIds: [],
   ...overrides,
@@ -62,21 +61,38 @@ export const mockAgentContext: AgentContext = {
   people: [
     {
       email: 'avery.quinn@example.com',
-      rows: [
-        mockRelatedRow({
-          entityId: 'user:avery.quinn@example.com@entra_id',
-          engineType: 'user',
-          email: 'avery.quinn@example.com',
-          mfaEnabled: false,
-        }),
-      ],
+      accountId: 'user:avery.quinn@example.com@claude_code',
+      accountRow: mockRelatedRow({
+        entityId: 'user:avery.quinn@example.com@claude_code',
+        engineType: 'user',
+        email: 'avery.quinn@example.com',
+        namespace: 'claude_code',
+        resolvedTo: ['user:avery.quinn@example.com@okta'],
+        mfaEnabled: false,
+      }),
       primary: mockRelatedRow({
         entityId: 'user:avery.quinn@example.com@okta',
         engineType: 'user',
         email: 'avery.quinn@example.com',
         fullName: 'Avery Quinn',
         userName: 'avery.quinn@example.com',
+        groupRiskScore: 41.2,
+        groupRiskLevel: 'Moderate',
       }),
+      rows: [
+        mockRelatedRow({
+          entityId: 'user:avery.quinn@example.com@okta',
+          engineType: 'user',
+          email: 'avery.quinn@example.com',
+          fullName: 'Avery Quinn',
+        }),
+        mockRelatedRow({
+          entityId: 'user:avery.quinn@example.com@claude_code',
+          engineType: 'user',
+          email: 'avery.quinn@example.com',
+          mfaEnabled: false,
+        }),
+      ],
       watchlistIds: ['departing-employees'],
     },
   ],

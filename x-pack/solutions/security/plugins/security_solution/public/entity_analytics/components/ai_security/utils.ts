@@ -184,43 +184,34 @@ export const getAgentTitle = (
 
 export const isClaudeCode = (agentName: string): boolean => agentName === 'claude_code';
 
+/** What the page reads about one account: whether its user row exists, and the person it is linked to. */
+export interface AccountLookup {
+  readonly hasRow: boolean;
+  readonly person?: InventoryPerson;
+}
+
 /**
- * The accounts an install signed in with. Each resolved person with a row is one account, and a raw
- * email joins the person whose row carries it. The maintainer resolves every ID from at least one
- * of the agent's emails, so one unclaimed email and one unclaimed person are the same account.
+ * The account an agent works for. The agent names the account's user ID, the page reads that row,
+ * and the person is the row's resolution target. An account whose row is missing, or not linked to
+ * anyone, has no person. No email is compared.
  */
 export const getSignedInAccounts = (
   { accountIds, accountEmails }: Pick<AgentRow, 'accountIds' | 'accountEmails'>,
-  peopleById: ReadonlyMap<string, InventoryPerson>
-): SignedInAccount[] => {
-  const people = Array.from(new Set(accountIds)).flatMap((id) => {
-    const person = peopleById.get(id);
-    return person ? [person] : [];
-  });
-  const emailsByPerson = new Map<string, string[]>(people.map((person) => [person.entityId, []]));
-  const unclaimedEmails: string[] = [];
-  accountEmails.forEach((email) => {
-    const owner = people.find((person) =>
-      person.emails.some((personEmail) => personEmail.toLowerCase() === email.toLowerCase())
-    );
-    if (owner) emailsByPerson.get(owner.entityId)?.push(email);
-    else unclaimedEmails.push(email);
-  });
-  const unclaimedPeople = people.filter(({ entityId }) => !emailsByPerson.get(entityId)?.length);
-  if (unclaimedPeople.length === 1 && unclaimedEmails.length === 1) {
-    emailsByPerson.set(unclaimedPeople[0].entityId, unclaimedEmails.splice(0, 1));
-  }
-  return [
-    ...people.map((person) => ({ person, emails: emailsByPerson.get(person.entityId) ?? [] })),
-    ...unclaimedEmails.map((email) => ({ emails: [email] })),
-  ];
-};
+  accountsById: ReadonlyMap<string, AccountLookup>
+): SignedInAccount[] =>
+  accountIds.length > 0
+    ? Array.from(new Set(accountIds)).map((id) => ({
+        person: accountsById.get(id)?.person,
+        emails: accountEmails,
+        hasAccountRow: accountsById.get(id)?.hasRow ?? false,
+      }))
+    : accountEmails.map((email) => ({ emails: [email], hasAccountRow: false }));
 
-/** What the "Signed in as" cell shows for an account: the person's name, else the raw email. */
+/** What the requester cell shows for an account: the person's name, else the account's email. */
 export const getAccountLabel = ({ person, emails }: SignedInAccount): string =>
   person?.name ?? emails[0] ?? '';
 
-/** The emails behind an account: those the install used, else the person's own. */
+/** The emails behind an account: the one its source reported, else the person's own. */
 export const getAccountEmails = ({ person, emails }: SignedInAccount): readonly string[] =>
   emails.length > 0 ? emails : person?.emails ?? [];
 

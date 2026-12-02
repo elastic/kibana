@@ -11,11 +11,13 @@ import { TestProviders } from '../../../../../common/mock';
 import { useFlyoutApi } from '../../../../use_flyout_api';
 import { createFlyoutApiMock } from '../../../../use_flyout_api.mock';
 import type { AgentContext } from '../../../../../entity_analytics/components/ai_security/types';
-import { mockAgentContext, mockAgentRow } from '../mocks';
+import { useUsersWithEmail } from '../../../../../entity_analytics/components/ai_security/hooks/use_users_with_email';
+import { mockAgentContext, mockAgentRow, mockRelatedRow } from '../mocks';
 import { AttributionSection } from './attribution_section';
 import { AI_AGENT_TEST_IDS } from '../test_ids';
 
 jest.mock('../../../../use_flyout_api');
+jest.mock('../../../../../entity_analytics/components/ai_security/hooks/use_users_with_email');
 jest.mock('../../../../../entity_analytics/api/hooks/use_get_watchlists', () => ({
   useGetWatchlists: jest.fn().mockReturnValue({
     data: [
@@ -47,11 +49,16 @@ describe('AttributionSection', () => {
   beforeEach(() => {
     flyoutApi = createFlyoutApiMock();
     jest.mocked(useFlyoutApi).mockReturnValue(flyoutApi);
+    jest.mocked(useUsersWithEmail).mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useUsersWithEmail>);
   });
 
   it('shows who is behind the agent, and leaves the machines to their own section', () => {
     renderSection();
-    expect(screen.getByTestId(PANEL)).toHaveTextContent(/Attribution.*Signed in as/);
+    expect(screen.getByTestId(PANEL)).toHaveTextContent(/Attribution.*Requester/);
     expect(screen.getByTestId(PANEL)).not.toHaveTextContent('Runs as');
   });
 
@@ -109,18 +116,124 @@ describe('AttributionSection', () => {
     expect(screen.getByTestId(AI_AGENT_TEST_IDS.person)).not.toHaveTextContent('MFA off');
   });
 
-  it('puts the last signed-in account first and the others on one line', () => {
+  it("shows the person's group risk beside the agent's, and the rule that linked them", () => {
+    renderSection({
+      ...mockAgentContext,
+      agent: { ...mockAgentRow, riskScore: 68.4, riskLevel: 'High' },
+    });
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.personRisk)).toHaveTextContent('41 (Moderate)');
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.agentRisk)).toHaveTextContent('68 (High)');
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.linkLine)).toHaveTextContent(
+      'Authenticated by the vendor · Linked by the email rule (email_exact_match)'
+    );
+    expect(screen.queryByTestId(AI_AGENT_TEST_IDS.usersWithEmail)).not.toBeInTheDocument();
+  });
+
+  it('says plainly when the account has a row and no person', () => {
     renderSection({
       ...mockAgentContext,
       people: [
-        { email: 'jordan.blake@example.com', rows: [], watchlistIds: [] },
-        ...mockAgentContext.people,
+        {
+          ...mockAgentContext.people[0],
+          primary: undefined,
+          rows: [],
+          watchlistIds: [],
+        },
       ],
     });
-    expect(screen.getByTestId(AI_AGENT_TEST_IDS.person)).toHaveTextContent('Avery Quinn');
-    expect(screen.getByTestId(AI_AGENT_TEST_IDS.otherAccounts)).toHaveTextContent(
-      'Also used jordan.blake@example.com'
+    const person = screen.getByTestId(AI_AGENT_TEST_IDS.person);
+    expect(person).toHaveTextContent('avery.quinn@example.com');
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.linkLine)).toHaveTextContent(
+      'Not linked to a person'
     );
+    expect(screen.queryByTestId(AI_AGENT_TEST_IDS.personRisk)).not.toBeInTheDocument();
+  });
+
+  it('says the owner has no source yet', () => {
+    renderSection();
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.person)).toHaveTextContent('OwnerNo source yet');
+  });
+
+  describe('where the store has no row for the account (Defend only)', () => {
+    const defendOnly = {
+      ...mockAgentContext,
+      people: [
+        {
+          email: 'avery.quinn@example.com',
+          accountId: 'user:avery.quinn@example.com@claude_code',
+          rows: [],
+          watchlistIds: [],
+        },
+      ],
+    };
+    const person = (id: string, name: string) =>
+      mockRelatedRow({
+        entityId: id,
+        engineType: 'user',
+        fullName: name,
+        namespace: 'okta',
+        riskScore: 12,
+        riskLevel: 'Low',
+        watchlistIds: ['departing-employees'],
+      });
+
+    it('shows the email and that Elastic Defend reported it, with the match for one user', () => {
+      jest.mocked(useUsersWithEmail).mockReturnValue({
+        data: [{ target: person('user:a@okta', 'Avery Quinn'), matchedIds: ['user:a@okta'] }],
+        isLoading: false,
+        isError: false,
+      } as unknown as ReturnType<typeof useUsersWithEmail>);
+      renderSection(defendOnly);
+      expect(screen.getByTestId(AI_AGENT_TEST_IDS.person)).toHaveTextContent(
+        'avery.quinn@example.com'
+      );
+      expect(screen.getByTestId(AI_AGENT_TEST_IDS.linkLine)).toHaveTextContent(
+        'Reported by Elastic Defend'
+      );
+      const section = screen.getByTestId(AI_AGENT_TEST_IDS.usersWithEmail);
+      expect(section).toHaveTextContent('Users with this email');
+      expect(section).toHaveTextContent(
+        'Matched by email when you opened this. Not linked in Entity Store.'
+      );
+      const rows = screen.getAllByTestId(AI_AGENT_TEST_IDS.usersWithEmailRow);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toHaveTextContent('Avery Quinn');
+      expect(rows[0]).toHaveTextContent('okta');
+      expect(rows[0]).toHaveTextContent('Departing Employees');
+      expect(rows[0]).toHaveTextContent('12 (Low)');
+      // Display only: no person risk, and the person is not the agent's person.
+      expect(screen.queryByTestId(AI_AGENT_TEST_IDS.personRisk)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText('Avery Quinn'));
+      expect(flyoutApi.openEntityDetailsAsChild).toHaveBeenCalledWith(
+        expect.objectContaining({ entityId: 'user:a@okta' })
+      );
+    });
+
+    it('says so when no user has the email', () => {
+      renderSection(defendOnly);
+      expect(screen.getByTestId(AI_AGENT_TEST_IDS.usersWithEmail)).toHaveTextContent(
+        'No user has this email.'
+      );
+      expect(screen.queryByTestId(AI_AGENT_TEST_IDS.usersWithEmailRow)).not.toBeInTheDocument();
+    });
+
+    it('lists every person when two match, and picks none', () => {
+      jest.mocked(useUsersWithEmail).mockReturnValue({
+        data: [
+          { target: person('user:Avery@okta', 'Avery Quinn'), matchedIds: ['user:Avery@okta'] },
+          { target: person('user:avery@okta', 'Avery Q.'), matchedIds: ['user:avery@okta'] },
+        ],
+        isLoading: false,
+        isError: false,
+      } as unknown as ReturnType<typeof useUsersWithEmail>);
+      renderSection(defendOnly);
+      expect(screen.getAllByTestId(AI_AGENT_TEST_IDS.usersWithEmailRow)).toHaveLength(2);
+      expect(screen.getByTestId(AI_AGENT_TEST_IDS.usersWithEmail)).toHaveTextContent(
+        'More than one user has this email, so none is picked.'
+      );
+      // Neither is shown as the agent's person.
+      expect(screen.getByTestId(AI_AGENT_TEST_IDS.person)).not.toHaveTextContent("Person's risk");
+    });
   });
 
   it('opens the person as a child flyout', () => {
@@ -148,7 +261,7 @@ describe('AttributionSection', () => {
       otherInstallsOnAccount: [],
     });
     expect(screen.getByTestId(AI_AGENT_TEST_IDS.noSignedInAccount)).toHaveTextContent(
-      'No signed-in account'
+      'No requester'
     );
     expect(screen.queryByTestId(AI_AGENT_TEST_IDS.sharedAccountLink)).not.toBeInTheDocument();
   });

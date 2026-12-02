@@ -46,7 +46,7 @@ const rows: AgentInventoryRow[] = [
     riskScore: 72,
     watchlistIds: ['agents-for-departing-employees', UNSANCTIONED_ID],
     accountEmails: ['alex@example.com'],
-    accounts: [{ person: alex, emails: ['alex@example.com'] }],
+    accounts: [{ person: alex, emails: ['alex@example.com'], hasAccountRow: true }],
     storeContext: {
       personWatchlistIds: [],
       hostCriticality: 'extreme_impact',
@@ -67,7 +67,7 @@ const rows: AgentInventoryRow[] = [
     userName: 'root',
     alertCount: 1,
     accountEmails: ['kim@personal.example'],
-    accounts: [{ emails: ['kim@personal.example'] }],
+    accounts: [{ emails: ['kim@personal.example'], hasAccountRow: true }],
   }),
 ];
 
@@ -230,9 +230,9 @@ describe('AiAgentsTable', () => {
       row({
         entityId: 'ai_agent:claude_code@host-1@ec2-user',
         accounts: [
-          { person: alex, emails: ['alex@example.com'] },
-          { emails: ['sam@example.com'] },
-          { emails: ['kim@example.com'] },
+          { person: alex, emails: ['alex@example.com'], hasAccountRow: true },
+          { emails: ['sam@example.com'], hasAccountRow: true },
+          { emails: ['kim@example.com'], hasAccountRow: true },
         ],
       }),
     ]);

@@ -81,4 +81,10 @@ export const AI_AGENT_TEST_IDS = {
   unsanctionedBadge: `${PREFIX}UnsanctionedBadge`,
   addToChat: `${PREFIX}AddToChat`,
   killProcess: `${PREFIX}KillProcess`,
+  linkLine: `${PREFIX}LinkLine`,
+  personRisk: `${PREFIX}PersonRisk`,
+  agentRisk: `${PREFIX}AgentRisk`,
+  reportedByDefend: `${PREFIX}ReportedByDefend`,
+  usersWithEmail: `${PREFIX}UsersWithEmail`,
+  usersWithEmailRow: `${PREFIX}UsersWithEmailRow`,
 } as const;
