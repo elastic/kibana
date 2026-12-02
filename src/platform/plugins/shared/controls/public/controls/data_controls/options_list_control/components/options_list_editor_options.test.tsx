@@ -36,10 +36,10 @@ describe('Options list sorting button', () => {
   const mountComponent = ({
     initialState,
     field,
-    isPinned = true,
+    canBeRequired = true,
     componentApi = {},
   }: Pick<CustomOptionsComponentProps, 'initialState' | 'field'> & {
-    isPinned?: boolean;
+    canBeRequired?: boolean;
     componentApi?: Partial<DSLOptionsListComponentApi>;
   }) => {
     const { componentApi: mockComponentApiBase, displaySettings } = getOptionsListContextMock();
@@ -53,7 +53,7 @@ describe('Options list sorting button', () => {
         <OptionsListEditorOptions
           initialState={initialState}
           field={field}
-          isPinned={isPinned}
+          canBeRequired={canBeRequired}
           updateState={updateState}
           setControlEditorValid={jest.fn()}
         />
@@ -66,13 +66,13 @@ describe('Options list sorting button', () => {
     test.each([
       ['shown for', true],
       ['hidden for', false],
-    ])('is %s controls (isPinned: %s)', (_, isPinned) => {
+    ])('is %s controls (canBeRequired: %s)', (_, canBeRequired) => {
       const component = mountComponent({
         initialState: getMockedState(),
         field: { type: 'string' } as DataViewField,
-        isPinned,
+        canBeRequired,
       });
-      expect(Boolean(component.queryByText('Make selections required'))).toBe(isPinned);
+      expect(Boolean(component.queryByText('Make selections required'))).toBe(canBeRequired);
     });
 
     test('persists the required state via updateState when toggled', async () => {
@@ -201,7 +201,7 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'string' } as DataViewField}
-              isPinned
+              canBeRequired
               updateState={updateState}
               setControlEditorValid={jest.fn()}
             />
@@ -219,7 +219,7 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'ip' } as DataViewField} // initial search technique IS valid
-              isPinned
+              canBeRequired
               updateState={jest.fn()}
               setControlEditorValid={jest.fn()}
             />
@@ -239,7 +239,7 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'string' } as DataViewField}
-              isPinned
+              canBeRequired
               updateState={updateState}
               setControlEditorValid={jest.fn()}
             />{' '}
@@ -265,7 +265,7 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'number' } as DataViewField} // current selected search technique IS valid, initial state is not
-              isPinned
+              canBeRequired
               updateState={jest.fn()}
               setControlEditorValid={jest.fn()}
             />
@@ -282,7 +282,7 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'string' } as DataViewField}
-              isPinned
+              canBeRequired
               updateState={updateState}
               setControlEditorValid={jest.fn()}
             />
@@ -300,7 +300,7 @@ describe('Options list sorting button', () => {
             <OptionsListEditorOptions
               initialState={initialState}
               field={{ type: 'number' } as DataViewField} // neither initial nor current search technique is valid
-              isPinned
+              canBeRequired
               updateState={jest.fn()}
               setControlEditorValid={jest.fn()}
             />

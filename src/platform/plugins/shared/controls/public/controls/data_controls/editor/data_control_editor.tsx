@@ -47,6 +47,7 @@ import { ControlValuesSource, DEFAULT_CONTROL_VALUES_SOURCE } from '@kbn/control
 import {
   apiCanPinPanels,
   apiHasPinnedPanels,
+  apiSupportsRequiredFilters,
   useStateFromPublishingSubject,
 } from '@kbn/presentation-publishing';
 import type { PublishesESQLVariables } from '@kbn/esql-types';
@@ -269,6 +270,9 @@ export const DataControlEditor = <State extends DataControlEditorState = DataCon
     ? apiHasPinnedPanels(parentApi) && parentApi.panelIsPinned(controlId)
     : apiCanPinPanels(parentApi);
 
+  // only containers that await required filters (e.g. dashboards) act on `required`
+  const canBeRequired = isPinned && apiSupportsRequiredFilters(parentApi);
+
   const CustomSettingsComponent = useMemo(() => {
     if (!selectedControlType) return;
     const CustomSettings =
@@ -286,7 +290,7 @@ export const DataControlEditor = <State extends DataControlEditorState = DataCon
         <CustomSettings
           initialState={initialState}
           field={field}
-          isPinned={isPinned}
+          canBeRequired={canBeRequired}
           updateState={(newState) => setEditorState({ ...editorState, ...newState })}
           setControlEditorValid={setControlOptionsValid}
         />
@@ -298,7 +302,7 @@ export const DataControlEditor = <State extends DataControlEditorState = DataCon
     editorState,
     controlActionRegistry,
     selectedControlType,
-    isPinned,
+    canBeRequired,
   ]);
 
   const valuesSourceValid = useMemo(() => {

@@ -17,7 +17,7 @@ import { CustomOptionsAdditionalSettings, RequiredSelectionsSwitch } from '../..
 
 export const RangeSliderEditorOptions = ({
   initialState,
-  isPinned,
+  canBeRequired,
   updateState,
   setControlEditorValid,
 }: CustomOptionsComponentProps<RangeSliderControlState>) => {
@@ -25,7 +25,7 @@ export const RangeSliderEditorOptions = ({
 
   return (
     <>
-      {isPinned && (
+      {canBeRequired && (
         <EuiFormRow
           label={RangeSliderStrings.editor.getSelectionsTitle()}
           data-test-subj="rangeSliderControl__selectionOptionsRow"

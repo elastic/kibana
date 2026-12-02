@@ -17,7 +17,7 @@ describe('RangeSliderEditorOptions', () => {
     const component = render(
       <RangeSliderEditorOptions
         initialState={{} as RangeSliderControlState}
-        isPinned
+        canBeRequired
         updateState={jest.fn()}
         setControlEditorValid={jest.fn()}
       />
@@ -32,7 +32,7 @@ describe('RangeSliderEditorOptions', () => {
     const component = render(
       <RangeSliderEditorOptions
         initialState={{} as RangeSliderControlState}
-        isPinned
+        canBeRequired
         updateState={jest.fn()}
         setControlEditorValid={setControlEditorValid}
       />
@@ -64,16 +64,16 @@ describe('RangeSliderEditorOptions', () => {
     test.each([
       ['shown for', true],
       ['hidden for', false],
-    ])('is %s controls (isPinned: %s)', (_, isPinned) => {
+    ])('is %s controls (canBeRequired: %s)', (_, canBeRequired) => {
       const component = render(
         <RangeSliderEditorOptions
           initialState={{} as RangeSliderControlState}
-          isPinned={isPinned}
+          canBeRequired={canBeRequired}
           updateState={jest.fn()}
           setControlEditorValid={jest.fn()}
         />
       );
-      expect(Boolean(component.queryByText('Make selections required'))).toBe(isPinned);
+      expect(Boolean(component.queryByText('Make selections required'))).toBe(canBeRequired);
     });
 
     test('persists the required state via updateState when toggled', () => {
@@ -81,7 +81,7 @@ describe('RangeSliderEditorOptions', () => {
       const component = render(
         <RangeSliderEditorOptions
           initialState={{} as RangeSliderControlState}
-          isPinned={true}
+          canBeRequired={true}
           updateState={updateState}
           setControlEditorValid={jest.fn()}
         />

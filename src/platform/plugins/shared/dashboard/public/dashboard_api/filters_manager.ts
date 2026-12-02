@@ -259,6 +259,7 @@ export const initializeFiltersManager = (
       childFiltersSettled$,
       publishFilters: () => publishFilters(unpublishedChildFilters$.getValue()),
       awaitingRequiredFilters$,
+      supportsRequiredFilters: true as const,
     },
     internalApi: {
       initialPublishPending$: initialPublishPending$.asObservable(),

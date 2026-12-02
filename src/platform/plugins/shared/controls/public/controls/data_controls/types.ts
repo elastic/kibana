@@ -62,8 +62,8 @@ export type DataControlApi = StateManager<Omit<DataControlState, 'title'>>['api'
 export interface CustomOptionsComponentProps<State extends DataControlState = DataControlState> {
   initialState: Partial<State>;
   field?: FilterableField;
-  /** whether the control is pinned, since some settings only apply to pinned controls */
-  isPinned: boolean;
+  /** whether the parent supports required controls (pinned in a container that awaits required filters) */
+  canBeRequired: boolean;
   updateState: (newState: Partial<State>) => void;
   setControlEditorValid: (valid: boolean) => void;
 }

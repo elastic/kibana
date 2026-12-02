@@ -26,6 +26,7 @@ import { i18n } from '@kbn/i18n';
 import {
   apiCanCancelRequests,
   apiPublishesRelatedPanels,
+  apiSupportsRequiredFilters,
   useBatchedPublishingSubjects,
   type PublishingSubject,
 } from '@kbn/presentation-publishing';
@@ -119,7 +120,8 @@ export const ControlPanel = ({
         })
       );
     }
-    if (apiPublishesRequired(api)) {
+    // only containers that act on `required` (e.g. dashboards) should mark the control as required
+    if (apiPublishesRequired(api) && apiSupportsRequiredFilters(parentApi)) {
       subscriptions.add(
         api.required$.subscribe((result) => {
           setIsRequired(Boolean(result));
@@ -141,7 +143,7 @@ export const ControlPanel = ({
     return () => {
       subscriptions.unsubscribe();
     };
-  }, [api, selectedPanel]);
+  }, [api, selectedPanel, parentApi]);
 
   const onApiAvailable = useCallback(
     (controlApi: DefaultEmbeddableApi) => {

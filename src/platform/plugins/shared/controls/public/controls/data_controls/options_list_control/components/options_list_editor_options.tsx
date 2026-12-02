@@ -68,7 +68,7 @@ const allSearchOptions = [
 export const OptionsListEditorOptions = ({
   initialState,
   field,
-  isPinned,
+  canBeRequired,
   updateState,
 }: CustomOptionsComponentProps<OptionsListDSLControlState>) => {
   const [singleSelect, setSingleSelect] = useState<boolean>(initialState.single_select ?? false);
@@ -136,7 +136,7 @@ export const OptionsListEditorOptions = ({
           name="selectionType"
         />
       </EuiFormRow>
-      {isPinned && (
+      {canBeRequired && (
         <EuiFormRow>
           <RequiredSelectionsSwitch
             initialState={initialState}

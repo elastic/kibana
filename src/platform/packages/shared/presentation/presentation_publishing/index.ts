@@ -249,9 +249,11 @@ export {
   apiCanExpandPanels,
   apiCanPinPanels,
   apiHasPinnedPanels,
+  apiSupportsRequiredFilters,
   type CanDuplicatePanels,
   type CanExpandPanels,
   type CanPinPanels,
+  type HasRequiredFiltersSupport,
 } from './interfaces/containers/panel_management';
 
 export {
