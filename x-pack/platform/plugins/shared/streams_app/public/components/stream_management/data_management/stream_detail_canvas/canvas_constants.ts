@@ -60,7 +60,7 @@ export const SOURCE_NODE_WIDTH = 246;
 // The columns of the layout are `COLUMN_GAP` apart, center to center, so this does not move them.
 export const DESTINATION_NODE_WIDTH = 312;
 export const ROUTING_NODE_WIDTH = 172;
-export const PROCESSING_NODE_WIDTH = 112;
+export const PROCESSING_NODE_WIDTH = 96;
 
 /**
  * Revisit whenever a card gains or loses a content row.
