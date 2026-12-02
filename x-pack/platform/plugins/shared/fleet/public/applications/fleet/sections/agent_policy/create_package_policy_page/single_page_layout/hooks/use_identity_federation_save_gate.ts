@@ -22,9 +22,10 @@ import type {
 } from '../../../../../types';
 import type { VarGroupSelection } from '../../services/var_group_helpers';
 
+import { persistPendingCloudConnectorIac } from '../../../../../../../hooks/use_request/pending_cloud_connector_iac';
+
 import {
   getIdentityFederationIntegrations,
-  persistRecordedIacTemplate,
   toRecordedIacTemplate,
   type RecordedIacTemplate,
 } from './recorded_iac_template';
@@ -91,7 +92,8 @@ export const useIdentityFederationSaveGate = ({
   const onIacTemplateRecorded = useCallback(
     (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => {
       const recorded = toRecordedIacTemplate(iac, launchedFor);
-      if (`${recorded.cloudConnectorId}|${recorded.integrationsKey}` === selectionKeyRef.current) {
+      const { cloudConnectorId: launchedId, integrationsKey: launchedKey } = recorded.expected;
+      if (`${launchedId}|${launchedKey}` === selectionKeyRef.current) {
         setRecordedIacTemplate(recorded);
       }
     },
@@ -108,11 +110,11 @@ export const useIdentityFederationSaveGate = ({
   const cloudConnectorId = packagePolicy.cloud_connector_id;
   const persistRecordedIacTemplateAfterSave = useCallback(
     async (onError: (error: Error) => void) => {
-      if (integrationsKey === undefined) return;
-      await persistRecordedIacTemplate({
-        recorded: recordedIacTemplate,
+      if (integrationsKey === undefined || !recordedIacTemplate) return;
+      await persistPendingCloudConnectorIac({
         cloudConnectorId,
         integrationsKey,
+        guarded: recordedIacTemplate,
         onError,
       });
     },
