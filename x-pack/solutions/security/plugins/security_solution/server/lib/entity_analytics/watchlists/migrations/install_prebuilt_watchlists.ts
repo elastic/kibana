@@ -296,8 +296,7 @@ const ensureEntitySources = async ({
   });
 
   for (const entitySourceInput of entitySources) {
-    const { sources } = await sourceClient.list({ name: entitySourceInput.name, per_page: 1 });
-    const existing = sources[0];
+    const existing = await findEntitySourceByExactName(sourceClient, entitySourceInput.name);
 
     if (existing) {
       logger.debug(
@@ -317,6 +316,19 @@ const ensureEntitySources = async ({
   }
 };
 
+const ENTITY_SOURCE_NAME_LOOKUP_PAGE_SIZE = 100;
+
+const findEntitySourceByExactName = async (
+  sourceClient: WatchlistEntitySourceClient,
+  name: string
+): Promise<MonitoringEntitySource | undefined> => {
+  const { sources } = await sourceClient.list({
+    name,
+    per_page: ENTITY_SOURCE_NAME_LOOKUP_PAGE_SIZE,
+  });
+  return sources.find((source) => source.name === name);
+};
+
 const createOrFindEntitySource = async ({
   sourceClient,
   entitySourceInput,
@@ -333,11 +345,11 @@ const createOrFindEntitySource = async ({
       entitySourceInput
     );
   } catch (error) {
-    const { sources } = await sourceClient.list({ name, per_page: 1 });
-    if (!sources[0]) {
+    const existing = await findEntitySourceByExactName(sourceClient, name);
+    if (!existing) {
       throw error;
     }
-    return sources[0];
+    return existing;
   }
 };
 

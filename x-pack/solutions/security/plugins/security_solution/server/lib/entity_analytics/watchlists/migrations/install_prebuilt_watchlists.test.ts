@@ -262,6 +262,34 @@ describe('installPrebuiltWatchlists', function () {
     );
   });
 
+  it('assigns distinct ids to different sources and to the same source in different spaces', () => {
+    const oktaDefault = getPrebuiltEntitySourceSavedObjectId('okta', 'default');
+    const adDefault = getPrebuiltEntitySourceSavedObjectId('ad', 'default');
+    const oktaOther = getPrebuiltEntitySourceSavedObjectId('okta', 'other');
+
+    expect(new Set([oktaDefault, adDefault, oktaOther]).size).toBe(3);
+    expect(getPrebuiltEntitySourceSavedObjectId('okta', 'default')).toBe(oktaDefault);
+  });
+
+  it('does not link a source whose name only partially matches the prebuilt name', async () => {
+    mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
+    mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
+    mockEntitySourceList.mockImplementation(async ({ name }: { name: string }) => ({
+      sources: name === 'ad' ? [{ id: 'ad-hoc-source-id', name: 'ad hoc' }] : [],
+    }));
+
+    await callInstall();
+
+    expect(mockAddEntitySourceReference).not.toHaveBeenCalledWith(
+      expect.any(String),
+      'ad-hoc-source-id'
+    );
+    expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      getPrebuiltEntitySourceSavedObjectId('ad', 'default'),
+      expect.objectContaining({ name: 'ad' })
+    );
+  });
+
   it('links the existing source when another node created it first', async () => {
     mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
     mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
@@ -412,18 +440,19 @@ describe('installPrebuiltWatchlists', function () {
     it('backfills syncMarkerIndex when an existing managed integration source is missing it', async () => {
       mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
       mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
-      mockEntitySourceList.mockResolvedValue({
+      mockEntitySourceList.mockImplementation(async ({ name }: { name: string }) => ({
         sources: [
           {
-            id: 'existing-okta-source-id',
+            id: `existing-${name}-source-id`,
             type: 'entity_analytics_integration',
-            name: 'okta',
+            name,
             managed: true,
-            enabled: true,
-            // No `integrations` block — simulates a source created before this fix.
+            enabled: name === 'okta',
+            ...(name === 'okta' ? {} : { integrations: { syncMarkerIndex: 'already-set' } }),
+            // No `integrations` block on okta — simulates a source created before this fix.
           },
         ],
-      });
+      }));
 
       await callInstall();
 
