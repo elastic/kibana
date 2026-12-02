@@ -24,6 +24,11 @@ import { useLicense } from '../../common/use_license';
 import { useCasesFeatures } from '../../common/use_cases_features';
 import { CommonFlyout } from './flyout';
 import { ObservableTypesForm } from '../observable_types/form';
+import {
+  toObservableTypes,
+  toObservableTypeSettings,
+} from '../observable_types/observable_type_rows';
+import type { ObservableTypeRow } from '../observable_types/observable_type_rows';
 import * as i18n from './translations';
 
 export interface ConfigureCasesFlyout<ExtraFlyoutType extends string = never> {
@@ -73,6 +78,7 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
     customFields,
     templates,
     observableTypes,
+    observableTypeSettings,
     extractObservables,
     workflowTags,
   } = currentConfiguration;
@@ -381,6 +387,32 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
     ]
   );
 
+  const onSaveObservableTypeRows = useCallback(
+    (rows: readonly ObservableTypeRow[]) => {
+      persistCaseConfigure({
+        connector,
+        closureType,
+        customFields,
+        templates,
+        observableTypes: toObservableTypes(rows),
+        observableTypeSettings: toObservableTypeSettings(rows),
+        workflowTags,
+        id: configurationId,
+        version: configurationVersion,
+      });
+    },
+    [
+      connector,
+      closureType,
+      customFields,
+      templates,
+      workflowTags,
+      configurationId,
+      configurationVersion,
+      persistCaseConfigure,
+    ]
+  );
+
   const onChangeWorkflowTags = useCallback(
     (updatedWorkflowTags: string[]) => {
       persistCaseConfigure({
@@ -436,6 +468,7 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
     customFields,
     templates,
     observableTypes,
+    observableTypeSettings,
     extractObservables,
     workflowTags,
     isPersistingConfiguration,
@@ -461,6 +494,7 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
     ConnectorEditFlyout,
     onEditObservableType,
     onDeleteObservableType,
+    onSaveObservableTypeRows,
     onChangeWorkflowTags,
     AddOrEditObservableTypeFlyout,
   };
