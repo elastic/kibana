@@ -11,12 +11,13 @@ import type { KibanaRequest, ElasticsearchClient, Logger } from '@kbn/core/serve
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { RawConnector } from '@kbn/inference-common';
 import {
+  COMPLETION_TASK_TYPE,
   createInferenceRequestError,
   InferenceConnectorType,
   type InferenceConnector,
 } from '@kbn/inference-common';
 import type { ActionsClientProvider } from '../types';
-import { getConnectorList } from './get_connector_list';
+import { getConnectorList, type GetConnectorListFilter } from './get_connector_list';
 
 type GetActionsClient = () => Promise<PublicMethodsOf<ActionsClient>>;
 
@@ -87,6 +88,14 @@ const findConnectorById = async ({
   return undefined;
 };
 
+interface GetConnectorByIdOptions extends GetConnectorListFilter {
+  actions: ActionsClientProvider;
+  request: KibanaRequest;
+  connectorId: string;
+  esClient: ElasticsearchClient;
+  logger: Logger;
+}
+
 /**
  * Retrieves a connector or inference endpoint given the provided `connectorId`.
  *
@@ -100,21 +109,19 @@ export const getConnectorById = async ({
   request,
   esClient,
   logger,
-}: {
-  actions: ActionsClientProvider;
-  request: KibanaRequest;
-  connectorId: string;
-  esClient: ElasticsearchClient;
-  logger: Logger;
-}): Promise<InferenceConnector> => {
-  const connectors = await getConnectorList({ actions, request, esClient, logger });
+  taskType,
+}: GetConnectorByIdOptions): Promise<InferenceConnector> => {
+  const connectors = await getConnectorList({ actions, request, esClient, logger, taskType });
 
-  const result = await findConnectorById({
-    connectorId,
-    connectors,
-    getActionsClient: () => actions.getActionsClientWithRequest(request),
-    logger,
-  });
+  const result =
+    taskType && taskType !== COMPLETION_TASK_TYPE
+      ? connectors.find((connector) => connector.connectorId === connectorId)
+      : await findConnectorById({
+          connectorId,
+          connectors,
+          getActionsClient: () => actions.getActionsClientWithRequest(request),
+          logger,
+        });
   if (result) {
     return result;
   }

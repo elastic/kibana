@@ -260,16 +260,18 @@ describe('ContentListProvider', () => {
       expect(result.current.features).toEqual({});
     });
 
-    it('provides features from props', () => {
+    it('provides resolved sorting alongside the other features', () => {
       const features = {
         sorting: { initialSort: { field: 'updatedAt', direction: 'desc' as const } },
+        search: false,
       };
 
       const { result } = renderHook(() => useContentListConfig(), {
         wrapper: createWrapper({ features }),
       });
 
-      expect(result.current.features).toEqual(features);
+      expect(result.current.features).toEqual({ search: false });
+      expect(result.current.allowedSorts.defaultSort).toEqual(features.sorting.initialSort);
     });
   });
 
