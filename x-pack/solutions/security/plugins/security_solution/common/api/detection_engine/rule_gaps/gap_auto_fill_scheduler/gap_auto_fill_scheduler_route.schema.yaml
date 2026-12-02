@@ -27,6 +27,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
+              examples:
+                default:
+                  value:
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    name: Security Solution Gap Auto Fill Scheduler
+                    enabled: true
+                    schedule:
+                      interval: 2m
+                    gap_fill_range: now-90d
+                    max_backfills: 100
+                    num_retries: 3
+                    rule_types:
+                      - type: siem.queryRule
+                        consumer: siem
+                      - type: siem.eqlRule
+                        consumer: siem
+                    scope:
+                      - security_solution
+                    excluded_reasons:
+                      - rule_disabled
+                    created_by: elastic
+                    updated_by: elastic
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    updated_at: '2026-01-01T00:00:00.000Z'
         403:
           description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         404:
@@ -93,6 +117,25 @@ paths:
                   default: [rule_disabled]
               required:
                 - enabled
+            examples:
+              enable:
+                summary: Enable with Security defaults
+                value:
+                  enabled: true
+              customize:
+                summary: Enable with a custom schedule
+                value:
+                  enabled: true
+                  schedule:
+                    interval: 10m
+                  gap_fill_range: now-7d
+                  max_backfills: 25
+                  num_retries: 5
+                  excluded_reasons: []
+              disable:
+                summary: Disable automatic gap filling
+                value:
+                  enabled: false
       responses:
         200:
           description: Indicates a successful call.
@@ -100,6 +143,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
+              examples:
+                default:
+                  value:
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    name: Security Solution Gap Auto Fill Scheduler
+                    enabled: true
+                    schedule:
+                      interval: 2m
+                    gap_fill_range: now-90d
+                    max_backfills: 100
+                    num_retries: 3
+                    rule_types:
+                      - type: siem.queryRule
+                        consumer: siem
+                      - type: siem.eqlRule
+                        consumer: siem
+                    scope:
+                      - security_solution
+                    excluded_reasons:
+                      - rule_disabled
+                    created_by: elastic
+                    updated_by: elastic
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    updated_at: '2026-01-01T00:00:00.000Z'
         400:
           description: The request body is invalid, for example a schedule interval under one minute or a gap fill range further back than 90 days.
         403:
@@ -126,6 +193,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
+              examples:
+                default:
+                  value:
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    name: Security Solution Gap Auto Fill Scheduler
+                    enabled: true
+                    schedule:
+                      interval: 2m
+                    gap_fill_range: now-90d
+                    max_backfills: 100
+                    num_retries: 3
+                    rule_types:
+                      - type: siem.queryRule
+                        consumer: siem
+                      - type: siem.eqlRule
+                        consumer: siem
+                    scope:
+                      - security_solution
+                    excluded_reasons:
+                      - rule_disabled
+                    created_by: elastic
+                    updated_by: elastic
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    updated_at: '2026-01-01T00:00:00.000Z'
         403:
           description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         404:

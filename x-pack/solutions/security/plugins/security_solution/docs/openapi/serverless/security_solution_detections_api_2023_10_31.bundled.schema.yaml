@@ -473,6 +473,30 @@ paths:
         '200':
           content:
             application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
           description: Indicates a successful call.
@@ -513,6 +537,30 @@ paths:
         '200':
           content:
             application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
           description: Indicates a successful call.
@@ -551,6 +599,25 @@ paths:
       requestBody:
         content:
           application/json:
+            examples:
+              customize:
+                summary: Enable with a custom schedule
+                value:
+                  enabled: true
+                  excluded_reasons: []
+                  gap_fill_range: now-7d
+                  max_backfills: 25
+                  num_retries: 5
+                  schedule:
+                    interval: 10m
+              disable:
+                summary: Disable automatic gap filling
+                value:
+                  enabled: false
+              enable:
+                summary: Enable with Security defaults
+                value:
+                  enabled: true
             schema:
               type: object
               properties:
@@ -604,6 +671,30 @@ paths:
         '200':
           content:
             application/json:
+              examples:
+                default:
+                  value:
+                    created_at: '2026-01-01T00:00:00.000Z'
+                    created_by: elastic
+                    enabled: true
+                    excluded_reasons:
+                      - rule_disabled
+                    gap_fill_range: now-90d
+                    id: security-solution-gap-auto-fill-scheduler-default
+                    max_backfills: 100
+                    name: Security Solution Gap Auto Fill Scheduler
+                    num_retries: 3
+                    rule_types:
+                      - consumer: siem
+                        type: siem.queryRule
+                      - consumer: siem
+                        type: siem.eqlRule
+                    schedule:
+                      interval: 2m
+                    scope:
+                      - security_solution
+                    updated_at: '2026-01-01T00:00:00.000Z'
+                    updated_by: elastic
               schema:
                 $ref: '#/components/schemas/GapAutoFillScheduler'
           description: Indicates a successful call.
