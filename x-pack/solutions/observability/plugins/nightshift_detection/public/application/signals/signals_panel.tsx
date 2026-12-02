@@ -137,35 +137,35 @@ export function SignalsPanel({ live, isLive, onLiveChange, discoverLinks }: Sign
   const columns: Array<EuiBasicTableColumn<SignalItem>> = [
     {
       name: 'Tick minute',
-      width: '13%',
+      width: '10em',
       render: ({ row }: SignalItem) => formatMinute(Date.parse(row['@timestamp'])),
     },
     {
       name: 'Bucket',
-      width: '13%',
+      width: '10em',
       render: ({ row }: SignalItem) => formatEpoch(row.data.bucket_start),
     },
     {
       name: 'Status',
-      width: '9%',
+      width: '7em',
       render: ({ row }: SignalItem) => (
         <EuiBadge color={STATUS_COLOR[row.status] ?? 'hollow'}>{row.status}</EuiBadge>
       ),
     },
     {
       name: 'Strategy',
-      width: '11%',
+      width: '9em',
       render: ({ row }: SignalItem) => readText(row.data.strategy) ?? '-',
     },
     {
       name: 'Entity',
-      width: '16%',
+      width: '14em',
       render: ({ row }: SignalItem) => formatEntity(row.data),
     },
     { name: 'Title', render: ({ row }: SignalItem) => readText(row.data.title) ?? '-' },
     {
       name: 'Value',
-      width: '10%',
+      width: '8em',
       render: ({ row }: SignalItem) =>
         `${readText(row.data.value) ?? '-'} ${readText(row.data.unit) ?? ''}`.trim(),
     },
