@@ -162,9 +162,11 @@ export const AiIndexDetailPage = () => {
   // Only the Overview shows the spend panel, so no other tab keeps the spend query polling.
   const isOverviewTab = !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab;
   const { spend } = useAiIndexSpend(aiIndex?.id, { enabled: isOverviewTab });
+  const hasRetainedSpend =
+    (spend?.workflows.length ?? 0) > 0 || spend?.other_workflows !== undefined;
   const { hideEditControls, showNoDocsOverview, showAutomationsPanel, showSpendPanel } =
     useAiIndexOverviewSections({
-      hasRetainedSpend: (spend?.workflows.length ?? 0) > 0 || spend?.other_workflows !== undefined,
+      hasRetainedSpend,
       aiIndex,
       isLoading,
       hasKnowledgeIndicators,
@@ -343,6 +345,13 @@ export const AiIndexDetailPage = () => {
         <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
       )}
       <ConnectAgentPanel prompt={onboardingPrompt} />
+      {/* Spend that was already recorded stays visible, below the setup prompt. */}
+      {hasRetainedSpend && (
+        <>
+          <EuiSpacer size="l" />
+          <SpendPanel aiIndexId={aiIndex?.id} />
+        </>
+      )}
     </>
   );
 
