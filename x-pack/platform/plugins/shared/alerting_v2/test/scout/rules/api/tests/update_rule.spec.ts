@@ -65,6 +65,27 @@ apiTest.describe('Update rule API', { tag: testData.API_ENGINE_TAG }, () => {
   );
 
   apiTest(
+    'update: should reject a reason template that does not parse and keep the stored one',
+    async ({ apiClient, apiServices }) => {
+      const created = await apiServices.alertingV2.rules.create(
+        buildCreateRuleData({
+          metadata: { name: 'rule-with-reason' },
+          reason: { template: 'CPU on {{ data.host.name }}' },
+        })
+      );
+      const response = await apiClient.patch(getRuleUrl(created.id), {
+        headers: writerHeaders,
+        body: { reason: { template: '{% bogus %}' } },
+      });
+      expect(response).toHaveStatusCode(400);
+      expect(response.body.message).toContain('Invalid reason template');
+
+      const stored = await apiServices.alertingV2.rules.get(created.id);
+      expect(stored.reason).toStrictEqual({ template: 'CPU on {{ data.host.name }}' });
+    }
+  );
+
+  apiTest(
     'update: should reject a body containing enabled and never toggle lifecycle',
     async ({ apiClient, apiServices }) => {
       const created = await apiServices.alertingV2.rules.create(

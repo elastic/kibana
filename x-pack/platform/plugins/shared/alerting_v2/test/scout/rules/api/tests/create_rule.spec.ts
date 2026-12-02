@@ -785,6 +785,42 @@ apiTest.describe('Create rule API', { tag: testData.API_ENGINE_TAG }, () => {
   });
 
   apiTest(
+    'validation: rejects a reason template that does not parse, with the Liquid message',
+    async ({ apiClient, apiServices }) => {
+      const body = buildCreateRuleData({
+        metadata: { name: 'invalid-reason-rule' },
+        reason: { template: 'CPU {{ data.host.name | nope }}' },
+      });
+      const response = await apiClient.post(testData.RULE_API_PATH, {
+        headers: writerHeaders,
+        body,
+      });
+      expect(response).toHaveStatusCode(400);
+      expect(response.body.message).toContain('Invalid reason template');
+      expect(response.body.message).toContain('undefined filter: nope');
+
+      const { items } = await apiServices.alertingV2.rules.find();
+      expect(items.map((rule) => rule.metadata.name)).not.toContain('invalid-reason-rule');
+    }
+  );
+
+  apiTest(
+    'create: accepts a reason template that references a variable the query does not return',
+    async ({ apiClient }) => {
+      const body = buildCreateRuleData({
+        metadata: { name: 'unknown-variable-reason-rule' },
+        reason: { template: 'CPU on {{ data.not_a_column }}' },
+      });
+      const response = await apiClient.post(testData.RULE_API_PATH, {
+        headers: writerHeaders,
+        body,
+      });
+      expect(response).toHaveStatusCode(201);
+      expect(response.body.reason).toStrictEqual(body.reason);
+    }
+  );
+
+  apiTest(
     'authorization: returns 201 for a user with full alerting_v2 privileges',
     async ({ apiClient }) => {
       const body = buildCreateRuleData({ metadata: { name: 'writer-can-create' } });
