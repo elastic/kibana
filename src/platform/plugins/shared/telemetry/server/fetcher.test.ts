@@ -553,6 +553,61 @@ describe('FetcherTask', () => {
         subscription.unsubscribe();
       })
     );
+
+    test(
+      'Clears the deferred flag when a scheduled check takes over, so a later recovery does not probe before the cooldown',
+      fakeSchedulers(async (advance) => {
+        getCurrentConfigs
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockRejectedValueOnce(new Error('SomeError'))
+          .mockResolvedValue({
+            telemetryOptIn: true,
+            telemetrySendUsageFrom: 'server',
+            failureCount: 0,
+            telemetryUrl: 'test-url',
+          });
+        fetchMock.mockRejectedValue(new Error('telemetry endpoint is down'));
+        const subscription = fetcherTask['validateConnectivity']();
+        advance(5 * 60 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(1);
+
+        advance(8 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        advance(16 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        advance(32 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        advance(64 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        advance(64 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(6);
+        expect(fetchMock).toHaveBeenCalledTimes(0);
+        expect(updateReportFailure).toHaveBeenCalledTimes(0);
+        expect(fetcherTask['isOnline$'].value).toBe(false);
+
+        advance(12 * 60 * 60 * 1000 + 5 * 60 * 1000);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(7);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(updateReportFailure).toHaveBeenCalledTimes(1);
+        expect(fetcherTask['isOnline$'].value).toBe(false);
+
+        fetcherTask['isElasticsearchAvailable$'].next(false);
+        fetcherTask['isElasticsearchAvailable$'].next(true);
+        await new Promise((resolve) => process.nextTick(resolve));
+        expect(getCurrentConfigs).toHaveBeenCalledTimes(7);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(updateReportFailure).toHaveBeenCalledTimes(1);
+
+        subscription.unsubscribe();
+      })
+    );
   });
 
   describe('start', () => {

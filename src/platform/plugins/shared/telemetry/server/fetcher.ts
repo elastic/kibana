@@ -174,9 +174,7 @@ export class FetcherTask {
           );
         }),
         tap(() => {
-          if (!this.isElasticsearchAvailable$.value) {
-            this.hasDeferredCheck = true;
-          }
+          this.hasDeferredCheck = !this.isElasticsearchAvailable$.value;
         }),
         filter(() => this.isElasticsearchAvailable$.value),
         // Skip if opted-out, or should only send from the browser
