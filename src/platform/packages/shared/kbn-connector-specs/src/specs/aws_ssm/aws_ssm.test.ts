@@ -242,28 +242,31 @@ describe('AwsSsmConnector', () => {
   });
 
   describe('sendCommandToTargets', () => {
-    it('sends each tag as a tag: target with the rate controls, and returns the command ID', async () => {
+    it('sends each tag as a tag: target with the rate controls as strings, and returns the command ID', async () => {
       mockClient.post.mockResolvedValue({
         data: {
           Command: {
             CommandId: '2b8e7fd1-8a2e-4b8f-9d6a-0123456789ab',
             MaxConcurrency: '10%',
-            MaxErrors: '1',
+            MaxErrors: '0',
             Status: 'Pending',
           },
         },
       });
-
-      const result = await AwsSsmConnector.actions.sendCommandToTargets.handler(mockContext, {
+      const { sendCommandToTargets } = AwsSsmConnector.actions;
+      // An unquoted `maxErrors: 0` in workflow YAML arrives as a number.
+      const input = sendCommandToTargets.input.parse({
         tags: [
           { key: 'Env', values: ['prod', 'staging'] },
           { key: 'Role', values: ['web'] },
         ],
         maxConcurrency: '10%',
-        maxErrors: '1',
+        maxErrors: 0,
         documentName: 'AWS-RunShellScript',
         parameters: { commands: ['uptime'] },
       });
+
+      const result = await sendCommandToTargets.handler(mockContext, input);
 
       expect(JSON.parse(mockClient.post.mock.calls[0][1])).toEqual({
         Targets: [
@@ -271,14 +274,14 @@ describe('AwsSsmConnector', () => {
           { Key: 'tag:Role', Values: ['web'] },
         ],
         MaxConcurrency: '10%',
-        MaxErrors: '1',
+        MaxErrors: '0',
         DocumentName: 'AWS-RunShellScript',
         Parameters: { commands: ['uptime'] },
       });
       expect(result).toMatchObject({
         commandId: '2b8e7fd1-8a2e-4b8f-9d6a-0123456789ab',
         maxConcurrency: '10%',
-        maxErrors: '1',
+        maxErrors: '0',
         status: 'Pending',
       });
     });

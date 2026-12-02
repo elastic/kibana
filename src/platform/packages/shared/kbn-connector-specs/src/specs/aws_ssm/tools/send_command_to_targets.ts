@@ -22,6 +22,11 @@ const TAG_VALUE_MAX_LENGTH = 256;
 const MAX_CONCURRENCY_PATTERN = /^([1-9][0-9]*|[1-9][0-9]%|[1-9]%|100%)$/;
 const MAX_ERRORS_PATTERN = /^([1-9][0-9]*|[0]|[1-9][0-9]%|[0-9]%|100%)$/;
 const RATE_CONTROL_MAX_LENGTH = 7;
+// The largest count that fits in RATE_CONTROL_MAX_LENGTH characters.
+const RATE_CONTROL_COUNT_MAX = 9_999_999;
+
+// YAML reads an unquoted count as a number, so a count is accepted as either a number or a string.
+const toRateControl = (value: number | string | undefined): string | undefined => value?.toString();
 
 const SendCommandToTargetsInputSchema = lazySchema(() =>
   z.object({
@@ -42,17 +47,28 @@ const SendCommandToTargetsInputSchema = lazySchema(() =>
         `The tags of the managed nodes to run the command on (1-${TARGETS_MAX}); a node must have every one of them. Preview the nodes they match with describeInstanceInformation and the same tags.`
       ),
     maxConcurrency: z
-      .string()
-      .max(RATE_CONTROL_MAX_LENGTH)
-      .regex(MAX_CONCURRENCY_PATTERN, 'Must be a number such as 10, or a percentage such as 10%.')
+      .union([
+        z.number().int().min(1).max(RATE_CONTROL_COUNT_MAX),
+        z
+          .string()
+          .max(RATE_CONTROL_MAX_LENGTH)
+          .regex(
+            MAX_CONCURRENCY_PATTERN,
+            'Must be a number such as 10, or a percentage such as 10%.'
+          ),
+      ])
       .optional()
       .describe(
         'How many nodes may run the command at the same time, as a number such as 10 or a percentage of the matched nodes such as 10%. Defaults to 50.'
       ),
     maxErrors: z
-      .string()
-      .max(RATE_CONTROL_MAX_LENGTH)
-      .regex(MAX_ERRORS_PATTERN, 'Must be a number such as 0, or a percentage such as 10%.')
+      .union([
+        z.number().int().min(0).max(RATE_CONTROL_COUNT_MAX),
+        z
+          .string()
+          .max(RATE_CONTROL_MAX_LENGTH)
+          .regex(MAX_ERRORS_PATTERN, 'Must be a number such as 0, or a percentage such as 10%.'),
+      ])
       .optional()
       .describe(
         'How many nodes may fail before the command is no longer sent to the others, as a number such as 5 or a percentage such as 10%. Defaults to 0: after the first failure no more nodes receive it. Nodes already running it are not cancelled and finish.'
@@ -83,7 +99,7 @@ export const sendCommandToTargets: ActionDefinition<SendCommandToTargetsInput> =
   isTool: false,
   scope: 'destroy',
   description:
-    'Run an SSM document, typically shell commands, on every managed node that has the given tags, which can be thousands of nodes. Use "AWS-RunShellScript" with parameters { "commands": [...] } for Linux and macOS, or "AWS-RunPowerShellScript" for Windows. Limit how fast it spreads with maxConcurrency and how many failures it tolerates with maxErrors. Returns immediately with a commandId and status Pending: AWS finds the matching nodes and runs the command asynchronously, so call listCommandInvocations with the commandId to see which nodes it reached and how each one ended, and getCommandInvocation for the output on a node. Tags that match no node are not an error: the command ends with status Success, no invocations, and targetCount 0 in listCommands. The commands run with the privileges of SSM Agent on the node (root or SYSTEM).',
+    'Run an SSM document, typically shell commands, on every managed node that has the given tags, which can be thousands of nodes. Use "AWS-RunShellScript" with parameters { "commands": [...] } for Linux and macOS, or "AWS-RunPowerShellScript" for Windows. Limit how fast it spreads with maxConcurrency and how many failures it tolerates with maxErrors. Returns immediately with a commandId and status Pending: AWS finds the matching nodes and runs the command asynchronously, so call listCommandInvocations with the commandId to see which nodes it reached and how each one ended, and getCommandInvocation for the output on a node. Right after sending, listCommandInvocations can return no invocations while AWS is still finding the nodes: before treating an empty list as final, check with listCommands that the command is no longer Pending or InProgress. Tags that match no node are not an error: the command ends with status Success, no invocations, and targetCount 0 in listCommands. The commands run with the privileges of SSM Agent on the node (root or SYSTEM).',
   input: SendCommandToTargetsInputSchema,
   handler: async (
     ctx,
@@ -94,8 +110,8 @@ export const sendCommandToTargets: ActionDefinition<SendCommandToTargetsInput> =
       operation: 'SendCommand',
       body: {
         Targets: tags.map(({ key, values }) => ({ Key: `tag:${key}`, Values: values })),
-        MaxConcurrency: maxConcurrency,
-        MaxErrors: maxErrors,
+        MaxConcurrency: toRateControl(maxConcurrency),
+        MaxErrors: toRateControl(maxErrors),
         ...toCommandDocumentBody(commandDocument),
       },
     });
