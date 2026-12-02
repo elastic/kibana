@@ -1393,6 +1393,36 @@ describe('applyOperations', () => {
         expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
       });
 
+      it('does not tombstone the relationships of a KI read as deleted, written and deleted again, when its write conflicts and another fails', async () => {
+        stored.set(bob.id, { ...bob, governance: { lifecycle: { status: 'deleted' } } });
+        esClient.bulk.mockResolvedValueOnce(bulkResult(409, 500) as never);
+
+        await expect(
+          applyOperations(context(), [
+            {
+              op: 'upsert_entity',
+              id: bob.id,
+              type: 'person',
+              title: 'Bob',
+              attributes: {},
+              sourceMemoryIds: ['m-1'],
+            },
+            { op: 'delete', id: bob.id },
+            {
+              op: 'upsert_fact',
+              id: 'fact-2',
+              type: 'note',
+              title: 'A',
+              content: 'A.',
+              sourceMemoryIds: ['m-1'],
+            },
+          ])
+        ).rejects.toThrow("Could not write the KI 'fact-2'");
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
+      });
+
       it('still tombstones the relationships of a KI that was already deleted when another write fails', async () => {
         stored.set(bob.id, { ...bob, governance: { lifecycle: { status: 'deleted' } } });
         esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);

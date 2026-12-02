@@ -903,7 +903,10 @@ export const applyOperations = async (
       throw failure;
     }
     const owners = deletedOwners().filter(
-      (owner) => failure === undefined || committed.has(owner) || wasDeleted(plans.get(owner)!)
+      (owner) =>
+        failure === undefined ||
+        committed.has(owner) ||
+        (wasDeleted(plans.get(owner)!) && !hasWrite(plans.get(owner)!))
     );
     let cascadeFailure: unknown;
     try {
