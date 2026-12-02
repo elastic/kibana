@@ -82,6 +82,15 @@ jest.mock('../hooks/use_unified_data_table_services', () => ({
   useUnifiedDataTableServices: () => ({}),
 }));
 
+// The diagnose button's Agent Builder wiring is covered in ../diagnose tests.
+jest.mock('../diagnose', () => ({
+  useRuleDiagnoseButton: () => (execution: { id: string }) => (
+    <button type="button" data-test-subj={`mockDiagnose-${execution.id}`}>
+      {'Diagnose'}
+    </button>
+  ),
+}));
+
 jest.mock('../../../hooks/use_fetch_rule_executions', () => ({
   useFetchRuleExecutions: (...args: unknown[]) => mockUseFetchRuleExecutions(...args),
 }));
@@ -231,6 +240,19 @@ describe('RulesTabContent', () => {
 
     expect(screen.getByText('failure')).toBeInTheDocument();
     expect(screen.getByText('Index not found')).toBeInTheDocument();
+  });
+
+  it('shows the Diagnose button only on failed executions', () => {
+    mockResult(
+      withRows([
+        buildItem({ id: 'failed-exec', outcome: 'failure', error: { message: 'Index not found' } }),
+        buildItem({ id: 'ok-exec', outcome: 'success', reason: undefined, error: undefined }),
+      ])
+    );
+    renderComponent();
+
+    expect(screen.getByTestId('mockDiagnose-failed-exec')).toBeInTheDocument();
+    expect(screen.queryByTestId('mockDiagnose-ok-exec')).not.toBeInTheDocument();
   });
 
   it('shows "Rule executed successfully" when outcome is success and no reason or error', () => {

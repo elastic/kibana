@@ -33,7 +33,7 @@ import {
 import { CellActionsProvider } from '@kbn/cell-actions';
 import { asDuration } from '@kbn/alerts-ui-shared';
 import { useAlertingRulesCache } from '@kbn/alerting-v2-episodes-ui/hooks/use_alerting_rules_cache';
-import type { RuleExecutionOutcome } from '@kbn/alerting-v2-schemas';
+import type { RuleExecutionOutcome, RuleExecutionView } from '@kbn/alerting-v2-schemas';
 import { EXECUTION_HISTORY_MAX_RESULT_WINDOW } from '@kbn/alerting-v2-schemas';
 import { UserCapabilities } from '../../../services/user_capabilities';
 import { useFetchRuleExecutions } from '../../../hooks/use_fetch_rule_executions';
@@ -42,6 +42,7 @@ import {
   ruleExecutionToDataTableRecord,
   useRuleExecutionsDataView,
 } from '../data_view';
+import { useRuleDiagnoseButton } from '../diagnose';
 import { useExecutionHistoryTableConfig } from '../hooks/use_execution_history_table_config';
 import { useUnifiedDataTableServices } from '../hooks/use_unified_data_table_services';
 import { FilteredEmptyState, RulesEmptyState } from './empty_state';
@@ -187,15 +188,31 @@ const RuleDurationCell = ({ row }: DataGridCellValueElementProps) => (
   <>{asDuration(Number(row.flattened[RULE_EXECUTION_FIELDS.duration]) * MS_TO_US)}</>
 );
 
-const RuleResponseCell = ({ row }: DataGridCellValueElementProps) => {
+const RuleResponseCell = ({
+  row,
+  renderDiagnoseButton,
+}: DataGridCellValueElementProps & {
+  renderDiagnoseButton: (execution: RuleExecutionView) => React.ReactNode;
+}) => {
   const outcome = row.flattened[RULE_EXECUTION_FIELDS.outcome] as RuleExecutionOutcome;
-  return (
+  const badge = (
     <EuiBadge
       color={outcome === 'success' ? 'success' : 'danger'}
       iconType={outcome === 'success' ? 'check' : 'cross'}
     >
       {outcome}
     </EuiBadge>
+  );
+  if (outcome !== 'failure') {
+    return badge;
+  }
+  return (
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+      <EuiFlexItem grow={false}>{badge}</EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        {renderDiagnoseButton(row.raw._source as unknown as RuleExecutionView)}
+      </EuiFlexItem>
+    </EuiFlexGroup>
   );
 };
 
@@ -253,6 +270,12 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
     services: { http },
   });
 
+  const getRuleName = useCallback(
+    (ruleId: string) => rulesCache[ruleId]?.metadata?.name,
+    [rulesCache]
+  );
+  const renderDiagnoseButton = useRuleDiagnoseButton({ getRuleName });
+
   const externalCustomRenderers = useMemo<CustomCellRenderer>(
     () => ({
       [RULE_EXECUTION_FIELDS.startedAt]: (props) => (
@@ -262,9 +285,11 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
         <RuleNameCell {...props} rulesCache={rulesCache} onRuleClick={onRuleClick} />
       ),
       [RULE_EXECUTION_FIELDS.duration]: RuleDurationCell,
-      [RULE_EXECUTION_FIELDS.outcome]: RuleResponseCell,
+      [RULE_EXECUTION_FIELDS.outcome]: (props) => (
+        <RuleResponseCell {...props} renderDiagnoseButton={renderDiagnoseButton} />
+      ),
     }),
-    [dateTimeFormat, rulesCache, onRuleClick]
+    [dateTimeFormat, rulesCache, onRuleClick, renderDiagnoseButton]
   );
 
   const sort = useMemo<SortOrder[]>(() => [[sortField, sortDirection]], [sortField, sortDirection]);
