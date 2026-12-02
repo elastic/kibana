@@ -18,8 +18,7 @@ import type { ManagedWorkflowDefinition, ManagedWorkflowTemplateValues } from '.
 export const CONTEXT_ENGINE_FEEDBACK_ANALYSIS_WORKFLOW_ID =
   'system-context-engine-feedback-analysis';
 
-export interface ContextEngineFeedbackAnalysisWorkflowTemplateValues
-  extends ManagedWorkflowTemplateValues {
+export interface ContextEngineFeedbackAnalysisWorkflowTemplateValues extends ManagedWorkflowTemplateValues {
   /** The AI index this instance analyzes. */
   aiIndexId: string;
   /** How often the workflow runs. */
@@ -94,7 +93,7 @@ export const memoryConcurrencyKeyFor = (instanceKey: string): string =>
 export const CONTEXT_ENGINE_DREAMING_WORKFLOW = {
   id: CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 8,
+  version: 10,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(DREAMING_YAML, {
@@ -125,7 +124,7 @@ export type ContextEngineTranscriptDreamingWorkflowTemplateValues =
 export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW = {
   id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 7,
+  version: 9,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(TRANSCRIPT_DREAMING_YAML, {
@@ -152,7 +151,7 @@ export type ContextEngineTranscriptDreamingBatchWorkflowTemplateValues =
 export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 6,
+  version: 7,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(TRANSCRIPT_DREAMING_BATCH_YAML, {
@@ -199,7 +198,8 @@ export const CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID = 'system-context-engine-mai
 
 /** The part of the dreaming config maintenance reuses, and its own settings. */
 export interface ContextEngineMaintenanceWorkflowTemplateValues
-  extends ManagedWorkflowTemplateValues,
+  extends
+    ManagedWorkflowTemplateValues,
     Pick<
       ContextEngineDreamingWorkflowTemplateValues,
       'aiIndexId' | 'instanceKey' | 'connectorId' | 'instructions'

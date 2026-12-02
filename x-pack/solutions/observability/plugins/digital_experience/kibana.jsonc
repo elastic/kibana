@@ -17,7 +17,11 @@
       "encryptedSavedObjects",
       "security",
       "dashboard",
-      "lens"
+      "lens",
+      "actions",
+      "licensing",
+      "workflowsExtensions",
+      "workflowsManagement"
     ],
     "requiredBundles": ["kibanaReact", "fieldFormats", "observability", "charts"]
   }

@@ -221,6 +221,9 @@ export async function getAgentPolicySavedObjectType() {
 
 // Above this number of agent policies, `_bumpPoliciesOrScheduleAsync` offloads the revision bump to a
 // background Task Manager task instead of blocking the request thread with the bulk Saved Objects updates.
+// used to log the warning about the limit of agent policies with an inactivity timeout only once
+let inactivityTimeoutsLimitWarningLogged = false;
+
 class AgentPolicyService {
   protected getLogger(...childContextPaths: string[]): Logger {
     return appContextService.getLogger().get('AgentPolicyService', ...childContextPaths);
@@ -999,7 +1002,7 @@ class AgentPolicyService {
     const filter =
       hideAgentlessFilter && userFilter
         ? `(${hideAgentlessFilter}) AND (${userFilter})`
-        : hideAgentlessFilter ?? userFilter;
+        : (hideAgentlessFilter ?? userFilter);
     let agentPoliciesSO;
     try {
       agentPoliciesSO = await soClient.find<AgentPolicySOAttributes>({
@@ -2103,20 +2106,27 @@ class AgentPolicyService {
           );
 
           if (bulkResponse.errors) {
-            const erroredDocuments = bulkResponse.items.reduce((acc, item, idx) => {
-              const value: estypes.BulkResponseItem | undefined = item.index;
-              if (!value || !value.error) {
-                return acc;
-              }
+            const erroredDocuments = bulkResponse.items.reduce(
+              (acc, item, idx) => {
+                const value: estypes.BulkResponseItem | undefined = item.index;
+                if (!value || !value.error) {
+                  return acc;
+                }
 
-              const policy = fleetServerPolicies[idx];
-              acc.push({
-                bulkItem: value,
-                policyId: policy?.policy_id,
-                revisionIdx: policy?.revision_idx,
-              });
-              return acc;
-            }, [] as Array<{ bulkItem: estypes.BulkResponseItem; policyId?: string; revisionIdx?: number }>);
+                const policy = fleetServerPolicies[idx];
+                acc.push({
+                  bulkItem: value,
+                  policyId: policy?.policy_id,
+                  revisionIdx: policy?.revision_idx,
+                });
+                return acc;
+              },
+              [] as Array<{
+                bulkItem: estypes.BulkResponseItem;
+                policyId?: string;
+                revisionIdx?: number;
+              }>
+            );
 
             const errorMessage = `Failed to deploy ${
               erroredDocuments.length
@@ -2626,9 +2636,24 @@ class AgentPolicyService {
     );
   }
 
-  public async getInactivityTimeouts(): Promise<
-    Array<{ policyIds: string[]; inactivityTimeout: number }>
-  > {
+  /**
+   * Returns the ids of the agent policies with an inactivity timeout, grouped by timeout.
+   * It reads the policies of all spaces unless `spaceId` is set, in which case only the policies
+   * available in that space are returned.
+   *
+   * Limitation: policies are read with a single `find` limited to `SO_SEARCH_LIMIT` (10,000) and
+   * are not paginated. If more policies than that have an inactivity timeout, the extra ones are
+   * not returned (which ones is not predictable, the request has no sort) and their agents never
+   * get the `inactive` status. Everything that relies on that status, such as the unenroll
+   * inactive agents task, is affected. Every policy has a default inactivity timeout, so this is
+   * in practice a limit of about 10,000 agent policies. A warning is logged (once, as this is called
+   * often) when the limit is reached.
+   */
+  public async getInactivityTimeouts({
+    spaceId,
+  }: {
+    spaceId?: string;
+  } = {}): Promise<Array<{ policyIds: string[]; inactivityTimeout: number }>> {
     const savedObjectType = await getAgentPolicySavedObjectType();
     const internalSoClientWithoutSpaceExtension =
       appContextService.getInternalUserSOClientWithoutSpaceExtension();
@@ -2638,8 +2663,19 @@ class AgentPolicyService {
       perPage: SO_SEARCH_LIMIT,
       filter: `${savedObjectType}.attributes.inactivity_timeout > 0`,
       fields: [`inactivity_timeout`],
-      namespaces: ['*'],
+      namespaces: [spaceId ?? '*'],
     });
+
+    const limitReached = findRes.total > findRes.saved_objects.length;
+    if (limitReached && !inactivityTimeoutsLimitWarningLogged) {
+      appContextService
+        .getLogger()
+        .warn(
+          `There are ${findRes.total} agent policies with an inactivity timeout but only ${findRes.saved_objects.length} are read (the maximum is ${SO_SEARCH_LIMIT}). Agents of the other agent policies will not be marked as inactive.`
+        );
+    }
+    // log again if the limit is reached again after having been below it
+    inactivityTimeoutsLimitWarningLogged = limitReached;
 
     const groupedResults = groupBy(findRes.saved_objects, (so) => so.attributes.inactivity_timeout);
 
@@ -2893,9 +2929,8 @@ class AgentPolicyService {
     if (agentPolicy?.is_protected) {
       const uninstallTokenService = appContextService.getUninstallTokenService();
 
-      const uninstallTokenError = await uninstallTokenService?.checkTokenValidityForPolicy(
-        policyId
-      );
+      const uninstallTokenError =
+        await uninstallTokenService?.checkTokenValidityForPolicy(policyId);
 
       if (uninstallTokenError) {
         throw new FleetError(

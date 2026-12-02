@@ -23,12 +23,15 @@ export const APPLICATIONS_PATH = 'internal/digital_experience/applications';
 export const applicationTabPath = (
   serviceName: string,
   tabPath: 'usage' | 'errors' | 'network',
-  environment?: string
+  environment?: string,
+  /** Params of the route besides the range and the environment, e.g. the usage's `withSegments`. */
+  extraQuery: Record<string, string> = {}
 ): string => {
   const query = new URLSearchParams({
     start: TIME_RANGE.rangeFrom,
     end: TIME_RANGE.rangeTo,
     ...(environment ? { environment } : {}),
+    ...extraQuery,
   });
   return `${APPLICATIONS_PATH}/${encodeURIComponent(serviceName)}/${tabPath}?${query}`;
 };
@@ -68,6 +71,12 @@ export const mobileCrashGroupsPath = (
     fingerprint ? `crash_groups/${encodeURIComponent(fingerprint)}` : 'crash_groups',
     query
   );
+
+/** The app starts route of a mobile application in `TIME_RANGE`. */
+export const mobileAppStartsPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'app_starts', query);
 
 export const APPLICATIONS_IN_TIME_RANGE_PATH = `${APPLICATIONS_PATH}?start=${TIME_RANGE.rangeFrom}&end=${TIME_RANGE.rangeTo}`;
 
