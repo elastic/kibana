@@ -77,8 +77,17 @@ function getTriggerNamespaceGroupMetadata(
   };
 }
 
-export function buildBuiltInTriggerOptions(euiTheme: UseEuiTheme['euiTheme']): ActionOptionData[] {
-  return [
+/** Options for {@link buildBuiltInTriggerOptions}. */
+export interface BuiltInTriggerOptionsConfig {
+  /** Offer the `page` trigger. Set it from `workflowsManagement.pages.enabled`. */
+  readonly includePageTrigger?: boolean;
+}
+
+export function buildBuiltInTriggerOptions(
+  euiTheme: UseEuiTheme['euiTheme'],
+  { includePageTrigger = false }: BuiltInTriggerOptionsConfig = {}
+): ActionOptionData[] {
+  const options: ActionOptionData[] = [
     {
       id: 'manual',
       label: getTriggerName('manual'),
@@ -105,6 +114,21 @@ export function buildBuiltInTriggerOptions(euiTheme: UseEuiTheme['euiTheme']): A
       }),
       iconType: 'clock',
       iconColor: euiTheme.colors.textParagraph,
+    },
+  ];
+  if (!includePageTrigger) {
+    return options;
+  }
+  return [
+    ...options,
+    {
+      id: 'page',
+      label: getTriggerName('page'),
+      description: i18n.translate('workflows.actionsMenu.pageDescription', {
+        defaultMessage: 'Trigger - When someone submits a form at a shareable URL',
+      }),
+      iconType: 'link',
+      iconColor: euiTheme.colors.vis.euiColorVis6,
     },
   ];
 }
