@@ -31,7 +31,7 @@ const LOADING_SECTION_RESULT: RuleCreateSearchSectionResult = {
 };
 
 export interface TemplatesSearchSectionHandlers {
-  readonly onSelectTemplate: (template: RuleTemplateResponse) => void;
+  readonly onSelectTemplate?: (template: RuleTemplateResponse) => void;
 }
 
 /** Searches installed v2 rule templates for the "From templates" create rule search section. */
@@ -42,7 +42,11 @@ export const useTemplatesSearchSection = (
   const canWrite = useService(UserCapabilities).canWrite('rules');
 
   const trimmedQuery = query.trim();
-  const canSearch = canWrite && trimmedQuery !== '' && trimmedQuery.length <= MAX_SEARCH_LENGTH;
+  const canSearch =
+    canWrite &&
+    onSelectTemplate !== undefined &&
+    trimmedQuery !== '' &&
+    trimmedQuery.length <= MAX_SEARCH_LENGTH;
   const debouncedQuery = useDebouncedValue(canSearch ? trimmedQuery : '', SEARCH_DEBOUNCE_MS);
   const isDebouncing = canSearch && debouncedQuery !== trimmedQuery;
   const isQueryEnabled = canSearch && !isDebouncing;
@@ -55,7 +59,7 @@ export const useTemplatesSearchSection = (
   });
 
   return useMemo<RuleCreateSearchSectionResult>(() => {
-    if (!canSearch) {
+    if (!canSearch || !onSelectTemplate) {
       return EMPTY_SECTION_RESULT;
     }
 

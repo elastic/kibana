@@ -19,11 +19,9 @@ import type {
 import { UserCapabilities } from '../services/user_capabilities';
 import { useAlertingV2ExperimentalFeatures } from './use_alerting_v2_experimental_features';
 
-export interface UniversalSearchSectionHandlers {
-  readonly onCreateEsqlRule: () => void;
-  readonly onCreateThresholdRule: () => void;
-  readonly onBuildSequence?: () => void;
-}
+export type UniversalSearchSectionHandlers = Partial<
+  Readonly<Record<UniversalRuleCreateOptionId, () => void>>
+>;
 
 const EMPTY_SECTION_RESULT: RuleCreateSearchSectionResult = {
   items: [],
@@ -49,7 +47,7 @@ const matchesOption = (
 /** Filters the Universal rule creation options for the create rule search dropdown. */
 export const useUniversalSearchSection = (
   query: string,
-  { onCreateEsqlRule, onCreateThresholdRule, onBuildSequence }: UniversalSearchSectionHandlers
+  handlers: UniversalSearchSectionHandlers
 ): RuleCreateSearchSectionResult => {
   const canWrite = useService(UserCapabilities).canWrite('rules');
   const isExperimentalEnabled = useAlertingV2ExperimentalFeatures();
@@ -62,14 +60,13 @@ export const useUniversalSearchSection = (
 
     const rawQuery = trimmedQuery.toLowerCase();
     const normalizedQuery = normalizeForSearch(trimmedQuery);
-    const handlersById: Record<UniversalRuleCreateOptionId, (() => void) | undefined> = {
-      threshold: onCreateThresholdRule,
-      sequence: isExperimentalEnabled ? onBuildSequence : undefined,
-      esql: onCreateEsqlRule,
-    };
 
     const items = UNIVERSAL_RULE_CREATE_OPTIONS.flatMap((option): RuleCreateSearchItem[] => {
-      const onSelect = handlersById[option.id];
+      if (option.experimental && !isExperimentalEnabled) {
+        return [];
+      }
+
+      const onSelect = handlers[option.id];
       if (!onSelect || !matchesOption(option, rawQuery, normalizedQuery)) {
         return [];
       }
@@ -79,12 +76,5 @@ export const useUniversalSearchSection = (
     });
 
     return { items, isLoading: false };
-  }, [
-    canWrite,
-    isExperimentalEnabled,
-    onBuildSequence,
-    onCreateEsqlRule,
-    onCreateThresholdRule,
-    query,
-  ]);
+  }, [canWrite, handlers, isExperimentalEnabled, query]);
 };

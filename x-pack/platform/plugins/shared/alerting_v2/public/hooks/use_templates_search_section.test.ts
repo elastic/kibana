@@ -40,7 +40,7 @@ const createTemplate = (
       query: { base: 'FROM logs-*' },
       time_field: '@timestamp',
     },
-  } as RuleTemplateResponse);
+  }) as RuleTemplateResponse;
 
 const createResponse = (items: RuleTemplateResponse[]): FindRuleTemplatesResponse => ({
   items,
@@ -110,6 +110,19 @@ describe('useTemplatesSearchSection', () => {
     canWriteRules = false;
 
     const { result } = renderHook(() => useTemplatesSearchSection('cpu', { onSelectTemplate }), {
+      wrapper: createWrapper(),
+    });
+
+    act(() => {
+      jest.advanceTimersByTime(500);
+    });
+
+    expect(result.current).toEqual({ items: [], isLoading: false });
+    expect(listRuleTemplates).not.toHaveBeenCalled();
+  });
+
+  it('hides the section without fetching when onSelectTemplate is not provided', () => {
+    const { result } = renderHook(() => useTemplatesSearchSection('cpu', {}), {
       wrapper: createWrapper(),
     });
 

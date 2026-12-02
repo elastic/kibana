@@ -20,9 +20,12 @@ import {
   type UniversalSearchSectionHandlers,
 } from './use_universal_search_section';
 
-export interface UseRuleCreateSearchOptions extends UniversalSearchSectionHandlers, TemplatesSearchSectionHandlers {
+export interface UseRuleCreateSearchOptions extends TemplatesSearchSectionHandlers {
   /** Called before the typed text is sent to the agent, to close the create rule flyout. */
-  onClose: () => void;
+  readonly onClose: () => void;
+  readonly onCreateEsqlRule: () => void;
+  readonly onCreateThresholdRule?: () => void;
+  readonly onBuildSequence?: () => void;
 }
 
 /**
@@ -41,11 +44,16 @@ export const useRuleCreateSearch = ({
   const openAgentBuilderChat = useOpenAgentBuilderChat();
   const [query, setQuery] = useState('');
 
-  const universalSection = useUniversalSearchSection(query, {
-    onCreateEsqlRule,
-    onCreateThresholdRule,
-    onBuildSequence,
-  });
+  const universalHandlers = useMemo<UniversalSearchSectionHandlers>(
+    () => ({
+      threshold: onCreateThresholdRule,
+      sequence: onBuildSequence,
+      esql: onCreateEsqlRule,
+    }),
+    [onBuildSequence, onCreateEsqlRule, onCreateThresholdRule]
+  );
+
+  const universalSection = useUniversalSearchSection(query, universalHandlers);
   const templatesSection = useTemplatesSearchSection(query, { onSelectTemplate });
 
   const sections = useMemo<RuleCreateSearchProps['sections']>(
