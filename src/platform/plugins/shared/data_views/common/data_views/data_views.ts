@@ -250,7 +250,7 @@ export interface DataViewsServicePublicMethods {
   getDefaultId: () => Promise<string | null>;
   /**
    * Get the configured default data view; if none is configured (or it no longer exists), fall back to
-   * the oldest data view. The fallback is NOT persisted, and creating a data view no longer sets the default.
+   * the first data view in the list. The fallback is NOT persisted, and creating a data view no longer sets the default.
    * @param {Object} options
    * @param {boolean} options.refreshFields - If true, will refresh the fields of the default data view
    * @param {boolean} [options.displayErrors=true] - If set false, API consumer is responsible for displaying and handling errors.
@@ -1444,19 +1444,7 @@ export class DataViewsService {
     if (configuredDefaultId && savedObjects.some((obj) => obj.id === configuredDefaultId)) {
       return configuredDefaultId;
     }
-    // On the server the saved objects client returns `created_at`, while in the browser
-    // the content management client renames it to `createdAt`, so support both shapes
-    // to keep the fallback consistent across environments
-    const getCreatedAt = (savedObject: SavedObject<DataViewSavedObjectAttrs>) =>
-      savedObject.created_at ?? (savedObject as { createdAt?: string }).createdAt;
-    const sorted = [...savedObjects].sort((a, b) => {
-      const createdAtDiff =
-        new Date(getCreatedAt(a) || 0).getTime() - new Date(getCreatedAt(b) || 0).getTime();
-      // break ties deterministically (e.g. objects imported in the same bulk request
-      // can share an identical created_at timestamp)
-      return createdAtDiff !== 0 ? createdAtDiff : a.id.localeCompare(b.id);
-    });
-    return sorted[0]?.id ?? null;
+    return savedObjects[0].id;
   }
 
   /**
@@ -1469,7 +1457,7 @@ export class DataViewsService {
 
   /**
    * Returns the default data view as a DataViewLazy.
-   * If no default is configured, or it is missing, the oldest data view is returned
+   * If no default is configured, or it is missing, the first data view in the list is returned
    * without being persisted as the default; creating a data view no longer sets the default.
    * If no data view exists returns null.
    *
@@ -1487,7 +1475,7 @@ export class DataViewsService {
 
   /**
    * Returns the default data view as an object.
-   * If no default is configured, or it is missing, the oldest data view is returned
+   * If no default is configured, or it is missing, the first data view in the list is returned
    * without being persisted as the default; creating a data view no longer sets the default.
    * If no data view exists returns null.
    *

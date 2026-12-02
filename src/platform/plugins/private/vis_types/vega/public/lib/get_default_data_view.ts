@@ -9,7 +9,7 @@
 
 import type { DataView, DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 
-/** The default data view (or the oldest one when none is configured), or `undefined` when there is none or it fails to load. */
+/** The default data view (or the first listed one when none is configured), or `undefined` when there is none or it fails to load. */
 export const getDefaultDataView = async (
   dataViews: DataViewsPublicPluginStart
 ): Promise<DataView | undefined> =>

@@ -848,7 +848,6 @@ describe('IndexPatterns', () => {
           id: 'bar',
           version: 'a',
           attributes: { title: 'something' },
-          created_at: '2024-01-01T00:00:00.000Z',
         },
       ]);
 
@@ -869,19 +868,17 @@ describe('IndexPatterns', () => {
 
     test('falls back to another view when a listed default returns not found', async () => {
       uiSettings.get = jest.fn().mockResolvedValue('deleted');
-      // stale list: 'deleted' is still listed, and is the oldest
+      // stale list: 'deleted' is still listed, and is listed first
       savedObjectsClient.find = jest.fn().mockResolvedValue([
         {
           id: 'deleted',
           version: 'a',
           attributes: { title: 'deleted' },
-          created_at: '2023-01-01T00:00:00.000Z',
         },
         {
           id: 'other',
           version: 'a',
           attributes: { title: 'other' },
-          created_at: '2024-01-01T00:00:00.000Z',
         },
       ]);
       savedObjectsClient.get = jest.fn().mockImplementation(async (id: string) => {
@@ -914,7 +911,6 @@ describe('IndexPatterns', () => {
           id: 'other',
           version: 'a',
           attributes: { title: 'other' },
-          created_at: '2024-01-01T00:00:00.000Z',
         },
       ]);
       savedObjectsClient.get = jest
@@ -935,13 +931,11 @@ describe('IndexPatterns', () => {
           id: 'id1',
           version: 'a',
           attributes: { title: 'title' },
-          created_at: '2024-01-01T00:00:00.000Z',
         },
         {
           id: 'id2',
           version: 'a',
           attributes: { title: 'title' },
-          created_at: '2024-06-01T00:00:00.000Z',
         },
       ]);
 
@@ -963,48 +957,19 @@ describe('IndexPatterns', () => {
       expect(uiSettings.set).toHaveBeenCalledTimes(0);
     });
 
-    test('falls back to the oldest data view with the browser-side createdAt shape', async () => {
+    test('falls back to the first listed data view, not the oldest', async () => {
       uiSettings.get = jest.fn().mockResolvedValue(null);
-      // in the browser the content management client returns `createdAt` instead of `created_at`
       savedObjectsClient.find = jest.fn().mockResolvedValue([
         {
           id: 'id1',
           version: 'a',
           attributes: { title: '1' },
-          createdAt: '2024-06-01T00:00:00.000Z',
+          created_at: '2024-06-01T00:00:00.000Z',
         },
         {
           id: 'id2',
           version: 'a',
           attributes: { title: '2' },
-          createdAt: '2024-01-01T00:00:00.000Z',
-        },
-      ]);
-
-      savedObjectsClient.get = jest
-        .fn()
-        .mockImplementation((id: string) =>
-          Promise.resolve({ id, version: 'a', attributes: { title: '2' } })
-        );
-
-      const defaultDataViewResult = await indexPatterns.getDefaultDataView();
-      expect(defaultDataViewResult?.id).toBe('id2');
-      expect(uiSettings.set).toHaveBeenCalledTimes(0);
-    });
-
-    test('breaks creation date ties deterministically by id', async () => {
-      uiSettings.get = jest.fn().mockResolvedValue(null);
-      savedObjectsClient.find = jest.fn().mockResolvedValue([
-        {
-          id: 'id2',
-          version: 'a',
-          attributes: { title: '2' },
-          created_at: '2024-01-01T00:00:00.000Z',
-        },
-        {
-          id: 'id1',
-          version: 'a',
-          attributes: { title: '1' },
           created_at: '2024-01-01T00:00:00.000Z',
         },
       ]);
@@ -1017,6 +982,7 @@ describe('IndexPatterns', () => {
 
       const defaultDataViewResult = await indexPatterns.getDefaultDataView();
       expect(defaultDataViewResult?.id).toBe('id1');
+      expect(uiSettings.set).toHaveBeenCalledTimes(0);
     });
 
     test('dont set defaultIndex without capability allowing advancedSettings save', async () => {
@@ -1026,13 +992,11 @@ describe('IndexPatterns', () => {
           id: 'id1',
           version: 'a',
           attributes: { title: '1' },
-          created_at: '2024-01-01T00:00:00.000Z',
         },
         {
           id: 'id2',
           version: 'a',
           attributes: { title: '2' },
-          created_at: '2024-06-01T00:00:00.000Z',
         },
       ]);
 
