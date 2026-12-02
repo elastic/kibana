@@ -86,7 +86,7 @@ const createMockHit = (flattened: DataTableRecord['flattened']): DataTableRecord
     raw: { _id: '1', _index: 'test', _source: {} },
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const alertMockHit = createMockHit({
   'event.kind': 'signal',
@@ -182,6 +182,14 @@ describe('InsightsSection', () => {
 
     expect(getByTestId(`${INSIGHTS_SECTION_TEST_ID}Header`)).toHaveTextContent(
       INSIGHTS_SECTION_TITLE
+    );
+  });
+
+  it('is collapsed by default when nothing is stored', () => {
+    renderInsightsSection();
+
+    expect(mockUseExpandSection).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: false })
     );
   });
 

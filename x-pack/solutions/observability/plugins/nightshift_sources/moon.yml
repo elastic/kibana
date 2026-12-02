@@ -24,6 +24,7 @@ dependsOn:
   - '@kbn/cps-server-utils'
   - '@kbn/es-errors'
   - '@kbn/features-plugin'
+  - '@kbn/i18n'
   - '@kbn/nightshift-shared'
   - '@kbn/server-route-repository'
   - '@kbn/server-route-repository-client'
