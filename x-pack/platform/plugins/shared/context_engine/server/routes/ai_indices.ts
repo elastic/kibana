@@ -787,7 +787,15 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const { size, type, exclude_types: excludeType, status, query, sort } = request.query;
+        const {
+          size,
+          type,
+          exclude_types: excludeType,
+          status,
+          query,
+          sort,
+          include_summary,
+        } = request.query;
         const statuses = status !== undefined ? [status].flat() : undefined;
         const excludeTypes = excludeType !== undefined ? [excludeType].flat() : undefined;
         const spaceId = resolveSpaceId(await getSpaces(), request);
@@ -802,6 +810,7 @@ export const registerAiIndexRoutes = ({
             ...(statuses !== undefined ? { statuses } : {}),
             ...(query !== undefined ? { query } : {}),
             sort,
+            includeSummary: include_summary !== false,
           });
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId }));
           return response.ok({ body });

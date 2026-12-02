@@ -17,17 +17,23 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
-import React, { useEffect, useMemo, useState } from 'react';
+import { ReactFlowProvider } from '@xyflow/react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useHistory, useLocation } from 'react-router-dom';
 import { MAX_KI_PAGE_SIZE } from '../../../../common/constants';
 import type { GetAiIndexResponse } from '../../../../common/http_api/ai_indices';
 import { useKiTypeCounts } from '../../hooks/use_ki_type_counts';
 import { useListKi } from '../../hooks/use_list_ki';
 import { getErrorMessage } from '../../utils/get_error_message';
 import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
+import { getFocusNode } from './compute_reveal';
+import { readDiscoveryFocusFromSearch, writeDiscoveryFocusToSearch } from './discovery_focus_url';
 import { DiscoveryGraphCanvas } from './discovery_graph_canvas';
 import { DiscoveryKiCard } from './discovery_ki_card';
-import type { DiscoveryFocus } from './discovery_types';
-import { getKiCircleId, packKiLayout, packTypeLayout } from './pack_discovery_layout';
+import type { DiscoveryFocus, DiscoveryLayout, DiscoveryReveal } from './discovery_types';
+import { getRenderedNodes } from './get_node_visibility';
+import { getKiCircleId, packKiLayout, packKiSlots, packTypeLayout } from './pack_discovery_layout';
+import { useDiscoveryCamera } from './use_discovery_camera';
 
 const canvasContainerCss = css({
   height: 'calc(100vh - 320px)',
@@ -66,11 +72,228 @@ export interface DiscoveryGraphPanelProps {
   aiIndex: GetAiIndexResponse;
 }
 
-const initialFocus: DiscoveryFocus = { level: 'root' };
+interface KiSelection {
+  kiId: string;
+  source: 'click' | 'zoom';
+}
+
+interface DiscoveryGraphBodyProps {
+  aiIndex: GetAiIndexResponse;
+  layout: DiscoveryLayout;
+  truncated: boolean;
+  initialFocus: DiscoveryFocus;
+}
+
+const buildSlotNodes = (layout: DiscoveryLayout, focus: DiscoveryFocus) => {
+  if (focus.level === 'type') {
+    const typeNode = getFocusNode(layout, focus);
+    if (typeNode === undefined || typeNode.kind !== 'type') {
+      return [];
+    }
+    return packKiSlots(typeNode, typeNode.count);
+  }
+  if (focus.level === 'group') {
+    const groupNode = layout.byId.get(`group:${focus.group}`);
+    if (groupNode === undefined) {
+      return [];
+    }
+    return groupNode.children.flatMap((typeNode) => {
+      if (typeNode.kind !== 'type') {
+        return [];
+      }
+      return packKiSlots(typeNode, typeNode.count);
+    });
+  }
+  return [];
+};
+
+const DiscoveryGraphBody = ({
+  aiIndex,
+  layout,
+  truncated,
+  initialFocus,
+}: DiscoveryGraphBodyProps): React.ReactElement => {
+  const history = useHistory();
+  const { search } = useLocation();
+  const camera = useDiscoveryCamera(layout);
+
+  const [reveal, setReveal] = useState<DiscoveryReveal>(() => ({
+    focus: initialFocus,
+    kiId: undefined,
+  }));
+  const [settled, setSettled] = useState<DiscoveryReveal>(() => ({
+    focus: initialFocus,
+    kiId: undefined,
+  }));
+  const [selection, setSelection] = useState<KiSelection | undefined>();
+  const [dismissedKiId, setDismissedKiId] = useState<string | undefined>();
+
+  const settledKiIdRef = useRef(settled.kiId);
+  useEffect(() => {
+    if (settled.kiId !== settledKiIdRef.current) {
+      setDismissedKiId(undefined);
+      settledKiIdRef.current = settled.kiId;
+    }
+  }, [settled.kiId]);
+
+  useEffect(() => {
+    if (settled.kiId !== undefined && settled.kiId !== dismissedKiId) {
+      setSelection({ kiId: settled.kiId, source: 'zoom' });
+    }
+    if (settled.kiId === undefined && selection?.source === 'zoom') {
+      setSelection(undefined);
+    }
+  }, [dismissedKiId, selection?.source, settled.kiId]);
+
+  useEffect(() => {
+    const nextSearch = writeDiscoveryFocusToSearch(search, settled.focus);
+    if (nextSearch !== search) {
+      history.replace({ search: nextSearch });
+    }
+  }, [history, search, settled.focus]);
+
+  const {
+    kis,
+    total: kiListTotal,
+    error: kiListError,
+    isLoading: isKiListLoading,
+    isPreviousData: isKiListPreviousData,
+  } = useListKi({
+    aiIndexId: aiIndex.id,
+    type: settled.focus.level === 'type' ? settled.focus.type : undefined,
+    size: MAX_KI_PAGE_SIZE,
+    includeSummary: false,
+    enabled: settled.focus.level === 'type',
+  });
+
+  const settledTypeNode = useMemo(() => {
+    if (settled.focus.level !== 'type') {
+      return undefined;
+    }
+    const node = getFocusNode(layout, settled.focus);
+    if (node === undefined || node.kind !== 'type') {
+      return undefined;
+    }
+    return node;
+  }, [layout, settled.focus]);
+
+  const isKiListPending =
+    settled.focus.level === 'type' && (isKiListLoading || isKiListPreviousData);
+
+  const kiNodes = useMemo(() => {
+    if (settledTypeNode === undefined || isKiListPending) {
+      return [];
+    }
+    return packKiLayout(settledTypeNode, kis);
+  }, [isKiListPending, kis, settledTypeNode]);
+
+  const slotNodes = useMemo(
+    () => buildSlotNodes(layout, reveal.focus),
+    [layout, reveal.focus]
+  );
+
+  const renderedNodes = useMemo(
+    () => getRenderedNodes({ layout, focus: reveal.focus, slotNodes, kiNodes }),
+    [kiNodes, layout, reveal.focus, slotNodes]
+  );
+
+  const typeLabel = useMemo(() => {
+    if (reveal.focus.level !== 'type') {
+      return undefined;
+    }
+    const node = getFocusNode(layout, reveal.focus);
+    return node?.label ?? reveal.focus.type;
+  }, [layout, reveal.focus]);
+
+  const selectedKi = useMemo(() => {
+    if (selection === undefined) {
+      return undefined;
+    }
+    return kis.find((ki) => getKiCircleId(ki) === selection.kiId);
+  }, [kis, selection]);
+
+  const handleSelectKi = useCallback((kiId: string) => {
+    setDismissedKiId(undefined);
+    setSelection({ kiId, source: 'click' });
+  }, []);
+
+  const loadingNodeId =
+    settledTypeNode !== undefined && isKiListPending ? settledTypeNode.id : undefined;
+
+  return (
+    <>
+      {truncated ? (
+        <>
+          <KbnInfoCallout announceOnMount title={truncatedNotice} />
+          <EuiSpacer size="m" />
+        </>
+      ) : null}
+      <DiscoveryBreadcrumbs
+        focus={reveal.focus}
+        typeLabel={typeLabel}
+        onFocusChange={camera.flyToFocus}
+      />
+      <EuiSpacer size="s" />
+      {settled.focus.level === 'type' && kiListError ? (
+        <>
+          <KbnDangerCallout
+            announceOnMount
+            title={kiListLoadErrorTitle}
+            data-test-subj="contextDiscoveryGraphKiListError"
+          >
+            {getErrorMessage(kiListError)}
+          </KbnDangerCallout>
+          <EuiSpacer size="s" />
+        </>
+      ) : null}
+      {settled.focus.level === 'type' && kiListTotal > MAX_KI_PAGE_SIZE ? (
+        <>
+          <EuiText size="s" color="subdued" data-test-subj="contextDiscoveryGraphKiListCap">
+            <FormattedMessage
+              id="xpack.contextEngine.discoveryGraph.showingPartialList"
+              defaultMessage="Showing {shown} of {total}"
+              values={{ shown: MAX_KI_PAGE_SIZE, total: kiListTotal }}
+            />
+          </EuiText>
+          <EuiSpacer size="s" />
+        </>
+      ) : null}
+      <div css={canvasContainerCss}>
+        <DiscoveryGraphCanvas
+          layout={layout}
+          reveal={reveal}
+          renderedNodes={renderedNodes}
+          kiNodes={kiNodes}
+          initialFocus={initialFocus}
+          loadingNodeId={loadingNodeId}
+          onRevealChange={setReveal}
+          onRevealSettled={setSettled}
+          onSelectKi={handleSelectKi}
+        />
+      </div>
+      {selectedKi ? (
+        <DiscoveryKiCard
+          ki={selectedKi}
+          aiIndexId={aiIndex.id}
+          onClose={() => {
+            if (selection !== undefined) {
+              setDismissedKiId(selection.kiId);
+            }
+            setSelection(undefined);
+          }}
+        />
+      ) : null}
+    </>
+  );
+};
 
 export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): React.ReactElement => {
-  const [focus, setFocus] = useState<DiscoveryFocus>(initialFocus);
-  const [selectedKiCircleId, setSelectedKiCircleId] = useState<string | undefined>();
+  const { search } = useLocation();
+  const initialFocusRef = useRef<DiscoveryFocus | null>(null);
+  if (initialFocusRef.current === null) {
+    initialFocusRef.current = readDiscoveryFocusFromSearch(search);
+  }
+  const initialFocus = initialFocusRef.current;
 
   const {
     data: typeCountsData,
@@ -81,63 +304,13 @@ export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): Reac
     enabled: true,
   });
 
-  const layoutCircles = useMemo(
+  const layout = useMemo(
     () => packTypeLayout(typeCountsData?.types ?? []),
     [typeCountsData?.types]
   );
 
-  const focusedTypeId = focus.level === 'type' ? `type:${focus.type}` : undefined;
-  const focusedTypeCircle = useMemo(() => {
-    if (focusedTypeId === undefined) {
-      return undefined;
-    }
-    return layoutCircles.find((circle) => circle.id === focusedTypeId);
-  }, [focusedTypeId, layoutCircles]);
-
-  const {
-    kis,
-    total: kiListTotal,
-    error: kiListError,
-    isLoading: isKiListLoading,
-    isPreviousData: isKiListPreviousData,
-  } = useListKi({
-    aiIndexId: aiIndex.id,
-    type: focus.level === 'type' ? focus.type : undefined,
-    size: MAX_KI_PAGE_SIZE,
-    enabled: focus.level === 'type',
-  });
-
-  // `useListKi` keeps the previous type's data while the new type loads; don't draw it.
-  const isKiListPending = focus.level === 'type' && (isKiListLoading || isKiListPreviousData);
-
-  const kiCircles = useMemo(() => {
-    if (focusedTypeCircle === undefined || isKiListPending) {
-      return [];
-    }
-    return packKiLayout(focusedTypeCircle, kis);
-  }, [focusedTypeCircle, isKiListPending, kis]);
-
-  const allCircles = useMemo(() => [...layoutCircles, ...kiCircles], [kiCircles, layoutCircles]);
-
-  const typeLabel = useMemo(() => {
-    if (focus.level !== 'type') {
-      return undefined;
-    }
-    return focusedTypeCircle?.label ?? focus.type;
-  }, [focus, focusedTypeCircle?.label]);
-
-  const selectedKi = useMemo(() => {
-    if (selectedKiCircleId === undefined) {
-      return undefined;
-    }
-    return kis.find((ki) => getKiCircleId(ki) === selectedKiCircleId);
-  }, [kis, selectedKiCircleId]);
-
-  useEffect(() => {
-    setSelectedKiCircleId(undefined);
-  }, [focus]);
-
   const hasTypes = (typeCountsData?.types.length ?? 0) > 0;
+
   const renderBody = (): React.ReactElement => {
     if (isTypeCountsLoading) {
       return (
@@ -174,49 +347,14 @@ export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): Reac
     }
 
     return (
-      <>
-        {typeCountsData?.truncated ? (
-          <>
-            <KbnInfoCallout announceOnMount title={truncatedNotice} />
-            <EuiSpacer size="m" />
-          </>
-        ) : null}
-        <DiscoveryBreadcrumbs focus={focus} typeLabel={typeLabel} onFocusChange={setFocus} />
-        <EuiSpacer size="s" />
-        {focus.level === 'type' && kiListError ? (
-          <>
-            <KbnDangerCallout
-              announceOnMount
-              title={kiListLoadErrorTitle}
-              data-test-subj="contextDiscoveryGraphKiListError"
-            >
-              {getErrorMessage(kiListError)}
-            </KbnDangerCallout>
-            <EuiSpacer size="s" />
-          </>
-        ) : null}
-        {focus.level === 'type' && kiListTotal > MAX_KI_PAGE_SIZE ? (
-          <>
-            <EuiText size="s" color="subdued" data-test-subj="contextDiscoveryGraphKiListCap">
-              <FormattedMessage
-                id="xpack.contextEngine.discoveryGraph.showingPartialList"
-                defaultMessage="Showing {shown} of {total}"
-                values={{ shown: MAX_KI_PAGE_SIZE, total: kiListTotal }}
-              />
-            </EuiText>
-            <EuiSpacer size="s" />
-          </>
-        ) : null}
-        <div css={canvasContainerCss}>
-          <DiscoveryGraphCanvas
-            circles={allCircles}
-            focus={focus}
-            onFocusChange={setFocus}
-            onSelectKi={setSelectedKiCircleId}
-            loadingCircleId={isKiListPending ? focusedTypeId : undefined}
-          />
-        </div>
-      </>
+      <ReactFlowProvider>
+        <DiscoveryGraphBody
+          aiIndex={aiIndex}
+          layout={layout}
+          truncated={typeCountsData?.truncated === true}
+          initialFocus={initialFocus}
+        />
+      </ReactFlowProvider>
     );
   };
 
@@ -227,15 +365,6 @@ export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): Reac
       </EuiTitle>
       <EuiSpacer size="m" />
       {renderBody()}
-      {selectedKi ? (
-        <DiscoveryKiCard
-          ki={selectedKi}
-          aiIndexId={aiIndex.id}
-          onClose={() => {
-            setSelectedKiCircleId(undefined);
-          }}
-        />
-      ) : null}
     </EuiPanel>
   );
 };

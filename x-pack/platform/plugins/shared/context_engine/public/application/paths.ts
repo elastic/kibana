@@ -20,6 +20,9 @@ export const CONTEXT_ENGINE_PATHS = {
 /** Query param that holds the id of the Knowledge document selected on the tab. */
 export const KI_DOC_QUERY_PARAM = 'doc';
 
+/** Query param for the discovery graph camera focus (`group:fact`, `type:fact.query`, …). */
+export const DISCOVERY_FOCUS_QUERY_PARAM = 'focus';
+
 export const getAiIndexDetailPath = (id: string): string => `/ai_index/${id}`;
 
 export const getAiIndexSourcesPath = (id: string): string => `/ai_index/${id}/sources`;

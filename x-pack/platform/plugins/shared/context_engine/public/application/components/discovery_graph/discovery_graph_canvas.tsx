@@ -9,243 +9,206 @@ import { COLOR_MODES_STANDARD, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import {
   Controls,
-  type NodeTypes,
   ReactFlow,
-  ReactFlowProvider,
-  useReactFlow,
+  useOnViewportChange,
   useStoreApi,
+  ViewportPortal,
   type Viewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { CAMERA_DURATION_MS } from './discovery_constants';
+import React, { useCallback, useEffect, useRef } from 'react';
 import {
+  computeReveal,
   discoveryFocusEqual,
-  getZoomTarget,
-  parseGroupFromCircleId,
-  parseTypeFromCircleId,
-} from './get_zoom_focus';
-import { getDiscoveryGroupId } from './pack_discovery_layout';
-import type { DiscoveryCircle, DiscoveryFocus, DiscoveryVisibility } from './discovery_types';
-import {
-  DiscoveryBubbleNode,
-  type DiscoveryBubbleFlowNode,
-  type DiscoveryBubbleNodeData,
-} from './discovery_bubble_node';
-import { getCircleVisibility, getFocusCircleId } from './get_visible_circles';
+  getParentFocus,
+} from './compute_reveal';
+import { DiscoveryGraphSvg } from './discovery_graph_svg';
+import type {
+  DiscoveryFocus,
+  DiscoveryLayout,
+  DiscoveryNode,
+  DiscoveryReveal,
+  DiscoveryVisibility,
+} from './discovery_types';
+import { WORLD_SIZE } from './pack_discovery_layout';
+import { useDiscoveryCamera } from './use_discovery_camera';
 
 const canvasWrapperCss = css({
   position: 'relative',
   width: '100%',
   height: '100%',
+  '--dg-zoom': 1,
 });
 
-const NODE_TYPES: NodeTypes = {
-  bubble: DiscoveryBubbleNode,
-};
+const translateExtent: [[number, number], [number, number]] = [
+  [-WORLD_SIZE * 0.5, -WORLD_SIZE * 0.5],
+  [WORLD_SIZE * 1.5, WORLD_SIZE * 1.5],
+];
 
-const zIndexForKind = (kind: DiscoveryCircle['kind']): number => {
-  switch (kind) {
-    case 'group':
-      return 1;
-    case 'type':
-      return 2;
-    case 'ki':
-      return 3;
-  }
-};
-
-const toFlowNode = (
-  circle: DiscoveryCircle,
-  focus: DiscoveryFocus,
-  onCircleClick: DiscoveryBubbleNodeData['onCircleClick'],
-  isLoading: boolean
-): DiscoveryBubbleFlowNode => {
-  const diameter = circle.r * 2;
-  const visibility = getCircleVisibility(circle, focus);
-  const data: DiscoveryBubbleNodeData = {
-    circle,
-    visibility,
-    isLoading,
-    onCircleClick,
-  };
-
-  return {
-    id: circle.id,
-    type: 'bubble',
-    position: { x: circle.cx - circle.r, y: circle.cy - circle.r },
-    width: diameter,
-    height: diameter,
-    zIndex: zIndexForKind(circle.kind),
-    data,
-  };
-};
-
-export interface DiscoveryGraphCanvasProps {
-  circles: DiscoveryCircle[];
-  focus: DiscoveryFocus;
-  onFocusChange: (focus: DiscoveryFocus) => void;
-  onSelectKi: (kiCircleId: string | undefined) => void;
-  /** The circle whose content is still loading; its border spins. */
-  loadingCircleId?: string;
+interface RenderedNode {
+  node: DiscoveryNode;
+  visibility: DiscoveryVisibility;
 }
 
-const DiscoveryGraphCanvasFlow = ({
-  circles,
-  focus,
-  onFocusChange,
-  onSelectKi,
-  loadingCircleId,
-}: DiscoveryGraphCanvasProps) => {
-  const { colorMode } = useEuiTheme();
-  const { fitView } = useReactFlow();
-  const store = useStoreApi();
-  const cameraBusyUntilRef = useRef(0);
-  const skipNextFitRef = useRef(false);
-  const zoomSelectedKiRef = useRef<string | undefined>(undefined);
+export interface DiscoveryGraphCanvasProps {
+  layout: DiscoveryLayout;
+  reveal: DiscoveryReveal;
+  renderedNodes: ReadonlyArray<RenderedNode>;
+  kiNodes: readonly DiscoveryNode[];
+  initialFocus: DiscoveryFocus;
+  loadingNodeId?: string;
+  onRevealChange: (reveal: DiscoveryReveal) => void;
+  onRevealSettled: (reveal: DiscoveryReveal) => void;
+  onSelectKi: (kiId: string, source: 'click') => void;
+}
 
-  const goUpOneLevel = useCallback(() => {
-    if (focus.level === 'type') {
-      onFocusChange({ level: 'group', group: focus.group });
-      return;
-    }
-    if (focus.level === 'group') {
-      onFocusChange({ level: 'root' });
-    }
-  }, [focus, onFocusChange]);
+const revealKiChanged = (prev: DiscoveryReveal, next: DiscoveryReveal): boolean =>
+  !discoveryFocusEqual(prev.focus, next.focus) || prev.kiId !== next.kiId;
+
+export const DiscoveryGraphCanvas = ({
+  layout,
+  reveal,
+  renderedNodes,
+  kiNodes,
+  initialFocus,
+  loadingNodeId,
+  onRevealChange,
+  onRevealSettled,
+  onSelectKi,
+}: DiscoveryGraphCanvasProps): React.ReactElement => {
+  const { colorMode } = useEuiTheme();
+  const store = useStoreApi();
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const camera = useDiscoveryCamera(layout);
+  const initialCameraDoneRef = useRef(false);
+  const moveRafRef = useRef<number | undefined>(undefined);
+
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
+
+  const kiNodesRef = useRef(kiNodes);
+  kiNodesRef.current = kiNodes;
+
+  const onRevealChangeRef = useRef(onRevealChange);
+  onRevealChangeRef.current = onRevealChange;
+
+  const onRevealSettledRef = useRef(onRevealSettled);
+  onRevealSettledRef.current = onRevealSettled;
+
+  useOnViewportChange({
+    onChange: ({ zoom }) => {
+      wrapperRef.current?.style.setProperty('--dg-zoom', String(zoom));
+    },
+  });
 
   useEffect(() => {
-    if (skipNextFitRef.current) {
-      skipNextFitRef.current = false;
+    if (initialCameraDoneRef.current) {
       return;
     }
-    cameraBusyUntilRef.current = Date.now() + CAMERA_DURATION_MS + 250;
-    const focusId = getFocusCircleId(focus);
-    const frame = requestAnimationFrame(() => {
-      fitView({
-        nodes: focusId !== undefined ? [{ id: focusId }] : undefined,
-        padding: 0.12,
-        duration: CAMERA_DURATION_MS,
-        interpolate: 'smooth',
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focus, fitView]);
+    initialCameraDoneRef.current = true;
+    camera.flyToFocus(initialFocus, { duration: 0 });
+  }, [camera, initialFocus]);
 
-  const handleMoveEnd = useCallback(
-    (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
-      if (Date.now() < cameraBusyUntilRef.current) {
-        return;
-      }
+  const computeFromViewport = useCallback(
+    (viewport: Viewport): DiscoveryReveal => {
       const { width, height } = store.getState();
       if (width <= 0 || height <= 0) {
-        return;
+        return revealRef.current;
       }
-      const target = getZoomTarget({
-        circles,
-        focus,
+      return computeReveal({
+        layout,
+        kiNodes: kiNodesRef.current,
+        previous: revealRef.current.focus,
         viewport,
         width,
         height,
       });
-
-      if (!discoveryFocusEqual(target.focus, focus)) {
-        skipNextFitRef.current = true;
-        onFocusChange(target.focus);
-      }
-
-      if (target.kiCircleId !== undefined) {
-        if (target.kiCircleId !== zoomSelectedKiRef.current) {
-          zoomSelectedKiRef.current = target.kiCircleId;
-          onSelectKi(target.kiCircleId);
-        }
-        return;
-      }
-
-      if (zoomSelectedKiRef.current !== undefined) {
-        zoomSelectedKiRef.current = undefined;
-        onSelectKi(undefined);
-      }
     },
-    [circles, focus, onFocusChange, onSelectKi, store]
+    [layout, store]
   );
 
-  const handleCircleClick = useCallback(
-    (circle: DiscoveryCircle, visibility: DiscoveryVisibility) => {
-      if (visibility === 'hidden' || visibility === 'dimmed') {
+  const handleMove = useCallback(
+    (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+      if (_event === null) {
         return;
       }
-
-      if (visibility === 'container') {
-        goUpOneLevel();
+      if (moveRafRef.current !== undefined) {
         return;
       }
-
-      if (circle.kind === 'group') {
-        const group = parseGroupFromCircleId(circle.id);
-        if (group !== undefined) {
-          onFocusChange({ level: 'group', group });
+      moveRafRef.current = requestAnimationFrame(() => {
+        moveRafRef.current = undefined;
+        const next = computeFromViewport(viewport);
+        if (revealKiChanged(revealRef.current, next)) {
+          onRevealChangeRef.current(next);
         }
-        return;
-      }
-
-      if (circle.kind === 'type') {
-        const type = parseTypeFromCircleId(circle.id);
-        if (type !== undefined) {
-          onFocusChange({
-            level: 'type',
-            group: getDiscoveryGroupId(type),
-            type,
-          });
-        }
-        return;
-      }
-
-      if (circle.kind === 'ki') {
-        zoomSelectedKiRef.current = undefined;
-        onSelectKi(circle.id);
-      }
+      });
     },
-    [goUpOneLevel, onFocusChange, onSelectKi]
+    [computeFromViewport]
   );
 
-  const nodes = useMemo((): DiscoveryBubbleFlowNode[] => {
-    return circles
-      .filter((circle) => getCircleVisibility(circle, focus) !== 'hidden')
-      .map((circle) => toFlowNode(circle, focus, handleCircleClick, circle.id === loadingCircleId));
-  }, [circles, focus, handleCircleClick, loadingCircleId]);
+  const handleMoveEnd = useCallback(
+    (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+      const next = computeFromViewport(viewport);
+      onRevealChangeRef.current(next);
+      onRevealSettledRef.current(next);
+    },
+    [computeFromViewport]
+  );
 
   const handlePaneClick = useCallback(() => {
-    goUpOneLevel();
-  }, [goUpOneLevel]);
+    camera.flyToFocus(getParentFocus(revealRef.current.focus));
+  }, [camera]);
+
+  const handleNodeClick = useCallback(
+    (node: DiscoveryNode, visibility: DiscoveryVisibility) => {
+      if (visibility === 'hidden' || visibility === 'dimmed' || visibility === 'preview') {
+        return;
+      }
+      if (visibility === 'container') {
+        camera.flyToFocus(getParentFocus(revealRef.current.focus));
+        return;
+      }
+      if (node.kind === 'group' || node.kind === 'type') {
+        camera.flyToNode(node);
+        return;
+      }
+      if (node.kind === 'ki') {
+        onSelectKi(node.id, 'click');
+      }
+    },
+    [camera, onSelectKi]
+  );
 
   const reactFlowColorMode = colorMode === COLOR_MODES_STANDARD.dark ? 'dark' : 'light';
 
   return (
-    <div css={canvasWrapperCss} data-test-subj="contextDiscoveryGraphCanvas">
+    <div ref={wrapperRef} css={canvasWrapperCss} data-test-subj="contextDiscoveryGraphCanvas">
       <ReactFlow
-        nodes={nodes}
+        nodes={[]}
         edges={[]}
-        nodeTypes={NODE_TYPES}
         colorMode={reactFlowColorMode}
         onPaneClick={handlePaneClick}
+        onMove={handleMove}
         onMoveEnd={handleMoveEnd}
-        nodesDraggable={false}
-        nodesConnectable={false}
-        elementsSelectable={false}
         minZoom={0.1}
         maxZoom={40}
-        onlyRenderVisibleElements
+        translateExtent={translateExtent}
         proOptions={{ hideAttribution: true }}
       >
-        <Controls showInteractive={false} />
+        <ViewportPortal>
+          <DiscoveryGraphSvg
+            renderedNodes={renderedNodes}
+            loadingNodeId={loadingNodeId}
+            onNodeClick={handleNodeClick}
+          />
+        </ViewportPortal>
+        <Controls
+          showInteractive={false}
+          onFitView={() => {
+            camera.flyToFocus({ level: 'root' });
+          }}
+        />
       </ReactFlow>
     </div>
   );
 };
-
-export const DiscoveryGraphCanvas = (props: DiscoveryGraphCanvasProps): React.ReactElement => (
-  <ReactFlowProvider>
-    <DiscoveryGraphCanvasFlow {...props} />
-  </ReactFlowProvider>
-);

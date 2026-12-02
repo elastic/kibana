@@ -8,6 +8,19 @@
 import { i18n } from '@kbn/i18n';
 import type { DiscoveryGroupId } from './discovery_types';
 
+export const truncateLabel = (label: string, maxChars: number): string => {
+  if (maxChars < 1) {
+    return '';
+  }
+  if (label.length <= maxChars) {
+    return label;
+  }
+  if (maxChars === 1) {
+    return '…';
+  }
+  return `${label.slice(0, maxChars - 1)}…`;
+};
+
 export const getGroupLabel = (group: DiscoveryGroupId): string => {
   if (group === 'fact') {
     return i18n.translate('xpack.contextEngine.discoveryGraph.factsGroupLabel', {

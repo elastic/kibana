@@ -31,6 +31,7 @@ interface UseListKiArgs {
   notifyOnError?: boolean;
   /** Failed request retries. Leave it out for the query client's default. */
   retry?: number;
+  includeSummary?: boolean;
 }
 
 export interface KiListSummary {
@@ -61,6 +62,7 @@ export const useListKi = ({
   enabled = true,
   notifyOnError = false,
   retry,
+  includeSummary,
 }: UseListKiArgs): UseListKiResult => {
   const {
     services: { http, notifications },
@@ -77,7 +79,8 @@ export const useListKi = ({
       query,
       status,
       sort,
-      excludeTypes
+      excludeTypes,
+      includeSummary
     ),
     queryFn: ({ signal }) => {
       if (!aiIndexId) {
@@ -91,6 +94,7 @@ export const useListKi = ({
         ...(query !== undefined ? { query } : {}),
         ...(status !== undefined ? { status: [...status] } : {}),
         ...(sort !== undefined ? { sort } : {}),
+        ...(includeSummary !== undefined ? { includeSummary } : {}),
         signal,
       });
     },

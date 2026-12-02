@@ -21,7 +21,8 @@ export const contextEngineQueryKeys = {
       query: string | undefined,
       status?: readonly KiStatus[],
       sort?: KiListSort,
-      excludeTypes?: readonly string[]
+      excludeTypes?: readonly string[],
+      includeSummary?: boolean
     ) =>
       [
         'context_engine',
@@ -35,6 +36,7 @@ export const contextEngineQueryKeys = {
         sort ?? '',
         // An array, not a joined string: type names may contain commas.
         excludeTypes !== undefined ? [...excludeTypes].sort() : [],
+        includeSummary !== false,
       ] as const,
     // Under the `list_ki` prefix, so the KI edit / delete / restore invalidation refreshes it too.
     kiTypeCounts: (aiIndexId: string) =>

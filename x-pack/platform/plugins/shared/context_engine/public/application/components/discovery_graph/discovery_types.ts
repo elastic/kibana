@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
+
 export type DiscoveryGroupId = 'fact' | 'entity';
 
 export type DiscoveryFocus =
@@ -12,36 +14,37 @@ export type DiscoveryFocus =
   | { level: 'group'; group: DiscoveryGroupId }
   | { level: 'type'; group: DiscoveryGroupId; type: string };
 
-/** A dot offset from the circle centre, in world units. */
-export interface DiscoveryPreviewDot {
-  x: number;
-  y: number;
-  r: number;
-}
-
-export interface DiscoveryCircle {
-  /** `group:fact`, `type:fact.query` or `ki:<index>:<id>`. */
+interface DiscoveryNodeBase {
   id: string;
-  kind: 'group' | 'type' | 'ki';
   label: string;
-  count?: number;
-  /** Centre and radius in world coordinates. */
   cx: number;
   cy: number;
   r: number;
-  /** Used for visibility only, not React Flow parenting. */
-  parentId?: string;
-  /** Decorative dots hinting at the circle's contents; not interactive. */
-  previewDots?: DiscoveryPreviewDot[];
+  parent?: DiscoveryNode;
+  children: DiscoveryNode[];
 }
 
-/** How a circle is drawn for the current focus. */
+export type DiscoveryNode =
+  | (DiscoveryNodeBase & { kind: 'group'; group: DiscoveryGroupId; count: number })
+  | (DiscoveryNodeBase & { kind: 'type'; group: DiscoveryGroupId; type: string; count: number })
+  | (DiscoveryNodeBase & { kind: 'kiSlot' })
+  | (DiscoveryNodeBase & { kind: 'ki'; ki: KiListItem });
+
+export interface DiscoveryLayout {
+  groups: DiscoveryNode[];
+  byId: ReadonlyMap<string, DiscoveryNode>;
+  worldBounds: { x: number; y: number; width: number; height: number };
+}
+
+/** How a node is drawn for the current focus. */
 export type DiscoveryVisibility =
-  /** Drawn normally and clickable. */
   | 'visible'
-  /** An expanded ancestor: transparent fill, title pinned to the top, children drawn inside. */
   | 'container'
-  /** Context only: faint and not clickable. */
   | 'dimmed'
-  /** Not shown yet or anymore: fully transparent and not clickable. */
+  | 'preview'
   | 'hidden';
+
+export interface DiscoveryReveal {
+  focus: DiscoveryFocus;
+  kiId: string | undefined;
+}

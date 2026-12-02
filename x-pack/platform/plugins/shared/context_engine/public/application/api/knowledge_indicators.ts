@@ -39,12 +39,23 @@ interface ListKisArgs {
   query?: string;
   status?: KiStatus[];
   sort?: KiListSort;
+  includeSummary?: boolean;
   signal?: AbortSignal;
 }
 
 export const listKis = (
   http: HttpStart,
-  { aiIndexId, size, type, excludeTypes, query, status, sort, signal }: ListKisArgs
+  {
+    aiIndexId,
+    size,
+    type,
+    excludeTypes,
+    query,
+    status,
+    sort,
+    includeSummary,
+    signal,
+  }: ListKisArgs
 ): Promise<ListKisResponse> =>
   http.get<ListKisResponse>(buildPath(AI_INDEX_KI_LIST_PATH, { aiIndexId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
@@ -57,6 +68,7 @@ export const listKis = (
       ...(query !== undefined ? { query } : {}),
       ...(status !== undefined ? { status } : {}),
       ...(sort !== undefined ? { sort } : {}),
+      ...(includeSummary === false ? { include_summary: false } : {}),
     },
     ...(signal ? { signal } : {}),
   });

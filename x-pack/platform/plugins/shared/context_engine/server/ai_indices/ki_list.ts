@@ -61,6 +61,8 @@ export interface GetKisOptions {
   sort?: KiListSort;
   /** Leaves out KIs of these types. KIs without a type stay in. */
   excludeTypes?: string[];
+  /** When false, skip type-bucket aggregation; `counts_by_type` is []. */
+  includeSummary?: boolean;
 }
 
 export interface GetKiGroupsOptions {
@@ -411,7 +413,16 @@ const toKiListItems = (response: unknown): KiListItem[] =>
 
 export const getKis = async (
   esClient: ElasticsearchClient,
-  { dest, size, type, query, statuses, sort = DEFAULT_KI_LIST_SORT, excludeTypes }: GetKisOptions
+  {
+    dest,
+    size,
+    type,
+    query,
+    statuses,
+    sort = DEFAULT_KI_LIST_SORT,
+    excludeTypes,
+    includeSummary = true,
+  }: GetKisOptions
 ): Promise<ListKisResponse> => {
   const context = await prepareCurrentKis(esClient, dest, statuses, query);
   if (context === undefined) {
@@ -441,18 +452,22 @@ export const getKis = async (
   const [rows, totals, buckets] = await Promise.all([
     size > 0 ? esClient.esql.query({ query: rowsQuery, ...filterParams }) : undefined,
     esClient.esql.query({ query: totalsQuery, ...filterParams }),
-    esClient.esql.query({ query: bucketsQuery, ...bucketsParams }),
+    includeSummary
+      ? esClient.esql.query({ query: bucketsQuery, ...bucketsParams })
+      : Promise.resolve(undefined),
   ]);
 
   const [totalRow] = toRecords(totals as unknown as ESQLSearchResponse);
   const totalAll = Number(totalRow?.total ?? 0);
   const total = filter === undefined ? totalAll : Number(totalRow?.filtered ?? 0);
-  const countsByType = takeTopKiTypeCounts(
-    toRecords(buckets as unknown as ESQLSearchResponse).map((row) => ({
-      type: String(row.type),
-      count: Number(row.count),
-    }))
-  );
+  const countsByType = includeSummary
+    ? takeTopKiTypeCounts(
+        toRecords(buckets as unknown as ESQLSearchResponse).map((row) => ({
+          type: String(row.type),
+          count: Number(row.count),
+        }))
+      )
+    : [];
 
   return {
     kis: rows ? toKiListItems(rows) : [],

@@ -6,12 +6,12 @@
  */
 
 import { hierarchy, pack } from 'd3-hierarchy';
+import { MAX_KI_PAGE_SIZE } from '../../../../common/constants';
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../common/dreaming';
 import type { KiTypeCount } from '../../../../common/http_api/ai_indices';
 import type { KiListItem } from '../../../../common/http_api/knowledge_indicators';
-import { MAX_PREVIEW_DOTS } from './discovery_constants';
 import { getGroupLabel } from './discovery_labels';
-import type { DiscoveryCircle, DiscoveryGroupId, DiscoveryPreviewDot } from './discovery_types';
+import type { DiscoveryGroupId, DiscoveryLayout, DiscoveryNode } from './discovery_types';
 
 export const WORLD_SIZE = 2000;
 /** Equal group bubble size as a fraction of the world square. */
@@ -38,11 +38,24 @@ const GROUP_IDS: Record<DiscoveryGroupId, string> = {
 
 const GROUP_ORDER: readonly DiscoveryGroupId[] = ['fact', 'entity'];
 
-type CircleMeta = Omit<DiscoveryCircle, 'cx' | 'cy' | 'r'>;
+type PackCircleKind = 'group' | 'type' | 'ki' | 'kiSlot';
+
+interface PackCircleMeta {
+  id: string;
+  kind: PackCircleKind;
+  label: string;
+  count?: number;
+}
+
+interface PackedCircle extends PackCircleMeta {
+  cx: number;
+  cy: number;
+  r: number;
+}
 
 interface PackDatum {
   /** Missing on the invisible root. */
-  circle?: CircleMeta;
+  circle?: PackCircleMeta;
   /** Leaf weight; parents get theirs from their children. */
   value: number;
   children?: PackDatum[];
@@ -60,6 +73,8 @@ interface ParentCircle {
   cy: number;
   r: number;
 }
+
+type TypeDiscoveryNode = DiscoveryNode & { kind: 'type' };
 
 const dropTypePrefix = (type: string): string => {
   if (type.startsWith(FACT_TYPE_PREFIX)) {
@@ -80,7 +95,7 @@ export const getKiCircleId = (ki: Pick<KiListItem, 'index' | 'id'>): string =>
 const packCircles = (
   root: PackDatum,
   { size, padding, offsetX = 0, offsetY = 0 }: PackOptions
-): DiscoveryCircle[] => {
+): PackedCircle[] => {
   const packed = pack<PackDatum>().size([size, size]).padding(padding)(
     hierarchy(root)
       .sum(({ value }) => value)
@@ -124,7 +139,7 @@ const packChildrenInParent = (
   parent: ParentCircle,
   root: PackDatum,
   maxRadiusRatio = MAX_CHILD_RADIUS_RATIO
-): DiscoveryCircle[] => {
+): PackedCircle[] => {
   const packRadius = parent.r * CHILD_PACK_RADIUS_RATIO;
   const packSize = packRadius * 2;
   const centre = { x: parent.cx, y: parent.cy + parent.r * CHILD_PACK_CY_OFFSET_RATIO };
@@ -142,33 +157,17 @@ const packChildrenInParent = (
   return capChildSize(packed, parent.r * maxRadiusRatio);
 };
 
-/** Equal-weight pack in the child region; offsets are relative to the parent centre. */
-const packPreviewDotsInParent = (
-  parent: ParentCircle,
-  itemCount: number,
-  maxRadiusRatio?: number
-): DiscoveryPreviewDot[] => {
-  if (itemCount <= 0) {
-    return [];
-  }
+const equalWeightRoot = (count: number): PackDatum => ({
+  value: 0,
+  children: Array.from({ length: count }, (_, index) => ({
+    circle: { id: `slot:pack:${index}`, kind: 'kiSlot', label: '' },
+    value: 1,
+  })),
+});
 
-  const dotCount = Math.min(itemCount, MAX_PREVIEW_DOTS);
-  const root: PackDatum = {
-    value: 0,
-    children: Array.from({ length: dotCount }, (_, index) => ({
-      circle: { id: `preview:${index}`, kind: 'ki', label: '' },
-      value: 1,
-    })),
-  };
+const typeFromPackedId = (id: string): string => (id.startsWith('type:') ? id.slice('type:'.length) : id);
 
-  return packChildrenInParent(parent, root, maxRadiusRatio).map(({ cx, cy, r }) => ({
-    x: cx - parent.cx,
-    y: cy - parent.cy,
-    r,
-  }));
-};
-
-const toTypeChildren = (group: DiscoveryGroupId, types: KiTypeCount[]): PackDatum => ({
+const toTypeChildren = (types: KiTypeCount[]): PackDatum => ({
   value: 0,
   children: types.map(({ type, count }) => ({
     circle: {
@@ -176,71 +175,133 @@ const toTypeChildren = (group: DiscoveryGroupId, types: KiTypeCount[]): PackDatu
       kind: 'type',
       label: dropTypePrefix(type),
       count,
-      parentId: GROUP_IDS[group],
     },
     // sqrt so one huge type doesn't shrink all the others
     value: Math.sqrt(count),
   })),
 });
 
-/** Levels 1 and 2: a circle per group (facts, entities), each holding one circle per type. */
-export const packTypeLayout = (types: KiTypeCount[], size = WORLD_SIZE): DiscoveryCircle[] => {
+/** Levels 1 and 2: a group per fact/entity bucket, each holding one node per type. */
+export const packTypeLayout = (types: KiTypeCount[], size = WORLD_SIZE): DiscoveryLayout => {
+  const worldBounds = { x: 0, y: 0, width: size, height: size };
   const groups = GROUP_ORDER.flatMap((group) => {
     const groupTypes = types.filter(({ type }) => getDiscoveryGroupId(type) === group);
     return groupTypes.length > 0 ? [{ group, groupTypes }] : [];
   });
 
   if (groups.length === 0) {
-    return [];
+    return { groups: [], byId: new Map(), worldBounds };
   }
 
-  const circles: DiscoveryCircle[] = [];
+  const byId = new Map<string, DiscoveryNode>();
+  const groupNodes: DiscoveryNode[] = [];
 
   groups.forEach(({ group, groupTypes }, index) => {
     const parent = getGroupCentre(size, index, groups.length);
-    const groupPreviewDots = packPreviewDotsInParent(parent, groupTypes.length);
-    const groupCircle: DiscoveryCircle = {
+    const groupNode: DiscoveryNode = {
       id: GROUP_IDS[group],
       kind: 'group',
+      group,
       label: getGroupLabel(group),
       count: groupTypes.reduce((sum, { count }) => sum + count, 0),
-      ...parent,
-      ...(groupPreviewDots.length > 0 ? { previewDots: groupPreviewDots } : {}),
+      cx: parent.cx,
+      cy: parent.cy,
+      r: parent.r,
+      children: [],
     };
-    circles.push(groupCircle);
-    const typeCircles = packChildrenInParent(parent, toTypeChildren(group, groupTypes));
-    circles.push(
-      ...typeCircles.map((typeCircle) => {
-        const itemCount = typeCircle.count ?? 0;
-        const previewDots = packPreviewDotsInParent(
-          { cx: typeCircle.cx, cy: typeCircle.cy, r: typeCircle.r },
-          itemCount,
-          MAX_KI_RADIUS_RATIO
-        );
-        if (previewDots.length === 0) {
-          return typeCircle;
-        }
-        return { ...typeCircle, previewDots };
-      })
-    );
+
+    const typePacked = packChildrenInParent(parent, toTypeChildren(groupTypes));
+    const typeNodes: DiscoveryNode[] = typePacked.map((packed) => {
+      const typeName = typeFromPackedId(packed.id);
+      const matched = groupTypes.find(({ type }) => type === typeName);
+      const count = matched?.count ?? packed.count ?? 0;
+      const typeNode: DiscoveryNode = {
+        id: packed.id,
+        kind: 'type',
+        group,
+        type: typeName,
+        label: packed.label,
+        count,
+        cx: packed.cx,
+        cy: packed.cy,
+        r: packed.r,
+        parent: groupNode,
+        children: [],
+      };
+      return typeNode;
+    });
+
+    groupNode.children = typeNodes;
+    groupNodes.push(groupNode);
+    byId.set(groupNode.id, groupNode);
+    typeNodes.forEach((typeNode) => byId.set(typeNode.id, typeNode));
   });
 
-  return circles;
+  return { groups: groupNodes, byId, worldBounds };
 };
 
-/** Level 3: KI circles packed inside the circle of the focused type. */
-export const packKiLayout = (type: DiscoveryCircle, kis: KiListItem[]): DiscoveryCircle[] => {
-  if (kis.length === 0) {
+export const packKiSlots = (typeNode: TypeDiscoveryNode, count: number): DiscoveryNode[] => {
+  const n = Math.min(count, MAX_KI_PAGE_SIZE);
+  if (n <= 0) {
     return [];
   }
 
   const root: PackDatum = {
     value: 0,
-    children: kis.map((ki) => ({
-      circle: { id: getKiCircleId(ki), kind: 'ki', label: ki.title ?? ki.id, parentId: type.id },
+    children: Array.from({ length: n }, (_, index) => ({
+      circle: {
+        id: `slot:${typeNode.type}:${index}`,
+        kind: 'kiSlot',
+        label: '',
+      },
       value: 1,
     })),
   };
 
-  return packChildrenInParent(type, root, MAX_KI_RADIUS_RATIO);
+  const parent = { cx: typeNode.cx, cy: typeNode.cy, r: typeNode.r };
+  return packChildrenInParent(parent, root, MAX_KI_RADIUS_RATIO).map((packed) => ({
+    id: packed.id,
+    kind: 'kiSlot',
+    label: '',
+    cx: packed.cx,
+    cy: packed.cy,
+    r: packed.r,
+    parent: typeNode,
+    children: [],
+  }));
+};
+
+/** Level 3: KI nodes packed inside the focused type node (same positions as slots when counts match). */
+export const packKiLayout = (typeNode: TypeDiscoveryNode, kis: KiListItem[]): DiscoveryNode[] => {
+  if (kis.length === 0) {
+    return [];
+  }
+
+  const root: PackDatum = equalWeightRoot(kis.length);
+  root.children = kis.map((ki) => ({
+    circle: { id: getKiCircleId(ki), kind: 'ki', label: ki.title ?? ki.id },
+    value: 1,
+  }));
+
+  const parent = { cx: typeNode.cx, cy: typeNode.cy, r: typeNode.r };
+  const kiById = new Map(kis.map((ki) => [getKiCircleId(ki), ki] as const));
+
+  return packChildrenInParent(parent, root, MAX_KI_RADIUS_RATIO).flatMap((packed) => {
+    const ki = kiById.get(packed.id);
+    if (ki === undefined) {
+      return [];
+    }
+    const node: DiscoveryNode = {
+      id: packed.id,
+      kind: 'ki',
+      label: ki.title ?? ki.id,
+      ki,
+      cx: packed.cx,
+      cy: packed.cy,
+      r: packed.r,
+      parent: typeNode,
+      children: [],
+    };
+    return [node];
+  });
 };
