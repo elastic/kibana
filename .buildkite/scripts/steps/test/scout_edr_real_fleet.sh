@@ -203,8 +203,34 @@ trap 'stop_fleet_server; stop_server' EXIT
 start_server
 start_fleet_server
 
+# FAULT INJECTION (experiment, do not merge): show what earlier configs left on the shared stack
+print_shared_state() {
+  local kibana_url auth
+  kibana_url="$(jq -r '.hosts.kibana' "$SCOUT_SERVERS_CONFIG")"
+  auth="$(jq -r '.auth.username' "$SCOUT_SERVERS_CONFIG"):$(jq -r '.auth.password' "$SCOUT_SERVERS_CONFIG")"
+
+  echo "--- [fault-injection] Shared state before $1"
+  echo "Fleet agents (id, hostname, status, policy):"
+  curl -sk -u "$auth" -H 'elastic-api-version: 2023-10-31' \
+    "$kibana_url/api/fleet/agents?showInactive=true&perPage=100" |
+    jq -r '.items[]? | [.id, .local_metadata.host.hostname, .status, .policy_id] | @tsv' || true
+  echo "Agent policies (id, name, agents):"
+  curl -sk -u "$auth" -H 'elastic-api-version: 2023-10-31' \
+    "$kibana_url/api/fleet/agent_policies?perPage=100&withAgentCount=true" |
+    jq -r '.items[]? | [.id, .name, .agents] | @tsv' || true
+  echo "Detection rules (name, enabled):"
+  curl -sk -u "$auth" -H 'elastic-api-version: 2023-10-31' \
+    "$kibana_url/api/detection_engine/rules/_find?per_page=100" |
+    jq -r '.data[]? | [.name, .enabled] | @tsv' || true
+  echo "Running VMs:"
+  VBoxManage list runningvms || true
+  echo "Containers:"
+  docker ps --format '{{.Names}}\t{{.Status}}' || true
+}
+
 for CONFIG_PATH in "${CONFIGS[@]}"; do
   ensure_server_running
+  print_shared_state "$CONFIG_PATH"
 
   echo "--- Scout EDR Real Fleet Tests"
   echo "Config: $CONFIG_PATH"
@@ -237,5 +263,7 @@ for CONFIG_PATH in "${CONFIGS[@]}"; do
     echo "EDR Real Fleet passed for $CONFIG_PATH (${ARCH}/${DOMAIN}, ${duration})"
   fi
 done
+
+print_shared_state "the end of the job"
 
 exit "$SUITE_EXIT_CODE"

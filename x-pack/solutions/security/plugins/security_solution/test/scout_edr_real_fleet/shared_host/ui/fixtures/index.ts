@@ -41,7 +41,17 @@ export const test = baseTest.extend<EdrRealFleetTestFixtures, EdrRealFleetWorker
 
   enrolledEndpoint: [
     async ({ kbnClient, esClient, log }, use) => {
-      await withEnrolledEndpoint({ kbnClient, esClient, log }, use);
+      await withEnrolledEndpoint({ kbnClient, esClient, log }, async (endpoint) => {
+        // FAULT INJECTION (experiment, do not merge): on stateful, never finish setup once the host
+        // is enrolled. The fixture times out and its teardown is skipped, as in the CI timeouts.
+        if (process.env.SCOUT_TARGET_ARCH === 'stateful') {
+          log.info(
+            `[fault-injection] host ${endpoint.hostname} (agent ${endpoint.agentId}) is enrolled; hanging until the fixture setup times out`
+          );
+          await new Promise<void>(() => {});
+        }
+        await use(endpoint);
+      });
     },
     { scope: 'worker', timeout: FLEET_AND_HOST_TIMEOUT_MS },
   ],
