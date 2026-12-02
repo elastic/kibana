@@ -31,6 +31,7 @@ export async function run() {
       reportingCLI.initializeReportDatastream,
       reportingCLI.uploadEvents,
       reportingCLI.updateTestConfigStats,
+      reportingCLI.exportTestConfigStats,
       createTestTracks,
       updateTestConfigManifests,
       generateCmd,
