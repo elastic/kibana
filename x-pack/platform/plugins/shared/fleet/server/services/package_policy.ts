@@ -1204,7 +1204,12 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
             )
           : inputs;
 
-        const elasticsearch = pkgInfo?.elasticsearch;
+        // Only package-level privileges belong on the package policy (read back to build the agent
+        // API key role descriptors). Always assigned so any incoming value is overwritten.
+        const elasticsearchPrivileges = pkgInfo?.elasticsearch?.privileges;
+        const elasticsearch = elasticsearchPrivileges
+          ? { privileges: elasticsearchPrivileges }
+          : undefined;
 
         const requiresRoot = isRootPrivilegesRequired(pkgInfo);
         if (packagePolicy.package && requiresRoot) {
@@ -1360,7 +1365,10 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       ? await _compilePackagePolicyInputs(pkgInfo, packagePolicy.vars || {}, inputs, assetsMap)
       : inputs;
 
-    const elasticsearch = pkgInfo?.elasticsearch;
+    const elasticsearchPrivileges = pkgInfo?.elasticsearch?.privileges;
+    const elasticsearch = elasticsearchPrivileges
+      ? { privileges: elasticsearchPrivileges }
+      : undefined;
 
     return {
       id: packagePolicy.id,
