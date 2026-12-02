@@ -159,7 +159,7 @@ describe('createGapFillAutoScheduler()', () => {
         params: { configId: 'gap-1', spaceId: 'default' },
         state: {},
       }),
-      { request: params.request, regenerateApiKey: true }
+      { request: params.request, regenerateApiKey: true, includeRunningTasks: true }
     );
 
     expect(auditLogger.log).toHaveBeenCalledTimes(1);

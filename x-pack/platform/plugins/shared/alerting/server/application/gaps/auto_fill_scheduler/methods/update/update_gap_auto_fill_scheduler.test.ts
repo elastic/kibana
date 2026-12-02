@@ -212,7 +212,7 @@ describe('updateGapAutoFillScheduler()', () => {
         schedule: { interval: '2h' },
         scope: ['scope-a'],
       }),
-      { request: params.request, regenerateApiKey: true }
+      { request: params.request, regenerateApiKey: true, includeRunningTasks: true }
     );
     expect(backfillClient.deleteBackfillsByInitiatorId).not.toHaveBeenCalled();
   });
@@ -305,7 +305,7 @@ describe('updateGapAutoFillScheduler()', () => {
     expect(taskManager.removeIfExists).not.toHaveBeenCalled();
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
       expect.objectContaining({ id: existingSo.id, schedule: { interval: '2h' } }),
-      { request: params.request, regenerateApiKey: true }
+      { request: params.request, regenerateApiKey: true, includeRunningTasks: true }
     );
   });
 
@@ -326,7 +326,7 @@ describe('updateGapAutoFillScheduler()', () => {
     expect(taskManager.removeIfExists).not.toHaveBeenCalled();
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
       expect.objectContaining({ id: existingSo.id, schedule: { interval: '2h' } }),
-      { request: params.request, regenerateApiKey: true }
+      { request: params.request, regenerateApiKey: true, includeRunningTasks: true }
     );
     expect(backfillClient.deleteBackfillsByInitiatorId).not.toHaveBeenCalled();
   });
@@ -342,7 +342,7 @@ describe('updateGapAutoFillScheduler()', () => {
     expect(taskManager.removeIfExists).toHaveBeenCalledWith(existingSo.id);
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
       expect.objectContaining({ scope: ['scope-b'] }),
-      { request: params.request, regenerateApiKey: true }
+      { request: params.request, regenerateApiKey: true, includeRunningTasks: true }
     );
   });
 

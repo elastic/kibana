@@ -187,8 +187,12 @@ export async function updateGapAutoFillScheduler(
         {
           request: params.request,
           // A kept task keeps its next run but must take this caller's credentials, because the
-          // runner reads the updated configuration and would otherwise act with the previous caller's key
+          // runner reads the updated configuration and would otherwise act with the previous caller's key.
+          // A key swap is skipped for a running task unless includeRunningTasks is set, and nothing
+          // retries it once the task is idle, so the task would otherwise keep the previous key
+          // until the next update that lands while it is idle
           regenerateApiKey: true,
+          includeRunningTasks: true,
         }
       );
     } else {

@@ -147,8 +147,11 @@ Payload summary: ${JSON.stringify(otherParams, (key, value) =>
           {
             request: params.request,
             // An orphaned task with this id (its saved object was deleted directly) is kept by
-            // ensureScheduled, so refresh its API key to this caller's credentials
+            // ensureScheduled, so refresh its API key to this caller's credentials. A key swap is
+            // skipped for a running task unless includeRunningTasks is set, and nothing retries it
+            // once the task is idle, so the task would otherwise keep the previous key indefinitely
             regenerateApiKey: true,
+            includeRunningTasks: true,
           }
         );
       } catch (e) {
