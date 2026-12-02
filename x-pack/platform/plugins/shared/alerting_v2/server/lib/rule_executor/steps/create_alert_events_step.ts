@@ -87,6 +87,7 @@ export class CreateAlertEventsStep implements RuleExecutionStep {
           scheduledTimestamp: state.input.scheduledAt,
           ruleVersion: state.rule.version,
           type: eventType,
+          routingTags: state.rule.metadata.routing_tags,
           maxGroupsPerExecution: step.maxGroupsPerExecution,
           activeGroupHashes: new Set(
             (state.activeGroups ?? []).map(({ group_hash: groupHash }) => groupHash)

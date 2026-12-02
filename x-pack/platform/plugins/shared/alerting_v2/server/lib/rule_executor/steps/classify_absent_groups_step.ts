@@ -221,6 +221,7 @@ export class ClassifyAbsentGroupsStep implements RuleExecutionStep {
       dataPresentGroupHashes,
       scheduledTimestamp: input.scheduledAt,
       type: resolveAlertEventType(rule),
+      routingTags: rule.metadata.routing_tags,
     });
   }
 
@@ -281,6 +282,7 @@ export class ClassifyAbsentGroupsStep implements RuleExecutionStep {
           groupHashes: noDataGroupHashes,
           scheduledTimestamp: input.scheduledAt,
           type: eventType,
+          routingTags: rule.metadata.routing_tags,
         })
       );
     }
@@ -294,6 +296,7 @@ export class ClassifyAbsentGroupsStep implements RuleExecutionStep {
           groupHashes: continuedBreachGroupHashes,
           scheduledTimestamp: input.scheduledAt,
           type: eventType,
+          routingTags: rule.metadata.routing_tags,
         })
       );
     }
