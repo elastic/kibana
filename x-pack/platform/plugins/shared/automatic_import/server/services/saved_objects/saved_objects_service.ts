@@ -225,6 +225,19 @@ export class AutomaticImportSavedObjectService {
   }
 
   /**
+   * Get an integration with its saved object version, for writes that must not overwrite a
+   * change made after the read.
+   */
+  public async getIntegrationSavedObject(
+    integrationId: string
+  ): Promise<SavedObject<IntegrationAttributes>> {
+    return this.savedObjectsClient.get<IntegrationAttributes>(
+      INTEGRATION_SAVED_OBJECT_TYPE,
+      integrationId
+    );
+  }
+
+  /**
    * @returns All integrations
    */
   public async getAllIntegrations(): Promise<IntegrationAttributes[]> {

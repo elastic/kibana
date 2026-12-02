@@ -92,6 +92,7 @@ export type { FieldTypeEdit, PipelineDefinition } from './field_type_processors'
 export {
   SUPPORTED_FIELD_TYPES,
   MAX_FIELD_TYPE_OVERRIDES,
+  APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES,
   isSupportedFieldType,
   getFieldTypeCompatibility,
   getFieldValue,

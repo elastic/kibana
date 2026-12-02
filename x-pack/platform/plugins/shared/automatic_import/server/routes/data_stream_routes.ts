@@ -25,6 +25,7 @@ import {
   ApplyDataStreamEditsRequestBody,
   ApplyDataStreamEditsRequestParams,
   UPLOAD_SAMPLES_MAX_REQUEST_BYTES,
+  APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES,
   validateLogSampleContent,
   type LogSampleContentValidationResult,
 } from '../../common';
@@ -201,6 +202,7 @@ const applyDataStreamEditsRoute = (
     .put({
       access: 'internal',
       path: '/api/automatic_import/integrations/{integration_id}/data_streams/{data_stream_id}/edits',
+      options: { body: { maxBytes: APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES } },
       security: {
         authz: {
           requiredPrivileges: [`${AUTOMATIC_IMPORT_API_PRIVILEGES.MANAGE}`],

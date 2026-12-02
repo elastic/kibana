@@ -33,6 +33,20 @@ interface EditPipelineFlyoutProps {
   editState: DataStreamEditState;
 }
 
+// Matches the Table tab's notice for each state where editing is unavailable.
+const getPipelineNotice = (editState: DataStreamEditState): string => {
+  switch (editState) {
+    case 'reanalyzing':
+      return i18n.EDIT_PIPELINE_FLYOUT.reanalyzingNotice;
+    case 'loading':
+      return i18n.EDIT_PIPELINE_FLYOUT.loadingEditStateNotice;
+    case 'read_only':
+      return i18n.EDIT_PIPELINE_FLYOUT.readOnlyNotice;
+    default:
+      return i18n.EDIT_PIPELINE_FLYOUT.editStateErrorNotice;
+  }
+};
+
 const usePagedDocuments = (resultCount: number | undefined) => {
   const [activeDocument, setActiveDocument] = useState(0);
   const pageCount = resultCount ?? 0;
@@ -143,11 +157,7 @@ export const EditPipelineFlyout = ({
   const pipelineNotice = isEditable ? undefined : (
     <KbnInfoCallout
       size="s"
-      title={
-        editState === 'read_only'
-          ? i18n.EDIT_PIPELINE_FLYOUT.readOnlyNotice
-          : i18n.EDIT_PIPELINE_FLYOUT.notEditableNotice
-      }
+      title={getPipelineNotice(editState)}
       data-test-subj="editPipelineFlyoutReadOnlyNotice"
     />
   );

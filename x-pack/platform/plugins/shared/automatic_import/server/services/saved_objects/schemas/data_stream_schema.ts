@@ -7,12 +7,10 @@
 
 import type { Type } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
-import type { SupportedFieldType } from '../../../../common/field_type_compatibility';
 import {
   MAX_FIELD_NAME_LENGTH,
   MAX_FIELD_TYPE_LENGTH,
   MAX_FIELD_TYPE_OVERRIDES,
-  SUPPORTED_FIELD_TYPES,
 } from '../../../../common/field_type_compatibility';
 import { INPUT_TYPES, TASK_STATUSES } from '../constants';
 import { MAX_ID_LENGTH, MAX_VERSION_LENGTH, MIN_VERSION_LENGTH } from './constants';
@@ -95,9 +93,9 @@ export const dataStreamSchemaV1 = schema.object({
 
 export const fieldTypeOverrideSchema = schema.object({
   name: schema.string({ minLength: 1, maxLength: MAX_FIELD_NAME_LENGTH }),
-  type: schema.oneOf(
-    SUPPORTED_FIELD_TYPES.map((type) => schema.literal(type)) as [Type<SupportedFieldType>]
-  ),
+  // A plain string, so overrides stored with a type later dropped from the supported list still
+  // validate on write. The API checks requested types against the supported list.
+  type: schema.string({ minLength: 1, maxLength: MAX_FIELD_TYPE_LENGTH }),
   original_type: schema.string({ minLength: 1, maxLength: MAX_FIELD_TYPE_LENGTH }),
 });
 
@@ -119,18 +117,14 @@ export const dataStreamSchemaV2 = dataStreamSchemaV1.extends({
 
 /**
  * Reads documents written by newer versions, which may store field types this version doesn't
- * support yet.
+ * support yet, and fields those versions add.
  */
 export const dataStreamForwardCompatibilitySchemaV2 = dataStreamSchemaV2.extends(
   {
     field_type_overrides: schema.maybe(
-      schema.arrayOf(
-        fieldTypeOverrideSchema.extends(
-          { type: schema.string({ minLength: 1, maxLength: MAX_FIELD_TYPE_LENGTH }) },
-          { unknowns: 'ignore' }
-        ),
-        { maxSize: MAX_FIELD_TYPE_OVERRIDES }
-      )
+      schema.arrayOf(fieldTypeOverrideSchema.extends({}, { unknowns: 'ignore' }), {
+        maxSize: MAX_FIELD_TYPE_OVERRIDES,
+      })
     ),
   },
   { unknowns: 'ignore' }

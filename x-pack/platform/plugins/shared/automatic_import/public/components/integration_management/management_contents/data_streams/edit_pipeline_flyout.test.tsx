@@ -582,7 +582,7 @@ describe('EditPipelineFlyout', () => {
 
       expect(
         await screen.findByText(
-          'Values are out of range for short. Affects 1 of 1 sample documents.'
+          'Values are out of range for short. Affects 1 of 1 sample document.'
         )
       ).toBeInTheDocument();
       expect(screen.getByTestId('mappingEditorServerErrors')).toHaveTextContent('test.number');
@@ -638,6 +638,61 @@ describe('EditPipelineFlyout', () => {
         failingField
       );
       expect(screen.getByPlaceholderText('Filter by field, type, value')).toHaveValue('');
+      expect(
+        screen.getByTestId(`mappingEditorInlineTypeSelect-${failingField}`)
+      ).toBeInTheDocument();
+    });
+
+    it('shows the first field that failed the server check when the table is sorted', async () => {
+      const results = createMockResults();
+      const extraFields = Array.from({ length: 12 }, (_, index) => `extra.field_${index}`);
+      const [failingField] = extraFields;
+      mockUseGetDataStreamResults.mockReturnValue({
+        data: {
+          ...results,
+          results: [
+            {
+              ...results.results[0],
+              ...Object.fromEntries(extraFields.map((name) => [name, 'value'])),
+            },
+            results.results[1],
+          ],
+          field_mapping: [
+            ...(results.field_mapping ?? []),
+            ...extraFields.map((name) => ({ name, type: 'keyword', is_ecs: false })),
+          ],
+        },
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: jest.fn(),
+      });
+      mockApplyEdits.mockResolvedValue({
+        status: 'failure',
+        field_errors: [
+          {
+            name: failingField,
+            issue: 'out_of_range',
+            failing_documents: 1,
+            total_documents: 1,
+          },
+        ],
+      });
+      render(<EditPipelineFlyout {...defaultProps} />);
+
+      await stageType(failingField, 'short');
+      // Sorting by field name, descending, moves the failing field off the first page.
+      const fieldHeader = screen.getByRole('columnheader', { name: /Field/ });
+      await userEvent.click(within(fieldHeader).getByRole('button'));
+      await userEvent.click(within(fieldHeader).getByRole('button'));
+      expect(
+        screen.queryByTestId(`mappingEditorInlineTypeSelect-${failingField}`)
+      ).not.toBeInTheDocument();
+      await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
+
+      expect(await screen.findByTestId('mappingEditorServerErrors')).toHaveTextContent(
+        failingField
+      );
       expect(
         screen.getByTestId(`mappingEditorInlineTypeSelect-${failingField}`)
       ).toBeInTheDocument();
@@ -2005,11 +2060,22 @@ describe('EditPipelineFlyout', () => {
       expect(screen.getByTestId('editPipelineFlyoutReadOnlyPipeline')).toHaveTextContent(
         'test_value'
       );
-      expect(screen.getByTestId('editPipelineFlyoutReadOnlyNotice')).toHaveTextContent(
-        'ready for review'
-      );
       expect(screen.queryByTestId('mappingEditorFooter')).not.toBeInTheDocument();
     });
+
+    it.each([
+      ['loading', 'Checking whether the ingest pipeline can be edited'],
+      ['error', 'edit status could not be loaded'],
+      ['reanalyzing', 'Analysis is in progress'],
+    ] as const)(
+      'explains why the pipeline is read-only while edit state is %s',
+      (editState, text) => {
+        mockUIState.selectedPipelineTab = 'pipeline';
+        render(<EditPipelineFlyout {...defaultProps} editState={editState} />);
+
+        expect(screen.getByTestId('editPipelineFlyoutReadOnlyNotice')).toHaveTextContent(text);
+      }
+    );
 
     it('keeps the pipeline editable after approval', () => {
       mockUIState.selectedPipelineTab = 'pipeline';

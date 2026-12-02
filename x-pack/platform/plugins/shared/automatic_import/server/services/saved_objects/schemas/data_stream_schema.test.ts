@@ -48,7 +48,16 @@ describe('data stream saved object schemas', () => {
     );
   });
 
-  it('reads field types from newer versions that this version cannot create', () => {
+  it('accepts stored override types that are no longer supported', () => {
+    const removedType = [{ name: 'field', type: 'a_removed_type', original_type: 'keyword' }];
+
+    expect(
+      dataStreamSchemaV2.validate({ ...attributes, field_type_overrides: removedType })
+        .field_type_overrides
+    ).toEqual(removedType);
+  });
+
+  it('reads override fields from newer versions that this version cannot create', () => {
     const newerAttributes = {
       ...attributes,
       field_type_overrides: [

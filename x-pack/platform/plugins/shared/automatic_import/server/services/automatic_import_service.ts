@@ -59,6 +59,7 @@ import type {
   ApprovedFieldType,
   FieldTypeOverride,
 } from './saved_objects/schemas/types';
+import type { SupportedFieldType } from '../../common/field_type_compatibility';
 import type { AddSamplesToDataStreamParams as SamplesToDataStreamParams } from './samples_index/index_service';
 import { AutomaticImportSamplesIndexService } from './samples_index/index_service';
 import type { FieldMappingEntry, IntegrationName } from './saved_objects/saved_objects_service';
@@ -141,6 +142,17 @@ function deriveIntegrationStatus(
   }
   return 'pending' as TaskStatus;
 }
+
+type SupportedFieldTypeOverride = FieldTypeOverride & { type: SupportedFieldType };
+
+// Stored overrides may keep a type that was later dropped from the supported list. The API only
+// returns supported types.
+const toSupportedOverrides = (
+  overrides: readonly FieldTypeOverride[]
+): SupportedFieldTypeOverride[] =>
+  overrides.filter((override): override is SupportedFieldTypeOverride =>
+    isSupportedFieldType(override.type)
+  );
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -588,7 +600,10 @@ export class AutomaticImportService {
     assert(this.savedObjectService, 'Saved Objects service not initialized.');
     const { integrationId, authenticatedUser, version, categories } = params;
 
-    const existing = await this.savedObjectService.getIntegration(integrationId);
+    // The approval write is checked against this version, so an integration change saved while
+    // approving causes a conflict instead of being overwritten.
+    const { attributes: existing, version: integrationVersion } =
+      await this.savedObjectService.getIntegrationSavedObject(integrationId);
 
     const dataStreams = await this.savedObjectService.getAllDataStreams(integrationId);
     if (dataStreams.length === 0) {
@@ -661,7 +676,9 @@ export class AutomaticImportService {
         );
       }
     }
-    await this.savedObjectService.updateIntegration(updateData, version);
+    await this.savedObjectService.updateIntegration(updateData, version, {
+      version: integrationVersion,
+    });
   }
 
   public async buildIntegrationPackage(
@@ -920,7 +937,9 @@ export class AutomaticImportService {
       ingest_pipeline: ingestPipelineObj,
       results,
       field_mapping: fieldMapping,
-      field_type_overrides: dataStreamSO.attributes.field_type_overrides ?? [],
+      field_type_overrides: toSupportedOverrides(
+        dataStreamSO.attributes.field_type_overrides ?? []
+      ),
       approved_field_types: approvedFieldTypes,
       data_stream_approved: isApproved,
       version: dataStreamSO.version,
@@ -1293,7 +1312,7 @@ export class AutomaticImportService {
         ingest_pipeline: finalPipeline as unknown as Record<string, unknown>,
         results: pipelineDocs,
         field_mapping: fieldMapping,
-        field_type_overrides: overrides,
+        field_type_overrides: toSupportedOverrides(overrides),
         approved_field_types: approvedFieldTypes,
         data_stream_approved: isApproved,
         dropped_field_types: droppedFieldTypes,

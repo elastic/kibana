@@ -97,7 +97,9 @@ export const useDataStreamDraft = ({
   data,
   isEditable,
 }: UseDataStreamDraftParams) => {
-  const { applyDataStreamEditsMutation } = useApplyDataStreamEdits();
+  const {
+    applyDataStreamEditsMutation: { mutateAsync: applyDataStreamEdits },
+  } = useApplyDataStreamEdits();
   const { sessionId, reportPipelineEdited } = useTelemetry();
   const [preview, setPreview] = useState<DataStreamEditsResult>();
   const [pendingTypes, setPendingTypes] = useState<PendingTypes>(EMPTY_PENDING);
@@ -261,7 +263,7 @@ export const useDataStreamDraft = ({
       abortSignal,
       sessionId: requestSessionId,
     }: EditsRequest): Promise<ApplyDataStreamEditsResponse> =>
-      applyDataStreamEditsMutation.mutateAsync({
+      applyDataStreamEdits({
         integrationId,
         dataStreamId,
         ingestPipeline: text,
@@ -272,7 +274,7 @@ export const useDataStreamDraft = ({
         ...(abortSignal ? { abortSignal } : {}),
         ...(requestSessionId ? { sessionId: requestSessionId } : {}),
       }),
-    [applyDataStreamEditsMutation, dataStreamId, integrationId]
+    [applyDataStreamEdits, dataStreamId, integrationId]
   );
 
   /** Parses the pipeline text, or shows why it isn't valid JSON. */

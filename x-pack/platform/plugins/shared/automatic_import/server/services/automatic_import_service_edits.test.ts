@@ -229,6 +229,10 @@ describe('AutomaticImportService data stream edits', () => {
         version: VERSION,
       })),
       getIntegration: jest.fn().mockImplementation(async () => integrationAttributes),
+      getIntegrationSavedObject: jest.fn().mockImplementation(async () => ({
+        attributes: integrationAttributes,
+        version: 'integration-version',
+      })),
       getAllDataStreams: jest.fn().mockImplementation(async () => [dataStreamAttributes]),
       updateDataStreamSavedObjectAttributes: jest.fn().mockResolvedValue(undefined),
       updateIntegration: jest.fn().mockResolvedValue(undefined),
@@ -1396,7 +1400,7 @@ describe('AutomaticImportService data stream edits', () => {
     });
   });
 
-  describe('round 2 review fixes', () => {
+  describe('saving while the data stream changes', () => {
     it('returns a conflict, not "not completed", for a stale save during reanalysis', async () => {
       dataStreamAttributes.job_info = { status: 'pending' };
 
@@ -1418,7 +1422,9 @@ describe('AutomaticImportService data stream edits', () => {
       expect(savedObjectService.updateDataStreamSavedObjectAttributes).not.toHaveBeenCalled();
       expect(savedObjectService.updateIntegration).not.toHaveBeenCalled();
     });
+  });
 
+  describe('approved data stream ids', () => {
     it('removes deleted data streams from the approved ids without losing concurrent removals', async () => {
       integrationAttributes = {
         integration_id: 'int_1',

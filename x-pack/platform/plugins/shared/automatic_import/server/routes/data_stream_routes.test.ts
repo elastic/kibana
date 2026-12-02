@@ -11,7 +11,10 @@ import { SavedObjectsErrorHelpers, type IRouter } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { registerDataStreamRoutes } from './data_stream_routes';
 import type { AutomaticImportPluginRequestHandlerContext } from '../types';
-import { UPLOAD_SAMPLES_MAX_REQUEST_BYTES } from '../../common';
+import {
+  APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES,
+  UPLOAD_SAMPLES_MAX_REQUEST_BYTES,
+} from '../../common';
 import { InvalidFieldTypeChangeError } from '../errors';
 
 describe('Data stream routes - upload samples', () => {
@@ -27,6 +30,7 @@ describe('Data stream routes - upload samples', () => {
   let mockGetCurrentUser: jest.Mock;
   let mockResponse: { ok: jest.Mock; badRequest: jest.Mock };
   let capturedUploadRouteConfig: { path: string; options?: { body?: { maxBytes?: number } } };
+  let capturedEditsRouteConfig: { path: string; options?: { body?: { maxBytes?: number } } };
 
   const createMockContext = (): AutomaticImportPluginRequestHandlerContext =>
     ({
@@ -73,7 +77,16 @@ describe('Data stream routes - upload samples', () => {
         delete: jest.fn().mockReturnValue({ addVersion: jest.fn() }),
         patch: jest.fn().mockReturnValue({ addVersion: jest.fn() }),
         get: jest.fn().mockReturnValue({ addVersion: jest.fn() }),
-        put: jest.fn().mockReturnValue({ addVersion: jest.fn() }),
+        put: jest
+          .fn()
+          .mockImplementation(
+            (config: { path: string; options?: { body?: { maxBytes?: number } } }) => {
+              if (config.path.endsWith('/edits')) {
+                capturedEditsRouteConfig = config;
+              }
+              return { addVersion: jest.fn() };
+            }
+          ),
       },
     };
 
@@ -88,6 +101,12 @@ describe('Data stream routes - upload samples', () => {
   it('raises the upload route body limit above the default 1MB Kibana maxPayload', () => {
     expect(capturedUploadRouteConfig.options?.body?.maxBytes).toBe(
       UPLOAD_SAMPLES_MAX_REQUEST_BYTES
+    );
+  });
+
+  it('raises the edits route body limit so a 10 MiB pipeline reaches validation', () => {
+    expect(capturedEditsRouteConfig.options?.body?.maxBytes).toBe(
+      APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES
     );
   });
 

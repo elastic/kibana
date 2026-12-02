@@ -383,6 +383,11 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
       defaultMessage: 'Some field types do not work with this ingest pipeline',
     }
   ),
+  fieldProblem: (name: string, message: string) =>
+    i18n.translate('xpack.automaticImport.dataStreams.editPipelineFlyout.fieldProblem', {
+      defaultMessage: '{name}: {message}',
+      values: { name, message },
+    }),
   droppedFieldTypesTitle: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.droppedFieldTypesTitle',
     {
@@ -460,10 +465,24 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
       defaultMessage: 'Cancel',
     }
   ),
-  notEditableNotice: i18n.translate(
-    'xpack.automaticImport.dataStreams.editPipelineFlyout.notEditableNotice',
+  reanalyzingNotice: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.reanalyzingNotice',
     {
-      defaultMessage: 'The ingest pipeline can be edited when the data stream is ready for review.',
+      defaultMessage:
+        'Analysis is in progress. The ingest pipeline will be editable when analysis completes.',
+    }
+  ),
+  loadingEditStateNotice: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.loadingEditStateNotice',
+    {
+      defaultMessage: 'Checking whether the ingest pipeline can be edited…',
+    }
+  ),
+  editStateErrorNotice: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.editStateErrorNotice',
+    {
+      defaultMessage:
+        'The ingest pipeline cannot be edited because its edit status could not be loaded. Reload and try again.',
     }
   ),
   readOnlyNotice: i18n.translate(

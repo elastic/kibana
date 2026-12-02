@@ -194,7 +194,7 @@ const formatCompatibilityMessage = (
 ): string =>
   i18n.translate('xpack.automaticImport.mappingEditor.compatibilityMessage', {
     defaultMessage:
-      '{description} Affects {failingDocuments} of {totalDocuments} sample documents.',
+      '{description} Affects {failingDocuments} of {totalDocuments, plural, one {# sample document} other {# sample documents}}.',
     values: { description: getIssueDescription(issue, type), failingDocuments, totalDocuments },
   });
 
@@ -404,6 +404,8 @@ export const MappingEditor = ({
   // which happens on every staged type change.
   const [{ pageIndex, pageSize }, setPage] = useState({ pageIndex: 0, pageSize: 10 });
   const [searchQuery, setSearchQuery] = useState('');
+  // Controlled so new errors can reset it: the jump below finds rows in source order.
+  const [sort, setSort] = useState<Criteria<MappingRow>['sort']>();
   const skipPageResetRef = useRef(false);
   const previousErrorNamesRef = useRef<ReadonlySet<string>>(new Set());
   const lastPageIndex = Math.max(0, Math.ceil(rows.length / pageSize) - 1);
@@ -417,6 +419,7 @@ export const MappingEditor = ({
     // keep the page that contains the first failing row.
     skipPageResetRef.current = true;
     setSearchQuery('');
+    setSort(undefined);
     const firstIndex = rows.findIndex((row) => serverErrorNames.includes(row.name));
     if (firstIndex >= 0) {
       setPage((current) => ({
@@ -433,7 +436,8 @@ export const MappingEditor = ({
     };
   }, [serverErrorNames, rows]);
 
-  const onTableChange = ({ page }: Criteria<MappingRow>) => {
+  const onTableChange = ({ page, sort: nextSort }: Criteria<MappingRow>) => {
+    if (nextSort) setSort(nextSort);
     if (!page) return;
     if (skipPageResetRef.current) return;
     setPage({ pageIndex: page.index, pageSize: page.size });
@@ -643,7 +647,7 @@ export const MappingEditor = ({
           pageSizeOptions: [10, 25, 50, 100],
         }}
         onTableChange={onTableChange}
-        sorting
+        sorting={sort ? { sort } : true}
       />
     </>
   );

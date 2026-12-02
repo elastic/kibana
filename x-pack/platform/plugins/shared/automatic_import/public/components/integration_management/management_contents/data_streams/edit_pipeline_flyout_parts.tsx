@@ -341,7 +341,7 @@ const PipelineProblemCallouts = ({
         : [],
       fieldProblems: fieldErrors.map(({ name, message }) => ({
         key: name,
-        message: `${name}: ${message}`,
+        message: i18n.EDIT_PIPELINE_FLYOUT.fieldProblem(name, message),
         line:
           findTagLine(lines, getFieldTypeProcessorTag(name)) ??
           findLineWith(lines, JSON.stringify(name)),
