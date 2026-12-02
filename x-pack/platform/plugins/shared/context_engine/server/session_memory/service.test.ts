@@ -9,11 +9,8 @@ import { errors } from '@elastic/elasticsearch';
 import type { BulkResponse, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
-import {
-  MAX_RECALL_SESSION_IDS,
-  MAX_SESSION_MEMORY_FORGET_IDS,
-  MAX_SESSION_MEMORY_SEARCH_SIZE,
-} from '../../common/constants';
+import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import { createSessionMemoryService } from './service';
 import type { StoredSessionMemory } from './types';
