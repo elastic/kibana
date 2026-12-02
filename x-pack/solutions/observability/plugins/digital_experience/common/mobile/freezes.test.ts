@@ -61,7 +61,9 @@ describe('freezeSessionsStat', () => {
 
 describe('withAnrRates', () => {
   const printedAnrRates = (daily: boolean) =>
-    normalized(withAnrRates(mobilePanelQuery({ serviceName: 'shop-mobile' }), daily).print('basic'));
+    normalized(
+      withAnrRates(mobilePanelQuery({ serviceName: 'shop-mobile' }), daily).print('basic')
+    );
 
   it('counts the Android users, and those with an ANR the user could see', () => {
     const query = printedAnrRates(false);
@@ -71,7 +73,9 @@ describe('withAnrRates', () => {
     expect(query).toContain(
       'TO_STRING(`attributes.elastic.error.kind`) == "anr" AND COALESCE(TO_BOOLEAN(`attributes.elastic.error.user_perceived`), TRUE)'
     );
-    expect(query).toMatch(/\| STATS users = COUNT_DISTINCT\(.+\), anr_users = COUNT_DISTINCT\(anr_user\)$/);
+    expect(query).toMatch(
+      /\| STATS users = COUNT_DISTINCT\(.+\), anr_users = COUNT_DISTINCT\(anr_user\)$/
+    );
   });
 
   it('only counts non-empty installation ids', () => {

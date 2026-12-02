@@ -118,7 +118,8 @@ const installationIdOf = (): ESQLAstExpression => nonEmpty(mobileColumn('install
 
 /** The Android documents, each with the user of a user-perceived ANR, null for any other. */
 const androidWithAnrUsers = (query: ComposerQuery): ComposerQuery =>
-  query.pipe`WHERE ${resultColumn('platform')} == ${MOBILE_PLATFORM.android}`.pipe`EVAL ${resultColumn(
+  query.pipe`WHERE ${resultColumn('platform')} == ${MOBILE_PLATFORM.android}`
+    .pipe`EVAL ${resultColumn(
     'anrUser'
   )} = CASE(${isUserPerceivedAnr()}, ${installationIdOf()}, null)`;
 

@@ -176,7 +176,12 @@ describe('MobileCrashGroupsTable', () => {
 
   it('names freeze groups as such, without the late-crash note, as freezes are sent as they happen', () => {
     render(
-      <MobileCrashGroupsTable crashGroups={GROUPS} isLoading={false} onSelect={jest.fn()} kind="freezes" />,
+      <MobileCrashGroupsTable
+        crashGroups={GROUPS}
+        isLoading={false}
+        onSelect={jest.fn()}
+        kind="freezes"
+      />,
       { wrapper: Wrapper }
     );
 

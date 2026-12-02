@@ -160,7 +160,13 @@ const FATAL_NO = i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.f
 const KIND_LABELS: Readonly<
   Record<
     CrashGroupKind,
-    { noEvent: string; stacktrace: string; breakdowns: string; before: string; beforeSubtitle: string }
+    {
+      noEvent: string;
+      stacktrace: string;
+      breakdowns: string;
+      before: string;
+      beforeSubtitle: string;
+    }
   >
 > = {
   crashes: {

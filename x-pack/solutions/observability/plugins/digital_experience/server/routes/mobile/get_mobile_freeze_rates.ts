@@ -140,9 +140,7 @@ export const getMobileFreezeRates = async ({
     runEsql<HangDurationRow>(
       esClient,
       'get_mobile_hang_durations',
-      withHangDurations(
-        mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }))
-      ),
+      withHangDurations(mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }))),
       // Hangs are logs with a kind, as the freezes route reads them
       { bool: { filter: [filter, { exists: { field: MOBILE_FIELDS.errorKind } }] } }
     ),
