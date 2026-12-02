@@ -116,7 +116,7 @@ test.describe('Entity analytics new home page', { tag: [...tags.stateful.classic
 
     await test.step('expanding it lists its records, and collapsing hides them', async () => {
       const [alias] = RESOLVED_ALIASES;
-      const aliasRecord = entityAnalyticsHomePage.grid.getByText(alias, { exact: true });
+      const aliasRecord = entityAnalyticsHomePage.gridRow(alias);
 
       await entityAnalyticsHomePage.expandToggle(RESOLVED_HOST).click();
       await expect(aliasRecord).toBeVisible();

@@ -35,6 +35,7 @@ export type IndexEntityStoreEntryOptions = (
 ) & {
   /** Writes a risk score and a first seen time of now, as risk scoring and extraction would. */
   risk?: EntityStoreEntryRisk;
+  /** The entity id of the entity this one resolves to, e.g. `host:<name>`. */
   resolvedTo?: string;
 };
 

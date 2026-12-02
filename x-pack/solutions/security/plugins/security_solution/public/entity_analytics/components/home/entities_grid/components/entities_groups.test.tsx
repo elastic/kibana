@@ -91,6 +91,16 @@ describe('EntitiesGroups', () => {
     });
   });
 
+  it.each([
+    ['resolved', RESOLVED_ROWS_COLUMNS],
+    ['individual', INDIVIDUAL_ROWS_COLUMNS],
+  ] as const)('lists the %s rows columns in the leaf grid', (rowsMode, columns) => {
+    mockBucketFilters = [createGroupFilter('entity.source', ['aws']) as Filter[]];
+    renderGroups(rowsMode, ['entity.source']);
+
+    expect(getLeafGridProps().columns).toBe(columns);
+  });
+
   it('matches the rows of the "no value" bucket of a resolved group value', () => {
     mockBucketFilters = [getNullGroupFilter('entity.attributes.watchlists') as Filter[]];
     renderGroups('resolved', ['entity.attributes.watchlists']);
@@ -171,6 +181,10 @@ describe('EntitiesGroups', () => {
           },
         },
       ]);
+    });
+
+    it('lists the resolved rows columns in the nested leaf grid', () => {
+      expect(getLeafGridProps().columns).toBe(RESOLVED_ROWS_COLUMNS);
     });
 
     it('matches the leaf rows on the parent group value too', () => {

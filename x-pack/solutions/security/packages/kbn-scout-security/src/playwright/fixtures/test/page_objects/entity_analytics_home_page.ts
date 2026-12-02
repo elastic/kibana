@@ -13,10 +13,12 @@ const PAGE_URL = 'security/entity_analytics_home_page';
 export class EntityAnalyticsHomePage {
   public readonly root: Locator;
   public readonly grid: Locator;
+  public readonly groupSelector: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.root = this.page.testSubj.locator('entityAnalyticsNewHomePage');
     this.grid = this.page.testSubj.locator('entityAnalyticsEntitiesGrid');
+    this.groupSelector = this.page.testSubj.locator('group-selector-dropdown');
   }
 
   async goto(): Promise<void> {
@@ -41,15 +43,16 @@ export class EntityAnalyticsHomePage {
 
   /** Groups the grid by a field, e.g. `entity.EngineMetadata.Type` for Entity type. */
   async groupBy(field: string): Promise<void> {
-    await this.page.testSubj.click('group-selector-dropdown');
+    await this.groupSelector.click();
     await this.page.testSubj.click(`panel-${field}`);
   }
 
   /** The header of a group-by bucket, by its label. */
   groupBucket(label: string): Locator {
+    const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return this.page.testSubj
       .locator('group-panel-toggle')
-      .filter({ hasText: new RegExp(`^${label}$`, 'i') });
+      .filter({ hasText: new RegExp(`^${escapedLabel}$`, 'i') });
   }
 
   /** Clicks a tile and waits for it to report the new filter state. */
