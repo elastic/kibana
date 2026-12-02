@@ -23528,7 +23528,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Searches the AI indices named in `include` (`ai_index:*` or `ai_index:<ai_index_id>`) for Knowledge Indicators relevant to `query`, most relevant first. `session_events` and `session_memory` are accepted but return no results yet.
+        Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, and `session_memory` for the memories of `user_id` in this space, narrowed to `session_ids` when given. Results from each store are most relevant first, AI index results before session memories. `session_events` is accepted but returns no results yet.
 
         The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
 
@@ -163460,9 +163460,11 @@ components:
       additionalProperties: false
       properties:
         results:
-          description: The recalled results, most relevant first.
+          description: 'The recalled results: AI index results, then session memories, each most relevant first.'
           items:
-            $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_ai_index_result'
+            anyOf:
+              - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_ai_index_result'
+              - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_memory_result'
           type: array
         took_ms:
           description: How long the recall took, in milliseconds.
@@ -163471,6 +163473,40 @@ components:
         - results
         - took_ms
       title: context_engine_recall_json_response
+      type: object
+    Kibana_HTTP_APIs_context_engine_recall_session_memory_result:
+      additionalProperties: false
+      description: A recalled session memory.
+      properties:
+        attributes:
+          additionalProperties:
+            type: string
+          description: The attributes stored with the memory.
+          type: object
+        content:
+          description: The remembered text.
+          type: string
+        date:
+          description: When the memory was last revised.
+          type: string
+        id:
+          description: The memory id.
+          type: string
+        session_id:
+          description: The session the memory belongs to.
+          type: string
+        source:
+          description: Always `session_memory`.
+          enum:
+            - session_memory
+          type: string
+      required:
+        - id
+        - session_id
+        - source
+        - date
+        - content
+      title: context_engine_recall_session_memory_result
       type: object
     Kibana_HTTP_APIs_context_engine_session_event_assistant:
       additionalProperties: true
