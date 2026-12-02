@@ -9,10 +9,10 @@
 
 import { esql } from '@elastic/esql';
 import { UI_SETTINGS, convertIntervalToEsInterval } from '@kbn/data-plugin/common';
+import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import { TIME_SYSTEM_PARAMS, escapeEsqlColumnName } from '@kbn/esql-language';
 import moment from 'moment';
 import { partition } from 'lodash';
-import { calculateAuto } from '@kbn/calculate-auto';
 import type { DateRange, IndexPattern, OriginalColumn } from '../types';
 import type {
   DateHistogramIndexPatternColumn,
@@ -256,7 +256,8 @@ export function generateEsqlQuery(
     queryParts.push(timeFilter);
   }
 
-  const histogramBarsTarget = uiSettings.get<number>(UI_SETTINGS.HISTOGRAM_BAR_TARGET);
+  // ES|QL BUCKET aligns in dateFormat:tz with a fixed target, so time shifts round the same way.
+  const timeZone = ianaTimeZoneOrUtc(uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ));
   const absDateRange = convertToAbsoluteDateRange(dateRange, nowInstant);
 
   const hasDateHistogram = esAggEntries.some(([, col]) => col.operationType === 'date_histogram');
@@ -359,12 +360,11 @@ export function generateEsqlQuery(
     const rawResult = toESQL(
       {
         ...col,
-        timeShift: resolveTimeShift(
-          col.timeShift,
-          absDateRange,
-          histogramBarsTarget,
-          hasDateHistogram
-        ),
+        timeShift: resolveTimeShift(col.timeShift, absDateRange, {
+          targetBars: AUTO_TARGET_NUMBER_OF_BUCKETS,
+          timeZone,
+          hasDateHistogram,
+        }),
       },
       wrapInFilter || wrapInTimeFilter ? `${colId}-metric` : colId,
       indexPattern,
@@ -525,10 +525,16 @@ export function generateEsqlQuery(
       if (interval === AUTO_INTERVAL) {
         if (hasDateRange(dateRange)) {
           const { toDate, fromDate } = absDateRange;
-          const absDate = new Date(toDate).getTime() - new Date(fromDate).getTime();
-          const rangeDuration = moment.duration(absDate, 'ms');
-          const intervalDuration = calculateAuto.near(AUTO_TARGET_NUMBER_OF_BUCKETS, rangeDuration);
-          intervalInMs = intervalDuration?.as('ms') ?? DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
+          const from = new Date(fromDate).getTime();
+          const to = new Date(toDate).getTime();
+          intervalInMs =
+            Number.isFinite(from) && Number.isFinite(to) && from < to
+              ? pickDateRounding(AUTO_TARGET_NUMBER_OF_BUCKETS, {
+                  from,
+                  to,
+                  timeZone,
+                }).nominalMs
+              : DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
         } else {
           // Fall back to default 1h when date range is missing
           intervalInMs = DEFAULT_DATE_HISTOGRAM_INTERVAL_MS;
@@ -550,12 +556,11 @@ export function generateEsqlQuery(
     const rawResult = toESQL(
       {
         ...col,
-        timeShift: resolveTimeShift(
-          col.timeShift,
-          absDateRange,
-          histogramBarsTarget,
-          hasDateHistogram
-        ),
+        timeShift: resolveTimeShift(col.timeShift, absDateRange, {
+          targetBars: AUTO_TARGET_NUMBER_OF_BUCKETS,
+          timeZone,
+          hasDateHistogram,
+        }),
       },
       wrapInFilter || wrapInTimeFilter ? `${colId}-metric` : colId,
       indexPattern,

@@ -9,12 +9,12 @@
 
 /**
  * Target bucket count for Lens form-based → ES|QL conversion when the date histogram uses
- * `auto` interval: the generated query uses `BUCKET(field, N, ?_tstart, ?_tend)`, and
- * `generate_esql_query.ts` uses the same N with `calculateAuto.near` so the inferred interval
- * matches the bucket width implied by that `BUCKET` call.
+ * `auto` interval, and for ES|QL metric trendlines: the generated query uses
+ * `BUCKET(field, N, ?_tstart, ?_tend)`, and `generate_esql_query.ts` picks the interval for the
+ * same N so it matches the bucket width implied by that `BUCKET` call.
  *
- * `N` is 75, not `histogram:barTarget` (default 50), so ES|QL `BUCKET` and the client-side
- * interval match Lens's form-based `auto` date_histogram; the default 50 would not.
+ * `N` is a fixed 75 and does not follow `histogram:barTarget`. ES|QL has its own result limits,
+ * and a larger N multiplies the rows of a query that also groups by a breakdown.
  */
 export const AUTO_TARGET_NUMBER_OF_BUCKETS = 75;
 

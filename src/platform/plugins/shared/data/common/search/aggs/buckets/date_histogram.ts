@@ -52,6 +52,24 @@ export interface IBucketDateHistogramAggConfig extends IBucketAggConfig {
   buckets: TimeBuckets;
 }
 
+/** Zone the buckets are aligned in: UTC for a field that forces it, otherwise `inferTimeZone`. */
+const getBucketTimeZone = (
+  agg: IBucketAggConfig,
+  {
+    getConfig,
+    aggExecutionContext,
+  }: Pick<AggTypesDependencies, 'getConfig' | 'aggExecutionContext'>
+): string =>
+  agg.params.field?.timeZone?.includes('UTC')
+    ? 'UTC'
+    : inferTimeZone(
+        agg.params,
+        agg.getIndexPattern(),
+        'date_histogram',
+        getConfig,
+        aggExecutionContext
+      );
+
 export function isDateHistogramBucketAggConfig(agg: any): agg is IBucketDateHistogramAggConfig {
   return Boolean(agg.buckets);
 }
@@ -118,6 +136,7 @@ export const getDateHistogramBucketAgg = ({
               'histogram:barTarget': getConfig(UI_SETTINGS.HISTOGRAM_BAR_TARGET),
               dateFormat: getConfig('dateFormat'),
               'dateFormat:scaled': getConfig('dateFormat:scaled'),
+              'dateFormat:tz': getBucketTimeZone(this, { getConfig, aggExecutionContext }),
             });
 
             try {
@@ -142,13 +161,7 @@ export const getDateHistogramBucketAgg = ({
       };
     },
     getShiftedKey(agg, key, timeShift) {
-      const tz = inferTimeZone(
-        agg.params,
-        agg.getIndexPattern(),
-        'date_histogram',
-        getConfig,
-        aggExecutionContext
-      );
+      const tz = getBucketTimeZone(agg, { getConfig, aggExecutionContext });
 
       return moment.tz(key, tz).add(timeShift).valueOf();
     },
@@ -231,7 +244,9 @@ export const getDateHistogramBucketAgg = ({
             return;
           }
 
-          const shouldForceFixedInterval: boolean = agg.params.field?.fixedInterval?.length;
+          const shouldForceFixedInterval = Boolean(
+            agg.params.field?.fixedInterval?.length || interval.forceFixed
+          );
 
           output.params = {
             ...output.params,
@@ -279,17 +294,7 @@ export const getDateHistogramBucketAgg = ({
         // time_zones being persisted into saved_objects
         serialize: noop,
         write(agg, output) {
-          const tz = inferTimeZone(
-            agg.params,
-            agg.getIndexPattern(),
-            'date_histogram',
-            getConfig,
-            aggExecutionContext
-          );
-
-          const shouldForceTimeZone = agg.params.field?.timeZone?.includes('UTC');
-
-          output.params.time_zone = shouldForceTimeZone ? 'UTC' : tz;
+          output.params.time_zone = getBucketTimeZone(agg, { getConfig, aggExecutionContext });
         },
       },
       {
@@ -300,13 +305,7 @@ export const getDateHistogramBucketAgg = ({
         write: () => {},
         serialize(val, agg) {
           if (!agg) return undefined;
-          return inferTimeZone(
-            agg.params,
-            agg.getIndexPattern(),
-            'date_histogram',
-            getConfig,
-            aggExecutionContext
-          );
+          return getBucketTimeZone(agg, { getConfig, aggExecutionContext });
         },
         toExpressionAst: () => undefined,
       },
@@ -331,13 +330,7 @@ export const getDateHistogramBucketAgg = ({
         default: {},
         write(agg, output) {
           const val = agg.params.extended_bounds;
-          const tz = inferTimeZone(
-            agg.params,
-            agg.getIndexPattern(),
-            'date_histogram',
-            getConfig,
-            aggExecutionContext
-          );
+          const tz = getBucketTimeZone(agg, { getConfig, aggExecutionContext });
 
           if (val.min != null || val.max != null) {
             output.params.extended_bounds = {

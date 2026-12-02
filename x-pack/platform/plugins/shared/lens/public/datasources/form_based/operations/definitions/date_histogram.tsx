@@ -11,7 +11,6 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import type { EuiSwitchEvent } from '@elastic/eui';
 import {
-  EuiBasicTable,
   EuiCode,
   EuiComboBox,
   EuiFormRow,
@@ -38,6 +37,7 @@ import {
 import { updateColumnParam } from '../layer_helpers';
 import type { FieldBasedOperationErrorMessage, OperationDefinition, ParamEditorProps } from '.';
 import { getInvalidFieldMessage } from './helpers';
+import { getDateHistogramTimeZone } from '../../get_date_histogram_time_zone';
 import { TIME_SHIFT_MULTIPLE_DATE_HISTOGRAMS } from '../../../../user_messages_ids';
 
 const { isValidInterval } = search.aggs;
@@ -186,8 +186,20 @@ export const dateHistogramOperation: OperationDefinition<
     dateRange,
     data,
     indexPattern,
+    uiSettings,
   }: ParamEditorProps<DateHistogramIndexPatternColumn>) {
     const field = currentColumn && indexPattern.getFieldByName(currentColumn.sourceField);
+    const autoInterval =
+      data.search.aggs.calculateAutoTimeExpression(
+        { from: dateRange.fromDate, to: dateRange.toDate },
+        AUTO_INTERVAL,
+        true,
+        getDateHistogramTimeZone(
+          indexPattern,
+          currentColumn.sourceField,
+          uiSettings.get(UI_SETTINGS.DATEFORMAT_TZ)
+        )
+      ) || '1h';
     const intervalIsRestricted =
       field!.aggregationRestrictions && field!.aggregationRestrictions.date_histogram;
 
@@ -255,11 +267,7 @@ export const dateHistogramOperation: OperationDefinition<
       label: i18n.translate('xpack.lens.indexPattern.autoIntervalLabel', {
         defaultMessage: 'Auto ({interval})',
         values: {
-          interval:
-            data.search.aggs.calculateAutoTimeExpression({
-              from: dateRange.fromDate,
-              to: dateRange.toDate,
-            }) || '1h',
+          interval: autoInterval,
         },
       }),
       key: AUTO_INTERVAL,
@@ -357,10 +365,7 @@ export const dateHistogramOperation: OperationDefinition<
                   const newFixedInterval =
                     !currentColumn.params.ignoreTimeRange &&
                     currentColumn.params.interval === AUTO_INTERVAL
-                      ? data.search.aggs.calculateAutoTimeExpression({
-                          from: dateRange.fromDate,
-                          to: dateRange.toDate,
-                        }) || '1h'
+                      ? autoInterval
                       : undefined;
 
                   if (newFixedInterval) {
@@ -497,13 +502,6 @@ export const dateHistogramOperation: OperationDefinition<
     defaultMessage: 'How Date histogram works',
   }),
   helpComponent() {
-    const infiniteBound = i18n.translate('xpack.lens.indexPattern.dateHistogram.moreThanYear', {
-      defaultMessage: 'More than a year',
-    });
-    const upToLabel = i18n.translate('xpack.lens.indexPattern.dateHistogram.upTo', {
-      defaultMessage: 'Up to',
-    });
-
     return (
       <>
         <p>
@@ -515,46 +513,12 @@ export const dateHistogramOperation: OperationDefinition<
         <p>
           <FormattedMessage
             id="xpack.lens.indexPattern.dateHistogram.autoLongerExplanation"
-            defaultMessage="To choose the interval, Lens divides the specified time range by the {targetBarSetting} Advanced Setting and calculates the best interval for your data. For example, when the time range is 4 days, the data is divided into hourly buckets. To configure the maximum number of bars, use the {maxBarSetting} Advanced Setting."
+            defaultMessage="To choose the interval, Lens picks the finest interval that produces at most {targetBarSetting} buckets. For example, with the default of 100 buckets, a 4 day time range is divided into hourly buckets."
             values={{
-              maxBarSetting: <EuiCode>{UI_SETTINGS.HISTOGRAM_MAX_BARS}</EuiCode>,
               targetBarSetting: <EuiCode>{UI_SETTINGS.HISTOGRAM_BAR_TARGET}</EuiCode>,
             }}
           />
         </p>
-
-        <p>
-          {i18n.translate('xpack.lens.indexPattern.dateHistogram.autoAdvancedExplanation', {
-            defaultMessage: 'The interval follows this logic:',
-          })}
-        </p>
-
-        <EuiBasicTable
-          tableCaption={i18n.translate(
-            'xpack.lens.indexPattern.dateHistogram.autoIntervalTableCaption',
-            {
-              defaultMessage: 'Auto date histogram interval thresholds',
-            }
-          )}
-          items={search.aggs.boundsDescendingRaw.map(({ bound, boundLabel, intervalLabel }) => ({
-            bound: typeof bound === 'number' ? infiniteBound : `${upToLabel} ${boundLabel}`,
-            interval: intervalLabel,
-          }))}
-          columns={[
-            {
-              field: 'bound',
-              name: i18n.translate('xpack.lens.indexPattern.dateHistogram.autoBoundHeader', {
-                defaultMessage: 'Target interval measured',
-              }),
-            },
-            {
-              field: 'interval',
-              name: i18n.translate('xpack.lens.indexPattern.dateHistogram.autoIntervalHeader', {
-                defaultMessage: 'Interval used',
-              }),
-            },
-          ]}
-        />
       </>
     );
   },

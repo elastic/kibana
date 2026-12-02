@@ -32,6 +32,10 @@ dataStart.search.aggs.calculateAutoTimeExpression = getCalculateAutoTimeExpressi
     if (path === UI_SETTINGS.HISTOGRAM_MAX_BARS) {
       return 10;
     }
+    // Auto intervals follow the bar target, not the max bars. Pin it so the expected interval is explicit.
+    if (path === UI_SETTINGS.HISTOGRAM_BAR_TARGET) {
+      return 100;
+    }
   }
 );
 
@@ -95,7 +99,7 @@ const indexPattern2: IndexPattern = {
   spec: {},
 };
 
-const uiSettingsMock = {} as IUiSettingsClient;
+const uiSettingsMock = { get: jest.fn() } as unknown as IUiSettingsClient;
 
 const defaultOptions = {
   layerId: '1',
@@ -427,6 +431,54 @@ describe('date_histogram', () => {
       expect(getIntervalInput()).toHaveValue('Auto (30d)');
     });
 
+    it.each([
+      // 100 hours minus 1 ms from a UTC hour: 100 hourly buckets in UTC, 101 in Asia/Kolkata.
+      ['the display time zone', undefined, 'Auto (3h)'],
+      ['UTC for a field that forces it', ['UTC'], 'Auto (1h)'],
+    ])('should label the auto interval in %s', (_, timeZone, label) => {
+      const autoLayer: FormBasedLayer = {
+        indexPatternId: '1',
+        columnOrder: ['col1'],
+        columns: {
+          col1: {
+            label: 'Value of timestamp',
+            dataType: 'date',
+            isBucketed: true,
+            operationType: 'date_histogram',
+            params: { interval: 'auto' },
+            sourceField: 'timestamp',
+          } as DateHistogramIndexPatternColumn,
+        },
+      };
+      const indexPattern: IndexPattern = {
+        ...indexPattern1,
+        getFieldByName: (name: string) => {
+          const field = indexPattern1.getFieldByName(name);
+          return field && timeZone ? { ...field, timeZone } : field;
+        },
+      };
+      const uiSettings = {
+        get: (key: string) => (key === UI_SETTINGS.DATEFORMAT_TZ ? 'Asia/Kolkata' : undefined),
+      } as IUiSettingsClient;
+
+      const instance = shallow(
+        <InlineOptions
+          {...defaultOptions}
+          uiSettings={uiSettings}
+          dateRange={{ fromDate: '2024-01-01T00:00:00.000Z', toDate: '2024-01-05T03:59:59.999Z' }}
+          layer={autoLayer}
+          paramEditorUpdater={jest.fn()}
+          columnId="col1"
+          currentColumn={autoLayer.columns.col1 as DateHistogramIndexPatternColumn}
+          indexPattern={indexPattern}
+        />
+      );
+
+      expect(
+        instance.find('[data-test-subj="lensDateHistogramInterval"]').prop('selectedOptions')
+      ).toEqual([expect.objectContaining({ key: 'auto', label })]);
+    });
+
     it('should allow switching to manual interval', () => {
       const thirdLayer: FormBasedLayer = {
         indexPatternId: '1',
@@ -461,7 +513,7 @@ describe('date_histogram', () => {
       fireEvent.click(within(container).getByText('Bind to global time picker'));
       expect(updateLayerSpy).toHaveBeenCalled();
       const newLayer = updateLayerSpy.mock.calls[0][0](thirdLayer);
-      expect(newLayer).toHaveProperty('columns.col1.params.interval', '30d');
+      expect(newLayer).toHaveProperty('columns.col1.params.interval', '1w');
     });
 
     it('should allow turning off time range sync', () => {

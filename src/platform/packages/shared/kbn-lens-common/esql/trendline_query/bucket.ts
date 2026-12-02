@@ -21,8 +21,8 @@ import { AUTO_TARGET_NUMBER_OF_BUCKETS } from '../constants';
 /**
  * Builds the BUCKET expression used for trendline time bucketing.
  *
- * Uses `AUTO_TARGET_NUMBER_OF_BUCKETS` (75) to match the bucket width that
- * Lens's form-based `auto` date_histogram produces when converting to ES|QL.
+ * Uses `AUTO_TARGET_NUMBER_OF_BUCKETS` (75), the same fixed target as Lens form-based
+ * `auto` date_histogram conversions to ES|QL, and not `histogram:barTarget`.
  *
  * Uses `esql.col()` to properly escape field names that contain special
  * characters (e.g. `order.date` → `` `order.date` ``).
