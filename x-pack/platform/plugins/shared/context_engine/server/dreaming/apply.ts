@@ -895,6 +895,9 @@ export const applyOperations = async (
       }
     }
 
+    if (failure !== undefined && context.abortSignal?.aborted) {
+      throw failure;
+    }
     const owners = deletedOwners().filter(
       (owner) => failure === undefined || !hasWrite(plans.get(owner)!) || committed.has(owner)
     );

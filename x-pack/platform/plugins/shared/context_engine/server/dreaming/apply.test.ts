@@ -1319,6 +1319,44 @@ describe('applyOperations', () => {
         ).rejects.toThrow(/fact-2.*cleanup.*relationship-1/s);
       });
 
+      it('does not tombstone the relationships of a KI whose delete conflicted when another write fails', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(409, 500) as never);
+
+        await expect(
+          applyOperations(context(), [
+            { op: 'delete', id: bob.id },
+            {
+              op: 'upsert_fact',
+              id: 'fact-2',
+              type: 'note',
+              title: 'A',
+              content: 'A.',
+              sourceMemoryIds: ['m-1'],
+            },
+          ])
+        ).rejects.toThrow("Could not write the KI 'fact-2'");
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
+      });
+
+      it('rethrows the original error without cleaning up when the run was aborted', async () => {
+        const abortController = new AbortController();
+        const aborted = Object.assign(new Error('aborted'), { name: 'AbortError' });
+        esClient.bulk.mockImplementationOnce((async () => {
+          abortController.abort();
+          throw aborted;
+        }) as never);
+
+        await expect(
+          applyOperations({ ...context(), abortSignal: abortController.signal }, [
+            { op: 'delete', id: bob.id },
+          ])
+        ).rejects.toBe(aborted);
+
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
+      });
+
       it('does not tombstone the relationships of a KI whose delete did not commit', async () => {
         esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
 
