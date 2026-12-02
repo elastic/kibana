@@ -319,8 +319,12 @@ describe('KibanaEvalsClient', () => {
       expect(events.slice(3)).toEqual(['complete', 'resolved']);
     });
 
-    it('waits for the remaining jobs when one fails, then rejects with its error', async () => {
+    it('runs the hook and rejects as soon as a job fails, without waiting for the others', async () => {
       const events: string[] = [];
+      let releaseOtherTasks: () => void = () => {};
+      const otherTasksReleased = new Promise<void>((resolve) => {
+        releaseOtherTasks = resolve;
+      });
       const client = createClient({
         concurrency: 3,
         onEvaluationComplete: async ({ exampleId }) => {
@@ -339,7 +343,7 @@ describe('KibanaEvalsClient', () => {
               if (input?.q === 0) {
                 throw new Error('task failed');
               }
-              await new Promise((resolve) => setTimeout(resolve, 10));
+              await otherTasksReleased;
               return {};
             },
           },
@@ -347,7 +351,8 @@ describe('KibanaEvalsClient', () => {
         )
       ).rejects.toThrow('task failed');
 
-      expect(events).toEqual(['evaluation:1', 'evaluation:2', 'complete']);
+      expect(events).toEqual(['complete']);
+      releaseOtherTasks();
     });
 
     it('still settles the experiment when the hook throws', async () => {

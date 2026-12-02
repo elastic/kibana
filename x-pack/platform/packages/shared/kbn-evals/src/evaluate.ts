@@ -332,6 +332,10 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         exampleId: string;
         ingestRequests: IngestScoresRequestBodyInput[];
       }>(async ({ exampleId, ingestRequests }, { waitForRefresh }) => {
+        // Nothing to write (e.g. a missing model id, already warned about), so nothing to wait for.
+        if (ingestRequests.length === 0) {
+          return true;
+        }
         try {
           const results = await Promise.all(
             ingestRequests.map((ingestRequest) =>
