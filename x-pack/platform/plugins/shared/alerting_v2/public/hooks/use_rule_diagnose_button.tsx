@@ -12,6 +12,7 @@ import type { RuleExecutionView, RuleResponse } from '@kbn/alerting-v2-schemas';
 import { PluginStart } from '@kbn/core-di';
 import { CoreStart, useService } from '@kbn/core-di-browser';
 import { i18n } from '@kbn/i18n';
+import { useAlertingV2ExperimentalFeatures } from './use_alerting_v2_experimental_features';
 import { useAreAgentBuilderSkillsAvailable } from './use_are_agent_builder_skills_available';
 import { RulesApi } from '../services/rules_api';
 import { buildRuleDiagnosisHandoff } from '../pages/execution_history_page/diagnose/build_rule_diagnosis_handoff';
@@ -43,7 +44,10 @@ export const useRuleDiagnoseButton = ({
     optional: true,
   });
   const { toasts } = useService(CoreStart('notifications'));
-  const isAvailable = useAreAgentBuilderSkillsAvailable() && agentBuilder != null;
+  const areSkillsAvailable = useAreAgentBuilderSkillsAvailable();
+  const experimentalFeaturesEnabled = useAlertingV2ExperimentalFeatures();
+  // The diagnosis skill is only registered for spaces with experimental features enabled.
+  const isAvailable = areSkillsAvailable && experimentalFeaturesEnabled && agentBuilder != null;
   const [loadingExecutionId, setLoadingExecutionId] = useState<string | null>(null);
 
   const onDiagnose = useCallback(

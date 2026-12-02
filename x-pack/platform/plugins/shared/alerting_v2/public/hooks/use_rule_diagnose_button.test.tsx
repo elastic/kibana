@@ -15,6 +15,7 @@ const mockOpenChat = jest.fn();
 const mockAddError = jest.fn();
 let mockAgentBuilder: { openChat: jest.Mock } | undefined;
 let mockHasCapability = true;
+let mockExperimentalFeaturesEnabled = true;
 
 jest.mock('@kbn/core-di-browser', () => ({
   CoreStart: (key: string) => `CoreStart(${key})`,
@@ -36,6 +37,10 @@ jest.mock('@kbn/core-di', () => ({
 
 jest.mock('./use_are_agent_builder_skills_available', () => ({
   useAreAgentBuilderSkillsAvailable: () => mockHasCapability,
+}));
+
+jest.mock('./use_alerting_v2_experimental_features', () => ({
+  useAlertingV2ExperimentalFeatures: () => mockExperimentalFeaturesEnabled,
 }));
 
 const execution: RuleExecutionView = {
@@ -62,12 +67,21 @@ describe('useRuleDiagnoseButton', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockHasCapability = true;
+    mockExperimentalFeaturesEnabled = true;
     mockAgentBuilder = { openChat: mockOpenChat };
     mockGetRule.mockResolvedValue({ id: 'rule-1', metadata: { name: 'High CPU Usage' } });
   });
 
   it('returns no renderer when the user lacks the Agent Builder capability', () => {
     mockHasCapability = false;
+
+    const { result } = renderHook(() => useRuleDiagnoseButton({ getRuleName: jest.fn() }));
+
+    expect(result.current).toBeNull();
+  });
+
+  it('returns no renderer when experimental features are disabled', () => {
+    mockExperimentalFeaturesEnabled = false;
 
     const { result } = renderHook(() => useRuleDiagnoseButton({ getRuleName: jest.fn() }));
 
