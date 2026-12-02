@@ -16,7 +16,7 @@ The Saved Objects service is available on server side. Client side services and 
 By using Saved Objects your plugin can take advantage of the following features:
 
 * Migrations can evolve your document's schema by transforming documents and ensuring that the field mappings on the index are always up to date.
-* a [HTTP API](https://www.elastic.co/docs/api/kibana/group/endpoint-saved-objects) is automatically exposed for each type (unless `hidden=true` is specified).
+* an [HTTP API](https://www.elastic.co/docs/api/kibana/group/endpoint-saved-objects) is automatically exposed for each type (unless `hidden=true` is specified).
 * a Saved Objects client that can be used from both the server and the browser.
 * Users can import or export Saved Objects using the Saved Objects management UI or the Saved Objects import/export API.
 * By declaring `references`, an object's entire reference graph will be exported. This makes it easy for users to export e.g. a `dashboard` object and have all the `visualization` objects required to display the dashboard included in the export.
