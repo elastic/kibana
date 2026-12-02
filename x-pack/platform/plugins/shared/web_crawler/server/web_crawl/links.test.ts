@@ -398,7 +398,9 @@ describe('iterateLinkTargets without images', () => {
 
   it('skips images and keeps the links around them', () => {
     expect(
-      targetsOf('![logo](/logo.png) [docs](/docs) [![badge](/badge.svg)](/status) [a [nested] label](/b)')
+      targetsOf(
+        '![logo](/logo.png) [docs](/docs) [![badge](/badge.svg)](/status) [a [nested] label](/b)'
+      )
     ).toEqual(['/docs', '/status', '/b']);
   });
 

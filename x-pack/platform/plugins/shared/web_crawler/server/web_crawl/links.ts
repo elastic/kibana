@@ -135,7 +135,7 @@ export const getUrlFields = (url: string): UrlFields => {
   return {
     url_scheme: protocol.slice(0, -1),
     url_host: hostname,
-    url_port: port === '' ? DEFAULT_PORTS[protocol] ?? 0 : Number(port),
+    url_port: port === '' ? (DEFAULT_PORTS[protocol] ?? 0) : Number(port),
     url_path: pathname,
     url_path_dir1: dir1,
     url_path_dir2: dir2,

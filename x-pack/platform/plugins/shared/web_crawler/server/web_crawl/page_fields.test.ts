@@ -21,12 +21,16 @@ describe('extractHeadings', () => {
 
   it('leaves out the comments of code blocks', () => {
     expect(
-      extractHeadings('# Install\n```sh\n# not a heading\nnpm install\n```\n~~~\n# nor this\n~~~\n## Use')
+      extractHeadings(
+        '# Install\n```sh\n# not a heading\nnpm install\n```\n~~~\n# nor this\n~~~\n## Use'
+      )
     ).toEqual(['Install', 'Use']);
   });
 
   it('stops at the limit', () => {
-    const markdown = Array.from({ length: 40 }, (_, position) => `## Heading ${position}`).join('\n');
+    const markdown = Array.from({ length: 40 }, (_, position) => `## Heading ${position}`).join(
+      '\n'
+    );
 
     expect(extractHeadings(markdown)).toHaveLength(MAX_INDEXED_HEADINGS);
   });

@@ -536,10 +536,7 @@ export const crawlSite = async ({
         body: truncateContent(page.content),
         meta_description: page.description,
         headings: extractHeadings(page.content),
-        links: collectIndexedLinks(
-          iterateLinkTargets(page.content, { skipImages: true }),
-          pageUrl
-        ),
+        links: collectIndexedLinks(iterateLinkTargets(page.content, { skipImages: true }), pageUrl),
         // Read late: the depth may have changed while links were queued
         depth: getKnownDepth(),
         crawl_id: crawlId,
