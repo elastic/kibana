@@ -19,7 +19,6 @@ import { ApiKeyServiceSavedObjectsClientToken } from '../lib/services/api_key_se
 import { ExternalSourceSavedObjectService } from '../lib/services/external_source_saved_object_service/external_source_saved_object_service';
 import {
   ExternalSourceSavedObjectsClientToken,
-  ExternalSourceSavedObjectServiceInternalToken,
   ExternalSourceSavedObjectServiceScopedToken,
 } from '../lib/services/external_source_saved_object_service/tokens';
 import { LoggerServiceToken } from '../lib/services/logger_service/logger_service';
@@ -128,14 +127,6 @@ export function bindSavedObjects({ bind }: ContainerModuleLoadOptions) {
 
   bind(ExternalSourceSavedObjectService).toSelf().inRequestScope();
   bind(ExternalSourceSavedObjectServiceScopedToken).toService(ExternalSourceSavedObjectService);
-  bind(ExternalSourceSavedObjectServiceInternalToken).toResolvedValue(
-    (savedObjects, spacesService) =>
-      new ExternalSourceSavedObjectService(
-        savedObjects.createInternalRepository([EXTERNAL_SOURCE_SAVED_OBJECT_TYPE]),
-        spacesService
-      ),
-    [CoreStart('savedObjects'), SpacesService]
-  );
 
   bind(ApiKeyServiceSavedObjectsClientToken).toResolvedValue(
     (savedObjects) => savedObjects.createInternalRepository([API_KEY_PENDING_INVALIDATION_TYPE]),

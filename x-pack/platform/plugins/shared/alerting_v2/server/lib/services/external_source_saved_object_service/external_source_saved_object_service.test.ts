@@ -84,8 +84,7 @@ describe('ExternalSourceSavedObjectService', () => {
 
       expect(mockSavedObjectsClient.get).toHaveBeenCalledWith(
         EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
-        'import-1',
-        undefined
+        'import-1'
       );
       expect(result).toEqual({
         id: 'import-1',
@@ -98,9 +97,7 @@ describe('ExternalSourceSavedObjectService', () => {
     it('returns empty references when the saved object has none', async () => {
       const { externalSourceSavedObjectService, mockSavedObjectsClient } =
         createExternalSourceSavedObjectService();
-      mockSavedObjectsClient.get.mockResolvedValue(
-        savedObject({ references: undefined as unknown as [] })
-      );
+      mockSavedObjectsClient.get.mockResolvedValue(savedObject({ references: undefined }));
 
       const result = await externalSourceSavedObjectService.get('import-1');
 
@@ -198,6 +195,23 @@ describe('ExternalSourceSavedObjectService', () => {
             { field: 'created_at', order: 'asc' },
           ],
         })
+      );
+    });
+
+    it('does not repeat the tie-breaker when sorting by creation time', async () => {
+      const { externalSourceSavedObjectService, mockSavedObjectsClient } =
+        createExternalSourceSavedObjectService();
+      mockSavedObjectsClient.find.mockResolvedValue(emptyFindResult);
+
+      await externalSourceSavedObjectService.find({
+        page: 1,
+        perPage: 20,
+        sortField: 'created_at',
+        sortOrder: 'desc',
+      });
+
+      expect(mockSavedObjectsClient.find).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: [{ field: 'created_at', order: 'desc' }] })
       );
     });
 

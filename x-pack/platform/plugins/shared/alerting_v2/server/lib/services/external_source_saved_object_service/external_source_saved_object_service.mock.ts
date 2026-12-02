@@ -7,7 +7,6 @@
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
-import { createSpacesServiceMock } from '../spaces_service/spaces_service.mock';
 import { ExternalSourceSavedObjectService } from './external_source_saved_object_service';
 import type { ExternalSourceSavedObjectServiceContract } from './types';
 
@@ -16,13 +15,9 @@ export function createExternalSourceSavedObjectService(): {
   mockSavedObjectsClient: jest.Mocked<SavedObjectsClientContract>;
 } {
   const mockSavedObjectsClient = savedObjectsClientMock.create();
-  const { spacesService } = createSpacesServiceMock();
 
   return {
-    externalSourceSavedObjectService: new ExternalSourceSavedObjectService(
-      mockSavedObjectsClient,
-      spacesService
-    ),
+    externalSourceSavedObjectService: new ExternalSourceSavedObjectService(mockSavedObjectsClient),
     mockSavedObjectsClient,
   };
 }

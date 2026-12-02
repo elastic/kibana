@@ -20,11 +20,18 @@ export interface ExternalSourceSavedObjectWriteResult {
   version?: string;
 }
 
+/** Mapped fields external sources can be sorted by. `created_at` is the saved object's root field. */
+export type ExternalSourceSavedObjectSortField =
+  | 'metadata.name.keyword'
+  | 'kind'
+  | 'type'
+  | 'created_at';
+
 export interface FindExternalSourceSavedObjectsParams {
   page: number;
   perPage: number;
   search?: string;
-  sortField?: string;
+  sortField?: ExternalSourceSavedObjectSortField;
   sortOrder?: 'asc' | 'desc';
   /** Only returns external sources whose saved object references this connector. */
   connectorId?: string;
@@ -43,12 +50,12 @@ export interface ExternalSourceSavedObjectServiceContract {
     references: SavedObjectReference[];
     id?: string;
   }): Promise<ExternalSourceSavedObjectWriteResult>;
-  get(id: string, spaceId?: string): Promise<ExternalSourceSavedObjectDoc>;
+  get(id: string): Promise<ExternalSourceSavedObjectDoc>;
   update(params: {
     id: string;
     attrs: ExternalSourceSavedObjectAttributes;
     references: SavedObjectReference[];
-    version?: string;
+    version: string;
   }): Promise<ExternalSourceSavedObjectWriteResult>;
   delete(params: { id: string }): Promise<void>;
   find(params: FindExternalSourceSavedObjectsParams): Promise<FindExternalSourceSavedObjectsResult>;

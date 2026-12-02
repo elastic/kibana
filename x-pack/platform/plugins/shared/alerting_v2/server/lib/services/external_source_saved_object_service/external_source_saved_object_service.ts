@@ -12,9 +12,9 @@ import { nodeBuilder, nodeTypes } from '@kbn/es-query';
 import { inject, injectable } from 'inversify';
 import type { ExternalSourceSavedObjectAttributes } from '../../../saved_objects';
 import { EXTERNAL_SOURCE_SAVED_OBJECT_TYPE } from '../../../saved_objects';
-import { SpacesService } from '../spaces_service/spaces_service';
 import { ExternalSourceSavedObjectsClientToken } from './tokens';
 import type {
+  ExternalSourceSavedObjectSortField,
   FindExternalSourceSavedObjectsParams,
   FindExternalSourceSavedObjectsResult,
   ExternalSourceSavedObjectDoc,
@@ -23,6 +23,7 @@ import type {
 } from './types';
 
 export type {
+  ExternalSourceSavedObjectSortField,
   FindExternalSourceSavedObjectsParams,
   FindExternalSourceSavedObjectsResult,
   ExternalSourceSavedObjectDoc,
@@ -31,17 +32,22 @@ export type {
 };
 
 const SEARCH_FIELDS = ['metadata.name', 'metadata.description'];
-const DEFAULT_SORT_FIELD = 'metadata.name.keyword';
-/** Breaks ties in the requested sort, so a page never repeats or skips a source. */
-const SORT_TIE_BREAKER_FIELD = 'created_at';
+const DEFAULT_SORT_FIELD: ExternalSourceSavedObjectSortField = 'metadata.name.keyword';
+/**
+ * Breaks ties in the requested sort. `_id` cannot be sorted on without a point in time,
+ * so the saved object's root `created_at` is the closest stable key.
+ */
+const SORT_TIE_BREAKER_FIELD: ExternalSourceSavedObjectSortField = 'created_at';
 
-/** Reads and writes external source saved objects. Saved object errors propagate to the caller. */
+/**
+ * Reads and writes external source saved objects in the request's active space.
+ * Saved object errors propagate to the caller.
+ */
 @injectable()
 export class ExternalSourceSavedObjectService implements ExternalSourceSavedObjectServiceContract {
   constructor(
     @inject(ExternalSourceSavedObjectsClientToken)
-    private readonly client: SavedObjectsClientContract,
-    @inject(SpacesService) private readonly spacesService: SpacesService
+    private readonly client: SavedObjectsClientContract
   ) {}
 
   public async create({
@@ -61,12 +67,10 @@ export class ExternalSourceSavedObjectService implements ExternalSourceSavedObje
     return { id: result.id, version: result.version };
   }
 
-  public async get(id: string, spaceId?: string): Promise<ExternalSourceSavedObjectDoc> {
-    const namespace = this.spacesService.spaceIdToNamespace(spaceId);
+  public async get(id: string): Promise<ExternalSourceSavedObjectDoc> {
     const doc = await this.client.get<ExternalSourceSavedObjectAttributes>(
       EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
-      id,
-      namespace ? { namespace } : undefined
+      id
     );
     return {
       id: doc.id,
@@ -85,13 +89,13 @@ export class ExternalSourceSavedObjectService implements ExternalSourceSavedObje
     id: string;
     attrs: ExternalSourceSavedObjectAttributes;
     references: SavedObjectReference[];
-    version?: string;
+    version: string;
   }): Promise<ExternalSourceSavedObjectWriteResult> {
     const result = await this.client.update<ExternalSourceSavedObjectAttributes>(
       EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
       id,
       attrs,
-      { ...(version ? { version } : {}), mergeAttributes: false, references }
+      { version, mergeAttributes: false, references }
     );
     return { id: result.id, version: result.version };
   }
@@ -113,10 +117,14 @@ export class ExternalSourceSavedObjectService implements ExternalSourceSavedObje
       type: EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
       page,
       perPage,
-      sort: [
-        { field: sortField, order: sortOrder },
-        { field: SORT_TIE_BREAKER_FIELD, order: 'asc' },
-      ],
+      // Saved objects rejects a sort that names the same field twice.
+      sort:
+        sortField === SORT_TIE_BREAKER_FIELD
+          ? [{ field: sortField, order: sortOrder }]
+          : [
+              { field: sortField, order: sortOrder },
+              { field: SORT_TIE_BREAKER_FIELD, order: 'asc' },
+            ],
       ...(search
         ? { search, searchFields: SEARCH_FIELDS, defaultSearchOperator: 'AND' as const }
         : {}),

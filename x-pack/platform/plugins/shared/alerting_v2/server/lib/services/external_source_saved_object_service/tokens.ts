@@ -23,11 +23,3 @@ export const ExternalSourceSavedObjectServiceScopedToken =
   createToken<ExternalSourceSavedObjectServiceContract>(
     'alerting_v2.ExternalSourceSavedObjectServiceScoped'
   );
-
-/**
- * ExternalSourceSavedObjectService singleton (internal user, no request scope)
- */
-export const ExternalSourceSavedObjectServiceInternalToken =
-  createToken<ExternalSourceSavedObjectServiceContract>(
-    'alerting_v2.ExternalSourceSavedObjectServiceInternal'
-  );
