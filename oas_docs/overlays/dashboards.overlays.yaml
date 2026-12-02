@@ -15,7 +15,11 @@ actions:
         ## When to use this API
 
         - Use this API to define a complete, self-contained dashboard in a single payload, including inline visualizations (both data view and ES|QL based), controls, and filters.
-        - Use the [Visualizations API](visualizations#tag/Visualizations/operation/post-visualizations) to create reusable charts saved to your [visualization library](https://www.elastic.co/docs/explore-analyze/visualize/visualize-library). You can then embed them in dashboards as linked panels using their ID.
+        - Use the [Visualizations API](../operation/operation-create-visualization) to create reusable charts saved to your [visualization library](https://www.elastic.co/docs/explore-analyze/visualize/visualize-library). You can then embed them in dashboards as linked panels using their ID.
+
+        ## Stability
+
+        This API is in technical preview. It might change or be removed in a future release. Elastic will work to fix any issues, but features in technical preview aren't subject to the support SLA of GA features.
 
         ## Get started
 
@@ -120,13 +124,13 @@ actions:
         | `synthetics_stats_overview` | Synthetics stats overview |
 
         > info
-        > The following panel types are supported in the Kibana UI but not yet by the REST API: `map`, `legacy_vis`, `links`, `field_stats_table`, `aiops_change_point_chart`, `aiops_log_rate_analysis`, `aiops_pattern_analysis`. Write operations (`POST`, `PUT`) return a `400` error when these panel types are included. Read operations (`GET`) strip these panels from the response and include them in a list of warnings.
+        > The following panel types are supported in the Kibana UI but not yet by the REST API: `map`, `legacy_vis`, `alerts_table`, `links`, `apm_service_map`, `ml_single_metric_viewer`, `ml_anomaly_swimlane`, `ml_anomaly_charts`, `field_stats_table`, `aiops_change_point_chart`, `aiops_log_rate_analysis`, `aiops_pattern_analysis`. Write operations (`POST`, `PUT`) return a `400` error when these panel types are included. Read operations (`GET`) strip these panels from the response and include them in a list of warnings.
 
         ### Embedding library items
 
         `vis`, `discover_session`, and `markdown` panels can be embedded **inline** (full config stored in the dashboard) or **linked from library** (references a library item by ID).
 
-        For the full `config` schema for visualization panels, including chart types, metric operations, and breakdowns, refer to the [Visualizations API](visualizations#tag/Visualizations/operation/post-visualizations).
+        For the full `config` schema for visualization panels, including chart types, metric operations, and breakdowns, refer to the [Visualizations API](../operation/operation-create-visualization).
 
         - **Inline**: use when the panel is specific to this dashboard or must work across Kibana spaces. The panel configuration goes directly inside `config`:
 
@@ -158,7 +162,7 @@ actions:
           }
           ```
 
-        - **Linked from library**: references an item in your library by its ID. Use `ref_id` with any supported panel type (`vis`, `discover_session`, `markdown`). Use the [Visualizations API](visualizations#tag/Visualizations/operation/post-visualizations) to create and retrieve IDs for visualization items.
+        - **Linked from library**: references an item in your library by its ID. Use `ref_id` with any supported panel type (`vis`, `discover_session`, `markdown`). Use the [Visualizations API](../operation/operation-create-visualization) to create and retrieve IDs for visualization items.
 
           ```json
           {
@@ -207,7 +211,7 @@ actions:
           }
           ```
 
-        - **`xy` charts**: `data_source` goes inside each layer. Use `BUCKET(@timestamp, 75, ?_tstart, ?_tend)` to align time-series buckets with the dashboard's selected time range. For a complete xy chart example, see the [Create a dashboard](#operation/post-dashboards) endpoint.
+        - **`xy` charts**: `data_source` goes inside each layer. Use `BUCKET(@timestamp, 75, ?_tstart, ?_tend)` to align time-series buckets with the dashboard's selected time range. For a complete xy chart example, see the [Create a dashboard](../operation/operation-create-dashboard) endpoint.
 
       externalDocs:
         description: Dashboards documentation
@@ -327,7 +331,6 @@ actions:
                                   column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)'
                                 y:
                                   - column: count
-                                    axis_id: 'y'
                             axis:
                               x:
                                 title:
@@ -343,7 +346,6 @@ actions:
                                   orientation: horizontal
                                 scale: ordinal
                               y:
-                                anchor: start
                                 title:
                                   visible: true
                                 scale: linear
@@ -382,556 +384,6 @@ actions:
                       managed: false
                       updated_at: '2026-04-13T10:00:00.000Z'
                       version: WzEwMiwxXQ==
-      x-codeSamples:
-        - lang: cURL_simple
-          label: Create a dashboard (simple) - cURL
-          source: |
-            curl -X POST "${KIBANA_URL}/api/dashboards" \
-              -H "Authorization: ApiKey ${API_KEY}" \
-              -H "kbn-xsrf: true" \
-              -H "Content-Type: application/json" \
-              -d '{
-              "title": "Web logs overview",
-              "panels": [
-                {
-                  "grid": {
-                    "x": 0,
-                    "y": 0,
-                    "w": 24,
-                    "h": 15
-                  },
-                  "type": "markdown",
-                  "config": {
-                    "content": "## Web logs overview\n\n&nbsp;\n\nCreated with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:\n- This markdown panel\n- 2 metrics, showing request count and average response size\n- A line chart based on an ES|QL query\n\n&nbsp;\n\n&nbsp;\n\n[Learn more about dashboards](https://www.elastic.co/docs/explore-analyze/dashboards)"
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 24,
-                    "y": 0,
-                    "w": 12,
-                    "h": 5
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "metric",
-                    "data_source": {
-                      "type": "data_view_spec",
-                      "index_pattern": "kibana_sample_data_logs",
-                      "time_field": "timestamp"
-                    },
-                    "metrics": [
-                      {
-                        "type": "primary",
-                        "operation": "count"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 36,
-                    "y": 0,
-                    "w": 12,
-                    "h": 5
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "metric",
-                    "data_source": {
-                      "type": "data_view_spec",
-                      "index_pattern": "kibana_sample_data_logs",
-                      "time_field": "timestamp"
-                    },
-                    "metrics": [
-                      {
-                        "type": "primary",
-                        "operation": "average",
-                        "field": "bytes"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 24,
-                    "y": 5,
-                    "w": 24,
-                    "h": 10
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "xy",
-                    "title": "Requests over time",
-                    "layers": [
-                      {
-                        "type": "line",
-                        "data_source": {
-                          "type": "esql",
-                          "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                        },
-                        "x": {
-                          "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                        },
-                        "y": [
-                          {
-                            "column": "count"
-                          }
-                        ]
-                      }
-                    ],
-                    "axis": {
-                      "x": {
-                        "title": {
-                          "visible": false
-                        }
-                      }
-                    }
-                  }
-                }
-              ]
-            }'
-        - lang: Console_simple
-          label: Create a dashboard (simple) - Console
-          source: |
-            POST kbn:/api/dashboards
-            {
-              "title": "Web logs overview",
-              "panels": [
-                {
-                  "grid": {
-                    "x": 0,
-                    "y": 0,
-                    "w": 24,
-                    "h": 15
-                  },
-                  "type": "markdown",
-                  "config": {
-                    "content": "## Web logs overview\n\n&nbsp;\n\nCreated with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:\n- This markdown panel\n- 2 metrics, showing request count and average response size\n- A line chart based on an ES|QL query\n\n&nbsp;\n\n&nbsp;\n\n[Learn more about dashboards](https://www.elastic.co/docs/explore-analyze/dashboards)"
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 24,
-                    "y": 0,
-                    "w": 12,
-                    "h": 5
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "metric",
-                    "data_source": {
-                      "type": "data_view_spec",
-                      "index_pattern": "kibana_sample_data_logs",
-                      "time_field": "timestamp"
-                    },
-                    "metrics": [
-                      {
-                        "type": "primary",
-                        "operation": "count"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 36,
-                    "y": 0,
-                    "w": 12,
-                    "h": 5
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "metric",
-                    "data_source": {
-                      "type": "data_view_spec",
-                      "index_pattern": "kibana_sample_data_logs",
-                      "time_field": "timestamp"
-                    },
-                    "metrics": [
-                      {
-                        "type": "primary",
-                        "operation": "average",
-                        "field": "bytes"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 24,
-                    "y": 5,
-                    "w": 24,
-                    "h": 10
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "xy",
-                    "title": "Requests over time",
-                    "layers": [
-                      {
-                        "type": "line",
-                        "data_source": {
-                          "type": "esql",
-                          "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                        },
-                        "x": {
-                          "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                        },
-                        "y": [
-                          {
-                            "column": "count"
-                          }
-                        ]
-                      }
-                    ],
-                    "axis": {
-                      "x": {
-                        "title": {
-                          "visible": false
-                        }
-                      }
-                    }
-                  }
-                }
-              ]
-            }
-        - lang: cURL_Sections
-          label: Create a dashboard (with sections and controls) - cURL
-          source: |
-            curl -X POST "${KIBANA_URL}/api/dashboards" \
-              -H "Authorization: ApiKey ${API_KEY}" \
-              -H "kbn-xsrf: true" \
-              -H "Content-Type: application/json" \
-              -d '{
-              "title": "Operations overview",
-              "time_range": {
-                "from": "now-7d",
-                "to": "now"
-              },
-              "pinned_panels": [
-                {
-                  "type": "options_list_control",
-                  "width": "medium",
-                  "grow": true,
-                  "config": {
-                    "title": "Response code",
-                    "data_view_id": "90943e30-9a47-11e8-b64d-95841ca0b247",
-                    "field_name": "response.keyword"
-                  }
-                }
-              ],
-              "panels": [
-                {
-                  "title": "Key metrics",
-                  "collapsed": false,
-                  "grid": {
-                    "y": 0
-                  },
-                  "panels": [
-                    {
-                      "grid": {
-                        "x": 0,
-                        "y": 0,
-                        "w": 12,
-                        "h": 5
-                      },
-                      "type": "vis",
-                      "config": {
-                        "type": "metric",
-                        "data_source": {
-                          "type": "data_view_spec",
-                          "index_pattern": "kibana_sample_data_logs",
-                          "time_field": "timestamp"
-                        },
-                        "metrics": [
-                          {
-                            "type": "primary",
-                            "operation": "count"
-                          }
-                        ]
-                      }
-                    },
-                    {
-                      "grid": {
-                        "x": 12,
-                        "y": 0,
-                        "w": 12,
-                        "h": 5
-                      },
-                      "type": "vis",
-                      "config": {
-                        "type": "metric",
-                        "data_source": {
-                          "type": "data_view_spec",
-                          "index_pattern": "kibana_sample_data_logs",
-                          "time_field": "timestamp"
-                        },
-                        "metrics": [
-                          {
-                            "type": "primary",
-                            "operation": "average",
-                            "field": "bytes"
-                          }
-                        ]
-                      }
-                    }
-                  ]
-                },
-                {
-                  "title": "Traffic trends",
-                  "collapsed": false,
-                  "grid": {
-                    "y": 8
-                  },
-                  "panels": [
-                    {
-                      "grid": {
-                        "x": 0,
-                        "y": 0,
-                        "w": 24,
-                        "h": 10
-                      },
-                      "type": "vis",
-                      "config": {
-                        "type": "xy",
-                        "title": "Requests over time",
-                        "layers": [
-                          {
-                            "type": "line",
-                            "data_source": {
-                              "type": "data_view_spec",
-                              "index_pattern": "kibana_sample_data_logs",
-                              "time_field": "timestamp"
-                            },
-                            "x": {
-                              "operation": "date_histogram",
-                              "field": "timestamp"
-                            },
-                            "y": [
-                              {
-                                "operation": "count"
-                              }
-                            ]
-                          }
-                        ],
-                        "axis": {
-                          "x": {
-                            "title": {
-                              "visible": false
-                            }
-                          }
-                        }
-                      }
-                    },
-                    {
-                      "grid": {
-                        "x": 24,
-                        "y": 0,
-                        "w": 24,
-                        "h": 10
-                      },
-                      "type": "vis",
-                      "config": {
-                        "type": "xy",
-                        "title": "Requests over time (ES|QL)",
-                        "layers": [
-                          {
-                            "type": "line",
-                            "data_source": {
-                              "type": "esql",
-                              "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                            },
-                            "x": {
-                              "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                            },
-                            "y": [
-                              {
-                                "column": "count"
-                              }
-                            ]
-                          }
-                        ],
-                        "axis": {
-                          "x": {
-                            "title": {
-                              "visible": false
-                            }
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
-              ]
-            }'
-        - lang: Console_sections
-          label: Create a dashboard (with sections and controls) - Console
-          source: |
-            POST kbn:/api/dashboards
-            {
-              "title": "Operations overview",
-              "time_range": {
-                "from": "now-7d",
-                "to": "now"
-              },
-              "pinned_panels": [
-                {
-                  "type": "options_list_control",
-                  "width": "medium",
-                  "grow": true,
-                  "config": {
-                    "title": "Response code",
-                    "data_view_id": "90943e30-9a47-11e8-b64d-95841ca0b247",
-                    "field_name": "response.keyword"
-                  }
-                }
-              ],
-              "panels": [
-                {
-                  "title": "Key metrics",
-                  "collapsed": false,
-                  "grid": {
-                    "y": 0
-                  },
-                  "panels": [
-                    {
-                      "grid": {
-                        "x": 0,
-                        "y": 0,
-                        "w": 12,
-                        "h": 5
-                      },
-                      "type": "vis",
-                      "config": {
-                        "type": "metric",
-                        "data_source": {
-                          "type": "data_view_spec",
-                          "index_pattern": "kibana_sample_data_logs",
-                          "time_field": "timestamp"
-                        },
-                        "metrics": [
-                          {
-                            "type": "primary",
-                            "operation": "count"
-                          }
-                        ]
-                      }
-                    },
-                    {
-                      "grid": {
-                        "x": 12,
-                        "y": 0,
-                        "w": 12,
-                        "h": 5
-                      },
-                      "type": "vis",
-                      "config": {
-                        "type": "metric",
-                        "data_source": {
-                          "type": "data_view_spec",
-                          "index_pattern": "kibana_sample_data_logs",
-                          "time_field": "timestamp"
-                        },
-                        "metrics": [
-                          {
-                            "type": "primary",
-                            "operation": "average",
-                            "field": "bytes"
-                          }
-                        ]
-                      }
-                    }
-                  ]
-                },
-                {
-                  "title": "Traffic trends",
-                  "collapsed": false,
-                  "grid": {
-                    "y": 8
-                  },
-                  "panels": [
-                    {
-                      "grid": {
-                        "x": 0,
-                        "y": 0,
-                        "w": 24,
-                        "h": 10
-                      },
-                      "type": "vis",
-                      "config": {
-                        "type": "xy",
-                        "title": "Requests over time",
-                        "layers": [
-                          {
-                            "type": "line",
-                            "data_source": {
-                              "type": "data_view_spec",
-                              "index_pattern": "kibana_sample_data_logs",
-                              "time_field": "timestamp"
-                            },
-                            "x": {
-                              "operation": "date_histogram",
-                              "field": "timestamp"
-                            },
-                            "y": [
-                              {
-                                "operation": "count"
-                              }
-                            ]
-                          }
-                        ],
-                        "axis": {
-                          "x": {
-                            "title": {
-                              "visible": false
-                            }
-                          }
-                        }
-                      }
-                    },
-                    {
-                      "grid": {
-                        "x": 24,
-                        "y": 0,
-                        "w": 24,
-                        "h": 10
-                      },
-                      "type": "vis",
-                      "config": {
-                        "type": "xy",
-                        "title": "Requests over time (ES|QL)",
-                        "layers": [
-                          {
-                            "type": "line",
-                            "data_source": {
-                              "type": "esql",
-                              "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                            },
-                            "x": {
-                              "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                            },
-                            "y": [
-                              {
-                                "column": "count"
-                              }
-                            ]
-                          }
-                        ],
-                        "axis": {
-                          "x": {
-                            "title": {
-                              "visible": false
-                            }
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
-              ]
-            }
-
   # ──────────────────────────────────────────────
   # GET /api/dashboards — examples and code samples
   # ──────────────────────────────────────────────
@@ -1086,7 +538,6 @@ actions:
                                   column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)'
                                 y:
                                   - column: count
-                                    axis_id: 'y'
                             axis:
                               x:
                                 title:
@@ -1102,7 +553,6 @@ actions:
                                   orientation: horizontal
                                 scale: ordinal
                               y:
-                                anchor: start
                                 title:
                                   visible: true
                                 scale: linear
@@ -1272,7 +722,6 @@ actions:
                                   column: 'BUCKET(@timestamp, 75, ?_tstart, ?_tend)'
                                 y:
                                   - column: count
-                                    axis_id: 'y'
                             axis:
                               x:
                                 title:
@@ -1288,7 +737,6 @@ actions:
                                   orientation: horizontal
                                 scale: ordinal
                               y:
-                                anchor: start
                                 title:
                                   visible: true
                                 scale: linear
@@ -1355,245 +803,6 @@ actions:
                       managed: false
                       updated_at: '2026-04-13T11:00:00.000Z'
                       version: WzEwMywxXQ==
-      x-codeSamples:
-        - lang: cURL
-          label: Update a dashboard - cURL
-          source: |
-            curl -X PUT "${KIBANA_URL}/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b" \
-              -H "Authorization: ApiKey ${API_KEY}" \
-              -H "kbn-xsrf: true" \
-              -H "Content-Type: application/json" \
-              -d '{
-              "title": "Web logs overview",
-              "panels": [
-                {
-                  "grid": {
-                    "x": 0,
-                    "y": 0,
-                    "w": 12,
-                    "h": 5
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "metric",
-                    "data_source": {
-                      "type": "data_view_spec",
-                      "index_pattern": "kibana_sample_data_logs",
-                      "time_field": "timestamp"
-                    },
-                    "metrics": [
-                      {
-                        "type": "primary",
-                        "operation": "count"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 12,
-                    "y": 0,
-                    "w": 12,
-                    "h": 5
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "metric",
-                    "data_source": {
-                      "type": "data_view_spec",
-                      "index_pattern": "kibana_sample_data_logs",
-                      "time_field": "timestamp"
-                    },
-                    "metrics": [
-                      {
-                        "type": "primary",
-                        "operation": "average",
-                        "field": "bytes"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 0,
-                    "y": 8,
-                    "w": 24,
-                    "h": 10
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "xy",
-                    "title": "Requests over time",
-                    "layers": [
-                      {
-                        "type": "line",
-                        "data_source": {
-                          "type": "esql",
-                          "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                        },
-                        "x": {
-                          "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                        },
-                        "y": [
-                          {
-                            "column": "count"
-                          }
-                        ]
-                      }
-                    ],
-                    "axis": {
-                      "x": {
-                        "title": {
-                          "visible": false
-                        }
-                      }
-                    }
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 24,
-                    "y": 8,
-                    "w": 12,
-                    "h": 5
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "metric",
-                    "data_source": {
-                      "type": "data_view_spec",
-                      "index_pattern": "kibana_sample_data_logs",
-                      "time_field": "timestamp"
-                    },
-                    "metrics": [
-                      {
-                        "type": "primary",
-                        "operation": "unique_count",
-                        "field": "clientip"
-                      }
-                    ]
-                  }
-                }
-              ]
-            }'
-        - lang: Console
-          label: Update a dashboard - Console
-          source: |
-            PUT kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b
-            {
-              "title": "Web logs overview",
-              "panels": [
-                {
-                  "grid": {
-                    "x": 0,
-                    "y": 0,
-                    "w": 12,
-                    "h": 5
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "metric",
-                    "data_source": {
-                      "type": "data_view_spec",
-                      "index_pattern": "kibana_sample_data_logs",
-                      "time_field": "timestamp"
-                    },
-                    "metrics": [
-                      {
-                        "type": "primary",
-                        "operation": "count"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 12,
-                    "y": 0,
-                    "w": 12,
-                    "h": 5
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "metric",
-                    "data_source": {
-                      "type": "data_view_spec",
-                      "index_pattern": "kibana_sample_data_logs",
-                      "time_field": "timestamp"
-                    },
-                    "metrics": [
-                      {
-                        "type": "primary",
-                        "operation": "average",
-                        "field": "bytes"
-                      }
-                    ]
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 0,
-                    "y": 8,
-                    "w": 24,
-                    "h": 10
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "xy",
-                    "title": "Requests over time",
-                    "layers": [
-                      {
-                        "type": "line",
-                        "data_source": {
-                          "type": "esql",
-                          "query": "FROM kibana_sample_data_logs | STATS count = COUNT() BY BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                        },
-                        "x": {
-                          "column": "BUCKET(@timestamp, 75, ?_tstart, ?_tend)"
-                        },
-                        "y": [
-                          {
-                            "column": "count"
-                          }
-                        ]
-                      }
-                    ],
-                    "axis": {
-                      "x": {
-                        "title": {
-                          "visible": false
-                        }
-                      }
-                    }
-                  }
-                },
-                {
-                  "grid": {
-                    "x": 24,
-                    "y": 8,
-                    "w": 12,
-                    "h": 5
-                  },
-                  "type": "vis",
-                  "config": {
-                    "type": "metric",
-                    "data_source": {
-                      "type": "data_view_spec",
-                      "index_pattern": "kibana_sample_data_logs",
-                      "time_field": "timestamp"
-                    },
-                    "metrics": [
-                      {
-                        "type": "primary",
-                        "operation": "unique_count",
-                        "field": "clientip"
-                      }
-                    ]
-                  }
-                }
-              ]
-            }
-
   # ──────────────────────────────────────────────
   # POST /api/dashboards — request body example
   # ──────────────────────────────────────────────
@@ -1939,3 +1148,35 @@ actions:
           label: Delete a dashboard - Console
           source: |
             DELETE kbn:/api/dashboards/3c4b8e10-d57a-11ef-9a52-4f3c2a8d0e1b
+
+  # ──────────────────────────────────────────────
+  # Operation IDs
+  # ──────────────────────────────────────────────
+  # Pin every operationId to a stable, human-readable name.
+  #
+  # Without these actions the router generates the ID from the method and the
+  # path, which produces names like `put-dashboards-id`. Those names ship to
+  # SDK and CLI code generators, where they become command and method names.
+  #
+  # Keep these pins on this branch. The `operationId` route option that sets
+  # the IDs in code isn't available here.
+  - target: "$.paths['/api/dashboards'].get"
+    description: "Pin operationId for GET /api/dashboards"
+    update:
+      operationId: search-dashboards
+  - target: "$.paths['/api/dashboards'].post"
+    description: "Pin operationId for POST /api/dashboards"
+    update:
+      operationId: create-dashboard
+  - target: "$.paths['/api/dashboards/{id}'].get"
+    description: "Pin operationId for GET /api/dashboards/{id}"
+    update:
+      operationId: get-dashboard
+  - target: "$.paths['/api/dashboards/{id}'].put"
+    description: "Pin operationId for PUT /api/dashboards/{id}"
+    update:
+      operationId: upsert-dashboard
+  - target: "$.paths['/api/dashboards/{id}'].delete"
+    description: "Pin operationId for DELETE /api/dashboards/{id}"
+    update:
+      operationId: delete-dashboard
