@@ -8,6 +8,7 @@
  */
 
 import { from } from 'rxjs';
+import moment from 'moment-timezone';
 import type { MockedKeys } from '@kbn/utility-types-jest';
 import type { Filter } from '@kbn/es-query';
 import type { IAggConfigs } from '../../aggs';
@@ -177,6 +178,9 @@ describe('esaggs expression function - public', () => {
   });
 
   test('calculates timerange bounds for tabify', async () => {
+    // The expected bounds are New York times. Set the timezone here instead of relying on another
+    // module having loaded moment-timezone, whose Jest mock sets it.
+    moment.tz.setDefault('America/New_York');
     await handleRequest({
       ...mockParams,
       timeRange: { from: '2020-12-01', to: '2020-12-31' },
