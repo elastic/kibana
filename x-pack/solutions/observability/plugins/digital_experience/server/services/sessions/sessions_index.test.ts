@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { SERVICE_ENVIRONMENT } from '@kbn/apm-types';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { CORE_WEB_VITALS } from '../../../common/core_web_vitals';
 import {
   SESSIONS_INDEX,
