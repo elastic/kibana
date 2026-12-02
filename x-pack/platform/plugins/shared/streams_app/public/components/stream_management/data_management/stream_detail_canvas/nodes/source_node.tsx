@@ -38,7 +38,6 @@ export function SourceNode({ data, selected, dragging }: NodeProps<SourceNodeTyp
           title={data.title}
           caption={data.subtitle}
           captionTestSubj="streamsCanvasSourceType"
-          hasSubtitleRow={false}
           iconType={data.iconType}
           signals={data.signals}
           signalBadgeTestSubj="streamsCanvasSourceSignalBadge"

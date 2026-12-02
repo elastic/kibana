@@ -81,7 +81,7 @@ describe('SourceNode', () => {
     );
   });
 
-  it('puts the signals on their own row, under the name', () => {
+  it('lists the signals as text, in a fixed order, under the name', () => {
     renderNode({ ...OTLP_NODE_DATA, signals: ['traces', 'logs', 'metrics'] });
 
     const badges = screen.getAllByTestId('streamsCanvasSourceSignalBadge');

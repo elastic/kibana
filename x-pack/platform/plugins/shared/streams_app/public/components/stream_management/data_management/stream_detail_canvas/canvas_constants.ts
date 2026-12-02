@@ -66,16 +66,14 @@ export const PROCESSING_NODE_WIDTH = 118;
 /**
  * Revisit whenever a card gains or loses a content row.
  */
-// Source and destination cards share the rows of `NodeCardLayout`: the name beside its icon box
-// (24), the signals (24) and the subtitle (16), with a gap of 4 between rows, inside the card's
-// vertical padding and border (26). The stats footer adds 32 (a 24 row, its 4 margin and the 4
-// gap). A direct source and a node still to be configured have no footer, so their cards are
-// shorter than the height the layout reserves. A source shows its type under the name (16) and
-// has no subtitle row.
-export const SOURCE_NODE_HEIGHT = 126;
-// The index count of an Elasticsearch destination adds a line (16) under the name. A destination
-// without one is shorter than the height the layout reserves.
-export const DESTINATION_NODE_HEIGHT = 146;
+// Source and destination cards share the rows of `NodeCardLayout`, with a gap of 4 between them,
+// inside the card's vertical padding and border (26). The stats footer adds 32 (a 24 row, its 4
+// margin and the 4 gap). A card with fewer rows is shorter than the height the layout reserves.
+// A source has its name with the type under it (40) and one line of signals (16).
+export const SOURCE_NODE_HEIGHT = 118;
+// A destination has its name with the index count under it (40), up to two lines of signals and
+// description (32), and the `No source` line (16).
+export const DESTINATION_NODE_HEIGHT = 154;
 /** A routing card with a single rule. Each extra rule adds a row. */
 export const ROUTING_NODE_HEIGHT = 96;
 // Two lines of stats (32) plus the card's vertical padding and border (10).

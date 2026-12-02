@@ -52,6 +52,8 @@ export function DestinationNode({ data, selected, dragging }: NodeProps<Destinat
           caption={indexCountLabel}
           captionTestSubj="streamsCanvasDestinationIndexCount"
           subtitle={data.subtitle}
+          notice={data.notice}
+          noticeTestSubj="streamsCanvasDestinationNotice"
           iconType={data.iconType}
           signals={data.signals}
           signalBadgeTestSubj="streamsCanvasDestinationSignalBadge"

@@ -142,7 +142,7 @@ describe('DestinationNode', () => {
     expect(isShown('streamsCanvasDestinationSignalBadge')).toBe(true);
   });
 
-  it('puts the signals on their own row, under the name', () => {
+  it('lists the signals as text, in a fixed order, under the name', () => {
     renderNode({ ...ELASTICSEARCH_NODE_DATA, signals: ['docs', 'traces', 'logs', 'metrics'] });
 
     const badges = screen.getAllByTestId('streamsCanvasDestinationSignalBadge');

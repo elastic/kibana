@@ -41,6 +41,8 @@ export interface SourceNodeData extends Record<string, unknown> {
 export interface DestinationNodeData extends Record<string, unknown> {
   title: string;
   subtitle?: string;
+  /** A short status on its own line, such as `No source`. */
+  notice?: string;
   streamName?: string;
   bucket?: string;
   endpoint?: string;
@@ -50,7 +52,7 @@ export interface DestinationNodeData extends Record<string, unknown> {
   /**
    * Whether a source feeds the destination in the saved unit. Stats describe what is deployed, so
    * a destination without one shows no stats and is not requested. The staged state decides the
-   * subtitle, not this.
+   * notice, not this.
    */
   hasSavedSource: boolean;
   iconType?: IconType;

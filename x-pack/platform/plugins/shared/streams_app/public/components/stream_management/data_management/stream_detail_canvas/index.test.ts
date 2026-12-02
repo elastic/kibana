@@ -37,7 +37,7 @@ describe('buildConfiguredDestinationNode', () => {
     const node = buildConfiguredDestinationNode(s3Destination, false, [], false);
 
     expect(node.ariaLabel).toBe('Destination: Archive, Logs, no source');
-    expect(node.data.subtitle).toBe('No source');
+    expect(node.data.notice).toBe('No source');
   });
 
   it('gives Amazon S3 its logo and the Elasticsearch destinations the database icon', () => {
@@ -65,7 +65,7 @@ describe('buildConfiguredDestinationNode', () => {
     expect(buildConfiguredDestinationNode(s3Destination, false, [], true).data.hasSavedSource).toBe(
       true
     );
-    expect(buildConfiguredDestinationNode(s3Destination, false, [], true).data.subtitle).toBe(
+    expect(buildConfiguredDestinationNode(s3Destination, false, [], true).data.notice).toBe(
       'No source'
     );
   });
@@ -128,7 +128,7 @@ describe('buildConfiguredDestinationNode', () => {
     expect(node.data.subtitle).toBe('Application logs');
   });
 
-  it('keeps the no source label ahead of the description', () => {
+  it('keeps the description beside the no source notice', () => {
     const node = buildConfiguredDestinationNode(
       { ...s3Destination, description: 'Long-term log archive' },
       false,
@@ -136,7 +136,14 @@ describe('buildConfiguredDestinationNode', () => {
       false
     );
 
-    expect(node.data.subtitle).toBe('No source');
+    expect(node.data.notice).toBe('No source');
+    expect(node.data.subtitle).toBe('Long-term log archive');
+  });
+
+  it('has no notice once a source is connected', () => {
+    expect(buildConfiguredDestinationNode(s3Destination, true, [], true).data.notice).toBe(
+      undefined
+    );
   });
 
   describe('remote Elasticsearch', () => {
@@ -157,7 +164,7 @@ describe('buildConfiguredDestinationNode', () => {
       const node = buildConfiguredDestinationNode(remoteDestination(), false, [], false);
 
       expect(node.ariaLabel).toBe('Destination: Backup, Logs, Traces, no source');
-      expect(node.data.subtitle).toBe('No source');
+      expect(node.data.notice).toBe('No source');
     });
 
     it('shows the endpoint host for a connected remote destination', () => {

@@ -1134,6 +1134,8 @@ export const buildConfiguredDestinationNode = (
     'xpack.streams.canvas.configuredDestinationNode.noSourceLabel',
     { defaultMessage: 'No source' }
   );
+  // On its own line, so the description stays visible while the destination waits for a source.
+  const notice = hasConnectedSource ? {} : { notice: noSourceLabel };
   if (destination.type !== 'elasticsearch') {
     const location =
       destination.type === 's3'
@@ -1167,12 +1169,10 @@ export const buildConfiguredDestinationNode = (
         signals: destination.signals,
         ...location,
         title: destination.name,
-        subtitle: !hasConnectedSource
-          ? noSourceLabel
-          : destination.description ||
-            (destination.type === 's3'
-              ? destination.bucket
-              : getEndpointHost(destination.endpoint)),
+        subtitle:
+          destination.description ||
+          (destination.type === 's3' ? destination.bucket : getEndpointHost(destination.endpoint)),
+        ...notice,
       },
     };
   }
@@ -1210,9 +1210,8 @@ export const buildConfiguredDestinationNode = (
       indexCount: targetedIndexNames.length,
       targetedIndexNames,
       title: destination.name,
-      subtitle: !hasConnectedSource
-        ? noSourceLabel
-        : destination.description || getDestinationSubtitle(destination),
+      subtitle: destination.description || getDestinationSubtitle(destination),
+      ...notice,
     },
   };
 };

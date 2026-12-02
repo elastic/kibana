@@ -7,15 +7,7 @@
 
 import React from 'react';
 import { css } from '@emotion/react';
-import {
-  EuiBadge,
-  EuiText,
-  EuiToolTip,
-  euiTextTruncate,
-  useEuiFontSize,
-  useEuiTheme,
-  type IconType,
-} from '@elastic/eui';
+import { EuiText, EuiToolTip, euiTextTruncate, useEuiTheme, type IconType } from '@elastic/eui';
 import { NodeIconBox } from './node_icon_box';
 import { DESTINATION_SIGNALS } from '../../../../streams_layout/destinations/destination_models';
 import { DESTINATION_SIGNAL_LABELS } from '../../../../streams_layout/destinations/destination_type_config';
@@ -26,9 +18,11 @@ interface NodeCardLayoutProps {
   /** A short line under the name, such as the type of a source or the index count of a destination. */
   caption?: string;
   captionTestSubj?: string;
+  /** The description, which follows the signals on the same lines. */
   subtitle?: string;
-  /** Whether the card has a subtitle row, which keeps its height when empty. Defaults to `true`. */
-  hasSubtitleRow?: boolean;
+  /** A short line of its own under the signals and the description, such as `No source`. */
+  notice?: string;
+  noticeTestSubj?: string;
   iconType?: IconType;
   signals?: readonly DestinationSignal[];
   signalBadgeTestSubj: string;
@@ -37,23 +31,29 @@ interface NodeCardLayoutProps {
   children?: React.ReactNode;
 }
 
+const SEPARATOR = ' · ';
+
 const truncatedStyle = css`
   ${euiTextTruncate()}
 `;
 
+/** The most lines the signals and the description take together, before they are cut. */
+const SUMMARY_MAX_LINES = 2;
+
 /**
  * The anatomy that source and destination cards share: the icon and the name, with an optional
- * caption under the name, the signals, the subtitle, and then the stats footer, with a small gap
- * between them. Each row keeps its height when it is empty, and a long name or subtitle is cut to
- * one line, so a card never changes size with its content. The heights in `canvas_constants.ts`
- * depend on these rows.
+ * caption under the name, then the signals as text with the description after them, an optional
+ * notice on its own line, and the stats footer, with a small gap between them. A long name is cut
+ * to one line and the signals with the description to `SUMMARY_MAX_LINES`, with the full text on
+ * hover, so a card never outgrows the height that `canvas_constants.ts` reserves for it.
  */
 export function NodeCardLayout({
   title,
   caption,
   captionTestSubj,
   subtitle,
-  hasSubtitleRow = true,
+  notice,
+  noticeTestSubj,
   iconType,
   signals,
   signalBadgeTestSubj,
@@ -61,9 +61,48 @@ export function NodeCardLayout({
   children,
 }: NodeCardLayoutProps) {
   const { euiTheme } = useEuiTheme();
-  const { lineHeight: subtitleLineHeight } = useEuiFontSize('xs');
   // Always in the same order, whatever order the node data lists them in.
   const orderedSignals = DESTINATION_SIGNALS.filter((signal) => signals?.includes(signal));
+  const hasSummary = orderedSignals.length > 0 || Boolean(subtitle);
+  const summary = (
+    <EuiText
+      size="xs"
+      tabIndex={subtitle ? 0 : undefined}
+      css={css`
+        display: -webkit-box;
+        -webkit-line-clamp: ${SUMMARY_MAX_LINES};
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+      `}
+      data-test-subj="streamsCanvasNodeSummary"
+    >
+      <span
+        css={css`
+          font-weight: ${euiTheme.font.weight.semiBold};
+        `}
+        data-test-subj="streamsCanvasNodeSignals"
+      >
+        {orderedSignals.map((signal, index) => (
+          <React.Fragment key={signal}>
+            {index > 0 ? SEPARATOR : null}
+            <span data-test-subj={signalBadgeTestSubj}>{DESTINATION_SIGNAL_LABELS[signal]}</span>
+          </React.Fragment>
+        ))}
+      </span>
+      {orderedSignals.length > 0 && subtitle ? SEPARATOR : null}
+      {subtitle ? (
+        <span
+          css={css`
+            color: ${euiTheme.colors.textSubdued};
+          `}
+          data-test-subj={subtitleTestSubj}
+        >
+          {subtitle}
+        </span>
+      ) : null}
+    </EuiText>
+  );
 
   return (
     <div
@@ -115,50 +154,19 @@ export function NodeCardLayout({
           ) : null}
         </div>
       </div>
-      <div
-        data-test-subj="streamsCanvasNodeSignals"
-        css={css`
-          display: flex;
-          align-items: center;
-          flex-wrap: nowrap;
-          overflow: hidden;
-          height: ${euiTheme.size.l};
-        `}
-      >
-        {orderedSignals.map((signal) => (
-          <EuiBadge
-            key={signal}
-            color="hollow"
-            data-test-subj={signalBadgeTestSubj}
-            // Lets the badges shorten their labels, rather than be cut off, if they ever outgrow the row.
-            css={css`
-              min-width: 0;
-            `}
-          >
-            {DESTINATION_SIGNAL_LABELS[signal]}
-          </EuiBadge>
-        ))}
-      </div>
-      {hasSubtitleRow ? (
-        <div
-          css={css`
-            height: ${subtitleLineHeight};
-          `}
-        >
-          {subtitle ? (
-            <EuiToolTip content={subtitle} display="block">
-              <EuiText
-                size="xs"
-                color="subdued"
-                tabIndex={0}
-                css={truncatedStyle}
-                data-test-subj={subtitleTestSubj}
-              >
-                {subtitle}
-              </EuiText>
-            </EuiToolTip>
-          ) : null}
-        </div>
+      {hasSummary ? (
+        subtitle ? (
+          <EuiToolTip content={subtitle} display="block">
+            {summary}
+          </EuiToolTip>
+        ) : (
+          summary
+        )
+      ) : null}
+      {notice ? (
+        <EuiText size="xs" color="subdued" css={truncatedStyle} data-test-subj={noticeTestSubj}>
+          {notice}
+        </EuiText>
       ) : null}
       {children}
     </div>

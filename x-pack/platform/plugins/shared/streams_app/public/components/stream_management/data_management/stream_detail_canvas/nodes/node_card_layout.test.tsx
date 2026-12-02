@@ -26,10 +26,10 @@ describe('NodeCardLayout', () => {
     expect(signalLabels()).toEqual(['Logs', 'Metrics', 'Traces', 'Documents']);
   });
 
-  it('keeps the signals row of a node with no signals, so the card keeps its height', () => {
+  it('shows no summary for a node with neither signals nor a description', () => {
     render(<NodeCardLayout title="logs-stuff" signalBadgeTestSubj="signalBadge" />);
 
-    expect(screen.getByTestId('streamsCanvasNodeSignals')).toBeTruthy();
+    expect(screen.queryByTestId('streamsCanvasNodeSummary')).toBeNull();
     expect(signalLabels()).toEqual([]);
   });
 
@@ -50,6 +50,39 @@ describe('NodeCardLayout', () => {
     act(() => screen.getByTestId('streamsCanvasNodeTitle').focus());
 
     expect((await screen.findByRole('tooltip')).textContent).toBe(LONG_NAME);
+  });
+
+  it('shows the signals as text, with the description after them on the same lines', () => {
+    render(
+      <NodeCardLayout
+        title="logs-stuff"
+        signals={['metrics', 'logs']}
+        subtitle="Application logs."
+        signalBadgeTestSubj="signalBadge"
+        subtitleTestSubj="subtitle"
+      />
+    );
+
+    expect(screen.getByTestId('streamsCanvasNodeSummary').textContent).toBe(
+      'Logs · Metrics · Application logs.'
+    );
+  });
+
+  it('shows a notice on its own line, outside the summary', () => {
+    render(
+      <NodeCardLayout
+        title="logs-stuff"
+        signals={['logs']}
+        subtitle="Application logs."
+        notice="No source"
+        noticeTestSubj="notice"
+        signalBadgeTestSubj="signalBadge"
+      />
+    );
+
+    const notice = screen.getByTestId('notice');
+    expect(notice.textContent).toBe('No source');
+    expect(screen.getByTestId('streamsCanvasNodeSummary').contains(notice)).toBe(false);
   });
 
   it('shows the full subtitle in a tooltip on hover', async () => {
