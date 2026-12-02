@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { errors as esErrors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import {
   getExtractionRunsDataStreamName,
@@ -17,8 +18,20 @@ import { SYSTEM_EVENT_ACTION } from './types';
 
 const MAX_ERROR_MESSAGE_LENGTH = 1000;
 
-export const truncateErrorMessage = (error: unknown): string =>
-  getErrorMessage(error).substring(0, MAX_ERROR_MESSAGE_LENGTH);
+/**
+ * The error text that run history keeps. Viewers can read the streams without access to the
+ * indices or the user an Elasticsearch error names, so those errors keep only their type and
+ * status. The task that failed logs the full error.
+ */
+export const toViewerSafeErrorMessage = (error: unknown): string => {
+  if (error instanceof esErrors.ResponseError) {
+    const type = (error.body as { error?: { type?: unknown } } | undefined)?.error?.type;
+    return `Elasticsearch error${typeof type === 'string' ? ` ${type}` : ''} (status ${
+      error.statusCode ?? 'unknown'
+    })`;
+  }
+  return getErrorMessage(error).substring(0, MAX_ERROR_MESSAGE_LENGTH);
+};
 
 const MS_TO_NS = 1_000_000;
 
@@ -34,7 +47,9 @@ export const buildRunDoc = (namespace: string, input: RunEventInput): SystemEven
       ...(input.reason ? { reason: input.reason } : {}),
       duration: Math.max(0, endedAt - input.startedAt) * MS_TO_NS,
     },
-    ...(input.error !== undefined ? { error: { message: truncateErrorMessage(input.error) } } : {}),
+    ...(input.error !== undefined
+      ? { error: { message: toViewerSafeErrorMessage(input.error) } }
+      : {}),
     entity_store: {
       namespace,
       trigger: input.trigger,

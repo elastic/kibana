@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-export { SystemEventsWriter, buildRunDoc, truncateErrorMessage } from './system_events_writer';
+export { SystemEventsWriter, buildRunDoc, toViewerSafeErrorMessage } from './system_events_writer';
 export {
   installSystemEventsStreams,
   uninstallSystemEventsStreams,

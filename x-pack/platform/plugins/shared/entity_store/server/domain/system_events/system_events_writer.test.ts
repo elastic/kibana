@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { errors as esErrors } from '@elastic/elasticsearch';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { SystemEventsWriter, buildRunDoc } from './system_events_writer';
@@ -110,6 +111,25 @@ describe('buildRunDoc', () => {
 
     expect(doc.event).toMatchObject({ outcome: 'failure', reason: 'aborted' });
     expect(doc.error?.message).toHaveLength(1000);
+  });
+
+  it('keeps only the type and status of an Elasticsearch error', () => {
+    const error = new esErrors.ResponseError({
+      statusCode: 403,
+      body: {
+        error: {
+          type: 'security_exception',
+          reason: 'action [indices:data/read] is unauthorized for user [alice] on [logs-secret]',
+        },
+      },
+      headers: {},
+      warnings: [],
+      meta: {} as never,
+    });
+
+    const doc = buildRunDoc('default', { ...runInput(), outcome: 'failure', error });
+
+    expect(doc.error?.message).toBe('Elasticsearch error security_exception (status 403)');
   });
 });
 
