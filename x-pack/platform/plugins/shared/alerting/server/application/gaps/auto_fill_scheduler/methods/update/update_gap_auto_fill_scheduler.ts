@@ -192,7 +192,12 @@ export async function updateGapAutoFillScheduler(
         }
       );
     } else {
-      if (ownedTask) {
+      // Decide from the task as it exists after the configuration write, not the earlier snapshot,
+      // so a task that a concurrent enable scheduled in between is removed as well. The runner does
+      // not read the stored enabled flag, so a surviving task would keep filling gaps.
+      const { task: currentTask, isOwnedByCurrentSpace: currentTaskIsOwned } =
+        await getGapAutoFillSchedulerTask({ context, id: updatedSo.id });
+      if (currentTask && currentTaskIsOwned) {
         await taskManager.removeIfExists(updatedSo.id);
       }
       await context.backfillClient.deleteBackfillsByInitiatorId({
