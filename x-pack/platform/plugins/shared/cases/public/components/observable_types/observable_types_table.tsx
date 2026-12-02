@@ -1,0 +1,192 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ReactNode } from 'react';
+import React, { memo, useCallback, useMemo, useState } from 'react';
+import type { EuiBasicTableColumn } from '@elastic/eui';
+import {
+  EuiBasicTable,
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiScreenReaderOnly,
+  EuiToolTip,
+} from '@elastic/eui';
+import type { ObservableTypePath } from '../../../common/observables/default_observable_types';
+import { DeleteConfirmationModal } from '../configure_cases/delete_confirmation_modal';
+import * as configureCasesI18n from '../configure_cases/translations';
+import type { ObservableTypeRow } from './observable_type_rows';
+import { ObservableTypePathsTable } from './observable_type_paths_table';
+import * as i18n from './translations';
+
+export interface ObservableTypesTableProps {
+  rows: readonly ObservableTypeRow[];
+  disabled: boolean;
+  onChangeRows: (rows: ObservableTypeRow[]) => void;
+  onEditObservableType: (key: string) => void;
+  onDeleteObservableType: (key: string) => void;
+}
+
+const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
+  rows,
+  disabled,
+  onChangeRows,
+  onEditObservableType,
+  onDeleteObservableType,
+}) => {
+  const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
+  const [typeToDelete, setTypeToDelete] = useState<ObservableTypeRow | null>(null);
+
+  const toggleRow = useCallback((key: string) => {
+    setExpandedKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }, []);
+
+  const onChangePaths = useCallback(
+    (changedKey: string, paths: ObservableTypePath[]) =>
+      onChangeRows(rows.map((row) => (row.key === changedKey ? { ...row, paths } : row))),
+    [onChangeRows, rows]
+  );
+
+  const onConfirmDelete = useCallback(() => {
+    if (typeToDelete) {
+      onDeleteObservableType(typeToDelete.key);
+    }
+    setTypeToDelete(null);
+  }, [onDeleteObservableType, typeToDelete]);
+
+  const columns: Array<EuiBasicTableColumn<ObservableTypeRow>> = useMemo(
+    () => [
+      {
+        isExpander: true,
+        width: '40px',
+        name: (
+          <EuiScreenReaderOnly>
+            <span>{i18n.FIELDS_COLUMN}</span>
+          </EuiScreenReaderOnly>
+        ),
+        render: (row: ObservableTypeRow) => {
+          const isExpanded = expandedKeys.has(row.key);
+          const ariaLabel = isExpanded ? i18n.HIDE_FIELDS(row.label) : i18n.SHOW_FIELDS(row.label);
+
+          return (
+            <EuiToolTip content={ariaLabel} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType={isExpanded ? 'chevronSingleDown' : 'chevronSingleRight'}
+                aria-label={ariaLabel}
+                aria-expanded={isExpanded}
+                onClick={() => toggleRow(row.key)}
+                data-test-subj={`observable-type-expand-${row.key}`}
+              />
+            </EuiToolTip>
+          );
+        },
+      },
+      {
+        field: 'label',
+        name: i18n.NAME_COLUMN,
+      },
+      {
+        name: i18n.FIELDS_COLUMN,
+        render: (row: ObservableTypeRow) => (
+          <span data-test-subj={`observable-type-fields-count-${row.key}`}>
+            {i18n.EXTRACTED_FIELDS_COUNT(
+              row.paths.filter(({ enabled }) => enabled).length,
+              row.paths.length
+            )}
+          </span>
+        ),
+      },
+      {
+        name: '',
+        width: '80px',
+        render: (row: ObservableTypeRow) =>
+          row.isBuiltin ? null : (
+            <EuiFlexGroup gutterSize="xs" responsive={false} justifyContent="flexEnd">
+              <EuiFlexItem grow={false}>
+                <EuiToolTip
+                  content={configureCasesI18n.EDIT_OBSERVABLE_TYPE}
+                  disableScreenReaderOutput
+                >
+                  <EuiButtonIcon
+                    iconType="pencil"
+                    aria-label={configureCasesI18n.EDIT_OBSERVABLE_TYPE}
+                    isDisabled={disabled}
+                    onClick={() => onEditObservableType(row.key)}
+                    data-test-subj={`${row.key}-observable-type-edit`}
+                  />
+                </EuiToolTip>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiToolTip content={i18n.DELETE} disableScreenReaderOutput>
+                  <EuiButtonIcon
+                    iconType="minusCircle"
+                    color="danger"
+                    aria-label={i18n.DELETE}
+                    isDisabled={disabled}
+                    onClick={() => setTypeToDelete(row)}
+                    data-test-subj={`${row.key}-observable-type-delete`}
+                  />
+                </EuiToolTip>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          ),
+      },
+    ],
+    [disabled, expandedKeys, onEditObservableType, toggleRow]
+  );
+
+  const itemIdToExpandedRowMap = useMemo(
+    () =>
+      rows.reduce<Record<string, ReactNode>>((expandedRows, row) => {
+        if (expandedKeys.has(row.key)) {
+          expandedRows[row.key] = (
+            <ObservableTypePathsTable
+              typeKey={row.key}
+              paths={row.paths}
+              disabled={disabled}
+              onChange={(paths) => onChangePaths(row.key, paths)}
+            />
+          );
+        }
+        return expandedRows;
+      }, {}),
+    [disabled, expandedKeys, onChangePaths, rows]
+  );
+
+  return (
+    <div data-test-subj="observable-types-list">
+      <EuiBasicTable
+        tableCaption={i18n.OBSERVABLE_TYPES_TABLE_CAPTION}
+        items={[...rows]}
+        itemId="key"
+        columns={columns}
+        itemIdToExpandedRowMap={itemIdToExpandedRowMap}
+        rowProps={(row: ObservableTypeRow) => ({ 'data-test-subj': `observable-type-${row.key}` })}
+      />
+      {typeToDelete ? (
+        <DeleteConfirmationModal
+          title={i18n.DELETE_OBSERVABLE_TYPE_TITLE(typeToDelete.label)}
+          message={i18n.DELETE_OBSERVABLE_TYPE_DESCRIPTION}
+          onCancel={() => setTypeToDelete(null)}
+          onConfirm={onConfirmDelete}
+        />
+      ) : null}
+    </div>
+  );
+};
+
+ObservableTypesTableComponent.displayName = 'ObservableTypesTable';
+
+export const ObservableTypesTable = memo(ObservableTypesTableComponent);
