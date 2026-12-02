@@ -97,25 +97,6 @@ export const resolveDashboardAttachmentLink = <
 };
 
 /**
- * The id the chat input stages the open dashboard under: its attachment, or a new attachment when
- * the conversation is new or the open dashboard is already staged under the draft id, e.g. by "Add
- * to chat". `undefined` leaves the chat input as it is.
- */
-export const reconcileStaging = ({
-  dashboardAttachmentId,
-  isNewConversation,
-  isDraftStagedFromDashboard,
-  draftAttachmentId,
-}: {
-  dashboardAttachmentId: string | undefined;
-  isNewConversation: boolean;
-  isDraftStagedFromDashboard: boolean;
-  draftAttachmentId: string;
-}): string | undefined =>
-  dashboardAttachmentId ??
-  (isNewConversation || isDraftStagedFromDashboard ? draftAttachmentId : undefined);
-
-/**
  * Whether an agent update belongs to the open dashboard: a saved one takes those of its attachment,
  * or of one it staged without an origin because it can't be edited. An unsaved one takes those of
  * the attachments it links to (`isUnsavedDashboardAttachment`).

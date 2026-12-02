@@ -19,7 +19,7 @@ import {
   MANUAL_CHANGES_DEBOUNCE_MS,
   registerDashboardAppIntegration,
 } from './dashboard_app_integration';
-import type { IdGenerator } from '..';
+import type { IdGenerator, OpenDashboardIntegration } from '..';
 import { createStagedDashboards } from '../staged_dashboards';
 import { DASHBOARD_UPDATED_UI_EVENT } from '../../../common';
 import type { DashboardLocator } from './open_in_dashboard_app';
@@ -229,6 +229,9 @@ describe('registerDashboardAppIntegration', () => {
       toasts,
       draftAttachmentId,
       stagedDashboards: createStagedDashboards(),
+      openDashboardIntegration$: new BehaviorSubject<OpenDashboardIntegration | undefined>(
+        undefined
+      ),
       checkSavedDashboardExist,
       setShownAttachmentVersion,
       getUpdateOrigin,

@@ -10,9 +10,7 @@ import type { AggregateQuery } from '@kbn/es-query';
 import type { AnalyticsServiceStart } from '@kbn/core/public';
 import type { ActiveConversation } from '@kbn/agent-builder-browser';
 import { AGENT_BUILDER_EVENT_TYPES, type Conversation } from '@kbn/agent-builder-common';
-import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import {
-  DASHBOARD_ATTACHMENT_TYPE,
   DASHBOARD_PANEL_ATTACHMENT_TYPE,
   getDashboardPanelAttachmentId,
 } from '@kbn/agent-builder-dashboards-common';
@@ -20,15 +18,14 @@ import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
 import type { DashboardApi } from '@kbn/dashboard-plugin/public';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/common/trigger_ids';
-import type { IdGenerator } from '../attachment_types';
-import { createStagedDashboards } from '../attachment_types/staged_dashboards';
+import type { OpenDashboardIntegration } from '../attachment_types';
 import {
   createDashboardAddToChatAction,
   DASHBOARD_PANEL_ADD_TO_CHAT_PATHWAY,
   type DashboardAddToChatActionDeps,
 } from './add_to_chat_action';
 
-const DRAFT_ID = 'draft-attachment-id';
+const DASHBOARD_ATTACHMENT_ID = 'dashboard-attachment-id';
 const pointerId = (dashboardAttachmentId: string) =>
   getDashboardPanelAttachmentId({ dashboardAttachmentId, panelId: 'panel-1' });
 
@@ -45,20 +42,13 @@ const metricPanel = {
 
 const createDashboardApi = ({
   viewMode = 'edit',
-  unsaved = false,
-  managed = false,
   panels = [metricPanel],
 }: {
   viewMode?: string;
-  unsaved?: boolean;
-  managed?: boolean;
   panels?: unknown[];
 } = {}): DashboardApi =>
   ({
     viewMode$: new BehaviorSubject(viewMode),
-    isEditableByUser: true,
-    isManaged: managed,
-    savedObjectId$: new BehaviorSubject<string | undefined>(unsaved ? undefined : 'dash-1'),
     getSerializedState: () => ({ attributes: { title: 'Test', panels } }),
   }) as unknown as DashboardApi;
 
@@ -87,19 +77,10 @@ const createEmbeddable = ({
   ...(typeDisplayName ? { getTypeDisplayName: () => typeDisplayName } : {}),
 });
 
-const linkedDashboardAttachment = (origin: string | undefined): VersionedAttachment =>
-  ({
-    id: 'linked-attachment-id',
-    type: DASHBOARD_ATTACHMENT_TYPE,
-    origin,
-    current_version: 1,
-    versions: [{ version: 1, data: { title: 'Test', panels: [metricPanel] } }],
-  }) as unknown as VersionedAttachment;
-
-const activeConversation = (attachments: VersionedAttachment[] = []): ActiveConversation => ({
+const activeConversation: ActiveConversation = {
   id: 'conversation-1',
-  conversation: { id: 'conversation-1', attachments } as unknown as Conversation,
-});
+  conversation: { id: 'conversation-1', attachments: [] } as unknown as Conversation,
+};
 
 const expectedPointer = (dashboardAttachmentId: string, label = 'CPU usage') => ({
   id: pointerId(dashboardAttachmentId),
@@ -116,16 +97,24 @@ const expectedPointer = (dashboardAttachmentId: string, label = 'CPU usage') => 
 const createAction = ({
   dashboardApi = createDashboardApi(),
   active = null,
-  canWriteDashboards = true,
+  stageForPointer = async () => DASHBOARD_ATTACHMENT_ID,
 }: {
   dashboardApi?: DashboardApi;
   active?: ActiveConversation | null;
-  canWriteDashboards?: boolean;
+  stageForPointer?: OpenDashboardIntegration['stageForPointer'];
 } = {}) => {
-  const openChat = jest.fn();
+  const activeConversation$ = new BehaviorSubject<ActiveConversation | null>(active);
+  const openDashboardIntegration$ = new BehaviorSubject<OpenDashboardIntegration | undefined>(
+    active ? { api: dashboardApi, stageForPointer } : undefined
+  );
+  // opening the chat starts the integration of the open dashboard
+  const openChat = jest.fn(() => {
+    activeConversation$.next({ id: undefined });
+    openDashboardIntegration$.next({ api: dashboardApi, stageForPointer });
+  });
   const addAttachment = jest.fn();
+  const addWarning = jest.fn();
   const reportEvent = jest.fn();
-  const draftAttachmentId: IdGenerator = { current: DRAFT_ID, next: () => DRAFT_ID };
   const agentBuilder = {
     openChat,
     addAttachment,
@@ -133,20 +122,17 @@ const createAction = ({
       .fn()
       .mockResolvedValue({ hasRequiredLicense: true, hasLlmConnector: true }),
     events: {
-      ui: { activeConversation$: new BehaviorSubject<ActiveConversation | null>(active) },
+      ui: { activeConversation$ },
     },
   } as unknown as DashboardAddToChatActionDeps['agentBuilder'];
   const action = createDashboardAddToChatAction({
     agentBuilder,
     dashboardAppApi$: new BehaviorSubject<DashboardApi | undefined>(dashboardApi),
     analytics: { reportEvent } as unknown as AnalyticsServiceStart,
-    areEqual: jest.fn().mockResolvedValue(true),
-    canWriteDashboards,
-    draftAttachmentId,
-    stagedDashboards: createStagedDashboards(),
-    toasts: { addWarning: jest.fn() } as unknown as DashboardAddToChatActionDeps['toasts'],
+    openDashboardIntegration$,
+    toasts: { addWarning } as unknown as DashboardAddToChatActionDeps['toasts'],
   });
-  return { action, dashboardApi, openChat, addAttachment, reportEvent };
+  return { action, dashboardApi, openChat, addAttachment, addWarning, reportEvent };
 };
 
 type Action = ReturnType<typeof createAction>['action'];
@@ -180,7 +166,6 @@ describe('createDashboardAddToChatAction', () => {
     ['accepts a markdown panel', {}, { type: 'markdown', esql: [] }, true],
     ['accepts other panel types', {}, { type: 'visualization', esql: [] }, true],
     ['rejects panels of another dashboard', {}, { parentApi: createDashboardApi() }, false],
-    ['accepts without dashboard write access', { canWriteDashboards: false }, {}, true],
   ])('isCompatible %s', async (_, actionOptions, embeddableOptions, expected) => {
     const { action, dashboardApi } = createAction(actionOptions);
 
@@ -190,59 +175,38 @@ describe('createDashboardAddToChatAction', () => {
   });
 
   describe('execute', () => {
-    it('opens a new conversation with the dashboard and the pointer when no chat is bound', async () => {
+    it('opens a new conversation and points at the dashboard the integration staged', async () => {
       const { action, dashboardApi, openChat, addAttachment, reportEvent } = createAction();
 
       await execute(action, createEmbeddable({ parentApi: dashboardApi }));
 
-      expect(addAttachment).not.toHaveBeenCalled();
-      expect(openChat).toHaveBeenCalledWith({
-        newConversation: true,
-        sessionTag: 'dashboard',
-        attachments: [
-          expect.objectContaining({
-            id: DRAFT_ID,
-            type: DASHBOARD_ATTACHMENT_TYPE,
-            origin: 'dash-1',
-          }),
-          expectedPointer(DRAFT_ID),
-        ],
-      });
-      expectReported(reportEvent, [DASHBOARD_ATTACHMENT_TYPE, DASHBOARD_PANEL_ATTACHMENT_TYPE]);
+      expect(openChat).toHaveBeenCalledWith({ newConversation: true, sessionTag: 'dashboard' });
+      expect(addAttachment.mock.calls).toEqual([[expectedPointer(DASHBOARD_ATTACHMENT_ID)]]);
+      expectReported(reportEvent, [DASHBOARD_PANEL_ATTACHMENT_TYPE]);
     });
 
-    it.each([
-      ['a saved dashboard to its attachment', false, 'dash-1'],
-      ['an unsaved dashboard to an origin-less attachment', true, undefined],
-    ])('points %s', async (_, unsaved, origin) => {
-      const { action, dashboardApi, openChat, addAttachment, reportEvent } = createAction({
-        dashboardApi: createDashboardApi({ unsaved }),
-        active: activeConversation([linkedDashboardAttachment(origin)]),
+    it('points at the dashboard the integration staged in an open chat', async () => {
+      const { action, dashboardApi, openChat, addAttachment } = createAction({
+        active: activeConversation,
       });
 
       await execute(action, createEmbeddable({ parentApi: dashboardApi }));
 
       expect(openChat).not.toHaveBeenCalled();
-      expect(addAttachment.mock.calls).toEqual([[expectedPointer('linked-attachment-id')]]);
-      expectReported(reportEvent, [DASHBOARD_PANEL_ATTACHMENT_TYPE]);
+      expect(addAttachment.mock.calls).toEqual([[expectedPointer(DASHBOARD_ATTACHMENT_ID)]]);
     });
 
-    it.each([
-      ['when nothing is linked', false, 'another-dashboard', 'dash-1'],
-      ['without an origin when the dashboard is managed', true, 'dash-1', undefined],
-    ])('stages the dashboard before the pointer %s', async (_, managed, linkedOrigin, origin) => {
-      const { action, dashboardApi, addAttachment, reportEvent } = createAction({
-        dashboardApi: createDashboardApi({ managed }),
-        active: activeConversation([linkedDashboardAttachment(linkedOrigin)]),
+    it('warns instead of adding a pointer when the integration stages nothing', async () => {
+      const { action, dashboardApi, addAttachment, addWarning, reportEvent } = createAction({
+        active: activeConversation,
+        stageForPointer: async () => undefined,
       });
 
       await execute(action, createEmbeddable({ parentApi: dashboardApi }));
 
-      expect(addAttachment.mock.calls).toEqual([
-        [expect.objectContaining({ id: DRAFT_ID, type: DASHBOARD_ATTACHMENT_TYPE, origin })],
-        [expectedPointer(DRAFT_ID)],
-      ]);
-      expectReported(reportEvent, [DASHBOARD_ATTACHMENT_TYPE, DASHBOARD_PANEL_ATTACHMENT_TYPE]);
+      expect(addAttachment).not.toHaveBeenCalled();
+      expect(addWarning).toHaveBeenCalledTimes(1);
+      expect(reportEvent).not.toHaveBeenCalled();
     });
 
     it.each<[string, unknown[], Partial<EmbeddableOptions>, string, string]>([
@@ -268,7 +232,7 @@ describe('createDashboardAddToChatAction', () => {
         CUSTOM_CONTENT_EMBEDDABLE_TYPE,
       ],
     ])('sets the label %s', async (_, panels, embeddableOptions, label, panelType) => {
-      const { action, dashboardApi, openChat } = createAction({
+      const { action, dashboardApi, addAttachment } = createAction({
         dashboardApi: createDashboardApi({ panels }),
       });
 
@@ -277,7 +241,7 @@ describe('createDashboardAddToChatAction', () => {
         createEmbeddable({ parentApi: dashboardApi, untitled: true, ...embeddableOptions })
       );
 
-      expect(openChat.mock.calls[0][0].attachments[1].data).toMatchObject({
+      expect(addAttachment.mock.calls[0][0].data).toMatchObject({
         label,
         panel_type: panelType,
       });

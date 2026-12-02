@@ -41,6 +41,13 @@ export interface IdGenerator {
   next: () => string;
 }
 
+/** The dashboard app integration of the open dashboard. */
+export interface OpenDashboardIntegration {
+  api: DashboardApi;
+  /** Stages the dashboard for a panel pointer and returns the attachment id to point at. */
+  stageForPointer: () => Promise<string | undefined>;
+}
+
 export const createIdGenerator = (): IdGenerator => {
   let id = uuidv4();
   return {
@@ -72,6 +79,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   canWriteDashboards,
   draftAttachmentId,
   getStagedDashboards,
+  openDashboardIntegration$,
   toasts,
 }: {
   agentBuilder: AgentBuilderPluginStart;
@@ -83,6 +91,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   canWriteDashboards: boolean;
   draftAttachmentId: IdGenerator;
   getStagedDashboards: () => Promise<StagedDashboards>;
+  openDashboardIntegration$: BehaviorSubject<OpenDashboardIntegration | undefined>;
   toasts: NotificationsStart['toasts'];
 }): (() => void) => {
   let dashboardApi: DashboardApi | undefined;
@@ -144,6 +153,7 @@ export const registerDashboardAttachmentUiDefinition = ({
                   toasts,
                   draftAttachmentId,
                   stagedDashboards,
+                  openDashboardIntegration$,
                   checkSavedDashboardExist,
                   setShownAttachmentVersion: (shown) => shownAttachmentVersion$.next(shown),
                   getUpdateOrigin: (attachmentId) => updateOriginByAttachmentId.get(attachmentId),

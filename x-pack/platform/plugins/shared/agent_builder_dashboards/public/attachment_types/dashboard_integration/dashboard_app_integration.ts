@@ -13,13 +13,16 @@ import {
   map,
   merge,
   Observable,
+  Subject,
   takeWhile,
   tap,
+  type BehaviorSubject,
 } from 'rxjs';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { UpdateOriginResponse } from '@kbn/agent-builder-common';
 import { i18n } from '@kbn/i18n';
 import type { NotificationsStart } from '@kbn/core/public';
+import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import type { DashboardApi } from '@kbn/dashboard-plugin/public';
 import type { DashboardAttachment } from '@kbn/agent-builder-dashboards-common/types';
 import { dashboardStateToAttachmentData } from '@kbn/agent-builder-dashboards-common';
@@ -31,7 +34,6 @@ import { createChatAdapter } from './chat_adapter';
 import {
   isAttachmentShownInDashboard,
   isOpenDashboardUpdate,
-  reconcileStaging,
   resolveDashboardAttachmentLink,
   type AreDashboardStatesEqual,
 } from './reconcile';
@@ -44,7 +46,7 @@ import { createOriginSyncSubscription } from './origin_sync_subscription';
 import { createOtherDashboardUpdateNotifier } from './other_dashboard_update_notifier';
 import type { DashboardLocator } from './open_in_dashboard_app';
 import { handlePreview } from '../handle_preview';
-import type { IdGenerator, StagedDashboards } from '..';
+import type { IdGenerator, OpenDashboardIntegration, StagedDashboards } from '..';
 
 /**
  * Layout manager refreshes `getSerializedState()` panel configs only after
@@ -74,6 +76,8 @@ export interface DashboardAppIntegrationParams {
    * which updates are its own.
    */
   stagedDashboards: StagedDashboards;
+  /** Publishes the integration of the open dashboard, e.g. for "Add to chat". */
+  openDashboardIntegration$: BehaviorSubject<OpenDashboardIntegration | undefined>;
   checkSavedDashboardExist: (dashboardId: string) => Promise<boolean>;
   /** Called with the attachment version the open dashboard shows, `undefined` when it shows none. */
   setShownAttachmentVersion: (shown: ShownAttachmentVersion | undefined) => void;
@@ -105,6 +109,7 @@ export const registerDashboardAppIntegration = ({
   toasts,
   draftAttachmentId,
   stagedDashboards,
+  openDashboardIntegration$,
   checkSavedDashboardExist,
   setShownAttachmentVersion,
   getUpdateOrigin,
@@ -114,14 +119,40 @@ export const registerDashboardAppIntegration = ({
   let attachments: Array<DashboardAttachment & { version?: number }> | undefined;
   let conversationId: string | undefined;
 
-  const stageOpenDashboard = async () => {
+  const isShownInDashboard = (
+    dashboardState: DashboardState,
+    { data }: DashboardAttachment
+  ): Promise<boolean> => isAttachmentShownInDashboard({ areEqual, dashboardState, data });
+
+  // a dashboard that isn't linked, e.g. a managed one, points at the copy it sent when that copy
+  // still matches it, since the chat skips a staged dashboard whose content it already stores
+  const findSentCopy = async (dashboardState: DashboardState) => {
+    for (const attachment of (attachments ?? []).toReversed()) {
+      if (
+        !attachment.origin &&
+        stagedDashboards.isStagedFromSameDashboard(attachment.id, api) &&
+        (await isShownInDashboard(dashboardState, attachment))
+      ) {
+        return attachment;
+      }
+    }
+  };
+
+  /**
+   * Stages the open dashboard and returns the attachment id it is staged under, or `undefined` when
+   * nothing is staged. A panel pointer always gets one, so the agent can read the panel.
+   */
+  const stageOpenDashboard = async ({ isForPointer = false } = {}): Promise<string | undefined> => {
     const { attributes: dashboardState } = api.getSerializedState();
-    const { origin, attachment: dashboardAttachment } = resolveDashboardAttachmentLink({
+    const link = resolveDashboardAttachmentLink({
       api,
       canWriteDashboards,
       attachments: attachments ?? [],
       isStagedFromSavedDashboard: stagedDashboards.isStagedFromSavedDashboard,
     });
+    const { origin } = link;
+    const dashboardAttachment =
+      link.attachment ?? (isForPointer ? await findSentCopy(dashboardState) : undefined);
     const isNewConversation = !conversationId;
     const { current } = draftAttachmentId;
     // The draft id this dashboard is staged under when it has no attachment in the conversation:
@@ -135,7 +166,7 @@ export const registerDashboardAppIntegration = ({
       if (dashboardAttachment) {
         return current;
       }
-      return isNewConversation
+      return isNewConversation || isForPointer
         ? stagedDashboards.getDraftId(draftAttachmentId, api)
         : (stagedDashboards.getPointedDraftId(api) ?? current);
     };
@@ -150,19 +181,15 @@ export const registerDashboardAppIntegration = ({
       chat.remove(current);
       stagedDashboards.remove(current);
     }
-    const attachmentId = reconcileStaging({
-      dashboardAttachmentId: dashboardAttachment?.id,
-      isNewConversation,
-      // a reopened dashboard has a new api, but takes its draft back
-      isDraftStagedFromDashboard: stagedDashboards.isStagedFromSameDashboard(draftId, api),
-      draftAttachmentId: draftId,
-    });
+    // a new conversation, or a panel pointer, gets the dashboard; a reopened dashboard has a new
+    // api, but takes its draft back
+    const attachmentId =
+      dashboardAttachment?.id ??
+      (isNewConversation || isForPointer || stagedDashboards.isStagedFromSameDashboard(draftId, api)
+        ? draftId
+        : undefined);
     const isShown = dashboardAttachment
-      ? await isAttachmentShownInDashboard({
-          areEqual,
-          dashboardState,
-          data: dashboardAttachment.data,
-        })
+      ? await isShownInDashboard(dashboardState, dashboardAttachment)
       : false;
     setShownAttachmentVersion(
       isShown && dashboardAttachment?.version !== undefined
@@ -170,17 +197,34 @@ export const registerDashboardAppIntegration = ({
         : undefined
     );
     if (!attachmentId) {
-      return;
+      return undefined;
     }
     // the dashboard takes the attachment's updates, e.g. a copy opened for agent changes
     stagedDashboards.add(attachmentId, api);
+    if (isForPointer && !dashboardAttachment) {
+      stagedDashboards.addPointerTarget(attachmentId);
+    }
     // the conversation already has what the dashboard shows, e.g. the agent's applied changes
     if (isShown) {
       chat.unstage(attachmentId);
-      return;
+      return attachmentId;
     }
     chat.stage({ id: attachmentId, origin, data: dashboardStateToAttachmentData(dashboardState) });
+    return attachmentId;
   };
+
+  const pointerJobs$ = new Subject<() => Promise<JobOutcome>>();
+  const stageForPointer = (): Promise<string | undefined> =>
+    new Promise((resolve, reject) => {
+      pointerJobs$.next(async () => {
+        try {
+          resolve(await stageOpenDashboard({ isForPointer: true }));
+        } catch (error) {
+          reject(error);
+        }
+        return undefined;
+      });
+    });
 
   // never throws, since a throw would end the integration
   const reconcile = async (): Promise<JobOutcome> => {
@@ -291,7 +335,8 @@ export const registerDashboardAppIntegration = ({
   const integrationSubscription = merge(
     conversationReconciles$,
     dashboardChangeReconciles$,
-    agentUpdates$
+    agentUpdates$,
+    pointerJobs$
   )
     .pipe(
       concatMap((job) => job()),
@@ -307,7 +352,12 @@ export const registerDashboardAppIntegration = ({
     updateOrigin: chat.updateOrigin,
   });
 
+  openDashboardIntegration$.next({ api, stageForPointer });
+
   return () => {
+    if (openDashboardIntegration$.getValue()?.api === api) {
+      openDashboardIntegration$.next(undefined);
+    }
     integrationSubscription.unsubscribe();
     originSyncSubscription.unsubscribe();
     setShownAttachmentVersion(undefined);

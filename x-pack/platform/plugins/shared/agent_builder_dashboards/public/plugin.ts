@@ -6,6 +6,7 @@
  */
 
 import { once } from 'lodash';
+import { BehaviorSubject } from 'rxjs';
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import { DASHBOARD_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import {
@@ -24,6 +25,7 @@ import {
   createIdGenerator,
   registerDashboardAttachmentUiDefinition,
   registerDashboardPanelAttachmentUiDefinition,
+  type OpenDashboardIntegration,
 } from './attachment_types';
 
 export class AgentBuilderDashboardsPlugin implements Plugin<
@@ -55,6 +57,9 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
       const { createStagedDashboards } = await import('./attachment_types/staged_dashboards');
       return createStagedDashboards();
     });
+    const openDashboardIntegration$ = new BehaviorSubject<OpenDashboardIntegration | undefined>(
+      undefined
+    );
     const canWriteDashboards =
       core.application.capabilities.dashboard_v2?.showWriteControls === true;
 
@@ -68,6 +73,7 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
       dashboardPlugin: plugins.dashboard,
       draftAttachmentId,
       getStagedDashboards,
+      openDashboardIntegration$,
       toasts: core.notifications.toasts,
     });
     registerDashboardPanelAttachmentUiDefinition(plugins.agentBuilder);
@@ -84,11 +90,8 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
         return createDashboardAddToChatAction({
           agentBuilder: plugins.agentBuilder,
           analytics: core.analytics,
-          areEqual: plugins.dashboard.areEqual,
           dashboardAppApi$: plugins.dashboard.dashboardAppClientApi$,
-          canWriteDashboards,
-          draftAttachmentId,
-          stagedDashboards: await getStagedDashboards(),
+          openDashboardIntegration$,
           toasts: core.notifications.toasts,
         });
       });
