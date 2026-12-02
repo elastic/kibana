@@ -1864,14 +1864,21 @@ const withCurrent = (
 });
 
 /**
- * Signals of the routing node of `pipelineId`. A node narrowed on publish can
- * be widened again up to the signals that arrive at it.
+ * Signals of the routing node of `pipelineId`, limited to those that arrive at
+ * it. A node narrowed on publish can be widened again up to them, and signals
+ * kept staged for an unhooked source are not offered.
  */
 export const getPipelineRoutingSignals = (unit: Unit, pipelineId: string): RoutingSignals => {
   const pipeline = findPipeline(unit, pipelineId);
-  return pipeline
-    ? withCurrent(pipeline.supported_telemetry, upstreamSignals(unit, pipelineId))
-    : withCurrent([], []);
+  if (!pipeline) {
+    return withCurrent([], []);
+  }
+  const arriving = upstreamSignals(unit, pipelineId);
+  const handled = intersectSignals(pipeline.supported_telemetry, arriving);
+  return {
+    current: handled.length > 0 ? handled : [...pipeline.supported_telemetry],
+    available: orderSignals(arriving),
+  };
 };
 
 /** Signals a new routing node on the line starts with, and those it can take on. */

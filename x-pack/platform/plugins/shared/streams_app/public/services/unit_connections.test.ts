@@ -2097,6 +2097,38 @@ describe('routing signals', () => {
     return unit;
   };
 
+  it('offers only the signals of the remaining source once another source is unhooked', () => {
+    const unit = unitWith([
+      {
+        id: 'main',
+        supported_telemetry: ['logs', 'metrics'],
+        config: [
+          { name: 'sources', value: ['logs-in', 'metrics-in'] },
+          { name: 'routes', value: [{ destinations: ['es-all'] }] },
+        ],
+      },
+    ]);
+    unit.unit.sources = [
+      { id: 'logs-in', type: 'otlp', supported_telemetry: ['logs'] },
+      { id: 'metrics-in', type: 'otlp', supported_telemetry: ['metrics'] },
+    ];
+    unit.unit.destinations = [
+      { id: 'es-all', type: 'elasticsearch', supported_telemetry: ['logs', 'metrics'] },
+    ];
+    expect(getPipelineRoutingSignals(unit, 'main')).toEqual({
+      current: ['logs', 'metrics'],
+      available: ['logs', 'metrics'],
+    });
+
+    const unhooked = disconnectLine(unit, source('metrics-in'), pipelineTarget('main'));
+
+    expect(unhooked.unit.pipelines[0]?.supported_telemetry).toEqual(['logs', 'metrics']);
+    expect(getPipelineRoutingSignals(unhooked, 'main')).toEqual({
+      current: ['logs'],
+      available: ['logs'],
+    });
+  });
+
   it('offers the signals the incoming source sends beyond those of a narrowed routing node', () => {
     expect(getPipelineRoutingSignals(narrowedUnit(), 'main')).toEqual({
       current: ['logs'],
