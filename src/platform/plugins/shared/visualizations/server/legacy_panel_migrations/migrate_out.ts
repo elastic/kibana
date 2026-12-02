@@ -9,10 +9,7 @@
 
 import type { PanelTypeMigration } from '@kbn/embeddable-plugin/server';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
-import type {
-  VisualizeByReferenceState,
-  VisualizeByValueState,
-} from '../../common/embeddable/types';
+import type { VisualizeEmbeddableState } from '../../common/embeddable/types';
 import type { LegacyPanelMigration } from './types';
 
 /**
@@ -21,13 +18,12 @@ import type { LegacyPanelMigration } from './types';
  */
 export const getLegacyVisPanelTypeMigration = (
   getLegacyPanelMigration: (visType: string) => LegacyPanelMigration | undefined
-): PanelTypeMigration => ({
+): PanelTypeMigration<VisualizeEmbeddableState> => ({
   from: VISUALIZE_EMBEDDABLE_TYPE,
   migrateOut: (config) => {
-    const { savedObjectId, savedVis, ...state } = config as Partial<
-      VisualizeByReferenceState & VisualizeByValueState
-    >;
-    if (savedObjectId || !savedVis) return;
+    if ('savedObjectId' in config && config.savedObjectId) return;
+    if (!('savedVis' in config) || !config.savedVis) return;
+    const { savedVis, ...state } = config;
 
     const migration = getLegacyPanelMigration(savedVis.type);
     if (!migration) return;

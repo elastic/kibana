@@ -7,11 +7,20 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export interface PanelTypeMigration {
+/**
+ * Migrates panels of the `from` type to another panel type on read. `FromState` is the `from` type's
+ * EmbeddableState, as its transformOut returns it, and `ToState` is the target type's
+ * EmbeddableState, which the target type's schema validates.
+ */
+export interface PanelTypeMigration<
+  FromState extends object = object,
+  ToState extends object = object
+> {
   from: string;
   /**
    * Returns the target panel type and config for a panel of the `from` type, or `undefined` to leave
    * the panel unchanged. Throwing drops the panel with a warning.
    */
-  migrateOut: (config: object) => { type: string; config: object } | undefined;
+  // Method syntax, so the registry can hold migrations with different state types without `any`.
+  migrateOut(config: FromState): { type: string; config: ToState } | undefined;
 }
