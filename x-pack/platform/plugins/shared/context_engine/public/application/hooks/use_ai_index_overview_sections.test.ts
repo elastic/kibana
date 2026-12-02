@@ -28,17 +28,17 @@ const baseParams = {
 };
 
 describe('useAiIndexOverviewSections', () => {
-  it('locks downstream sections and shows only the setup when setup is empty', () => {
+  it('shows the no docs Overview for a new AI index', () => {
     const { result } = renderHook(() => useAiIndexOverviewSections(baseParams));
 
     expect(result.current).toEqual({
       hideEditControls: false,
-      showSetupOnly: true,
+      showNoDocsOverview: true,
       showAutomationsPanel: false,
     });
   });
 
-  it('shows automations and keeps showing only the setup until knowledge indicators exist', () => {
+  it('shows automations and keeps the no docs Overview until knowledge indicators exist', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({
         ...baseParams,
@@ -47,10 +47,10 @@ describe('useAiIndexOverviewSections', () => {
     );
 
     expect(result.current.showAutomationsPanel).toBe(true);
-    expect(result.current.showSetupOnly).toBe(true);
+    expect(result.current.showNoDocsOverview).toBe(true);
   });
 
-  it('keeps automations and shows only the setup when only automations are configured', () => {
+  it('keeps automations and the no docs Overview when only automations are configured', () => {
     const { result } = renderHook(() =>
       useAiIndexOverviewSections({
         ...baseParams,
@@ -63,7 +63,7 @@ describe('useAiIndexOverviewSections', () => {
     );
 
     expect(result.current.showAutomationsPanel).toBe(true);
-    expect(result.current.showSetupOnly).toBe(true);
+    expect(result.current.showNoDocsOverview).toBe(true);
   });
 
   it('shows the full Overview when knowledge indicators exist', () => {
@@ -71,7 +71,7 @@ describe('useAiIndexOverviewSections', () => {
       useAiIndexOverviewSections({ ...baseParams, hasKnowledgeIndicators: true })
     );
 
-    expect(result.current.showSetupOnly).toBe(false);
+    expect(result.current.showNoDocsOverview).toBe(false);
   });
 
   it('shows the full Overview while the knowledge indicators summary is still loading', () => {
@@ -79,7 +79,7 @@ describe('useAiIndexOverviewSections', () => {
       useAiIndexOverviewSections({ ...baseParams, isKnowledgeIndicatorsLoading: true })
     );
 
-    expect(result.current.showSetupOnly).toBe(false);
+    expect(result.current.showNoDocsOverview).toBe(false);
   });
 
   it('bypasses setup locks for managed AI indexes', () => {
@@ -89,7 +89,7 @@ describe('useAiIndexOverviewSections', () => {
 
     expect(result.current).toEqual({
       hideEditControls: true,
-      showSetupOnly: false,
+      showNoDocsOverview: false,
       showAutomationsPanel: true,
     });
   });
@@ -100,7 +100,7 @@ describe('useAiIndexOverviewSections', () => {
     );
 
     expect(result.current.showAutomationsPanel).toBe(true);
-    expect(result.current.showSetupOnly).toBe(false);
+    expect(result.current.showNoDocsOverview).toBe(false);
     expect(result.current.hideEditControls).toBe(true);
   });
 });
