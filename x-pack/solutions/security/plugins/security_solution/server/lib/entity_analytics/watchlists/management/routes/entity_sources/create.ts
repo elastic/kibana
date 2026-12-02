@@ -23,7 +23,7 @@ import {
   getStreamPatternFor,
   INTEGRATION_TYPES,
   integrationsSourceIndex,
-  oktaLastFullSyncMarkersIndex,
+  getLastFullSyncMarkersIndex,
 } from '../../../entity_sources/infra';
 import { getWatchlistSavedObjectClient } from '../../../shared/utils';
 import type { IntegrationType } from '../../../entity_sources/infra';
@@ -128,18 +128,7 @@ const createSourceForType = async (
     return createIntegrationSource(client, source.integrationName, namespace);
   }
 
-  if (source.type === 'store' && !source.queryRule) {
-    throw new Error('queryRule is required for store-type sources');
-  }
-
   return client.create(source, request);
-};
-
-const getLastFullSyncMarkersIndex = (namespace: string, integration: IntegrationType): string => {
-  if (integration === 'entityanalytics_ad') {
-    return getStreamPatternFor(integration, namespace);
-  }
-  return oktaLastFullSyncMarkersIndex(namespace);
 };
 
 const buildIntegrationSourceAttributes = (

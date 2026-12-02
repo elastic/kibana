@@ -57,7 +57,7 @@ export const inspectMonitorAPI = async ({
 
 export const fetchMonitorAPI = async ({ id }: { id: string }): Promise<SyntheticsMonitorWithId> => {
   return await apiService.get<SyntheticsMonitorWithId>(
-    SYNTHETICS_API_URLS.GET_SYNTHETICS_MONITOR.replace('{monitorId}', id)
+    SYNTHETICS_API_URLS.GET_SYNTHETICS_MONITOR.replace('{id}', id)
   );
 };
 
@@ -107,14 +107,4 @@ export const resetMonitorBulkAPI = async ({
   errors?: unknown[];
 }> => {
   return await apiService.post(SYNTHETICS_API_URLS.SYNTHETICS_MONITORS_BULK_RESET, { ids });
-};
-
-export const deletePackagePolicy = async (
-  packagePolicyId: string
-): Promise<{
-  apiKey: { encoded: string };
-}> => {
-  return await apiService.delete(
-    SYNTHETICS_API_URLS.DELETE_PACKAGE_POLICY.replace('{packagePolicyId}', packagePolicyId)
-  );
 };

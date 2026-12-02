@@ -14,7 +14,7 @@ import {
 } from '@kbn/agent-builder-common';
 import type { ChatEvent } from '@kbn/agent-builder-common';
 import type { AgentExecutionClient, ExecutionPeek } from './persistence';
-import { ExecutionStatus } from '@kbn/agent-builder-common';
+import { EventActorType, ExecutionStatus } from '@kbn/agent-builder-common';
 import { followExecution$ } from './execution_follower';
 import * as constants from './constants';
 
@@ -28,21 +28,22 @@ const createMockExecutionClient = () =>
     appendEvents: jest.fn(),
     updateHeartbeat: jest.fn(),
     peek: jest.fn(),
+    delete: jest.fn(),
     readEvents: jest.fn(),
     find: jest.fn().mockResolvedValue([]),
-  } as jest.Mocked<AgentExecutionClient>);
+  }) as jest.Mocked<AgentExecutionClient>;
 
 const messageChunkEvent = (text: string): ChatEvent =>
   ({
     type: ChatEventType.messageChunk,
     data: { message_id: 'm1', text_chunk: text },
-  } as ChatEvent);
+  }) as ChatEvent;
 
 const roundCompleteEvent = (): ChatEvent =>
   ({
     type: ChatEventType.roundComplete,
     data: { round: { id: 'round-1' } },
-  } as unknown as ChatEvent);
+  }) as unknown as ChatEvent;
 
 const terminalEvent = (
   type: TimelineEventType.executionFailed | TimelineEventType.executionAborted
@@ -55,7 +56,7 @@ const terminalEvent = (
     execution_id: 'round-1::execution',
     trigger_event_id: 'round-1::user_message',
     data: { time_to_last_token: 1 },
-  } as unknown as ChatEvent);
+  }) as unknown as ChatEvent;
 
 /**
  * Helper to build the return value of `executionClient.peek`.
@@ -411,7 +412,7 @@ describe('followExecution$', () => {
       const persistedError = {
         code: AgentBuilderErrorCode.requestAborted,
         message: 'Converse request was aborted',
-        meta: { abort_reason: { source: 'api', actor: { id: 'u1' } } },
+        meta: { abort_reason: { source: 'api', actor: { type: EventActorType.user, id: 'u1' } } },
       };
 
       // first poll: aborted, error not recorded yet; the peek after the drain has it
@@ -436,7 +437,7 @@ describe('followExecution$', () => {
         (result.error as unknown as { meta: Record<string, unknown> }).meta.abort_reason
       ).toEqual({
         source: 'api',
-        actor: { id: 'u1' },
+        actor: { type: EventActorType.user, id: 'u1' },
       });
     });
 

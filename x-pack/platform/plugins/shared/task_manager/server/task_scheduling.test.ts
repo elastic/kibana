@@ -24,6 +24,11 @@ import { TaskAlreadyRunningError } from './lib/errors';
 import { taskPollingLifecycleMock } from './polling_lifecycle.mock';
 import type { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
 import { taskManagerClaimNudgeTelemetry } from './otel/claim_nudge_telemetry';
+import {
+  EnsureScheduledOffsetMs,
+  EnsureScheduledResetThresholdSecs,
+  MaxEnsureScheduledOffsetSecs,
+} from './constants';
 
 let fakeTimer: sinon.SinonFakeTimers;
 jest.mock('uuid', () => ({
@@ -31,6 +36,7 @@ jest.mock('uuid', () => ({
 }));
 
 jest.mock('./constants', () => ({
+  ...jest.requireActual('./constants'),
   CONCURRENCY_ALLOW_LIST_BY_TASK_TYPE: ['foo'],
 }));
 
@@ -149,6 +155,24 @@ describe('TaskScheduling', () => {
         request: mockRequest,
       }
     );
+  });
+
+  test('should pass refreshApiKey false to the task store', async () => {
+    const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+    const task = {
+      taskType: 'foo',
+      params: {},
+      state: {},
+    };
+
+    const mockRequest = httpServerMock.createKibanaRequest();
+
+    await taskScheduling.schedule(task, { request: mockRequest, refreshApiKey: false });
+
+    expect(mockTaskStore.schedule).toHaveBeenCalledWith(expect.anything(), {
+      request: mockRequest,
+      refreshApiKey: false,
+    });
   });
 
   test('does not notify the claim nudge', async () => {
@@ -361,6 +385,482 @@ describe('TaskScheduling', () => {
     // No key would be granted, so there is no leak to guard against and the lookup is skipped.
     expect(mockTaskStore.taskExists).not.toHaveBeenCalled();
     expect(mockTaskStore.schedule).toHaveBeenCalled();
+  });
+
+  describe('ensureScheduled runAt offset', () => {
+    const thresholdMs = EnsureScheduledResetThresholdSecs * 1000;
+    const startupOpts = { ...taskSchedulingOpts, isStartupWindowOpen: () => true };
+    function adHocTask(id: string, overrides: Partial<TaskInstance> = {}) {
+      return { id, taskType: 'foo', params: {}, state: {}, ...overrides };
+    }
+
+    function scheduledRunAts(): Array<Date | undefined> {
+      return mockTaskStore.schedule.mock.calls.map(([task]) => task.runAt);
+    }
+
+    // Other tests rely on the fake clock staying where it was, so it is put back afterwards.
+    let clockBeforeSuite: number;
+    beforeAll(() => {
+      clockBeforeSuite = Date.now();
+    });
+    afterAll(() => {
+      fakeTimer.setSystemTime(clockBeforeSuite);
+    });
+
+    beforeEach(() => {
+      // A new instance has no previous call, which is treated as one at time 0.
+      fakeTimer.setSystemTime(clockBeforeSuite + thresholdMs);
+    });
+
+    test('adds an offset that grows with each call made within the threshold', async () => {
+      const taskScheduling = new TaskScheduling(startupOpts);
+      const start = Date.now();
+
+      await taskScheduling.ensureScheduled(adHocTask('task-1'));
+      await taskScheduling.ensureScheduled(adHocTask('task-2'));
+      await taskScheduling.ensureScheduled(adHocTask('task-3'));
+      await taskScheduling.ensureScheduled(adHocTask('task-4'));
+
+      expect(scheduledRunAts()).toEqual([
+        new Date(start),
+        new Date(start + EnsureScheduledOffsetMs),
+        new Date(start + 2 * EnsureScheduledOffsetMs),
+        new Date(start + 3 * EnsureScheduledOffsetMs),
+      ]);
+    });
+
+    test('offsets from the time of each call', async () => {
+      const taskScheduling = new TaskScheduling(startupOpts);
+      const firstCall = Date.now();
+
+      await taskScheduling.ensureScheduled(adHocTask('task-1'));
+      fakeTimer.tick(1000);
+      await taskScheduling.ensureScheduled(adHocTask('task-2'));
+      const secondCall = Date.now();
+      fakeTimer.tick(1000);
+      await taskScheduling.ensureScheduled(adHocTask('task-3'));
+      const thirdCall = Date.now();
+
+      expect(scheduledRunAts()).toEqual([
+        new Date(firstCall),
+        new Date(secondCall + EnsureScheduledOffsetMs),
+        new Date(thirdCall + 2 * EnsureScheduledOffsetMs),
+      ]);
+    });
+
+    test('keeps growing while each call is within the threshold of the previous one', async () => {
+      const taskScheduling = new TaskScheduling(startupOpts);
+
+      await taskScheduling.ensureScheduled(adHocTask('task-1'));
+      fakeTimer.tick(thresholdMs - 1);
+      await taskScheduling.ensureScheduled(adHocTask('task-2'));
+      fakeTimer.tick(thresholdMs - 1);
+      await taskScheduling.ensureScheduled(adHocTask('task-3'));
+      const thirdCall = Date.now();
+
+      expect(scheduledRunAts()[2]).toEqual(new Date(thirdCall + 2 * EnsureScheduledOffsetMs));
+    });
+
+    test('resets the offset once a call is at least the threshold after the previous one', async () => {
+      const taskScheduling = new TaskScheduling(startupOpts);
+      const firstCall = Date.now();
+
+      await taskScheduling.ensureScheduled(adHocTask('task-1'));
+      await taskScheduling.ensureScheduled(adHocTask('task-2'));
+      fakeTimer.tick(thresholdMs);
+      const afterReset = Date.now();
+      await taskScheduling.ensureScheduled(adHocTask('task-3'));
+      await taskScheduling.ensureScheduled(adHocTask('task-4'));
+
+      expect(scheduledRunAts()).toEqual([
+        new Date(firstCall),
+        new Date(firstCall + EnsureScheduledOffsetMs),
+        new Date(afterReset),
+        new Date(afterReset + EnsureScheduledOffsetMs),
+      ]);
+    });
+
+    test('does not change an explicit runAt, but still counts the call', async () => {
+      const taskScheduling = new TaskScheduling(startupOpts);
+      const start = Date.now();
+      const explicitRunAt = new Date(start + 60 * 60 * 1000);
+
+      await taskScheduling.ensureScheduled(adHocTask('task-1'));
+      await taskScheduling.ensureScheduled(adHocTask('task-2', { runAt: explicitRunAt }));
+      await taskScheduling.ensureScheduled(adHocTask('task-3'));
+
+      expect(scheduledRunAts()).toEqual([
+        new Date(start),
+        explicitRunAt,
+        new Date(start + 2 * EnsureScheduledOffsetMs),
+      ]);
+    });
+
+    test('does not set runAt for an rrule schedule, but still counts the call', async () => {
+      const taskScheduling = new TaskScheduling(startupOpts);
+      const start = Date.now();
+      const rrule = { freq: 3, interval: 1, tzid: 'UTC', byhour: [3], byminute: [0] };
+
+      await taskScheduling.ensureScheduled(adHocTask('task-1'));
+      await taskScheduling.ensureScheduled(adHocTask('task-2', { schedule: { rrule } }));
+      await taskScheduling.ensureScheduled(adHocTask('task-3'));
+
+      expect(scheduledRunAts()).toEqual([
+        new Date(start),
+        undefined,
+        new Date(start + 2 * EnsureScheduledOffsetMs),
+      ]);
+    });
+
+    test('counts calls for tasks that already exist', async () => {
+      const taskScheduling = new TaskScheduling(startupOpts);
+      mockTaskStore.schedule.mockRejectedValueOnce({ statusCode: 409 });
+
+      await taskScheduling.ensureScheduled(adHocTask('existing-task'));
+      await taskScheduling.ensureScheduled(adHocTask('task-2'));
+      const secondCall = Date.now();
+
+      expect(scheduledRunAts()[1]).toEqual(new Date(secondCall + EnsureScheduledOffsetMs));
+    });
+
+    test('resets the offset to 0 once it would exceed the maximum', async () => {
+      const taskScheduling = new TaskScheduling(startupOpts);
+      const maxSteps = (MaxEnsureScheduledOffsetSecs * 1000) / EnsureScheduledOffsetMs;
+      const start = Date.now();
+
+      for (let i = 0; i < maxSteps + 4; i++) {
+        await taskScheduling.ensureScheduled(adHocTask(`task-${i}`));
+      }
+
+      expect(scheduledRunAts().slice(maxSteps)).toEqual([
+        new Date(start + MaxEnsureScheduledOffsetSecs * 1000),
+        new Date(start),
+        new Date(start + EnsureScheduledOffsetMs),
+        new Date(start + 2 * EnsureScheduledOffsetMs),
+      ]);
+    });
+
+    test('never offsets by more than the maximum while called continuously', async () => {
+      const taskScheduling = new TaskScheduling(startupOpts);
+      const maxOffsetMs = MaxEnsureScheduledOffsetSecs * 1000;
+      const offsets: number[] = [];
+
+      for (let i = 0; i < 300; i++) {
+        await taskScheduling.ensureScheduled(adHocTask(`task-${i}`));
+        offsets.push(Number(scheduledRunAts()[i]) - Date.now());
+        fakeTimer.tick(100);
+      }
+
+      expect(Math.max(...offsets)).toBe(maxOffsetMs);
+    });
+
+    test('tracks the offset separately for each TaskScheduling instance', async () => {
+      const first = new TaskScheduling(startupOpts);
+      const second = new TaskScheduling(startupOpts);
+      const start = Date.now();
+
+      await first.ensureScheduled(adHocTask('task-1'));
+      await second.ensureScheduled(adHocTask('task-2'));
+
+      expect(scheduledRunAts()).toEqual([new Date(start), new Date(start)]);
+    });
+
+    test('does not set runAt when no startup window is provided', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+
+      await taskScheduling.ensureScheduled(adHocTask('task-1'));
+      await taskScheduling.ensureScheduled(adHocTask('task-2'));
+
+      expect(scheduledRunAts()).toEqual([undefined, undefined]);
+    });
+
+    test('stops setting runAt once the startup window closes', async () => {
+      let windowOpen = true;
+      const taskScheduling = new TaskScheduling({
+        ...taskSchedulingOpts,
+        isStartupWindowOpen: () => windowOpen,
+      });
+      const start = Date.now();
+
+      await taskScheduling.ensureScheduled(adHocTask('task-1'));
+      await taskScheduling.ensureScheduled(adHocTask('task-2'));
+      windowOpen = false;
+      await taskScheduling.ensureScheduled(adHocTask('task-3'));
+      await taskScheduling.ensureScheduled(adHocTask('task-4'));
+
+      expect(scheduledRunAts()).toEqual([
+        new Date(start),
+        new Date(start + EnsureScheduledOffsetMs),
+        undefined,
+        undefined,
+      ]);
+    });
+  });
+
+  describe('ensureScheduled with regenerateApiKey', () => {
+    const oneOffTask = (overrides = {}) =>
+      getTask({ id: 'resume-task', schedule: undefined, ...overrides });
+    const mockRequest = httpServerMock.createKibanaRequest();
+    const options = { request: mockRequest, cloneApiKey: true, regenerateApiKey: true };
+
+    test('replaces the key of an existing one-off task without touching its other attributes', async () => {
+      const existing = oneOffTask();
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      mockTaskStore.taskExists.mockResolvedValue(true);
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(existing)]);
+      mockTaskStore.bulkUpdate.mockResolvedValue([asOk(existing)]);
+
+      const result = await taskScheduling.ensureScheduled(
+        { id: existing.id, taskType: 'foo', params: {}, state: {} },
+        options
+      );
+
+      expect(result.id).toEqual(existing.id);
+      expect(mockTaskStore.schedule).not.toHaveBeenCalled();
+      expect(mockTaskStore.bulkUpdate).toHaveBeenCalledTimes(1);
+      // The task doc is written back as read; only the store's key regeneration changes it.
+      expect(mockTaskStore.bulkUpdate).toHaveBeenCalledWith([existing], {
+        validate: false,
+        mergeAttributes: undefined,
+        options: { request: mockRequest, cloneApiKey: true, regenerateApiKey: true },
+      });
+    });
+
+    test('does not write an existing one-off task when regenerateApiKey is set without a request', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      // No request: the existence pre-check is skipped and the task is found through the conflict.
+      mockTaskStore.schedule.mockRejectedValueOnce({ statusCode: 409 });
+
+      const result = await taskScheduling.ensureScheduled(
+        { id: 'resume-task', taskType: 'foo', params: {}, state: {} },
+        { regenerateApiKey: true }
+      );
+
+      expect(result.id).toEqual('resume-task');
+      expect(mockTaskStore.bulkGet).not.toHaveBeenCalled();
+      expect(mockTaskStore.bulkUpdate).not.toHaveBeenCalled();
+    });
+
+    test('does not write an existing one-off task when regenerateApiKey is not set', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      mockTaskStore.taskExists.mockResolvedValue(true);
+
+      await taskScheduling.ensureScheduled(
+        { id: 'resume-task', taskType: 'foo', params: {}, state: {} },
+        { request: mockRequest, cloneApiKey: true }
+      );
+
+      expect(mockTaskStore.bulkGet).not.toHaveBeenCalled();
+      expect(mockTaskStore.bulkUpdate).not.toHaveBeenCalled();
+    });
+
+    test.each([TaskStatus.Claiming, TaskStatus.Running, TaskStatus.Failed])(
+      'leaves a task in status %s alone',
+      async (status) => {
+        const existing = oneOffTask({ status });
+        const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+        mockTaskStore.taskExists.mockResolvedValue(true);
+        mockTaskStore.bulkGet.mockResolvedValue([asOk(existing)]);
+        mockTaskStore.bulkUpdate.mockResolvedValue([]);
+
+        await taskScheduling.ensureScheduled(
+          { id: existing.id, taskType: 'foo', params: {}, state: {} },
+          options
+        );
+
+        expect(mockTaskStore.bulkUpdate.mock.calls[0][0]).toEqual([]);
+      }
+    );
+
+    test('also replaces the key when the task is found through the version conflict on schedule', async () => {
+      const existing = oneOffTask();
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      // The task is created by another writer between the existence check and the write.
+      mockTaskStore.taskExists.mockResolvedValue(false);
+      mockTaskStore.schedule.mockRejectedValueOnce({ statusCode: 409 });
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(existing)]);
+      mockTaskStore.bulkUpdate.mockResolvedValue([asOk(existing)]);
+
+      await taskScheduling.ensureScheduled(
+        { id: existing.id, taskType: 'foo', params: {}, state: {} },
+        options
+      );
+
+      expect(mockTaskStore.bulkUpdate).toHaveBeenCalledWith([existing], {
+        validate: false,
+        mergeAttributes: undefined,
+        options: { request: mockRequest, cloneApiKey: true, regenerateApiKey: true },
+      });
+    });
+
+    test('retries the key replacement on a version conflict', async () => {
+      const existing = oneOffTask();
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      mockTaskStore.taskExists.mockResolvedValue(true);
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(existing)]);
+      mockTaskStore.bulkUpdate
+        .mockResolvedValueOnce([
+          {
+            tag: 'err',
+            error: {
+              type: 'task',
+              id: existing.id,
+              error: { statusCode: 409, error: 'Conflict', message: 'version conflict' },
+            },
+          },
+        ])
+        .mockResolvedValueOnce([asOk(existing)]);
+
+      await expect(
+        taskScheduling.ensureScheduled(
+          { id: existing.id, taskType: 'foo', params: {}, state: {} },
+          options
+        )
+      ).resolves.toEqual(expect.objectContaining({ id: existing.id }));
+
+      expect(mockTaskStore.bulkUpdate).toHaveBeenCalledTimes(2);
+    });
+
+    describe('when every attempt to replace the key hits a version conflict', () => {
+      const conflict = (id: string) => ({
+        tag: 'err' as const,
+        error: {
+          type: 'task',
+          id,
+          error: { statusCode: 409, error: 'Conflict', message: 'version conflict' },
+        },
+      });
+
+      test('rejects with a conflict error so the caller can retry', async () => {
+        const existing = oneOffTask();
+        const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+        mockTaskStore.taskExists.mockResolvedValue(true);
+        mockTaskStore.bulkGet.mockResolvedValue([asOk(existing)]);
+        mockTaskStore.bulkUpdate.mockResolvedValue([conflict(existing.id)]);
+
+        const error = await taskScheduling
+          .ensureScheduled({ id: existing.id, taskType: 'foo', params: {}, state: {} }, options)
+          .then(
+            () => undefined,
+            (err: Error) => err
+          );
+
+        expect(error?.message).toBe(
+          'The API key of task "resume-task" could not be regenerated because the task was updated concurrently; retry'
+        );
+        expect(SavedObjectsErrorHelpers.isConflictError(error!)).toBe(true);
+        // initial attempt + 2 retries
+        expect(mockTaskStore.bulkUpdate).toHaveBeenCalledTimes(3);
+      });
+
+      test('rejects with a conflict error for a recurring task too', async () => {
+        const existing = getTask();
+        const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+        mockTaskStore.taskExists.mockResolvedValue(true);
+        mockTaskStore.bulkGet.mockResolvedValue([asOk(existing)]);
+        mockTaskStore.bulkUpdate.mockResolvedValue([conflict(existing.id)]);
+
+        const error = await taskScheduling.ensureScheduled(existing, options).then(
+          () => undefined,
+          (err: Error) => err
+        );
+
+        expect(SavedObjectsErrorHelpers.isConflictError(error!)).toBe(true);
+      });
+
+      test('still tolerates the conflict for a plain schedule update without regenerateApiKey', async () => {
+        const existing = getTask();
+        const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+        mockTaskStore.taskExists.mockResolvedValue(true);
+        mockTaskStore.bulkGet.mockResolvedValue([
+          asOk({ ...existing, schedule: { interval: '5m' } }),
+        ]);
+        mockTaskStore.bulkUpdate.mockResolvedValue([conflict(existing.id)]);
+
+        await expect(
+          taskScheduling.ensureScheduled(existing, { request: mockRequest })
+        ).resolves.toEqual(expect.objectContaining({ id: existing.id }));
+      });
+    });
+
+    test('tolerates the task being removed before the key replacement', async () => {
+      const existing = oneOffTask();
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      mockTaskStore.taskExists.mockResolvedValue(true);
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(existing)]);
+      mockTaskStore.bulkUpdate.mockResolvedValue([
+        {
+          tag: 'err',
+          error: {
+            type: 'task',
+            id: existing.id,
+            error: { statusCode: 404, error: 'Not Found', message: 'gone' },
+          },
+        },
+      ]);
+
+      await expect(
+        taskScheduling.ensureScheduled(
+          { id: existing.id, taskType: 'foo', params: {}, state: {} },
+          options
+        )
+      ).resolves.toEqual(expect.objectContaining({ id: existing.id }));
+    });
+
+    test('throws when the key replacement fails for another reason', async () => {
+      const existing = oneOffTask();
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      mockTaskStore.taskExists.mockResolvedValue(true);
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(existing)]);
+      mockTaskStore.bulkUpdate.mockResolvedValue([
+        {
+          tag: 'err',
+          error: {
+            type: 'task',
+            id: existing.id,
+            error: { statusCode: 500, error: 'Internal', message: 'key grant failed' },
+          },
+        },
+      ]);
+
+      await expect(
+        taskScheduling.ensureScheduled(
+          { id: existing.id, taskType: 'foo', params: {}, state: {} },
+          options
+        )
+      ).rejects.toThrow(
+        'Tried to regenerate API key of existing task "resume-task" but failed with error: key grant failed'
+      );
+    });
+
+    test('regenerates the key of an existing recurring task through the schedule update', async () => {
+      const existing = getTask();
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      mockTaskStore.taskExists.mockResolvedValue(true);
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(existing)]);
+      mockTaskStore.bulkUpdate.mockResolvedValue([asOk(existing)]);
+
+      await taskScheduling.ensureScheduled(existing, options);
+
+      // The schedule is unchanged, so only the key changes and the task is written as read.
+      expect(mockTaskStore.bulkUpdate).toHaveBeenCalledWith([existing], {
+        validate: false,
+        mergeAttributes: false,
+        options: { request: mockRequest, cloneApiKey: true, regenerateApiKey: true },
+      });
+    });
+
+    test('does not regenerate the key of a claimed recurring task', async () => {
+      const existing = getTask({ status: TaskStatus.Running });
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      mockTaskStore.taskExists.mockResolvedValue(true);
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(existing)]);
+      mockTaskStore.bulkUpdate.mockResolvedValue([]);
+
+      await taskScheduling.ensureScheduled(existing, options);
+
+      expect(mockTaskStore.bulkUpdate.mock.calls[0][0]).toEqual([]);
+    });
   });
 
   test('does not try to update schedule for tasks that have already been scheduled if no schedule is provided', async () => {

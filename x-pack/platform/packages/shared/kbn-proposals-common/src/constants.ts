@@ -23,11 +23,19 @@ export const PROPOSALS_INTERNAL_URL = '/internal/proposals' as const;
 export const PROPOSAL_BY_ID_URL = `${PROPOSALS_INTERNAL_URL}/{id}` as const;
 export const PROPOSAL_APPROVE_URL = `${PROPOSALS_INTERNAL_URL}/{id}/approve` as const;
 export const PROPOSAL_DISMISS_URL = `${PROPOSALS_INTERNAL_URL}/{id}/dismiss` as const;
+/** Marks a to-do proposal that was marked as applied as not applied, re-offering it. */
+export const PROPOSAL_REOPEN_URL = `${PROPOSALS_INTERNAL_URL}/{id}/reopen` as const;
 export const PROPOSAL_REVISIONS_URL = `${PROPOSALS_INTERNAL_URL}/{proposalId}/revisions` as const;
 export const PROPOSAL_CHARTS_SUMMARY_URL = `${PROPOSALS_INTERNAL_URL}/charts-summary` as const;
 
 /** Agent Builder builtin tool through which an agent proposes an action in its conversation. */
 export const PROPOSALS_CREATE_TOOL_ID = 'proposals.create' as const;
+
+/**
+ * Category of a proposal the analyst carries out themselves, and marks as applied once done. See
+ * `isTodoProposal`. A producer sets it explicitly, since nothing about the proposal implies it.
+ */
+export const PROPOSAL_CATEGORY_TODO = 'todo' as const;
 
 /**
  * Stand-in category for a proposal that carries no action and therefore has no
@@ -67,3 +75,14 @@ export const PROPOSALS_RESUME_CHANNEL = 'proposals_api' as const;
  * query settles on the same cadence, rather than each hook inventing its own.
  */
 export const PROPOSAL_SETTLING_POLL_INTERVAL_MS = 3_000;
+
+/**
+ * The faster cadence for a settling proposal this browser tab approved, for
+ * `PROPOSAL_FAST_SETTLING_WINDOW_MS` after the server accepts the approval. The analyst who
+ * clicked is waiting on the result. Every other settling proposal keeps
+ * `PROPOSAL_SETTLING_POLL_INTERVAL_MS`.
+ */
+export const PROPOSAL_FAST_SETTLING_POLL_INTERVAL_MS = 1_000;
+
+/** How long after an approval in this tab its proposal keeps the faster cadence. */
+export const PROPOSAL_FAST_SETTLING_WINDOW_MS = 60_000;

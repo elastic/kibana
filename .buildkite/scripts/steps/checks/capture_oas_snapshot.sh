@@ -26,11 +26,17 @@ cmd="node scripts/capture_oas_snapshot\
   --include-path /api/workflows \
   --include-path /api/dashboards \
   --include-path /api/visualizations \
+  --include-path /api/data_views/v2 \
+  --include-path /api/discover_sessions \
   --include-path /api/markdowns \
   --include-path /api/links \
+  --include-path /api/vega \
   --include-path /api/tags \
   --include-path /api/security/entity_store \
-  --include-path /api/profiling"
+  --include-path /api/profiling \
+  --include-path /api/synthetics \
+  --include-path /api/observability/slos \
+  --include-path /api/observability/slo_settings"
 
 run_check() {
   eval "$cmd"

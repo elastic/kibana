@@ -1526,7 +1526,7 @@ describe('Response actions', () => {
       } as unknown as jest.Mocked<ActionsApiRequestHandlerContext>);
 
       // Set the esClient to be used in the handler context
-      // eslint-disable-next-line require-atomic-updates
+      // eslint-disable-next-line @kbn/compat/eslint-require-atomic-updates
       httpHandlerContextMock.core = Promise.resolve(
         set(
           await httpHandlerContextMock.core,
@@ -1632,7 +1632,7 @@ describe('Response actions', () => {
       } as unknown as jest.Mocked<ActionsApiRequestHandlerContext>);
 
       // Set the esClient to be used in the handler context
-      // eslint-disable-next-line require-atomic-updates
+      // eslint-disable-next-line @kbn/compat/eslint-require-atomic-updates
       httpHandlerContextMock.core = Promise.resolve(
         set(
           await httpHandlerContextMock.core,
@@ -1702,8 +1702,7 @@ describe('Response actions', () => {
       testSetup = createHttpApiTestSetupMock();
 
       // @ts-expect-error
-      testSetup.endpointAppContextMock.experimentalFeatures.responseActionsEndpointMemoryDump =
-        true;
+      testSetup.endpointAppContextMock.experimentalFeatures.responseActionsEndpointMemoryDump = true;
 
       ({ httpHandlerContextMock, httpResponseMock } = testSetup);
       httpRequestMock = testSetup.createRequestMock();
@@ -1713,7 +1712,7 @@ describe('Response actions', () => {
       } as unknown as jest.Mocked<ActionsApiRequestHandlerContext>);
 
       // Set the esClient to be used in the handler context
-      // eslint-disable-next-line require-atomic-updates
+      // eslint-disable-next-line @kbn/compat/eslint-require-atomic-updates
       httpHandlerContextMock.core = Promise.resolve(
         set(
           await httpHandlerContextMock.core,
@@ -1745,8 +1744,7 @@ describe('Response actions', () => {
 
     it('should error if feature flag is disabled', async () => {
       // @ts-expect-error
-      testSetup.endpointAppContextMock.experimentalFeatures.responseActionsEndpointMemoryDump =
-        false;
+      testSetup.endpointAppContextMock.experimentalFeatures.responseActionsEndpointMemoryDump = false;
       await callHandler();
 
       expect(httpResponseMock.customError).toHaveBeenCalledWith({

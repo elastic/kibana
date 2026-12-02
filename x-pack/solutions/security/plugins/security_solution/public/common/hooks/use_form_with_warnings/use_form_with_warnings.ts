@@ -19,8 +19,10 @@ export type FormWithWarningsSubmitHandler<T extends FormData = FormData> = (
   validationResults: ValidationResults
 ) => Promise<void>;
 
-interface FormWithWarningsConfig<T extends FormData = FormData, I extends FormData = T>
-  extends Omit<FormConfig<T, I>, 'onSubmit'> {
+interface FormWithWarningsConfig<
+  T extends FormData = FormData,
+  I extends FormData = T,
+> extends Omit<FormConfig<T, I>, 'onSubmit'> {
   onSubmit?: FormWithWarningsSubmitHandler<T>;
   options: FormConfig['options'] & {
     warningValidationCodes: Readonly<string[]>;
@@ -30,6 +32,24 @@ interface FormWithWarningsConfig<T extends FormData = FormData, I extends FormDa
 interface UseFormWithWarningsReturn<T extends FormData = FormData, I extends FormData = T> {
   form: FormHookWithWarnings<T, I>;
 }
+
+const MAX_WAIT_FOR_PENDING_VALIDATIONS_MS = 10000;
+const PENDING_VALIDATIONS_POLL_INTERVAL_MS = 50;
+
+/**
+ * Only the latest validation of a field updates its errors, so warnings read while a newer
+ * validation is still running are incomplete. Waits, up to a limit, until none is running.
+ */
+const waitForPendingValidations = async (getFields: FormHook['getFields']): Promise<void> => {
+  const deadline = Date.now() + MAX_WAIT_FOR_PENDING_VALIDATIONS_MS;
+
+  while (
+    Object.values(getFields()).some(({ isValidating }) => isValidating) &&
+    Date.now() < deadline
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, PENDING_VALIDATIONS_POLL_INTERVAL_MS));
+  }
+};
 
 /**
  * Form lib implements warning functionality via non blocking validators. `validations` allows to
@@ -89,6 +109,7 @@ export function useFormWithWarnings<T extends FormData = FormData, I extends For
 
   const validate: FormHook<T, I>['validate'] = useCallback(async () => {
     await originalValidate();
+    await waitForPendingValidations(getFields);
 
     validationResultsRef.current = extractValidationResults(
       Object.values(getFields()),

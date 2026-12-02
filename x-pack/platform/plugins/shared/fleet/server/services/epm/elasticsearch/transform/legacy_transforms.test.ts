@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-// eslint-disable-next-line import/order
+// eslint-disable-next-line @kbn/compat/import-order
 import { createAppContextStartContractMock } from '../../../../mocks';
 
 jest.mock('../../packages/get', () => {
@@ -55,7 +55,7 @@ describe('test transform install with legacy schema', () => {
           id: 'endpoint',
           attributes: currentAttributes,
           references: [],
-        } as any)
+        }) as any
     );
     savedObjectsClient.update.mockImplementation(async (type, id, attributes) => {
       currentAttributes = { ...currentAttributes, ...(attributes as Partial<Installation>) };
@@ -124,6 +124,7 @@ describe('test transform install with legacy schema', () => {
     });
 
     await installTransforms({
+      installSource: 'registry',
       packageInstallContext: {
         packageInfo: {
           name: 'endpoint',
@@ -312,6 +313,7 @@ describe('test transform install with legacy schema', () => {
     currentAttributes = { installed_es: installation.installed_es };
 
     await installTransforms({
+      installSource: 'registry',
       packageInstallContext: {
         packageInfo: {
           name: 'endpoint',
@@ -376,6 +378,7 @@ describe('test transform install with legacy schema', () => {
     currentAttributes = { installed_es: [] };
 
     await installTransforms({
+      installSource: 'registry',
       packageInstallContext: {
         packageInfo: {
           name: 'endpoint',
@@ -489,6 +492,7 @@ describe('test transform install with legacy schema', () => {
     });
 
     await installTransforms({
+      installSource: 'registry',
       packageInstallContext: {
         packageInfo: {
           name: 'endpoint',
@@ -597,6 +601,7 @@ describe('test transform install with legacy schema', () => {
     );
 
     await installTransforms({
+      installSource: 'registry',
       packageInstallContext: {
         packageInfo: {
           name: 'endpoint',

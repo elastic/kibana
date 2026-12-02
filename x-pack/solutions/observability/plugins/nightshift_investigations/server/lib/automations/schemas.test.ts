@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { automationCompletionSchema, automationCompletionInputSchema } from './schemas';
+import {
+  automationCompletionSchema,
+  automationCompletionInputSchema,
+  savedAutomationCompletionSchema,
+  MAX_PROMPT_TEMPLATE_LENGTH,
+  promptTemplateSchema,
+} from './schemas';
 
 describe('automation completion input', () => {
   it.each([undefined, '', '   '])(
@@ -20,6 +26,38 @@ describe('automation completion input', () => {
       ).toBe(false);
     }
   );
+  it.each(['U012ABCDEF', 'W012ABCDEF', 'D012ABCDEF'])(
+    'rejects the user or DM id %s as a channel destination',
+    (destination) => {
+      expect(
+        savedAutomationCompletionSchema.safeParse({
+          action: 'post_to_slack',
+          targetMode: 'channel',
+          destination,
+        }).success
+      ).toBe(false);
+    }
+  );
+
+  it('accepts a user or DM id for a custom Slack connector', () => {
+    expect(
+      savedAutomationCompletionSchema.safeParse({
+        action: 'post_to_slack',
+        targetMode: 'channel',
+        destination: 'D012ABCDEF',
+        connectorId: 'my-slack',
+      }).success
+    ).toBe(true);
+  });
+  it('accepts a channel id as a channel destination', () => {
+    expect(
+      savedAutomationCompletionSchema.safeParse({
+        action: 'post_to_slack',
+        targetMode: 'channel',
+        destination: 'C012ABCDEF',
+      }).success
+    ).toBe(true);
+  });
   it('allows a partial update before merged validation', () => {
     expect(automationCompletionInputSchema.safeParse({ targetMode: 'channel' }).success).toBe(true);
   });
@@ -42,5 +80,19 @@ describe('automation completion input', () => {
     expect(
       automationCompletionSchema.safeParse({ action: 'post_to_slack', targetMode }).success
     ).toBe(true);
+  });
+});
+
+describe('prompt template', () => {
+  it('accepts a template at the limit', () => {
+    expect(promptTemplateSchema.safeParse('a'.repeat(MAX_PROMPT_TEMPLATE_LENGTH)).success).toBe(
+      true
+    );
+  });
+
+  it('rejects a template over the limit', () => {
+    expect(promptTemplateSchema.safeParse('a'.repeat(MAX_PROMPT_TEMPLATE_LENGTH + 1)).success).toBe(
+      false
+    );
   });
 });

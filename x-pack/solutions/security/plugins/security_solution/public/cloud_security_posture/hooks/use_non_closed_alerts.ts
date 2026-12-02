@@ -10,7 +10,7 @@ import type { ESBoolQuery } from '../../../common/typed_json';
 import { useSignalIndex } from '../../detections/containers/detection_engine/alerts/use_signal_index';
 import { useAlertsByStatus } from '../../overview/components/detection_response/alerts_by_status/use_alerts_by_status';
 import type { ParsedAlertsData } from '../../overview/components/detection_response/alerts_by_status/types';
-import type { EntityStoreRecord } from '../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import type { EntityStoreRecord } from '../../flyout_v2/shared/hooks/use_entity_from_store';
 
 export const useNonClosedAlerts = ({
   identityFields,
@@ -21,9 +21,12 @@ export const useNonClosedAlerts = ({
   skip = false,
   entityType,
   entityRecord,
+  aliasRecords,
 }: {
   identityFields: Record<string, string>;
   entityRecord?: EntityStoreRecord | null;
+  /** Resolution-group aliases of `entityRecord`; their alerts are counted too. */
+  aliasRecords?: readonly EntityStoreRecord[];
   to: string;
   from: string;
   queryId: string;
@@ -39,6 +42,7 @@ export const useNonClosedAlerts = ({
 
   const { items: alertsData } = useAlertsByStatus({
     entityRecord,
+    aliasRecords,
     identityFields,
     entityType,
     signalIndexName,

@@ -9,46 +9,39 @@ import { ToolType } from '@kbn/agent-builder-common';
 import { contextEngineMemoryTools } from '@kbn/agent-builder-common/tools';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
-import { getAgentFromRunContext } from '@kbn/agent-builder-server';
-import { aiIndexIdFieldSchema } from '@kbn/context-engine-plugin/common/ai_index_schemas';
-import { MAX_KI_ID_LENGTH } from '@kbn/context-engine-plugin/common/step_types/ki';
-import type { AiIndexService } from '@kbn/context-engine-plugin/server/ai_indices/service';
-import type { CoreStart } from '@kbn/core/server';
-import type { SecurityPluginStart } from '@kbn/security-plugin/server';
-import { z } from '@kbn/zod/v4';
-import dedent from 'dedent';
-import { assertContextEngineWriteAccess } from '../../assert_context_engine_write_access';
-import { createMemoryToolsAvailability } from '../ai_index_tools_availability';
-import { getWritableMemoryAiIndex } from '../get_writable_memory_ai_index';
 import {
-  createMemoryWriter,
-  type StoredMemoryDocument,
-  updateMemoryProvenance,
-} from '../memory_document';
+  MAX_MEMORY_ID_LENGTH,
+  MAX_SESSION_MEMORY_FORGET_IDS,
+} from '@kbn/context-engine-plugin/common/constants';
+import type { SessionMemoryClient } from '@kbn/context-engine-plugin/server';
+import type { KibanaRequest } from '@kbn/core/server';
+import { z, lazySchema } from '@kbn/zod/v4';
+import dedent from 'dedent';
+import { aiIndexToolsAvailability } from '../ai_index_tools_availability';
+import { getMemoryToolErrorMessage } from '../memory_tool_error';
+import { nonBlankStringSchema } from '../non_blank_string_schema';
 
-const forgetSchema = z.object({
-  aiIndexId: aiIndexIdFieldSchema.describe(
-    'The Context Engine AI-index registry ID containing the memory. Use the ID from the agent AI INDICES configuration, not the backing Elasticsearch index or data stream name.'
-  ),
-  id: z
-    .string()
-    .min(1)
-    .max(MAX_KI_ID_LENGTH)
-    .describe('The ID of the existing memory to mark as deleted'),
-});
+const forgetSchema = lazySchema(() =>
+  z
+    .object({
+      ids: z
+        .array(nonBlankStringSchema(MAX_MEMORY_ID_LENGTH))
+        .min(1)
+        .max(MAX_SESSION_MEMORY_FORGET_IDS)
+        .describe('The ids of the memories to forget, as returned by the remember tool.'),
+    })
+    .strict()
+);
 
 export const createForgetTool = ({
-  getAiIndexService,
-  getCoreStart,
-  getSecurityStart,
+  getSessionMemoryClient,
 }: {
-  getAiIndexService: () => Promise<AiIndexService>;
-  getCoreStart: () => Promise<CoreStart>;
-  getSecurityStart: () => Promise<SecurityPluginStart | undefined>;
+  getSessionMemoryClient: (request: KibanaRequest) => Promise<SessionMemoryClient>;
 }): BuiltinToolDefinition<typeof forgetSchema> => ({
   id: contextEngineMemoryTools.forget,
   type: ToolType.builtin,
-  availability: createMemoryToolsAvailability(getCoreStart),
+  // Forgetting works while memory is off, like the _forget route, so only Context Engine gates it.
+  availability: aiIndexToolsAvailability,
   tags: ['context_engine', 'memory'],
   annotations: {
     title: 'Forget',
@@ -58,128 +51,21 @@ export const createForgetTool = ({
     openWorldHint: false,
   },
   description: dedent`
-    Mark a memory as deleted in a memory-enabled Context Engine AI index so it is no longer
-    recalled. Provide the id returned by the remember tool. The memory remains stored as a
-    lifecycle tombstone.
+    Forget session memories of the current user in this space so they are no longer recalled.
+    Provide the ids returned by the remember tool. Each id gets an outcome: forgotten,
+    already_forgotten, not_found, or failed. The change may not show in recall right after this
+    call, and a memory written moments ago may report not_found.
   `,
   schema: forgetSchema,
-  handler: async (params, context) => {
-    const { request, spaceId, esClient, runContext, logger } = context;
-
+  handler: async ({ ids }, { request, logger }) => {
     try {
-      await assertContextEngineWriteAccess({
-        request,
-        spaceId,
-        getCoreStart,
-        getSecurityStart,
-      });
-
-      const aiIndex = await getWritableMemoryAiIndex({
-        aiIndexId: params.aiIndexId,
-        spaceId,
-        request,
-        getAiIndexService,
-        getCoreStart,
-      });
-
-      const currentUserClient = esClient.asCurrentUser;
-      const searchResponse = await currentUserClient.search<StoredMemoryDocument>({
-        index: aiIndex.dest.value,
-        ignore_unavailable: true,
-        allow_no_indices: true,
-        ...(aiIndex.dest.type === 'data_stream'
-          ? {
-              query: { term: { id: params.id } },
-              sort: [{ '@timestamp': 'desc' as const }],
-              size: 1,
-            }
-          : {
-              query: { ids: { values: [params.id] } },
-              seq_no_primary_term: true,
-              size: 2,
-            }),
-      });
-
-      if (aiIndex.dest.type === 'index' && searchResponse.hits.hits.length > 1) {
-        throw new Error(
-          `Memory '${params.id}' exists in multiple indices matched by AI index '${params.aiIndexId}'.`
-        );
-      }
-
-      const [existingHit] = searchResponse.hits.hits;
-      if (!existingHit?._source) {
-        throw new Error(`Memory '${params.id}' was not found in AI index '${params.aiIndexId}'.`);
-      }
-      if (
-        existingHit._source.type !== 'memory.session' &&
-        existingHit._source.type !== 'memory.session_fact'
-      ) {
-        throw new Error(
-          `Document '${params.id}' in AI index '${params.aiIndexId}' is not a memory.`
-        );
-      }
-
-      if (existingHit._source.governance?.lifecycle?.status === 'deleted') {
-        return {
-          results: [
-            {
-              type: ToolResultType.other,
-              data: { id: params.id },
-            },
-          ],
-        };
-      }
-
-      const now = new Date().toISOString();
-      const agent = getAgentFromRunContext(runContext);
-      const writer = createMemoryWriter({
-        toolId: contextEngineMemoryTools.forget,
-        runId: runContext.runId,
-        agentId: agent?.agentId,
-      });
-      const tombstoneDocument: StoredMemoryDocument = {
-        ...existingHit._source,
-        '@timestamp': aiIndex.dest.type === 'data_stream' ? now : existingHit._source['@timestamp'],
-        updated_at: now,
-        governance: {
-          ...updateMemoryProvenance(existingHit._source.governance, writer, false),
-          lifecycle: {
-            ...existingHit._source.governance?.lifecycle,
-            status: 'deleted',
-          },
-        },
-      };
-
-      if (
-        aiIndex.dest.type === 'index' &&
-        (existingHit._seq_no === undefined || existingHit._primary_term === undefined)
-      ) {
-        throw new Error(`Memory '${params.id}' is missing concurrency metadata.`);
-      }
-
-      await currentUserClient.index({
-        index: aiIndex.dest.type === 'index' ? existingHit._index : aiIndex.dest.value,
-        ...(aiIndex.dest.type === 'index' && {
-          id: params.id,
-          if_seq_no: existingHit._seq_no,
-          if_primary_term: existingHit._primary_term,
-        }),
-        document: tombstoneDocument,
-        ...(aiIndex.dest.type === 'data_stream' && { op_type: 'create' as const }),
-        refresh: 'wait_for',
-      });
-
-      return {
-        results: [
-          {
-            type: ToolResultType.other,
-            data: { id: params.id },
-          },
-        ],
-      };
+      const client = await getSessionMemoryClient(request);
+      const results = await client.forget({ ids });
+      return { results: [{ type: ToolResultType.other, data: { results } }] };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      logger.error(`Error running ${contextEngineMemoryTools.forget}: ${message}`, { error });
+      const message = getMemoryToolErrorMessage(error);
+      const logMessage = error instanceof Error ? error.message : String(error);
+      logger.error(`Error running ${contextEngineMemoryTools.forget}: ${logMessage}`, { error });
       return {
         results: [
           {

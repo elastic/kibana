@@ -159,6 +159,7 @@ export type {
 } from './search';
 
 export type { SearchSessionsConfigSchema } from '../server/config';
+export type { ReplayCacheContract, ReplayCacheEntry, ReplayCacheResult } from './replay_cache';
 
 export { isRunningResponse } from '../common';
 
@@ -244,6 +245,11 @@ export { getTime } from '../common';
 export type { SavedObject } from '../common';
 
 export { isTimeRange, isQuery, flattenHit, calculateBounds, tabifyAggResponse } from '../common';
+
+/*
+ * Query profile (the shares of the commands of a query, to show on an editor):
+ */
+export { clearQueryProfileHeat, useQueryProfileHeat } from './utils/esql_query_profile';
 
 /*
  * Plugin setup

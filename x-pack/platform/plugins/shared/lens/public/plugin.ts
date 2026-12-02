@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import type { AppMountParameters, CoreSetup, CoreStart, DocLinksStart } from '@kbn/core/public';
+import type {
+  AppMountParameters,
+  CoreSetup,
+  CoreStart,
+  DocLinksStart,
+  PluginInitializerContext,
+} from '@kbn/core/public';
 import type { FieldFormatsSetup, FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type {
   UsageCollectionSetup,
@@ -30,7 +36,7 @@ import type { UrlForwardingSetup } from '@kbn/url-forwarding-plugin/public';
 import type { GlobalSearchPluginSetup } from '@kbn/global-search-plugin/public';
 import type { ChartsPluginSetup, ChartsPluginStart } from '@kbn/charts-plugin/public';
 import { EmbeddableStateTransfer } from '@kbn/embeddable-plugin/public';
-import type { UiActionsStart, VisualizeFieldContext } from '@kbn/ui-actions-plugin/public';
+import type { Action, UiActionsStart, VisualizeFieldContext } from '@kbn/ui-actions-plugin/public';
 import { ACTION_VISUALIZE_FIELD, ACTION_VISUALIZE_LENS_FIELD } from '@kbn/ui-actions-plugin/public';
 import { createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
 import type { SharePluginSetup, ExportShare, SharePluginStart } from '@kbn/share-plugin/public';
@@ -47,10 +53,12 @@ import {
   type DatasourceMap,
   type VisualizationMap,
   type LensTopNavMenuEntryGenerator,
+  type LensXYOverlayProvider,
   type VisualizeEditorContext,
   type EditorFrameSetup,
   type LensDocument,
   type LensByRefSerializedState,
+  type DefaultVisualizationOverrides,
   LENS_EMBEDDABLE_TYPE,
 } from '@kbn/lens-common';
 import type { Start as InspectorStartContract } from '@kbn/inspector-plugin/public';
@@ -131,6 +139,14 @@ import type { LensAttributes } from '../server/content_management';
 import type { EditLensConfigurationProps } from './app_plugin/shared/edit_on_the_fly/get_edit_lens_configuration';
 import { LensRenderer } from './react_embeddable/renderer/lens_custom_renderer_component';
 import {
+  createOpenInLensAction,
+  type OpenInLensActionOptions,
+} from './trigger_actions/panel_actions/open_in_lens_action';
+import {
+  createSaveToDashboardAction,
+  type SaveToDashboardActionOptions,
+} from './trigger_actions/panel_actions/save_to_dashboard_action';
+import {
   ACTION_CREATE_ESQL_CHART,
   ACTION_EDIT_LENS_EMBEDDABLE,
 } from './trigger_actions/open_lens_config/constants';
@@ -140,6 +156,10 @@ import type { Visualization, LensSerializedState, TypedLensByValueInput, Suggest
 import type { LensEmbeddableStartServices } from './react_embeddable/types';
 import type { EditorFrameServiceValue } from './editor_frame_service/editor_frame_service_context';
 import { setLensBuilder } from './lazy_builder';
+import {
+  createXYOverlayProviderRegistry,
+  type XYOverlayProviderRegistry,
+} from './xy_overlay_providers';
 
 export type { SaveProps } from './app_plugin';
 
@@ -212,6 +232,15 @@ export interface LensPublicSetup {
   registerTopNavMenuEntryGenerator: (
     navigationPromptGenerator: LensTopNavMenuEntryGenerator
   ) => void;
+  /**
+   * Register a provider of overlays, such as points, that Lens draws at render time on top of the
+   * XY charts matching its rules. Nothing is persisted in the chart.
+   *
+   * This API might undergo breaking changes even in minor versions.
+   *
+   * @experimental
+   */
+  registerXYOverlayProvider: (provider: LensXYOverlayProvider) => void;
 }
 
 export interface LensPublicStart {
@@ -259,6 +288,22 @@ export interface LensPublicStart {
     }
   ) => void;
   /**
+   * Panel actions to pass to the `extraActions` prop of the `EmbeddableComponent`.
+   * The actions do not check the permissions of the user, so only pass them when the user can
+   * use them: see `canUseEditor` and the `dashboard_v2.showWriteControls` capability.
+   * Create each action once (e.g. with `useMemo`), as the panel is updated when the actions change.
+   *
+   * This API might undergo breaking changes even in minor versions.
+   *
+   * @experimental
+   */
+  actions: {
+    /** Opens the chart in the Lens editor, with its current state and time range */
+    createOpenInLensAction: (options?: OpenInLensActionOptions) => Action;
+    /** Opens the modal to add the chart to a dashboard */
+    createSaveToDashboardAction: (options?: SaveToDashboardActionOptions) => Action;
+  };
+  /**
    * Method which returns true if the user has permission to use Lens as defined by application capabilities.
    */
   canUseEditor: () => boolean;
@@ -284,10 +329,13 @@ export type LensSuggestionsApi = (
   dataViews: DataView,
   excludedVisualizations?: string[],
   preferredChartType?: ChartType,
-  preferredVisAttributes?: TypedLensByValueInput['attributes']
+  preferredVisAttributes?: TypedLensByValueInput['attributes'],
+  defaultVisualizationOverrides?: DefaultVisualizationOverrides
 ) => Suggestion[] | undefined;
 
 export class LensPlugin {
+  constructor(private readonly initializerContext: PluginInitializerContext) {}
+
   private datatableVisualization: DatatableVisualizationType | undefined;
   private editorFrameService: EditorFrameServiceType | undefined;
   private editorFrameSetup: EditorFrameSetup | undefined;
@@ -302,6 +350,7 @@ export class LensPlugin {
   private gaugeVisualization: GaugeVisualizationType | undefined;
   private tagcloudVisualization: TagcloudVisualizationType | undefined;
   private topNavMenuEntries: LensTopNavMenuEntryGenerator[] = [];
+  private xyOverlayProviderRegistry: XYOverlayProviderRegistry = createXYOverlayProviderRegistry();
   private hasDiscoverAccess: boolean = false;
   private dataViewsService: DataViewsPublicPluginStart | undefined;
   private locator?: LensAppLocator;
@@ -378,6 +427,7 @@ export class LensPlugin {
         eventAnnotationService,
         theme: core.theme,
         uiSettings: core.uiSettings,
+        xyOverlayProviderRegistry: this.xyOverlayProviderRegistry,
       };
     };
 
@@ -394,7 +444,10 @@ export class LensPlugin {
       this.setupPendingTasks.push(
         core.getStartServices().then(async ([{ featureFlags }]) => {
           // This loads the feature flags async to allow synchronous access to flags via getLensFeatureFlags
-          const flags = await setLensFeatureFlags(featureFlags);
+          const flags = await setLensFeatureFlags(
+            featureFlags,
+            this.initializerContext.env.mode.dev
+          );
 
           // This loads the builder async to allow synchronous access to builder via getLensBuilder
           await setLensBuilder(flags.apiFormat);
@@ -572,6 +625,9 @@ export class LensPlugin {
       registerTopNavMenuEntryGenerator: (menuEntryGenerator: LensTopNavMenuEntryGenerator) => {
         this.topNavMenuEntries.push(menuEntryGenerator);
       },
+      registerXYOverlayProvider: (provider: LensXYOverlayProvider) => {
+        this.xyOverlayProviderRegistry.register(provider);
+      },
     };
   }
 
@@ -748,31 +804,41 @@ export class LensPlugin {
       );
     }
 
+    const navigateToPrefilledEditor: LensPublicStart['navigateToPrefilledEditor'] = (
+      input,
+      { openInNewTab = false, originatingApp = '', originatingPath, skipAppLeave = false } = {}
+    ) => {
+      // for openInNewTab, we set the time range in url via getEditPath below
+      if (input?.time_range && !openInNewTab) {
+        startDependencies.data.query.timefilter.timefilter.setTime(input.time_range);
+      }
+      const transfer = new EmbeddableStateTransfer(
+        core.application.navigateToApp,
+        core.application.currentAppId$
+      );
+      transfer.navigateToEditor(APP_ID, {
+        openInNewTab,
+        path: getEditPath(undefined, (openInNewTab && input?.time_range) || undefined),
+        state: {
+          originatingApp,
+          originatingPath,
+          valueInput: input,
+        },
+        skipAppLeave,
+      });
+    };
+
+    const SaveModalComponent = getSaveModalComponent(core, startDependencies);
+
     return {
       EmbeddableComponent: LensRenderer,
-      SaveModalComponent: getSaveModalComponent(core, startDependencies),
-      navigateToPrefilledEditor: (
-        input,
-        { openInNewTab = false, originatingApp = '', originatingPath, skipAppLeave = false } = {}
-      ) => {
-        // for openInNewTab, we set the time range in url via getEditPath below
-        if (input?.time_range && !openInNewTab) {
-          startDependencies.data.query.timefilter.timefilter.setTime(input.time_range);
-        }
-        const transfer = new EmbeddableStateTransfer(
-          core.application.navigateToApp,
-          core.application.currentAppId$
-        );
-        transfer.navigateToEditor(APP_ID, {
-          openInNewTab,
-          path: getEditPath(undefined, (openInNewTab && input?.time_range) || undefined),
-          state: {
-            originatingApp,
-            originatingPath,
-            valueInput: input,
-          },
-          skipAppLeave,
-        });
+      SaveModalComponent,
+      navigateToPrefilledEditor,
+      actions: {
+        createOpenInLensAction: (options) =>
+          createOpenInLensAction({ navigateToPrefilledEditor }, options),
+        createSaveToDashboardAction: (options) =>
+          createSaveToDashboardAction(core, { SaveModalComponent }, options),
       },
       canUseEditor: () => {
         return Boolean(core.application.capabilities.visualize_v2?.show);
@@ -797,7 +863,8 @@ export class LensPlugin {
             dataView,
             excludedVisualizations,
             preferredChartType,
-            preferredVisAttributes
+            preferredVisAttributes,
+            defaultVisualizationOverrides
           ) => {
             return suggestionsApi({
               datasourceMap,
@@ -807,6 +874,7 @@ export class LensPlugin {
               excludedVisualizations,
               preferredChartType,
               preferredVisAttributes,
+              defaultVisualizationOverrides,
             });
           },
         };

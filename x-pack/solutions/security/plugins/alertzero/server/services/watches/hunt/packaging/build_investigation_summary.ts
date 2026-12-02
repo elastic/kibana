@@ -6,12 +6,15 @@
  */
 
 import { techniqueLabel } from './coverage_text';
+import { describeGaps, gapCountPhrase, type DedupedCoverageGaps } from './dedupe_coverage_gaps';
 import type { ReportHuntContext } from './load_report_hunt_context';
 import { toCoverageBehaviors } from './select_coverage_behavior';
 import type { CoordinatorInputs, CurrentRunState, DecidePackageReportResult } from './types';
 
 /** CE's attribute string cap. */
 export const MAX_INVESTIGATION_SUMMARY_CHARS = 10_000;
+/** Cap on the "Not searched" gap list so a long list cannot crowd the rest of the summary. */
+const MAX_NOT_SEARCHED_CHARS = 800;
 
 const formatWindow = (window?: { from: string; to: string }): string =>
   window ? ` Window: ${window.from.slice(0, 10)} → ${window.to.slice(0, 10)}.` : '';
@@ -85,23 +88,37 @@ const assembleSummary = ({
 };
 
 /**
- * The packaging outcome, from what was actually minted rather than what was decided: a run the
- * existing-Proposal guard suppressed proposed nothing, and one held open was not dismissed.
+ * The packaging outcome, from what was actually minted rather than what was decided: a run whose
+ * look-up failed proposed nothing, one whose findings a live Proposal already covers proposed
+ * nothing new, and one held open was not dismissed.
  */
 const packagingLine = ({
   decided,
   mintSuppression,
   dismissHold,
   proposalTitles,
+  convergedTitles,
+  alreadyOpen,
 }: {
   decided: Pick<DecidePackageReportResult, 'dismiss' | 'proposals'>;
-  mintSuppression: 'none' | 'existing_proposals' | 'check_failed';
+  mintSuppression: 'none' | 'check_failed';
   dismissHold: 'none' | 'open_proposal' | 'check_failed';
   proposalTitles: string[];
+  /** Titles of the proposals another Investigation already holds, which this run did not repeat. */
+  convergedTitles: Array<string | undefined>;
+  /** Findings a live Proposal this Investigation already holds covers, so none was created. */
+  alreadyOpen: number;
 }): string => {
-  if (mintSuppression === 'existing_proposals') {
-    return 'Packaging: no new proposals, the Investigation already has proposals from an earlier run';
-  }
+  const converged = convergedTitles.length;
+  const convergedNote =
+    converged > 0
+      ? `${converged} already raised by another Investigation${
+          convergedTitles.some(Boolean) ? ` (${convergedTitles.filter(Boolean).join('; ')})` : ''
+        }`
+      : undefined;
+  const alreadyOpenNote =
+    alreadyOpen > 0 ? `${alreadyOpen} already open on this Investigation` : undefined;
+  const covered = [convergedNote, alreadyOpenNote].filter(Boolean).join('; ');
   if (mintSuppression === 'check_failed') {
     return 'Packaging: no new proposals, existing proposals could not be checked';
   }
@@ -111,13 +128,25 @@ const packagingLine = ({
   if (decided.dismiss && dismissHold === 'check_failed') {
     return 'Packaging: no new proposals, left open because existing proposals could not be checked';
   }
-  if (decided.dismiss || decided.proposals.length === 0)
-    return 'Packaging: dismissed, no proposals';
+  if (decided.dismiss) return 'Packaging: dismissed, no proposals';
+  if (decided.proposals.length === 0) {
+    return covered
+      ? `Packaging: no new proposals, ${covered}`
+      : 'Packaging: dismissed, no proposals';
+  }
   const count = decided.proposals.length;
   return `Packaging: proposed ${count} ${count === 1 ? 'action' : 'actions'}${
     proposalTitles.length > 0 ? `: ${proposalTitles.join('; ')}` : ''
-  }`;
+  }${covered ? `; ${covered}` : ''}`;
 };
+
+/**
+ * Appearing in an attack says nothing about how much an identity matters to the organization, so
+ * asset criticality is the customer's to set. AlertZero never proposes changing it; it only points
+ * the analyst at the rating.
+ */
+const ASSET_CRITICALITY_NOTE =
+  'Asset criticality: the identities above are involved in this attack. AlertZero does not change asset criticality. Review their ratings in Entity Analytics if they are out of date.';
 
 /**
  * What this hunt run did, for a run that confirmed a hit. Unlike the Investigation's closing
@@ -128,22 +157,38 @@ export const buildInvestigationSummary = ({
   decided,
   mintSuppression = 'none',
   dismissHold = 'none',
+  converged = [],
+  alreadyOpen = 0,
+  unsearched,
 }: {
   state: CurrentRunState;
   decided: Pick<DecidePackageReportResult, 'dismiss' | 'proposals'>;
   /** Why this run minted nothing even though it found something to propose. */
-  mintSuppression?: 'none' | 'existing_proposals' | 'check_failed';
+  mintSuppression?: 'none' | 'check_failed';
+  /** What this run found that another Investigation's live Proposal already covers. */
+  converged?: Array<{ title?: string }>;
+  /** What a live Proposal this Investigation already holds covers, so none was created. */
+  alreadyOpen?: number;
   /** Why a run that would dismiss left the Investigation open instead. */
   dismissHold?: 'none' | 'open_proposal' | 'check_failed';
+  /** Gaps a retired run could not search; named when the hit path still left coverage incomplete. */
+  unsearched?: DedupedCoverageGaps;
 }): string => {
   const hitSources = [
     ...((state.evidence.tier1HitCount ?? 0) > 0 ? ['tier1'] : []),
     ...(state.evidence.tier2Confirmed.length > 0 ? ['tier2'] : []),
   ];
+  const notSearched = unsearched ? describeGaps(unsearched, MAX_NOT_SEARCHED_CHARS) : undefined;
+  const retiredNote =
+    unsearched && unsearched.gaps.length > 0
+      ? ` ${gapCountPhrase(
+          unsearched
+        )} left part of the report unsearched; the report is retired without a full search.`
+      : '';
   const outcome = state.hasConfirmedHit
     ? `Outcome: confirmed hit${
         hitSources.length > 0 ? ` (${hitSources.join(', ')})` : ''
-      }.${formatWindow(state.window)}`
+      }.${formatWindow(state.window)}${retiredNote}`
     : `Outcome: no confirmed hits.${formatWindow(state.window)}`;
 
   const corroborated = state.corroboratedTechniques.map((id) =>
@@ -154,12 +199,23 @@ export const buildInvestigationSummary = ({
     proposal.title ? [proposal.title] : []
   );
 
+  const identities = [...state.users, ...state.services];
   const sections = [
     outcome,
     ...(corroborated.length > 0 ? [`Techniques corroborated: ${corroborated.join(', ')}`] : []),
     ...(hosts.length > 0 ? [`Hosts: ${hosts.join(', ')}`] : []),
     ...(state.users.length > 0 ? [`Users: ${state.users.join(', ')}`] : []),
-    packagingLine({ decided, mintSuppression, dismissHold, proposalTitles }),
+    ...(state.services.length > 0 ? [`Services: ${state.services.join(', ')}`] : []),
+    ...(state.hasConfirmedHit && identities.length > 0 ? [ASSET_CRITICALITY_NOTE] : []),
+    ...(notSearched ? [`Not searched: ${notSearched}`] : []),
+    packagingLine({
+      decided,
+      mintSuppression,
+      dismissHold,
+      proposalTitles,
+      convergedTitles: converged.map((entry) => entry.title),
+      alreadyOpen,
+    }),
   ];
   // Evidence sits after the entity sections and before the packaging line.
   return assembleSummary({
@@ -174,14 +230,27 @@ export const buildCleanInvestigationSummary = ({
   inputs,
   reportContext,
   dismissHold = 'none',
+  retired = false,
+  unsearched,
 }: {
   inputs: CoordinatorInputs;
   reportContext?: ReportHuntContext;
   dismissHold?: 'none' | 'open_proposal' | 'check_failed';
+  /** The hunt retired the report after a gap no rerun can close, so "nothing matched" is not the whole story. */
+  retired?: boolean;
+  unsearched?: DedupedCoverageGaps;
 }): string => {
   const executed = toCoverageBehaviors(inputs.behaviors ?? []);
+  const notSearched = unsearched ? describeGaps(unsearched, MAX_NOT_SEARCHED_CHARS) : undefined;
+  const outcome = retired
+    ? `Outcome: no confirmed hits, but ${
+        unsearched && unsearched.gaps.length > 0
+          ? `${gapCountPhrase(unsearched)} left part of the report unsearched`
+          : 'part of the report could not be searched'
+      }; the report is retired without a full search.`
+    : 'Outcome: no confirmed hits. Nothing in this environment matched the report at the confirming-index bar.';
   const sections = [
-    'Outcome: no confirmed hits. Nothing in this environment matched the report at the confirming-index bar.',
+    outcome,
     ...(reportContext?.title ? [`Report: ${reportContext.title}`] : []),
     ...(executed.length > 0
       ? [
@@ -197,11 +266,14 @@ export const buildCleanInvestigationSummary = ({
             .join(', ')}`,
         ]
       : []),
+    ...(retired && notSearched ? [`Not searched: ${notSearched}`] : []),
     packagingLine({
       decided: { dismiss: true, proposals: [] },
       mintSuppression: 'none',
       dismissHold,
       proposalTitles: [],
+      convergedTitles: [],
+      alreadyOpen: 0,
     }),
   ];
   return assembleSummary({ sections, evidenceLines: [], evidenceIndex: sections.length });
