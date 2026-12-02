@@ -11,8 +11,6 @@ import type { Locator } from 'playwright-core';
 import type { ScoutPage } from '..';
 import { expect } from '..';
 
-const DISCARD_MODAL_POLL_TIMEOUT_MS = 1_000;
-
 /**
  * Interactions with the data control editor flyout (create / edit a data control).
  * Consumed as `controls.editor`.
@@ -69,17 +67,15 @@ export class ControlEditor {
       .waitFor({ state: 'visible' });
   }
 
-  /** Cancels the editor, confirming the discard modal when one is shown. */
+  /**
+   * Cancels the editor and confirms the discard prompt. The controls plugin always asks to
+   * confirm once the editor has unsaved changes, which is the case after any of the select
+   * helpers above have run.
+   */
   async cancel(): Promise<void> {
     await this.cancelButton.click();
-    const discardButton = this.page.testSubj.locator('confirmModalConfirmButton');
-    // The discard modal renders asynchronously, so keep checking for it until the flyout closes
-    await expect(async () => {
-      if (await discardButton.isVisible()) {
-        await discardButton.click();
-      }
-      await expect(this.flyout).toBeHidden({ timeout: DISCARD_MODAL_POLL_TIMEOUT_MS });
-    }).toPass();
+    await this.page.testSubj.locator('confirmModalConfirmButton').click();
+    await this.flyout.waitFor({ state: 'hidden' });
   }
 
   /** Saves the control and waits for the flyout to close. */

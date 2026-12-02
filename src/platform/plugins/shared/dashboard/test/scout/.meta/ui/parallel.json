@@ -1,5 +1,5 @@
 {
-  "sha1": "894a9be8aac33ce197b959e2847772e02c008728",
+  "sha1": "1bd3542b212e5340d94c51302bc77717e6700afc",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -199,7 +199,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_lens_by_value.spec.ts",
-        "line": 43,
+        "line": 44,
         "column": 31
       }
     },
@@ -219,8 +219,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_lens_by_value.spec.ts",
-        "line": 57,
-        "column": 14
+        "line": 63,
+        "column": 41
       }
     },
     {
@@ -239,8 +239,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_lens_by_value.spec.ts",
-        "line": 75,
-        "column": 27
+        "line": 78,
+        "column": 5
       }
     },
     {
@@ -259,8 +259,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_lens_by_value.spec.ts",
-        "line": 93,
-        "column": 13
+        "line": 95,
+        "column": 15
       }
     },
     {
@@ -602,6 +602,106 @@
       }
     },
     {
+      "id": "b7630a748cc8591-31c3a148581eea7",
+      "title": "Dashboard panel actions - accessibility panel context menu has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_actions_a11y.spec.ts",
+        "line": 39,
+        "column": 35
+      }
+    },
+    {
+      "id": "b7630a748cc8591-3447be82b0257e5",
+      "title": "Dashboard panel actions - accessibility inspector flyout has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_actions_a11y.spec.ts",
+        "line": 45,
+        "column": 24
+      }
+    },
+    {
+      "id": "b7630a748cc8591-29a521d366aa19b",
+      "title": "Dashboard panel actions - accessibility copy to dashboard modal has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_actions_a11y.spec.ts",
+        "line": 78,
+        "column": 25
+      }
+    },
+    {
+      "id": "b7630a748cc8591-62f02a8234bc98c",
+      "title": "Dashboard panel actions - accessibility panel with a hidden title has no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_actions_a11y.spec.ts",
+        "line": 84,
+        "column": 25
+      }
+    },
+    {
+      "id": "8647700a673088f-0584765606a93af",
+      "title": "Dashboard panel drilldowns - accessibility create and manage drilldown flyouts have no accessibility violations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_drilldowns_a11y.spec.ts",
+        "line": 43,
+        "column": 35
+      }
+    },
+    {
       "id": "1207d871c31a3c5-18d1af094b095d3",
       "title": "Panel expand toggle expands and restores panels",
       "expectedStatus": "passed",
@@ -617,7 +717,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_expand_toggle.spec.ts",
-        "line": 32,
+        "line": 33,
         "column": 51
       }
     },
@@ -737,7 +837,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_time_range.spec.ts",
-        "line": 54,
+        "line": 56,
         "column": 51
       }
     },
@@ -757,8 +857,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_time_range.spec.ts",
-        "line": 67,
-        "column": 15
+        "line": 89,
+        "column": 9
       }
     },
     {
@@ -777,7 +877,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_time_range.spec.ts",
-        "line": 86,
+        "line": 108,
         "column": 15
       }
     },
@@ -797,7 +897,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/panel_time_range.spec.ts",
-        "line": 105,
+        "line": 127,
         "column": 42
       }
     }

@@ -87,14 +87,14 @@ export const LENS_REPORTING_XY_PANEL_TITLE = 'Barbar';
 export const SIDE_NAV_A11Y_EXCLUDE = '[data-test-subj="kbnChromeNav-primaryNavigation"]';
 // EuiDataGrid in datatable and saved search panels violates aria-required-children (EUI-owned)
 export const DASHBOARD_A11Y_EXCLUDE = [SIDE_NAV_A11Y_EXCLUDE, '[data-test-subj="euiDataGridBody"]'];
+// Elastic Charts renders its legend as a scrollable region with no keyboard access (#308633)
+export const CHARTS_LEGEND_A11Y_EXCLUDE = '.echLegendListContainer';
 
 export const DASHBOARD_SAVED_SEARCH_ARCHIVE =
   'src/platform/test/functional/fixtures/kbn_archiver/dashboard/current/kibana';
 export const DASHBOARD_DEFAULT_INDEX_TITLE = 'logstash-*';
 export const FEW_PANELS_DASHBOARD_TITLE = 'few panels';
 export const FEW_PANELS_DASHBOARD_PANEL_COUNT = 3;
-export const CONTROLS_DASHBOARD_TITLE = 'control group settings test dashboard';
-export const ANIMALS_DATA_VIEW_TITLE = 'animals-*';
 
 export const MIGRATION_SMOKE_EXPORTS_DIR =
   'src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/migration_smoke_tests/exports';

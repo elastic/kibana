@@ -11,6 +11,7 @@ import { spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import type { PageObjects } from '@kbn/scout';
 import {
+  CHARTS_LEGEND_A11Y_EXCLUDE,
   DASHBOARD_A11Y_EXCLUDE,
   LENS_BASIC_KIBANA_ARCHIVE,
   LENS_BASIC_DATA_VIEW,
@@ -74,20 +75,18 @@ spaceTest.describe('Panel time range (dashboard)', { tag: tags.deploymentAgnosti
         await pageObjects.dashboard.enableCustomTimeRange();
       });
 
-      // Skipped: the customize panel flyout is a 500px "push" flyout, so it shrinks the dashboard
-      // behind it. The Lens panel's Elastic Charts legend (.echLegendListContainer, overflow-y:
-      // auto) then overflows without being keyboard focusable, which axe reports as
-      // scrollable-region-focusable. That is a real violation we do not own, tracked in
-      // https://github.com/elastic/kibana/issues/308633 - un-skip once it is fixed.
-      // The scan stays page-wide on purpose rather than being scoped to the flyout, so the
-      // violation is tracked rather than hidden.
-      await spaceTest.step.skip(
-        'customize panel flyout has no accessibility violations',
-        async () => {
-          const { violations } = await page.checkA11y({ exclude: DASHBOARD_A11Y_EXCLUDE });
-          expect(violations).toStrictEqual([]);
-        }
-      );
+      await spaceTest.step('customize panel flyout has no accessibility violations', async () => {
+        // The customize panel flyout is a 500px "push" flyout, so it shrinks the dashboard behind
+        // it. The Lens panel's Elastic Charts legend (overflow-y: auto) then overflows without
+        // being keyboard focusable, which axe reports as scrollable-region-focusable. That is a
+        // real violation we do not own, tracked in
+        // https://github.com/elastic/kibana/issues/308633. Exclude only the legend so the flyout
+        // itself stays covered, and drop the exclusion once the issue is fixed.
+        const { violations } = await page.checkA11y({
+          exclude: [...DASHBOARD_A11Y_EXCLUDE, CHARTS_LEGEND_A11Y_EXCLUDE],
+        });
+        expect(violations).toStrictEqual([]);
+      });
 
       await spaceTest.step('apply custom time range and verify badge', async () => {
         await pageObjects.dashboard.openDatePickerQuickMenu();

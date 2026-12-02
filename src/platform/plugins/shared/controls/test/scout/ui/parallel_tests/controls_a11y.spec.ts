@@ -11,16 +11,16 @@ import { findImportedSavedObjectId, spaceTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import {
   ANIMALS_DATA_VIEW_TITLE,
+  CONTROLS_DASHBOARD_ARCHIVE,
   CONTROLS_DASHBOARD_TITLE,
-  DASHBOARD_SAVED_SEARCH_ARCHIVE,
   SIDE_NAV_A11Y_EXCLUDE,
 } from '../constants';
 
 let controlsDashboardId = '';
 
-spaceTest.describe('Dashboard controls - accessibility', { tag: tags.deploymentAgnostic }, () => {
+spaceTest.describe('Controls - accessibility', { tag: tags.deploymentAgnostic }, () => {
   spaceTest.beforeAll(async ({ scoutSpace }) => {
-    const imported = await scoutSpace.savedObjects.load(DASHBOARD_SAVED_SEARCH_ARCHIVE);
+    const imported = await scoutSpace.savedObjects.load(CONTROLS_DASHBOARD_ARCHIVE);
     controlsDashboardId = findImportedSavedObjectId(
       imported,
       'dashboard',

@@ -8,6 +8,7 @@
     "public/**/*",
     "public/**/*.json",
     "server/**/*",
+    "test/scout/**/*",
     "../../../../../typings/**/*",
     "./jest_setup.ts"
   ],
@@ -47,7 +48,8 @@
     "@kbn/esql",
     "@kbn/presentation-publishing-schemas",
     "@kbn/controls-renderer",
-    "@kbn/ui-callout"
+    "@kbn/ui-callout",
+    "@kbn/scout"
   ],
   "exclude": ["target/**/*"]
 }
