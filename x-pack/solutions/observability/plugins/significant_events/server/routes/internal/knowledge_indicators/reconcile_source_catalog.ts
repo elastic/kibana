@@ -431,19 +431,23 @@ export async function applySourceEnabled({
         cancelError = error;
       }
     }
-    await sourceKnowledgeState.runExclusive({
-      sourceId: source.id,
-      run: () =>
-        applySourceEnabled({
-          source,
-          kiClient,
-          onboardingClient,
-          getMaintenanceState,
-          request,
-          skipCancel: true,
-          skipRuleToggle,
-        }),
-    });
+    // The cancel already ran above, so the lease would only guard a rule toggle. Without one,
+    // taking it costs a read and two writes for nothing.
+    if (!skipRuleToggle) {
+      await sourceKnowledgeState.runExclusive({
+        sourceId: source.id,
+        run: () =>
+          applySourceEnabled({
+            source,
+            kiClient,
+            onboardingClient,
+            getMaintenanceState,
+            request,
+            skipCancel: true,
+            skipRuleToggle,
+          }),
+      });
+    }
     if (cancelError !== undefined) {
       throw cancelError;
     }

@@ -323,12 +323,28 @@ describe('reconcileSourceCatalog', () => {
     expect(cancelBySource).not.toHaveBeenCalled();
   });
 
-  it('cancels a disabled source that owns no rules without toggling rules', async () => {
+  it('cancels a disabled source that owns no rules without toggling rules or taking a second lease', async () => {
     const kiClient = makeKiClient([], []);
+    const disabled = makeSource({ id: 'disabled-source', enabled: false });
+    const sourceKnowledgeState: SourceKnowledgeStateClient = {
+      runExclusive: jest.fn(async ({ run }) =>
+        run(
+          { revision: disabled.esql_updated_at, onboardingScheduled: false, lease: null },
+          jest.fn()
+        )
+      ),
+      write: jest.fn(),
+      retire: jest.fn(),
+      listSourceIds: jest.fn(),
+    };
     await reconcileSourceCatalog({
-      sourcesClient: makeSourcesClient([makeSource({ id: 'disabled-source', enabled: false })]),
+      sourcesClient: {
+        ...makeSourcesClient([disabled]),
+        get: jest.fn(async () => ({ source: disabled })),
+      } as unknown as SourcesClient,
       kiClient,
       onboardingClient: onboardingWithRuns(['disabled-source-slug']),
+      sourceKnowledgeState,
       maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
       request,
     });
@@ -339,6 +355,8 @@ describe('reconcileSourceCatalog', () => {
       request,
     });
     expect(kiClient.setSourceRulesEnabled).not.toHaveBeenCalled();
+    // Only the revision reconcile locks: with no rule to toggle, the second lease guards nothing.
+    expect(sourceKnowledgeState.runExclusive).toHaveBeenCalledTimes(1);
   });
 
   it('leaves a disabled source alone when it has no running execution and no rules', async () => {
