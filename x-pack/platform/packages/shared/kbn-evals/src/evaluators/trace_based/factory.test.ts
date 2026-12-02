@@ -86,11 +86,22 @@ describe('createTraceBasedEvaluator', () => {
         },
       }).evaluate({ input: {}, output: { traceId, traceIds }, expected: {}, metadata: {} });
 
+    const isTraceCount = (query: string) => query.includes('COUNT_DISTINCT(trace.id)');
+    // The metric query scores 42; the trace-count query reports `indexed` traces per attempt.
+    const mockIndexedTraces = (...indexed: number[]) => {
+      let attempt = 0;
+      (mockEsClient.esql.query as jest.Mock).mockImplementation(async ({ query }) =>
+        isTraceCount(query)
+          ? {
+              columns: [{ name: 'indexed', type: 'long' }],
+              values: [[indexed[Math.min(attempt++, indexed.length - 1)]]],
+            }
+          : { columns: [{ name: 'result', type: 'number' }], values: [[42]] }
+      );
+    };
+
     beforeEach(() => {
-      (mockEsClient.esql.query as jest.Mock).mockResolvedValue({
-        columns: [{ name: 'result', type: 'number' }],
-        values: [[42]],
-      });
+      mockIndexedTraces(2);
     });
 
     it('queries every trace of the run', async () => {
@@ -100,6 +111,45 @@ describe('createTraceBasedEvaluator', () => {
       expect(mockEsClient.esql.query as jest.Mock).toHaveBeenCalledWith({
         query: `FROM traces-* | WHERE trace.id IN ("${OTHER_TRACE_ID}", "${VALID_TRACE_ID}")`,
       });
+    });
+
+    it('retries until every trace of the run is indexed', async () => {
+      mockIndexedTraces(1, 2);
+
+      const promise = evaluateAll([OTHER_TRACE_ID, VALID_TRACE_ID]);
+      await exhaustRetries();
+      const result = await promise;
+
+      expect(result.score).toBe(42);
+      expect(result.label).toBeUndefined();
+      const countQueries = (mockEsClient.esql.query as jest.Mock).mock.calls.filter(([{ query }]) =>
+        isTraceCount(query)
+      );
+      expect(countQueries).toHaveLength(2);
+    });
+
+    it('flags the score as potentially incomplete when a trace never indexes', async () => {
+      mockIndexedTraces(1);
+
+      const promise = evaluateAll([OTHER_TRACE_ID, VALID_TRACE_ID]);
+      await exhaustRetries();
+      const result = await promise;
+
+      expect(result.score).toBe(42);
+      expect(result.label).toBe('potentially_incomplete');
+    });
+
+    it('does not count traces for a single-trace run', async () => {
+      await evaluateAll([VALID_TRACE_ID]);
+
+      expect(mockEsClient.esql.query as jest.Mock).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects an invalid traceId even when traceIds are valid', async () => {
+      const result = await evaluateAll([VALID_TRACE_ID], 'bad" OR true OR "');
+
+      expect(result.label).toBe('error');
+      expect(mockEsClient.esql.query as jest.Mock).not.toHaveBeenCalled();
     });
 
     it('keeps the single-trace query when the run has one trace', async () => {

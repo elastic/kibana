@@ -103,7 +103,8 @@ export function createTraceBasedEvaluator({
       }
 
       const evaluatedTraceIds: unknown[] = traceIds.length > 0 ? traceIds : [traceId];
-      const isTraceIdValid = evaluatedTraceIds.every(
+      // Single-trace queries still interpolate `traceId`, so it is validated along with the list.
+      const isTraceIdValid = [traceId, ...evaluatedTraceIds].every(
         (id) => typeof id === 'string' && isValidTraceId(id)
       );
       if (!isTraceIdValid) {
@@ -150,6 +151,14 @@ export function createTraceBasedEvaluator({
         return NOT_REPORTED;
       }
 
+      // Rounds export independently, so a multi-round sum is only complete once every trace is in.
+      async function countIndexedTraces(): Promise<number> {
+        const { values } = await runQuery(
+          `FROM traces-* | WHERE ${traceIdFilter(ids)} | STATS indexed = COUNT_DISTINCT(trace.id)`
+        );
+        return Number(values?.[0]?.[0] ?? 0);
+      }
+
       async function fetchStats(): Promise<number | typeof NOT_REPORTED> {
         lastResponse = undefined;
 
@@ -184,6 +193,12 @@ export function createTraceBasedEvaluator({
           throw new Error(`${name} result looks incomplete (value: ${result}), retrying`);
         }
 
+        if (ids.length > 1) {
+          const indexed = await countIndexedTraces();
+          if (indexed < ids.length) {
+            throw new Error(`${name} found ${indexed} of ${ids.length} traces indexed, retrying`);
+          }
+        }
 
         return result as number;
       }

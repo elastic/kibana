@@ -65,10 +65,12 @@ describe('createEstimatedCostEvaluator', () => {
   let mockEsClient: jest.Mocked<EsClient>;
   let mockLog: jest.Mocked<ToolingLog>;
 
-  const evaluate = () =>
+  const evaluate = (
+    output: { traceId: string; traceIds?: string[] } = { traceId: VALID_TRACE_ID }
+  ) =>
     createEstimatedCostEvaluator({ traceEsClient: mockEsClient, log: mockLog }).evaluate({
       input: {},
-      output: { traceId: VALID_TRACE_ID },
+      output,
       expected: {},
       metadata: {},
     });
@@ -115,6 +117,27 @@ describe('createEstimatedCostEvaluator', () => {
     expect(result.explanation).toContain(FLASH_LITE);
     expect(result.metadata?.models).toHaveLength(2);
     expect(queryMock()).toHaveBeenCalledTimes(1);
+  });
+
+  it('prices every round of a multi-round run', async () => {
+    const firstRound = 'b7ad6b7169203331b7ad6b7169203331';
+    queryMock().mockImplementation(async ({ query }: { query: string }) =>
+      query.includes('COUNT_DISTINCT(trace.id)')
+        ? { columns: [{ name: 'indexed', type: 'long' }], values: [[2]] }
+        : { columns: COLUMNS, values: [chat(SOL, { input: 2_000_000, output: 200_000 })] }
+    );
+
+    const result = await evaluate({
+      traceId: VALID_TRACE_ID,
+      traceIds: [firstRound, VALID_TRACE_ID],
+    });
+
+    // Both rounds' usage: 2 * 7.5 + 0.2 * 42 = 23.4
+    expect(result.score).toBeCloseTo(23.4);
+    expect(result.label).toBeUndefined();
+    expect(queryMock().mock.calls[0][0].query).toContain(
+      `trace.id IN ("${firstRound}", "${VALID_TRACE_ID}")`
+    );
   });
 
   it('prices cache reads at the cached input rate', async () => {
