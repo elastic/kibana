@@ -37,26 +37,7 @@ export ELASTICSEARCH_GIT_COMMIT
 ELASTICSEARCH_GIT_COMMIT_SHORT="$(git rev-parse --short HEAD)"
 export ELASTICSEARCH_GIT_COMMIT_SHORT
 
-# These turn off automation in the Elasticsearch repo
-export BUILD_NUMBER=""
-export JENKINS_URL=""
-export BUILD_URL=""
-export JOB_NAME=""
-export NODE_NAME=""
-
-export JAVA_VERSION="$(grep '^ES_BUILD_JAVA' .ci/java-versions.properties | sed 's/ES_BUILD_JAVA=openjdk//')"
-if [[ -z "$JAVA_VERSION" ]]; then
-  echo "No ES_BUILD_JAVA version found."
-  exit 1
-fi
-
-export JAVA_HOME=$(update-alternatives --list java | grep "java-$JAVA_VERSION-openjdk" | sed 's#/bin/java$##')
-if [[ -z "$JAVA_HOME" ]]; then
-  echo "No compatible JDK found.  Ensure openjdk-$JAVA_VERSION is installed."
-  exit 1
-fi
-
-export PATH="$JAVA_HOME/bin:$PATH"
+source "$BUILDKITE_BUILD_CHECKOUT_PATH/.buildkite/scripts/steps/es_snapshots/es_build_env.sh"
 export DOCKER_BUILDKIT=1
 
 # The Elasticsearch Dockerfile needs to be built with root privileges, but Docker on our servers is running using a non-root user
