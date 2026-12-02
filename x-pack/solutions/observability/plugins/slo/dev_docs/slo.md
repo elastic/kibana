@@ -144,6 +144,31 @@ The default settings should be sufficient for most users, but if needed, the fol
 - **preventInitialBackfill**: A boolean preventing the backfill of the entire lookback window defined on the SLO. Useful for performance reason.
 - **syncField**: The field to use for syncing the source data with the transform. Default to the sli timestampField. It is highly recommended to use an `event.ingested` or similar field.
 
+## SLI retention
+
+SLI retention deletes the SLI data older than a retention period. It is a global SLO setting, shared by every space, and is **disabled by default**. It requires a platinum license.
+
+### Setting the retention period
+
+- **Global SLO settings**: the **Global** tab of the SLO settings page, or `PUT /api/observability/slo_settings/global` with `{ "sliRetention": { "enabled": true, "periodDays": 365 } }`. Requires SLO `All` on all spaces and the `delete_index` privilege on `.slo-observability.sli-*`.
+- **`kibana.yml` override**: `xpack.slo.sliRetention: { enabled: true, periodDays: 365 }`. When set, it takes precedence over the stored setting, the API rejects updates, and the UI is read-only. Set the same value on every Kibana node: the task applies the value of the node it runs on.
+
+The retention period is a number of days between 180 and 3650, 365 by default.
+
+### What gets deleted
+
+The `slo:sli-retention-task` task runs once a day as the `kibana_system` user. On each run, it reads the effective setting (the `kibana.yml` override, else the stored setting, else the default) and does nothing when SLI retention is disabled.
+
+When enabled, it deletes the dated SLI indices (`.slo-observability.sli-v3.x.YYYY-MM-DD`) of every `v3.x` resources version whose whole period ends before `now - retention period`. The index name does not tell its rounding, so the period end is conservative:
+
+- an index dated on the 1st of a month may hold the whole month: its period ends at the start of the next month;
+- any other index may hold a week: its period ends 7 days after its date.
+
+Whole indices are deleted, never single documents. The base SLI indices, the summary, temporary summary and composite summary indices, and the health data stream are never deleted.
+
+> [!WARNING]
+> The first run after enabling SLI retention, or after decreasing the retention period, deletes data within 24 hours. Deleted SLI data cannot be recovered.
+
 ## Example
 
 ### Availability

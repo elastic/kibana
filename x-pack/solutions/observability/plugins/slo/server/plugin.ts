@@ -60,6 +60,7 @@ import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_
 import { HealthScanTask } from './services/tasks/health_scan_task/health_scan_task';
 import { OrphanSummaryCleanupTask } from './services/tasks/orphan_summary_cleanup_task/orphan_summary_cleanup_task';
 import { ResourcesReconcileTask } from './services/tasks/resources_reconcile_task/resources_reconcile_task';
+import { SliRetentionTask } from './services/tasks/sli_retention_task/sli_retention_task';
 import { StaleInstancesCleanupTask } from './services/tasks/stale_instances_cleanup_task/stale_instances_cleanup_task';
 import { TempSummaryCleanupTask } from './services/tasks/temp_summary_cleanup_task/temp_summary_cleanup_task';
 import { createTransformGenerators } from './services/transform_generators';
@@ -88,6 +89,7 @@ export class SLOPlugin implements Plugin<
   private staleInstancesCleanupTask?: StaleInstancesCleanupTask;
   private compositeSloSummaryTask?: CompositeSloSummaryTask;
   private resourcesReconcileTask?: ResourcesReconcileTask;
+  private sliRetentionTask?: SliRetentionTask;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.logger = this.initContext.logger.get();
@@ -342,6 +344,13 @@ export class SLOPlugin implements Plugin<
       resourceInstallState,
     });
 
+    this.sliRetentionTask = new SliRetentionTask({
+      core,
+      taskManager: plugins.taskManager,
+      logFactory: this.initContext.logger,
+      config: this.config,
+    });
+
     new BulkDeleteTask({
       core,
       taskManager: plugins.taskManager,
@@ -372,6 +381,7 @@ export class SLOPlugin implements Plugin<
     this.staleInstancesCleanupTask?.start(plugins).catch(() => {});
     this.compositeSloSummaryTask?.start(plugins).catch(() => {});
     this.resourcesReconcileTask?.start(plugins).catch(() => {});
+    this.sliRetentionTask?.start(plugins).catch(() => {});
 
     return {
       getSloClientWithRequest: async (request: KibanaRequest) => {
