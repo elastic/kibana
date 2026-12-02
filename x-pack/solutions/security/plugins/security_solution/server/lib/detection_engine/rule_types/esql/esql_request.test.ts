@@ -6,7 +6,9 @@
  */
 
 import { performEsqlRequest } from './esql_request';
+import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { ruleExecutionLogMock } from '../../rule_monitoring/mocks';
 
 const columns = [
   { name: '_id', type: 'keyword' as const },
@@ -137,19 +139,47 @@ describe('performEsqlRequest', () => {
     asyncQueryMock.mockResolvedValue(mockSubmitResponse);
     asyncQueryGetMock.mockResolvedValue(mockSubmitResponse);
     shouldStopExecution.mockReturnValue(true);
+    const ruleExecutionLogger = ruleExecutionLogMock.forExecutors.create();
 
     const waitForPerformEsql = performEsqlRequest({
       esClient,
       requestBody,
       requestQueryParams,
       shouldStopExecution,
+      ruleExecutionLogger,
     }).catch((error) => {
       expect(error.message).toBe('Rule execution cancelled due to timeout');
     });
 
     await jest.advanceTimersByTimeAsync(15000);
     await waitForPerformEsql;
-    expect.assertions(1);
+    expect(ruleExecutionLogger.error).toHaveBeenCalledWith(
+      'Error while performing ES|QL search: Rule execution cancelled due to timeout'
+    );
+    expect.assertions(2);
+  });
+
+  it('logs the abort error with its prefix and rethrows it when the framework cancels the request', async () => {
+    // Thrown by the Alerting Framework's scoped cluster client when Task Manager cancels the run
+    asyncQueryMock.mockRejectedValueOnce(
+      new Error('ES|QL search has been aborted due to cancelled execution')
+    );
+    const ruleExecutionLogger = ruleExecutionLogMock.forExecutors.create();
+
+    await expect(
+      performEsqlRequest({
+        esClient,
+        requestBody,
+        requestQueryParams,
+        shouldStopExecution,
+        ruleExecutionLogger,
+      })
+    ).rejects.toThrow('ES|QL search has been aborted due to cancelled execution');
+
+    expect(ruleExecutionLogger.error).toHaveBeenCalledWith(
+      'Error while performing ES|QL search: ES|QL search has been aborted due to cancelled execution'
+    );
+    expect(asyncQueryDeleteMock).not.toHaveBeenCalled();
   });
 
   it('deletes query if error happens during polling', async () => {
@@ -178,5 +208,20 @@ describe('performEsqlRequest', () => {
     expect(asyncQueryDeleteMock).toHaveBeenCalledWith({ id: 'QUERY-ID' });
 
     expect.assertions(2);
+  });
+
+  it('rethrows a response size error without logging it as an error', async () => {
+    const ruleExecutionLogger = ruleExecutionLogMock.forExecutors.create();
+    const sizeError = new errors.RequestAbortedError(
+      'The content length (104864532) is bigger than the maximum allowed string (104857600)'
+    );
+    asyncQueryMock.mockRejectedValueOnce(sizeError);
+
+    await expect(
+      performEsqlRequest({ esClient, requestBody, ruleExecutionLogger, shouldStopExecution })
+    ).rejects.toBe(sizeError);
+
+    expect(ruleExecutionLogger.error).not.toHaveBeenCalled();
+    expect(ruleExecutionLogger.debug).toHaveBeenCalled();
   });
 });

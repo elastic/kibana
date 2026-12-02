@@ -94,6 +94,28 @@ steps:
       entry_point: '${{ inputs.entry_point }}'
       alert_rule_type: '${{ inputs.alert_rule_type }}'
 
+  # First rounds also say how the knowledge the agent opened, Wiki pages, Semantic Memories and
+  # Decision Trees, shaped the investigation. A judge is skipped when its kind was never opened.
+  - name: score_knowledge_use
+    type: nightshift.onlineEvals.score
+    if: "${{ inputs.round_kind == 'initial' }}"
+    with:
+      investigation_id: '{{ inputs.investigation_id }}'
+      round_id: '{{ inputs.round_id }}'
+      round_kind: '{{ inputs.round_kind }}'
+      graded_report: first_round
+      evaluator_set: knowledge_use
+      evaluators:
+        - name: nightshift_wiki_pages_read
+        - name: nightshift_wiki_page_influence
+        - name: nightshift_memory_influence
+        - name: nightshift_decision_tree_influence
+      investigation_started_at: '{{ inputs.investigation_started_at }}'
+      investigation_ended_at: '${{ inputs.investigation_ended_at }}'
+      investigation_execution_id: '${{ inputs.investigation_execution_id }}'
+      entry_point: '${{ inputs.entry_point }}'
+      alert_rule_type: '${{ inputs.alert_rule_type }}'
+
   # An alert recovery grades the first round against the recovery round's conclusion, the ground
   # truth. The recovery round's own analysis is graded by the step after this one.
   - name: score_alert_outcome

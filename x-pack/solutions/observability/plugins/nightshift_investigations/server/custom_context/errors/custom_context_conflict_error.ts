@@ -5,9 +5,14 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 export class CustomContextConflictError extends Error {
   constructor() {
-    super('Custom context was modified by someone else. Reload and try again.');
+    super(
+      i18n.translate('xpack.nightshiftInvestigations.errors.customContextConflict', {
+        defaultMessage: 'Custom context was modified by someone else. Reload and try again.',
+      })
+    );
     this.name = 'CustomContextConflictError';
   }
 }
