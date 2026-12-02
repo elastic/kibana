@@ -1925,7 +1925,7 @@ describe('AiIndexDetailPage', () => {
           'Not connected'
         );
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toHaveTextContent(
-          'run a short example conversation'
+          'ask the user for one thing about this project'
         );
       });
 
@@ -1960,7 +1960,7 @@ describe('AiIndexDetailPage', () => {
         ).not.toBeInTheDocument();
         expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).not.toHaveTextContent(
-          'run a short example conversation'
+          'ask the user for one thing about this project'
         );
       });
 

@@ -50,19 +50,17 @@ describe('buildAiIndexOnboardingPrompt', () => {
     expect(prompt).not.toContain('confirm a real field list comes back');
   });
 
-  it('hooks up memory and asks for a first conversation, only with memory on', () => {
+  it('asks the agent to save a first memory from the user, only with memory on', () => {
     const withMemory = buildAiIndexOnboardingPrompt({ ...params, isMemoryEnabled: true });
     const withoutMemory = buildAiIndexOnboardingPrompt(params);
 
-    expect(withMemory).toContain('hook up memory');
-    expect(withMemory).toContain('pass `my-ai-index` in `aiIndexIds`');
+    expect(withMemory).toContain(
+      'ask the user for one thing about this project that is worth remembering for later work'
+    );
+    expect(withMemory).toContain('Save the answer with `platform_context_engine_remember`.');
+    expect(withMemory).toContain('Do not save made-up or test content.');
+    expect(withMemory).toContain('If the call fails, tell the user why.');
     expect(withMemory).not.toContain('memory.session');
-    expect(withMemory).toContain('Do not save a made-up or test memory.');
-    expect(withMemory).toContain('the Kibana page is waiting for them to test you out');
-    expect(withMemory).toContain('run a short example conversation');
-    expect(withMemory).toContain('Wait for the user to run that conversation before you go on');
-    expect(withMemory).toContain('If the remember call fails, tell the user why');
-    expect(withoutMemory).not.toContain('hook up memory');
-    expect(withoutMemory).not.toContain('run a short example conversation');
+    expect(withoutMemory).not.toContain('ask the user for one thing about this project');
   });
 });

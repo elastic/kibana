@@ -214,7 +214,7 @@ export const ConnectAgentPanel = ({
                   ) : (
                     <FormattedMessage
                       id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.descriptionWithFirstMemory"
-                      defaultMessage="Paste this prompt into Claude Code, Cursor, Codex, or another coding agent. It explains this AI index and its APIs, sets up memory, and asks you to run a first conversation. The agent shows as connected when its first memory arrives."
+                      defaultMessage="Paste this prompt into Claude Code, Cursor, Codex, or another coding agent. It explains this AI index and its APIs, and asks you one thing about this project to save as its first memory. The agent shows as connected when its first memory arrives."
                     />
                   )}
                 </p>

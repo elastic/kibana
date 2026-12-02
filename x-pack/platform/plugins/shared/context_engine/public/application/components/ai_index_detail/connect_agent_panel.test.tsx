@@ -79,14 +79,14 @@ describe('ConnectAgentPanel', () => {
     expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
   });
 
-  it('explains the first conversation when it can track the agent', () => {
+  it('explains the first memory when it can track the agent', () => {
     const aiIndexId = nextAiIndexId();
     renderWithProviders(
       <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
     );
 
     expect(
-      screen.getByText(/sets up memory, and asks you to run a first conversation/)
+      screen.getByText(/asks you one thing about this project to save as its first memory/)
     ).toBeInTheDocument();
   });
 

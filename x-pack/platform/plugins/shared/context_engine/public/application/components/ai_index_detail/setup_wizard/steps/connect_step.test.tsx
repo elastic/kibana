@@ -38,7 +38,7 @@ describe('connectStep content', () => {
 
     const codeBlock = screen.getByTestId('contextOnboardingPromptCodeBlock');
     expect(codeBlock).toHaveTextContent('"my-ai-index" AI index');
-    expect(codeBlock).toHaveTextContent('run a short example conversation');
+    expect(codeBlock).toHaveTextContent('ask the user for one thing about this project');
     expect(screen.getByTestId('contextSetupWizardSkip')).toBeInTheDocument();
     expect(screen.queryByTestId('contextSetupWizardContinue')).not.toBeInTheDocument();
   });
@@ -74,7 +74,7 @@ describe('connectStep content', () => {
 
     expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).not.toHaveTextContent(
-      'run a short example conversation'
+      'ask the user for one thing about this project'
     );
 
     fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
