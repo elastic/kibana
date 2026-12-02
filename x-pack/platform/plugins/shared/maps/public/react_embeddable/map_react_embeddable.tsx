@@ -74,7 +74,8 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
     // eslint-disable-next-line prefer-const
     let api: MapApi | undefined;
     const getApi = () => api;
-    const sharingSavedObjectProps = savedMap.getSharingSavedObjectProps();
+    const resolve = savedMap.getResolve();
+    const sourceId = savedMap.getSavedObjectId();
     const spaces = getSpacesApi();
     const controlledBy = getControlledBy(uuid);
     const titleManager = initializeTitleManager(state);
@@ -220,9 +221,7 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
           };
         }, []);
 
-        return sharingSavedObjectProps &&
-          spaces &&
-          sharingSavedObjectProps?.outcome === 'conflict' ? (
+        return resolve && spaces && resolve.outcome === 'conflict' ? (
           <div className="mapEmbeddedError">
             <EuiEmptyPrompt
               iconType="warning"
@@ -230,7 +229,7 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
               data-test-subj="embeddable-maps-failure"
               body={spaces.ui.components.getEmbeddableLegacyUrlConflict({
                 targetType: MAP_SAVED_OBJECT_TYPE,
-                sourceId: sharingSavedObjectProps.sourceId!,
+                sourceId: sourceId!,
               })}
             />
           </div>

@@ -89,6 +89,7 @@ describe('control order after saving a Discover session', () => {
       get: jest.fn(),
       create: jest.fn(),
       upsert: jest.fn().mockResolvedValue(savedResponse),
+      delete: jest.fn(),
     };
     const discoverSessionService = createDiscoverSessionService({ apiClient });
     jest
