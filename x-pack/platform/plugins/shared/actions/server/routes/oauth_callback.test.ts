@@ -339,30 +339,29 @@ describe('oauthCallbackRoute', () => {
     );
   });
 
-  it.each([
-    'https://attacker.example.com/',
-    'https://user@kibana.example.com/',
-    'not a url',
-  ])('rejects invalid stored return URL %s before token exchange', async (kibanaReturnUrl) => {
-    mockOAuthStateClientInstance.get.mockResolvedValue({
-      id: 'state-id',
-      connectorId: 'connector-1',
-      kibanaReturnUrl,
-      createdBy: 'test-profile-uid',
-    });
-    const [, handler] = registerRoute();
-    const req = httpServerMock.createKibanaRequest({
-      query: { code: 'auth-code', state: 'valid-state' },
-    });
-    const res = httpServerMock.createResponseFactory();
-    await handler(createMockContext(), req, res);
-    expect(res.redirected).not.toHaveBeenCalled();
-    expect(res.ok).toHaveBeenCalledWith(
-      expect.objectContaining({ body: expect.stringContaining('Invalid OAuth return URL') })
-    );
-    expect(mockRequestOAuthAuthorizationCodeToken).not.toHaveBeenCalled();
-    expect(mockRequestEarsToken).not.toHaveBeenCalled();
-  });
+  it.each(['https://attacker.example.com/', 'https://user@kibana.example.com/', 'not a url'])(
+    'rejects invalid stored return URL %s before token exchange',
+    async (kibanaReturnUrl) => {
+      mockOAuthStateClientInstance.get.mockResolvedValue({
+        id: 'state-id',
+        connectorId: 'connector-1',
+        kibanaReturnUrl,
+        createdBy: 'test-profile-uid',
+      });
+      const [, handler] = registerRoute();
+      const req = httpServerMock.createKibanaRequest({
+        query: { code: 'auth-code', state: 'valid-state' },
+      });
+      const res = httpServerMock.createResponseFactory();
+      await handler(createMockContext(), req, res);
+      expect(res.redirected).not.toHaveBeenCalled();
+      expect(res.ok).toHaveBeenCalledWith(
+        expect.objectContaining({ body: expect.stringContaining('Invalid OAuth return URL') })
+      );
+      expect(mockRequestOAuthAuthorizationCodeToken).not.toHaveBeenCalled();
+      expect(mockRequestEarsToken).not.toHaveBeenCalled();
+    }
+  );
 
   it('exchanges code for tokens and redirects on success', async () => {
     const credentialMutationOrder: string[] = [];

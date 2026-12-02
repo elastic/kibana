@@ -137,7 +137,8 @@ describe('HTTP response log redaction', () => {
         security: { authz: { enabled: false, reason: 'test' } },
         options: { access: 'internal', httpResponseLogRedact: redact },
       },
-      (_context, _req, res) => res.redirected({ headers: { location: '/next?code=redirect-secret' } })
+      (_context, _req, res) =>
+        res.redirected({ headers: { location: '/next?code=redirect-secret' } })
     );
     const { registerRouter, server: innerServer } = await server.setup({ config$ });
     registerRouter(router);
