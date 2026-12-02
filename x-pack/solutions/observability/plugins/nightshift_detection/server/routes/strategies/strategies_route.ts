@@ -58,9 +58,11 @@ export class StrategiesRoute extends BaseEngineRoute {
 
   protected async execute(): Promise<IKibanaResponse> {
     const spaceId = this.getSpaceId();
+    const binding = await this.lookUpBinding(spaceId);
     const [health, rules] = await Promise.all([
-      this.health.getHealth({ spaceId, now: Date.now() }),
-      this.readRules(spaceId),
+      // The strategies' health doesn't depend on the binding, so a failed lookup doesn't fail it.
+      this.health.getHealth({ spaceId, now: Date.now(), isSetUp: binding === 'bound' }),
+      this.readRules({ spaceId, binding }),
     ]);
 
     return this.ctx.response.ok({
@@ -72,17 +74,38 @@ export class StrategiesRoute extends BaseEngineRoute {
     });
   }
 
+  /** From the binding, not from the health status, which a paused space would hide. */
+  private async lookUpBinding(spaceId: string): Promise<'bound' | 'unbound' | 'failed'> {
+    try {
+      const accountId = await this.account.getDetectionEngineAccountId({ spaceId });
+      return accountId === undefined ? 'unbound' : 'bound';
+    } catch (error) {
+      this.logger.warn(
+        `Could not look up the detection account of space [${spaceId}]: ${getErrorMessage(error)}`
+      );
+      return 'failed';
+    }
+  }
+
   /**
    * The space's managed rules, read as its detection service account, or why they can't be: a
    * failed read still leaves the strategies and their health worth answering with.
    */
-  private async readRules(spaceId: string): Promise<ManagedRule[] | RulesUnavailableReason> {
-    try {
-      // From the binding, not from the health status, which a paused space would hide.
-      if ((await this.account.getDetectionEngineAccountId({ spaceId })) === undefined) {
-        return 'not_set_up';
-      }
+  private async readRules({
+    spaceId,
+    binding,
+  }: {
+    spaceId: string;
+    binding: 'bound' | 'unbound' | 'failed';
+  }): Promise<ManagedRule[] | RulesUnavailableReason> {
+    if (binding === 'unbound') {
+      return 'not_set_up';
+    }
+    if (binding === 'failed') {
+      return 'unavailable';
+    }
 
+    try {
       return await this.account.asDetectionEngineAccount({
         request: this.request,
         spaceId,

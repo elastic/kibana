@@ -26,42 +26,98 @@ const HEALTH: StrategyHealth = {
   last_run_notes: [],
 };
 
+const createRoute = ({
+  spaceId = 'default',
+  account,
+  getHealth = jest.fn(async () => ({ strategies: [HEALTH] })),
+}: {
+  spaceId?: string;
+  account: Partial<DetectionAccountService>;
+  getHealth?: jest.Mock;
+}) => {
+  const response = httpServerMock.createResponseFactory();
+  const logger = loggingSystemMock.createLogger();
+  const route = new StrategiesRoute(
+    {
+      response,
+      availability: { isAvailable: async () => true },
+      getSpaceId: () => spaceId,
+    } as unknown as EngineRouteContext,
+    httpServerMock.createKibanaRequest(),
+    new StrategyCatalog([createTestStrategy()]),
+    { getHealth } as unknown as EngineHealthService,
+    account as DetectionAccountService,
+    {
+      run: async ({ fn }: { fn: (scope: unknown) => unknown }) =>
+        fn({ get: () => ({ listManaged: async () => [] }) }),
+    } as unknown as AccountScope,
+    logger
+  );
+  return { route, response, logger, getHealth };
+};
+
+const strategiesWithoutRules = (reason: string) => ({
+  body: {
+    rules_unavailable_reason: reason,
+    strategies: [expect.objectContaining({ id: TEST_STRATEGY_ID, rules: null, health: HEALTH })],
+  },
+});
+
 describe('StrategiesRoute', () => {
   // Credentials that can't be minted, an Alerting refusal or too many rules all fail the read.
   it('answers with the strategies and their health when the rules cannot be read', async () => {
-    const response = httpServerMock.createResponseFactory();
-    const logger = loggingSystemMock.createLogger();
-    const route = new StrategiesRoute(
-      {
-        response,
-        availability: { isAvailable: async () => true },
-        getSpaceId: () => 'default',
-      } as unknown as EngineRouteContext,
-      httpServerMock.createKibanaRequest(),
-      new StrategyCatalog([createTestStrategy()]),
-      { getHealth: async () => ({ strategies: [HEALTH] }) } as unknown as EngineHealthService,
-      {
+    const { route, response, logger } = createRoute({
+      account: {
         getDetectionEngineAccountId: async () => 'nightshift_detection',
         asDetectionEngineAccount: async () => {
           throw new Error('Alerting refused the read');
         },
-      } as unknown as DetectionAccountService,
-      {} as AccountScope,
-      logger
-    );
+      },
+    });
 
     await route.handle();
 
-    expect(response.ok).toHaveBeenCalledWith({
-      body: {
-        rules_unavailable_reason: 'unavailable',
-        strategies: [
-          expect.objectContaining({ id: TEST_STRATEGY_ID, rules: null, health: HEALTH }),
-        ],
-      },
-    });
+    expect(response.ok).toHaveBeenCalledWith(strategiesWithoutRules('unavailable'));
     expect(logger.warn).toHaveBeenCalledWith(
       'Could not read the detection rules of space [default]: Alerting refused the read'
     );
+  });
+
+  it('answers with the strategies and their health when the binding lookup fails', async () => {
+    const { route, response, getHealth } = createRoute({
+      account: {
+        getDetectionEngineAccountId: async () => {
+          throw new Error('lookup failed');
+        },
+      },
+    });
+
+    await route.handle();
+
+    expect(response.ok).toHaveBeenCalledWith(strategiesWithoutRules('unavailable'));
+    expect(getHealth).toHaveBeenCalledWith(expect.objectContaining({ isSetUp: false }));
+  });
+
+  // A hard-coded default space would read another space's rules.
+  it('reads the rules as the account of the requested space', async () => {
+    const asDetectionEngineAccount = jest.fn(
+      async ({ fn }: { fn: (request: unknown) => unknown }) => fn({})
+    );
+    const { route, response } = createRoute({
+      spaceId: 'other',
+      account: {
+        getDetectionEngineAccountId: async () => 'nightshift_detection',
+        asDetectionEngineAccount: asDetectionEngineAccount as never,
+      },
+    });
+
+    await route.handle();
+
+    expect(asDetectionEngineAccount).toHaveBeenCalledWith(
+      expect.objectContaining({ spaceId: 'other' })
+    );
+    expect(response.ok).toHaveBeenCalledWith({
+      body: expect.not.objectContaining({ rules_unavailable_reason: expect.anything() }),
+    });
   });
 });
