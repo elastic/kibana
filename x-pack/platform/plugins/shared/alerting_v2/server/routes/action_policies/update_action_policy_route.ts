@@ -22,6 +22,7 @@ import { updateActionPolicyOasExamples } from './update_action_policy_oas_exampl
 import { AlertingRouteContext } from '../alerting_route_context';
 import { ALERTING_V2_ACTION_POLICY_API_PATH } from '../constants';
 import {
+  ACTION_POLICY_API_KEY_DESCRIPTION,
   ACTION_POLICY_LICENSE_FORBIDDEN_DESCRIPTION,
   ACTION_POLICY_NOT_FOUND_DESCRIPTION,
   ACTION_POLICY_VERSION_CONFLICT_DESCRIPTION,
@@ -48,7 +49,7 @@ export class UpdateActionPolicyRoute extends BaseAlertingRoute {
     access: 'public' as const,
     availability: { stability: 'stable', since: '9.6.0' },
     summary: 'Partially update an action policy.',
-    description: ACTION_POLICY_PATCH_SEMANTICS_DESCRIPTION,
+    description: `${ACTION_POLICY_PATCH_SEMANTICS_DESCRIPTION} ${ACTION_POLICY_API_KEY_DESCRIPTION}`,
     oasOperationObject: updateActionPolicyOasExamples,
   } as const;
   static schemas = {

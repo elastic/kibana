@@ -18,6 +18,7 @@ import { AlertingRouteContext } from '../alerting_route_context';
 import { ALERTING_V2_ACTION_POLICY_API_PATH } from '../constants';
 import { INVALID_SCHEMA_OR_PARAMETERS_DESCRIPTION } from '../route_descriptions';
 import {
+  ACTION_POLICY_API_KEY_DESCRIPTION,
   ACTION_POLICY_NOT_FOUND_DESCRIPTION,
   ACTION_POLICY_VERSION_CONFLICT_DESCRIPTION,
 } from './action_policy_route_descriptions';
@@ -36,7 +37,7 @@ export class UpdateActionPolicyApiKeyRoute extends BaseAlertingRoute {
     access: 'public' as const,
     availability: { stability: 'stable', since: '9.6.0' },
     summary: 'Update an action policy API key',
-    description: 'Rotate the API key for an action policy.',
+    description: `Rotate the API key for an action policy. ${ACTION_POLICY_API_KEY_DESCRIPTION}`,
     oasOperationObject: updateActionPolicyApiKeyOasExamples,
   } as const;
   static schemas = {

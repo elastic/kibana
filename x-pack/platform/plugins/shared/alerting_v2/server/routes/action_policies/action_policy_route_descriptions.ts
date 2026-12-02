@@ -17,5 +17,8 @@ export const ACTION_POLICY_VERSION_CONFLICT_DESCRIPTION =
 export const ACTION_POLICY_LICENSE_FORBIDDEN_DESCRIPTION =
   'Indicates the user does not have the required privileges, or the current license does not support action policies. Creating, updating, upserting, and enabling action policies requires an active Enterprise license. Reading, disabling, snoozing, deleting, and rotating the API key of an existing policy do not, so existing policies can still be maintained after a license lapses.';
 
+export const ACTION_POLICY_API_KEY_DESCRIPTION =
+  'The action policy gets a new API key based on the credentials of this request, and its destination workflows run with that key unless they run as a service account. If you authenticate with an Elasticsearch API key, the policy stores that key instead of creating its own, and Kibana does not invalidate it when the policy gets a new key later. Elastic Cloud API keys are not supported and return a `400` error.';
+
 export const ACTION_POLICY_UPSERT_CONFLICT_DESCRIPTION =
   'Indicates the action policy was created or updated concurrently by another caller.';
