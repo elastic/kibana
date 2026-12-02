@@ -1,5 +1,5 @@
 {
-  "sha1": "d8b5b9f17846545969a2c22ea8da97b04c5b5eab",
+  "sha1": "d2234d426c6e10b5b0c2416e076f17ef185443f1",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -358,6 +358,24 @@
       }
     },
     {
+      "id": "8556b3250071fcb-c97a4f21b65cf45",
+      "title": "Metrics in Discover - Grid Settings applies a percentile histogram chart end to end and persists it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/metrics_experience/ui/parallel_tests/grid_settings.spec.ts",
+        "line": 163,
+        "column": 33
+      }
+    },
+    {
       "id": "8556b3250071fcb-fbcaedd1b77b0da",
       "title": "Metrics in Discover - Grid Settings reflects a non-default grid setting in the URL",
       "expectedStatus": "passed",
@@ -371,7 +389,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/metrics_experience/ui/parallel_tests/grid_settings.spec.ts",
-        "line": 159,
+        "line": 222,
         "column": 17
       }
     },
@@ -389,8 +407,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/metrics_experience/ui/parallel_tests/grid_settings.spec.ts",
-        "line": 185,
-        "column": 11
+        "line": 245,
+        "column": 35
       }
     },
     {
@@ -407,8 +425,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/metrics_experience/ui/parallel_tests/grid_settings.spec.ts",
-        "line": 213,
-        "column": 17
+        "line": 275,
+        "column": 13
       }
     },
     {
@@ -425,8 +443,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/metrics_experience/ui/parallel_tests/grid_settings.spec.ts",
-        "line": 244,
-        "column": 9
+        "line": 303,
+        "column": 31
       }
     },
     {
@@ -443,8 +461,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/metrics_experience/ui/parallel_tests/grid_settings.spec.ts",
-        "line": 261,
-        "column": 69
+        "line": 323,
+        "column": 9
       }
     },
     {

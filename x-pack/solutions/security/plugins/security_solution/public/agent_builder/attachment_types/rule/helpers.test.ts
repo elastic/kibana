@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getSavedRuleId, isRuleDraftAttachment } from './helpers';
+import { getSavedRuleId, isLatestAttachmentVersion, isRuleDraftAttachment } from './helpers';
 import type { RuleAttachment } from './helpers';
 
 const ruleAttachment = (text: string, origin?: string): RuleAttachment => ({
@@ -32,11 +32,39 @@ describe('getSavedRuleId', () => {
 });
 
 describe('isRuleDraftAttachment', () => {
-  it('is true for the drafted rule attachment id', () => {
+  it('is true for a drafted rule attachment id', () => {
+    expect(isRuleDraftAttachment({ id: 'rule-draft-3f1c2a9e-0000-4000-8000-000000000001' })).toBe(
+      true
+    );
+  });
+
+  it('is true for the bare id conversations saved before the per-review id used', () => {
     expect(isRuleDraftAttachment({ id: 'rule-draft' })).toBe(true);
+  });
+
+  it('is false for an id that only shares the prefix text', () => {
+    expect(isRuleDraftAttachment({ id: 'rule-drafts' })).toBe(false);
   });
 
   it('is false for any other attachment id', () => {
     expect(isRuleDraftAttachment({ id: 'attachment-1' })).toBe(false);
+  });
+});
+
+describe('isLatestAttachmentVersion', () => {
+  const versionData = (version: number, versionCount: number) => ({
+    versionData: { version, versionCount, createdAt: '2026-11-12T00:00:00Z' },
+  });
+
+  it('is true when the attachment carries no version data', () => {
+    expect(isLatestAttachmentVersion({})).toBe(true);
+  });
+
+  it('is true for the latest version', () => {
+    expect(isLatestAttachmentVersion(versionData(3, 3))).toBe(true);
+  });
+
+  it('is false for an older version', () => {
+    expect(isLatestAttachmentVersion(versionData(1, 3))).toBe(false);
   });
 });

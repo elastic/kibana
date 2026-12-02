@@ -26,6 +26,8 @@ export interface HuntNarrativeContext {
   reportTitle?: string;
   /** The scope was blocked because the default data view held only hidden or alerts indices. */
   blockedByPolicyOnly?: boolean;
+  /** Resolving the index scope threw, so no search of any kind ran and no gap was recorded. */
+  scopeResolutionFailed?: boolean;
 }
 
 const MAX_BEHAVIORS_NARRATED = 8;
@@ -308,8 +310,8 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
         ? '**Coverage: incomplete, retryable.** The confirmed hit stands, but part of the search did not run for a transient reason, so this run is not a statement about everything the report describes.'
         : '**Coverage: incomplete, retryable.** Part of the search did not run for a transient reason, so the report is not marked as hunted, stays eligible for a later sweep, and this run is not a statement that the environment is clean.'
       : result.has_confirmed_hit
-      ? '**Coverage: incomplete.** The confirmed hit stands, but part of the search did not run, and repeating the run is not expected to change that; the report is retired without a full search.'
-      : '**Coverage: incomplete.** Part of the search did not run, and repeating the run is not expected to change that; the report is retired, but this run is not a statement that the environment is clean.',
+        ? '**Coverage: incomplete.** The confirmed hit stands, but part of the search did not run, and repeating the run is not expected to change that; the report is retired without a full search.'
+        : '**Coverage: incomplete.** Part of the search did not run, and repeating the run is not expected to change that; the report is retired, but this run is not a statement that the environment is clean.',
   ];
   for (const gap of gaps) {
     const key = `${gap.reason}:${gap.detail}`;
@@ -397,12 +399,12 @@ const describeOutcome = (
         ? 'Behavior Hunt derived behaviors from the report text but none matched live activity.'
         : 'Behavior Hunt derived no executable behaviors from the report text.'
       : result.tier2_skipped_reason
-      ? describeTier2Skip(
-          result.tier2_skipped_reason,
-          result.unavailable_model_tiers,
-          result.tier2_skip_detail
-        )
-      : '';
+        ? describeTier2Skip(
+            result.tier2_skipped_reason,
+            result.unavailable_model_tiers,
+            result.tier2_skip_detail
+          )
+        : '';
     return {
       heading: 'Hunt Watch confirmed a hit',
       summary:
@@ -422,6 +424,88 @@ const describeOutcome = (
     heading: 'Hunt Watch found no confirmed hits',
     summary: `Hunt Watch found no confirmed hits for ${report}.`,
   };
+};
+
+/** Whether the run recorded that nothing reached the environment, in any of the places a gap can sit. */
+const hasNothingSearchedGap = (result: HuntCoordinatorCoreResult): boolean =>
+  [
+    ...(result.incomplete ?? []),
+    ...(result.tier1.incomplete ?? []),
+    ...(result.tier2?.incomplete ?? []),
+  ].some(({ reason }) => reason === 'nothing_searched');
+
+const describeNothingSearchedIocs = (result: HuntCoordinatorCoreResult): string => {
+  const excluded = result.excluded_report_iocs?.count ?? 0;
+  return excluded > 0
+    ? `IOC Hunt had nothing left to search after ${plural(excluded, 'indicator')} ${
+        excluded === 1 ? 'was' : 'were'
+      } excluded as not worth searching`
+    : 'The report has nothing IOC Hunt could search';
+};
+
+const describeNothingSearchedBehaviors = (result: HuntCoordinatorCoreResult): string => {
+  const { tier2 } = result;
+  if (tier2 && tier2.behaviors.length > 0 && !tier2.behaviors.some((b) => b.execution?.executed)) {
+    const derived = `Behavior Hunt derived ${plural(
+      tier2.behaviors.length,
+      'behavior'
+    )} from the report`;
+    // A query that reached Elasticsearch and failed is recorded as not executed too; say so, so
+    // the reader does not go looking for a query that was never generated.
+    return tier2.behaviors.some((b) => b.execution?.inconclusive_reason === 'execute_failed')
+      ? `${derived}, but running the query in Elasticsearch failed`
+      : `${derived}, but none produced a query that could run`;
+  }
+  if (tier2 && tier2.behaviors.length === 0 && (tier2.incomplete?.length ?? 0) > 0) {
+    return 'Behavior Hunt could not derive a searchable behavior from the report';
+  }
+  if (tier2?.status === 'no_behaviors_validated') {
+    return 'Behavior Hunt had no new behavior to hunt: what it derived from the report either failed ATT&CK catalog validation or was already searched by an earlier run';
+  }
+  switch (result.tier2_skipped_reason) {
+    case 'configured_never':
+      return 'Behavior Hunt was turned off for this run';
+    case 'no_inference':
+      return result.tier2_skip_detail
+        ? 'the model call that chooses where Behavior Hunt runs failed'
+        : 'no model was available for Behavior Hunt';
+    case 'no_tier2_targets':
+      return 'Behavior Hunt could not select a data source to run on';
+    case 'no_report_text':
+      return 'the report has no body text for Behavior Hunt';
+    case 'tier2_failed':
+      return 'Behavior Hunt failed before running a query';
+    case 'no_searchable_input':
+      return 'the report gave Behavior Hunt nothing to work from';
+    case undefined:
+    case 'no_environment_hits':
+    case 'scope_blocked':
+    case 'report_not_found':
+    case 'extraction_pending':
+      return 'Behavior Hunt found no behavior in the report to search for';
+  }
+};
+
+/**
+ * The short form for a hunt whose searches returned nothing because none ran. It names the reason
+ * once and makes no statement about retries or the raw error, which the Investigation carries.
+ */
+const buildNothingSearchedNarrative = (
+  result: HuntCoordinatorCoreResult,
+  ctx: HuntNarrativeContext
+): string => {
+  const reason =
+    ctx.scopeResolutionFailed === true
+      ? 'Hunt Watch could not work out which indices to search.'
+      : `${describeNothingSearchedIocs(result)}, and ${describeNothingSearchedBehaviors(result)}.`;
+  const retry =
+    result.completeness === 'incomplete_retryable'
+      ? ' The report stays eligible for a later sweep.'
+      : '';
+  return [
+    `### Hunt Watch searched nothing for this report\n${reason} This is not a statement that the environment is clean.${retry}`,
+    `_Hunt run ${code(result.run_id)}._`,
+  ].join('\n\n');
 };
 
 /** One short clause for the run conclusion, e.g. "confirmed hit: Tier 1 matched 121 documents; Tier 2 confirmed 2 of 5 behaviors". */
@@ -445,8 +529,8 @@ export const buildHuntHeadline = (
     tier1.status === 'no_searchable_terms'
       ? 'IOC Hunt had nothing to search'
       : tier1.counts.total_hits === 0
-      ? 'IOC Hunt found no matches'
-      : `IOC Hunt matched ${plural(tier1.counts.total_hits, 'document')}`;
+        ? 'IOC Hunt found no matches'
+        : `IOC Hunt matched ${plural(tier1.counts.total_hits, 'document')}`;
   let tier2Part: string;
   if (tier2) {
     const confirmed = tier2Confirmed(result).length;
@@ -476,12 +560,20 @@ export const buildHuntNarrative = (
   result: HuntCoordinatorCoreResult,
   ctx: HuntNarrativeContext = {}
 ): string => {
-  const { heading, summary } = describeOutcome(result, ctx);
-  const blocks: string[] = [`### ${heading}`, summary];
   const terminal =
     result.status === 'blocked' ||
     result.tier2_skipped_reason === 'report_not_found' ||
     result.tier2_skipped_reason === 'extraction_pending';
+  if (
+    !terminal &&
+    result.report_id &&
+    !result.has_confirmed_hit &&
+    (hasNothingSearchedGap(result) || ctx.scopeResolutionFailed === true)
+  ) {
+    return buildNothingSearchedNarrative(result, ctx);
+  }
+  const { heading, summary } = describeOutcome(result, ctx);
+  const blocks: string[] = [`### ${heading}`, summary];
   if (!terminal) {
     blocks.push(describeCoverage(result).join('\n'));
     blocks.push(describeSearch(result).join('\n'));

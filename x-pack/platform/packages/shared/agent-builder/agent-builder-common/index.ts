@@ -299,6 +299,10 @@ export {
   type ConversationRoundStep,
   type ReasoningStepData,
   type ReasoningStep,
+  type ModelReasoningStepData,
+  type ModelReasoningStep,
+  createModelReasoningStep,
+  isModelReasoningStep,
   type CompactionStepData,
   type CompactionStep,
   type RoundModelUsageStats,
@@ -381,6 +385,10 @@ export {
   type BrowserToolCallEventData,
   type ReasoningEvent,
   type ReasoningEventData,
+  type ModelReasoningChunkEvent,
+  type ModelReasoningChunkEventData,
+  type ModelReasoningEvent,
+  type ModelReasoningEventData,
   type MessageChunkEventData,
   type MessageChunkEvent,
   type MessageCompleteEventData,
@@ -405,6 +413,8 @@ export {
   isToolResultEvent,
   isToolUiEvent,
   isReasoningEvent,
+  isModelReasoningChunkEvent,
+  isModelReasoningEvent,
   isMessageChunkEvent,
   isMessageCompleteEvent,
   isThinkingCompleteEvent,
@@ -602,6 +612,11 @@ export {
   type ReferencedContentRefineIssue,
   collectReferencedContentRefineIssues,
 } from './skills';
+export {
+  type ConversationStarter,
+  MAX_CONVERSATION_STARTERS,
+  CONVERSATION_STARTER_LABEL_MAX_LENGTH,
+} from './conversation_starters';
 export * from './telemetry';
 export {
   getLatestVersion,

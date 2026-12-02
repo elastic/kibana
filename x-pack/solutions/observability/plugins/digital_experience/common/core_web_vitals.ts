@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { VitalRating } from '@kbn/observability-plugin/common';
 import type { DurationVital, WebVitals } from './types/applications';
 
 export {
@@ -14,6 +15,12 @@ export {
   getVitalRating,
 } from '@kbn/observability-plugin/common';
 export type { CoreWebVital, VitalRating, VitalThresholds } from '@kbn/observability-plugin/common';
+
+export const VITAL_RATINGS = [
+  'good',
+  'needsImprovement',
+  'poor',
+] as const satisfies readonly VitalRating[];
 
 const NO_DURATION_VITAL: DurationVital = { p75Ms: null, sampleCount: 0, ratings: null };
 

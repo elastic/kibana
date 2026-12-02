@@ -2777,8 +2777,7 @@ export const labels = {
       defaultMessage: 'AI Indices',
     }),
     aiIndicesTooltip: i18n.translate('xpack.agentBuilder.agentOverview.aiIndicesTooltip', {
-      defaultMessage:
-        'The AI Indices this agent retrieves from. Default indices apply to every agent and are always included.',
+      defaultMessage: 'The AI Indices this agent retrieves from.',
     }),
     preExecutionWorkflowTitle: i18n.translate(
       'xpack.agentBuilder.overview.customizations.preExecutionWorkflowTitle',
@@ -2970,8 +2969,7 @@ export const labels = {
       defaultMessage: 'AI Indices',
     }),
     sectionDescription: i18n.translate('xpack.agentBuilder.aiIndices.sectionDescription', {
-      defaultMessage:
-        'Choose which AI Indices this agent retrieves from. Default indices are always included and cannot be removed.',
+      defaultMessage: 'Choose which AI Indices this agent retrieves from.',
     }),
     notAffectedByElasticCapabilities: i18n.translate(
       'xpack.agentBuilder.aiIndices.notAffectedByElasticCapabilities',
