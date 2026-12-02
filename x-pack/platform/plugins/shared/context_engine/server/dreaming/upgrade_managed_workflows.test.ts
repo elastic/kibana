@@ -10,7 +10,7 @@ import { upgradeManagedWorkflows } from './upgrade_managed_workflows';
 
 describe('upgradeManagedWorkflows', () => {
   it('installs the batch workflows before it upgrades the stored workflows', async () => {
-    const installMissingBatchWorkflows = jest.fn().mockResolvedValue(undefined);
+    const installMissingBatchWorkflows = jest.fn().mockResolvedValue('installed');
     const ready = jest.fn().mockResolvedValue(undefined);
 
     await upgradeManagedWorkflows({
@@ -46,10 +46,24 @@ describe('upgradeManagedWorkflows', () => {
 
     await upgradeManagedWorkflows({
       logger,
-      installMissingBatchWorkflows: jest.fn().mockResolvedValue(undefined),
+      installMissingBatchWorkflows: jest.fn().mockResolvedValue('installed'),
       getManagedWorkflowsClient: async () => ({ ready: jest.fn().mockResolvedValue(undefined) }),
     });
 
+    expect(loggingSystemMock.collect(logger).warn).toHaveLength(0);
+  });
+
+  it('does not upgrade the stored workflows, or warn, when the backfill was skipped', async () => {
+    const logger = loggingSystemMock.createLogger();
+    const ready = jest.fn().mockResolvedValue(undefined);
+
+    await upgradeManagedWorkflows({
+      logger,
+      installMissingBatchWorkflows: jest.fn().mockResolvedValue('skipped'),
+      getManagedWorkflowsClient: async () => ({ ready }),
+    });
+
+    expect(ready).not.toHaveBeenCalled();
     expect(loggingSystemMock.collect(logger).warn).toHaveLength(0);
   });
 });

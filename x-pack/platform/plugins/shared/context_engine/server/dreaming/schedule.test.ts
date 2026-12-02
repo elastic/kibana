@@ -823,9 +823,9 @@ describe('createDreamingScheduleService', () => {
         new Error('Workflows is not available in this environment')
       );
 
-      await expect(
-        createService(workflowsManagement).installMissingBatchWorkflows()
-      ).resolves.toBeUndefined();
+      await expect(createService(workflowsManagement).installMissingBatchWorkflows()).resolves.toBe(
+        'skipped'
+      );
 
       expect(client.listInstalledWorkflowStates).toHaveBeenCalledTimes(1);
       expect(client.install).not.toHaveBeenCalled();

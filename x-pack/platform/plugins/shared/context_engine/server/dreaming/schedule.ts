@@ -102,10 +102,10 @@ export interface DreamingScheduleService {
    * Installs the dreaming and relationships batch workflows that an installed workflow lacks, from
    * the values it was installed with, and confirms each is stored. A batch workflow that is already
    * installed is left as it is. Rejects when an install fails or does not store the workflow, so a
-   * caller can hold back the upgrade of the workflows that run them. Does nothing when Workflows is
-   * not available.
+   * caller can hold back the upgrade of the workflows that run them. Resolves `skipped` and does
+   * nothing when Workflows is not available.
    */
-  installMissingBatchWorkflows(): Promise<void>;
+  installMissingBatchWorkflows(): Promise<'installed' | 'skipped'>;
   /** Removes the dreaming and maintenance workflows of an AI index. */
   remove(params: { aiIndexId: string; spaceId: string; request: KibanaRequest }): Promise<void>;
   /** Ids of attached dreaming workflows, or empty when dreaming is off. */
@@ -519,7 +519,7 @@ export const createDreamingScheduleService = ({
       } catch (error) {
         if (isWorkflowsUnavailableError(error)) {
           log.debug(() => 'Workflows is not available, so there are no batch workflows to install');
-          return;
+          return 'skipped';
         }
         throw error;
       }
@@ -544,6 +544,7 @@ export const createDreamingScheduleService = ({
           throw new Error(`The batch workflow '${batchWorkflowId}' was not stored`);
         }
       }
+      return 'installed';
     },
 
     async remove({ aiIndexId, spaceId, request }) {

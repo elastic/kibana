@@ -11,7 +11,8 @@ import { readyManagedWorkflows } from './ready_managed_workflows';
 
 /**
  * Installs the batch workflows the stored workflows lack, then upgrades the stored workflows to
- * the current definitions. When the batch workflows cannot be installed, the upgrade is skipped so
+ * the current definitions. When the batch workflows cannot be installed or Workflows is not
+ * available, the upgrade is skipped so
  * that no workflow is upgraded without the batch workflows it runs. Best-effort: a failure is
  * logged and never thrown.
  */
@@ -21,11 +22,12 @@ export const upgradeManagedWorkflows = async ({
   getManagedWorkflowsClient,
 }: {
   logger: Logger;
-  installMissingBatchWorkflows: () => Promise<void>;
+  installMissingBatchWorkflows: () => Promise<'installed' | 'skipped'>;
   getManagedWorkflowsClient: () => Promise<Pick<PluginScopedManagedWorkflowsApi, 'ready'>>;
 }): Promise<void> => {
+  let backfill: 'installed' | 'skipped';
   try {
-    await installMissingBatchWorkflows();
+    backfill = await installMissingBatchWorkflows();
   } catch (error) {
     logger
       .get('dreaming_ready')
@@ -33,6 +35,14 @@ export const upgradeManagedWorkflows = async ({
         `Could not install the batch workflows, so the stored Context Engine workflows were not upgraded: ${
           error instanceof Error ? error.message : String(error)
         }`
+      );
+    return;
+  }
+  if (backfill === 'skipped') {
+    logger
+      .get('dreaming_ready')
+      .debug(
+        'Workflows is not available, so the stored Context Engine workflows were not upgraded'
       );
     return;
   }
