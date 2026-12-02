@@ -34,6 +34,14 @@ const createdSecrets = new Set<{ spaceId: string; name: string }>();
 /** The spaces this suite may have created, so that teardown deletes only those. */
 const createdSpaces = new Set<string>();
 
+const USER_PROFILE_DATA_PATH = 'internal/security/user_profile/_data';
+/** What an avatar is set to when the profile had none, which shows the default avatar. */
+const NO_AVATAR = { initials: null, color: null, imageUrl: null };
+/** The avatar a test replaced on a reused user profile, so that teardown puts it back. */
+let avatarToRestore:
+  | { cookieHeader: Record<string, string>; avatar: Record<string, string | null> }
+  | undefined;
+
 /**
  * Creates a space unique to this run. Only the tests that need a second space create one, so
  * that a failure here does not stop the others.
@@ -173,6 +181,20 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
         failures.push(`space ${id}: ${String(error)}`);
       }
     }
+    if (avatarToRestore) {
+      try {
+        const { statusCode } = await apiClient.post(USER_PROFILE_DATA_PATH, {
+          headers: { ...INTERNAL_HEADERS, ...avatarToRestore.cookieHeader },
+          body: { avatar: avatarToRestore.avatar },
+          responseType: 'json',
+        });
+        if (statusCode !== 200) {
+          failures.push(`avatar: ${statusCode}`);
+        }
+      } catch (error) {
+        failures.push(`avatar: ${String(error)}`);
+      }
+    }
     // Checked last, so that one failed deletion does not keep the others from running.
     expect(failures).toStrictEqual([]);
   });
@@ -308,10 +330,21 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
       const { profileId: updaterId } = updaterUser;
       expect(creatorId).not.toBe(updaterId);
       // An avatar of the creator's own, so that the list can only show it by reading the profile.
+      // The profile outlives the test, so the avatar it had is put back in teardown.
+      const profileHeaders = { ...INTERNAL_HEADERS, ...creator.cookieHeader };
+      const previousProfile = await apiClient.get('internal/security/user_profile?dataPath=avatar', {
+        headers: profileHeaders,
+        responseType: 'json',
+      });
+      expect(previousProfile).toHaveStatusCode(200);
+      avatarToRestore = {
+        cookieHeader: creator.cookieHeader,
+        avatar: previousProfile.body.data?.avatar ?? NO_AVATAR,
+      };
       const creatorAvatar = { initials: 'RB', color: '#BADA55' };
       expect(
-        await apiClient.post('internal/security/user_profile/_data', {
-          headers: { ...INTERNAL_HEADERS, ...creator.cookieHeader },
+        await apiClient.post(USER_PROFILE_DATA_PATH, {
+          headers: profileHeaders,
           body: { avatar: creatorAvatar },
           responseType: 'json',
         })

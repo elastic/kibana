@@ -62,7 +62,11 @@ export const SecretsManagement = () => {
   const [flyout, setFlyout] = useState<SecretFlyoutState | null>(null);
   const [secretToDelete, setSecretToDelete] = useState<SecretMetadata | null>(null);
   const secrets = useMemo(() => [...(data?.secrets ?? [])], [data]);
-  const existingNames = useMemo(() => secrets.map(({ name }) => name), [secrets]);
+  // A list that failed to refresh may hold names that are free by now, so the server decides instead.
+  const existingNames = useMemo(
+    () => (error ? [] : secrets.map(({ name }) => name)),
+    [error, secrets]
+  );
 
   if (isLoading) {
     return <EuiLoadingSpinner size="l" data-test-subj="secretsLoading" />;

@@ -84,7 +84,7 @@ describe('SecretsManagement', () => {
     expect(callout).toHaveTextContent('No encryption key is configured');
   });
 
-  it('keeps the loaded secrets when a refresh fails, and warns that they may be out of date', async () => {
+  it('keeps the loaded secrets when a refresh fails, warns that they may be out of date, and lets the server judge a name', async () => {
     const api = createSecretsApiMock();
     api.listSecrets.mockResolvedValue({ secrets: [secret], authors: [] });
     const queryClient = createTestQueryClient();
@@ -98,6 +98,13 @@ describe('SecretsManagement', () => {
     expect(await screen.findByTestId('secretsRefreshError')).toHaveTextContent('Connection lost');
     expect(screen.getByRole('row', { name: /api_key/ })).toBeInTheDocument();
     expect(screen.queryByTestId('secretsLoadError')).not.toBeInTheDocument();
+
+    // The listed secret may have been deleted since, so its name is not refused before the request.
+    await userEvent.click(screen.getByTestId('secretCreateButton'));
+    await userEvent.type(screen.getByTestId('secretNameInput'), 'api_key');
+    await userEvent.type(screen.getByTestId('secretValueInput'), 'correct-horse-battery-staple');
+    await userEvent.click(screen.getByTestId('secretSaveButton'));
+    expect(api.createSecret).toHaveBeenCalledWith(expect.objectContaining({ name: 'api_key' }));
   });
 
   it('offers to create the first secret when there are none', async () => {
