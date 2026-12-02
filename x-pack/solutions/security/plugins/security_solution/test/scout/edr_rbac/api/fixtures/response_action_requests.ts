@@ -40,7 +40,11 @@ interface RequestTemplate {
 const UPLOAD_FILE_NAME = 'scout_upload.txt';
 const UPLOAD_FILE_CONTENT = 'scout';
 
-/** Minimal bodies that pass each route's schema, so the request reaches the endpoint authz check. */
+/**
+ * Minimal bodies that pass each route's schema, so the request reaches the endpoint authz check.
+ * `runscript` and `cancel` need an explicit `agent_type`: their `parameters` schema is chosen from
+ * it, and the field's default does not apply there.
+ */
 const REQUEST_TEMPLATES: Readonly<Record<ResponseActionsApiCommandNames, RequestTemplate>> = {
   isolate: { path: ISOLATE_HOST_ROUTE_V2, extraBody: {} },
   unisolate: { path: UNISOLATE_HOST_ROUTE_V2, extraBody: {} },
@@ -51,8 +55,14 @@ const REQUEST_TEMPLATES: Readonly<Record<ResponseActionsApiCommandNames, Request
   execute: { path: EXECUTE_ROUTE, extraBody: { parameters: { command: 'ls' } } },
   upload: { path: UPLOAD_ROUTE, extraBody: { parameters: {} } },
   scan: { path: SCAN_ROUTE, extraBody: { parameters: { path: '/tmp/scout' } } },
-  runscript: { path: RUN_SCRIPT_ROUTE, extraBody: { parameters: { scriptId: 'scout-script-id' } } },
-  cancel: { path: CANCEL_ROUTE, extraBody: { parameters: { id: 'scout-action-id' } } },
+  runscript: {
+    path: RUN_SCRIPT_ROUTE,
+    extraBody: { agent_type: 'endpoint', parameters: { scriptId: 'scout-script-id' } },
+  },
+  cancel: {
+    path: CANCEL_ROUTE,
+    extraBody: { agent_type: 'endpoint', parameters: { id: 'scout-action-id' } },
+  },
   'memory-dump': { path: MEMORY_DUMP_ROUTE, extraBody: { parameters: { type: 'kernel' } } },
 };
 
