@@ -9,16 +9,16 @@ applies_to:
 
 # Idira Privilege Cloud connector [idira-action-type]
 
-The connector for Idira Privilege Cloud (formerly CyberArk Privilege Cloud) uses the Privilege Cloud REST API so AI agents in **Agent Builder** can respond to a privileged-access incident without opening the Privilege Cloud portal. Agents can:
+The connector for Idira Privilege Cloud (formerly CyberArk Privilege Cloud) uses the Privilege Cloud REST API so workflows and AI agents in **Agent Builder** can respond to a privileged-access incident without opening the Privilege Cloud portal. They can:
 
 - Find privileged accounts and enrich an alert with their details and audit activity.
 - Have the Central Policy Manager (CPM) rotate, reconcile, or verify a credential.
 - Review who has access to a safe.
 - Spot risky privileged sessions.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ aren't exposed to agents. You can run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**.
+
+`setAccountPassword`, `addAccount`, `updateAccount`, `addSafeMember`, `removeSafeMember`, `disableUser`, and `enableUser` aren't exposed to agents, because they change access or carry a credential that the caller chooses. You can run them as workflow steps or through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 The connector doesn't support self-hosted Privileged Access Manager, Endpoint Privilege Manager, or Identity directory administration.
 
@@ -112,17 +112,17 @@ Account IDs look like `12_3` and come from `listAccounts`. Safe names come from 
     - `accountId` (required): The account ID.
     - `limit` (optional): The most activities to return, from 1 to 1000. Defaults to 100.
 
-`addAccount` _(API only)_
+`addAccount`
 :   Add a privileged account to a safe. Returns the new account's `id`, `name`, `address`, `userName`, `platformId`, `safeName`, `secretType`, `platformAccountProperties`, `secretManagement`, and `createdTime`, never the secret. When the account is already in the safe, the action fails with an `Already exists` error that names the account and the safe.
     - `safeName` (required): The safe, at most 28 characters. Safe names can't contain `\ / : * < > " . | ? % & +`.
     - `platformId` (required): The platform that manages the account.
     - `address`, `userName`, `name` (optional): The target address, the account's user name, and the account name in the vault. The vault generates a name when you omit it.
     - `secretType` (optional): `password` or `key`.
-    - `secret` (optional): The initial credential: a password, or an SSH private key when `secretType` is `key`. Take the value from a secret source, such as a secrets manager, never from alert data or chat. The connector passes it straight to Privilege Cloud: it never logs or returns it, and removes it from error messages.
+    - `secret` (optional): The initial credential: a password, or an SSH private key when `secretType` is `key`. Take the value from a secret source, such as a secrets manager, never from alert data or chat. The connector passes it straight to Privilege Cloud: it never logs or returns it, and removes it from error messages. In a workflow, the step's input, including `secret`, is stored with the workflow execution.
     - `platformAccountProperties` (optional): Platform properties as string values, for example `{"LogonDomain": "corp"}`.
     - `secretManagement` (optional): `automaticManagementEnabled` and `manualManagementReason`.
 
-`updateAccount` _(API only)_
+`updateAccount`
 :   Replace stored properties of an account with JSON Patch `replace` operations. Properties that the operations don't name keep their values. The credential doesn't change. Returns the updated account.
     - `accountId` (required): The account ID.
     - `operations` (required): 1–50 operations (a limit of the connector), each like `{"op": "replace", "path": "/address", "value": "192.0.2.6"}`. The `path` is `/address`, `/name`, `/platformId`, `/userName`, or `/platformAccountProperties/` followed by a property name.
@@ -144,8 +144,8 @@ The CPM runs these operations in the background. Each action returns `accountId`
 :   Check that the vaulted credential still works on the target system. No credential changes, but a failed check marks the account as failed. When the operation completes, `lastVerifiedTime` updates.
     - `accountId` (required): The account ID.
 
-`setAccountPassword` _(API only)_
-:   Change the credential to a value you supply. Take the password from a secret source, such as a secrets manager, never from alert data or chat. The connector passes it straight to Privilege Cloud: it never logs or returns it, and removes it from error messages. When you run the action with the Run a connector API, {{kib}} doesn't keep a copy of the input.
+`setAccountPassword`
+:   Change the credential to a value you supply. Take the password from a secret source, such as a secrets manager, never from alert data or chat. The connector passes it straight to Privilege Cloud: it never logs or returns it, and removes it from error messages. When you run the action with the Run a connector API, {{kib}} doesn't keep a copy of the input. In a workflow, the step's input, including `newCredentials`, is stored with the workflow execution, so use `changeAccountPassword` in workflows unless a known value is required.
     - `accountId` (required): The account ID.
     - `newCredentials` (required): The new password, at most 128 characters, meeting the platform's password policy.
     - `changeImmediately` (optional): `true` changes the password immediately; `false` changes it at the next scheduled change.
@@ -161,7 +161,7 @@ The CPM runs these operations in the background. Each action returns `accountId`
     - `offset` (optional): Index of the first result.
     - `limit` (optional): Page size, 1–1,000 (a limit of the connector). Defaults to 25.
 
-`addSafeMember` _(API only)_
+`addSafeMember`
 :   Give an existing user, group, or role access to a safe. With `membershipExpirationDate`, Privilege Cloud removes the membership by itself at that time, which suits just-in-time access.
 
     Always returns `safeName`, `memberName`, `memberType`, `permissions`, `membershipExpirationDate`, `added`, and `alreadyMember`. For a new member, `added` is `true` and `alreadyMember` is `false`. The other values come from the member record that Privilege Cloud returns, or from the request when Privilege Cloud answers with an empty body. To read other fields of the record, such as `memberId`, use `listSafeMembers`.
@@ -174,7 +174,7 @@ The CPM runs these operations in the background. Each action returns `accountId`
     - `searchIn` (optional): Where to find the member. Defaults to `Vault`, for vault users. For Identity Administration users and groups, use the ID of the Identity directory; with `Vault`, adding an Identity user fails.
     - `membershipExpirationDate` (optional): When the membership ends, in epoch seconds. Must be in the future.
 
-`removeSafeMember` _(API only)_
+`removeSafeMember`
 :   Remove a member and all of its permissions from a safe. Returns `safeName`, `memberName`, and `removed: true`. Fails with a `Not found` error when the member isn't in the safe or the safe doesn't exist.
     - `safeName` (required): The safe name.
     - `memberName` (required): The member name, as `listSafeMembers` returns it.
@@ -209,11 +209,11 @@ The vault user actions take a numeric user ID. To find it from the user name tha
     - `offset` (optional): Index of the first result. To read the next page, pass `nextOffset` from the previous result.
     - `limit` (optional): Page size, 1–1,000. Defaults to 100.
 
-`disableUser` _(API only)_
+`disableUser`
 :   Disable a vault user, so the user can no longer sign in to the vault. This doesn't change the user's Identity directory account. Returns `userId` and `enabled: false`.
     - `userId` (required): The numeric vault user ID.
 
-`enableUser` _(API only)_
+`enableUser`
 :   Enable a disabled vault user. It doesn't clear a lockout after failed sign-ins. Returns `userId` and `enabled: true`.
     - `userId` (required): The numeric vault user ID.
 

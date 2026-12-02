@@ -8,7 +8,7 @@
  */
 
 import { AccountIdInputSchema } from './types';
-import { createContext, run, ACCOUNT } from './test_helpers';
+import { createContext, httpError, run, ACCOUNT } from './test_helpers';
 
 /** A 2xx answer whose body is not the record an action returns is an error, never a success. */
 describe('Idira Privilege Cloud connector', () => {
@@ -267,6 +267,30 @@ describe('Idira Privilege Cloud connector', () => {
         );
         expect((error as Error).message).not.toContain(secret.slice(0, 4));
         expect((error as Error).message).not.toContain('xxxx');
+      }
+    );
+
+    it.each([404, 409])(
+      'addAccount keeps a secret that equals an account field out of a %s error',
+      async (status) => {
+        const { ctx, request } = createContext();
+        request.mockRejectedValue(httpError(status, { ErrorMessage: 'x' }));
+        const secret = 'Legacy-Account-7';
+
+        const error = (await run('addAccount', ctx, {
+          safeName: 'SOC-Servers',
+          platformId: 'WinServerLocal',
+          name: secret,
+          userName: secret,
+          secret,
+        }).catch((e: Error) => e)) as Error;
+        expect(error.message).not.toContain(secret);
+        if (status === 409) {
+          // The 409 names the account, which here equals the secret.
+          expect(error.message).toContain(
+            'Already exists: the account [REDACTED] in safe SOC-Servers'
+          );
+        }
       }
     );
 

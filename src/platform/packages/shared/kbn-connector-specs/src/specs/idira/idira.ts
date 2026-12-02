@@ -168,8 +168,8 @@ export const Idira: ConnectorSpec = {
     // New third party connectors default to an enterprise license by policy. The floor
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
-    // Offered to Agent Builder only.
-    supportedFeatureIds: ['agentBuilder'],
+    // Agent Builder and Workflows. No events: Privilege Cloud does not push to this connector.
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {

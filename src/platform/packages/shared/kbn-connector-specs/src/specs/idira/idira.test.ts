@@ -45,8 +45,8 @@ describe('Idira Privilege Cloud connector', () => {
       );
     });
 
-    it('ships for Agent Builder only in the first release', () => {
-      expect(Idira.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    it('ships for Agent Builder and Workflows, with no events', () => {
+      expect(Idira.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
       expect(Idira.events).toBeUndefined();
     });
 

@@ -312,7 +312,14 @@ export const formatIdiraError = (error: unknown, options: IdiraRequestOptions): 
   } else {
     message = `Privilege Cloud error ${status} on ${label} (${detail}).${wait}`;
   }
-  return new IdiraApiError(message, status, code, quoted ? vendorMessage : undefined);
+  // The target and conflict target can carry caller input (an account name), so the composed
+  // message is redacted too.
+  return new IdiraApiError(
+    redactSecrets(message, options.redact),
+    status,
+    code,
+    quoted ? vendorMessage : undefined
+  );
 };
 
 /**
