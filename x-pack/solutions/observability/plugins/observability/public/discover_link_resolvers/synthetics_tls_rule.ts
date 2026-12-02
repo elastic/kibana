@@ -18,7 +18,7 @@ import { SYNTHETICS_TEMP_DATA_VIEW, mapExtraSyntheticsFilters } from './syntheti
  * @param params from a Synthetics TLS Alert
  * @returns KQL query string
  */
-export function syntheticsTlsAlertParamsToKqlQuery(params: TLSRuleParams): string {
+export function syntheticsTlsAlertParamsToKqlQuery(params: Partial<TLSRuleParams>): string {
   // Browser-cert params have no Discover field mapping; exclude them so `rest`
   // stays array-only and feeds only monitor-selection filters into the query.
   const {
@@ -71,7 +71,7 @@ export function syntheticsTlsAlertParamsToKqlQuery(params: TLSRuleParams): strin
 
 /** Opens the TLS checks of the monitors the rule selects. */
 export const resolveSyntheticsTlsTarget: AlertDiscoverLinkResolver = (alert) => {
-  const params = getAlertRuleParams<TLSRuleParams>(alert) as TLSRuleParams;
+  const params = getAlertRuleParams<TLSRuleParams>(alert);
 
   return {
     locatorParams: {

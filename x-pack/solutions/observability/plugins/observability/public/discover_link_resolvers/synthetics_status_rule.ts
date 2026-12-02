@@ -17,7 +17,7 @@ import { SYNTHETICS_TEMP_DATA_VIEW, mapExtraSyntheticsFilters } from './syntheti
  * @returns KQL query string
  */
 export function syntheticsMonitorStatusAlertParamsToKqlQuery(
-  params: SyntheticsMonitorStatusRuleParams
+  params: Partial<SyntheticsMonitorStatusRuleParams>
 ): string {
   const { condition, kqlQuery, ...rest } = params;
 
@@ -30,9 +30,7 @@ export function syntheticsMonitorStatusAlertParamsToKqlQuery(
 
 /** Opens the down checks of the monitors the rule selects. */
 export const resolveSyntheticsStatusTarget: AlertDiscoverLinkResolver = (alert) => {
-  const params = getAlertRuleParams<SyntheticsMonitorStatusRuleParams>(
-    alert
-  ) as SyntheticsMonitorStatusRuleParams;
+  const params = getAlertRuleParams<SyntheticsMonitorStatusRuleParams>(alert);
 
   return {
     locatorParams: {

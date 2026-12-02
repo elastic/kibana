@@ -37,9 +37,7 @@ export const useDiscoverUrl = ({ alert }: { alert: TopAlert | null }) => {
   return {
     discoverUrl: discover.locator.getRedirectUrl({
       ...locatorParams,
-      timeRange:
-        locatorParams.timeRange ??
-        getDiscoverTimeRangeAroundTimestamp(new Date(alert.start).toISOString()),
+      timeRange: locatorParams.timeRange ?? getDiscoverTimeRangeAroundTimestamp(alert.start),
     }),
   };
 };

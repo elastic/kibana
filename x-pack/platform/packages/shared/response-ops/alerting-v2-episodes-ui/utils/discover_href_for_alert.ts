@@ -44,15 +44,17 @@ export type AlertDiscoverLinkResolver = (
 export type AlertDiscoverLinkResolvers = Readonly<Record<string, AlertDiscoverLinkResolver>>;
 
 /**
- * Absolute ISO time range centered on an alert timestamp for opening Discover.
+ * Absolute ISO time range centered on an alert timestamp (ISO string or epoch milliseconds) for
+ * opening Discover, or `undefined` when the timestamp is missing or invalid.
  */
 export function getDiscoverTimeRangeAroundTimestamp(
-  isoTimestamp: string | undefined
+  timestamp: string | number | undefined
 ): TimeRange | undefined {
-  if (!isoTimestamp?.trim() || Number.isNaN(Date.parse(isoTimestamp))) {
+  const epochMs = typeof timestamp === 'string' ? Date.parse(timestamp) : timestamp;
+  if (epochMs === undefined || !Number.isFinite(epochMs)) {
     return undefined;
   }
-  const start = moment(isoTimestamp);
+  const start = moment(epochMs);
   return {
     from: start.clone().subtract(DISCOVER_CONTEXT_HALF_WINDOW_MINUTES, 'minutes').toISOString(),
     to: start.clone().add(DISCOVER_CONTEXT_HALF_WINDOW_MINUTES, 'minutes').toISOString(),

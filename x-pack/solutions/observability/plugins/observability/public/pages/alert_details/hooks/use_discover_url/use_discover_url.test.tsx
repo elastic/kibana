@@ -129,6 +129,26 @@ describe('useDiscoverUrl', () => {
     );
   });
 
+  it('opens without a time range when the alert start is invalid', () => {
+    const { result } = renderHook(() =>
+      useDiscoverUrl({
+        alert: {
+          start: NaN,
+          fields: {
+            [ALERT_RULE_TYPE_ID]: LOG_THRESHOLD_ALERT_TYPE_ID,
+            [ALERT_INDEX_PATTERN]: 'logs-*',
+          },
+        } as unknown as TopAlert,
+      })
+    );
+
+    expect(mockGetRedirectUrl).toHaveBeenCalledWith({
+      dataViewSpec: { title: 'logs-*', timeFieldName: '@timestamp' },
+      timeRange: undefined,
+    });
+    expect(result.current.discoverUrl).toBe('discover-url');
+  });
+
   it('keeps the time range the resolver provides', () => {
     renderHook(() =>
       useDiscoverUrl({ alert: makeAlert({ [ALERT_RULE_TYPE_ID]: CUSTOM_RANGE_RULE_TYPE_ID }) })
