@@ -22148,7 +22148,6 @@
     "xpack.automaticImport.dataStreams.logFileError.canNotRead": "Falha ao ler o arquivo de log",
     "xpack.automaticImport.dataStreams.logFileError.canNotReadWithReason": "Falha ao ler o arquivo de log: {reason}",
     "xpack.automaticImport.dataStreams.logFileError.tooLargeToParse": "Este arquivo de log é grande demais para ser analisado",
-    "xpack.automaticImport.dataStreams.logSampleRequiredForAnalysis": "A amostra de log é necessária para a análise",
     "xpack.automaticImport.dataStreams.logsSectionDescription": "Carregue um arquivo de log de exemplo ou selecione um índice com dados de amostra",
     "xpack.automaticImport.dataStreams.logsSectionTitle": "Logs",
     "xpack.automaticImport.dataStreams.phase.analyzingLogs": "Analisando logs",

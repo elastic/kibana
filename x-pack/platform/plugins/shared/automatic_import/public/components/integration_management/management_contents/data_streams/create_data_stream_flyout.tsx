@@ -576,8 +576,6 @@ export const CreateDataStreamFlyout: React.FC<CreateDataStreamFlyoutProps> = ({ 
         <EuiText size="s" color="subdued">
           {i18n.LOGS_SECTION_DESCRIPTION}
         </EuiText>
-        <EuiSpacer size="xs" />
-        <EuiText size="s">{i18n.LOG_SAMPLE_REQUIRED_FOR_ANALYSIS}</EuiText>
 
         <EuiSpacer size="m" />
 

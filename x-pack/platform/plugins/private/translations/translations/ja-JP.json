@@ -22124,7 +22124,6 @@
     "xpack.automaticImport.dataStreams.logFileError.canNotRead": "ログファイルの読み取りに失敗しました",
     "xpack.automaticImport.dataStreams.logFileError.canNotReadWithReason": "ログファイルの読み取りに失敗しました：{reason}",
     "xpack.automaticImport.dataStreams.logFileError.tooLargeToParse": "このログファイルは大きすぎて解析できません",
-    "xpack.automaticImport.dataStreams.logSampleRequiredForAnalysis": "分析にはログサンプルが必要です",
     "xpack.automaticImport.dataStreams.logsSectionDescription": "サンプルログファイルをアップロードするか、サンプルデータを含むインデックスを選択してください",
     "xpack.automaticImport.dataStreams.logsSectionTitle": "ログ",
     "xpack.automaticImport.dataStreams.phase.analyzingLogs": "ログを分析中",

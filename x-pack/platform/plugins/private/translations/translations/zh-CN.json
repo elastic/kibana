@@ -22120,7 +22120,6 @@
     "xpack.automaticImport.dataStreams.logFileError.canNotRead": "无法读取日志文件",
     "xpack.automaticImport.dataStreams.logFileError.canNotReadWithReason": "无法读取日志文件：{reason}",
     "xpack.automaticImport.dataStreams.logFileError.tooLargeToParse": "此日志文件太大，无法解析",
-    "xpack.automaticImport.dataStreams.logSampleRequiredForAnalysis": "需要一个日志样本用于分析",
     "xpack.automaticImport.dataStreams.logsSectionDescription": "上传样本日志文件，或选择包含样本数据的索引",
     "xpack.automaticImport.dataStreams.logsSectionTitle": "日志",
     "xpack.automaticImport.dataStreams.phase.analyzingLogs": "正在分析日志",
