@@ -72,7 +72,7 @@ export const OnboardingWizardCards = () => {
             paddingSize="l"
             hasBorder
             href={getAppHref(path)}
-            icon={<EuiIllustration type={image} style={{ maxWidth: '64px', height: 'auto' }} />}
+            icon={<EuiIllustration type={image} alt="" css={{ maxWidth: 64, height: 'auto' }} />}
             data-test-subj={`elasticsearchHomeWizardCard-${key}`}
             data-telemetry-id={getTelemetryId(`wizardCard-${key}`)}
           />
