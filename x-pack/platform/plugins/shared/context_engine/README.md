@@ -563,7 +563,8 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
   memories that sort after the saved cursor (by time, then id; a cursor with no tie-breaker is
   after every memory at its time). A failure never skips a memory that was read and not written.
   The same holds after a successful run: its saved cursor can be the read time minus 30 seconds, so
-  the next run can read again memories processed in the 30 seconds before that read.
+  the next run reads again every memory whose revision timestamp is after that, whether or not it
+  was already processed.
 - The 30 seconds only covers the end of the read. A memory that becomes searchable after a read
   but sorts before the end of that page, by any lag, is not read by the next page, and once a
   later checkpoint passes it a retry does not recover it.
