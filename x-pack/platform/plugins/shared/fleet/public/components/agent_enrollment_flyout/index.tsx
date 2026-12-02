@@ -103,9 +103,12 @@ export const AgentEnrollmentFlyout: React.FunctionComponent<FlyOutProps> = ({
   const handleAgentPolicyCreated = useCallback(
     (policy: AgentPolicy) => {
       setCreatedPolicyIds((ids) => [...ids, policy.id]);
-      onAgentPolicyCreated?.(policy);
+      // Callers are only told about policies created in the managed tab.
+      if (mode === 'managed') {
+        onAgentPolicyCreated?.(policy);
+      }
     },
-    [onAgentPolicyCreated]
+    [mode, onAgentPolicyCreated]
   );
 
   const { agentPolicyWithPackagePolicies } = useAgentPolicyWithPackagePolicies(selectedPolicyId);

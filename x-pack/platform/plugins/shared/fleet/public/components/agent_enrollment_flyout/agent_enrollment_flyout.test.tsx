@@ -187,7 +187,7 @@ describe('<AgentEnrollmentFlyout />', () => {
           'integration-policy-2',
           'created-policy',
         ]);
-        expect(onAgentPolicyCreated).toHaveBeenCalledWith(createdPolicy);
+        expect(onAgentPolicyCreated).not.toHaveBeenCalled();
 
         fireEvent.click(results.getByTestId('managedTab'));
         await waitFor(() => {
@@ -262,6 +262,24 @@ describe('<AgentEnrollmentFlyout />', () => {
           expect(results.queryByTestId('agent-enrollment-key-selection-step')).toBeNull();
           expect(results.queryByTestId('configure-standalone-step')).not.toBeNull();
         });
+      });
+
+      it('does not call onAgentPolicyCreated for a policy created in the standalone tab', async () => {
+        const onAgentPolicyCreated = jest.fn();
+        results = render({ isIntegrationFlow: true, onAgentPolicyCreated });
+
+        goToStandaloneTab();
+        await waitFor(() => {
+          expect(results.queryByTestId('configure-standalone-step')).not.toBeNull();
+        });
+
+        act(() => {
+          mockAgentPolicySelectionStep.mock.calls
+            .at(-1)?.[0]
+            .onAgentPolicyCreated?.({ ...testAgentPolicy, id: 'created-policy' });
+        });
+
+        expect(onAgentPolicyCreated).not.toHaveBeenCalled();
       });
 
       describe('with a specific policy', () => {
