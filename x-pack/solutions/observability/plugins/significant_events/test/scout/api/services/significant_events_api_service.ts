@@ -67,13 +67,15 @@ export function getSignificantEventsTestApiService({
     const putCompletedAt = Date.now();
     const deadline = putCompletedAt + AVAILABILITY_TIMEOUT_MS;
     let lastResponse: SignificantEventsAvailabilityResponse | undefined;
+    let lastError: unknown;
     while (true) {
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
         throw new Error(
           `Significant events did not report available: true within ${AVAILABILITY_TIMEOUT_MS}ms of enabling the feature flag. Last availability response: ${JSON.stringify(
             lastResponse
-          )}`
+          )}`,
+          { cause: lastError }
         );
       }
       const signal = timeoutSignal(remainingMs);
@@ -94,7 +96,8 @@ export function getSignificantEventsTestApiService({
         if (data.available) {
           break;
         }
-      } catch {
+      } catch (error) {
+        lastError = error;
         // Each request has its own deadline and retries are disabled. Continue polling through
         // transient request failures until the shared availability deadline expires.
       } finally {
