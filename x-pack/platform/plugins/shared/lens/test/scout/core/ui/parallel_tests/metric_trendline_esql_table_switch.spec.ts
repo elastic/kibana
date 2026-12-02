@@ -56,7 +56,7 @@ spaceTest.describe(
               title: 'ESQL logs table',
               data_source: {
                 type: 'esql',
-                query: 'FROM logstash-*',
+                query: 'FROM logstash-* | LIMIT 20',
               },
               rows: [{ column: '@timestamp' }],
               metrics: [{ column: 'bytes' }],
