@@ -44,14 +44,42 @@ const setup = ({
 const bucket = (timestamp: number) => new Date(timestamp).toISOString();
 
 describe('getMobileCrashRate', () => {
-  it('returns no points without sessions, and searches no empty buckets', async () => {
-    const { client, run } = setup({
+  it('returns no points without sessions, not even the empty buckets', async () => {
+    const { run } = setup({
       rows: [{ bucket: bucket(START), sessions: 0, crashed_sessions: 0 }],
       buckets: [START, START + HOUR],
     });
 
     expect((await run()).points).toEqual([]);
-    expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['fails', () => Promise.reject(new Error('search timed out'))],
+    ['never answers', () => new Promise(() => {})],
+  ])('answers without sessions when the buckets search %s', async (_, search) => {
+    const { client, run } = setup({});
+    client.search.mockImplementation(search as never);
+
+    await expect(run()).resolves.toMatchObject({ points: [] });
+  });
+
+  it('fails when the buckets search fails and there are sessions to fill', async () => {
+    const { client, run } = setup({
+      rows: [{ bucket: bucket(START), sessions: 10, crashed_sessions: 1 }],
+    });
+    client.search.mockRejectedValue(new Error('search timed out'));
+
+    await expect(run()).rejects.toThrow('search timed out');
+  });
+
+  it("searches the buckets at once with the crash rate, without waiting for the crash rate's query", async () => {
+    const { client, run } = setup({});
+    client.esql.query.mockReturnValue(new Promise(() => {}) as never);
+
+    void run();
+    await new Promise(setImmediate);
+
+    expect(client.search).toHaveBeenCalledTimes(1);
   });
 
   it('computes the crash rate from 10 sessions up and leaves quieter or empty buckets null', async () => {

@@ -40,6 +40,17 @@ export const getMobileCrashRate = async ({
   timeZone,
 }: MobileSeriesSearch): Promise<MobileCrashRateResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
+  // Started with the crash rate's query, but awaited only when there are sessions, so a response
+  // without any neither waits for it nor fails with it.
+  const bucketTimestamps = getBucketTimestamps({
+    esClient,
+    operationName: 'get_mobile_crash_rate_buckets',
+    start,
+    end,
+    interval: histogram.interval,
+    timeZone,
+  });
+  bucketTimestamps.catch(() => {});
   const rows = await runEsql<CrashRateSeriesRow>(
     esClient,
     'get_mobile_crash_rate',
@@ -60,16 +71,8 @@ export const getMobileCrashRate = async ({
   if (!points.some(({ sessions }) => sessions > 0)) {
     return { histogram, points: [] };
   }
-  const bucketTimestamps = await getBucketTimestamps({
-    esClient,
-    operationName: 'get_mobile_crash_rate_buckets',
-    start,
-    end,
-    interval: histogram.interval,
-    timeZone,
-  });
   const timestamps = allBucketTimestamps(
-    bucketTimestamps,
+    await bucketTimestamps,
     points.map(({ timestamp }) => timestamp)
   );
   return {
