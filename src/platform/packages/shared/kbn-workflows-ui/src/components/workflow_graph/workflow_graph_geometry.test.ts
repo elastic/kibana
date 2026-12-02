@@ -10,8 +10,10 @@
 import type { Node } from '@xyflow/react';
 import {
   absoluteNodeBounds,
+  FORK_CHIP_HALF_HEIGHT,
   FORK_HEAD_MIN_GAP,
   FORK_HEAD_PLUS_OFFSET,
+  forkHeadMinGap,
   nodeEntryPoint,
   nodeExitPoint,
   WORKFLOW_COMPOUND_PADDING,
@@ -25,6 +27,11 @@ describe('derived geometry constants', () => {
   it('keeps the fork-head offsets at their documented values', () => {
     expect(FORK_HEAD_PLUS_OFFSET).toBe(76);
     expect(FORK_HEAD_MIN_GAP).toBe(101);
+  });
+
+  it('grows the fork-head gap one for one with the chip half-extent', () => {
+    expect(forkHeadMinGap(FORK_CHIP_HALF_HEIGHT)).toBe(FORK_HEAD_MIN_GAP);
+    expect(forkHeadMinGap(FORK_CHIP_HALF_HEIGHT + 30)).toBe(FORK_HEAD_MIN_GAP + 30);
   });
 });
 

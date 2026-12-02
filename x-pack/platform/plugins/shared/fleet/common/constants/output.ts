@@ -177,6 +177,9 @@ export const otlpAzureAuthMethod = {
 /** The OTel Collector extension that authenticates the exporter with a Microsoft Entra ID token. */
 export const OTLP_AZURE_AUTH_EXTENSION = 'azure_auth';
 
+/** The first Elastic Agent version whose collector includes the `azure_auth` extension. */
+export const OTLP_AZURE_AUTH_MINIMUM_AGENT_VERSION = '9.3.0';
+
 // Microsoft Entra ID ids are GUIDs, a tenant can also be given by one of its domain names
 export const OTLP_AZURE_ID_MAX_LENGTH = 256;
 export const OTLP_AZURE_SCOPE_MAX_LENGTH = 2048;
