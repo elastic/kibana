@@ -961,7 +961,11 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
         validateOtlpTlsInputs(otlpTlsInputs),
         // an authentication that is kept for the managed OTLP endpoint has to be removed explicitly
         isOtlpAuthEnabled
-          ? validateOtlpAuthInputs(otlpAuthInputs, otlpInputs.otlpProtocolInput.value)
+          ? validateOtlpAuthInputs(otlpAuthInputs, {
+              protocol: otlpInputs.otlpProtocolInput.value,
+              endpoints: getOtlpInputEndpoints(otlpInputs),
+              insecureSkipVerify: otlpTlsInputs.otlpTlsInsecureSkipVerifyInput.value,
+            })
           : !isOtlpAuthSelected(otlpAuthInputs),
       ].every(Boolean);
     }
