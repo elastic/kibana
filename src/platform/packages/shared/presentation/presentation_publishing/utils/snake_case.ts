@@ -20,7 +20,7 @@ import type { SnakeCasedKeys } from './types';
  */
 export const convertCamelCasedKeysToSnakeCase = <
   StateType extends object = object,
-  SkipKey extends string = never
+  SkipKey extends string = never,
 >(
   input: StateType,
   skipKeys: readonly SkipKey[] = []

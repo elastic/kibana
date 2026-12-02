@@ -27,13 +27,11 @@ export type CamelToSnakeCase<S extends string> = S extends `${infer C}${infer R}
  * so their nested keys keep their original casing.
  */
 export type SnakeCasedKeys<StateType extends object = object, SkipKeys extends string = never> = {
-  [
-    KeyType in keyof StateType as `${CamelToSnakeCase<string & KeyType>}`
-  ]: KeyType extends SkipKeys
+  [KeyType in keyof StateType as `${CamelToSnakeCase<string & KeyType>}`]: KeyType extends SkipKeys
     ? StateType[KeyType]
     : StateType[KeyType] extends object
-    ? StateType[KeyType] extends Array<any>
-      ? StateType[KeyType]
-      : SnakeCasedKeys<StateType[KeyType], SkipKeys> // recurse on nested object and snake case the keys
-    : StateType[KeyType];
+      ? StateType[KeyType] extends Array<any>
+        ? StateType[KeyType]
+        : SnakeCasedKeys<StateType[KeyType], SkipKeys> // recurse on nested object and snake case the keys
+      : StateType[KeyType];
 };
