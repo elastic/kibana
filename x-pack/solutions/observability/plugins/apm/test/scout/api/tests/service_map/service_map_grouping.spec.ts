@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ServiceGroupingSource, ServiceMapGrouping, ServiceMapResponse } from '@kbn/apm-types';
 import { ApmDocumentType, RollupInterval } from '@kbn/apm-types';
@@ -12,6 +13,7 @@ import { enableServiceMapGrouping, removeServiceMapGroupingOverride } from '../.
 import {
   apiTest,
   COMMON_HEADERS,
+  createServiceGroup,
   getServiceMap,
   getServiceMapGroupingNamespace,
   SERVICE_GROUPING_MIN_SERVICES,
@@ -25,6 +27,7 @@ import {
   SERVICE_MAP_GROUPING_GATEWAY,
   SERVICE_MAP_GROUPING_GATEWAY_KUBERNETES_NAMESPACE,
   SERVICE_MAP_GROUPING_NOT_CONNECTED,
+  SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT,
   SERVICE_MAP_GROUPING_PLATFORM,
   SERVICE_MAP_GROUPING_PLATFORM_NAMESPACE,
   SERVICE_MAP_GROUPING_SERVICES,
@@ -79,27 +82,78 @@ const getServiceGrouping = ({ serviceGrouping }: ServiceMapResponse): ServiceMap
   return serviceGrouping;
 };
 
+const SPACE_ID = `apm-service-map-grouping-${randomUUID()}`;
+
+const [TEAM_ZERO, TEAM_ONE] = SERVICE_MAP_GROUPING_TEAMS;
+const TEAM_ZERO_CORE = TEAM_ZERO.slice(0, 3);
+const anyServiceOf = (services: readonly string[]) =>
+  services.map((service) => `service.name : ${service}`).join(' or ');
+const SAVED_GROUPS = {
+  teamsZeroAndOne: {
+    groupName: 'Service map grouping: all of teams 0 and 1',
+    kuery: 'service.name : grouping-t0-* or service.name : grouping-t1-*',
+  },
+  // inside the group of teams 0 and 1, so its services go to it, the smallest. Its name sorts
+  // after that group's, so only the size picks it
+  teamZeroCore: {
+    groupName: 'Service map grouping: team 0 core',
+    kuery: anyServiceOf(TEAM_ZERO_CORE),
+  },
+  platform: {
+    groupName: 'Service map grouping: platform',
+    kuery: anyServiceOf(SERVICE_MAP_GROUPING_PLATFORM),
+  },
+  gateway: {
+    groupName: 'Service map grouping: gateway',
+    kuery: anyServiceOf([SERVICE_MAP_GROUPING_GATEWAY]),
+  },
+  elsewhere: {
+    groupName: 'Service map grouping: elsewhere',
+    kuery: anyServiceOf([SERVICE_MAP_GROUPING_ELSEWHERE]),
+  },
+};
+
 apiTest.describe(
   'Service map grouping',
   // Local servers only: the flag can only be overridden there (see `enableServiceMapGrouping`)
   { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
   () => {
     let headers: Record<string, string>;
+    let savedGroupIds: Record<string, string>;
 
-    apiTest.beforeAll(async ({ apiServices, samlAuth }) => {
+    apiTest.beforeAll(async ({ apiServices, kbnClient, samlAuth }) => {
       await enableServiceMapGrouping(apiServices);
+      await apiServices.spaces.create({ id: SPACE_ID });
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
       headers = { ...COMMON_HEADERS, ...cookieHeader };
+      savedGroupIds = Object.fromEntries(
+        await Promise.all(
+          Object.entries(SAVED_GROUPS).map(async ([key, group]) => [
+            key,
+            await createServiceGroup(kbnClient, { spaceId: SPACE_ID, ...group }),
+          ])
+        )
+      );
     });
 
     apiTest.afterAll(async ({ apiServices }) => {
-      await removeServiceMapGroupingOverride(apiServices);
+      try {
+        // deleting the space deletes the saved groups in it too
+        await apiServices.spaces.delete(SPACE_ID);
+      } finally {
+        // even if the space wasn't created, so the flag doesn't stay on for later suites
+        await removeServiceMapGroupingOverride(apiServices);
+      }
     });
 
     apiTest(
       'groups every service on the map by its calls, shown automatically',
       async ({ apiClient }) => {
-        const response = await getServiceMap(apiClient, { headers, query: GROUPING_QUERY });
+        const response = await getServiceMap(apiClient, {
+          spaceId: SPACE_ID,
+          headers,
+          query: GROUPING_QUERY,
+        });
 
         expect(response).toHaveStatusCode(200);
         const serviceGrouping = getServiceGrouping(response.body);
@@ -112,7 +166,11 @@ apiTest.describe(
     );
 
     apiTest('finds each team, named after one of its services', async ({ apiClient }) => {
-      const response = await getServiceMap(apiClient, { headers, query: GROUPING_QUERY });
+      const response = await getServiceMap(apiClient, {
+        spaceId: SPACE_ID,
+        headers,
+        query: GROUPING_QUERY,
+      });
 
       expect(response).toHaveStatusCode(200);
       const serviceGrouping = getServiceGrouping(response.body);
@@ -134,7 +192,11 @@ apiTest.describe(
     apiTest(
       'puts the services every team calls in the shared group, and those cut off from the rest in the not connected group',
       async ({ apiClient }) => {
-        const response = await getServiceMap(apiClient, { headers, query: GROUPING_QUERY });
+        const response = await getServiceMap(apiClient, {
+          spaceId: SPACE_ID,
+          headers,
+          query: GROUPING_QUERY,
+        });
 
         expect(response).toHaveStatusCode(200);
         const membersByGroupId = getMembersByGroupId(getServiceGrouping(response.body));
@@ -158,6 +220,7 @@ apiTest.describe(
         `groups every service by its service.namespace in ${environment}, and those with none in a single group`,
         async ({ apiClient }) => {
           const response = await getServiceMap(apiClient, {
+            spaceId: SPACE_ID,
             headers,
             query: { ...GROUPING_QUERY, environment },
           });
@@ -199,6 +262,7 @@ apiTest.describe(
         `groups every service by its kubernetes.namespace in ${environment}, and those with none in a single group`,
         async ({ apiClient }) => {
           const response = await getServiceMap(apiClient, {
+            spaceId: SPACE_ID,
             headers,
             query: { ...GROUPING_QUERY, environment },
           });
@@ -240,10 +304,75 @@ apiTest.describe(
     }
 
     apiTest(
+      'puts each service in the smallest saved group it matches, and the rest in one group',
+      async ({ apiClient }) => {
+        const response = await getServiceMap(apiClient, {
+          spaceId: SPACE_ID,
+          headers,
+          query: GROUPING_QUERY,
+        });
+
+        expect(response).toHaveStatusCode(200);
+        const serviceGrouping = getServiceGrouping(response.body);
+        const matched = [
+          ...TEAM_ZERO,
+          ...TEAM_ONE,
+          ...SERVICE_MAP_GROUPING_PLATFORM,
+          SERVICE_MAP_GROUPING_GATEWAY,
+        ];
+
+        // the service that runs elsewhere has no transactions in this environment, so its saved
+        // group matches nothing here and isn't listed
+        expect(getMembersByGroupId(serviceGrouping, 'savedGroups')).toStrictEqual({
+          [`savedGroups:${savedGroupIds.teamZeroCore}`]: sorted(TEAM_ZERO_CORE),
+          [`savedGroups:${savedGroupIds.teamsZeroAndOne}`]: sorted([
+            ...TEAM_ZERO.slice(3),
+            ...TEAM_ONE,
+          ]),
+          [`savedGroups:${savedGroupIds.platform}`]: sorted(SERVICE_MAP_GROUPING_PLATFORM),
+          // a saved group matching a single service is still a group
+          [`savedGroups:${savedGroupIds.gateway}`]: [SERVICE_MAP_GROUPING_GATEWAY],
+          noSavedGroup: sorted(
+            SERVICE_MAP_GROUPING_SERVICES.filter((service) => !matched.includes(service))
+          ),
+        });
+        expect(
+          getStrategy(serviceGrouping, 'savedGroups').groups.find(
+            ({ id }) => id === `savedGroups:${savedGroupIds.platform}`
+          )
+        ).toStrictEqual({
+          id: `savedGroups:${savedGroupIds.platform}`,
+          kind: 'savedGroup',
+          name: SAVED_GROUPS.platform.groupName,
+        });
+      }
+    );
+
+    apiTest('matches saved groups in the selected environment', async ({ apiClient }) => {
+      const response = await getServiceMap(apiClient, {
+        spaceId: SPACE_ID,
+        headers,
+        query: { ...GROUPING_QUERY, environment: SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT },
+      });
+
+      expect(response).toHaveStatusCode(200);
+      const membersByGroupId = getMembersByGroupId(
+        getServiceGrouping(response.body),
+        'savedGroups'
+      );
+
+      // the service that runs elsewhere only has transactions in this environment
+      expect(membersByGroupId[`savedGroups:${savedGroupIds.elsewhere}`]).toStrictEqual([
+        SERVICE_MAP_GROUPING_ELSEWHERE,
+      ]);
+    });
+
+    apiTest(
       `does not group a map with fewer than ${SERVICE_GROUPING_MIN_SERVICES} services`,
       async ({ apiClient }) => {
         // only one team's services, and the few their calls reach
         const response = await getServiceMap(apiClient, {
+          spaceId: SPACE_ID,
           headers,
           query: { ...GROUPING_QUERY, kuery: 'service.name : grouping-t0-*' },
         });
@@ -257,6 +386,7 @@ apiTest.describe(
 
     apiTest('does not group the map of a single service', async ({ apiClient }) => {
       const response = await getServiceMap(apiClient, {
+        spaceId: SPACE_ID,
         headers,
         query: { ...GROUPING_QUERY, serviceName: SERVICE_MAP_GROUPING_TEAMS[0][0] },
       });
