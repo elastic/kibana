@@ -22,7 +22,7 @@ import {
 import { getTriageMatchFpDecisionsStepDefinition } from '../step_types/alert_triage/match_fp_decisions_step';
 import { getTriageRevokeFpDecisionStepDefinition } from '../step_types/alert_triage/revoke_fp_decision_step';
 import { getTriageStoreFpDecisionsStepDefinition } from '../step_types/alert_triage/store_fp_decisions_step';
-import { toDecisionAutoCloseMode } from './constants';
+import type { DecisionAutoCloseMode } from './constants';
 
 /** Turns Alert Triage grouping off: every batch then mints its own proposal. */
 export const TRIAGE_GROUPING_KILL_SWITCH: WorkerFeatureFlag<boolean> = {
@@ -30,20 +30,9 @@ export const TRIAGE_GROUPING_KILL_SWITCH: WorkerFeatureFlag<boolean> = {
   fallback: true,
 };
 
-/**
- * Decisions in the sweep. In `shadow` a matching alert is only tagged, and still goes through
- * analysis. In `on` an approved match is closed and a dismissed match is kept out of analysis.
- * In `off` decisions are neither stored nor matched. The default is `off` until the follow-ups that
- * `on` needs have landed, so `shadow` and `on` are set per deployment.
- */
-export const TRIAGE_DECISION_AUTO_CLOSE: WorkerFeatureFlag<string> = {
-  key: 'alertzero.triageDecisionAutoClose',
-  fallback: 'off',
-};
-
 export const alertTriageServerDefinition: WorkerServerDefinition = {
   workerId: SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
-  featureFlags: [TRIAGE_GROUPING_KILL_SWITCH, TRIAGE_DECISION_AUTO_CLOSE],
+  featureFlags: [TRIAGE_GROUPING_KILL_SWITCH],
   getStepDefinitions: (context) => {
     const { getConversations, getProposalsPlugin, getTaskManager, getWorkflowsManagement, logger } =
       context;
@@ -56,8 +45,9 @@ export const alertTriageServerDefinition: WorkerServerDefinition = {
     };
     const decisionDeps = {
       isContextEngineEnabled: context.isContextEngineEnabled,
-      getMode: async () =>
-        toDecisionAutoCloseMode(context.getFeatureFlag(TRIAGE_DECISION_AUTO_CLOSE)),
+      // Decisions are paused: no flag or setting turns them on, so a deployment cannot start
+      // storing, tagging or closing alerts by decision. Restore a flag here to bring them back.
+      getMode: async (): Promise<DecisionAutoCloseMode> => 'off',
     };
     const requireWorkflowsManagement = () => {
       const management = getWorkflowsManagement();
