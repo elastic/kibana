@@ -2096,6 +2096,28 @@ describe('Agent policy', () => {
     afterEach(() => {
       mockedAgentPolicyServiceUpdate.mockRestore();
     });
+    it('validates without updating any policy when validateOnly is set', async () => {
+      const soClient = createSavedObjectClientMock();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      soClient.find.mockResolvedValue({
+        saved_objects: [{ id: 'test1', attributes: { data_output_id: 'output-id-123' } }],
+      } as any);
+      soClient.bulkGet.mockResolvedValue({
+        saved_objects: [{ id: 'test1', attributes: { data_output_id: 'output-id-123' } }],
+      } as any);
+      mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+        soClient
+      );
+      mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(soClient);
+
+      await agentPolicyService.removeOutputFromAll(esClient, 'output-id-123', {
+        validateOnly: true,
+      });
+
+      expect(soClient.bulkGet).toHaveBeenCalled();
+      expect(mockedAgentPolicyServiceUpdate).not.toHaveBeenCalled();
+    });
+
     it('should update policies using deleted output', async () => {
       const soClient = createSavedObjectClientMock();
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
@@ -2395,6 +2417,31 @@ describe('Agent policy', () => {
       expect(findCall.filter).toContain('fleet_server_host_id:"fsh-id-123"');
       expect(findCall.filter).not.toContain('NOT');
       expect(findCall.namespaces).toEqual(['*']);
+    });
+  });
+
+  describe('getSpacesForPoliciesUsingOutput', () => {
+    it('collects the concrete namespaces of space-aware policies', async () => {
+      const soClient = createSavedObjectClientMock();
+
+      soClient.find.mockResolvedValueOnce({
+        saved_objects: [
+          { id: 'p1', namespaces: ['default'] },
+          { id: 'p2', namespaces: ['space-a'] },
+        ],
+        total: 2,
+        per_page: 10000,
+        page: 1,
+      } as any);
+
+      mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+        soClient
+      );
+
+      const { spaceIds } =
+        await agentPolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
+
+      expect(spaceIds).toEqual(new Set(['default', 'space-a']));
     });
   });
 
