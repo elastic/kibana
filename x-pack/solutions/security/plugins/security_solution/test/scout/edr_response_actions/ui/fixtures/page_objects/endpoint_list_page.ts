@@ -97,6 +97,21 @@ export class EndpointListPage {
     return this.rowFor(hostname).getByTestId('rowHostStatus-agentStatus');
   }
 
+  /** The policy name in the row for `hostname`, shown inside the policy link or as plain text. */
+  policyNameFor(hostname: string): Locator {
+    return this.rowFor(hostname).getByTestId('policyNameCellLink-displayContent');
+  }
+
+  /** The link to the policy in the row for `hostname`; absent when the user cannot read policies. */
+  policyLinkFor(hostname: string): Locator {
+    return this.rowFor(hostname).getByTestId('policyNameCellLink-link');
+  }
+
+  /** The "Policy no longer available!" message in the row for `hostname`. */
+  policyNotFoundMessageFor(hostname: string): Locator {
+    return this.rowFor(hostname).getByTestId('policyNameCellLink-policyNotFoundMsg');
+  }
+
   /** The action status badge (for example "Isolated") in the row for `hostname`; absent when the host has none. */
   actionStatusesFor(hostname: string): Locator {
     return this.rowFor(hostname).getByTestId('rowHostStatus-actionStatuses');

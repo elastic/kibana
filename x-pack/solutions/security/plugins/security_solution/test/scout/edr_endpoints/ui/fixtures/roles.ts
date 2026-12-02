@@ -17,22 +17,32 @@ interface EndpointListRoleOptions {
   readonly fleet: FeaturePrivilege;
   /** Kibana feature `fleet` (Integrations). */
   readonly integrations: FeaturePrivilege;
+  /**
+   * Security sub-feature `policy_management_<privilege>`. Omitted means none: the sub-feature
+   * registers no `policy_management_none` privilege.
+   */
+  readonly policyManagement?: Exclude<FeaturePrivilege, 'none'>;
 }
 
 /**
- * Security `all` with the endpoint list and the given Fleet and Integrations privileges, in every
- * space.
+ * Security `all` with the endpoint list and the given Fleet, Integrations and policy management
+ * privileges, in every space.
  */
 export const getEndpointListRole = ({
   fleet,
   integrations,
+  policyManagement,
 }: EndpointListRoleOptions): KibanaRole => ({
   elasticsearch: { cluster: [], indices: [] },
   kibana: [
     {
       base: [],
       feature: {
-        [SECURITY_FEATURE_ID]: ['all', 'endpoint_list_all'],
+        [SECURITY_FEATURE_ID]: [
+          'all',
+          'endpoint_list_all',
+          ...(policyManagement ? [`policy_management_${policyManagement}`] : []),
+        ],
         fleet: [integrations],
         fleetv2: [fleet],
       },

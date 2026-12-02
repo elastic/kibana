@@ -1,5 +1,5 @@
 {
-  "sha1": "20724a8856c1a5cf449832e127134491d514b71b",
+  "sha1": "eb26fc11a568ca88941cf2af1726e227823767da",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -167,6 +167,90 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_empty_state.spec.ts",
         "line": 60,
         "column": 38
+      }
+    },
+    {
+      "id": "b495b2941820e3e-dc673d1148c8184",
+      "title": "Endpoint list RBAC with a host and its Defend policy shows the policy link with policy management read, fleet none and integrations none",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
+        "line": 68,
+        "column": 36
+      }
+    },
+    {
+      "id": "b495b2941820e3e-f963d6b340a4629",
+      "title": "Endpoint list RBAC with a host and its Defend policy shows the policy link with policy management read, fleet all and integrations all",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
+        "line": 68,
+        "column": 36
+      }
+    },
+    {
+      "id": "b495b2941820e3e-e8ed717f2b260e6",
+      "title": "Endpoint list RBAC with a host and its Defend policy shows the policy link with policy management all, fleet none and integrations none",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
+        "line": 68,
+        "column": 36
+      }
+    },
+    {
+      "id": "b495b2941820e3e-846bcb7e9514ec2",
+      "title": "Endpoint list RBAC with a host and its Defend policy shows the policy link with policy management all, fleet all and integrations all",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
+        "line": 68,
+        "column": 36
+      }
+    },
+    {
+      "id": "b495b2941820e3e-a05e6723d088586",
+      "title": "Endpoint list RBAC with a host and its Defend policy hides the policy link with policy management none, fleet all and integrations all",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
+        "line": 95,
+        "column": 22
+      }
+    },
+    {
+      "id": "b495b2941820e3e-9edcde9b54e15be",
+      "title": "Endpoint list RBAC with a host and its Defend policy hides the policy link with policy management none, fleet none and integrations none",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
+        "line": 117,
+        "column": 15
       }
     }
   ]
