@@ -5,8 +5,9 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/core/server';
 import type { SecretAuthor, SecretMetadata, SecretsListResponse } from '@kbn/secrets';
-import type { SecretsRouteDependencies } from './types';
+import type { WorkflowsService } from '../../workflows_management_service';
 
 /**
  * Resolves the authors of the secrets the caller may list as the internal user, so that callers
@@ -14,7 +15,10 @@ import type { SecretsRouteDependencies } from './types';
  * lookup resolves no author.
  */
 export const resolveSecretAuthors = async (
-  { workflowsService, logger }: Pick<SecretsRouteDependencies, 'workflowsService' | 'logger'>,
+  {
+    workflowsService,
+    logger,
+  }: { workflowsService: Pick<WorkflowsService, 'getCoreStart'>; logger: Logger },
   secrets: readonly SecretMetadata[]
 ): Promise<SecretsListResponse['authors']> => {
   const uids = new Set(

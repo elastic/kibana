@@ -34,14 +34,6 @@ const createdSecrets = new Set<{ spaceId: string; name: string }>();
 /** The spaces this suite may have created, so that teardown deletes only those. */
 const createdSpaces = new Set<string>();
 
-const USER_PROFILE_DATA_PATH = 'internal/security/user_profile/_data';
-/** What an avatar is set to when the profile had none, which shows the default avatar. */
-const NO_AVATAR = { initials: null, color: null, imageUrl: null };
-/** The avatar a test replaced on a reused user profile, so that teardown puts it back. */
-let avatarToRestore:
-  | { cookieHeader: Record<string, string>; avatar: Record<string, string | null> }
-  | undefined;
-
 /**
  * Creates a space unique to this run. Only the tests that need a second space create one, so
  * that a failure here does not stop the others.
@@ -181,20 +173,6 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
         failures.push(`space ${id}: ${String(error)}`);
       }
     }
-    if (avatarToRestore) {
-      try {
-        const { statusCode } = await apiClient.post(USER_PROFILE_DATA_PATH, {
-          headers: { ...INTERNAL_HEADERS, ...avatarToRestore.cookieHeader },
-          body: { avatar: avatarToRestore.avatar },
-          responseType: 'json',
-        });
-        if (statusCode !== 200) {
-          failures.push(`avatar: ${statusCode}`);
-        }
-      } catch (error) {
-        failures.push(`avatar: ${String(error)}`);
-      }
-    }
     // Checked last, so that one failed deletion does not keep the others from running.
     expect(failures).toStrictEqual([]);
   });
@@ -329,29 +307,6 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
       const { profileId: creatorId } = creatorUser;
       const { profileId: updaterId } = updaterUser;
       expect(creatorId).not.toBe(updaterId);
-      // An avatar of the creator's own, so that the list can only show it by reading the profile.
-      // The profile outlives the test, so the avatar it had is put back in teardown.
-      const profileHeaders = { ...INTERNAL_HEADERS, ...creator.cookieHeader };
-      const previousProfile = await apiClient.get(
-        'internal/security/user_profile?dataPath=avatar',
-        {
-          headers: profileHeaders,
-          responseType: 'json',
-        }
-      );
-      expect(previousProfile).toHaveStatusCode(200);
-      avatarToRestore = {
-        cookieHeader: creator.cookieHeader,
-        avatar: previousProfile.body.data?.avatar ?? NO_AVATAR,
-      };
-      const creatorAvatar = { initials: 'RB', color: '#BADA55' };
-      expect(
-        await apiClient.post(USER_PROFILE_DATA_PATH, {
-          headers: profileHeaders,
-          body: { avatar: creatorAvatar },
-          responseType: 'json',
-        })
-      ).toHaveStatusCode(200);
       const secrets = secretsRoutes(apiClient, creator);
       const name = unique('lifecycle_secret');
       const description = 'Token of the release bot';
@@ -386,14 +341,12 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
         });
       }
       // The creator cannot look up profiles, so the list resolves the authors on the server, with
-      // only what the table shows of them (the name and the avatar) and no contact details.
+      // only what the table shows of them (the name and the avatar) and no contact details. Scout
+      // users may not set an avatar, so resolve_secret_authors.test.ts covers the avatar instead.
       expect(typeof creatorUser.fullName).toBe('string');
-      for (const { profileId, username, fullName, data } of [
-        { ...creatorUser, data: { avatar: creatorAvatar } },
-        { ...updaterUser, data: {} },
-      ]) {
+      for (const { profileId, username, fullName } of [creatorUser, updaterUser]) {
         const author = listed.body.authors.find(({ uid }: { uid: string }) => uid === profileId);
-        expect(author).toMatchObject({ user: { username, full_name: fullName }, data });
+        expect(author).toMatchObject({ user: { username, full_name: fullName }, data: {} });
         expect(keysOutside(author, ['uid', 'user', 'data'])).toStrictEqual([]);
         expect(keysOutside(author.user, ['username', 'full_name'])).toStrictEqual([]);
         expect(keysOutside(author.data, ['avatar'])).toStrictEqual([]);
