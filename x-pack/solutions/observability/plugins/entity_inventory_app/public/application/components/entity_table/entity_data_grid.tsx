@@ -25,6 +25,9 @@ import {
   ENTITY_INVENTORY_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useKibana } from '../../../hooks/use_kibana';
+import { getDefaultVisibleColumns } from '../../utils/get_default_visible_columns';
+import { getEntityNameFallback } from '../../utils/get_entity_name_fallback';
+import { formatCellValue } from '../../utils/format_cell_value';
 import { sortEntityRows } from '../../utils/sort_entity_rows';
 import { EntityCell } from './entity_table_cells';
 import { RESET_TO_DEFAULT_LABEL, getTableAriaLabel } from './translations';
@@ -55,8 +58,10 @@ export interface EntityDataGridProps {
 }
 
 /**
- * One entity type's results as a data grid, with the columns of the response in response order,
- * except the entity id column, which is not shown.
+ * One entity type's results as a data grid. It shows the type's default columns in declared order,
+ * or every column of the response in response order when the type declares none; the entity id
+ * column is never shown. Headers use the type's column labels. When the type declares default
+ * columns, the first one names the entity and falls back to the first identity field with a value.
  * Sorting and pagination run over the loaded rows.
  */
 export const EntityDataGrid = ({
@@ -68,14 +73,28 @@ export const EntityDataGrid = ({
   const {
     services: { uiSettings },
   } = useKibana();
-  const { type, name: typeName } = entityType;
+  const { type, name: typeName, identityFields, defaultColumns, columns: typeColumns } = entityType;
   const dateFormat: string = uiSettings.get(UI_SETTINGS.DATE_FORMAT);
 
   const shownColumns = useMemo(
     () => list.columns.filter(({ kind }) => kind !== 'id'),
     [list.columns]
   );
-  const defaultVisibleColumns = useMemo(() => shownColumns.map(({ name }) => name), [shownColumns]);
+  const shownColumnNames = useMemo(() => shownColumns.map(({ name }) => name), [shownColumns]);
+  const defaultVisibleColumns = useMemo(
+    () => getDefaultVisibleColumns(defaultColumns, shownColumnNames),
+    [defaultColumns, shownColumnNames]
+  );
+  // The first declared default column the response has names the entity.
+  const nameColumnId = useMemo(
+    () => defaultColumns?.find((name) => shownColumnNames.includes(name)),
+    [defaultColumns, shownColumnNames]
+  );
+  // The `_list` response carries no labels; the type's columns do.
+  const columnLabels = useMemo(
+    () => new Map(typeColumns.map(({ name, label }) => [name, label])),
+    [typeColumns]
+  );
   const {
     visibleColumns,
     setVisibleColumns,
@@ -101,15 +120,20 @@ export const EntityDataGrid = ({
     () => new Map(shownColumns.map(({ name, unit }) => [name, unit])),
     [shownColumns]
   );
-  const columns = useMemo<EuiDataGridColumn[]>(
-    () =>
-      shownColumns.map((column) => ({
-        id: column.name,
+  // The default columns lead so a column the user turns on is added after them, not before the
+  // name; the rest keep response order.
+  const columns = useMemo<EuiDataGridColumn[]>(() => {
+    const defaultRanks = new Map(defaultVisibleColumns.map((name, index) => [name, index]));
+    const rank = (name: string) => defaultRanks.get(name) ?? defaultRanks.size;
+    return [...shownColumns]
+      .sort((a, b) => rank(a.name) - rank(b.name))
+      .map(({ name, kind }) => ({
+        id: name,
+        displayAsText: columnLabels.get(name) ?? name,
         isSortable: true,
-        initialWidth: getInitialColumnWidth(column.kind),
-      })),
-    [shownColumns]
-  );
+        initialWidth: getInitialColumnWidth(kind),
+      }));
+  }, [defaultVisibleColumns, shownColumns, columnLabels]);
   // A kept choice can name a column that a later response of the type does not have.
   const knownVisibleColumns = useMemo(
     () => visibleColumns.filter((id) => columnKinds.has(id)),
@@ -132,16 +156,21 @@ export const EntityDataGrid = ({
       if (!row) {
         return null;
       }
+      const value = row[columnId];
+      const shownValue =
+        columnId === nameColumnId && formatCellValue(value) === null
+          ? getEntityNameFallback(row, identityFields)
+          : value;
       return (
         <EntityCell
-          value={row[columnId]}
+          value={shownValue}
           kind={columnKinds.get(columnId)}
           unit={columnUnits.get(columnId)}
           dateFormat={dateFormat}
         />
       );
     },
-    [sortedRows, columnKinds, columnUnits, dateFormat]
+    [sortedRows, nameColumnId, identityFields, columnKinds, columnUnits, dateFormat]
   );
 
   const toolbarVisibility = useMemo<EuiDataGridToolBarVisibilityOptions>(

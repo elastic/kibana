@@ -127,7 +127,8 @@ const WIDGET_LIST: ListResponse = {
 
 const renderWidgetTable = (
   preferences: EntityTablePreferences = NO_PREFERENCES,
-  list: ListResponse = WIDGET_LIST
+  list: ListResponse = WIDGET_LIST,
+  entityType: InventoryType = WIDGET_TYPE
 ) => {
   const services = createAppServicesMock();
   jest
@@ -139,7 +140,7 @@ const renderWidgetTable = (
     <I18nProvider>
       <KibanaContextProvider services={services}>
         <EntityDataGrid
-          entityType={WIDGET_TYPE}
+          entityType={entityType}
           list={list}
           preferences={preferences}
           onPreferencesChange={jest.fn()}
@@ -153,6 +154,15 @@ const getHeaderIds = () =>
   Array.from(document.querySelectorAll('[data-test-subj^="dataGridHeaderCell-"]')).map((cell) =>
     cell.getAttribute('data-test-subj')?.replace('dataGridHeaderCell-', '')
   );
+
+const getColumnSelectorIds = () => {
+  fireEvent.click(screen.getByTestId('dataGridColumnSelectorButton'));
+  return Array.from(
+    document.querySelectorAll('[data-test-subj^="dataGridColumnSelectorColumnItem-"]')
+  ).map((item) =>
+    item.getAttribute('data-test-subj')?.replace('dataGridColumnSelectorColumnItem-', '')
+  );
+};
 
 const getCell = (rowIndex: number, columnId: string) => {
   const cell = document.querySelector(
@@ -217,27 +227,174 @@ describe('EntityDataGrid', () => {
     });
   });
 
-  it('shows every column of the response by default, except the entity id', () => {
+  describe('for a type that declares default columns', () => {
+    const DECLARING_WIDGET_TYPE: InventoryType = {
+      ...WIDGET_TYPE,
+      defaultColumns: ['last_seen', 'widget.name'],
+    };
+
+    it('shows the declared default columns in declared order', () => {
+      renderWidgetTable(NO_PREFERENCES, WIDGET_LIST, DECLARING_WIDGET_TYPE);
+
+      expect(getHeaderIds()).toEqual(['last_seen', 'widget.name']);
+    });
+
+    it('skips a declared default column the response does not have', () => {
+      renderWidgetTable(NO_PREFERENCES, WIDGET_LIST, {
+        ...WIDGET_TYPE,
+        defaultColumns: ['widget.name', 'widget.color', 'last_seen'],
+      });
+
+      expect(getHeaderIds()).toEqual(['widget.name', 'last_seen']);
+    });
+
+    it('shows every column when none of the declared default columns is in the response', () => {
+      renderWidgetTable(NO_PREFERENCES, WIDGET_LIST, {
+        ...WIDGET_TYPE,
+        defaultColumns: ['widget.color'],
+      });
+
+      expect(getHeaderIds()).toEqual(['widget.name', 'widget.size', 'last_seen']);
+    });
+
+    it('still shows the columns the user chose', () => {
+      renderWidgetTable(
+        { visibleColumns: ['widget.size', 'widget.name'] },
+        WIDGET_LIST,
+        DECLARING_WIDGET_TYPE
+      );
+
+      expect(getHeaderIds()).toEqual(['widget.size', 'widget.name']);
+    });
+
+    it('lists the default columns first in the column selector, then the hidden ones in response order', () => {
+      renderTable(getFixture('normal'));
+
+      expect(getColumnSelectorIds()).toEqual([
+        'host.name',
+        'cloud.account.id',
+        'last_seen',
+        'host.id',
+        'host.hostname',
+        'os.type',
+        'os.version',
+        'host.arch',
+        'host.ip',
+        'k8s.cluster.name',
+        'cloud.provider',
+        'cloud.platform',
+        'cloud.region',
+        'cloud.availability_zone',
+        'os.name',
+        'host.os.kernel',
+      ]);
+    });
+
+    it('adds a column the user turns on after the default columns, keeping the name first', async () => {
+      renderTable(getFixture('normal'));
+      getColumnSelectorIds();
+
+      fireEvent.click(screen.getByTestId('dataGridColumnSelectorToggleColumnVisibility-host.id'));
+
+      await waitFor(() =>
+        expect(getHeaderIds()).toEqual(['host.name', 'cloud.account.id', 'last_seen', 'host.id'])
+      );
+    });
+  });
+
+  it('shows the default columns of the type, in declared order', () => {
     renderTable(getFixture('normal'));
 
-    expect(getHeaderIds()).toEqual([
-      'host.id',
-      'host.name',
-      'host.hostname',
-      'os.type',
-      'os.version',
-      'host.arch',
-      'host.ip',
-      'k8s.cluster.name',
-      'cloud.provider',
-      'cloud.platform',
-      'cloud.region',
-      'cloud.availability_zone',
-      'cloud.account.id',
-      'os.name',
-      'host.os.kernel',
-      'last_seen',
-    ]);
+    expect(getHeaderIds()).toEqual(['host.name', 'cloud.account.id', 'last_seen']);
+  });
+
+  it('labels the columns with the labels of the type', () => {
+    renderTable(getFixture('normal'));
+
+    expect(screen.getByTestId('dataGridHeaderCell-host.name')).toHaveTextContent('Host name');
+    expect(screen.getByTestId('dataGridHeaderCell-cloud.account.id')).toHaveTextContent(
+      'Cloud account'
+    );
+    expect(screen.getByTestId('dataGridHeaderCell-last_seen')).toHaveTextContent('Last seen');
+  });
+
+  describe('the name column', () => {
+    it('shows the first identity field with a value when the name is empty', () => {
+      renderTable(
+        smallList([
+          hostRow({ 'host.id': 'abc123', 'host.name': null, 'host.hostname': 'web-001' }),
+          hostRow({ 'host.id': null, 'host.name': null, 'host.hostname': 'web-002' }),
+          hostRow({ 'host.id': 'def456', 'host.name': 'db-003' }),
+        ])
+      );
+
+      expect(getCell(0, NAME_COLUMN_ID)).toHaveTextContent('abc123');
+      expect(getCell(1, NAME_COLUMN_ID)).toHaveTextContent('web-002');
+      expect(getCell(2, NAME_COLUMN_ID)).toHaveTextContent('db-003');
+    });
+
+    it('shows a placeholder when no identity field has a value', () => {
+      renderTable(smallList([hostRow({})]));
+
+      expect(
+        within(getCell(0, NAME_COLUMN_ID) as HTMLElement).getByText(NO_VALUE_LABEL)
+      ).toBeTruthy();
+    });
+
+    it('does not fill other empty columns from the identity fields', () => {
+      renderTable(smallList([hostRow({ 'host.id': 'abc123', 'host.name': 'web-001' })]));
+
+      expect(
+        within(getCell(0, 'cloud.account.id') as HTMLElement).getByText(NO_VALUE_LABEL)
+      ).toBeTruthy();
+    });
+
+    it('sorts by the name itself, with rows without a name last', async () => {
+      renderTable(
+        smallList([
+          hostRow({ 'host.id': 'aaa-id', 'host.name': null }),
+          hostRow({ 'host.name': 'web-002' }),
+          hostRow({ 'host.name': 'db-001' }),
+        ])
+      );
+
+      const sortAscending = within(openColumnActions(NAME_COLUMN_ID))
+        .getAllByRole('button')
+        .find((button) => button.textContent?.startsWith('Sort'));
+      if (!sortAscending) {
+        throw new Error('No sort action');
+      }
+      fireEvent.click(sortAscending);
+
+      await waitFor(() => expect(getCell(0, NAME_COLUMN_ID)).toHaveTextContent('db-001'));
+      expect(getCell(1, NAME_COLUMN_ID)).toHaveTextContent('web-002');
+      expect(getCell(2, NAME_COLUMN_ID)).toHaveTextContent('aaa-id');
+    });
+
+    it('is not filled for a type that declares no default columns', () => {
+      const [sprocket] = WIDGET_LIST.rows;
+      renderWidgetTable(NO_PREFERENCES, {
+        ...WIDGET_LIST,
+        rows: [{ ...sprocket, 'widget.name': null }],
+      });
+
+      expect(
+        within(getCell(0, 'widget.name') as HTMLElement).getByText(NO_VALUE_LABEL)
+      ).toBeTruthy();
+    });
+
+    it('is not filled when none of the declared default columns is in the response', () => {
+      const [sprocket] = WIDGET_LIST.rows;
+      renderWidgetTable(
+        NO_PREFERENCES,
+        { ...WIDGET_LIST, rows: [{ ...sprocket, 'widget.name': null }] },
+        { ...WIDGET_TYPE, identityFields: ['widget.size'], defaultColumns: ['widget.color'] }
+      );
+
+      expect(
+        within(getCell(0, 'widget.name') as HTMLElement).getByText(NO_VALUE_LABEL)
+      ).toBeTruthy();
+    });
   });
 
   it('renders a placeholder for an empty cell', () => {
@@ -344,6 +501,20 @@ describe('EntityDataGrid', () => {
     fireEvent.click(screen.getByRole('button', { name: RESET_TO_DEFAULT_LABEL }));
 
     expect(await screen.findByTestId('dataGridHeaderCell-cloud.account.id')).toBeInTheDocument();
+    expect(getHeaderIds()).toEqual(['host.name', 'cloud.account.id', 'last_seen']);
+  });
+
+  it('hides a column the user turned on when the table is reset', async () => {
+    renderTable(getFixture('normal'));
+    getColumnSelectorIds();
+    fireEvent.click(screen.getByTestId('dataGridColumnSelectorToggleColumnVisibility-os.type'));
+    expect(await screen.findByTestId('dataGridHeaderCell-os.type')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: RESET_TO_DEFAULT_LABEL }));
+
+    await waitFor(() =>
+      expect(getHeaderIds()).toEqual(['host.name', 'cloud.account.id', 'last_seen'])
+    );
   });
   describe('pagination', () => {
     // Newest first, as the route returns them: host-23 first and host-00 last.
