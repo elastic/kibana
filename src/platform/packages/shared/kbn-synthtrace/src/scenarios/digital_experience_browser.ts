@@ -86,6 +86,37 @@
  * - the tab keeps the user once its session expires, so the session that follows is signed in
  *   from the start
  *
+ * Geo (`geo`, on by default): visitors from all over the world, as the GeoIP ingest processor locates
+ * them from the client address. Every log and span of a session has `attributes.client.geo.*`:
+ * `country_iso_code`, `country_name`, `continent_code`, `continent_name`, `region_iso_code`,
+ * `region_name`, `city_name`, `timezone` and `location` (a `geo_point`, within about 20 km of the
+ * city, as GeoIP is never exact), from 74 countries on every continent and their main cities:
+ * - each app has its own audience: checkout-web ships to about 30 countries, mostly North America,
+ *   Europe and Asia Pacific, media-portal-web is read all over the world (India, the US and Brazil
+ *   lead) and support-center-web has B2B customers in North America, Europe, India and Asia Pacific.
+ *   storefront-web and docs-web get every country, weighted like the web, with a long tail
+ * - visitors browse the way their country does: `browser.language` is the country's (`pt-BR`, `ja-JP`,
+ *   `fr-CH`, with several in Canada, Belgium, Switzerland and India), and the share of phones,
+ *   iPhones and Macs follows it: mostly Android phones in India, Indonesia and Nigeria, iPhones
+ *   leading in the US and Japan, mostly desktops in Germany
+ * - the mix follows the sun: visitors are online in the evening of their own time zone (at work
+ *   hours for support-center-web and docs-web), so the countries of a map change over the day, with
+ *   Asia busy while the Americas sleep
+ * - countries differ in speed: the same app loads and reacts faster in Japan, South Korea,
+ *   Singapore and the Nordics, and slower in India, Indonesia, Brazil and above all Africa. LCP,
+ *   FCP, TTFB and request durations scale with the connection, INP with the devices, so a map of
+ *   the 75th percentile of LCP or INP spans good to poor. Failures and errors don't change
+ * - every 4 hours, one of the app's 15 biggest countries has a slowdown of 20 to 45 minutes (a CDN
+ *   edge or a carrier with a bad hour): every page load and request sent in it during that time is
+ *   2.5 times slower. Times come from the seed, the same in `--live` and in a backfill
+ * - 3% of the visitors have no location, as with a private network or a VPN
+ * - each app keeps its health profile for its audience as a whole (storefront-web stays healthy):
+ *   the speed of the countries is relative to the average of the app's audience, so they only
+ *   spread around it
+ * - geo doesn't change how many sessions there are, their IDs, times and users. It changes the
+ *   browser (its language and devices) and the speed of the app, so what a session does differs
+ *   too: browsers throw different errors and slow responses get retried
+ *
  * Frustration signals: like EDOT Browser's frustration detection (elastic/elastic-otel-rum-js#191),
  * `elastic.frustration.rage_click`, `dead_click` and `error_click` log records with the clicked
  * element's `browser.css_selector`, `browser.tag_name`, `browser.page.x` and `.y`, and `url.full`,
@@ -130,6 +161,9 @@
  * - environments (boolean, default: false): spread every app over the environments listed above
  *   instead of the single one. Staging and preview carry less traffic: use `scale` or a longer
  *   range for more data in them.
+ * - geo (boolean, default: true): write the location of the visitors, and make their language, devices,
+ *   hours and the speed of the app those of their country, as described above. Set to false to match
+ *   data without GeoIP, which shows no countries
  * - edgeCases (boolean, default: false): add the edge cases listed above. Use a `scale` of 3 for an
  *   hour, or run for several hours, to see all the stack traces of support-center-web.
  * - replayRate (number from 0 to 1, default: 0): share of sessions recorded from the start. Which
@@ -140,9 +174,10 @@
  * - replaySize (`light`, `typical` or `heavy`, default: `typical`): about 50 KB, 0.5 MB and 4 to 5 MB
  *   of uncompressed rrweb events per recorded session. Replay is about 10 times the bytes of the
  *   rest of the data: use `--workers` and a lower `replayRate` for volume runs
- * - sessionLength (`typical`, `long` or `marathon`, default: `typical`): 1 to 5 page views of seconds
- *   to a few minutes, 15 to 40 page views over mostly 15 to 40 minutes, or 60 to 120 page views over
- *   mostly 30 minutes to 2 hours. Replay grows with it: a marathon session has about 4,000 to 14,000
+ * - sessionLength (`typical`, `long`, `marathon` or `day`, default: `typical`): 1 to 5 page views of
+ *   seconds to a few minutes, 15 to 40 page views over mostly 15 to 40 minutes, 60 to 120 page views
+ *   over mostly 30 minutes to 2 hours, or 500 to 700 page views over most of a day (with more events
+ *   than the session page shows: use `--from=now-30h`, and no replay). Replay grows with it: a marathon session has about 4,000 to 14,000
  *   replay events at `light` and up to 8 times that at `heavy`. A session's replay is built in
  *   memory before it is written, and a `heavy` marathon session weighs 90 MB at the median and up to
  *   175 MB: use `light` or `typical` with long sessions, or fewer `--workers`. A session ends at the
@@ -151,8 +186,8 @@
  *   and write its events as they happen, instead of ending it there. With `--live`, a session then
  *   grows minute by minute for as long as it runs, like real traffic, instead of showing up whole
  *   when it ends. The run starts with the sessions in progress at `--from`: each run, and each
- *   worker, first simulates the sessions started up to 2, 3 or 5 hours before it (`typical`, `long`
- *   or `marathon`) to find them, and keeps the ones in progress in memory
+ *   worker, first simulates the sessions started up to 2, 3, 5 or 30 hours before it (`typical`,
+ *   `long`, `marathon` or `day`) to find them, and keeps the ones in progress in memory
  * - signedInRate (number from 0 to 1, default: each app's share above): share of sessions with a
  *   signed-in user in every app. Users need sessions: with `withSessionId=false` there are none
  * - frustration (boolean, default: true): report rage, dead and error clicks, like EDOT Browser
@@ -165,6 +200,7 @@
  *   node scripts/synthtrace digital_experience_browser --from=now-30m --to=now
  *   node scripts/synthtrace digital_experience_browser --live --scenarioOpts withSessionId=false
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts environments=true
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts geo=false
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts edgeCases=true,scale=3
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts replayRate=0.3,errorReplayRate=0.5
  *   node scripts/synthtrace digital_experience_browser --from=now-3h --to=now --scenarioOpts replayRate=1,sessionLength=marathon,scale=0.05

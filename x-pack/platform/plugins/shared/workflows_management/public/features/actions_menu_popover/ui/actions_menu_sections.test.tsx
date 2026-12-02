@@ -33,6 +33,7 @@ jest.mock('../../../shared/ui/step_icons/step_icon', () => ({
 jest.mock('../../../trigger_schemas', () => ({
   triggerSchemas: {
     getTriggerDefinitions: jest.fn().mockReturnValue([]),
+    getTriggerSchemaOptions: jest.fn().mockReturnValue({ includePageTrigger: false }),
   },
 }));
 
