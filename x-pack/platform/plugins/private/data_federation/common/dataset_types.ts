@@ -9,6 +9,8 @@ export interface Dataset {
   data_source: string;
   resource: string;
   description?: string;
+  /** Treated as enabled when omitted. */
+  enabled?: boolean;
   settings?: DatasetSettings;
   /**
    * Optional dataset mapping declaration. When provided, it controls exposed column names and types.

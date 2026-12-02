@@ -17,6 +17,12 @@ import { CREATE_DATASET_PATH, getEditDatasetPath } from './app_paths';
 import type { DataSetListRow } from './datasets_table';
 import { DatasetsTable } from './datasets_table';
 import { docLinksMock } from './doc_links_mock';
+import { loadHealthStatus } from './health_status';
+
+jest.mock('./health_status', () => ({
+  ...jest.requireActual('./health_status'),
+  loadHealthStatus: jest.fn(() => new Promise(() => {})),
+}));
 
 const createDataSetRow = ({
   name,
@@ -72,6 +78,29 @@ describe('DatasetsTable', () => {
     );
     return { ...view, history };
   };
+
+  it('renders the loaded health status in the health column', async () => {
+    jest.mocked(loadHealthStatus).mockResolvedValueOnce('error');
+    const { getByRole, findByTestId } = renderTable();
+
+    expect(getByRole('columnheader', { name: 'Health' })).toBeInTheDocument();
+    expect(await findByTestId('dataFederationHealth-error')).toHaveTextContent('Error');
+    expect(loadHealthStatus).toHaveBeenLastCalledWith(
+      { name: 'set1', itemType: 'dataset', disabled: false },
+      expect.any(AbortSignal)
+    );
+  });
+
+  it('loads health as disabled for a dataset with enabled set to false', async () => {
+    renderTable({
+      items: [{ ...createDataSetRow({ name: 'off', dataSource: 'ds1' }), enabled: false }],
+    });
+
+    expect(loadHealthStatus).toHaveBeenLastCalledWith(
+      { name: 'off', itemType: 'dataset', disabled: true },
+      expect.any(AbortSignal)
+    );
+  });
 
   it('links the add dataset button to the create wizard', async () => {
     const { getByTestId, history } = renderTable();
