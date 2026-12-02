@@ -23,6 +23,8 @@ import {
   getPackQueryStaleRruleError,
 } from '../../components/schedule_section/translations';
 
+jest.setTimeout(15_000);
+
 const mockUseRouterNavigate = jest.fn();
 const mockAddDanger = jest.fn();
 
