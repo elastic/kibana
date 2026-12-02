@@ -113,7 +113,9 @@ describe('WatchlistEntitySourceClient', () => {
     it('rejects a store source without a query and creates nothing', async () => {
       soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
 
-      await expect(client.create('so-id', { type: 'store', name: 'No query' })).rejects.toMatchObject({
+      await expect(
+        client.create('so-id', { type: 'store', name: 'No query' })
+      ).rejects.toMatchObject({
         output: { statusCode: 400 },
         message: 'queryRule is required for store-type sources',
       });
