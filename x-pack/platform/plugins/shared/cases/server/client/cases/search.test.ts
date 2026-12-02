@@ -91,6 +91,47 @@ describe('search', () => {
       expect(call.namespaces).toEqual(['space1']);
     });
 
+    it.each<[string, string[], string[] | undefined, string[] | undefined]>([
+      [
+        'the requested owners the user is authorized for',
+        ['securitySolution', 'observability'],
+        ['securitySolution', 'cases'],
+        ['securitySolution'],
+      ],
+      [
+        'every authorized owner when none is requested',
+        [],
+        ['securitySolution', 'cases'],
+        ['securitySolution', 'cases'],
+      ],
+      [
+        'the requested owners when authorization is off',
+        ['observability'],
+        undefined,
+        ['observability'],
+      ],
+      ['every owner when authorization is off and none is requested', [], undefined, undefined],
+    ])(
+      'searches the cases-observables objects of %s',
+      async (_, owner, authorizedOwners, expectedOwners) => {
+        clientArgs.authorization.getAuthorizationFilter.mockResolvedValueOnce({
+          filter: undefined,
+          ensureSavedObjectsAreAuthorized: () => {},
+          authorizedOwners,
+        });
+        const searchRequest = createCasesClientMockSearchRequest({
+          search: '10.0.0',
+          searchFields: ['cases.observables.value'],
+          owner,
+        });
+
+        await search(searchRequest, clientArgs, casesClientMock);
+
+        const call = clientArgs.services.caseService.searchCasesGroupedByID.mock.calls[0][0];
+        expect(call.observableValueOwners).toEqual(expectedOwners);
+      }
+    );
+
     it('requests stats alongside the search and returns them in the response', async () => {
       const searchRequest = createCasesClientMockSearchRequest({ search: 'foobar' });
       const res = await search(searchRequest, clientArgs, casesClientMock);
