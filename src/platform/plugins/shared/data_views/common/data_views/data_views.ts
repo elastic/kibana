@@ -250,7 +250,7 @@ export interface DataViewsServicePublicMethods {
   getDefaultId: () => Promise<string | null>;
   /**
    * Get the configured default data view; if none is configured (or it no longer exists), fall back to
-   * the first data view in the list. The fallback is NOT persisted, and creating a data view no longer sets the default.
+   * the first data view by name (or title, then id). The fallback is NOT persisted, and creating a data view no longer sets the default.
    * @param {Object} options
    * @param {boolean} options.refreshFields - If true, will refresh the fields of the default data view
    * @param {boolean} [options.displayErrors=true] - If set false, API consumer is responsible for displaying and handling errors.
@@ -1444,7 +1444,15 @@ export class DataViewsService {
     if (configuredDefaultId && savedObjects.some((obj) => obj.id === configuredDefaultId)) {
       return configuredDefaultId;
     }
-    return savedObjects[0].id;
+    // sort in memory: the list query has no stable order, and name/title can't be sorted in ES.
+    // Code-point comparison (not localeCompare) so server and browser agree; id breaks ties.
+    const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    const getName = ({ attributes }: SavedObject<DataViewSavedObjectAttrs>) =>
+      attributes?.name || attributes?.title || '';
+    const [first] = [...savedObjects].sort(
+      (a, b) => compare(getName(a), getName(b)) || compare(a.id, b.id)
+    );
+    return first.id;
   }
 
   /**
@@ -1457,7 +1465,7 @@ export class DataViewsService {
 
   /**
    * Returns the default data view as a DataViewLazy.
-   * If no default is configured, or it is missing, the first data view in the list is returned
+   * If no default is configured, or it is missing, the first data view by name (or title, then id) is returned
    * without being persisted as the default; creating a data view no longer sets the default.
    * If no data view exists returns null.
    *
@@ -1475,7 +1483,7 @@ export class DataViewsService {
 
   /**
    * Returns the default data view as an object.
-   * If no default is configured, or it is missing, the first data view in the list is returned
+   * If no default is configured, or it is missing, the first data view by name (or title, then id) is returned
    * without being persisted as the default; creating a data view no longer sets the default.
    * If no data view exists returns null.
    *

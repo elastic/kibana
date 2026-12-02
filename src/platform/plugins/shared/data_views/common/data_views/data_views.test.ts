@@ -957,31 +957,33 @@ describe('IndexPatterns', () => {
       expect(uiSettings.set).toHaveBeenCalledTimes(0);
     });
 
-    test('falls back to the first listed data view, not the oldest', async () => {
+    test.each([
+      ['name', ['b', 'a', 'c'], 'a'],
+      ['title when the name is empty', ['t-b', 't-a', 't-c'], 't-a'],
+      ['id when names tie', ['z', 'y', 'x'], 'x'],
+    ])('falls back to the first data view sorted by %s', async (_, ids, expectedId) => {
       uiSettings.get = jest.fn().mockResolvedValue(null);
-      savedObjectsClient.find = jest.fn().mockResolvedValue([
-        {
-          id: 'id1',
-          version: 'a',
-          attributes: { title: '1' },
-          created_at: '2024-06-01T00:00:00.000Z',
-        },
-        {
-          id: 'id2',
-          version: 'a',
-          attributes: { title: '2' },
-          created_at: '2024-01-01T00:00:00.000Z',
-        },
-      ]);
-
+      const attributesById: Record<string, { title: string; name?: string }> = {
+        b: { title: 'zzz', name: 'Beta' },
+        a: { title: 'yyy', name: 'Alpha' },
+        c: { title: 'xxx', name: 'Gamma' },
+        't-b': { title: 'beta-*', name: '' },
+        't-a': { title: 'alpha-*' },
+        't-c': { title: 'gamma-*' },
+        z: { title: 'same' },
+        y: { title: 'same' },
+        x: { title: 'same' },
+      };
+      savedObjectsClient.find = jest
+        .fn()
+        .mockResolvedValue(ids.map((id) => ({ id, version: 'a', attributes: attributesById[id] })));
       savedObjectsClient.get = jest
         .fn()
         .mockImplementation((id: string) =>
-          Promise.resolve({ id, version: 'a', attributes: { title: '1' } })
+          Promise.resolve({ id, version: 'a', attributes: attributesById[id] })
         );
 
-      const defaultDataViewResult = await indexPatterns.getDefaultDataView();
-      expect(defaultDataViewResult?.id).toBe('id1');
+      expect((await indexPatterns.getDefaultDataView())?.id).toBe(expectedId);
       expect(uiSettings.set).toHaveBeenCalledTimes(0);
     });
 
