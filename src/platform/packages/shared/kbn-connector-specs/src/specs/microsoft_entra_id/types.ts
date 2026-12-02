@@ -155,22 +155,7 @@ export type ListUsersInput = z.infer<typeof ListUsersInputSchema>;
 export const UserIdInputSchema = lazySchema(() => z.object({ userId: UserIdSchema }));
 export type UserIdInput = z.infer<typeof UserIdInputSchema>;
 
-export const ResetUserPasswordInputSchema = lazySchema(() =>
-  z.object({
-    userId: UserIdSchema,
-    newPassword: z
-      .string()
-      .min(1)
-      .max(256)
-      .describe(
-        "New password meeting the tenant's password policy. Saved with the call's inputs; not returned"
-      ),
-    forceChangePasswordNextSignIn: z
-      .boolean()
-      .optional()
-      .describe('Require a new password at next sign-in (default true)'),
-  })
-);
+export const ResetUserPasswordInputSchema = lazySchema(() => z.object({ userId: UserIdSchema }));
 export type ResetUserPasswordInput = z.infer<typeof ResetUserPasswordInputSchema>;
 
 export const CreateUserInputSchema = lazySchema(() =>
@@ -194,15 +179,6 @@ export const CreateUserInputSchema = lazySchema(() =>
         'Must be alias@domain, with at most 64 characters before the @ and 48 after it'
       )
       .describe('Sign-in name on a verified domain of the tenant, for example jdoe@contoso.com'),
-    password: z
-      .string()
-      .min(1)
-      .max(256)
-      .describe("Initial password meeting the password policy. Saved with the call's inputs"),
-    forceChangePasswordNextSignIn: z
-      .boolean()
-      .optional()
-      .describe('Require a new password at first sign-in (default true)'),
   })
 );
 export type CreateUserInput = z.infer<typeof CreateUserInputSchema>;

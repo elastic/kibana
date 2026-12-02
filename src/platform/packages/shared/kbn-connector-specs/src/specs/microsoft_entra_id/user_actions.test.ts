@@ -9,9 +9,15 @@
 
 import type { ActionContext } from '../../connector_spec';
 import { userActions } from './user_actions';
-import { CreateUserInputSchema, UpdateUserInputSchema } from './types';
+import {
+  CreateUserInputSchema,
+  ResetUserPasswordInputSchema,
+  UpdateUserInputSchema,
+} from './types';
 
 const GRAPH = 'https://graph.microsoft.com/v1.0';
+// 32 characters with an upper case letter, a lower case letter, a digit and a symbol
+const COMPLEX_PASSWORD = /^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{32}$/;
 const USER_ID = '6e7b768e-07e2-4810-8459-485f84f8f204';
 const DEFAULT_SELECT =
   'id,userPrincipalName,displayName,mail,accountEnabled,department,jobTitle,signInSessionsValidFromDateTime,lastPasswordChangeDateTime';
@@ -235,7 +241,6 @@ describe('Microsoft Entra ID user actions', () => {
     ['disableUser', { userId: USER_ID }],
     ['enableUser', { userId: USER_ID }],
     ['revokeSignInSessions', { userId: USER_ID }],
-    ['resetUserPassword', { userId: USER_ID, newPassword: 'p' }],
     ['updateUser', { userId: USER_ID, properties: { department: 'Finance' } }],
   ] as const)(
     '%s called twice sends the same request and succeeds both times',
@@ -295,43 +300,40 @@ describe('Microsoft Entra ID user actions', () => {
   });
 
   describe('resetUserPassword', () => {
-    it('patches passwordProfile, forces a change by default and never returns the password', async () => {
+    it('sets a random password nobody sees, forces a change, and takes no password input', async () => {
       const { ctx, request } = makeContext();
       request.mockResolvedValue({ status: 204 });
-      const result = await userActions.resetUserPassword.handler(ctx, {
+      const result = await userActions.resetUserPassword.handler(ctx, { userId: USER_ID });
+      const { passwordProfile } = sent(request).data;
+      expect(passwordProfile.forceChangePasswordNextSignIn).toBe(true);
+      expect(passwordProfile.password).toMatch(COMPLEX_PASSWORD);
+      expect(result).toEqual({ status: 'requested', userId: USER_ID });
+      expect(JSON.stringify(result)).not.toContain(passwordProfile.password);
+      expect(ResetUserPasswordInputSchema.parse({ userId: USER_ID, newPassword: 'x' })).toEqual({
         userId: USER_ID,
-        newPassword: 'Canary-Secret-123!',
       });
-      expect(sent(request).data).toEqual({
-        passwordProfile: { password: 'Canary-Secret-123!', forceChangePasswordNextSignIn: true },
-      });
-      expect(result).toEqual({
-        status: 'requested',
-        userId: USER_ID,
-        forceChangePasswordNextSignIn: true,
-      });
-      expect(JSON.stringify(result)).not.toContain('Canary-Secret');
     });
 
-    it('keeps forceChangePasswordNextSignIn false when asked', async () => {
+    it('sends a different password on every call', async () => {
       const { ctx, request } = makeContext();
       request.mockResolvedValue({ status: 204 });
-      await userActions.resetUserPassword.handler(ctx, {
-        userId: USER_ID,
-        newPassword: 'p',
-        forceChangePasswordNextSignIn: false,
-      });
-      expect(sent(request).data.passwordProfile.forceChangePasswordNextSignIn).toBe(false);
+      await userActions.resetUserPassword.handler(ctx, { userId: USER_ID });
+      await userActions.resetUserPassword.handler(ctx, { userId: USER_ID });
+      expect(request.mock.calls[0][0].data.passwordProfile.password).not.toBe(
+        request.mock.calls[1][0].data.passwordProfile.password
+      );
     });
 
-    it('surfaces the password policy error and does not include the password', async () => {
+    it('does not put the generated password in the error', async () => {
       const { ctx, request } = makeContext();
       request.mockRejectedValue(graphError(400, 'The specified password does not comply'));
       const error = await userActions.resetUserPassword
-        .handler(ctx, { userId: USER_ID, newPassword: 'Canary-Secret-123!' })
+        .handler(ctx, { userId: USER_ID })
         .catch((e: Error) => e);
       expect((error as Error).message).toContain('The specified password does not comply');
-      expect((error as Error).message).not.toContain('Canary-Secret');
+      expect((error as Error).message).not.toContain(
+        request.mock.calls[0][0].data.passwordProfile.password
+      );
     });
   });
 
@@ -341,7 +343,6 @@ describe('Microsoft Entra ID user actions', () => {
       displayName: 'Jane Doe',
       mailNickname: 'jdoe',
       userPrincipalName: 'jdoe@contoso.com',
-      password: 'Canary-Secret-123!',
     };
 
     it('posts the user and returns only the new identifiers', async () => {
@@ -365,9 +366,13 @@ describe('Microsoft Entra ID user actions', () => {
           displayName: 'Jane Doe',
           mailNickname: 'jdoe',
           userPrincipalName: 'jdoe@contoso.com',
-          passwordProfile: { password: 'Canary-Secret-123!', forceChangePasswordNextSignIn: true },
+          passwordProfile: { forceChangePasswordNextSignIn: true },
         },
       });
+      expect(sent(request).data.passwordProfile.password).toMatch(COMPLEX_PASSWORD);
+      expect(CreateUserInputSchema.parse({ ...input, password: 'x' })).not.toHaveProperty(
+        'password'
+      );
       expect(result).toEqual({
         id: USER_ID,
         userPrincipalName: 'jdoe@contoso.com',

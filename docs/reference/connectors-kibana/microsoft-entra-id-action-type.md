@@ -95,19 +95,15 @@ Each action sends its requests once. When Microsoft Graph returns an error, the 
     - `userId` (required): Object ID or user principal name.
 
 `resetUserPassword`
-:   Replaces the user's password, so a stolen password stops working. You can't reset the password of a user federated from an on-premises directory. {{kib}} stores the password with the action's inputs, and the result doesn't include it.
+:   Makes the user's current password stop working, so a stolen password is no longer usable. The action sets a random password that nobody sees and requires a new password at the next sign-in. The user or an administrator then sets the real password outside the connector, with self-service password reset or in the Microsoft Entra admin center. The action takes no password as an input, because Workflows records action inputs in the execution history. You can't reset the password of a user federated from an on-premises directory. Returns a `status` of `requested` or `notFound`.
     - `userId` (required): Object ID or user principal name.
-    - `newPassword` (required): The new password. It must meet the tenant's password policy.
-    - `forceChangePasswordNextSignIn` (optional): Require a new password at the next sign-in. Defaults to `true`.
 
 `createUser`
-:   Creates a cloud-only user. Returns the new user's ID, user principal name, display name, and `accountEnabled`. {{kib}} stores the password with the action's inputs, and the result doesn't include it.
+:   Creates a cloud-only user. Returns the new user's ID, user principal name, display name, and `accountEnabled`. The account gets a random password that nobody sees, and the user must choose a new password at the first sign-in. An administrator or the user sets the first password outside the connector, with self-service password reset or in the Microsoft Entra admin center. The action takes no password as an input, because Workflows records action inputs in the execution history.
     - `accountEnabled` (required): Whether the user can sign in.
     - `displayName` (required): The display name.
     - `mailNickname` (required): The mail alias, for example `jdoe`.
     - `userPrincipalName` (required): The sign-in name, on a verified domain of the tenant. Up to 64 characters before the `@` and up to 48 after it.
-    - `password` (required): The initial password. It must meet the tenant's password policy.
-    - `forceChangePasswordNextSignIn` (optional): Defaults to `true`.
 
 `updateUser`
 :   Sets properties of a user, for example `department` or `jobTitle`. Only the properties you pass change. To change a password, use `resetUserPassword`. You can't update a user synced from an on-premises Active Directory. For these users, the action returns the Microsoft Graph error. Setting a property to `null` might not clear it.

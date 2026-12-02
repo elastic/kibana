@@ -32,6 +32,7 @@ import {
   UpdateUserInputSchema,
   UserIdInputSchema,
 } from './types';
+import { generateUnknownPassword } from './unknown_password';
 import type {
   CreateUserInput,
   GetUserInput,
@@ -203,14 +204,15 @@ export const userActions = {
     isTool: false,
     scope: 'destroy',
     description:
-      "Replace a user's password with newPassword so a stolen password stops working; by default the user must choose a new one at next sign-in. Not possible for federated users. The password is not returned. Returns status requested, or notFound.",
+      "Make a user's current password stop working, for example after it was stolen. The connector sets a random password that nobody sees and requires a new one at next sign-in; the user or an administrator then sets the real password outside the connector (self-service password reset or the admin center). The connector takes no password as an input, because Workflows records inputs in the execution history. Not possible for federated users. Returns status requested, or notFound.",
     input: ResetUserPasswordInputSchema,
     handler: async (ctx, input: ResetUserPasswordInput) => {
-      const forceChangePasswordNextSignIn = input.forceChangePasswordNextSignIn ?? true;
-      const result = await patchUser(ctx, 'resetUserPassword', input.userId, {
-        passwordProfile: { password: input.newPassword, forceChangePasswordNextSignIn },
+      return patchUser(ctx, 'resetUserPassword', input.userId, {
+        passwordProfile: {
+          password: generateUnknownPassword(),
+          forceChangePasswordNextSignIn: true,
+        },
       });
-      return result.status === 'requested' ? { ...result, forceChangePasswordNextSignIn } : result;
     },
   },
 
@@ -218,7 +220,7 @@ export const userActions = {
     isTool: false,
     scope: 'write',
     description:
-      'Create a cloud-only user with displayName, mailNickname, userPrincipalName on a verified domain, an initial password and accountEnabled. Returns the new id, userPrincipalName, displayName and accountEnabled. Right after you create a user or group, Microsoft Graph can answer not found for up to a minute while the change replicates; retry the call.',
+      'Create a cloud-only user with displayName, mailNickname, userPrincipalName on a verified domain, and accountEnabled. The account gets a random password that nobody sees, because the connector takes no password as an input (Workflows records inputs in the execution history); an administrator or the user sets the first password outside the connector. Returns the new id, userPrincipalName, displayName and accountEnabled. Right after you create a user or group, Microsoft Graph can answer not found for up to a minute while the change replicates; retry the call.',
     input: CreateUserInputSchema,
     handler: async (ctx, input: CreateUserInput) => {
       const response = await callGraph<Record<string, unknown>>(ctx, 'createUser', {
@@ -230,8 +232,8 @@ export const userActions = {
           mailNickname: input.mailNickname,
           userPrincipalName: input.userPrincipalName,
           passwordProfile: {
-            password: input.password,
-            forceChangePasswordNextSignIn: input.forceChangePasswordNextSignIn ?? true,
+            password: generateUnknownPassword(),
+            forceChangePasswordNextSignIn: true,
           },
         },
       });

@@ -133,8 +133,6 @@ describe('Microsoft Entra ID product edge cases', () => {
     await expect(
       userActions.resetUserPassword.handler(ctx, {
         userId: USER_ID,
-        newPassword: 'Mock-Only-Pass-0000!',
-        forceChangePasswordNextSignIn: true,
       })
     ).rejects.toThrow('not available in this national cloud');
   });
