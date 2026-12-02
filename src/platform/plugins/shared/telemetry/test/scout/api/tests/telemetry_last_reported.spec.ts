@@ -7,12 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
 
 const { INTERNAL_HEADERS, LAST_REPORTED_PATH } = testData;
 
-apiTest.describe('Telemetry last reported API', { tag: ['@local-stateful-classic'] }, () => {
+apiTest.describe('Telemetry last reported API', { tag: tags.stateful.classic }, () => {
   let headers: Record<string, string>;
   let restoreSavedObject: (() => Promise<void>) | undefined;
 

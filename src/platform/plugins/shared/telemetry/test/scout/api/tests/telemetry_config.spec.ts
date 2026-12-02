@@ -7,21 +7,24 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest, getPreviousMinorVersion, testData } from '../fixtures';
 
 const { INTERNAL_CONFIG_PATH, INTERNAL_HEADERS, PUBLIC_CONFIG_PATH, PUBLIC_HEADERS } = testData;
 
-// The expected values rely on `telemetry.optIn=true`, which the default Scout server sets.
-// With that default an absent saved object and an opted-in one resolve to the same body, so only the
+// The expected values rely on `telemetry.optIn=true`, which the default Scout server and Elastic Cloud set.
+// With that default an undecided saved object and an opted-in one resolve to the same body, so only the
 // opted-out cases prove that the saved object is read. `get_telemetry_opt_in.test.ts` covers the rest.
+// Elastic Cloud sets `telemetry.allowChangingOptInStatus=false`, which locks the opt-in status. Every
+// case stores `allowChangingOptInStatus: true` so the stored choice applies on all targets.
 const BASE_CONFIG = {
   allowChangingOptInStatus: true,
   sendUsageFrom: 'server',
   labels: {},
 };
 
-apiTest.describe('Telemetry config API', { tag: ['@local-stateful-classic'] }, () => {
+apiTest.describe('Telemetry config API', { tag: tags.stateful.classic }, () => {
   const headersByPath: Record<string, Record<string, string>> = {};
   let kibanaVersion: string;
   let previousMinorVersion: string;
@@ -43,24 +46,28 @@ apiTest.describe('Telemetry config API', { tag: ['@local-stateful-classic'] }, (
   });
 
   for (const path of [PUBLIC_CONFIG_PATH, INTERNAL_CONFIG_PATH]) {
-    apiTest(`returns the default config (${path})`, async ({ apiClient, apiServices }) => {
-      await apiServices.telemetrySavedObject.delete();
+    apiTest(
+      `returns the config opt-in when no choice is stored (${path})`,
+      async ({ apiClient, apiServices }) => {
+        await apiServices.telemetrySavedObject.set({ allowChangingOptInStatus: true });
 
-      const response = await apiClient.get(path, {
-        headers: headersByPath[path],
-        responseType: 'json',
-      });
+        const response = await apiClient.get(path, {
+          headers: headersByPath[path],
+          responseType: 'json',
+        });
 
-      expect(response).toHaveStatusCode(200);
-      expect(response.body).toStrictEqual({
-        ...BASE_CONFIG,
-        optIn: true,
-        telemetryNotifyUserAboutOptInDefault: true,
-      });
-    });
+        expect(response).toHaveStatusCode(200);
+        expect(response.body).toStrictEqual({
+          ...BASE_CONFIG,
+          optIn: true,
+          telemetryNotifyUserAboutOptInDefault: true,
+        });
+      }
+    );
 
     apiTest(`returns optIn true when opted in (${path})`, async ({ apiClient, apiServices }) => {
       await apiServices.telemetrySavedObject.set({
+        allowChangingOptInStatus: true,
         enabled: true,
         lastVersionChecked: kibanaVersion,
       });
@@ -80,6 +87,7 @@ apiTest.describe('Telemetry config API', { tag: ['@local-stateful-classic'] }, (
 
     apiTest(`returns optIn false when opted out (${path})`, async ({ apiClient, apiServices }) => {
       await apiServices.telemetrySavedObject.set({
+        allowChangingOptInStatus: true,
         enabled: false,
         lastVersionChecked: kibanaVersion,
       });
@@ -101,6 +109,7 @@ apiTest.describe('Telemetry config API', { tag: ['@local-stateful-classic'] }, (
       `keeps optIn true when opted in on a previous version (${path})`,
       async ({ apiClient, apiServices }) => {
         await apiServices.telemetrySavedObject.set({
+          allowChangingOptInStatus: true,
           enabled: true,
           lastVersionChecked: previousMinorVersion,
         });
@@ -123,6 +132,7 @@ apiTest.describe('Telemetry config API', { tag: ['@local-stateful-classic'] }, (
       `returns optIn null when opted out on a previous version (${path})`,
       async ({ apiClient, apiServices }) => {
         await apiServices.telemetrySavedObject.set({
+          allowChangingOptInStatus: true,
           enabled: false,
           lastVersionChecked: previousMinorVersion,
         });
