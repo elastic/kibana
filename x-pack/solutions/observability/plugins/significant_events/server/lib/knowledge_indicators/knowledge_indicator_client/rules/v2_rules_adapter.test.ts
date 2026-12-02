@@ -937,21 +937,27 @@ describe('RulesAdapterV2', () => {
       { tags: ['nightshift:source:c'], enabled: true },
       { tags: ['nightshift:source:not-asked'], enabled: false },
     ];
-    // Applies the enabled and ownership-tag clauses of the filter the way the rules index would.
-    const findRulesOver = async ({ filter }: { filter: string }) => {
-      const enabled = /enabled: (true|false)/.exec(filter)?.[1] === 'true';
-      const tags = new Set(
-        [...filter.matchAll(/metadata\.tags: "([^"]+)"/g)].map(([, tag]) => tag)
-      );
-      const items = rules
-        .filter((rule) => rule.enabled === enabled && rule.tags.some((tag) => tags.has(tag)))
-        .map((rule) => ({ enabled: rule.enabled, metadata: { tags: rule.tags } }));
-      return { items, total: items.length };
-    };
+    // Applies the enabled and ownership-tag clauses of the filter, and the paging, the way the
+    // rules index would.
+    const findRulesOver =
+      (ruleSet: Array<{ tags: string[]; enabled: boolean }>) =>
+      async ({ filter, page, perPage }: { filter: string; page: number; perPage: number }) => {
+        const enabled = /enabled: (true|false)/.exec(filter)?.[1] === 'true';
+        const tags = new Set(
+          [...filter.matchAll(/metadata\.tags: "([^"]+)"/g)].map(([, tag]) => tag)
+        );
+        const matching = ruleSet.filter(
+          (rule) => rule.enabled === enabled && rule.tags.some((tag) => tags.has(tag))
+        );
+        const items = matching
+          .slice((page - 1) * perPage, page * perPage)
+          .map((rule) => ({ enabled: rule.enabled, metadata: { tags: rule.tags } }));
+        return { items, total: matching.length };
+      };
 
     it('finds the asked sources owning a rule in that state through either ownership tag', async () => {
       const mock = makeRulesClientMock();
-      mock.findRules.mockImplementation(findRulesOver);
+      mock.findRules.mockImplementation(findRulesOver(rules));
 
       const sourceIds = await makeAdapter(mock).findSourceIdsWithRulesInState(
         ['a', 'b', 'c'],
@@ -959,6 +965,28 @@ describe('RulesAdapterV2', () => {
       );
 
       expect(new Set(sourceIds)).toEqual(new Set(['a', 'b']));
+    });
+
+    it('finds sources past the first chunk of 250 and rules past the first page of 500', async () => {
+      // 251 sources split into a chunk of 250 and a chunk of 1. With 3 rules each, the first chunk
+      // matches 750 rules, which takes 2 pages: 3 requests in all.
+      const sourceIds = Array.from({ length: 251 }, (_, index) => `source-${index}`);
+      const mock = makeRulesClientMock();
+      mock.findRules.mockImplementation(
+        findRulesOver(
+          sourceIds.flatMap((sourceId) =>
+            Array.from({ length: 3 }, () => ({
+              tags: [`nightshift:source:${sourceId}`],
+              enabled: false,
+            }))
+          )
+        )
+      );
+
+      const found = await makeAdapter(mock).findSourceIdsWithRulesInState(sourceIds, false);
+
+      expect(new Set(found)).toEqual(new Set(sourceIds));
+      expect(mock.findRules).toHaveBeenCalledTimes(3);
     });
 
     it('skips the lookup when no source is asked about', async () => {
