@@ -252,7 +252,7 @@ describe('buildCase', () => {
     const build = async (stored: CaseSignal) =>
       (await buildCase({ ...base, signal: stored, kind: 'new_event', reader: fakeReader() })).case;
 
-    it('shows the signal without engine ids, internals and @timestamp, with one ISO as_of and one measure, and every other field as stored', async () => {
+    it('shows the signal without engine ids, internals and @timestamp, with one measure and no time, and every other field as stored', async () => {
       const { signal: view } = await build(signal);
 
       expect(view).toEqual({
@@ -261,7 +261,6 @@ describe('buildCase', () => {
         importance: 60,
         entity: { type: 'service', name: 'checkout' },
         status: 'breached',
-        as_of: '2026-12-01T10:31:00.000Z',
         measure: { value: 11, unit: 'count', meaning: 'above_normal' },
         strategy: 'known_failures',
         details: {
@@ -342,7 +341,6 @@ describe('buildCase', () => {
             check: 'unusual_minute',
             source_title: 'Checkout logs',
             baseline: { median: 3, p95: 9 },
-            minute: '2026-12-01T10:30:00.000Z',
             threshold: 12,
             value_is: 'above_threshold',
           },
@@ -356,7 +354,6 @@ describe('buildCase', () => {
       expect(view.details).toEqual({
         check: 'unusual_minute',
         baseline: { median: 3, p95: 9 },
-        minute: '2026-12-01T10:30:00.000Z',
         threshold: 12,
       });
     });

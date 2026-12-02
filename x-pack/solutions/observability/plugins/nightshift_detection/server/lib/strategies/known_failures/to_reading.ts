@@ -68,7 +68,6 @@ export function toUnusualMinuteReading({
     details: {
       check: 'unusual_minute',
       value_is: 'matches in the minute',
-      minute: toIso(minute),
       // `check` and `threshold` are read back from history: an open event is judged against the
       // threshold saved when it opened.
       threshold,

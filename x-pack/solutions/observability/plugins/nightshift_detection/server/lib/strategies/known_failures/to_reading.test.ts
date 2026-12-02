@@ -83,7 +83,6 @@ describe('toUnusualMinuteReading', () => {
       details: {
         check: 'unusual_minute',
         value_is: 'matches in the minute',
-        minute: '2026-11-20T10:27:00.000Z',
         threshold: 8,
         normal_level: 2,
         baseline: BASELINE,

@@ -73,7 +73,7 @@ export interface SeriesFields {
   ranges_omitted?: number;
   /**
    * The value of the newest row read, `null` when that row has no value; its time is the window's
-   * end less one bucket, which the query and `as_of` give.
+   * end less one bucket, which the query gives.
    */
   last_row_value: number | null;
 }

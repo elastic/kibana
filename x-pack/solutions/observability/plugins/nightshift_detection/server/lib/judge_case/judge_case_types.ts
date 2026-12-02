@@ -40,8 +40,8 @@ type KeptDataField = 'title' | 'description' | 'importance' | 'entity' | 'strate
 /**
  * The signal as the case shows it: the claim, without the engine's `data` envelope. What is watched
  * (`title`, `description`, `importance`) and what it is about (`entity`) are at the root, with the
- * check's `status`, the end of its bucket as one ISO `as_of`, its value and unit as one `measure`, a
- * `severity` only when it has one, the `strategy` and its own `details`. The query is
+ * check's `status`, its value and unit as one `measure`, a `severity` only when it has one, the
+ * `strategy` and its own `details`. It has no time of its own: the time bounds are in the query,
  * `evidence[0].query`, and the engine's ids and internals are left out. An entity named by an id is
  * given the source's title (which `details.source_title` then no longer repeats). `details` is as
  * stored, whatever the strategy; `details.ki_id` and `details.linked_feature_ids` stay for the
@@ -50,8 +50,6 @@ type KeptDataField = 'title' | 'description' | 'importance' | 'entity' | 'strate
 export type CaseSignalView = Omit<CaseSignal, DroppedSignalField | 'data'> &
   Pick<CaseSignal['data'], KeptDataField> & {
     severity?: NonNullable<CaseSignal['severity']>;
-    /** The end of the bucket the signal is about, in ISO 8601. */
-    as_of: string;
     measure: CaseMeasure;
     details: CaseSignal['data']['details'];
   };

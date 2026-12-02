@@ -186,7 +186,7 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
     compare_with_normal: _compareWithNormal,
     quiet_period_minutes: _quietPeriodMinutes,
     bucket_start: _bucketStart,
-    bucket_end: bucketEnd,
+    bucket_end: _bucketEnd,
     entity,
     details,
   } = data;
@@ -200,7 +200,6 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
     entity: { ...entity, name: titleNamesEntity ? sourceTitle : entity.name },
     ...rest,
     ...(severity ? { severity } : {}),
-    as_of: new Date(bucketEnd).toISOString(),
     measure: {
       ...(value === undefined ? {} : { value }),
       unit,
