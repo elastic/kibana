@@ -133,7 +133,9 @@
     "xpack.observability": "solutions/observability/plugins/observability",
     "xpack.observabilityAlerting": "solutions/observability/plugins/observability_alerting",
     "xpack.nightshift": "solutions/observability/plugins/nightshift",
+    "xpack.nightshiftDetection": ["solutions/observability/plugins/nightshift_detection"],
     "xpack.nightshiftInvestigations": ["solutions/observability/plugins/nightshift_investigations"],
+    "xpack.nightshiftSources": ["solutions/observability/plugins/nightshift_sources"],
     "xpack.observabilityAgentBuilder": "solutions/observability/plugins/observability_agent_builder",
     "xpack.observabilityAiAssistant": [
       "platform/plugins/shared/observability_ai_assistant",
@@ -221,6 +223,7 @@
     "xpack.ux": ["solutions/observability/plugins/ux"],
     "xpack.urlDrilldown": "platform/plugins/private/drilldowns/url_drilldown",
     "xpack.watcher": "platform/plugins/private/watcher",
+    "xpack.webCrawler": "platform/plugins/shared/web_crawler",
     "xpack.eventStacktrace": "platform/packages/shared/kbn-event-stacktrace",
     "xpack.notificationCenter": "platform/plugins/shared/notification_center",
     "xpack.customContent": [

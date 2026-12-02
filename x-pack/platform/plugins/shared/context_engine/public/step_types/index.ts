@@ -49,3 +49,24 @@ export const registerMaintenanceStepDefinitions = (
     async () => (await import('./definitions')).recordMaintenanceRunStepDefinition
   );
 };
+
+/** Registers the steps of the managed dreaming workflows that read and load session memories, which the server registers whatever the setting. */
+export const registerSessionMemoryStepDefinitions = (
+  workflowsExtensions: WorkflowsExtensionsPublicPluginSetup
+): void => {
+  workflowsExtensions.registerStepDefinition(
+    async () => (await import('./definitions')).readSessionMemoryBatchesStepDefinition
+  );
+  workflowsExtensions.registerStepDefinition(
+    async () => (await import('./definitions')).loadSessionMemoriesStepDefinition
+  );
+};
+
+/** Registers the step of the managed dreaming workflows that loads session transcripts, which the server registers whatever the setting. */
+export const registerSessionTranscriptStepDefinitions = (
+  workflowsExtensions: WorkflowsExtensionsPublicPluginSetup
+): void => {
+  workflowsExtensions.registerStepDefinition(
+    async () => (await import('./definitions')).loadSessionTranscriptsStepDefinition
+  );
+};

@@ -9,6 +9,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
+import { mobileTimeFilter } from '../../lib/esql';
 import { getMobileKpis } from './get_mobile_kpis';
 
 const HOUR = 60 * 60 * 1000;
@@ -28,6 +29,9 @@ describe('getMobileKpis', () => {
     });
 
     expect(kpis.hasData).toBe(false);
+    expect(kpis.crashRate).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.crashFreeSessions).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.crashFreeUsers).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.errorRate.value).toBeNull();
     expect(kpis.coldStart).toEqual({
       value: null,
@@ -89,7 +93,18 @@ describe('getMobileKpis', () => {
   it('compares the period with the previous one on the OS, and lists the picker options', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query
-      .mockResolvedValueOnce(esqlResponse([{ docs: 20, sessions: 4, users: 2, exceptions: 2 }]))
+      .mockResolvedValueOnce(
+        esqlResponse([
+          {
+            docs: 20,
+            sessions: 4,
+            users: 2,
+            exceptions: 2,
+            crashed_sessions: 1,
+            crashed_users: 1,
+          },
+        ])
+      )
       .mockResolvedValueOnce(esqlResponse([{ docs: 10, sessions: 2, users: 2, exceptions: 0 }]))
       .mockResolvedValueOnce(
         esqlResponse([
@@ -119,6 +134,9 @@ describe('getMobileKpis', () => {
         hasData: true,
         sessions: { value: 4, previous: 2, delta: 2 },
         users: { value: 2, previous: 2, delta: 0 },
+        crashRate: { value: 0.25, previous: 0, delta: 0.25 },
+        crashFreeSessions: { value: 0.75, previous: 1, delta: -0.25 },
+        crashFreeUsers: { value: 0.5, previous: 1, delta: -0.5 },
         errorRate: { value: 0.5, previous: 0, delta: 0.5 },
         // The picker options, with the sessions their queries count.
         releases: [
@@ -133,24 +151,34 @@ describe('getMobileKpis', () => {
         environments: ['production'],
       })
     );
-    // No crash-free sessions until a crash is defined (#64), rather than a value that's always empty.
-    expect(kpis).not.toHaveProperty('crashFreeSessions');
     const [[currentRequest], [previousRequest], [releasesRequest], [osRequest]] =
       client.esql.query.mock.calls;
-    // The previous period has the same length and ends, exclusive, where the range starts.
-    expect(previousRequest.filter).toEqual({
-      bool: {
-        filter: [
-          { range: { '@timestamp': { gte: 0, lt: HOUR, format: 'epoch_millis' } } },
-          expect.anything(),
-        ],
-      },
-    });
+    // Both periods read the crashes sent after them, so delayed iOS crashes land in their crash period.
+    expect(currentRequest.filter).toEqual(mobileTimeFilter(HOUR, 2 * HOUR, 'production'));
+    expect(previousRequest.filter).toEqual(mobileTimeFilter(0, HOUR, 'production'));
+    expect(previousRequest.params).toEqual([
+      { service_name: 'shop-mobile' },
+      { os_name: 'iOS' },
+      { range_start: new Date(0).toISOString() },
+      { range_end: new Date(HOUR).toISOString() },
+    ]);
+    const rangeParams = [
+      { range_start: new Date(HOUR).toISOString() },
+      { range_end: new Date(2 * HOUR).toISOString() },
+    ];
     // The routes send the values as params.
-    expect(currentRequest.params).toEqual([{ service_name: 'shop-mobile' }, { os_name: 'iOS' }]);
+    expect(currentRequest.params).toEqual([
+      { service_name: 'shop-mobile' },
+      { os_name: 'iOS' },
+      ...rangeParams,
+    ]);
     // The releases are those of the OS; the OS names are all of them.
-    expect(releasesRequest.params).toEqual([{ service_name: 'shop-mobile' }, { os_name: 'iOS' }]);
-    expect(osRequest.params).toEqual([{ service_name: 'shop-mobile' }]);
+    expect(releasesRequest.params).toEqual([
+      { service_name: 'shop-mobile' },
+      { os_name: 'iOS' },
+      ...rangeParams,
+    ]);
+    expect(osRequest.params).toEqual([{ service_name: 'shop-mobile' }, ...rangeParams]);
     // The page builds its Discover query from its URL, so the response has none.
     expect(kpis).not.toHaveProperty('esql');
   });

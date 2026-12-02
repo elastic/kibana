@@ -108,7 +108,7 @@ export const putFleetProxyHandler: RequestHandler<
       request.body.certificate,
       request.body.certificate_key,
     ]);
-    const item = await updateFleetProxy(soClient, proxyId, request.body);
+    const item = await updateFleetProxy(soClient, proxyId, request.body, { request });
     const body = {
       item,
     };
@@ -156,7 +156,7 @@ export const deleteFleetProxyHandler: RequestHandler<
     const { fleetServerHosts, outputs, downloadSources } =
       await getFleetProxyRelatedSavedObjects(proxyId);
 
-    await deleteFleetProxy(soClient, esClient, request.params.itemId);
+    await deleteFleetProxy(soClient, esClient, request.params.itemId, { request });
 
     await bumpRelatedPolicies(soClient, esClient, fleetServerHosts, outputs, downloadSources);
 

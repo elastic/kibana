@@ -1,0 +1,112 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { schema } from '@kbn/config-schema';
+import { inject, injectable } from 'inversify';
+import { v4 as uuidv4 } from 'uuid';
+import type { CoreStart, IKibanaResponse, KibanaRequest } from '@kbn/core/server';
+import type { RouteSecurity } from '@kbn/core-http-server';
+import { CoreStart as CoreStartToken, Request } from '@kbn/core-di-server';
+import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
+import {
+  JUDGE_CASE_REPLAY_DEFAULT_LIMIT,
+  JUDGE_CASE_REPLAY_MAX_LIMIT,
+  JUDGE_CASE_REPLAY_PATH,
+} from '../../../common/judge_case_replay';
+import type {
+  JudgeCaseReplayBody,
+  JudgeCaseReplayResponse,
+} from '../../../common/judge_case_replay';
+import { AccountScope } from '../../lib/engine/account_scope';
+import { createEvidenceReader } from '../../lib/judge_case/evidence_reader';
+import { replayCases } from '../../lib/judge_case/replay_cases';
+import { DetectionAccountService } from '../../lib/service_account/detection_account';
+import { DetectionSignalStore } from '../../lib/signals/signal_store';
+import { BaseEngineRoute } from '../base_engine_route';
+import { EngineRouteContext } from '../engine_route_context';
+
+/**
+ * A replay reads the evidence of up to 8 signals one after another, which can outlast Kibana's
+ * default socket idle timeout (120 seconds), so the route sets its own.
+ */
+const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 5 * 60_000;
+
+/**
+ * Builds the judge's case for the newest stored signals of the space and returns it, to read the
+ * case and measure its budget before the judge exists. Reads only. The signals are read as the
+ * space's detection service account; the evidence queries run as the calling user, so a case never
+ * carries rows the caller can't read.
+ */
+@injectable()
+export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | null> {
+  static method = 'post' as const;
+  static path = JUDGE_CASE_REPLAY_PATH;
+  static security: RouteSecurity = {
+    authz: { requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.manage] },
+  };
+  static options = {
+    access: 'internal' as const,
+    timeout: { idleSocket: JUDGE_CASE_REPLAY_IDLE_SOCKET_MS },
+    summary: 'Replay the newest stored signals of this space through the judge case',
+    description:
+      'Builds a new-event case for each of the newest stored signals and returns it with its evidence counts and size. Runs the signals evidence queries as the calling user and writes nothing.',
+  };
+  static validate = {
+    request: {
+      // An omitted body reaches the schema as `null`.
+      body: schema.nullable(
+        schema.object({
+          limit: schema.number({
+            defaultValue: JUDGE_CASE_REPLAY_DEFAULT_LIMIT,
+            min: 1,
+            max: JUDGE_CASE_REPLAY_MAX_LIMIT,
+            validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
+          }),
+        })
+      ),
+    },
+  };
+
+  constructor(
+    @inject(EngineRouteContext) ctx: EngineRouteContext,
+    @inject(Request)
+    request: KibanaRequest<unknown, unknown, JudgeCaseReplayBody | null>,
+    @inject(DetectionAccountService) private readonly account: DetectionAccountService,
+    @inject(AccountScope) private readonly accountScope: AccountScope,
+    @inject(CoreStartToken('elasticsearch'))
+    private readonly elasticsearch: CoreStart['elasticsearch']
+  ) {
+    super(ctx, request);
+  }
+
+  protected async execute(): Promise<IKibanaResponse> {
+    const limit = this.request.body?.limit ?? JUDGE_CASE_REPLAY_DEFAULT_LIMIT;
+
+    return this.runAsAccount<JudgeCaseReplayResponse>({
+      account: this.account,
+      fn: ({ accountRequest, spaceId, abortSignal }) =>
+        this.accountScope.run({
+          accountRequest,
+          spaceId,
+          runId: uuidv4(),
+          fn: async (scope) => {
+            const signals = await scope
+              .get(DetectionSignalStore)
+              .readNewest({ spaceId, limit, abortSignal });
+            // One reader for the request, as the calling user: a case never carries rows the caller can't read.
+            const reader = createEvidenceReader({
+              esClient: this.elasticsearch.client.asScoped(this.request).asCurrentUser,
+              abortSignal,
+            });
+            const cases = await replayCases({ signals, reader, now: Date.now() });
+
+            return { cases, reader: reader.stats() };
+          },
+        }),
+    });
+  }
+}

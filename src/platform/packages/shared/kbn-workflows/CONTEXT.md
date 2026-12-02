@@ -2,8 +2,6 @@
 
 This file is the canonical vocabulary for the `@kbn/workflows` package family and the `workflows_management` plugin. It is a glossary only — no implementation detail, no spec content. Link here from READMEs and ADRs when introducing a term; update it when a term sharpens.
 
-> This file was linked (but not yet written) by [`graph_layout/README.md`](graph_layout/README.md#L6), which declares its scope: _"logical graph, node refs, bypass lane nodes, topology fingerprint"_. That scope is preserved and extended below.
-
 ---
 
 ## Core graph concepts
@@ -14,14 +12,17 @@ The output of `graph_layout/transform_workflow_to_graph.ts`. A placement-indepen
 **execution graph**
 The output of `graph/build_execution_graph/build_execution_graph.ts`. A compiled step graph used by the execution engine. The `EnterTryBlock`/`ExitTryBlock` diamond pattern for `on-failure.fallback` lives here, not in the logical graph.
 
-**topology fingerprint**
-A stable hash of the logical graph's shape (node ids, edges, branch structure). Used as the memo key for `useWorkflowLayout`; recomputed by `compute_topology_fingerprint.ts`. Layout is recalculated only when the fingerprint changes.
+**layout key**
+A stable string of the logical graph's layout-relevant shape (node ids and sizes, edge endpoints, groups, lanes, branch structure), derived from the `TransformResult` by `computeLayoutKey` in `kbn-workflows-ui`'s `use_workflow_layout.ts`. It is the memo key for the layout: layout is recalculated only when the key changes, so edits that don't change the structure (descriptions, params, expressions) never re-run dagre.
 
 **node ref**
 An entry in `TransformResult.nodeRefs` mapping a graph node id to a workflow step name and position. The canonical bridge between the rendering layer (which knows node ids) and the mutation layer (which knows step names).
 
 **bypass lane node**
-A synthetic node with no corresponding YAML step, emitted by `transform_workflow_to_graph.ts` when a branch of an `if`/`switch`/`parallel` is empty. It renders as a dashed placeholder. _Not_ excluded from all operations: a bypass-lane node is a legitimate insertion target (its position in the graph encodes which empty branch it heads) and maps to `{ mode: 'branch', stepName: '<owner>', branch: BranchSlot }` in `WorkflowGraphInsertionContext`.
+A synthetic node emitted when a branch of an `if`/`switch`/`parallel` is empty. Its position identifies the empty branch as an insertion target with `{ mode: 'branch', stepName: '<owner>', branch: BranchSlot }` in `WorkflowGraphInsertionContext`.
+
+**join node**
+A synthetic node where branch exits converge before the next step. The transform stores joins with the bypass lane nodes and identifies each join's owning fork in `forkNodeToJoinId`.
 
 **lane**
 The cross-axis extent occupied by the nodes reachable exclusively via **one out-edge of a fork**,
@@ -33,11 +34,11 @@ the graph's edge list), not dagre's output. That order is enforced only between 
 rank band — lanes occupying disjoint ranks may interleave on the cross axis. Lanes are **not**
 disjoint intervals.
 
-A lane is not a set of nodes: nodes reachable from more than one sibling lane (joins) belong to no
-lane. `bypass lane node` and `fallback lane` are specialisations.
+A join sits outside its fork's sibling branch lanes. A fork and its join can both belong to an
+enclosing fallback lane.
 
 **isMerge (edge property)**
-An _edge_ tag, not a node type. Set to `true` on edges whose target has in-degree > 1 **and** whose source is a bypass-lane node or a fallback-lane leaf (i.e., edges that participate in the fan-in matching a synthetic fork bus). Computed in `use_workflow_layout.ts`; drives `buildMergeBusPath` routing. There is no join node in the logical graph — `transform_workflow_to_graph.ts` wires branch leaves directly to the next sibling via `exitIds = dedupeIds(branchExits)`. Widening this to plain in-degree > 1 is deferred (ADR-0012; the nested-`continue` rejoin is the motivating shape, tracked in [security-team#19542](https://github.com/elastic/security-team/issues/19542)).
+An edge property set when multiple edges converge on the same target. It enables shared merge-bus routing.
 
 **container step**
 A step whose body renders as a group box on the canvas. The set is `CONTAINER_STEP_TYPES = new Set(['foreach', 'while'])`. The React Flow node type literal `'foreachGroup'` is a legacy misnomer: it also covers `while` steps.

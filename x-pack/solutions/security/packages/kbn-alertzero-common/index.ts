@@ -37,6 +37,7 @@ export {
   ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
   ALERTZERO_ACTIONS_URL,
   ALERTZERO_INVESTIGATIONS_COUNT_URL,
+  ALERTZERO_FIND_OR_CREATE_INVESTIGATION_URL,
   ALERTZERO_SCAN_FAILURES_URL,
   ALERTZERO_ACTIONS_LIST_TOOL_ID,
   ALERTZERO_PROPOSALS_CATEGORY_URL,
@@ -89,6 +90,12 @@ export {
   buildWatchUrl,
   buildWorkerUrl,
 } from './constants';
+
+export {
+  ALERTZERO_BALANCED_RECOMMENDED_ENDPOINTS,
+  ALERTZERO_EFFICIENT_RECOMMENDED_ENDPOINTS,
+  ALERTZERO_FRONTIER_RECOMMENDED_ENDPOINTS,
+} from './inference_recommended_endpoints';
 
 export {
   SECURITY_ROLE_API_VERSION,
@@ -200,6 +207,8 @@ export {
   HuntCoordinatorStatus,
   FindOrCreateInvestigationRequestBody,
   FindOrCreateInvestigationResponse,
+  FindOrCreateWorkerInvestigationRequestBody,
+  FindOrCreateWorkerInvestigationResponse,
   WriteHuntEvidenceRequestBody,
   WriteHuntEvidenceResponse,
 } from './impl/schemas';

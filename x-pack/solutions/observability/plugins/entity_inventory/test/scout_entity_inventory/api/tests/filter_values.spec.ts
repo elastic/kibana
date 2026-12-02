@@ -34,7 +34,12 @@ interface AttributeValuesResponse {
   values: string[];
   invalidSelections: string[];
   truncated: boolean;
-  errors: Array<{ indexPattern: string; status: number | null; reason: string }>;
+  errors: Array<{
+    indexPattern: string;
+    kind: string;
+    status: number | null;
+    reason: string;
+  }>;
 }
 
 apiTest.describe(
@@ -273,6 +278,7 @@ apiTest.describe(
         expect(body.errors).toStrictEqual(
           [STATE_PATTERN, OTEL_PATTERN].map((indexPattern) => ({
             indexPattern,
+            kind: 'noReadableIndex',
             status: null,
             reason: `no readable index behind "${indexPattern}" maps @timestamp`,
           }))

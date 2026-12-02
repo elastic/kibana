@@ -87,6 +87,33 @@ describe('getConnectorById', () => {
     expect(result).toEqual(expected);
   });
 
+  it('looks the id up among the inference endpoints of the given task type', async () => {
+    const expected = createMockInferenceConnector({
+      connectorId: 'decision-endpoint',
+      type: InferenceConnectorType.Inference,
+      isInferenceEndpoint: true,
+    });
+    getConnectorListMock.mockResolvedValue([expected]);
+
+    const result = await getConnectorById({
+      actions,
+      request,
+      connectorId: 'decision-endpoint',
+      esClient,
+      logger,
+      taskType: 'decision',
+    });
+
+    expect(result).toEqual(expected);
+    expect(getConnectorListMock).toHaveBeenCalledWith({
+      actions,
+      request,
+      esClient,
+      logger,
+      taskType: 'decision',
+    });
+  });
+
   it('resolves a stack connector ID to its superseding inference endpoint', async () => {
     const inferenceEndpoint = createMockInferenceConnector({
       connectorId: 'my-inference-id',
