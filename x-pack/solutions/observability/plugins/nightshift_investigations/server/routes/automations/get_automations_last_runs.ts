@@ -8,6 +8,7 @@
 import { serverUnavailable } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { getWorkflowsManagementUnavailableMessage } from '../error_messages';
 import { createNightshiftInvestigationsServerRoute } from '../create_server_route';
 import { AUTOMATION_LIST_FIND_OPTIONS } from './list_automations';
 import type { NightshiftAutomationAttributes } from '../../lib/automations/types';
@@ -27,7 +28,7 @@ export const getAutomationsLastRunsRoute = createNightshiftInvestigationsServerR
   handler: async ({ request, getAutomationsSoClient, getWorkflowsManagement, context }) => {
     const management = getWorkflowsManagement()?.management;
     if (!management) {
-      throw serverUnavailable('Workflows management is not available');
+      throw serverUnavailable(getWorkflowsManagementUnavailableMessage());
     }
 
     const spaceId =

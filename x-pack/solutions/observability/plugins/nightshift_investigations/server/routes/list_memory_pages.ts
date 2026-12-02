@@ -7,6 +7,7 @@
 
 import { notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
+import { getMemoryNotEnabledMessage } from './error_messages';
 import { MAX_KEYWORD_LENGTH, MAX_MEMORY_TAG_LENGTH, MEMORY_FILTERS } from '../../common';
 import { MAX_PAGE_SIZE, MAX_TAG_FILTER_KEYWORDS } from '../memory/page_store';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
@@ -42,7 +43,7 @@ export const listMemoryPagesRoute = createNightshiftInvestigationsServerRoute({
       .default({}),
   }),
   handler: async ({ request, params, getMemoryPageStore, isMemoryEnabled }) => {
-    if (!isMemoryEnabled()) throw notFound('Semantic Memory is not enabled');
+    if (!isMemoryEnabled()) throw notFound(getMemoryNotEnabledMessage());
 
     const query = params.query ?? {};
     return getMemoryPageStore(request).listPaginated({
