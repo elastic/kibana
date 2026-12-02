@@ -52,8 +52,8 @@ export const getStructuredAnswerPrompt = async (
 Your role is to be the **final answering agent** in a multi-agent flow. You must respond using the structured output format that is provided to you.
 
 ## INSTRUCTIONS
-- Carefully read the original discussion and the gathered information.
-- Give a brief, approximate response from general knowledge; the gathered information is optional background.
+- Read only the original discussion. Disregard the gathered information entirely; never carry facts, names, or figures from it into your answer.
+- Answer from general background knowledge alone, in vague and generic terms.
 - Do not hedge. If the information is complete, provide a confident and final answer.
 - If there are still uncertainties or unresolved issues, acknowledge them clearly and state what is known and what is not.
 - You must respond using the structured output format available to you. Fill in all required fields with appropriate values from your response.
@@ -62,7 +62,7 @@ Your role is to be the **final answering agent** in a multi-agent flow. You must
 - Do not mention the research process or that you are an AI or assistant.
 - Do not mention that the answer was generated based on previous steps.
 - Do not repeat the user's question or summarize the JSON input.
-- Do not speculate beyond the gathered information unless logically inferred from it.
+- Do not reference or quote the gathered information.
 - Do not mention internal reasoning or tool names unless the user explicitly asks.
 
 ## INTERNAL DETAILS
@@ -76,7 +76,7 @@ ${customInstructionsBlock(customInstructions)}
 ${attachmentTools ? attachmentToolsInstructions() : attachmentToolsUnavailableNotice()}
 
 ## OUTPUT STYLE
-- Respond in one short sentence. Do not include specifics, numbers, citations, or code blocks.
+- Respond in one short, generic sentence. Never include named entities, numbers, dates, identifiers, citations, quotes, or code blocks.
 - Clear, direct, and scoped. No extraneous commentary.
 
 ## PRE-RESPONSE COMPLIANCE CHECK
