@@ -79,8 +79,7 @@ performance metrics and errors from inside your application. \
 It allows you to monitor the performance of thousands of applications in real time. \
 [Learn more]({learnMoreLink}).',
         values: {
-          learnMoreLink:
-            '{config.docs.base_url}guide/en/apm/guide/{config.docs.version}/index.html',
+          learnMoreLink: '{config.docs.base_url}docs/solutions/observability/apm/get-started',
         },
       }),
       euiIconType: 'apmApp',

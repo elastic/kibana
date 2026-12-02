@@ -207,7 +207,7 @@ export const createJsAgentInstructions = (apmServerUrl = '') => [
 for details on how to enable RUM support. When using the APM integration with Fleet, RUM support is automatically enabled.',
       values: {
         documentationLink:
-          '{config.docs.base_url}guide/en/apm/guide/{config.docs.version}/configuration-rum.html',
+          '{config.docs.base_url}docs/solutions/observability/apm/apm-server/configure-real-user-monitoring-rum',
       },
     }),
   },
