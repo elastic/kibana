@@ -529,4 +529,8 @@ export const ConnectorIconsMap: Map<
     '.pingone',
     lazy(() => import(/* webpackChunkName: "connectorIconpingone" */ './specs/pingone/icon')),
   ],
+  [
+    '.fortigate',
+    lazy(() => import(/* webpackChunkName: "connectorIconFortigate" */ './specs/fortigate/icon')),
+  ],
 ]);
