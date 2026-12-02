@@ -50,7 +50,12 @@ export const getApplyDreamChangesStepDefinition = ({
       await assertDreamingAvailable(isDreamingAvailable, spaceId);
       await assertKiWritePrivilege(checkWritePrivilege, request, spaceId);
 
-      const { ai_index_id: aiIndexId, memories, dry_run: dryRun = false } = context.input;
+      const {
+        ai_index_id: aiIndexId,
+        memories,
+        run_id: runId,
+        dry_run: dryRun = false,
+      } = context.input;
       const parsed = dreamChangeSetSchema.safeParse(context.input.changes);
       if (!parsed.success) {
         throw new ExecutionError({
@@ -105,7 +110,7 @@ export const getApplyDreamChangesStepDefinition = ({
 
       const memoryPermissions = new Map(memories.map(({ id, permissions }) => [id, permissions]));
       const resolved = resolveChangeSet(changeSet, {
-        executionId: stepContext.execution.id,
+        executionId: runId ?? stepContext.execution.id,
         vocabulary: vocabularyOf(aiIndex.dreaming),
         memories: new Map(
           memories

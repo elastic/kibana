@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RecallRequest } from '../../common/http_api/recall';
+import type { RecallRequest } from '@kbn/context-engine-common';
 import type { AiIndexSearchResult } from '../ai_indices/data_read_service';
 import type { SessionEventSearchResult, SessionEventsService } from '../session_events/types';
 import type { SessionMemory, SessionMemoryService } from '../session_memory/types';

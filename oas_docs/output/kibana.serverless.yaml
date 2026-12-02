@@ -24013,10 +24013,6 @@ paths:
                   maxLength: 256
                   minLength: 1
                   type: string
-                memory_enabled:
-                  deprecated: true
-                  description: Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.
-                  type: boolean
                 sources:
                   default: []
                   description: Additional sources that provide context for the AI Index. Defaults to an empty array when omitted.
@@ -25190,10 +25186,6 @@ paths:
                       description: Which signals the analysis reads. A read filter only.
                   required:
                     - enabled
-                memory_enabled:
-                  deprecated: true
-                  description: Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.
-                  type: boolean
                 sources:
                   default: []
                   description: Additional sources that provide context for the AI Index. Defaults to an empty array when omitted.
@@ -179576,16 +179568,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
         id:
           type: string
         is_default:
@@ -179617,6 +179611,25 @@ components:
               additionalProperties: false
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: false
@@ -180604,6 +180617,47 @@ components:
         - scheme
       title: otlp_auth_header
       type: object
+    Kibana_HTTP_APIs_otlp_azure_auth:
+      additionalProperties: false
+      properties:
+        azure_auth_method:
+          description: 'How the collector gets the Microsoft Entra ID token: `managed_identity` uses the managed identity of the Azure resource the agent runs on, `service_principal` uses an application registration and its client secret, set in `secrets.auth.azure_client_secret`.'
+          enum:
+            - managed_identity
+            - service_principal
+          type: string
+          x-state: Generally available
+        client_id:
+          description: Client ID of the service principal. Required when `azure_auth_method` is `service_principal`. For `managed_identity`, the client ID of a user-assigned identity; omit it to use the system-assigned identity.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        scopes:
+          description: The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.
+          items:
+            maxLength: 2048
+            minLength: 1
+            type: string
+          maxItems: 1
+          minItems: 1
+          type: array
+          x-state: Generally available
+        tenant_id:
+          description: Microsoft Entra tenant of the service principal (tenant ID or domain name). Required when `azure_auth_method` is `service_principal`. Not accepted for `managed_identity`.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        type:
+          enum:
+            - azure
+          type: string
+      required:
+        - type
+        - azure_auth_method
+      title: otlp_azure_auth
+      type: object
     Kibana_HTTP_APIs_otlp_custom_auth_header:
       additionalProperties: false
       properties:
@@ -181149,6 +181203,47 @@ components:
         - type
         - scheme
       title: otlp_response_auth_header
+      type: object
+    Kibana_HTTP_APIs_otlp_response_azure_auth:
+      additionalProperties: true
+      properties:
+        azure_auth_method:
+          description: 'How the collector gets the Microsoft Entra ID token: `managed_identity` uses the managed identity of the Azure resource the agent runs on, `service_principal` uses an application registration and its client secret, set in `secrets.auth.azure_client_secret`.'
+          enum:
+            - managed_identity
+            - service_principal
+          type: string
+          x-state: Generally available
+        client_id:
+          description: Client ID of the service principal. Required when `azure_auth_method` is `service_principal`. For `managed_identity`, the client ID of a user-assigned identity; omit it to use the system-assigned identity.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        scopes:
+          description: The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.
+          items:
+            maxLength: 2048
+            minLength: 1
+            type: string
+          maxItems: 1
+          minItems: 1
+          type: array
+          x-state: Generally available
+        tenant_id:
+          description: Microsoft Entra tenant of the service principal (tenant ID or domain name). Required when `azure_auth_method` is `service_principal`. Not accepted for `managed_identity`.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        type:
+          enum:
+            - azure
+          type: string
+      required:
+        - type
+        - azure_auth_method
+      title: otlp_response_azure_auth
       type: object
     Kibana_HTTP_APIs_otlp_response_custom_auth_header:
       additionalProperties: true
@@ -182227,16 +182322,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_azure_auth'
         id:
           type: string
         is_default:
@@ -182268,6 +182365,25 @@ components:
               additionalProperties: true
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: true
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: true
@@ -190121,16 +190237,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
         id:
           type: string
         is_default:
@@ -190160,6 +190278,26 @@ components:
               additionalProperties: false
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`. On update, `null` removes the stored secret.
+                  nullable: true
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: false
