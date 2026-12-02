@@ -167,6 +167,26 @@ describe('buildLogsExtractionEsqlQuery', () => {
         );
       }
     );
+
+    it.each(Object.values(EntityType.enum))(
+      '%s: the stored content hash is kept, with a null placeholder before the join for an older index',
+      async (type) => {
+        const query = buildLogsExtractionEsqlQuery({
+          indexPatterns: ['test-index-*'],
+          latestIndex: 'latest-index',
+          entityDefinition: getEntityDefinition(type, 'default'),
+          docsLimit: 100,
+          fromDateISO: '2022-01-01T00:00:00.000Z',
+          toDateISO: '2022-01-01T23:59:59.999Z',
+        });
+        const placeholder = '| EVAL entity.EngineMetadata.ExtractionContentHash = TO_STRING(null)';
+
+        expect(query.indexOf(placeholder)).toBeGreaterThan(query.indexOf('| STATS'));
+        expect(query.indexOf(placeholder)).toBeLessThan(query.indexOf('LOOKUP JOIN'));
+        expect(query.slice(query.indexOf('| KEEP '))).toContain('entity.EngineMetadata.ExtractionContentHash');
+        await expect(validateQuery(query)).resolves.toHaveProperty('errors', []);
+      }
+    );
   });
 
   describe('single-mode guard: the process split must not reach the single process', () => {
@@ -351,5 +371,41 @@ describe('buildLogsExtractionEsqlQuery', () => {
     expect(lookupIdx).toBeGreaterThan(statsIdx);
     expect(afterStatsEvalIdx).toBeGreaterThan(lookupIdx);
     expect(mergeCoalesceIdx).toBeGreaterThan(afterStatsEvalIdx);
+  });
+  describe('changeDetectionEnabled', () => {
+    const build = (type: EntityType, changeDetectionEnabled?: boolean) =>
+      buildLogsExtractionEsqlQuery({
+        indexPatterns: ['test-index-*'],
+        latestIndex: 'latest-index',
+        entityDefinition: getEntityDefinition(type, 'default'),
+        docsLimit: 10000,
+        fromDateISO: '2022-01-01T00:00:00.000Z',
+        toDateISO: '2022-01-01T23:59:59.999Z',
+        ...(changeDetectionEnabled === undefined ? {} : { changeDetectionEnabled }),
+      });
+
+    it.each(Object.values(EntityType.enum))(
+      '%s: off leaves the query byte-identical to not passing the option',
+      (type) => {
+        expect(build(type, false)).toEqual(build(type));
+      }
+    );
+
+    it.each(Object.values(EntityType.enum))(
+      '%s: on reads the stored timestamps right after the join, before the merge, and keeps them',
+      async (type) => {
+        const query = build(type, true);
+
+        const joinIdx = query.indexOf('LOOKUP JOIN');
+        const carryIdx = query.indexOf(
+          '| EVAL stored_timestamp = @timestamp, stored_last_seen = entity.lifecycle.last_seen'
+        );
+        expect(carryIdx).toBeGreaterThan(joinIdx);
+        expect(carryIdx).toBeLessThan(query.indexOf('@timestamp = recent.timestamp'));
+        expect(query.slice(query.indexOf('| KEEP'))).toContain('stored_timestamp');
+        expect(query.slice(query.indexOf('| KEEP'))).toContain('stored_last_seen');
+        await expect(validateQuery(query)).resolves.toHaveProperty('errors', []);
+      }
+    );
   });
 });

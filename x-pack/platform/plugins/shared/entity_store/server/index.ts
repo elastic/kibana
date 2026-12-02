@@ -7,7 +7,7 @@
 
 import type { FeatureFlagDefinitions } from '@kbn/core-feature-flags-server';
 import type { PluginInitializerContext } from '@kbn/core-plugins-server';
-import { FF_MIGRATE_LEGACY_SECURITY_ASSETS } from '../common';
+import { FF_MIGRATE_LEGACY_SECURITY_ASSETS, FF_CHANGE_DETECTION_ENABLED } from '../common';
 
 export const featureFlags: FeatureFlagDefinitions = [
   {
@@ -28,6 +28,18 @@ export const featureFlags: FeatureFlagDefinitions = [
         description: 'Keep reads and writes on the old concrete indices',
         value: false,
       },
+    ],
+  },
+  {
+    key: FF_CHANGE_DETECTION_ENABLED,
+    name: 'Entity Store change detection (experimental)',
+    description:
+      'Log extraction compares each extracted row with a content hash stored on the entity. Rows identical to the stored entity are skipped, and rows whose only change is a newer timestamp get a small timestamp update instead of a rewrite.',
+    tags: ['entity-store', 'security-entity-analytics'],
+    variationType: 'boolean',
+    variations: [
+      { name: 'Enabled', description: 'Skip unchanged rows, update timestamps only', value: true },
+      { name: 'Disabled', description: 'Every extracted row is written', value: false },
     ],
   },
 ];

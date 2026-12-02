@@ -10,6 +10,7 @@ import type {
   EntityType,
   ManagedEntityDefinition,
 } from '../../../common/domain/definitions/entity_schema';
+import { ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD } from '../../../common/domain/entity_content_hash';
 import { ENTITY_BASE_PREFIX, ENTITY_SCHEMA_VERSION_V2 } from '../../../common/domain/entity_index';
 
 type MappingProperties = NonNullable<MappingTypeMapping['properties']>;
@@ -47,6 +48,7 @@ export const getEntityDefinitionComponentTemplate = (
 const getIndexMappings = (definition: ManagedEntityDefinition): MappingTypeMapping => ({
   properties: {
     ...BASE_ENTITY_INDEX_MAPPING,
+    [ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD]: { type: 'keyword' },
     ...Object.fromEntries(
       definition.extraction.fields
         .filter(({ mapping }) => mapping)

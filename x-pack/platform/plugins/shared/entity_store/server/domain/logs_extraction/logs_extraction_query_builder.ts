@@ -9,6 +9,7 @@ import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { Condition } from '@kbn/streamlang';
 import { entityStoreConditionToESQL as conditionToESQL } from '../../../common/esql/condition_to_esql';
 import { HASH_ALG } from '../../../common/domain/euid';
+import { ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD } from '../../../common/domain/entity_content_hash';
 import { getUnmappedLatestFieldPlaceholders } from '../../../common/domain/latest_index_added_fields';
 import { recentData } from '../../../common/domain/definitions/esql';
 import { esqlIsNotNullOrEmpty } from '../../../common/esql/strings';
@@ -20,6 +21,11 @@ import {
   type ManagedEntityDefinition,
 } from '../../../common/domain/definitions/entity_schema';
 import { getEuidEsqlEvaluation, getFieldEvaluationsEsql } from '../../../common/domain/euid/esql';
+import {
+  STORED_LAST_SEEN_COLUMN,
+  STORED_TIMESTAMP_COLUMN,
+  CHANGE_DETECTION_STORED_COLUMNS,
+} from './change_detection';
 
 import {
   buildExtractionSourceClause,
@@ -58,6 +64,7 @@ const FIELDS_TO_KEEP = [
   ENGINE_METADATA_UNTYPED_ID_FIELD,
   HASHED_ID_FIELD,
   ENGINE_METADATA_TYPE_FIELD,
+  ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD,
 ];
 
 interface LogsExtractionQueryParams {
@@ -71,7 +78,10 @@ interface LogsExtractionQueryParams {
   logsPageCursorStart?: LogSlicePaginationParams;
   logsPageCursorEnd?: LogSlicePaginationParams;
   samplingRate?: number;
+  changeDetectionEnabled?: boolean;
 }
+
+const LAST_SEEN_FIELD = 'entity.lifecycle.last_seen';
 
 export function buildLogsExtractionEsqlQuery({
   indexPatterns,
@@ -84,6 +94,7 @@ export function buildLogsExtractionEsqlQuery({
   logsPageCursorStart,
   logsPageCursorEnd,
   samplingRate,
+  changeDetectionEnabled = false,
 }: LogsExtractionQueryParams): string {
   const { type, extraction } = entityDefinition;
   const { fields, entityTypeFallback, postAggFilter } = extraction;
@@ -163,10 +174,24 @@ export function buildLogsExtractionEsqlQuery({
   // latest index lacks them, and the join resolves every column the query names; where it maps them,
   // its value replaces the null.
   parts.push(...getUnmappedLatestFieldPlaceholders(fields.map(({ destination }) => destination)));
+  // The content hash is set to null here in case the latest index does not have it yet; the join
+  // replaces the null with the stored value when the index does.
+  parts.push(`| EVAL ${ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD} = TO_STRING(null)`);
 
   // Lookup join to the latest index to perform data retention
   parts.push(`| LOOKUP JOIN _coordinator:${latestIndex}
       ON ${recentData(MAIN_ENTITY_ID_FIELD)} == ${MAIN_ENTITY_ID_FIELD}`);
+
+
+  // If change detection is on, add the stored `@timestamp` and `entity.lifecycle.last_seen` as two extra columns,
+  // so they can be used on the change detection comparison.
+  const carriesStoredTimestamps =
+    changeDetectionEnabled && fields.some(({ destination }) => destination === LAST_SEEN_FIELD);
+  if (carriesStoredTimestamps) {
+    parts.push(
+      `| EVAL ${STORED_TIMESTAMP_COLUMN} = ${TIMESTAMP_FIELD}, ${STORED_LAST_SEEN_COLUMN} = ${LAST_SEEN_FIELD}`
+    );
+  }
 
   if (postAggFilter) {
     // If it has post aggregation filter, we filter it right after lookup join
@@ -199,7 +224,12 @@ export function buildLogsExtractionEsqlQuery({
     ${recentData(ENGINE_METADATA_UNTYPED_ID_FIELD)} AS ${ENGINE_METADATA_UNTYPED_ID_FIELD}`);
 
   // keep recent data fields
-  parts.push(`| KEEP ${fieldsToKeep(fields, FIELDS_TO_KEEP)}`);
+  parts.push(
+    `| KEEP ${fieldsToKeep(
+      fields,
+      carriesStoredTimestamps ? [...FIELDS_TO_KEEP, ...CHANGE_DETECTION_STORED_COLUMNS] : FIELDS_TO_KEEP
+    )}`
+  );
 
   // join everything together
   return parts.join('\n');

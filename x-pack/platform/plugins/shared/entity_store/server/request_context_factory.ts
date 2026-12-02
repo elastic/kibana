@@ -17,6 +17,7 @@ import { EntityMaintainersClient } from './domain/entity_maintainers';
 import {
   FeatureFlags,
   getLegacySecurityAssetsMigrationFlag,
+  isChangeDetectionEnabled,
   isDualProcessEnabled,
 } from './infra/feature_flags';
 import { EngineDescriptorClient, EntityStoreGlobalStateClient } from './domain/saved_objects';
@@ -100,6 +101,7 @@ export async function createRequestHandlerContext({
     dataViewsService,
     engineDescriptorClient,
     globalStateClient,
+    isChangeDetectionEnabled,
   });
 
   const historySnapshotClient = new HistorySnapshotClient({

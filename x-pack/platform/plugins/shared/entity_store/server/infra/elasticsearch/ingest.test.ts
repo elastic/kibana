@@ -59,7 +59,7 @@ describe('ingestEntities', () => {
       refresh: false,
     });
 
-    expect(outcome).toEqual({ created: 2, updated: 1, noop: 1 });
+    expect(outcome).toEqual({ created: 2, updated: 1, noop: 1, timestampUpdated: 0, timestampUpdateMissing: 0 });
   });
 
   it('accounts for every row sent: created + updated + noop + dropped', async () => {
@@ -95,7 +95,7 @@ describe('ingestEntities', () => {
       refresh: false,
     });
 
-    expect(outcome).toEqual({ created: 0, updated: 0, noop: 0 });
+    expect(outcome).toEqual({ created: 0, updated: 0, noop: 0, timestampUpdated: 0, timestampUpdateMissing: 0 });
     expect(impl).not.toHaveBeenCalled();
   });
 
@@ -192,5 +192,121 @@ describe('ingestEntities', () => {
     });
     expect(esClient.helpers.bulk).not.toHaveBeenCalled();
     expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  describe('timestamp-only updates', () => {
+    const T = '2026-01-01T10:00:00.000Z';
+
+    const driveBulk = (
+      answer: (operation: Record<string, any>) => { result?: string; status?: number; type?: string }
+    ) => {
+      const operations: Array<[Record<string, any>, Record<string, any>]> = [];
+      esClient.helpers.bulk = jest.fn().mockImplementation(async (opts: any) => {
+        for await (const document of opts.datasource) {
+          const operation = opts.onDocument(document);
+          operations.push(operation);
+          const { result, status, type } = answer(operation[0]);
+          if (type) {
+            opts.onDrop({
+              status: status ?? 500,
+              error: { type, reason: 'failed' },
+              document,
+              operation: operation[0],
+              retried: false,
+            });
+          } else {
+            opts.onSuccess({ result: { update: { result } }, document });
+          }
+        }
+      }) as unknown as typeof esClient.helpers.bulk;
+      return operations;
+    };
+
+    const ingest = (
+      timestampUpdates: Array<{ id: string; timestamp: string; lastSeen: string }>,
+      rows = 1
+    ) =>
+      ingestEntities({
+        esClient,
+        esqlResponse: makeEsqlResponse(rows),
+        esIdField: 'entity.id',
+        targetIndex: TARGET_INDEX,
+        logger,
+        refresh: false,
+        timestampUpdates,
+      });
+
+    it('sends the timestamp updates in the same bulk as the rows, as partial updates that never create a document', async () => {
+      const operations = driveBulk((operation) =>
+        operation.update._id === 'entity-0' ? { result: 'created' } : { result: 'updated' }
+      );
+
+      const outcome = await ingest([{ id: 'updated-entity', timestamp: T, lastSeen: T }]);
+
+      expect(operations).toHaveLength(2);
+      const [rowOperation, updateOperation] = operations;
+      expect(rowOperation[1]).toMatchObject({ doc_as_upsert: true });
+      expect(updateOperation[0].update).toMatchObject({ _id: 'updated-entity', retry_on_conflict: 3 });
+      expect(updateOperation[1]).toEqual({
+        doc: { '@timestamp': T, entity: { lifecycle: { last_seen: T } } },
+      });
+      expect(outcome).toMatchObject({ created: 1, updated: 0, timestampUpdated: 1, timestampUpdateMissing: 0 });
+    });
+
+    it('sends timestamp updates even when no row needs a full write', async () => {
+      const operations = driveBulk(() => ({ result: 'updated' }));
+
+      const outcome = await ingest([{ id: 'updated-entity', timestamp: T, lastSeen: T }], 0);
+
+      expect(operations).toHaveLength(1);
+      expect(outcome).toMatchObject({ timestampUpdated: 1 });
+    });
+
+    it('counts a timestamp update for a deleted entity without dropping, logging or recreating it', async () => {
+      driveBulk((operation) =>
+        operation.update._id === 'gone'
+          ? { type: 'document_missing_exception', status: 404 }
+          : { result: 'updated' }
+      );
+      const onDropped = jest.fn();
+
+      const outcome = await ingestEntities({
+        esClient,
+        esqlResponse: makeEsqlResponse(0),
+        esIdField: 'entity.id',
+        targetIndex: TARGET_INDEX,
+        logger,
+        refresh: false,
+        onDropped,
+        timestampUpdates: [
+          { id: 'gone', timestamp: T, lastSeen: T },
+          { id: 'here', timestamp: T, lastSeen: T },
+        ],
+      });
+
+      expect(outcome).toMatchObject({ timestampUpdated: 1, timestampUpdateMissing: 1 });
+      expect(onDropped).not.toHaveBeenCalled();
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('drops a timestamp update that fails for another reason, like any other document', async () => {
+      driveBulk(() => ({ type: 'version_conflict_engine_exception', status: 409 }));
+      const onDropped = jest.fn();
+
+      const outcome = await ingestEntities({
+        esClient,
+        esqlResponse: makeEsqlResponse(0),
+        esIdField: 'entity.id',
+        targetIndex: TARGET_INDEX,
+        logger,
+        refresh: false,
+        onDropped,
+        timestampUpdates: [{ id: 'a', timestamp: T, lastSeen: T }],
+      });
+
+      expect(outcome).toMatchObject({ timestampUpdated: 0, timestampUpdateMissing: 0 });
+      expect(onDropped).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -30,6 +30,12 @@ export const FF_MIGRATE_LEGACY_SECURITY_ASSETS = 'entityStore.migrateLegacySecur
 /** Cloud feature flag: master switch for dual-process log extraction (priority + non-priority). Default false. */
 export const FF_DUAL_PROCESS_ENABLED = 'entityStore.dualProcess.enabled';
 
+/**
+ * Experimental, default false. Log extraction skips rows identical to the stored entity, and sends
+ * only a timestamp update for rows whose only change is a newer timestamp.
+ */
+export const FF_CHANGE_DETECTION_ENABLED = 'entityStore.changeDetection.enabled';
+
 export {
   ENTITY_STORE_SOURCE_INDICES_PRIVILEGES,
   ENTITY_STORE_TARGET_INDICES_PRIVILEGES,

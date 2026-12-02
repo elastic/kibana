@@ -48,6 +48,7 @@ import { registerEntityStoreUsageCollector } from './telemetry/usage_collector';
 import { automatedResolutionMaintainerConfig } from './domain/resolution/rules/maintainers/automated_resolution';
 import { createWorkflowTriggerEmitter } from './workflow/create_workflow_trigger_emitter';
 import {
+  subscribeToChangeDetectionFlag,
   subscribeToDualProcessFlag,
   subscribeToLegacySecurityAssetsMigrationFlag,
 } from './infra/feature_flags';
@@ -174,6 +175,8 @@ export class EntityStorePlugin implements Plugin<
         `Failed to schedule latest index mappings migration: ${getErrorMessage(error)}`
       );
     });
+
+    subscribeToChangeDetectionFlag({ coreStart: core, stop$: this.stop$ });
 
     subscribeToDualProcessFlag({
       coreStart: core,

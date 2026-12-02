@@ -91,7 +91,7 @@ jest.mock('../../infra/elasticsearch/ingest');
 const mockExecuteEsqlQuery = executeEsqlQuery as jest.MockedFunction<typeof executeEsqlQuery>;
 const mockIngestEntities = ingestEntities as jest.MockedFunction<typeof ingestEntities>;
 
-const NO_INGEST_CHANGES = { created: 0, updated: 0, noop: 0 };
+const NO_INGEST_CHANGES = { created: 0, updated: 0, noop: 0, timestampUpdated: 0, timestampUpdateMissing: 0 };
 
 function createMockEngineDescriptor(
   type: EntityType = 'user',
@@ -2552,7 +2552,12 @@ describe('LogsExtractionClient extraction metrics', () => {
   it('forwards ingest outcomes to the entities.created/updated/noop counters', async () => {
     const { client, mockEngineDescriptorClient } = createContextWithMode(EXTRACTION_MODE.single);
     mockEngineDescriptorClient.findOrThrow.mockResolvedValue(startedDescriptor());
-    mockIngestEntities.mockResolvedValue({ created: 5, updated: 3, noop: 2 });
+    mockIngestEntities.mockResolvedValue({
+      ...NO_INGEST_CHANGES,
+      created: 5,
+      updated: 3,
+      noop: 2,
+    });
     mockExtractSuccessSequence({ columns: extractionColumns, values: [['user1']] });
 
     await client.extractLogs('user');

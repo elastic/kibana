@@ -48,6 +48,12 @@ import {
   pickSampleProbability,
   scaleMaxLogsPerPageForRate,
 } from './effective_page_limits';
+import {
+  clearStoredContentHash,
+  hasStoredContentHash,
+  detectRowChanges,
+  CHANGE_DETECTION_STORED_COLUMNS,
+} from './change_detection';
 import { getMergedConfig, type MergedLogExtractionConfig } from '../config';
 import { resolveLatestEntitiesIndexName } from '../asset_manager/resolve_entity_store_indices';
 import { executeEsqlQuery } from '../../infra/elasticsearch/esql';
@@ -124,6 +130,7 @@ export interface LogsExtractionClientDependencies {
   engineDescriptorClient: EngineDescriptorClient;
   globalStateClient: EntityStoreGlobalStateClient;
   extractionMode?: ExtractionMode;
+  isChangeDetectionEnabled?: () => boolean;
 }
 
 export class LogsExtractionClient {
@@ -157,6 +164,7 @@ export class LogsExtractionClient {
   engineDescriptorClient: EngineDescriptorClient;
   globalStateClient: EntityStoreGlobalStateClient;
   extractionMode: ExtractionMode;
+  private readonly isChangeDetectionEnabled: () => boolean;
   constructor({
     logger,
     namespace,
@@ -165,6 +173,7 @@ export class LogsExtractionClient {
     engineDescriptorClient,
     globalStateClient,
     extractionMode,
+    isChangeDetectionEnabled,
   }: LogsExtractionClientDependencies) {
     this.logger = logger;
     this.namespace = namespace;
@@ -173,6 +182,7 @@ export class LogsExtractionClient {
     this.engineDescriptorClient = engineDescriptorClient;
     this.globalStateClient = globalStateClient;
     this.extractionMode = extractionMode ?? EXTRACTION_MODE.single;
+    this.isChangeDetectionEnabled = isChangeDetectionEnabled ?? (() => false);
   }
 
   private extractionStatePatch(state: EngineLogExtractionState): Partial<EngineDescriptor> {
@@ -280,6 +290,9 @@ export class LogsExtractionClient {
         this.extractionMode,
         entityDefinitionOptions
       );
+
+      const changeDetectionEnabled = this.isChangeDetectionEnabled();
+
       const {
         count,
         pages,
@@ -294,6 +307,7 @@ export class LogsExtractionClient {
         engineState,
         opts,
         entityDefinition,
+        changeDetectionEnabled,
         onRemoteResolved: (r) => {
           isRemote = r;
         },
@@ -437,6 +451,7 @@ export class LogsExtractionClient {
       engineDescriptorClient: this.engineDescriptorClient,
       globalStateClient: this.globalStateClient,
       extractionMode,
+      isChangeDetectionEnabled: this.isChangeDetectionEnabled,
     });
   }
 
@@ -446,6 +461,7 @@ export class LogsExtractionClient {
     engineState,
     opts,
     entityDefinition,
+    changeDetectionEnabled,
     onRemoteResolved,
     onCheckpointPersisted,
   }: {
@@ -454,6 +470,7 @@ export class LogsExtractionClient {
     engineState: EngineLogExtractionState;
     opts?: LogsExtractionOptions;
     entityDefinition: GatedEntityDefinition<ManagedEntityDefinition>;
+    changeDetectionEnabled?: boolean;
     // Called once remote patterns are resolved and before any fallible work begins, so the caller
     // can propagate the flag even when runMainPath or a subsequent step throws.
     onRemoteResolved?: (isRemote: boolean) => void;
@@ -490,6 +507,7 @@ export class LogsExtractionClient {
       engineState,
       opts,
       entityDefinition,
+      changeDetectionEnabled,
       latestIndex: await resolveLatestEntitiesIndexName(this.esClient, this.namespace),
       indexPatterns: allIndexPatterns,
       metricAttributes: this.getExtractionAttributes(type, isRemote),
@@ -518,6 +536,7 @@ export class LogsExtractionClient {
     engineState,
     opts,
     entityDefinition,
+    changeDetectionEnabled,
     indexPatterns,
     latestIndex,
     metricAttributes,
@@ -528,6 +547,7 @@ export class LogsExtractionClient {
     engineState: EngineLogExtractionState;
     opts?: LogsExtractionOptions;
     entityDefinition: GatedEntityDefinition<ManagedEntityDefinition>;
+    changeDetectionEnabled?: boolean;
     indexPatterns: string[];
     latestIndex: string;
     metricAttributes: ExtractionAttributes;
@@ -559,6 +579,7 @@ export class LogsExtractionClient {
         maxLogsPerPage,
         maxLogsPerWindow,
         entityDefinition,
+        changeDetectionEnabled,
         windowEndISO: toDateISO,
         processedLogsBefore: 0,
         samplingRateOverride,
@@ -646,6 +667,7 @@ export class LogsExtractionClient {
         maxLogsPerPage,
         maxLogsPerWindow: remainingCap,
         entityDefinition,
+        changeDetectionEnabled,
         // Sampling projects density to the end of the whole run's window, not the sub-window.
         windowEndISO: effectiveWindowEnd,
         processedLogsBefore: totalLogs,
@@ -761,6 +783,7 @@ export class LogsExtractionClient {
     maxLogsPerPage,
     maxLogsPerWindow,
     entityDefinition,
+    changeDetectionEnabled,
     windowEndISO,
     processedLogsBefore = 0,
     samplingRateOverride,
@@ -778,6 +801,7 @@ export class LogsExtractionClient {
     maxLogsPerPage: number;
     maxLogsPerWindow: number;
     entityDefinition: GatedEntityDefinition<ManagedEntityDefinition>;
+    changeDetectionEnabled?: boolean;
     /** End of the whole run's window, used to project remaining volume for sampling. */
     windowEndISO: string;
     /** Logs already counted against the run's budget by earlier sub-windows. */
@@ -1003,6 +1027,7 @@ export class LogsExtractionClient {
             indexPatterns,
             latestIndex,
             entityDefinition,
+            changeDetectionEnabled,
             docsLimit: effectiveDocsLimit,
             fromDateISO,
             toDateISO,
@@ -1143,6 +1168,7 @@ export class LogsExtractionClient {
     indexPatterns,
     latestIndex,
     entityDefinition,
+    changeDetectionEnabled,
     docsLimit,
     fromDateISO,
     toDateISO,
@@ -1159,6 +1185,7 @@ export class LogsExtractionClient {
     indexPatterns: string[];
     latestIndex: string;
     entityDefinition: GatedEntityDefinition<ManagedEntityDefinition>;
+    changeDetectionEnabled?: boolean;
     docsLimit: number;
     fromDateISO: string;
     toDateISO: string;
@@ -1192,6 +1219,7 @@ export class LogsExtractionClient {
         logsPageCursorStart,
         logsPageCursorEnd,
         samplingRate,
+        changeDetectionEnabled,
       });
 
       this.logger.debug(
@@ -1234,15 +1262,37 @@ export class LogsExtractionClient {
 
       this.logger.debug(`Found ${esqlResponse.values.length}, ingesting them`);
       const ingestStart = Date.now();
-      const { created, updated, noop } = await ingestEntities({
+      const rowChanges = changeDetectionEnabled
+        ? detectRowChanges({ esqlResponse })
+        : undefined;
+      if (rowChanges) {
+        const { counts } = rowChanges;
+        entityStoreMetrics.extractionRowsContentChanged.add(counts.contentChanged, metricAttributes);
+        entityStoreMetrics.extractionRowsUnchanged.add(counts.unchanged, metricAttributes);
+        entityStoreMetrics.extractionRowsUnchangedWithinWindow.add(
+          counts.unchangedWithinWindow,
+          metricAttributes
+        );
+        entityStoreMetrics.extractionRowsTimestampOnly.add(counts.timestampOnly, metricAttributes);
+      }
+
+      const { created, updated, noop, timestampUpdateMissing } = await ingestEntities({
         esClient: this.esClient,
-        esqlResponse,
+        esqlResponse: rowChanges ? rowChanges.rowsToWrite : esqlResponse,
+        timestampUpdates: rowChanges?.timestampUpdates,
         esIdField: HASHED_ID_FIELD,
         targetIndex: latestIndex,
         logger: this.logger,
         signal: opts?.signal,
         refresh: true,
         onDropped: () => entityStoreMetrics.extractionBulkDropped.add(1, metricAttributes),
+        // The comparison columns are never stored. With the feature off, a stored hash that comes
+        // back through the lookup must not be written over a changed row.
+        ...(changeDetectionEnabled
+          ? { fieldsToIgnore: CHANGE_DETECTION_STORED_COLUMNS }
+          : hasStoredContentHash(esqlResponse)
+          ? { transformDocument: clearStoredContentHash }
+          : {}),
       });
       entityStoreMetrics.extractionIngestDurationMs.record(
         Date.now() - ingestStart,
@@ -1251,6 +1301,10 @@ export class LogsExtractionClient {
       entityStoreMetrics.extractionEntitiesCreated.add(created, metricAttributes);
       entityStoreMetrics.extractionEntitiesUpdated.add(updated, metricAttributes);
       entityStoreMetrics.extractionEntitiesNoop.add(noop, metricAttributes);
+      entityStoreMetrics.extractionTimestampUpdateMissing.add(
+        timestampUpdateMissing,
+        metricAttributes
+      );
 
       if (pagination) {
         // Pin both slice bounds alongside the entity cursor: the id cursor is only meaningful

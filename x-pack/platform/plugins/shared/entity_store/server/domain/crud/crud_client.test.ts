@@ -136,6 +136,78 @@ describe('CRUDClient', () => {
     });
   });
 
+  describe('extraction content hash', () => {
+    beforeEach(() => {
+      esClient.indices.exists.mockResolvedValue(true);
+      esClient.update.mockResolvedValue({ result: 'updated' } as any);
+      esClient.bulk.mockResolvedValue({ errors: false, items: [] } as any);
+    });
+
+    const bulkDocs = () =>
+      (esClient.bulk.mock.calls[0][0].operations as Array<Record<string, any>>)
+        .filter((operation) => 'doc' in operation)
+        .map(({ doc }) => doc);
+
+    it('updateEntity clears extraction content hash when it writes an extraction-owned field', async () => {
+      await client.updateEntity('generic', { entity: { id: 'host-1', name: 'renamed' } }, true);
+
+      const [request] = esClient.update.mock.calls[0];
+      expect(request.doc).toMatchObject({
+        entity: { name: 'renamed', EngineMetadata: { ExtractionContentHash: null } },
+      });
+    });
+
+    it('updateEntity keeps extraction content hash when it only writes risk fields', async () => {
+      await client.updateEntity(
+        'generic',
+        {
+          entity: {
+            id: 'host-1',
+            risk: { calculated_level: 'High', calculated_score: 80, calculated_score_norm: 80 },
+          },
+        } as Entity,
+        true
+      );
+
+      const [request] = esClient.update.mock.calls[0];
+      expect(request.doc).not.toHaveProperty('entity.EngineMetadata');
+    });
+
+    it('bulkUpdateEntity decides per document', async () => {
+      await client.bulkUpdateEntity({
+        force: true,
+        objects: [
+          { type: 'generic', doc: { entity: { id: 'host-1' }, asset: { criticality: 'low_impact' } } },
+          { type: 'generic', doc: { entity: { id: 'host-2', attributes: { watchlists: ['w1'] } } } },
+        ],
+      });
+
+      const [withAsset, withWatchlist] = bulkDocs();
+      expect(withAsset).toMatchObject({ entity: { EngineMetadata: { ExtractionContentHash: null } } });
+      expect(withWatchlist).not.toHaveProperty('entity.EngineMetadata');
+    });
+
+    it('clears extraction content hash when a document mixes managed and extraction-owned fields', async () => {
+      await client.bulkUpdateEntity({
+        force: true,
+        objects: [
+          {
+            type: 'generic',
+            doc: {
+              entity: {
+                id: 'host-1',
+                name: 'renamed',
+                attributes: { watchlists: ['w1'] },
+              },
+            },
+          },
+        ],
+      });
+
+      expect(bulkDocs()[0]).toMatchObject({ entity: { EngineMetadata: { ExtractionContentHash: null } } });
+    });
+  });
+
   describe('createEntitiesFromSource', () => {
     beforeEach(() => {
       esClient.indices.exists.mockResolvedValue(true);

@@ -72,6 +72,9 @@ Object {
         "data_stream.dataset": Object {
           "type": "keyword",
         },
+        "entity.EngineMetadata.ExtractionContentHash": Object {
+          "type": "keyword",
+        },
         "entity.EngineMetadata.Type": Object {
           "type": "keyword",
         },
@@ -904,6 +907,9 @@ Object {
           "type": "keyword",
         },
         "endpoint.id": Object {
+          "type": "keyword",
+        },
+        "entity.EngineMetadata.ExtractionContentHash": Object {
           "type": "keyword",
         },
         "entity.EngineMetadata.Type": Object {
@@ -1768,7 +1774,7 @@ Object {
   "template": Object {
     "mappings": Object {
       "_meta": Object {
-        "latestMappingsVersion": 1,
+        "latestMappingsVersion": 2,
         "mappingsVersion": 1,
       },
       "date_detection": false,
@@ -1842,6 +1848,9 @@ Object {
           "type": "keyword",
         },
         "data_stream.dataset": Object {
+          "type": "keyword",
+        },
+        "entity.EngineMetadata.ExtractionContentHash": Object {
           "type": "keyword",
         },
         "entity.EngineMetadata.Type": Object {
@@ -2540,6 +2549,9 @@ Object {
           "type": "keyword",
         },
         "data_stream.dataset": Object {
+          "type": "keyword",
+        },
+        "entity.EngineMetadata.ExtractionContentHash": Object {
           "type": "keyword",
         },
         "entity.EngineMetadata.Type": Object {
