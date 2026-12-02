@@ -15,9 +15,9 @@ import {
   RememberCapacityError,
   SessionMemoryNotFoundError,
 } from '../session_memory_client/errors';
-import { toMemoryWriteErrorResponse } from './memory_write';
+import { toMemoryErrorResponse } from './memory_write';
 
-describe('toMemoryWriteErrorResponse', () => {
+describe('toMemoryErrorResponse', () => {
   let response: ReturnType<typeof httpServerMock.createResponseFactory>;
 
   beforeEach(() => {
@@ -25,7 +25,7 @@ describe('toMemoryWriteErrorResponse', () => {
   });
 
   it('answers 404 as if the route did not exist while Context Engine is turned off', () => {
-    toMemoryWriteErrorResponse(new ContextEngineDisabledError(), response);
+    toMemoryErrorResponse(new ContextEngineDisabledError(), response);
 
     expect(response.notFound).toHaveBeenCalledWith({ body: { message: 'Not Found' } });
   });
@@ -39,7 +39,7 @@ describe('toMemoryWriteErrorResponse', () => {
       "Session memory 'm1' not found",
     ],
   ])('answers 404 when %s', (_name, error, message) => {
-    toMemoryWriteErrorResponse(error, response);
+    toMemoryErrorResponse(error, response);
 
     expect(response.notFound).toHaveBeenCalledWith({ body: { message } });
   });
@@ -48,13 +48,13 @@ describe('toMemoryWriteErrorResponse', () => {
     ['the caller may not act for the user', new MemoryForbiddenError('no profile')],
     ['an AI index is not writable', new AiIndexWriteForbiddenError('ops')],
   ])('answers 403 when %s', (_name, error) => {
-    toMemoryWriteErrorResponse(error, response);
+    toMemoryErrorResponse(error, response);
 
     expect(response.forbidden).toHaveBeenCalledWith({ body: { message: error.message } });
   });
 
   it('answers 429 with Retry-After when too many writes are in flight', () => {
-    toMemoryWriteErrorResponse(new RememberCapacityError(), response);
+    toMemoryErrorResponse(new RememberCapacityError(), response);
 
     expect(response.customError).toHaveBeenCalledWith({
       statusCode: 429,
@@ -66,6 +66,6 @@ describe('toMemoryWriteErrorResponse', () => {
   it('rethrows any other error', () => {
     const error = new Error('cluster unavailable');
 
-    expect(() => toMemoryWriteErrorResponse(error, response)).toThrow(error);
+    expect(() => toMemoryErrorResponse(error, response)).toThrow(error);
   });
 });
