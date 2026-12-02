@@ -45,6 +45,16 @@ export const isAttachmentShownInDashboard = async ({
   return areEqual(baseline, comparableState).catch(() => false);
 };
 
+/**
+ * Whether an attachment can be the unsaved dashboard's: one without an origin, except a copy staged
+ * from a saved dashboard, e.g. a managed one, since that copy has no origin either. Pointers to
+ * another dashboard's panels are checked when the agent reads them.
+ */
+const isUnsavedDashboardAttachment = (
+  { id, origin }: { id: string; origin?: string },
+  isStagedFromSavedDashboard: (attachmentId: string) => boolean
+): boolean => !origin && !isStagedFromSavedDashboard(id);
+
 export interface DashboardAttachmentLink<TAttachment> {
   /** Whether agent changes apply to the open dashboard. */
   linkable: boolean;
@@ -55,8 +65,8 @@ export interface DashboardAttachmentLink<TAttachment> {
 
 /**
  * Finds the attachment whose origin is the open dashboard (none for an unsaved one). Dashboards the
- * agent can't change in place, e.g. managed ones, are never linked. An unsaved dashboard never links
- * to a copy staged from a saved dashboard, since that copy has no origin either.
+ * agent can't change in place, e.g. managed ones, are never linked. An unsaved dashboard links to
+ * an attachment per `isUnsavedDashboardAttachment`.
  */
 export const resolveDashboardAttachmentLink = <
   TAttachment extends { id: string; origin?: string },
@@ -78,9 +88,10 @@ export const resolveDashboardAttachmentLink = <
   return {
     linkable: true,
     origin,
-    attachment: attachments.find(
-      ({ id, origin: attachmentOrigin }) =>
-        attachmentOrigin === origin && (origin !== undefined || !isStagedFromSavedDashboard(id))
+    attachment: attachments.find((attachment) =>
+      origin === undefined
+        ? isUnsavedDashboardAttachment(attachment, isStagedFromSavedDashboard)
+        : attachment.origin === origin
     ),
   };
 };
@@ -106,23 +117,23 @@ export const reconcileStaging = ({
 
 /**
  * Whether an agent update belongs to the open dashboard: a saved one takes those of its attachment,
- * or of one it staged without an origin because it can't be edited. An unsaved one takes every
- * update without an origin, except those of another dashboard staged for a panel pointer, so
- * editing a pointed panel never replaces the unsaved dashboard.
+ * or of one it staged without an origin because it can't be edited. An unsaved one takes those of
+ * the attachments it links to (`isUnsavedDashboardAttachment`).
  */
 export const isOpenDashboardUpdate = ({
-  attachment: { id, origin },
+  attachment,
   dashboardId,
   isStagedFromDashboard,
-  isStagedFromOtherDashboard,
+  isStagedFromSavedDashboard,
 }: {
   attachment: DashboardAttachment;
   dashboardId: string | undefined;
   isStagedFromDashboard: (attachmentId: string) => boolean;
-  isStagedFromOtherDashboard: (attachmentId: string) => boolean;
+  isStagedFromSavedDashboard: (attachmentId: string) => boolean;
 }): boolean => {
+  const { id, origin } = attachment;
   if (!dashboardId) {
-    return !origin && !isStagedFromOtherDashboard(id);
+    return isUnsavedDashboardAttachment(attachment, isStagedFromSavedDashboard);
   }
   return origin === dashboardId || (!origin && isStagedFromDashboard(id));
 };
