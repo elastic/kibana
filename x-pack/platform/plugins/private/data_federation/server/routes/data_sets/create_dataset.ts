@@ -32,12 +32,17 @@ export function registerCreateDataset(router: IRouter, license: License): void {
         params: schema.object({
           id: schema.string({ maxLength: 256 }),
         }),
+        query: schema.object({
+          // Elasticsearch's PUT creates or replaces; this rejects an existing name instead.
+          create: schema.boolean({ defaultValue: false }),
+        }),
         body: datasetSchema,
       },
     },
     router.handleLegacyErrors(
       license.guardApiRoute(async (context, request, response) => {
         const { id } = request.params;
+        const { create } = request.query;
         const { client } = (await context.core).elasticsearch;
         const dataSetsClient = new DataSetsClient(client.asCurrentUser);
         try {
@@ -49,6 +54,11 @@ export function registerCreateDataset(router: IRouter, license: License): void {
               body: {
                 message: 'mappings.properties must contain at least one field',
               },
+            });
+          }
+          if (create && (await dataSetsClient.exists(id))) {
+            return response.conflict({
+              body: { message: `A dataset named [${id}] already exists.` },
             });
           }
           await dataSetsClient.put(id, request.body);
