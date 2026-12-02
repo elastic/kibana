@@ -93,4 +93,11 @@ describe('InboundAdmission', () => {
       `[maxInFlightPerKey] ${message}`
     );
   });
+
+  // The Actions config schema accepts fractions, so the guard must not reject them at setup.
+  it('does not throw for a fractional cap of at least 1', () => {
+    expect(
+      () => new InboundAdmission(config({ maxInFlight: 2.5, maxInFlightPerKey: 1.5 }))
+    ).not.toThrow();
+  });
 });
