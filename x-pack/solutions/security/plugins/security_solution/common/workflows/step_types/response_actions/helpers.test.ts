@@ -97,9 +97,12 @@ describe('response action step helpers', () => {
     });
 
     it.each([
-      ['2026-11-30', '2026-11-30T00:00:00.000Z'],
-      ['2026-11-30T11:00:00+01:00', '2026-11-30T10:00:00.000Z'],
-    ])('should normalize the completed timestamp %s to ISO-8601', (stored, expected) => {
+      ['2026-11-30T10:00:00.123456Z', '2026-11-30T10:00:00.123456Z'],
+      ['2026-11-30T11:00:00+01:00', '2026-11-30T11:00:00+01:00'],
+      ['9999-12-31T23:30:00-01:00', '9999-12-31T23:30:00-01:00'],
+      ['2026-11-30', '2026-11-30T00:00:00Z'],
+      ['2026-11-30T10:00:00', '2026-11-30T10:00:00Z'],
+    ])('should report the completed timestamp %s as %s', (stored, expected) => {
       const [a] = toEndpointResults(
         buildDetails({
           agentState: {
@@ -118,24 +121,27 @@ describe('response action step helpers', () => {
       expect(responseActionStepEndpointResultSchema.safeParse(a).success).toBe(true);
     });
 
-    it('should omit a completed timestamp that is not a date', () => {
-      const [a] = toEndpointResults(
-        buildDetails({
-          agentState: {
-            a: {
-              isCompleted: true,
-              wasSuccessful: true,
-              wasCanceled: false,
-              errors: undefined,
-              completedAt: 'not a date',
+    it.each(['not a date', '2026-13-45', 'Mon, 30 Nov 2026 10:00:00 GMT'])(
+      'should omit the completed timestamp %s',
+      (stored) => {
+        const [a] = toEndpointResults(
+          buildDetails({
+            agentState: {
+              a: {
+                isCompleted: true,
+                wasSuccessful: true,
+                wasCanceled: false,
+                errors: undefined,
+                completedAt: stored,
+              },
             },
-          },
-        }),
-        ['a']
-      );
-      expect(a).toMatchObject({ status: 'success' });
-      expect(a).not.toHaveProperty('completed_at');
-    });
+          }),
+          ['a']
+        );
+        expect(a).toMatchObject({ status: 'success' });
+        expect(a).not.toHaveProperty('completed_at');
+      }
+    );
 
     it('should treat an incomplete agent state as pending', () => {
       const details = buildDetails({

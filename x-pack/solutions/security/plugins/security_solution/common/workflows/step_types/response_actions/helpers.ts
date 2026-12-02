@@ -17,18 +17,31 @@ import {
   RESPONSE_ACTION_STEP_MAX_RESULT_ERROR_LENGTH,
 } from './constants';
 import type { ResponseActionStepEndpointResult } from './schemas';
-import { waitTimeoutErrorMessage } from './schemas';
+import { isResponseActionStepTimestamp, waitTimeoutErrorMessage } from './schemas';
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_TIME_WITHOUT_ZONE = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/;
 
 /**
- * The stored response timestamp in the ISO-8601 form the output schema requires, or `undefined` when it
- * is missing or not a date. A date-only value such as `2026-11-30` becomes UTC midnight.
+ * The stored response timestamp in a form the output schema accepts, or `undefined` when there is none.
+ * A schema-valid value is kept verbatim, so its precision and offset are not changed. A value without a
+ * zone is read as UTC, as Elasticsearch does: `2026-11-30` becomes `2026-11-30T00:00:00Z` and
+ * `2026-11-30T10:00:00` becomes `2026-11-30T10:00:00Z`. Anything else is left out.
  */
 const toIsoTimestamp = (value: string | undefined): string | undefined => {
   if (!value) {
     return undefined;
   }
-  const ms = Date.parse(value);
-  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+  if (isResponseActionStepTimestamp(value)) {
+    return value;
+  }
+  let candidate: string | undefined;
+  if (DATE_ONLY.test(value)) {
+    candidate = `${value}T00:00:00Z`;
+  } else if (DATE_TIME_WITHOUT_ZONE.test(value)) {
+    candidate = `${value}Z`;
+  }
+  return candidate && isResponseActionStepTimestamp(candidate) ? candidate : undefined;
 };
 
 /**

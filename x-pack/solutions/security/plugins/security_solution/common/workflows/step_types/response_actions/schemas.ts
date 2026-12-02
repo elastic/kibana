@@ -110,6 +110,12 @@ export type ResponseActionStepCommonInput = z.infer<
 const timestampSchema = () =>
   isoDateTime({ offset: true }).max(RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH);
 
+const responseActionStepTimestampSchema = lazySchema(timestampSchema);
+
+/** Whether `value` is a timestamp the step output schema accepts. */
+export const isResponseActionStepTimestamp = (value: string): boolean =>
+  responseActionStepTimestampSchema.safeParse(value).success;
+
 /**
  * One result per requested endpoint. Each result is step-owned: it combines `ActionDetails.agents`,
  * `agentState[id]` and `hosts[id]` per endpoint, so its keys are snake_case like the step inputs
