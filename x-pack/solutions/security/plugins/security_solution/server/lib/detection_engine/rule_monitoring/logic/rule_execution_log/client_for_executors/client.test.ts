@@ -47,13 +47,13 @@ const REQUEST_TIMEOUT_ERROR_FROM_RULE_TYPE_WRAPPER = 'TimeoutError: Request time
 describe('createRuleExecutionLogClientForExecutors', () => {
   let ruleResultService: ReturnType<typeof publicRuleResultServiceMock.create>;
 
-  const createClient = (contextOverrides: Partial<RuleExecutionContext> = {}) => {
+  const createClient = () => {
     ruleResultService = publicRuleResultServiceMock.create();
     return createRuleExecutionLogClientForExecutors(
       { extendedLogging: { isEnabled: false, minLevel: LogLevelSetting.off } },
       createEventLogWriterMock(),
       loggingSystemMock.createLogger(),
-      { ...context, ...contextOverrides },
+      context,
       ruleMonitoringServiceMock.create(),
       ruleResultService
     );
@@ -186,8 +186,8 @@ describe('createRuleExecutionLogClientForExecutors', () => {
         'security_exception\n\tRoot causes:\n\t\tsecurity_exception: unable to authenticate with provided credentials and anonymous access is not allowed for this request';
       const AUTHENTICATION_FAILURE_FROM_ESQL_REQUEST = `Error while performing ES|QL search: ${AUTHENTICATION_FAILURE}`;
 
-      it('reports a run that failed to authenticate as a user error when the API key was created by the user', async () => {
-        const client = createClient({ apiKeyCreatedByUser: true });
+      it('reports a run that failed to authenticate as a user error', async () => {
+        const client = createClient();
 
         client.error(AUTHENTICATION_FAILURE);
         await client.close();
@@ -198,32 +198,8 @@ describe('createRuleExecutionLogClientForExecutors', () => {
         );
       });
 
-      it('does not report a run that failed to authenticate as a user error when the API key was created by Kibana', async () => {
-        const client = createClient({ apiKeyCreatedByUser: false });
-
-        client.error(AUTHENTICATION_FAILURE);
-        await client.close();
-
-        expect(ruleResultService.addLastRunError).toHaveBeenCalledWith(
-          AUTHENTICATION_FAILURE,
-          false
-        );
-      });
-
-      it('does not report a run that failed to authenticate as a user error when the API key owner is unknown', async () => {
-        const client = createClient();
-
-        client.error(AUTHENTICATION_FAILURE);
-        await client.close();
-
-        expect(ruleResultService.addLastRunError).toHaveBeenCalledWith(
-          AUTHENTICATION_FAILURE,
-          false
-        );
-      });
-
       it('classifies the entry performEsqlRequest logs before the executor classifies the error', async () => {
-        const client = createClient({ apiKeyCreatedByUser: true });
+        const client = createClient();
 
         // performEsqlRequest logs the message with its prefix and no classification, then the rule
         // type wrapper logs the message returned by the executor with the executor's classification.

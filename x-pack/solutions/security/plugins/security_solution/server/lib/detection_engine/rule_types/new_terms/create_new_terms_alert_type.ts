@@ -234,7 +234,6 @@ export const createNewTermsAlertType = (): SecurityAlertType<
             result,
             inputIndex,
             cpsLinkedProjects: sharedParams.cpsData?.linkedProjects,
-            apiKeyCreatedByUser: sharedParams.completeRule.ruleConfig.apiKeyCreatedByUser,
             unexpectedErrorMessage: 'Aggregations were missing on recent terms search result',
           });
           break;
@@ -393,7 +392,6 @@ export const createNewTermsAlertType = (): SecurityAlertType<
               result,
               inputIndex,
               cpsLinkedProjects: sharedParams.cpsData?.linkedProjects,
-              apiKeyCreatedByUser: sharedParams.completeRule.ruleConfig.apiKeyCreatedByUser,
               unexpectedErrorMessage: 'Aggregations were missing on new terms search result',
             });
             break;
@@ -472,7 +470,6 @@ export const createNewTermsAlertType = (): SecurityAlertType<
                     result,
                     inputIndex,
                     cpsLinkedProjects: sharedParams.cpsData?.linkedProjects,
-                    apiKeyCreatedByUser: sharedParams.completeRule.ruleConfig.apiKeyCreatedByUser,
                     unexpectedErrorMessage:
                       'Aggregations were missing on document fetch search result',
                   });

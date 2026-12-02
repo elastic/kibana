@@ -147,7 +147,7 @@ describe('esqlExecutor', () => {
     describe('authentication failures', () => {
       const authenticationFailureReason =
         'unable to authenticate with provided credentials and anonymous access is not allowed for this request';
-      const runWith = async (apiKeyCreatedByUser: boolean) => {
+      it('should return result with user error equal true', async () => {
         (
           ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
         ).mockRejectedValue(
@@ -160,32 +160,10 @@ describe('esqlExecutor', () => {
           })
         );
 
-        return esqlExecutor({
-          ...mockedArguments,
-          sharedParams: getSharedParamsMock({
-            ruleParams: params,
-            rewrites: {
-              completeRule: {
-                ...sharedParams.completeRule,
-                ruleConfig: { ...sharedParams.completeRule.ruleConfig, apiKeyCreatedByUser },
-              },
-            },
-          }),
-        });
-      };
-
-      it('should return result with user error equal true when the API key was created by the user', async () => {
-        const result = await runWith(true);
+        const result = await esqlExecutor(mockedArguments);
 
         expect(result).toHaveProperty('success', false);
         expect(result).toHaveProperty('userError', true);
-      });
-
-      it('should return result without user error when the API key was created by Kibana', async () => {
-        const result = await runWith(false);
-
-        expect(result).toHaveProperty('success', false);
-        expect(result).not.toHaveProperty('userError');
       });
     });
 

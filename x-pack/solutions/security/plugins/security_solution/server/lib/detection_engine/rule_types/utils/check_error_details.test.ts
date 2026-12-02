@@ -265,55 +265,20 @@ Error: ResponseError: search_phase_execution_exception
       },
     };
 
-    it('should mark an authentication failure as user error when the API key was created by the user', () => {
-      const options = { apiKeyCreatedByUser: true };
-
-      expect(checkErrorDetails(new Error(authenticationFailureMessage), options)).toEqual({
+    it('should mark an authentication failure as user error from an Error, a string and a search response body', () => {
+      expect(checkErrorDetails(new Error(authenticationFailureMessage))).toEqual({
         isUserError: true,
       });
-      expect(checkErrorDetails(authenticationFailureMessage, options)).toEqual({
-        isUserError: true,
-      });
-      expect(checkErrorDetails(authenticationFailureResponse, options)).toEqual({
-        isUserError: true,
-      });
+      expect(checkErrorDetails(authenticationFailureMessage)).toEqual({ isUserError: true });
+      expect(checkErrorDetails(authenticationFailureResponse)).toEqual({ isUserError: true });
     });
 
-    it('should not mark an authentication failure as user error when the API key was created by Kibana', () => {
-      const options = { apiKeyCreatedByUser: false };
-
-      expect(checkErrorDetails(new Error(authenticationFailureMessage), options)).toEqual({
-        isUserError: false,
-      });
-      expect(checkErrorDetails(authenticationFailureMessage, options)).toEqual({
-        isUserError: false,
-      });
-      expect(checkErrorDetails(authenticationFailureResponse, options)).toEqual({
-        isUserError: false,
-      });
-    });
-
-    it('should not mark an authentication failure as user error when the API key owner is unknown', () => {
-      const error = new Error(authenticationFailureMessage);
-
-      expect(checkErrorDetails(error)).toEqual({ isUserError: false });
-      expect(checkErrorDetails(error, {})).toEqual({ isUserError: false });
-      expect(checkErrorDetails(error, { apiKeyCreatedByUser: null })).toEqual({
-        isUserError: false,
-      });
-    });
-
-    it('should keep marking authorization security_exceptions as user errors regardless of the API key owner', () => {
+    it('should keep marking authorization security_exceptions as user errors', () => {
       const error = new Error(
         'security_exception: action [indices:data/read/search] is unauthorized for user [analyst]'
       );
 
-      expect(checkErrorDetails(error, { apiKeyCreatedByUser: false })).toEqual({
-        isUserError: true,
-      });
-      expect(checkErrorDetails(error, { apiKeyCreatedByUser: true })).toEqual({
-        isUserError: true,
-      });
+      expect(checkErrorDetails(error)).toEqual({ isUserError: true });
     });
 
     describe('isAuthenticationFailure', () => {
@@ -367,12 +332,9 @@ Error: ResponseError: search_phase_execution_exception
         };
 
         expect(isAuthenticationFailure(wrappedResponse)).toBe(true);
-        expect(checkErrorDetails(wrappedResponse, { apiKeyCreatedByUser: true })).toEqual({
-          isUserError: true,
-        });
-        expect(checkErrorDetails(wrappedResponse, { apiKeyCreatedByUser: false })).toEqual({
-          isUserError: false,
-        });
+        // The generic security_exception entry only reads the top-level type, so this is the case
+        // the explicit check adds.
+        expect(checkErrorDetails(wrappedResponse)).toEqual({ isUserError: true });
       });
 
       it('should not detect a reason that only quotes the authentication failure text', () => {
@@ -391,13 +353,9 @@ Error: ResponseError: search_phase_execution_exception
 
         expect(isAuthenticationFailure(verificationError)).toBe(false);
         expect(isAuthenticationFailure(verificationResponse)).toBe(false);
-        // Still a user error, through the verification_exception entry rather than the key owner.
-        expect(checkErrorDetails(verificationError, { apiKeyCreatedByUser: false })).toEqual({
-          isUserError: true,
-        });
-        expect(checkErrorDetails(verificationResponse, { apiKeyCreatedByUser: false })).toEqual({
-          isUserError: true,
-        });
+        // Still a user error, through the verification_exception entry.
+        expect(checkErrorDetails(verificationError)).toEqual({ isUserError: true });
+        expect(checkErrorDetails(verificationResponse)).toEqual({ isUserError: true });
       });
 
       it('should not detect a security_exception body whose reason is an authorization failure', () => {

@@ -361,11 +361,7 @@ export const esqlExecutor = async ({
         iteration++;
       }
     } catch (error) {
-      if (
-        checkErrorDetails(error, {
-          apiKeyCreatedByUser: completeRule.ruleConfig.apiKeyCreatedByUser,
-        }).isUserError
-      ) {
+      if (checkErrorDetails(error).isUserError) {
         result.userError = true;
       }
       result.errors.push(

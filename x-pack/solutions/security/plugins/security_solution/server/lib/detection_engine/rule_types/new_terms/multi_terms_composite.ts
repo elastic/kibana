@@ -206,7 +206,6 @@ export const multiTermsComposite = async ({
         result,
         inputIndex,
         cpsLinkedProjects: sharedParams.cpsData?.linkedProjects,
-        apiKeyCreatedByUser: sharedParams.completeRule.ruleConfig.apiKeyCreatedByUser,
         unexpectedErrorMessage: 'Aggregations were missing on new terms search result',
       });
 
@@ -271,7 +270,6 @@ export const multiTermsComposite = async ({
           result,
           inputIndex,
           cpsLinkedProjects: sharedParams.cpsData?.linkedProjects,
-          apiKeyCreatedByUser: sharedParams.completeRule.ruleConfig.apiKeyCreatedByUser,
           unexpectedErrorMessage: 'Aggregations were missing on document fetch search result',
         });
 

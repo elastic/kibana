@@ -66,16 +66,6 @@ const isUserErrorReason = (errorString: string): boolean =>
   USER_ERROR_REASON_SUBSTRINGS.some((reason) => errorString.includes(reason)) ||
   isFielddataUserError(errorString);
 
-export interface CheckErrorDetailsOptions {
-  /**
-   * Whether the rule runs with an API key the user supplied rather than one Kibana provisioned.
-   * Kibana rotates the keys it creates, so an authentication failure on one of those is a
-   * framework error, while a user-created key expires or is invalidated outside Kibana's control
-   * and only the rule owner can fix it.
-   */
-  apiKeyCreatedByUser?: boolean | null;
-}
-
 interface EsErrorCause {
   type?: unknown;
   reason?: unknown;
@@ -157,10 +147,7 @@ export const isMlJobMissingError = (error: unknown): boolean => {
  * if error can be qualified as user error(configurational), returns isUserError: true
  * user errors are excluded from SLO dashboards
  */
-export const checkErrorDetails = (
-  error: unknown,
-  options?: CheckErrorDetailsOptions
-): { isUserError: boolean } => {
+export const checkErrorDetails = (error: unknown): { isUserError: boolean } => {
   // Thrown in Kibana while the rule query is parsed, before any search runs.
   if (error instanceof KQLSyntaxError) {
     return { isUserError: true };
@@ -171,11 +158,14 @@ export const checkErrorDetails = (
     return { isUserError: true };
   }
 
-  // An expired or invalidated API key fails every run with this error, so it is classified by
-  // who owns the key rather than by the generic security_exception entry below. Only a key the
-  // user supplied is the owner's to fix; a failure on a Kibana-provisioned key is Kibana's.
+  // An expired or invalidated API key fails every run with this error until the rule owner
+  // re-saves or re-enables the rule, which mints a new key; Kibana does not recover on its own.
+  // That holds whether the key was supplied by the user or granted by Kibana from the user's
+  // session, so it is a user error regardless of who created the key. The explicit check also
+  // finds the failure in a root cause when another exception type wraps it, which the generic
+  // security_exception entry below misses.
   if (isAuthenticationFailure(error)) {
-    return { isUserError: options?.apiKeyCreatedByUser === true };
+    return { isUserError: true };
   }
 
   const errorType = (error as KbnSearchError)?.errBody?.error?.type;

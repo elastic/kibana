@@ -98,7 +98,6 @@ export type SanitizedRuleConfig = Pick<
   | 'snoozeSchedule'
   | 'alertDelay'
   | 'lastEnabledAt'
-  | 'apiKeyCreatedByUser'
 > & {
   producer: string;
   ruleTypeId: string;

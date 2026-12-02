@@ -8,7 +8,6 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { CpsData } from '@kbn/alerting-plugin/server';
 import type { SearchAfterAndBulkCreateReturnType } from '../types';
-import type { CheckErrorDetailsOptions } from './check_error_details';
 import { checkErrorDetails } from './check_error_details';
 
 export type CpsLinkedProject = NonNullable<CpsData['linkedProjects']>[number];
@@ -22,8 +21,7 @@ interface NoReadableShardsWarningParams {
   cpsLinkedProjects?: CpsLinkedProject[];
 }
 
-interface ReportMissingAggregationsParams
-  extends NoReadableShardsWarningParams, CheckErrorDetailsOptions {
+interface ReportMissingAggregationsParams extends NoReadableShardsWarningParams {
   searchResult: ShardsSearchResult;
   searchErrors: string[];
   searchWarnings: string[];
@@ -73,13 +71,10 @@ export const reportMissingAggregations = ({
   inputIndex,
   cpsLinkedProjects,
   unexpectedErrorMessage,
-  apiKeyCreatedByUser,
 }: ReportMissingAggregationsParams): void => {
   if (searchErrors.length > 0) {
     result.success = false;
-    result.userError = searchErrors.every(
-      (error) => checkErrorDetails(error, { apiKeyCreatedByUser }).isUserError
-    );
+    result.userError = searchErrors.every((error) => checkErrorDetails(error).isUserError);
 
     return;
   }

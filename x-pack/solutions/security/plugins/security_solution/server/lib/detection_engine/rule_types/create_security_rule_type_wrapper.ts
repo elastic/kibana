@@ -211,7 +211,6 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
               ruleType: rule.ruleTypeId,
               spaceId,
               cpsData: options.cpsData,
-              apiKeyCreatedByUser: rule.apiKeyCreatedByUser,
             },
           });
 
@@ -545,9 +544,7 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
             }
           } catch (error) {
             ruleExecutionLogger.error(error.message ?? '(no error message given)', {
-              userError: checkErrorDetails(error, {
-                apiKeyCreatedByUser: rule.apiKeyCreatedByUser,
-              }).isUserError,
+              userError: checkErrorDetails(error).isUserError,
             });
           } finally {
             await ruleExecutionLogger.close();

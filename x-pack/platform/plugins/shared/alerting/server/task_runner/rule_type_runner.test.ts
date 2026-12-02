@@ -1310,7 +1310,7 @@ describe('RuleTypeRunner', () => {
     });
   });
 
-  describe('optional rule fields passed to the executor', () => {
+  describe('lastEnabledAt', () => {
     const getRunOpts = (rule: RuleData<Record<string, unknown>>) => ({
       context: {
         alertingEventLogger,
@@ -1366,33 +1366,6 @@ describe('RuleTypeRunner', () => {
       const executorCall = ruleType.executor.mock.calls[0][0];
       expect(executorCall.rule).not.toHaveProperty('lastEnabledAt');
     });
-
-    test.each([true, false])(
-      'should pass apiKeyCreatedByUser to executor when it is %s',
-      async (apiKeyCreatedByUser) => {
-        ruleType.executor.mockResolvedValueOnce({ state: { foo: 'bar' } });
-
-        await ruleTypeRunner.run(getRunOpts({ ...mockedRule, apiKeyCreatedByUser }));
-
-        expect(ruleType.executor).toHaveBeenCalledWith(
-          expect.objectContaining({
-            rule: expect.objectContaining({ apiKeyCreatedByUser }),
-          })
-        );
-      }
-    );
-
-    test.each([undefined, null])(
-      'should not include apiKeyCreatedByUser when it is %s',
-      async (apiKeyCreatedByUser) => {
-        ruleType.executor.mockResolvedValueOnce({ state: { foo: 'bar' } });
-
-        await ruleTypeRunner.run(getRunOpts({ ...mockedRule, apiKeyCreatedByUser }));
-
-        const executorCall = ruleType.executor.mock.calls[0][0];
-        expect(executorCall.rule).not.toHaveProperty('apiKeyCreatedByUser');
-      }
-    );
   });
 
   describe('cancel', () => {
