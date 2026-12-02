@@ -32,7 +32,7 @@ const unauthorized = {
 const createCtx = ({
   privileges = authorized,
   installed = true,
-}: { privileges?: typeof authorized; installed?: boolean } = {}) => {
+}: { privileges?: typeof authorized | typeof unauthorized; installed?: boolean } = {}) => {
   const installSystemEvents = jest.fn().mockResolvedValue(installed);
   const ctx = {
     entityStore: Promise.resolve({
