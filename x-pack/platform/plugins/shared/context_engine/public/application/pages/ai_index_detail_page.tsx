@@ -379,7 +379,11 @@ export const AiIndexDetailPage = () => {
       {aiIndex && (
         <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
       )}
-      <ConnectAgentPanel prompt={onboardingPrompt} connection={agentConnection.status} />
+      <ConnectAgentPanel
+        aiIndexId={resolvedAiIndexId}
+        prompt={onboardingPrompt}
+        connection={agentConnection.status}
+      />
     </>
   );
 

@@ -35,6 +35,7 @@ describe('useAiIndexOverviewSections', () => {
     expect(result.current).toEqual({
       hideEditControls: false,
       showNoDocsOverview: true,
+      showOnboardingPanel: false,
       showAutomationsPanel: false,
     });
   });
@@ -91,6 +92,7 @@ describe('useAiIndexOverviewSections', () => {
     expect(result.current).toEqual({
       hideEditControls: true,
       showNoDocsOverview: false,
+      showOnboardingPanel: false,
       showAutomationsPanel: true,
     });
   });
@@ -134,6 +136,7 @@ describe('useAiIndexOverviewSections', () => {
       const { result } = renderHook(() =>
         useAiIndexOverviewSections({
           ...baseParams,
+          hasKnowledgeIndicators: true,
           agentConnection: { status: 'connected', isNewlyConnected: false },
         })
       );
@@ -145,6 +148,7 @@ describe('useAiIndexOverviewSections', () => {
       const { result } = renderHook(() =>
         useAiIndexOverviewSections({
           ...baseParams,
+          hasKnowledgeIndicators: true,
           agentConnection: { status: 'loading', isNewlyConnected: false },
         })
       );
@@ -152,21 +156,28 @@ describe('useAiIndexOverviewSections', () => {
       expect(result.current.showOnboardingPanel).toBe(false);
     });
 
-    it('falls back to the empty index rule when the memory count failed', () => {
-      const unknown = { status: 'unknown', isNewlyConnected: false } as const;
-      const { result: empty } = renderHook(() =>
-        useAiIndexOverviewSections({ ...baseParams, agentConnection: unknown })
-      );
-      const { result: withDocuments } = renderHook(() =>
+    it('hides the connect panel when the memory count failed', () => {
+      const { result } = renderHook(() =>
         useAiIndexOverviewSections({
           ...baseParams,
           hasKnowledgeIndicators: true,
-          agentConnection: unknown,
+          agentConnection: { status: 'unknown', isNewlyConnected: false },
         })
       );
 
-      expect(empty.current.showOnboardingPanel).toBe(true);
-      expect(withDocuments.current.showOnboardingPanel).toBe(false);
+      expect(result.current.showOnboardingPanel).toBe(false);
+    });
+
+    it('leaves the connect panel to the no docs Overview when the AI index is empty', () => {
+      const { result } = renderHook(() =>
+        useAiIndexOverviewSections({
+          ...baseParams,
+          agentConnection: { status: 'not_connected', isNewlyConnected: false },
+        })
+      );
+
+      expect(result.current.showNoDocsOverview).toBe(true);
+      expect(result.current.showOnboardingPanel).toBe(false);
     });
   });
 });
