@@ -22,7 +22,6 @@ const pointer = (label: string, panelType: string): DashboardPanelAttachment => 
     panel_id: 'panel-1',
     label,
     panel_type: panelType,
-    editable: true,
   },
 });
 

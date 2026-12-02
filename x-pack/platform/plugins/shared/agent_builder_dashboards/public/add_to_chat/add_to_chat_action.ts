@@ -6,6 +6,7 @@
  */
 
 import { filter, firstValueFrom, take, timeout } from 'rxjs';
+import { upperFirst } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
@@ -25,26 +26,18 @@ import {
   findPanelById,
   getDashboardPanelAttachmentId,
   getPanelLabel,
-  isAgentEditablePanel,
   isDashboardAttachment,
   type AttachmentPanel,
   type DashboardAttachmentData,
   type PendingDashboardAttachment,
   type PendingDashboardPanelAttachment,
 } from '@kbn/agent-builder-dashboards-common';
-import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
-import { getAbsoluteTimeRange } from '@kbn/data-plugin/common';
-import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
-import { MARKDOWN_EMBEDDABLE_TYPE } from '@kbn/dashboard-markdown-schemas';
 import type { DashboardApi, DashboardStart } from '@kbn/dashboard-plugin/public';
 import { ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
-import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import {
   apiHasParentApi,
   apiHasType,
   apiHasUniqueId,
-  apiPublishesTimeRange,
-  apiPublishesTimeslice,
   apiPublishesTitle,
   getTitle,
   type EmbeddableApiContext,
@@ -76,8 +69,6 @@ export interface DashboardAddToChatActionDeps {
   areEqual: AreDashboardStatesEqual;
   canWriteDashboards: boolean;
   draftAttachmentId: IdGenerator;
-  /** The search session's start time, which panels resolve relative time ranges against. */
-  nowProvider: Pick<DataPublicPluginStart['nowProvider'], 'get'>;
   stagedDashboards: StagedDashboards;
   toasts: NotificationsStart['toasts'];
 }
@@ -104,31 +95,13 @@ const isDashboardPanel = (embeddable: unknown): embeddable is HasUniqueId & HasT
 const hasTypeDisplayName = (embeddable: unknown): embeddable is HasTypeDisplayName =>
   typeof (embeddable as Partial<HasTypeDisplayName> | null)?.getTypeDisplayName === 'function';
 
-const getFallbackLabel = (embeddable: HasType): string => {
-  const { type } = embeddable;
-  if (type === CUSTOM_CONTENT_EMBEDDABLE_TYPE) {
-    return (
-      (hasTypeDisplayName(embeddable) && embeddable.getTypeDisplayName()) ||
-      i18n.translate('xpack.agentBuilderDashboards.attachments.dashboardPanel.customPanelLabel', {
-        defaultMessage: 'Custom panel',
-      })
-    );
-  }
-  if (type === MARKDOWN_EMBEDDABLE_TYPE) {
-    return i18n.translate(
-      'xpack.agentBuilderDashboards.attachments.dashboardPanel.markdownPanelLabel',
-      { defaultMessage: 'Markdown' }
-    );
-  }
-  if (type === LENS_EMBEDDABLE_TYPE) {
-    return i18n.translate(
-      'xpack.agentBuilderDashboards.attachments.dashboardPanel.visualizationLabel',
-      { defaultMessage: 'Visualization' }
-    );
-  }
-  return i18n.translate('xpack.agentBuilderDashboards.attachments.dashboardPanel.label', {
-    defaultMessage: 'Dashboard panel',
-  });
+const getFallbackLabel = (embeddable: unknown): string => {
+  const displayName = hasTypeDisplayName(embeddable) ? embeddable.getTypeDisplayName() : undefined;
+  return displayName
+    ? upperFirst(displayName)
+    : i18n.translate('xpack.agentBuilderDashboards.attachments.dashboardPanel.visualizationLabel', {
+        defaultMessage: 'Visualization',
+      });
 };
 
 /** Title, else a label derived from the config, else a label for the panel type. */
@@ -142,38 +115,6 @@ const getPointerLabel = (
     0,
     DASHBOARD_PANEL_LABEL_MAX_LENGTH
   );
-};
-
-/**
- * The bounds the panel's fetch context holds, absolute so the agent reads the same data however late
- * the message is sent: the panel's own time range, which overrides the time slider, else the
- * slider's selection, else the dashboard's time range. Relative ranges resolve against the same
- * `now` as the panel's search.
- */
-const getShownTimeRange = ({
-  dashboardApi,
-  embeddable,
-  now,
-}: {
-  dashboardApi: DashboardApi;
-  embeddable: unknown;
-  now: Date;
-}): { from: string; to: string } | undefined => {
-  const panelTimeRange = apiPublishesTimeRange(embeddable)
-    ? embeddable.timeRange$.getValue()
-    : undefined;
-  if (panelTimeRange) {
-    return getAbsoluteTimeRange(panelTimeRange, { forceNow: now });
-  }
-  const timeslice = apiPublishesTimeslice(dashboardApi)
-    ? dashboardApi.timeslice$.getValue()
-    : undefined;
-  if (timeslice) {
-    const [from, to] = timeslice;
-    return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
-  }
-  const timeRange = dashboardApi.timeRange$.getValue();
-  return timeRange ? getAbsoluteTimeRange(timeRange, { forceNow: now }) : undefined;
 };
 
 const hasPanel = (attachment: ConversationDashboardAttachment, panelId: string): boolean => {
@@ -196,9 +137,7 @@ const reportClicked = (
 };
 
 /**
- * Sends a pointer to any panel, plus the dashboard when the chat lacks it. The pointer says whether
- * the agent can edit the panel; it can still read, move and copy the others. Without dashboard
- * write access the pointer is read only: the agent answers questions but changes nothing.
+ * Sends a pointer to any panel, plus the dashboard when the chat lacks it.
  */
 export const createDashboardAddToChatAction = (
   deps: DashboardAddToChatActionDeps
@@ -209,7 +148,6 @@ export const createDashboardAddToChatAction = (
     areEqual,
     canWriteDashboards,
     draftAttachmentId,
-    nowProvider,
     stagedDashboards,
     toasts,
   } = deps;
@@ -273,8 +211,6 @@ export const createDashboardAddToChatAction = (
       const { attributes: dashboardState } = dashboardApi.getSerializedState();
       const dashboardData = dashboardStateToAttachmentData(dashboardState);
       const panel = findPanelById(dashboardData.panels, embeddable.uuid);
-      // the dashboard state has a time range only when the dashboard stores one
-      const timeRange = getShownTimeRange({ dashboardApi, embeddable, now: nowProvider.get() });
       const buildDashboardAttachment = (
         id: string,
         origin: string | undefined
@@ -296,9 +232,6 @@ export const createDashboardAddToChatAction = (
           // the serialized type, e.g. `vega` for a by-value ES|QL Vega panel the embeddable reports
           // as `visualization`, is the one the agent edits by
           panel_type: panel?.type ?? embeddable.type,
-          editable: canWriteDashboards && panel ? isAgentEditablePanel(panel) : false,
-          ...(canWriteDashboards ? {} : { read_only: true }),
-          ...(timeRange ? { time_range: { from: timeRange.from, to: timeRange.to } } : {}),
           request_id: uuidv4(),
         },
       });

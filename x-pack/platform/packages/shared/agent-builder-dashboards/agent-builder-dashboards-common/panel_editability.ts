@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
-import { MARKDOWN_EMBEDDABLE_TYPE } from '@kbn/dashboard-markdown-schemas';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { parseSpec } from '@kbn/vega-utils';
@@ -90,23 +88,3 @@ export const readsDataVegaEditsCannotKeep = ({ type, config }: AttachmentPanel):
   }
   return !isRootDataEditsKeep(spec.data) || nestedViewDeclaresData(spec);
 };
-
-/**
- * The panel types the agent can edit through `generate_dashboard`, with any check the panel itself
- * must pass. The single source for both the pointer's `editable` flag in the browser and the edit
- * check in `@kbn/dashboard-agent-authoring`: a panel kind whose type is missing here cannot edit.
- */
-const AGENT_EDITABLE_PANEL_TYPES: ReadonlyMap<string, (panel: AttachmentPanel) => boolean> =
-  new Map([
-    [LENS_EMBEDDABLE_TYPE, isEsqlLensPanel],
-    [VEGA_EMBEDDABLE_TYPE, (panel: AttachmentPanel) => !readsDataVegaEditsCannotKeep(panel)],
-    [CUSTOM_CONTENT_EMBEDDABLE_TYPE, () => true],
-    [MARKDOWN_EMBEDDABLE_TYPE, () => true],
-    ['ml_anomaly_charts', () => true],
-    ['ml_anomaly_swimlane', () => true],
-    ['ml_single_metric_viewer', () => true],
-  ]);
-
-/** Whether the agent can edit the panel in place, from its serialized type and config. */
-export const isAgentEditablePanel = (panel: AttachmentPanel): boolean =>
-  AGENT_EDITABLE_PANEL_TYPES.get(panel.type)?.(panel) ?? false;

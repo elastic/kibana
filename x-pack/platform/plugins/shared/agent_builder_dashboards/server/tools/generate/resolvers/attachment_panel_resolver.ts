@@ -84,12 +84,7 @@ export const createAttachmentPanelResolver = ({
       if ('error' in resolution) {
         return fail(resolution.error);
       }
-      const { panel, pointerData } = resolution;
-      if (pointerData.read_only) {
-        return fail(
-          `Panel pointer "${attachmentId}" was added when the user could not change dashboards, so its panel cannot be copied. If they have since been given access, ask them to add the panel to the chat again.`
-        );
-      }
+      const { panel } = resolution;
       return { type: 'success', panelContent: { type: panel.type, config: panel.config } };
     }
 

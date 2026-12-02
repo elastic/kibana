@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { once } from 'lodash';
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import { DASHBOARD_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import {
@@ -21,7 +22,6 @@ import type {
 } from './types';
 import {
   createIdGenerator,
-  createStagedDashboards,
   registerDashboardAttachmentUiDefinition,
   registerDashboardPanelAttachmentUiDefinition,
 } from './attachment_types';
@@ -51,7 +51,10 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
     plugins: AgentBuilderDashboardsPluginPublicStartDependencies
   ): AgentBuilderDashboardsPluginPublicStart {
     const draftAttachmentId = createIdGenerator();
-    const stagedDashboards = createStagedDashboards();
+    const getStagedDashboards = once(async () => {
+      const { createStagedDashboards } = await import('./attachment_types/staged_dashboards');
+      return createStagedDashboards();
+    });
     const canWriteDashboards =
       core.application.capabilities.dashboard_v2?.showWriteControls === true;
 
@@ -64,7 +67,7 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
       data: plugins.data,
       dashboardPlugin: plugins.dashboard,
       draftAttachmentId,
-      stagedDashboards,
+      getStagedDashboards,
       toasts: core.notifications.toasts,
     });
     registerDashboardPanelAttachmentUiDefinition(plugins.agentBuilder);
@@ -85,8 +88,7 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
           dashboardAppApi$: plugins.dashboard.dashboardAppClientApi$,
           canWriteDashboards,
           draftAttachmentId,
-          nowProvider: plugins.data.nowProvider,
-          stagedDashboards,
+          stagedDashboards: await getStagedDashboards(),
           toasts: core.notifications.toasts,
         });
       });

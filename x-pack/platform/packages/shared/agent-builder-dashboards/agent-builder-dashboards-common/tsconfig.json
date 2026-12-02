@@ -23,7 +23,6 @@
     "@kbn/dashboard-markdown-schemas",
     "@kbn/lens-embeddable-utils",
     "@kbn/lens-common",
-    "@kbn/visualizations-common",
-    "@kbn/custom-content-common"
+    "@kbn/visualizations-common"
   ]
 }

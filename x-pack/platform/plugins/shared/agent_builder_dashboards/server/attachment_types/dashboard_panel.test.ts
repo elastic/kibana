@@ -20,7 +20,6 @@ const pointerData: DashboardPanelAttachmentData = {
   panel_id: 'panel-1',
   label: 'CPU usage',
   panel_type: LENS_EMBEDDABLE_TYPE,
-  editable: true,
 };
 
 const POINTER_ID = 'pointer-1';
@@ -28,7 +27,7 @@ const POINTER_ID = 'pointer-1';
 const formatContext = { request: {}, spaceId: 'default' } as unknown as AttachmentFormatContext;
 
 const formatPointer = async (data: DashboardPanelAttachmentData): Promise<string> => {
-  const definition = createDashboardPanelAttachmentType();
+  const definition = createDashboardPanelAttachmentType({ canWriteDashboards: async () => true });
   const attachment: DashboardPanelAttachment = {
     id: POINTER_ID,
     type: DASHBOARD_PANEL_ATTACHMENT_TYPE,
@@ -47,7 +46,7 @@ const formatPointer = async (data: DashboardPanelAttachmentData): Promise<string
 
 describe('createDashboardPanelAttachmentType', () => {
   it('is a read-only type without tools, validating pointer data', async () => {
-    const definition = createDashboardPanelAttachmentType();
+    const definition = createDashboardPanelAttachmentType({ canWriteDashboards: async () => true });
 
     expect(definition.id).toBe(DASHBOARD_PANEL_ATTACHMENT_TYPE);
     expect(definition.isReadonly).toBe(true);
@@ -84,7 +83,10 @@ describe('createDashboardPanelAttachmentType', () => {
   });
 
   it('routes questions to a read, changes through the dashboard, and ids through attachment_read', () => {
-    const description = createDashboardPanelAttachmentType().getAgentDescription?.() ?? '';
+    const description =
+      createDashboardPanelAttachmentType({
+        canWriteDashboards: async () => true,
+      }).getAgentDescription?.() ?? '';
 
     expect(description).toContain('A question about the panel or its data');
     expect(description).toContain('Do not change the dashboard');

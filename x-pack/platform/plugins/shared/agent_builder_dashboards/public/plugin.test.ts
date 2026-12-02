@@ -22,7 +22,6 @@ jest.mock('./attachment_types', () => ({
     current: 'draft-id',
     next: jest.fn(),
   }),
-  createStagedDashboards: jest.fn(() => ({})),
 }));
 
 describe('AgentBuilderDashboardsPlugin', () => {

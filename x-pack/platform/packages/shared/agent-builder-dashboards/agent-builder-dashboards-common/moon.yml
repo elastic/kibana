@@ -27,7 +27,6 @@ dependsOn:
   - '@kbn/lens-embeddable-utils'
   - '@kbn/lens-common'
   - '@kbn/visualizations-common'
-  - '@kbn/custom-content-common'
 tags:
   - shared-common
   - package

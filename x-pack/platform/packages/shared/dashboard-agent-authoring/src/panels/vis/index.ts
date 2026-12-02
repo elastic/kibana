@@ -6,6 +6,10 @@
  */
 
 import { SupportedChartType } from '@kbn/agent-builder-common/tools/tool_result';
+import {
+  isEsqlLensPanel,
+  readsDataVegaEditsCannotKeep,
+} from '@kbn/agent-builder-dashboards-common';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { z, lazySchema } from '@kbn/zod/v4';
@@ -116,7 +120,10 @@ export const lensPanelKind = defineRequestPanelKind({
     priority: 1,
     whenToUse: 'metrics, time series, bar, line, pie, area, and data tables.',
   },
-  uneditableDescription: 'Lens panel that is not backed by ES|QL',
+  uneditable: {
+    matches: (panel) => !isEsqlLensPanel(panel),
+    description: 'Lens panel that is not backed by ES|QL',
+  },
   contentSchema: lensPanelContentSchema,
 });
 
@@ -129,7 +136,10 @@ export const vegaPanelKind = defineRequestPanelKind({
     whenToUse:
       'scatter/bubble plots, small multiples/faceting, layered or combination charts, custom encodings, or when the user asks for Vega.',
   },
-  uneditableDescription:
-    'Vega panel that reads data other than one top-level ES|QL query (such as an Elasticsearch query, a map file, inline values, or several sources)',
+  uneditable: {
+    matches: readsDataVegaEditsCannotKeep,
+    description:
+      'Vega panel that reads data other than one top-level ES|QL query (such as an Elasticsearch query, a map file, inline values, or several sources)',
+  },
   contentSchema: vegaPanelContentSchema,
 });

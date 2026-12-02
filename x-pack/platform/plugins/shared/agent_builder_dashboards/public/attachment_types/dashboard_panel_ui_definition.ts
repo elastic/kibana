@@ -7,10 +7,8 @@
 
 import { i18n } from '@kbn/i18n';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
-import {
-  DASHBOARD_PANEL_ATTACHMENT_TYPE,
-  type DashboardPanelAttachment,
-} from '@kbn/agent-builder-dashboards-common';
+import { DASHBOARD_PANEL_ATTACHMENT_TYPE } from '@kbn/agent-builder-dashboards-common/constants';
+import type { DashboardPanelAttachment } from '@kbn/agent-builder-dashboards-common/dashboard_panel_attachment';
 
 /**
  * Panel pointers render only as a pill; edits show through the dashboard attachment. "Add to chat"

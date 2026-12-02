@@ -191,7 +191,6 @@ describe('createAttachmentPanelResolver with dashboard panel pointers', () => {
           panel_id: panelId,
           label: 'Top paths',
           panel_type: 'lens',
-          editable: true,
         },
       },
     ],

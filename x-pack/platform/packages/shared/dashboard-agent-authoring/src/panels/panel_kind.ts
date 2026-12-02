@@ -34,10 +34,13 @@ interface PanelKindBase {
    */
   readonly guidance?: string;
   /**
-   * Names the panels of this kind `isAgentEditablePanel` rejects in edit errors, e.g. "Lens panel
-   * that is not backed by ES|QL".
+   * The panels of this kind the agent cannot edit, and how edit errors name them, e.g. "Lens panel
+   * that is not backed by ES|QL". Every panel of a kind without it can be edited.
    */
-  readonly uneditableDescription?: string;
+  readonly uneditable?: {
+    readonly matches: (panel: AttachmentPanel) => boolean;
+    readonly description: string;
+  };
   /**
    * Set when the embeddable type registers its schema whenever it is registered at all, so a missing
    * schema means the panel type is not available in the deployment. Leave unset for embeddables whose

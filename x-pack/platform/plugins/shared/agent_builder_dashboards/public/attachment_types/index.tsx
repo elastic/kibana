@@ -23,7 +23,7 @@ import { ActionButtonType } from '@kbn/agent-builder-browser/attachments';
 import type { ChromeStart, NotificationsStart } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { UpdateOriginResponse } from '@kbn/agent-builder-common';
-import { DASHBOARD_ATTACHMENT_TYPE } from '@kbn/agent-builder-dashboards-common';
+import { DASHBOARD_ATTACHMENT_TYPE } from '@kbn/agent-builder-dashboards-common/constants';
 import type { DashboardAttachment } from '@kbn/agent-builder-dashboards-common/types';
 import type {
   DashboardApi,
@@ -71,7 +71,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   dashboardPlugin,
   canWriteDashboards,
   draftAttachmentId,
-  stagedDashboards,
+  getStagedDashboards,
   toasts,
 }: {
   agentBuilder: AgentBuilderPluginStart;
@@ -82,7 +82,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   dashboardPlugin: DashboardStart;
   canWriteDashboards: boolean;
   draftAttachmentId: IdGenerator;
-  stagedDashboards: StagedDashboards;
+  getStagedDashboards: () => Promise<StagedDashboards>;
   toasts: NotificationsStart['toasts'];
 }): (() => void) => {
   let dashboardApi: DashboardApi | undefined;
@@ -117,9 +117,10 @@ export const registerDashboardAttachmentUiDefinition = ({
       filter(
         ([previous, current]) =>
           previous !== null && (current === null || previous.id !== current.id)
-      )
+      ),
+      switchMap(() => getStagedDashboards())
     )
-    .subscribe(() => stagedDashboards.clearPointerTargets());
+    .subscribe((stagedDashboards) => stagedDashboards.clearPointerTargets());
 
   const dashboardAppApiSubscription = combineLatest([
     dashboardPlugin.dashboardAppClientApi$,
@@ -132,8 +133,8 @@ export const registerDashboardAttachmentUiDefinition = ({
         // integrates dashboard app with agent only when both dashboard and chat are active
         const isAgentOpen = appId === 'agentBuilder';
         return api && isAgentOpen
-          ? from(import('./async_services')).pipe(
-              switchMap(({ createDashboardAppIntegration$ }) =>
+          ? from(Promise.all([import('./async_services'), getStagedDashboards()])).pipe(
+              switchMap(([{ createDashboardAppIntegration$ }, stagedDashboards]) =>
                 createDashboardAppIntegration$({
                   agentBuilder,
                   api,
@@ -231,4 +232,4 @@ export const registerDashboardAttachmentUiDefinition = ({
 };
 
 export { registerDashboardPanelAttachmentUiDefinition } from './dashboard_panel_ui_definition';
-export { createStagedDashboards, type StagedDashboards } from './staged_dashboards';
+export type { StagedDashboards } from './staged_dashboards';

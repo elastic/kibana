@@ -19,7 +19,6 @@ const validData = {
   panel_id: 'panel-1',
   label: 'CPU usage',
   panel_type: 'lens',
-  editable: true,
 };
 
 describe('dashboardPanelAttachmentDataSchema', () => {
@@ -47,7 +46,7 @@ describe('getDashboardPanelAttachmentId', () => {
       dashboardAttachmentId: 'dashboard-1',
       panelId: 'panel-1',
     });
-    expect(id).toMatch(new RegExp(`^${DASHBOARD_PANEL_ATTACHMENT_TYPE}-[0-9a-z]+$`));
+    expect(id).toBe(`${DASHBOARD_PANEL_ATTACHMENT_TYPE}-dashboard-1-panel-1`);
     expect(
       getDashboardPanelAttachmentId({ dashboardAttachmentId: 'dashboard-2', panelId: 'panel-1' })
     ).not.toBe(id);

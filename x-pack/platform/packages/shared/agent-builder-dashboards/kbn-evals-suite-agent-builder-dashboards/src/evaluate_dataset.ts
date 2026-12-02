@@ -14,7 +14,6 @@ import {
   DASHBOARD_PANEL_ATTACHMENT_TYPE,
   getDashboardPanelAttachmentId,
   getPanelLabel,
-  isAgentEditablePanel,
   isSection,
   type DashboardAttachmentData,
 } from '@kbn/agent-builder-dashboards-common';
@@ -136,7 +135,6 @@ const toPanelPointerAttachments = (
         panel_id: panelId,
         panel_type: panel.type,
         label: getPanelLabel(panel) ?? '',
-        editable: isAgentEditablePanel(panel),
       },
     };
   });

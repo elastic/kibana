@@ -20,7 +20,8 @@ import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
 import type { DashboardApi } from '@kbn/dashboard-plugin/public';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/common/trigger_ids';
-import { createStagedDashboards, type IdGenerator } from '../attachment_types';
+import type { IdGenerator } from '../attachment_types';
+import { createStagedDashboards } from '../attachment_types/staged_dashboards';
 import {
   createDashboardAddToChatAction,
   DASHBOARD_PANEL_ADD_TO_CHAT_PATHWAY,
@@ -59,10 +60,6 @@ const createDashboardApi = ({
     isManaged: managed,
     savedObjectId$: new BehaviorSubject<string | undefined>(unsaved ? undefined : 'dash-1'),
     getSerializedState: () => ({ attributes: { title: 'Test', panels } }),
-    timeRange$: new BehaviorSubject({
-      from: '2026-01-01T00:00:00.000Z',
-      to: '2026-01-02T00:00:00.000Z',
-    }),
   }) as unknown as DashboardApi;
 
 interface EmbeddableOptions {
@@ -112,8 +109,6 @@ const expectedPointer = (dashboardAttachmentId: string, label = 'CPU usage') => 
     panel_id: 'panel-1',
     label,
     panel_type: LENS_EMBEDDABLE_TYPE,
-    editable: true,
-    time_range: { from: '2026-01-01T00:00:00.000Z', to: '2026-01-02T00:00:00.000Z' },
     request_id: expect.any(String),
   },
 });
@@ -148,7 +143,6 @@ const createAction = ({
     areEqual: jest.fn().mockResolvedValue(true),
     canWriteDashboards,
     draftAttachmentId,
-    nowProvider: { get: () => new Date() },
     stagedDashboards: createStagedDashboards(),
     toasts: { addWarning: jest.fn() } as unknown as DashboardAddToChatActionDeps['toasts'],
   });

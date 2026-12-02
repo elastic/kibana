@@ -52,7 +52,6 @@ export { getPanelLabel, findPanelById } from './panel_label';
 
 export {
   getVegaSpecText,
-  isAgentEditablePanel,
   isEsqlLensPanel,
   parseVegaSpec,
   readsDataVegaEditsCannotKeep,

@@ -19,7 +19,8 @@ import {
   MANUAL_CHANGES_DEBOUNCE_MS,
   registerDashboardAppIntegration,
 } from './dashboard_app_integration';
-import { createStagedDashboards, type IdGenerator } from '..';
+import type { IdGenerator } from '..';
+import { createStagedDashboards } from '../staged_dashboards';
 import { DASHBOARD_UPDATED_UI_EVENT } from '../../../common';
 import type { DashboardLocator } from './open_in_dashboard_app';
 
