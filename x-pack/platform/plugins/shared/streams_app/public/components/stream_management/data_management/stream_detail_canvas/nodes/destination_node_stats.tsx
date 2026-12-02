@@ -137,13 +137,10 @@ export function DestinationNodeStats({
           color="subdued"
           data-test-subj="streamsCanvasDestinationIndexCount"
           // Pushed to the right edge, so the rate and latency sit on the left and the row uses the width.
-          css={[
-            getStatNumberStyles(euiTheme),
-            css`
-              margin-left: auto;
-              white-space: nowrap;
-            `,
-          ]}
+          css={css`
+            margin-left: auto;
+            white-space: nowrap;
+          `}
         >
           {i18n.translate('xpack.streams.canvas.destinationNode.indexCount', {
             defaultMessage: '{indexCount, plural, one {# index} other {# indices}}',
