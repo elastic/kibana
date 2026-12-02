@@ -7,6 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+// initTelemetry starts tracing once its async resource attributes settle, after the test that
+// enabled tracing has finished. Keep real global tracing out of the unit tests.
+jest.mock('@kbn/tracing', () => ({ initTracing: jest.fn() }));
+
 jest.mock('@opentelemetry/instrumentation', () => {
   const originalPkg = jest.requireActual('@opentelemetry/instrumentation');
 
