@@ -20,6 +20,10 @@ import type { Logger } from '@kbn/logging';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import { SEARCH_EMBEDDABLE_TYPE } from '@kbn/discover-utils';
 import { registerRoutes } from './api/register_routes';
+import {
+  DISCOVER_SESSION_HISTORY_DATASET,
+  DISCOVER_SESSION_HISTORY_MODULE,
+} from './change_history/constants';
 import { startChangeHistoryClient } from './change_history/change_history_service';
 import { changePointGridEmbeddableSchema } from './embeddable/change_point_grid_schema';
 import { getChangePointGridTransforms } from './embeddable/change_point_grid_transforms';
@@ -58,8 +62,8 @@ export class DiscoverServerPlugin implements Plugin<
     this.config = initializerContext.config.get();
     this.logger = initializerContext.logger.get();
     this.changeHistoryClient = new ChangeHistoryClient({
-      module: 'discover',
-      dataset: 'discover_sessions',
+      module: DISCOVER_SESSION_HISTORY_MODULE,
+      dataset: DISCOVER_SESSION_HISTORY_DATASET,
       logger: this.logger,
       kibanaVersion: initializerContext.env.packageInfo.version,
     });

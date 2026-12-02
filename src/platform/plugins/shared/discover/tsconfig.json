@@ -169,6 +169,8 @@
     "@kbn/use-observable",
     "@kbn/core-security-server",
     "@kbn/change-history",
+    "@kbn/test-es-server",
+    "@kbn/es",
     "@kbn/core-http-server",
     "@kbn/ui-callout",
     "@kbn/field-formats-common",

@@ -272,7 +272,7 @@ describe('registerInternalRoutes', () => {
         expect(core.savedObjects.client.update).toHaveBeenCalledWith(
           SavedSearchType,
           id,
-          { ...storedSession.attributes, historySequence: 1 },
+          storedSession.attributes,
           {
             references: storedSession.references,
             mergeAttributes: false,

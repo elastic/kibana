@@ -13,9 +13,9 @@ import { omit } from 'lodash';
 import type { ObjectChange } from '@kbn/change-history';
 import type { AuthenticatedUser, SavedObject } from '@kbn/core/server';
 import type { DiscoverSessionAttributes } from '@kbn/saved-search-plugin/server';
+import { DISCOVER_SESSION_HISTORY_OBJECT_TYPE } from './constants';
 import { getChangeHistoryClient, getChangeHistoryLogger } from './change_history_service';
 
-export const DISCOVER_SESSION_HISTORY_OBJECT_TYPE = 'discover_session';
 export const INITIAL_HISTORY_SEQUENCE = 1;
 
 // Max edit length (added + removed lines) before the line diff gives up
@@ -45,10 +45,16 @@ export const countChangedLineBlocks = (previous: object, current: object): numbe
 
 type ContentSource = Pick<SavedObject<DiscoverSessionAttributes>, 'attributes' | 'references'>;
 
+// Stored attributes have already been through JSON, which drops `undefined` values that the
+// transforms still carry, so both sides are normalized before comparing.
+const toStoredShape = ({ attributes, references }: ContentSource) => ({
+  attributes: omit(JSON.parse(JSON.stringify(attributes)), 'historySequence'),
+  references: JSON.parse(JSON.stringify(references)),
+});
+
 /** Whether the stored content differs between two versions; the history sequence is bookkeeping. */
 export const hasContentChanged = (existing: ContentSource, next: ContentSource): boolean =>
-  !equal(omit(existing.attributes, 'historySequence'), omit(next.attributes, 'historySequence')) ||
-  !equal(existing.references, next.references);
+  !equal(toStoredShape(existing), toStoredShape(next));
 
 /**
  * Sequence for the next version of a session. A stored `historySequence` is continued; otherwise
