@@ -77,7 +77,12 @@ const assertSameObject = (
     );
   }
   const actual = existing[plan.expect.field];
-  if (actual !== plan.expect.value) {
+  // Domain names are case-insensitive, so a stored fqdn that differs only in letter case matches.
+  const sameValue =
+    plan.expect.field === 'fqdn' && typeof actual === 'string'
+      ? actual.toLowerCase() === plan.expect.value.toLowerCase()
+      : actual === plan.expect.value;
+  if (!sameValue) {
     throw new Error(
       `Address object "${addressName}" already exists with ${plan.expect.field} ${
         typeof actual === 'string' ? `"${actual}"` : 'not set'
@@ -105,7 +110,8 @@ const runBlock = async (ctx: ActionContext, plan: BlockPlan) => {
       groupName,
       objectCreated: false,
       alreadyBlocked: true,
-      verified: true,
+      // A member whose address object is no longer found cannot be confirmed as the block.
+      verified: member !== undefined,
       groupMemberCount: memberNames(before.entry).length,
       ...toEnvelope(before.body),
     };

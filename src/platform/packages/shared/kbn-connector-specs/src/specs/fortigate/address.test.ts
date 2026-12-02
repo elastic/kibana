@@ -106,6 +106,33 @@ describe('blockIp and blockDomain', () => {
     expect(writesOf(ctx)).toHaveLength(0);
   });
 
+  it('reports a member whose address object is gone as not verified, and writes nothing', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(group([IP_OBJECT]))
+      .mockRejectedValueOnce(readNotFound(IP_OBJECT));
+    const ctx = mockCtx({ request });
+    const result = await runAction('blockIp', ctx, { groupName: GROUP, ip: IP });
+    expect(result).toMatchObject({ alreadyBlocked: true, objectCreated: false, verified: false });
+    expect(writesOf(ctx)).toHaveLength(0);
+  });
+
+  it('matches a domain member whose stored value differs only in letter case', async () => {
+    const domain = 'bad.example.com';
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(group([`kbn-block-${domain}`]))
+      .mockResolvedValueOnce(
+        okResponse({
+          results: [{ name: `kbn-block-${domain}`, type: 'fqdn', fqdn: 'BAD.Example.COM' }],
+        })
+      );
+    const ctx = mockCtx({ request });
+    const result = await runAction('blockDomain', ctx, { groupName: GROUP, domain });
+    expect(result).toMatchObject({ alreadyBlocked: true, verified: true });
+    expect(writesOf(ctx)).toHaveLength(0);
+  });
+
   it('refuses a member whose address object holds another value, and writes nothing', async () => {
     const request = jest
       .fn()
