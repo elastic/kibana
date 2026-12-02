@@ -68,8 +68,10 @@ export const getMockedOptionsListControlFactory = (api: any): CreateControlTypeA
     getDisplayName: () => 'Options list',
     isCompatible: (context) => mockIsCompatible(context as ControlTypeContext, isFieldCompatible),
     extension: {
-      CustomOptionsComponent: () => (
-        <div data-test-subj="optionsListCustomSettings">Custom options list component</div>
+      CustomOptionsComponent: ({ canBeRequired }) => (
+        <div data-test-subj="optionsListCustomSettings" data-can-be-required={canBeRequired}>
+          Custom options list component
+        </div>
       ),
       isFieldCompatible,
     },
