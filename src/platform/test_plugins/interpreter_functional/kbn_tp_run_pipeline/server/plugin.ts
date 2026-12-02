@@ -34,7 +34,7 @@ export class TestPlugin implements Plugin<TestPluginSetup, TestPluginStart, {}, 
         validate: {
           body: schema.object({
             input: schema.maybe(schema.nullable(schema.object({}, { unknowns: 'allow' }))),
-            expression: schema.boundedString({ maxLength: 100_000 }),
+            expression: schema.boundedString({ maxLength: 65_536 }),
           }),
         },
       },
