@@ -167,7 +167,7 @@ export function useLayerList() {
     sourceDescriptor: {
       type: 'EMS_FILE',
       id: 'world_countries',
-      tooltipProperties: [COUNTRY_NAME],
+      tooltip_properties: [COUNTRY_NAME],
     } as EMSFileSourceDescriptor,
     style: getLayerStyle(TRANSACTION_DURATION_COUNTRY),
     id: 'e8d1d974-eed8-462f-be2c-f0004b7619b2',
@@ -190,7 +190,7 @@ export function useLayerList() {
     sourceDescriptor: {
       type: 'EMS_FILE',
       id: 'administrative_regions_lvl2',
-      tooltipProperties: ['region_iso_code', REGION_NAME],
+      tooltip_properties: ['region_iso_code', REGION_NAME],
     } as EMSFileSourceDescriptor,
     style: getLayerStyle(TRANSACTION_DURATION_REGION),
     id: '0e936d41-8765-41c9-97f0-05e166391366',
