@@ -32,13 +32,19 @@ The default icon for each severity is labelled for screen readers ("Error", "War
 
 ## Actions that navigate
 
-Set `href` on an action so it can be opened in a new tab. When the action also has `onClick`, a plain click runs `onClick` instead of following `href`, and modified clicks such as Cmd+click are left to the browser. An action with only `href` is a regular link, which reloads the page on a dashboard, so navigate to Kibana pages in `onClick`:
+Set `href` on an action that goes to another page. Kibana handles a plain click on a Kibana URL without reloading the page, and modified clicks such as Cmd+click open it in a new tab:
+
+```tsx
+secondaryActions={[{ label: 'Edit settings', href: settingsHref }]}
+```
+
+Add `onClick` only when the click needs to do more than follow the link, such as navigating with a locator. A plain click then runs `onClick` instead of following `href`, and modified clicks still open `href` in a new tab:
 
 ```tsx
 primaryAction={{
-  label: 'Create data view',
-  href,
-  onClick: () => application.navigateToUrl(href),
+  label: 'Open in Discover',
+  href: discoverLocator.getRedirectUrl(params),
+  onClick: () => discoverLocator.navigate(params),
 }}
 ```
 
