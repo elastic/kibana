@@ -87,6 +87,21 @@ describe('filterRuntimeMappings', () => {
     ).toEqual(['attributes.url.template', 'attributes.url.full']);
   });
 
+  it('reads the URL as a page, without its query string and fragment, and the route as it is', () => {
+    const { script } = filterRuntimeMappings().digital_experience_filter_pageUrl as unknown as {
+      script: { source: string; params: { pathFields: string[] } };
+    };
+
+    expect(script.params.pathFields).toEqual(['attributes.url.full']);
+    expect(script.source).toContain('params.pathFields.contains(field)');
+  });
+
+  it('matches a page saved with its query string as the page it names', () => {
+    expect(
+      documentFilters({ pageUrl: include('https://shop.example.com/landing?utm_source=email') })
+    ).toEqual([{ terms: { [PAGE_FIELD]: ['https://shop.example.com/landing'] } }]);
+  });
+
   it('has no runtime field for the text of the URL, which is one field', () => {
     expect(Object.keys(filterRuntimeMappings())).not.toContain(
       'digital_experience_filter_pageContains'

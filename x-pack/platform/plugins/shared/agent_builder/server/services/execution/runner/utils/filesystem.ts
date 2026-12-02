@@ -6,10 +6,8 @@
  */
 
 import type { ExperimentalFeatures } from '@kbn/agent-builder-server';
-import type { ToolManager } from '@kbn/agent-builder-server/runner';
-import { ToolOrigin } from '@kbn/agent-builder-common';
 import type { FilesystemService } from '../../filesystem';
-import type { BashService, BashToolAccess } from '../../run_agent/bash';
+import type { BashService } from '../../run_agent/bash';
 import { WorkspaceClient, createWorkspaceStorage } from '../../../workspaces';
 import type { RunnerManager } from '../runner';
 
@@ -34,7 +32,7 @@ export const createFilesystemServices = async ({
   filesystemService: FilesystemService;
   bashService?: BashService;
 }> => {
-  const { elasticsearch, request, logger, resultStore, skillsStore, toolManager } = manager.deps;
+  const { elasticsearch, request, logger, resultStore, skillsStore } = manager.deps;
 
   const workspaceStorage = createWorkspaceStorage({
     logger,
@@ -64,34 +62,8 @@ export const createFilesystemServices = async ({
   const bashService = new BashService({
     filesystemService,
     workspaceVolume,
-    toolAccess: createBashToolAccess(toolManager),
     abortSignal: manager.deps.abortSignal,
   });
 
   return { filesystemService, bashService };
 };
-
-const createBashToolAccess = (toolManager: ToolManager): BashToolAccess => ({
-  execToolFn: async (toolId, args) => {
-    const tool = toolManager.getExecutable(toolId);
-    if (!tool) {
-      throw new Error(`tool '${toolId}' is not available`);
-    }
-    const { origin } = toolManager.getToolMeta(toolId);
-    if (origin === ToolOrigin.internal) {
-      throw new Error(`tool '${toolId}' can't be called via bash`);
-    }
-    return tool.execute({
-      toolParams: (args ?? {}) as Record<string, unknown>,
-      source: 'agent',
-    });
-  },
-  getToolSchema: async (toolId) => {
-    const tool = toolManager.getExecutable(toolId);
-    if (!tool) {
-      throw new Error(`tool '${toolId}' is not available`);
-    }
-    return tool.getSchema();
-  },
-  resolveToolId: (id) => toolManager.getToolIdMapping().get(id) ?? id,
-});

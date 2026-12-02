@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
+import type { MapsStartApi } from '@kbn/maps-plugin/public';
 import { MAP_ATTACHMENT_TYPE, MAP_SO_TYPE } from '../../../../common/constants';
 import type {
   MapAttributesSnapshot,
@@ -16,15 +16,14 @@ import { fitsSnapshotBudget } from '../common/saved_object/helpers';
 export type MapPayload = Omit<MapAttachmentPayload, 'owner'>;
 
 const fetchMapAttributes = async (
-  contentManagement: ContentManagementPublicStart,
+  maps: MapsStartApi | undefined,
   id: string
 ): Promise<MapAttributesSnapshot | undefined> => {
+  if (!maps) {
+    return undefined;
+  }
   try {
-    const result = (await contentManagement.client.get({
-      contentTypeId: MAP_SO_TYPE,
-      id,
-    })) as { item?: { attributes?: MapAttributesSnapshot } } | undefined;
-    const attributes = result?.item?.attributes ?? undefined;
+    const attributes = (await maps.getMap(id)) as MapAttributesSnapshot | undefined;
     return attributes && fitsSnapshotBudget(attributes) ? attributes : undefined;
   } catch {
     return undefined;
@@ -32,15 +31,15 @@ const fetchMapAttributes = async (
 };
 
 export const buildMapPayload = async ({
-  contentManagement,
+  maps,
   id,
   title,
 }: {
-  contentManagement: ContentManagementPublicStart;
+  maps: MapsStartApi | undefined;
   id: string;
   title: string;
 }): Promise<MapPayload> => {
-  const attributes = await fetchMapAttributes(contentManagement, id);
+  const attributes = await fetchMapAttributes(maps, id);
   return {
     type: MAP_ATTACHMENT_TYPE,
     attachmentId: id,

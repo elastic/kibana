@@ -35,6 +35,7 @@ import type {
   PromptManager,
   SkillsService,
   ToolManager,
+  ToolScope,
   ToolPromptManager,
   ToolStateManager,
   WritableSkillsStore,
@@ -75,6 +76,7 @@ export type PromptManagerMock = jest.Mocked<PromptManager>;
 export type StateManagerMock = jest.Mocked<ConversationStateManager>;
 export type SkillsServiceMock = jest.Mocked<SkillsService>;
 export type ToolManagerMock = jest.Mocked<ToolManager>;
+export type ToolScopeMock = jest.Mocked<ToolScope>;
 export type ToolPromptManagerMock = jest.Mocked<ToolPromptManager>;
 export type ToolStateManagerMock = jest.Mocked<ToolStateManager>;
 export type SkillServiceStartMock = jest.Mocked<SkillServiceStart>;
@@ -210,6 +212,14 @@ export const createToolManagerMock = (): ToolManagerMock => {
     getSummarizer: jest.fn(),
     getDynamicTool: jest.fn(),
     listDynamicTools: jest.fn().mockReturnValue([]),
+  };
+};
+
+export const createToolScopeMock = (): ToolScopeMock => {
+  return {
+    resolveToolId: jest.fn((toolName: string) => toolName),
+    getSchema: jest.fn(),
+    execute: jest.fn(),
   };
 };
 
@@ -429,6 +439,7 @@ export interface ToolHandlerContextMock extends ToolHandlerContext {
   stateManager: ToolStateManagerMock;
   skills: SkillsServiceMock;
   toolManager: ToolManagerMock;
+  toolScope: ToolScopeMock;
   savedObjectsClient: ReturnType<
     ReturnType<typeof savedObjectsServiceMock.createStartContract>['getScopedClient']
   >;
@@ -459,6 +470,7 @@ export const createToolHandlerContextMock = (): ToolHandlerContextMock => {
     attachments: createAttachmentStateManagerMock(),
     skills: createSkillsServiceMock(),
     toolManager: createToolManagerMock(),
+    toolScope: createToolScopeMock(),
     savedObjectsClient: savedObjectsServiceMock.createStartContract().getScopedClient({} as any),
     runContext: { runId: 'mock-run-id', stack: [] },
     experimentalFeatures: {
