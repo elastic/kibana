@@ -7,7 +7,13 @@
 
 import type { ToolCallEvidence } from '@kbn/evals-plugin/server';
 import { findInText, findWarningsAbout, OUR_AGENT_TEXT, type AgentText } from './agent_text';
-import { FAILURE_CAUSES, REMOTE_CAUSES, toResults, type DetectedFailure } from './failure_causes';
+import {
+  FAILURE_CAUSES,
+  REMOTE_CAUSES,
+  toArguments,
+  toResults,
+  type DetectedFailure,
+} from './failure_causes';
 
 /**
  * Who a failure points at. `our_text` is the one to fix in code: our guidance names something
@@ -86,7 +92,7 @@ export const attributeFailures = (
     const { cause, subject, subjectKind } = failure;
     // A skill loaded after the call can't have led to it.
     const customerText = skills.filter(({ call }) => call < failure.call);
-    if (REMOTE_CAUSES.has(cause)) {
+    if (REMOTE_CAUSES.has(cause) || failure.remote) {
       return { ...failure, source: 'environment', foundIn: [] };
     }
     if (subject && subjectKind === 'query_word') {
@@ -99,9 +105,19 @@ export const attributeFailures = (
     // `bash` and file tools have a `/workspace` of their own, without the sandbox's files, so a
     // sandbox file our text names, missing there, is down to the environment. Any other
     // `/workspace` path there can be one the agent wrote itself.
-    const inSandbox = steps[failure.call - 1]?.tool_id?.startsWith(SANDBOX_TOOL_PREFIX) ?? false;
+    const step = steps[failure.call - 1];
+    const inSandbox = step?.tool_id?.startsWith(SANDBOX_TOOL_PREFIX) ?? false;
     if (!inSandbox && subjectKind === 'path' && subject && isSandboxPathWeName(subject, ourText)) {
       return { ...failure, source: 'environment', foundIn: [] };
+    }
+    // A connector's variables exist only in a call given its `connector_id`, as our text says.
+    if (
+      inSandbox &&
+      subjectKind === 'variable' &&
+      subject?.startsWith('CONNECTOR_') &&
+      !toArguments(step?.arguments).connector_id
+    ) {
+      return { ...failure, source: 'agent', foundIn: [] };
     }
     if (subject && subjectKind && subjectKind !== 'query_word') {
       const options = { asCommand: subjectKind === 'command', asPath: subjectKind === 'path' };

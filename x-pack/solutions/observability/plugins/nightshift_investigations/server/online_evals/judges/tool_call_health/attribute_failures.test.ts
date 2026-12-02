@@ -21,7 +21,11 @@ const ourText: AgentText[] = [
 ];
 
 const sandboxCalls = (count: number) =>
-  Array.from({ length: count }, () => ({ tool_id: 'nightshift_sandbox_bash', result: [] }));
+  Array.from({ length: count }, () => ({
+    tool_id: 'nightshift_sandbox_bash',
+    arguments: { command: 'true', connector_id: 'es' },
+    result: [],
+  }));
 
 describe('attributeFailures', () => {
   it('points at our text when it names the variable the sandbox lacked', () => {
@@ -39,6 +43,36 @@ describe('attributeFailures', () => {
     );
 
     expect(failure).toMatchObject({ source: 'our_text', foundIn: ['connectors.md'] });
+  });
+
+  it("puts a connector variable on the agent when the call didn't pass the connector", () => {
+    const [failure] = attributeFailures(
+      [
+        {
+          call: 1,
+          cause: 'unresolved_reference',
+          subject: 'CONNECTOR_CONFIG_APIURL',
+          subjectKind: 'variable',
+        },
+      ],
+      [{ tool_id: 'nightshift_sandbox_bash', arguments: { command: 'curl' }, result: [] }],
+      ourText
+    );
+
+    expect(failure.source).toBe('agent');
+  });
+
+  it('puts a timeout a remote service reported on the environment, and its own on the agent', () => {
+    const failures = attributeFailures(
+      [
+        { call: 1, cause: 'timeout', remote: true },
+        { call: 2, cause: 'timeout' },
+      ],
+      sandboxCalls(2),
+      ourText
+    );
+
+    expect(failures.map(({ source }) => source)).toEqual(['environment', 'agent']);
   });
 
   it('puts a sandbox path tried with Agent Builder bash on the environment, not our text', () => {

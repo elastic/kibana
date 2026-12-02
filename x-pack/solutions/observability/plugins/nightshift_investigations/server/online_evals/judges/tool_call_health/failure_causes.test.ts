@@ -371,4 +371,192 @@ describe('detectFailures', () => {
       { call: 1, cause: 'query_error', subject: 'jq' },
     ]);
   });
+
+  it('only traces a curl URL error to a variable when the URL has no host', () => {
+    const failures = detectFailures([
+      bash(
+        'curl -sS "$CONNECTOR_CONFIG_URL/search/issues?q=is:open label:bug"',
+        { exit_code: 3, stderr: 'curl: (3) URL rejected: Malformed input to a URL function' },
+        'gh'
+      ),
+      bash(
+        'curl -sS "$CONNECTOR_CONFIG_URL/x/[1-"',
+        { exit_code: 3, stderr: 'curl: (3) bad range in URL position 13:' },
+        'gh'
+      ),
+    ]);
+
+    expect(failures).toEqual([
+      { call: 1, cause: 'other_error' },
+      { call: 2, cause: 'other_error' },
+    ]);
+  });
+
+  it('reads `$A-$B` as two variables, not a fallback', () => {
+    const failures = detectFailures([
+      envListing('es', ['CONNECTOR_CONFIG_URL']),
+      bash(
+        'curl -sS "https://$CONNECTOR_CONFIG_REGION-$CONNECTOR_CONFIG_DOMAIN/_cluster/health"',
+        { stdout: '{}' },
+        'es'
+      ),
+    ]);
+
+    expect(failures.map(({ subject }) => subject)).toEqual([
+      'CONNECTOR_CONFIG_REGION',
+      'CONNECTOR_CONFIG_DOMAIN',
+    ]);
+  });
+
+  it('does not count a variable a test passed on as one the connector provides', () => {
+    const failures = detectFailures([
+      bash('test -z "$CONNECTOR_CONFIG_APIURL" && echo unset', { stdout: 'unset' }, 'gh'),
+      bash(
+        'curl -sS "$CONNECTOR_CONFIG_APIURL/repos/o/r"',
+        { exit_code: 3, stderr: 'curl: (3) URL rejected: No host part in the URL' },
+        'gh'
+      ),
+    ]);
+
+    expect(failures.map(({ subject }) => subject)).toEqual(['CONNECTOR_CONFIG_APIURL']);
+  });
+
+  it("counts the variables the call's env argument set", () => {
+    const failures = detectFailures([
+      envListing('gh', ['CONNECTOR_CONFIG_URL', 'CONNECTOR_HEADER_AUTHORIZATION']),
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: {
+          command: 'curl -sS "$CONNECTOR_CONFIG_APIURL/repos/o/r"',
+          env: { CONNECTOR_CONFIG_APIURL: 'https://api.github.com' },
+          connector_id: 'gh',
+        },
+        result: [{ type: 'other', data: { stdout: '{}', stderr: '', exit_code: 0 } }],
+      },
+    ]);
+
+    expect(failures).toEqual([]);
+  });
+
+  it("reads the output Agent Builder's bash puts beside its error", () => {
+    const failures = detectFailures([
+      {
+        tool_id: 'bash',
+        arguments: { command: 'cat /workspace/connectors.md' },
+        result: [
+          {
+            type: 'error',
+            data: {
+              message: 'Command exited with code 1',
+              metadata: {
+                stdout: '',
+                stderr: 'cat: /workspace/connectors.md: No such file or directory',
+                exit_code: 1,
+              },
+            },
+          },
+        ],
+      },
+    ]);
+
+    expect(failures).toEqual([
+      { call: 1, cause: 'missing_path', subject: '/workspace/connectors.md', subjectKind: 'path' },
+    ]);
+  });
+
+  it('does not take a status in the data of a call that worked for an error', () => {
+    const failures = detectFailures([
+      {
+        tool_id: 'nightshift_sandbox_view_file',
+        arguments: { file_path: '/workspace/wiki/troubleshooting.md' },
+        result: [{ type: 'other', data: { text: '1 | If the page is not found, check routing.' } }],
+      },
+      bash(
+        `q 'FROM logs-* | STATS count=COUNT() BY status' | jq -c '.values[] | {status: .[1], count: .[0]}'`,
+        { stdout: '{"status":404,"count":12}\n' },
+        'es'
+      ),
+      bash(
+        `curl -sS -w '\\n%{http_code}\\n' "$CONNECTOR_CONFIG_URL/_cat/indices?h=index,health"`,
+        { stdout: 'logs-checkout 503\nlogs-cart 200\n200\n' },
+        'es'
+      ),
+    ]);
+
+    expect(failures).toEqual([]);
+  });
+
+  it('reads the status curl -w printed', () => {
+    const failures = detectFailures([
+      bash(
+        `curl -sS -w '\\nHTTP %{http_code}\\n' "$CONNECTOR_CONFIG_URL/_cat/indices"`,
+        { stdout: 'logs-checkout 200\nHTTP 503\n' },
+        'es'
+      ),
+      bash(
+        `curl -sS -o /dev/null -w '%{http_code}' "$CONNECTOR_CONFIG_URL/missing"`,
+        { stdout: '404' },
+        'es'
+      ),
+    ]);
+
+    expect(failures).toEqual([
+      { call: 1, cause: 'server_error' },
+      { call: 2, cause: 'remote_not_found' },
+    ]);
+  });
+
+  it('marks a timeout a remote service reported', () => {
+    const failures = detectFailures([
+      bash(
+        'curl --fail -sS "$CONNECTOR_CONFIG_URL/_search"',
+        { exit_code: 22, stderr: 'curl: (22) The requested URL returned error: 504' },
+        'es'
+      ),
+    ]);
+
+    expect(failures).toEqual([{ call: 1, cause: 'timeout', remote: true }]);
+  });
+
+  it('tags an Elasticsearch queue rejection as a rate limit only', () => {
+    const failures = detectFailures([
+      bash(
+        'curl --fail-with-body -sS "$CONNECTOR_CONFIG_URL/_search"',
+        {
+          exit_code: 22,
+          stdout:
+            '{"error":{"type":"es_rejected_execution_exception","reason":"rejected execution"},"status":429}',
+          stderr: 'curl: (22) The requested URL returned error: 429',
+        },
+        'es'
+      ),
+    ]);
+
+    expect(failures).toEqual([{ call: 1, cause: 'rate_limited' }]);
+  });
+
+  it('finds a rate limit in an error body without a status', () => {
+    const failures = detectFailures([
+      bash(
+        `curl -sS "https://api.github.com/search/issues?q=x" | jq '.items[]'`,
+        {
+          exit_code: 5,
+          stdout: '{"message":"API rate limit exceeded for 1.2.3.4.","documentation_url":"x"}',
+          stderr: 'jq: error (at <stdin>:1): Cannot iterate over null (null)',
+        },
+        'gh'
+      ),
+    ]);
+
+    expect(failures).toEqual([
+      { call: 1, cause: 'query_error', subject: 'jq' },
+      { call: 1, cause: 'rate_limited' },
+    ]);
+  });
+
+  it('does not take a SIGKILL for a timeout', () => {
+    const failures = detectFailures([bash('python big.py', { exit_code: 137 })]);
+
+    expect(failures).toEqual([{ call: 1, cause: 'other_error' }]);
+  });
 });

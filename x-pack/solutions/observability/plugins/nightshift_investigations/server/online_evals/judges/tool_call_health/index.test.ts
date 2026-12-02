@@ -185,7 +185,10 @@ describe('nightshift_tool_call_health', () => {
       },
       {
         tool_id: 'nightshift_sandbox_bash',
-        arguments: { command: `python -c 'import os; print(os.getenv("${header}"))'` },
+        arguments: {
+          command: `python -c 'import os; print(os.getenv("${header}"))'`,
+          connector_id: 'es',
+        },
         result: [],
       },
     ]);
