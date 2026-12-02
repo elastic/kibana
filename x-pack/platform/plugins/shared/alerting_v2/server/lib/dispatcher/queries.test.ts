@@ -5,7 +5,14 @@
  * 2.0.
  */
 
-import { esql, Parser } from '@elastic/esql';
+import {
+  BasicPrettyPrinter,
+  esql,
+  isFunctionExpression,
+  isParens,
+  Parser,
+  type ESQLAstItem,
+} from '@elastic/esql';
 import {
   ESQL_QUERY_ROW_LIMIT,
   ESQL_IN_CLAUSE_LITERAL_BUDGET_BYTES,
@@ -27,6 +34,16 @@ const endsWithRowLimit = (query: string) =>
 
 // IN lists are composed as `IN (?name)` placeholders and filled in afterwards; none may be left.
 const hasUnfilledPlaceholder = (query: string) => /\?[a-z_]+/.test(query);
+
+// Renders how the parser groups AND/OR, ignoring parentheses; other expressions print as is.
+const booleanShape = (item: ESQLAstItem): string => {
+  if (Array.isArray(item)) return item.map(booleanShape).join(', ');
+  if (isParens(item)) return booleanShape(item.child);
+  if (isFunctionExpression(item) && (item.name === 'and' || item.name === 'or')) {
+    return `${item.name.toUpperCase()}(${item.args.map(booleanShape).join(', ')})`;
+  }
+  return BasicPrettyPrinter.print(item);
+};
 
 describe('getDispatchableAlertEventsQuery', () => {
   const SCAN_WINDOW = {
@@ -728,6 +745,32 @@ describe('getSeriesSuppressionsQueries', () => {
     // Two group_hash IN clauses: one per branch, each scoped to that kind.
     expect(query.match(/group_hash IN \(/g)).toHaveLength(2);
     expect(hasUnfilledPlaceholder(query)).toBe(false);
+  });
+
+  it('parses the pre-filter as one AND group per branch under a single OR', () => {
+    const alerts = [
+      createAlert({ source: 'internal', rule_id: 'rule-1', group_hash: 'hash-1' }),
+      createAlert({
+        source: 'pagerduty',
+        rule_id: null,
+        space_id: 'space-a',
+        group_hash: 'hash-pd',
+        alert_id: 'ep-2',
+      }),
+    ];
+
+    const { query } = getSeriesSuppressionsQueries(alerts)[0];
+    const [, preFilter] = Parser.parseQuery(query).root.commands;
+
+    // Checked on the parsed tree, not the text: the grouping must hold even if the printer
+    // stops adding parentheses, and no condition may join the OR inside this WHERE.
+    expect(preFilter.name).toBe('where');
+    expect(booleanShape(preFilter.args)).toBe(
+      'OR(' +
+        'AND(group_hash IN ("hash-1"), rule_id IN ("rule-1")), ' +
+        'AND(AND(group_hash IN ("hash-pd"), space_id IN ("space-a")), source IN ("pagerduty"))' +
+        ')'
+    );
   });
 
   it('derives each chunk pre-filter from only that chunk pair keys and stays under the ES|QL limit', () => {
