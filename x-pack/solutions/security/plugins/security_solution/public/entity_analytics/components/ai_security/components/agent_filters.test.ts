@@ -17,7 +17,7 @@ import {
   type TileContext,
 } from './agent_filters';
 import {
-  mockSessionSummary as sessionSummary,
+  mockSessionStats as sessionStats,
   mockInventoryRow as row,
   mockPerson,
 } from './test_utils';
@@ -83,7 +83,7 @@ describe('matchesTile', () => {
       runsUnattended(
         row({
           entityId: 'a',
-          sessionSummary: sessionSummary({ sessions: 30, unattendedSessions: 30 }),
+          sessionStats: sessionStats({ sessions: 30, unattendedSessions: 30 }),
         })
       )
     ).toBe(true);
@@ -91,7 +91,7 @@ describe('matchesTile', () => {
       runsUnattended(
         row({
           entityId: 'b',
-          sessionSummary: sessionSummary({ sessions: 5, unattendedSessions: 0 }),
+          sessionStats: sessionStats({ sessions: 5, unattendedSessions: 0 }),
         })
       )
     ).toBe(false);
@@ -101,9 +101,9 @@ describe('matchesTile', () => {
 
 describe('getSessionsSortValue', () => {
   it('sorts an idle install above one the activity maintainer has not reached', () => {
-    expect(getSessionsSortValue({ sessionSummary: sessionSummary({ sessions: 12 }) })).toBe(12);
-    expect(getSessionsSortValue({ sessionSummary: sessionSummary({ sessions: 0 }) })).toBe(0);
-    expect(getSessionsSortValue({ sessionSummary: undefined })).toBe(-1);
+    expect(getSessionsSortValue({ sessionStats: sessionStats({ sessions: 12 }) })).toBe(12);
+    expect(getSessionsSortValue({ sessionStats: sessionStats({ sessions: 0 }) })).toBe(0);
+    expect(getSessionsSortValue({ sessionStats: undefined })).toBe(-1);
   });
 });
 

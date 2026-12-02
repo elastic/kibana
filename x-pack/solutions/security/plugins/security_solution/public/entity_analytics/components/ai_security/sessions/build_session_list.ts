@@ -55,7 +55,12 @@ export const buildSessionList = (
   sessions: readonly SessionRecord[],
   alerts: readonly ReviewAlert[]
 ): SessionListRow[] => {
-  const byId = new Map(sessions.map((session) => [session.id, session]));
+  const byId = new Map(
+    sessions.flatMap(
+      (session): Array<[string, SessionRecord]> =>
+        session.vendorSessionId ? [[session.vendorSessionId, session]] : []
+    )
+  );
   const byProcess = new Map(
     sessions.flatMap(
       (session): Array<[string, SessionRecord]> =>

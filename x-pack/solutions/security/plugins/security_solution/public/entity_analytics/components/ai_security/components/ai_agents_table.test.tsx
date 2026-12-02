@@ -11,7 +11,7 @@ import { TestProviders } from '../../../../common/mock';
 import type { AgentInventoryRow } from '../types';
 import { AiAgentsTable, AI_AGENTS_TABLE_TEST_ID } from './ai_agents_table';
 import {
-  mockSessionSummary as sessionSummary,
+  mockSessionStats as sessionStats,
   mockInventoryRow as row,
   mockPerson,
 } from './test_utils';
@@ -112,7 +112,7 @@ describe('AiAgentsTable', () => {
     renderTable([
       row({
         entityId: 'busy',
-        sessionSummary: sessionSummary({ sessions: 12, unattendedSessions: 3 }),
+        sessionStats: sessionStats({ sessions: 12, unattendedSessions: 3 }),
       }),
     ]);
     const cell = within(screen.getByTestId('aiAgentsTableRow-busy')).getByTestId(
@@ -178,9 +178,9 @@ describe('AiAgentsTable', () => {
 
   it('keeps Sessions sortable, with agents that have no session summary below an idle one', () => {
     renderTable([
-      row({ entityId: 'idle', sessionSummary: sessionSummary({ sessions: 0 }) }),
+      row({ entityId: 'idle', sessionStats: sessionStats({ sessions: 0 }) }),
       row({ entityId: 'none', riskScore: 90 }),
-      row({ entityId: 'busy', sessionSummary: sessionSummary({ sessions: 30 }) }),
+      row({ entityId: 'busy', sessionStats: sessionStats({ sessions: 30 }) }),
     ]);
     fireEvent.click(screen.getByRole('button', { name: /Sessions \(30d\)/ }));
     fireEvent.click(screen.getByRole('button', { name: /Sessions \(30d\)/ }));
@@ -193,9 +193,9 @@ describe('AiAgentsTable', () => {
 
   it('sorts by sessions, with installs the maintainer has not reached below idle ones', () => {
     renderTable([
-      row({ entityId: 'idle', sessionSummary: sessionSummary({ sessions: 0 }) }),
+      row({ entityId: 'idle', sessionStats: sessionStats({ sessions: 0 }) }),
       row({ entityId: 'not-computed', riskScore: 90 }),
-      row({ entityId: 'busy', sessionSummary: sessionSummary({ sessions: 30 }) }),
+      row({ entityId: 'busy', sessionStats: sessionStats({ sessions: 30 }) }),
     ]);
     fireEvent.click(screen.getByRole('button', { name: /Sessions \(30d\)/ }));
     expect(rowIds()).toEqual([

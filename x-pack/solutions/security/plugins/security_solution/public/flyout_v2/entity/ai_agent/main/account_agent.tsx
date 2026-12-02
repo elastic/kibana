@@ -21,7 +21,7 @@ import {
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { useAiAgentsInventory } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agents';
-import { useAgentSessionRecords } from '../../../../entity_analytics/components/ai_security/hooks/use_session_documents';
+import { useAgentSessionRecords } from '../../../../entity_analytics/components/ai_security/hooks/use_session_summaries';
 import type { SessionRecord } from '../../../../entity_analytics/components/ai_security/sessions/session_records';
 import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
 import { useFlyoutApi } from '../../../use_flyout_api';

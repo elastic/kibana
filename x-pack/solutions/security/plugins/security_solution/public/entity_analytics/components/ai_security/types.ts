@@ -41,8 +41,8 @@ export interface AgentRow extends AgentIdentity {
 }
 
 /** `entity.attributes.ai_agent_activity`: the agent's sessions over the last 30 days. */
-/** What the agent's session documents say about the last 30 days. Set by the page from one read. */
-export interface AgentSessionSummary {
+/** What the agent's session summaries say about the last 30 days. Set by the page from one read. */
+export interface AgentSessionStats {
   readonly sessions: number;
   /** Sessions started by a schedule or a script, with nobody at the keyboard. */
   readonly unattendedSessions: number;
@@ -84,8 +84,8 @@ export interface AgentInventoryRow extends AgentRow {
   readonly alertCount: number;
   /** Open high or critical alerts from the last 7 days: the "Suspicious activity" signal. */
   readonly recentSevereAlertCount: number;
-  /** From the agent's session documents. Absent when the session maintainer is off for the space. */
-  readonly sessionSummary?: AgentSessionSummary;
+  /** From the agent's session summaries. Absent when the session maintainer is off for the space. */
+  readonly sessionStats?: AgentSessionStats;
   /** Resolved people first, then emails no person row claims. */
   readonly accounts: readonly SignedInAccount[];
 }

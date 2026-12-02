@@ -26,7 +26,7 @@ import { CRITICALITY_LEVEL_TITLE } from '../../asset_criticality/translations';
 import { TruncatedBadgeList } from '../../../../flyout_v2/entity/shared/components/entity_source_value';
 import type { CriticalityLevelWithUnassigned } from '../../../../../common/entity_analytics/asset_criticality/types';
 import { useWatchlistLookup } from '../hooks/use_watchlist_lookup';
-import type { AgentInventoryRow, AgentSessionSummary, SignedInAccount } from '../types';
+import type { AgentInventoryRow, AgentSessionStats, SignedInAccount } from '../types';
 import { getAccountEmails, getAccountLabel, getAgentDisplayName, getMachines } from '../utils';
 import {
   getAgentRiskSortValue,
@@ -71,7 +71,7 @@ const LAST_SEEN_RELATIVE_HOURS = 24 * 7;
 
 /** The newest event seen on the row, or the newest session of the agent. */
 const getLastSeen = (row: AgentInventoryRow): string | undefined =>
-  [row.lastSeen, row.sessionSummary?.lastSessionAt]
+  [row.lastSeen, row.sessionStats?.lastSessionAt]
     .filter((value): value is string => !!value)
     .sort()
     .pop();
@@ -127,11 +127,11 @@ const CriticalityDot = ({ level }: { level: CriticalityLevelWithUnassigned }) =>
 };
 
 /**
- * Sessions in the last 30 days, from the agent's session documents. Where there are none the cell
+ * Sessions in the last 30 days, from the agent's session summaries. Where there are none the cell
  * says why: the maintainer is off for the space, or the agent had no session in the window.
  */
 const SessionsCell = ({ row, sessionsOff }: { row: AgentInventoryRow; sessionsOff: boolean }) => {
-  const summary = row.sessionSummary;
+  const summary = row.sessionStats;
   if (!summary) {
     return (
       <span data-test-subj="aiAgentsTableSessions">
@@ -154,7 +154,7 @@ export interface AiAgentsTableProps {
   readonly topDetections?: ReadonlyMap<string, TopDetection>;
   readonly loading: boolean;
   readonly alertsUnavailable: boolean;
-  /** The session documents couldn't be read, because the maintainer is off for the space. */
+  /** The session summaries couldn't be read, because the maintainer is off for the space. */
   readonly sessionsOff?: boolean;
   readonly unsanctionedWatchlistId: string;
   readonly onOpenAgent: (row: AgentInventoryRow) => void;
@@ -316,12 +316,12 @@ export const AiAgentsTable = memo(
           },
         },
         {
-          field: 'sessionSummary',
+          field: 'sessionStats',
           name: COLUMN_SESSIONS,
           nameTooltip: { content: COLUMN_SESSIONS_TOOLTIP },
           sortable: getSessionsSortValue,
           width: '96px',
-          render: (_summary: AgentSessionSummary | undefined, row: AgentInventoryRow) => (
+          render: (_summary: AgentSessionStats | undefined, row: AgentInventoryRow) => (
             <SessionsCell row={row} sessionsOff={sessionsOff} />
           ),
         },

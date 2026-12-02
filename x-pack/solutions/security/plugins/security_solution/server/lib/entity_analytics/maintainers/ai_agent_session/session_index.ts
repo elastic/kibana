@@ -9,9 +9,11 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import {
   AI_AGENT_SESSION_MAPPINGS,
   getAiAgentSessionIndex,
+  getSessionDocId,
+  SESSION_ID_FIELD,
   SESSION_RETENTION_DAYS,
-  type AiAgentSessionDocument,
-} from '../../../../../common/entity_analytics/ai_security/sessions/session_document';
+  type AiAgentSessionSummary,
+} from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 
 const WRITE_CHUNK_SIZE = 1_000;
 
@@ -39,23 +41,26 @@ export const ensureSessionIndex = async (
   }
 };
 
-/** Writes each document whole over the last one for its session ID, so a rerun counts nothing twice. */
+/** Writes each summary whole over the last one for its document ID, so a rerun counts nothing twice. */
 export const writeSessions = async (
   esClient: ElasticsearchClient,
   namespace: string,
-  documents: readonly AiAgentSessionDocument[]
+  summaries: readonly AiAgentSessionSummary[]
 ): Promise<{ written: number; failed: number }> => {
   const index = getAiAgentSessionIndex(namespace);
   let failed = 0;
-  for (let start = 0; start < documents.length; start += WRITE_CHUNK_SIZE) {
-    const chunk = documents.slice(start, start + WRITE_CHUNK_SIZE);
+  for (let start = 0; start < summaries.length; start += WRITE_CHUNK_SIZE) {
+    const chunk = summaries.slice(start, start + WRITE_CHUNK_SIZE);
     const response = await esClient.bulk({
       refresh: false,
-      operations: chunk.flatMap((doc) => [{ index: { _index: index, _id: doc.entity.id } }, doc]),
+      operations: chunk.flatMap((doc) => [
+        { index: { _index: index, _id: getSessionDocId(doc) } },
+        doc,
+      ]),
     });
     failed += response.items.filter((item) => item.index?.error).length;
   }
-  return { written: documents.length - failed, failed };
+  return { written: summaries.length - failed, failed };
 };
 
 /** Removes sessions that started more than the retention period ago. */
@@ -89,7 +94,7 @@ export const readStoredSessionHosts = async (
     index: getAiAgentSessionIndex(namespace),
     ignore_unavailable: true,
     size: sessionIds.length,
-    query: { terms: { 'entity.id': [...sessionIds] } },
+    query: { terms: { [SESSION_ID_FIELD]: [...sessionIds] } },
     _source: ['gen_ai.agent.name', 'host.id'],
   });
   return response.hits.hits.flatMap(({ _source }) => {

@@ -13,11 +13,11 @@ import { getSessionsWindow } from '../activity/build_agent_sessions';
 import {
   buildAgentSessionsQuery,
   buildSessionListQuery,
-  buildSessionSummariesQuery,
-} from '../queries/session_document_queries';
+  buildAgentSessionStatsQuery,
+} from '../queries/session_summary_queries';
 import { isDefined } from '../queries/parse_rows';
 import { toSessionRecord, type SessionRecord } from '../sessions/session_records';
-import type { AgentSessionSummary } from '../types';
+import type { AgentSessionStats } from '../types';
 import { firstString, toNumber } from '../utils';
 import { esqlRecords, isMissingIndexError, type SearchService } from './use_ai_agents';
 
@@ -42,22 +42,22 @@ const readSessions = async (
   }
 };
 
-/** Per agent, from its session documents: the sessions in 30 days, the unattended ones, where they ran. */
-export const useSessionSummaries = () => {
+/** Per agent, from its session summaries: the sessions in 30 days, the unattended ones, where they ran. */
+export const useAgentSessionStats = () => {
   const { data } = useKibana().services;
   const spaceId = useSpaceId();
   return useQuery({
-    queryKey: [AI_AGENTS_QUERY_KEYS.sessionSummaries, spaceId],
+    queryKey: [AI_AGENTS_QUERY_KEYS.agentSessionStats, spaceId],
     enabled: !!spaceId,
-    queryFn: async ({ signal }): Promise<SessionRead<ReadonlyMap<string, AgentSessionSummary>>> => {
+    queryFn: async ({ signal }): Promise<SessionRead<ReadonlyMap<string, AgentSessionStats>>> => {
       const { from } = getSessionsWindow(Date.now());
       const { data: rows, off } = await readSessions(
         data.search,
-        buildSessionSummariesQuery(spaceId ?? 'default', from),
+        buildAgentSessionStatsQuery(spaceId ?? 'default', from),
         'session_summaries',
         signal
       );
-      const summaries = new Map<string, AgentSessionSummary>();
+      const summaries = new Map<string, AgentSessionStats>();
       rows.forEach((row) => {
         const agentId = firstString(row.agent_id);
         if (!agentId) return;

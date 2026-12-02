@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { AI_AGENT_SESSIONS_SETTING } from '../../../../../common/entity_analytics/ai_security/sessions/session_document';
+import { AI_AGENT_SESSIONS_SETTING } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { isAiAgentSessionsEnabled } from './setting';
 
 const repositoryWith = (attributes: Record<string, unknown> | Error) => ({

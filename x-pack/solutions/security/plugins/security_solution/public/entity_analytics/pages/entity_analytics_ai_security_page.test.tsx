@@ -16,8 +16,8 @@ import {
 } from '../components/ai_security/components/test_utils';
 import {
   useSessionRecords,
-  useSessionSummaries,
-} from '../components/ai_security/hooks/use_session_documents';
+  useAgentSessionStats,
+} from '../components/ai_security/hooks/use_session_summaries';
 import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
 import { EntityAnalyticsAiSecurityPage } from './entity_analytics_ai_security_page';
 
@@ -53,9 +53,9 @@ jest.mock('../components/ai_security/hooks/use_detections', () => ({
     ]),
   }),
 }));
-jest.mock('../components/ai_security/hooks/use_session_documents', () => ({
+jest.mock('../components/ai_security/hooks/use_session_summaries', () => ({
   useSessionRecords: jest.fn(),
-  useSessionSummaries: jest.fn(),
+  useAgentSessionStats: jest.fn(),
 }));
 jest.mock('../components/ai_security/sessions/use_session_alerts', () => ({
   useSessionAlerts: jest.fn(),
@@ -108,6 +108,7 @@ const renderPage = ({ tab }: { tab: 'agents' | 'sessions' } = { tab: 'agents' })
 
 const sessionRecord = {
   id: 's1',
+  vendorSessionId: 's1',
   sources: ['endpoint', 'claude_code'],
   start: '2026-11-27T10:00:00.000Z',
   end: '2026-11-27T10:05:00.000Z',
@@ -151,7 +152,7 @@ describe('EntityAnalyticsAiSecurityPage', () => {
       isError: false,
       dataUpdatedAt: new Date('2026-11-27T12:00:00.000Z').getTime(),
     });
-    (useSessionSummaries as jest.Mock).mockReturnValue({
+    (useAgentSessionStats as jest.Mock).mockReturnValue({
       data: {
         off: false,
         data: new Map([

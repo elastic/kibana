@@ -6,7 +6,7 @@
  */
 
 import { escapeStringValue } from '@kbn/esql-utils';
-import { getAiAgentSessionIndex } from '../../../../../common/entity_analytics/ai_security/sessions/session_document';
+import { getAiAgentSessionIndex } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { SET_UNMAPPED_NULLIFY } from '../../home/entities_grid/queries/esql';
 import { SESSION_COLUMNS } from '../sessions/session_records';
 
@@ -41,7 +41,7 @@ export const buildAgentSessionsQuery = (namespace: string, agentId: string, from
  * Per agent and host: the sessions in the window, how many were unattended and the newest. A
  * session only telemetry saw has no host, and is one group of its own.
  */
-export const buildSessionSummariesQuery = (namespace: string, from: string): string =>
+export const buildAgentSessionStatsQuery = (namespace: string, from: string): string =>
   [
     SET_UNMAPPED_NULLIFY,
     `FROM ${getAiAgentSessionIndex(namespace)}`,

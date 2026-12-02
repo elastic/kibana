@@ -14,7 +14,10 @@ import {
   computeInstallSessions,
   computeTelemetrySessions,
 } from '../../../../../common/entity_analytics/ai_security/sessions/compute_sessions';
-import type { AiAgentSessionDocument } from '../../../../../common/entity_analytics/ai_security/sessions/session_document';
+import {
+  getSessionId,
+  type AiAgentSessionSummary,
+} from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { readOwnProcessEvents } from './read_process_events';
 import {
   readActiveHosts,
@@ -39,9 +42,9 @@ const LOG_PREFIX = `[${AI_AGENT_SESSION_MAINTAINER_ID}]`;
 const OVERLAP_MS = 5 * 60_000;
 
 /**
- * One document per session of an AI agent, in an index per space. Each run finds the sessions with
+ * One summary per session of an AI agent, in an index per space. Each run finds the sessions with
  * an event since the last run, in Defend and in the vendor's telemetry, reads those sessions whole
- * and writes each document over the last. Off unless the space's advanced setting turns it on.
+ *  and writes each summary over the last. Off unless the space's advanced setting turns it on.
  */
 export const createAiAgentSessionMaintainer = ({
   getStartServices,
@@ -52,7 +55,7 @@ export const createAiAgentSessionMaintainer = ({
 }): RegisterEntityMaintainerConfig => ({
   id: AI_AGENT_SESSION_MAINTAINER_ID,
   description:
-    'Writes one document per AI agent session, from Elastic Defend and the vendor telemetry joined on the session ID',
+    'Writes one summary per AI agent session, from Elastic Defend and the vendor telemetry joined on the session ID',
   interval: '10m',
   timeout: '10m',
   initialState: {},
@@ -80,7 +83,7 @@ export const createAiAgentSessionMaintainer = ({
       lastRunAt && !created ? new Date(lastRunAt - OVERLAP_MS).toISOString() : window.from;
 
     // Telemetry first: a session it saw since the last run may have a stored Defend side on a host that
-    // was quiet, and that host's launch has to be read again so the document stays whole.
+    // was quiet, and that host's launch has to be read again so the summary stays whole.
     const telemetryIds = await readTelemetrySessionIds(esClient, namespace, since, signal);
     const storedHosts = await readStoredSessionHosts(esClient, namespace, telemetryIds);
     const activeHosts = [
@@ -114,7 +117,7 @@ export const createAiAgentSessionMaintainer = ({
     const compute = async (
       install: AgentIdentity,
       telemetry: Map<string, never[]> | Awaited<ReturnType<typeof readTelemetryEvents>>
-    ): Promise<AiAgentSessionDocument[]> => {
+    ): Promise<AiAgentSessionSummary[]> => {
       const adapter = getVendorAdapter(install.agentName);
       const ownEvents = eventsByAgent.get(install.entityId);
       if (!adapter || !ownEvents || ownEvents.length === 0) return [];
@@ -138,7 +141,9 @@ export const createAiAgentSessionMaintainer = ({
     const firstPass = (
       await Promise.all(installs.map((install) => compute(install, new Map())))
     ).flat();
-    const sessionIds = [...new Set([...telemetryIds, ...firstPass.map(({ entity }) => entity.id)])];
+    const sessionIds = [
+      ...new Set([...telemetryIds, ...firstPass.flatMap((doc) => getSessionId(doc) ?? [])]),
+    ];
     const telemetry = await readTelemetryEvents(esClient, namespace, sessionIds, signal);
     const defendDocs = (
       await Promise.all(installs.map((install) => compute(install, telemetry)))
@@ -146,9 +151,10 @@ export const createAiAgentSessionMaintainer = ({
 
     // Only sessions with an event since the last run are written. A session that ended before it hasn't changed.
     const active = defendDocs.filter(
-      ({ event, entity }) => !event.end || event.end >= since || telemetryIds.includes(entity.id)
+      (doc) =>
+        !doc.event.end || doc.event.end >= since || telemetryIds.includes(getSessionId(doc) ?? '')
     );
-    const covered = new Set(defendDocs.map(({ entity }) => entity.id));
+    const covered = new Set(defendDocs.flatMap((doc) => getSessionId(doc) ?? []));
     const telemetryOnly = computeTelemetrySessions(
       getVendorAdapter('claude_code') as NonNullable<ReturnType<typeof getVendorAdapter>>,
       telemetryIds.filter((id) => !covered.has(id)),
@@ -156,7 +162,7 @@ export const createAiAgentSessionMaintainer = ({
     );
 
     if (signal.aborted) {
-      logger.info(`${LOG_PREFIX} Aborted before writing; sessions keep their last document`);
+      logger.info(`${LOG_PREFIX} Aborted before writing; sessions keep their last summary`);
       return status.state;
     }
     const { written, failed } = await writeSessions(esClient, namespace, [

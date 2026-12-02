@@ -23,18 +23,19 @@ export const MAX_COMMAND_NAMES = 20;
 /** Which source saw the session: Elastic Defend, or the vendor's telemetry. */
 export type SessionSource = 'endpoint' | 'claude_code' | 'cursor';
 
+/** The field that holds the vendor's session ID, as the vendor gives it, with no prefix. */
+export const SESSION_ID_FIELD = 'ai_agent_session.id';
+/** The field that holds which sources saw the session. */
+export const SESSION_SOURCES_FIELD = 'ai_agent_session.sources';
+
 /**
- * One run of an AI agent. The ID is the vendor's session ID, or the launch's root process ID where
- * the vendor has none. ECS fields where ECS has them, and six custom fields under
- * `ai_agent_session` for what the session did.
+ * One run of an AI agent. ECS fields where ECS has them, and custom fields under `ai_agent_session`:
+ * the vendor's session ID, the sources that saw it, and what it did. It is not an entity, so it has
+ * no `entity.*` field. A session with no vendor ID is one Defend launch and is found by
+ * `process.entity_id`.
  */
-export interface AiAgentSessionDocument {
+export interface AiAgentSessionSummary {
   readonly '@timestamp': string;
-  readonly entity: {
-    readonly id: string;
-    readonly type: 'session';
-    readonly source: readonly SessionSource[];
-  };
   readonly event: { readonly start: string; readonly end?: string };
   readonly gen_ai: { readonly agent: { readonly id: string; readonly name: string } };
   /** Absent when only telemetry saw the session. */
@@ -47,6 +48,9 @@ export interface AiAgentSessionDocument {
     readonly entry_leader?: { readonly entry_meta?: { readonly type: string } };
   };
   readonly ai_agent_session: {
+    /** The vendor's session ID. Absent for a session with no vendor ID. Read it with `getSessionId`. */
+    readonly id?: string;
+    readonly sources: readonly SessionSource[];
     readonly headless: boolean;
     readonly permission_prompts_off: boolean;
     readonly prompts: number;
@@ -61,13 +65,6 @@ export const AI_AGENT_SESSION_MAPPINGS = {
   dynamic: 'strict',
   properties: {
     '@timestamp': { type: 'date' },
-    entity: {
-      properties: {
-        id: { type: 'keyword' },
-        type: { type: 'keyword' },
-        source: { type: 'keyword' },
-      },
-    },
     event: { properties: { start: { type: 'date' }, end: { type: 'date' } } },
     gen_ai: {
       properties: { agent: { properties: { id: { type: 'keyword' }, name: { type: 'keyword' } } } },
@@ -86,6 +83,8 @@ export const AI_AGENT_SESSION_MAPPINGS = {
     },
     ai_agent_session: {
       properties: {
+        id: { type: 'keyword' },
+        sources: { type: 'keyword' },
         headless: { type: 'boolean' },
         permission_prompts_off: { type: 'boolean' },
         prompts: { type: 'integer' },
@@ -96,3 +95,24 @@ export const AI_AGENT_SESSION_MAPPINGS = {
     },
   },
 } as const;
+
+/** The vendor's session ID of a summary. Every read of the ID goes through here. */
+export const getSessionId = (summary: AiAgentSessionSummary): string | undefined =>
+  summary.ai_agent_session.id;
+
+/** The ID fields of a summary, for the vendor's session ID and the sources that saw it. */
+export const buildSessionIdFields = (
+  sessionId: string | undefined,
+  sources: readonly SessionSource[]
+): Pick<AiAgentSessionSummary['ai_agent_session'], 'id' | 'sources'> => ({
+  ...(sessionId !== undefined && { id: sessionId }),
+  sources,
+});
+
+/**
+ * The document ID: the tool, then the vendor's session ID or, where there is none, the launch's
+ * root process, so two tools can never overwrite each other. Only the maintainer writes it, and
+ * nothing reads or parses it.
+ */
+export const getSessionDocId = (summary: AiAgentSessionSummary): string =>
+  `${summary.gen_ai.agent.name}:${getSessionId(summary) ?? summary.process?.entity_id ?? ''}`;

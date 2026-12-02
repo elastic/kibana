@@ -78,18 +78,18 @@ export const isAccountRowId = (entityId: string): boolean => {
 };
 
 /**
- * The hosts the agent's sessions ran on. Without session documents an install row has its own host
+ * The hosts the agent's sessions ran on. Without session summaries an install row has its own host
  * and an account row has none.
  */
 export const getMachines = (row: {
   readonly hostId: string;
   readonly hostName?: string;
-  readonly sessionSummary?: {
+  readonly sessionStats?: {
     readonly machines: ReadonlyArray<{ hostId: string; hostName?: string }>;
   };
 }): Array<{ hostId: string; hostName?: string }> =>
-  row.sessionSummary
-    ? [...row.sessionSummary.machines]
+  row.sessionStats
+    ? [...row.sessionStats.machines]
     : row.hostId
     ? [{ hostId: row.hostId, hostName: row.hostName }]
     : [];

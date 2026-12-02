@@ -9,6 +9,7 @@ import { buildSessionList, type ReviewAlert } from './build_session_list';
 import type { SessionRecord } from './session_records';
 
 const session = (overrides: Partial<SessionRecord> & { id: string }): SessionRecord => ({
+  vendorSessionId: overrides.id,
   sources: ['endpoint'],
   start: '2026-12-01T10:00:00.000Z',
   agentId: 'ai_agent:avery@example.org@claude_code',
@@ -63,7 +64,7 @@ describe('buildSessionList', () => {
 
   it('puts an alert in a session with no vendor ID through the launch process in its ancestry', () => {
     const rows = buildSessionList(
-      [session({ id: 'root-1', processEntityId: 'root-1' })],
+      [session({ id: 'root-1', vendorSessionId: undefined, processEntityId: 'root-1' })],
       [
         alert({
           id: 'a1',

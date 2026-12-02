@@ -52,8 +52,8 @@ import {
 } from '../components/ai_security/sessions/build_session_list';
 import {
   useSessionRecords,
-  useSessionSummaries,
-} from '../components/ai_security/hooks/use_session_documents';
+  useAgentSessionStats,
+} from '../components/ai_security/hooks/use_session_summaries';
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
 import type { AgentInventoryRow } from '../components/ai_security/types';
 import { getAgentDisplayName, getAgentTitle } from '../components/ai_security/utils';
@@ -92,13 +92,13 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const { data, isLoading, isError } = useAiAgentsInventory();
   const { openAiAgentFlyout } = useFlyoutApi();
   const watchlistLookup = useWatchlistLookup();
-  const summaries = useSessionSummaries();
+  const summaries = useAgentSessionStats();
   const sessionsOff = summaries.data?.off ?? false;
   const rows = useMemo(
     () =>
       (data?.rows ?? []).map((row) => {
-        const sessionSummary = summaries.data?.data.get(row.entityId);
-        return sessionSummary ? { ...row, sessionSummary } : row;
+        const sessionStats = summaries.data?.data.get(row.entityId);
+        return sessionStats ? { ...row, sessionStats } : row;
       }),
     [data, summaries.data]
   );

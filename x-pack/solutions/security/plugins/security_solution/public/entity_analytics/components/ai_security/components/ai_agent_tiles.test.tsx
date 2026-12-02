@@ -10,7 +10,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { TestProviders } from '../../../../common/mock';
 import { AiAgentTiles } from './ai_agent_tiles';
 import type { AiAgentTileId, TileContext } from './agent_filters';
-import { mockSessionSummary as sessionSummary, mockInventoryRow as row } from './test_utils';
+import { mockSessionStats as sessionStats, mockInventoryRow as row } from './test_utils';
 
 jest.mock('@kbn/charts-theme', () => ({ useElasticChartsTheme: () => ({}) }));
 jest.mock('@elastic/charts', () => ({
@@ -32,12 +32,12 @@ const rows = [
   row({
     entityId: 'b',
     watchlistIds: [context.unsanctionedWatchlistId],
-    sessionSummary: sessionSummary({ sessions: 30, unattendedSessions: 30 }),
+    sessionStats: sessionStats({ sessions: 30, unattendedSessions: 30 }),
   }),
   row({
     entityId: 'c',
     firstSeen: '2026-11-25T00:00:00.000Z',
-    sessionSummary: sessionSummary({ sessions: 4 }),
+    sessionStats: sessionStats({ sessions: 4 }),
   }),
 ];
 

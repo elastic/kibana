@@ -12,10 +12,11 @@ import { getOwnRootResolver } from '../activity/session_rules';
 import type { ProcessRecord, TimeWindow } from '../activity/types';
 import type { TelemetryEvent, VendorAdapter } from './adapters';
 import {
+  buildSessionIdFields,
   MAX_COMMAND_NAMES,
-  type AiAgentSessionDocument,
+  type AiAgentSessionSummary,
   type SessionSource,
-} from './session_document';
+} from './session_summary';
 
 export interface HostFacts {
   readonly id: string;
@@ -88,8 +89,8 @@ export const getSessionAgentId = (event: {
 };
 
 /**
- * The session documents of one install: one per Defend launch, joined to the vendor's telemetry by
- * session ID where the vendor has one. A rerun on the same events gives the same documents.
+ * The session summaries of one install: one per Defend launch, joined to the vendor's telemetry by
+ * session ID where the vendor has one. A rerun on the same events gives the same summaries.
  */
 export const computeInstallSessions = ({
   adapter,
@@ -101,7 +102,7 @@ export const computeInstallSessions = ({
   telemetry,
   host,
   userName,
-}: ComputeSessionsInput): AiAgentSessionDocument[] => {
+}: ComputeSessionsInput): AiAgentSessionSummary[] => {
   const { sessions } = buildAgentSessions({
     identity: { agentName: adapter.name },
     window,
@@ -145,7 +146,6 @@ export const computeInstallSessions = ({
     const vendorSessionId = adapter.hasDefendSessionId
       ? first(members.map(({ sessionId }) => sessionId)) ?? sessionIdByRoot.get(session.id)
       : undefined;
-    const key = vendorSessionId ?? session.id;
     const events = (vendorSessionId && telemetry.get(vendorSessionId)) || [];
     const summary = adapter.summariseTelemetry(events);
     const defendCommands = commandsByRoot.get(session.id) ?? [];
@@ -179,7 +179,6 @@ export const computeInstallSessions = ({
     ];
     return {
       '@timestamp': start,
-      entity: { id: key, type: 'session' as const, source: sources },
       event: { start, ...(end && { end }) },
       gen_ai: {
         agent: {
@@ -198,6 +197,7 @@ export const computeInstallSessions = ({
         }),
       },
       ai_agent_session: {
+        ...buildSessionIdFields(vendorSessionId, sources),
         headless: session.isHeadless,
         permission_prompts_off: session.permissionPromptsOff || summary.permissionPromptsOff,
         prompts: summary.prompts,
@@ -217,7 +217,7 @@ export const computeTelemetrySessions = (
   adapter: VendorAdapter & { readonly commandName?: (commandLine: string) => string | undefined },
   sessionIds: readonly string[],
   telemetry: ReadonlyMap<string, readonly TelemetryEvent[]>
-): AiAgentSessionDocument[] =>
+): AiAgentSessionSummary[] =>
   sessionIds.flatMap((sessionId) => {
     const events = [...(telemetry.get(sessionId) ?? [])].sort((a, b) =>
       a.timestamp.localeCompare(b.timestamp)
@@ -238,14 +238,10 @@ export const computeTelemetrySessions = (
     return [
       {
         '@timestamp': start,
-        entity: {
-          id: sessionId,
-          type: 'session' as const,
-          source: [adapter.name as SessionSource],
-        },
         event: { start, end: events[events.length - 1].timestamp },
         gen_ai: { agent: { id: agentId, name: adapter.name } },
         ai_agent_session: {
+          ...buildSessionIdFields(sessionId, [adapter.name as SessionSource]),
           headless: false,
           permission_prompts_off: summary.permissionPromptsOff,
           prompts: summary.prompts,

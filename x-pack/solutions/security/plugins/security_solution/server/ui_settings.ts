@@ -31,7 +31,7 @@ import {
   TAG_PREFIX_PATTERN,
   TAG_PREFIX_VALIDATION_MESSAGE,
 } from '../common/workflows/alert_analysis_workflow';
-import { AI_AGENT_SESSIONS_SETTING } from '../common/entity_analytics/ai_security/sessions/session_document';
+import { AI_AGENT_SESSIONS_SETTING } from '../common/entity_analytics/ai_security/sessions/session_summary';
 import { DefaultClosingReasonSchema } from '../common/types';
 import {
   APP_ID,
@@ -83,7 +83,7 @@ type SettingsConfig = Record<string, UiSettingsParams<unknown>>;
 
 /**
  * Per-space `securitySolution:enableAiAgentSessions`. When on, the AI agent session maintainer
- * writes one document per session into the space's session index, and the AI security page reads
+ * writes one summary per session into the space's session index, and the AI security page reads
  * them. Off by default, so no space writes anything until someone turns it on.
  */
 export const aiAgentSessionsSetting: UiSettingsParams<boolean> = {
@@ -94,7 +94,7 @@ export const aiAgentSessionsSetting: UiSettingsParams<boolean> = {
     'xpack.securitySolution.uiSettings.enableAiAgentSessions.description',
     {
       defaultMessage:
-        'Keep a document for each AI agent session in this space, built from Elastic Defend and the vendor telemetry. The AI security page lists them.',
+        'Keep a summary of each AI agent session in this space, built from Elastic Defend and the vendor telemetry. The AI security page lists them.',
     }
   ),
   type: 'boolean',

@@ -32,9 +32,8 @@ export const hasSuspiciousActivity = ({
 
 /** A scheduled or scripted session in the last 30 days. Shown as a badge on the row. */
 export const runsUnattended = ({
-  sessionSummary,
-}: Pick<AgentInventoryRow, 'sessionSummary'>): boolean =>
-  (sessionSummary?.unattendedSessions ?? 0) > 0;
+  sessionStats,
+}: Pick<AgentInventoryRow, 'sessionStats'>): boolean => (sessionStats?.unattendedSessions ?? 0) > 0;
 
 /** Whether an agent is one of the tile's: the tile's count and its table filter. */
 export const matchesTile = (
@@ -52,10 +51,10 @@ export const matchesTile = (
   }
 };
 
-/** Sort value for "Sessions (30d)": agents with no session documents sort below 0. */
+/** Sort value for "Sessions (30d)": agents with no session summaries sort below 0. */
 export const getSessionsSortValue = ({
-  sessionSummary,
-}: Pick<AgentInventoryRow, 'sessionSummary'>): number => sessionSummary?.sessions ?? -1;
+  sessionStats,
+}: Pick<AgentInventoryRow, 'sessionStats'>): number => sessionStats?.sessions ?? -1;
 
 const pad = (value: number, length: number): string =>
   String(Math.max(0, Math.round(value))).padStart(length, '0');

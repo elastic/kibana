@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { AgentInventoryRow, AgentSessionSummary, InventoryPerson } from '../types';
+import type { AgentInventoryRow, AgentSessionStats, InventoryPerson } from '../types';
 
 export const mockPerson = (
   overrides: Partial<InventoryPerson> & { entityId: string }
@@ -16,9 +16,9 @@ export const mockPerson = (
   ...overrides,
 });
 
-export const mockSessionSummary = (
-  overrides: Partial<AgentSessionSummary> = {}
-): AgentSessionSummary => ({
+export const mockSessionStats = (
+  overrides: Partial<AgentSessionStats> = {}
+): AgentSessionStats => ({
   sessions: 0,
   unattendedSessions: 0,
   machines: [],

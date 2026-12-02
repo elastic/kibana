@@ -201,7 +201,7 @@ export const COLUMN_SESSIONS = i18n.translate(
 );
 export const COLUMN_SESSIONS_TOOLTIP = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.sessionsTooltip',
-  { defaultMessage: 'Sessions of this agent in the last 30 days, from the session documents.' }
+  { defaultMessage: 'Sessions of this agent in the last 30 days, from the session summaries.' }
 );
 export const SESSIONS_OFF_REASON = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessionsOffReason',
