@@ -1979,6 +1979,41 @@ describe('AiIndexDetailPage', () => {
         expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
       });
 
+      it('holds the no docs Overview with a placeholder while the memory check loads', async () => {
+        withEmptyKi();
+        mockUseSessionMemoryExists.mockImplementation(() =>
+          sessionMemoryResult({ exists: false, isLoading: true })
+        );
+        const services = createServices();
+        services.http.get.mockResolvedValue({ ...aiIndex, sources: [] });
+
+        renderWithProviders(services);
+
+        await waitForAiIndexDetailLoaded();
+
+        expect(screen.getByTestId('contextAiIndexOverviewLowerLoading')).toBeInTheDocument();
+        expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+      });
+
+      it('shows no badge and no waiting to a user who cannot write', async () => {
+        withoutMemories();
+        const services = createServices();
+        services.application.capabilities = {
+          ...services.application.capabilities,
+          contextEngine: { show: true, [uiPrivileges.write]: false },
+        };
+        services.http.get.mockResolvedValue(aiIndex);
+
+        renderWithProviders(services);
+
+        await waitForAiIndexDetailLoaded();
+
+        expect(
+          screen.queryByTestId('contextAiIndexDetailNotConnectedBadge')
+        ).not.toBeInTheDocument();
+        expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+      });
+
       it('shows no badge once an agent is connected', async () => {
         const services = createServices();
         services.http.get.mockResolvedValue(aiIndex);
@@ -2061,6 +2096,22 @@ describe('AiIndexDetailPage', () => {
       it('waits for nothing once documents exist with memory off', async () => {
         mockUseMemoryEnabled.mockReturnValue(false);
         withCounts({ memories: 0, documents: 3 });
+
+        await renderAndExpectSetupPoll({
+          isActive: true,
+          isWaitingForAgent: false,
+          isWaitingForDocuments: false,
+        });
+      });
+
+      it('stops waiting for documents after the count failed, so the error toast shows once', async () => {
+        mockUseListKi.mockImplementation(() => ({
+          ...defaultListKiMock,
+          total: 0,
+          summary: { total: 0, countsByType: [] },
+          error: new Error('Request failed'),
+          refetch: mockRefetchDocumentCount,
+        }));
 
         await renderAndExpectSetupPoll({
           isActive: true,

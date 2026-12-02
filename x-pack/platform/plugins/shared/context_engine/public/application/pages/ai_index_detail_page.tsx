@@ -86,7 +86,7 @@ const notConnectedBadgeLabel = i18n.translate(
 
 const notConnectedBadgeTooltip = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.notConnectedBadgeTooltip',
-  { defaultMessage: 'No agent has saved a memory to this AI index yet.' }
+  { defaultMessage: "Your agent hasn't saved a memory to this AI index yet." }
 );
 
 const overviewTabLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.tabs.overview', {
@@ -184,7 +184,9 @@ export const AiIndexDetailPage = () => {
       aiIndex !== undefined &&
       (agentConnection.status === 'not_connected' || agentConnection.status === 'unknown'),
     refetchAgentConnection: agentConnection.refetch,
-    isWaitingForDocuments: hasLoadedKiSummary && aiIndex?.managed !== true && summary.total === 0,
+    // Not after a failed count: each new try would show the error toast again.
+    isWaitingForDocuments:
+      hasLoadedKiSummary && !kiSummaryError && aiIndex?.managed !== true && summary.total === 0,
     refetchDocumentCount: refetchKiSummary,
   });
 
@@ -380,6 +382,13 @@ export const AiIndexDetailPage = () => {
     />
   );
 
+  // Holds the place of the connect panel while the memory check loads, so it doesn't change shape.
+  const lowerOverviewLoading = (
+    <EuiPanel hasBorder paddingSize="l" data-test-subj="contextAiIndexOverviewLowerLoading">
+      <EuiSkeletonText lines={3} />
+    </EuiPanel>
+  );
+
   // Shows the connect agent panel instead of empty widgets.
   const noDocsOverviewTabContent = (
     <>
@@ -387,11 +396,15 @@ export const AiIndexDetailPage = () => {
       {aiIndex && (
         <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
       )}
-      <ConnectAgentPanel
-        aiIndexId={resolvedAiIndexId}
-        prompt={onboardingPrompt}
-        connection={agentConnection.status}
-      />
+      {agentConnection.status === 'loading' ? (
+        lowerOverviewLoading
+      ) : (
+        <ConnectAgentPanel
+          aiIndexId={resolvedAiIndexId}
+          prompt={onboardingPrompt}
+          connection={agentConnection.status}
+        />
+      )}
     </>
   );
 
@@ -427,9 +440,7 @@ export const AiIndexDetailPage = () => {
       {/* Below the sections that are always there, so it does not push them down when it shows.
           The rest waits for the memory check too: the panel then never pops in above it. */}
       {agentConnection.status === 'loading' ? (
-        <EuiPanel hasBorder paddingSize="l" data-test-subj="contextAiIndexOverviewLowerLoading">
-          <EuiSkeletonText lines={3} />
-        </EuiPanel>
+        lowerOverviewLoading
       ) : (
         <>
           {showOnboardingPanel && (

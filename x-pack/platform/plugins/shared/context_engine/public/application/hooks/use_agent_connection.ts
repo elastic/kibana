@@ -7,11 +7,13 @@
 
 import { useState } from 'react';
 import type { GetAiIndexResponse } from '../../../common/http_api/ai_indices';
+import { useCanWriteContextEngine } from './use_can_write_context_engine';
 import { useSessionMemoryExists } from './use_session_memory_exists';
 import { PROGRESS_RETRY } from './use_setup_wizard_progress';
 
 /**
- * - `off`: memory is off or the AI index is managed, so no agent can connect here.
+ * - `off`: memory is off, the AI index is managed, or the user can't write, so no agent can
+ *   connect here.
  * - `loading`: the memory check is not loaded yet.
  * - `unknown`: the memory check failed.
  * - `not_connected`: the user's agent saved no memory for this AI index yet.
@@ -38,7 +40,8 @@ export const useAgentConnection = ({
   aiIndex: GetAiIndexResponse | undefined;
   isMemoryEnabled: boolean;
 }): UseAgentConnectionResult => {
-  const isOff = !isMemoryEnabled || aiIndex?.managed === true;
+  const canWrite = useCanWriteContextEngine();
+  const isOff = !isMemoryEnabled || !canWrite || aiIndex?.managed === true;
   // Short retry: the setup wizard reads this check too and waits for it before it shows.
   const { exists, isLoading, isError, refetch } = useSessionMemoryExists(aiIndexId, {
     enabled: !isOff,

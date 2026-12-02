@@ -21,7 +21,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { KbnSuccessCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import type { AgentConnectionStatus } from '../../hooks/use_agent_connection';
 import { useCopiedPrompt } from '../../hooks/use_copied_prompt';
@@ -71,6 +71,11 @@ export const ConnectAgentPanel = ({
   // After the copy the user has nothing more to do here, so the panel says what it waits for.
   const isWaiting = connection !== 'off' && !isConnected && hasCopied;
   const connectedRef = useRef<HTMLDivElement>(null);
+  // Read out only when the agent connects while the panel is open, not on every visit.
+  const [hasSeenNotConnected, setHasSeenNotConnected] = useState(false);
+  if (!hasSeenNotConnected && (connection === 'not_connected' || connection === 'unknown')) {
+    setHasSeenNotConnected(true);
+  }
 
   // The copy button the keyboard user was on is gone now, so focus moves to the news.
   useEffect(() => {
@@ -159,7 +164,7 @@ export const ConnectAgentPanel = ({
       {isConnected && (
         <div ref={connectedRef} tabIndex={-1}>
           <KbnSuccessCallout
-            announceOnMount
+            announceOnMount={hasSeenNotConnected}
             title={connectedTitle}
             text={<p>{connectedDescription}</p>}
             data-test-subj="contextOnboardingAgentConnected"

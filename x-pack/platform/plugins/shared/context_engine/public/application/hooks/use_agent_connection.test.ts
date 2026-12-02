@@ -10,8 +10,10 @@ import type { GetAiIndexResponse } from '../../../common/http_api/ai_indices';
 import { useAgentConnection } from './use_agent_connection';
 
 jest.mock('./use_session_memory_exists');
+jest.mock('./use_can_write_context_engine');
 
 const { useSessionMemoryExists } = jest.requireMock('./use_session_memory_exists');
+const { useCanWriteContextEngine } = jest.requireMock('./use_can_write_context_engine');
 
 const mockRefetch = jest.fn();
 
@@ -50,6 +52,18 @@ describe('useAgentConnection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useSessionMemoryExists.mockReturnValue(existsResult());
+    useCanWriteContextEngine.mockReturnValue(true);
+  });
+
+  it('is off for a user who cannot write, because their agent could never save a memory', () => {
+    useCanWriteContextEngine.mockReturnValue(false);
+    const { result } = renderAgentConnection();
+
+    expect(result.current.status).toBe('off');
+    expect(useSessionMemoryExists).toHaveBeenCalledWith('my-ai-index', {
+      enabled: false,
+      retry: 1,
+    });
   });
 
   it('is off with memory off, without checking for a memory', () => {

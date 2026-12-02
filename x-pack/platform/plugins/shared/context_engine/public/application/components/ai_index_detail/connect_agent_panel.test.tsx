@@ -7,7 +7,7 @@
 
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { ConnectAgentPanel } from './connect_agent_panel';
 
@@ -130,6 +130,46 @@ describe('ConnectAgentPanel', () => {
     expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextOnboardingPromptCodeBlock')).not.toBeInTheDocument();
     expect(screen.queryByTestId('contextOnboardingCopyPromptButton')).not.toBeInTheDocument();
+  });
+
+  describe('screen reader announcement', () => {
+    it('reads out the connection when it happens while the panel is open', async () => {
+      const aiIndexId = nextAiIndexId();
+      const { rerender } = renderWithProviders(
+        <ConnectAgentPanel
+          aiIndexId={aiIndexId}
+          prompt={SAMPLE_PROMPT}
+          connection="not_connected"
+        />
+      );
+
+      rerender(
+        <I18nProvider>
+          <EuiProvider>
+            <ConnectAgentPanel
+              aiIndexId={aiIndexId}
+              prompt={SAMPLE_PROMPT}
+              connection="connected"
+            />
+          </EuiProvider>
+        </I18nProvider>
+      );
+
+      // The callout's live announcer fills in its text after a short delay.
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('Coding agent is connected')
+      );
+    });
+
+    it('does not read out an agent that was connected before the visit', () => {
+      const aiIndexId = nextAiIndexId();
+      renderWithProviders(
+        <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="connected" />
+      );
+
+      expect(screen.getByTestId('contextOnboardingAgentConnected')).toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
   });
 
   it('shows only the prompt and the copy button in the stacked layout', () => {
