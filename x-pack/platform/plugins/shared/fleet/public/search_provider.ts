@@ -337,6 +337,9 @@ export const createPackageSearchProvider = (core: CoreSetup): GlobalSearchResult
           collections.push(...groupCollections);
         }
 
+        // Like the integrations page, hide content packages unless they are part of a collection.
+        visiblePackages = visiblePackages.filter((pkg) => pkg.type !== 'content');
+
         const results = [
           ...collections.flatMap(
             (collection) => toCollectionResult(collection, term, includeAllPackages) ?? []

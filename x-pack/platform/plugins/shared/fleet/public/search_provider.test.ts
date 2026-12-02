@@ -679,6 +679,11 @@ describe('Package search provider', () => {
           ...['One', 'Two', 'Three', 'Four', 'Five'].map((n) =>
             makePackage(`docker_${n.toLowerCase()}`, `Stream ${n}`, { group: 'docker' })
           ),
+          makePackage('nginx_otel', 'NGINX OpenTelemetry Assets', { type: 'content' }),
+          makePackage('docker_otel', 'Docker OpenTelemetry Assets', {
+            type: 'content',
+            group: 'docker',
+          }),
           // A group with a single package is not a collection
           makePackage('redis', 'Redis', { group: 'redis' }),
           makePackage('sample', 'Sample'),
@@ -796,7 +801,7 @@ describe('Package search provider', () => {
               expect.objectContaining({
                 id: 'collection:docker',
                 meta: {
-                  trailingLabel: 'Collection of 5',
+                  trailingLabel: 'Collection of 6',
                   description:
                     'Stream One, Stream Two, Stream Three, and 2 more are part of the Docker collection',
                 },
@@ -842,6 +847,34 @@ describe('Package search provider', () => {
 
             // `nginx_ingress_controller` is `individual_policies`: it is listed by its templates
             expect(ids(results)).toEqual(['nginx', 'access', 'error']);
+          });
+        });
+
+        describe('content packages', () => {
+          test('are left out of search results', async () => {
+            const results = await find({ search: { term: 'opentelemetry assets' } });
+
+            expect(ids(results)).toEqual(['collection:docker']);
+          });
+
+          test('are left out when collection tiles are disabled', async () => {
+            const results = await find({
+              collectionTilesEnabled: false,
+              search: { term: 'opentelemetry assets' },
+            });
+
+            expect(ids(results)).toEqual([]);
+          });
+
+          test('in a group still count as collection members', async () => {
+            const [result] = await find({ search: { term: 'docker' } });
+
+            expect(result).toEqual(
+              expect.objectContaining({
+                id: 'collection:docker',
+                meta: expect.objectContaining({ trailingLabel: 'Collection of 6' }),
+              })
+            );
           });
         });
 
