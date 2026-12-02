@@ -216,6 +216,77 @@ describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identit
     }
   );
 
+  it('keeps a saved identity when no account type is given and the list is the setup default (edit page)', async () => {
+    // The shared setup lists single-account identities when no account type is passed. A list
+    // queried with other filters is a different cache entry, still loading when the setup reports.
+    jest.mocked(useGetCloudConnectors).mockImplementation(
+      (filters) =>
+        (filters?.accountType === 'single-account'
+          ? {
+              data: [
+                {
+                  id: 'connector-1',
+                  name: 'First',
+                  cloudProvider: 'aws',
+                  accountType: 'single-account',
+                  vars: { role_arn: { type: 'text', value: roleArn } },
+                },
+              ],
+              isLoading: false,
+            }
+          : { data: undefined, isLoading: true }) as unknown as ReturnType<
+          typeof useGetCloudConnectors
+        >
+    );
+    const onUpdate = jest.fn();
+    const saved = {
+      ...policyWithRoleArnVar('role_arn'),
+      cloud_connector_id: 'connector-1',
+      vars: { role_arn: { type: 'text', value: roleArn } },
+    } as NewPackagePolicy;
+
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={saved}
+        onUpdate={onUpdate}
+        onPolicy={() => {}}
+        isEditPage
+      />
+    );
+
+    await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing while its identity list is still loading (edit page)', async () => {
+    // The setup's list can load a render before this one; until it has, a reported identity is
+    // not known to be missing.
+    jest.mocked(useGetCloudConnectors).mockReturnValue({
+      data: undefined,
+      isLoading: true,
+    } as unknown as ReturnType<typeof useGetCloudConnectors>);
+    const onUpdate = jest.fn();
+    const saved = {
+      ...policyWithRoleArnVar('role_arn'),
+      cloud_connector_id: 'connector-1',
+      vars: { role_arn: { type: 'text', value: roleArn } },
+    } as NewPackagePolicy;
+
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={saved}
+        onUpdate={onUpdate}
+        onPolicy={() => {}}
+        isEditPage
+      />
+    );
+
+    await waitFor(() => expect(mockSetupProps).toHaveBeenCalled());
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
   it('detaches a saved identity that no longer exists, so Save stays blocked (edit page)', async () => {
     mockReportedConnectorId = 'deleted-connector';
     let latest: NewPackagePolicy | undefined;

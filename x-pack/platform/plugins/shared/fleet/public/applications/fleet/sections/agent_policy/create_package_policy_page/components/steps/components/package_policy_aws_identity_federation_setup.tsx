@@ -16,6 +16,7 @@ import {
 import type { AwsIdentityFederationSetupProps } from '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
 import { AwsIdentityFederationSetup } from '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
 import { AWS_CLOUD_CONNECTOR_FIELD_NAMES } from '../../../../../../../../components/cloud_connector/constants';
+import { SINGLE_ACCOUNT } from '../../../../../../../../../common/constants/cloud_connector';
 import { useGetCloudConnectors } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors';
 import type { UpdatePolicy } from '../../../../../../../../components/cloud_connector/types';
 import {
@@ -95,10 +96,13 @@ export function PackagePolicyAwsIdentityFederationSetup({
     [packageName, inputs]
   );
 
-  // Same list and filters as the shared setup, so the query is served from the same cache.
-  const { data: connectors = [] } = useGetCloudConnectors({
+  // The setup lists single-account identities when no account type is given. Resolve it here and
+  // hand it down, so this list is the setup's own query: with other filters it is another cache
+  // entry, still loading when the setup reports a saved identity, which would detach it.
+  const accountType = setupProps.accountType ?? SINGLE_ACCOUNT;
+  const { data: connectors = [], isLoading: isLoadingConnectors } = useGetCloudConnectors({
     cloudProvider: 'aws',
-    accountType: setupProps.accountType,
+    accountType,
     packageName,
   });
 
@@ -108,6 +112,9 @@ export function PackagePolicyAwsIdentityFederationSetup({
       // An identity not in the list yet attaches nothing; validation keeps Save disabled until
       // the list refreshes and this runs again.
       const connector = connectorId ? connectors.find((c) => c.id === connectorId) : undefined;
+      // The setup's own list can load a render before this one. Until this list has loaded, a
+      // reported identity is not known to be missing, so detaching it would drop a saved identity.
+      if (connectorId && !connector && isLoadingConnectors) return;
       const roleArnValue =
         connector && isAwsCloudConnectorVars(connector.vars, 'aws')
           ? connector.vars.role_arn?.value
@@ -124,7 +131,7 @@ export function PackagePolicyAwsIdentityFederationSetup({
       }
       updatePolicy({ updatedPolicy });
     },
-    [connectors, packageInfo, packagePolicy, updatePolicy]
+    [connectors, isLoadingConnectors, packageInfo, packagePolicy, updatePolicy]
   );
 
   return (
@@ -134,6 +141,7 @@ export function PackagePolicyAwsIdentityFederationSetup({
       // is handed back so it stays selected and its coverage is checked again.
       key={JSON.stringify(integrations)}
       {...setupProps}
+      accountType={accountType}
       packageName={packageName}
       integrations={integrations}
       initialConnectorId={attachedConnectorId}
