@@ -1,5 +1,5 @@
 {
-  "sha1": "8c692072ea855b03fb40fd76ecdbf3c07c62054c",
+  "sha1": "b66eecb31facd14aaeb6ced4d0b0307ee5453b9f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -235,8 +235,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
-        "line": 107,
-        "column": 22
+        "line": 103,
+        "column": 33
       }
     },
     {
@@ -249,8 +249,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_endpoints/ui/parallel_tests/endpoint_list_rbac_hosts_exist.spec.ts",
-        "line": 130,
-        "column": 32
+        "line": 131,
+        "column": 30
       }
     }
   ]

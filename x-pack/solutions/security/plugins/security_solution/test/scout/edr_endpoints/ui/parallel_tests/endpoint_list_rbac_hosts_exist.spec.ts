@@ -87,7 +87,7 @@ spaceTest.describe(
       for (const fleet of FLEET_AND_INTEGRATIONS_CORNERS) {
         spaceTest(
           `shows the policy link with policy management ${policyManagement}, fleet ${fleet} and integrations ${fleet}`,
-          async ({ browserAuth, page, pageObjects }) => {
+          async ({ browserAuth, page, pageObjects, scoutSpace }) => {
             const { hostname } = requireHost(seeded);
             const seededPolicyId = requirePolicyId();
             const { endpointList } = pageObjects;
@@ -115,7 +115,9 @@ spaceTest.describe(
               await expect(endpointList.policyLinkFor(hostname)).toBeVisible();
               await expect(endpointList.policyLinkFor(hostname)).toHaveAttribute(
                 'href',
-                new RegExp(`/app/security/administration/policy/${seededPolicyId}/settings$`)
+                new RegExp(
+                  `/s/${scoutSpace.id}/app/security/administration/policy/${seededPolicyId}/settings$`
+                )
               );
             });
           }
