@@ -136,10 +136,24 @@ export type {
 } from './domain/definitions/entity_schema';
 
 // Consumed by the entity inventory plugin, which must not restate the store's definition rules.
-export { entitySchema } from './domain/definitions/entity_schema';
-export type { EntityDefinitionManagedBy } from './domain/definitions/entity_schema';
-export type { DynamicAttribute, DynamicSource } from './domain/definitions/dynamic';
 export {
+  entitySchema,
+  ENTITY_DEFINITION_TYPE_PATTERN,
+  ENTITY_DEFINITION_TYPE_MAX_LENGTH,
+} from './domain/definitions/entity_schema';
+export type { EntityDefinitionManagedBy } from './domain/definitions/entity_schema';
+export type {
+  DynamicAttribute,
+  DynamicDisplayLabel,
+  DynamicMetric,
+  DynamicMetricAgg,
+  DynamicMetricUnit,
+  DynamicSource,
+} from './domain/definitions/dynamic';
+export {
+  MAX_FIELD_PATH_LENGTH,
+  METRIC_AGGS,
+  METRIC_UNITS,
   getIdentityCompositions,
   getIdentityFields,
   getPresenceFilter,

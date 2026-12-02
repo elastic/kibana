@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import type { SandboxSession } from '@kbn/sandbox-plugin/server';
+import type { AuditedSandboxSession } from '../../sandbox_audit';
 import type { AgentConnector, ActionsClient } from './agent_connectors';
 import { listAgentConnectors } from './agent_connectors';
 import type { SandboxCallContext } from './tool_utils';
@@ -33,7 +33,7 @@ export const writeConnectorManifest = async ({
   getActionsClient,
   logger,
 }: {
-  session: SandboxSession;
+  session: AuditedSandboxSession;
   callContext: SandboxCallContext;
   getActionsClient: ((req: KibanaRequest) => Promise<ActionsClient>) | undefined;
   logger: Logger;
@@ -47,7 +47,7 @@ export const writeConnectorManifest = async ({
     '`connector_id` parameter of the bash tool. For that single command only, the environment contains:',
     '',
     '- `CONNECTOR_ID`, `CONNECTOR_TYPE`',
-    '- `CONNECTOR_CONFIG_<KEY>` for each connector setting (e.g. `CONNECTOR_CONFIG_APIURL`)',
+    '- `CONNECTOR_CONFIG_<KEY>` for each connector setting',
     '- `CONNECTOR_HEADER_<NAME>` for each normalized authentication header (e.g. `CONNECTOR_HEADER_AUTHORIZATION`)',
     '',
     'Keys are upper-cased with non-alphanumerics replaced by `_`. Discover the names available for a connector with:',
@@ -56,7 +56,7 @@ export const writeConnectorManifest = async ({
     '```',
     'Then call the service directly, e.g.:',
     '```bash',
-    'curl -sS -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" "$CONNECTOR_CONFIG_APIURL/..."',
+    'curl -sS -H "Authorization: $CONNECTOR_HEADER_AUTHORIZATION" "$CONNECTOR_CONFIG_<KEY>/..."',
     '```',
     'Never print, log, or write credential values to files; they are redacted from command output.',
     'Only the connectors listed below can be requested.',

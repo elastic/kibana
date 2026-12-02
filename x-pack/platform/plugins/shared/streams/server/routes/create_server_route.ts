@@ -15,7 +15,9 @@ import {
   forbidden,
   internal,
   notFound,
+  notImplemented,
   serverUnavailable,
+  tooManyRequests,
 } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
 import { get } from 'lodash';
@@ -66,8 +68,22 @@ export const createServerRoute: CreateServerRouteFactory<
               case 413:
                 throw entityTooLarge(error, 'data' in error ? error.data : undefined);
 
+              // 429 and 501 are kept only for a status a Streams client chose. An Elasticsearch
+              // error with either one stays a 500, as before.
+              case 429:
+                if (isStreamsStateError) {
+                  throw tooManyRequests(error, 'data' in error ? error.data : undefined);
+                }
+                break;
+
               case 500:
                 throw internal(error, 'data' in error ? error.data : undefined);
+
+              case 501:
+                if (isStreamsStateError) {
+                  throw notImplemented(error, 'data' in error ? error.data : undefined);
+                }
+                break;
 
               case 502:
                 throw badGateway(error, 'data' in error ? error.data : undefined);

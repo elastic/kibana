@@ -46,6 +46,7 @@ import {
   OneOfTaskTypes,
   RecognizedTask,
   tasksWithPartitions,
+  tasksNotWithIds,
 } from '../queries/mark_available_tasks_as_claimed';
 
 import type { TaskStore, SearchOpts } from '../task_store';
@@ -62,6 +63,7 @@ interface OwnershipClaimingOpts {
   taskTypes: Set<string>;
   getCapacity: (taskType?: string | undefined) => number;
   excludedTaskTypePatterns: string[];
+  excludedTaskIds: string[];
   taskStore: TaskStore;
   events$: Subject<TaskClaim>;
   definitions: TaskTypeDictionary;
@@ -102,7 +104,7 @@ export async function claimAvailableTasksMget(
 
 async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershipResult> {
   const { getCapacity, claimOwnershipUntil, batches, events$, taskStore, taskPartitioner } = opts;
-  const { definitions, excludedTaskTypes, taskMaxAttempts } = opts;
+  const { definitions, excludedTaskTypes, excludedTaskIds = [], taskMaxAttempts } = opts;
   const logger = createWrappedLogger({ logger: opts.logger, tags: [claimAvailableTasksMget.name] });
   const initialCapacity = getCapacity();
   const stopTaskTimer = startTaskTimer();
@@ -112,6 +114,7 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
     definitions,
     taskTypes: new Set(definitions.getAllTypes()),
     excludedTaskTypePatterns: excludedTaskTypes,
+    excludedTaskIds,
     taskStore,
     events$,
     claimOwnershipUntil,
@@ -210,6 +213,9 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
   // perform the task object updates, deal with errors
   const updatedTasks: Record<string, PartialConcreteTaskInstance> = {};
   let conflicts = 0;
+  // tasks deleted after the version check have nothing left to claim,
+  // so they're skipped like missingTasks instead of failing the claim cycle
+  let deletedDuringClaim = 0;
   let bulkUpdateErrors = 0;
   let bulkGetErrors = 0;
 
@@ -223,6 +229,8 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
       // check for 409 conflict errors
       if (status === 409) {
         conflicts++;
+      } else if (status === 404 && 'type' in error && error.type === 'document_missing_exception') {
+        deletedDuringClaim++;
       } else {
         logger.error(`Error updating task ${id}:${type} during claim: ${JSON.stringify(error)}`);
         bulkUpdateErrors++;
@@ -242,6 +250,8 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
       conflicts++;
     } else if (isOk(task)) {
       acc.push(task.value);
+    } else if (task.error.error.statusCode === 404) {
+      deletedDuringClaim++;
     } else {
       const { id, type, error } = task.error;
       logger.error(`Error getting full task ${id}:${type} during claim: ${error.message}`);
@@ -256,7 +266,8 @@ async function claimAvailableTasks(opts: TaskClaimerOpts): Promise<ClaimOwnershi
   await markUnreadableTasksAsFailed({ taskStore, tasks: unreadableTasks, logger });
 
   // TODO: need a better way to generate stats
-  const message = `task claimer claimed: ${fullTasksToRun.length}; stale: ${staleTasks.length}; conflicts: ${conflicts}; missing: ${missingTasks.length}; capacity reached: ${leftOverTasks.length}; updateErrors: ${bulkUpdateErrors}; getErrors: ${bulkGetErrors}; malformed data errors: ${tasksWithMalformedData.length}`;
+  const missing = missingTasks.length + deletedDuringClaim;
+  const message = `task claimer claimed: ${fullTasksToRun.length}; stale: ${staleTasks.length}; conflicts: ${conflicts}; missing: ${missing}; capacity reached: ${leftOverTasks.length}; updateErrors: ${bulkUpdateErrors}; getErrors: ${bulkGetErrors}; malformed data errors: ${tasksWithMalformedData.length}`;
   logger.debug(message);
 
   // build results
@@ -334,6 +345,7 @@ async function searchAvailableTasks({
   definitions,
   taskTypes,
   excludedTaskTypePatterns,
+  excludedTaskIds,
   taskStore,
   getCapacity,
   size,
@@ -367,6 +379,7 @@ async function searchAvailableTasks({
   }
 
   const sort: NonNullable<SearchOpts['sort']> = getClaimSort(definitions);
+  const notExcludedById = excludedTaskIds.length ? tasksNotWithIds(excludedTaskIds) : undefined;
   const searches: SearchOpts[] = [];
 
   // not handling removed types yet
@@ -388,7 +401,8 @@ async function searchAvailableTasks({
     const queryUnlimitedTasks = matchesClauses(
       queryForUnlimitedTasks,
       filterDownBy(InactiveTasks),
-      partitions.length ? tasksWithPartitions(partitions) : undefined
+      partitions.length ? tasksWithPartitions(partitions) : undefined,
+      notExcludedById
     );
     searches.push({
       query: queryUnlimitedTasks,
@@ -415,7 +429,8 @@ async function searchAvailableTasks({
     const query = matchesClauses(
       queryForLimitedTasks,
       filterDownBy(InactiveTasks),
-      partitions.length ? tasksWithPartitions(partitions) : undefined
+      partitions.length ? tasksWithPartitions(partitions) : undefined,
+      notExcludedById
     );
     searches.push({
       query,

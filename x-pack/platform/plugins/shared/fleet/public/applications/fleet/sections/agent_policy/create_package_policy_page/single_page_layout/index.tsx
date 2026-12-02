@@ -81,11 +81,6 @@ import {
   StepSelectHosts,
 } from '../components';
 
-import {
-  computeDefaultVarGroupSelections,
-  getHiddenVarGroupOptionsForPolicyTemplate,
-  type VarGroupSelection,
-} from '../services/var_group_helpers';
 import { applyNamespaceCustomizationChange } from '../services/apply_namespace_customization';
 import { applyIlmPolicyChange } from '../services/apply_ilm_policy';
 
@@ -220,6 +215,11 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
 
   const isAddIntegrationFlyout = !!addIntegrationFlyoutProps;
   // Save package policy
+  const replaceDefineStepView = useUIExtension(
+    packageInfo?.name ?? '',
+    'package-policy-replace-define-step'
+  );
+
   const {
     onSubmit,
     updatePackagePolicy,
@@ -240,9 +240,17 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     selectedSetupTechnology,
     defaultSetupTechnology,
     isAgentlessSelected,
+    packageVarGroups,
+    identityFederationProvider,
+    onIdentityFederationReadyChange,
+    onIacTemplateRecorded,
+    isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,
     setCreateDatasetTemplates,
+    acknowledgeAgentVersionIncompatibility,
+    setAcknowledgeAgentVersionIncompatibility,
+    serverAgentVersionBlock,
   } = useOnSubmit({
     agentCount,
     packageInfo,
@@ -256,6 +264,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     setSelectedPolicyTab,
     isAddIntegrationFlyout,
     defaultPolicyData,
+    isDefineStepReplaced: !!replaceDefineStepView,
   });
 
   if (addIntegrationFlyoutProps?.agentPolicy) {
@@ -279,27 +288,6 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     },
     [setHasAgentPolicyError]
   );
-
-  // Derive var_group_selections from policy for StepConfigurePackagePolicy
-  // Note: StepDefinePackagePolicy handles its own initialization and state management
-  const varGroups = packageInfo?.var_groups;
-  // Options unsupported by the policy template the page is scoped to (e.g. opened
-  // from the integrations browse page) are hidden from selectors and defaults
-  const hiddenVarGroupOptions = useMemo(
-    () =>
-      getHiddenVarGroupOptionsForPolicyTemplate(
-        packageInfo,
-        integrationToEnable,
-        isAgentlessSelected
-      ),
-    [packageInfo, integrationToEnable, isAgentlessSelected]
-  );
-  const varGroupSelections = useMemo((): VarGroupSelection => {
-    if (packagePolicy.var_group_selections) {
-      return packagePolicy.var_group_selections;
-    }
-    return computeDefaultVarGroupSelections(varGroups, isAgentlessSelected, hiddenVarGroupOptions);
-  }, [packagePolicy.var_group_selections, varGroups, isAgentlessSelected, hiddenVarGroupOptions]);
 
   const updateNewAgentPolicy = useCallback(
     (updatedFields: Partial<NewAgentPolicy>) => {
@@ -417,8 +405,16 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
 
   const incompatibleAgentVersion = useIncompatibleAgentVersionStatus(
     packageInfo,
-    agentPolicyData?.items
+    agentPolicyData?.items,
+    serverAgentVersionBlock
   );
+  // The package policy can't be created on these agent policies without acknowledging that some
+  // agents would stop collecting the integration's data
+  const isAgentVersionAcknowledgementMissing =
+    incompatibleAgentVersion.status !== 'NONE' &&
+    incompatibleAgentVersion.requiresAcknowledgement &&
+    !isAgentlessSelected &&
+    !acknowledgeAgentVersionIncompatibility;
 
   useEffect(() => {
     if (
@@ -432,6 +428,10 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
 
   useEffect(() => {
     if (addIntegrationFlyoutProps?.isSubmitted && formState !== 'LOADING') {
+      if (isIdentityFederationSaveBlocked) {
+        addIntegrationFlyoutProps.onSubmitCompleted(false);
+        return;
+      }
       setFormState('LOADING');
       onSubmit({ skipConfirmModal: true })
         .then(() => {
@@ -444,13 +444,32 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
           addIntegrationFlyoutProps?.onSubmitCompleted();
         });
     }
-  }, [addIntegrationFlyoutProps, onSubmit, setFormState, formState]);
+  }, [
+    addIntegrationFlyoutProps,
+    onSubmit,
+    setFormState,
+    formState,
+    isIdentityFederationSaveBlocked,
+  ]);
 
   useEffect(() => {
     addIntegrationFlyoutProps?.updateHasErrors(
-      Boolean(packageInfo && (formState === 'INVALID' || hasAgentPolicyError))
+      Boolean(
+        packageInfo &&
+        (formState === 'INVALID' ||
+          hasAgentPolicyError ||
+          isAgentVersionAcknowledgementMissing ||
+          isIdentityFederationSaveBlocked)
+      )
     );
-  }, [packageInfo, formState, hasAgentPolicyError, addIntegrationFlyoutProps]);
+  }, [
+    packageInfo,
+    formState,
+    hasAgentPolicyError,
+    isAgentVersionAcknowledgementMissing,
+    isIdentityFederationSaveBlocked,
+    addIntegrationFlyoutProps,
+  ]);
 
   const handleExtensionViewOnChange = useCallback<
     PackagePolicyEditExtensionComponentProps['onChange']
@@ -513,8 +532,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
           queryParamsPolicyId
             ? [queryParamsPolicyId]
             : defaultPolicyData?.policy_ids
-            ? defaultPolicyData?.policy_ids
-            : []
+              ? defaultPolicyData?.policy_ids
+              : []
         }
       />
     ),
@@ -539,10 +558,6 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
   );
 
   const extensionView = useUIExtension(packagePolicy.package?.name ?? '', 'package-policy-create');
-  const replaceDefineStepView = useUIExtension(
-    packagePolicy.package?.name ?? '',
-    'package-policy-replace-define-step'
-  );
   const createBottomExtensionView = useUIExtension(
     packagePolicy.package?.name ?? '',
     'package-policy-create-bottom'
@@ -569,12 +584,11 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
   }
   const { getAgentlessStatusForPackage } = useAgentless();
   const { isAgentless, isDefaultDeploymentMode } = getAgentlessStatusForPackage(packageInfo);
-  const enableSimplifiedAgentlessUX = ExperimentalFeaturesService.get().enableSimplifiedAgentlessUX;
   const { enableIntegrationTileClickToAdd } = ExperimentalFeaturesService.get();
 
   const useCheckableCardsForSetupTechnologySelector = useMemo(() => {
-    return !replaceDefineStepView && enableSimplifiedAgentlessUX && isDefaultDeploymentMode;
-  }, [replaceDefineStepView, enableSimplifiedAgentlessUX, isDefaultDeploymentMode]);
+    return !replaceDefineStepView && isDefaultDeploymentMode;
+  }, [replaceDefineStepView, isDefaultDeploymentMode]);
 
   const replaceStepConfigurePackagePolicy =
     replaceDefineStepView && packageInfo?.name ? (
@@ -660,7 +674,14 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
             deploymentSelector={
               !useCheckableCardsForSetupTechnologySelector ? setupTechnologySelector : undefined
             }
-            hideInVarGroupOptions={hiddenVarGroupOptions}
+            packageVarGroups={packageVarGroups}
+            identityFederation={
+              identityFederationProvider && {
+                provider: identityFederationProvider,
+                onReadyChange: onIdentityFederationReadyChange,
+                onIacTemplateRecorded,
+              }
+            }
           />
 
           {/* Only show the out-of-box configuration step if a UI extension is NOT registered */}
@@ -673,7 +694,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
               validationResults={validationResults}
               submitAttempted={submitAttempted}
               isAgentlessSelected={isAgentlessSelected}
-              varGroupSelections={varGroupSelections}
+              varGroupSelections={packageVarGroups.selections}
               bottomExtension={
                 createBottomExtensionView && packagePolicy.package?.name ? (
                   <ExtensionWrapper>
@@ -712,8 +733,10 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       integrationToEnable,
       isAgentlessSelected,
       handleExtensionViewOnChange,
-      varGroupSelections,
-      hiddenVarGroupOptions,
+      packageVarGroups,
+      identityFederationProvider,
+      onIdentityFederationReadyChange,
+      onIacTemplateRecorded,
       setupTechnologySelector,
       useCheckableCardsForSetupTechnologySelector,
       createDatasetTemplates,
@@ -887,6 +910,16 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
         <IncompatibleAgentVersionCallout
           incompatibility={incompatibleAgentVersion.status}
           versionCondition={incompatibleAgentVersion.versionCondition}
+          blockedCount={incompatibleAgentVersion.blockedCount}
+          observedVersions={incompatibleAgentVersion.observedVersions}
+          minVersion={incompatibleAgentVersion.minVersion}
+          agentPolicyCount={incompatibleAgentVersion.agentPolicyCount}
+          acknowledged={acknowledgeAgentVersionIncompatibility}
+          onAcknowledgeChange={
+            incompatibleAgentVersion.requiresAcknowledgement
+              ? setAcknowledgeAgentVersionIncompatibility
+              : undefined
+          }
         />
       )}
 
@@ -1044,7 +1077,9 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
                           formState !== 'VALID' ||
                           hasAgentPolicyError ||
                           !validationResults ||
-                          isFleetExtensionLoaded === false
+                          isFleetExtensionLoaded === false ||
+                          isAgentVersionAcknowledgementMissing ||
+                          isIdentityFederationSaveBlocked
                         }
                         iconType="save"
                         color="primary"

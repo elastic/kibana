@@ -38,13 +38,13 @@ beforeEach(() => {
 describe('createCustomContentTemplateResolver — system prompt selection', () => {
   const resolve = createCustomContentTemplateResolver({ modelProvider, esClient, logger });
 
-  it('uses the Liquid system prompt when hasExistingQuery is true and esqlQuery is omitted', async () => {
+  it('uses the Liquid system prompt for a panel whose query is not changing', async () => {
     mockChatComplete.mockResolvedValue({ content: '<div>{{ row["x"].value }}</div>' });
 
     await resolve({
       prompt: 'Change the colors',
       existingTemplate: '<div>{{ row["x"].value }}</div>',
-      hasExistingQuery: true,
+      esqlQueries: ['FROM logs'],
     });
 
     expect(mockEsqlQuery).not.toHaveBeenCalled();
@@ -54,15 +54,28 @@ describe('createCustomContentTemplateResolver — system prompt selection', () =
     expect(systemArg).not.toContain('Output ONLY valid HTML');
   });
 
-  it('does not sample ES when hasExistingQuery is true and esqlQuery is omitted', async () => {
+  it('asks both prompts for a root that fills the frame', async () => {
     mockChatComplete.mockResolvedValue({ content: '<div>ok</div>' });
 
-    await resolve({ prompt: 'Restyle', hasExistingQuery: true });
+    await resolve({ prompt: 'Restyle', esqlQueries: ['FROM logs'] });
+    await resolve({ prompt: 'A banner' });
+
+    for (const [{ system }] of mockChatComplete.mock.calls) {
+      expect(system).toContain('FRAME FILL');
+      expect(system).toContain('flex: 1');
+      expect(system).toContain('clamp()');
+    }
+  });
+
+  it('does not sample ES when the query is not changing', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>ok</div>' });
+
+    await resolve({ prompt: 'Restyle', esqlQueries: ['FROM logs'] });
 
     expect(mockEsqlQuery).not.toHaveBeenCalled();
   });
 
-  it('uses the static system prompt when neither esqlQuery nor hasExistingQuery is set', async () => {
+  it('uses the static system prompt for a panel with no queries', async () => {
     mockChatComplete.mockResolvedValue({ content: '<div>hello</div>' });
 
     await resolve({ prompt: 'Show a KPI card' });
@@ -126,7 +139,7 @@ describe('createCustomContentTemplateResolver — output validation', () => {
     const retryMessages = mockChatComplete.mock.calls[1][0].messages;
     expect(retryMessages).toHaveLength(3);
     expect(retryMessages[1]).toMatchObject({ content: '<div>{% if true %}Hello</div>' });
-    expect(retryMessages[2].content).toContain('not valid Liquid');
+    expect(retryMessages[2].content).toContain('invalid Liquid syntax');
   });
 
   it('throws when the corrected template is still not valid Liquid', async () => {
@@ -229,9 +242,9 @@ describe('createCustomContentTemplateResolver — ES|QL sampling failures', () =
   ])('fails with a cause-specific message on %s', async (_label, error, expected) => {
     mockEsqlQuery.mockRejectedValue(error);
 
-    await expect(resolve({ prompt: 'Show revenue', esqlQuery: 'FROM logs' })).rejects.toThrow(
-      expected
-    );
+    await expect(
+      resolve({ prompt: 'Show revenue', esqlQueries: ['FROM logs'], changedQueries: [true] })
+    ).rejects.toThrow(expected);
     expect(mockChatComplete).not.toHaveBeenCalled();
   });
 
@@ -239,14 +252,15 @@ describe('createCustomContentTemplateResolver — ES|QL sampling failures', () =
     mockEsqlQuery.mockResolvedValue({ columns: [{ name: 'count', type: 'long' }], values: [] });
 
     await expect(
-      resolve({ prompt: 'Show revenue', esqlQuery: 'FROM logs' })
+      resolve({ prompt: 'Show revenue', esqlQueries: ['FROM logs'], changedQueries: [true] })
     ).resolves.toMatchObject({ template: '<div>ok</div>' });
   });
 
   it('binds ?_tstart and ?_tend when sampling a time-picker query', async () => {
     await resolve({
       prompt: 'Show revenue',
-      esqlQuery: 'FROM logs | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend',
+      esqlQueries: ['FROM logs | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend'],
+      changedQueries: [true],
     });
 
     expect(mockEsqlQuery).toHaveBeenCalledWith(
@@ -264,7 +278,12 @@ describe('createCustomContentTemplateResolver — ES|QL sampling failures', () =
     ];
 
     it('binds the control values the query uses', async () => {
-      await resolve({ prompt: 'Show hits', esqlQuery: usesHost, esqlVariables });
+      await resolve({
+        prompt: 'Show hits',
+        esqlQueries: [usesHost],
+        changedQueries: [true],
+        esqlVariables,
+      });
 
       expect(mockEsqlQuery).toHaveBeenCalledWith(
         expect.objectContaining({ params: [{ host: 'web-1' }] })
@@ -274,8 +293,10 @@ describe('createCustomContentTemplateResolver — ES|QL sampling failures', () =
     it('binds the time range and the control values together', async () => {
       await resolve({
         prompt: 'Show hits',
-        esqlQuery:
+        esqlQueries: [
           'FROM logs | WHERE @timestamp >= ?_tstart AND host.name == ?host | STATS hits = COUNT(*)',
+        ],
+        changedQueries: [true],
         esqlVariables,
       });
 
@@ -287,9 +308,9 @@ describe('createCustomContentTemplateResolver — ES|QL sampling failures', () =
     it('is unchanged for a query that uses a control when no values were provided', async () => {
       mockEsqlQuery.mockRejectedValue(new Error('Unknown query parameter [host]'));
 
-      await expect(resolve({ prompt: 'Show hits', esqlQuery: usesHost })).rejects.toThrow(
-        /Could not sample/
-      );
+      await expect(
+        resolve({ prompt: 'Show hits', esqlQueries: [usesHost], changedQueries: [true] })
+      ).rejects.toThrow(/Could not sample/);
       expect(mockEsqlQuery).toHaveBeenCalledWith(
         expect.not.objectContaining({ params: expect.anything() })
       );
@@ -299,7 +320,7 @@ describe('createCustomContentTemplateResolver — ES|QL sampling failures', () =
       await resolve({
         prompt: 'Restyle',
         existingTemplate: '<div/>',
-        hasExistingQuery: true,
+        esqlQueries: ['FROM logs'],
         esqlVariables,
       });
 
@@ -308,10 +329,382 @@ describe('createCustomContentTemplateResolver — ES|QL sampling failures', () =
   });
 
   it('sends no params for a query without time parameters', async () => {
-    await resolve({ prompt: 'Show revenue', esqlQuery: 'FROM logs' });
+    await resolve({ prompt: 'Show revenue', esqlQueries: ['FROM logs'], changedQueries: [true] });
 
     expect(mockEsqlQuery).toHaveBeenCalledWith(
       expect.not.objectContaining({ params: expect.anything() })
+    );
+  });
+});
+
+// A query that is not changing is not run, since the template that already reads it describes it. The
+// model is given its text; a query that is new or changing is run too, so it gets its real columns.
+describe('createCustomContentTemplateResolver — several queries', () => {
+  const resolve = createCustomContentTemplateResolver({ modelProvider, esClient, logger });
+
+  const columnsFor = (name: string) => ({ columns: [{ name, type: 'long' }], values: [[1]] });
+  const contentOf = (call = 0): string => mockChatComplete.mock.calls[call][0].messages[0].content;
+
+  beforeEach(() => {
+    mockChatComplete.mockResolvedValue({ content: '<div>ok</div>' });
+  });
+
+  it('runs none of the queries when refining a template whose queries are not changing', async () => {
+    await resolve({
+      prompt: 'Restyle',
+      existingTemplate: '<div>{{ queries[1].rows.size }}</div>',
+      esqlQueries: ['FROM main', 'FROM a', 'FROM b'],
+    });
+
+    expect(mockEsqlQuery).not.toHaveBeenCalled();
+    expect(mockChatComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the model the text of every query, and names how the template reads each', async () => {
+    await resolve({
+      prompt: 'Restyle',
+      existingTemplate: '<div/>',
+      esqlQueries: ['FROM main', 'FROM a | STATS n = COUNT()', 'FROM b'],
+    });
+
+    const content = contentOf();
+    expect(content).toContain(
+      "queries[1] — the template reads this query's rows as queries[1].rows"
+    );
+    expect(content).toContain('FROM a | STATS n = COUNT()');
+    expect(content).toContain('queries[2]');
+    expect(content).toContain('FROM b');
+    expect(content).toContain('(not changing)');
+    // The first query is read as `rows`, which the template already shows; it is not repeated.
+    expect(content).not.toContain('FROM main');
+  });
+
+  it('runs only the main query when it is the one changing, and gives the others as text', async () => {
+    mockEsqlQuery.mockResolvedValue(columnsFor('total'));
+
+    await resolve({
+      prompt: 'Show it',
+      esqlQueries: ['FROM main', 'FROM a', 'FROM b'],
+      changedQueries: [true],
+    });
+
+    expect(mockEsqlQuery).toHaveBeenCalledTimes(1);
+    expect(mockEsqlQuery.mock.calls[0][0].query).toContain('FROM main');
+    const content = contentOf();
+    expect(content).toContain('total (long)');
+    expect(content).toContain('FROM a');
+    expect(content).toContain('FROM b');
+  });
+
+  it('runs every query that is changing, all at once, and gives the model their columns', async () => {
+    mockEsqlQuery
+      .mockResolvedValueOnce(columnsFor('total'))
+      .mockResolvedValueOnce(columnsFor('host_count'));
+
+    await resolve({
+      prompt: 'Show it',
+      esqlQueries: ['FROM main', 'FROM a', 'FROM b'],
+      changedQueries: [true, false, true],
+    });
+
+    expect(mockEsqlQuery.mock.calls.map(([{ query }]) => query.split('\n')[0])).toEqual([
+      'FROM main',
+      'FROM b',
+    ]);
+    const content = contentOf();
+    expect(content).toContain('total (long)');
+    expect(content).toContain('host_count (long)');
+    expect(content).toContain('queries[2]');
+    // The one that is not changing stays text only.
+    expect(content).toContain(
+      "queries[1] — the template reads this query's rows as queries[1].rows (not changing)"
+    );
+  });
+
+  it('shows only the start of the text of a very long query after the first, even on a restyle', async () => {
+    await resolve({
+      prompt: 'Restyle',
+      existingTemplate: '<div>{{ queries[1].rows.size }}</div>',
+      esqlQueries: ['FROM main', `FROM a | WHERE x IN (${'1, '.repeat(50000)})`],
+      changedQueries: [false, false],
+    });
+
+    const content = contentOf();
+    expect(content).toContain('(truncated)');
+    expect(content.length).toBeLessThan(15000);
+  });
+
+  it('shows a query that fits in full', async () => {
+    await resolve({
+      prompt: 'Restyle',
+      existingTemplate: '<div>{{ queries[1].rows.size }}</div>',
+      esqlQueries: ['FROM main', 'FROM metrics | LIMIT 5'],
+      changedQueries: [false, false],
+    });
+
+    expect(contentOf()).toContain('FROM metrics | LIMIT 5');
+    expect(contentOf()).not.toContain('(truncated)');
+  });
+
+  it('gives the columns of a changing query after the first even when the first is not changing', async () => {
+    mockEsqlQuery.mockResolvedValue(columnsFor('p95'));
+
+    await resolve({
+      prompt: 'Add the p95 to the second table',
+      existingTemplate: '<div>{{ queries[1].rows.size }}</div>',
+      esqlQueries: ['FROM main', 'FROM a | STATS p95 = PERCENTILE(x, 95)'],
+      changedQueries: [false, true],
+    });
+
+    expect(mockEsqlQuery).toHaveBeenCalledTimes(1);
+    expect(contentOf()).toContain('p95 (long)');
+    expect(contentOf()).toContain('Update instructions: Add the p95 to the second table');
+  });
+
+  it('still tells the model about a changing later query when there is no template yet', async () => {
+    mockEsqlQuery.mockResolvedValue(columnsFor('p95'));
+
+    await resolve({
+      prompt: 'Show the p95',
+      esqlQueries: ['FROM main', 'FROM a | STATS p95 = PERCENTILE(x, 95)'],
+      changedQueries: [false, true],
+    });
+
+    expect(contentOf()).toContain('Show the p95');
+    expect(contentOf()).toContain('p95 (long)');
+  });
+
+  it('names the query that cannot be sampled when the panel has several, and not otherwise', async () => {
+    mockEsqlQuery.mockRejectedValue(new Error('socket hang up'));
+
+    await expect(
+      resolve({ prompt: 'x', esqlQueries: ['FROM main', 'FROM a'], changedQueries: [false, true] })
+    ).rejects.toThrow(/^Query 2 \(queries\[1\]\): Could not sample.*socket hang up/);
+    await expect(
+      resolve({ prompt: 'x', esqlQueries: ['FROM main'], changedQueries: [true] })
+    ).rejects.toThrow(/^Could not sample.*socket hang up/);
+    expect(mockChatComplete).not.toHaveBeenCalled();
+  });
+
+  it('teaches the model about queries[n] only when the panel has additional queries', async () => {
+    mockEsqlQuery.mockResolvedValue(columnsFor('hits'));
+
+    await resolve({ prompt: 'Show it', esqlQueries: ['FROM main'], changedQueries: [true] });
+    expect(mockChatComplete.mock.calls[0][0].system).not.toContain('MULTIPLE QUERIES');
+
+    await resolve({
+      prompt: 'Show it',
+      esqlQueries: ['FROM main', 'FROM a'],
+      changedQueries: [true],
+    });
+    const system: string = mockChatComplete.mock.calls[1][0].system;
+    expect(system).toContain('MULTIPLE QUERIES');
+    expect(system).toContain('queries[1]');
+    expect(system).toContain('Keep every existing reference to queries[n]');
+  });
+
+  it('gives the guidance to a style-only refinement too, which is what keeps the references', async () => {
+    await resolve({
+      prompt: 'Restyle',
+      existingTemplate: '<div>{{ queries[1].rows.size }}</div>',
+      esqlQueries: ['FROM main', 'FROM a'],
+    });
+
+    expect(mockChatComplete.mock.calls[0][0].system).toContain('MULTIPLE QUERIES');
+    const content: string = mockChatComplete.mock.calls[0][0].messages[0].content;
+    expect(content).toContain('Current template');
+  });
+
+  // The prompt of a panel with one query must stay what it was: nothing about `queries` until the
+  // panel actually has more than one.
+  it('does not mention queries[n] in the system prompt of a single-query panel', async () => {
+    mockEsqlQuery.mockResolvedValue(columnsFor('hits'));
+
+    await resolve({ prompt: 'Show it', esqlQueries: ['FROM main'], changedQueries: [true] });
+    await resolve({ prompt: 'Restyle', existingTemplate: '<div/>', esqlQueries: ['FROM main'] });
+
+    for (const [{ system }] of mockChatComplete.mock.calls) {
+      expect(system).not.toContain('queries');
+    }
+  });
+
+  it('does not change what a single-query panel sends to the model', async () => {
+    mockEsqlQuery.mockResolvedValue(columnsFor('hits'));
+
+    await resolve({ prompt: 'Show it', esqlQueries: ['FROM main'], changedQueries: [true] });
+
+    const content: string = mockChatComplete.mock.calls[0][0].messages[0].content;
+    expect(content).not.toContain('further queries');
+    expect(content).toContain('Data schema:');
+  });
+});
+
+describe('createCustomContentTemplateResolver — removed queries', () => {
+  const resolve = createCustomContentTemplateResolver({ modelProvider, esClient, logger });
+  const contentOf = (call = 0): string => mockChatComplete.mock.calls[call][0].messages[0].content;
+  const DATA_TEMPLATE = '<div>{% for row in rows %}{{ row["c"].value }}{% endfor %}</div>';
+
+  it('tells the model a panel left without queries is plain HTML, and sends no empty instructions', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>Requests</div>' });
+
+    await resolve({ prompt: '', existingTemplate: DATA_TEMPLATE, removedQueries: [0] });
+
+    const content = contentOf();
+    expect(content).toContain('STATIC PANEL');
+    expect(content).toContain('Liquid is not rendered');
+    expect(content).not.toContain('Update instructions');
+    expect(content).not.toContain('QUERIES REMOVED');
+  });
+
+  it('keeps the instructions next to the note when there is a prompt', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>Requests</div>' });
+
+    await resolve({ prompt: 'Keep the title', existingTemplate: DATA_TEMPLATE });
+
+    expect(contentOf()).toContain('STATIC PANEL');
+    expect(contentOf()).toContain('Update instructions: Keep the title');
+  });
+
+  it('names the removed query and how the later ones are read now', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>{{ rows.size }}</div>' });
+
+    await resolve({
+      prompt: '',
+      esqlQueries: ['FROM second', 'FROM third'],
+      changedQueries: [false, false],
+      removedQueries: [0],
+      movedQueries: [
+        { from: 1, to: 0 },
+        { from: 2, to: 1 },
+      ],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    const content = contentOf();
+    expect(content).toContain('QUERIES REMOVED');
+    expect(content).toContain('names below are the ones the CURRENT template uses');
+    expect(content).toContain('The query read as `rows`, `max` or `queries[0]` was removed');
+    expect(content).toContain(
+      'The query read as `queries[1]` (and its `.rows` and `.max`) is now read as `rows` / `max`'
+    );
+    expect(content).toContain(
+      'The query read as `queries[2]` (and its `.rows` and `.max`) is now read as `queries[1]`'
+    );
+    expect(content).not.toContain('is a new or changed query');
+    expect(content).not.toContain('STATIC PANEL');
+  });
+
+  it('says when a freed name now belongs to a new query, so its section is not deleted', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>{{ rows.size }}</div>' });
+
+    await resolve({
+      prompt: 'Show the status codes instead of the hosts',
+      esqlQueries: ['FROM main', 'FROM codes'],
+      changedQueries: [false, true],
+      removedQueries: [1],
+      movedQueries: [],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(contentOf()).toContain(
+      'After this edit `queries[1]` is a new or changed query, described in this request, not the removed one'
+    );
+  });
+
+  it('lets the multi-query rules give way to removals the request describes', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>{{ rows.size }}</div>' });
+
+    await resolve({
+      prompt: '',
+      esqlQueries: ['FROM main', 'FROM third'],
+      changedQueries: [false, false],
+      removedQueries: [1],
+      movedQueries: [{ from: 2, to: 1 }],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(mockChatComplete.mock.calls[0][0].system).toContain(
+      'unless the user asks to remove it or the request says queries were removed or moved'
+    );
+  });
+
+  it('asks the model to use a changed later query even without a prompt', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>{{ rows.size }}</div>' });
+
+    await resolve({
+      prompt: '',
+      esqlQueries: ['FROM main', 'FROM codes'],
+      changedQueries: [false, true],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(contentOf()).toContain('Update the template to use the changed queries described above');
+    expect(contentOf()).not.toContain('Update instructions');
+  });
+
+  it('says nothing about removals on an edit that removed nothing', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>{{ rows.size }}</div>' });
+
+    await resolve({
+      prompt: 'Restyle',
+      esqlQueries: ['FROM logs'],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(contentOf()).not.toContain('QUERIES REMOVED');
+    expect(contentOf()).not.toContain('STATIC PANEL');
+  });
+
+  it('asks once more when a panel that lost its queries gets Liquid back, then rejects it', async () => {
+    mockChatComplete
+      .mockResolvedValueOnce({ content: DATA_TEMPLATE })
+      .mockResolvedValueOnce({ content: '<div>Requests</div>' });
+
+    const { template } = await resolve({
+      prompt: '',
+      existingTemplate: DATA_TEMPLATE,
+      removedQueries: [0],
+    });
+
+    expect(template).toBe('<div>Requests</div>');
+    const retryMessages = mockChatComplete.mock.calls[1][0].messages;
+    expect(retryMessages[retryMessages.length - 1].content).toContain('shown as plain HTML');
+
+    mockChatComplete.mockResolvedValue({ content: DATA_TEMPLATE });
+    await expect(
+      resolve({ prompt: '', existingTemplate: DATA_TEMPLATE, removedQueries: [0] })
+    ).rejects.toThrow('Generated template was rejected: the panel has no query');
+  });
+
+  it('keeps a new static panel that shows Liquid as text, since it never had data', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<code>{{ rows.size }}</code>' });
+
+    const { template } = await resolve({ prompt: 'Show the Liquid syntax for a row count' });
+
+    expect(template).toBe('<code>{{ rows.size }}</code>');
+    expect(mockChatComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks once more when the template reads a query the panel no longer has', async () => {
+    mockChatComplete
+      .mockResolvedValueOnce({
+        content: '{% for r in queries[1].rows %}{{ r.host.value }}{% endfor %}',
+      })
+      .mockResolvedValueOnce({ content: '{% for r in rows %}{{ r.host.value }}{% endfor %}' });
+
+    const { template } = await resolve({
+      prompt: '',
+      esqlQueries: ['FROM hosts'],
+      changedQueries: [false],
+      removedQueries: [0],
+      movedQueries: [{ from: 1, to: 0 }],
+      existingTemplate: DATA_TEMPLATE,
+    });
+
+    expect(template).toBe('{% for r in rows %}{{ r.host.value }}{% endfor %}');
+    const retryMessages = mockChatComplete.mock.calls[1][0].messages;
+    expect(retryMessages[retryMessages.length - 1].content).toContain(
+      'it reads queries[1], but the panel has only 1 query'
     );
   });
 });

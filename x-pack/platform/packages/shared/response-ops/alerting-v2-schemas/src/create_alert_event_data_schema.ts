@@ -7,6 +7,7 @@
 
 import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
 import { ALERT_EPISODE_STATUS } from './alert_action_schema';
+import { tagsSchema } from './common';
 import {
   ID_MAX_LENGTH,
   MAX_ALERT_EVENT_DATA_KEYS,
@@ -31,15 +32,18 @@ const externalAlertStatusSchema = lazySchema(() =>
 
 const RESERVED_SOURCE_PREFIX = 'elastic';
 
-const sourceSchema = lazySchema(() =>
-  z
-    .string()
-    .min(1)
-    .max(ID_MAX_LENGTH)
-    .refine((v) => !v.startsWith(RESERVED_SOURCE_PREFIX), {
-      message:
-        'source cannot start with "elastic" — this prefix is reserved for Elastic-produced events.',
-    })
+/** The shape of a source, without the reserved-prefix rule. Internal callers use this one. */
+export const eventSourceSchema = lazySchema(() => z.string().min(1).max(ID_MAX_LENGTH));
+
+/**
+ * Shared by Create Alert and Create Signal so both apply the same source rules on the
+ * external surface (the workflow steps).
+ */
+export const externalEventSourceSchema = lazySchema(() =>
+  eventSourceSchema.refine((v) => !v.startsWith(RESERVED_SOURCE_PREFIX), {
+    message:
+      'source cannot start with "elastic" — this prefix is reserved for Elastic-produced events.',
+  })
 );
 
 /**
@@ -51,10 +55,10 @@ const sourceSchema = lazySchema(() =>
  * identity uses `fingerprint` or `rule_id` instead.
  *
  * Display name / backlink are not first-class request fields — callers who
- * want them put `rule_name` / `alert_url` inside `data`. The UI reads those
+ * want them put `rule_name` / `source_alert_url` inside `data`. The UI reads those
  * keys when present.
  */
-const createAlertEventBodyBaseObjectSchema = lazySchema(() =>
+export const createAlertEventBodyBaseObjectSchema = lazySchema(() =>
   z
     .object({
       // At least one of fingerprint / fingerprint_fields / rule_id is required
@@ -110,7 +114,14 @@ const refineIdentityFields = (
 export const createAlertEventDataSchema = lazySchema(() =>
   createAlertEventBodyBaseObjectSchema
     .extend({
-      source: sourceSchema,
+      source: externalEventSourceSchema,
+      routing: z
+        .object({
+          tags: tagsSchema.min(1).describe('Routing tags stored on this alert event.'),
+        })
+        .strict()
+        .optional()
+        .describe('Action-policy routing tags. Omit to leave routing unset.'),
     })
     .strict()
     .superRefine(refineIdentityFields)

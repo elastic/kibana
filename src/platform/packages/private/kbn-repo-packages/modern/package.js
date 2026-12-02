@@ -194,10 +194,13 @@ class Package {
     const example = dir.startsWith('examples/') || dir.startsWith('x-pack/examples/');
     const testPlugin =
       dir.startsWith('src/platform/test/') ||
+      dir.startsWith('src/platform/test_plugins/') ||
       dir.startsWith('x-pack/platform/test/') ||
+      dir.startsWith('x-pack/platform/test_plugins/') ||
       dir.startsWith('x-pack/solutions/search/test/') ||
       dir.startsWith('x-pack/solutions/observability/test/') ||
-      dir.startsWith('x-pack/solutions/security/test/');
+      dir.startsWith('x-pack/solutions/security/test/') ||
+      dir.startsWith('x-pack/solutions/security/test_plugins/');
     return {
       oss,
       example,
@@ -244,7 +247,7 @@ class Package {
           `Detected unknown group: ${group}, this module's definition of KIBANA_SOLUTIONS is probably outdated.`
         );
       }
-      visibility = isSolution ? 'private' : this.manifest.visibility ?? 'shared';
+      visibility = isSolution ? 'private' : (this.manifest.visibility ?? 'shared');
     }
 
     return { group, visibility };

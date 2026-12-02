@@ -6,25 +6,30 @@
  */
 
 import React from 'react';
-import * as t from 'io-ts';
-import type { RouteMap } from '@kbn/typed-react-router-config';
 import { createRouter, Outlet } from '@kbn/typed-react-router-config';
-import { applicationSourceRt, DEFAULT_APPLICATION_SOURCE } from './utils/application_source';
 import { DigitalExperienceLayout } from './application/digital_experience_layout';
 import { useDigitalExperienceParams } from './hooks/use_digital_experience_params';
-import type { ApplicationTabId } from './pages/application_details/application_page';
+import type { ApplicationTabId, ReportTemplateId } from '../common/types/applications';
 import { ApplicationPage } from './pages/application_details/application_page';
+import { FrustrationPage } from './pages/frustration/frustration_page';
 import { ApplicationsListPage } from './pages/applications_list/applications_list_page';
 import { SessionDetailPage } from './pages/session_detail/session_detail_page';
-import { overviewFiltersQueryProps } from './utils/overview_filters_query';
-import { sessionsListQueryRt } from './utils/sessions_list_query';
+import { createDigitalExperienceRoutes, type DigitalExperienceRoutes } from './route_definitions';
 
-function ApplicationRoute({ tab }: { tab: ApplicationTabId }) {
+function ApplicationRoute({ tab, report }: { tab: ApplicationTabId; report?: ReportTemplateId }) {
   const {
     path: { serviceName },
-    query: { source },
+    query: { source, applicationType },
   } = useDigitalExperienceParams('/{serviceName}');
-  return <ApplicationPage serviceName={serviceName} source={source} selectedTab={tab} />;
+  return (
+    <ApplicationPage
+      serviceName={serviceName}
+      source={source}
+      applicationType={applicationType}
+      selectedTab={tab}
+      report={report}
+    />
+  );
 }
 
 function SessionDetailRoute() {
@@ -34,60 +39,29 @@ function SessionDetailRoute() {
   return <SessionDetailPage serviceName={serviceName} sessionId={sessionId} />;
 }
 
-// The router validates the query: an invalid value is replaced in the URL by the route's default,
-// or removed when it has none (`RouteSelfHealErrorBoundary`, part of `RouterProvider`).
-const digitalExperienceRoutes = {
-  '/': {
-    element: <DigitalExperienceLayout />,
-    // Kept in the URL by `useSyncTimeRange`; the list's filters by `useQueryParam` (all when unset).
-    params: t.type({
-      query: t.partial({
-        rangeFrom: t.string,
-        rangeTo: t.string,
-        environment: t.string,
-        sourceFilter: applicationSourceRt,
-        // The Overview's filters, which the Sessions tab shares in part; kept by `useOverviewFilters`.
-        ...overviewFiltersQueryProps,
-      }),
-    }),
-    children: {
-      '/{serviceName}': {
-        element: <Outlet />,
-        params: t.type({
-          path: t.type({ serviceName: t.string }),
-          query: t.type({ source: applicationSourceRt }),
-        }),
-        // Links without a source open the Classic Overview.
-        defaults: { query: { source: DEFAULT_APPLICATION_SOURCE } },
-        children: {
-          '/{serviceName}/sessions/{sessionId}': {
-            element: <SessionDetailRoute />,
-            // The list's state too, so the Sessions breadcrumb leads back to the same list.
-            params: t.type({ path: t.type({ sessionId: t.string }), query: sessionsListQueryRt }),
-          },
-          '/{serviceName}/sessions': {
-            element: <ApplicationRoute tab="sessions" />,
-            // Kept in the URL by `useSessionsListQuery`, so a link or reload shows the same list.
-            params: t.type({ query: sessionsListQueryRt }),
-          },
-          '/{serviceName}/errors': {
-            element: <ApplicationRoute tab="errors" />,
-          },
-          '/{serviceName}/network': {
-            element: <ApplicationRoute tab="network" />,
-          },
-          '/{serviceName}': {
-            element: <ApplicationRoute tab="overview" />,
-          },
-        },
-      },
-      '/': {
-        element: <ApplicationsListPage />,
-      },
-    },
-  },
-} satisfies RouteMap;
+function FrustrationRoute() {
+  const {
+    path: { serviceName },
+    query: { source },
+  } = useDigitalExperienceParams('/{serviceName}/frustration');
+  return <FrustrationPage serviceName={serviceName} source={source} />;
+}
 
-export type DigitalExperienceRoutes = typeof digitalExperienceRoutes;
+const digitalExperienceRoutes = createDigitalExperienceRoutes({
+  layout: <DigitalExperienceLayout />,
+  applicationOutlet: <Outlet />,
+  sessionDetail: <SessionDetailRoute />,
+  frustration: <FrustrationRoute />,
+  sessions: <ApplicationRoute tab="sessions" />,
+  errors: <ApplicationRoute tab="errors" />,
+  network: <ApplicationRoute tab="network" />,
+  reportsScorecard: <ApplicationRoute tab="reports" report="scorecard" />,
+  reports: <ApplicationRoute tab="reports" />,
+  crashes: <ApplicationRoute tab="crashes" />,
+  overview: <ApplicationRoute tab="overview" />,
+  applicationsList: <ApplicationsListPage />,
+});
+
+export type { DigitalExperienceRoutes };
 
 export const digitalExperienceRouter = createRouter(digitalExperienceRoutes);

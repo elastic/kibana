@@ -29,6 +29,7 @@ const mockSpaces = createMockSpaces();
 const mockDefaultQuery = 'FROM .rule-events | WHERE type == "alert"';
 
 jest.mock('@kbn/alerting-v2-common-queries', () => ({
+  ...jest.requireActual('@kbn/alerting-v2-common-queries'),
   buildEpisodesBaseQuery: jest.fn().mockReturnValue({
     print: jest.fn().mockReturnValue('FROM .rule-events | WHERE type == "alert"'),
   }),
@@ -210,7 +211,16 @@ describe('useAlertingEpisodesDataView', () => {
 
     beforeEach(() => {
       fields.length = 0;
+      Object.assign(fallbackDataView, { timeFieldName: undefined });
       mockGetESQLAdHocDataview.mockResolvedValue(fallbackDataView);
+    });
+
+    it('declares @timestamp as the time field so the grid and histogram treat it as one', async () => {
+      const { result } = renderHook(() => useAlertingEpisodesDataView({ services }), { wrapper });
+
+      await waitFor(() => expect(result.current).toBe(fallbackDataView));
+
+      expect(fallbackDataView.timeFieldName).toBe('@timestamp');
     });
 
     it('skips field and time field fetching', async () => {
