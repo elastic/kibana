@@ -767,6 +767,24 @@ describe('ConversationInput', () => {
         expect(mockHandlePasteImage).not.toHaveBeenCalled();
       });
 
+      it('refuses an image paste before the run can be steered', () => {
+        mockedUseConversationStream.mockReturnValue({
+          pendingMessage: undefined,
+          isResuming: false,
+          isResponseLoading: true,
+          canCancel: false,
+        } as never);
+        renderInput(<ConversationInput />);
+
+        const pasted = mockEditorProps.onPasteFile?.(
+          new File([''], 'shot.png', { type: 'image/png' })
+        );
+
+        expect(pasted).toBeUndefined();
+        expect(addErrorToast).toHaveBeenCalledTimes(1);
+        expect(mockHandlePasteFile).not.toHaveBeenCalled();
+      });
+
       it('keeps the draft and refuses the steer when it holds a pasted image', () => {
         editorController.getPlaceholderNames.mockReturnValueOnce(['shot.png']);
         renderInput(<ConversationInput />);
