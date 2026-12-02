@@ -534,7 +534,10 @@ writes to or from traces.
   each turn they belong to from all its events. A turn that continues after a run is read again,
   whole, by a later run. Reasoning and meta events are left out of a transcript, and a turn
   nobody said anything in is skipped. Events saved in the last 5 minutes wait for the next run,
-  by default, so a turn still running is not read half way.
+  by default, so a turn still running is not read half way. The read returns the batches as
+  references to their turns, not their transcripts: each batch workflow loads its own with
+  `context-engine.loadSessionTranscripts`, so a run carries no more than one batch of transcripts
+  between steps, and a read returns at most 100 batches, ending earlier when its turns would make more.
 
 Both steps read as the internal user once they check that the workflow user can read AI
 indices in the space, and the memories they return are visible to the space, not to the user

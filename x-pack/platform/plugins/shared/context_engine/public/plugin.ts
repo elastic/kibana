@@ -25,6 +25,7 @@ import type { ContextEngineAppChromeAdapter } from './app_chrome_adapter';
 import {
   registerMaintenanceStepDefinitions,
   registerSessionMemoryStepDefinitions,
+  registerSessionTranscriptStepDefinitions,
   registerStepDefinitions,
 } from './step_types';
 import type {
@@ -69,6 +70,7 @@ export class ContextEnginePlugin implements Plugin<
     );
     registerMaintenanceStepDefinitions(setupDeps.workflowsExtensions);
     registerSessionMemoryStepDefinitions(setupDeps.workflowsExtensions);
+    registerSessionTranscriptStepDefinitions(setupDeps.workflowsExtensions);
 
     this.setupAgentBuilderStart(core);
     registerStepDefinitions({

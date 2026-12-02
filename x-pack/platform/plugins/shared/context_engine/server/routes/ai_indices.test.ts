@@ -296,7 +296,7 @@ describe('ai indices routes', () => {
     dreamingScheduleService = {
       reconcile: jest.fn().mockResolvedValue(undefined),
       remove: jest.fn().mockResolvedValue(undefined),
-      upgradeInstalled: jest.fn().mockResolvedValue(undefined),
+      installMissingBatchWorkflows: jest.fn().mockResolvedValue(undefined),
       getWorkflowIds: jest.fn().mockReturnValue([]),
       run: jest.fn(),
     };

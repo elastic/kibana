@@ -100,11 +100,11 @@ export interface DreamingScheduleService {
   }): Promise<void>;
   /**
    * Installs the dreaming and relationships batch workflows that an installed workflow lacks, from
-   * the values it was installed with, then upgrades the installed workflows of the plugin to their
-   * current versions. The batch workflows come first so no upgraded workflow runs without one.
-   * A batch workflow that is already installed is left as it is.
+   * the values it was installed with. A batch workflow that is already installed is left as it is.
+   * Rejects when an install fails, so a caller can hold back the upgrade of the workflows that run
+   * them.
    */
-  upgradeInstalled(): Promise<void>;
+  installMissingBatchWorkflows(): Promise<void>;
   /** Removes the dreaming and maintenance workflows of an AI index. */
   remove(params: { aiIndexId: string; spaceId: string; request: KibanaRequest }): Promise<void>;
   /** Ids of attached dreaming workflows, or empty when dreaming is off. */
@@ -497,7 +497,7 @@ export const createDreamingScheduleService = ({
       }
     },
 
-    async upgradeInstalled() {
+    async installMissingBatchWorkflows() {
       const client = await getManagedWorkflowsClient();
       const states = await pRetry(() => client.listInstalledWorkflowStates(), {
         retries: LISTING_RETRIES,
@@ -521,7 +521,6 @@ export const createDreamingScheduleService = ({
           values,
         });
       }
-      await client.ready();
     },
 
     async remove({ aiIndexId, spaceId, request }) {
