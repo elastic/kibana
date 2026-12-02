@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { mobilePanelRangeQuery } from './crash_rate';
 import { mobilePanelQuery } from './filters';
 import {
   OTHER_RELEASE_KEY,
@@ -13,6 +14,9 @@ import {
   withReleaseStats,
   withReleasesSeen,
 } from './releases';
+
+const START = Date.parse('2021-01-18T12:00:00.000Z');
+const END = Date.parse('2021-01-18T13:00:00.000Z');
 
 // A new query each time: `pipe` adds to the query it's called on.
 const query = () => mobilePanelQuery({ serviceName: 'shop-mobile', release: '2.0.0' });
@@ -23,18 +27,29 @@ describe('release queries', () => {
     expect(withReleaseStats(query(), 6).print('basic')).toContain('!= ""');
   });
 
-  it('ranks the releases of the filtered documents with their KPIs and first document', () => {
+  it('ranks the releases of the filtered documents with their KPIs and first sighting', () => {
     const { query: esql, params } = withReleaseStats(query(), 6).toRequest();
 
     expect(esql).toContain('WHERE `service.name` == ?service_name');
     expect(esql).toContain('WHERE `service.version` == ?release');
     expect(esql).toContain('`service.version` IS NOT NULL');
     expect(esql).toContain('STATS sessions = COUNT_DISTINCT(');
-    expect(esql).toContain('first_seen = MIN(@timestamp) BY release = `service.version`');
+    expect(esql).toContain(
+      'first_seen = MIN(@timestamp) WHERE release_sighting BY release = `service.version`'
+    );
     expect(esql).toContain('SORT sessions DESC, release DESC | LIMIT 6');
     expect(params).toEqual(
       expect.arrayContaining([{ service_name: 'shop-mobile' }, { release: '2.0.0' }])
     );
+  });
+
+  it('reads the release in an EDOT iOS crash report once, for both the attribution and the sighting', () => {
+    const esql = withReleaseStats(
+      mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END),
+      6
+    ).toRequest().query;
+
+    expect(esql.split('LIKE "Incident Identifier:*"')).toHaveLength(2);
   });
 
   it('counts every release but the top ones together for "Other"', () => {
@@ -56,6 +71,9 @@ describe('release queries', () => {
     }).toRequest().query;
 
     expect(esql).toContain('release_group = CASE(`service.version` IN ("2.0.0", "1.9.0"),');
+    expect(esql).toContain(
+      'crashed_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE (event_name IN ("app.crash", "crash"))'
+    );
     expect(esql).toContain('BY bucket = TBUCKET(30 seconds), release_group');
     expect(esql).toContain('SORT bucket ASC | LIMIT 10000');
   });

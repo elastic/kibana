@@ -29,7 +29,15 @@ type OverviewFilterName =
   | 'pageContains';
 
 /** The KPIs of the mobile page's row. */
-type MobileKpi = 'Sessions' | 'Users' | 'ErrorRate' | 'ColdStart' | 'WarmStart';
+type MobileKpi =
+  | 'Sessions'
+  | 'Users'
+  | 'CrashRate'
+  | 'CrashFreeSessions'
+  | 'CrashFreeUsers'
+  | 'ErrorRate'
+  | 'ColdStart'
+  | 'WarmStart';
 
 export class DigitalExperiencePage {
   public readonly mainContainer: Locator;
@@ -111,9 +119,11 @@ export class DigitalExperiencePage {
   public readonly mobileKpis: Locator;
   public readonly mobileReleaseHealth: Locator;
   public readonly mobileReleaseTable: Locator;
+  public readonly mobileReleaseCrashRateChart: Locator;
   public readonly mobileReleaseErrorRateChart: Locator;
   public readonly mobileReleaseAdoptionChart: Locator;
   public readonly mobileStability: Locator;
+  public readonly mobileCrashRateChart: Locator;
   public readonly mobileAnrsChart: Locator;
   public readonly mobileHangsChart: Locator;
   public readonly mobilePerformance: Locator;
@@ -234,6 +244,9 @@ export class DigitalExperiencePage {
     this.mobileKpis = page.getByTestId('digitalExperienceMobileKpis');
     this.mobileReleaseHealth = page.getByTestId('digitalExperienceMobileReleaseHealth');
     this.mobileReleaseTable = page.getByTestId('digitalExperienceMobileReleaseTable');
+    this.mobileReleaseCrashRateChart = page.getByTestId(
+      'digitalExperienceMobileReleaseCrashRateChart'
+    );
     this.mobileReleaseErrorRateChart = page.getByTestId(
       'digitalExperienceMobileReleaseErrorRateChart'
     );
@@ -241,6 +254,7 @@ export class DigitalExperiencePage {
       'digitalExperienceMobileReleaseAdoptionChart'
     );
     this.mobileStability = page.getByTestId('digitalExperienceMobileStability');
+    this.mobileCrashRateChart = page.getByTestId('digitalExperienceMobileCrashRateChart');
     this.mobileAnrsChart = page.getByTestId('digitalExperienceMobileAnrsChart');
     this.mobileHangsChart = page.getByTestId('digitalExperienceMobileHangsChart');
     this.mobilePerformance = page.getByTestId('digitalExperienceMobilePerformance');

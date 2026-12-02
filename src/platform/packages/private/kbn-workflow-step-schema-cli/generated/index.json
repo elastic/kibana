@@ -304,8 +304,10 @@
     "context-engine.gatherMaintenance",
     "context-engine.getDreamingStatus",
     "context-engine.getFeedbackContext",
+    "context-engine.loadSessionMemories",
     "context-engine.loadSessionTranscripts",
     "context-engine.readSessionMemories",
+    "context-engine.readSessionMemoryBatches",
     "context-engine.readSessionTranscripts",
     "context-engine.recordImprovements",
     "context-engine.recordMaintenanceRun",
@@ -1218,11 +1220,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "53229c23dd4b5cf0ae2c97d65fbfc089f54ec6f509f27e7b827fab8b3b6c6f46"
+      "sha256": "db6335ee540c7dbb881d92e84141bdd0cb751dc7f98ad300b298b16e2b3fb218"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "28f0893accfe71bb3fcb512f4c86cc6bfb7775558f38706bb770784beffb7e79"
+      "sha256": "8d1ea1496ae277593d5cdda7e4c23ce86d624aca2b7c49bad619355c82c61a92"
     }
   }
 }

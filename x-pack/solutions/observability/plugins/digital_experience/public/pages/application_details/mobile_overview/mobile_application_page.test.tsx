@@ -19,6 +19,7 @@ import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileOverview } from './mobile_overview';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
 import { useMobileReleases } from './release_health/use_mobile_releases';
+import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
@@ -38,6 +39,7 @@ jest.mock('../../../hooks/use_share_action');
 jest.mock('./use_mobile_discover_href');
 jest.mock('./use_mobile_kpis');
 jest.mock('./release_health/use_mobile_releases');
+jest.mock('./stability/use_mobile_crash_rate');
 jest.mock('./performance/use_mobile_app_starts');
 jest.mock('./stability/use_mobile_freezes');
 jest.mock('./mobile_overview', () => ({
@@ -65,6 +67,9 @@ const KPIS_STATE: MobileKpisState = {
     isPartial: false,
     sessions: { value: 4, previous: 2, delta: 2 },
     users: { value: 3, previous: 3, delta: 0 },
+    crashRate: { value: 0, previous: 0, delta: 0 },
+    crashFreeSessions: { value: 1, previous: 1, delta: 0 },
+    crashFreeUsers: { value: 1, previous: 1, delta: 0 },
     errorRate: { value: 0.25, previous: null, delta: null },
     coldStart: { value: 1800, previous: 1500, delta: 300, count: 42, previousCount: 30 },
     warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
@@ -230,10 +235,11 @@ describe('MobileApplicationPage', () => {
     expect(useMobileAppStarts).not.toHaveBeenCalled();
   });
 
-  it('runs no release health, freezes or app starts query on the Crashes tab', () => {
+  it('runs no release health, stability or app starts query on the Crashes tab', () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="crashes" />);
 
     expect(useMobileReleases).not.toHaveBeenCalled();
+    expect(useMobileCrashRate).not.toHaveBeenCalled();
     expect(useMobileFreezes).not.toHaveBeenCalled();
     expect(useMobileAppStarts).not.toHaveBeenCalled();
   });

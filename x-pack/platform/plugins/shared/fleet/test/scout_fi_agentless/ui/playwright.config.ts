@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { PREFIX } from '../../../flyout_v2/shared/test_ids';
-export const FLYOUT_LINK_TEST_ID = `${PREFIX}Link` as const;
+import { createPlaywrightConfig } from '@kbn/scout';
 
-/* Header Navigation */
+export default createPlaywrightConfig({ testDir: './tests', workers: 1 });
