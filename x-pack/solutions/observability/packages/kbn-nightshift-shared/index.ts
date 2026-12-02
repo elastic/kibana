@@ -136,6 +136,8 @@ export {
 
 export { toFromSourceQuery } from './src/sources/to_from_source_query';
 
+export { SOURCE_TIMESTAMP_FIELD, getTimestampColumnProblem } from './src/sources/timestamp_column';
+
 export {
   NIGHTSHIFT_USAGE_PARENT_ID,
   NIGHTSHIFT_USAGE_PRODUCT_FEATURE,
@@ -152,6 +154,8 @@ export {
 
 export { conditionToESQLFilterAst } from './src/condition_to_esql_filter';
 
+export { withTimeRange } from './src/with_time_range';
+
 export {
   DEFAULT_RUN_QUOTA_TIME_ZONE,
   MAX_RUN_LIMIT,
@@ -167,6 +171,8 @@ export {
   NIGHTSHIFT_SUPPORTED_SPACE_ID,
   NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
 } from './src/spaces';
+
+export type { NightshiftAutomationLocatorParams } from './src/automations';
 
 export {
   SETTINGS_TAB_IDS,

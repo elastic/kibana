@@ -47,8 +47,8 @@ export const groupThreatsByFramework = <T extends { framework?: string }>(
         rawFramework === undefined
           ? DEFAULT_MITRE_FRAMEWORK
           : isMitreFrameworkEnabledInConsumers(rawFramework)
-          ? getMitreFrameworkByThreatName(rawFramework)
-          : undefined;
+            ? getMitreFrameworkByThreatName(rawFramework)
+            : undefined;
       if (framework !== undefined) {
         knownGroups.set(framework, [...(knownGroups.get(framework) ?? []), threat]);
       } else {

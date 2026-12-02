@@ -129,8 +129,8 @@ export const createBashTool = ({
     tags: ['bash'],
     // SAFEGUARD_TOKEN_COUNT max for each of stdout and stderr
     maxResultTokens: SAFEGUARD_TOKEN_COUNT * 2,
-    handler: async ({ command }) => {
-      const result = await bashService.exec(command);
+    handler: async ({ command }, { toolScope }) => {
+      const result = await bashService.exec(command, { toolScope });
       if (result.exit_code !== 0 && result.stderr) {
         return {
           results: [

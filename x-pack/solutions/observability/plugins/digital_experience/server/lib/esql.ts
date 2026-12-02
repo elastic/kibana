@@ -9,7 +9,9 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ComposerQuery } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { EsqlOutput, TracedElasticsearchClient } from '@kbn/traced-es-client';
-import { ENVIRONMENT_FIELDS } from '../../common/otel_data';
+import { CRASH_DELAY_MS } from '../../common/mobile/crash_time';
+import { MOBILE_FIELDS } from '../../common/mobile/fields';
+import { CRASH_EVENTS, ENVIRONMENT_FIELDS } from '../../common/otel_data';
 import { environmentFilter } from './helpers/environment';
 
 const UNKNOWN_INDEX = /Unknown index/;
@@ -33,7 +35,9 @@ export const runEsql = async <TRow extends object>(
   esClient: TracedElasticsearchClient,
   operationName: string,
   query: ComposerQuery,
-  filter: estypes.QueryDslQueryContainer
+  filter: estypes.QueryDslQueryContainer,
+  /** The time zone of the query's date buckets; UTC unless set. */
+  timeZone?: string
 ): Promise<TRow[]> => {
   const { query: esqlQuery, params } = query.toRequest();
   try {
@@ -43,6 +47,7 @@ export const runEsql = async <TRow extends object>(
         query: esqlQuery,
         params: params as estypes.EsqlQueryRequest['params'],
         filter,
+        ...(timeZone ? { time_zone: timeZone } : {}),
         allow_partial_results: false,
       },
       { transform: 'plain' }
@@ -68,6 +73,32 @@ export const timeFilter = (
   bool: {
     filter: [
       { range: { '@timestamp': { gte: start, lt: end, format: 'epoch_millis' } } },
+      environmentFilter(ENVIRONMENT_FIELDS, environment),
+    ],
+  },
+});
+
+/**
+ * The documents of `[start, end)` and the crashes sent up to `CRASH_DELAY_MS` after `end`, which
+ * `withCrashEventsInRange` dates when they happened, so no other late document is read.
+ */
+export const mobileTimeFilter = (
+  start: number,
+  end: number,
+  environment: string | undefined
+): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: [
+      { range: { '@timestamp': { gte: start, lt: end + CRASH_DELAY_MS, format: 'epoch_millis' } } },
+      {
+        bool: {
+          should: [
+            { range: { '@timestamp': { lt: end, format: 'epoch_millis' } } },
+            { terms: { [MOBILE_FIELDS.eventName]: [...CRASH_EVENTS] } },
+          ],
+          minimum_should_match: 1,
+        },
+      },
       environmentFilter(ENVIRONMENT_FIELDS, environment),
     ],
   },

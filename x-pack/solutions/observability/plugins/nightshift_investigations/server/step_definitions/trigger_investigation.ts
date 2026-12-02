@@ -18,7 +18,11 @@ import pRetry, { AbortError } from 'p-retry';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { NightshiftSettingsLocator } from '../../common/locators';
-import { notifyInvestigationQuotaReached } from '../lib/notifications/notify_investigation_quota_reached';
+import {
+  getLimitNoticeTargets,
+  notifyInvestigationLimitReached,
+  type LimitNoticeReason,
+} from '../lib/notifications/notify_investigation_quota_reached';
 import { DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID, toSlackThreadSubjectId } from '../../common';
 import {
   triggerInvestigationStepCommonDefinition,
@@ -30,6 +34,17 @@ import type {
   GetEpisodeLookup,
   GetInvestigationsClient,
 } from '../routes/types';
+import {
+  getAlertLookupUnavailableMessage,
+  getAutomationWorkflowMismatchMessage,
+  getManualMessageRequiredMessage,
+  getManualRunSubjectMessage,
+  getOnlyScheduleRunnableMessage,
+  getSlackThreadMessageRequiredMessage,
+  getSlackThreadRequiredMessage,
+  getSlackThreadSubjectIdConflictMessage,
+  getSubjectIdRequiredMessage,
+} from '../routes/error_messages';
 import { fetchInvestigationAlertSnapshots } from '../lib/alert_snapshot';
 import {
   isScheduleOnlyAutomation,
@@ -59,7 +74,7 @@ const resolveAlerts = async ({
 }) => {
   const alertsClient = await getAlertsClient(request);
   if (!alertsClient) {
-    throw serverUnavailable('Alert lookup is unavailable');
+    throw serverUnavailable(getAlertLookupUnavailableMessage());
   }
   const episodeLookup = getEpisodeLookup(request, spaceId);
   return pRetry(async () => {
@@ -100,19 +115,19 @@ const toSubjectId = ({
   message,
 }: z.infer<typeof triggerInvestigationStepInputSchema>): string => {
   if (subjectType === 'slack_thread') {
-    if (!slackThread) throw new Error('Slack thread investigations require slack_thread.');
+    if (!slackThread) throw new Error(getSlackThreadRequiredMessage());
     if (subjectId) {
-      throw new Error('Slack thread investigations take their subject ID from slack_thread.');
+      throw new Error(getSlackThreadSubjectIdConflictMessage());
     }
-    if (!message?.trim()) throw new Error('Slack thread investigations require a message.');
+    if (!message?.trim()) throw new Error(getSlackThreadMessageRequiredMessage());
     return toSlackThreadSubjectId(slackThread);
   }
   if (subjectType === 'manual') {
-    if (!message?.trim()) throw new Error('Manual investigations require a message.');
+    if (!message?.trim()) throw new Error(getManualMessageRequiredMessage());
     return subjectId ?? DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID;
   }
   if (!subjectId) {
-    throw new Error('Alert and significant event investigations require a subject ID.');
+    throw new Error(getSubjectIdRequiredMessage());
   }
   return subjectId;
 };
@@ -136,6 +151,7 @@ export const triggerInvestigationStepDefinition = (
       const spaceId = workflow.spaceId;
       const input = triggerInvestigationStepInputSchema.parse(context.input);
       let automationBudget: AutomationBudget | undefined;
+      let automationName: string | undefined;
       let isManualAutomationRun = false;
       if (input.automation_id) {
         const soClient = getAutomationsSoClient(request, spaceId);
@@ -144,14 +160,13 @@ export const triggerInvestigationStepDefinition = (
           input.automation_id
         );
         if (automation.workflowId !== workflow.id) {
-          throw new Error('The automation does not belong to this workflow.');
+          throw new Error(getAutomationWorkflowMismatchMessage());
         }
+        automationName = automation.name;
         // Public workflow inputs and metadata cannot grant manual accounting.
         isManualAutomationRun = execution.triggeredBy === MANUAL_AUTOMATION_TRIGGER_SOURCE;
         if (isManualAutomationRun && !isScheduleOnlyAutomation(automation)) {
-          throw new Error(
-            'Only automations with a schedule trigger and no other triggers can be run manually.'
-          );
+          throw new Error(getOnlyScheduleRunnableMessage());
         }
         if (!isManualAutomationRun) {
           automationBudget = createAutomationBudget(
@@ -162,7 +177,7 @@ export const triggerInvestigationStepDefinition = (
         }
       }
       if (isManualAutomationRun && input.subject_type !== 'manual') {
-        throw new Error('Manual automation runs require a manual question subject.');
+        throw new Error(getManualRunSubjectMessage());
       }
       const subjectId = toSubjectId(input);
       const client = getInvestigationsClient(request, spaceId);
@@ -188,7 +203,23 @@ export const triggerInvestigationStepDefinition = (
         significantEventData?.workflow_execution_id
       )?.slice(0, MAX_ID_LENGTH);
       const title =
-        input.title && input.title !== subjectId ? input.title : alertTitle ?? input.title;
+        input.title && input.title !== subjectId ? input.title : (alertTitle ?? input.title);
+      const notifyLimitReached = (reason: LimitNoticeReason) =>
+        notifyInvestigationLimitReached({
+          getSoClient: () => getAutomationsSoClient(request, spaceId),
+          getActions,
+          request,
+          spaceId,
+          targets: getLimitNoticeTargets({
+            slackThread: input.slack_thread,
+            notificationDestinations: input.notificationDestinations,
+          }),
+          reason,
+          settingsLocator,
+          kibanaUrl,
+          signal: context.abortSignal,
+          logger: context.logger,
+        });
       try {
         const result = await client.start(
           {
@@ -198,7 +229,7 @@ export const triggerInvestigationStepDefinition = (
               summary: toSubjectSummary(input, execution.triggeredBy, event),
             },
             title,
-            trigger_type: isManualAutomationRun ? 'manual' : input.trigger_type ?? 'automatic',
+            trigger_type: isManualAutomationRun ? 'manual' : (input.trigger_type ?? 'automatic'),
             message: input.message,
             instructions:
               input.instructions ??
@@ -218,6 +249,7 @@ export const triggerInvestigationStepDefinition = (
           {
             automationBudget,
             automationId: input.automation_id,
+            automationName,
             // A Slack thread subject means a Slack message started the run.
             entryPoint: input.subject_type === 'slack_thread' ? 'slack' : 'automation',
           }
@@ -253,27 +285,21 @@ export const triggerInvestigationStepDefinition = (
               input.subject_type === 'significant_event' ? subjectId : significantEventAlertId,
             ...alertIdentity,
           });
+          if (input.automation_id) {
+            await notifyLimitReached({
+              type: 'automation',
+              automationId: input.automation_id,
+              automationName: automationName ?? input.automation_id,
+              limit: error.limit,
+            });
+          }
           return { output: { skip_reason: 'daily_limit' as const, daily_limit: error.limit } };
         }
         if (error instanceof InvestigationQuotaDeniedError) {
           context.logger.info(
             `Skipped investigation of ${input.subject_type}/${subjectId}: ${error.message}`
           );
-          if (input.slack_thread) {
-            await notifyInvestigationQuotaReached({
-              getSoClient: () => getAutomationsSoClient(request, spaceId),
-              getActions,
-              deniedBy: error.deniedBy,
-              request,
-              spaceId,
-              slackThread: input.slack_thread,
-              settingsLocator,
-              kibanaUrl,
-              limit: error.limit,
-              signal: context.abortSignal,
-              logger: context.logger,
-            });
-          }
+          await notifyLimitReached({ type: 'quota', deniedBy: error.deniedBy, limit: error.limit });
           return { output: { skip_reason: 'investigation_limit' as const } };
         }
         throw error;

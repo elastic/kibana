@@ -36,6 +36,7 @@ describe('convertSecurityApi', () => {
           update: jest.fn(),
           uiam: {
             grant: jest.fn(),
+            grantOrClone: jest.fn(),
             invalidate: jest.fn(),
             convert: jest.fn(),
             getInternalCallerAttestationHeaders: jest.fn(),
@@ -60,6 +61,7 @@ describe('convertSecurityApi', () => {
         delete: jest.fn(),
         bindWorkload: jest.fn(),
         unbindWorkload: jest.fn(),
+        bulkUpdateWorkloadBindings: jest.fn(),
         getWorkloadBinding: jest.fn(),
         getWorkloadServiceAccountSummary: jest.fn(),
         withScopedRequestForWorkload: jest.fn(),

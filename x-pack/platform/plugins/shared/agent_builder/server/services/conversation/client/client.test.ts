@@ -48,7 +48,7 @@ import type {
 import type { AgentRegistry } from '../../agents/agent_registry';
 import { CONVERSATION_BULK_GET_MAX_IDS } from '../../../../common/constants';
 import { createRound } from '../../../test_utils';
-import { pausedRoundTimeline } from '../../../test_utils/timeline';
+import { completedRoundTimeline, pausedRoundTimeline } from '../../../test_utils/timeline';
 import { buildPinnedFilter } from '../access_control/query';
 import { createClient, type ConversationClient } from './client';
 import type { Document } from './converters';
@@ -196,7 +196,7 @@ describe('ConversationClient', () => {
           entries,
         },
       },
-    } as Document);
+    }) as Document;
 
   const mockGetDocumentResponse = (doc: Document) => {
     mockRawEsClient.get.mockResolvedValue({
@@ -332,6 +332,263 @@ describe('ConversationClient', () => {
         username: 'test-user',
         isAdmin: false,
       },
+    });
+  });
+
+  describe('createThread', () => {
+    const PARENT_ID = 'parent-1';
+    const THREAD_ID = '6f1f9a52-3c1e-4a3e-9d8f-1a2b3c4d5e6f';
+    const parentEvents = [...completedRoundTimeline('r1'), ...completedRoundTimeline('r2')];
+
+    const parentDocument = (
+      overrides: {
+        parentConversation?: ConversationParentLink;
+        readBy?: Array<{ userId: string }>;
+      } = {}
+    ) =>
+      createConversationDocument({
+        id: PARENT_ID,
+        title: 'Parent',
+        schemaVersion: CONVERSATION_SCHEMA_VERSION,
+        events: parentEvents,
+        ...overrides,
+      });
+
+    let stored: Map<string, { source: Document['_source']; seqNo: number }>;
+
+    const serveParentAndIndexed = (parent: Document) => {
+      stored = new Map([[PARENT_ID, { source: parent._source, seqNo: 1 }]]);
+
+      mockEsClient.index.mockImplementation(
+        async ({
+          id,
+          document,
+          op_type: opType,
+        }: {
+          id: string;
+          document: Document['_source'];
+          op_type?: string;
+        }) => {
+          if (opType === 'create' && stored.has(id)) {
+            throw Object.assign(new Error('conflict'), { statusCode: 409 });
+          }
+
+          const seqNo = (stored.get(id)?.seqNo ?? 0) + 1;
+          stored.set(id, { source: document, seqNo });
+
+          return { _seq_no: seqNo, _primary_term: 1 };
+        }
+      );
+
+      mockRawEsClient.get.mockImplementation(async ({ id }: { id: string }) => {
+        const entry = stored.get(id);
+
+        if (!entry) {
+          throw Object.assign(new Error('not found'), { meta: { statusCode: 404 } });
+        }
+
+        return {
+          _id: id,
+          _index: TEST_CONVERSATION_INDEX,
+          _source: entry.source,
+          _seq_no: entry.seqNo,
+          _primary_term: 1,
+          found: true,
+        };
+      });
+    };
+
+    const indexedDocument = (id: string) => stored.get(id)?.source;
+
+    it('writes the thread with the copied events, thread_started and the parent link', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      const thread = await client.createThread(
+        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r2::user_message' },
+        { source: 'http_api' }
+      );
+
+      const document = indexedDocument(THREAD_ID);
+
+      expect(document?.title).toBe('');
+      const types = document?.events?.map(({ type }) => type);
+
+      expect(document?.parent_conversation).toEqual({
+        id: PARENT_ID,
+        relation: ConversationParentRelation.thread,
+      });
+      expect(document?.access_control).toBeUndefined();
+      expect(document?.events?.slice(0, completedRoundTimeline('r1').length)).toEqual(
+        completedRoundTimeline('r1')
+      );
+      expect(types?.at(-1)).toBe(TimelineEventType.threadStarted);
+      expect(types).not.toContain(ConversationActivityEventType.conversationCreated);
+      expect(document?.events?.at(-1)?.created_at).toBe(document?.created_at);
+      expect(new Date(document?.created_at ?? 0).getTime()).toBeGreaterThan(
+        new Date(completedRoundTimeline('r1')[0].created_at).getTime()
+      );
+
+      expect(thread.events?.[0].type).toBe(TimelineEventType.threadStarted);
+      expect(thread.rounds).toEqual([]);
+      expect(thread.permissions).toEqual({
+        rename: true,
+        delete: true,
+        update_access_control: false,
+      });
+    });
+
+    it('starts a thread of a parent without events at thread_started', async () => {
+      serveParentAndIndexed(
+        createConversationDocument({
+          id: PARENT_ID,
+          title: 'Parent',
+          schemaVersion: CONVERSATION_SCHEMA_VERSION,
+          events: [],
+        })
+      );
+
+      await client.createThread(
+        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { source: 'http_api' }
+      );
+
+      const types = indexedDocument(THREAD_ID)?.events?.map(({ type }) => type);
+
+      expect(types).toEqual([TimelineEventType.threadStarted]);
+    });
+
+    it('records thread_created on the parent', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      await client.createThread(
+        {
+          parentId: PARENT_ID,
+          threadId: THREAD_ID,
+        },
+        { source: 'http_api' }
+      );
+
+      const threadCreated = indexedDocument(PARENT_ID)?.events?.at(-1);
+
+      expect(threadCreated).toMatchObject({
+        id: `thread_created-${THREAD_ID}`,
+        type: TimelineEventType.threadCreated,
+      });
+      expect(threadCreated?.data).toEqual({
+        conversation_id: THREAD_ID,
+        cut_event_id: 'r2::execution_terminated',
+      });
+      expect(mockEsClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({ id: PARENT_ID, refresh: false })
+      );
+    });
+
+    it('records the last copied event as the cut of a thread cut before a message', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      await client.createThread(
+        { parentId: PARENT_ID, threadId: THREAD_ID, cutEventId: 'r2::user_message' },
+        { source: 'http_api' }
+      );
+
+      const threadCreated = indexedDocument(PARENT_ID)?.events?.at(-1);
+
+      expect(threadCreated?.data).toEqual({
+        conversation_id: THREAD_ID,
+        cut_event_id: completedRoundTimeline('r1').at(-1)?.id,
+      });
+    });
+
+    it('generates the thread id when none is given, and stores the title', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      const thread = await client.createThread(
+        { parentId: PARENT_ID, title: 'Side question' },
+        { source: 'http_api' }
+      );
+
+      expect(thread.id).toEqual(expect.any(String));
+      expect(thread.id).not.toBe(THREAD_ID);
+      expect(indexedDocument(thread.id)?.title).toBe('Side question');
+      expect(indexedDocument(PARENT_ID)?.events?.at(-1)?.data).toMatchObject({
+        conversation_id: thread.id,
+      });
+    });
+
+    it('keeps the parent read for its creator and unread for everyone else', async () => {
+      serveParentAndIndexed(
+        parentDocument({ readBy: [{ userId: 'user-1' }, { userId: 'user-2' }] })
+      );
+
+      await client.createThread(
+        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { source: 'http_api' }
+      );
+
+      expect(indexedDocument(PARENT_ID)?.read_by).toEqual([{ userId: 'user-1' }]);
+    });
+
+    it('refuses to start a thread from a thread', async () => {
+      serveParentAndIndexed(
+        parentDocument({
+          parentConversation: { id: 'grand-parent', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
+    });
+
+    it('answers not found for a missing parent', async () => {
+      mockGetDocumentNotFound();
+
+      await expect(
+        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+      ).rejects.toThrow(/not found/i);
+    });
+
+    it('answers already exists on a resend and records the thread once', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      await client.createThread(
+        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { source: 'http_api' }
+      );
+
+      await expect(
+        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+      ).rejects.toThrow(/already exists/);
+
+      const threadCreatedEvents = indexedDocument(PARENT_ID)?.events?.filter(
+        ({ type }) => type === TimelineEventType.threadCreated
+      );
+
+      expect(threadCreatedEvents).toHaveLength(1);
+    });
+
+    it('deletes the thread when it cannot be recorded on the parent', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      const indexStored = mockEsClient.index.getMockImplementation();
+      const parentWriteError = new Error('parent write failed');
+
+      mockEsClient.index.mockImplementation(async (params: { id: string }) => {
+        if (params.id === PARENT_ID) {
+          throw parentWriteError;
+        }
+
+        return indexStored?.(params);
+      });
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
+      mockEsClient.delete.mockResolvedValue({ result: 'deleted' });
+
+      await expect(
+        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+      ).rejects.toThrow(parentWriteError);
+
+      expect(mockEsClient.delete).toHaveBeenCalledWith(expect.objectContaining({ id: THREAD_ID }));
     });
   });
 
@@ -1480,6 +1737,24 @@ describe('ConversationClient', () => {
   });
 
   describe('getByOrigin', () => {
+    it('does not return an owned conversation whose agent the caller can no longer use', async () => {
+      const document = createConversationDocument();
+      mockEsClient.search.mockResolvedValueOnce({
+        hits: {
+          hits: [document],
+        },
+      });
+      mockGetDocumentResponseOnce(document);
+      agentRegistry.get.mockRejectedValue(createAgentNotFoundError({ agentId: 'agent-1' }));
+
+      const result = await client.getByOrigin({
+        external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
+      });
+
+      expect(result).toBeUndefined();
+      expect(agentRegistry.get).toHaveBeenCalledWith('agent-1', { access: 'use' });
+    });
+
     it('finds a conversation by first-class origin in the current space', async () => {
       const document = createConversationDocument();
       mockEsClient.search.mockResolvedValueOnce({
@@ -1507,6 +1782,20 @@ describe('ConversationClient', () => {
                   term: {
                     'origin.external_conversation_id':
                       'team:T123/channel:C123/thread:1712345678.000100',
+                  },
+                },
+                {
+                  bool: {
+                    should: [
+                      { term: { user_id: 'user-1' } },
+                      {
+                        bool: {
+                          must_not: { exists: { field: 'user_id' } },
+                          filter: { term: { user_name: 'test-user' } },
+                        },
+                      },
+                    ],
+                    minimum_should_match: 1,
                   },
                 },
               ],
@@ -1567,25 +1856,13 @@ describe('ConversationClient', () => {
       );
     });
 
-    it('keeps updated_at when an update only changes per-user fields', async () => {
+    it('keeps updated_at when a write only changes per-user fields', async () => {
       mockGetDocumentResponse(createConversationDocument({ readBy: [] }));
 
-      await client.update({ id: 'conversation-1', read: true }, { source: 'http_api' });
+      await client.markRead('conversation-1', true);
 
       const { document } = mockEsClient.index.mock.calls[0][0];
       expect(document.updated_at).toBe(CONVERSATION_UPDATED_AT);
-    });
-
-    it('bumps updated_at when a content field changes alongside a per-user field', async () => {
-      mockGetDocumentResponse(createConversationDocument({ readBy: [] }));
-
-      await client.update(
-        { id: 'conversation-1', title: 'Renamed', read: true },
-        { source: 'http_api' }
-      );
-
-      const { document } = mockEsClient.index.mock.calls[0][0];
-      expectUpdatedAtBumped(document);
     });
 
     it('preserves legacy owner read state when renaming before read_by exists', async () => {
@@ -1977,7 +2254,7 @@ describe('ConversationClient', () => {
           time_to_last_token: 1,
           outcome: { type: 'responded', response: { message: 'ok' } },
         },
-      } as ConversationEvent);
+      }) as ConversationEvent;
 
     it('stores vote, chips, and comment on the conversation doc via OCC write', async () => {
       mockGetDocumentResponse(
@@ -2229,7 +2506,7 @@ describe('ConversationClient', () => {
         ...(templateVersion !== undefined ? { template_version: templateVersion } : {}),
         ...(Object.keys(metadata).length ? { metadata } : {}),
       },
-    } as Document);
+    }) as Document;
 
   describe('template metadata response conversion', () => {
     const template = makeTemplate('template-1', {
@@ -3375,6 +3652,23 @@ describe('ConversationClient', () => {
       jest.useRealTimers();
     });
 
+    it('refuses a thread, whose access control follows its parent', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.updateAccessControl(
+          'conversation-1',
+          { access_mode: ConversationAccessControlMode.Private, entries: [newMember] },
+          { source: 'http_api' }
+        )
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
+    });
+
     it('stamps added_at on new entries and persists the requested mode', async () => {
       mockGetDocumentResponse(createConversationDocument());
 
@@ -3619,6 +3913,23 @@ describe('ConversationClient', () => {
 
     afterEach(() => {
       jest.useRealTimers();
+    });
+
+    it('refuses a thread, whose access control follows its parent', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.addAccessControlEntries(
+          'conversation-1',
+          [{ type: 'user', id: 'user-2', role: ConversationAccessControlRole.Member }],
+          { source: 'http_api' }
+        )
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
     });
 
     it('adds new entries on a private conversation, stamping added_at', async () => {
@@ -3878,6 +4189,21 @@ describe('ConversationClient', () => {
       jest.useRealTimers();
     });
 
+    it('refuses a thread, whose access control follows its parent', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.removeAccessControlEntries('conversation-1', [{ type: 'user', id: 'user-2' }], {
+          source: 'http_api',
+        })
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
+    });
+
     it('removes the given principal and keeps others with their original added_at', async () => {
       const keep: ConversationAccessControlEntry = {
         type: 'user',
@@ -4123,7 +4449,7 @@ describe('ConversationClient', () => {
           render_inline: false,
           source: 'http_api',
         },
-      } as TimelineEvent);
+      }) as TimelineEvent;
 
     const userMessageEvent = (id: string): TimelineEvent => ({
       id,
@@ -4321,7 +4647,7 @@ describe('ConversationClient', () => {
         actor: { type: EventActorType.agent, id: 'agent-1' },
         execution_id: executionId,
         data: {},
-      } as TimelineEvent);
+      }) as TimelineEvent;
 
     let emitConversationUpdated: jest.Mock;
     let clientWithCb: ConversationClient;
@@ -4976,7 +5302,7 @@ describe('ConversationClient', () => {
         execution_id: `${roundId}::execution`,
         trigger_event_id: `${roundId}::user_message`,
         data: { step: { type: 'reasoning', reasoning: `step ${sequence}` }, sequence },
-      } as TimelineEvent);
+      }) as TimelineEvent;
 
     const completedTimelineEvents = (roundId: string): TimelineEvent[] =>
       roundToEvents(
@@ -5036,7 +5362,7 @@ describe('ConversationClient', () => {
             time_to_last_token: 1,
             outcome: { type: 'responded', response: { message: 'ok' } },
           },
-        } as TimelineEvent);
+        }) as TimelineEvent;
       const failed = (roundId: string): TimelineEvent =>
         ({
           id: `${roundId}::execution_failed`,
@@ -5046,7 +5372,7 @@ describe('ConversationClient', () => {
           execution_id: `${roundId}::execution`,
           trigger_event_id: `${roundId}::user_message`,
           data: { time_to_last_token: 1, error: { code: 'internalError', message: 'boom' } },
-        } as TimelineEvent);
+        }) as TimelineEvent;
 
       it('replaceRoundEvents skips the write and returns the stored document when a terminal exists for the execution', async () => {
         const stored = [...startTimelineEvents('round-1'), terminated('round-1')];

@@ -7,6 +7,7 @@
 
 import type { BaseMessageLike } from '@langchain/core/messages';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
+import { INTENT_PARAM } from '@kbn/agent-builder-genai-utils/langchain';
 import type { SerializedMetadataValue } from '@kbn/agent-builder-common';
 import type { ConversationTemplatesService } from '@kbn/agent-builder-server/runner/conversation_templates_service';
 import { getSkillsInstructions, getRelevantSkillsPointerInstructions } from './utils/skills';
@@ -133,6 +134,7 @@ const getAgentSystemMessage = async ({
   conversationMetadataWritable,
   connectorsAssigned,
   smlSearchSelected,
+  memoryToolsEnabled,
 }: ResearchAgentPromptParams): Promise<string> => {
   const conversationTemplateId = processedConversation.template_id;
   const conversationMetadata = processedConversation.metadata as
@@ -227,6 +229,7 @@ When sending user-facing text, you're writing for a person, not logging to a con
 Assume users can't see most tool calls or thinking - only your text output.
 - Before your first tool call, briefly state what you're about to do.
 - Before tool calls, briefly explain why you are calling this or those tools.
+- Also set \`${INTENT_PARAM}\` on each tool call that accepts it: a few words on what the call does (e.g. "List all indices"). Clients may show it to the user as that step's label.
 - While working, give short updates at key moments: when you find something load-bearing, when changing direction, when you've made progress without an update.
 
 ## OUTPUT STYLE
@@ -250,7 +253,7 @@ ${
 ${conversationMetadataSection}
 
 ${getAiIndicesInstructions({
-  enabled: experimentalFeatures.aiIndices,
+  enabled: memoryToolsEnabled,
   catalog: aiIndexCatalog ?? [],
   spaceId,
 })}

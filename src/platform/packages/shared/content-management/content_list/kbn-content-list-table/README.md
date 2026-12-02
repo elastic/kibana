@@ -51,6 +51,16 @@ Column sizing props (`width`, `minWidth`, `maxWidth`, `truncateText`) map to `Eu
 
 Custom columns use the `Column` component with `id`, `name`, and `render` props.
 
+### Sorting
+
+Register a column's sort field in the provider's `features.sorting` config. A header can toggle sorting when its field allows both ascending and descending. The standard toolbar Sort dropdown offers the same choices when rendered, along with any registered sorts without a matching header.
+
+The built-in sort keys are `title` for **Name** and `updatedAt` for **Last updated**. Supplying `features.sorting.fields` or `features.sorting.options` replaces the default list. For example, to sort by both **Name** and a custom **Priority** column, register both `title` and `priority`.
+
+A custom column uses `field` as its sort key, with `id` as the default. If your API uses different keys, translate the list's sort keys in `findItems`. [Data source example](../kbn-content-list-provider/README.md#finditems-parameters)
+
+Pass `field` to a preset to use a different registered sort key. For example, `<Column.UpdatedAt field="updated_at" />` sorts by `updated_at` and still displays `item.updatedAt`.
+
 ### Defaults
 
 Each preset bakes in `width` / `minWidth` / `maxWidth` defaults so listings look consistent out of the box. The defaults follow a shared three-layer contract:
@@ -77,7 +87,7 @@ There is no DOM, accessibility, or clipboard impact: the rendered table has exac
 
 #### Wide-viewport `Column.Name` upgrade
 
-On viewports ≥ `2560px` (common 4K external displays), `ContentListTable` widens `Column.Name` from `64em` to `90em` via a media-query CSS override (`cssWideViewportNameWidth` in `content_list_table.tsx`). The trailing pseudo-cell still absorbs whatever horizontal slack remains, so populated sibling columns (`UpdatedAt`, `CreatedBy`, `Actions`, etc.) stay at their preferred footprints; only the Name column / spacer ratio shifts. Because EUI applies `width` / `max-width` as inline styles, the rule uses `!important` and so applies regardless of consumer-supplied `width` overrides — the wide-viewport bump is a cross-cutting layout decision rather than a per-instance default.
+On viewports ≥ `2560px` (common 4K external displays), `ContentListTable` sets a CSS custom property that widens `Column.Name` to `90em`. The header and body cells use this value regardless of the Name column's sort field. Below the breakpoint, the column uses the consumer-supplied widths or the preset defaults. The trailing pseudo-cell absorbs remaining horizontal space so sibling columns stay at their preferred widths.
 
 At the same breakpoint, `NameCell` flips its in-cell title / description / tags from a column stack to a wrapping flex row (`flex-direction: row; flex-wrap: wrap`). Sparse rows (short title, short description, few tags) collapse onto a single line so the populated cells stay close to the next column; rich rows (long title or long description) wrap back to additional lines instead of being squeezed in-place. See `cssWideViewportNameWidth` and `NameCell` for the rationale.
 
@@ -86,7 +96,7 @@ At the same breakpoint, `NameCell` flips its in-cell title / description / tags 
 There are two ways to opt out of a baked-in default:
 
 - **Replace** with another value: `<Column.UpdatedAt width="14em" />` swaps the `9.5em` default for `14em`. Useful when you want a different size, not "no constraint".
-- **Clear** with explicit `undefined`: `<Column.Name width={undefined} maxWidth={undefined} />` skips the default entirely — no `width` or `max-width` style is emitted, and the column becomes the slack absorber on wide viewports (taking the slack that would otherwise land in the trailing pseudo-cell). Distinct from omitting the prop, which falls back to the documented default.
+- **Clear** with explicit `undefined`: `<Column.Name width={undefined} maxWidth={undefined} />` uses `auto` for width and `none` for max width below the wide viewport breakpoint. Omitting the props uses the preset defaults.
 
 A consumer-supplied `width` also re-anchors the `maxWidth` default — so `<Column.UpdatedAt width="14em" />` produces `width: 14em; max-width: 14em;` (the column stays locked at the new preferred footprint).
 

@@ -258,7 +258,7 @@ you'd notice that state is stored inside that link, and it also gets updated whe
 ![image](../../assets/state_inside_the_link.png)
 
 This is where separation into `_a` and `_g` query params comes into play. What is considered a *global* state gets constantly updated in those navigation links. In the example above it was a time filter.
-This is backed by [KbnUrlTracker](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/kibana_utils/public/state_management/url/kbn_url_tracker.ts#L57) util. You can use it to achieve similar behavior.
+This is backed by [KbnUrlTracker](https://github.com/elastic/kibana/blob/main/src/platform/packages/shared/kbn-kibana-utils-browser/src/state_management/url/kbn_url_tracker.ts#L57) util. You can use it to achieve similar behavior.
 
 NOTE: After migrating to KP navigation works without page reloads and all plugins are loaded simultaneously.
 Hence, likely there are simpler ways to preserve state of your application, unless you want to do it through URL.

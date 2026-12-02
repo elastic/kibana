@@ -5,8 +5,115 @@
  * 2.0.
  */
 
-import type { FacetBucket } from '../sessions';
-import type { ComparedValue, MobilePlatform } from './applications';
+import type { FacetBucket, SessionTimelineEvent } from '../sessions';
+import type { ComparedValue, HistogramBuckets, MobilePlatform } from './applications';
+
+/** A release's totals over the time range; `OTHER_RELEASE_KEY` for "Other". */
+export interface MobileReleaseRow {
+  release: string;
+  isOther: boolean;
+  sessions: number;
+  users: number;
+  /** Share of sessions with a crash, 0 to 1; `null` below the session floor. */
+  crashRate: number | null;
+  /** Exceptions per session; `null` below the session floor. */
+  errorRate: number | null;
+  /** Average cold start in milliseconds; `null` without cold starts. */
+  coldStart: number | null;
+  coldStarts: number;
+}
+
+export interface MobileReleasePoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  sessions: number;
+  /** Share of sessions with a crash in the bucket, 0 to 1; `null` below `MIN_BUCKET_SESSIONS`. */
+  crashRate: number | null;
+  /** Exceptions per session in the bucket; `null` below `MIN_BUCKET_SESSIONS`. */
+  errorRate: number | null;
+}
+
+export interface MobileReleaseSeries {
+  release: string;
+  isOther: boolean;
+  points: MobileReleasePoint[];
+}
+
+export interface MobileReleaseMarker {
+  release: string;
+  /** Epoch milliseconds. */
+  firstSeen: number;
+}
+
+/** The release health of a mobile application. */
+export interface MobileReleasesResponse {
+  histogram: HistogramBuckets;
+  /** The top releases by sessions, then "Other" when more have data. */
+  releases: MobileReleaseRow[];
+  series: MobileReleaseSeries[];
+  /** The top releases first seen in the time range. */
+  markers: MobileReleaseMarker[];
+}
+
+/** The average duration of one start type and the starts it averages. */
+export interface AppStartValue {
+  /** Milliseconds; `null` without starts. */
+  avg: number | null;
+  count: number;
+}
+
+/** An average app start in milliseconds against the previous period, with the starts of each. */
+export interface ComparedAppStart extends ComparedValue {
+  count: number;
+  previousCount: number;
+}
+
+export interface MobileAppStartPoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  cold: AppStartValue;
+  warm: AppStartValue;
+}
+
+/** The cold and warm starts of a mobile application over the time range. */
+export interface MobileAppStartsResponse {
+  histogram: HistogramBuckets;
+  /** One per bucket, with a `null` average where the bucket has no starts of that type. */
+  points: MobileAppStartPoint[];
+}
+
+export interface MobileCrashRatePoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  sessions: number;
+  crashedSessions: number;
+  /** Share of sessions with a crash in the bucket, 0 to 1; `null` without sessions. */
+  crashRate: number | null;
+}
+
+/** The crash rate of a mobile application over the time range, for the Stability section. */
+export interface MobileCrashRateResponse {
+  histogram: HistogramBuckets;
+  /** One per bucket, with a `null` crash rate where the bucket has no sessions. */
+  points: MobileCrashRatePoint[];
+}
+
+/** The freezes of one bucket, by kind: ANRs come from EDOT Android, hangs from EDOT iOS. */
+export interface MobileFreezesPoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  anr: number;
+  hang: number;
+}
+
+/** The ANRs and hangs of a mobile application over the time range. */
+export interface MobileFreezesResponse {
+  histogram: HistogramBuckets;
+  /** One per bucket, empty buckets included; none without freezes. */
+  points: MobileFreezesPoint[];
+  /** The freezes of the whole range, the sum of the points. */
+  totals: { anr: number; hang: number };
+}
 
 /** The KPI row of a mobile application's page, each value against the previous period. */
 export interface MobileKpisResponse {
@@ -16,8 +123,16 @@ export interface MobileKpisResponse {
   isPartial: boolean;
   sessions: ComparedValue;
   users: ComparedValue;
+  /** Share of sessions with a crash, 0 to 1; `null` without sessions. */
+  crashRate: ComparedValue;
+  /** Share of sessions without a crash, 0 to 1; `null` without sessions. */
+  crashFreeSessions: ComparedValue;
+  /** Share of installations without a crash, 0 to 1; `null` without installations. */
+  crashFreeUsers: ComparedValue;
   /** Exceptions per session. */
   errorRate: ComparedValue;
+  coldStart: ComparedAppStart;
+  warmStart: ComparedAppStart;
   /** Releases in the time range and OS, whatever the release filter, most sessions first. */
   releases: FacetBucket[];
   /**
@@ -29,4 +144,81 @@ export interface MobileKpisResponse {
   platforms: MobilePlatform[];
   /** Environments in the time range, whatever the environment filter. */
   environments: string[];
+}
+
+/** When a crash group first or last crashed, and on which release. */
+export interface CrashGroupSeen {
+  /** ISO 8601. */
+  time: string;
+  release: string | null;
+}
+
+/** Crashes that share a fingerprint: the same crash, whatever build or launch reported it. */
+export interface MobileCrashGroup {
+  fingerprint: string;
+  type: string | null;
+  /** The latest crash's. */
+  message: string | null;
+  /** Installations that crashed, so a device stuck in a crash loop counts once. */
+  users: number;
+  events: number;
+  sessions: number;
+  /** The first crash in the lookback on any release, which reaches back past a shorter range. */
+  firstSeen: CrashGroupSeen;
+  /** The last crash in the range and filters. */
+  lastSeen: CrashGroupSeen;
+  /** The newest release, when no older release crashed this way in the lookback; `null` otherwise. */
+  newInRelease: string | null;
+}
+
+export interface MobileCrashGroupsResponse {
+  /** Most affected users first. */
+  crashGroups: MobileCrashGroup[];
+  /**
+   * The releases that crashed in the range, whatever the release filter, with their crashes: the
+   * Crashes tab's release picker, which filters on the release that crashed.
+   */
+  releases: FacetBucket[];
+  /** The OS names that crashed in the range, whatever the OS and release filters, with their crashes. */
+  osNames: FacetBucket[];
+  /** The environments that crashed in the range, whatever the environment filter. */
+  environments: string[];
+  /**
+   * Whether the user can't read every OTel logs and traces index, so crashes may be missing and
+   * the newest release, which marks groups new, may be wrong.
+   */
+  isPartial: boolean;
+}
+
+/** The most frequent values, and how many crashes had any other or none. */
+export interface CrashBreakdown {
+  top: FacetBucket[];
+  other: number;
+}
+
+export interface MobileCrash {
+  /** ISO 8601, when it happened rather than when the next launch sent it. */
+  time: string;
+  /** ISO 8601, when the SDK sent it: EDOT iOS sends a crash on the next launch. */
+  reportedAt: string;
+  type: string | null;
+  message: string | null;
+  stacktrace: string | null;
+  /** The release that crashed, an EDOT iOS report's own. */
+  release: string | null;
+  osVersion: string | null;
+  deviceModel: string | null;
+  sessionId: string | null;
+}
+
+export interface MobileCrashGroupDetailResponse {
+  /** `null` when the group has no crash in the range and filters. */
+  latestCrash: MobileCrash | null;
+  releases: CrashBreakdown;
+  osVersions: CrashBreakdown;
+  deviceModels: CrashBreakdown;
+  /** The latest crash's session up to the crash, oldest first; empty without a session. */
+  beforeCrash: SessionTimelineEvent[];
+  /** Whether the user can't read every OTel logs and traces index, so events may be missing. */
+  isPartial: boolean;
 }

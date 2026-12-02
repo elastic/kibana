@@ -15,7 +15,7 @@ import type { CoverageOverviewDashboard } from '../../../rule_management/model/c
 import type { CoverageOverviewRule } from '../../../rule_management/model/coverage_overview/rule';
 
 export const extractSelected = <
-  T extends CoverageOverviewRuleSource | CoverageOverviewRuleActivity
+  T extends CoverageOverviewRuleSource | CoverageOverviewRuleActivity,
 >(
   options: EuiSelectableOption[]
 ): T[] => {
@@ -23,7 +23,7 @@ export const extractSelected = <
 };
 
 export const populateSelected = <
-  T extends CoverageOverviewRuleSource | CoverageOverviewRuleActivity
+  T extends CoverageOverviewRuleSource | CoverageOverviewRuleActivity,
 >(
   allOptions: Array<EuiSelectableOption<{ label: T }>>,
   selected: string[]

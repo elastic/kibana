@@ -19,7 +19,6 @@ type CardData = Pick<ProjectDefaultCardProps, 'ruleName' | 'profile' | 'matches'
 
 const match = (name: string, overrides: Partial<BoostRuleMatch> = {}): BoostRuleMatch => ({
   name,
-  isHidden: false,
   ...overrides,
 });
 
@@ -34,8 +33,7 @@ const CARD_DATA: Readonly<Record<BoostProfileType, CardData>> = {
       match('kibana_sample_data_ecommerce'),
       match('synonyms'),
       match('users'),
-      match('.hidden-1', { isHidden: true }),
-      match('.hidden-2', { isHidden: true }),
+      match('.internal-alerts'),
     ],
   },
   data_streams: {
@@ -62,12 +60,18 @@ const meta: Meta<ProjectDefaultCardProps> = {
     type: 'indices',
     canEdit: true,
     onEdit: action('onEdit'),
-    onViewProfile: action('onViewProfile'),
+    getProfileLinkProps: (profileName) => ({
+      href: '#',
+      onClick: (event) => {
+        event.preventDefault();
+        action('onOpenProfile')(profileName);
+      },
+    }),
   },
   argTypes: {
     type: { control: 'radio', options: ['indices', 'data_streams'] },
     onEdit: { table: { disable: true } },
-    onViewProfile: { table: { disable: true } },
+    getProfileLinkProps: { table: { disable: true } },
   },
 };
 
@@ -90,13 +94,13 @@ export const NoMatches: Story = {
 };
 
 export const ProjectDefaultsSection: Story = {
-  render: ({ canEdit, onViewProfile }) => (
+  render: ({ canEdit, getProfileLinkProps }) => (
     <ProjectDefaults
       canEdit={canEdit}
       indices={CARD_DATA.indices}
       dataStreams={CARD_DATA.data_streams}
       onEdit={action('onEdit')}
-      onViewProfile={onViewProfile}
+      getProfileLinkProps={getProfileLinkProps}
     />
   ),
   argTypes: {
@@ -116,4 +120,16 @@ export const ProjectDefaultsSectionReadOnly: Story = {
   args: {
     canEdit: false,
   },
+};
+
+export const ProjectDefaultsSectionMissingDefault: Story = {
+  ...ProjectDefaultsSection,
+  render: ({ canEdit, getProfileLinkProps }) => (
+    <ProjectDefaults
+      canEdit={canEdit}
+      indices={CARD_DATA.indices}
+      onEdit={action('onEdit')}
+      getProfileLinkProps={getProfileLinkProps}
+    />
+  ),
 };

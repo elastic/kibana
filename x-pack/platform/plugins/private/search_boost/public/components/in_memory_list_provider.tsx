@@ -15,6 +15,7 @@ import type {
   ContentListLabels,
   FieldDefinition,
   FindItemsParams,
+  SortingConfig,
 } from '@kbn/content-list-provider';
 import {
   contentListKeys,
@@ -32,6 +33,10 @@ const collator = new Intl.Collator(i18n.getLocale());
 
 const compareValues = (a: unknown, b: unknown): number =>
   typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b));
+
+// Missing values, such as sizes that couldn't be loaded, go last in both directions.
+const compareMissing = (a: unknown, b: unknown): number =>
+  Number(a === undefined) - Number(b === undefined);
 
 const useInMemoryDataSource = <T extends ContentListItem>(
   items: T[],
@@ -55,7 +60,9 @@ const useInMemoryDataSource = <T extends ContentListItem>(
           .filter((item) => latest.current.matches(item, params))
           .sort(
             (a, b) =>
-              compareValues(a[field], b[field]) * direction || collator.compare(a.title, b.title)
+              compareMissing(a[field], b[field]) ||
+              compareValues(a[field], b[field]) * direction ||
+              collator.compare(a.title, b.title)
           );
         const start = page.index * page.size;
         return { items: matched.slice(start, start + page.size), total: matched.length };
@@ -84,6 +91,7 @@ export interface InMemoryListProviderProps<T extends ContentListItem> {
   matches: Matcher<T>;
   /** Must keep its identity between renders. */
   fields?: FieldDefinition[];
+  sorting?: SortingConfig;
   initialSearch?: string;
   /** Leaving it out makes the list read only. */
   item?: ContentListItemConfig;
@@ -97,6 +105,7 @@ export const InMemoryListProvider = <T extends ContentListItem>({
   labels,
   matches,
   fields,
+  sorting,
   initialSearch,
   item,
   children,
@@ -108,9 +117,10 @@ export const InMemoryListProvider = <T extends ContentListItem>({
       search: initialSearch ? { initialSearch } : true,
       pagination: PAGINATION,
       selection: false,
+      sorting,
       ...(fields && { fields }),
     }),
-    [initialSearch, fields]
+    [initialSearch, fields, sorting]
   );
 
   return (

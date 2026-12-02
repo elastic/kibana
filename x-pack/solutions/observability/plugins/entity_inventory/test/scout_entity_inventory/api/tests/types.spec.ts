@@ -6,9 +6,9 @@
  */
 
 import { randomUUID } from 'crypto';
-import { tags } from '@kbn/scout-oblt';
+import { apiTest, tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import { apiTest, INTERNAL_HEADERS, TYPES_PATH } from '../fixtures';
+import { INTERNAL_HEADERS, TYPES_PATH } from '../fixtures';
 
 // Unique per run, so setup and teardown touch only the space this run created.
 const SPACE_ID = `entity-inventory-types-${randomUUID()}`;
@@ -17,14 +17,24 @@ const INVENTORY_TYPES = ['host', 'k8s.deployment'];
 const K8S_DEPLOYMENT_IDENTITY_FIELDS = ['kubernetes.namespace', 'kubernetes.deployment.name'];
 const K8S_DEPLOYMENT_SUGGESTED_FILTERS = ['k8s.cluster.name', 'kubernetes.namespace'];
 const HOST_SUGGESTED_FILTERS = ['os.type', 'cloud.provider'];
+// The first column leads the row, so each type starts with the field that names its entities.
+const K8S_DEPLOYMENT_DEFAULT_COLUMNS = [
+  'kubernetes.deployment.name',
+  'kubernetes.namespace',
+  'k8s.cluster.name',
+  'k8s.deployment.available',
+  'last_seen',
+];
+const HOST_DEFAULT_COLUMNS = ['host.name', 'cloud.account.id', 'last_seen'];
 
 interface InventoryTypeResponse {
   type: string;
   name: string;
   identityFields: string[];
-  columns: Array<{ name: string; kind: string }>;
+  columns: Array<{ name: string; kind: string; label?: string }>;
   suggestedFilters: string[];
   sources: Array<{ indexPattern: string; filter?: string }>;
+  defaultColumns?: string[];
 }
 
 apiTest.describe(
@@ -61,6 +71,26 @@ apiTest.describe(
       expect(k8sDeployment?.sources).toHaveLength(2);
     });
 
+    apiTest('returns the labels of the k8s.deployment columns', async ({ apiClient }) => {
+      const response = await apiClient.get(TYPES_PATH, {
+        headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      const { types }: { types: InventoryTypeResponse[] } = response.body;
+      const columns = types.find(({ type }) => type === 'k8s.deployment')?.columns ?? [];
+      const labels = Object.fromEntries(columns.map(({ name, label }) => [name, label]));
+
+      expect(labels['entity.id']).toBe('ID');
+      expect(labels['kubernetes.namespace']).toBe('Namespace');
+      expect(labels['k8s.cluster.name']).toBe('Cluster');
+      expect(labels['kubernetes.deployment.name']).toBe('Deployment');
+      // A metric column has no label yet: display labels may name only identity fields and attributes.
+      expect(labels['k8s.deployment.available']).toBeUndefined();
+      expect(labels.last_seen).toBe('Last seen');
+    });
+
     apiTest('returns the suggested filters of the built-in host', async ({ apiClient }) => {
       const response = await apiClient.get(TYPES_PATH, {
         headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
@@ -69,11 +99,28 @@ apiTest.describe(
 
       expect(response).toHaveStatusCode(200);
       const { types }: { types: InventoryTypeResponse[] } = response.body;
-
       expect(types.find(({ type }) => type === 'host')?.suggestedFilters).toStrictEqual(
         HOST_SUGGESTED_FILTERS
       );
     });
+
+    apiTest(
+      'returns the default columns of k8s.deployment and the built-in host',
+      async ({ apiClient }) => {
+        const response = await apiClient.get(TYPES_PATH, {
+          headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
+          responseType: 'json',
+        });
+
+        expect(response).toHaveStatusCode(200);
+        const { types }: { types: InventoryTypeResponse[] } = response.body;
+        const k8sDeployment = types.find(({ type }) => type === 'k8s.deployment');
+        const host = types.find(({ type }) => type === 'host');
+
+        expect(k8sDeployment?.defaultColumns).toStrictEqual(K8S_DEPLOYMENT_DEFAULT_COLUMNS);
+        expect(host?.defaultColumns).toStrictEqual(HOST_DEFAULT_COLUMNS);
+      }
+    );
 
     apiTest('returns every type with a dynamic block', async ({ apiClient }) => {
       const response = await apiClient.get(TYPES_PATH, {
