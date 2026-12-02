@@ -142,7 +142,6 @@ export const readClassifyOutputs = async (
 ): Promise<Map<string, ClassifyOutput>> => {
   const parsed = new Map<string, ClassifyOutput>();
   if (executionIds.length === 0) return parsed;
-  console.log('executionIds1 ', executionIds);
   const outputs = await management.getStepOutputs(
     {
       workflowId: ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID,
