@@ -15,15 +15,8 @@ const DARK_SHADOW_OPACITY_SCALE = 2.4;
 
 const illustrationCss = css`
   display: block;
-  max-width: 100%;
+  width: 100%;
   height: auto;
-  display: block;
-  width: 560px;
-  flex-shrink: 0;
-  position: absolute;
-  right: -60px;
-  top: -30%;
-  z-index: 10;
 `;
 
 export interface AgentIllustrationProps {
@@ -51,10 +44,9 @@ export const AgentIllustration = ({
     isDarkMode ? Number((lightOpacity * DARK_SHADOW_OPACITY_SCALE).toFixed(3)) : lightOpacity;
 
   // Faces stay ordered lightest to darkest, so a few tokens still switch with
-  // color mode. Outlines use the plain border; quieter rules use subdued, except
-  // in dark mode where subdued matches the lit face.
+  // color mode. Borders and rules use the text color for the active color mode.
   const palette = {
-    ink: colors.borderBasePlain,
+    ink: colors.text,
     faceLit: isDarkMode ? colors.backgroundLightText : colors.backgroundBasePlain,
     faceTop: isDarkMode ? colors.backgroundBaseFormsPrepend : colors.backgroundBaseSubdued,
     faceCard: colors.backgroundBaseDisabled,
@@ -63,8 +55,8 @@ export const AgentIllustration = ({
       ? colors.backgroundBaseHighlighted
       : colors.backgroundBaseFormsControlDisabled,
     faceMid: isDarkMode ? colors.backgroundBasePlain : colors.borderBaseProminent,
-    lineMuted: isDarkMode ? colors.borderBasePlain : colors.borderBaseSubdued,
-    dot: isDarkMode ? colors.borderBasePlain : colors.borderBaseSubdued,
+    lineMuted: colors.text,
+    dot: colors.text,
     shadowFill: isDarkMode ? colors.backgroundBaseSubdued : colors.textParagraph,
     underside: isDarkMode ? colors.backgroundBaseRecessed : colors.textHeading,
     ground: transparentize(colors.shadow, isDarkMode ? 0.35 : 0.08),
@@ -109,7 +101,7 @@ export const AgentIllustration = ({
       xmlns="http://www.w3.org/2000/svg"
       width={width}
       height={height}
-      viewBox="0 0 480 400"
+      viewBox="33 56 390 271"
       fill="none"
       role="img"
       aria-label={ariaLabel}

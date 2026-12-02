@@ -69,6 +69,7 @@ export const OnboardingWizardCards = () => {
             titleSize="xs"
             description={description}
             display="plain"
+            paddingSize="l"
             hasBorder
             href={getAppHref(path)}
             icon={<EuiIllustration type={image} style={{ maxWidth: '64px', height: 'auto' }} />}

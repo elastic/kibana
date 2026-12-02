@@ -16,5 +16,7 @@ export const headerIllustration = ({ euiTheme }: UseEuiTheme) => css`
     display: block;
     width: 340px;
     flex-shrink: 0;
+    padding-block: ${euiTheme.size.l};
+    padding-inline-end: ${euiTheme.size.l};
   }
 `;
