@@ -10,7 +10,7 @@
 import type { AuthTypeDef } from '../../connector_spec';
 import { getSchemaForAuthType } from '../../lib/get_schema_for_auth_type';
 import { GoogleWorkspaceAdmin } from './google_workspace_admin';
-import { API_URL, DIRECTORY, createContext, httpError, sent } from './test_helpers';
+import { API_URL, DIRECTORY, createContext, httpError, run, sent } from './test_helpers';
 
 const READ_TOOLS = [
   'getUser',
@@ -58,14 +58,21 @@ describe('GoogleWorkspaceAdmin', () => {
       expect(GoogleWorkspaceAdmin.events).toBeUndefined();
     });
 
-    it('does not include ears auth (pending write scope support)', () => {
-      expect(authType('ears')).toBeUndefined();
-    });
-
-    it('offers OAuth, then legacy bearer', () => {
+    it('recommends EARS with read-only scopes only, then OAuth, then legacy bearer', () => {
       expect(GoogleWorkspaceAdmin.auth?.types.map((entry) => (entry as AuthTypeDef).type)).toEqual([
+        'ears',
         'oauth_authorization_code',
         'bearer',
+      ]);
+      const ears = authType('ears');
+      expect(ears?.isRecommended).toBe(true);
+      expect(ears?.defaults.provider).toBe('google');
+      expect(String(ears?.defaults.scope).split(' ')).toEqual([
+        'https://www.googleapis.com/auth/admin.directory.user.readonly',
+        'https://www.googleapis.com/auth/admin.directory.group.readonly',
+        'https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly',
+        'https://www.googleapis.com/auth/admin.directory.device.mobile.readonly',
+        'https://www.googleapis.com/auth/admin.reports.audit.readonly',
       ]);
       expect(authType('oauth_authorization_code')?.isRecommended).toBeUndefined();
       expect(authType('bearer')?.isLegacy).toBe(true);
@@ -203,6 +210,40 @@ describe('GoogleWorkspaceAdmin', () => {
         expect(schema.safeParse({ ...input, suspendd: true }).success).toBe(false);
       }
     );
+  });
+
+  describe('Elastic managed authentication (EARS, read-only scopes)', () => {
+    const EARS_SECRETS = { authType: 'ears' };
+    const USER_KEY = { userKey: 'jdoe@example.com' };
+
+    it.each([
+      ['suspendUser', USER_KEY],
+      ['unsuspendUser', USER_KEY],
+      ['signOutUser', USER_KEY],
+      ['updateUser', { ...USER_KEY, changePasswordAtNextLogin: true }],
+      ['listUserTokens', USER_KEY],
+      ['revokeUserToken', { ...USER_KEY, clientId: 'app.apps.googleusercontent.com' }],
+      ['listAppPasswords', USER_KEY],
+      ['revokeAppPasswords', { ...USER_KEY, codeId: 7 }],
+      ['listVerificationCodes', USER_KEY],
+      ['invalidateVerificationCodes', USER_KEY],
+      ['addGroupMember', { groupKey: 'g@example.com', email: 'jdoe@example.com' }],
+      ['removeGroupMember', { groupKey: 'g@example.com', memberKey: 'jdoe@example.com' }],
+      ['actionMobileDevice', { resourceId: 'r1', action: 'block' }],
+    ] as const)('%s fails before any request', async (action, input) => {
+      const { ctx, request } = createContext({}, EARS_SECRETS);
+      await expect(run(action, ctx, input)).rejects.toThrow(
+        `${action} is not available on a Google Workspace Admin connector that uses Elastic managed authentication`
+      );
+      expect(request).not.toHaveBeenCalled();
+    });
+
+    it('runs a read action that has a read-only scope', async () => {
+      const { ctx, request } = createContext({}, EARS_SECRETS);
+      request.mockResolvedValue({ status: 200, data: { users: [] } });
+      expect(await run('listUsers', ctx, {})).toEqual({ users: [] });
+      expect(request).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('test handler', () => {

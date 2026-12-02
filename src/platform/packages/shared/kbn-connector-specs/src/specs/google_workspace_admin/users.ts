@@ -12,6 +12,7 @@
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import {
   arrayField,
+  assertWriteCapableAuth,
   compactParams,
   directoryPath,
   googleRequest,
@@ -110,7 +111,10 @@ export const userActions = {
     description:
       'Suspend a user account so it can no longer sign in. An account that is already suspended stays suspended and the call succeeds. Returns the suspended state and suspension reason.',
     input: UserKeyInputSchema,
-    handler: async (ctx, input: UserKeyInput) => setSuspended(ctx, input.userKey, true),
+    handler: async (ctx, input: UserKeyInput) => {
+      assertWriteCapableAuth(ctx, 'suspendUser');
+      return setSuspended(ctx, input.userKey, true);
+    },
   },
 
   unsuspendUser: {
@@ -119,7 +123,10 @@ export const userActions = {
     description:
       'Restore a suspended user account so it can sign in again. An account that is not suspended stays active and the call succeeds. Returns the suspended state.',
     input: UserKeyInputSchema,
-    handler: async (ctx, input: UserKeyInput) => setSuspended(ctx, input.userKey, false),
+    handler: async (ctx, input: UserKeyInput) => {
+      assertWriteCapableAuth(ctx, 'unsuspendUser');
+      return setSuspended(ctx, input.userKey, false);
+    },
   },
 
   signOutUser: {
@@ -129,6 +136,7 @@ export const userActions = {
       'Sign a user out of all web and device sessions. The account stays active, so the user can sign in again; suspend the account to block that. Succeeds also when the user has no active session.',
     input: UserKeyInputSchema,
     handler: async (ctx, input: UserKeyInput) => {
+      assertWriteCapableAuth(ctx, 'signOutUser');
       await googleRequest(ctx, {
         method: 'POST',
         path: directoryPath('users', input.userKey, 'signOut'),
@@ -144,6 +152,7 @@ export const userActions = {
       'Change selected fields of a user: org unit path, require a password change at next sign-in, recovery email, or recovery phone; set recoveryEmail or recoveryPhone to null to remove one, for example a recovery address an attacker added. Only the fields given are changed; at least one is required. Returns the values in the Google answer (null for a field the answer leaves out) and updatedFields, the fields that were sent.',
     input: UpdateUserInputSchema,
     handler: async (ctx, input: UpdateUserInput) => {
+      assertWriteCapableAuth(ctx, 'updateUser');
       const { userKey, ...fields } = input;
       const changes = Object.fromEntries(
         Object.entries(fields)

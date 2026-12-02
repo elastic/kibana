@@ -15,7 +15,7 @@ The Google Workspace Admin connector lets AI agents in **Agent Builder** query t
 - Look up users and their third-party app grants, app passwords, and 2-Step Verification backup codes
 - Review group memberships, admin roles and who holds them, and managed mobile devices
 
-The connector calls the Admin SDK as a Google Workspace administrator, who authorizes it through your own OAuth 2.0 client. OAuth 2.0 authorization code is per user: each {{kib}} user authorizes the connector separately, and the connector uses the Google token of the user who runs it. A workflow that runs without a {{kib}} user profile can't use this authentication type.
+The connector calls the Admin SDK as a Google Workspace administrator, who authorizes it through Quick Connect OAuth 2.0 or your own OAuth 2.0 client. Both authentication types are per user: each {{kib}} user authorizes the connector separately, and the connector uses the Google token of the user who runs it. A workflow that runs without a {{kib}} user profile can't use these authentication types.
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can call only the read actions. The actions that change an account, such as suspending a user, revoking an OAuth grant, or removing a group member, are available as workflow steps.
 
@@ -29,6 +29,12 @@ You can use this connector in **Agent Builder** and **Workflows**. Agents can ca
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 ### Get API credentials [google-workspace-admin-api-credentials]
+
+#### Quick Connect OAuth 2.0 [google-workspace-admin-quick-connect]
+
+No setup is required. Select **Quick Connect OAuth 2.0** when you create the connector in {{kib}}, then authorize access while signed in as a Workspace administrator. Your Google Workspace administrator might need to approve the Elastic app. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
+
+Quick Connect OAuth 2.0 grants read-only access. The actions that change data are not available with it, and neither are `listUserTokens`, `listAppPasswords`, and `listVerificationCodes`: use [OAuth 2.0 authorization code](#google-workspace-admin-oauth) for them.
 
 #### OAuth 2.0 authorization code [google-workspace-admin-oauth]
 
@@ -70,12 +76,13 @@ Google Workspace Admin connectors have no URL setting. Google has one Admin SDK 
 
 Authentication
 :   Select one of the following:
+    - **Quick Connect OAuth 2.0** (recommended, read-only): Elastic's managed OAuth flow. No app setup is required. **Actions that change data are not available** with this authentication type, and neither are `listUserTokens`, `listAppPasswords`, and `listVerificationCodes`. Each {{kib}} user authorizes the connector with their own Workspace administrator account, and actions run with that user's authorization.
     - **OAuth 2.0 authorization code**: Enter the **Client ID** and **Client secret** of your own OAuth web application client, then authorize the connector as a Workspace administrator. The connector requests the scopes listed in [Required permissions](#google-workspace-admin-required-permissions) and refreshes the access token automatically. With **Personal credentials**, each {{kib}} user authorizes the connector with their own Workspace administrator account, and actions run with that user's authorization. A user who hasn't authorized it gets an error that asks them to complete the OAuth authorization.
     - **Bearer token** (legacy): Available for existing connectors and through the API only. An OAuth 2.0 access token of a Workspace administrator with the scopes listed in [Required permissions](#google-workspace-admin-required-permissions). Google access tokens expire after about one hour, so the connector stops working until you enter a new token. Refer to [Bearer token](#google-workspace-admin-bearer).
 
 ### Required permissions [google-workspace-admin-required-permissions]
 
-The connector requests these OAuth scopes:
+With OAuth 2.0 authorization code, the connector requests these OAuth scopes:
 
 - `https://www.googleapis.com/auth/admin.directory.user`
 - `https://www.googleapis.com/auth/admin.directory.user.security`
@@ -84,6 +91,8 @@ The connector requests these OAuth scopes:
 - `https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly`
 - `https://www.googleapis.com/auth/admin.directory.device.mobile.action`
 - `https://www.googleapis.com/auth/admin.reports.audit.readonly`
+
+With Quick Connect OAuth 2.0, it requests only `admin.directory.user.readonly`, `admin.directory.group.readonly`, `admin.directory.rolemanagement.readonly`, `admin.directory.device.mobile.readonly`, and `admin.reports.audit.readonly`.
 
 The administrator who authorizes the connector, or whose token you enter, also needs the admin privileges of the actions you use. A super administrator has all of them.
 
@@ -106,6 +115,7 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 If you restrict `xpack.actions.allowedHosts`, allow `admin.googleapis.com` for the actions, and the hosts of the authentication type you use:
 
+- **Quick Connect OAuth 2.0**: the host of Elastic's authorization service (`xpack.actions.auth.ears.url`). Quick Connect OAuth 2.0 is available only when {{kib}} is configured with that service.
 - **OAuth 2.0 authorization code**: `accounts.google.com` and `oauth2.googleapis.com`, for the authorization and the token exchange.
 - **Bearer token**: no other host.
 

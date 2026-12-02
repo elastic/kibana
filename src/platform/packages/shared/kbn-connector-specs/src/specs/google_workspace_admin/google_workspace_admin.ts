@@ -21,6 +21,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import {
   arrayField,
+  assertWriteCapableAuth,
   compactParams,
   directoryPath,
   encodeSegment,
@@ -63,6 +64,18 @@ const OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/admin.reports.audit.readonly',
 ];
 
+/**
+ * Quick Connect (EARS) scopes: read-only only. With them, listActivities, listUsers, getUser,
+ * listGroups, listGroupMembers, listRoleAssignments, listRoles and listMobileDevices work.
+ */
+const EARS_SCOPES = [
+  'https://www.googleapis.com/auth/admin.directory.user.readonly',
+  'https://www.googleapis.com/auth/admin.directory.group.readonly',
+  'https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly',
+  'https://www.googleapis.com/auth/admin.directory.device.mobile.readonly',
+  'https://www.googleapis.com/auth/admin.reports.audit.readonly',
+];
+
 // access_type=offline and prompt=consent make Google return a refresh token, so the connector
 // keeps working after the one-hour access token expires.
 const AUTHORIZATION_URL =
@@ -91,22 +104,20 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
 
   auth: {
     types: [
-      // EARS is commented out until EARS supports write scopes. The actions that change data need
-      // the write scopes admin.directory.user, admin.directory.user.security,
-      // admin.directory.group.member and admin.directory.device.mobile.action; EARS currently
-      // only supports read-only Google scopes (drive.readonly, gmail.readonly, etc.). Re-enable
-      // once EARS adds write scope support for Google connectors.
-      // {
-      //   type: 'ears',
-      //   isRecommended: true,
-      //   overrides: {
-      //     meta: { scope: { disabled: true } },
-      //   },
-      //   defaults: {
-      //     provider: 'google',
-      //     scope: OAUTH_SCOPES.join(' '),
-      //   },
-      // },
+      {
+        type: 'ears',
+        isRecommended: true,
+        overrides: {
+          meta: { scope: { disabled: true } },
+        },
+        defaults: {
+          provider: 'google',
+          // EARS scope is pinned to read-only Google scopes (a platform limitation, as for
+          // Gmail). The actions that change data, and the reads that need
+          // admin.directory.user.security, are not available with EARS auth.
+          scope: EARS_SCOPES.join(' '),
+        },
+      },
       {
         type: 'oauth_authorization_code',
         overrides: {
@@ -288,6 +299,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
         'Apply an action to a managed mobile device by its resourceId: block, wipe or account_wipe. A wipe cannot be undone, and a blocked device is unblocked only by approving it in the Google Admin console. Returns status requested.',
       input: ActionMobileDeviceInputSchema,
       handler: async (ctx, input: ActionMobileDeviceInput) => {
+        assertWriteCapableAuth(ctx, 'actionMobileDevice');
         const customerId = customerOrDefault(input.customerId);
         await googleRequest(ctx, {
           method: 'POST',
