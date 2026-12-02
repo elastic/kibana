@@ -157,9 +157,15 @@ See "Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/tes
   should say page 2 was fetched for each paging list action.
 - **Fixtures** (`fixtures.json`): every `queries` entry claims an operation changes no vendor state; check
   the vendor's docs agree, or the `read` scope is wrong. `input` and `responses` should only supply what
-  generated values can't, such as an ID in the vendor's format.
+  generated values can't, such as an ID in the vendor's format. A `looseInputs` or `responseChecks`
+  entry turns a check off, so its reason should name why the action is meant to differ: a refinement
+  that validates the input another way, or a response the action handles on purpose. "Makes the test
+  pass" isn't a reason.
 - **Schema bounds**: a `.max()` tightened to make the contract test pass should match the vendor's
-  documented limit, and the action's `.describe()` text should state the same limit.
+  documented limit, and the action's `.describe()` text should state the same limit. A `.regex()`,
+  `.uuid()` or `.datetime()` added for the strictness check should sit only on the input fed to the
+  vendor field with that constraint. Flag one copied onto a filter, a prefix or a cursor, which then
+  rejects the wildcards or names its `.describe()` text gives as examples.
 - **Snapshot and manifest diffs**: on a PR that changes the connector, operations added to or removed
   from `manifest.json` should match the handler changes. A snapshot diff means the vendor's spec changed
   (`--refresh`); check whether the connector needs to follow.
