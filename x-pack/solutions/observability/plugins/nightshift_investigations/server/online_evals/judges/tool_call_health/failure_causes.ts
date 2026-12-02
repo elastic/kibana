@@ -115,7 +115,8 @@ const BODY_STATUS = /"status"\s*:\s*"?([45]\d\d)\b/g;
 const HTTP_STATUS_LINE = /HTTP\/[\d.]+ ([45]\d\d)/g;
 /** What makes a body with a `status` an error response rather than data, such as a log. */
 const ERROR_RESPONSE = /"(?:error|documentation_url)"\s*:/;
-const WRITE_OUT = /(?:^|\s)(?:-w|--write-out)(?:\s+|=)(?:'([^']*)'|"([^"]*)"|(\S+))/g;
+/** `-w`, also last in a group of short options such as `-sSw`, or `--write-out`. */
+const WRITE_OUT = /(?:^|\s)(?:-[A-Za-z]*w|--write-out)(?:\s+|=)(?:'([^']*)'|"([^"]*)"|(\S+))/g;
 const ES_EXCEPTION = /"type"\s*:\s*"([a-z_]+_exception)"/g;
 const JSON_MESSAGE = /"(?:message|reason)"\s*:\s*"([^"]{1,160})"/g;
 const AUTH_PHRASES = 'bad credentials|requires authentication|unauthori[sz]ed|invalid api key';
@@ -138,7 +139,7 @@ const TIMEOUT_WORDS = /timed out|deadline_exceeded|deadline exceeded|timeout/i;
 /** GitHub answers a rate limit with 403 as well as 429. */
 const RATE_LIMIT_WORDS = /rate limit|too many requests/i;
 /** A service saying it throttled the request, not text that mentions rate limits. */
-const RATE_LIMIT_ERROR = /rate limit exceeded|secondary rate limit|too many requests/i;
+const RATE_LIMIT_ERROR = /rate limit exceeded|exceeded a secondary rate limit|too many requests/i;
 /** Arguments that send a variable as a header, credentials or a body, never as the URL. */
 const NON_URL_ARGUMENT =
   /(?:^|\s)(?:-H|--header|-u|--user|-d|--data[\w-]*)(?:\s+|=)(?:"[^"]*"|'[^']*'|\S+)/g;
@@ -261,29 +262,45 @@ const looksLikeData = (stdout: string): boolean =>
   ['"hits"', '"values"', '"columns"', '"_source"', '"rows"'].some((key) => stdout.includes(key));
 
 /**
+ * What curl prints for a write-out variable. Times, sizes and speeds are numbers; anything else
+ * is one word at most. The repeats are bounded so that matching stays linear in stdout's length.
+ */
+const writeOutValue = (name: string): string =>
+  /^(?:time|size|speed|num)_/.test(name) ? '\\d{1,20}(?:\\.\\d{1,20})?' : '\\S{0,200}';
+
+/** A line of a write-out format as a pattern, with each variable as what curl prints for it. */
+const writeOutPattern = (line: string): string =>
+  line
+    .split(/%\{(\w+)\}/)
+    .map((part, index) => (index % 2 === 1 ? writeOutValue(part) : escapeRegExp(part)))
+    .join('');
+
+/**
  * The HTTP statuses `curl -w` printed, read where its format puts them: `HTTP 503` on its own line
  * for `-w '\nHTTP %{http_code}\n'`, glued to the end of a body line for `-w '%{http_code}\n'`, or
- * the end of the output for `-w '%{http_code}'`. A number a table row ends with is the body's.
- * Only the literal text next to the code is matched, with no wildcards, since stdout can be long.
+ * the end of the output for `-w '%{http_code}'`. A number a table row ends with is the body's, and
+ * so is one a row starts with when the format prints more after the code, as in
+ * `-w '\n%{http_code} %{time_total}\n'`, unless the rest of the row is what that format prints.
  */
 const writtenStatuses = (command: string, stdout: string): string[] =>
   [...command.matchAll(WRITE_OUT)].flatMap(([, single, double, bare]) => {
     const [before, after] = (single ?? double ?? bare).replace(/\\n/g, '\n').split('%{http_code}');
     if (after === undefined) return [];
     const lineBefore = before.slice(before.lastIndexOf('\n') + 1);
-    const lineAfter = after.split('\n')[0];
     const prefix = escapeRegExp(lineBefore.split(/%\{\w+\}/).pop() ?? '');
-    const suffix = escapeRegExp(lineAfter.split(/%\{\w+\}/)[0]);
     const exactBefore = !lineBefore.includes('%{');
-    const end = lineAfter.includes('%{') ? '' : '$';
     let pattern: RegExp;
     if (before.includes('\n')) {
-      pattern = new RegExp(`${exactBefore ? '^' : ''}${prefix}(\\d{3})${suffix}${end}`, 'gm');
+      const rest = writeOutPattern(after.split('\n')[0]);
+      pattern = new RegExp(`${exactBefore ? '^' : ''}${prefix}(\\d{3})${rest}$`, 'gm');
     } else if (after.includes('\n')) {
       const start = exactBefore ? '(?:^|[^\\s\\d])' : '(?<!\\d)';
-      pattern = new RegExp(`${start}${prefix}(\\d{3})${suffix}${end}`, 'gm');
+      const rest = writeOutPattern(after.split('\n')[0]);
+      pattern = new RegExp(`${start}${prefix}(\\d{3})${rest}$`, 'gm');
     } else {
-      return [...stdout.trimEnd().matchAll(new RegExp(`${prefix}(\\d{3})${suffix}$`, 'g'))].map(
+      // stdout's trailing whitespace is trimmed, so the format's has to be too.
+      const rest = writeOutPattern(after.trimEnd());
+      return [...stdout.trimEnd().matchAll(new RegExp(`${prefix}(\\d{3})${rest}$`, 'g'))].map(
         ([, code]) => code
       );
     }
@@ -310,6 +327,12 @@ const referencedVariables = (
   }
   return references;
 };
+
+/** `${A:-…}` as `$A` when `A` is set, since bash then never expands the fallback. */
+const withoutUnusedFallbacks = (command: string, isSet: (name: string) => boolean): string =>
+  command.replace(/\$\{([A-Z_][A-Z0-9_]*):?-[^}]*\}/g, (expansion, name: string) =>
+    isSet(name) ? `$${name}` : expansion
+  );
 
 /** Failures one call shows in its own output. */
 const detectCallFailures = (call: ParsedCall): CallFailure[] => {
@@ -511,10 +534,16 @@ export const detectFailures = (steps: readonly ToolCallEvidence[]): DetectedFail
   });
 
   return calls.flatMap((call, index) => {
-    const references = referencedVariables(call.command, call.provided);
     const listed = (call.connectorId && listedNames.get(call.connectorId)) || new Set<string>();
     const worked = (call.connectorId && workedNames.get(call.connectorId)) || new Set<string>();
     const shown = (call.connectorId && listings.get(call.connectorId)) || [];
+    const references = referencedVariables(
+      withoutUnusedFallbacks(
+        call.command,
+        (name) => listed.has(name) || worked.has(name) || call.provided.has(name)
+      ),
+      call.provided
+    );
     const failures: DetectedFailure[] = [];
     for (const { curl22, fromBody, ...failure } of perCall[index]) {
       if (failure.cause === 'unresolved_reference' && !failure.subject) {

@@ -111,7 +111,7 @@ const namesInArguments = (
   const whole =
     kind === 'variable'
       ? new RegExp(
-          `\\$\\{?${word}(?![A-Za-z0-9_])|(?:getenv|environ|env|ENV)(?:\\.get)?\\s*[([]\\s*(["'])${word}\\1|printenv\\s+${word}(?![A-Za-z0-9_])`
+          `\\$\\{?${word}(?![A-Za-z0-9_])|(?:getenv|environ|env|ENV)(?:\\.get)?\\s*[([]\\s*(["'])${word}\\1|printenv\\s+(["']?)${word}\\2(?![A-Za-z0-9_])`
         )
       : new RegExp(`(?<![A-Za-z0-9_])${word}(?![A-Za-z0-9_.-])`);
   return argumentStrings(step?.arguments).some((text) => whole.test(text));

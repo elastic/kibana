@@ -206,6 +206,25 @@ describe('nightshift_tool_call_health', () => {
     expect(scores[0].explanation).toContain(`call 4 used \`${header}\``);
   });
 
+  it('keeps a model subject a printenv lookup names in quotes', async () => {
+    const header = 'CONNECTOR_HEADER_AUTHORIZATION';
+    const prompt = judgeReturning({
+      failed_calls: [1],
+      failure_causes: [{ call: 1, cause: 'unresolved_reference', subject: header }],
+      empty_calls: [],
+    });
+
+    const { scores } = await evaluate(prompt, [
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: `printenv '${header}' >/dev/null`, connector_id: 'es' },
+        result: [],
+      },
+    ]);
+
+    expect(scores[0].metadata).toEqual({ tags: ['failure:unresolved_reference:our_text'] });
+  });
+
   it('adds no tags when no call failed', async () => {
     const prompt = judgeReturning({ failed_calls: [], failure_causes: [], empty_calls: [] });
     const result = [{ type: 'other', data: { stdout: 'ok', stderr: '', exit_code: 0 } }];

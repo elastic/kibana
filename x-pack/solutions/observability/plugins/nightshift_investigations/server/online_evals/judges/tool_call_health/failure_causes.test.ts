@@ -98,6 +98,19 @@ describe('detectFailures', () => {
     ]);
   });
 
+  it('does not flag the fallback of a variable the connector has, which bash never expands', () => {
+    const failures = detectFailures([
+      envListing('es', ['CONNECTOR_CONFIG_URL', 'CONNECTOR_HEADER_AUTHORIZATION']),
+      bash(
+        'curl -sS "${CONNECTOR_CONFIG_URL:-$CONNECTOR_CONFIG_SERVERURL}/_cluster/health"',
+        { stdout: '{"status":"green"}' },
+        'es'
+      ),
+    ]);
+
+    expect(failures).toEqual([]);
+  });
+
   it('infers nothing about a variable a filtered listing would not show', () => {
     const failures = detectFailures([
       bash(
@@ -481,6 +494,11 @@ describe('detectFailures', () => {
         { stdout: 'logs-checkout 503\nlogs-cart 200\n200\n' },
         'es'
       ),
+      bash(
+        `curl -sS -w '\\n%{http_code} %{time_total}\\n' "$CONNECTOR_CONFIG_URL/_cat/indices?h=docs.count,index"`,
+        { stdout: '503 logs-checkout\n\n200 0.120\n' },
+        'es'
+      ),
     ]);
 
     expect(failures).toEqual([]);
@@ -498,11 +516,19 @@ describe('detectFailures', () => {
         { stdout: '404' },
         'es'
       ),
+      bash(`curl -sSw '%{http_code}' -o /dev/null "$CONNECTOR_CONFIG_URL/missing"`, {
+        stdout: '404',
+      }),
+      bash(`curl -sS -o /dev/null -w 'HTTP %{http_code} ' "$CONNECTOR_CONFIG_URL/x"`, {
+        stdout: 'HTTP 503 ',
+      }),
     ]);
 
     expect(failures).toEqual([
       { call: 1, cause: 'server_error' },
       { call: 2, cause: 'remote_not_found' },
+      { call: 3, cause: 'remote_not_found' },
+      { call: 4, cause: 'server_error' },
     ]);
   });
 
@@ -546,11 +572,23 @@ describe('detectFailures', () => {
         },
         'gh'
       ),
+      bash(
+        `curl -sS "https://api.github.com/search/issues?q=y" | jq '.items[]'`,
+        {
+          exit_code: 5,
+          stdout:
+            '{"message":"You have exceeded a secondary rate limit. Please wait a few minutes before you try again."}',
+          stderr: 'jq: error (at <stdin>:1): Cannot iterate over null (null)',
+        },
+        'gh'
+      ),
     ]);
 
     expect(failures).toEqual([
       { call: 1, cause: 'query_error', subject: 'jq' },
       { call: 1, cause: 'rate_limited' },
+      { call: 2, cause: 'query_error', subject: 'jq' },
+      { call: 2, cause: 'rate_limited' },
     ]);
   });
 
@@ -617,9 +655,21 @@ describe('detectFailures', () => {
         },
         'gh'
       ),
+      bash(
+        `curl -sS "https://api.github.com/repos/o/r/issues/2" | jq '.items[]'`,
+        {
+          exit_code: 5,
+          stdout: '{"title":"x","message":"Document the secondary rate limit"}',
+          stderr: 'jq: error (at <stdin>:1): Cannot iterate over null (null)',
+        },
+        'gh'
+      ),
     ]);
 
-    expect(failures).toEqual([{ call: 1, cause: 'query_error', subject: 'jq' }]);
+    expect(failures).toEqual([
+      { call: 1, cause: 'query_error', subject: 'jq' },
+      { call: 2, cause: 'query_error', subject: 'jq' },
+    ]);
   });
 
   it('does not take a SIGKILL for a timeout', () => {
