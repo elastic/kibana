@@ -142,6 +142,7 @@ const UsersWithEmail = ({ email, onOpen }: { email: string; onOpen: OpenRelatedE
               onOpen={onOpen}
             />
             {` \u00b7 ${target.namespace ?? target.source ?? ''}`}
+            {data.length > 1 && target.email && ` \u00b7 ${target.email}`}
             {watchlists.length > 0 && ` \u00b7 ${watchlists.join(', ')}`}
             {risk && ` \u00b7 ${risk}`}
           </EuiText>

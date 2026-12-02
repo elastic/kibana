@@ -50,7 +50,12 @@ export const useUsersWithEmail = (email: string | undefined, enabled: boolean) =
     queryFn: async ({ signal }): Promise<UserWithEmail[]> => {
       const space = spaceId ?? 'default';
       const matched = (
-        await esqlRecords(data.search, buildUsersWithEmailQuery(space, email ?? ''), 'users_with_email', signal)
+        await esqlRecords(
+          data.search,
+          buildUsersWithEmailQuery(space, email ?? ''),
+          'users_with_email',
+          signal
+        )
       )
         .map(toRelatedEntity)
         .filter(isDefined);
@@ -58,7 +63,14 @@ export const useUsersWithEmail = (email: string | undefined, enabled: boolean) =
         new Set(matched.flatMap((row) => row.resolvedTo.slice(0, 1)))
       ).filter((id) => !matched.some((row) => row.entityId === id));
       const targets = targetIds.length
-        ? (await esqlRecords(data.search, buildEntitiesByIdQuery(space, targetIds), 'targets', signal))
+        ? (
+            await esqlRecords(
+              data.search,
+              buildEntitiesByIdQuery(space, targetIds),
+              'targets',
+              signal
+            )
+          )
             .map(toRelatedEntity)
             .filter(isDefined)
         : [];
