@@ -51,7 +51,7 @@ export class AutoDeploy {
       {
         method: 'POST',
         version: '1',
-        body: JSON.stringify({ input: '' }),
+        body: JSON.stringify({ input: 'i' }),
         signal,
       }
     );

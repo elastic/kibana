@@ -49,6 +49,7 @@ import {
   StepConfigurePackagePolicy,
   StepDefinePackagePolicy,
 } from '../create_package_policy_page/components';
+import { usePackagePolicyVarGroups } from '../create_package_policy_page/components/steps/components/hooks';
 import {
   applyIlmPolicyChange,
   applyNamespaceCustomizationChange,
@@ -122,6 +123,22 @@ export const EditPackagePolicyPage = memo(() => {
     />
   );
 });
+
+// The define step's var-group state is owned here, so its effects (which write selections to the
+// policy) run only while the step is on screen: not while loading, not for a policy managed by
+// onboarding, not on another tab, and not when an extension replaces the define step.
+const EditStepDefinePackagePolicy = (
+  props: Omit<React.ComponentProps<typeof StepDefinePackagePolicy>, 'packageVarGroups'>
+) => {
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups: props.packageInfo.var_groups,
+    isAgentlessEnabled: props.isAgentlessSelected ?? false,
+    onSelectionsChange: props.updatePackagePolicy,
+    packagePolicy: props.packagePolicy,
+    isEditPage: true,
+  });
+  return <StepDefinePackagePolicy {...props} packageVarGroups={packageVarGroups} />;
+};
 
 export const EditPackagePolicyForm = memo<{
   packagePolicyId: string;
@@ -588,7 +605,7 @@ export const EditPackagePolicyForm = memo<{
       agentPolicies && packageInfo ? (
         <>
           {selectedTab === 0 && (
-            <StepDefinePackagePolicy
+            <EditStepDefinePackagePolicy
               namespacePlaceholder={getInheritedNamespace(agentPolicies)}
               packageInfo={packageInfo}
               packagePolicy={packagePolicy}
