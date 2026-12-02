@@ -54,11 +54,13 @@ interface InsightsProviderBase {
 
 interface StaticScopeInsightsProvider extends InsightsProviderBase {
   readonly changeHistoryScope: ChangeHistoryScope;
+  /** Verify the caller can read `objectId` in `ctx.spaceId`; throw a Boom error (such as 403 or 404) to deny before history is read. */
   authorize(ctx: ProviderRequestContext, objectId: string): Promise<{ readonly title?: string }>;
 }
 
 interface DynamicScopeInsightsProvider extends InsightsProviderBase {
   readonly changeHistoryScope?: undefined;
+  /** Verify the caller can read `objectId` in `ctx.spaceId` and return its history scope; throw a Boom error (such as 403 or 404) to deny before history is read. */
   authorize(
     ctx: ProviderRequestContext,
     objectId: string
