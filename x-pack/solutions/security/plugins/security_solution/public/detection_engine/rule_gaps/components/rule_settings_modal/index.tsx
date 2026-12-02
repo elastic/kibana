@@ -215,7 +215,11 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
                       title={i18n.GAP_AUTO_FILL_UNAVAILABLE_TITLE}
                       data-test-subj="rule-settings-scheduler-unavailable"
                     >
-                      <p>{i18n.GAP_AUTO_FILL_UNAVAILABLE_DESCRIPTION}</p>
+                      <p>
+                        {canEditGapAutoFill
+                          ? i18n.GAP_AUTO_FILL_UNAVAILABLE_DESCRIPTION
+                          : i18n.GAP_AUTO_FILL_UNAVAILABLE_DESCRIPTION_READ_ONLY}
+                      </p>
                     </EuiCallOut>
                     <EuiSpacer size="s" />
                   </>

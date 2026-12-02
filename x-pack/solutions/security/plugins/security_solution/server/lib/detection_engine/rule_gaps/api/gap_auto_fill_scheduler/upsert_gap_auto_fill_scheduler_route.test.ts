@@ -8,6 +8,7 @@
 import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
+import { SECURITY_EXTENSION_ID } from '@kbn/core-saved-objects-server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '../../../../../../common/constants';
 import { getGapAutoFillSchedulerRuleTypes } from '../../../../../../common/detection_engine/rule_gaps/constants';
@@ -25,6 +26,7 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
   let context: SecuritySolutionRequestHandlerContextMock;
   let taskManager: ReturnType<typeof taskManagerMock.createStart>;
   let backfillSavedObjectsClient: ReturnType<typeof savedObjectsClientMock.create>;
+  let getScopedClient: jest.Mock;
 
   const schedulerTask = (spaceId = 'default', interval = '2m') =>
     taskManagerMock.createTask({
@@ -69,16 +71,10 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     taskManager.get.mockRejectedValue(
       SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'missing')
     );
+    getScopedClient = jest.fn().mockReturnValue(backfillSavedObjectsClient);
     upsertGapAutoFillSchedulerRoute(
       server.router,
-      jest.fn().mockResolvedValue([
-        {
-          savedObjects: {
-            getScopedClient: jest.fn().mockReturnValue(backfillSavedObjectsClient),
-          },
-        },
-        { taskManager },
-      ])
+      jest.fn().mockResolvedValue([{ savedObjects: { getScopedClient } }, { taskManager }])
     );
   });
 
@@ -185,6 +181,16 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
 
     expect(response.status).toEqual(200);
     expect(response.body.updated_at).toEqual('2026-02-02T00:00:00.000Z');
+    // The count must see every backfill of the request's space, including those for rule types
+    // the caller cannot read: no security extension, hidden alerting type included, and the
+    // request (hence its space) passed through for scoping.
+    expect(getScopedClient).toHaveBeenCalledWith(
+      expect.objectContaining({ route: expect.anything() }),
+      {
+        excludedExtensions: [SECURITY_EXTENSION_ID],
+        includedHiddenTypes: ['ad_hoc_run_params'],
+      }
+    );
     expect(backfillSavedObjectsClient.find).toHaveBeenCalledWith({
       type: 'ad_hoc_run_params',
       perPage: 0,

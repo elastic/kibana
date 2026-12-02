@@ -176,7 +176,9 @@ describe('RuleSettingsModal', () => {
     render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
 
     expect(screen.getByTestId('rule-settings-enable-switch')).toBeDisabled();
-    expect(screen.getByTestId('rule-settings-scheduler-unavailable')).toBeInTheDocument();
+    expect(screen.getByTestId('rule-settings-scheduler-unavailable')).toHaveTextContent(
+      'Save again once the settings have loaded'
+    );
     fireEvent.click(screen.getByTestId('rule-settings-save'));
 
     await waitFor(() => {
@@ -184,6 +186,27 @@ describe('RuleSettingsModal', () => {
     });
     expect(upsertMutateAsync).not.toHaveBeenCalled();
     expect(uiSettingsSet).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask read-only users to save again when the scheduler could not be fetched', () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: false,
+      hasEnterpriseLicense: true,
+      scheduler: undefined,
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: true,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    const callout = screen.getByTestId('rule-settings-scheduler-unavailable');
+    expect(callout).not.toHaveTextContent('Save again');
+    expect(callout).toHaveTextContent('A user who can edit automatic gap filling');
   });
 
   it('creates scheduler when enabled is turned on and no scheduler exists', async () => {
