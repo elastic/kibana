@@ -142,10 +142,13 @@ FROM logs-workday.user-__namespace__
  _euid_branch_0_cond = (TO_STRING(entity.namespace) == \\"local\\"),
  _euid_branch_1_formula = COALESCE(CONCAT(user_entity_id_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_email_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_id_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", user_domain_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", entity_namespace_present_or_null)),
  _euid_branch_1_cond = (TO_STRING(cloud.provider) == \\"aws\\"),
- _euid_branch_2_formula = COALESCE(CONCAT(user_email_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_id_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", user_domain_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", entity_namespace_present_or_null)),
+ _euid_branch_2_formula = COALESCE(CONCAT(TO_LOWER(user_email_present_or_null), \\"@\\", entity_namespace_present_or_null), CONCAT(user_id_present_or_null, \\"@\\", entity_namespace_present_or_null)),
+ _euid_branch_2_cond = (TO_STRING(entity.namespace) IN (\\"claude_code\\", \\"cursor\\")),
+ _euid_branch_3_formula = COALESCE(CONCAT(user_email_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_id_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", user_domain_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", entity_namespace_present_or_null)),
  targetEntityId = CONCAT(\\"user:\\", CASE(_euid_branch_0_cond, _euid_branch_0_formula,
 _euid_branch_1_cond, _euid_branch_1_formula,
-TRUE, _euid_branch_2_formula, NULL))
+_euid_branch_2_cond, _euid_branch_2_formula,
+TRUE, _euid_branch_3_formula, NULL))
 | WHERE COALESCE(targetEntityId, \\"\\") != \\"\\"
 | EVAL managerKey = CASE(workday.user.Manager_Email IS NULL, workday.user.Manager_ID, workday.user.Manager_ID IS NULL, workday.user.Manager_Email, MV_APPEND(workday.user.Manager_Email, workday.user.Manager_ID))
 | STATS managerKey = LAST(managerKey, event.ingested) BY targetEntityId
@@ -188,10 +191,13 @@ exports[`SUPERVISES_INTEGRATION_RELATIONSHIP_CONFIGS golden snapshots workday: t
  _euid_branch_0_cond = (TO_STRING(entity.namespace) == \\"local\\"),
  _euid_branch_1_formula = COALESCE(CONCAT(user_entity_id_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_email_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_id_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", user_domain_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", entity_namespace_present_or_null)),
  _euid_branch_1_cond = (TO_STRING(cloud.provider) == \\"aws\\"),
- _euid_branch_2_formula = COALESCE(CONCAT(user_email_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_id_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", user_domain_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", entity_namespace_present_or_null)),
+ _euid_branch_2_formula = COALESCE(CONCAT(TO_LOWER(user_email_present_or_null), \\"@\\", entity_namespace_present_or_null), CONCAT(user_id_present_or_null, \\"@\\", entity_namespace_present_or_null)),
+ _euid_branch_2_cond = (TO_STRING(entity.namespace) IN (\\"claude_code\\", \\"cursor\\")),
+ _euid_branch_3_formula = COALESCE(CONCAT(user_email_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_id_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", user_domain_present_or_null, \\"@\\", entity_namespace_present_or_null), CONCAT(user_name_present_or_null, \\"@\\", entity_namespace_present_or_null)),
  targetEntityId = CONCAT(\\"user:\\", CASE(_euid_branch_0_cond, _euid_branch_0_formula,
 _euid_branch_1_cond, _euid_branch_1_formula,
-TRUE, _euid_branch_2_formula, NULL))
+_euid_branch_2_cond, _euid_branch_2_formula,
+TRUE, _euid_branch_3_formula, NULL))
 | WHERE COALESCE(targetEntityId, \\"\\") != \\"\\"
 | EVAL managerKey = CASE(workday.user.Manager_Email IS NULL, workday.user.Manager_ID, workday.user.Manager_ID IS NULL, workday.user.Manager_Email, MV_APPEND(workday.user.Manager_Email, workday.user.Manager_ID))
 | STATS managerKey = LAST(managerKey, event.ingested) BY targetEntityId
