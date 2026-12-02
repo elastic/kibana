@@ -86,6 +86,7 @@ export type {
   PubSubSetup,
   PubSubStart,
   PubSubSubscription,
+  PubSubTopicOptions,
   Topic,
 } from '@kbn/core-pubsub-server';
 export type { Capabilities } from '@kbn/core-capabilities-common';

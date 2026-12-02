@@ -4,6 +4,8 @@ Server-only example of the in-process pub/sub service. It is loaded with `yarn s
 
 The plugin registers topic `pubsubExample.ping` and two consumers. `echo` logs the source and message. `length` logs the message length. Every consumer receives every event published on the topic.
 
+The topic is durable: each event is stored in `.kibana-pubsub-events` before `publish` resolves, and publishing the same id twice stores it once. A third consumer, `audit`, uses `delivery: 'at-least-once'`. It reads the stored events in order on one Kibana node and survives restarts.
+
 The topic type is `@kbn/pubsub-example-topic`, not part of the plugin. `defineTopic<PingTopic>('pubsubExample.ping')` checks the name against that type, so a typo fails to compile. A producer plugin and a consumer plugin should both depend on a package like this, instead of on each other. This example is both sides, and the package is here to show that split.
 
 `POST /internal/pubsub_example/publish` with `{ "idempotencyKey": "hello-1", "message": "hello" }` publishes one event. The key becomes the event id, so retrying the same call publishes the same id. Send headers `elastic-api-version: 1`, `kbn-xsrf: kibana`, and `x-elastic-internal-origin: Kibana`. A timer publishes another event every 30 seconds. Watch the Kibana server log.

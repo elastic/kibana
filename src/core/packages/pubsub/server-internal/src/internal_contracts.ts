@@ -11,6 +11,7 @@ import type {
   PubSubEventInit,
   PubSubPublishResult,
   PubSubSubscription,
+  PubSubTopicOptions,
   Topic,
 } from '@kbn/core-pubsub-server';
 
@@ -21,7 +22,7 @@ import type {
  * @internal
  */
 export interface InternalPubSubSetup {
-  registerTopic<TData>(pluginId: string, topic: Topic<TData>): void;
+  registerTopic<TData>(pluginId: string, topic: Topic<TData>, options?: PubSubTopicOptions): void;
   /** `subscription.consumer` is plugin-local; the service stores it as `${pluginId}.${consumer}`. */
   subscribe<TData>(
     pluginId: string,

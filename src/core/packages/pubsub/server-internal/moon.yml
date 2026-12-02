@@ -20,6 +20,8 @@ dependsOn:
   - '@kbn/config-mocks'
   - '@kbn/core-base-server-internal'
   - '@kbn/core-base-server-mocks'
+  - '@kbn/core-elasticsearch-server'
+  - '@kbn/core-elasticsearch-server-mocks'
   - '@kbn/core-pubsub-server'
   - '@kbn/logging'
   - '@kbn/logging-mocks'

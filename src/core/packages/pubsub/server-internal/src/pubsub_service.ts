@@ -9,6 +9,7 @@
 
 import type { Logger } from '@kbn/logging';
 import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
+import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import {
   assertTopicName,
   PUBSUB_MAX_ID_LENGTH,
@@ -16,12 +17,25 @@ import {
   type PubSubEventInit,
   type PubSubPublishResult,
   type PubSubSubscription,
+  type PubSubTopicOptions,
   type Topic,
 } from '@kbn/core-pubsub-server';
 import { scopeConsumerName } from './consumer_name';
+import { DurableDelivery } from './durable';
 import { findJsonRoundTripMismatch } from './json_round_trip';
 import { runWithoutRequestContext } from './run_without_request_context';
 import type { InternalPubSubSetup, InternalPubSubStart } from './internal_contracts';
+
+/** @internal */
+export interface PubSubStartDeps {
+  readonly elasticsearch: Pick<ElasticsearchServiceStart, 'client'>;
+}
+
+interface RegisteredTopic {
+  /** The plugin that registered the topic. Kept for diagnostics; it does not restrict publishing. */
+  readonly pluginId: string;
+  readonly durable: boolean;
+}
 
 type Phase = 'created' | 'setup' | 'started' | 'stopped';
 
@@ -40,6 +54,7 @@ interface Subscription {
   /** Full consumer name, `${pluginId}.${consumer}`. */
   readonly consumer: string;
   readonly handler: SubscriptionHandler;
+  readonly delivery: 'in-process' | 'at-least-once';
   readonly queue: AcceptedEvent[];
   running: boolean;
   /** Events dropped since this queue last drained, while it was at the cap. */
@@ -55,16 +70,17 @@ export const PUBSUB_MAX_DATA_BYTES = 256 * 1024;
 /** @internal */
 export class PubSubService implements CoreService<InternalPubSubSetup, InternalPubSubStart> {
   private readonly logger: Logger;
-  /** Topic name to the plugin that registered it. Kept for diagnostics; it does not restrict publishing. */
-  private readonly topics = new Map<string, string>();
+  private readonly topics = new Map<string, RegisteredTopic>();
   private readonly subscriptions: Subscription[] = [];
   /** In dev mode, data that does not survive the JSON round trip is rejected instead of delivered mangled. */
   private readonly checkJsonRoundTrip: boolean;
+  private readonly durable: DurableDelivery;
   private phase: Phase = 'created';
 
   constructor(coreContext: CoreContext) {
     this.logger = coreContext.logger.get('pubsub');
     this.checkJsonRoundTrip = coreContext.env.mode.dev;
+    this.durable = new DurableDelivery(this.logger.get('durable'));
   }
 
   public setup(): InternalPubSubSetup {
@@ -76,8 +92,8 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     this.logger.debug('Setting up pubsub service');
 
     return {
-      registerTopic: (pluginId, topic) => {
-        this.registerTopic(pluginId, topic);
+      registerTopic: (pluginId, topic, options) => {
+        this.registerTopic(pluginId, topic, options);
       },
       subscribe: (pluginId, topic, subscription) => {
         this.subscribe(pluginId, topic, subscription);
@@ -85,7 +101,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     };
   }
 
-  public start(): InternalPubSubStart {
+  public start({ elasticsearch }: PubSubStartDeps): InternalPubSubStart {
     if (this.phase !== 'setup') {
       throw new Error('Pubsub cannot start before setup.');
     }
@@ -97,6 +113,32 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
           `Pubsub consumer "${subscription.consumer}" subscribed to topic "${subscription.topic}", which no plugin registered. It will receive no events.`
         );
       });
+
+    const atLeastOnce = this.subscriptions.filter(
+      ({ delivery, topic }) => delivery === 'at-least-once' && this.topics.has(topic)
+    );
+    atLeastOnce
+      .filter(({ topic }) => !this.topics.get(topic)?.durable)
+      .forEach(({ consumer, topic }) => {
+        this.logger.warn(
+          `Pubsub consumer "${consumer}" asked for at-least-once delivery on topic "${topic}", which is not durable. It will receive no events.`
+        );
+      });
+
+    if ([...this.topics.values()].some(({ durable }) => durable)) {
+      this.durable.start(
+        elasticsearch.client.asInternalUser,
+        atLeastOnce
+          .filter(({ topic }) => this.topics.get(topic)?.durable)
+          .map(({ topic, consumer, handler }) => ({
+            topic,
+            consumer,
+            deliver: async (event) => {
+              await runWithoutRequestContext(() => handler(event));
+            },
+          }))
+      );
+    }
 
     this.phase = 'started';
 
@@ -118,7 +160,8 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       throw new Error('Pubsub publish is only available after start.');
     }
 
-    if (!this.topics.has(topic.name)) {
+    const registered = this.topics.get(topic.name);
+    if (!registered) {
       throw new Error(`Topic "${topic.name}" is not registered.`);
     }
 
@@ -135,12 +178,19 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       return { id: init.id, acceptedAt: new Date().toISOString() };
     }
 
-    const event: AcceptedEvent = {
+    const accepted: AcceptedEvent = {
       id: init.id,
       topic: topic.name,
       acceptedAt: new Date().toISOString(),
       serializedData,
     };
+    // A duplicate of a stored event keeps the first `acceptedAt`.
+    const event: AcceptedEvent = registered.durable
+      ? {
+          ...accepted,
+          ...(await this.durable.append({ ...accepted, publishedBy: pluginId })),
+        }
+      : accepted;
 
     this.logger.trace(
       `Plugin "${pluginId}" published event "${event.id}" on topic "${topic.name}".`
@@ -150,7 +200,11 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     return { id: event.id, acceptedAt: event.acceptedAt };
   }
 
-  private registerTopic<TData>(pluginId: string, topic: Topic<TData>): void {
+  private registerTopic<TData>(
+    pluginId: string,
+    topic: Topic<TData>,
+    { durable = false }: PubSubTopicOptions = {}
+  ): void {
     if (this.phase !== 'setup') {
       throw new Error(`Cannot register topic "${topic.name}" outside of setup.`);
     }
@@ -158,18 +212,18 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     // A cast can still skip `defineTopic`. Re-check the name here.
     assertTopicName(topic.name);
 
-    const registeredBy = this.topics.get(topic.name);
-    if (registeredBy) {
-      throw new Error(`Topic "${topic.name}" is already registered by "${registeredBy}".`);
+    const registered = this.topics.get(topic.name);
+    if (registered) {
+      throw new Error(`Topic "${topic.name}" is already registered by "${registered.pluginId}".`);
     }
 
-    this.topics.set(topic.name, pluginId);
+    this.topics.set(topic.name, { pluginId, durable });
   }
 
   private subscribe<TData>(
     pluginId: string,
     topic: Topic<TData>,
-    { consumer, handler }: PubSubSubscription<TData>
+    { consumer, handler, delivery = 'in-process' }: PubSubSubscription<TData>
   ): void {
     if (this.phase !== 'setup') {
       throw new Error(
@@ -195,6 +249,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       topic: topic.name,
       consumer: scopedConsumer,
       handler: (event) => handler(event as PubSubEvent<TData>),
+      delivery,
       queue: [],
       running: false,
       droppedWhileFull: 0,
@@ -203,7 +258,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
 
   private enqueue(event: AcceptedEvent): void {
     this.subscriptions
-      .filter((subscription) => subscription.topic === event.topic)
+      .filter(({ topic, delivery }) => topic === event.topic && delivery === 'in-process')
       .forEach((subscription) => {
         if (subscription.queue.length >= PUBSUB_MAX_PENDING_EVENTS) {
           this.noteQueueFull(subscription, event.topic);

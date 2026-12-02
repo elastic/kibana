@@ -31,7 +31,16 @@ export class PubSubExamplePlugin implements Plugin {
   }
 
   public setup(core: CoreSetup) {
-    core.pubsub.registerTopic(pingTopic);
+    core.pubsub.registerTopic(pingTopic, { durable: true });
+    core.pubsub.subscribe(pingTopic, {
+      consumer: 'audit',
+      delivery: 'at-least-once',
+      handler: (event) => {
+        this.logger.info(
+          `audit ${event.id} accepted at ${event.acceptedAt}: ${event.data.message}`
+        );
+      },
+    });
     core.pubsub.subscribe(pingTopic, {
       consumer: 'echo',
       handler: (event) => {
