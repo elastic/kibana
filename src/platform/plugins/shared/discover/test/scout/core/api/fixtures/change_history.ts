@@ -25,36 +25,45 @@ const POLL_TIMEOUT_MS = 30_000;
 const POLL_INTERVAL_MS = 500;
 
 export interface DiscoverSessionHistoryService {
-  /** Change history events of a session, oldest first. */
-  find: (sessionId: string) => Promise<ChangeHistoryDocument[]>;
-  /** Polls until the session has at least `min` events. */
-  waitForAtLeast: (sessionId: string, min: number) => Promise<ChangeHistoryDocument[]>;
+  /** Change history events of a session in a space, oldest first. */
+  find: (sessionId: string, spaceId?: string) => Promise<ChangeHistoryDocument[]>;
+  /** Polls until the session has at least `min` events in the space. */
+  waitForAtLeast: (
+    sessionId: string,
+    min: number,
+    spaceId?: string
+  ) => Promise<ChangeHistoryDocument[]>;
   /** Removes the history of the given sessions only. */
   cleanUp: (sessionIds: string[]) => Promise<void>;
 }
 
+const DEFAULT_SPACE_ID = 'default';
+
 /**
  * `.kibana_change_history` is a restricted system data stream, so it is read with a
- * `system_indices_superuser` client that sends the Kibana product-origin header.
+ * `system_indices_superuser` client that sends the Kibana product-origin header. The native user
+ * is pre-provisioned on local serverless; on stateful it is created here.
  */
 const createHistoryEsClient = async (
   esClient: EsClient,
   config: ScoutTestConfig
 ): Promise<EsClient> => {
-  await esClient.security.putRole({
-    name: SYSTEM_INDICES_SUPERUSER_ROLE,
-    refresh: 'wait_for',
-    cluster: ['all'],
-    indices: [{ names: ['*'], privileges: ['all'], allow_restricted_indices: true }],
-    applications: [{ application: '*', privileges: ['*'], resources: ['*'] }],
-    run_as: ['*'],
-  });
-  await esClient.security.putUser({
-    username: SYSTEM_INDICES_SUPERUSER,
-    refresh: 'wait_for',
-    password: SYSTEM_INDICES_SUPERUSER_PASSWORD,
-    roles: [SYSTEM_INDICES_SUPERUSER_ROLE],
-  });
+  if (!config.serverless) {
+    await esClient.security.putRole({
+      name: SYSTEM_INDICES_SUPERUSER_ROLE,
+      refresh: 'wait_for',
+      cluster: ['all'],
+      indices: [{ names: ['*'], privileges: ['all'], allow_restricted_indices: true }],
+      applications: [{ application: '*', privileges: ['*'], resources: ['*'] }],
+      run_as: ['*'],
+    });
+    await esClient.security.putUser({
+      username: SYSTEM_INDICES_SUPERUSER,
+      refresh: 'wait_for',
+      password: SYSTEM_INDICES_SUPERUSER_PASSWORD,
+      roles: [SYSTEM_INDICES_SUPERUSER_ROLE],
+    });
+  }
 
   return createEsClientForTesting({
     esUrl: config.hosts.elasticsearch,
@@ -82,12 +91,23 @@ export const getDiscoverSessionHistoryService = ({
     { term: { 'object.type': DISCOVER_SESSION_HISTORY_OBJECT_TYPE } },
   ];
 
-  const find: DiscoverSessionHistoryService['find'] = async (sessionId) => {
+  const find: DiscoverSessionHistoryService['find'] = async (
+    sessionId,
+    spaceId = DEFAULT_SPACE_ID
+  ) => {
     const client = await getClient();
     await client.indices.refresh({ index: CHANGE_HISTORY_DATA_STREAM, ignore_unavailable: true });
     const result = await client.search<ChangeHistoryDocument>({
       index: CHANGE_HISTORY_DATA_STREAM,
-      query: { bool: { filter: [...baseFilter, { term: { 'object.id': sessionId } }] } },
+      query: {
+        bool: {
+          filter: [
+            ...baseFilter,
+            { term: { 'object.id': sessionId } },
+            { term: { 'kibana.space_ids': spaceId } },
+          ],
+        },
+      },
       sort: [{ 'object.sequence': 'asc' }],
       size: 100,
     });
@@ -96,15 +116,16 @@ export const getDiscoverSessionHistoryService = ({
 
   const waitForAtLeast: DiscoverSessionHistoryService['waitForAtLeast'] = async (
     sessionId,
-    min
+    min,
+    spaceId = DEFAULT_SPACE_ID
   ) => {
     await expect
-      .poll(() => find(sessionId).then((events) => events.length), {
+      .poll(() => find(sessionId, spaceId).then((events) => events.length), {
         timeout: POLL_TIMEOUT_MS,
         intervals: [POLL_INTERVAL_MS],
       })
       .toBeGreaterThanOrEqual(min);
-    return find(sessionId);
+    return find(sessionId, spaceId);
   };
 
   const cleanUp: DiscoverSessionHistoryService['cleanUp'] = async (sessionIds) => {

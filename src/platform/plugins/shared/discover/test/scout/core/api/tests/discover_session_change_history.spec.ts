@@ -7,60 +7,51 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { apiTest, tags, type KbnClient, type RoleApiCredentials } from '@kbn/scout';
+import { apiTest, type KbnClient, type RoleApiCredentials } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
-import {
-  DISCOVER_SESSION_API_BASE_PATH,
-  DISCOVER_SESSION_API_VERSION,
-  DISCOVER_SESSION_INTERNAL_API_BASE_PATH,
-} from '../../../../../common/constants';
+import { DISCOVER_SESSION_API_BASE_PATH } from '../../../../../common/constants';
 import { getDiscoverSessionHistoryService } from '../fixtures/change_history';
+import {
+  buildSession,
+  cleanUpSessions,
+  COMMON_HEADERS,
+  createId,
+  HISTORY_TEST_TAGS,
+} from '../fixtures/constants';
 
-const BASE_HEADERS = {
-  'kbn-xsrf': 'some-xsrf-token',
-  'x-elastic-internal-origin': 'kibana',
-} as const;
-const COMMON_HEADERS = { ...BASE_HEADERS, 'elastic-api-version': DISCOVER_SESSION_API_VERSION };
-
-const createId = (prefix: string) =>
-  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-const buildSession = (title: string) => ({
-  title,
-  tabs: [
-    {
-      id: 'main',
-      label: 'Main',
-      data_source: { type: 'esql', query: 'FROM logs-* | LIMIT 10' },
-    },
-  ],
-});
-
-// `.kibana_change_history` is a restricted system data stream, which Scout can only read on stateful.
-apiTest.describe('Discover session change history', { tag: tags.stateful.classic }, () => {
+apiTest.describe('Discover session change history', { tag: HISTORY_TEST_TAGS }, () => {
   let editorCredentials: RoleApiCredentials;
   const sessionIds: string[] = [];
+  const spaceIds: string[] = [];
 
   apiTest.beforeAll(async ({ requestAuth }) => {
     editorCredentials = await requestAuth.getApiKeyForPrivilegedUser();
   });
 
   apiTest.afterEach(async ({ kbnClient, esClient, config }) => {
-    // Only remove what this suite created; ignore sessions a test already deleted
-    await kbnClient.savedObjects
-      .bulkDelete({ objects: sessionIds.map((id) => ({ type: 'search', id })) })
-      .catch(() => undefined);
-    await getDiscoverSessionHistoryService({ esClient, config }).cleanUp(sessionIds);
-    sessionIds.length = 0;
+    try {
+      // Deleting a space also deletes the sessions saved in it
+      await Promise.all(spaceIds.map((id) => kbnClient.spaces.delete(id)));
+    } finally {
+      await cleanUpSessions({
+        kbnClient,
+        history: getDiscoverSessionHistoryService({ esClient, config }),
+        sessionIds,
+      });
+      sessionIds.length = 0;
+      spaceIds.length = 0;
+    }
   });
 
   const getStoredSequence = async (
     kbnClient: KbnClient,
-    id: string
+    id: string,
+    space?: string
   ): Promise<number | undefined> => {
     const { attributes } = await kbnClient.savedObjects.get<{ historySequence?: number }>({
       type: 'search',
       id,
+      space,
     });
     return attributes.historySequence;
   };
@@ -102,7 +93,6 @@ apiTest.describe('Discover session change history', { tag: tags.stateful.classic
       sessionIds.push(id);
       const headers = { ...COMMON_HEADERS, ...editorCredentials.apiKeyHeader };
       const url = `${DISCOVER_SESSION_API_BASE_PATH}/${id}`;
-
       const put = (title: string) =>
         apiClient.put(url, { headers, body: buildSession(title), responseType: 'json' });
 
@@ -148,44 +138,34 @@ apiTest.describe('Discover session change history', { tag: tags.stateful.classic
   );
 
   apiTest(
-    'records history for writes through the internal routes',
-    async ({ apiClient, esClient, config, samlAuth }) => {
+    'scopes events and the recreated sequence to the space of the session',
+    async ({ apiClient, kbnClient, esClient, config }) => {
       const history = getDiscoverSessionHistoryService({ esClient, config });
-      const id = createId('history-internal');
+      const spaceId = createId('history-space');
+      const id = createId('history-in-space');
+      spaceIds.push(spaceId);
       sessionIds.push(id);
-      // Discover saves from signed-in users, so use a browser-style session instead of an API key
-      const { cookieHeader } = await samlAuth.asInteractiveUser({
-        elasticsearch: { cluster: [] },
-        kibana: [{ base: [], feature: { discover: ['all'] }, spaces: ['*'] }],
-      });
-      const headers = { ...BASE_HEADERS, 'elastic-api-version': '1', ...cookieHeader };
-      const url = `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/${id}`;
-
-      const me = await apiClient.get('/internal/security/me', {
-        headers: { ...BASE_HEADERS, ...cookieHeader },
-        responseType: 'json',
-      });
-      expect(me).toHaveStatusCode(200);
+      await kbnClient.spaces.create({ id: spaceId, name: spaceId });
+      const headers = { ...COMMON_HEADERS, ...editorCredentials.apiKeyHeader };
+      const url = `/s/${spaceId}${DISCOVER_SESSION_API_BASE_PATH}/${id}`;
 
       expect(
-        await apiClient.put(url, { headers, body: buildSession('Internal'), responseType: 'json' })
+        await apiClient.put(url, { headers, body: buildSession('One'), responseType: 'json' })
       ).toHaveStatusCode(201);
       expect(
-        await apiClient.put(url, {
-          headers,
-          body: buildSession('Internal v2'),
-          responseType: 'json',
-        })
+        await apiClient.put(url, { headers, body: buildSession('Two'), responseType: 'json' })
       ).toHaveStatusCode(200);
+      expect(await apiClient.delete(url, { headers })).toHaveStatusCode(204);
+      expect(
+        await apiClient.put(url, { headers, body: buildSession('Three'), responseType: 'json' })
+      ).toHaveStatusCode(201);
 
-      const events = await history.waitForAtLeast(id, 2);
+      const events = await history.waitForAtLeast(id, 4, spaceId);
 
-      expect(events.map((event) => event.object.sequence)).toStrictEqual([1, 2]);
-      // The events identify the signed-in user rather than an API key
-      expect(events.map((event) => event.user?.name)).toStrictEqual([
-        me.body.username,
-        me.body.username,
-      ]);
+      expect(events.map((event) => event.object.sequence)).toStrictEqual([1, 2, 3, 4]);
+      expect(await getStoredSequence(kbnClient, id, spaceId)).toBe(4);
+      // Nothing was recorded under the default space
+      expect(await history.find(id, 'default')).toStrictEqual([]);
     }
   );
 });
