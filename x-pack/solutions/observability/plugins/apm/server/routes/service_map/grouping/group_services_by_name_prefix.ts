@@ -108,7 +108,12 @@ function attachExactNames(node: PrefixNode): void {
   for (const [segment, child] of node.children) {
     const stem = segment.replace(TRAILING_SEPARATORS, '');
     if (stem !== segment) {
-      branchesByStem.set(stem, [...(branchesByStem.get(stem) ?? []), child]);
+      const branches = branchesByStem.get(stem);
+      if (branches) {
+        branches.push(child);
+      } else {
+        branchesByStem.set(stem, [child]);
+      }
     }
   }
 
