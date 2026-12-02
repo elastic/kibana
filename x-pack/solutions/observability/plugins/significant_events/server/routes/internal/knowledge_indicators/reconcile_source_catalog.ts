@@ -47,6 +47,7 @@ type CatalogKiClient = Pick<
   KnowledgeIndicatorClient,
   | 'setSourceRulesEnabled'
   | 'findSourceIdsWithOwnedRules'
+  | 'findSourceIdsWithRulesInState'
   | 'getSourceIdsToReconcile'
   | 'deleteOwnedRules'
   | 'deleteAllQueries'
@@ -427,6 +428,44 @@ const needsRevisionReconcile = async ({
 };
 
 /**
+ * The sources that own a rule in the wrong state: on for a disabled source, or off for an enabled
+ * one while maintenance is not paused (a pause keeps those rules off on purpose). If the rule
+ * states cannot be read, every source that owns rules is returned, so it is toggled as before.
+ */
+const findSourceIdsWithMisalignedRules = async ({
+  sources,
+  ownedRuleSourceIds,
+  maintenanceState,
+  kiClient,
+  logger,
+}: {
+  sources: NightshiftSource[];
+  ownedRuleSourceIds: Set<string>;
+  maintenanceState: SignificantEventsMaintenanceState;
+  kiClient: Pick<CatalogKiClient, 'findSourceIdsWithRulesInState'>;
+  logger: Logger;
+}): Promise<Set<string>> => {
+  const owners = sources.filter(({ id }) => ownedRuleSourceIds.has(id));
+  const disabledIds = owners.filter(({ enabled }) => !enabled).map(({ id }) => id);
+  const enabledIds =
+    maintenanceState === 'paused'
+      ? []
+      : owners.filter(({ enabled }) => enabled).map(({ id }) => id);
+  try {
+    const [withRulesOn, withRulesOff] = await Promise.all([
+      kiClient.findSourceIdsWithRulesInState(disabledIds, true),
+      kiClient.findSourceIdsWithRulesInState(enabledIds, false),
+    ]);
+    return new Set([...withRulesOn, ...withRulesOff]);
+  } catch (error) {
+    logger.warn(
+      `Could not read the rule states of the sources, so every source that owns rules has them toggled: ${error}`
+    );
+    return new Set(owners.map(({ id }) => id));
+  }
+};
+
+/**
  * Applies the enabled flag of one source to its onboarding and owned rules. A disabled source has
  * its run cancelled, then its rules disabled even when the cancel fails; an enabled one gets its
  * rules back unless maintenance is paused.
@@ -449,7 +488,7 @@ export async function applySourceEnabled({
   request: KibanaRequest;
   /** The reconcile knows which runs are going and skips the cancel; the listener does not, so it cancels. */
   skipCancel?: boolean;
-  /** The reconcile knows which sources own rules and skips the toggle; the listener does not, so it toggles. */
+  /** The reconcile knows which sources' rules are out of line and skips the others; the listener does not, so it toggles. */
   skipRuleToggle?: boolean;
   sourceKnowledgeState?: SourceKnowledgeStateClient;
 }): Promise<void> {
@@ -571,8 +610,8 @@ export const createSourceChangeListener =
  * space's catalog only.
  * Ids that still have knowledge indicators, owned rules or a knowledge state object but
  * no catalog row are then retired.
- * The knowledge states are read first, without leases, so a source whose revision needs no
- * work takes no lease for it.
+ * The knowledge states and rule states are read first, without leases, so a source with
+ * nothing to do takes no lease and a sweep where nothing changed writes nothing.
  */
 export async function reconcileSourceCatalog({
   sourcesClient,
@@ -629,14 +668,24 @@ export async function reconcileSourceCatalog({
     : undefined;
   const catalogIds = new Set(sources.map((source) => source.id));
   const ownedRuleSourceIds = new Set(ownedRuleIds);
-  // Read without the leases, so a source whose revision needs no work takes no lease for it. If
-  // the read fails, every source takes the locked path, as if none had a state object.
-  const states = await sourceKnowledgeState?.getStates([...catalogIds]).catch((error) => {
-    logger.warn(
-      `Could not read the knowledge states of the sources, so every source takes its lease: ${error}`
-    );
-    return new Map<string, SourceKnowledgeState>();
-  });
+  // Read without the leases, so a sweep where nothing changed writes nothing. If the read fails,
+  // every source takes the locked path, as if none had a state object.
+  const [states, misalignedRuleSourceIds] = await Promise.all([
+    sourceKnowledgeState?.getStates([...catalogIds]).catch((error) => {
+      logger.warn(
+        `Could not read the knowledge states of the sources, so every source takes its lease: ${error}`
+      );
+      return new Map<string, SourceKnowledgeState>();
+    }),
+    // Only these sources need their rules toggled, so only they take the second lease.
+    findSourceIdsWithMisalignedRules({
+      sources,
+      ownedRuleSourceIds,
+      maintenanceState,
+      kiClient,
+      logger,
+    }),
+  ]);
 
   // One failing source must not leave the others' rules firing or skip the steps below, so
   // failures are collected and thrown once everything else ran.
@@ -672,7 +721,7 @@ export async function reconcileSourceCatalog({
         request,
         sourceKnowledgeState,
         skipCancel: !runningSources.has(source.id),
-        skipRuleToggle: !ownedRuleSourceIds.has(source.id),
+        skipRuleToggle: !misalignedRuleSourceIds.has(source.id),
       });
       await scheduleOnboarding?.();
     } catch (error) {

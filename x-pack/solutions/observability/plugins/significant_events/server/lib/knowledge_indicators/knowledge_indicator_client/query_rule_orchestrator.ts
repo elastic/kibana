@@ -537,6 +537,10 @@ export class QueryRuleOrchestrator {
     return this.rulesManagementClient.findSourceIdsWithOwnedRules();
   }
 
+  findSourceIdsWithRulesInState(sourceIds: readonly string[], enabled: boolean): Promise<string[]> {
+    return this.rulesManagementClient.findSourceIdsWithRulesInState(sourceIds, enabled);
+  }
+
   findOwnedRuleIds(sourceId: string): Promise<string[]> {
     return this.rulesManagementClient.findOwnedRuleIds(sourceId);
   }

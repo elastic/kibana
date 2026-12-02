@@ -34,6 +34,7 @@ const makeHandlerParams = ({ sourceIds }: { sourceIds: string[] }): HandlerParam
       getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({
         getSourceIdsToReconcile: jest.fn().mockResolvedValue(sourceIds),
         findSourceIdsWithOwnedRules: jest.fn().mockResolvedValue(sourceIds),
+        findSourceIdsWithRulesInState: jest.fn().mockResolvedValue([]),
         setSourceRulesEnabled: jest.fn().mockResolvedValue(undefined),
         deleteOwnedRules: jest.fn().mockResolvedValue(undefined),
         deleteAllQueries: jest.fn().mockResolvedValue(undefined),

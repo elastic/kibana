@@ -144,6 +144,7 @@ function makeClient(depsOverrides: Partial<KnowledgeIndicatorClientDeps> = {}): 
     findOwnedRuleIds: jest.fn().mockResolvedValue([]),
     findSourceIdsWithOwnedRules,
     findRuleIdsByTagPrefix: jest.fn().mockResolvedValue([]),
+    findSourceIdsWithRulesInState: jest.fn().mockResolvedValue([]),
   };
   const client = new KnowledgeIndicatorClient(
     deps,
@@ -835,6 +836,7 @@ describe('KnowledgeIndicatorClient.findIndicators search', () => {
       findOwnedRuleIds: jest.fn().mockResolvedValue([]),
       findSourceIdsWithOwnedRules: jest.fn().mockResolvedValue([]),
       findRuleIdsByTagPrefix: jest.fn().mockResolvedValue([]),
+      findSourceIdsWithRulesInState: jest.fn().mockResolvedValue([]),
     };
     const client = new KnowledgeIndicatorClient(
       deps,

@@ -62,6 +62,10 @@ const makeSourcesClient = (sources: NightshiftSource[]): SourcesClient =>
 const makeKiClient = (reconcileIds: string[] = [], ownedRuleIds: string[] = reconcileIds) => ({
   setSourceRulesEnabled: jest.fn().mockResolvedValue(undefined),
   findSourceIdsWithOwnedRules: jest.fn().mockResolvedValue(ownedRuleIds),
+  // Every source asked about is out of line by default, so its rules are toggled as before.
+  findSourceIdsWithRulesInState: jest.fn(
+    async (sourceIds: string[], _enabled: boolean) => sourceIds
+  ),
   getSourceIdsToReconcile: jest.fn().mockResolvedValue(reconcileIds),
   deleteOwnedRules: jest.fn().mockResolvedValue(undefined),
   deleteAllQueries: jest.fn().mockResolvedValue(undefined),
@@ -459,6 +463,76 @@ describe('reconcileSourceCatalog', () => {
         expect(sourceKnowledgeState.runExclusive).toHaveBeenCalled();
       } else {
         expect(sourceKnowledgeState.runExclusive).not.toHaveBeenCalled();
+      }
+    });
+  });
+
+  describe('toggling rules only for a source whose rules are out of line', () => {
+    it.each<
+      [
+        string,
+        {
+          enabled: boolean;
+          rulesOn: boolean;
+          paused?: boolean;
+          readFails?: boolean;
+          toggledTo?: boolean;
+        },
+      ]
+    >([
+      ['an enabled source whose rules are off', { enabled: true, rulesOn: false, toggledTo: true }],
+      ['a disabled source whose rules are on', { enabled: false, rulesOn: true, toggledTo: false }],
+      [
+        'any source that owns rules when the rule states cannot be read',
+        { enabled: true, rulesOn: true, readFails: true, toggledTo: true },
+      ],
+      ['an enabled source whose rules are on', { enabled: true, rulesOn: true }],
+      ['a disabled source whose rules are off', { enabled: false, rulesOn: false }],
+      [
+        'an enabled source whose rules are off while maintenance is paused',
+        { enabled: true, rulesOn: false, paused: true },
+      ],
+    ])('%s', async (_, { enabled, rulesOn, paused = false, readFails = false, toggledTo }) => {
+      const revision = '2026-01-01T00:00:00.000Z';
+      const stored = { revision, onboardingScheduled: true, lease: null };
+      const source = makeSource({ id: 'source', enabled, esql_updated_at: revision });
+      const kiClient = makeKiClient([], ['source']);
+      kiClient.findSourceIdsWithRulesInState.mockImplementation(
+        async (sourceIds: string[], state: boolean) => {
+          if (readFails) {
+            throw new Error('rules unavailable');
+          }
+          return state === rulesOn ? sourceIds : [];
+        }
+      );
+      const sourceKnowledgeState: SourceKnowledgeStateClient = {
+        runExclusive: jest.fn(async ({ run }) => run(stored, jest.fn())),
+        getStates: jest.fn().mockResolvedValue(new Map([['source', stored]])),
+        write: jest.fn(),
+        retire: jest.fn(),
+        listSourceIds: jest.fn().mockResolvedValue([]),
+      };
+
+      await reconcileSourceCatalog({
+        sourcesClient: makeSourcesClient([source]),
+        kiClient,
+        onboardingClient: onboardingWithRuns([]),
+        sourceKnowledgeState,
+        scheduleSourceOnboarding: jest.fn(async () => true),
+        maintenanceService: {
+          getState: jest.fn().mockResolvedValue(paused ? 'paused' : 'enabled'),
+        },
+        request,
+        logger,
+      });
+
+      // The revision is unchanged and onboarding scheduled, so the only lease is the rule toggle's.
+      if (toggledTo === undefined) {
+        expect(kiClient.setSourceRulesEnabled).not.toHaveBeenCalled();
+        expect(sourceKnowledgeState.runExclusive).not.toHaveBeenCalled();
+      } else {
+        expect(kiClient.setSourceRulesEnabled).toHaveBeenCalledWith('source', toggledTo);
+        expect(sourceKnowledgeState.runExclusive).toHaveBeenCalledTimes(1);
       }
     });
   });

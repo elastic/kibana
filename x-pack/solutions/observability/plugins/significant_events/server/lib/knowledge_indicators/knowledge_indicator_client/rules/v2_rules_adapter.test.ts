@@ -930,6 +930,44 @@ describe('RulesAdapterV2', () => {
     });
   });
 
+  describe('findSourceIdsWithRulesInState', () => {
+    const rules = [
+      { tags: ['nightshift:source:a', METRIC_SERIES_RULE_TAG], enabled: false },
+      { tags: ['sigevents:stream:b'], enabled: false },
+      { tags: ['nightshift:source:c'], enabled: true },
+      { tags: ['nightshift:source:not-asked'], enabled: false },
+    ];
+    // Applies the enabled and ownership-tag clauses of the filter the way the rules index would.
+    const findRulesOver = async ({ filter }: { filter: string }) => {
+      const enabled = /enabled: (true|false)/.exec(filter)?.[1] === 'true';
+      const tags = new Set(
+        [...filter.matchAll(/metadata\.tags: "([^"]+)"/g)].map(([, tag]) => tag)
+      );
+      const items = rules
+        .filter((rule) => rule.enabled === enabled && rule.tags.some((tag) => tags.has(tag)))
+        .map((rule) => ({ enabled: rule.enabled, metadata: { tags: rule.tags } }));
+      return { items, total: items.length };
+    };
+
+    it('finds the asked sources owning a rule in that state through either ownership tag', async () => {
+      const mock = makeRulesClientMock();
+      mock.findRules.mockImplementation(findRulesOver);
+
+      const sourceIds = await makeAdapter(mock).findSourceIdsWithRulesInState(
+        ['a', 'b', 'c'],
+        false
+      );
+
+      expect(new Set(sourceIds)).toEqual(new Set(['a', 'b']));
+    });
+
+    it('skips the lookup when no source is asked about', async () => {
+      const mock = makeRulesClientMock();
+      expect(await makeAdapter(mock).findSourceIdsWithRulesInState([], true)).toEqual([]);
+      expect(mock.findRules).not.toHaveBeenCalled();
+    });
+  });
+
   describe('findRuleIdsByTagPrefix', () => {
     it('collects the rule ids behind every tag that starts with the prefix', async () => {
       const mock = makeRulesClientMock();
