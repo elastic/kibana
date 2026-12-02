@@ -39,7 +39,6 @@ const NAMED_ESCAPES: Record<string, string> = {
  * identically, so an operator could attribute a failed probe to the wrong source.
  */
 const toSingleLine = (value: string): string =>
-  // eslint-disable-next-line no-control-regex
   value.replace(
     /[\\\u0000-\u001f\u007f]/g,
     (char) => NAMED_ESCAPES[char] ?? `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`
