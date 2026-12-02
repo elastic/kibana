@@ -5,17 +5,17 @@ set -euo pipefail
 #
 # Usage:
 #   ./scripts/create_models_labels.sh models:all \
-#     models:openrouter/openai-gpt-5.4 \
-#     models:openrouter/anthropic-claude-sonnet-4.6
+#     models:llm-gateway/gemini-3.7-flash \
+#     models:llm-gateway/gemini-3.8-flash
 #
 # Or pass raw model group names (it will prefix `models:` automatically):
-#   ./scripts/create_models_labels.sh openrouter/openai-gpt-5.4 openrouter/anthropic-claude-sonnet-4.6 ...
+#   ./scripts/create_models_labels.sh llm-gateway/gemini-3.7-flash llm-gateway/gemini-3.8-flash ...
 #
 # Generate labels from discovery artifacts:
 #   ./scripts/create_models_labels.sh --repo elastic/kibana \
-#     --from-openrouter-connectors-json /tmp/openrouter_connectors.json \
+#     --from-llm-gateway-connectors-json /tmp/llm_gateway_connectors.json \
 #     --from-eis-models-json target/eis_models.json \
-#     --judge openrouter-openai-gpt-5-4
+#     --judge llm-gateway-gemini-3-7-flash
 
 usage() {
   cat >&2 <<'EOF'
@@ -23,17 +23,17 @@ Usage:
   ./scripts/create_models_labels.sh [--repo <owner/repo>] [--judge <connector-id> ...] [labels...]
 
 Options:
-  --update-all-labels                   Update all model + judge labels (OpenRouter + EIS) using default discovery sources
+  --update-all-labels                   Update all model + judge labels (LLM Gateway + EIS) using default discovery sources
   --repo <owner/repo>                   Target repo for gh commands (default: current)
-  --from-openrouter-connectors-json <path> Create labels from an OpenRouter connectors JSON map
-  --from-openrouter-vault-config [path] Create OpenRouter model labels via OpenRouter discovery using kbn-evals vault config
+  --from-llm-gateway-connectors-json <path> Create labels from an LLM Gateway connectors JSON map
+  --from-llm-gateway-vault-config [path] Create LLM Gateway model labels via LLM Gateway discovery using kbn-evals vault config
                                       (default: x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json)
   --from-eis-models-json [path]         Create labels from target/eis_models.json (default: target/eis_models.json)
   --judge-from-eis-models-json [path]   Create judge labels for all EIS models in eis_models.json (as models:judge:eis/<modelId>)
                                       (default: target/eis_models.json)
-  --judge-from-openrouter-vault-config [path]
-                                      Create judge labels for all OpenRouter models via OpenRouter discovery using kbn-evals vault config
-                                      (as models:judge:<model-group>, e.g. models:judge:openrouter/openai-gpt-5.4)
+  --judge-from-llm-gateway-vault-config [path]
+                                      Create judge labels for all LLM Gateway models via LLM Gateway discovery using kbn-evals vault config
+                                      (as models:judge:<model-group>, e.g. models:judge:llm-gateway/gemini-3.7-flash)
                                       (default: x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json)
   --judge <connector-id>                Create models:judge:<connector-id> (repeatable)
   --prune                                Mark stale models:* labels as deprecated (renamed to "deprecated:<name>")
@@ -54,11 +54,11 @@ DESC_PREFIX="${MODELS_LABEL_DESCRIPTION_PREFIX:-Run LLM evals against model: }"
 JUDGE_DESC_PREFIX="${MODELS_JUDGE_LABEL_DESCRIPTION_PREFIX:-Override LLM-as-a-judge connector for evals: }"
 
 REPO=""
-FROM_OPENROUTER_CONNECTORS_JSON=""
-FROM_OPENROUTER_VAULT_CONFIG=""
+FROM_LLM_GATEWAY_CONNECTORS_JSON=""
+FROM_LLM_GATEWAY_VAULT_CONFIG=""
 FROM_EIS_MODELS_JSON=""
 JUDGE_FROM_EIS_MODELS_JSON=""
-JUDGE_FROM_OPENROUTER_VAULT_CONFIG=""
+JUDGE_FROM_LLM_GATEWAY_VAULT_CONFIG=""
 UPDATE_ALL_LABELS="false"
 PRUNE="false"
 DRY_RUN="false"
@@ -94,17 +94,17 @@ while [[ $# -gt 0 ]]; do
       REPO="${2:-}"
       shift 2
       ;;
-    --from-openrouter-connectors-json)
-      FROM_OPENROUTER_CONNECTORS_JSON="${2:-}"
+    --from-llm-gateway-connectors-json)
+      FROM_LLM_GATEWAY_CONNECTORS_JSON="${2:-}"
       shift 2
       ;;
-    --from-openrouter-vault-config)
+    --from-llm-gateway-vault-config)
       # Optional path argument. If the next token is absent or looks like another flag, use default.
       if [[ -n "${2:-}" && "${2:-}" != --* ]]; then
-        FROM_OPENROUTER_VAULT_CONFIG="${2}"
+        FROM_LLM_GATEWAY_VAULT_CONFIG="${2}"
         shift 2
       else
-        FROM_OPENROUTER_VAULT_CONFIG="x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json"
+        FROM_LLM_GATEWAY_VAULT_CONFIG="x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json"
         shift 1
       fi
       ;;
@@ -132,13 +132,13 @@ while [[ $# -gt 0 ]]; do
         shift 1
       fi
       ;;
-    --judge-from-openrouter-vault-config)
+    --judge-from-llm-gateway-vault-config)
       # Optional path argument. If the next token is absent or looks like another flag, use default.
       if [[ -n "${2:-}" && "${2:-}" != --* ]]; then
-        JUDGE_FROM_OPENROUTER_VAULT_CONFIG="${2}"
+        JUDGE_FROM_LLM_GATEWAY_VAULT_CONFIG="${2}"
         shift 2
       else
-        JUDGE_FROM_OPENROUTER_VAULT_CONFIG="x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json"
+        JUDGE_FROM_LLM_GATEWAY_VAULT_CONFIG="x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json"
         shift 1
       fi
       ;;
@@ -164,9 +164,9 @@ if [[ "${DRY_RUN}" != "true" ]] && ! command -v gh >/dev/null 2>&1; then
 fi
 
 if [[ "${UPDATE_ALL_LABELS}" == "true" ]]; then
-  # OpenRouter (from vault config)
-  [[ -z "${FROM_OPENROUTER_VAULT_CONFIG}" ]] && FROM_OPENROUTER_VAULT_CONFIG="x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json"
-  [[ -z "${JUDGE_FROM_OPENROUTER_VAULT_CONFIG}" ]] && JUDGE_FROM_OPENROUTER_VAULT_CONFIG="x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json"
+  # LLM Gateway (from vault config)
+  [[ -z "${FROM_LLM_GATEWAY_VAULT_CONFIG}" ]] && FROM_LLM_GATEWAY_VAULT_CONFIG="x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json"
+  [[ -z "${JUDGE_FROM_LLM_GATEWAY_VAULT_CONFIG}" ]] && JUDGE_FROM_LLM_GATEWAY_VAULT_CONFIG="x-pack/platform/packages/shared/kbn-evals/scripts/vault/config.json"
 
   # EIS (from discovery artifact)
   [[ -z "${FROM_EIS_MODELS_JSON}" ]] && FROM_EIS_MODELS_JSON="target/eis_models.json"
@@ -228,7 +228,7 @@ create_or_update_label() {
 }
 
 HAS_INPUTS="false"
-if [[ -n "${FROM_OPENROUTER_CONNECTORS_JSON:-}" ]] || [[ -n "${FROM_OPENROUTER_VAULT_CONFIG:-}" ]] || [[ -n "${FROM_EIS_MODELS_JSON:-}" ]] || [[ -n "${JUDGE_FROM_EIS_MODELS_JSON:-}" ]] || [[ -n "${JUDGE_FROM_OPENROUTER_VAULT_CONFIG:-}" ]]; then
+if [[ -n "${FROM_LLM_GATEWAY_CONNECTORS_JSON:-}" ]] || [[ -n "${FROM_LLM_GATEWAY_VAULT_CONFIG:-}" ]] || [[ -n "${FROM_EIS_MODELS_JSON:-}" ]] || [[ -n "${JUDGE_FROM_EIS_MODELS_JSON:-}" ]] || [[ -n "${JUDGE_FROM_LLM_GATEWAY_VAULT_CONFIG:-}" ]]; then
   HAS_INPUTS="true"
 fi
 if [[ "${#JUDGE_CONNECTOR_IDS[@]}" -gt 0 ]] || [[ "${#POSITIONAL[@]}" -gt 0 ]]; then
@@ -244,7 +244,7 @@ fi
 # Keep in sync with MODEL_GROUP_ALIASES in .buildkite/pipelines/evals/eval_pipeline.ts.
 create_or_update_label "models:weekly-eis-models" "Run evals against the weekly EIS model set (see eval_pipeline.ts)" "$MODELS_COLOR"
 
-generate_openrouter_connectors_json_from_vault_config() {
+generate_llm_gateway_connectors_json_from_vault_config() {
   local cfg_path="$1"
 
   if [[ ! -f "${cfg_path}" ]]; then
@@ -252,40 +252,53 @@ generate_openrouter_connectors_json_from_vault_config() {
     exit 1
   fi
 
-  # Read required fields from the config using Node (no jq dependency).
-  # Print them as tab-separated values to avoid re-parsing JSON multiple times in bash.
-  local openrouter_tsv
-  openrouter_tsv="$(
+  # Read the base URL and the supported models from the config using Node (no jq dependency).
+  local base_url models
+  base_url="$(
     node - <<'NODE' "${cfg_path}"
 const { readFileSync } = require('fs');
 const { resolve } = require('path');
 const cfgPath = process.argv[2];
 const cfg = JSON.parse(readFileSync(resolve(cfgPath), 'utf8'));
-const openrouter = cfg && cfg.openrouter ? cfg.openrouter : {};
-const baseUrl = openrouter.baseUrl || '';
-const apiKey = openrouter.apiKey || '';
-process.stdout.write([baseUrl, apiKey].join('\t'));
+const llmGateway = cfg && cfg.llmGateway ? cfg.llmGateway : {};
+process.stdout.write(llmGateway.baseUrl || '');
+NODE
+  )"
+  models="$(
+    node - <<'NODE' "${cfg_path}"
+const { readFileSync } = require('fs');
+const { resolve } = require('path');
+const cfg = JSON.parse(readFileSync(resolve(process.argv[2]), 'utf8'));
+const models = cfg && cfg.llmGateway && Array.isArray(cfg.llmGateway.models) ? cfg.llmGateway.models : [];
+process.stdout.write(models.join(','));
 NODE
   )"
 
-  local base_url api_key
-  IFS=$'\t' read -r base_url api_key <<<"${openrouter_tsv}"
-
-  if [[ -z "${base_url}" || -z "${api_key}" ]]; then
-    echo "Error: missing openrouter.baseUrl or openrouter.apiKey in ${cfg_path}" >&2
+  if [[ -z "${base_url}" ]]; then
+    echo "Error: missing llmGateway.baseUrl in ${cfg_path}" >&2
     exit 1
   fi
 
-  # Do not echo the key. Pass it directly to the generator script.
-  EVAL_MODEL_GROUPS= node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_openrouter_connectors.js \
+  if [[ -z "${models}" ]]; then
+    echo "Error: missing llmGateway.models in ${cfg_path}: the gateway model ids these evals support." >&2
+    exit 1
+  fi
+
+  if [[ -z "${LLM_GATEWAY_TOKEN:-}" ]]; then
+    echo "Error: set LLM_GATEWAY_TOKEN: the gateway needs a token to list models." >&2
+    exit 1
+  fi
+
+    # Do not echo the key. The generator reads the token from LLM_GATEWAY_TOKEN.
+  EVAL_MODEL_GROUPS= node x-pack/platform/packages/shared/kbn-evals/scripts/ci/generate_llm_gateway_connectors.js \
     --base-url "${base_url}" \
-    --api-key "${api_key}" \
+    --allowed-models "${models}" \
     --format json
 }
 
-if [[ -n "${FROM_OPENROUTER_CONNECTORS_JSON:-}" ]]; then
-  if [[ ! -f "${FROM_OPENROUTER_CONNECTORS_JSON}" ]]; then
-    echo "Error: missing file: ${FROM_OPENROUTER_CONNECTORS_JSON}" >&2
+if [[ -n "${FROM_LLM_GATEWAY_CONNECTORS_JSON:-}" ]]; then
+  if [[ ! -f "${FROM_LLM_GATEWAY_CONNECTORS_JSON}" ]]; then
+    echo "Error: missing file: ${FROM_LLM_GATEWAY_CONNECTORS_JSON}" >&2
     exit 1
   fi
 
@@ -293,35 +306,35 @@ if [[ -n "${FROM_OPENROUTER_CONNECTORS_JSON:-}" ]]; then
     [[ -z "$model_group" ]] && continue
     create_or_update_label "models:${model_group}" "${DESC_PREFIX}${model_group}" "$MODELS_COLOR"
   done < <(
-    node - <<'NODE' "${FROM_OPENROUTER_CONNECTORS_JSON}"
+    node - <<'NODE' "${FROM_LLM_GATEWAY_CONNECTORS_JSON}"
 const fs = require('fs');
 const filePath = process.argv[2];
 const raw = fs.readFileSync(filePath, 'utf8');
 const obj = JSON.parse(raw);
 const models = new Set();
 for (const connector of Object.values(obj)) {
-  const m = connector && connector.config && connector.config.defaultModel;
+  const m = connector && connector.providerConfig && connector.providerConfig.model_id;
   if (typeof m !== 'string' || !m.trim()) continue;
   const id = m.trim();
-  models.add(id.startsWith('openrouter/') ? id : 'openrouter/' + id.replaceAll('/', '-'));
+  models.add(id.startsWith('llm-gateway/') ? id : 'llm-gateway/' + id.replaceAll('/', '-'));
 }
 process.stdout.write([...models].sort().join('\n'));
 NODE
   )
 fi
 
-if [[ -n "${FROM_OPENROUTER_VAULT_CONFIG:-}" ]]; then
-  echo "--- OpenRouter model discovery (${FROM_OPENROUTER_VAULT_CONFIG})" >&2
-  openrouter_model_groups="$(
-    generate_openrouter_connectors_json_from_vault_config "${FROM_OPENROUTER_VAULT_CONFIG}" | node -e "
+if [[ -n "${FROM_LLM_GATEWAY_VAULT_CONFIG:-}" ]]; then
+  echo "--- LLM Gateway model discovery (${FROM_LLM_GATEWAY_VAULT_CONFIG})" >&2
+  llm_gateway_model_groups="$(
+    generate_llm_gateway_connectors_json_from_vault_config "${FROM_LLM_GATEWAY_VAULT_CONFIG}" | node -e "
 const fs = require('fs');
 const obj = JSON.parse(fs.readFileSync(0, 'utf8'));
 const models = new Set();
 for (const connector of Object.values(obj)) {
-  const m = connector && connector.config && connector.config.defaultModel;
+  const m = connector && connector.providerConfig && connector.providerConfig.model_id;
   if (typeof m !== 'string' || !m.trim()) continue;
   const id = m.trim();
-  models.add(id.startsWith('openrouter/') ? id : 'openrouter/' + id.replaceAll('/', '-'));
+  models.add(id.startsWith('llm-gateway/') ? id : 'llm-gateway/' + id.replaceAll('/', '-'));
 }
 process.stdout.write([...models].sort().join('\\n'));
 "
@@ -330,7 +343,7 @@ process.stdout.write([...models].sort().join('\\n'));
   while IFS= read -r model_group; do
     [[ -z "$model_group" ]] && continue
     create_or_update_label "models:${model_group}" "${DESC_PREFIX}${model_group}" "$MODELS_COLOR"
-  done <<<"${openrouter_model_groups}"
+  done <<<"${llm_gateway_model_groups}"
 fi
 
 if [[ -n "${FROM_EIS_MODELS_JSON:-}" ]]; then
@@ -359,18 +372,18 @@ NODE
   )
 fi
 
-if [[ -n "${JUDGE_FROM_OPENROUTER_VAULT_CONFIG:-}" ]]; then
-  echo "--- OpenRouter judge discovery (${JUDGE_FROM_OPENROUTER_VAULT_CONFIG})" >&2
-  openrouter_connector_ids="$(
-    generate_openrouter_connectors_json_from_vault_config "${JUDGE_FROM_OPENROUTER_VAULT_CONFIG}" | node -e "
+if [[ -n "${JUDGE_FROM_LLM_GATEWAY_VAULT_CONFIG:-}" ]]; then
+  echo "--- LLM Gateway judge discovery (${JUDGE_FROM_LLM_GATEWAY_VAULT_CONFIG})" >&2
+  llm_gateway_connector_ids="$(
+    generate_llm_gateway_connectors_json_from_vault_config "${JUDGE_FROM_LLM_GATEWAY_VAULT_CONFIG}" | node -e "
 const fs = require('fs');
 const obj = JSON.parse(fs.readFileSync(0, 'utf8'));
 const models = new Set();
 for (const connector of Object.values(obj)) {
-  const m = connector && connector.config && connector.config.defaultModel;
+  const m = connector && connector.providerConfig && connector.providerConfig.model_id;
   if (typeof m !== 'string' || !m.trim()) continue;
   const id = m.trim();
-  models.add(id.startsWith('openrouter/') ? id : 'openrouter/' + id.replaceAll('/', '-'));
+  models.add(id.startsWith('llm-gateway/') ? id : 'llm-gateway/' + id.replaceAll('/', '-'));
 }
 process.stdout.write([...models].sort().join('\\n'));
 "
@@ -379,7 +392,7 @@ process.stdout.write([...models].sort().join('\\n'));
   while IFS= read -r connector_id; do
     [[ -z "$connector_id" ]] && continue
     create_or_update_label "models:judge:${connector_id}" "${JUDGE_DESC_PREFIX}${connector_id}" "$JUDGE_COLOR"
-  done <<<"${openrouter_connector_ids}"
+  done <<<"${llm_gateway_connector_ids}"
 fi
 
 if [[ -n "${JUDGE_FROM_EIS_MODELS_JSON:-}" ]]; then
