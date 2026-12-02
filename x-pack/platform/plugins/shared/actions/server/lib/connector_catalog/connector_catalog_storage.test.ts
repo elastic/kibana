@@ -23,7 +23,7 @@ const createResponseError = (statusCode: number, type: string): errors.ResponseE
 
 const definition: StoredCatalogDefinition = {
   connectorId: '.catalog-test',
-  version: '1.0.0',
+  version: '1.0',
   yaml: 'id: .catalog-test',
   contentHash: 'sha256:abc',
   catalogVersion: '2026.11.1',
@@ -145,17 +145,17 @@ describe('createConnectorCatalogStorage', () => {
         docs: [
           {
             _index: CONNECTOR_TYPE_CATALOG_INDEX,
-            _id: 'definition:.catalog-test@1.0.0',
+            _id: 'definition:.catalog-test@1.0',
             found: true,
             _source: { type: 'definition', ...definition },
           },
-          { _index: CONNECTOR_TYPE_CATALOG_INDEX, _id: 'definition:.other@1.0.0', found: false },
+          { _index: CONNECTOR_TYPE_CATALOG_INDEX, _id: 'definition:.other@1.0', found: false },
         ],
       });
 
       const result = await storage.getDefinitions([
-        { id: '.catalog-test', version: '1.0.0' },
-        { id: '.other', version: '1.0.0' },
+        { id: '.catalog-test', version: '1.0' },
+        { id: '.other', version: '1.0' },
       ]);
 
       expect(result).toEqual([definition]);
@@ -163,7 +163,7 @@ describe('createConnectorCatalogStorage', () => {
       expect(esClient.mget).toHaveBeenCalledWith(
         {
           index: CONNECTOR_TYPE_CATALOG_INDEX,
-          ids: ['definition:.catalog-test@1.0.0', 'definition:.other@1.0.0'],
+          ids: ['definition:.catalog-test@1.0', 'definition:.other@1.0'],
         },
         { signal: undefined }
       );
@@ -175,7 +175,7 @@ describe('createConnectorCatalogStorage', () => {
         docs: [
           {
             _index: CONNECTOR_TYPE_CATALOG_INDEX,
-            _id: 'definition:.a@1.0.0',
+            _id: 'definition:.a@1.0',
             error: {
               type: 'index_not_found_exception',
               reason: `no such index [${CONNECTOR_TYPE_CATALOG_INDEX}]`,
@@ -184,13 +184,13 @@ describe('createConnectorCatalogStorage', () => {
         ],
       });
 
-      await expect(storage.getDefinitions([{ id: '.a', version: '1.0.0' }])).resolves.toEqual([]);
+      await expect(storage.getDefinitions([{ id: '.a', version: '1.0' }])).resolves.toEqual([]);
     });
 
     it('returns an empty list when mget throws a 404 for the index', async () => {
       esClient.mget.mockRejectedValue(createResponseError(404, 'index_not_found_exception'));
 
-      await expect(storage.getDefinitions([{ id: '.a', version: '1.0.0' }])).resolves.toEqual([]);
+      await expect(storage.getDefinitions([{ id: '.a', version: '1.0' }])).resolves.toEqual([]);
     });
 
     it('rejects and names the document when mget returns another per-document error', async () => {
@@ -198,13 +198,13 @@ describe('createConnectorCatalogStorage', () => {
         docs: [
           {
             _index: CONNECTOR_TYPE_CATALOG_INDEX,
-            _id: 'definition:.catalog-test@1.0.0',
+            _id: 'definition:.catalog-test@1.0',
             found: true,
             _source: { type: 'definition', ...definition },
           },
           {
             _index: CONNECTOR_TYPE_CATALOG_INDEX,
-            _id: 'definition:.broken@1.0.0',
+            _id: 'definition:.broken@1.0',
             error: { type: 'no_shard_available_action_exception', reason: 'shard is down' },
           },
         ],
@@ -212,11 +212,11 @@ describe('createConnectorCatalogStorage', () => {
 
       await expect(
         storage.getDefinitions([
-          { id: '.catalog-test', version: '1.0.0' },
-          { id: '.broken', version: '1.0.0' },
+          { id: '.catalog-test', version: '1.0' },
+          { id: '.broken', version: '1.0' },
         ])
       ).rejects.toThrow(
-        'definition:.broken@1.0.0": no_shard_available_action_exception: shard is down'
+        'definition:.broken@1.0": no_shard_available_action_exception: shard is down'
       );
     });
   });
@@ -225,7 +225,7 @@ describe('createConnectorCatalogStorage', () => {
     it('createDefinition uses op_type create', async () => {
       esClient.index.mockResolvedValue({
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
-        _id: 'definition:.catalog-test@1.0.0',
+        _id: 'definition:.catalog-test@1.0',
         _version: 1,
         result: 'created',
         _shards: { total: 1, successful: 1, failed: 0 },
@@ -237,7 +237,7 @@ describe('createConnectorCatalogStorage', () => {
       expect(esClient.index).toHaveBeenCalledWith(
         expect.objectContaining({
           index: CONNECTOR_TYPE_CATALOG_INDEX,
-          id: 'definition:.catalog-test@1.0.0',
+          id: 'definition:.catalog-test@1.0',
           op_type: 'create',
           require_alias: true,
         })

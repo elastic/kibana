@@ -29,7 +29,7 @@ type OverviewFilterName =
   | 'pageContains';
 
 /** The KPIs of the mobile page's row. */
-type MobileKpi = 'Sessions' | 'Users' | 'ErrorRate';
+type MobileKpi = 'Sessions' | 'Users' | 'ErrorRate' | 'ColdStart' | 'WarmStart';
 
 export class DigitalExperiencePage {
   public readonly mainContainer: Locator;
@@ -46,9 +46,12 @@ export class DigitalExperiencePage {
   public readonly otelOverviewVitals: Locator;
   public readonly otelOverviewTrends: Locator;
   public readonly otelOverviewLoadTimeTrend: Locator;
+  public readonly otelOverviewSessionsTrend: Locator;
   public readonly otelOverviewPageLoads: Locator;
   public readonly otelOverviewTopPages: Locator;
   public readonly otelOverviewBreakdowns: Locator;
+  public readonly otelOverviewAudienceListView: Locator;
+  public readonly otelOverviewCountries: Locator;
   public readonly errorsTab: Locator;
   public readonly errorsPanel: Locator;
   /** The errors panel once it has loaded and has no error to list; not while it is loading. */
@@ -110,14 +113,28 @@ export class DigitalExperiencePage {
   public readonly mobileReleaseTable: Locator;
   public readonly mobileReleaseErrorRateChart: Locator;
   public readonly mobileReleaseAdoptionChart: Locator;
+  public readonly mobilePerformance: Locator;
+  public readonly mobileColdStartChart: Locator;
+  public readonly mobileWarmStartChart: Locator;
   public readonly mobilePagePlatforms: Locator;
   public readonly mobileOsFilter: Locator;
   public readonly mobileCompareToggle: Locator;
   public readonly mobileOpenInDiscover: Locator;
+  public readonly mobileOverviewTab: Locator;
+  public readonly mobileCrashesTab: Locator;
+  public readonly mobileCrashGroupLinks: Locator;
+  public readonly mobileCrashGroupNewBadges: Locator;
+  public readonly mobileCrashFlyout: Locator;
+  public readonly mobileCrashStacktrace: Locator;
+  public readonly mobileCrashTimeline: EuiBasicTableObject;
+  public readonly mobileCrashOpenSession: Locator;
   public readonly platformFilter: Locator;
   public readonly platformList: EuiSelectableObject;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.mainContainer = page.getByTestId('digitalExperienceMainContainer');
     this.applicationsTable = page.components.basicTable('digitalExperienceApplicationsTable');
     this.environmentFilter = page.getByTestId('digitalExperienceEnvironmentFilter');
@@ -132,9 +149,14 @@ export class DigitalExperiencePage {
     this.otelOverviewVitals = page.getByTestId('digitalExperienceOverviewVitals');
     this.otelOverviewTrends = page.getByTestId('digitalExperienceOverviewTrends');
     this.otelOverviewLoadTimeTrend = page.getByTestId('digitalExperienceOverviewLoadTimeTrend');
+    this.otelOverviewSessionsTrend = page.getByTestId('digitalExperienceOverviewSessionsTrend');
     this.otelOverviewPageLoads = page.getByTestId('digitalExperienceOverviewPageLoads');
     this.otelOverviewTopPages = page.getByTestId('digitalExperienceOverviewTopPages');
     this.otelOverviewBreakdowns = page.getByTestId('digitalExperienceOverviewBreakdowns');
+    this.otelOverviewAudienceListView = page.getByTestId(
+      'digitalExperienceOverviewAudienceMapView-list'
+    );
+    this.otelOverviewCountries = page.getByTestId('digitalExperienceOverviewCountries');
     this.errorsTab = page.getByTestId('digitalExperienceTab-errors');
     this.errorsPanel = page.getByTestId('digitalExperienceErrorsPanel');
     this.errorsPanelEmpty = page.getByTestId('digitalExperienceErrorsPanelEmpty');
@@ -215,11 +237,22 @@ export class DigitalExperiencePage {
     this.mobileReleaseAdoptionChart = page.getByTestId(
       'digitalExperienceMobileReleaseAdoptionChart'
     );
+    this.mobilePerformance = page.getByTestId('digitalExperienceMobilePerformance');
+    this.mobileColdStartChart = page.getByTestId('digitalExperienceMobileColdStartChart');
+    this.mobileWarmStartChart = page.getByTestId('digitalExperienceMobileWarmStartChart');
     // The header's badges, one per platform the application reported on.
     this.mobilePagePlatforms = page.getByTestId(/^digitalExperienceMobilePlatformBadge-/);
     this.mobileOsFilter = page.getByTestId('digitalExperienceMobileOsFilter');
     this.mobileCompareToggle = page.getByTestId('digitalExperienceMobileCompareToggle');
     this.mobileOpenInDiscover = page.getByTestId('digitalExperienceMobileOpenInDiscover');
+    this.mobileOverviewTab = page.getByTestId('digitalExperienceTab-overview');
+    this.mobileCrashesTab = page.getByTestId('digitalExperienceTab-crashes');
+    this.mobileCrashGroupLinks = page.getByTestId('digitalExperienceMobileCrashGroup');
+    this.mobileCrashGroupNewBadges = page.getByTestId('digitalExperienceMobileCrashGroupNew');
+    this.mobileCrashFlyout = page.getByTestId('digitalExperienceMobileCrashFlyout');
+    this.mobileCrashStacktrace = page.getByTestId('digitalExperienceMobileCrashStacktrace');
+    this.mobileCrashTimeline = page.components.basicTable('digitalExperienceMobileCrashTimeline');
+    this.mobileCrashOpenSession = page.getByTestId('digitalExperienceMobileCrashOpenSession');
     this.platformFilter = page.getByTestId('digitalExperiencePlatformFilter');
     this.platformList = page.components.selectable('digitalExperiencePlatformFilterList');
   }
@@ -237,11 +270,12 @@ export class DigitalExperiencePage {
   }
 
   /**
-   * The legend item of `release` in a Release health chart (`chart`), which only shows once the
-   * chart is drawn. `@elastic/charts` names it by the series; there's no test subject to add.
+   * The legend item of the series `name` in a chart of the mobile Overview (`chart`), which only
+   * shows once the chart is drawn. `@elastic/charts` names it by the series; there's no test
+   * subject to add.
    */
-  mobileReleaseChartSeries(chart: Locator, release: string): Locator {
-    return chart.locator(`[data-ech-series-name="${release}"]`);
+  mobileChartSeries(chart: Locator, name: string): Locator {
+    return chart.locator(`[data-ech-series-name="${name}"]`);
   }
 
   /** The control in the Release health table that filters the page by `release`. */
@@ -320,6 +354,21 @@ export class DigitalExperiencePage {
     await this.page.goto(this.kbnUrl.get(`${APP_PATH}/${serviceName}/sessions?${search}`));
   }
 
+  /** Opens a mobile application's Crashes tab with the given URL query, by default the time range. */
+  async gotoMobileCrashes(
+    serviceName: string,
+    query: Record<string, string> = {},
+    timeRange: Record<string, string> = TIME_RANGE
+  ): Promise<void> {
+    const search = new URLSearchParams({
+      ...timeRange,
+      source: 'otel',
+      applicationType: 'mobile',
+      ...query,
+    });
+    await this.page.goto(this.kbnUrl.get(`${APP_PATH}/${serviceName}/crashes?${search}`));
+  }
+
   async gotoLegacyUserExperience(): Promise<void> {
     await this.page.goto(this.kbnUrl.get('/app/ux'));
   }
@@ -367,9 +416,14 @@ export class DigitalExperiencePage {
     return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}Option-${value}`);
   }
 
-  /** The pill of a selected value, e.g. `('browser', 'Firefox')`; its cross removes the value. */
-  overviewPill(name: OverviewFilterName, value: string): Locator {
-    return this.page.getByTestId(`digitalExperienceOverviewPill-${name}-${value}`);
+  /**
+   * The pill of the values a filter includes, or with `exclude` the values it excludes, e.g.
+   * `('browser')`; its cross removes those values.
+   */
+  overviewPill(name: OverviewFilterName, { exclude = false }: { exclude?: boolean } = {}): Locator {
+    return this.page.getByTestId(
+      `digitalExperienceOverviewPill-${name}${exclude ? '-excluded' : ''}`
+    );
   }
 
   /** The button that excludes a value in an Overview filter's popover. */

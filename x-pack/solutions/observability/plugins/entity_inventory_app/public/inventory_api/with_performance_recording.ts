@@ -18,14 +18,12 @@ const toListDiagnostics = ({
   timings,
   truncated,
   rows,
-  errors,
   unavailableColumns,
 }: ListResponse): ListCallDiagnostics => ({
   queries,
   probes,
   timings,
   truncated,
-  errors,
   unavailableColumns,
   rowCount: rows.length,
 });
@@ -97,5 +95,6 @@ export const withPerformanceRecording = (
             toListDiagnostics
           )
         : client.getEntities(type, request, options),
+    getFilterValues: (body, options) => client.getFilterValues(body, options),
   };
 };

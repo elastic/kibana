@@ -1680,10 +1680,6 @@
     "get": "get-streams-name-ingest",
     "put": "put-streams-name-ingest"
   },
-  "/api/streams/{name}/_query": {
-    "get": "get-streams-name-query",
-    "put": "put-streams-name-query"
-  },
   "/api/streams/{name}/content/export": {
     "post": "post-streams-name-content-export"
   },

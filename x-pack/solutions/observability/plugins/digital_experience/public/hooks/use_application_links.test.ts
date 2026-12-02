@@ -70,6 +70,9 @@ describe('useApplicationLinks', () => {
     expect(result.current.overviewHref).toBe(
       '/app/digital_experience/shop-mobile?applicationType=mobile&osName=iOS&rangeFrom=now-15m&rangeTo=now&release=2.0.0&source=otel'
     );
+    expect(result.current.crashesHref).toBe(
+      '/app/digital_experience/shop-mobile/crashes?applicationType=mobile&osName=iOS&rangeFrom=now-15m&rangeTo=now&release=2.0.0&source=otel'
+    );
   });
 
   it("keeps a mobile application's Compare, so its breadcrumb and tab lead back to it", () => {
@@ -157,5 +160,28 @@ describe('useApplicationLinks', () => {
       expect(href.searchParams.get('filters')).toBe(filters);
       expect(href.searchParams.get('kuery')).toBe('url.full : *checkout*');
     });
+  });
+
+  it("leaves the Overview's filters and query out of the report links, which cover the whole application", () => {
+    mockSearch('?source=otel&kuery=host.name%3Aa');
+    mockRouteQuery({ source: 'otel', kuery: 'host.name:a' });
+
+    const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+
+    expect(result.current.errorsHref).toContain('kuery=');
+    expect(result.current.reportsHref).not.toContain('kuery=');
+    expect(result.current.scorecardReportHref).not.toContain('kuery=');
+  });
+
+  it('opens the scorecard at the last week, not the range the picker holds', () => {
+    mockSearch('?source=otel&rangeFrom=now-15m&rangeTo=now');
+    mockRouteQuery({ source: 'otel' });
+
+    const { result } = renderHook(() => useApplicationLinks('shop', 'otel'));
+
+    const href = new URL(result.current.scorecardReportHref, 'http://localhost');
+    expect(href.searchParams.get('rangeFrom')).toBe('now-7d/d');
+    expect(href.searchParams.get('rangeTo')).toBe('now-1d/d');
+    expect(result.current.reportsHref).not.toContain('now-7d');
   });
 });
