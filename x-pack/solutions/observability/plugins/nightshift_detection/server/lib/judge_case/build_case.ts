@@ -202,7 +202,8 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
     ...dataRest
   } = data;
   const { value_is: valueIs, source_title: sourceTitle, ...otherDetails } = details;
-  const titleNamesEntity = entity.name === sourceId && typeof sourceTitle === 'string';
+  const titleNamesEntity =
+    entity.type === 'source' && entity.name === sourceId && typeof sourceTitle === 'string';
   return {
     ...rest,
     ...(severity ? { severity } : {}),

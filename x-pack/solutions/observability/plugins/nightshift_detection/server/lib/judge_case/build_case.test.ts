@@ -325,6 +325,18 @@ describe('buildCase', () => {
       expect((await build(noTitle)).signal.data.entity.name).toBe('source-1');
     });
 
+    it('keeps the name of a service that shares the source id, and the source title in details', async () => {
+      const service = {
+        ...signal,
+        data: { ...signal.data, entity: { type: 'service', name: 'source-1' } },
+      } as unknown as CaseSignal;
+
+      const { data } = (await build(service)).signal;
+
+      expect(data.entity).toEqual({ type: 'service', name: 'source-1' });
+      expect(data.details).toHaveProperty('source_title', 'Checkout logs');
+    });
+
     it('reads an unusual_minute signal: a source by its title, its baseline, minute and threshold as stored', async () => {
       const sourceId = '3f2b6a52-8d0e-4c43-9a57-0d1f6b7c9e21';
       const unusualMinute = {
