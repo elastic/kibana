@@ -15,6 +15,7 @@ import { installPrebuiltWatchlists, getPrebuiltWatchlists } from './install_preb
 import {
   getPrivilegedUserWatchlistSavedObjectId,
   PRIVILEGED_USER_WATCHLIST_NAME,
+  RESERVED_WATCHLIST_NAMES,
 } from '../../../../../common/entity_analytics/watchlists/constants';
 import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
 
@@ -26,12 +27,18 @@ const mockWatchlistCreate = jest.fn();
 const mockAddEntitySourceReference = jest.fn();
 const mockEntitySourceCreate = jest.fn();
 const mockEntitySourceList = jest.fn();
+const mockEntitySourceUpdate = jest.fn();
 
 jest.mock('../entity_sources/infra', () => ({
   WatchlistEntitySourceClient: jest.fn().mockImplementation(() => ({
     create: (...args: unknown[]) => mockEntitySourceCreate(...args),
     list: (...args: unknown[]) => mockEntitySourceList(...args),
+    update: (...args: unknown[]) => mockEntitySourceUpdate(...args),
   })),
+  getLastFullSyncMarkersIndex: (namespace: string, integration: string) =>
+    integration === 'entityanalytics_ad'
+      ? `logs-entityanalytics_ad.user-${namespace}`
+      : `logs-entityanalytics_okta.entity-${namespace}`,
 }));
 
 jest.mock('../management/watchlist_config', () => ({
@@ -45,8 +52,8 @@ jest.mock('../management/watchlist_config', () => ({
 // Captured reference so tests can control soClient behaviour (e.g. cleanup checks)
 let mockScopedSoClient: ReturnType<typeof mockSavedObjectsClient.create>;
 
-jest.mock('../../risk_score/tasks/helpers', () => ({
-  buildScopedInternalSavedObjectsClientUnsafe: jest.fn(() => mockScopedSoClient),
+jest.mock('../../utils/internal_saved_objects_client', () => ({
+  buildNamespacedInternalSavedObjectsClientUnsafe: jest.fn(() => mockScopedSoClient),
 }));
 
 const buildSpacesResponse = (spaceIds: string[]) => ({
@@ -111,6 +118,7 @@ describe('installPrebuiltWatchlists', function () {
     });
     mockEntitySourceCreate.mockResolvedValue({ id: 'entity-source-id' });
     mockEntitySourceList.mockResolvedValue({ sources: [] });
+    mockEntitySourceUpdate.mockResolvedValue({ id: 'entity-source-id' });
     mockAddEntitySourceReference.mockResolvedValue(undefined);
     // Mirror core `find` behavior: the hidden `space` type is only queryable when
     // it is explicitly passed via `includedHiddenTypes`; otherwise `find` returns
@@ -188,7 +196,7 @@ describe('installPrebuiltWatchlists', function () {
         description: 'System-managed watchlist for tracking privileged users',
         managed: true,
       }),
-      { id: getPrivilegedUserWatchlistSavedObjectId('default') }
+      { id: getPrivilegedUserWatchlistSavedObjectId('default'), skipNameValidation: true }
     );
     expect(mockLogger.info).toHaveBeenCalledWith(
       expect.stringContaining(`Prebuilt watchlist '${PRIVILEGED_USER_WATCHLIST_NAME}' initialized.`)
@@ -232,6 +240,103 @@ describe('installPrebuiltWatchlists', function () {
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'ad', managed: true })
     );
+  });
+
+  it('sets integrations.syncMarkerIndex when creating the okta and ad entity sources', async () => {
+    mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
+    mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
+
+    await callInstall();
+
+    expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'okta',
+        integrations: { syncMarkerIndex: 'logs-entityanalytics_okta.entity-default' },
+      })
+    );
+    expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'ad',
+        integrations: { syncMarkerIndex: 'logs-entityanalytics_ad.user-default' },
+      })
+    );
+  });
+
+  describe('backfilling integrations.syncMarkerIndex on existing entity sources', () => {
+    it('backfills syncMarkerIndex when an existing managed integration source is missing it', async () => {
+      mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
+      mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
+      mockEntitySourceList.mockResolvedValue({
+        sources: [
+          {
+            id: 'existing-okta-source-id',
+            type: 'entity_analytics_integration',
+            name: 'okta',
+            managed: true,
+            enabled: true,
+            // No `integrations` block — simulates a source created before this fix.
+          },
+        ],
+      });
+
+      await callInstall();
+
+      expect(mockEntitySourceCreate).not.toHaveBeenCalled();
+      expect(mockEntitySourceUpdate).toHaveBeenCalledWith({
+        id: 'existing-okta-source-id',
+        integrations: { syncMarkerIndex: 'logs-entityanalytics_okta.entity-default' },
+      });
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "Backfilled missing integrations.syncMarkerIndex on entity source 'okta'"
+        )
+      );
+    });
+
+    it('does not touch existing syncData when backfilling syncMarkerIndex', async () => {
+      mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
+      mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
+      mockEntitySourceList.mockResolvedValue({
+        sources: [
+          {
+            id: 'existing-okta-source-id',
+            type: 'entity_analytics_integration',
+            name: 'okta',
+            managed: true,
+            enabled: true,
+            integrations: { syncData: { lastUpdateProcessed: '2024-01-01T00:00:00Z' } },
+          },
+        ],
+      });
+
+      await callInstall();
+
+      expect(mockEntitySourceUpdate).toHaveBeenCalledWith({
+        id: 'existing-okta-source-id',
+        integrations: { syncMarkerIndex: 'logs-entityanalytics_okta.entity-default' },
+      });
+    });
+
+    it('does not backfill when syncMarkerIndex is already set', async () => {
+      mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
+      mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
+      mockEntitySourceList.mockResolvedValue({
+        sources: [
+          {
+            id: 'existing-okta-source-id',
+            type: 'entity_analytics_integration',
+            name: 'okta',
+            managed: true,
+            enabled: true,
+            integrations: { syncMarkerIndex: 'logs-entityanalytics_okta.entity-default' },
+          },
+        ],
+      });
+
+      await callInstall();
+
+      expect(mockEntitySourceUpdate).not.toHaveBeenCalled();
+    });
   });
 
   it('entity source index patterns use each space namespace', async () => {
@@ -347,6 +452,7 @@ describe('installPrebuiltWatchlists', function () {
 
       expect(mockWatchlistCreate).toHaveBeenCalledWith(expect.anything(), {
         id: getPrivilegedUserWatchlistSavedObjectId('default'),
+        skipNameValidation: true,
       });
     });
 
@@ -361,6 +467,7 @@ describe('installPrebuiltWatchlists', function () {
       expect(mockWatchlistCreate).toHaveBeenCalledTimes(2);
       expect(mockWatchlistCreate).toHaveBeenCalledWith(expect.anything(), {
         id: getPrivilegedUserWatchlistSavedObjectId('space-1'),
+        skipNameValidation: true,
       });
     });
   });
@@ -384,13 +491,30 @@ describe('installPrebuiltWatchlists', function () {
       expect(mockWatchlistCreate).toHaveBeenCalledTimes(1);
       expect(mockWatchlistCreate).toHaveBeenCalledWith(expect.anything(), {
         id: getPrivilegedUserWatchlistSavedObjectId('my-space'),
+        skipNameValidation: true,
       });
     });
+  });
+
+  it('reserves every prebuilt watchlist name so users cannot take it', () => {
+    const names = getPrebuiltWatchlists('default').map((w) => w.name);
+    expect(RESERVED_WATCHLIST_NAMES).toEqual(expect.arrayContaining(names));
   });
 
   it('has no duplicate prebuilt watchlist names', () => {
     const names = getPrebuiltWatchlists('default').map((w) => w.name);
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('every prebuilt entity_analytics_integration source has integrations.syncMarkerIndex', () => {
+    const integrationSources = getPrebuiltWatchlists('default').flatMap((w) =>
+      w.entitySources.filter((source) => source.type === 'entity_analytics_integration')
+    );
+
+    expect(integrationSources.length).toBeGreaterThan(0);
+    for (const source of integrationSources) {
+      expect(source.integrations?.syncMarkerIndex).toBeTruthy();
+    }
   });
 
   it('registers an index template for .entity_analytics.watchlists.*', async () => {

@@ -32,6 +32,7 @@ import {
   findCorrespondingInputPart,
   getInputScrollLeftToCenter,
   isRelativeToNow,
+  msToAutoRefreshInterval,
   resolveInitialFocus,
 } from './utils';
 import { DateRangePickerAutoRefreshButton } from './date_range_picker_auto_refresh_button';
@@ -70,12 +71,14 @@ export function DateRangePickerControl() {
     onInputChange,
     width,
     disabled,
+    disabledTooltip,
     readOnly,
     isLoading,
-    settings,
+    autoRefresh,
     hasAutoRefresh,
     autoRefreshSecondsRemaining,
     toggleAutoRefresh,
+    isAutoRefreshReadOnly,
     timeRange,
     transformOptions,
   } = useDateRangePickerContext();
@@ -248,8 +251,8 @@ export function DateRangePickerControl() {
         width === 'restricted'
           ? wrapperRestrictedStyles
           : width === 'auto' && isEditing
-          ? wrapperAutoInputStyles
-          : undefined,
+            ? wrapperAutoInputStyles
+            : undefined,
         disabled && disabledIconOverrideStyles,
       ]}
       data-test-subj="dateRangePickerControlWrapper"
@@ -264,13 +267,13 @@ export function DateRangePickerControl() {
         fullWidth={width !== 'auto'}
         clear={isEditing && text !== '' ? { onClick: onInputClear } : undefined}
         append={
-          hasAutoRefresh && settings.autoRefresh?.isEnabled ? (
+          hasAutoRefresh && autoRefresh?.isEnabled ? (
             <DateRangePickerAutoRefreshButton
-              isPaused={settings.autoRefresh.isPaused}
-              intervalMs={settings.autoRefresh.intervalMs}
+              isPaused={autoRefresh.isPaused}
+              intervalMs={autoRefresh.intervalMs}
               secondsRemaining={autoRefreshSecondsRemaining}
               onClick={toggleAutoRefresh}
-              disabled={disabled}
+              disabled={disabled || isAutoRefreshReadOnly}
             />
           ) : undefined
         }
@@ -298,9 +301,11 @@ export function DateRangePickerControl() {
         ) : (
           <EuiToolTip
             content={
-              !disabled && displayFullFormattedText !== displayText
-                ? displayFullFormattedText
-                : undefined
+              disabled && disabledTooltip
+                ? disabledTooltip
+                : !disabled && displayFullFormattedText !== displayText
+                  ? displayFullFormattedText
+                  : undefined
             }
             display="block"
             css={tooltipStyles}
@@ -321,6 +326,14 @@ export function DateRangePickerControl() {
               `}
               data-test-subj="dateRangePickerControlButton"
               data-date-range={`${timeRange.start} to ${timeRange.end}`}
+              data-refresh-interval={autoRefresh?.intervalMs}
+              data-refresh-interval-unit={
+                autoRefresh
+                  ? msToAutoRefreshInterval(autoRefresh.intervalMs, autoRefresh.intervalDisplayUnit)
+                      .unit
+                  : undefined
+              }
+              data-refresh-paused={autoRefresh?.isPaused}
               buttonRef={buttonRef}
               aria-label={collapsed ? accessibleDisplayText : undefined}
               onClick={onButtonClick}

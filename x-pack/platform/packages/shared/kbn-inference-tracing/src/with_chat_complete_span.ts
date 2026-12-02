@@ -9,6 +9,8 @@ import type {
   AssistantMessage,
   ChatCompleteCacheControl,
   ChatCompleteCompositeResponse,
+  ChatCompletionReasoning,
+  ChatCompletionTokenCount,
   Message,
   Model,
   ToolCall,
@@ -143,17 +145,26 @@ function setOutputMessages(
 
 function setTokens(
   span: Span,
-  { prompt, completion, cached }: { prompt: number; completion: number; cached?: number }
+  { prompt, completion, thinking, cached, cacheWrite }: ChatCompletionTokenCount
 ) {
   if (!span.isRecording()) {
     return;
   }
   const attributes: Record<string, number> = {
     [GenAISemanticConventions.GenAIUsageInputTokens]: prompt,
-    [GenAISemanticConventions.GenAIUsageOutputTokens]: completion,
   };
+  if (completion != null || thinking != null) {
+    attributes[GenAISemanticConventions.GenAIUsageOutputTokens] =
+      (completion ?? 0) + (thinking ?? 0);
+  }
+  if (thinking != null) {
+    attributes[GenAISemanticConventions.GenAIUsageReasoningOutputTokens] = thinking;
+  }
   if (cached != null) {
     attributes[GenAISemanticConventions.GenAIUsageCacheReadInputTokens] = cached;
+  }
+  if (cacheWrite != null) {
+    attributes[GenAISemanticConventions.GenAIUsageCacheWriteInputTokens] = cacheWrite;
   }
   span.setAttributes(attributes);
 }
@@ -175,6 +186,7 @@ interface InferenceGenerationOptions {
   toolChoice?: ToolChoice;
   cacheControl?: ChatCompleteCacheControl;
   sessionId?: string;
+  reasoning?: ChatCompletionReasoning;
 }
 
 /**
@@ -191,8 +203,17 @@ export function withChatCompleteSpan(
   options: InferenceGenerationOptions,
   cb: (span?: Span) => ChatCompleteCompositeResponse
 ): ChatCompleteCompositeResponse {
-  const { system, messages, model, toolChoice, tools, cacheControl, sessionId, ...attributes } =
-    options;
+  const {
+    system,
+    messages,
+    model,
+    toolChoice,
+    tools,
+    cacheControl,
+    sessionId,
+    reasoning,
+    ...attributes
+  } = options;
 
   const modelProvider = model?.provider ?? 'unknown';
   const modelId = model?.id ?? model?.family ?? 'unknown';
@@ -220,6 +241,9 @@ export function withChatCompleteSpan(
             }
           : {}),
         ...(sessionId ? { [ElasticGenAIAttributes.CacheControlSessionId]: sessionId } : {}),
+        ...(reasoning?.effort
+          ? { [GenAISemanticConventions.GenAIRequestReasoningLevel]: reasoning.effort }
+          : {}),
       },
     },
     (span) => {

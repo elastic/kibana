@@ -38,7 +38,7 @@ test.describe('Lens Convert to ES|QL', { tag: '@local-stateful-classic' }, () =>
     const { dashboard } = pageObjects;
 
     await dashboard.openDashboardWithIdInEditMode(testData.ESQL_CONVERSION_DASHBOARD_ID);
-    await dashboard.waitForPanelsToLoad(2);
+    await dashboard.waitForPanelsToLoad(4);
   });
 
   test.afterAll(async ({ kbnClient, uiSettings, apiServices }) => {
@@ -47,7 +47,9 @@ test.describe('Lens Convert to ES|QL', { tag: '@local-stateful-classic' }, () =>
     // `setDynamicConfigOverrides` merges by flattened key, so an empty object here is a
     // no-op: the override must be nulled out explicitly to actually remove it.
     await apiServices.core.settings({
-      'feature_flags.overrides': { 'lens.enable_esql_conversion': null },
+      'feature_flags.overrides': {
+        'lens.enable_esql_conversion': null,
+      },
     });
   });
 
@@ -55,7 +57,11 @@ test.describe('Lens Convert to ES|QL', { tag: '@local-stateful-classic' }, () =>
     pageObjects,
     page,
   }) => {
-    const { lens } = pageObjects;
+    const { dashboard, lens, esqlEditor } = pageObjects;
+    // Scope reads to this embeddable — the dashboard also has a library metric with the same title.
+    const inlineMetricPanel = dashboard.getPanelByEmbeddableId(
+      testData.ESQL_CONVERSION_PANEL_IDS.INLINE_METRIC
+    );
 
     await openInlineEditorAndWaitVisible(
       pageObjects,
@@ -64,17 +70,50 @@ test.describe('Lens Convert to ES|QL', { tag: '@local-stateful-classic' }, () =>
 
     await convertToEsqlViaModal({ pageObjects, page });
 
-    await applyLensInlineEditorAndWaitClosed({ lens });
+    await test.step('assert converted query and panel after convert', async () => {
+      await esqlEditor.waitReady();
+      await expect.poll(() => esqlEditor.getQuery()).toContain('static_max_value = 10000');
+      const query = await esqlEditor.getQuery();
+      expect(query).toContain('FROM logstash-*');
+      expect(query).toContain('AVG(bytes)');
+      expect(query).toContain('?_tstart');
+      expect(query).toContain('?_tend');
 
-    // Open editor again and check the "Apply and close" button is disabled
-    await openInlineEditorAndWaitVisible(
-      pageObjects,
-      testData.ESQL_CONVERSION_PANEL_IDS.INLINE_METRIC
-    );
-    await expect(page.getByText('ES|QL Query Results')).toBeVisible();
-    await expect(lens.applyFlyoutButton).toBeDisabled();
+      // Text-based layers use `lns-dimensionTrigger-textBased`, not the form-based trigger.
+      await expect(
+        page.testSubj.locator(
+          'lnsMetric_primaryMetricDimensionPanel > lns-dimensionTrigger-textBased'
+        )
+      ).toHaveText('Average of bytes');
+      await expect(lens.metric.metricTiles(inlineMetricPanel)).toHaveCount(1);
+      await expect(lens.metric.progressBar(inlineMetricPanel)).toBeVisible();
+      const [{ title, value }] = await lens.metric.getMetricVisualizationData(inlineMetricPanel);
+      expect(title).toBe('Average of bytes');
+      expect(value).toMatch(/\S/);
+    });
 
-    // TODO: Add conversion assertions: https://github.com/elastic/kibana/issues/250385
+    await test.step('apply conversion', async () => {
+      await applyLensInlineEditorAndWaitClosed({ lens });
+    });
+
+    await test.step('assert panel after apply', async () => {
+      await expect(lens.metric.metricTiles(inlineMetricPanel)).toHaveCount(1);
+      await expect(lens.metric.progressBar(inlineMetricPanel)).toBeVisible();
+      const [{ title, value }] = await lens.metric.getMetricVisualizationData(inlineMetricPanel);
+      expect(title).toBe('Average of bytes');
+      expect(value).toMatch(/\S/);
+    });
+
+    await test.step('reopen and assert query persisted', async () => {
+      await openInlineEditorAndWaitVisible(
+        pageObjects,
+        testData.ESQL_CONVERSION_PANEL_IDS.INLINE_METRIC
+      );
+      await expect(page.getByText('ES|QL Query Results')).toBeVisible();
+      await expect(lens.applyFlyoutButton).toBeDisabled();
+      await esqlEditor.waitReady();
+      await expect.poll(() => esqlEditor.getQuery()).toContain('static_max_value = 10000');
+    });
   });
 
   test('should update and reflect the visualization configuration after the conversion', async ({
@@ -116,11 +155,24 @@ test.describe('Lens Convert to ES|QL', { tag: '@local-stateful-classic' }, () =>
     await expect(lens.applyFlyoutButton).toBeDisabled();
   });
 
+  test('should disable Convert to ES|QL button when any data layer is unsupported', async ({
+    pageObjects,
+  }) => {
+    // Partial conversion would leave a form-based data layer alongside text-based
+    // ones, an invalid mixed state, so a single unsupported data layer
+    // (here: "Include empty rows" on the bar layer) disables the conversion.
+    await openInlineEditorAndWaitVisible(
+      pageObjects,
+      testData.ESQL_CONVERSION_PANEL_IDS.PARTIAL_MULTI_LAYER
+    );
+    await expect(pageObjects.lens.workspace.convertToEsqlButton).toBeDisabled();
+  });
+
   test('should correctly cancel the conversion and close the flyout', async ({
     pageObjects,
     page,
   }) => {
-    const { lens } = pageObjects;
+    const { lens, esqlEditor } = pageObjects;
 
     await openInlineEditorAndWaitVisible(
       pageObjects,
@@ -137,7 +189,7 @@ test.describe('Lens Convert to ES|QL', { tag: '@local-stateful-classic' }, () =>
       testData.ESQL_CONVERSION_PANEL_IDS.INLINE_METRIC
     );
     await expect(lens.workspace.convertToEsqlButton).toBeEnabled();
-    await expect(page.getByTestId('ESQLEditor')).toBeHidden();
+    await expect(esqlEditor.editor).toBeHidden();
   });
 
   test('should disable Convert to ES|QL button for visualizations saved to library', async ({

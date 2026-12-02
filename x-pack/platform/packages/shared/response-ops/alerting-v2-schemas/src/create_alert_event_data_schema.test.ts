@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import {
-  createAlertEventDataSchema,
-  createAlertEventPathBodySchema,
-} from './create_alert_event_data_schema';
+import { createAlertEventDataSchema } from './create_alert_event_data_schema';
 import {
   ID_MAX_LENGTH,
   MAX_ALERT_EVENT_DATA_KEYS,
@@ -30,13 +27,8 @@ describe('create alert event body schemas', () => {
     ).toBe(true);
   });
 
-  it('accepts a well-formed path body without source', () => {
-    expect(createAlertEventPathBodySchema.safeParse(baseWithoutSource).success).toBe(true);
-  });
-
   it('requires source on the canonical schema and not on the path body schema', () => {
     expect(createAlertEventDataSchema.safeParse(baseWithoutSource).success).toBe(false);
-    expect(createAlertEventPathBodySchema.safeParse(baseWithoutSource).success).toBe(true);
   });
 
   it('rejects oversized fingerprint / source / fingerprint_fields', () => {
@@ -74,13 +66,11 @@ describe('create alert event body schemas', () => {
     ).toBe(false);
   });
 
-  it('requires one of fingerprint, fingerprint_fields, or rule_id on both schemas', () => {
+  it('requires one of fingerprint, fingerprint_fields, or rule_id on schema', () => {
     expect(createAlertEventDataSchema.safeParse({ source: 'datadog' }).success).toBe(false);
     expect(
       createAlertEventDataSchema.safeParse({ source: 'datadog', rule_id: 'mon-1' }).success
     ).toBe(true);
-    expect(createAlertEventPathBodySchema.safeParse({}).success).toBe(false);
-    expect(createAlertEventPathBodySchema.safeParse({ rule_id: 'mon-1' }).success).toBe(true);
   });
 
   it('rejects unknown top-level keys (closed schema, no passthrough)', () => {
@@ -90,11 +80,36 @@ describe('create alert event body schemas', () => {
         monitor_id: '55501',
       }).success
     ).toBe(false);
+  });
+
+  it('accepts optional routing.tags and rejects an empty, oversized, or too-long list', () => {
     expect(
-      createAlertEventPathBodySchema.safeParse({
-        ...baseWithoutSource,
-        scope: 'host:web-01',
+      createAlertEventDataSchema.safeParse({
+        ...baseWithSource,
+        routing: { tags: ['sre', 'payments'] },
+      }).data?.routing?.tags
+    ).toEqual(['sre', 'payments']);
+
+    expect(
+      createAlertEventDataSchema.safeParse({ ...baseWithSource, routing: { tags: [] } }).success
+    ).toBe(false);
+    expect(
+      createAlertEventDataSchema.safeParse({
+        ...baseWithSource,
+        routing: { tags: Array.from({ length: 21 }, (_, i) => `route-${i}`) },
       }).success
+    ).toBe(false);
+    expect(
+      createAlertEventDataSchema.safeParse({
+        ...baseWithSource,
+        routing: { tags: ['a'.repeat(129)] },
+      }).success
+    ).toBe(false);
+  });
+
+  it('rejects top-level routing_tags', () => {
+    expect(
+      createAlertEventDataSchema.safeParse({ ...baseWithSource, routing_tags: ['sre'] }).success
     ).toBe(false);
   });
 

@@ -11,10 +11,13 @@ export enum GenAISemanticConventions {
   GenAIUsageCost = 'gen_ai.usage.cost',
   GenAIUsageInputTokens = 'gen_ai.usage.input_tokens',
   GenAIUsageCacheReadInputTokens = 'gen_ai.usage.cache_read.input_tokens',
+  GenAIUsageCacheWriteInputTokens = 'gen_ai.usage.cache_write.input_tokens',
   GenAIUsageOutputTokens = 'gen_ai.usage.output_tokens',
+  GenAIUsageReasoningOutputTokens = 'gen_ai.usage.reasoning.output_tokens',
   GenAIOperationName = 'gen_ai.operation.name',
   GenAIResponseModel = 'gen_ai.response.model',
   GenAIRequestModel = 'gen_ai.request.model',
+  GenAIRequestReasoningLevel = 'gen_ai.request.reasoning.level',
   GenAIProviderName = 'gen_ai.provider.name',
   GenAIOutputType = 'gen_ai.output.type',
   GenAIToolCallId = 'gen_ai.tool.call.id',
@@ -55,13 +58,16 @@ export interface GenAISemConvAttributes {
   [GenAISemanticConventions.GenAIUsageCost]?: number;
   [GenAISemanticConventions.GenAIUsageInputTokens]?: number;
   [GenAISemanticConventions.GenAIUsageCacheReadInputTokens]?: number;
+  [GenAISemanticConventions.GenAIUsageCacheWriteInputTokens]?: number;
   [GenAISemanticConventions.GenAIUsageOutputTokens]?: number;
+  [GenAISemanticConventions.GenAIUsageReasoningOutputTokens]?: number;
   [GenAISemanticConventions.GenAIOperationName]?:
     | 'chat'
     | 'execute_tool'
     | 'invoke_agent'
     | 'invoke_workflow';
   [GenAISemanticConventions.GenAIRequestModel]?: string;
+  [GenAISemanticConventions.GenAIRequestReasoningLevel]?: string;
   [GenAISemanticConventions.GenAIResponseModel]?: string;
   [GenAISemanticConventions.GenAIProviderName]?: string;
   'error.type'?: string;

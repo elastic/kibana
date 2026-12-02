@@ -10,10 +10,12 @@ import { flatMap, get, keys, values } from 'lodash';
 import type { Alert } from '@kbn/alerts-as-data-utils';
 import {
   ALERT_ACTION_GROUP,
+  ALERT_INSTANCE_ID,
   ALERT_STATUS,
   ALERT_STATUS_ACTIVE,
   ALERT_STATUS_DELAYED,
   ALERT_STATUS_RECOVERED,
+  ALERT_TRACKED,
   ALERT_UUID,
 } from '@kbn/rule-data-utils';
 import type { DeepPartial } from '@kbn/utility-types';
@@ -31,14 +33,18 @@ import { buildGraduatedAlert } from './build_graduated_alert';
 import { buildRecoveredAlert } from './build_recovered_alert';
 import { buildUpdatedRecoveredAlert } from './build_updated_recovered_alert';
 import { buildDelayedAlert } from './build_delayed_alert';
+import { buildUntrackedAlert } from './build_untracked_alert';
+import { reactivateRecoveredAlert } from './reactivate_recovered_alert';
+import { formatInstanceIds } from '../reconcile_tracked_alerts';
 import type { LegacyAlertsClient } from '../../legacy_alerts_client';
+import { getRecoveredAlertIdsToStopTracking } from '../../../lib/flapping/optimize_task_state_for_flapping';
 
 interface AlertBuilderOpts<
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
   ActionGroupIds extends string,
   RecoveryActionGroupId extends string,
-  AlertData extends RuleAlertData
+  AlertData extends RuleAlertData,
 > {
   rule: AlertRule;
   reportedAlerts: Record<string, DeepPartial<AlertData>>;
@@ -61,7 +67,7 @@ export class AlertBuilder<
   Context extends AlertInstanceContext,
   ActionGroupIds extends string,
   RecoveryActionGroupId extends string,
-  AlertData extends RuleAlertData
+  AlertData extends RuleAlertData,
 > {
   private readonly rule: AlertRule;
   private readonly alertRuleData: AlertRuleData;
@@ -186,7 +192,13 @@ export class AlertBuilder<
       }
       if (activeAlert) {
         const uuid = activeAlert.getUuid();
-        const trackedActive = this.trackedAlerts.active[uuid];
+        const trackedRecovered = this.trackedAlerts.recovered[uuid];
+        // A failed run can write an alert's recovery and then keep the previous task state, where
+        // the alert is still active. Reactivating the document keeps its workflow status, tags and
+        // case IDs, which writing it as a new alert would reset.
+        const trackedActive =
+          this.trackedAlerts.active[uuid] ??
+          (trackedRecovered ? reactivateRecoveredAlert(trackedRecovered) : undefined);
         const trackedDelayed = this.trackedAlerts.delayed[uuid];
 
         if (trackedActive) {
@@ -256,41 +268,127 @@ export class AlertBuilder<
   }
 
   private buildRecoveredAlerts(): Array<Alert & AlertData> {
-    const { rawRecoveredAlerts } = this.legacyAlertsClient.getRawAlertInstancesForState();
+    const { rawActiveAlerts, rawRecoveredAlerts } =
+      this.legacyAlertsClient.getRawAlertInstancesForState();
     const recoveredAlerts = this.legacyAlertsClient.getProcessedAlerts(ALERT_STATUS_RECOVERED);
+    const trackedRecoveredAlerts =
+      this.legacyAlertsClient.getProcessedAlerts('trackedRecoveredAlerts');
+    // Any recovered alert that optimizeTaskStateForFlapping will drop from task
+    // state must be written tracked: false now. Otherwise the AAD query keeps
+    // returning it and nothing will persist it again.
+    const stopTrackingIds = new Set(
+      getRecoveredAlertIdsToStopTracking(
+        trackedRecoveredAlerts,
+        this.legacyAlertsClient.getMaxAlertLimit()
+      )
+    );
+
+    const delayedAlerts = this.legacyAlertsClient.getProcessedAlerts(ALERT_STATUS_DELAYED);
 
     const recoveredAlertsToIndex = [];
     for (const id of keys(rawRecoveredAlerts)) {
-      const trackedAlert = this.trackedAlerts.getById(id);
+      const uuid = rawRecoveredAlerts[id].meta?.uuid;
+      const trackedAlert = uuid ? this.trackedAlerts.get(uuid) : undefined;
       // See if there's an existing alert document
       // If there is not, log an error because there should be
       if (trackedAlert) {
+        const alertDoc = recoveredAlerts[id]
+          ? buildRecoveredAlert<AlertData, State, Context, ActionGroupIds, RecoveryActionGroupId>({
+              alert: trackedAlert,
+              legacyAlert: recoveredAlerts[id],
+              rule: this.rule,
+              ruleData: this.alertRuleData,
+              runTimestamp: this.runTimestampString,
+              timestamp: this.currentTime,
+              payload: this.reportedAlerts[id],
+              recoveryActionGroup: this.ruleType.recoveryActionGroup.id,
+              kibanaVersion: this.kibanaVersion,
+              dangerouslyCreateAlertsInAllSpaces: this.createAlertsInAllSpaces,
+            })
+          : buildUpdatedRecoveredAlert<AlertData>({
+              alert: trackedAlert,
+              legacyRawAlert: rawRecoveredAlerts[id],
+              runTimestamp: this.runTimestampString,
+              timestamp: this.currentTime,
+              rule: this.rule,
+              recoveryActionGroup: this.ruleType.recoveryActionGroup.id,
+            });
         recoveredAlertsToIndex.push(
-          recoveredAlerts[id]
-            ? buildRecoveredAlert<AlertData, State, Context, ActionGroupIds, RecoveryActionGroupId>(
-                {
-                  alert: trackedAlert,
-                  legacyAlert: recoveredAlerts[id],
-                  rule: this.rule,
-                  ruleData: this.alertRuleData,
-                  runTimestamp: this.runTimestampString,
-                  timestamp: this.currentTime,
-                  payload: this.reportedAlerts[id],
-                  recoveryActionGroup: this.ruleType.recoveryActionGroup.id,
-                  kibanaVersion: this.kibanaVersion,
-                  dangerouslyCreateAlertsInAllSpaces: this.createAlertsInAllSpaces,
-                }
-              )
-            : buildUpdatedRecoveredAlert<AlertData>({
-                alert: trackedAlert,
-                legacyRawAlert: rawRecoveredAlerts[id],
-                runTimestamp: this.runTimestampString,
-                timestamp: this.currentTime,
-                rule: this.rule,
-              })
+          stopTrackingIds.has(id) ? { ...alertDoc, [ALERT_TRACKED]: false } : alertDoc
+        );
+      } else {
+        this.logger.error(
+          `Error writing recovered alert(${id}) to ${this.indexTemplateAndPattern.alias} - existing alert document not found ${this.ruleInfoMessage}.`,
+          this.logTags
         );
       }
     }
+
+    const keepUuids = new Set<string>();
+    for (const raw of values(rawActiveAlerts)) {
+      if (raw.meta?.uuid) {
+        keepUuids.add(raw.meta.uuid);
+      }
+    }
+    for (const raw of values(rawRecoveredAlerts)) {
+      if (raw.meta?.uuid) {
+        keepUuids.add(raw.meta.uuid);
+      }
+    }
+    for (const delayedAlert of values(delayedAlerts)) {
+      keepUuids.add(delayedAlert.getUuid());
+    }
+    // Tracked AAD docs that are not in this run's working set will never be
+    // rebuilt, so they must stop matching the tracked query. An active one is
+    // untracked, otherwise it would stay active forever with nothing left to
+    // recover it. Any other status only has tracked flipped to false, and a
+    // delayed one is then deleted instead of written (see getBulkOperation).
+    // Backfill runs reach this loop too, with an empty task state. It finds
+    // nothing there only because backfills are limited to rule types without
+    // autoRecoverAlerts (see getBackfillRuleError), and tracked alerts are not
+    // loaded for those. Revisit this loop before allowing backfills for
+    // lifecycle rule types, or it would untrack alerts the rule still tracks.
+    const untrackedInstanceIds: string[] = [];
+    const deletedInstanceIds: string[] = [];
+    for (const [uuid, alert] of Object.entries(this.trackedAlerts.all)) {
+      if (keepUuids.has(uuid) || get(alert, ALERT_TRACKED) === false) {
+        continue;
+      }
+      const status = get(alert, ALERT_STATUS);
+      if (status === ALERT_STATUS_ACTIVE) {
+        recoveredAlertsToIndex.push(
+          buildUntrackedAlert<AlertData>({ alert, timestamp: this.currentTime })
+        );
+        untrackedInstanceIds.push(get(alert, ALERT_INSTANCE_ID) ?? uuid);
+      } else {
+        recoveredAlertsToIndex.push({ ...alert, [ALERT_TRACKED]: false });
+        if (status === ALERT_STATUS_DELAYED) {
+          deletedInstanceIds.push(get(alert, ALERT_INSTANCE_ID) ?? uuid);
+        }
+      }
+    }
+
+    if (untrackedInstanceIds.length > 0) {
+      this.logger.warn(
+        `Untracking ${
+          untrackedInstanceIds.length
+        } active alert document(s) that this run does not track ${
+          this.ruleInfoMessage
+        }: ${formatInstanceIds(untrackedInstanceIds)}`,
+        this.logTags
+      );
+    }
+    if (deletedInstanceIds.length > 0) {
+      this.logger.warn(
+        `Deleting ${
+          deletedInstanceIds.length
+        } delayed alert document(s) that this run does not track ${
+          this.ruleInfoMessage
+        }: ${formatInstanceIds(deletedInstanceIds)}`,
+        this.logTags
+      );
+    }
+
     return recoveredAlertsToIndex;
   }
 
@@ -322,6 +420,22 @@ export class AlertBuilder<
     isUsingDataStreams: boolean,
     alert: Alert & AlertData
   ) {
+    if (this.isLeftoverDelayedAlert(alert)) {
+      // A delayed document only carries data into the active document, so one that no run
+      // tracks is never read again. The delete is conditional: if the document changed after
+      // this run loaded it, for example it became active, it is kept.
+      return [
+        {
+          delete: {
+            _id: uuid,
+            _index: index,
+            if_seq_no: seqNo,
+            if_primary_term: primaryTerm,
+          },
+        },
+      ];
+    }
+
     const shouldDelete = this.isRecoveredDelayedAlert(alert);
     if (shouldDelete) {
       // recovered delayed alerts should always create a new document
@@ -366,5 +480,11 @@ export class AlertBuilder<
       get(alert, ALERT_STATUS) === ALERT_STATUS_DELAYED &&
       get(alert, ALERT_ACTION_GROUP) === undefined
     );
+  }
+
+  // Delayed documents built for this run's alerts are always tracked. Only buildRecoveredAlerts
+  // sets tracked to false on one, when the run does not track it.
+  private isLeftoverDelayedAlert(alert: Alert & AlertData) {
+    return get(alert, ALERT_STATUS) === ALERT_STATUS_DELAYED && get(alert, ALERT_TRACKED) === false;
   }
 }

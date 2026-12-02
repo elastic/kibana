@@ -30,12 +30,12 @@ const SYNTHETICS_INDEX_TEMPLATE = 'dq-stats-synthetics';
 
 const INGEST_TO = '2023-11-20T15:01:00.000Z';
 const SYNTHETICS_TIMESTAMP = '2023-11-20T15:00:30.000Z';
+const TEST_TIMEOUT_MS = 120_000;
 
 const findStat = (stats: DataStreamStat[], name: string): DataStreamStat | undefined =>
   stats.find((stat) => stat.name === name);
 
-// Failing: See https://github.com/elastic/kibana/issues/288960
-apiTest.describe.skip(
+apiTest.describe(
   'Dataset quality - data stream stats across data stream types',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
@@ -83,7 +83,7 @@ apiTest.describe.skip(
     });
 
     apiTest('returns the stats of every requested data stream type', async ({ apiClient }) => {
-      apiTest.setTimeout(120_000);
+      apiTest.setTimeout(TEST_TIMEOUT_MS);
 
       const query = { types: 'logs,synthetics' };
 
@@ -113,7 +113,15 @@ apiTest.describe.skip(
 
       expect(response).toHaveStatusCode(200);
       const stats: DataStreamStat[] = response.body.dataStreamsStats;
-      expect(stats).toHaveLength(2);
+
+      // The request is not scoped with `datasetQuery`, so the response lists every
+      // logs and synthetics data stream on the cluster, including the ones other
+      // suites sharing the test server leave behind. Assert on the type filter and on
+      // the streams this suite owns instead of on the total count.
+      expect(stats.length).toBeGreaterThanOrEqual(2);
+      for (const { name } of stats) {
+        expect(name).toMatch(/^(logs|synthetics)-/);
+      }
 
       for (const name of [LOGS_DATA_STREAM, SYNTHETICS_DATA_STREAM]) {
         const stat = findStat(stats, name);
@@ -123,5 +131,56 @@ apiTest.describe.skip(
         expect(stat?.totalDocs).toBeGreaterThan(0);
       }
     });
+
+    apiTest(
+      'discovers every requested type but only calculates stats for selected types',
+      async ({ apiClient }) => {
+        apiTest.setTimeout(TEST_TIMEOUT_MS);
+
+        await expect
+          .poll(
+            async () => {
+              const response = await apiClient.get(
+                testData.buildStatsUrl({
+                  types: 'logs,synthetics',
+                  statsTypes: 'logs',
+                }),
+                {
+                  headers: adminHeaders,
+                  responseType: 'json',
+                }
+              );
+              const stats: DataStreamStat[] = response.body.dataStreamsStats;
+              const logsStat = findStat(stats, LOGS_DATA_STREAM);
+
+              return (logsStat?.sizeBytes ?? 0) > 0 && (logsStat?.totalDocs ?? 0) > 0;
+            },
+            { timeout: testData.METERING_CACHE_TIMEOUT_MS, intervals: [2_000] }
+          )
+          .toBe(true);
+
+        const response = await apiClient.get(
+          testData.buildStatsUrl({
+            types: 'logs,synthetics',
+            statsTypes: 'logs',
+          }),
+          {
+            headers: adminHeaders,
+            responseType: 'json',
+          }
+        );
+
+        expect(response).toHaveStatusCode(200);
+        const stats: DataStreamStat[] = response.body.dataStreamsStats;
+        const logsStat = findStat(stats, LOGS_DATA_STREAM);
+        expect(logsStat?.sizeBytes).toBeGreaterThan(0);
+        expect(logsStat?.totalDocs).toBeGreaterThan(0);
+        const syntheticsStat = findStat(stats, SYNTHETICS_DATA_STREAM);
+        expect(syntheticsStat).toBeDefined();
+        expect(syntheticsStat?.size).toBeUndefined();
+        expect(syntheticsStat?.sizeBytes).toBeUndefined();
+        expect(syntheticsStat?.totalDocs).toBeUndefined();
+      }
+    );
   }
 );

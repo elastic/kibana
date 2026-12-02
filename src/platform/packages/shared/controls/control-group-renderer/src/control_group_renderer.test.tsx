@@ -9,6 +9,8 @@
 
 import React from 'react';
 
+import { EuiProvider } from '@elastic/eui';
+
 import {
   registerEmbeddablePublicDefinition,
   type EmbeddablePublicDefinition,
@@ -47,6 +49,7 @@ const getTestEmbeddableFactory = () =>
         }),
         anyStateChange$: of(),
         applySerializedState: jest.fn(),
+        latestState$: of(initialState),
       });
       return {
         Component: () => <div data-test-subj="testControl">{initialState.selection}</div>,
@@ -82,7 +85,8 @@ describe('control group renderer', () => {
         onApiAvailable={(newApi) => {
           controlGroupApi = newApi;
         }}
-      />
+      />,
+      { wrapper: EuiProvider }
     );
     await waitFor(() => {
       expect(controlGroupApi).toBeDefined();

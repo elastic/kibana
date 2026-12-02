@@ -70,10 +70,7 @@ export const SearchAILakeConfigurationsSettingsManagement: React.FC<Props> = Rea
       featureId: 'elastic_assistant',
       settings,
     });
-    const defaultConnector = useMemo(
-      () => getDefaultConnector(connectors, settings),
-      [connectors, settings]
-    );
+    const defaultConnector = useMemo(() => getDefaultConnector(connectors), [connectors]);
 
     const { euiTheme } = useEuiTheme();
 

@@ -95,6 +95,10 @@ const mockLens = {
     );
   }),
   SaveModalComponent: jest.fn(() => <div>mockSaveModalComponent</div>),
+  actions: {
+    createOpenInLensAction: jest.fn(() => ({ id: 'openInLens' })),
+    createSaveToDashboardAction: jest.fn(() => ({ id: 'save' })),
+  },
 } as unknown as LensPublicStart;
 const mockActions: ActionTypes[] = ['addToCase', 'openInLens'];
 
@@ -170,6 +174,30 @@ describe('Embeddable', () => {
     );
     expect((mockLens.EmbeddableComponent as jest.Mock).mock.calls[0][0].withDefaultActions).toEqual(
       true
+    );
+    expect(
+      (mockLens.EmbeddableComponent as jest.Mock).mock.calls[0][0].onBeforeBadgesRender()
+    ).toEqual([]);
+  });
+
+  it('forwards onBeforeBadgesRender to the Lens embeddable', () => {
+    const onBeforeBadgesRender = jest.fn((messages) => messages);
+
+    render(
+      <Embeddable
+        caseOwner={mockOwner}
+        customTimeRange={mockTimeRange}
+        dataViewState={mockDataViews}
+        lens={mockLens}
+        reportType={mockReportType}
+        withActions={mockActions}
+        attributes={[]}
+        onBeforeBadgesRender={onBeforeBadgesRender}
+      />
+    );
+
+    expect((mockLens.EmbeddableComponent as jest.Mock).mock.calls[0][0].onBeforeBadgesRender).toBe(
+      onBeforeBadgesRender
     );
   });
 

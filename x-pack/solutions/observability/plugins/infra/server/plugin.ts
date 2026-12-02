@@ -62,15 +62,12 @@ export interface KbnServer extends Server {
   usage: any;
 }
 
-export class InfraServerPlugin
-  implements
-    Plugin<
-      InfraPluginSetup,
-      InfraPluginStart,
-      InfraServerPluginSetupDeps,
-      InfraServerPluginStartDeps
-    >
-{
+export class InfraServerPlugin implements Plugin<
+  InfraPluginSetup,
+  InfraPluginStart,
+  InfraServerPluginSetupDeps,
+  InfraServerPluginStartDeps
+> {
   public config: InfraConfig;
   public libs!: InfraBackendLibs;
   public logger: Logger;
@@ -121,7 +118,7 @@ export class InfraServerPlugin
     });
 
     const sourceStatus = new InfraSourceStatus(
-      new InfraElasticsearchSourceStatusAdapter(framework),
+      new InfraElasticsearchSourceStatusAdapter(framework, this.serverless.isServerless),
       { sources }
     );
 

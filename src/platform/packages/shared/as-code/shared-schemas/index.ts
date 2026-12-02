@@ -14,11 +14,15 @@ export {
   asCodePaginationParamsSchema,
   asCodePaginationResponseMetaSchema,
   asCodeQuerySchema,
+  asCodeRelatedItemSchema,
   asCodeSearchRequestSchema,
+  asCodeSpacesSchema,
+  getAsCodeSearchRequestSchema,
   getAsCodeTagsSchema,
   getMeta,
   type AsCodeMeta,
   type AsCodeQuery,
+  type AsCodeRelatedItem,
 } from './src/schemas';
 
 export {

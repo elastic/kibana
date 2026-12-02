@@ -32,7 +32,10 @@ export class AssetDetailsPage {
   public readonly openAsPageButton: Locator;
   public readonly returnButton: Locator;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.hostOverviewTab = createLazyPageObject(OverviewTab, this.page, this.kbnUrl, 'Host');
     this.dockerOverviewTab = createLazyPageObject(OverviewTab, this.page, this.kbnUrl, 'Docker');
 
@@ -49,7 +52,7 @@ export class AssetDetailsPage {
 
     this.openAsPageButton = this.page.getByTestId('infraAssetDetailsOpenAsPageButton');
     this.returnButton = this.page
-      .getByTestId('infraAssetDetailsReturnButton')
-      .or(this.page.getByTestId('appHeaderBack'));
+      .getByTestId('appHeaderBack')
+      .or(this.page.getByTestId('infraAssetDetailsReturnButton'));
   }
 }

@@ -7,7 +7,7 @@
 
 import { omit } from 'lodash';
 import type { SearchHitRiskInput } from '../../../types';
-import { RIEMANN_ZETA_S_VALUE, RIEMANN_ZETA_VALUE } from '../../constants';
+import { RIEMANN_ZETA_S_VALUE, getRiemannZetaValue } from '../../constants';
 
 export interface ParsedRiskScore {
   entity_id: string;
@@ -15,7 +15,23 @@ export interface ParsedRiskScore {
   score: number;
   normalized_score: number;
   risk_inputs: SearchHitRiskInput[];
+  /** Alert count per `entity.source` of the entity's alerts; absent when the row carries none. */
+  source_alert_counts?: SourceAlertCount[];
 }
+
+export interface SourceAlertCount {
+  source: string;
+  alerts: number;
+}
+
+/** Reads a `<alert count>:<source>` value written by the base score query. */
+const parseSourceAlertCount = (value: unknown): SourceAlertCount[] => {
+  if (typeof value !== 'string') return [];
+  const separator = value.indexOf(':');
+  const alerts = Number(value.slice(0, separator));
+  if (separator < 1 || !Number.isFinite(alerts)) return [];
+  return [{ source: value.slice(separator + 1), alerts }];
+};
 
 export interface ParsedResolutionScore {
   resolution_target_id: string;
@@ -32,9 +48,16 @@ export interface ParsedResolutionScore {
  * Parsing is kept local to this path to avoid coupling with legacy flow helpers.
  */
 export const parseEsqlBaseScoreRow =
-  (index: string) =>
+  (index: string, sampleSize: number) =>
   (row: unknown[]): ParsedRiskScore => {
-    const [count, score, _inputs, entityId] = row as [number, number, string | string[], string];
+    const [count, score, _inputs, _sources, entityId] = row as [
+      number,
+      number,
+      string | string[],
+      string | string[] | null | undefined,
+      string,
+    ];
+    const zetaValue = getRiemannZetaValue(sampleSize);
 
     const inputs = [_inputs]
       .flat()
@@ -74,7 +97,7 @@ export const parseEsqlBaseScoreRow =
           rule_name: ruleName,
           category,
           score: value,
-          contribution: currentScore / RIEMANN_ZETA_VALUE,
+          contribution: currentScore / zetaValue,
           index,
         } as SearchHitRiskInput;
       })
@@ -84,23 +107,29 @@ export const parseEsqlBaseScoreRow =
       entity_id: entityId,
       alert_count: count,
       score,
-      normalized_score: score / RIEMANN_ZETA_VALUE,
+      normalized_score: score / zetaValue,
       risk_inputs: inputs,
+      source_alert_counts: [_sources].flat().flatMap(parseSourceAlertCount),
     };
   };
 
 export const parseEsqlResolutionScoreRow =
-  (index: string) =>
+  (index: string, sampleSize: number) =>
   (row: unknown[]): ParsedResolutionScore => {
     const [count, score, _inputs, contributingEntitiesRaw, resolutionTargetId] = row as [
       number,
       number,
       string | string[],
       string | string[],
-      string
+      string,
     ];
 
-    const baseParsed = parseEsqlBaseScoreRow(index)([count, score, _inputs, resolutionTargetId]);
+    // No source counts here: base scoring already counted these alerts, so counting them again
+    // would double them in telemetry.
+    const baseParsed = parseEsqlBaseScoreRow(
+      index,
+      sampleSize
+    )([count, score, _inputs, undefined, resolutionTargetId]);
 
     const parsedRelatedEntities = [contributingEntitiesRaw]
       .flat()

@@ -39,6 +39,8 @@ import { getQueryRuleParams } from '../../rule_schema/mocks';
 import type { BuildReasonMessage } from './reason_formatters';
 import { SERVER_APP_ID } from '../../../../../common/constants';
 import { getSharedParamsMock } from '../__mocks__/shared_params';
+import { getNoReadableShardsWarning } from './no_readable_shards';
+import { checkErrorDetails } from './check_error_details';
 import type { PersistenceExecutorOptionsMock } from '@kbn/rule-registry-plugin/server/utils/create_persistence_rule_type_wrapper.mock';
 import { createPersistenceExecutorOptionsMock } from '@kbn/rule-registry-plugin/server/utils/create_persistence_rule_type_wrapper.mock';
 
@@ -1159,5 +1161,49 @@ describe('searchAfterAndBulkCreate', () => {
       expect(warningMessages).toEqual([]);
       expect(ruleServices.scopedClusterClient.asCurrentUser.search).toHaveBeenCalledTimes(1);
     });
+  });
+
+  test('should log the error message when the search fails so the run can be classified', async () => {
+    // The Alerting Framework throws this when Task Manager cancels the run while a search is open
+    ruleServices.scopedClusterClient.asCurrentUser.search.mockRejectedValue(
+      new Error('Search has been aborted due to cancelled execution')
+    );
+
+    const { success, errors } = await searchAfterAndBulkCreate({
+      sharedParams,
+      services: ruleServices,
+      eventsTelemetry: undefined,
+      filter: defaultFilter,
+      buildReasonMessage,
+    });
+
+    expect(success).toEqual(false);
+    expect(errors).toEqual(['Error: Search has been aborted due to cancelled execution']);
+    const loggedMessage =
+      'cycle 0: Error extracting/processing events or creating alerts\nError: Error: Search has been aborted due to cancelled execution';
+    expect(sharedParams.ruleExecutionLogger.error).toHaveBeenCalledWith(loggedMessage);
+    // searchAfterAndBulkCreate does not flag user errors itself; the rule execution log client
+    // classifies every logged message on close, so the logged text must be recognizable there.
+    expect(checkErrorDetails(new Error(loggedMessage))).toEqual({ isUserError: true });
+  });
+
+  test('should warn and stop when the search resolved to no shards', async () => {
+    ruleServices.scopedClusterClient.asCurrentUser.search.mockResolvedValueOnce({
+      ...sampleEmptyDocSearchResults(),
+      _shards: { total: 0, successful: 0, failed: 0, skipped: 0 },
+    });
+
+    const result = await searchAfterAndBulkCreate({
+      sharedParams,
+      services: ruleServices,
+      filter: defaultFilter,
+      buildReasonMessage,
+      eventsTelemetry: undefined,
+    });
+
+    expect(ruleServices.scopedClusterClient.asCurrentUser.search).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(true);
+    expect(result.createdSignalsCount).toBe(0);
+    expect(result.warningMessages).toEqual([getNoReadableShardsWarning({ inputIndex })]);
   });
 });

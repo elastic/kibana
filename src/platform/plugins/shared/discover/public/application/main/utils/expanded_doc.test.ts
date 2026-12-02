@@ -11,9 +11,11 @@ import { buildDataTableRecord } from '@kbn/discover-utils';
 import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import {
   ExpandedDocLinkability,
+  getEsqlMissingMetadataExample,
   getExpandedDocLinkDisabledReason,
   getExpandedDocLinkability,
   getExpandedDocRef,
+  hasEsqlIdentityMetadata,
   matchesExpandedDocRef,
 } from './expanded_doc';
 
@@ -92,6 +94,14 @@ describe('getExpandedDocLinkability', () => {
     );
   });
 
+  it('reports a query without METADATA as unlinkable even when the document has identity', () => {
+    // A record may carry _id/_index from elsewhere (a chart section's own lookup): a ref
+    // restored through this query could never be refetched, so none is written.
+    expect(getExpandedDocLinkability({ esql: 'FROM logs' }, docWithMetadata)).toBe(
+      ExpandedDocLinkability.EsqlMissingMetadata
+    );
+  });
+
   it('reports a transformational ES|QL query as unlinkable regardless of the document', () => {
     expect(
       getExpandedDocLinkability({ esql: 'FROM logs | STATS count() BY host' }, docWithMetadata)
@@ -105,6 +115,22 @@ describe('getExpandedDocLinkability', () => {
   });
 });
 
+describe('hasEsqlIdentityMetadata', () => {
+  it('finds _id and _index in the source command, whatever their order or case', () => {
+    expect(hasEsqlIdentityMetadata('FROM logs METADATA _id, _index | LIMIT 10')).toBe(true);
+    expect(hasEsqlIdentityMetadata('from logs metadata _index, _id')).toBe(true);
+  });
+
+  it('requires both identity fields, in the query itself', () => {
+    expect(hasEsqlIdentityMetadata('FROM logs')).toBe(false);
+    expect(hasEsqlIdentityMetadata('FROM logs METADATA _id')).toBe(false);
+    // A literal elsewhere in the query is not the source command's METADATA.
+    expect(hasEsqlIdentityMetadata('FROM logs | WHERE message == "METADATA _id, _index"')).toBe(
+      false
+    );
+  });
+});
+
 describe('getExpandedDocLinkDisabledReason', () => {
   it('explains which source commands support links to individual results', () => {
     expect(getExpandedDocLinkDisabledReason(ExpandedDocLinkability.EsqlUnsupportedSource)).toBe(
@@ -114,7 +140,31 @@ describe('getExpandedDocLinkDisabledReason', () => {
 
   it('explains how to include the required metadata in a FROM query', () => {
     expect(getExpandedDocLinkDisabledReason(ExpandedDocLinkability.EsqlMissingMetadata)).toBe(
-      'Add "METADATA _id, _index" to your query to link to individual results.'
+      'Add "METADATA _id, _index" on the FROM or TS line to share this result.'
     );
+  });
+});
+
+describe('getEsqlMissingMetadataExample', () => {
+  it('uses the current FROM source in the example', () => {
+    expect(getEsqlMissingMetadataExample('FROM logs-* | WHERE host.name == "web-01"')).toBe(
+      'FROM logs-* METADATA _id, _index'
+    );
+  });
+
+  it('uses the current TS source in the example', () => {
+    expect(getEsqlMissingMetadataExample('TS metrics-* | LIMIT 100')).toBe(
+      'TS metrics-* METADATA _id, _index'
+    );
+  });
+
+  it('keeps comma-separated sources in the example', () => {
+    expect(getEsqlMissingMetadataExample('FROM logs-*, events-*')).toBe(
+      'FROM logs-*,events-* METADATA _id, _index'
+    );
+  });
+
+  it('falls back to a generic FROM example when the source cannot be parsed', () => {
+    expect(getEsqlMissingMetadataExample('')).toBe('FROM index METADATA _id, _index');
   });
 });

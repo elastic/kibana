@@ -11,15 +11,16 @@ import {
   type EsQuerySortValue,
   type SerializedSearchSourceFields,
 } from '@kbn/data-plugin/common';
-import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
+import { escapeQuotes, toElasticsearchQuery } from '@kbn/es-query';
 import type { ReportingStart } from '@kbn/reporting-plugin/server';
 
-import { AGENT_API_ROUTES, getSortConfig, removeSOAttributes } from '../../../common';
+import { AGENT_API_ROUTES, getSortConfig } from '../../../common';
 import type { FleetRequestHandler, PostGenerateAgentsReportRequestSchema } from '../../types';
 import { appContextService } from '../../services/app_context';
 import { buildAgentStatusRuntimeField } from '../../services/agents/build_status_runtime_field';
 import { FleetError } from '../../errors';
-import { getSpaceAwarenessFilterForAgents } from '../../services/agents/crud';
+import { _joinFilters, getSpaceAwarenessFilterForAgents } from '../../services/agents/crud';
+import { isSpaceAwarenessEnabled } from '../../services/spaces/helpers';
 
 type HandleResponseFunc = Parameters<ReportingStart['handleGenerateSystemReportRequest']>[2];
 
@@ -33,22 +34,24 @@ export const generateReportHandler: FleetRequestHandler<
   const spaceId = fleetContext.spaceId;
   const logger = appContextService.getLogger();
 
-  const runtimeFieldsResult = await buildAgentStatusRuntimeField();
-  const runtimeFields = runtimeFieldsResult.status.script?.source ?? 'emit("")';
+  // The status script and its params are part of the report job payload, which Reporting returns in
+  // the job metadata. Only include the inactivity timeouts of the policies in the user's space (the
+  // agents of the report are filtered on the same space), not the ones of other spaces.
+  const runtimeFieldsResult = await buildAgentStatusRuntimeField(undefined, undefined, {
+    spaceId: (await isSpaceAwarenessEnabled()) ? spaceId : undefined,
+  });
+  const statusScript = runtimeFieldsResult.status.script;
 
   const reporting = appContextService.getReportingStart();
   if (!reporting) {
     throw new FleetError('Report generation is not available');
   }
 
-  const reportParams = await getReportParams(
-    agents,
-    fields,
-    runtimeFields,
-    spaceId,
-    timezone,
-    sort
-  );
+  if (Array.isArray(agents) && agents.length === 0) {
+    throw new FleetError('At least one agent id must be provided');
+  }
+
+  const reportParams = await getReportParams(agents, fields, statusScript, spaceId, timezone, sort);
   const handleResponse: HandleResponseFunc = async (result, err?) => {
     if (err) {
       throw err;
@@ -95,7 +98,7 @@ export const getSortFieldForAPI = (field: string): string => {
 const getReportParams = async (
   agents: string[] | string,
   fields: string[],
-  runtimeFields: string,
+  statusScript: Awaited<ReturnType<typeof buildAgentStatusRuntimeField>>['status']['script'],
   spaceId: string,
   timezone?: string,
   sortOptions?: { field?: string; direction?: string }
@@ -106,25 +109,34 @@ const getReportParams = async (
     runtimeFieldMap: {
       status: {
         type: 'keyword',
-        script: {
-          source: runtimeFields,
-        },
+        // The data view runtime field type only declares `script.source`, but the whole script object
+        // is sent as-is in the search request `runtime_mappings`. The `params` are required: the status
+        // script reads the inactivity cutoffs from them.
+        script: statusScript as unknown as { source: string },
       },
     },
   };
 
-  const agentsQuery = Array.isArray(agents) ? `agent.id:(${agents.join(' OR ')})` : agents;
   const spaceFilter = await getSpaceAwarenessFilterForAgents(spaceId);
-  const filterQuery = spaceFilter.length
-    ? `${agentsQuery} AND (${spaceFilter.join(' AND ')})`
-    : agentsQuery;
+  // Quote and escape each agent id so KQL metacharacters in the id value are treated as
+  // literal data and cannot break out of the agent.id(...) expression.
+  const agentsQuery = Array.isArray(agents)
+    ? `agent.id:(${agents.map((id) => `"${escapeQuotes(id)}"`).join(' or ')})`
+    : agents;
+  // _joinFilters parses each filter into its own AST and combines them with an explicit
+  // `and` node. This prevents a user-supplied OR from escaping the namespace predicate
+  // through KQL operator precedence (AND binds tighter than OR).
+  const kueryNode = _joinFilters([...spaceFilter, agentsQuery]);
+  if (!kueryNode) {
+    throw new FleetError('Unable to build report filter');
+  }
 
   const sortField = getSortFieldForAPI(sortOptions?.field ?? 'enrolled_at');
   const sortOrder = (sortOptions?.direction as SortDirection) ?? SortDirection.desc;
 
   const sort = getSortConfig(sortField, sortOrder) as EsQuerySortValue[];
 
-  const filterQueryDsl = toElasticsearchQuery(fromKueryExpression(removeSOAttributes(filterQuery)));
+  const filterQueryDsl = toElasticsearchQuery(kueryNode);
   const searchSource: SerializedSearchSourceFields = {
     query: {
       query: '',

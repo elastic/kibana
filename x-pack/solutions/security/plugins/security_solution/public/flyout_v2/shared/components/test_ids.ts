@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { PREFIX } from '../../../flyout/shared/test_ids';
+import { PREFIX } from '../test_ids';
 
 export const EXPANDABLE_PANEL_TOGGLE_ICON_TEST_ID = (dataTestSubj: string) =>
   `${dataTestSubj}ToggleIcon`;
@@ -53,3 +53,30 @@ export const GRAPH_PREVIEW_TECHNICAL_PREVIEW_TEST_ID =
   `${GRAPH_PREVIEW_TEST_ID}TechnicalPreview` as const;
 
 export const DOCUMENT_FLYOUT_HEADER_SHARE_BUTTON_TEST_ID = `${PREFIX}HeaderShareButton` as const;
+
+export const FLYOUT_HEADER_SETTINGS_BUTTON_TEST_ID = `${PREFIX}HeaderSettingsButton` as const;
+export const FLYOUT_HEADER_SETTINGS_MENU_TEST_ID = `${PREFIX}HeaderSettingsMenu` as const;
+export const FLYOUT_HEADER_FLYOUT_TYPE_TITLE_TEST_ID = `${PREFIX}HeaderFlyoutTypeTitle` as const;
+export const FLYOUT_HEADER_FLYOUT_TYPE_BUTTON_GROUP_TEST_ID =
+  `${PREFIX}HeaderFlyoutTypeButtonGroup` as const;
+export const FLYOUT_HEADER_FLYOUT_TYPE_OVERLAY_OPTION_TEST_ID =
+  `${PREFIX}HeaderFlyoutTypeOverlayOption` as const;
+export const FLYOUT_HEADER_FLYOUT_TYPE_PUSH_OPTION_TEST_ID =
+  `${PREFIX}HeaderFlyoutTypePushOption` as const;
+export const FLYOUT_HEADER_FLYOUT_SIZE_TITLE_TEST_ID = `${PREFIX}HeaderFlyoutSizeTitle` as const;
+export const FLYOUT_HEADER_FLYOUT_SIZE_RESET_BUTTON_TEST_ID =
+  `${PREFIX}HeaderFlyoutSizeResetButton` as const;
+
+const FLYOUT_TABLE_TEST_ID = `${PREFIX}Table` as const;
+export const FLYOUT_TABLE_FIELD_NAME_CELL_ICON_TEST_ID =
+  `${FLYOUT_TABLE_TEST_ID}FieldNameCellIcon` as const;
+export const FLYOUT_TABLE_FIELD_NAME_CELL_TEXT_TEST_ID =
+  `${FLYOUT_TABLE_TEST_ID}FieldNameCellText` as const;
+export const FLYOUT_TABLE_PIN_ACTION_TEST_ID = `${FLYOUT_TABLE_TEST_ID}PinAction` as const;
+export const TABLE_TAB_SETTING_BUTTON_TEST_ID = `${PREFIX}TableTabSettingButton` as const;
+export const TABLE_TAB_SETTING_HIGHLIGHTED_FIELDS_ONLY_TEST_ID =
+  `${FLYOUT_TABLE_TEST_ID}HighlightedFieldsOnly` as const;
+export const TABLE_TAB_SETTING_HIDE_EMPTY_FIELDS_TEST_ID =
+  `${FLYOUT_TABLE_TEST_ID}HideEmptyFields` as const;
+export const TABLE_TAB_SETTING_HIDE_ALERT_FIELDS_TEST_ID =
+  `${FLYOUT_TABLE_TEST_ID}HideAlertFields` as const;

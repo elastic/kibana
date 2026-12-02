@@ -38,16 +38,6 @@ export function useClassicBreadcrumbs(): ChromeBreadcrumb[] {
 }
 
 /**
- * Returns the current project-style breadcrumbs derived from the active
- * navigation tree node.
- */
-export function useProjectBreadcrumbs(): ChromeBreadcrumb[] {
-  const chrome = useChromeService();
-  const breadcrumbs$ = useMemo(() => chrome.project.getBreadcrumbs$(), [chrome]);
-  return useObservable(breadcrumbs$, []);
-}
-
-/**
  * Returns the project home href derived from the navigation tree.
  * Used by `Logo` (project header).
  */
@@ -269,11 +259,21 @@ export function useProjectPicker(): ReactNode {
   return useObservable(content$, null);
 }
 
+/**
+ * Returns the current subscription badge content set via
+ * `chrome.controls.subscriptionBadge.set()`, or null if not set.
+ */
+export function useSubscriptionBadge(): ReactNode {
+  const chrome = useChromeService();
+  const content$ = useMemo(() => chrome.controls.subscriptionBadge.get$(), [chrome]);
+  return useObservable(content$, null);
+}
+
 /** Whether an inline `AppHeader` is currently mounted by the active app. */
 export function useHasInlineAppHeader(): boolean {
   const chrome = useChromeService();
   const inlineAppHeader$ = useMemo(() => chrome.inlineAppHeader.get$(), [chrome]);
-  return useObservable(inlineAppHeader$, false);
+  return useObservable(inlineAppHeader$, undefined) !== undefined;
 }
 
 export function useInternalLegacyActionMenu(): MountPoint | undefined {

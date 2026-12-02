@@ -15,6 +15,7 @@ import type { MountPoint } from '@kbn/core-mount-utils-browser';
 import type {
   ChromeSetup,
   ChromeStart,
+  AppHeaderTitle,
   ChromeAppHeaderConfig,
   ChromeBadge,
   ChromeBreadcrumb,
@@ -24,7 +25,6 @@ import type {
   ChromeControls,
   ChromeHelp,
   ChromeNewsfeedHandler,
-  ChromeNext,
   ChromeUserBanner,
   GlobalSearchConfig,
   NavigationCustomization,
@@ -34,10 +34,33 @@ import type {
   SolutionId,
   ChromeProjectNavigationNode,
   ChromeSetProjectBreadcrumbsParams,
+  ProjectNavigationLinks,
 } from '@kbn/core-chrome-browser';
+
+/**
+ * Cross-plugin navigation references collected from a solution nav tree.
+ * @internal
+ */
+export interface NavTreeDependencies {
+  /** Id of the plugin that registered the solution nav tree. */
+  ownerPluginId: string;
+  /** `link` targets referenced by the tree (app ids or deep-link ids). */
+  linkTargets: string[];
+}
 
 /** @internal */
 export type InternalChromeSetup = ChromeSetup;
+
+/** @internal */
+export interface InlineAppHeaderState {
+  title?: AppHeaderTitle;
+}
+
+/** @internal */
+export interface InlineAppHeaderRegistration {
+  update(title?: AppHeaderTitle): void;
+  unregister(): void;
+}
 
 /** @internal */
 export interface InternalChromeStart extends ChromeStart {
@@ -49,6 +72,7 @@ export interface InternalChromeStart extends ChromeStart {
     readonly basePath: IBasePath;
     readonly legacyActionMenu$: Observable<MountPoint | undefined>;
     readonly capabilities: Capabilities;
+    readonly docTitleParts$: Observable<readonly string[]>;
   };
 
   sideNav: ChromeStart['sideNav'] & {
@@ -148,6 +172,33 @@ export interface InternalChromeStart extends ChromeStart {
 
     /** Register the handler that opens the navigation customization modal. Called once by the navigation plugin. */
     registerCustomizeNavigationHandler(handler: () => void): void;
+
+    /**
+     * Attach supplementary lists to an existing project-nav deep link.
+     * Does not require project chrome style; unused until project nav renders. The lists render in
+     * primary and footer hover popovers and, for panel openers, the existing side panel. They do
+     * not create a side panel or render in More.
+     */
+    registerNavigationLinks(links: ProjectNavigationLinks): void;
+
+    /** Registered supplementary navigation lists. Live updates. */
+    getRegisteredNavigationLinks$(): Observable<readonly ProjectNavigationLinks[]>;
+
+    /**
+     * Register a solution nav tree so Core can track the cross-plugin `link` references it
+     * declares when nav-dependency collection is enabled. No-op otherwise. Called by the
+     * navigation plugin for every tree that provides an `ownerPluginId`.
+     */
+    registerNavTreeDependencies(
+      ownerPluginId: string,
+      navigationTree$: Observable<NavigationTreeDefinition>
+    ): void;
+
+    /**
+     * Return the latest cross-plugin navigation references collected from all registered solution
+     * nav trees. Empty when collection is disabled. Consumed by the navigation-dependency snapshot.
+     */
+    getNavTreeDependencies(): NavTreeDependencies[];
   };
 
   /** Persistent chrome controls, including getters for Chrome-owned renderers. */
@@ -164,12 +215,9 @@ export interface InternalChromeStart extends ChromeStart {
 
   /** Whether the active app currently mounts an inline `AppHeader`. */
   inlineAppHeader: {
-    set(mounted: boolean): void;
-    get$(): Observable<boolean>;
+    get$(): Observable<InlineAppHeaderState | undefined>;
+    register(title?: AppHeaderTitle): InlineAppHeaderRegistration;
   };
-
-  /** @internal Extends public `next` with `get$` for Chrome layout components. */
-  next: InternalChromeNext;
 }
 
 /** @internal */
@@ -186,6 +234,9 @@ export interface InternalChromeControls extends ChromeControls {
   projectPicker: ChromeControls['projectPicker'] & {
     get$(): Observable<ReactNode>;
   };
+  subscriptionBadge: ChromeControls['subscriptionBadge'] & {
+    get$(): Observable<ReactNode>;
+  };
   userMenu: ChromeControls['userMenu'] & {
     get$(): Observable<ReactNode>;
   };
@@ -195,15 +246,4 @@ export interface InternalChromeControls extends ChromeControls {
 export interface InternalChromeHelp extends ChromeHelp {
   getFeedbackHandler$(): Observable<(() => void) | undefined>;
   getNewsfeedHandler$(): Observable<ChromeNewsfeedHandler | undefined>;
-}
-
-/** @internal */
-export interface InternalChromeNext extends ChromeNext {
-  aiButton: InternalChromeControls['aiButton'];
-  contextSwitcher: InternalChromeControls['contextSwitcher'];
-  projectPicker: InternalChromeControls['projectPicker'];
-  globalSearch: InternalChromeControls['globalSearch'];
-  userMenu: InternalChromeControls['userMenu'];
-  inlineAppHeader: InternalChromeStart['inlineAppHeader'];
-  appHeader: InternalChromeStart['appHeader'];
 }

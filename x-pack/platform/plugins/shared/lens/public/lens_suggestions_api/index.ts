@@ -14,6 +14,7 @@ import type {
   VisualizeEditorContext,
   DataViewsState,
   TypedLensByValueInput,
+  DefaultVisualizationOverrides,
 } from '@kbn/lens-common';
 import { getSuggestions } from '../editor_frame_service/editor_frame/suggestion_helpers';
 import { createSuggestionWithAttributes, selectAndApplyChartSuggestion } from './helpers';
@@ -26,6 +27,7 @@ interface SuggestionsApiProps {
   excludedVisualizations?: string[];
   preferredChartType?: ChartType;
   preferredVisAttributes?: TypedLensByValueInput['attributes'];
+  defaultVisualizationOverrides?: DefaultVisualizationOverrides;
 }
 
 export const suggestionsApi = ({
@@ -36,6 +38,7 @@ export const suggestionsApi = ({
   excludedVisualizations,
   preferredChartType,
   preferredVisAttributes,
+  defaultVisualizationOverrides,
 }: SuggestionsApiProps) => {
   const initialContext =
     'textBasedColumns' in context && context.textBasedColumns
@@ -82,7 +85,7 @@ export const suggestionsApi = ({
   // so that each visualization's suggestion logic can preserve its own settings (e.g. XY chart
   // preserves legend, axis titles, etc. via its buildSuggestion when it receives currentState).
   const preferredVisualization = preferredVisAttributes
-    ? visualizationMap[preferredVisAttributes.visualizationType] ?? initialVisualization
+    ? (visualizationMap[preferredVisAttributes.visualizationType] ?? initialVisualization)
     : initialVisualization;
   const previousVisualizationState = preferredVisAttributes
     ? preferredVisAttributes.state.visualization
@@ -99,14 +102,15 @@ export const suggestionsApi = ({
     subVisualizationId: isInitialSubTypeSupported ? preferredChartType?.toLowerCase() : undefined,
     dataViews,
     query,
+    defaultVisualizationOverrides,
   });
   if (!suggestions.length) return [];
 
   const primarySuggestion =
     preferredVisAttributes && preferredVisualization
-      ? suggestions.find(
+      ? (suggestions.find(
           (suggestion) => suggestion.visualizationId === preferredVisualization.id
-        ) ?? suggestions[0]
+        ) ?? suggestions[0])
       : suggestions[0];
   const activeVisualization = visualizationMap[primarySuggestion.visualizationId];
   if (
@@ -132,6 +136,7 @@ export const suggestionsApi = ({
     visualizationState: primarySuggestion.visualizationState,
     dataViews,
     query,
+    defaultVisualizationOverrides,
   }).filter(
     (sug) =>
       // Datatables are always return as hidden suggestions

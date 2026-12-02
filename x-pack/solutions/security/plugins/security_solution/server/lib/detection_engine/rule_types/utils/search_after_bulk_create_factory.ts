@@ -9,6 +9,7 @@ import { identity } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 import { singleSearchAfter } from './single_search_after';
+import { getNoReadableShardsWarning, hasZeroShards } from './no_readable_shards';
 import { filterEventsAgainstList } from './large_list_filters/filter_events_against_list';
 import { sendAlertTelemetryEvents } from './send_telemetry_events';
 import { buildEventsSearchQuery } from './build_events_query';
@@ -132,6 +133,7 @@ export const searchAfterAndBulkCreateFactory = async ({
           searchResult,
           searchDuration,
           searchErrors,
+          searchWarnings,
           loggedRequests: singleSearchLoggedRequests = [],
         } = await singleSearchAfter({
           searchRequest: searchAfterQuery,
@@ -152,9 +154,21 @@ export const searchAfterAndBulkCreateFactory = async ({
           createSearchAfterReturnType({
             searchAfterTimes: [searchDuration],
             errors: searchErrors,
+            warningMessages: searchWarnings,
           }),
         ]);
         loggedRequests.push(...singleSearchLoggedRequests);
+
+        if (searchErrors.length === 0 && hasZeroShards(searchResult)) {
+          toReturn.warningMessages.push(
+            getNoReadableShardsWarning({
+              inputIndex: inputIndexPattern,
+              cpsLinkedProjects: sharedParams.cpsData?.linkedProjects,
+            })
+          );
+          break;
+        }
+
         // determine if there are any candidate signals to be processed
         const totalHits = getTotalHitsValue(searchResult.hits.total);
         const lastHitSort = searchResult.hits.hits[searchResult.hits.hits.length - 1]?.sort;
@@ -259,10 +273,10 @@ export const searchAfterAndBulkCreateFactory = async ({
             ? `A single event exceeded the "elasticsearch.maxResponseSize" limit, it is impossible to fetch events for this rule. Error: ${exc.message}`
             : `${exc}`;
 
+          // Log the error message rather than JSON.stringify(exc): an Error serializes to `{}`,
+          // which lost the message and prevented determineExecutionResult from classifying it.
           ruleExecutionLogger.error(
-            `${cycleNum}: Error extracting/processing events or creating alerts\nError: ${JSON.stringify(
-              exc
-            )}`
+            `${cycleNum}: Error extracting/processing events or creating alerts\nError: ${errorMessage}`
           );
           return mergeReturns([
             toReturn,

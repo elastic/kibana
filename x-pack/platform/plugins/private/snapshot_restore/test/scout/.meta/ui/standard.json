@@ -1,21 +1,20 @@
 {
-  "sha1": "7d7ff637a9b302696f85dc951b912b7d72096b30",
+  "sha1": "fcfa178053073a3e6c48dab3da409756b0b91f14",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "7e6ddec5039370c-37b029d2fd41663",
-      "title": "Snapshot & Restore — accessibility empty state: all tabs have no a11y violations",
+      "id": "c79ebcf58b294a9-d77a82e10737738",
+      "title": "Snapshot & Restore — accessibility (no repositories registered) empty state: all tabs have no a11y violations",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@local-stateful-classic"
       ],
       "location": {
-        "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y.spec.ts",
-        "line": 40,
-        "column": 5
+        "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y_empty_state.spec.ts",
+        "line": 24,
+        "column": 11
       }
     },
     {
@@ -28,8 +27,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y.spec.ts",
-        "line": 77,
-        "column": 13
+        "line": 40,
+        "column": 5
       }
     },
     {
@@ -42,8 +41,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/a11y.spec.ts",
-        "line": 97,
-        "column": 24
+        "line": 64,
+        "column": 41
       }
     },
     {
@@ -64,13 +63,12 @@
       "title": "Snapshot & Restore — home page cleanup repository via repository details flyout",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/snapshot_restore/test/scout/ui/tests/home_page.spec.ts",
-        "line": 22,
-        "column": 24
+        "line": 26,
+        "column": 5
       }
     },
     {

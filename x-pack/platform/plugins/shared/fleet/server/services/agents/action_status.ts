@@ -24,7 +24,10 @@ import {
 } from '../../../common';
 import { appContextService } from '..';
 import { addNamespaceFilteringToQuery } from '../spaces/query_namespaces_filtering';
-import { hasVersionSuffix } from '../../../common/services/version_specific_policies_utils';
+import {
+  hasVersionSuffix,
+  buildPolicyBaseIdsWithFallbackEsFilter,
+} from '../../../common/services/version_specific_policies_utils';
 
 /**
  * Return current bulk actions.
@@ -173,10 +176,10 @@ async function getActionResults(
       status: cancelledAction
         ? 'CANCELLED'
         : errorCount > 0 && complete
-        ? 'FAILED'
-        : complete
-        ? 'COMPLETE'
-        : action.status,
+          ? 'FAILED'
+          : complete
+            ? 'COMPLETE'
+            : action.status,
       nbAgentsActioned,
       cancellationTime: cancelledAction?.timestamp,
       completionTime,
@@ -194,6 +197,9 @@ export function getPage(options: ActionStatusOptions) {
 
   return options.page * options.perPage;
 }
+
+// `index.max_result_window` default: `from + size` cannot go beyond it.
+const MAX_RESULT_WINDOW = 10000;
 
 export function getPerPage(options: ActionStatusOptions) {
   if (options.page === undefined || options.perPage === undefined) {
@@ -232,63 +238,97 @@ async function getActions(
       ...(filter.length > 0 ? { filter } : {}),
     },
   };
-  const res = await esClient.search<FleetServerAgentAction>({
-    index: AGENT_ACTIONS_INDEX,
-    ignore_unavailable: true,
-    from: 0,
-    size: getPerPage(options),
-    query: await addNamespaceFilteringToQuery(query, namespace),
-    sort: [{ '@timestamp': 'desc' }],
-  });
+  const limit = getPerPage(options);
+  const namespacedQuery = await addNamespaceFilteringToQuery(query, namespace);
+  // Version specific policy actions (reassigns to `<id>#sentinel` or `<id>#<version>`) are skipped
+  // below, and cannot be excluded in the query without an expensive query, so keep reading pages
+  // until the limit of other docs is reached. Otherwise they would crowd the other actions out of the
+  // limit, and the actions that are left out would be reported with fewer agents than they have.
+  const hits: Array<{ _source?: FleetServerAgentAction }> = [];
+  // Page through a point in time, so that documents indexed between searches cannot shift the
+  // offsets and return the same document on two pages.
+  let pitId = (
+    await esClient.openPointInTime({
+      index: AGENT_ACTIONS_INDEX,
+      keep_alive: '1m',
+      ignore_unavailable: true,
+    })
+  ).id;
+  try {
+    for (let from = 0; hits.length < limit && from + limit <= MAX_RESULT_WINDOW;) {
+      const res = await esClient.search<FleetServerAgentAction>({
+        pit: { id: pitId, keep_alive: '1m' },
+        from,
+        size: limit,
+        query: namespacedQuery,
+        // The action id keeps the order stable between pages when documents share a timestamp.
+        sort: [{ '@timestamp': 'desc' }, { action_id: 'asc' }],
+      });
+      // Elasticsearch can return a new PIT id, which must be used from then on
+      pitId = res.pit_id ?? pitId;
+      const pageHits = res.hits.hits;
+      hits.push(
+        ...pageHits.filter((hit) => !hasVersionSuffix(hit._source?.data?.policy_id as string))
+      );
+      if (pageHits.length < limit) {
+        break;
+      }
+      from += limit;
+    }
+  } finally {
+    await esClient.closePointInTime({ id: pitId }).catch(() => {});
+  }
 
-  return Object.values(
-    res.hits.hits.reduce((acc, hit) => {
-      if (!hit._source || !hit._source.action_id) {
+  // Aggregate all the docs read, so that no chunk of a returned action is dropped, and cap the
+  // number of actions afterwards. They are in the order of the sort, newest first.
+  const actions = Object.values(
+    hits.reduce(
+      (acc, hit) => {
+        if (!hit._source || !hit._source.action_id) {
+          return acc;
+        }
+
+        const source = hit._source!;
+
+        const newPolicyId = source.data?.policy_id as string;
+
+        if (!acc[source.action_id!]) {
+          const isExpired =
+            source.expiration && source.type !== 'UPGRADE'
+              ? Date.parse(source.expiration) < Date.now()
+              : false;
+          acc[hit._source.action_id] = {
+            actionId: hit._source.action_id,
+            nbAgentsActionCreated: 0,
+            nbAgentsAck: 0,
+            version: hit._source.data?.version as string,
+            startTime: source.start_time,
+            type: (source.data?.rollback === true ? 'ROLLBACK' : source.type) as AgentActionType,
+            nbAgentsActioned: source.total ?? 0,
+            status: isExpired
+              ? 'EXPIRED'
+              : hasRolloutPeriodPassed(source)
+                ? 'ROLLOUT_PASSED'
+                : 'IN_PROGRESS',
+            expiration: source.expiration,
+            newPolicyId,
+            creationTime: source['@timestamp']!,
+            nbAgentsFailed: 0,
+            hasRolloutPeriod: !!source.rollout_duration_seconds,
+            is_automatic: source.is_automatic,
+            policyId: source.policyId,
+          };
+        }
+
+        acc[hit._source.action_id].nbAgentsActionCreated += hit._source.agents?.length ?? 0;
+
         return acc;
-      }
-
-      const source = hit._source!;
-
-      const newPolicyId = source.data?.policy_id as string;
-
-      if (hasVersionSuffix(newPolicyId)) {
-        // skip version specific policy actions
-        return acc;
-      }
-
-      if (!acc[source.action_id!]) {
-        const isExpired =
-          source.expiration && source.type !== 'UPGRADE'
-            ? Date.parse(source.expiration) < Date.now()
-            : false;
-        acc[hit._source.action_id] = {
-          actionId: hit._source.action_id,
-          nbAgentsActionCreated: 0,
-          nbAgentsAck: 0,
-          version: hit._source.data?.version as string,
-          startTime: source.start_time,
-          type: (source.data?.rollback === true ? 'ROLLBACK' : source.type) as AgentActionType,
-          nbAgentsActioned: source.total ?? 0,
-          status: isExpired
-            ? 'EXPIRED'
-            : hasRolloutPeriodPassed(source)
-            ? 'ROLLOUT_PASSED'
-            : 'IN_PROGRESS',
-          expiration: source.expiration,
-          newPolicyId,
-          creationTime: source['@timestamp']!,
-          nbAgentsFailed: 0,
-          hasRolloutPeriod: !!source.rollout_duration_seconds,
-          is_automatic: source.is_automatic,
-          policyId: source.policyId,
-        };
-      }
-
-      acc[hit._source.action_id].nbAgentsActionCreated += hit._source.agents?.length ?? 0;
-
-      return acc;
-    }, {} as { [k: string]: ActionStatus })
+      },
+      {} as { [k: string]: ActionStatus }
+    )
   );
+
+  return actions.slice(0, limit);
 }
 
 export async function getCancelledActions(
@@ -394,20 +434,37 @@ async function getPolicyChangeActions(
       ],
     },
   };
-  const agentPoliciesRes = await esClient.search({
-    index: AGENT_POLICY_INDEX,
-    ignore_unavailable: true,
-    size: getPerPage(options),
-    query: await addNamespaceFilteringToQuery(query, namespace),
-    sort: [
-      {
-        '@timestamp': {
-          order: 'desc',
-        },
-      },
-    ],
-    _source: ['revision_idx', '@timestamp', 'policy_id'],
-  });
+  const limit = getPerPage(options);
+  const namespacedQuery = await addNamespaceFilteringToQuery(query, namespace);
+  // Version specific and sentinel docs (`<id>#9.4`, `<id>#sentinel`) are skipped below, and cannot be
+  // excluded in the query without an expensive query, so keep reading pages until the limit of base
+  // policy docs is reached. Otherwise they would crowd the base policy changes out of the limit.
+  const basePolicyHits: Array<{ _source?: unknown }> = [];
+  for (let from = 0; basePolicyHits.length < limit && from + limit <= MAX_RESULT_WINDOW;) {
+    const agentPoliciesRes = await esClient.search({
+      index: AGENT_POLICY_INDEX,
+      ignore_unavailable: true,
+      from,
+      size: limit,
+      query: namespacedQuery,
+      // Tiebreakers keep the order stable between pages when documents share a timestamp, as
+      // they do when a policy is deployed with its `#sentinel` copy.
+      sort: [
+        { '@timestamp': { order: 'desc' } },
+        { policy_id: { order: 'asc' } },
+        { revision_idx: { order: 'asc' } },
+      ],
+      _source: ['revision_idx', '@timestamp', 'policy_id'],
+    });
+    const hits = agentPoliciesRes.hits.hits;
+    basePolicyHits.push(
+      ...hits.filter((hit) => !hasVersionSuffix((hit._source as any)?.policy_id))
+    );
+    if (hits.length < limit) {
+      break;
+    }
+    from += limit;
+  }
 
   interface AgentPolicyRevision {
     policyId: string;
@@ -417,24 +474,27 @@ async function getPolicyChangeActions(
     agentsOnAtLeastThisRevision: number;
   }
 
-  const agentPolicies: { [key: string]: AgentPolicyRevision } = agentPoliciesRes.hits.hits.reduce(
-    (acc, curr) => {
-      const hit = curr._source! as any;
-      if (hasVersionSuffix(hit.policy_id)) {
-        // skip version specific policy actions
+  const agentPolicies: { [key: string]: AgentPolicyRevision } = basePolicyHits
+    .slice(0, limit)
+    .reduce(
+      (acc, curr) => {
+        const hit = curr._source! as any;
+        acc[`${hit.policy_id}:${hit.revision_idx}`] = {
+          policyId: hit.policy_id,
+          revision: hit.revision_idx,
+          timestamp: hit['@timestamp'],
+          agentsAssignedToPolicy: 0,
+          agentsOnAtLeastThisRevision: 0,
+        };
         return acc;
-      }
-      acc[`${hit.policy_id}:${hit.revision_idx}`] = {
-        policyId: hit.policy_id,
-        revision: hit.revision_idx,
-        timestamp: hit['@timestamp'],
-        agentsAssignedToPolicy: 0,
-        agentsOnAtLeastThisRevision: 0,
-      };
-      return acc;
-    },
-    {} as { [key: string]: AgentPolicyRevision }
-  );
+      },
+      {} as { [key: string]: AgentPolicyRevision }
+    );
+
+  const basePolicyIds = [...new Set(Object.values(agentPolicies).map((p) => p.policyId))];
+  if (basePolicyIds.length === 0) {
+    return [];
+  }
 
   let agentsPerPolicyRevisionRes;
   let agentPolicyUpdateActions: ActionStatus[];
@@ -445,19 +505,44 @@ async function getPolicyChangeActions(
       size: 0,
       // ignore unenrolled agents
       query: {
-        bool: { must_not: [{ exists: { field: 'unenrolled_at' } }] },
+        bool: {
+          filter: [buildPolicyBaseIdsWithFallbackEsFilter(basePolicyIds)],
+          must_not: [{ exists: { field: 'unenrolled_at' } }],
+        },
       },
+      // Agents on `<id>#sentinel` or a version specific policy count for the base policy `<id>`
       aggs: {
         policies: {
           terms: {
-            field: 'policy_id',
-            size: 10,
+            field: 'policy_base_id',
+            size: basePolicyIds.length,
           },
           aggs: {
             agents_per_rev: {
               terms: {
                 field: 'policy_revision_idx',
                 size: 10,
+              },
+            },
+          },
+        },
+        // Agents enrolled by an older fleet-server do not have `policy_base_id` yet, only the plain
+        // policy id is matched for them.
+        legacy_policies: {
+          filter: { bool: { must_not: [{ exists: { field: 'policy_base_id' } }] } },
+          aggs: {
+            policies: {
+              terms: {
+                field: 'policy_id',
+                size: basePolicyIds.length,
+              },
+              aggs: {
+                agents_per_rev: {
+                  terms: {
+                    field: 'policy_revision_idx',
+                    size: 10,
+                  },
+                },
               },
             },
           },
@@ -505,28 +590,30 @@ async function getPolicyChangeActions(
     }>;
   }
 
-  const agentsPerPolicyRevisionMap: { [key: string]: AgentsPerPolicyRev } = (
-    agentsPerPolicyRevisionRes.aggregations!.policies as any
-  ).buckets.reduce(
+  const agentsPerPolicyRevisionMap: { [key: string]: AgentsPerPolicyRev } = [
+    ...((agentsPerPolicyRevisionRes.aggregations!.policies as any)?.buckets ?? []),
+    ...((agentsPerPolicyRevisionRes.aggregations!.legacy_policies as any)?.policies?.buckets ?? []),
+  ].reduce(
     (
       acc: { [key: string]: AgentsPerPolicyRev },
       policyBucket: { key: string; doc_count: number; agents_per_rev: any }
     ) => {
       const policyId = policyBucket.key;
-      const policyAgentCount = policyBucket.doc_count;
       if (!acc[policyId])
         acc[policyId] = {
           total: 0,
           agentsPerRev: [],
         };
-      acc[policyId].total = policyAgentCount;
-      acc[policyId].agentsPerRev = policyBucket.agents_per_rev.buckets.map(
-        (agentsPerRev: { key: string; doc_count: number }) => {
-          return {
-            revision: agentsPerRev.key,
-            agents: agentsPerRev.doc_count,
-          };
-        }
+      acc[policyId].total += policyBucket.doc_count;
+      acc[policyId].agentsPerRev.push(
+        ...policyBucket.agents_per_rev.buckets.map(
+          (agentsPerRev: { key: string; doc_count: number }) => {
+            return {
+              revision: agentsPerRev.key,
+              agents: agentsPerRev.doc_count,
+            };
+          }
+        )
       );
       return acc;
     },

@@ -25,6 +25,7 @@ import { dataViewWithNoTimefieldMock } from '../../../../../__mocks__/data_view_
 import { getDiscoverInternalStateMock } from '../../../../../__mocks__/discover_state.mock';
 import type { AppMenuExtensionParams } from '../../../../../context_awareness';
 import type { DataView } from '@kbn/data-views-plugin/common';
+import { alertingV2PluginMock } from '@kbn/alerting-v2-plugin/public/mocks';
 import type { DiscoverServices } from '../../../../../build_services';
 import { internalStateActions } from '../../../state_management/redux';
 
@@ -133,16 +134,13 @@ const renderCreateRuleOptionsFlyout = (
 
 describe('getAlertsAppMenuItem', () => {
   describe('Authorized Rule Types', () => {
-    it('should include the manage alerts button if there is any authorized rule type', async () => {
+    it('should return the alerts menu with no popover items if only other rule types are authorized', async () => {
       const alertsMenuItem = await getAlertsMenuItem({
         dataView: dataViewMock,
         isEsqlMode: false,
         authorizedRuleTypeIds: ['anyAuthorizedRule'],
       });
-      const manageAlertsItem = alertsMenuItem.items?.find(
-        (item) => item.testId === 'discoverManageAlertsButton'
-      );
-      expect(manageAlertsItem).toBeDefined();
+      expect(alertsMenuItem.items).toEqual([]);
     });
 
     it('should include the create search threshold rule button if it is authorized', async () => {
@@ -181,14 +179,6 @@ describe('getAlertsAppMenuItem', () => {
       );
       expect(createAlertItem?.disableButton).toBe(false);
     });
-
-    it('should include the manage rules and connectors link', async () => {
-      const alertsMenuItem = await getAlertsMenuItem();
-      const manageAlertsItem = alertsMenuItem.items?.find(
-        (item) => item.testId === 'discoverManageAlertsButton'
-      );
-      expect(manageAlertsItem).toBeDefined();
-    });
   });
 
   describe('ES|QL mode', () => {
@@ -220,27 +210,6 @@ describe('getAlertsAppMenuItem', () => {
         (item) => item.testId === 'discoverCreateAlertButton'
       );
       expect(createAlertItem?.disableButton).toBe(true);
-    });
-
-    it('should include the manage rules and connectors link', async () => {
-      const alertsMenuItem = await getAlertsMenuItem();
-      const manageAlertsItem = alertsMenuItem.items?.find(
-        (item) => item.testId === 'discoverManageAlertsButton'
-      );
-      expect(manageAlertsItem).toBeDefined();
-    });
-  });
-
-  describe('Manage rules and connectors link', () => {
-    it('should link to the unified rules page when rules app is registered', async () => {
-      const services = createDiscoverServicesMock();
-      jest.mocked(services.application.isAppRegistered).mockReturnValue(true);
-      jest.mocked(services.application.getUrlForApp).mockImplementation((appId) => `/app/${appId}`);
-      const alertsMenuItem = await getAlertsMenuItem({ services });
-      const manageAlertsItem = alertsMenuItem.items?.find(
-        (item) => item.testId === 'discoverManageAlertsButton'
-      );
-      expect(manageAlertsItem?.href).toBe('/app/rules');
     });
   });
 
@@ -277,12 +246,8 @@ describe('getAlertsAppMenuItem', () => {
       const createRuleOptionsFlyoutMock = jest.fn(() => null);
       const services = createDiscoverServicesMock();
       services.alertingVTwo = {
+        ...alertingV2PluginMock.createStartContract(),
         CreateRuleOptionsFlyout: createRuleOptionsFlyoutMock,
-        RulesPage: jest.fn(() => null),
-        RuleLibraryPage: jest.fn(() => null),
-        EpisodesPage: jest.fn(() => null),
-        ActionPoliciesPage: jest.fn(() => null),
-        ExecutionHistoryPage: jest.fn(() => null),
       };
       const { createRuleOptionsAppMenuItem } = await setupCreateRuleOptionsMenuItem({
         services,

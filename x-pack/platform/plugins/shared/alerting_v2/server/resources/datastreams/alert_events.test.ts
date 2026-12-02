@@ -5,7 +5,64 @@
  * 2.0.
  */
 
-import { alertEventSchema, buildRuleEventDocument } from './alert_events';
+import {
+  ALERT_EVENTS_MAPPINGS,
+  MAX_REASON_TEMPLATE_LENGTH,
+  signalEventStatusSchema,
+} from '@kbn/alerting-v2-schemas';
+import {
+  alertEventSchema,
+  alertEventStatus,
+  buildRuleEventDocument,
+  getAlertEventsResourceDefinition,
+} from './alert_events';
+
+describe('signal event statuses', () => {
+  it('match the stored event statuses, so Create Signal can write every one of them', () => {
+    expect([...signalEventStatusSchema.options].sort()).toEqual(
+      Object.values(alertEventStatus).sort()
+    );
+  });
+});
+
+describe('getAlertEventsResourceDefinition', () => {
+  it('maps routing.tags and does not map top-level routing_tags', () => {
+    const { mappings } = getAlertEventsResourceDefinition();
+
+    expect(mappings.properties).not.toHaveProperty('routing_tags');
+    expect(mappings.properties?.routing).toEqual({
+      type: 'object',
+      properties: {
+        tags: { type: 'keyword', ignore_above: 128 },
+      },
+    });
+    expect(mappings.properties?.rule).toEqual({
+      type: 'object',
+      properties: {
+        id: { type: 'keyword' },
+        version: { type: 'long' },
+      },
+    });
+  });
+
+  it('has no retention by default', () => {
+    expect(getAlertEventsResourceDefinition().lifecycle).toEqual({});
+  });
+
+  it('manages its lifecycle so retention changes reach existing data streams', () => {
+    expect(getAlertEventsResourceDefinition().manageLifecycle).toBe(true);
+  });
+
+  it('maps the rendered reason as a keyword', () => {
+    expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toEqual({ type: 'keyword' });
+  });
+
+  it('sets data_retention when a retention is provided', () => {
+    expect(getAlertEventsResourceDefinition({ dataRetention: '90d' }).lifecycle).toEqual({
+      data_retention: '90d',
+    });
+  });
+});
 
 describe('buildRuleEventDocument', () => {
   const baseParams = {
@@ -42,27 +99,35 @@ describe('buildRuleEventDocument', () => {
   });
 
   it('includes episode only when provided', () => {
-    expect(buildRuleEventDocument(baseParams)).not.toHaveProperty('episode');
+    expect(buildRuleEventDocument(baseParams)).not.toHaveProperty('alert');
 
-    const episode = buildRuleEventDocument({
+    const alert = buildRuleEventDocument({
       ...baseParams,
       type: 'alert',
       status: 'recovered',
-      episode: { id: 'episode-1', status: 'inactive' },
-    }).episode;
+      alert: { id: 'episode-1', status: 'inactive' },
+    }).alert;
 
-    expect(episode).toEqual({ id: 'episode-1', status: 'inactive' });
-    expect(episode).not.toHaveProperty('status_count');
+    expect(alert).toEqual({ id: 'episode-1', status: 'inactive' });
+    expect(alert).not.toHaveProperty('status_count');
   });
 
-  it('includes episode.status_count only when the episode status_count is provided', () => {
+  it('includes alert.status_count only when the alert status_count is provided', () => {
     expect(
       buildRuleEventDocument({
         ...baseParams,
         type: 'alert',
-        episode: { id: 'episode-1', status: 'pending', status_count: 2 },
-      }).episode
+        alert: { id: 'episode-1', status: 'pending', status_count: 2 },
+      }).alert
     ).toEqual({ id: 'episode-1', status: 'pending', status_count: 2 });
+  });
+
+  it('passes reason through when provided', () => {
+    expect(buildRuleEventDocument(baseParams)).not.toHaveProperty('reason');
+
+    expect(buildRuleEventDocument({ ...baseParams, reason: 'CPU on host-a is high' }).reason).toBe(
+      'CPU on host-a is high'
+    );
   });
 
   it('passes severity through when provided', () => {
@@ -73,6 +138,27 @@ describe('buildRuleEventDocument', () => {
 });
 
 describe('alertEventSchema', () => {
+  const eventWithReason = (reason: string) => ({
+    '@timestamp': '2026-07-01T12:00:00.000Z',
+    group_hash: 'group-1',
+    data: {},
+    status: 'breached' as const,
+    source: 'internal',
+    type: 'alert' as const,
+    space_id: 'default',
+    reason,
+  });
+
+  it('accepts a reason up to the template limit and rejects a longer one', () => {
+    expect(
+      alertEventSchema.safeParse(eventWithReason('a'.repeat(MAX_REASON_TEMPLATE_LENGTH))).success
+    ).toBe(true);
+    expect(
+      alertEventSchema.safeParse(eventWithReason('a'.repeat(MAX_REASON_TEMPLATE_LENGTH + 1)))
+        .success
+    ).toBe(false);
+  });
+
   it('validates an external event document with no rule and a vendor source', () => {
     const externalEvent = {
       '@timestamp': '2026-07-01T12:00:00.000Z',
@@ -82,11 +168,27 @@ describe('alertEventSchema', () => {
       source: 'pagerduty',
       type: 'alert' as const,
       space_id: 'default',
-      episode: { id: 'pd-episode-1', status: 'active' as const },
+      alert: { id: 'pd-episode-1', status: 'active' as const },
     };
 
     const result = alertEventSchema.safeParse(externalEvent);
     expect(result.success).toBe(true);
+  });
+
+  it('validates routing tags on an event document and rejects an empty list', () => {
+    const event = {
+      '@timestamp': '2026-07-01T12:00:00.000Z',
+      group_hash: 'pd-group-hash',
+      data: {},
+      status: 'breached' as const,
+      source: 'pagerduty',
+      type: 'alert' as const,
+      space_id: 'default',
+      routing: { tags: ['sre'] },
+    };
+
+    expect(alertEventSchema.safeParse(event).success).toBe(true);
+    expect(alertEventSchema.safeParse({ ...event, routing: { tags: [] } }).success).toBe(false);
   });
 
   it('validates an internal event document with a rule object', () => {

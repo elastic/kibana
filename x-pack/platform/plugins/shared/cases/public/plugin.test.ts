@@ -97,6 +97,7 @@ describe('Cases Ui Plugin', () => {
           createESSearchSourceLayerDescriptor: jest.fn(),
         },
         suggestEMSTermJoinConfig: jest.fn(),
+        getMap: jest.fn(),
       },
       contentManagement: contentManagementMock.createStartContract(),
       storage: {
@@ -295,7 +296,6 @@ describe('Cases Ui Plugin', () => {
           attachmentsEnabled: false,
           chatEnabled: false,
           runWorkflowsEnabled: true,
-          casesRedesign: { list: false, details: false, settings: false },
         },
         helpers: {
           canUseCases: expect.any(Function),

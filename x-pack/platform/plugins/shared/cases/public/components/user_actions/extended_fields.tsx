@@ -12,7 +12,7 @@ import type { ExtendedFieldsUserAction } from '../../../common/types/domain';
 import type { CasesConfigurationUI } from '../../../common/ui';
 import type { CaseUI } from '../../../common/ui/types';
 import { getFieldCamelKey, getV2FieldType } from '../../../common/utils/template_fields';
-import { getExtendedFieldDisplayValue } from '../all_cases/extended_field_columns';
+import { getExtendedFieldDisplayValue } from '../all_cases/components/extended_field_columns';
 import type { UserActionBuilder } from './types';
 import { createCommonUpdateUserActionBuilder } from './common';
 import { ScrollableMarkdown } from '../markdown_editor';
@@ -163,9 +163,8 @@ export const createExtendedFieldsUserActionBuilder: UserActionBuilder = ({
         // Distinct per field so each row is addressable, while the copy-link stays on the first row
         // only: there is one user action behind these rows, so one permalink — repeating it would
         // both duplicate DOM ids and imply each field could be linked to separately.
-        entry[
-          'data-test-subj'
-        ] = `${userAction.type}-${userAction.action}-action-${userAction.id}-${key}`;
+        entry['data-test-subj'] =
+          `${userAction.type}-${userAction.action}-action-${userAction.id}-${key}`;
         if (index > 0) {
           delete entry.actions;
         }

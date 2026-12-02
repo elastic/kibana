@@ -30,9 +30,18 @@ export {
   openApiSpecIndexPattern,
   getOpenApiSpecIndexName,
 } from './src/indices';
-export type { ProductDocumentationAttributes } from './src/documents';
 export {
+  INFERENCE_ID_MAX_LENGTH,
+  isValidInferenceId,
+  validateInferenceId,
+} from './src/inference_id';
+export type { ProductDocumentationAttributes } from './src/documents';
+export { resolveContentTitle, stripSiteSuffix } from './src/content_title';
+export {
+  eisInferenceIdCandidates,
   getProductDocInferenceIdCandidates,
+  isEisAvailable,
+  isEisAvailableFromInferenceGet,
   productDocInferenceIdCandidates,
   resolveDefaultInferenceId,
   resolveDefaultInferenceIdFromInferenceGet,

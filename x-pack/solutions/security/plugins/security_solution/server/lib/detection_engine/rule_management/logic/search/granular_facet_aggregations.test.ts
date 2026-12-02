@@ -27,7 +27,7 @@ const aggregationsResponse = (
     total: 0,
     data: [],
     aggregations: raw,
-  } as unknown as Awaited<ReturnType<typeof findRules>>);
+  }) as unknown as Awaited<ReturnType<typeof findRules>>;
 
 describe('buildAggregations', () => {
   it('maps friendly facet names to ES fields', () => {
@@ -63,6 +63,23 @@ describe('expandRawAggregationResult', () => {
     expect(counts).toEqual({
       tags: { tag1: 3 },
       enabled: { true: 1, false: 0 },
+    });
+  });
+
+  it('prefers key_as_string over the numeric key Elasticsearch returns for boolean fields', () => {
+    const raw = {
+      facet_enabled: {
+        buckets: [
+          { key: 1, key_as_string: 'true', doc_count: 4 },
+          { key: 0, key_as_string: 'false', doc_count: 8 },
+        ],
+      },
+    };
+
+    const counts = expandRawAggregationResult(raw, ['enabled']);
+
+    expect(counts).toEqual({
+      enabled: { true: 4, false: 8 },
     });
   });
 });

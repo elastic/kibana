@@ -24,9 +24,12 @@ export const apiKeysMock = {
       invalidateAsInternalUser: jest.fn(),
       uiam: {
         grant: jest.fn(),
+        grantOrClone: jest.fn(),
         invalidate: jest.fn(),
         convert: jest.fn(),
         getInternalCallerAttestationHeaders: jest.fn().mockReturnValue({}),
+        isOwnClientAuthentication: jest.fn().mockReturnValue(false),
+        isExternalApiKey: jest.fn().mockReturnValue(false),
       },
     }),
 };

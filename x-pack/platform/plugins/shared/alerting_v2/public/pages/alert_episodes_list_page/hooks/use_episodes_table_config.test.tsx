@@ -12,7 +12,7 @@ import { Router } from '@kbn/shared-ux-router';
 import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
 import {
   DEFAULT_EPISODES_TABLE_CONFIG,
-  EPISODES_TABLE_APP_STATE_KEY,
+  ALERTS_TABLE_APP_STATE_KEY,
   EPISODES_TABLE_CONFIG_STORAGE_KEY,
 } from '../utils/episodes_table_config';
 import { useEpisodesTableConfig } from './use_episodes_table_config';
@@ -76,7 +76,7 @@ describe('useEpisodesTableConfig', () => {
     await act(async () => {
       await urlStateStorage.set(
         '_a',
-        { [EPISODES_TABLE_APP_STATE_KEY]: { rowHeight: 1 } },
+        { [ALERTS_TABLE_APP_STATE_KEY]: { rowHeight: 1 } },
         { replace: true }
       );
     });
@@ -103,7 +103,7 @@ describe('useEpisodesTableConfig', () => {
     await act(async () => {
       await urlStateStorage.set(
         '_a',
-        { [EPISODES_TABLE_APP_STATE_KEY]: { rowHeight: -1 } },
+        { [ALERTS_TABLE_APP_STATE_KEY]: { rowHeight: -1 } },
         { replace: true }
       );
     });
@@ -120,7 +120,7 @@ describe('useEpisodesTableConfig', () => {
     await act(async () => {
       await urlStateStorage.set(
         '_a',
-        { [EPISODES_TABLE_APP_STATE_KEY]: { rowHeight: 5 } },
+        { [ALERTS_TABLE_APP_STATE_KEY]: { rowHeight: 5 } },
         { replace: false }
       );
     });
@@ -173,6 +173,32 @@ describe('useEpisodesTableConfig', () => {
     expect(mockStorage.set).toHaveBeenCalledWith(
       EPISODES_TABLE_CONFIG_STORAGE_KEY,
       expect.objectContaining({ sort: { sortField: 'duration', sortDirection: 'asc' } })
+    );
+  });
+
+  it('keeps both changes when setVisibleColumns and setSort run in the same tick', async () => {
+    const history = createMemoryHistory({ initialEntries: ['/'] });
+    const mockStorage = createMockStorage(null);
+
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Router history={history}>{children}</Router>
+    );
+
+    const { result } = renderHook(() => useEpisodesTableConfig(mockStorage as any), { wrapper });
+
+    await act(async () => {
+      result.current.setVisibleColumns(['tags', 'severity']);
+      result.current.setSort({ sortField: 'severity', sortDirection: 'asc' });
+    });
+
+    expect(result.current.visibleColumns).toEqual(['tags', 'severity']);
+    expect(result.current.sort).toEqual({ sortField: 'severity', sortDirection: 'asc' });
+    expect(mockStorage.set).toHaveBeenLastCalledWith(
+      EPISODES_TABLE_CONFIG_STORAGE_KEY,
+      expect.objectContaining({
+        visibleColumns: ['tags', 'severity'],
+        sort: { sortField: 'severity', sortDirection: 'asc' },
+      })
     );
   });
 

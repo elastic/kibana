@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { DataViewSource } from '@kbn/data-source';
 import { getExtendedDiscoverStateContainer } from '../customizations';
 import {
   getDataStateContainer,
@@ -17,6 +18,7 @@ import { createDiscoverServicesMock, discoverServiceMock } from './services';
 import type { SavedSearch } from '@kbn/saved-search-plugin/public';
 import { mockCustomizationContext } from '../customizations/__mocks__/customization_context';
 import type {
+  DiscoverAppState,
   InternalStateStore,
   RuntimeStateManager,
   TabActionInjector,
@@ -45,7 +47,13 @@ import { createCustomizationService } from '../customizations/customization_serv
 import { createTabsStorageManager } from '../application/main/state_management/tabs_storage_manager';
 import type { DiscoverSession, DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
 import { DiscoverSearchSessionManager } from '../application/main/state_management/discover_search_session';
-import type { DataView, DataViewListItem } from '@kbn/data-views-plugin/common';
+import {
+  DATA_VIEW_SAVED_OBJECT_TYPE,
+  type DataView,
+  type DataViewListItem,
+  type DataViewSpec,
+} from '@kbn/data-views-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
 import { createSearchSourceMock } from '@kbn/data-plugin/public/mocks';
 import { isObject, omit } from 'lodash';
 import { getCurrentUrlState } from '../application/main/state_management/utils/cleanup_url_state';
@@ -59,6 +67,7 @@ import type { ProfileStateMap } from '../../common/context_awareness';
 interface CreateInternalStateStoreMockOptions {
   runtimeStateManager?: RuntimeStateManager;
   stateStorageContainer?: IKbnUrlStateStorage;
+  tabsStorageEnabled?: boolean;
   customizationContext?: DiscoverCustomizationContext;
   services?: DiscoverServices;
 }
@@ -80,6 +89,7 @@ export interface DiscoverStateMockParams {
 function createInternalStateStoreMock({
   runtimeStateManager,
   stateStorageContainer,
+  tabsStorageEnabled = false,
   customizationContext = mockCustomizationContext,
   services = createDiscoverServicesMock(),
 }: CreateInternalStateStoreMockOptions = {}) {
@@ -96,10 +106,13 @@ function createInternalStateStoreMock({
     urlStateStorage: stateStorageContainer,
     storage: services.storage,
     profileStateRegistry: services.profileStateRegistry,
+    enabled: tabsStorageEnabled,
   });
   const searchSessionManager = new DiscoverSearchSessionManager({
     history: services.history,
     session: services.data.search.session,
+    replayCache: services.data.replayCache,
+    timefilter: services.data.query.timefilter.timefilter,
   });
   const internalState = createInternalStateStore({
     services,
@@ -136,15 +149,21 @@ export function getDiscoverInternalStateMock({
     searchSessionManager,
   } = createInternalStateStoreMock(options);
 
+  // Mirrors the error thrown by the data views service for a deleted data view
+  const createDataViewNotFoundError = (id: string) =>
+    new SavedObjectNotFound({
+      type: DATA_VIEW_SAVED_OBJECT_TYPE,
+      id,
+      customMessage: `Data view with ID "${id}" not found in provided persistedDataViews mock array (available: ${persistedDataViews
+        ?.map((dv) => dv.id)
+        .join(', ')})`,
+    });
+
   jest.spyOn(services.dataViews, 'get').mockImplementation((id) => {
     const dataView = persistedDataViews?.find((dv) => dv.id === id);
 
     if (!dataView) {
-      throw new Error(
-        `Data view with ID "${id}" not found in provided persistedDataViews mock array (available: ${persistedDataViews
-          ?.map((dv) => dv.id)
-          .join(', ')})`
-      );
+      throw createDataViewNotFoundError(id);
     }
 
     return Promise.resolve(dataView);
@@ -181,9 +200,7 @@ export function getDiscoverInternalStateMock({
       const dataView = persistedDataViews?.find((dv) => dv.id === fields.index);
 
       if (!dataView) {
-        throw new Error(
-          `Data view with ID "${fields.index}" not found in provided persistedDataViews mock array`
-        );
+        throw createDataViewNotFoundError(fields.index);
       }
 
       return createSearchSourceMock({ ...omit(fields, 'parent'), index: dataView });
@@ -197,14 +214,6 @@ export function getDiscoverInternalStateMock({
 
     return originalSearchSourceCreate(fields);
   });
-
-  jest.spyOn(services.savedSearch, 'saveDiscoverSession').mockImplementation((discoverSession) =>
-    Promise.resolve({
-      ...discoverSession,
-      id: discoverSession.id ?? 'new-session',
-      managed: false,
-    })
-  );
 
   const assertTabsAreInitialized = <T extends (...params: Parameters<T>) => ReturnType<T>>(
     fn: T
@@ -232,12 +241,12 @@ export function getDiscoverInternalStateMock({
     }: { persistedDiscoverSession?: DiscoverSession } = {}) => {
       if (persistedDiscoverSession) {
         jest
-          .spyOn(services.savedSearch, 'getDiscoverSession')
-          .mockResolvedValueOnce(persistedDiscoverSession);
+          .spyOn(services.discoverSessionService, 'get')
+          .mockResolvedValueOnce({ session: persistedDiscoverSession, warnings: [] });
       }
 
       internalState.dispatch(
-        internalStateActions.setInitializationState({ hasESData: true, hasUserDataView: true })
+        internalStateActions.setInitializationState({ hasESData: true, hasDataView: true })
       );
 
       // Populate savedDataViews before initializing tabs,
@@ -257,10 +266,14 @@ export function getDiscoverInternalStateMock({
         tabId,
         skipWaitForDataFetching,
         profileState,
+        dataViewSpec,
+        defaultUrlState,
       }: {
         tabId: string;
         skipWaitForDataFetching?: boolean;
         profileState?: ProfileStateMap;
+        dataViewSpec?: DataViewSpec;
+        defaultUrlState?: DiscoverAppState;
       }) => {
         await toolkit.switchToTab({ tabId });
 
@@ -298,9 +311,9 @@ export function getDiscoverInternalStateMock({
             initializeSingleTabParams: {
               customizationService,
               dataStateContainer,
-              dataViewSpec: undefined,
+              dataViewSpec,
               esqlControls: undefined,
-              defaultUrlState: undefined,
+              defaultUrlState,
               profileState,
             },
           })
@@ -472,7 +485,7 @@ export function getDiscoverStateMock({
   const finalSavedSearch =
     savedSearch === false
       ? undefined
-      : savedSearch ?? (isTimeBased ? savedSearchMockWithTimeField : savedSearchMock);
+      : (savedSearch ?? (isTimeBased ? savedSearchMockWithTimeField : savedSearchMock));
   const persistedDiscoverSession: DiscoverSession | undefined = finalSavedSearch
     ? {
         ...finalSavedSearch,
@@ -578,9 +591,9 @@ export function getDiscoverStateMock({
   if (finalSavedSearch) {
     const dataView = finalSavedSearch.searchSource.getField('index');
 
-    tabRuntimeState.currentDataView$.next(dataView);
-
     if (dataView) {
+      tabRuntimeState.currentDataSource$.next(new DataViewSource(dataView));
+
       internalState.dispatch(
         internalStateActions.loadDataViewList.fulfilled([dataView as DataViewListItem], 'requestId')
       );

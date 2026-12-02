@@ -11,17 +11,18 @@ import type { DataView } from '@kbn/data-views-plugin/common';
 import type { ISearchSource } from '@kbn/data-plugin/common';
 import type { DiscoverSession, DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
 import type { SavedSearch, SortOrder } from '@kbn/saved-search-plugin/public';
-import type { DiscoverTabType } from '@kbn/discover-utils';
+import type { DiscoverTabType } from '@kbn/discover-session-constants';
 import { isOfAggregateQueryType } from '@kbn/es-query';
-import { isObject, isUndefined, omitBy } from 'lodash';
+import { isEqual, isObject, isUndefined, omitBy } from 'lodash';
 import { createDataSource } from '../../../../../common/data_sources';
 import type { ProfileStateRegistry } from '../../../../../common/context_awareness';
 import type { DiscoverServices } from '../../../../build_services';
 import type { DiscoverAppState, TabState } from './types';
 import { getAllowedSampleSize } from '../../../../utils/get_allowed_sample_size';
 import { DEFAULT_TAB_STATE } from './constants';
-import { parseControlGroupJson } from './utils';
+import { extractEsqlVariables, parseControlGroupJson } from './utils';
 import { createSearchSource } from '../utils/create_search_source';
+import { isMissingDataViewError } from '../utils/resolve_data_view';
 
 export const fromSavedObjectTabToAppState = ({
   tab,
@@ -77,6 +78,17 @@ export const fromSavedObjectTabToTabState = ({
       ? tab.refreshInterval
       : existingTab?.globalState.refreshInterval,
   };
+  const controlGroupState = tab.controlGroupJson
+    ? parseControlGroupJson(tab.controlGroupJson)
+    : undefined;
+  const existingEsqlVariables = existingTab?.esqlVariables;
+  const savedEsqlVariables = extractEsqlVariables(controlGroupState ?? null);
+  // Reuse the current array when the saved variables are equal. Consumers detect changes by
+  // reference, so a new array would count as a change (e.g. resetting a session would not
+  // refetch the chart).
+  const esqlVariables = isEqual(existingEsqlVariables, savedEsqlVariables)
+    ? existingEsqlVariables
+    : savedEsqlVariables;
 
   return {
     ...DEFAULT_TAB_STATE,
@@ -94,13 +106,12 @@ export const fromSavedObjectTabToTabState = ({
     appState,
     previousAppState: existingTab?.appState ?? appState,
     globalState,
+    esqlVariables,
     attributes: {
       ...DEFAULT_TAB_STATE.attributes,
       timeRestore: tab.timeRestore ?? false,
       visContext: tab.visContext,
-      controlGroupState: tab.controlGroupJson
-        ? parseControlGroupJson(tab.controlGroupJson)
-        : undefined,
+      controlGroupState,
     },
   };
 };
@@ -113,6 +124,31 @@ export const fromSavedObjectTabToSearchSource = async ({
   services: DiscoverServices;
 }): Promise<ISearchSource> => {
   return services.data.search.searchSource.create(tab.serializedSearchSource);
+};
+
+/**
+ * Loads the data view of a saved tab, reporting the ID of a persisted data view that no longer
+ * exists instead of throwing.
+ */
+export const fromSavedObjectTabToDataView = async ({
+  tab,
+  services,
+}: {
+  tab: DiscoverSessionTab;
+  services: DiscoverServices;
+}): Promise<{ dataView: DataView | undefined; missingDataViewId: string | undefined }> => {
+  try {
+    const searchSource = await fromSavedObjectTabToSearchSource({ tab, services });
+    return { dataView: searchSource.getField('index'), missingDataViewId: undefined };
+  } catch (error) {
+    const { index } = tab.serializedSearchSource;
+
+    if (isMissingDataViewError(error) && typeof index === 'string') {
+      return { dataView: undefined, missingDataViewId: index };
+    }
+
+    throw error;
+  }
 };
 
 /**
@@ -160,6 +196,7 @@ export const fromSavedObjectTabToSavedSearch = async ({
   jsonModeSettings: tab.jsonModeSettings,
   visContext: tab.visContext, // managed via Redux state now
   controlGroupJson: tab.controlGroupJson, // managed via Redux state now
+  tabTypeState: tab.tabTypeState,
 });
 
 export const fromTabStateToSavedObjectTab = ({
@@ -187,7 +224,7 @@ export const fromTabStateToSavedObjectTab = ({
         globalState: tab.globalState,
         services,
       }).getSerializedFields()
-    : tab.initialInternalState?.serializedSearchSource ?? {};
+    : (tab.initialInternalState?.serializedSearchSource ?? {});
 
   const usesAdHocDataView = isObject(serializedSearchSource.index);
 
@@ -290,5 +327,6 @@ export const fromSavedSearchToSavedObjectTab = ({
         ? JSON.stringify(tab.attributes.controlGroupState)
         : undefined
       : savedSearch.controlGroupJson,
+    tabTypeState: savedSearch.tabTypeState,
   };
 };

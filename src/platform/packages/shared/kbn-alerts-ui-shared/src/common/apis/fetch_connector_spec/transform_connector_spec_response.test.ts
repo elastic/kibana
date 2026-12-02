@@ -21,6 +21,7 @@ describe('transformConnectorSpecResponse', () => {
         icon: 'logoElastic',
         docs_url: 'https://example.com/docs',
         is_technical_preview: true,
+        spec_version: '1.3',
       },
       schema: { type: 'object', properties: {} },
       is_testable: true,
@@ -35,6 +36,7 @@ describe('transformConnectorSpecResponse', () => {
       icon: 'logoElastic',
       docsUrl: 'https://example.com/docs',
       isTechnicalPreview: true,
+      specVersion: '1.3',
     });
     expect(result.schema).toEqual({ type: 'object', properties: {} });
     expect(result.isTestable).toBe(true);
@@ -61,5 +63,28 @@ describe('transformConnectorSpecResponse', () => {
       supportedFeatureIds: ['cases'],
     });
     expect(result.isTestable).toBe(false);
+  });
+
+  it('transforms actions from wire format to client format', () => {
+    const result = transformConnectorSpecResponse({
+      metadata: {
+        id: '.test',
+        display_name: 'Test',
+        description: 'Test connector',
+        minimum_license: 'basic',
+        supported_feature_ids: ['agentBuilder'],
+      },
+      schema: {},
+      is_testable: false,
+      actions: [
+        { name: 'listIncidents', description: 'List incidents', is_tool: true },
+        { name: 'getIncident', is_tool: true },
+      ],
+    });
+
+    expect(result.actions).toEqual([
+      { name: 'listIncidents', description: 'List incidents', isTool: true },
+      { name: 'getIncident', isTool: true },
+    ]);
   });
 });

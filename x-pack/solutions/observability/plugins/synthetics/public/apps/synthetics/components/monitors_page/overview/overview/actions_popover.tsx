@@ -34,7 +34,10 @@ import {
 import { useMonitorAlertEnable } from '../../../../hooks/use_monitor_alert_enable';
 import type { OverviewStatusMetaData } from '../../../../../../../common/runtime_types';
 import { ConfigKey } from '../../../../../../../common/runtime_types';
-import { useCanEditSynthetics } from '../../../../../../hooks/use_capabilities';
+import {
+  useCanEditSynthetics,
+  useCanRunTestManually,
+} from '../../../../../../hooks/use_capabilities';
 import { useMonitorEnableHandler, useLocationName, useEnablement } from '../../../../hooks';
 import { setFlyoutConfig } from '../../../../state/overview/actions';
 import { useEditMonitorLocator } from '../../../../hooks/use_edit_monitor_locator';
@@ -170,8 +173,8 @@ export function ActionsPopover({
   const readOnlyActionTooltip = isHeartbeat
     ? NOT_AVAILABLE_FOR_HEARTBEAT
     : isRemote
-    ? NOT_AVAILABLE_FOR_REMOTE_MONITORS
-    : undefined;
+      ? NOT_AVAILABLE_FOR_REMOTE_MONITORS
+      : undefined;
   const { space } = useKibanaSpace();
 
   // Precedence mirrors the flyout: prop → overview metadata → lazy CCS fetch.
@@ -195,6 +198,9 @@ export function ActionsPopover({
   const editUrl = useEditMonitorLocator({ configId: monitor.configId, spaces: monitor.spaces });
 
   const canEditSynthetics = useCanEditSynthetics();
+
+  // Manual test runs are allowed for write users OR run-only (`canRunTestManually`) users.
+  const canRunTestManually = useCanRunTestManually();
 
   const canUsePublicLocations = useCanUsePublicLocById(monitor.configId);
 
@@ -295,18 +301,12 @@ export function ActionsPopover({
   const alertLoading = alertStatus(monitor.configId) === FETCH_STATUS.LOADING;
 
   const popoverItems: EuiContextMenuPanelItemDescriptor[] = [
-    // Heartbeat / Elastic Agent monitors have no read-only detail page yet
-    // (coming in a follow-up), so omit "Go to monitor" for them.
-    ...(isHeartbeat
-      ? []
-      : [
-          {
-            name: actionsMenuGoToMonitorName,
-            icon: 'sortRight',
-            href: detailUrl,
-            'data-test-subj': 'actionsPopoverGoToMonitor',
-          },
-        ]),
+    {
+      name: actionsMenuGoToMonitorName,
+      icon: 'sortRight',
+      href: detailUrl,
+      'data-test-subj': 'actionsPopoverGoToMonitor',
+    },
     quickInspectPopoverItem,
     {
       name: isReadOnly ? (
@@ -318,13 +318,18 @@ export function ActionsPopover({
       ) : (
         <NoPermissionsTooltip
           canUsePublicLocations={canUsePublicLocations}
-          canEditSynthetics={canEditSynthetics}
+          canEditSynthetics={canRunTestManually}
         >
           {runTestManually}
         </NoPermissionsTooltip>
       ),
       icon: 'flask',
-      disabled: isReadOnly || testInProgress || !canUsePublicLocations || !isServiceAllowed,
+      disabled:
+        isReadOnly ||
+        testInProgress ||
+        !canUsePublicLocations ||
+        !isServiceAllowed ||
+        !canRunTestManually,
       toolTipContent: readOnlyActionTooltip,
       onClick: isReadOnly
         ? undefined
@@ -351,8 +356,8 @@ export function ActionsPopover({
       disabled: isHeartbeat
         ? true
         : isRemote
-        ? !remoteEditUrl
-        : !canEditSynthetics || !isServiceAllowed,
+          ? !remoteEditUrl
+          : !canEditSynthetics || !isServiceAllowed,
       href: isHeartbeat ? undefined : isRemote ? remoteEditUrl : editUrl,
       target: isRemote ? '_blank' : undefined,
       toolTipContent: isHeartbeat
@@ -372,13 +377,13 @@ export function ActionsPopover({
       disabled: isHeartbeat
         ? true
         : isRemote
-        ? !remoteCloneUrl
-        : !canEditSynthetics || !isServiceAllowed,
+          ? !remoteCloneUrl
+          : !canEditSynthetics || !isServiceAllowed,
       href: isHeartbeat
         ? undefined
         : isRemote
-        ? remoteCloneUrl
-        : http?.basePath.prepend(`synthetics/add-monitor?cloneId=${monitor.configId}`),
+          ? remoteCloneUrl
+          : http?.basePath.prepend(`synthetics/add-monitor?cloneId=${monitor.configId}`),
       target: isRemote ? '_blank' : undefined,
       toolTipContent: isHeartbeat
         ? NOT_AVAILABLE_FOR_HEARTBEAT

@@ -23,6 +23,7 @@ import type {
   PointerValue,
   AxisStyle,
   RectStyle,
+  AnnotationClickListener,
 } from '@elastic/charts';
 import {
   Chart,
@@ -44,18 +45,21 @@ import { i18n } from '@kbn/i18n';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import type { PaletteRegistry } from '@kbn/coloring';
 import type { RenderMode } from '@kbn/expressions-plugin/common';
-import { useKbnPalettes } from '@kbn/palettes';
+import { useKbnPalettes } from '@kbn/palettes-components';
 import { ESQL_TABLE_TYPE, MULTI_FIELD_KEY_SEPARATOR } from '@kbn/data-plugin/common';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import { EmptyPlaceholder, LegendToggle } from '@kbn/charts-plugin/public';
 import type { EventAnnotationServiceType } from '@kbn/event-annotation-plugin/public';
-import type { PointEventAnnotationRow } from '@kbn/event-annotation-plugin/common';
+import type {
+  PointEventAnnotationRow,
+  ManualRangeEventAnnotationRow,
+} from '@kbn/event-annotation-plugin/common';
 import type { ChartsPluginSetup, ChartsPluginStart } from '@kbn/charts-plugin/public';
 import { useActiveCursor } from '@kbn/charts-plugin/public';
 import type { ChartSizeSpec } from '@kbn/chart-expressions-common';
 import type { PersistedState } from '@kbn/visualizations-common';
+import { ChartTooltipFooterMessage } from '@kbn/visualizations-components';
 import {
-  ChartTooltipFooterMessage,
   DEFAULT_LEGEND_SIZE,
   LegendSizeToPixels,
   getLegendLayout,
@@ -72,6 +76,8 @@ import type {
   FormatFactory,
   LayerCellValueActions,
   MultiFilterEvent,
+  AnnotationClickEvent,
+  OverlayPointClickEvent,
 } from '../types';
 import { isTimeChart } from '../../common/helpers';
 import type {
@@ -92,6 +98,7 @@ import {
   getLayersTitles,
   isReferenceLineDecorationConfig,
   getFilteredLayers,
+  sortLayerRowsByXRange,
   getReferenceLayers,
   isDataLayer,
   getAxesConfiguration,
@@ -99,6 +106,7 @@ import {
   validateExtent,
   getOriginalAxisPosition,
   getMaximumFractionDigits,
+  mapAnnotationClickEvents,
 } from '../helpers';
 import { getXDomain, getXValues, XyEndzones } from './x_domain';
 import { getLegendAction } from './legend_action';
@@ -118,6 +126,12 @@ import {
   OUTSIDE_RECT_ANNOTATION_WIDTH,
   OUTSIDE_RECT_ANNOTATION_WIDTH_SUGGESTION,
 } from './annotations';
+import {
+  getClickedBaseSeriesEvent,
+  getClickedOverlayPoint,
+  OverlayPoints,
+  useOverlays,
+} from './overlay_points';
 import { AxisExtentModes, SeriesTypes, ValueLabelModes, XScaleTypes } from '../../common/constants';
 import { DataLayers } from './data_layers';
 import { Tooltip as CustomTooltip } from './tooltip';
@@ -154,6 +168,8 @@ export type XYChartRenderProps = Omit<XYChartProps, 'canNavigateToLens'> & {
   onCreateAlertRule: (data: AlertRuleFromVisUIActionData) => void;
   layerCellValueActions: LayerCellValueActions;
   onSelectRange: (data: BrushEvent['data']) => void;
+  onAnnotationClick: (data: AnnotationClickEvent['data']) => void;
+  onOverlayPointClick?: (data: OverlayPointClickEvent['data']) => void;
   renderMode: RenderMode;
   syncColors: boolean;
   syncTooltips: boolean;
@@ -218,6 +234,8 @@ export function XYChart({
   onCreateAlertRule,
   layerCellValueActions,
   onSelectRange,
+  onAnnotationClick,
+  onOverlayPointClick,
   setChartSize,
   interactive = true,
   syncColors,
@@ -227,6 +245,7 @@ export function XYChart({
   uiState,
   timeFormat,
   overrides,
+  overlays$,
 }: XYChartRenderProps) {
   const {
     legend,
@@ -244,13 +263,16 @@ export function XYChart({
     annotations,
     pointVisibility,
   } = args;
-
   const chartRef = useRef<Chart>(null);
+  const overlays = useOverlays(overlays$);
   const chartBaseTheme = chartsThemeService.useChartsBaseTheme();
   const darkMode = useKibanaIsDarkMode();
   const palettes = useKbnPalettes();
   const appFixedViewport = useAppFixedViewport();
-  const filteredLayers = useMemo(() => getFilteredLayers(layers), [layers]);
+  const filteredLayers = useMemo(
+    () => getFilteredLayers(layers).map(sortLayerRowsByXRange),
+    [layers]
+  );
   const layersById = filteredLayers.reduce<Record<string, CommonXYLayerConfig>>(
     (hashMap, layer) => ({ ...hashMap, [layer.layerId]: layer }),
     {}
@@ -435,7 +457,8 @@ export function XYChart({
     shouldRotate,
     formatFactory,
     fieldFormats,
-    yAxisConfigs
+    yAxisConfigs,
+    args.axisFormatPolicies
   );
 
   const axesConfiguration = getAxesConfiguration(
@@ -443,7 +466,8 @@ export function XYChart({
     shouldRotate,
     formatFactory,
     fieldFormats,
-    [...(yAxisConfigs ?? []), ...(xAxisConfig ? [xAxisConfig] : [])]
+    [...(yAxisConfigs ?? []), ...(xAxisConfig ? [xAxisConfig] : [])],
+    args.axisFormatPolicies
   );
 
   const xTitle = xAxisConfig?.title || (xAxisColumn && xAxisColumn.name) || undefined;
@@ -511,8 +535,8 @@ export function XYChart({
       .map((config) => ({
         ...config,
         position: config
-          ? getAxisGroupForReferenceLine(axesConfiguration, config, shouldRotate)?.position ??
-            Position.Left
+          ? (getAxisGroupForReferenceLine(axesConfiguration, config, shouldRotate)?.position ??
+            Position.Left)
           : Position.Bottom,
       })),
     ...groupedLineAnnotations,
@@ -628,15 +652,27 @@ export function XYChart({
           rect: {
             widthPixel: 400,
             ...(categoricalXValues?.length && categoricalXValues.length <= 2
-              ? { widthRatio: Math.min(1, 0.5 + 0.2 * categoricalXValues.length) }
+              ? { widthRatio: Math.min(1, 0.1 + 0.4 * categoricalXValues.length) }
               : {}),
           },
         }
       : {};
 
-  const clickHandler: ElementClickListener = ([elementEvent]) => {
+  const clickHandler: ElementClickListener = (elementEvents) => {
     // this cast is safe because we are rendering a cartesian chart
-    const [xyGeometry, xySeries] = elementEvent as XYChartElementEvent;
+    const xyElementEvents = elementEvents as XYChartElementEvent[];
+
+    const overlayPoint = getClickedOverlayPoint(overlays, xyElementEvents);
+    if (overlayPoint) {
+      onOverlayPointClick?.(overlayPoint);
+      return;
+    }
+
+    const baseSeriesEvent = getClickedBaseSeriesEvent(overlays, xyElementEvents);
+    if (!baseSeriesEvent) {
+      return;
+    }
+    const [xyGeometry, xySeries] = baseSeriesEvent;
 
     const layer = dataLayers.find((l) =>
       xySeries.seriesKeys.some((key: string | number) =>
@@ -713,7 +749,7 @@ export function XYChart({
       return;
     }
     const [min, max] = x;
-    if (!xAxisColumn || !isHistogramVis) {
+    if (!xAxisColumn || !isHistogramVis || (isEsqlMode && !isTimeVis)) {
       return;
     }
 
@@ -735,6 +771,19 @@ export function XYChart({
         : {}),
     };
     onSelectRange(context);
+  };
+
+  const annotationClickHandler: AnnotationClickListener = ({ lines, rects }) => {
+    const clickedAnnotations = mapAnnotationClickEvents({
+      lines,
+      rects,
+      groupedLineAnnotations,
+      rangeAnnotations: rangeAnnotations as ManualRangeEventAnnotationRow[],
+    });
+    if (clickedAnnotations.length === 0) {
+      return;
+    }
+    onAnnotationClick({ annotations: clickedAnnotations });
   };
 
   const legendInsideParams: LegendPositionConfig = {
@@ -842,7 +891,7 @@ export function XYChart({
     <>
       <GlobalXYChartStyles />
       <div css={chartContainerStyle}>
-        {showLegend !== undefined && uiState && (
+        {interactive && showLegend !== undefined && uiState && (
           <LegendToggle
             onClick={toggleLegend}
             showLegend={showLegend}
@@ -885,7 +934,8 @@ export function XYChart({
                 formatFactory,
                 isEsqlMode,
                 canCreateAlerts,
-                interactive && !args.detailedTooltip
+                interactive && !args.detailedTooltip,
+                args.axisFormatPolicies
               )}
               customTooltip={
                 args.detailedTooltip
@@ -902,6 +952,7 @@ export function XYChart({
                           splitRowAccessor: splitRowId,
                         }}
                         layers={dataLayers}
+                        axesConfiguration={yAxesConfiguration}
                         xDomain={isTimeVis ? rawXDomain : undefined}
                       />
                     )
@@ -924,7 +975,7 @@ export function XYChart({
               externalPointerEvents={{
                 tooltip: { visible: syncTooltips, placement: Placement.Right },
               }}
-              legendColorPicker={uiState ? LegendColorPickerWrapper : undefined}
+              legendColorPicker={interactive && uiState ? LegendColorPickerWrapper : undefined}
               debugState={window._echDebugStateFlag ?? false}
               showLegend={showLegend}
               legendPosition={legend?.isInside ? legendInsideParams : legend.position}
@@ -982,6 +1033,7 @@ export function XYChart({
               // enable brushing only for time charts, for both ES|QL and DSL queries
               onBrushEnd={interactive ? (brushHandler as BrushEndListener) : undefined}
               onElementClick={interactive ? clickHandler : undefined}
+              onAnnotationClick={interactive ? annotationClickHandler : undefined}
               legendAction={
                 interactive
                   ? getLegendAction(
@@ -1111,6 +1163,14 @@ export function XYChart({
                 pointVisibility={pointVisibility}
               />
             )}
+            {overlays.length ? (
+              <OverlayPoints
+                overlays={overlays}
+                yAxesConfiguration={yAxesConfiguration}
+                dataLayers={dataLayers}
+                defaultXScaleType={defaultXScaleType}
+              />
+            ) : null}
             {referenceLineLayers.length ? (
               <ReferenceLines
                 layers={referenceLineLayers}
@@ -1125,6 +1185,8 @@ export function XYChart({
             ) : null}
             {(rangeAnnotations.length || lineAnnotations.length) && isTimeVis ? (
               <Annotations
+                columns={annotations?.datatable.columns}
+                formatFactory={formatFactory}
                 rangeAnnotations={rangeAnnotations}
                 groupedLineAnnotations={groupedLineAnnotations}
                 timeFormat={timeFormat}
@@ -1137,8 +1199,9 @@ export function XYChart({
                   rangeAnnotations.length && shouldHideDetails
                     ? OUTSIDE_RECT_ANNOTATION_WIDTH_SUGGESTION
                     : isHorizontalTimeAxis
-                    ? MULTILAYER_TIME_AXIS_TICKLINE_PADDING + chartBaseTheme.axes.tickLabel.fontSize
-                    : Math.max(chartBaseTheme.axes.tickLine.size, OUTSIDE_RECT_ANNOTATION_WIDTH)
+                      ? MULTILAYER_TIME_AXIS_TICKLINE_PADDING +
+                        chartBaseTheme.axes.tickLabel.fontSize
+                      : Math.max(chartBaseTheme.axes.tickLine.size, OUTSIDE_RECT_ANNOTATION_WIDTH)
                 }
               />
             ) : null}

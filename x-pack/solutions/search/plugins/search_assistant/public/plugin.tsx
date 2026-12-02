@@ -23,15 +23,12 @@ export interface PublicConfigType {
   };
 }
 
-export class SearchAssistantPlugin
-  implements
-    Plugin<
-      SearchAssistantPluginSetup,
-      SearchAssistantPluginStart,
-      {},
-      SearchAssistantPluginStartDependencies
-    >
-{
+export class SearchAssistantPlugin implements Plugin<
+  SearchAssistantPluginSetup,
+  SearchAssistantPluginStart,
+  {},
+  SearchAssistantPluginStartDependencies
+> {
   private readonly config: PublicConfigType;
 
   constructor(private readonly context: PluginInitializerContext) {
@@ -77,7 +74,7 @@ export class SearchAssistantPlugin
       };
     };
 
-    coreStart.chrome.next.aiButton.register({
+    coreStart.chrome.controls.aiButton.register({
       content: mountSearchAssistant,
     });
 

@@ -5,17 +5,16 @@
  * 2.0.
  */
 
-/* eslint-disable prettier/prettier */
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable @kbn/compat/typescript-naming-convention */
 
-import type { IntegrationEvaluations } from "../types";
+import type { IntegrationEvaluations } from '../types';
 
 export const aws_cloudtrail_otelEvaluations = {
-  integration: "aws_cloudtrail_otel",
+  integration: 'aws_cloudtrail_otel',
   evaluations: [
     {
-      id: "actor",
-      section: "Combined ES|QL \u2014 actor fields",
+      id: 'actor',
+      section: 'Combined ES|QL \u2014 actor fields',
       esql: `| EVAL
   user.id = CASE(
     user.id IS NOT NULL, user.id,
@@ -39,8 +38,8 @@ export const aws_cloudtrail_otelEvaluations = {
   )`,
     },
     {
-      id: "event_action",
-      section: "Combined ES|QL \u2014 event action",
+      id: 'event_action',
+      section: 'Combined ES|QL \u2014 event action',
       esql: `| EVAL
   event.action = CASE(
     event.action IS NOT NULL, event.action,
@@ -49,13 +48,18 @@ export const aws_cloudtrail_otelEvaluations = {
   )`,
     },
     {
-      id: "target",
-      section: "Combined ES|QL \u2014 target fields",
+      id: 'target',
+      section: 'Combined ES|QL \u2014 target fields',
       esql: `| EVAL
   service.target.name = CASE(
     service.target.name IS NOT NULL, service.target.name,
     data_stream.dataset == "aws.cloudtrail.otel" AND rpc.method == "GetCallerIdentity" AND rpc.service IS NOT NULL, rpc.service,
-    data_stream.dataset == "aws.cloudtrail.otel" AND rpc.method IN ("PutObject", "GetObject") AND rpc.service IS NOT NULL, rpc.service,
+    data_stream.dataset == "aws.cloudtrail.otel" AND rpc.method IN ("PutObject", "GetObject", "DeleteObject") AND rpc.service IS NOT NULL, rpc.service,
+    null
+  ),
+  entity.target.id = CASE(
+    entity.target.id IS NOT NULL, entity.target.id,
+    data_stream.dataset == "aws.cloudtrail.otel" AND rpc.service == "s3.amazonaws.com" AND rpc.method == "DeleteObject" AND aws.request.parameters.bucketName IS NOT NULL, aws.request.parameters.bucketName,
     null
   ),
   user.target.id = CASE(
@@ -66,6 +70,7 @@ export const aws_cloudtrail_otelEvaluations = {
   user.target.name = CASE(
     user.target.name IS NOT NULL, user.target.name,
     data_stream.dataset == "aws.cloudtrail.otel" AND rpc.method == "AttachUserPolicy" AND aws.request.parameters.userName IS NOT NULL, aws.request.parameters.userName,
+    data_stream.dataset == "aws.cloudtrail.otel" AND rpc.service == "iam.amazonaws.com" AND rpc.method IN ("DetachUserPolicy", "CreateUser", "DeleteUser", "UpdateUser", "PutUserPolicy", "DeleteUserPolicy", "CreateAccessKey", "DeleteAccessKey", "UpdateAccessKey") AND aws.request.parameters.userName IS NOT NULL, aws.request.parameters.userName,
     null
   )`,
     },

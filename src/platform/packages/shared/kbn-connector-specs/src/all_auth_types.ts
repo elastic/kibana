@@ -15,9 +15,11 @@ export * from './auth_types/aws_credentials';
 export * from './auth_types/bearer';
 export { BearerWithTlsAuth } from './auth_types/bearer_with_tls';
 export * from './auth_types/basic';
+export { BasicWithTlsAuth } from './auth_types/basic_with_tls';
 export * from './auth_types/gcp_service_account';
 export * from './auth_types/none';
 export * from './auth_types/oauth';
+export { OAuthPassword } from './auth_types/oauth_password';
 export { OAuthAuthorizationCode } from './auth_types/oauth_authorization_code';
 export { OAuthClientCredentialsPrivateKeyJwt } from './auth_types/oauth_client_credentials_private_key_jwt';
 export { Ears } from './auth_types/ears';
@@ -25,6 +27,7 @@ export { RelayAuth } from './auth_types/relay';
 export { KubernetesGkeAuth } from './auth_types/kubernetes_gke';
 export { KubernetesEksAuth } from './auth_types/kubernetes_eks';
 export { KubernetesAksAuth } from './auth_types/kubernetes_aks';
+export { DuoHmacAuth } from './auth_types/duo_hmac';
 
 // Skipping PFX and CRT exports for now as they will require updates to
 // the formbuilder to support file upload fields.

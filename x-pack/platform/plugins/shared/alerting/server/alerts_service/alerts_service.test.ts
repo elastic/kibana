@@ -198,6 +198,7 @@ const getIndexTemplatePutBody = (opts?: GetIndexTemplatePutBodyOpts) => {
       kibana: { version: '8.8.0' },
       managed: true,
       namespace,
+      content_hash: expect.stringMatching(/^[0-9a-f]{16}$/),
     },
   };
 };
@@ -946,6 +947,7 @@ describe('Alerts Service', () => {
               kibana: { version: '8.8.0' },
               managed: true,
               namespace: 'default',
+              content_hash: expect.stringMatching(/^[0-9a-f]{16}$/),
             },
           };
 
@@ -1654,6 +1656,7 @@ describe('Alerts Service', () => {
               alertDelay: 0,
             },
             kibanaVersion: '8.8.0',
+            rulesWithoutOrphanedAlerts: new Set(),
           });
         });
 
@@ -1795,6 +1798,7 @@ describe('Alerts Service', () => {
               alertDelay: 0,
             },
             kibanaVersion: '8.8.0',
+            rulesWithoutOrphanedAlerts: new Set(),
           });
 
           expect(result).not.toBe(null);
@@ -1934,6 +1938,7 @@ describe('Alerts Service', () => {
               alertDelay: 0,
             },
             kibanaVersion: '8.8.0',
+            rulesWithoutOrphanedAlerts: new Set(),
           });
 
           expect(result[0]).not.toBe(null);
@@ -2027,6 +2032,7 @@ describe('Alerts Service', () => {
               alertDelay: 0,
             },
             kibanaVersion: '8.8.0',
+            rulesWithoutOrphanedAlerts: new Set(),
           });
 
           expect(result).not.toBe(null);
@@ -2135,7 +2141,14 @@ describe('Alerts Service', () => {
               alertDelay: 0,
             },
             kibanaVersion: '8.8.0',
+            rulesWithoutOrphanedAlerts: new Set(),
           });
+
+          // every client gets the same set, so a rule is cleaned up once per Kibana process
+          const [[firstClientParams], [secondClientParams]] = jest.mocked(AlertsClient).mock.calls;
+          expect(firstClientParams.rulesWithoutOrphanedAlerts).toBe(
+            secondClientParams.rulesWithoutOrphanedAlerts
+          );
 
           expect(result[0]).not.toBe(null);
           expect(result[1]).not.toBe(null);

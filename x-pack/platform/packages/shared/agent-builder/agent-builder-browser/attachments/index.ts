@@ -15,9 +15,17 @@ export type {
   GetActionButtonsParams,
   GetHeaderParams,
   HeaderData,
+  HeaderColor,
   HeaderBadge,
   ActionButton,
   AttachmentPreviewState,
   AttachmentLifecycleParams,
+  AttachmentBrowserClient,
+  ListAttachmentsResult,
+  CreateAttachmentArgs,
+  GetAttachmentArgs,
+  UpdateAttachmentArgs,
+  DeleteAttachmentArgs,
+  ListAttachmentsArgs,
 } from './contract';
 export { ActionButtonType } from './contract';

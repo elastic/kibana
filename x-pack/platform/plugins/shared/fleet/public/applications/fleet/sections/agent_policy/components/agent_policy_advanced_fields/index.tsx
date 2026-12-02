@@ -17,12 +17,10 @@ import {
   EuiFieldNumber,
   EuiFieldText,
   EuiSuperSelect,
-  EuiToolTip,
   EuiRadioGroup,
   EuiText,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiBadge,
   EuiSwitch,
   EuiButtonEmpty,
   EuiConfirmModal,
@@ -33,17 +31,10 @@ import { i18n } from '@kbn/i18n';
 
 import { MissingPrivilegesToolTip } from '../../../../../../components/missing_privileges_tooltip';
 
-import {
-  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
-  dataTypes,
-  DEFAULT_MAX_AGENT_POLICIES_WITH_INACTIVITY_TIMEOUT,
-  UNKNOWN_SPACE,
-} from '../../../../../../../common/constants';
+import { dataTypes, UNKNOWN_SPACE } from '../../../../../../../common/constants';
 import type { NewAgentPolicy, AgentPolicy } from '../../../../types';
 import {
   useStartServices,
-  useConfig,
-  useGetAgentPolicies,
   useLicense,
   useUIExtension,
   useLink,
@@ -67,6 +58,7 @@ import {
   DEFAULT_SELECT_VALUE,
   useFleetServerHostsOptions,
 } from './hooks';
+import { AgentBinaryDownloadSources } from './agent_binary_download_sources';
 import { SpaceSelector } from './space_selector';
 import { AgentPolicyAdvancedMonitoringOptions } from './advanced_monitoring';
 
@@ -94,11 +86,7 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
     'endpoint',
     'endpoint-agent-tamper-protection'
   );
-  const config = useConfig();
   const authz = useAuthz();
-  const maxAgentPoliciesWithInactivityTimeout =
-    config.developer?.maxAgentPoliciesWithInactivityTimeout ??
-    DEFAULT_MAX_AGENT_POLICIES_WITH_INACTIVITY_TIMEOUT;
   const [touchedFields, setTouchedFields] = useState<{ [key: string]: boolean }>({});
 
   const {
@@ -108,16 +96,6 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
     isLoading: isLoadingOptions,
   } = useOutputOptions(agentPolicy);
 
-  const { data: agentPoliciesData } = useGetAgentPolicies({
-    page: 1,
-    perPage: 0,
-    kuery: `${LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE}.inactivity_timeout:*`,
-  });
-
-  const totalAgentPoliciesWithInactivityTimeout = agentPoliciesData?.total ?? 0;
-  const tooManyAgentPoliciesForInactivityTimeout =
-    maxAgentPoliciesWithInactivityTimeout !== undefined &&
-    totalAgentPoliciesWithInactivityTimeout > (maxAgentPoliciesWithInactivityTimeout ?? 0);
   const { dataDownloadSourceOptions, isLoading: isLoadingDownloadSources } =
     useDownloadSourcesOptions();
 
@@ -632,32 +610,12 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
               id="xpack.fleet.agentPolicyForm.inactivityTimeoutLabel"
               defaultMessage="Inactivity timeout"
             />
-            {tooManyAgentPoliciesForInactivityTimeout && (
-              <>
-                &nbsp;
-                <EuiToolTip
-                  content={
-                    <FormattedMessage
-                      id="xpack.fleet.agentPolicyForm.inactivityTimeoutTooltip"
-                      defaultMessage="The maximum of 750 agent policies with an inactivity timeout has been exceeded. Remove inactivity timeouts or agent policies to allow agents to become inactive again."
-                    />
-                  }
-                >
-                  <EuiBadge color="warning" tabIndex={0}>
-                    <FormattedMessage
-                      id="xpack.fleet.agentPolicyForm.inactivityTimeoutBadge"
-                      defaultMessage="Warning"
-                    />
-                  </EuiBadge>
-                </EuiToolTip>
-              </>
-            )}
           </h3>
         }
         description={
           <FormattedMessage
             id="xpack.fleet.agentPolicyForm.inactivityTimeoutDescription"
-            defaultMessage="An optional timeout in seconds. If provided, an agent will automatically change to inactive status and be filtered out of the agents list. A maximum of 750 agent policies can have an inactivity timeout."
+            defaultMessage="An optional timeout in seconds. If provided, an agent will automatically change to inactive status and be filtered out of the agents list."
           />
         }
       >
@@ -825,36 +783,18 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
         }
         description={
           <FormattedMessage
-            id="xpack.fleet.agentPolicyForm.downloadSourceDescription"
-            defaultMessage="When an upgrade action is issued the agents will download the binary from this location."
+            id="xpack.fleet.agentPolicyForm.downloadSourceDescriptionMultiple"
+            defaultMessage="When an upgrade action is issued, agents download the binary from these locations, in order."
           />
         }
       >
-        <EuiFormRow
-          fullWidth
-          error={
-            touchedFields.download_source_id && validation.download_source_id
-              ? validation.download_source_id
-              : null
-          }
-          isInvalid={Boolean(touchedFields.download_source_id && validation.download_source_id)}
-          isDisabled={disabled || isManagedOrAgentlessPolicy}
-          aria-label="download source options for agent binaries"
-        >
-          <EuiSuperSelect
-            disabled={disabled || isManagedOrAgentlessPolicy}
-            valueOfSelected={agentPolicy.download_source_id || DEFAULT_SELECT_VALUE}
-            fullWidth
-            isLoading={isLoadingDownloadSources}
-            onChange={(e) => {
-              updateAgentPolicy({
-                download_source_id: e !== DEFAULT_SELECT_VALUE ? e : null,
-              });
-            }}
-            options={dataDownloadSourceOptions}
-            data-test-subj="agentPolicyForm.downloadSource.select"
-          />
-        </EuiFormRow>
+        <AgentBinaryDownloadSources
+          agentPolicy={agentPolicy}
+          updateAgentPolicy={updateAgentPolicy}
+          downloadSourceOptions={dataDownloadSourceOptions}
+          isLoading={isLoadingDownloadSources}
+          disabled={disabled || isManagedOrAgentlessPolicy}
+        />
       </EuiDescribedFormGroup>
       <EuiDescribedFormGroup
         fullWidth

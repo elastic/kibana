@@ -8,111 +8,228 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import type { AnnotationConversionFailureReason } from './convert_annotations_to_esql';
 
 /**
  * Specific reasons why ES|QL conversion failed.
  * These are used to provide granular user feedback.
  */
 export type EsqlConversionFailureReason =
-  | 'multi_layer_not_supported'
   | 'formula_not_supported'
   | 'time_shift_not_supported'
   | 'runtime_field_not_supported'
   | 'reduced_time_range_not_supported'
   | 'function_not_supported'
-  | 'drop_partials_not_supported'
   | 'include_empty_rows_not_supported'
-  | 'terms_not_supported'
+  | 'terms_date_histogram_not_supported'
+  | 'terms_multi_level_not_supported'
+  | 'terms_multiple_fields_not_supported'
+  | 'terms_accuracy_mode_not_supported'
+  | 'terms_include_exclude_not_supported'
+  | 'terms_other_bucket_not_supported'
+  | 'terms_other_bucket_same_field_not_supported'
+  | 'terms_order_by_not_supported'
+  | 'terms_custom_order_by_not_supported'
+  | 'terms_rank_metric_not_supported'
   | 'saved_to_library_not_supported'
+  | 'annotation_library_not_supported'
+  | 'query_annotation_data_view_not_found'
+  | 'query_annotation_time_field_not_found'
+  | 'query_annotation_filter_not_convertible'
+  | 'query_annotation_data_view_only_field_not_supported'
+  | 'reference_line_not_supported'
   | 'trendline_not_supported'
   | 'unsupported_settings'
   | 'unknown';
 
+export const esqlConversionFailureTitle = i18n.translate(
+  'xpack.lens.config.cannotConvertToEsqlTitle',
+  {
+    defaultMessage: 'Cannot convert to ES|QL',
+  }
+);
+
+/**
+ * Sentence-only tooltip bodies for each conversion failure reason.
+ * IDs ending in `Reason` were rotated when the shared title was split out of the messages,
+ * so stale full-tooltip translations are not shown with the title prepended a second time.
+ */
 export const esqlConversionFailureReasonMessages: Record<EsqlConversionFailureReason, string> = {
-  multi_layer_not_supported: i18n.translate(
-    'xpack.lens.config.cannotConvertToEsqlMultiLayerTooltip',
-    {
-      defaultMessage:
-        'Cannot convert to ES|QL: Multi-layer visualizations will be supported in an upcoming update.',
-    }
-  ),
-  formula_not_supported: i18n.translate('xpack.lens.config.cannotConvertToEsqlFormulaTooltip', {
-    defaultMessage:
-      'Cannot convert to ES|QL: Formula operations will be supported in an upcoming update.',
+  formula_not_supported: i18n.translate('xpack.lens.config.cannotConvertToEsqlFormulaReason', {
+    defaultMessage: 'Formula operations will be supported in an upcoming update.',
   }),
-  time_shift_not_supported: i18n.translate(
-    'xpack.lens.config.cannotConvertToEsqlTimeShiftTooltip',
-    {
-      defaultMessage:
-        'Cannot convert to ES|QL: Time shift will be supported in an upcoming update.',
-    }
-  ),
+  time_shift_not_supported: i18n.translate('xpack.lens.config.cannotConvertToEsqlTimeShiftReason', {
+    defaultMessage: 'Time shift will be supported in an upcoming update.',
+  }),
   runtime_field_not_supported: i18n.translate(
-    'xpack.lens.config.cannotConvertToEsqlRuntimeFieldTooltip',
+    'xpack.lens.config.cannotConvertToEsqlRuntimeFieldReason',
     {
-      defaultMessage:
-        'Cannot convert to ES|QL: Runtime fields will be supported in an upcoming update.',
+      defaultMessage: 'Runtime fields will be supported in an upcoming update.',
     }
   ),
   reduced_time_range_not_supported: i18n.translate(
-    'xpack.lens.config.cannotConvertToEsqlReducedTimeRangeTooltip',
+    'xpack.lens.config.cannotConvertToEsqlReducedTimeRangeReason',
     {
-      defaultMessage:
-        'Cannot convert to ES|QL: Reduced time range will be supported in an upcoming update.',
+      defaultMessage: 'Reduced time range will be supported in an upcoming update.',
     }
   ),
-  function_not_supported: i18n.translate('xpack.lens.config.cannotConvertToEsqlOperationTooltip', {
-    defaultMessage:
-      'Cannot convert to ES|QL: Support for one or more functions used will be coming in an upcoming update.',
+  function_not_supported: i18n.translate('xpack.lens.config.cannotConvertToEsqlOperationReason', {
+    defaultMessage: 'Support for one or more functions used will be coming in an upcoming update.',
   }),
-  drop_partials_not_supported: i18n.translate(
-    'xpack.lens.config.cannotConvertToEsqlDropPartialsTooltip',
-    {
-      defaultMessage:
-        'Cannot convert to ES|QL: "Drop partial buckets" will be supported in an upcoming update.',
-    }
-  ),
   include_empty_rows_not_supported: i18n.translate(
-    'xpack.lens.config.cannotConvertToEsqlIncludeEmptyRowsTooltip',
+    'xpack.lens.config.cannotConvertToEsqlIncludeEmptyRowsReason',
     {
-      defaultMessage:
-        'Cannot convert to ES|QL: "Include empty rows" will be supported in an upcoming update.',
+      defaultMessage: '"Include empty rows" will be supported in an upcoming update.',
     }
   ),
-  terms_not_supported: i18n.translate('xpack.lens.config.cannotConvertToEsqlTermsTooltip', {
-    defaultMessage:
-      'Cannot convert to ES|QL: Top values (terms) aggregation will be supported in an upcoming update.',
-  }),
+  terms_date_histogram_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsDateHistogramNestingTooltip',
+    {
+      defaultMessage:
+        'This arrangement of Top values and date histogram dimensions is not supported yet.',
+    }
+  ),
+  terms_multi_level_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsMultiLevelTooltip',
+    {
+      defaultMessage: 'More than two Top values dimensions is not supported.',
+    }
+  ),
+  terms_multiple_fields_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsMultipleFieldsTooltip',
+    {
+      defaultMessage: 'Top values with more than one field is not supported.',
+    }
+  ),
+  terms_accuracy_mode_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsAccuracyModeTooltip',
+    {
+      defaultMessage: '"Enable accuracy mode" for Top values has no ES|QL equivalent.',
+    }
+  ),
+  terms_include_exclude_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsIncludeExcludeTooltip',
+    {
+      defaultMessage:
+        'Top values filtered by "Include values" or "Exclude values" is not supported.',
+    }
+  ),
+  terms_other_bucket_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsOtherBucketTooltip',
+    {
+      defaultMessage:
+        'Grouping remaining values as "Other" is only supported on the first Top values dimension, directly above at most one other bucket.',
+    }
+  ),
+  terms_other_bucket_same_field_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsOtherBucketSameFieldTooltip',
+    {
+      defaultMessage:
+        'Grouping remaining values as "Other" is not supported when both Top values dimensions use the same field.',
+    }
+  ),
+  terms_order_by_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsOrderByTooltip',
+    {
+      defaultMessage: 'Ranking Top values by rarity or significance has no ES|QL equivalent.',
+    }
+  ),
+  terms_custom_order_by_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsCustomOrderByTooltip',
+    {
+      defaultMessage:
+        'Ranking Top values by a custom metric that is not in the chart is not supported.',
+    }
+  ),
+  terms_rank_metric_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlTermsRankMetricTooltip',
+    {
+      defaultMessage: 'The metric used to rank Top values cannot be converted.',
+    }
+  ),
   saved_to_library_not_supported: i18n.translate(
     'xpack.lens.config.cannotConvertSavedToLibraryTooltip',
     {
-      defaultMessage:
-        'Cannot convert to ES|QL: Charts saved to library will be supported in an upcoming update.',
+      defaultMessage: 'Charts saved to library will be supported in an upcoming update.',
     }
   ),
-  trendline_not_supported: i18n.translate('xpack.lens.config.cannotConvertToEsqlTrendlineTooltip', {
-    defaultMessage:
-      'Cannot convert to ES|QL: The trendline layer uses a configuration that is not yet supported for conversion.',
-  }),
-  unsupported_settings: i18n.translate(
-    'xpack.lens.config.cannotConvertToEsqlUnsupportedSettingsTooltip',
+  annotation_library_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlAnnotationLibraryReason',
+    {
+      defaultMessage: 'Annotation groups from the library cannot be converted.',
+    }
+  ),
+  query_annotation_data_view_not_found: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlQueryAnnotationDataViewNotFoundReason',
+    {
+      defaultMessage: 'The data view of a query-based annotation layer could not be found.',
+    }
+  ),
+  query_annotation_time_field_not_found: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlQueryAnnotationTimeFieldReason',
+    {
+      defaultMessage: 'A query-based annotation has no time field to convert.',
+    }
+  ),
+  query_annotation_filter_not_convertible: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlQueryAnnotationFilterReason',
+    {
+      defaultMessage: 'The filter of a query-based annotation cannot be expressed in ES|QL.',
+    }
+  ),
+  query_annotation_data_view_only_field_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlQueryAnnotationDataViewOnlyFieldReason',
     {
       defaultMessage:
-        'Cannot convert to ES|QL: Some settings used will be supported in an upcoming update.',
+        'A query-based annotation uses a runtime or scripted data view field, which ES|QL cannot query.',
     }
   ),
-  unknown: i18n.translate('xpack.lens.config.cannotConvertToEsqlUnknownTooltip', {
+  reference_line_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlReferenceLineTooltip',
+    {
+      defaultMessage: 'Only static value reference lines are supported for conversion.',
+    }
+  ),
+  trendline_not_supported: i18n.translate('xpack.lens.config.cannotConvertToEsqlTrendlineReason', {
     defaultMessage:
-      'Cannot convert to ES|QL: This visualization will be supported in an upcoming update.',
+      'The trendline layer uses a configuration that is not yet supported for conversion.',
+  }),
+  unsupported_settings: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlUnsupportedSettingsReason',
+    {
+      defaultMessage: 'Some settings used will be supported in an upcoming update.',
+    }
+  ),
+  unknown: i18n.translate('xpack.lens.config.cannotConvertToEsqlUnknownReason', {
+    defaultMessage: 'This visualization will be supported in an upcoming update.',
   }),
 };
 
-export const getFailureTooltip = (reason: EsqlConversionFailureReason | undefined): string => {
-  if (!reason) {
-    return esqlConversionFailureReasonMessages.unknown;
-  }
-  return (
-    esqlConversionFailureReasonMessages[reason] ??
-    esqlConversionFailureReasonMessages.unsupported_settings
-  );
+/** Maps each annotation conversion failure to its tooltip reason; exhaustive by construction. */
+export const annotationConversionFailureToReason: Record<
+  AnnotationConversionFailureReason,
+  EsqlConversionFailureReason
+> = {
+  data_view_not_found: 'query_annotation_data_view_not_found',
+  time_field_not_found: 'query_annotation_time_field_not_found',
+  filter_not_convertible: 'query_annotation_filter_not_convertible',
+  data_view_only_field_not_supported: 'query_annotation_data_view_only_field_not_supported',
+};
+
+/** Builds tooltip content for a conversion failure */
+export const getFailureTooltip = (
+  reason: EsqlConversionFailureReason | undefined
+): { title: string; message: string } => ({
+  title: esqlConversionFailureTitle,
+  message:
+    esqlConversionFailureReasonMessages[reason ?? 'unknown'] ??
+    esqlConversionFailureReasonMessages.unsupported_settings,
+});
+
+export const getFailureTooltipText = (reason: EsqlConversionFailureReason | undefined): string => {
+  const { title, message } = getFailureTooltip(reason);
+  return i18n.translate('xpack.lens.config.cannotConvertToEsqlTooltipWithReason', {
+    defaultMessage: '{title}: {message}',
+    values: { title, message },
+  });
 };

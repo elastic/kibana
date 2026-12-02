@@ -15,9 +15,11 @@ import { i18n } from '@kbn/i18n';
 import { NL_TO_ESQL_ROUTE } from '@kbn/esql-types';
 import type { HttpStart, NotificationsStart } from '@kbn/core/public';
 import { AiReviewAction, type ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
-import { ReviewActionsWidget } from './review_actions_widget';
-import { CODE_ADDED_CLASS, GENERATING_HINT_CLASS, LINE_REPLACED_CLASS } from '../editor_ai.styles';
+import { GENERATING_HINT_CLASS } from '../editor_ai.styles';
+import { useReplaceReview } from './use_replace_review';
 
+import { insertPendingPreview } from './preview_pending';
+import type { PreviewPendingRef } from './preview_pending';
 import {
   findTargetComment,
   insertGeneratedCode,
@@ -30,24 +32,24 @@ interface GenerateResult {
   replacesNext: boolean;
 }
 
-interface CommentReviewState {
-  commentLineNumber: number;
-  generatedLineStart: number;
-  generatedLineEnd: number;
-  replacedLineNumber: number | null;
-}
-
 interface UseCommentToEsqlParams {
   editorRef: MutableRefObject<monaco.editor.IStandaloneCodeEditor | undefined>;
   editorModel: MutableRefObject<monaco.editor.ITextModel | undefined>;
   http: HttpStart;
   notifications: NotificationsStart;
   isEnabled: boolean;
+  // Runs the query once generated code is kept.
+  onSubmit: (query: string) => void;
   // Hides any already-visible ghost-line hint so it doesn't overlap with the
   // "Generating..." decoration during the LLM call. Populated by useGhostLineHint.
   clearGhostHintRef?: MutableRefObject<() => void>;
   telemetryService?: ESQLEditorTelemetryService;
+  // When set, generation auto-accepts: removes the comment line, keeps generated code, and calls this callback with the final query instead of showing the review UI.
+  autoAcceptCallbackRef?: MutableRefObject<((finalQuery: string) => void) | undefined>;
   onAfterInsert?: () => void;
+  previewPendingRef?: PreviewPendingRef;
+  publishQuery: (query: string) => void;
+  dismissAllReviews: () => void;
 }
 
 export const useCommentToEsql = ({
@@ -56,16 +58,16 @@ export const useCommentToEsql = ({
   http,
   notifications,
   isEnabled,
+  onSubmit,
   clearGhostHintRef,
   telemetryService,
+  autoAcceptCallbackRef,
   onAfterInsert,
+  previewPendingRef,
+  publishQuery,
+  dismissAllReviews,
 }: UseCommentToEsqlParams) => {
   const { euiTheme } = useEuiTheme();
-  const reviewStateRef = useRef<CommentReviewState | null>(null);
-  const decorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | undefined>(undefined);
-  const widgetRef = useRef<ReviewActionsWidget | undefined>(undefined);
-  const contextKeyRef = useRef<monaco.editor.IContextKey<boolean> | undefined>(undefined);
-  const actionDisposablesRef = useRef<monaco.IDisposable[]>([]);
   // Aborts the in-flight nl_to_esql HTTP request when the user retriggers or accepts/rejects.
   const abortControllerRef = useRef<AbortController | undefined>(undefined);
   // Sticky decoration that tracks the comment line as the user types during the LLM wait.
@@ -116,146 +118,47 @@ export const useCommentToEsql = ({
     [editorRef, editorModel]
   );
 
-  const cleanup = useCallback(() => {
-    decorationsRef.current?.clear();
-    decorationsRef.current = undefined;
+  const {
+    showReview,
+    accept: acceptReview,
+    dismiss: dismissReview,
+    reviewStateRef,
+  } = useReplaceReview({
+    editorRef,
+    editorModel,
+    euiTheme,
+    contextKeyId: 'esqlCommentReviewActive',
+    rejectAction: {
+      id: 'esql.commentReview.reject',
+      label: 'Reject generated code',
+    },
+    editSourceId: 'nl-to-esql',
+    previewPendingRef,
+    publishQuery,
+    onAfterAccept: ({ generatedLineStart, generatedLineEnd }, acceptedQuery) => {
+      telemetryService?.trackCommentToEsqlReviewed({
+        action: AiReviewAction.ACCEPT,
+        linesGenerated: generatedLineEnd - generatedLineStart + 1,
+      });
+      onSubmit(acceptedQuery);
+    },
+    onAfterReject: ({ generatedLineStart, generatedLineEnd }) =>
+      telemetryService?.trackCommentToEsqlReviewed({
+        action: AiReviewAction.REJECT,
+        linesGenerated: generatedLineEnd - generatedLineStart + 1,
+      }),
+  });
 
-    if (widgetRef.current) {
-      widgetRef.current.dispose();
-      widgetRef.current = undefined;
-    }
-
-    actionDisposablesRef.current.forEach((d) => d.dispose());
-    actionDisposablesRef.current = [];
-    contextKeyRef.current?.set(false);
-    reviewStateRef.current = null;
-
+  const cancelGeneration = useCallback(() => {
     clearCommentAnchor();
     clearGeneratingDecoration();
     abortInFlight();
   }, [clearCommentAnchor, clearGeneratingDecoration, abortInFlight]);
 
-  const acceptChange = useCallback(() => {
-    const editor = editorRef.current;
-    const model = editorModel.current;
-    const state = reviewStateRef.current;
-    cleanup();
-    if (!editor || !model || !state) {
-      return;
-    }
-
-    const { replacedLineNumber, generatedLineStart, generatedLineEnd } = state;
-
-    telemetryService?.trackCommentToEsqlReviewed({
-      action: AiReviewAction.ACCEPT,
-      linesGenerated: generatedLineEnd - generatedLineStart + 1,
-    });
-
-    if (replacedLineNumber) {
-      const lineContent = model.getLineContent(replacedLineNumber);
-      const isLastLine = replacedLineNumber === model.getLineCount();
-      editor.executeEdits('nl-to-esql-accept', [
-        {
-          range: new monaco.Range(
-            replacedLineNumber,
-            1,
-            isLastLine ? replacedLineNumber : replacedLineNumber + 1,
-            isLastLine ? lineContent.length + 1 : 1
-          ),
-          text: null,
-        },
-      ]);
-    }
-  }, [editorRef, editorModel, cleanup, telemetryService]);
-
-  const rejectChange = useCallback(() => {
-    const editor = editorRef.current;
-    const model = editorModel.current;
-    const state = reviewStateRef.current;
-    if (!editor || !model || !state) return;
-
-    const { generatedLineStart, generatedLineEnd } = state;
-    cleanup();
-
-    telemetryService?.trackCommentToEsqlReviewed({
-      action: AiReviewAction.REJECT,
-      linesGenerated: generatedLineEnd - generatedLineStart + 1,
-    });
-
-    editor.executeEdits('nl-to-esql-reject', [
-      {
-        range: new monaco.Range(generatedLineStart, 1, generatedLineEnd + 1, 1),
-        text: null,
-      },
-    ]);
-  }, [editorRef, editorModel, cleanup, telemetryService]);
-
-  const showReview = useCallback(
-    (state: CommentReviewState) => {
-      const editor = editorRef.current;
-      if (!editor) return;
-
-      reviewStateRef.current = state;
-
-      const decorations: monaco.editor.IModelDeltaDecoration[] = [];
-
-      for (let line = state.generatedLineStart; line <= state.generatedLineEnd; line++) {
-        decorations.push({
-          range: new monaco.Range(line, 1, line, 1),
-          options: {
-            isWholeLine: true,
-            className: CODE_ADDED_CLASS,
-          },
-        });
-      }
-
-      if (state.replacedLineNumber) {
-        decorations.push({
-          range: new monaco.Range(state.replacedLineNumber, 1, state.replacedLineNumber, 1),
-          options: {
-            isWholeLine: true,
-            className: LINE_REPLACED_CLASS,
-          },
-        });
-      }
-
-      decorationsRef.current = editor.createDecorationsCollection(decorations);
-
-      const widgetAfterLine = state.replacedLineNumber ?? state.generatedLineEnd;
-      widgetRef.current = new ReviewActionsWidget(
-        euiTheme,
-        editor,
-        widgetAfterLine,
-        { onAccept: acceptChange, onReject: rejectChange },
-        Boolean(state.replacedLineNumber)
-      );
-
-      if (!contextKeyRef.current) {
-        contextKeyRef.current = editor.createContextKey('esqlCommentReviewActive', false);
-      }
-      contextKeyRef.current.set(true);
-
-      actionDisposablesRef.current = [
-        editor.addAction({
-          id: 'esql.commentReview.reject',
-          label: 'Reject generated code',
-          // eslint-disable-next-line no-bitwise
-          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Backspace],
-          precondition: 'esqlCommentReviewActive',
-          run: () => rejectChange(),
-        }),
-        editor.addAction({
-          id: 'esql.commentReview.accept',
-          label: 'Accept generated code',
-          // eslint-disable-next-line no-bitwise
-          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
-          precondition: 'esqlCommentReviewActive',
-          run: () => acceptChange(),
-        }),
-      ];
-    },
-    [editorRef, euiTheme, acceptChange, rejectChange]
-  );
+  const cleanup = useCallback(() => {
+    dismissReview();
+    cancelGeneration();
+  }, [dismissReview, cancelGeneration]);
 
   const generateESQL = useCallback(
     async (
@@ -405,30 +308,60 @@ export const useCommentToEsql = ({
       );
 
       const liveModel = editorModel.current;
-      const anchorRanges = commentAnchorRef.current?.getRanges() ?? [];
-      clearCommentAnchor();
+      const getCommentLine = () => commentAnchorRef.current?.getRanges()[0]?.startLineNumber;
 
-      const currentCommentLine = anchorRanges[0]?.startLineNumber;
+      // Check there is still a comment to insert after before touching other flows' previews.
+      const commentLineBefore = getCommentLine();
+      if (!commentLineBefore || !isModelStillValid(liveModel, commentLineBefore)) {
+        clearCommentAnchor();
+        return;
+      }
+
+      // Another flow may have shown a preview while this request was running. Removing it can
+      // move the comment line, so read it again afterwards.
+      dismissAllReviews();
+
+      const currentCommentLine = getCommentLine();
+      clearCommentAnchor();
       if (!currentCommentLine || !isModelStillValid(liveModel, currentCommentLine)) return;
 
-      const { generatedLineStart, generatedLineEnd } = insertGeneratedCode(
-        editor,
-        liveModel,
-        currentCommentLine,
-        result.content
-      );
-      onAfterInsert?.();
+      insertPendingPreview(previewPendingRef, () => {
+        const { generatedLineStart, generatedLineEnd } = insertGeneratedCode(
+          editor,
+          liveModel,
+          currentCommentLine,
+          result.content
+        );
+        onAfterInsert?.();
 
-      const replacedLineNumber =
-        result.replacesNext && generatedLineEnd + 1 <= liveModel.getLineCount()
-          ? generatedLineEnd + 1
-          : null;
+        const replacedLineNumber =
+          result.replacesNext && generatedLineEnd + 1 <= liveModel.getLineCount()
+            ? generatedLineEnd + 1
+            : null;
 
-      showReview({
-        commentLineNumber: currentCommentLine,
-        generatedLineStart,
-        generatedLineEnd,
-        replacedLineNumber,
+        if (autoAcceptCallbackRef?.current) {
+          const cb = autoAcceptCallbackRef.current;
+          autoAcceptCallbackRef.current = undefined;
+          if (previewPendingRef) previewPendingRef.current = false;
+          const currentEditor = editorRef.current;
+          if (currentEditor && liveModel) {
+            currentEditor.executeEdits('nl-to-esql-auto-accept', [
+              {
+                range: new monaco.Range(currentCommentLine, 1, generatedLineStart, 1),
+                text: null,
+              },
+            ]);
+            cb(liveModel.getValue());
+          }
+          return;
+        }
+
+        showReview({
+          firstChangedOriginalLine: replacedLineNumber ?? generatedLineEnd + 1,
+          lastChangedOriginalLine: replacedLineNumber ?? generatedLineEnd,
+          generatedLineStart,
+          generatedLineEnd,
+        });
       });
     } finally {
       clearGeneratingDecoration();
@@ -438,7 +371,9 @@ export const useCommentToEsql = ({
     editorRef,
     editorModel,
     clearGhostHintRef,
+    autoAcceptCallbackRef,
     showGeneratingDecoration,
+    reviewStateRef,
     cleanup,
     generateESQL,
     trackCommentResult,
@@ -446,11 +381,18 @@ export const useCommentToEsql = ({
     onAfterInsert,
     showReview,
     clearGeneratingDecoration,
+    previewPendingRef,
+    dismissAllReviews,
   ]);
 
   return {
     generateFromComment,
     isReviewActiveRef: reviewStateRef,
     isGeneratingRef,
+    acceptReview,
+    // Separate on purpose: the editor dismisses reviews while a generation of this hook may be
+    // running, and that generation still needs its comment anchor.
+    dismissReview,
+    cancelGeneration,
   };
 };

@@ -1,5 +1,5 @@
 {
-  "sha1": "034ef3cdef2d0c8e6a83aae435e9b38e99cdfe39",
+  "sha1": "250f6fd0e80166bd5474c8207faaa9bd89785335",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -225,9 +225,9 @@
       }
     },
     {
-      "id": "ab141bdc9191bd5-5cb9a65537172d2",
-      "title": "Data streams index mode allows to downgrade data stream from logsdb to time series index mode",
-      "expectedStatus": "skipped",
+      "id": "ab141bdc9191bd5-324e34f2be8de9f",
+      "title": "Data streams index mode allows to upgrade data stream from standard to time series index mode",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -240,8 +240,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/data_streams/data_streams_index_mode.spec.ts",
-        "line": 158,
-        "column": 5
+        "line": 156,
+        "column": 9
       }
     },
     {
@@ -380,8 +380,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/enrich_policies/create_enrich_policy.spec.ts",
-        "line": 39,
-        "column": 8
+        "line": 37,
+        "column": 5
       }
     },
     {
@@ -671,6 +671,20 @@
       }
     },
     {
+      "id": "127d61c4eaba378-1b38e4bb6f6fa0f",
+      "title": "Index details page stats tab Stats tab has no a11y violations for a fresh index",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/index_details_page_stats.spec.ts",
+        "line": 27,
+        "column": 44
+      }
+    },
+    {
       "id": "8b2302c844751d9-97a3b7268ab4789",
       "title": "Index details page Navigates to the index details page from the home page",
       "expectedStatus": "passed",
@@ -684,8 +698,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/index_details_page.spec.ts",
-        "line": 23,
-        "column": 63
+        "line": 28,
+        "column": 20
       }
     },
     {
@@ -702,8 +716,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/index_management/test/scout/ui/tests/index_details_page.spec.ts",
-        "line": 30,
-        "column": 86
+        "line": 31,
+        "column": 98
       }
     },
     {

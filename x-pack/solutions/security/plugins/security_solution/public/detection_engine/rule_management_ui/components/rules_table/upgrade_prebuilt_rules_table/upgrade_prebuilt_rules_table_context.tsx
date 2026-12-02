@@ -12,7 +12,10 @@ import type {
   PrebuiltRulesFilter,
   SortOrder,
 } from '../../../../../../common/api/detection_engine';
-import type { RuleUpgradeState } from '../../../../rule_management/model/prebuilt_rule_upgrade';
+import type {
+  RuleUpgradeCustomizationCounts,
+  RuleUpgradeState,
+} from '../../../../rule_management/model/prebuilt_rule_upgrade';
 import type { RuleSignatureId } from '../../../../../../common/api/detection_engine/model/rule_schema';
 import { invariant } from '../../../../../../common/utils/invariant';
 import { RULES_TABLE_INITIAL_PAGE_SIZE } from '../constants';
@@ -98,6 +101,15 @@ export interface UpgradePrebuiltRulesTableActions {
   reFetchRules: () => void;
   upgradeRules: (ruleIds: RuleSignatureId[]) => void;
   upgradeAllRules: () => void;
+  upgradeRulesToTarget: (ruleIds: RuleSignatureId[]) => void;
+  upgradeAllRulesToTarget: () => void;
+  getSelectedRulesCustomizationCounts: (
+    ruleIds: RuleSignatureId[]
+  ) => RuleUpgradeCustomizationCounts;
+  /**
+   * Re-fetches the upgrade review and returns up-to-date counts for the whole filtered set.
+   */
+  fetchAllRulesCustomizationCounts: () => Promise<RuleUpgradeCustomizationCounts | null>;
   setFilterOptions: Dispatch<SetStateAction<PrebuiltRulesFilter>>;
   setPagination: Dispatch<SetStateAction<{ page: number; perPage: number }>>;
   setSortingOptions: Dispatch<SetStateAction<UpgradePrebuiltRulesSortingOptions>>;
@@ -146,14 +158,14 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
 
   const findRulesSortField = useMemo<FindRulesSortField>(
     () =>
-      ((
-        {
+      (
+        ({
           'current_rule.name': 'name',
           'current_rule.risk_score': 'risk_score',
           'current_rule.severity': 'severity',
           'current_rule.last_updated': 'updated_at',
-        } as const
-      )[sortingOptions.field]),
+        }) as const
+      )[sortingOptions.field],
     [sortingOptions.field]
   );
 
@@ -174,6 +186,10 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
     reFetchRules,
     upgradeRules,
     upgradeAllRules,
+    upgradeRulesToTarget,
+    upgradeAllRulesToTarget,
+    getSelectedRulesCustomizationCounts,
+    fetchAllRulesCustomizationCounts,
   } = usePrebuiltRulesUpgrade({
     pagination,
     sort: {
@@ -185,6 +201,7 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
       customizationStatus: filterOptions.customization_status,
     },
     searchTerm: filterOptions.name,
+    withCustomizationCounts: true,
   });
 
   const actions = useMemo<UpgradePrebuiltRulesTableActions>(
@@ -192,12 +209,25 @@ export const UpgradePrebuiltRulesTableContextProvider = ({
       reFetchRules,
       upgradeRules,
       upgradeAllRules,
+      upgradeRulesToTarget,
+      upgradeAllRulesToTarget,
+      getSelectedRulesCustomizationCounts,
+      fetchAllRulesCustomizationCounts,
       setFilterOptions,
       openRulePreview,
       setPagination,
       setSortingOptions,
     }),
-    [reFetchRules, upgradeRules, upgradeAllRules, openRulePreview]
+    [
+      reFetchRules,
+      upgradeRules,
+      upgradeAllRules,
+      upgradeRulesToTarget,
+      upgradeAllRulesToTarget,
+      getSelectedRulesCustomizationCounts,
+      fetchAllRulesCustomizationCounts,
+      openRulePreview,
+    ]
   );
 
   const providerValue = useMemo<UpgradePrebuiltRulesContextType>(

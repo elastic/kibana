@@ -38,28 +38,28 @@ export function getInvalidFieldMessage(
   const operationDefinition = operationType ? operationDefinitionMap[operationType] : undefined;
   const fieldNames =
     hasField(column) && operationDefinition
-      ? operationDefinition?.getCurrentFields?.(column) ?? [column.sourceField]
+      ? (operationDefinition?.getCurrentFields?.(column) ?? [column.sourceField])
       : [];
   const fields = fieldNames.map((fieldName) => indexPattern.getFieldByName(fieldName));
   const filteredFields = fields.filter(Boolean) as IndexPatternField[];
 
   const isInvalid = Boolean(
     fields.length > filteredFields.length ||
-      !(
-        operationDefinition?.input === 'field' &&
-        filteredFields.every(
-          (field) => operationDefinition.getPossibleOperationForField(field) != null
-        )
+    !(
+      operationDefinition?.input === 'field' &&
+      filteredFields.every(
+        (field) => operationDefinition.getPossibleOperationForField(field) != null
       )
+    )
   );
 
   const isWrongType = Boolean(
     filteredFields.length &&
-      !operationDefinition?.isTransferable(
-        column as GenericIndexPatternColumn,
-        indexPattern,
-        operationDefinitionMap
-      )
+    !operationDefinition?.isTransferable(
+      column as GenericIndexPatternColumn,
+      indexPattern,
+      operationDefinitionMap
+    )
   );
 
   if (isInvalid) {
@@ -257,4 +257,37 @@ export function cleanupFormulaColumns(state: FormBasedPersistedState): FormBased
     ...state,
     layers,
   };
+}
+
+function isTimeFieldNameDateField(indexPattern: IndexPattern) {
+  return (
+    indexPattern.timeFieldName &&
+    indexPattern.fields.find(
+      (field) => field.name === indexPattern.timeFieldName && field.type === 'date'
+    )
+  );
+}
+
+export function getDateFields(indexPattern: IndexPattern): IndexPatternField[] {
+  const dateFields = indexPattern.fields.filter((field) => field.type === 'date');
+  if (isTimeFieldNameDateField(indexPattern)) {
+    dateFields.sort(({ name: nameA }, { name: nameB }) => {
+      if (nameA === indexPattern.timeFieldName) {
+        return -1;
+      }
+      if (nameB === indexPattern.timeFieldName) {
+        return 1;
+      }
+      return 0;
+    });
+  }
+  return dateFields;
+}
+
+// Resolves the date field a last value column should sort by when none is set: the data view's
+// default time field when it is a date, otherwise the first available date field.
+export function getDefaultDateFieldName(indexPattern: IndexPattern): string | undefined {
+  return isTimeFieldNameDateField(indexPattern)
+    ? indexPattern.timeFieldName
+    : indexPattern.fields.find((field) => field.type === 'date')?.name;
 }

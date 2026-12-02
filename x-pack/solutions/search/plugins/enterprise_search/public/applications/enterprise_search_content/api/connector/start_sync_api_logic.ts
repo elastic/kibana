@@ -15,13 +15,15 @@ export interface StartSyncArgs {
 }
 
 export const startSync = async ({ connectorId }: StartSyncArgs) => {
-  const route = `/internal/enterprise_search/connectors/${connectorId}/start_sync`;
+  const route = `/internal/enterprise_search/connectors/${encodeURIComponent(
+    connectorId
+  )}/start_sync`;
   return await HttpLogic.values.http.post(route);
 };
 
 export const StartSyncApiLogic = createApiLogic(['start_sync_api_logic'], startSync, {
   showSuccessFlashFn: () =>
     i18n.translate('xpack.enterpriseSearch.content.searchIndex.index.syncSuccess.message', {
-      defaultMessage: 'Successfully scheduled a sync, waiting for a connector to pick it up',
+      defaultMessage: 'Successfully scheduled a sync, waiting for a content crawler to pick it up',
     }),
 });

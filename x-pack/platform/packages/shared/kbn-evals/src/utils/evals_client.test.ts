@@ -25,12 +25,12 @@ import { EvalsClient } from './evals_client';
 const createMockKbnClient = (): jest.Mocked<KbnClient> =>
   ({
     request: jest.fn(),
-  } as unknown as jest.Mocked<KbnClient>);
+  }) as unknown as jest.Mocked<KbnClient>;
 
 const asKbnResponse = <T>(value: T, status = 200): Awaited<ReturnType<KbnClient['request']>> =>
-  ({ data: value, status, statusText: 'OK', headers: new Headers() } as unknown as Awaited<
+  ({ data: value, status, statusText: 'OK', headers: new Headers() }) as unknown as Awaited<
     ReturnType<KbnClient['request']>
-  >);
+  >;
 
 const createLog = (): jest.Mocked<SomeDevLog> =>
   ({
@@ -42,7 +42,7 @@ const createLog = (): jest.Mocked<SomeDevLog> =>
     trace: jest.fn(),
     success: jest.fn(),
     fatal: jest.fn(),
-  } as unknown as jest.Mocked<SomeDevLog>);
+  }) as unknown as jest.Mocked<SomeDevLog>;
 
 const createIngestRequest = (): IngestScoresRequestBodyInput => ({
   experiment_id: 'experiment-1',
@@ -304,7 +304,32 @@ describe('EvalsClient', () => {
     );
   });
 
-  it('getExperimentScores returns [] and logs when response exceeds MAX_SCORES_PER_QUERY', async () => {
+  it('getExperimentScores omits filters it was not given', async () => {
+    const kbnClient = createMockKbnClient();
+    const log = createLog();
+    kbnClient.request.mockResolvedValue(asKbnResponse({ scores: [], total: 0 }));
+    const client = new EvalsClient(kbnClient, log);
+
+    await client.getExperimentScores('experiment-123');
+
+    // Sending them as undefined reaches the route as `suite_id=`, which matches no score at all.
+    expect(kbnClient.request).toHaveBeenCalledWith(expect.objectContaining({ query: {} }));
+  });
+
+  it('getExperimentScores passes the filters it was given', async () => {
+    const kbnClient = createMockKbnClient();
+    const log = createLog();
+    kbnClient.request.mockResolvedValue(asKbnResponse({ scores: [], total: 0 }));
+    const client = new EvalsClient(kbnClient, log);
+
+    await client.getExperimentScores('experiment-123', { suiteId: 'my-suite' });
+
+    expect(kbnClient.request).toHaveBeenCalledWith(
+      expect.objectContaining({ query: { suite_id: 'my-suite' } })
+    );
+  });
+
+  it('getExperimentScores keeps the lenient contract by default: subset on truncation, [] on failure', async () => {
     const kbnClient = createMockKbnClient();
     const log = createLog();
     kbnClient.request.mockResolvedValue(
@@ -315,9 +340,35 @@ describe('EvalsClient', () => {
     );
     const client = new EvalsClient(kbnClient, log);
 
-    await expect(client.getExperimentScores('experiment-123')).resolves.toEqual([]);
+    // Polling specs and advisory reads were written against this contract.
+    await expect(client.getExperimentScores('experiment-123')).resolves.toHaveLength(1);
+    expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('per-query cap'));
 
-    expect(log.error).toHaveBeenCalledWith(expect.stringContaining('exceeds MAX_SCORES_PER_QUERY'));
+    kbnClient.request.mockRejectedValue(new Error('socket hang up'));
+    await expect(client.getExperimentScores('experiment-123')).resolves.toEqual([]);
+  });
+
+  it('getExperimentScores with requireComplete throws on truncation and read failures', async () => {
+    const kbnClient = createMockKbnClient();
+    const log = createLog();
+    kbnClient.request.mockResolvedValue(
+      asKbnResponse({
+        scores: [createScoreDocument('example-1')],
+        total: MAX_SCORES_PER_QUERY + 1,
+      })
+    );
+    const client = new EvalsClient(kbnClient, log);
+
+    // Gated evidence: a truncated read must not degrade to a subset, and a failed read
+    // must not degrade to [], which reads as "the run exported nothing".
+    await expect(
+      client.getExperimentScores('experiment-123', undefined, { requireComplete: true })
+    ).rejects.toThrow(/refusing to compare a subset/);
+
+    kbnClient.request.mockRejectedValue(new Error('socket hang up'));
+    await expect(
+      client.getExperimentScores('experiment-123', undefined, { requireComplete: true })
+    ).rejects.toThrow('socket hang up');
   });
 
   it('upsertDataset posts to the upsert route', async () => {
@@ -521,7 +572,7 @@ describe('EvalsClient', () => {
     const client = new EvalsClient(kbnClient, log);
 
     await expect(client.assertPluginEnabled()).rejects.toThrow(
-      'Evaluations plugin is not enabled on the target Kibana. Ensure xpack.evals.enabled=true is set in the Kibana configuration.'
+      'The evals API is not available on the target Kibana. Ensure xpack.evals.enabled=true and xpack.evals.mode=full are set in the Kibana configuration; runtime mode loads no evals routes.'
     );
   });
 
@@ -805,6 +856,159 @@ describe('EvalsClient', () => {
     });
   });
 
+  describe('pinned baselines', () => {
+    const pinnedBaseline = {
+      baseline_id: 'baseline-1',
+      suite_id: 'suite-1',
+      execution_id: 'bk-1::suite-1::gpt-5',
+      judge_model_id: 'glm-5.2',
+      pinned_at: '2026-11-01T00:00:00.000Z',
+      score_count: 2,
+    };
+
+    it('pinBaseline posts the pin request and returns the created baseline', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      kbnClient.request.mockResolvedValue(asKbnResponse({ baseline: pinnedBaseline }));
+      const client = new EvalsClient(kbnClient, log);
+
+      const result = await client.pinBaseline({
+        suiteId: 'suite-1',
+        executionId: 'bk-1::suite-1::gpt-5',
+        reason: 'monthly baseline',
+        pinnedBy: 'rakesh',
+        expectedScoreCount: 42,
+      });
+
+      expect(kbnClient.request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'POST',
+          body: {
+            suite_id: 'suite-1',
+            execution_id: 'bk-1::suite-1::gpt-5',
+            reason: 'monthly baseline',
+            pinned_by: 'rakesh',
+            expected_score_count: 42,
+          },
+        })
+      );
+      expect(result).toMatchObject({ baseline_id: 'baseline-1', judge_model_id: 'glm-5.2' });
+    });
+
+    it('findLatestPinnedBaseline returns undefined only on a genuine null baseline', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      kbnClient.request.mockResolvedValue(asKbnResponse({ baseline: null }));
+      const client = new EvalsClient(kbnClient, log);
+
+      await expect(
+        client.findLatestPinnedBaseline({ suiteId: 'suite-1', taskModelId: 'gpt-5' })
+      ).resolves.toBeUndefined();
+
+      expect(kbnClient.request).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: 'GET',
+          query: { suite_id: 'suite-1', model_id: 'gpt-5' },
+        })
+      );
+    });
+
+    it('findLatestPinnedBaseline propagates lookup failures instead of masking them as "no pin"', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      kbnClient.request.mockRejectedValue(new Error('404 Not Found'));
+      const client = new EvalsClient(kbnClient, log);
+
+      await expect(client.findLatestPinnedBaseline({ suiteId: 'suite-1' })).rejects.toThrow(
+        '404 Not Found'
+      );
+    });
+
+    it('getPinnedBaselineScores returns the snapshot scores and propagates failures', async () => {
+      const kbnClient = createMockKbnClient();
+      const log = createLog();
+      const score = createScoreDocument('example-1');
+      kbnClient.request.mockResolvedValueOnce(asKbnResponse({ scores: [score], total: 1 }));
+      const client = new EvalsClient(kbnClient, log);
+
+      await expect(client.getPinnedBaselineScores('baseline-1')).resolves.toHaveLength(1);
+
+      kbnClient.request.mockRejectedValueOnce(new Error('401 Unauthorized'));
+      await expect(client.getPinnedBaselineScores('baseline-1')).rejects.toThrow(
+        '401 Unauthorized'
+      );
+    });
+  });
+
+  describe('getExperimentDatasetExamples', () => {
+    it.each([
+      { spaceIds: undefined, prefix: '' },
+      { spaceIds: ['default', 'marketing'], prefix: '' },
+      { spaceIds: ['marketing', 'sales'], prefix: '/s/marketing' },
+    ])(
+      'reads full score evidence from the first Space: $spaceIds',
+      async ({ spaceIds, prefix }) => {
+        const kbnClient = createMockKbnClient();
+        kbnClient.request.mockResolvedValue(asKbnResponse({ examples: [] }));
+        const client = new EvalsClient(kbnClient, createLog(), { spaceIds });
+
+        await expect(
+          client.getExperimentDatasetExamples('experiment/1', 'dataset/1')
+        ).resolves.toEqual({ examples: [] });
+        expect(kbnClient.request).toHaveBeenCalledWith({
+          path: `${prefix}/internal/evals/experiments/experiment%2F1/datasets/dataset%2F1/examples`,
+          method: 'GET',
+          headers: { 'elastic-api-version': '1' },
+        });
+      }
+    );
+
+    it('rejects an invalid detailed-score response', async () => {
+      const kbnClient = createMockKbnClient();
+      kbnClient.request.mockResolvedValue(asKbnResponse({}));
+      const client = new EvalsClient(kbnClient, createLog());
+      await expect(client.getExperimentDatasetExamples('experiment', 'dataset')).rejects.toThrow();
+    });
+  });
+
+  describe('getExperimentExampleDetails', () => {
+    const details = {
+      example: { input: { question: 'q' } },
+      task: { output: { answer: 'a', nested: { rounds: [1, 2] } } },
+    };
+
+    it.each([
+      { spaceIds: undefined, prefix: '' },
+      { spaceIds: ['default', 'marketing'], prefix: '' },
+      { spaceIds: ['marketing', 'sales'], prefix: '/s/marketing' },
+    ])(
+      'reads one repetition with encoded ids from the first Space: $spaceIds',
+      async ({ spaceIds, prefix }) => {
+        const kbnClient = createMockKbnClient();
+        kbnClient.request.mockResolvedValue(asKbnResponse(details));
+        const client = new EvalsClient(kbnClient, createLog(), { spaceIds });
+
+        await expect(
+          client.getExperimentExampleDetails('experiment/1', 'dataset/1', 'example 1', 2)
+        ).resolves.toEqual(details);
+        expect(kbnClient.request).toHaveBeenCalledWith({
+          path: `${prefix}/internal/evals/experiments/experiment%2F1/datasets/dataset%2F1/examples/example%201/repetitions/2`,
+          method: 'GET',
+          headers: { 'elastic-api-version': '1' },
+        });
+      }
+    );
+
+    it('rejects an invalid details response', async () => {
+      const kbnClient = createMockKbnClient();
+      kbnClient.request.mockResolvedValue(asKbnResponse({ example: {} }));
+      const client = new EvalsClient(kbnClient, createLog());
+      await expect(
+        client.getExperimentExampleDetails('experiment', 'dataset', 'example', 0)
+      ).rejects.toThrow();
+    });
+  });
+
   describe('deleteDataset', () => {
     it('deletes by id and reports that the dataset is gone', async () => {
       const kbnClient = createMockKbnClient();
@@ -899,13 +1103,15 @@ describe('EvalsClient', () => {
         client.deleteDataset('ds-1'),
         client.getExperimentStats('experiment-1'),
         client.getExperimentScores('experiment-1'),
+        client.getExperimentDatasetExamples('experiment-1', 'dataset-1'),
+        client.getExperimentExampleDetails('experiment-1', 'dataset-1', 'example-1', 0),
         client.findLatestBaselineExperiment({ suiteId: 'suite-a', branch: 'main' }),
         client.findLatestExperimentForBuild({ suiteId: 'suite-a', baseExecutionId: 'bk-1' }),
       ]);
 
       const paths = kbnClient.request.mock.calls.map(([{ path }]) => path as string);
 
-      expect(paths.length).toBeGreaterThan(8);
+      expect(paths.length).toBeGreaterThan(9);
       expect(paths.filter((path) => !path.startsWith('/s/marketing/'))).toEqual([]);
     });
   });

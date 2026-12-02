@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { css } from '@emotion/react';
 import { DASHBOARD_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import { useExecutionContext } from '@kbn/kibana-react-plugin/public';
 import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
@@ -34,7 +35,6 @@ import {
   DashboardAppNoDataPage,
   isDashboardAppInNoDataState,
 } from './no_data/dashboard_app_no_data';
-import { PrettifyDashboardButton } from './prettify/prettify_dashboard_button';
 import { DashboardTabTitleSetter } from './tab_title_setter/dashboard_tab_title_setter';
 import type { DashboardRedirect } from './types';
 import { type DashboardEmbedSettings } from './types';
@@ -47,7 +47,6 @@ export interface DashboardAppProps {
   redirectTo: DashboardRedirect;
   embedSettings?: DashboardEmbedSettings;
   expandedPanelId?: string;
-  setDashboardAppApi: (api: DashboardApi | undefined) => void;
 }
 
 export function DashboardApp({
@@ -56,7 +55,6 @@ export function DashboardApp({
   redirectTo,
   history,
   expandedPanelId,
-  setDashboardAppApi,
 }: DashboardAppProps) {
   const [showNoDataPage, setShowNoDataPage] = useState<boolean>(false);
   const [regenerateId, setRegenerateId] = useState(uuidv4());
@@ -184,7 +182,7 @@ export function DashboardApp({
   return showNoDataPage ? (
     <DashboardAppNoDataPage onDataViewCreated={() => setShowNoDataPage(false)} />
   ) : (
-    <>
+    <div css={pinnedPanelActiveStyles}>
       {dashboardApi && dashboardInternalApi && (
         <>
           <DashboardTabTitleSetter dashboardApi={dashboardApi} />
@@ -195,7 +193,6 @@ export function DashboardApp({
             dashboardApi={dashboardApi}
             dashboardInternalApi={dashboardInternalApi}
           />
-          <PrettifyDashboardButton dashboardApi={dashboardApi} />
         </>
       )}
 
@@ -203,8 +200,8 @@ export function DashboardApp({
       <DashboardRenderer
         key={regenerateId}
         locator={locator}
+        publishAsAppClientApi
         onApiAvailable={(dashboard, dashboardInternal) => {
-          setDashboardAppApi(dashboard);
           if (dashboard && dashboard.uuid !== dashboardApi?.uuid) {
             setDashboardApi(dashboard);
             setDashboardInternalApi(dashboardInternal);
@@ -213,14 +210,22 @@ export function DashboardApp({
             }
           }
         }}
-        onApiCleanup={() => {
-          setDashboardAppApi(undefined);
-        }}
         dashboardRedirect={redirectTo}
         savedObjectId={savedDashboardId}
         showPlainSpinner={showPlainSpinner}
         getCreationOptions={getCreationOptions}
       />
-    </>
+    </div>
   );
 }
+
+const pinnedPanelActiveStyles = css({
+  // keep the wrapper out of layout so DashboardRenderer's `flex: auto` still fills the viewport
+  // height; the maximized panel (absolute, height: 100%) depends on that height
+  display: 'contents',
+  '&:has(.kbnFlexPanel--active) *': {
+    // disable pointer events and user select on drag + resize
+    userSelect: 'none',
+    pointerEvents: 'none',
+  },
+});

@@ -12,6 +12,7 @@ import type { RouteContext } from '../types';
 import {
   createGetMultiSpaceSettingsRoute,
   createPutMultiSpaceSettingsRoute,
+  SyntheticsMultiSpaceSettingsSchema,
 } from './multi_space_settings';
 
 const NOT_FOUND_SENTINEL = { status: 404 };
@@ -26,12 +27,12 @@ const buildServer = ({
   ({
     isElasticsearchServerless,
     syntheticsIndicesCache: { invalidate: invalidateCache, get: jest.fn() },
-  } as unknown as RouteContext['server']);
+  }) as unknown as RouteContext['server'];
 
 const buildResponse = () =>
   ({
     notFound: jest.fn().mockReturnValue(NOT_FOUND_SENTINEL),
-  } as unknown as RouteContext['response']);
+  }) as unknown as RouteContext['response'];
 
 const buildRouteContext = (overrides: Partial<RouteContext> = {}): RouteContext =>
   ({
@@ -39,11 +40,32 @@ const buildRouteContext = (overrides: Partial<RouteContext> = {}): RouteContext 
     server: buildServer(),
     response: buildResponse(),
     ...overrides,
-  } as unknown as RouteContext);
+  }) as unknown as RouteContext;
 
 describe('multi space settings routes', () => {
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  describe('SyntheticsMultiSpaceSettingsSchema', () => {
+    it('rejects unknown keys so a typo cannot reset settings via applyDefaults', () => {
+      const result = SyntheticsMultiSpaceSettingsSchema.safeParse({
+        useAllRemoteCluster: true,
+      });
+      expect(result.success).toBe(false);
+    });
+
+    it('accepts known settings', () => {
+      expect(
+        SyntheticsMultiSpaceSettingsSchema.parse({
+          useAllRemoteClusters: true,
+          selectedRemoteClusters: ['cluster-a'],
+        })
+      ).toEqual({
+        useAllRemoteClusters: true,
+        selectedRemoteClusters: ['cluster-a'],
+      });
+    });
   });
 
   describe('createGetMultiSpaceSettingsRoute', () => {

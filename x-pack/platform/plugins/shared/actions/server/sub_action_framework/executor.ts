@@ -21,7 +21,7 @@ const getConnectorErrorMsg = (actionId: string, connector: { id: string; name: s
 
 export const buildExecutor = <
   Config extends Record<string, unknown>,
-  Secrets extends Record<string, unknown>
+  Secrets extends Record<string, unknown>,
 >({
   configurationUtilities,
   connector,
@@ -38,7 +38,9 @@ export const buildExecutor = <
     secrets,
     services,
     request,
+    source,
     connectorUsageCollector,
+    connectorVersion,
   }) => {
     const subAction = params.subAction;
     const subActionParams = params.subActionParams;
@@ -51,6 +53,8 @@ export const buildExecutor = <
       logger,
       services,
       request,
+      source,
+      connectorVersion,
     });
 
     const subActions = service.getSubActions();

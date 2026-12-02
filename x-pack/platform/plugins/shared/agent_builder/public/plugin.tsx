@@ -32,6 +32,7 @@ import {
   AgentService,
   AttachmentsService,
   RenderersService,
+  ConversationEventsService,
   ChatService,
   ConversationsService,
   ConversationTemplatesService,
@@ -50,9 +51,11 @@ import { createPublicEmbeddableChatAccess } from './services/access';
 import { createPublicAttachmentContract } from './services/attachments';
 import { createPublicConversationTemplatesContract } from './services/conversation_templates';
 import { createPublicRenderersContract } from './services/renderers';
+import { createPublicConversationEventsContract } from './services/conversation_events';
 import { createPublicToolContract } from './services/tools';
 import { createPublicAgentsContract } from './services/agents';
 import { createPublicEventsContract } from './services/events';
+import { createPublicConversationsContract } from './services/conversations';
 import { registerWorkflowSteps } from './step_types';
 import type {
   ConfigSchema,
@@ -76,18 +79,39 @@ import {
   clearSidebarRuntimeContext,
 } from './sidebar';
 import { appPaths } from './application/utils/app_paths';
+import { searchParamNames } from './application/search_param_names';
 import { storageKeys } from './application/storage_keys';
 import { AGENTBUILDER_APP_ID } from '../common/features';
 
-export class AgentBuilderPlugin
-  implements
-    Plugin<
-      AgentBuilderPluginSetup,
-      AgentBuilderPluginStart,
-      AgentBuilderSetupDependencies,
-      AgentBuilderStartDependencies
-    >
-{
+const getConversationPath = ({
+  conversationId,
+  agentId,
+  openDetails,
+  collapseSidebar,
+}: {
+  conversationId: string;
+  agentId: string;
+  openDetails?: boolean;
+  collapseSidebar?: boolean;
+}): string => {
+  const basePath = appPaths.agent.conversations.byId({ agentId, conversationId });
+  const searchParams = new URLSearchParams();
+  if (openDetails) {
+    searchParams.set(searchParamNames.openConversationDetails, 'true');
+  }
+  if (collapseSidebar) {
+    searchParams.set(searchParamNames.sidebarCollapsed, 'true');
+  }
+  const search = searchParams.toString();
+  return search ? `${basePath}?${search}` : basePath;
+};
+
+export class AgentBuilderPlugin implements Plugin<
+  AgentBuilderPluginSetup,
+  AgentBuilderPluginStart,
+  AgentBuilderSetupDependencies,
+  AgentBuilderStartDependencies
+> {
   logger: Logger;
   private conversationActiveConfig: EmbeddableConversationProps = {};
   private internalServices?: AgentBuilderInternalService;
@@ -98,18 +122,20 @@ export class AgentBuilderPlugin
   private activeSidebarRef: ConversationSidebarRef | null = null;
   private sidebarCallbacks: {
     updateProps: (props: EmbeddableConversationProps) => void;
-    resetBrowserApiTools: () => void;
+    resetChatConfig: () => void;
     addAttachment: (attachment: AttachmentInput) => void;
     removeAttachmentById: (attachmentId: string) => void;
   } | null = null;
   private appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
-  private isEarsEnabled = false;
+  private isEarsEnabled = true;
   private isEarsExperimentalEnabled = false;
+  private readonly isServerless: boolean;
   private experimentalDeepLinksSubscription?: Subscription;
   private sidebarOpenSubscription?: Subscription;
 
   constructor(context: PluginInitializerContext<ConfigSchema>) {
     this.logger = context.logger.get();
+    this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
   }
   setup(
     core: CoreSetup<AgentBuilderStartDependencies, AgentBuilderPluginStart>,
@@ -177,6 +203,7 @@ export class AgentBuilderPlugin
     const agentService = new AgentService({ http });
     const attachmentsService = new AttachmentsService({ http });
     const renderersService = new RenderersService();
+    const conversationEventsService = new ConversationEventsService();
 
     const eventsService = new EventsService();
     const chatService = new ChatService({ http, events: eventsService });
@@ -244,16 +271,19 @@ export class AgentBuilderPlugin
     const openConversationDetails = async ({
       conversationId,
       onClose,
+      onConversationUpdated,
+      trailingActions,
     }: OpenConversationDetailsOptions): Promise<() => void> => {
-      const { openConversationDetailsFlyout } = await import(
-        './flyout/open_conversation_details_flyout'
-      );
+      const { openConversationDetailsFlyout } =
+        await import('./flyout/open_conversation_details_flyout');
       return openConversationDetailsFlyout({
         core,
         conversationsService,
         conversationTemplatesService,
         conversationId,
         onClose,
+        onConversationUpdated,
+        trailingActions,
       });
     };
 
@@ -262,6 +292,7 @@ export class AgentBuilderPlugin
       agentService,
       attachmentsService,
       renderersService,
+      conversationEventsService,
       chatService,
       conversationsService,
       conversationTemplatesService,
@@ -279,6 +310,7 @@ export class AgentBuilderPlugin
       eventsService,
       isEarsEnabled: this.isEarsEnabled,
       isEarsExperimentalEnabled: this.isEarsExperimentalEnabled,
+      isServerless: this.isServerless,
       openSidebarConversation: (options?: OpenSidebarInternalOptions) => {
         return openSidebarInternal(options);
       },
@@ -289,9 +321,8 @@ export class AgentBuilderPlugin
     setSidebarServices(core, internalServices);
 
     const LazyConfiguredEmbeddableConversation = React.lazy(async () => {
-      const { createEmbeddableConversation } = await import(
-        './embeddable/create_embeddable_conversation'
-      );
+      const { createEmbeddableConversation } =
+        await import('./embeddable/create_embeddable_conversation');
 
       return {
         default: createEmbeddableConversation({
@@ -316,9 +347,8 @@ export class AgentBuilderPlugin
     );
 
     const LazyConfiguredEmbeddableConversationInput = React.lazy(async () => {
-      const { createEmbeddableConversationInput } = await import(
-        './embeddable/create_embeddable_conversation_input'
-      );
+      const { createEmbeddableConversationInput } =
+        await import('./embeddable/create_embeddable_conversation_input');
 
       return {
         default: createEmbeddableConversationInput({
@@ -358,17 +388,24 @@ export class AgentBuilderPlugin
           openSidebarConversation: (conversationId) => {
             openSidebarInternal({ conversationId });
           },
-          openFullscreenConversation: ({ conversationId, agentId }) => {
+          openFullscreenConversation: (location) => {
             agentBuilderSidebar.close();
             return core.application.navigateToApp(AGENTBUILDER_APP_ID, {
-              path: appPaths.agent.conversations.byId({ agentId, conversationId }),
+              path: getConversationPath(location),
             });
           },
+          getConversationUrl: (location) =>
+            core.application.getUrlForApp(AGENTBUILDER_APP_ID, {
+              path: getConversationPath(location),
+              absolute: true,
+            }),
         },
       }),
       renderers: createPublicRenderersContract({ renderersService }),
       tools: createPublicToolContract({ toolsService }),
       events: createPublicEventsContract({ eventsService }),
+      conversationEvents: createPublicConversationEventsContract({ conversationEventsService }),
+      conversations: createPublicConversationsContract({ conversationsService }),
       getAgentBuilderAccess: createPublicEmbeddableChatAccess({
         accessChecker,
         application: core.application,
@@ -395,8 +432,8 @@ export class AgentBuilderPlugin
       clearChatConfig: () => {
         this.conversationActiveConfig = {};
         if (this.activeSidebarRef && this.sidebarCallbacks) {
-          // Removes stale browserApiTools from the sidebar
-          this.sidebarCallbacks.resetBrowserApiTools();
+          // Removes the stale browserApiTools and conversationStarters of the page from the sidebar
+          this.sidebarCallbacks.resetChatConfig();
         }
       },
       openChat: (options?: OpenConversationSidebarOptions) => {
@@ -419,7 +456,7 @@ export class AgentBuilderPlugin
     };
 
     if (hasAgentBuilder) {
-      core.chrome.next.aiButton.register({
+      core.chrome.controls.aiButton.register({
         content: (
           <AgentBuilderNavControlInitiator
             coreStart={core}

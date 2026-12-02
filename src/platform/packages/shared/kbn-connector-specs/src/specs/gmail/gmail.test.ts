@@ -84,13 +84,6 @@ describe('auth', () => {
     expect(visibleTypes?.[0]).toEqual(expect.objectContaining({ type: 'ears' }));
   });
 
-  it('ears auth type keeps isExperimental: true (required by ears_experimental_utils.test.ts)', () => {
-    const earsType = GmailConnector.auth?.types.find(
-      (t): t is AuthTypeDef => typeof t === 'object' && t.type === 'ears'
-    );
-    expect(earsType?.isExperimental).toBe(true);
-  });
-
   it('bearer auth is hidden (not shown in picker) but retained for existing connectors', () => {
     const bearerDef = GmailConnector.auth?.types.find(
       (t): t is AuthTypeDef => typeof t === 'object' && t.type === 'bearer'
@@ -181,9 +174,9 @@ describe('actions wiring', () => {
     }
   });
 
-  it('outbound-email actions are NOT tools', () => {
+  it('outbound-email actions are tools', () => {
     for (const name of ['sendMessage', 'replyMessage']) {
-      expect(GmailConnector.actions[name].isTool).toBeFalsy();
+      expect(GmailConnector.actions[name].isTool).toBeTruthy();
     }
   });
 
@@ -784,7 +777,7 @@ describe('replyMessage', () => {
     // Confirm no metadataHeaders array param was passed (axios would serialize it wrong).
     const [, getConfig] = mockClient.get.mock.calls[0] as [
       string,
-      { params: Record<string, unknown> }
+      { params: Record<string, unknown> },
     ];
     expect(Object.keys(getConfig.params)).not.toContain('metadataHeaders');
   });
@@ -800,7 +793,7 @@ describe('replyMessage', () => {
 
     const [, postBody] = mockClient.post.mock.calls[0] as [
       string,
-      { raw: string; threadId: string }
+      { raw: string; threadId: string },
     ];
     expect(postBody.threadId).toBe('thread-1');
 
@@ -878,7 +871,7 @@ describe('replyMessage', () => {
 
     const [, postBody] = mockClient.post.mock.calls[0] as [
       string,
-      { raw: string; threadId: string }
+      { raw: string; threadId: string },
     ];
     expect(postBody.threadId).toBe('thread-1');
     const { headerLines } = decodeRaw(postBody.raw);
@@ -937,8 +930,8 @@ describe('auth guard', () => {
         actionName === 'modifyLabels'
           ? { messageId: 'msg-1', addLabelIds: ['L'] }
           : actionName === 'sendMessage'
-          ? { to: ['a@b.com'], subject: 'Hi', body: 'body' }
-          : { messageId: 'msg-1', body: 'body' };
+            ? { to: ['a@b.com'], subject: 'Hi', body: 'body' }
+            : { messageId: 'msg-1', body: 'body' };
 
       await expect(
         GmailConnector.actions[actionName].handler(mockEarsContext, input)
@@ -953,8 +946,8 @@ describe('auth guard', () => {
         actionName === 'modifyLabels'
           ? { messageId: 'msg-1', addLabelIds: ['L'] }
           : actionName === 'sendMessage'
-          ? { to: ['a@b.com'], subject: 'Hi', body: 'body' }
-          : { messageId: 'msg-1', body: 'body' };
+            ? { to: ['a@b.com'], subject: 'Hi', body: 'body' }
+            : { messageId: 'msg-1', body: 'body' };
 
       await expect(
         GmailConnector.actions[actionName].handler(mockStaleOAuthContext, input)

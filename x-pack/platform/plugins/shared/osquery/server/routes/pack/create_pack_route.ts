@@ -32,8 +32,11 @@ import {
   groupAgentPolicyIdsByPackagePolicy,
   makePackKey,
   resolveSharedPackagePolicyShard,
+  resolveSharedIntegrationOverdelivery,
   validatePackScheduleFields,
   buildScheduleResponseSlice,
+  buildExecutionDefaultsResponseSlice,
+  toPackExecutionDefaults,
   stripPerQueryRruleFields,
   convergePerQueryIntervals,
 } from './utils';
@@ -117,6 +120,10 @@ export const createPackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
           schedule_type: rawScheduleType,
           interval: rawInterval,
           rrule_schedule: rawRruleSchedule,
+          // V5: pack-level execution defaults
+          min_osquery_version: rawMinOsqueryVersion,
+          result_type: rawResultType,
+          platform: rawPlatform,
         } = request.body;
 
         const scheduleType = isRruleFeatureEnabled ? rawScheduleType : undefined;
@@ -225,6 +232,10 @@ export const createPackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
               ? { interval: packInterval }
               : {}),
             ...(scheduleType === 'rrule' && rruleSchedule ? { rrule_schedule: rruleSchedule } : {}),
+            // V5: pack-level execution defaults (stored verbatim; undefined means "not set")
+            ...(rawMinOsqueryVersion != null ? { min_osquery_version: rawMinOsqueryVersion } : {}),
+            ...(rawResultType != null ? { result_type: rawResultType } : {}),
+            ...(rawPlatform != null ? { platform: rawPlatform } : {}),
           },
           {
             references,
@@ -267,6 +278,11 @@ export const createPackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
                         },
                         isRruleFeatureEnabled,
                         fallbackStartDate: packSO.attributes.created_at,
+                        packExecutionDefaults: toPackExecutionDefaults({
+                          min_osquery_version: rawMinOsqueryVersion,
+                          result_type: rawResultType,
+                          platform: rawPlatform,
+                        }),
                       }
                     );
                     set(draft, `inputs[0].config.osquery.value.packs.${packKey}`, {
@@ -302,7 +318,11 @@ export const createPackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
           updated_at: attributes.updated_at,
           updated_by: attributes.updated_by,
           updated_by_profile_uid: attributes.updated_by_profile_uid,
-          policy_ids: attributes.policy_ids,
+          // Agent policy attachments live on `references`, not `attributes`
+          // (same contract as read/update), so derive them from there.
+          policy_ids: packSO.references
+            .filter(({ type }) => type === LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE)
+            .map(({ id }) => id),
           shards: attributes.shards,
           saved_object_id: packSO.id,
           // Discriminated response — see buildScheduleResponseSlice.
@@ -310,11 +330,17 @@ export const createPackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
             { schedule_type: scheduleType, interval: packInterval, rrule_schedule: rruleSchedule },
             isRruleFeatureEnabled
           ),
+          ...buildExecutionDefaultsResponseSlice(packSO.attributes),
         };
+
+        const warnings = attributes.enabled
+          ? resolveSharedIntegrationOverdelivery(data.policy_ids ?? [], packagePolicies, shards)
+          : [];
 
         return response.ok({
           body: {
             data,
+            ...(warnings.length ? { warnings } : {}),
           },
         });
       }

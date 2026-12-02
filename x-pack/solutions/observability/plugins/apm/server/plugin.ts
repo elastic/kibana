@@ -16,6 +16,7 @@ import type {
 import { alertsLocatorID } from '@kbn/observability-plugin/common';
 import { Dataset } from '@kbn/rule-registry-plugin/server';
 import { isEmpty, mapValues } from 'lodash';
+import { firstValueFrom } from 'rxjs';
 import type { APMConfig } from '.';
 import { APM_SERVER_FEATURE_ID } from '.';
 import { apmTutorialCustomIntegration } from '../common/tutorial/tutorials';
@@ -23,6 +24,7 @@ import { registerAssistantFunctions } from './assistant_functions';
 import { registerDeprecations } from './deprecations';
 import { APM_FEATURE, registerFeaturesUsage } from './feature';
 import { createApmTelemetry } from './lib/apm_telemetry';
+import { setupRum } from './lib/rum/setup_rum';
 import { getInternalSavedObjectsClient } from './lib/helpers/get_internal_saved_objects_client';
 import {
   APM_RULE_TYPE_ALERT_CONTEXT,
@@ -44,6 +46,7 @@ import {
   apmServerSettings,
   apmServiceGroups,
   apmTelemetry,
+  tailSampling,
 } from './saved_objects';
 import { tutorialProvider } from './tutorial';
 import type {
@@ -55,11 +58,15 @@ import { registerDataProviders } from './agent_builder/data_provider/register_da
 import { registerServiceMapAgentBuilder } from './agent_builder/register_service_map';
 import { registerServiceMapEmbeddableTransforms } from './lib/embeddables/register_service_map_embeddable_transforms';
 
-export class APMPlugin
-  implements Plugin<APMPluginSetup, void, APMPluginSetupDependencies, APMPluginStartDependencies>
-{
+export class APMPlugin implements Plugin<
+  APMPluginSetup,
+  void,
+  APMPluginSetupDependencies,
+  APMPluginStartDependencies
+> {
   private currentConfig?: APMConfig;
   private logger?: Logger;
+  private stopRum?: () => void;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.initContext = initContext;
@@ -73,9 +80,16 @@ export class APMPlugin
     core.savedObjects.registerType(apmServerSettings);
     core.savedObjects.registerType(apmServiceGroups);
     core.savedObjects.registerType(apmCustomDashboards);
+    core.savedObjects.registerType(tailSampling);
 
     const currentConfig = this.initContext.config.get<APMConfig>();
     this.currentConfig = currentConfig;
+    this.stopRum = setupRum(
+      core,
+      plugins.taskManager,
+      currentConfig.managedRumEnabled,
+      logger.get('rum')
+    );
 
     if (
       plugins.taskManager &&
@@ -136,9 +150,8 @@ export class APMPlugin
     const managedOtlpServiceFeaturePromise = (async () => {
       const coreStart = await getCoreStart();
 
-      return await coreStart.featureFlags.getBooleanValue(
-        'observability.managedOtlpServiceEnabled',
-        false
+      return await firstValueFrom(
+        coreStart.featureFlags.getBooleanValue$('observability.managedOtlpServiceEnabled', false)
       );
     })();
 
@@ -299,5 +312,7 @@ export class APMPlugin
     });
   }
 
-  public stop() {}
+  public stop() {
+    this.stopRum?.();
+  }
 }
