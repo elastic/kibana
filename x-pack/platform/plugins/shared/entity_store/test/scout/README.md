@@ -17,6 +17,15 @@ namespace — it has no `playwright.config.ts`) and are re-imported from every n
 (e.g. `../../common/fixtures/constants`). Fixtures used by only one namespace stay colocated with that
 namespace's own `api/fixtures/`.
 
+The telemetry suite lives outside this directory, in `../scout_entity_store_telemetry/api`. It reads the
+events the status report task sends, which needs a test plugin loaded when Kibana starts, so it runs on its
+own server config set (`entity_store_telemetry`) and only on a local stateful server:
+
+```sh
+node scripts/scout.js run-tests --arch stateful --domain classic \
+  --config x-pack/platform/plugins/shared/entity_store/test/scout_entity_store_telemetry/api/playwright.config.ts
+```
+
 ### Running
 
 Stop local running elasticsearch and kibana (the server brings it up)
