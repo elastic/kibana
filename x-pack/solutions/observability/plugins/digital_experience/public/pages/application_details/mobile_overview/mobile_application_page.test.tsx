@@ -19,6 +19,7 @@ import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
 import { MobileOverview } from './mobile_overview';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
 import { useMobileReleases } from './release_health/use_mobile_releases';
+import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
 import type { MobileKpisState } from './use_mobile_kpis';
@@ -38,6 +39,7 @@ jest.mock('./use_mobile_discover_href');
 jest.mock('./use_mobile_kpis');
 jest.mock('./release_health/use_mobile_releases');
 jest.mock('./performance/use_mobile_app_starts');
+jest.mock('./stability/use_mobile_freezes');
 jest.mock('./mobile_overview', () => ({
   MobileOverview: jest.fn(() => <div data-test-subj="mobileOverview" />),
 }));
@@ -216,7 +218,7 @@ describe('MobileApplicationPage', () => {
     expect(useShareAction).toHaveBeenCalledWith(expect.objectContaining({ tab: 'crashes' }));
   });
 
-  it('gives the Overview the KPIs the page fetched, and leaves the release health and the app starts to it', () => {
+  it('gives the Overview the KPIs the page fetched, and leaves the release health, the freezes and the app starts to it', () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
 
     expect(jest.mocked(MobileOverview).mock.calls.at(-1)?.[0]).toEqual({
@@ -224,13 +226,15 @@ describe('MobileApplicationPage', () => {
       kpisState: KPIS_STATE,
     });
     expect(useMobileReleases).not.toHaveBeenCalled();
+    expect(useMobileFreezes).not.toHaveBeenCalled();
     expect(useMobileAppStarts).not.toHaveBeenCalled();
   });
 
-  it('runs no release health or app starts query on the Crashes tab', () => {
+  it('runs no release health, freezes or app starts query on the Crashes tab', () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="crashes" />);
 
     expect(useMobileReleases).not.toHaveBeenCalled();
+    expect(useMobileFreezes).not.toHaveBeenCalled();
     expect(useMobileAppStarts).not.toHaveBeenCalled();
   });
 });

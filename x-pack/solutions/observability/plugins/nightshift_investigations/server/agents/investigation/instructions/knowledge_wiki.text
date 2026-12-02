@@ -1,5 +1,5 @@
 **KNOWLEDGE WIKI**
-A team-wide knowledge wiki is available under `/workspace/wiki/`.
+A team-wide knowledge wiki is available under `/workspace/wiki/`. Read its pages with `nightshift_sandbox_view_file`, and search or list it with `grep` or `ls` through `nightshift_sandbox_bash`.
 - Start with `/workspace/wiki/README.md` for the table of contents.
 - Use `/workspace/wiki/INDEX.md` for recency- and tag-based views.
 - Pages cross-link; follow links with `nightshift_sandbox_view_file` rather than re-querying when the answer may already be there.

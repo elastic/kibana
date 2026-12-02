@@ -220,6 +220,9 @@ export async function getAgentPolicySavedObjectType() {
 
 // Above this number of agent policies, `_bumpPoliciesOrScheduleAsync` offloads the revision bump to a
 // background Task Manager task instead of blocking the request thread with the bulk Saved Objects updates.
+// used to log the warning about the limit of agent policies with an inactivity timeout only once
+let inactivityTimeoutsLimitWarningLogged = false;
+
 class AgentPolicyService {
   protected getLogger(...childContextPaths: string[]): Logger {
     return appContextService.getLogger().get('AgentPolicyService', ...childContextPaths);
@@ -894,7 +897,7 @@ class AgentPolicyService {
 
     const agentPolicies = await pMap(
       bulkGetResponse.saved_objects,
-      async (agentPolicySO) => {
+      async (agentPolicySO, index) => {
         if (isSavedObjectErrorResult(agentPolicySO)) {
           if (options.ignoreMissing && agentPolicySO.error.statusCode === 404) {
             logger.debug(
@@ -920,8 +923,16 @@ class AgentPolicyService {
         if (options.withPackagePolicies) {
           logger.debug(`Retrieving package policies for agent policies [${agentPolicySO.id}]`);
 
+          // Load package policies from the same space(s) as the agent policy, otherwise a cross-space
+          // caller (`spaceId: '*'`) silently gets the package policies of the client's own space.
+          // https://github.com/elastic/kibana/issues/307864
+          const { namespaces: spaceIds } = objects[index];
           agentPolicy.package_policies =
-            (await packagePolicyService.findAllForAgentPolicy(soClient, agentPolicySO.id)) || [];
+            (await packagePolicyService.findAllForAgentPolicy(
+              soClient,
+              agentPolicySO.id,
+              spaceIds ? { spaceIds } : {}
+            )) || [];
         }
 
         return agentPolicy;
@@ -1903,7 +1914,7 @@ class AgentPolicyService {
       agentVersions?: string[];
       spaceId?: string;
     }
-  ) {
+  ): Promise<string[]> {
     return withActiveSpan(
       'deploy-policies',
       { attributes: { 'transaction.type': 'fleet' } },
@@ -1927,7 +1938,7 @@ class AgentPolicyService {
           if (options?.throwOnAnyError) {
             throw new Error(message);
           }
-          return;
+          return [];
         }
 
         for (const policyId of agentPolicyIds) {
@@ -2080,6 +2091,8 @@ class AgentPolicyService {
           fleetServerPolicy,
         ]);
 
+        const failedPolicyIds = new Set<string>();
+
         // Skip the bulk write if there is nothing to index — an empty bulk request
         // is rejected by Elasticsearch with a 400. Agentless handling below still runs.
         if (fleetServerPoliciesBulkBody.length > 0) {
@@ -2131,6 +2144,12 @@ class AgentPolicyService {
 
             if (options?.throwOnAnyError) {
               throw new Error(errorMessage);
+            }
+
+            for (const { policyId } of erroredDocuments) {
+              if (policyId) {
+                failedPolicyIds.add(policyId);
+              }
             }
           }
         }
@@ -2211,15 +2230,24 @@ class AgentPolicyService {
         );
         t.end();
 
+        // Policy ids written to `.fleet-policies`, so callers only reassign agents to policies that exist
+        const writtenPolicyIds = [
+          ...new Set(
+            fleetServerPolicies.map((fsp) => fsp.policy_id).filter((id) => !failedPolicyIds.has(id))
+          ),
+        ];
+
         if (appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-          const versionSpecificAgentPolicyIds = fleetServerPolicies
-            .map((fsp) => fsp.policy_id)
-            .filter((id) => hasAgentVersionSuffix(id));
+          const versionSpecificAgentPolicyIds = writtenPolicyIds.filter((id) =>
+            hasAgentVersionSuffix(id)
+          );
           await scheduleReassignAgentsToVersionSpecificPoliciesTask(
             appContextService.getTaskManagerStart()!,
             versionSpecificAgentPolicyIds
           );
         }
+
+        return writtenPolicyIds;
       }
     );
   }
@@ -2621,9 +2649,24 @@ class AgentPolicyService {
     );
   }
 
-  public async getInactivityTimeouts(): Promise<
-    Array<{ policyIds: string[]; inactivityTimeout: number }>
-  > {
+  /**
+   * Returns the ids of the agent policies with an inactivity timeout, grouped by timeout.
+   * It reads the policies of all spaces unless `spaceId` is set, in which case only the policies
+   * available in that space are returned.
+   *
+   * Limitation: policies are read with a single `find` limited to `SO_SEARCH_LIMIT` (10,000) and
+   * are not paginated. If more policies than that have an inactivity timeout, the extra ones are
+   * not returned (which ones is not predictable, the request has no sort) and their agents never
+   * get the `inactive` status. Everything that relies on that status, such as the unenroll
+   * inactive agents task, is affected. Every policy has a default inactivity timeout, so this is
+   * in practice a limit of about 10,000 agent policies. A warning is logged (once, as this is called
+   * often) when the limit is reached.
+   */
+  public async getInactivityTimeouts({
+    spaceId,
+  }: {
+    spaceId?: string;
+  } = {}): Promise<Array<{ policyIds: string[]; inactivityTimeout: number }>> {
     const savedObjectType = await getAgentPolicySavedObjectType();
     const internalSoClientWithoutSpaceExtension =
       appContextService.getInternalUserSOClientWithoutSpaceExtension();
@@ -2633,8 +2676,19 @@ class AgentPolicyService {
       perPage: SO_SEARCH_LIMIT,
       filter: `${savedObjectType}.attributes.inactivity_timeout > 0`,
       fields: [`inactivity_timeout`],
-      namespaces: ['*'],
+      namespaces: [spaceId ?? '*'],
     });
+
+    const limitReached = findRes.total > findRes.saved_objects.length;
+    if (limitReached && !inactivityTimeoutsLimitWarningLogged) {
+      appContextService
+        .getLogger()
+        .warn(
+          `There are ${findRes.total} agent policies with an inactivity timeout but only ${findRes.saved_objects.length} are read (the maximum is ${SO_SEARCH_LIMIT}). Agents of the other agent policies will not be marked as inactive.`
+        );
+    }
+    // log again if the limit is reached again after having been below it
+    inactivityTimeoutsLimitWarningLogged = limitReached;
 
     const groupedResults = groupBy(findRes.saved_objects, (so) => so.attributes.inactivity_timeout);
 

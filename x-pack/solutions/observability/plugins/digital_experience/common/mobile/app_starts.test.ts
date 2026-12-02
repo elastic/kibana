@@ -49,7 +49,7 @@ describe('app start queries', () => {
     const printed = normalized(withAppStartSeries(query(), { value: 1, unit: 'd' }).print('basic'));
 
     expect(printed).toContain('| WHERE event_name == "elastic.app.start" | EVAL cold_start_ms');
-    expect(printed).toContain('BY bucket = TBUCKET("1 day") | SORT bucket ASC | LIMIT 10000');
+    expect(printed).toContain('BY bucket = TBUCKET(1 day) | SORT bucket ASC | LIMIT 10000');
   });
 });
 

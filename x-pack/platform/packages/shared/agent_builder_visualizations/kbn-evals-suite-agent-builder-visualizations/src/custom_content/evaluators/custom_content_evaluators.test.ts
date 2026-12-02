@@ -69,6 +69,7 @@ describe('Custom Content Template', () => {
     const result = await run(
       createTemplateValidityEvaluator(),
       outputWith({
+        esql: 'FROM logs',
         template: '<ul>{% for r in rows %}<li>{{ r["host"].value }}</li>{% endfor %}</ul>',
       })
     );
@@ -89,6 +90,36 @@ describe('Custom Content Template', () => {
   ])('fails %s', async (_, panel) => {
     const result = await run(evaluator, outputWith(panel));
     expect(result.score).toBeLessThan(1);
+  });
+});
+
+describe('Custom Content Template on a panel without a query', () => {
+  it('fails a static panel whose template still reads data, which would show as raw text', async () => {
+    const result = await run(
+      createTemplateValidityEvaluator(),
+      outputWith({ template: '<div>{% for r in rows %}{{ r.c.value }}{% endfor %}</div>' }),
+      { data: 'static' }
+    );
+    expect(result.score).toBeLessThan(1);
+    expect(result.explanation).toContain('no Liquid tags');
+  });
+
+  it('passes a static panel of plain HTML and a data panel that uses Liquid', async () => {
+    expect(
+      (
+        await run(createTemplateValidityEvaluator(), outputWith({ template: '<p>Hi</p>' }), {
+          data: 'static',
+        })
+      ).score
+    ).toBe(1);
+    expect(
+      (
+        await run(
+          createTemplateValidityEvaluator(),
+          outputWith({ esql: 'FROM logs', template: '{{ rows.size }}' })
+        )
+      ).score
+    ).toBe(1);
   });
 });
 
@@ -747,10 +778,16 @@ describe('Custom Content Queries Used', () => {
     expect(result.score).toBeCloseTo(2 / 3);
   });
 
-  it('skips a panel with one query or none', async () => {
+  it('checks a panel with one query too, so dropping its only live section fails', async () => {
     expect(
       (await run(evaluator, outputWith({ esql: 'FROM a', template: '{{ rows.size }}' }))).score
-    ).toBeNull();
+    ).toBe(1);
+    expect(
+      await run(evaluator, outputWith({ esql: 'FROM a', template: '<p>Hosts</p>' }))
+    ).toMatchObject({ score: 0, label: 'unused-queries' });
+  });
+
+  it('skips a panel with no query', async () => {
     expect((await run(evaluator, outputWith({ template: '<p/>' }))).score).toBeNull();
   });
 });
@@ -1147,7 +1184,29 @@ describe('Custom Content Edit', () => {
         { ...data, unchangedQueries: [0] }
       );
       expect(result).toMatchObject({ score: 0, label: 'data-edit-touched-other-queries' });
-      expect(result.metadata).toMatchObject({ touched: [0] });
+      expect(result.metadata).toMatchObject({ touched: [{ from: 0, to: 0 }] });
+    });
+
+    it('checks a kept query at the position it moved to', async () => {
+      const moved = { ...data, movedQueries: [{ from: 1, to: 0 }] };
+
+      const kept = await run(
+        evaluator,
+        multiOutput({ esqls: [HOSTS], template: '<p>new</p>' }),
+        moved
+      );
+      expect(kept.score).toBe(1);
+
+      const regenerated = await run(
+        evaluator,
+        multiOutput({
+          esqls: ['FROM logs | STATS c = COUNT(*) BY host.keyword | LIMIT 5'],
+          template: '<p>new</p>',
+        }),
+        moved
+      );
+      expect(regenerated).toMatchObject({ score: 0, label: 'data-edit-touched-other-queries' });
+      expect(regenerated.explanation).toContain('1 (now 0)');
     });
 
     it('passes a data edit that changed one query and kept the other', async () => {
