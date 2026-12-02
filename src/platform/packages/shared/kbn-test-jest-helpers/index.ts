@@ -25,6 +25,8 @@ export * from './src/stub_browser_storage';
 
 export * from './src/stub_web_worker';
 
+export * from './src/styled_components_snapshots';
+
 export * from './src/testbed';
 
 export * from './src/testing_library_react_helpers';
