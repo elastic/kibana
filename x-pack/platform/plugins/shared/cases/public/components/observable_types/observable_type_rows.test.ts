@@ -1,0 +1,171 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  OBSERVABLE_TYPE_AGENT_ID,
+  OBSERVABLE_TYPE_IPV4,
+} from '../../../common/constants/observables';
+import { DEFAULT_OBSERVABLE_TYPES } from '../../../common/observables/default_observable_types';
+import {
+  toObservableTypeRows,
+  toObservableTypes,
+  toObservableTypeSettings,
+} from './observable_type_rows';
+
+const customType = { key: 'employee-id', label: 'Employee ID' };
+
+describe('observable_type_rows', () => {
+  describe('toObservableTypeRows', () => {
+    it('returns the built-in types with their default fields when nothing is stored', () => {
+      const rows = toObservableTypeRows({ observableTypes: [], observableTypeSettings: [] });
+
+      expect(rows.map(({ key }) => key)).toEqual(Object.keys(DEFAULT_OBSERVABLE_TYPES));
+      expect(rows.every(({ isBuiltin }) => isBuiltin)).toBe(true);
+      expect(rows.find(({ key }) => key === OBSERVABLE_TYPE_AGENT_ID.key)?.paths).toEqual([
+        { path: 'agent.id', enabled: true },
+      ]);
+    });
+
+    it('applies a stored toggle to a built-in field', () => {
+      const rows = toObservableTypeRows({
+        observableTypes: [],
+        observableTypeSettings: [
+          { key: OBSERVABLE_TYPE_AGENT_ID.key, paths: [{ path: 'agent.id', enabled: false }] },
+        ],
+      });
+
+      expect(rows.find(({ key }) => key === OBSERVABLE_TYPE_AGENT_ID.key)?.paths).toEqual([
+        { path: 'agent.id', enabled: false },
+      ]);
+    });
+
+    it('adds a custom type after the built-in types with its fields and pattern', () => {
+      const rows = toObservableTypeRows({
+        observableTypes: [customType],
+        observableTypeSettings: [
+          {
+            key: 'employee-id',
+            valuePattern: '^E\\d{6}$',
+            paths: [{ path: 'user.employee_id', enabled: true }],
+          },
+        ],
+      });
+
+      expect(rows[rows.length - 1]).toEqual({
+        key: 'employee-id',
+        label: 'Employee ID',
+        isBuiltin: false,
+        paths: [{ path: 'user.employee_id', enabled: true }],
+        valuePattern: '^E\\d{6}$',
+      });
+    });
+
+    it('does not return the default value pattern of a built-in type', () => {
+      const rows = toObservableTypeRows({ observableTypes: [], observableTypeSettings: [] });
+
+      expect(rows.find(({ key }) => key === OBSERVABLE_TYPE_IPV4.key)).not.toHaveProperty(
+        'valuePattern'
+      );
+    });
+
+    it('ignores the settings of a type that does not exist', () => {
+      const rows = toObservableTypeRows({
+        observableTypes: [],
+        observableTypeSettings: [{ key: 'deleted-type', paths: [{ path: 'a', enabled: true }] }],
+      });
+
+      expect(rows.find(({ key }) => key === 'deleted-type')).toBeUndefined();
+    });
+  });
+
+  describe('toObservableTypes', () => {
+    it('returns only the custom types, with a key and a label', () => {
+      const rows = toObservableTypeRows({
+        observableTypes: [customType],
+        observableTypeSettings: [],
+      });
+
+      expect(toObservableTypes(rows)).toEqual([customType]);
+    });
+  });
+
+  describe('toObservableTypeSettings', () => {
+    it('returns no entry when every row has its defaults', () => {
+      const rows = toObservableTypeRows({
+        observableTypes: [customType],
+        observableTypeSettings: [],
+      });
+
+      expect(toObservableTypeSettings(rows)).toEqual([]);
+    });
+
+    it('stores only the fields of a built-in type that differ from the defaults', () => {
+      const rows = toObservableTypeRows({ observableTypes: [], observableTypeSettings: [] });
+      const ipv4 = rows.find(({ key }) => key === OBSERVABLE_TYPE_IPV4.key);
+      ipv4?.paths.splice(
+        0,
+        2,
+        { path: 'source.ip', enabled: true },
+        { path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] }
+      );
+      ipv4?.paths.push({ path: 'client.ip', enabled: true });
+
+      expect(toObservableTypeSettings(rows)).toEqual([
+        {
+          key: OBSERVABLE_TYPE_IPV4.key,
+          paths: [
+            { path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] },
+            { path: 'client.ip', enabled: true },
+          ],
+        },
+      ]);
+    });
+
+    it('stores the fields and the pattern of a custom type', () => {
+      const settings = [
+        {
+          key: 'employee-id',
+          valuePattern: '^E\\d{6}$',
+          paths: [{ path: 'user.employee_id', enabled: false }],
+        },
+      ];
+      const rows = toObservableTypeRows({
+        observableTypes: [customType],
+        observableTypeSettings: settings,
+      });
+
+      expect(toObservableTypeSettings(rows)).toEqual(settings);
+    });
+
+    it('returns the stored settings after a round trip', () => {
+      const settings = [
+        { key: OBSERVABLE_TYPE_AGENT_ID.key, paths: [{ path: 'agent.id', enabled: false }] },
+        { key: 'employee-id', paths: [{ path: 'user.employee_id', enabled: true }] },
+      ];
+      const rows = toObservableTypeRows({
+        observableTypes: [customType],
+        observableTypeSettings: settings,
+      });
+
+      expect(toObservableTypeSettings(rows)).toEqual(settings);
+    });
+
+    it('drops an empty list of excluded values', () => {
+      const rows = toObservableTypeRows({
+        observableTypes: [],
+        observableTypeSettings: [
+          {
+            key: OBSERVABLE_TYPE_AGENT_ID.key,
+            paths: [{ path: 'agent.id', enabled: true, excludedValues: [] }],
+          },
+        ],
+      });
+
+      expect(toObservableTypeSettings(rows)).toEqual([]);
+    });
+  });
+});
