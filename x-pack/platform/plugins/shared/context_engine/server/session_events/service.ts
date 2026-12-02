@@ -10,7 +10,11 @@ import type {
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { MAX_RECALL_SESSION_IDS, MAX_SESSION_EVENTS_SEARCH_SIZE } from '../../common/constants';
+import {
+  MAX_RECALL_SESSION_IDS,
+  MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
+  MAX_SESSION_EVENTS_SEARCH_SIZE,
+} from '../../common/constants';
 import { SESSION_EVENTS_DATA_STREAM } from './data_streams';
 import type {
   SaveEventResult,
@@ -316,23 +320,26 @@ export const createSessionEventsService = (
       ...(uniqueSessionIds.length > 0 ? [{ terms: { session_id: uniqueSessionIds } }] : []),
     ];
 
-    const response = await esClient.search<StoredSessionEvent>({
-      index: SESSION_EVENTS_DATA_STREAM,
-      ignore_unavailable: true,
-      allow_partial_search_results: false,
-      size,
-      _source: [...SEARCH_SOURCE_FIELDS],
-      retriever: {
-        rrf: {
-          retrievers: [
-            { standard: { query: { match: { content: query } } } },
-            { standard: { query: { match: { 'content.semantic_text': query } } } },
-          ],
-          filter,
-          rank_window_size: size,
+    const response = await esClient.search<StoredSessionEvent>(
+      {
+        index: SESSION_EVENTS_DATA_STREAM,
+        ignore_unavailable: true,
+        allow_partial_search_results: false,
+        size,
+        _source: [...SEARCH_SOURCE_FIELDS],
+        retriever: {
+          rrf: {
+            retrievers: [
+              { standard: { query: { match: { content: query } } } },
+              { standard: { query: { match: { 'content.semantic_text': query } } } },
+            ],
+            filter,
+            rank_window_size: size,
+          },
         },
       },
-    });
+      { maxResponseSize: MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES }
+    );
     return collectSearchResults(response.hits.hits, size);
   },
 });
