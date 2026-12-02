@@ -6,43 +6,29 @@
  */
 
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
-import { EmptyCellValue, EntityCell, EntityNameCell } from './entity_table_cells';
-import { NO_VALUE_LABEL } from './translations';
+import { render, screen } from '@testing-library/react';
+import { EmptyCellValue, EntityCell, MetricNotAvailable } from './entity_table_cells';
+import { METRIC_NOT_AVAILABLE_LABEL, NO_VALUE_LABEL } from './translations';
 
 const DATE_FORMAT = 'YYYY-MM-DD';
 
 const renderCell = (props: Partial<React.ComponentProps<typeof EntityCell>>) =>
-  render(
-    <EntityCell
-      value="value"
-      kind="attribute"
-      isBadge={false}
-      dateFormat={DATE_FORMAT}
-      {...props}
-    />
-  );
+  render(<EntityCell value="value" kind="attribute" dateFormat={DATE_FORMAT} {...props} />);
 
 describe('EmptyCellValue', () => {
   it('shows a dash to sighted users and "No value" to screen readers', () => {
     render(<EmptyCellValue />);
 
-    expect(screen.getByText('—')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('-')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByText(NO_VALUE_LABEL)).toBeInTheDocument();
   });
 });
 
-describe('EntityNameCell', () => {
-  it('shows the entity name', () => {
-    render(<EntityNameCell name="web-001" iconType="compute" />);
+describe('MetricNotAvailable', () => {
+  it('shows N/A', () => {
+    render(<MetricNotAvailable />);
 
-    expect(screen.getByText('web-001')).toBeInTheDocument();
-  });
-
-  it('shows the placeholder when the entity has no name', () => {
-    render(<EntityNameCell name={null} iconType="compute" />);
-
-    expect(screen.getByText(NO_VALUE_LABEL)).toBeInTheDocument();
+    expect(screen.getByText(METRIC_NOT_AVAILABLE_LABEL)).toBeInTheDocument();
   });
 });
 
@@ -53,12 +39,20 @@ describe('EntityCell', () => {
     expect(container).toHaveTextContent(/^2026-10-30$/);
   });
 
-  it('shows an attribute as plain text', () => {
-    renderCell({ value: 'ubuntu' });
+  it('shows the placeholder for a last seen cell without a value', () => {
+    renderCell({ kind: 'last_seen', value: null });
 
-    expect(screen.getByText('ubuntu')).toBeInTheDocument();
-    expect(screen.queryByTestId('entityInventoryCellBadge')).not.toBeInTheDocument();
+    expect(screen.getByText(NO_VALUE_LABEL)).toBeInTheDocument();
   });
+
+  it.each(['id', 'identity', 'attribute', undefined] as const)(
+    'shows a %s cell as plain text',
+    (kind) => {
+      const { container } = renderCell({ kind, value: '2026-10-30T12:00:00.000Z' });
+
+      expect(container).toHaveTextContent(/^2026-10-30T12:00:00.000Z$/);
+    }
+  );
 
   it('joins the values of a multi-value attribute', () => {
     renderCell({ value: ['10.0.0.1', 'fe80::1'] });
@@ -72,16 +66,15 @@ describe('EntityCell', () => {
     expect(screen.getByText(NO_VALUE_LABEL)).toBeInTheDocument();
   });
 
-  it('shows a badge when the column is a badge column', () => {
-    renderCell({ value: 'prod-cluster-0', isBadge: true });
+  it('formats a metric cell with its unit', () => {
+    const { container } = renderCell({ kind: 'metric', value: 0.95, unit: 'percent' });
 
-    expect(screen.getByTestId('entityInventoryCellBadge')).toHaveTextContent('prod-cluster-0');
+    expect(container).toHaveTextContent(/^95%$/);
   });
 
-  it('does not show a badge around the placeholder', () => {
-    const { container } = renderCell({ value: null, isBadge: true });
+  it.each([null, undefined])('shows N/A for a metric cell with value %p', (value) => {
+    renderCell({ kind: 'metric', value, unit: 'percent' });
 
-    expect(within(container).queryByTestId('entityInventoryCellBadge')).not.toBeInTheDocument();
-    expect(screen.getByText(NO_VALUE_LABEL)).toBeInTheDocument();
+    expect(screen.getByText(METRIC_NOT_AVAILABLE_LABEL)).toBeInTheDocument();
   });
 });

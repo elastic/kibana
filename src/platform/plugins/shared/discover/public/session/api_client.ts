@@ -29,6 +29,7 @@ export interface DiscoverSessionClient {
     id: string,
     data: DiscoverSessionClientRequestData
   ) => Promise<DiscoverSessionInternalResponse>;
+  delete: (id: string) => Promise<void>;
 }
 
 export type DiscoverSessionClientRequestData = Omit<DiscoverSessionInternalDataInput, 'tabs'> & {
@@ -36,7 +37,7 @@ export type DiscoverSessionClientRequestData = Omit<DiscoverSessionInternalDataI
 };
 
 export type DiscoverSessionClientRequestTab<
-  Tab = DiscoverSessionInternalDataInput['tabs'][number]
+  Tab = DiscoverSessionInternalDataInput['tabs'][number],
 > = {
   [Key in keyof Tab]: Key extends 'control_panels'
     ? ReturnType<typeof deserializeEsqlControls>
@@ -88,7 +89,13 @@ export const createDiscoverSessionClient = (http: HttpStart): DiscoverSessionCli
       version: DISCOVER_SESSION_INTERNAL_API_VERSION,
       body: JSON.stringify(data),
     }),
-  // TODO: Add DELETE when connecting Discover's session deletion flow to the HTTP API.
+
+  delete: (id) =>
+    requestWithReadableError(async () => {
+      await http.delete(buildDiscoverSessionPath(id), {
+        version: DISCOVER_SESSION_INTERNAL_API_VERSION,
+      });
+    }),
 });
 
 /** Builds the path for one Discover session. */

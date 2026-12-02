@@ -7,7 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type MobilePlatform = 'android' | 'ios';
+export const MOBILE_PLATFORM = {
+  ANDROID: 'android',
+  IOS: 'ios',
+} as const;
+
+export type MobilePlatform = (typeof MOBILE_PLATFORM)[keyof typeof MOBILE_PLATFORM];
+
+export const MOBILE_PLATFORMS: readonly MobilePlatform[] = Object.values(MOBILE_PLATFORM);
 
 export type DeviceProfileId =
   | 'pixel8Android15'
@@ -24,6 +31,8 @@ export interface DeviceProfile {
   readonly weight: number;
   /** Slower devices take longer to launch the app and show screens. */
   readonly slowdown: number;
+  /** Devices short on memory and CPU freeze more often, with proposed signals. */
+  readonly freezeFactor: number;
   readonly resourceAttributes: Readonly<Record<string, string>>;
 }
 
@@ -40,6 +49,7 @@ const androidAttributes = ({
   model: string;
   manufacturer: string;
 }): Record<string, string> => ({
+  'os.type': 'linux',
   'os.name': 'Android',
   'os.version': version,
   'os.description': `Android ${version}, API level ${apiLevel}, BUILD ${build}`,
@@ -80,9 +90,10 @@ const iosAttributes = ({
 export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> = {
   pixel8Android15: {
     id: 'pixel8Android15',
-    platform: 'android',
+    platform: MOBILE_PLATFORM.ANDROID,
     weight: 15,
     slowdown: 1,
+    freezeFactor: 1,
     resourceAttributes: androidAttributes({
       version: '15',
       apiLevel: 35,
@@ -93,9 +104,10 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
   },
   galaxyS23Android14: {
     id: 'galaxyS23Android14',
-    platform: 'android',
+    platform: MOBILE_PLATFORM.ANDROID,
     weight: 20,
     slowdown: 1,
+    freezeFactor: 1,
     resourceAttributes: androidAttributes({
       version: '14',
       apiLevel: 34,
@@ -106,9 +118,10 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
   },
   galaxyA14Android13: {
     id: 'galaxyA14Android13',
-    platform: 'android',
+    platform: MOBILE_PLATFORM.ANDROID,
     weight: 15,
     slowdown: 1.8,
+    freezeFactor: 3,
     resourceAttributes: androidAttributes({
       version: '13',
       apiLevel: 33,
@@ -119,9 +132,10 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
   },
   iphone15ProIos18: {
     id: 'iphone15ProIos18',
-    platform: 'ios',
+    platform: MOBILE_PLATFORM.IOS,
     weight: 25,
     slowdown: 0.8,
+    freezeFactor: 1,
     resourceAttributes: iosAttributes({
       osName: 'iOS',
       version: '18.1',
@@ -131,9 +145,10 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
   },
   iphone12Ios17: {
     id: 'iphone12Ios17',
-    platform: 'ios',
+    platform: MOBILE_PLATFORM.IOS,
     weight: 15,
     slowdown: 1.3,
+    freezeFactor: 1.5,
     resourceAttributes: iosAttributes({
       osName: 'iOS',
       version: '17.6.1',
@@ -143,9 +158,10 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
   },
   ipadAirIpados18: {
     id: 'ipadAirIpados18',
-    platform: 'ios',
+    platform: MOBILE_PLATFORM.IOS,
     weight: 10,
     slowdown: 1,
+    freezeFactor: 1,
     resourceAttributes: iosAttributes({
       osName: 'iPadOS',
       version: '18.1',
@@ -159,11 +175,11 @@ export const DEVICE_PROFILES: Readonly<Record<DeviceProfileId, DeviceProfile>> =
 export const pickDeviceProfile = (
   random: () => number = Math.random,
   weightOverrides: Partial<Record<DeviceProfileId, number>> = {},
-  platforms: readonly MobilePlatform[] = ['android', 'ios']
+  platforms: readonly MobilePlatform[] = MOBILE_PLATFORMS
 ): DeviceProfile | undefined => {
   const profiles = Object.values(DEVICE_PROFILES);
   const weights = profiles.map(({ id, weight, platform }) =>
-    platforms.includes(platform) ? weightOverrides[id] ?? weight : 0
+    platforms.includes(platform) ? (weightOverrides[id] ?? weight) : 0
   );
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   // Drawn even when nothing can be picked, so that filters don't change the later draws

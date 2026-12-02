@@ -6,12 +6,19 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { defaultInferenceEndpoints } from '@kbn/inference-common';
+import { isEqual, pick } from 'lodash';
+import { defaultInferenceEndpoints, type InferenceTaskType } from '@kbn/inference-common';
 import { useInferenceSettings, useSaveInferenceSettings } from '../../hooks/use_inference_settings';
 import { useRegisteredFeatures } from '../../hooks/use_registered_features';
-import type { InferenceEndpointSetting, InferenceFeatureResponse } from '../../../common/types';
+import type {
+  InferenceEndpointSetting,
+  InferenceFeatureResponse,
+  ReasoningEffortLevel,
+} from '../../../common/types';
+import type { EndpointEfforts } from '../../types';
 
 type Assignments = Record<string, string[]>;
+type FeatureEfforts = Record<string, EndpointEfforts>;
 type SavedEndpoints = Map<string, InferenceEndpointSetting[]>;
 
 export interface FeatureSection extends InferenceFeatureResponse {
@@ -23,32 +30,37 @@ export interface ModelSettingsForm {
   isSaving: boolean;
   isDirty: boolean;
   assignments: Assignments;
+  efforts: FeatureEfforts;
   effectiveRecommendedEndpoints: Record<string, string[]>;
+  effectiveRecommendedEfforts: FeatureEfforts;
   sections: FeatureSection[];
-  invalidEndpointIds: Set<string>;
+  invalidEndpointIdsByTaskType: Map<InferenceTaskType, Set<string>>;
   hasSavedObject: Record<string, boolean>;
   dirtyFeatureIds: ReadonlySet<string>;
   updateEndpoints: (featureId: string, endpointIds: string[]) => void;
+  updateEfforts: (featureId: string, endpointEfforts: EndpointEfforts) => void;
   save: () => Promise<void>;
   reset: () => void;
 }
 
+type FeatureDefaults = Pick<
+  InferenceFeatureResponse,
+  'recommendedEndpoints' | 'parentFeatureId' | 'ignoreGlobalDefault' | 'taskType'
+>;
+
 const getEffectiveEndpoints = (
-  feature: {
-    recommendedEndpoints: string[];
-    parentFeatureId?: string;
-    ignoreGlobalDefault?: boolean;
-  },
-  recommendedEndpointsById: Map<string, string[]>
+  feature: FeatureDefaults,
+  featureDefaultsById: Map<string, FeatureDefaults>
 ): string[] => {
   if (feature.recommendedEndpoints.length > 0) {
     return feature.recommendedEndpoints;
   }
-  if (feature.parentFeatureId) {
-    const parentEndpoints = recommendedEndpointsById.get(feature.parentFeatureId) ?? [];
-    if (parentEndpoints.length > 0) {
-      return parentEndpoints;
-    }
+  // A row only inherits from a parent of its own task type: a decision row can't use chat models.
+  const parent = feature.parentFeatureId
+    ? featureDefaultsById.get(feature.parentFeatureId)
+    : undefined;
+  if (parent && parent.taskType === feature.taskType && parent.recommendedEndpoints.length > 0) {
+    return parent.recommendedEndpoints;
   }
   // A row that opts out of the global default, and has nothing of its own to recommend,
   // stays empty. Substituting the Kibana default would show a model the workers do not use.
@@ -58,40 +70,62 @@ const getEffectiveEndpoints = (
   return [defaultInferenceEndpoints.KIBANA_DEFAULT_CHAT_COMPLETION];
 };
 
-const toApiFormat = (assignments: Assignments, savedEndpoints: SavedEndpoints) =>
-  Object.entries(assignments).map(([featureId, ids]) => {
-    const savedById = new Map((savedEndpoints.get(featureId) ?? []).map((e) => [e.id, e]));
-    return {
-      feature_id: featureId,
-      endpoints: ids.map((id) => savedById.get(id) ?? { id }),
-    };
-  });
+const getEffectiveRecommendedEfforts = (
+  feature: InferenceFeatureResponse,
+  featureById: Map<string, InferenceFeatureResponse>
+): EndpointEfforts => {
+  const parentFeature =
+    feature.recommendedEndpoints.length === 0 && feature.parentFeatureId !== undefined
+      ? featureById.get(feature.parentFeatureId)
+      : undefined;
+  const { recommendedEndpointParameters = {} } = parentFeature ?? feature;
+  return Object.fromEntries(
+    Object.entries(recommendedEndpointParameters).flatMap(
+      ([endpointId, { reasoning }]): Array<[string, ReasoningEffortLevel]> => {
+        const effort = reasoning?.effort;
+        return effort !== undefined ? [[endpointId, effort]] : [];
+      }
+    )
+  );
+};
+
+const getSavedEfforts = (endpoints: InferenceEndpointSetting[]): EndpointEfforts =>
+  Object.fromEntries(
+    endpoints.flatMap(({ id, parameters }): Array<[string, ReasoningEffortLevel]> => {
+      const effort = parameters?.reasoning?.effort;
+      return effort !== undefined ? [[id, effort]] : [];
+    })
+  );
+
+const toApiFormat = (assignments: Assignments, efforts: FeatureEfforts) =>
+  Object.entries(assignments).map(([featureId, ids]) => ({
+    feature_id: featureId,
+    endpoints: ids.map((id): InferenceEndpointSetting => {
+      const effort = efforts[featureId]?.[id];
+      return effort !== undefined ? { id, parameters: { reasoning: { effort } } } : { id };
+    }),
+  }));
 
 const arraysEqual = (a: string[], b: string[]) =>
   a.length === b.length && a.every((v, i) => v === b[i]);
-
-const hasSavedParameters = (ids: string[], endpoints: InferenceEndpointSetting[] = []) =>
-  endpoints.some((e) => e.parameters !== undefined && ids.includes(e.id));
 
 // Returns only the assignments that differ from recommended, so the server-side fallback
 // chain (recommendedEndpoints → parent) stays in effect for unchanged features.
 const getChangedAssignments = (
   assignments: Assignments,
+  efforts: FeatureEfforts,
   registeredFeatures: InferenceFeatureResponse[],
-  recommendedEndpointsById: Map<string, string[]>,
-  savedEndpoints: SavedEndpoints,
-  dirtyFeatureIds: ReadonlySet<string>
+  featureDefaultsById: Map<string, FeatureDefaults>,
+  effectiveRecommendedEfforts: FeatureEfforts
 ): Assignments => {
   const featureById = new Map(registeredFeatures.map((f) => [f.featureId, f]));
   return Object.fromEntries(
     Object.entries(assignments).filter(([featureId, ids]) => {
       const feature = featureById.get(featureId);
       if (!feature) return true;
-      const defaults = getEffectiveEndpoints(feature, recommendedEndpointsById);
+      const defaults = getEffectiveEndpoints(feature, featureDefaultsById);
       if (!arraysEqual(ids, defaults)) return true;
-      return (
-        !dirtyFeatureIds.has(featureId) && hasSavedParameters(ids, savedEndpoints.get(featureId))
-      );
+      return !isEqual(efforts[featureId] ?? {}, effectiveRecommendedEfforts[featureId] ?? {});
     })
   );
 };
@@ -100,7 +134,6 @@ export const useModelSettingsForm = (): ModelSettingsForm => {
   const { features: registeredFeatures, isLoading: isFeaturesLoading } = useRegisteredFeatures();
   const { data: settingsData, isLoading: isSettingsLoading } = useInferenceSettings();
   const { mutateAsync: saveSettings, isLoading: isSaving } = useSaveInferenceSettings();
-
   const isLoading = isFeaturesLoading || isSettingsLoading;
 
   const sections = useMemo((): FeatureSection[] => {
@@ -129,8 +162,8 @@ export const useModelSettingsForm = (): ModelSettingsForm => {
     return Array.from(sectionMap.values());
   }, [registeredFeatures]);
 
-  const recommendedEndpointsById = useMemo(
-    () => new Map(registeredFeatures.map((f) => [f.featureId, f.recommendedEndpoints])),
+  const featureDefaultsById = useMemo(
+    () => new Map<string, FeatureDefaults>(registeredFeatures.map((f) => [f.featureId, f])),
     [registeredFeatures]
   );
 
@@ -140,12 +173,24 @@ export const useModelSettingsForm = (): ModelSettingsForm => {
         sections.flatMap(({ children }) =>
           children.map((f): [string, string[]] => [
             f.featureId,
-            [...getEffectiveEndpoints(f, recommendedEndpointsById)],
+            [...getEffectiveEndpoints(f, featureDefaultsById)],
           ])
         )
       ),
-    [sections, recommendedEndpointsById]
+    [sections, featureDefaultsById]
   );
+
+  const effectiveRecommendedEfforts = useMemo<FeatureEfforts>(() => {
+    const featureById = new Map(registeredFeatures.map((f) => [f.featureId, f]));
+    return Object.fromEntries(
+      sections.flatMap(({ children }) =>
+        children.map((f): [string, EndpointEfforts] => [
+          f.featureId,
+          getEffectiveRecommendedEfforts(f, featureById),
+        ])
+      )
+    );
+  }, [sections, registeredFeatures]);
 
   const savedEndpoints = useMemo<SavedEndpoints>(
     () =>
@@ -186,11 +231,11 @@ export const useModelSettingsForm = (): ModelSettingsForm => {
       sections.flatMap(({ children }) =>
         children.map((f): [string, string[]] => [
           f.featureId,
-          savedMap.get(f.featureId) ?? [...getEffectiveEndpoints(f, recommendedEndpointsById)],
+          savedMap.get(f.featureId) ?? [...getEffectiveEndpoints(f, featureDefaultsById)],
         ])
       )
     );
-  }, [savedMap, sections, recommendedEndpointsById]);
+  }, [savedMap, sections, featureDefaultsById]);
 
   const [assignments, setAssignments] = useState<Assignments>(defaultAssignments);
 
@@ -198,26 +243,58 @@ export const useModelSettingsForm = (): ModelSettingsForm => {
     setAssignments(defaultAssignments);
   }, [defaultAssignments]);
 
-  const invalidEndpointIds = useMemo(
-    () => new Set<string>(settingsData?.invalidEndpoints ?? []),
-    [settingsData]
+  const defaultEfforts = useMemo(
+    (): FeatureEfforts =>
+      Object.fromEntries(
+        sections.flatMap(({ children }) =>
+          children.map((f): [string, EndpointEfforts] => {
+            const saved = savedMap.has(f.featureId) ? savedEndpoints.get(f.featureId) : undefined;
+            return [
+              f.featureId,
+              saved ? getSavedEfforts(saved) : (effectiveRecommendedEfforts[f.featureId] ?? {}),
+            ];
+          })
+        )
+      ),
+    [sections, savedMap, savedEndpoints, effectiveRecommendedEfforts]
   );
+
+  const [efforts, setEfforts] = useState<FeatureEfforts>(defaultEfforts);
+
+  useEffect(() => {
+    setEfforts(defaultEfforts);
+  }, [defaultEfforts]);
+
+  const invalidEndpointIdsByTaskType = useMemo(() => {
+    const idsByTaskType = new Map<InferenceTaskType, Set<string>>();
+    for (const { id, taskType } of settingsData?.invalidEndpoints ?? []) {
+      idsByTaskType.set(taskType, (idsByTaskType.get(taskType) ?? new Set()).add(id));
+    }
+    return idsByTaskType;
+  }, [settingsData]);
 
   const dirtyFeatureIds = useMemo<ReadonlySet<string>>(() => {
     const ids = new Set<string>();
     for (const [featureId, currentIds] of Object.entries(assignments)) {
       const defaults = defaultAssignments[featureId];
-      if (!defaults || !arraysEqual(currentIds, defaults)) {
+      const hasChangedEndpoints = !defaults || !arraysEqual(currentIds, defaults);
+      const hasChangedEfforts = !isEqual(efforts[featureId] ?? {}, defaultEfforts[featureId] ?? {});
+      if (hasChangedEndpoints || hasChangedEfforts) {
         ids.add(featureId);
       }
     }
     return ids;
-  }, [assignments, defaultAssignments]);
+  }, [assignments, defaultAssignments, efforts, defaultEfforts]);
 
   const isDirty = dirtyFeatureIds.size > 0;
 
   const updateEndpoints = useCallback((featureId: string, endpointIds: string[]) => {
     setAssignments((prev) => ({ ...prev, [featureId]: endpointIds }));
+    setEfforts((prev) => ({ ...prev, [featureId]: pick(prev[featureId], endpointIds) }));
+  }, []);
+
+  const updateEfforts = useCallback((featureId: string, endpointEfforts: EndpointEfforts) => {
+    setEfforts((prev) => ({ ...prev, [featureId]: endpointEfforts }));
   }, []);
 
   const reset = useCallback(() => {
@@ -227,19 +304,19 @@ export const useModelSettingsForm = (): ModelSettingsForm => {
   const save = useCallback(async () => {
     const changed = getChangedAssignments(
       assignments,
+      efforts,
       registeredFeatures,
-      recommendedEndpointsById,
-      savedEndpoints,
-      dirtyFeatureIds
+      featureDefaultsById,
+      effectiveRecommendedEfforts
     );
-    await saveSettings({ features: toApiFormat(changed, savedEndpoints) });
+    await saveSettings({ features: toApiFormat(changed, efforts) });
   }, [
     saveSettings,
     assignments,
+    efforts,
     registeredFeatures,
-    recommendedEndpointsById,
-    savedEndpoints,
-    dirtyFeatureIds,
+    featureDefaultsById,
+    effectiveRecommendedEfforts,
   ]);
 
   return {
@@ -247,12 +324,15 @@ export const useModelSettingsForm = (): ModelSettingsForm => {
     isSaving,
     isDirty,
     assignments,
+    efforts,
     effectiveRecommendedEndpoints,
+    effectiveRecommendedEfforts,
     sections,
-    invalidEndpointIds,
+    invalidEndpointIdsByTaskType,
     hasSavedObject,
     dirtyFeatureIds,
     updateEndpoints,
+    updateEfforts,
     save,
     reset,
   };

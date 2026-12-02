@@ -83,7 +83,9 @@ const defaultFormState = {
   isSaving: false,
   isDirty: false,
   assignments: { child_1: ['ep-1'] },
+  efforts: {},
   effectiveRecommendedEndpoints: { child_1: ['ep-1'] },
+  effectiveRecommendedEfforts: {},
   sections: [
     {
       featureId: 'search',
@@ -94,10 +96,11 @@ const defaultFormState = {
       children: [childFeature],
     },
   ],
-  invalidEndpointIds: new Set<string>(),
+  invalidEndpointIdsByTaskType: new Map(),
   hasSavedObject: {} as Record<string, boolean>,
   dirtyFeatureIds: new Set<string>() as ReadonlySet<string>,
   updateEndpoints: jest.fn(),
+  updateEfforts: jest.fn(),
   save: jest.fn().mockResolvedValue(undefined),
   reset: jest.fn(),
 };
@@ -556,6 +559,32 @@ describe('ModelSettings', () => {
       expect(callout).toBeInTheDocument();
       expect(callout).toHaveTextContent('Deprecated Model');
       expect(screen.queryByTestId('eolModelsCallout')).not.toBeInTheDocument();
+    });
+
+    it('warns about a deprecated decision model assigned to a decision feature', () => {
+      const decisionFeature: InferenceFeatureConfig = {
+        ...childFeature,
+        featureId: 'decision_child',
+        taskType: 'decision',
+      };
+      mockUseConnectors.mockImplementation((taskType?: string) => ({
+        data: taskType === 'decision' ? [deprecatedConnector] : [gaConnector],
+        isLoading: false,
+      }));
+      mockUseModelSettingsForm.mockReturnValue({
+        ...defaultFormState,
+        assignments: { decision_child: ['ep-dep'] },
+        sections: [{ ...defaultFormState.sections[0], children: [decisionFeature] }],
+      });
+
+      render(
+        <Wrapper>
+          <ModelSettings />
+        </Wrapper>
+      );
+
+      expect(mockUseConnectors).toHaveBeenCalledWith('decision');
+      expect(screen.getByTestId('deprecatedModelsCallout')).toHaveTextContent('Deprecated Model');
     });
 
     it('renders the danger callout when an EOL connector is assigned to a feature', () => {

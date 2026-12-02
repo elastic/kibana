@@ -81,15 +81,12 @@ import { registerCasesWorkflowEventBridge } from './workflows/triggers/event_bri
 import { CasesWorkflowRunService } from './workflows/execution/service';
 import { initUiSettings } from './ui_settings';
 
-export class CasePlugin
-  implements
-    Plugin<
-      CasesServerSetup,
-      CasesServerStart,
-      CasesServerSetupDependencies,
-      CasesServerStartDependencies
-    >
-{
+export class CasePlugin implements Plugin<
+  CasesServerSetup,
+  CasesServerStart,
+  CasesServerSetupDependencies,
+  CasesServerStartDependencies
+> {
   private readonly caseConfig: ConfigType;
   private readonly logger: Logger;
   private readonly kibanaVersion: PluginInitializerContext['env']['packageInfo']['version'];
@@ -155,6 +152,7 @@ export class CasePlugin
       // backfill within budget. See the config schema.
       resetTaskTimeoutMinutes: this.caseConfig.analyticsV2.resetTaskTimeoutMinutes,
       resetPageDelayMs: this.caseConfig.analyticsV2.resetPageDelayMs,
+      incrementalIdEnabled: this.caseConfig.incrementalId.enabled,
     });
     this.casesAnalyticsV2Service.setup({ core, taskManager: plugins.taskManager });
 
@@ -204,7 +202,10 @@ export class CasePlugin
           plugins.taskManager,
           this.caseConfig.incrementalId,
           this.logger,
-          plugins.usageCollection
+          plugins.usageCollection,
+          this.caseConfig.analyticsV2.enabled
+            ? this.casesAnalyticsV2Service?.getWriter()
+            : undefined
         );
       }
 

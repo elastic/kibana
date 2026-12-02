@@ -8,6 +8,7 @@
 import { conflict, notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
+import { getMemoryChangedMessage, getMemoryNotEnabledMessage } from './error_messages';
 import { MAX_KEYWORD_LENGTH } from '../../common';
 import { MemoryVersionConflictError } from '../memory/page_store';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
@@ -45,7 +46,7 @@ export const deleteMemoryPageRoute = createNightshiftInvestigationsServerRoute({
     }),
   }),
   handler: async ({ request, params, context, getMemoryPageStore, isMemoryEnabled }) => {
-    if (!isMemoryEnabled()) throw notFound('Semantic Memory is not enabled');
+    if (!isMemoryEnabled()) throw notFound(getMemoryNotEnabledMessage());
 
     const store = getMemoryPageStore(request);
     const { version } = params.body;
@@ -59,7 +60,7 @@ export const deleteMemoryPageRoute = createNightshiftInvestigationsServerRoute({
       );
     } catch (err) {
       if (err instanceof MemoryVersionConflictError) {
-        throw conflict('The memory changed while you were reviewing it. Reload and try again.');
+        throw conflict(getMemoryChangedMessage());
       }
       throw err;
     }

@@ -13,7 +13,11 @@ import pLimit from 'p-limit';
 
 import type { IClusterClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { AuthenticatedUser } from '@kbn/core-security-common';
-import { extractApiKeyIdFromAuthzHeader } from '@kbn/core-security-server';
+import {
+  extractApiKeyIdFromAuthzHeader,
+  HTTPAuthorizationHeader,
+  isUiamCredential,
+} from '@kbn/core-security-server';
 import type {
   CheckUserProfilesPrivilegesResponse,
   UserProfileBulkGetParams,
@@ -25,6 +29,10 @@ import type {
 } from '@kbn/security-plugin-types-server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
+import {
+  createUiamApiKeyProfileIdResolver,
+  type UiamApiKeyProfileIdResolver,
+} from './uiam_api_key_profile_id_resolver';
 import type { UserProfileGrant } from './user_profile_grant';
 import type {
   SecurityLicense,
@@ -36,6 +44,7 @@ import type { AuthorizationServiceSetupInternal } from '../authorization';
 import { getDetailedErrorMessage, getErrorStatusCode } from '../errors';
 import { securityTelemetry } from '../otel/instrumentation';
 import { getPrintableSessionId, type Session } from '../session_management';
+import type { UiamServicePublic } from '../uiam';
 
 const KIBANA_DATA_ROOT = 'kibana';
 const ACTIVATION_MAX_RETRIES = 10;
@@ -62,6 +71,17 @@ export interface UserProfileServiceStartInternal extends UserProfileServiceStart
    * @param data Application data to be written (merged with existing data).
    */
   update<D extends UserProfileData>(uid: string, data: D): Promise<void>;
+
+  /**
+   * Resolves the profile ID of the user who created the API key a request carries: a Stack key
+   * through Elasticsearch, and a UIAM key through UIAM. Unlike `getCurrentProfileId`, it reads only
+   * the key, never a session or the user bound to a fake request.
+   * @param request The request that carries the API key.
+   * @returns The profile ID, or `undefined` when the request carries no API key, the key no longer
+   *   authenticates or can't read itself, or no user created it.
+   * @throws When the lookup fails for any other reason.
+   */
+  getApiKeyProfileId(request: KibanaRequest): Promise<string | undefined>;
 }
 
 export interface UserProfileServiceSetupParams {
@@ -73,6 +93,8 @@ export interface UserProfileServiceStartParams {
   clusterClient: IClusterClient;
   session: PublicMethodsOf<Session>;
   getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
+  /** Only present when UIAM is enabled. */
+  uiam?: UiamServicePublic;
 }
 
 function parseUserProfile<D extends UserProfileData>(
@@ -119,6 +141,9 @@ interface GetCurrentTelemetry {
 
 interface ResolvedCurrentUserProfileId {
   profileId?: string;
+  // Set when `profileId` was derived from the creator of a UIAM API key instead of read from a profile, so the
+  // profile may not exist yet: `getCurrent` returns `null` for it, as for an Elasticsearch API key without one.
+  profileIdIsDerived?: boolean;
   sessionId?: string;
   // Only set when the profile was resolved via Basic auth activation, since activation returns the full profile.
   // `getCurrent` uses it to avoid a redundant `getUserProfile` re-fetch; `getCurrentProfileId` ignores it.
@@ -132,6 +157,7 @@ interface ResolvedCurrentUserProfileId {
 export class UserProfileService {
   private authz?: AuthorizationServiceSetupInternal;
   private license?: SecurityLicense;
+  private resolveUiamApiKeyProfileId?: UiamApiKeyProfileIdResolver;
   constructor(private readonly logger: Logger) {}
 
   setup({ authz, license }: UserProfileServiceSetupParams) {
@@ -139,7 +165,15 @@ export class UserProfileService {
     this.license = license;
   }
 
-  start({ clusterClient, session, getCurrentUser }: UserProfileServiceStartParams) {
+  start({ clusterClient, session, getCurrentUser, uiam }: UserProfileServiceStartParams) {
+    this.resolveUiamApiKeyProfileId =
+      uiam &&
+      createUiamApiKeyProfileIdResolver({
+        uiam,
+        clusterClient,
+        logger: this.logger,
+      });
+
     return {
       activate: this.activate.bind(this, clusterClient),
       getCurrent: this.getCurrent.bind(this, clusterClient, session, getCurrentUser),
@@ -150,6 +184,7 @@ export class UserProfileService {
         getCurrentUser
       ),
       bulkGet: this.bulkGet.bind(this, clusterClient),
+      getApiKeyProfileId: this.getApiKeyProfileId.bind(this, clusterClient),
       update: this.update.bind(this, clusterClient),
       suggest: this.suggest.bind(this, clusterClient),
     } as UserProfileServiceStartInternal;
@@ -309,58 +344,108 @@ export class UserProfileService {
   }
 
   /**
-   * Retrieves the user profile ID from an API key authenticated request by retrieving the API Key itself.
+   * Retrieves the user profile ID from an API key authenticated request. A UIAM API key is resolved through UIAM, which
+   * derives the ID from the key's creator, and any other key by retrieving the API key itself. The API key lookup retries
+   * transient 404 errors before failing.
    * @param clusterClient The cluster client
    * @param request The HTTP request
-   * @returns The profile ID if found, undefined when the caller legitimately has none
-   * @throws If the API key lookup keeps failing, since that leaves the caller's identity unknown
-   * rather than proving they have no profile.
+   * @returns The profile ID if found, and whether it was derived from the creator of a UIAM API key
    */
   private async getCurrentUserProfileIdViaApiKey(
     clusterClient: IClusterClient,
     request: UserProfileGetCurrentParams['request']
+  ): Promise<Pick<ResolvedCurrentUserProfileId, 'profileId' | 'profileIdIsDerived'>> {
+    const isUiamApiKey = this.isUiamApiKeyRequest(request);
+    if (isUiamApiKey) {
+      try {
+        return {
+          profileId: await this.resolveUiamApiKeyProfileId?.(request),
+          profileIdIsDerived: true,
+        };
+      } catch (error) {
+        this.logger.error(
+          `Failed to resolve the creator of a UIAM API key for user profile retrieval: ${getDetailedErrorMessage(
+            error
+          )}`
+        );
+        return {};
+      }
+    }
+
+    try {
+      return {
+        profileId: await this.getApiKeyProfileId(clusterClient, request),
+        profileIdIsDerived: false,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Failed to retrieve API key for user profile retrieval: ${getDetailedErrorMessage(error)}`
+      );
+      throw error;
+    }
+  }
+
+  /**
+   * See {@link UserProfileServiceStartInternal} for documentation.
+   */
+  private async getApiKeyProfileId(
+    clusterClient: IClusterClient,
+    request: KibanaRequest
   ): Promise<string | undefined> {
+    // Elasticsearch authenticates UIAM API keys but can't look them up (`with_profile_uid`), so
+    // those are resolved through UIAM instead.
+    if (this.isUiamApiKeyRequest(request)) {
+      return await this.resolveUiamApiKeyProfileId?.(request);
+    }
+
     const id = extractApiKeyIdFromAuthzHeader(request.headers.authorization);
     if (!id) {
       this.logger.debug(`Failed to decode API key ID from Authorization header.`);
-      return undefined;
+      return;
     }
 
     let lookupRetriesLeft = API_KEY_LOOKUP_MAX_RETRIES;
     do {
       try {
-        const response = await clusterClient.asScoped(request).asCurrentUser.security.getApiKey({
-          with_profile_uid: true,
-          id,
-        });
-
-        if (response.api_keys && response.api_keys.length > 0) {
-          return response.api_keys[0].profile_uid;
+        const { api_keys: apiKeys } = await clusterClient
+          .asScoped(request)
+          .asCurrentUser.security.getApiKey({ with_profile_uid: true, id });
+        if (!apiKeys || apiKeys.length === 0) {
+          this.logger.debug(
+            `No API keys were returned from query, cannot retrieve associated profile id.`
+          );
+          return;
+        }
+        return apiKeys[0].profile_uid;
+      } catch (error) {
+        const statusCode = getErrorStatusCode(error);
+        if (statusCode === 401) {
+          this.logger.debug(`The API key no longer authenticates, cannot retrieve profile id.`);
+          return;
         }
 
-        this.logger.debug(
-          `No API keys were returned from query, cannot retrieve associated profile id.`
-        );
-        return undefined;
-      } catch (error) {
-        const detailedErrorMessage = getDetailedErrorMessage(error);
-        // The key authenticated this very request, so a 404 only means the write that created it
-        // isn't visible to the search `GET _security/api_key` runs over `.security` yet.
-        if (getErrorStatusCode(error) !== 404) {
-          this.logger.error(
-            `Failed to retrieve API key for user profile retrieval: ${detailedErrorMessage}`
+        if (statusCode === 403) {
+          this.logger.warn(
+            `API key cannot read itself to retrieve its profile id: ${getDetailedErrorMessage(error)}`
           );
+          return;
+        }
+
+        if (statusCode !== 404) {
           throw error;
         }
 
         lookupRetriesLeft--;
         this.logger.debug(
-          `API key is not searchable yet (retries left: ${lookupRetriesLeft}): ${detailedErrorMessage}`
+          `API key is not searchable yet (retries left: ${lookupRetriesLeft}): ${getDetailedErrorMessage(
+            error
+          )}`
         );
-
         if (lookupRetriesLeft === 0) {
           this.logger.error(
-            `Failed to retrieve API key for user profile retrieval, max retries exceeded: ${detailedErrorMessage}`
+            `Failed to retrieve API key for user profile retrieval, max retries exceeded: ${getDetailedErrorMessage(
+              error
+            )}`
           );
           throw error;
         }
@@ -374,8 +459,20 @@ export class UserProfileService {
       );
     } while (lookupRetriesLeft > 0);
 
-    // This should be unreachable code, unless we have a bug in retry handling logic.
     throw new Error('Failed to retrieve API key for user profile retrieval, max retries exceeded.');
+  }
+
+  /**
+   * Whether a request carries a UIAM API key that UIAM can resolve.
+   */
+  private isUiamApiKeyRequest(request: KibanaRequest) {
+    const authorization = HTTPAuthorizationHeader.parseFromRequest(request);
+    return (
+      !!this.resolveUiamApiKeyProfileId &&
+      !!authorization &&
+      authorization.scheme.toLowerCase() === 'apikey' &&
+      isUiamCredential(authorization)
+    );
   }
 
   private recordGetCurrentSuccess(params: GetCurrentTelemetry) {
@@ -445,6 +542,7 @@ export class UserProfileService {
     }
 
     let profileId: string | undefined;
+    let profileIdIsDerived: boolean | undefined;
     let sessionId: string | undefined;
     let activatedProfile: UserProfileWithSecurity | undefined;
     let profileActivationRequired: boolean | undefined;
@@ -502,7 +600,10 @@ export class UserProfileService {
           `Request to get current user profile is authenticated via API key [fake=${!!fakeRequestProfileResolution}].`
         );
         try {
-          profileId = await this.getCurrentUserProfileIdViaApiKey(clusterClient, request);
+          ({ profileId, profileIdIsDerived } = await this.getCurrentUserProfileIdViaApiKey(
+            clusterClient,
+            request
+          ));
         } catch (error) {
           recordFailure({
             profileActivationRequired,
@@ -516,6 +617,7 @@ export class UserProfileService {
 
     return {
       profileId,
+      profileIdIsDerived,
       sessionId,
       activatedProfile,
       telemetry: {
@@ -547,7 +649,7 @@ export class UserProfileService {
       return null;
     }
 
-    const { profileId, sessionId, activatedProfile, telemetry } = resolved;
+    const { profileId, profileIdIsDerived, sessionId, activatedProfile, telemetry } = resolved;
 
     // It is not possible to select/filter profile data when activating, so unless the dataPath is empty,
     // we will need to re-fetch the profile like in the other cases (session, API key).
@@ -583,6 +685,13 @@ export class UserProfileService {
 
     if (body.profiles.length === 0) {
       this.recordGetCurrentFailure(telemetry);
+      if (profileIdIsDerived) {
+        this.logger.debug(
+          `The user profile for the current user${requestDescriptor} has not been created yet.`
+        );
+        return null;
+      }
+
       this.logger.error(`The user profile for the current user${requestDescriptor} is not found.`);
       throw new Error(`User profile is not found.`);
     }

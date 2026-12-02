@@ -1971,7 +1971,7 @@ groups:
       - setting: "courier:customRequestPreference"
         id: courier-customrequestpreference
         description: |
-          [Request preference](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-search#operation-search-preference) to use when `courier:setRequestPreference` uses `custom`.
+          [Request preference](https://www.elastic.co/docs/api/elasticsearch/operation/operation-search#operation-search-preference) to use when `courier:setRequestPreference` uses `custom`.
         datatype: string
         default: _local
         applies_to:
@@ -1985,7 +1985,7 @@ groups:
       - setting: "courier:maxConcurrentShardRequests"
         id: courier-maxconcurrentshardrequests
         description: |
-          Controls the [max_concurrent_shard_requests](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-msearch) setting used for `_msearch` requests sent by {{product.kibana}}. Set to 0 to disable this config and use the {{product.elasticsearch}} default.
+          Controls the [max_concurrent_shard_requests](https://www.elastic.co/docs/api/elasticsearch/operation/operation-msearch) setting used for `_msearch` requests sent by {{product.kibana}}. Set to 0 to disable this config and use the {{product.elasticsearch}} default.
         datatype: int
         default: 0
         applies_to:
@@ -2036,7 +2036,7 @@ groups:
         description: |
           Turns on [AlertZero](docs-content://solutions/security/alertzero/index.md) in the space. AlertZero Workers triage alerts, hunt for threats, tune detection rules, and investigate attacks in the background, then bring you the proposed actions that need a person to decide.
 
-          AlertZero works only in spaces that use the Security solution view. After you turn on this setting, open **AlertZero** to select which Workers to run. Turning the setting off hides AlertZero in the space but doesn't turn off its Workers. For the requirements and steps, refer to [Set up AlertZero](docs-content://solutions/security/alertzero/set-up-alertzero.md).
+          AlertZero works in spaces that use the Security solution view and in spaces that use Classic navigation. After you turn on this setting, open **AlertZero** to select which Workers to run. Turning the setting off hides AlertZero in the space but doesn't turn off its Workers. For the requirements and steps, refer to [Set up AlertZero](docs-content://solutions/security/alertzero/set-up-alertzero.md).
         datatype: bool
         default: false
         applies_to:

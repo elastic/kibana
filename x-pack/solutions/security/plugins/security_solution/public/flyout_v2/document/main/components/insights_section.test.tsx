@@ -61,8 +61,19 @@ jest.mock('./correlations_overview', () => ({
   ),
 }));
 jest.mock('./prevalence_overview', () => ({
-  PrevalenceOverview: ({ onShowPrevalenceDetails }: { onShowPrevalenceDetails: () => void }) => (
-    <button type="button" data-test-subj="prevalenceOverviewMock" onClick={onShowPrevalenceDetails}>
+  PrevalenceOverview: ({
+    onShowPrevalenceDetails,
+    isLoadingInvestigationFields,
+  }: {
+    onShowPrevalenceDetails: () => void;
+    isLoadingInvestigationFields?: boolean;
+  }) => (
+    <button
+      type="button"
+      data-test-subj="prevalenceOverviewMock"
+      data-loading-investigation-fields={String(isLoadingInvestigationFields)}
+      onClick={onShowPrevalenceDetails}
+    >
       {'Show prevalence'}
     </button>
   ),
@@ -86,7 +97,7 @@ const createMockHit = (flattened: DataTableRecord['flattened']): DataTableRecord
     raw: { _id: '1', _index: 'test', _source: {} },
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const alertMockHit = createMockHit({
   'event.kind': 'signal',
@@ -136,20 +147,21 @@ describe('InsightsSection', () => {
   const history = createMemoryHistory();
   const mockOpenSystemFlyout = jest.fn();
 
-  const renderInsightsSection = (hit = alertMockHit) =>
-    render(
-      <IntlProvider locale="en">
-        <Provider store={store}>
-          <Router history={history}>
-            <InsightsSection
-              hit={hit}
-              renderCellActions={mockRenderCellActions}
-              onAlertUpdated={onAlertUpdated}
-            />
-          </Router>
-        </Provider>
-      </IntlProvider>
-    );
+  const insightsSection = (hit = alertMockHit) => (
+    <IntlProvider locale="en">
+      <Provider store={store}>
+        <Router history={history}>
+          <InsightsSection
+            hit={hit}
+            renderCellActions={mockRenderCellActions}
+            onAlertUpdated={onAlertUpdated}
+          />
+        </Router>
+      </Provider>
+    </IntlProvider>
+  );
+
+  const renderInsightsSection = (hit = alertMockHit) => render(insightsSection(hit));
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -161,6 +173,7 @@ describe('InsightsSection', () => {
           field_names: ['host.name'],
         },
       },
+      isSettled: true,
     } as unknown as ReturnType<typeof useRuleWithFallback>);
     mockGetColumns.mockReturnValue([]);
     mockOpenSystemFlyout.mockReturnValue({ onClose: Promise.resolve(), close: jest.fn() });
@@ -182,6 +195,68 @@ describe('InsightsSection', () => {
 
     expect(getByTestId(`${INSIGHTS_SECTION_TEST_ID}Header`)).toHaveTextContent(
       INSIGHTS_SECTION_TITLE
+    );
+  });
+
+  it('is collapsed by default when nothing is stored', () => {
+    renderInsightsSection();
+
+    expect(mockUseExpandSection).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultValue: false })
+    );
+  });
+
+  it('makes prevalence wait for the rule, so the investigation fields are known before it queries', () => {
+    mockUseRuleWithFallback.mockReturnValue({
+      rule: null,
+      isSettled: false,
+    } as unknown as ReturnType<typeof useRuleWithFallback>);
+
+    const { getByTestId } = renderInsightsSection();
+
+    expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
+      'data-loading-investigation-fields',
+      'true'
+    );
+  });
+
+  it('keeps prevalence waiting while a cached rule is being revalidated, so it does not query with outdated fields', () => {
+    mockUseRuleWithFallback.mockReturnValue({
+      rule: { investigation_fields: { field_names: ['host.name'] } },
+      isSettled: false,
+    } as unknown as ReturnType<typeof useRuleWithFallback>);
+
+    const { getByTestId, rerender } = renderInsightsSection();
+
+    expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
+      'data-loading-investigation-fields',
+      'true'
+    );
+
+    mockUseRuleWithFallback.mockReturnValue({
+      rule: { investigation_fields: { field_names: ['host.name', 'user.name'] } },
+      isSettled: true,
+    } as unknown as ReturnType<typeof useRuleWithFallback>);
+    // a new hit reference makes the memoized section render again
+    rerender(insightsSection({ ...alertMockHit }));
+
+    expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
+      'data-loading-investigation-fields',
+      'false'
+    );
+  });
+
+  it('lets prevalence query once the rule is settled', () => {
+    mockUseRuleWithFallback.mockReturnValue({
+      rule: { investigation_fields: { field_names: ['host.name'] } },
+      isSettled: true,
+    } as unknown as ReturnType<typeof useRuleWithFallback>);
+
+    const { getByTestId } = renderInsightsSection();
+
+    expect(getByTestId('prevalenceOverviewMock')).toHaveAttribute(
+      'data-loading-investigation-fields',
+      'false'
     );
   });
 

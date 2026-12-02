@@ -88,6 +88,16 @@ export class QueueTimeoutError extends ReportingError {
 }
 
 /**
+ * The report's export type is not registered or is disabled, so the job cannot run.
+ */
+export class ExportTypeUnavailableError extends ReportingError {
+  static code = 'export_type_unavailable_error' as const;
+  public get code(): string {
+    return ExportTypeUnavailableError.code;
+  }
+}
+
+/**
  * An unknown error has occurred. See details.
  */
 export class UnknownError extends ReportingError {
@@ -165,6 +175,14 @@ export class ReportingSavedObjectNotFoundError extends ReportingError {
   static code = 'reporting_saved_object_not_found_error' as const;
   public get code(): string {
     return ReportingSavedObjectNotFoundError.code;
+  }
+}
+
+/** Caused by the user's job params, so it is a user error. */
+export class CsvMissingIndexPatternError extends ReportingError {
+  static code = 'csv_missing_index_pattern_error' as const;
+  public get code(): string {
+    return CsvMissingIndexPatternError.code;
   }
 }
 

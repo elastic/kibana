@@ -6,12 +6,8 @@
  */
 
 import type { SharePluginStart } from '@kbn/share-plugin/public';
-import {
-  getStatesFromKbnUrl,
-  hashedItemStore,
-  setStateToKbnUrl,
-} from '@kbn/kibana-utils-plugin/public';
-import { mockStorage } from '@kbn/kibana-utils-plugin/public/storage/hashed_item_store/mock';
+import { getStatesFromKbnUrl, hashedItemStore, setStateToKbnUrl } from '@kbn/kibana-utils-browser';
+import { StubBrowserStorage } from '@kbn/test-jest-helpers';
 import { appLocatorGetLocationCommon } from '@kbn/discover-plugin/common/app_locator_get_location';
 import { createProfileStateRegistry } from '@kbn/discover-plugin/common/context_awareness';
 import {
@@ -24,6 +20,8 @@ import {
   DISCOVER_CONTINUATION_MAX_REDIRECT_URL_LENGTH,
 } from './discover_urls';
 import { THREAT_REPORTS_INDEX_PATTERN } from './esql_queries';
+
+const mockStorage = new StubBrowserStorage();
 
 describe('buildAlertDetailsUrl', () => {
   const identityPrepend = (path: string) => path;
@@ -204,7 +202,7 @@ describe('buildDiscoverEsqlUrl continuation (useHash)', () => {
           get: (id: string) => (id === 'DISCOVER_APP_LOCATOR' ? { getRedirectUrl } : undefined),
         },
       },
-    } as unknown as SharePluginStart);
+    }) as unknown as SharePluginStart;
 
   it('forwards the query, the absolute range and useHash, with no columns', () => {
     const getRedirectUrl = jest.fn().mockReturnValue('/app/r?l=DISCOVER_APP_LOCATOR');

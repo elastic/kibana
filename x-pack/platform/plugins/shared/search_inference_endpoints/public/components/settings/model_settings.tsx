@@ -12,6 +12,7 @@ import { AppHeader } from '@kbn/app-header';
 import { BottomBar } from '@kbn/management-settings-components-form';
 import type { AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
+import { DECISION_TASK_TYPE } from '@kbn/inference-common';
 import type { Location } from 'history';
 import { useHistory } from 'react-router-dom';
 import { NO_DEFAULT_MODEL } from '../../../common/constants';
@@ -29,8 +30,10 @@ import { useInferenceCapabilities } from '../../hooks/use_inference_capabilities
 import { useUsageTracker } from '../../contexts/usage_tracker_context';
 import { EventType } from '../../analytics/constants';
 import { getModelStatus, isModelDeprecated } from '../../utils/eis_utils';
-import { EisModelStatus, type EndpointDeprecationInfo } from '../../types';
+import { EisModelStatus, type EndpointDeprecationInfo, type EndpointEfforts } from '../../types';
 import { ModelsCallout } from './models_callout';
+
+const NO_EFFORTS: EndpointEfforts = {};
 
 export const ModelSettings: React.FC = () => {
   const {
@@ -38,12 +41,15 @@ export const ModelSettings: React.FC = () => {
     isSaving: isFeatureSaving,
     isDirty: isFeatureDirty,
     assignments,
+    efforts,
     effectiveRecommendedEndpoints,
+    effectiveRecommendedEfforts,
     sections,
-    invalidEndpointIds,
+    invalidEndpointIdsByTaskType,
     hasSavedObject,
     dirtyFeatureIds,
     updateEndpoints,
+    updateEfforts,
     save: saveFeatures,
     reset: resetFeatures,
   } = useModelSettingsForm();
@@ -59,15 +65,23 @@ export const ModelSettings: React.FC = () => {
   const { enableAi, featureSpecificModels } = defaultModelState;
   const defaultModelValidation = useDefaultModelValidation(defaultModelState);
   const { data: connectors, isLoading: connectorsLoading } = useConnectors();
+  const { data: decisionConnectors } = useConnectors(DECISION_TASK_TYPE);
+  const invalidEndpointIds = useMemo(
+    () => [...new Set([...invalidEndpointIdsByTaskType.values()].flatMap((ids) => [...ids]))],
+    [invalidEndpointIdsByTaskType]
+  );
+  const allConnectors = useMemo(
+    () => [...(connectors ?? []), ...(decisionConnectors ?? [])],
+    [connectors, decisionConnectors]
+  );
   const {
     services: { application, http },
   } = useKibana();
   const { canManage } = useInferenceCapabilities();
   const usageTracker = useUsageTracker();
   const deprecatedEndpointsMap: Map<string, EndpointDeprecationInfo> = useMemo(() => {
-    if (connectorsLoading || !connectors) return new Map();
     return new Map(
-      connectors
+      allConnectors
         .filter((connector) => isModelDeprecated(connector.metadata))
         .map((connector) => [
           connector.connectorId,
@@ -78,7 +92,7 @@ export const ModelSettings: React.FC = () => {
           },
         ])
     );
-  }, [connectors, connectorsLoading]);
+  }, [allConnectors]);
   const [deprecatedAssignedModels, eolAssignedModels] = useMemo(() => {
     const eolModels = new Set<string>();
     const deprecatedModels = new Set<string>();
@@ -281,7 +295,7 @@ export const ModelSettings: React.FC = () => {
             <EuiSpacer size="l" />
           </>
         )}
-        {showFeatureSections && invalidEndpointIds.size > 0 && (
+        {showFeatureSections && invalidEndpointIds.length > 0 && (
           <>
             <KbnDangerCallout
               title={i18n.translate(
@@ -298,7 +312,7 @@ export const ModelSettings: React.FC = () => {
                   defaultMessage:
                     'The following endpoints could not be found: {endpointList}. Features using these endpoints may not work as expected.',
                   values: {
-                    endpointList: [...invalidEndpointIds].join(', '),
+                    endpointList: invalidEndpointIds.join(', '),
                   },
                 }
               )}
@@ -387,12 +401,16 @@ export const ModelSettings: React.FC = () => {
                       endpointIds: assignments[f.featureId] ?? f.recommendedEndpoints,
                       effectiveRecommendedEndpoints:
                         effectiveRecommendedEndpoints[f.featureId] ?? f.recommendedEndpoints,
+                      efforts: efforts[f.featureId] ?? NO_EFFORTS,
+                      effectiveRecommendedEfforts:
+                        effectiveRecommendedEfforts[f.featureId] ?? NO_EFFORTS,
                       feature: f,
                       hasSavedObject: hasSavedObject[f.featureId] ?? false,
                       isFeatureDirty: dirtyFeatureIds.has(f.featureId),
                     }))}
                     onEndpointsChange={updateEndpoints}
-                    invalidEndpointIds={invalidEndpointIds}
+                    onEffortsChange={updateEfforts}
+                    invalidEndpointIdsByTaskType={invalidEndpointIdsByTaskType}
                     deprecatedEndpointsMap={deprecatedEndpointsMap}
                     isBeta={section.isBeta}
                     isTechPreview={section.isTechPreview}

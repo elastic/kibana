@@ -195,6 +195,11 @@ export interface ServerlessOptions extends EsClusterExecOptions, BaseOptions {
    * (UIAM accepts PT1M to PT5M, default PT5M). Shorten it to exercise token renewal in tests.
    */
   uiamEphemeralTokenExpiration?: string;
+  /**
+   * ISO-8601 lifetime of session access tokens issued by UIAM. The minimum is PT1M,
+   * and the default is PT1H. Shorten this lifetime to exercise token renewal in tests.
+   */
+  uiamAccessTokenExpiration?: string;
   /** Configuration for a linked project in Cross Project Search (CPS) mode */
   linkedProject?: { projectId: string; port: number };
 }
@@ -263,6 +268,10 @@ export function getSharedServerlessParams(nameSuffix = ''): string[] {
 
     '--net',
     'elastic',
+
+    // Lets the nodes reach services on the host, such as a local EIS relay.
+    '--add-host',
+    'host.docker.internal:host-gateway',
 
     '--env',
     'path.repo=/objectstore',
@@ -528,6 +537,22 @@ export async function maybePullDockerImage(log: ToolingLog, image: string) {
     return;
   }
 
+  try {
+    await pullDockerImage(log, image);
+  } catch (error) {
+    // Without access to the registry (offline, or a River sandbox whose images were pulled during
+    // the image bake and which holds no registry credential), a local copy is still usable.
+    if (await isDockerImageAvailableLocally(image)) {
+      log.warning(
+        `Could not pull ${image}; using the local copy, which may be older than the registry's.`
+      );
+      return;
+    }
+    throw error;
+  }
+}
+
+async function pullDockerImage(log: ToolingLog, image: string) {
   await pRetry(
     async () => {
       await execa('docker', ['pull', image], {
@@ -552,7 +577,7 @@ ${message}`;
           }
         }
 
-        log.warning('Docker pull failed, error not retriable. Exiting.');
+        log.warning('Docker pull failed, error not retriable.');
         throw error;
       },
     }
@@ -877,10 +902,13 @@ export async function setupServerlessVolumes(
   }
 
   const resourceFileOverrides: Record<string, string> = resources
-    ? (Array.isArray(resources) ? resources : [resources]).reduce((acc, filePath) => {
-        acc[basename(filePath)] = resolve(process.cwd(), filePath);
-        return acc;
-      }, {} as Record<string, string>)
+    ? (Array.isArray(resources) ? resources : [resources]).reduce(
+        (acc, filePath) => {
+          acc[basename(filePath)] = resolve(process.cwd(), filePath);
+          return acc;
+        },
+        {} as Record<string, string>
+      )
     : {};
 
   const tierSpecificRolesFileExists = (filePath: string): boolean => {
@@ -1042,6 +1070,7 @@ async function startServerlessContainers(
       ? getUiamContainers({
           includeOAuth: options.uiamOAuth,
           ephemeralTokenExpiration: options.uiamEphemeralTokenExpiration,
+          accessTokenExpiration: options.uiamAccessTokenExpiration,
         }).map(({ image }) => setupDockerImage({ log, image }))
       : []),
   ]);
@@ -1078,6 +1107,7 @@ async function startServerlessContainers(
     for (const container of getUiamContainers({
       includeOAuth: options.uiamOAuth,
       ephemeralTokenExpiration: options.uiamEphemeralTokenExpiration,
+      accessTokenExpiration: options.uiamAccessTokenExpiration,
     })) {
       nodeNames.push(await runUiamContainer(log, container));
     }

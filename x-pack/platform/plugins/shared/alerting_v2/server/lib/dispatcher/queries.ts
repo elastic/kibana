@@ -5,7 +5,16 @@
  * 2.0.
  */
 
-import { esql, type EsqlRequest } from '@elastic/esql';
+import {
+  Builder,
+  esql,
+  isList,
+  isParamLiteral,
+  Walker,
+  type ComposerQuery,
+  type ESQLAstExpression,
+  type EsqlRequest,
+} from '@elastic/esql';
 import { ALERT_ACTIONS_DATA_STREAM, ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import type { AlertEventType } from '../../resources/datastreams/alert_events';
 import type { Alert, ActionGroup, ActionGroupId } from './types';
@@ -27,7 +36,7 @@ export const ESQL_QUERY_ROW_LIMIT = 10_000;
  * Rows are told apart by `type` / `action_type` rather than `_index LIKE`, which returns 0 rows
  * before `STATS`. See: https://github.com/elastic/elasticsearch/issues/146318
  *
- * No `_source` or `data` is read: HydrateAlertDataStep (`getAlertDataQueries`) fetches it for
+ * No `_source` or `data` is read: HydrateAlertDataStep (`getAlertDataQuery`) fetches it for
  * the surviving dispatchable alerts only, at most `ESQL_QUERY_ROW_LIMIT`, rather than for the
  * whole multi-million-row window. See: https://github.com/elastic/rna-program/issues/838
  *
@@ -151,8 +160,48 @@ type PairComponents =
   | { kind: 'internal'; groupHash: string; ruleId: string }
   | { kind: 'external'; groupHash: string; spaceId: string; source: string };
 
-const toUniqueString = (values: readonly string[]) =>
-  [...new Set(values)].map((value) => esql.str(value));
+// IN-list values keyed by the name of their `IN (?name)` placeholder.
+type InLists = Readonly<Record<string, readonly string[]>>;
+
+// The `esql` tag prints interpolated values and re-parses the whole statement, which blocks the
+// event loop for hundreds of milliseconds at budget-sized lists; splicing literal nodes into the
+// composed AST keeps the lists out of the parser. Every placeholder must have a list and every
+// list a placeholder: a leftover `?name` is an unbound parameter that Elasticsearch rejects.
+/** Replaces each `IN (?name)` placeholder with the unique `lists[name]` strings. */
+export const toRequestWithInLists = (query: ComposerQuery, lists: InLists): EsqlRequest => {
+  const valuesByName = new Map(Object.entries(lists));
+  const placeholders = Walker.matchAll(query.ast, { type: 'literal', literalType: 'param' });
+
+  const targets = placeholders.map((placeholder) => {
+    const name = isParamLiteral(placeholder) ? String(placeholder.value) : '';
+    const values = valuesByName.get(name);
+    if (values === undefined) {
+      throw new Error(`Placeholder "?${name}" has no IN list values`);
+    }
+    if (values.length === 0) {
+      throw new Error(`IN list "?${name}" is empty`);
+    }
+    const list = Walker.parent(query.ast, placeholder);
+    if (!isList(list) || list.subtype !== 'tuple' || list.values.length !== 1) {
+      throw new Error(`Placeholder "?${name}" must be the only element of an IN list`);
+    }
+    return { name, list, values };
+  });
+
+  const placeholderNames = new Set(targets.map(({ name }) => name));
+  for (const name of valuesByName.keys()) {
+    if (!placeholderNames.has(name)) {
+      throw new Error(`IN list "?${name}" has no placeholder in the query`);
+    }
+  }
+
+  for (const { list, values } of targets) {
+    list.values = [...new Set(values)].map((value): ESQLAstExpression =>
+      Builder.expression.literal.string(value)
+    );
+  }
+  return query.toRequest();
+};
 
 // Narrows the scan to indexed columns so ES can push the filter down instead of scanning the whole
 // data stream. group_hash is repeated per branch, not factored out (`group_hash AND (a OR b)`):
@@ -165,36 +214,42 @@ const buildSuppressionsPreFilter = (
     const entry = componentsByPairKey.get(key);
     return entry ? [entry] : [];
   });
+  const internalComponents = components.flatMap((c) => (c.kind === 'internal' ? [c] : []));
+  const externalComponents = components.flatMap((c) => (c.kind === 'external' ? [c] : []));
 
-  const internalGroupHashes = toUniqueString(
-    components.flatMap((c) => (c.kind === 'internal' ? [c.groupHash] : []))
-  );
-  const ruleIds = toUniqueString(
-    components.flatMap((c) => (c.kind === 'internal' ? [c.ruleId] : []))
-  );
-  const externalGroupHashes = toUniqueString(
-    components.flatMap((c) => (c.kind === 'external' ? [c.groupHash] : []))
-  );
-  const spaceIds = toUniqueString(
-    components.flatMap((c) => (c.kind === 'external' ? [c.spaceId] : []))
-  );
-  const sources = toUniqueString(
-    components.flatMap((c) => (c.kind === 'external' ? [c.source] : []))
-  );
-
-  const internal = ruleIds.length
-    ? esql.exp`group_hash IN (${internalGroupHashes}) AND rule_id IN (${ruleIds})`
+  const internal = internalComponents.length
+    ? {
+        expression: esql.exp`group_hash IN (?internal_group_hashes) AND rule_id IN (?rule_ids)`,
+        lists: {
+          internal_group_hashes: internalComponents.map(({ groupHash }) => groupHash),
+          rule_ids: internalComponents.map(({ ruleId }) => ruleId),
+        },
+      }
     : undefined;
-  const external = sources.length
-    ? esql.exp`group_hash IN (${externalGroupHashes}) AND space_id IN (${spaceIds}) AND source IN (${sources})`
+  const external = externalComponents.length
+    ? {
+        expression: esql.exp`group_hash IN (?external_group_hashes) AND space_id IN (?space_ids) AND source IN (?sources)`,
+        lists: {
+          external_group_hashes: externalComponents.map(({ groupHash }) => groupHash),
+          space_ids: externalComponents.map(({ spaceId }) => spaceId),
+          sources: externalComponents.map(({ source }) => source),
+        },
+      }
     : undefined;
 
-  if (internal && external) return esql.exp`${internal} OR ${external}`;
+  if (internal && external) {
+    return {
+      expression: esql.exp`${internal.expression} OR ${external.expression}`,
+      lists: { ...internal.lists, ...external.lists },
+    };
+  }
   // Unreachable in practice: chunks are never empty and every chunk key has components.
   return (
     internal ??
-    external ??
-    esql.exp`group_hash IN (${toUniqueString(components.map((c) => c.groupHash))})`
+    external ?? {
+      expression: esql.exp`group_hash IN (?group_hashes)`,
+      lists: { group_hashes: components.map(({ groupHash }) => groupHash) },
+    }
   );
 };
 
@@ -210,10 +265,8 @@ export const getAlertSuppressionsQueries = (alerts: readonly Alert[]): EsqlReque
   const alertIds = [...new Set(alerts.map(({ alert_id: alertId }) => alertId))];
 
   return chunkInClauseLiterals(alertIds).map((chunk) => {
-    return esql`FROM ${ALERT_ACTIONS_DATA_STREAM}
-      | WHERE alert_id IN (${toUniqueString(
-        chunk
-      )}) AND action_type IN ("ack", "unack", "deactivate", "activate")
+    const query = esql`FROM ${ALERT_ACTIONS_DATA_STREAM}
+      | WHERE alert_id IN (?alert_ids) AND action_type IN ("ack", "unack", "deactivate", "activate")
       | EVAL ${SUBJECT_EVAL}
       | WHERE subject IS NOT NULL
       | STATS
@@ -229,7 +282,9 @@ export const getAlertSuppressionsQueries = (alerts: readonly Alert[]): EsqlReque
           false
         )
       | KEEP rule_id, group_hash, alert_id, should_suppress, last_ack_action, last_lifecycle_action, source, space_id
-      | LIMIT ${ESQL_QUERY_ROW_LIMIT}`.toRequest();
+      | LIMIT ${ESQL_QUERY_ROW_LIMIT}`;
+
+    return toRequestWithInLists(query, { alert_ids: chunk });
   });
 };
 
@@ -286,13 +341,13 @@ export const getSeriesSuppressionsQueries = (alerts: readonly Alert[]): EsqlRequ
     (chunk) => {
       const preFilter = buildSuppressionsPreFilter(chunk, componentsByPairKey);
 
-      return esql`FROM ${ALERT_ACTIONS_DATA_STREAM}
-        | WHERE ${preFilter}
+      const query = esql`FROM ${ALERT_ACTIONS_DATA_STREAM}
+        | WHERE ${preFilter.expression}
         | WHERE alert_id IS NULL AND action_type IN ("snooze", "unsnooze")
         | EVAL ${SUBJECT_EVAL}
         | WHERE subject IS NOT NULL
         | EVAL _pair_key = CONCAT(subject, ${PAIR_SEPARATOR}, group_hash)
-        | WHERE _pair_key IN (${toUniqueString(chunk)})
+        | WHERE _pair_key IN (?pair_keys)
         | EVAL _snooze_action = CASE(
             action_type == "unsnooze", "unsnooze",
             action_type == "snooze" AND (expiry IS NULL OR expiry > ${minLastEventTimestamp}::datetime), "snooze",
@@ -306,7 +361,9 @@ export const getSeriesSuppressionsQueries = (alerts: readonly Alert[]): EsqlRequ
           BY subject, group_hash
         | EVAL should_suppress = last_snooze_action == "snooze"
         | KEEP rule_id, group_hash, should_suppress, last_snooze_action, source, space_id
-        | LIMIT ${ESQL_QUERY_ROW_LIMIT}`.toRequest();
+        | LIMIT ${ESQL_QUERY_ROW_LIMIT}`;
+
+      return toRequestWithInLists(query, { ...preFilter.lists, pair_keys: chunk });
     }
   );
 };
@@ -317,11 +374,13 @@ export const getLastNotifiedTimestampsQueries = (
   actionGroupIds: ActionGroupId[]
 ): EsqlRequest[] => {
   return chunkInClauseLiterals(actionGroupIds).map((chunk) => {
-    return esql`FROM ${ALERT_ACTIONS_DATA_STREAM}
-      | WHERE action_type == "notified" AND action_group_id IN (${toUniqueString(chunk)})
+    const query = esql`FROM ${ALERT_ACTIONS_DATA_STREAM}
+      | WHERE action_type == "notified" AND action_group_id IN (?action_group_ids)
       | STATS last_notified = MAX(@timestamp), alert_status = LAST(alert_status, @timestamp) BY action_group_id
       | KEEP action_group_id, last_notified, alert_status
-      | LIMIT ${ESQL_QUERY_ROW_LIMIT}`.toRequest();
+      | LIMIT ${ESQL_QUERY_ROW_LIMIT}`;
+
+    return toRequestWithInLists(query, { action_group_ids: chunk });
   });
 };
 
@@ -340,24 +399,30 @@ export const getLastNotifiedTimestampsQueries = (
 // LAST(data_json, @timestamp) picks the same event the scan reported as
 // last_event_timestamp = MAX(@timestamp), so `data` matches the alert's other fields.
 //
-// Returns one request per chunk (see ESQL_IN_CLAUSE_LITERAL_BUDGET_BYTES). Safe to concat:
-// STATS aggregates by alert_id.
-export const getAlertDataQueries = (
+// Builds a single request without chunking: the caller must pass ids that fit the statement
+// budget, i.e. one chunk of `chunkInClauseLiterals` or a slice of it. Safe to concat: STATS
+// aggregates by alert_id.
+export interface TimestampBounds {
+  gte: string;
+  lte: string;
+}
+
+export const getAlertDataQuery = (
   alertIds: readonly string[],
-  { gte, lte }: { gte: string; lte: string }
-): EsqlRequest[] => {
-  return chunkInClauseLiterals(alertIds).map((chunk) => {
-    return esql`FROM ${ALERT_EVENTS_DATA_STREAM} METADATA _source
-        | WHERE type == ${ALERT_EVENT_TYPE}
-            AND alert.id IN (${toUniqueString(chunk)})
-            AND @timestamp >= ${gte}::datetime
-            AND @timestamp <= ${lte}::datetime
-        | EVAL alert_id = alert.id, data_json = JSON_EXTRACT(_source, "$.data")
-        | DROP _source
-        | STATS data_json = LAST(data_json, @timestamp) BY alert_id
-        | KEEP alert_id, data_json
-        | LIMIT ${ESQL_QUERY_ROW_LIMIT}`.toRequest();
-  });
+  { gte, lte }: TimestampBounds
+): EsqlRequest => {
+  const query = esql`FROM ${ALERT_EVENTS_DATA_STREAM} METADATA _source
+      | WHERE type == ${ALERT_EVENT_TYPE}
+          AND alert.id IN (?alert_ids)
+          AND @timestamp >= ${gte}::datetime
+          AND @timestamp <= ${lte}::datetime
+      | EVAL alert_id = alert.id, data_json = JSON_EXTRACT(_source, "$.data")
+      | DROP _source
+      | STATS data_json = LAST(data_json, @timestamp) BY alert_id
+      | KEEP alert_id, data_json
+      | LIMIT ${ESQL_QUERY_ROW_LIMIT}`;
+
+  return toRequestWithInLists(query, { alert_ids: alertIds });
 };
 
 // Returns one request per chunk (see ALREADY_NOTIFIED_IN_CLAUSE_LITERAL_BUDGET_BYTES). The group
@@ -385,15 +450,18 @@ export const getAlreadyNotifiedQueries = (groups: readonly ActionGroup[]): EsqlR
       const pair = pairsByKey.get(key);
       return pair ? [pair] : [];
     });
-    const groupIds = toUniqueString(pairs.map(({ groupId }) => groupId));
-    const alertIds = toUniqueString(pairs.map(({ alertId }) => alertId));
-
-    return esql`FROM ${ALERT_ACTIONS_DATA_STREAM}
-        | WHERE action_type == "notified" AND action_group_id IN (${groupIds}) AND alert_id IN (${alertIds})
+    const query = esql`FROM ${ALERT_ACTIONS_DATA_STREAM}
+        | WHERE action_type == "notified" AND action_group_id IN (?action_group_ids) AND alert_id IN (?alert_ids)
         | EVAL _pair_key = CONCAT(action_group_id, ${PAIR_SEPARATOR}, alert_id)
-        | WHERE _pair_key IN (${toUniqueString(chunk)})
+        | WHERE _pair_key IN (?pair_keys)
         | STATS notified_through = MAX(last_series_event_timestamp) BY action_group_id, alert_id
         | KEEP action_group_id, alert_id, notified_through
-        | LIMIT ${ESQL_QUERY_ROW_LIMIT}`.toRequest();
+        | LIMIT ${ESQL_QUERY_ROW_LIMIT}`;
+
+    return toRequestWithInLists(query, {
+      action_group_ids: pairs.map(({ groupId }) => groupId),
+      alert_ids: pairs.map(({ alertId }) => alertId),
+      pair_keys: chunk,
+    });
   });
 };
