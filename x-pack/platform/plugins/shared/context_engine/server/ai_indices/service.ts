@@ -54,7 +54,7 @@ const withoutLegacyEdges = (dreaming: StoredDreamingConfig): AiIndexDreamingConf
 
 /** Resolves the identity a pre-upgrade document carries implicitly, in its `_id` and its absence of a space. */
 const toAiIndexDocument = (
-  { dreaming, ...source }: StoredAiIndexDocument,
+  { dreaming, memory_enabled: _legacyMemoryEnabled, ...source }: StoredAiIndexDocument,
   docId: string
 ): AiIndexDocument => ({
   ...source,
@@ -70,7 +70,6 @@ const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
     feedback_analysis: document.feedback_analysis,
   }),
   ...(document.dreaming !== undefined && { dreaming: document.dreaming }),
-  ...(document.memory_enabled !== undefined && { memory_enabled: document.memory_enabled }),
   managed: document.managed ?? false,
   dest: document.dest,
   automations: document.automations,
@@ -87,19 +86,10 @@ const mergeManagedAiIndex = (
 ): AiIndexDocument => ({
   ...document,
   dest: registration.dest,
-  memory_enabled: registration.memory_enabled,
 });
 
-const withoutIgnoredProperties = ({
-  memory_enabled: _memoryEnabled,
-  ...properties
-}: AiIndexProperties): AiIndexProperties => properties;
-
-const keptFields = (
-  existing: AiIndexDocument | undefined
-): Pick<AiIndexDocument, 'dreaming' | 'memory_enabled'> => ({
+const keptFields = (existing: AiIndexDocument | undefined): Pick<AiIndexDocument, 'dreaming'> => ({
   ...(existing?.dreaming !== undefined && { dreaming: existing.dreaming }),
-  ...(existing?.memory_enabled !== undefined && { memory_enabled: existing.memory_enabled }),
 });
 
 const ADD_AUTOMATION_CONFLICT_RETRIES = 2;
@@ -184,7 +174,7 @@ export class AiIndexService {
     await this.writeDocument(
       aiIndexId,
       spaceId,
-      { ...withoutIgnoredProperties(properties), id: aiIndexId, space: spaceId, managed: false },
+      { ...properties, id: aiIndexId, space: spaceId, managed: false },
       undefined
     );
   }
@@ -211,7 +201,7 @@ export class AiIndexService {
       aiIndexId,
       spaceId,
       {
-        ...withoutIgnoredProperties(properties),
+        ...properties,
         ...keptFields(existing?.document),
         id: aiIndexId,
         space: spaceId,
@@ -244,7 +234,7 @@ export class AiIndexService {
       aiIndexId,
       spaceId,
       {
-        ...withoutIgnoredProperties(properties),
+        ...properties,
         ...keptFields(existing?.document),
         id: aiIndexId,
         space: spaceId,
