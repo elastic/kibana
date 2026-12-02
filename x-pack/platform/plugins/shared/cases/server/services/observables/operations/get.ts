@@ -24,9 +24,10 @@ import type {
   ObservablesPageItem,
   ObservablesPreview,
 } from '../types';
-import type { PreviewAggregations } from '../utils';
+import type { CaseIdsAggregations, PreviewAggregations } from '../utils';
 import {
   assertSizeInRange,
+  buildCaseIdsAggregations,
   buildPreviewAggregations,
   buildSort,
   caseObservablesQuery,
@@ -38,6 +39,7 @@ import {
   OLDEST_FIRST,
   throwOnErrors,
   toObservable,
+  valuePrefixQuery,
 } from '../utils';
 
 /** Hits one search reads when it walks every match. */
@@ -176,9 +178,7 @@ export class ObservableGetter {
         }
 
         if (search != null && search.length > 0) {
-          filters.push({
-            prefix: { [observableField('value')]: { value: search, case_insensitive: true } },
-          });
+          filters.push(valuePrefixQuery(search));
         }
 
         const response = await this.search({
@@ -196,6 +196,46 @@ export class ObservableGetter {
           })),
           total: getTotal(response.hits.total),
         };
+      }
+    );
+  }
+
+  /**
+   * The ids of up to `size` cases in the request's space holding an object whose value starts with
+   * `prefix`, ignoring case, the cases holding the most matches first. Only objects of `owners`
+   * match when it is given, so none do when it is empty.
+   */
+  public async findCaseIdsByValuePrefix({
+    prefix,
+    owners,
+    size,
+  }: {
+    prefix: string;
+    owners?: string[];
+    size: number;
+  }): Promise<string[]> {
+    if (prefix.length === 0 || owners?.length === 0) {
+      return [];
+    }
+
+    return logged(
+      this.context.log,
+      `find up to ${size} cases by the start of an observable value`,
+      async () => {
+        const response = await this.search<CaseIdsAggregations>({
+          size: 0,
+          query: {
+            bool: {
+              filter: [
+                valuePrefixQuery(prefix),
+                ...(owners != null ? [{ terms: { [observableField('owner')]: owners } }] : []),
+              ],
+            },
+          },
+          aggs: buildCaseIdsAggregations(size),
+        });
+
+        return (response.aggregations?.refs.cases.caseIds.buckets ?? []).map(({ key }) => key);
       }
     );
   }
