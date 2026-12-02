@@ -142,7 +142,8 @@ const countSkippedEvidence = (evidence: CaseEvidence[]): CaseSkippedEvidence => 
  * Projects the stored signal for the judge: a denylist, because strategies other than Known failures
  * have other `details`. An entity named by the source's id takes the source's title when there is
  * one, which `details` then does not repeat. The value, its unit and `details.value_is` become one
- * `measure`. `details.ki_id` and `details.linked_feature_ids` stay: the judge's tools take them.
+ * `measure`. `details.ki_id` moves to the `ki_id` of the evidence item (E1); `details.linked_feature_ids`
+ * stays: the judge's tools take it.
  */
 const toSignalView = (signal: CaseSignal): CaseSignalView => {
   const {
@@ -176,7 +177,7 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
     entity,
     details,
   } = data;
-  const { value_is: valueIs, source_title: sourceTitle, ...otherDetails } = details;
+  const { value_is: valueIs, source_title: sourceTitle, ki_id: _kiId, ...otherDetails } = details;
   const titleNamesEntity =
     entity.type === 'source' && entity.name === sourceId && typeof sourceTitle === 'string';
   return {

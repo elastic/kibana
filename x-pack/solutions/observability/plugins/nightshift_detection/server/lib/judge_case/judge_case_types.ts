@@ -44,8 +44,8 @@ type KeptDataField = 'title' | 'description' | 'importance' | 'entity' | 'strate
  * when it has one, the `strategy` and its own `details`. The query is `evidence[0].query`, and the
  * engine's ids and internals are left out. An entity named by an id is
  * given the source's title (which `details.source_title` then no longer repeats). `details` is as
- * stored, whatever the strategy; `details.ki_id` and `details.linked_feature_ids` stay for the
- * judge's tools.
+ * stored, whatever the strategy, except that `details.ki_id` is the `ki_id` of the evidence item
+ * E1; `details.linked_feature_ids` stays for the judge's tools.
  */
 export type CaseSignalView = Omit<CaseSignal, DroppedSignalField | 'data'> &
   Pick<CaseSignal['data'], KeptDataField> & {

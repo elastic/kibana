@@ -268,7 +268,6 @@ describe('buildCase', () => {
         strategy: 'known_failures',
         details: {
           check: 'lasting_rise',
-          ki_id: 'ki-timeouts',
           linked_feature_ids: ['f1'],
           p_value: 0.001,
           source_title: 'Checkout logs',
