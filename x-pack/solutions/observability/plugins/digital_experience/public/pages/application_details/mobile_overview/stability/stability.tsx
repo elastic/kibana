@@ -50,13 +50,14 @@ export function Stability({
       data-test-subj="digitalExperienceMobileStability"
       testSubjPrefix="digitalExperienceMobileStability"
     >
-      {({ points, histogram }) => (
+      {({ points, totals, histogram }) => (
         <EuiFlexGrid columns={2} gutterSize="m">
           {Object.values(FREEZE_KINDS).map((kind) => (
             <EuiFlexItem key={kind}>
               <FreezesChart
                 kind={kind}
                 points={points}
+                total={totals[kind]}
                 histogram={histogram}
                 onTimeRangeSelect={setTimeRange}
               />

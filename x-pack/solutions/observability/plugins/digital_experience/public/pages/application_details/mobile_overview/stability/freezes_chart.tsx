@@ -16,7 +16,7 @@ import {
   Tooltip,
   type TooltipProps,
 } from '@elastic/charts';
-import { useEuiTheme } from '@elastic/eui';
+import { EuiText, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useElasticChartsTheme } from '@kbn/charts-theme';
 import type { FreezeKind } from '../../../../../common/mobile/fields';
@@ -72,19 +72,33 @@ const SERIES_NAMES: Readonly<Record<FreezeKind, string>> = {
   }),
 };
 
+/** The freezes of the kind in the range, e.g. "898 ANRs"; `formatted` is `count` as displayed. */
+const totalLabel = (kind: FreezeKind, count: number, formatted: string): string =>
+  kind === 'anr'
+    ? i18n.translate('xpack.digitalExperience.mobile.freezes.anrTotal', {
+        defaultMessage: '{count, plural, one {{formatted} ANR} other {{formatted} ANRs}}',
+        values: { count, formatted },
+      })
+    : i18n.translate('xpack.digitalExperience.mobile.freezes.hangTotal', {
+        defaultMessage: '{count, plural, one {{formatted} hang} other {{formatted} hangs}}',
+        values: { count, formatted },
+      });
+
 const CHART_TEST_SUBJECTS: Readonly<Record<FreezeKind, string>> = {
   anr: 'digitalExperienceMobileAnrsChart',
   hang: 'digitalExperienceMobileHangsChart',
 };
 
-/** The freezes of one kind per bucket, as bars. */
+/** The freezes of one kind per bucket, as bars, with their total in the range in the header. */
 export function FreezesChart({
   kind,
   points,
+  total,
   histogram,
   onTimeRangeSelect,
 }: Pick<MobileFreezesResponse, 'points'> & {
   kind: FreezeKind;
+  total: number;
   histogram: HistogramBuckets;
   onTimeRangeSelect: TimeRangeSelect;
 }) {
@@ -110,7 +124,14 @@ export function FreezesChart({
       data-test-subj={CHART_TEST_SUBJECTS[kind]}
       title={CHART_TITLES[kind]}
       tooltip={CHART_TOOLTIPS[kind]}
-      hasData={points.some((point) => point[kind] > 0)}
+      titleAppend={
+        total > 0 ? (
+          <EuiText size="s" color="subdued" data-test-subj="digitalExperienceMobileFreezesTotal">
+            {totalLabel(kind, total, formatNumber(total))}
+          </EuiText>
+        ) : null
+      }
+      hasData={total > 0}
       emptyMessage={CHART_EMPTY_MESSAGES[kind]}
     >
       <Chart size={CHART_SIZE}>

@@ -64,9 +64,10 @@ describe('Stability', () => {
     expect(screen.getByRole('heading', { name: 'Stability' })).toBeInTheDocument();
     expect(screen.getAllByTestId('freezesChart')).toHaveLength(2);
     expect(jest.mocked(FreezesChart).mock.calls.map(([props]) => props)).toEqual(
-      ['anr', 'hang'].map((kind) => ({
+      (['anr', 'hang'] as const).map((kind) => ({
         kind,
         points: FREEZES.points,
+        total: FREEZES.totals[kind],
         histogram: FREEZES.histogram,
         onTimeRangeSelect: setTimeRange,
       }))

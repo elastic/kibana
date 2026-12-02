@@ -45,11 +45,15 @@ const POINTS: MobileFreezesResponse['points'] = [
   { timestamp: 2 * HOUR, anr: 1, hang: 0 },
 ];
 
+const totalOf = (kind: FreezeKind, points: MobileFreezesResponse['points']) =>
+  points.reduce((sum, point) => sum + point[kind], 0);
+
 const renderChart = (kind: FreezeKind, points = POINTS) =>
   render(
     <FreezesChart
       kind={kind}
       points={points}
+      total={totalOf(kind, points)}
       histogram={{ interval: { value: 3600, unit: 's' }, start: 0, end: 3 * HOUR }}
       onTimeRangeSelect={jest.fn()}
     />,
@@ -90,6 +94,7 @@ describe('FreezesChart', () => {
       <FreezesChart
         kind="anr"
         points={POINTS}
+        total={totalOf('anr', POINTS)}
         histogram={{ interval: { value: 3600, unit: 's' }, start: 0, end: 3 * HOUR }}
         onTimeRangeSelect={jest.fn()}
       />
@@ -107,6 +112,15 @@ describe('FreezesChart', () => {
     });
   });
 
+  it.each([
+    ['anr', '4 ANRs'],
+    ['hang', '1 hang'],
+  ] as const)('heads the %s chart with its total in the range, %s', (kind, total) => {
+    renderChart(kind);
+
+    expect(screen.getByTestId('digitalExperienceMobileFreezesTotal')).toHaveTextContent(total);
+  });
+
   it('says there were none when its kind has no freezes, e.g. hangs on an Android-only app', () => {
     renderChart('hang', [
       { timestamp: 0, anr: 3, hang: 0 },
@@ -114,6 +128,7 @@ describe('FreezesChart', () => {
     ]);
 
     expect(screen.getByText('No hangs in the time range and filters.')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileFreezesTotal')).toBeNull();
     expect(mockBars).toEqual([]);
   });
 });
