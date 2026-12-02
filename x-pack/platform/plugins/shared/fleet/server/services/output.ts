@@ -925,8 +925,11 @@ class OutputService {
     const { policiesWithFleetServer, policiesWithSynthetics } =
       await findPoliciesWithFleetServerOrSynthetics();
     const agentlessPolicies = await findAgentlessPolicies();
+    // Reassigning the data output of Fleet Server, Synthetics and agentless policies is a Fleet
+    // internal side effect, so it must use the internal client: the caller only holds the privilege
+    // to write the output, not the agent policies. Mirrors the update path in `validateTypeChanges`.
     await updateAgentPoliciesDataOutputId(
-      soClient,
+      appContextService.getInternalUserSOClientWithoutSpaceExtension(),
       esClient,
       data,
       data.is_default,

@@ -63,5 +63,8 @@ export default function ({ loadTestFile, getService }: FtrProviderContext) {
 
     // Raw /api/saved_objects access privileges
     loadTestFile(require.resolve('./saved_objects_privileges'));
+
+    // Sub-feature privilege side effects (internal-client writes on route actions)
+    loadTestFile(require.resolve('./privilege_side_effects'));
   });
 }

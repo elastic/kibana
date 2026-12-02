@@ -984,9 +984,13 @@ export async function cancelAgentAction(
     );
     if (unenrollPolicyIds.length > 0) {
       const esClientForPolicy = appContextService.getInternalUserESClient();
+      // Clearing unenroll_timeout is a Fleet internal side effect of the cancel, not a policy edit
+      // the caller requested: use the internal client, since `Agents: All` cannot write agent
+      // policies. The audit log written right below still records who cancelled.
+      const soClientForPolicy = appContextService.getInternalUserSOClientWithoutSpaceExtension();
       for (const policyId of unenrollPolicyIds) {
         try {
-          await agentPolicyService.update(soClient, esClientForPolicy, policyId, {
+          await agentPolicyService.update(soClientForPolicy, esClientForPolicy, policyId, {
             unenroll_timeout: 0,
           });
           auditLoggingService.writeCustomAuditLog({

@@ -561,13 +561,25 @@ describe('Agent actions', () => {
       mockedAgentPolicyService.update = jest.fn().mockResolvedValue({});
 
       const soClient = savedObjectsClientMock.create();
+      // Clearing unenroll_timeout is a Fleet internal side effect of the cancel, so it must run on
+      // the internal client: a caller with only Agents: All cannot write agent policies. Asserting
+      // on the internal client, not the caller `soClient`, is the regression guard for the privilege
+      // narrowing — otherwise the update 403s, the error is only logged, and the cancel silently
+      // leaves the agents scheduled for unenroll.
+      const internalSoClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
       await cancelAgentAction(esClient, soClient, scheduledActionId);
 
       expect(mockedAgentPolicyService.update).toHaveBeenCalledWith(
-        soClient,
+        internalSoClient,
         expect.anything(),
         'policy-abc',
         { unenroll_timeout: 0 }
+      );
+      expect(mockedAgentPolicyService.update).not.toHaveBeenCalledWith(
+        soClient,
+        expect.anything(),
+        expect.anything(),
+        expect.anything()
       );
     });
 

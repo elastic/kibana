@@ -1279,6 +1279,63 @@ describe('Output Service', () => {
         );
       });
 
+      it('reassigns policy data outputs through the internal client, not the caller client', async () => {
+        // Creating a non-ES default output reassigns the data output of Fleet Server / Synthetics /
+        // agentless policies. That is a Fleet internal side effect: the caller only holds the
+        // privilege to write the output (Settings: All), not agent policies, so the reassignment
+        // must go through the internal client or it 403s. Regression guard for the privilege
+        // narrowing.
+        const soClient = getMockedSoClient({
+          defaultOutputId: 'output-test',
+        });
+        const internalSoClient = savedObjectsClientMock.create();
+        mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+          internalSoClient
+        );
+        mockedAppContextService.getEncryptedSavedObjectsSetup.mockReturnValue({
+          canEncrypt: true,
+        } as any);
+        mockedAgentPolicyService.list.mockResolvedValue(
+          mockedAgentPolicyWithFleetServerResolvedValue
+        );
+        mockedAgentPolicyService.hasFleetServerIntegration.mockReturnValue(true);
+        mockedPackagePolicyService.list.mockResolvedValue(
+          mockedPackagePolicyWithFleetServerResolvedValue
+        );
+        mockedAgentPolicyService.getByIds.mockResolvedValue(
+          (await mockedAgentPolicyWithFleetServerResolvedValue).items
+        );
+
+        await outputService.create(
+          soClient,
+          esClientMock,
+          {
+            is_default: true,
+            is_default_monitoring: false,
+            name: 'Test',
+            type: 'logstash',
+          },
+          { id: 'output-1' }
+        );
+
+        expect(mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension).toHaveBeenCalled();
+        expect(mockedAgentPolicyService.update).toHaveBeenCalledWith(
+          internalSoClient,
+          expect.anything(),
+          'fleet_server_policy',
+          { data_output_id: 'output-test' },
+          { force: false }
+        );
+        // the caller client is never used to write agent policies
+        expect(mockedAgentPolicyService.update).not.toHaveBeenCalledWith(
+          soClient,
+          expect.anything(),
+          expect.anything(),
+          expect.anything(),
+          expect.anything()
+        );
+      });
+
       it('should update synthetics policies with data_output_id=default_output_id if a new default logstash output is created', async () => {
         const soClient = getMockedSoClient({
           defaultOutputId: 'output-test',
