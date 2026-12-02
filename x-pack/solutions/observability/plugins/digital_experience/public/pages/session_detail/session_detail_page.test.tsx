@@ -758,6 +758,26 @@ describe('SessionDetailPage', () => {
     ).toHaveTextContent('1 frustration signal');
   });
 
+  it('gives the sessions of the list that have a replay a button that opens it with the player in focus', async () => {
+    mockDetail.mockResolvedValue(detail());
+    mockList.mockResolvedValue({
+      sessions: [
+        { ...listedSession('abcdef123456', 'jane@example.com'), hasReplay: true },
+        { ...listedSession('first111', 'sam@example.com'), hasReplay: false },
+      ],
+      total: 2,
+      page: 0,
+      perPage: 25,
+    });
+    renderPage();
+
+    const rail = await screen.findByTestId('digitalExperienceSessionsRail');
+    await within(rail).findByTestId('digitalExperienceSessionsRailItem-first111');
+    const buttons = within(rail).getAllByTestId('digitalExperienceSessionPlayReplay');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].getAttribute('href')).toMatch(/\/sessions\/abcdef123456\?.*focus=replay/);
+  });
+
   it('says a session without frustration signals was reported by EDOT Browser with detection', async () => {
     mockDetail.mockResolvedValue(detail());
     renderPage();

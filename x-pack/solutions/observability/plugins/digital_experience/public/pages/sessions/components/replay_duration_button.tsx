@@ -6,7 +6,7 @@
  */
 
 import React, { Suspense, useState } from 'react';
-import { EuiButton, EuiLoadingSpinner, EuiToolTip } from '@elastic/eui';
+import { EuiButton, EuiLoadingSpinner, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
@@ -95,6 +95,7 @@ export function ReplayDurationButton({
   sessionId,
   duration,
   href,
+  compact = false,
 }: {
   serviceName: string;
   sessionId: string;
@@ -102,12 +103,18 @@ export function ReplayDurationButton({
   duration: string;
   /** The session's page, with the player in focus. */
   href: string;
+  /**
+   * A smaller button for a list item, whose preview opens to the left of it, as such a list sits
+   * at the right edge of the page.
+   */
+  compact?: boolean;
 }) {
+  const { euiTheme } = useEuiTheme();
   const [snapshot, setSnapshot] = useState<ReplayThumbnailSnapshot | null>();
 
   return (
     <EuiToolTip
-      position="right"
+      position={compact ? 'left' : 'right'}
       css={{ '&&': { maxInlineSize: TOOLTIP_MAX_WIDTH_PX } }}
       content={
         <ReplayPreview
@@ -122,12 +129,25 @@ export function ReplayDurationButton({
         size="s"
         color="primary"
         iconType="play"
+        iconSize={compact ? 's' : 'm'}
+        minWidth={false}
+        css={
+          compact
+            ? {
+                blockSize: euiTheme.size.l,
+                paddingInline: euiTheme.size.s,
+                fontSize: euiTheme.size.m,
+              }
+            : undefined
+        }
         href={href}
         aria-label={playLabel(duration)}
         data-test-subj="digitalExperienceSessionPlayReplay"
         {...getEbtProps({
           action: DIGITAL_EXPERIENCE_EBT_ACTIONS.PLAY_REPLAY,
-          element: SESSIONS_EBT_ELEMENTS.PLAY_REPLAY_BUTTON,
+          element: compact
+            ? SESSIONS_EBT_ELEMENTS.RAIL_PLAY_REPLAY_BUTTON
+            : SESSIONS_EBT_ELEMENTS.PLAY_REPLAY_BUTTON,
         })}
       >
         {duration}

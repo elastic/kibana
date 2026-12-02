@@ -26,9 +26,10 @@ jest.mock('@kbn/session-replay-player', () => ({
 
 const SNAPSHOT = { viewport: { width: 800, height: 600 }, fullSnapshot: { type: 2 } };
 
-const renderButton = () =>
+const renderButton = (props: { compact?: boolean } = {}) =>
   render(
     <ReplayDurationButton
+      {...props}
       serviceName="shop"
       sessionId="s-1"
       duration="3m 20s"
@@ -54,6 +55,18 @@ describe('ReplayDurationButton', () => {
       '/app/digital_experience/shop/sessions/s-1?focus=replay'
     );
     expect(button).toHaveAccessibleName('Play the replay of this session, 3m 20s long');
+  });
+
+  it('names its own element in the compact variant, with the same link', () => {
+    renderButton({ compact: true });
+
+    const button = screen.getByTestId('digitalExperienceSessionPlayReplay');
+    expect(button).toHaveTextContent('3m 20s');
+    expect(button).toHaveAttribute(
+      'href',
+      '/app/digital_experience/shop/sessions/s-1?focus=replay'
+    );
+    expect(button).toHaveAttribute('data-ebt-element', 'sessionsRailPlayReplayButton');
   });
 
   it('reads nothing until it is hovered', () => {
