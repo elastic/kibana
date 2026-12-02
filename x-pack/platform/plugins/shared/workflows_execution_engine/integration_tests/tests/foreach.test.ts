@@ -261,6 +261,44 @@ steps:
       });
     });
 
+    it('should resolve steps.outerForeachStep.item when the template does not mention foreach', async () => {
+      const yaml = `
+consts:
+  outerForeachArray: '${outerArrayExpression}'
+steps:
+  - name: outerForeachStep
+    foreach: '{{consts.outerForeachArray}}'
+    type: foreach
+    steps:
+      - name: innerForeachStep
+        foreach: '{{inputs.innerArray}}'
+        type: foreach
+        steps:
+          - name: innerForeachChildConnectorStep
+            type: slack
+            connector-id: ${FakeConnectors.slack2.name}
+            with:
+              message: 'OuterItem: {{steps.outerForeachStep.item}}'
+`;
+      await workflowRunFixture.runWorkflow({
+        workflowYaml: yaml,
+        inputs: { innerArray },
+      });
+
+      outerArray.forEach((outerItem) => {
+        innerArray.forEach(() => {
+          expect(workflowRunFixture.unsecuredActionsClientMock.execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+              id: FakeConnectors.slack2.id,
+              params: {
+                message: `OuterItem: ${outerItem}`,
+              },
+            })
+          );
+        });
+      });
+    });
+
     it('should resolve steps.outerForeachStep.index and total in inner foreach child step', async () => {
       const yaml = `
 consts:

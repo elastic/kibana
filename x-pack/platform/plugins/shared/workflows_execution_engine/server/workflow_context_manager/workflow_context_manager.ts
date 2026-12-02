@@ -20,9 +20,9 @@ import { buildWorkflowRenderContext } from './build_workflow_context';
 import {
   analyzeConditionString,
   analyzeNodeReferences,
-  nodeMayReferenceVariables,
-  referencesContextRoot,
+  type StepReference,
 } from './extract_referenced_step_ids';
+import { loopInputExecutions, type OpenLoop, openLoops } from './open_loops';
 import {
   areParallelBranchesCompatible,
   buildStepIoContextId,
@@ -43,33 +43,38 @@ import type { WorkflowTemplatingEngine } from '../templating_engine';
 import { buildStepExecutionId, isTemplateExpression } from '../utils';
 import { isSerializedError } from '../utils/errors';
 
-/** Builds a read/write ref from a step execution's durable id and persisted scope. */
-const toStepIoRef = (exec: {
-  id: string;
-  stepId: string;
-  scopeStack?: readonly StackFrame[];
-}): StepIoRef => ({
+/** Builds a read ref from a step execution's durable id and persisted scope. */
+const toStepIoRef = (
+  exec: {
+    id: string;
+    stepId: string;
+    scopeStack?: readonly StackFrame[];
+  },
+  type: 'input' | 'output'
+): StepIoRef => ({
   executionId: exec.id,
   contextId: buildStepIoContextId(exec.stepId, exec.scopeStack ?? []),
-  type: 'output',
+  type,
 });
 
 /**
- * Resolves the step IO refs whose outputs must be loaded before the upcoming
+ * Resolves the step IO refs whose payloads must be loaded before the upcoming
  * context build for `node`. Combines:
  *
  * 1. Template-referenced steps (static analysis via `analyzeNodeReferences`).
- *    Falls back to all predecessors only when step analysis is ambiguous (`stepIds === null`).
+ *    A step contributes its input, its output, or both, matching the template.
+ *    Falls back to every predecessor output only when step analysis is ambiguous (`steps === null`).
  *    A node with no step references needs none, so nothing is fetched for it.
  * 2. All `data.set` executions — needed by `getVariables`, only when a context
  *    path reads `variables`.
  * 3. Steps named by `condition`, when a handler evaluates that string on this node.
- * 4. Inputs of open foreach and dynamic-parallel scopes, when a context path is
- *    rooted at `foreach`.
+ * 4. The loop document a foreach field names. `foreach.item` is the closest iteration
+ *    input, `foreach.items` is the closest foreach input, and `steps.<id>.item` or
+ *    `.items` is that named loop. `index` and `total` stay on the step record.
  *
  * Each ref carries `contextId` from the target execution's own `stepId` + `scopeStack`.
  * Open scope frames are not included: they have no output until they leave the stack.
- * Predecessor `steps.X.input` is not part of the public context; do not fetch inputs here.
+ * A template that names `steps.X.input` fetches that input. `error` stays on the step record.
  */
 export function resolveRehydrationTargets(
   node: GraphNodeUnion,
@@ -78,82 +83,51 @@ export function resolveRehydrationTargets(
   stackFrames?: readonly StackFrame[],
   condition?: string
 ): StepIoRef[] {
-  const byExecutionId = new Map<string, StepIoRef>();
+  const refs = new Map<string, StepIoRef>();
   const nodeRefs = analyzeNodeReferences(node);
   const conditionRefs = condition ? analyzeConditionString(condition) : undefined;
 
-  const addExecution = (exec: StepExecutionMetadata | undefined): void => {
-    if (exec) byExecutionId.set(exec.id, toStepIoRef(exec));
+  const addRef = (exec: StepExecutionMetadata | undefined, type: 'input' | 'output'): void => {
+    if (!exec) {
+      return;
+    }
+    refs.set(executionIoId(type, exec.id), toStepIoRef(exec, type));
   };
 
-  const addStepIds = (stepIds: ReadonlySet<string>): void => {
-    for (const stepId of stepIds) {
-      addExecution(state.getLatestStepExecution(stepId, stackFrames));
+  const addSteps = (steps: Readonly<Record<string, StepReference>>): void => {
+    for (const [stepId, reference] of Object.entries(steps)) {
+      const exec = state.getLatestStepExecution(stepId, stackFrames);
+      if (reference.output) {
+        addRef(exec, 'output');
+      }
+      if (reference.input) {
+        addRef(exec, 'input');
+      }
     }
   };
 
-  if (nodeRefs.stepIds === null || conditionRefs?.stepIds === null) {
+  if (nodeRefs.steps === null || conditionRefs?.steps === null) {
     for (const pred of predecessors) {
-      addExecution(state.getLatestStepExecution(pred.stepId, stackFrames));
+      addRef(state.getLatestStepExecution(pred.stepId, stackFrames), 'output');
     }
   }
-  if (nodeRefs.stepIds) addStepIds(nodeRefs.stepIds);
-  if (conditionRefs?.stepIds) addStepIds(conditionRefs.stepIds);
+  if (nodeRefs.steps) addSteps(nodeRefs.steps);
+  if (conditionRefs?.steps) addSteps(conditionRefs.steps);
 
   // `getVariables()` reads every `data.set` output, so those must be resident when the
   // node or the handler condition can read `variables`. Skipping them otherwise avoids
   // re-fetching (and thrashing the LRU with) a potentially huge set of outputs on every node run.
-  const conditionReadsVariables =
-    conditionRefs !== undefined && referencesContextRoot(conditionRefs.contextPaths, 'variables');
-  if (nodeMayReferenceVariables(node) || conditionReadsVariables) {
+  if (nodeRefs.variables || conditionRefs?.variables) {
     for (const step of state.getDataSetStepExecutions()) {
-      addExecution(step);
+      addRef(step, 'output');
     }
   }
 
-  const outputRefs = [...byExecutionId.values()];
-  const conditionReadsForeach =
-    conditionRefs !== undefined && referencesContextRoot(conditionRefs.contextPaths, 'foreach');
-  if (!referencesContextRoot(nodeRefs.contextPaths, 'foreach') && !conditionReadsForeach) {
-    return outputRefs;
-  }
-  return [...outputRefs, ...openScopeInputRefs(stackFrames ?? [], state)];
-}
-
-/**
- * Input refs for open foreach scopes and dynamic parallel scopes.
- * `{{foreach.item}}` is `input.items[index]` on those steps. Static parallel
- * branches have no item.
- */
-export function openScopeInputRefs(
-  stackFrames: readonly StackFrame[],
-  state: WorkflowExecutionState
-): StepIoRef[] {
-  const refs: StepIoRef[] = [];
-  let scopeStack = WorkflowScopeStack.fromStackFrames([...stackFrames]);
-  const workflowExecutionId = state.getWorkflowExecution().id;
-
-  while (!scopeStack.isEmpty()) {
-    const topFrame = scopeStack.getCurrentScope();
-    scopeStack = scopeStack.exitScope();
-    const stepExecution = state.getStepExecution(
-      buildStepExecutionId(workflowExecutionId, topFrame.stepId, scopeStack.stackFrames)
-    );
-    const isDynamicParallel =
-      stepExecution?.stepType === 'parallel' && stepExecution.state?.static !== true;
-    if (stepExecution && (stepExecution.stepType === 'foreach' || isDynamicParallel)) {
-      refs.push({
-        executionId: stepExecution.id,
-        contextId: buildStepIoContextId(
-          stepExecution.stepId ?? topFrame.stepId,
-          stepExecution.scopeStack ?? []
-        ),
-        type: 'input',
-      });
-    }
+  for (const exec of loopInputExecutions(stackFrames ?? [], state, nodeRefs, conditionRefs)) {
+    addRef(exec, 'input');
   }
 
-  return refs;
+  return [...refs.values()];
 }
 
 export interface ContextManagerInit {
@@ -208,8 +182,7 @@ export class WorkflowContextManager {
 
   /**
    * Values from the `readBatch` that built `snapshot`. Set only while
-   * `buildContext` runs. Holds referenced outputs and, when the node reads
-   * `foreach`, the inputs of open foreach and dynamic-parallel scopes.
+   * `buildContext` runs. Holds referenced outputs and the loop inputs the node reads.
    */
   private outputBatch: ReadonlyMap<string, StepIoBatchValue> | undefined;
 
@@ -694,7 +667,6 @@ export class WorkflowContextManager {
 
     const executionId = this.workflowExecutionState.getWorkflowExecution().id;
     const scopeEntries: Array<ScopeEntry> = [];
-    const foreachEntries: Array<ScopeEntry> = [];
     const whileEntries: Array<ScopeEntry> = [];
 
     while (!scopeStack.isEmpty()) {
@@ -704,56 +676,41 @@ export class WorkflowContextManager {
         buildStepExecutionId(executionId, topFrame.stepId, scopeStack.stackFrames)
       );
       scopeEntries.push({ topFrame, stepExecution });
-      // Dynamic parallel branches expose the same {{ foreach.item }} / {{ foreach.index }}
-      // context as a sequential foreach: each branch scope carries the item it
-      // is processing, derived from the persisted index + re-evaluated list.
-      // Static `branches` have no item, so they must not shadow an outer foreach.
-      const isDynamicParallel =
-        stepExecution?.stepType === 'parallel' && stepExecution.state?.static !== true;
-      if (stepExecution?.stepType === 'foreach' || isDynamicParallel) {
-        foreachEntries.push({ topFrame, stepExecution });
-      }
       if (stepExecution?.stepType === 'while') {
         whileEntries.push({ topFrame, stepExecution });
       }
     }
 
+    const loops = openLoops(this.stackFrames, this.workflowExecutionState);
+
     // When there is only one foreach frame (e.g. single-step run with subgraph), use
     // contextOverride.foreach as the parent so inner expressions like {{foreach.item}} resolve.
     const contextOverride =
       this.workflowExecutionState.getWorkflowExecution().context?.contextOverride;
-    if (foreachEntries.length === 1 && contextOverride?.foreach != null) {
+    if (loops.length === 1 && contextOverride?.foreach != null) {
       stepContext.foreach = contextOverride.foreach;
     }
 
     // Build foreach context in outer-to-inner order so inner expressions like
     // {{foreach.item}} resolve against the outer foreach context.
-    for (const { topFrame, stepExecution } of foreachEntries.toReversed()) {
-      if (stepExecution) {
-        // For parallel branches the per-branch item index lives on the scope
-        // frame (each branch runs in its own scopeId), not in the shared step
-        // state. Pass it through so {{ foreach.item }} resolves per branch.
-        const branchIndexOverride =
-          stepExecution.stepType === 'parallel'
-            ? this.parseScopeIndex(topFrame.scopeId)
-            : undefined;
-        const foreachCtx = this.buildForeachContext(
-          stepExecution,
-          stepContext,
-          branchIndexOverride
-        );
-        stepContext.foreach = foreachCtx;
-        /**
-         * Merge foreach context into step context so that inner foreach can
-         * access the outer context.
-         */
-        if (stepExecution.stepId && foreachCtx) {
-          if (!stepContext.steps[stepExecution.stepId]) {
-            stepContext.steps[stepExecution.stepId] = {};
-          }
-          const { item, items, index, total } = foreachCtx;
-          Object.assign(stepContext.steps[stepExecution.stepId], { item, items, index, total });
+    for (const loop of loops.toReversed()) {
+      // For parallel branches the per-branch item index lives on the scope
+      // frame (each branch runs in its own scopeId), not in the shared step
+      // state. Pass it through so {{ foreach.item }} resolves per branch.
+      const branchIndexOverride =
+        loop.step.stepType === 'parallel' ? this.parseScopeIndex(loop.scopeId) : undefined;
+      const foreachCtx = this.buildForeachContext(loop, stepContext, branchIndexOverride);
+      stepContext.foreach = foreachCtx;
+      /**
+       * Merge foreach context into step context so that inner foreach can
+       * access the outer context.
+       */
+      if (loop.step.stepId && foreachCtx) {
+        if (!stepContext.steps[loop.step.stepId]) {
+          stepContext.steps[loop.step.stepId] = {};
         }
+        const { item, items, index, total } = foreachCtx;
+        Object.assign(stepContext.steps[loop.step.stepId], { item, items, index, total });
       }
     }
 
@@ -793,10 +750,10 @@ export class WorkflowContextManager {
   }
 
   /**
-   * Builds the foreach context from persisted step state (index, total) and the
-   * list snapshotted on `input.items` at loop entry. Older executions that only
-   * stored the foreach expression re-evaluate it so {{foreach.item}} still
-   * resolves.
+   * Builds the foreach context from the iteration snapshot `{ item }` and the
+   * list on the foreach step. `index` and `total` stay on the step record.
+   * A dynamic parallel, or an older execution with no iteration snapshot, still
+   * takes `item` from `items[index]`.
    */
   private parseScopeIndex(scopeId: string | undefined): number | undefined {
     if (scopeId == null) return undefined;
@@ -805,11 +762,11 @@ export class WorkflowContextManager {
   }
 
   private buildForeachContext(
-    stepExecution: StepExecutionMetadata,
+    loop: OpenLoop,
     stepContext: StepContext,
     indexOverride?: number
   ): StepContext['foreach'] {
-    const foreachState = stepExecution.state ?? {};
+    const foreachState = loop.step.state ?? {};
     const index =
       indexOverride ?? (typeof foreachState.index === 'number' ? foreachState.index : 0);
     const total = typeof foreachState.total === 'number' ? foreachState.total : 0;
@@ -817,7 +774,7 @@ export class WorkflowContextManager {
     // Prefer the list snapshotted onto input at enter. Re-evaluate the
     // expression only for older executions that never stored `items`.
     const foreachInput = this.readIoValue(
-      stepExecution.id,
+      loop.step.id,
       'input'
     ) as EsWorkflowStepExecution['input'];
     const foreachExpression = this.extractForeachExpression(foreachInput);
@@ -826,13 +783,26 @@ export class WorkflowContextManager {
       (foreachExpression ? this.resolveForeachItems(foreachExpression, stepContext) : undefined);
 
     const availableItems = items ?? [];
+    const iterationItem = this.readIterationItem(loop.iteration?.id);
 
     return {
       items: availableItems,
-      item: availableItems[index],
+      item: iterationItem.present ? iterationItem.value : availableItems[index],
       index,
       total,
     };
+  }
+
+  /** `{ item }` stored on the foreach-iteration step. Absent when that input was not loaded. */
+  private readIterationItem(executionId: string | undefined): {
+    present: boolean;
+    value?: unknown;
+  } {
+    const input = this.readIoValue(executionId, 'input');
+    if (input !== null && typeof input === 'object' && !Array.isArray(input) && 'item' in input) {
+      return { present: true, value: (input as { item: unknown }).item };
+    }
+    return { present: false };
   }
 
   private buildWhileContext(stepExecution: StepExecutionMetadata): StepContext['while'] {

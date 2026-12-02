@@ -52,7 +52,7 @@ The target steps come from static analysis of the node and, when a handler passe
 - An ambiguous reference, such as `steps[variables.name]`, fetches every predecessor output.
 - An analysis result that names nothing fetches nothing. There is no fallback that reloads every predecessor.
 - `variables` also fetches every `data.set` output. A node that does not read `variables` does not.
-- A context path rooted at `foreach`, on the node or on the condition, also fetches the inputs of open foreach and dynamic-parallel scopes. `{{ foreach.item }}` is `input.items[index]` on those steps. A template that only names `steps.<foreach>.item` does not load that input.
+- `foreach.item` fetches the closest foreach-iteration input (`{ item }`). `foreach.items` fetches the closest foreach step input. `steps.<id>.item` and `steps.<id>.items` fetch that named loop. A dynamic parallel has no iteration step, so its item is still `items[index]` on that step. `index` and `total` do not fetch a payload.
 
 Literal bracket references are recognized: Liquid rewrites `steps["producer"]` to `steps.producer`, and the id extractor also reads `steps['my.produce']` when Liquid keeps the bracket form for a dotted step name. Dynamic `steps[k]` remains ambiguous and still falls back to every predecessor.
 
