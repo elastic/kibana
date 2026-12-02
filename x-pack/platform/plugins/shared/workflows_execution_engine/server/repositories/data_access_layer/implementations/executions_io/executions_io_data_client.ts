@@ -405,7 +405,6 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
             executionId: entry.executionId,
             type: entry.type,
             value: readLegacyIo(hit._index, hit._source, entry.type),
-            size: 0,
             '@timestamp': '',
           },
           index: hit._index,
