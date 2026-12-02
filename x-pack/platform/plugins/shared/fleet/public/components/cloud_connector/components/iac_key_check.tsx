@@ -63,6 +63,8 @@ export interface IacKeyCheckProps {
    * the details belong to this identity and this set.
    */
   onTemplateRecorded?: (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => void;
+  /** False when the host does not block on the verdict; the callout then reads as a notice. */
+  blocking?: boolean;
 }
 
 /**
@@ -79,6 +81,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   onValidityChange,
   writeOnRender = true,
   onTemplateRecorded,
+  blocking = true,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const { analytics, http } = useStartServices();
@@ -248,6 +251,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
         }}
         isUpdating={isGeneratingTemplate}
         updateLaunched={updateLaunched}
+        blocking={blocking}
       />
       {templateGenerationError && (
         <>

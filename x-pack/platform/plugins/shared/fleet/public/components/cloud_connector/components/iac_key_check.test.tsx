@@ -192,6 +192,15 @@ describe('IacKeyCheck', () => {
       expect(onValidityChange).toHaveBeenCalledWith(false);
     });
 
+    it('renders the notice copy when the host does not block on the verdict', async () => {
+      mockVerifyResult({ matches: false, reason: 'no_key', integrations: [] });
+
+      renderWithIntl(<IacKeyCheck {...defaultProps} blocking={false} />);
+
+      expect(await screen.findByText('CloudFormation stack update available')).toBeInTheDocument();
+      expect(screen.queryByText('CloudFormation stack update required')).not.toBeInTheDocument();
+    });
+
     it('renders the callout on no_key and blocks, like a mismatch', async () => {
       // A missing key means the deployed template is not known to cover the selection.
       mockVerifyResult({ matches: false, reason: 'no_key', integrations: [] });

@@ -26,6 +26,11 @@ export interface IacKeyCheckCalloutProps {
    * console and continue; Update stays available to relaunch.
    */
   updateLaunched?: boolean;
+  /**
+   * False when the host lets the user save without the update (the edit page, for the identity
+   * and inputs the policy was saved with): the callout reads as a notice instead of a requirement.
+   */
+  blocking?: boolean;
 }
 
 /** Renders null when the IAC key matches or there is no actionable reason. */
@@ -35,6 +40,7 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
   onUpdateStack,
   isUpdating,
   updateLaunched = false,
+  blocking = true,
 }) => {
   if (result.matches || !result.reason) {
     return null;
@@ -48,10 +54,15 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
       id="xpack.fleet.cloudConnector.iacCheck.launchedTitle"
       defaultMessage="CloudFormation stack update opened"
     />
-  ) : (
+  ) : blocking ? (
     <FormattedMessage
       id="xpack.fleet.cloudConnector.iacCheck.mismatchTitle"
       defaultMessage="CloudFormation stack update required"
+    />
+  ) : (
+    <FormattedMessage
+      id="xpack.fleet.cloudConnector.iacCheck.noticeTitle"
+      defaultMessage="CloudFormation stack update available"
     />
   );
 
@@ -71,10 +82,16 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
       id="xpack.fleet.cloudConnector.iacCheck.launchedBody"
       defaultMessage="Apply the update in the AWS console, then continue. The new services report once the stack is updated."
     />
-  ) : (
+  ) : blocking ? (
     <FormattedMessage
       id="xpack.fleet.cloudConnector.iacCheck.mismatchBody"
       defaultMessage="This identity's IAM role was generated without the permissions needed for {integration}. Update the CloudFormation stack to grant the required permissions before completing setup."
+      values={{ integration }}
+    />
+  ) : (
+    <FormattedMessage
+      id="xpack.fleet.cloudConnector.iacCheck.noticeBody"
+      defaultMessage="This identity's IAM role doesn't have the latest permissions for {integration}. You can save without updating. Update the CloudFormation stack to apply them."
       values={{ integration }}
     />
   );
