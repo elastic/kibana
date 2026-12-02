@@ -1,7 +1,7 @@
 # Metrics exemplars
 
-Draws metric exemplars on Lens XY charts that plot percentiles, and opens an exemplar's details in a
-flyout when it's clicked.
+Draws metric exemplars on Lens XY charts and opens an exemplar's details in a flyout when it's
+clicked.
 
 The plugin registers a Lens XY overlay provider. In the Observability solution, it applies to ES|QL
 layers with a `TS` source and a `STATS` command using `PERCENTILE`, rendered by:

@@ -205,7 +205,7 @@ mapped_pages:
 | [maintenanceWindows](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/maintenance_windows/README.md) | A Kibana plugin providing functionalities to manage maintenance windows. |
 | [maps](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/maps/README.md) | Visualize geo data from Elasticsearch or 3rd party geo-services. |
 | [metricsDataAccess](https://github.com/elastic/kibana/blob/main/x-pack/solutions/observability/plugins/metrics_data_access/README.md) | Exposes utilities to access metrics data. |
-| [metricsExemplars](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/metrics_exemplars/README.md) | Draws metric exemplars on Lens XY charts that plot percentiles, and opens an exemplar's details in a flyout when it's clicked. |
+| [metricsExemplars](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/metrics_exemplars/README.md) | Draws metric exemplars on Lens XY charts and opens an exemplar's details in a flyout when it's clicked. |
 | [mitreAttack](https://github.com/elastic/kibana/blob/main/x-pack/solutions/security/plugins/mitre_attack/README.md) | Managed MITRE data source for Kibana. |
 | [ml](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/ml/readme.md) | This plugin provides access to the machine learning features provided by Elastic. |
 | [monitoring](https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/private/monitoring/readme.md) | This plugin provides the Stack Monitoring kibana application. |
