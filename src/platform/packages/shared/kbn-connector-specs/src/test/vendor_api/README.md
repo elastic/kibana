@@ -129,7 +129,44 @@ Other handler errors, auth types that can't be used against the contract mock, a
 
 - a connector has both a `vendor_api/manifest.json` and an exemption, or an exemption names no connector;
 - coverage shrinks since the merge base (`GITHUB_PR_MERGE_BASE` in CI, otherwise the merge base with `upstream/main` or `origin/main`): a connector that had a `vendor_api/manifest.json` there no longer has one, or a new connector has neither a `vendor_api/manifest.json` nor an exemption. Without a merge base, this check is skipped;
-- re-recording a connector against its committed snapshots finds a problem from the list above, or would change `manifest.json` or a snapshot. This catches actions added or changed without rerunning the script.
+- re-recording a connector against its committed snapshots finds a problem from the list above, or would change `manifest.json` or a snapshot. This catches actions added or changed without rerunning the script;
+- an action mishandles a response its vendor can send (see [Response handling checks](#response-handling-checks)).
+
+### Response handling checks
+
+The recorder answers every request with one sampled success, so it can't see how handlers cope with other responses. The contract test also runs each action of every connector with a `vendor_api/` folder, offline against its committed artifacts, with three kinds of response (`checkResponseHandling` in `response_checks/check_response_handling.ts`):
+
+- **Boundary responses**: values at the schema's bounds (longest strings, fullest arrays, last enum values, largest numbers). A handler that works with typical responses but throws on these fails. Requests the mock refuses are the recorder's concern, so they aren't reported here.
+- **Pagination**: for each operation with a `pagination` descriptor, against collections of no items, one, exactly one page and several pages. A handler that pages must stop within a bounded number of requests and return every item. One that sends a single request is taken to leave paging to the caller.
+- **Failures**: each operation an action calls is answered with 400, 401, 429 and 500 whether its spec declares them or not, and with every other error status it declares. The handler has to throw an explanatory error, so that Workflows fails the step (and can retry it) and Agent Builder gives the agent guidance for the status. It must not crash, as on a missing field in an error body, or return a result. A 404 is left out for `read` actions, where "no such resource" can be an answer, such as `{ found: false }`.
+
+Each action runs under the first of its auth types that it sends a request under, as an auth type may refuse the action before any request, and its operations are found with every generated input. The action's `responses` from `fixtures.json` keep answering the operations they name, and the boundary and pagination checks vary the responses of the others. When the fixture answers every call, or the paginated operation itself, there is nothing to vary: the check reports the action as skipped, without failing. Retry delays are shortened while the checks run, so a handler that backs off on 429 doesn't slow them down. A collection is at most 2,500 items, so the multi-page check is skipped for a vendor whose pages hold more than 2,499 items.
+
+A failure names the action, the status or collection size, and what the handler did. If an action behaves this way on purpose, opt it out of the check with a reason in its `fixtures.json` entry. Reviewers should read the reason:
+
+```json
+{
+  "putParameter": {
+    "responseChecks": { "boundary": "The action refuses to overwrite a SecureString, which the boundary sample is." }
+  }
+}
+```
+
+`responseChecks` takes `boundary`, `pagination` and `errors`. `pagination` takes `{ "reason": "…", "operations": [{ "source": "v1", "method": "get", "path": "/items" }] }`, which opts out only those operations, so the action's others are still checked. `errors` takes `operations`, `statuses` or both, so that a status an action answers on purpose doesn't opt out the failures it should still throw on:
+
+```json
+{
+  "addAllowedItem": {
+    "responseChecks": {
+      "errors": {
+        "reason": "Sophos answers 409 when the item is already allowed, which the action returns as { alreadyAllowed: true }.",
+        "operations": [{ "source": "endpoint", "method": "POST", "path": "/settings/allowed-items" }],
+        "statuses": [409]
+      }
+    }
+  }
+}
+```
 
 ### `manifest.json`
 
@@ -190,6 +227,7 @@ Per action:
 - `config`: merged into the connector config for the action's runs. Recording samples only the required config fields, so use this to set an optional field the action needs, such as a second server URL.
 - `queries`: for a `read` action, operations that use another method but only query, such as a search sent as `POST`. Each entry states that the operation changes no vendor state, so reviewers should check it. A `source` restricts an entry to one spec. Requests that match no operation (those in `"unmatched"`, such as calls to a vendor's MCP server) are matched by their path, where a `{name}` segment matches any segment.
 - `responses`: served by the mock for the action's runs instead of sampled responses, so handlers that branch on a response take the intended path. A `source` restricts an override to one spec, and a `when` (`path`, `query` and `headers` by value, and the `body` fields it lists) to the requests with those values. Overrides that break the spec, or name an operation it lacks, are reported.
+- `responseChecks`: opts the action out of a [response handling check](#response-handling-checks) (`boundary`, `pagination` or `errors`), with the reason it behaves differently on purpose. For `pagination` and `errors`, it can name the operations to opt out, and for `errors` the statuses.
 
 `vendorApiFixturesSchema` is the schema.
 
@@ -308,7 +346,7 @@ Exempt connectors, and those not recorded yet, have no `vendor_api/manifest.json
 ```mermaid
 flowchart TD
     conn(["A connector with a vendor_api/manifest.json"]) -- "the check stops with an error" --> errEntry(["A report entry with the error"])
-    conn --> snap["Record the actions offline against the committed snapshots.<br/>Result: snapshot problems"]
+    conn --> snap["Record the actions offline against the committed snapshots,<br/>and run the response handling checks against them.<br/>Result: snapshot problems"]
     snap --> eachSource["Do these steps for each source in manifest.json.<br/>Do the steps for all sources at the same time"]
     eachSource --> isCaptured{"Is the source #quot;captured#quot;?"}
     isCaptured -- "yes" --> stCaptured["status: #quot;captured#quot;<br/>Do not fetch the source"]
@@ -328,7 +366,7 @@ flowchart TD
     noNewer --> anyUnreachable
     newerError --> anyUnreachable{"Is a source unreachable?"}
     anyUnreachable -- "yes" --> noCompare["Do not compare.<br/>The loaded sources get status: #quot;not-compared#quot;.<br/>There are no latest problems"]
-    anyUnreachable -- "no" --> compare["In a temporary copy, refresh the artifacts:<br/>record the actions against the latest specs, with the overlay.<br/>Result: latest problems, changes to the operations that the actions call,<br/>and overlay actions that do not apply.<br/>Keep the copy for the newer check if a source has #quot;newerVersion#quot;"]
+    anyUnreachable -- "no" --> compare["In a temporary copy, refresh the artifacts:<br/>record the actions against the latest specs, with the overlay.<br/>If that succeeds, run the response handling checks against the copy.<br/>Result: latest problems (response handling problems the snapshots have too are left out), changes to the operations that the actions call,<br/>and overlay actions that do not apply.<br/>Keep the copy for the newer check if a source has #quot;newerVersion#quot;"]
     compare --> same{"For each loaded source:<br/>is the new snapshot the same as the committed snapshot?"}
     same -- "yes" --> stUnchanged["status: #quot;unchanged#quot;"]
     same -- "no" --> stChanged["status: #quot;changed#quot;<br/>oasdiff gives each change a kind: breaking, deprecation or non-breaking.<br/>Without oasdiff, the changes have no kind"]
@@ -501,6 +539,8 @@ Every state a connector, a vendor spec source or a drift run can be in. [How a r
 | `vendor-drift` | They pass against the snapshots, but not against the latest specs. |
 | `kibana-regression` | They fail against the snapshots already, without any vendor change. |
 | `unknown` | A source was unreachable, so the actions weren't run against the latest specs. |
+
+Passing includes the [response handling checks](#response-handling-checks). Against the latest specs, only a problem the snapshots don't have counts, such as a vendor documenting a new error status that a handler returns a result for. Each problem is listed under its action as well.
 
 **Outcome** (`outcome`)
 

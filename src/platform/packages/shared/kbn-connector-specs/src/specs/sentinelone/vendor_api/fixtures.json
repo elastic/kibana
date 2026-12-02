@@ -51,7 +51,15 @@
           }
         }
       }
-    ]
+    ],
+    "responseChecks": {
+      "errors": {
+        "reason": "Deleting the query once its results are in is a best-effort cleanup: the results are returned and a failed delete is logged, not thrown (see deleteQuery in query_actions.ts). Starting and polling the query are still checked.",
+        "operations": [
+          { "source": "s1", "method": "DELETE", "path": "/sdl/v2/api/queries/{id}" }
+        ]
+      }
+    }
   },
   "getRemoteScriptResults": {
     "queries": [

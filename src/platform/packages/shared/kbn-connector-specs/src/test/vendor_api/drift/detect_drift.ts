@@ -53,6 +53,11 @@ import { findNewerVersion, newerUrlOf } from './newer_version';
 import { toStableJson } from '../stable_json';
 import type { UpdateVendorApiResult, VendorApiLog } from '../record/update_vendor_api';
 import { updateVendorApi } from '../record/update_vendor_api';
+import { checkRecordedConnector } from '../response_checks/check_recorded_connector';
+import {
+  describeResponseFindings,
+  isResponseProblem,
+} from '../response_checks/check_response_handling';
 import { errorMessage, isRecord } from '../values';
 
 export type { OperationLocation } from './locate_operation';
@@ -142,9 +147,12 @@ export interface ActionDrift {
   readonly operations: readonly ActionOperation[];
   /** Requests the manifest records as matching no operation, with the reason it gives. */
   readonly unmatched: readonly { readonly operation: string; readonly reason: string }[];
-  /** Problems recording it against the committed snapshots. */
+  /** Problems recording it, and handling responses, against the committed snapshots. */
   readonly snapshotProblems: readonly string[];
-  /** Problems recording it against the latest specs; undefined when those didn't load. */
+  /**
+   * Problems recording it, and handling responses beyond those against the snapshots, against
+   * the latest specs; undefined when those didn't load.
+   */
   readonly latestProblems?: readonly string[];
   /**
    * The operations whose requests broke the latest specs, as those name them, so `METHOD /path`
@@ -186,6 +194,9 @@ export interface StaleCorrection {
  * - `vendor-drift`: they pass against the snapshots but not against the latest specs.
  * - `kibana-regression`: they fail against the snapshots already.
  * - `unknown`: a latest spec couldn't be loaded.
+ *
+ * Passing means recording the actions finds no problem, and neither do the response handling
+ * checks: how the handlers handle boundary, paginated and error responses.
  */
 export type DriftVerdict = 'healthy' | 'vendor-drift' | 'kibana-regression' | 'unknown';
 
@@ -225,9 +236,12 @@ export interface ConnectorDrift {
   readonly sources: Readonly<Record<string, SourceDrift>>;
   /** Whether the actions call other operations against the latest specs. */
   readonly operationsChanged: boolean;
-  /** Problems recording the actions against the committed snapshots. */
+  /** Problems recording the actions, and handling responses, against the committed snapshots. */
   readonly snapshotProblems: readonly string[];
-  /** Problems recording them against the latest specs; undefined when those didn't load. */
+  /**
+   * Problems recording them, and handling responses beyond those against the snapshots, against
+   * the latest specs; undefined when those didn't load.
+   */
   readonly latestProblems?: readonly string[];
   readonly verdict: DriftVerdict;
   /** Overlay actions that no longer apply to the latest specs. */
@@ -331,6 +345,39 @@ const stillInSpec = ({ id, text, operation, path: entryPath }: OasdiffEntry, spe
   }
   const named = components[section];
   return isRecord(named) && name in named;
+};
+
+interface ResponseProblems {
+  /** Every problem, including the checks failing to run at all. */
+  readonly all: readonly string[];
+  readonly byAction: Readonly<Record<string, readonly string[]>>;
+}
+
+// How the handlers handle boundary, paginated and error responses against the artifacts in a
+// folder, leaving out the `known` problems.
+const responseProblemsOf = async (
+  connector: ConnectorSpec,
+  directory: string,
+  known: ReadonlySet<string> = new Set()
+): Promise<ResponseProblems> => {
+  try {
+    const findings = (await checkRecordedConnector({ connector, directory })).filter(
+      isResponseProblem
+    );
+    const byAction: Record<string, string[]> = {};
+    for (const action of new Set(findings.map((finding) => finding.action))) {
+      const problems = describeResponseFindings(
+        findings.filter((finding) => finding.action === action)
+      ).filter((problem) => !known.has(problem));
+      if (problems.length > 0) {
+        byAction[action] = problems;
+      }
+    }
+    return { all: Object.values(byAction).flat(), byAction };
+  } catch (error) {
+    const problem = `The response handling checks couldn't run: ${errorMessage(error)}`;
+    return { all: known.has(problem) ? [] : [problem], byAction: {} };
+  }
 };
 
 // What the actions call; `apiVersion` and `fetchedAt` change without the contract changing.
@@ -541,6 +588,8 @@ interface LatestComparison {
   readonly sources: Record<string, SourceDrift>;
   readonly operationsChanged: boolean;
   readonly problems: readonly string[];
+  /** The response handling problems by action, beyond those against the snapshots. */
+  readonly responseProblems: ResponseProblems['byAction'];
   readonly overlayFindings: readonly string[];
   /** Undefined when recording against the latest specs failed outright. */
   readonly result?: UpdateVendorApiResult;
@@ -586,12 +635,15 @@ const compareWithLatest = async ({
   fetchText,
   now,
   diff,
+  knownResponseProblems,
 }: Pick<DetectDriftOptions, 'connector' | 'directory' | 'fetchText' | 'now'> & {
   readonly manifest: VendorApiManifest;
   readonly moved?: VendorApiManifest;
   readonly keep?: boolean;
   readonly loaders: SpecLoaders;
   readonly diff: DiffSpecs;
+  /** The response handling problems against the snapshots, which aren't drift. */
+  readonly knownResponseProblems: ReadonlySet<string>;
 }): Promise<LatestComparison> => {
   const copy = await fs.mkdtemp(path.join(os.tmpdir(), 'connector-drift-'));
   let kept = false;
@@ -603,7 +655,7 @@ const compareWithLatest = async ({
     const overlayFindings: string[] = [];
     let result: UpdateVendorApiResult | undefined;
     let failure: DriftProblem[] | undefined;
-    const problems = await updateVendorApi({
+    const recorded = await updateVendorApi({
       connector,
       directory: copy,
       refresh: true,
@@ -629,6 +681,11 @@ const compareWithLatest = async ({
         return [errorMessage(error)];
       }
     );
+    // A copy that failed to refresh still holds the committed artifacts, so it isn't checked.
+    const responses = result
+      ? await responseProblemsOf(connector, copy, knownResponseProblems)
+      : { all: [], byAction: {} };
+    const problems = [...recorded, ...responses.all];
     const refreshed = await readOptional(path.join(copy, MANIFEST));
     const sources: Record<string, SourceDrift> = {};
     for (const [name, { format, captured }] of Object.entries(manifest.sources)) {
@@ -675,6 +732,7 @@ const compareWithLatest = async ({
       operationsChanged:
         refreshed !== undefined && callsOf(parseManifest(refreshed)) !== callsOf(manifest),
       problems,
+      responseProblems: responses.byAction,
       overlayFindings,
       result,
       ...(failure ? { failure } : {}),
@@ -716,7 +774,7 @@ export const detectDrift = async ({
 
   let snapshotResult: UpdateVendorApiResult | undefined;
   let snapshotFailure: DriftProblem[] | undefined;
-  const snapshot = await updateVendorApi({
+  const recordedSnapshot = await updateVendorApi({
     connector,
     directory,
     check: true,
@@ -734,6 +792,9 @@ export const detectDrift = async ({
       return [errorMessage(error)];
     }
   );
+  const snapshotResponses = await responseProblemsOf(connector, directory);
+  const snapshot = [...recordedSnapshot, ...snapshotResponses.all];
+  const knownResponseProblems = new Set(snapshotResponses.all);
 
   // Each document is fetched once, for the reachability check and the recording alike.
   const fetched = new Map<string, Promise<string>>();
@@ -819,6 +880,7 @@ export const detectDrift = async ({
         fetchText: fetchOnce,
         now,
         diff,
+        knownResponseProblems,
       });
   // When another source didn't load there is no comparison, so the sources that did load are
   // reported as not compared rather than left out.
@@ -864,6 +926,8 @@ export const detectDrift = async ({
           latestResult: comparison?.result,
           snapshotSpecs: snapshotResult?.specs,
           latestSpecs,
+          snapshotResponseProblems: snapshotResponses.byAction,
+          latestResponseProblems: comparison?.responseProblems,
         })
       );
     const drift = {
@@ -953,6 +1017,7 @@ export const detectDrift = async ({
         fetchText: fetchOnce,
         now,
         diff,
+        knownResponseProblems,
       });
       const drift = driftOf(
         comparison,
@@ -1070,6 +1135,8 @@ const describeAction = ({
   latestResult,
   snapshotSpecs,
   latestSpecs,
+  snapshotResponseProblems = {},
+  latestResponseProblems = {},
 }: {
   readonly action: string;
   readonly manifest: VendorApiManifest;
@@ -1077,6 +1144,8 @@ const describeAction = ({
   readonly latestResult?: UpdateVendorApiResult;
   readonly snapshotSpecs?: Readonly<Record<string, OpenApiDocument>>;
   readonly latestSpecs?: Readonly<Record<string, OpenApiDocument>>;
+  readonly snapshotResponseProblems?: ResponseProblems['byAction'];
+  readonly latestResponseProblems?: ResponseProblems['byAction'];
 }): ActionDrift => {
   const isGraphQL = (source: string) => manifest.sources[source]?.format === 'graphql';
   // A GraphQL call names its root field (`query boards`), which stands in for a method and path.
@@ -1165,10 +1234,16 @@ const describeAction = ({
         reason,
       })
     ),
-    snapshotProblems: snapshotResult?.problemsByAction[action] ?? [],
+    snapshotProblems: [
+      ...(snapshotResult?.problemsByAction[action] ?? []),
+      ...(snapshotResponseProblems[action] ?? []),
+    ],
     ...(latestResult
       ? {
-          latestProblems: latestResult.problemsByAction[action] ?? [],
+          latestProblems: [
+            ...(latestResult.problemsByAction[action] ?? []),
+            ...(latestResponseProblems[action] ?? []),
+          ],
           latestViolations: latestResult.violatedOperationsByAction[action] ?? [],
         }
       : {}),

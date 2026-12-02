@@ -139,9 +139,14 @@ export const toInventoryFilters = (
 // SSM answers an empty string on the last page.
 export const toNextToken = (nextToken: string | undefined): string | null => nextToken || null;
 
-// SSM returns timestamps as epoch seconds.
-export const toIsoDate = (epochSeconds: number | undefined): string | undefined =>
-  epochSeconds === undefined ? undefined : new Date(epochSeconds * 1000).toISOString();
+// SSM returns timestamps as epoch seconds; one beyond the dates JavaScript can hold has no ISO form.
+export const toIsoDate = (epochSeconds: number | undefined): string | undefined => {
+  if (epochSeconds === undefined) {
+    return undefined;
+  }
+  const date = new Date(epochSeconds * 1000);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+};
 
 // Any status not listed here, including ones AWS adds later, keeps the agent polling.
 const FINAL_AUTOMATION_STATUSES: ReadonlySet<string> = new Set([

@@ -89,7 +89,15 @@
           }
         }
       }
-    ]
+    ],
+    "responseChecks": {
+      "errors": {
+        "reason": "The action acts on each alert in turn and reports per-alert failures alongside the successes instead of throwing, so one failed alert does not hide the others (see its description: a non-zero failureCount does not throw).",
+        "operations": [
+          { "source": "common", "method": "POST", "path": "/alerts/{alertId}/actions" }
+        ]
+      }
+    }
   },
   "listEndpoints": {
     "input": {
@@ -308,7 +316,16 @@
           }
         }
       }
-    ]
+    ],
+    "responseChecks": {
+      "errors": {
+        "reason": "Sophos answers 409 when the item is already allowed, which the action returns as { alreadyAllowed: true } so adding it again is harmless.",
+        "operations": [
+          { "source": "endpoint", "method": "POST", "path": "/settings/allowed-items" }
+        ],
+        "statuses": [409]
+      }
+    }
   },
   "deleteBlockedItem": {
     "input": {
