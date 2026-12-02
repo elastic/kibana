@@ -321,11 +321,8 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
     if (deps.globalSearch) {
       const { globalSearch } = deps;
       import('./search_provider')
-        .then(({ createPackageSearchProvider, createCustomIntegrationsSearchProvider }) => {
+        .then(({ createPackageSearchProvider }) => {
           globalSearch.registerResultProvider(createPackageSearchProvider(core));
-          globalSearch.registerResultProvider(
-            createCustomIntegrationsSearchProvider(deps.customIntegrations)
-          );
         })
         .catch(() => {
           this.logger.error('Failed to load search providers.');
