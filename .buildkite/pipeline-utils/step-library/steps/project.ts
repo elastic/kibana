@@ -8,8 +8,19 @@
  */
 
 import { commandStep } from '../helpers.ts';
-import { gcpImageAgent, onDemandAgent } from '../presets.ts';
+import { gcpImageAgent, onDemandAgent, retry, spotAgent, spotZones } from '../presets.ts';
 import type { Step } from '../types.ts';
+
+const buildProjectImage = commandStep({
+  command: '.buildkite/scripts/steps/artifacts/docker_image.sh',
+  label: 'Build Project Image',
+  key: 'build_project_image',
+  agents: spotAgent('n2-standard-16', spotZones.n2),
+  timeout_in_minutes: 90,
+  retry: retry.agentLoss,
+});
+
+export const buildProjectSteps = (): readonly Step[] => [{ ...buildProjectImage, soft_fail: true }];
 
 // Project deploy keys are only granted to kibana-deploy-project-from-pr, so the PR build hands the deploy off to it
 export const deployProjectSteps = (): readonly Step[] => [

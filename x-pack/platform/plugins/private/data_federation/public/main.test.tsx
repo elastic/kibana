@@ -9,13 +9,16 @@ import React from 'react';
 import { EuiProvider } from '@elastic/eui';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { createMemoryHistory } from 'history';
 
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
+import { Router } from '@kbn/shared-ux-router';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { mainTranslations } from './main_i18n';
 import { Main } from './main';
 import type { DataSetWithName, DataSource } from '../common';
 import { docLinksMock } from './doc_links_mock';
+import { getCloneDatasetPath, getEditDatasetPath } from './app_paths';
 
 jest.mock('./datasets_tab_content', () => ({
   DatasetsTabContent: () => <div data-test-subj="datasetsTabContent" />,
@@ -25,13 +28,31 @@ jest.mock('./data_sources_tab_content', () => ({
   DataSourcesTabContent: () => <div data-test-subj="dataSourcesTabContent" />,
 }));
 
-jest.mock('./create_dataset_wizard', () => ({
-  CreateDatasetWizardPage: ({ initialDataSet }: { initialDataSet?: { name: string } }) => (
-    <div data-test-subj="createDatasetWizard">
-      {initialDataSet ? `edit:${initialDataSet.name}` : 'create'}
-    </div>
-  ),
-}));
+jest.mock('./create_dataset_wizard', () => {
+  const { useState } = jest.requireActual<typeof import('react')>('react');
+  return {
+    CreateDatasetWizardPage: ({
+      initialDataSet,
+      cloneFromDataSet,
+    }: {
+      initialDataSet?: { name: string };
+      cloneFromDataSet?: { name: string };
+    }) => {
+      const mode = initialDataSet
+        ? `edit:${initialDataSet.name}`
+        : cloneFromDataSet
+          ? `clone:${cloneFromDataSet.name}`
+          : 'create';
+      // Captured on mount, like the real wizard's form state, to detect reused instances.
+      const [mountedMode] = useState(mode);
+      return (
+        <div data-test-subj="createDatasetWizard" data-mounted-mode={mountedMode}>
+          {mode}
+        </div>
+      );
+    },
+  };
+});
 
 const createToastsMock = () => ({
   addSuccess: jest.fn(),
@@ -198,6 +219,122 @@ describe('Main', () => {
         <MockAppHeaderProvider>
           <KibanaContextProvider services={services}>
             <MemoryRouter initialEntries={['/datasets/edit/logs-dataset']}>
+              <Main />
+            </MemoryRouter>
+          </KibanaContextProvider>
+        </MockAppHeaderProvider>
+      </EuiProvider>
+    );
+
+    expect(await findByTestId('datasetsTabContent')).toBeInTheDocument();
+    expect(queryByTestId('createDatasetWizard')).toBeNull();
+  });
+
+  it('opens the wizard with the matching dataset on the clone route', async () => {
+    const services = createServicesMock({
+      dataSources: [{ name: 'source-1', type: 's3', description: '', settings: {} }],
+      dataSets: [
+        {
+          name: 'logs-dataset',
+          data_source: 'source-1',
+          resource: 'bucket/*',
+          description: '',
+        },
+      ],
+    });
+
+    const { findByTestId, queryByTestId } = render(
+      <EuiProvider>
+        <MockAppHeaderProvider>
+          <KibanaContextProvider services={services}>
+            <MemoryRouter initialEntries={['/datasets/clone/logs-dataset']}>
+              <Main />
+            </MemoryRouter>
+          </KibanaContextProvider>
+        </MockAppHeaderProvider>
+      </EuiProvider>
+    );
+
+    expect(await findByTestId('createDatasetWizard')).toHaveTextContent('clone:logs-dataset');
+    expect(queryByTestId('appHeaderTabs')).toBeNull();
+    expect(queryByTestId('appHeaderTitle')).toBeNull();
+  });
+
+  it.each([
+    ['edit', getEditDatasetPath],
+    ['clone', getCloneDatasetPath],
+  ])('opens the %s wizard for a dataset name containing a percent sign', async (mode, getPath) => {
+    const datasetName = 'logs%';
+    const services = createServicesMock({
+      dataSources: [{ name: 'source-1', type: 's3', description: '', settings: {} }],
+      dataSets: [
+        { name: datasetName, data_source: 'source-1', resource: 'bucket/*', description: '' },
+      ],
+    });
+
+    const { findByTestId } = render(
+      <EuiProvider>
+        <MockAppHeaderProvider>
+          <KibanaContextProvider services={services}>
+            <MemoryRouter initialEntries={[getPath(datasetName)]}>
+              <Main />
+            </MemoryRouter>
+          </KibanaContextProvider>
+        </MockAppHeaderProvider>
+      </EuiProvider>
+    );
+
+    expect(await findByTestId('createDatasetWizard')).toHaveTextContent(`${mode}:${datasetName}`);
+  });
+
+  it('remounts the wizard when navigating from edit to clone of the same dataset', async () => {
+    const services = createServicesMock({
+      dataSources: [{ name: 'source-1', type: 's3', description: '', settings: {} }],
+      dataSets: [
+        { name: 'logs-dataset', data_source: 'source-1', resource: 'bucket/*', description: '' },
+      ],
+    });
+    const history = createMemoryHistory({ initialEntries: [getEditDatasetPath('logs-dataset')] });
+
+    const { findByTestId, getByTestId } = render(
+      <EuiProvider>
+        <MockAppHeaderProvider>
+          <KibanaContextProvider services={services}>
+            <Router history={history}>
+              <Main />
+            </Router>
+          </KibanaContextProvider>
+        </MockAppHeaderProvider>
+      </EuiProvider>
+    );
+
+    expect(await findByTestId('createDatasetWizard')).toHaveAttribute(
+      'data-mounted-mode',
+      'edit:logs-dataset'
+    );
+
+    act(() => {
+      history.push(getCloneDatasetPath('logs-dataset'));
+    });
+
+    expect(getByTestId('createDatasetWizard')).toHaveTextContent('clone:logs-dataset');
+    expect(getByTestId('createDatasetWizard')).toHaveAttribute(
+      'data-mounted-mode',
+      'clone:logs-dataset'
+    );
+  });
+
+  it('redirects to the datasets tab when the clone route dataset is missing', async () => {
+    const services = createServicesMock({
+      dataSources: [{ name: 'source-1', type: 's3', description: '', settings: {} }],
+      dataSets: [],
+    });
+
+    const { findByTestId, queryByTestId } = render(
+      <EuiProvider>
+        <MockAppHeaderProvider>
+          <KibanaContextProvider services={services}>
+            <MemoryRouter initialEntries={['/datasets/clone/logs-dataset']}>
               <Main />
             </MemoryRouter>
           </KibanaContextProvider>

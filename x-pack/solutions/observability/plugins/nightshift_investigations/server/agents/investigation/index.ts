@@ -32,6 +32,7 @@ import responseStyleSection from './instructions/response_style.md.text';
 import { TIME_CONVERTER_TOOL_ID } from '../../tools/time_converter/tool';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
 import knowledgeWikiSection from './instructions/knowledge_wiki.text';
+import semanticMemorySection from './instructions/semantic_memory.text';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
 import { SANDBOX_STR_REPLACE_TOOL_ID } from '../../tools/sandbox_bash/str_replace_tool';
@@ -67,16 +68,6 @@ export const INVESTIGATION_AGENT_DESCRIPTION =
   'Answers an arbitrary investigation question by reasoning from cluster telemetry it queries ' +
   'inside a sandbox and, when Wiki is enabled, records what it learns in the nightshift Wiki.';
 
-const SEMANTIC_MEMORY_SECTION = `
-**USING MEMORIES**
-Memories are observations from past tasks — they help steer your investigation but reflect a point in time and may no longer be current.
-- Inspect this turn's Semantic Memory paths from <system_update>, or \`/workspace/memories/.index.json\` when present. Read them with \`nightshift_sandbox_view_file\`, and search or list \`/workspace/memories/\` with \`grep\` or \`ls\` through \`nightshift_sandbox_bash\`.
-- Independently verify memory claims against live connector APIs before including them in your reply.
-- Use them to guide where you look, but confirm the details are still accurate.
-- When you cannot confirm a memory claim, note it as a past observation (e.g. 'previously observed that…') so the user knows it needs confirmation.
-- Pay attention to memory age — old memories are more likely to be stale.
-`;
-
 const fillContextInstructions = ({
   includeWiki,
   includeDecisionTrees,
@@ -92,7 +83,10 @@ const fillContextInstructions = ({
       '{{knowledge_wiki_section}}',
       includeWiki ? `\n${knowledgeWikiSection.trimEnd()}\n` : ''
     )
-    .replace('{{semantic_memory_section}}', includeMemory ? SEMANTIC_MEMORY_SECTION : '')
+    .replace(
+      '{{semantic_memory_section}}',
+      includeMemory ? `\n${semanticMemorySection.trimEnd()}\n` : ''
+    )
     .replace(
       '{{decision_trees_section}}',
       includeDecisionTrees ? `${decisionTreesSection.trimEnd()}\n` : ''
