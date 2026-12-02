@@ -130,8 +130,6 @@
     "@kbn/esql-types",
     "@kbn/esql-language",
     "@kbn/esql-utils",
-    "@kbn/inbox-plugin",
-    "@kbn/inbox-common",
     "@kbn/presentation-publishing",
     "@kbn/datemath",
     "@kbn/controls-plugin",

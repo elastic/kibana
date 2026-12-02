@@ -63,10 +63,6 @@ export const createAiNavigationTree = (
       breadcrumbStatus: 'hidden',
       children: [
         {
-          link: 'inbox' as AppDeepLinkId,
-          icon: 'mail',
-        },
-        {
           link: 'discover' as AppDeepLinkId,
           icon: 'productDiscover',
         },

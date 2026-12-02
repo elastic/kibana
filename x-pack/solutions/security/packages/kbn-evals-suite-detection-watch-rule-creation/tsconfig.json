@@ -15,7 +15,6 @@
     "@kbn/workflows",
     "@kbn/core",
     "@kbn/zod",
-    "@kbn/inbox-common",
     "@kbn/agent-builder-common"
   ]
 }
