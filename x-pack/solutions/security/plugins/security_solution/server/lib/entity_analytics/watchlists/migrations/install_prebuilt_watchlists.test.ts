@@ -30,6 +30,7 @@ const mockEntitySourceList = jest.fn();
 const mockEntitySourceUpdate = jest.fn();
 
 jest.mock('../entity_sources/infra', () => ({
+  watchlistEntitySourceTypeName: 'watchlist-entity-source',
   WatchlistEntitySourceClient: jest.fn().mockImplementation(() => ({
     create: (...args: unknown[]) => mockEntitySourceCreate(...args),
     list: (...args: unknown[]) => mockEntitySourceList(...args),
@@ -281,6 +282,111 @@ describe('installPrebuiltWatchlists', function () {
       'created-by-other-node'
     );
     expect(mockAddEntitySourceReference).toHaveBeenCalledTimes(2);
+  });
+
+  describe('deduplicating existing entity sources', () => {
+    const ENTITY_SOURCE_TYPE_NAME = 'watchlist-entity-source';
+    const WATCHLIST_ID = getPrivilegedUserWatchlistSavedObjectId('default');
+
+    const buildSource = (id: string, createdAt: string, name = 'okta') => ({
+      id,
+      type: ENTITY_SOURCE_TYPE_NAME,
+      attributes: { name },
+      references: [],
+      score: 1,
+      created_at: createdAt,
+    });
+
+    const arrangeDuplicates = (sources: ReturnType<typeof buildSource>[]) => {
+      mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
+      mockWatchlistGet.mockResolvedValue({ id: WATCHLIST_ID });
+      mockScopedSoClient.find.mockImplementation((async ({
+        type,
+        filter,
+      }: {
+        type: string;
+        filter?: string;
+      }) => {
+        if (type === ENTITY_SOURCE_TYPE_NAME) {
+          const matches = filter?.includes('"okta"') ? sources : [];
+          return { saved_objects: matches, total: matches.length, page: 1, per_page: 10 };
+        }
+        return {
+          saved_objects: [
+            {
+              id: WATCHLIST_ID,
+              type: WATCHLIST_CONFIG_TYPE_NAME,
+              attributes: {},
+              score: 1,
+              references: sources.map(({ id }) => ({
+                id,
+                type: ENTITY_SOURCE_TYPE_NAME,
+                name: `entity-source_${id}`,
+              })),
+            },
+          ],
+          total: 1,
+          page: 1,
+          per_page: 10,
+        };
+      }) as never);
+    };
+
+    it('keeps the oldest source when no id is deterministic', async () => {
+      arrangeDuplicates([buildSource('newer', '2025-05-12'), buildSource('older', '2025-04-20')]);
+
+      await callInstall();
+
+      expect(mockScopedSoClient.delete).toHaveBeenCalledWith(ENTITY_SOURCE_TYPE_NAME, 'newer', {
+        refresh: 'wait_for',
+      });
+      expect(mockScopedSoClient.delete).not.toHaveBeenCalledWith(
+        ENTITY_SOURCE_TYPE_NAME,
+        'older',
+        expect.anything()
+      );
+      expect(mockScopedSoClient.update).toHaveBeenCalledWith(
+        WATCHLIST_CONFIG_TYPE_NAME,
+        WATCHLIST_ID,
+        {},
+        {
+          references: [{ id: 'older', type: ENTITY_SOURCE_TYPE_NAME, name: 'entity-source_older' }],
+          refresh: 'wait_for',
+        }
+      );
+    });
+
+    it('does not delete a source whose name only contains the prebuilt name as a word', async () => {
+      arrangeDuplicates([
+        buildSource('prebuilt', '2025-04-20'),
+        buildSource('user-created', '2025-05-12', 'okta hoc'),
+      ]);
+
+      await callInstall();
+
+      expect(mockScopedSoClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('keeps the deterministic id even when a random one is older', async () => {
+      const deterministicId = 'prebuilt-watchlist-entity-source-okta-default';
+      arrangeDuplicates([
+        buildSource('random-older', '2025-04-20'),
+        buildSource(deterministicId, '2025-05-12'),
+      ]);
+
+      await callInstall();
+
+      expect(mockScopedSoClient.delete).toHaveBeenCalledWith(
+        ENTITY_SOURCE_TYPE_NAME,
+        'random-older',
+        { refresh: 'wait_for' }
+      );
+      expect(mockScopedSoClient.delete).not.toHaveBeenCalledWith(
+        ENTITY_SOURCE_TYPE_NAME,
+        deterministicId,
+        expect.anything()
+      );
+    });
   });
 
   it('sets integrations.syncMarkerIndex when creating the okta and ad entity sources', async () => {

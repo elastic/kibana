@@ -340,6 +340,91 @@ const createOrFindEntitySource = async ({
   }
 };
 
+const removeStaleEntitySource = async ({
+  soClient,
+  id,
+}: {
+  soClient: SavedObjectsClientContract;
+  id: string;
+}): Promise<void> => {
+  const { saved_objects: watchlists } = await soClient.find({
+    type: watchlistConfigTypeName,
+    hasReference: { type: watchlistEntitySourceTypeName, id },
+  });
+  for (const watchlist of watchlists) {
+    await soClient.update(
+      watchlistConfigTypeName,
+      watchlist.id,
+      {},
+      {
+        references: watchlist.references.filter(
+          (ref) => !(ref.type === watchlistEntitySourceTypeName && ref.id === id)
+        ),
+        refresh: 'wait_for',
+      }
+    );
+  }
+  await soClient.delete(watchlistEntitySourceTypeName, id, { refresh: 'wait_for' });
+};
+
+const dedupeEntitySourcesByName = async ({
+  soClient,
+  namespace,
+  name,
+  logger,
+}: {
+  soClient: SavedObjectsClientContract;
+  namespace: string;
+  name: string;
+  logger: Logger;
+}): Promise<void> => {
+  const { saved_objects: candidates } = await soClient.find<MonitoringEntitySource>({
+    type: watchlistEntitySourceTypeName,
+    filter: `${watchlistEntitySourceTypeName}.attributes.managed: true AND ${watchlistEntitySourceTypeName}.attributes.name: "${name}"`,
+    perPage: 10,
+  });
+  const matches = candidates.filter(({ attributes }) => attributes.name === name);
+
+  const deterministicId = getPrebuiltEntitySourceSavedObjectId(name, namespace);
+
+  // Sorts by being deterministic id already, else date creation (keep first one created)
+  const [, ...stale] = [...matches].sort((a, b) => {
+    const deterministicDiff = Number(b.id === deterministicId) - Number(a.id === deterministicId);
+    if (deterministicDiff !== 0) return deterministicDiff;
+    return String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''));
+  });
+
+  for (const { id } of stale) {
+    await removeStaleEntitySource({ soClient, id });
+    logger.info(`Removed duplicate prebuilt entity source '${name}' with id '${id}'`);
+  }
+};
+
+const dedupePrebuiltEntitySources = async ({
+  soClient,
+  namespace,
+  logger,
+}: {
+  soClient: SavedObjectsClientContract;
+  namespace: string;
+  logger: Logger;
+}): Promise<void> => {
+  const names = new Set(
+    getPrebuiltWatchlists(namespace).flatMap(({ entitySources }) =>
+      entitySources.map(({ name }) => name)
+    )
+  );
+
+  for (const name of names) {
+    try {
+      await dedupeEntitySourcesByName({ soClient, namespace, name, logger });
+    } catch (e) {
+      const errorMessage = e instanceof Error ? e.message : String(e);
+      logger.warn(`Failed to deduplicate prebuilt entity source '${name}': ${errorMessage}`);
+    }
+  }
+};
+
 /**
  * Backfills `integrations.syncMarkerIndex` on a pre-existing managed integration source that
  * was created before the prebuilt definitions carried it. Without it, deletion detection never
@@ -422,6 +507,11 @@ export const installPrebuiltWatchlists = async ({
       namespace,
       logger,
     });
+
+    // Needed as part of the fix for https://github.com/elastic/security-team/issues/21204
+    // Previously entity sources had a non deterministic ID leaving the uniqueness check on
+    // application layer which caused race conditions to duplicate namespaces
+    await dedupePrebuiltEntitySources({ soClient, namespace, logger });
 
     await ensurePrebuiltWatchlists({
       watchlistClient,
