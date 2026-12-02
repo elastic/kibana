@@ -5,12 +5,18 @@
  * 2.0.
  */
 
+import { Readable } from 'stream';
 import type { estypes } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { MOBILE_SESSIONS_INDEX, SESSIONS_INDEX } from '../../../common/sessions';
-import { BROWSER_SESSIONS_PLATFORM, MOBILE_SESSIONS_PLATFORM } from './sessions_platforms';
 import {
+  BROWSER_SESSIONS_PLATFORM,
+  MOBILE_SESSIONS_PLATFORM,
+  type SummaryDocument,
+} from './sessions_platforms';
+import {
+  BULK_FILTER_PATH,
   IDS_PER_QUERY,
   INITIAL_WINDOW_MS,
   MAX_SESSIONS_PER_WINDOW,
@@ -23,7 +29,7 @@ import {
   summarizeSessions,
   windowTooLargeMessage,
 } from './summarize_sessions';
-import { toSessionDocuments } from './summary_documents';
+import { sessionDocumentId, toEsqlRows, toSessionDocuments } from './summary_documents';
 
 const { toSessionDocuments: buildDocuments } = jest.requireActual('./summary_documents');
 jest.mock('./summary_documents', () => {
@@ -49,6 +55,51 @@ const summaryRow = (session: string) => [
   3,
 ];
 const SUMMARY_COLUMNS = ['service', 'session', 'start_time', 'end_time', 'page_view_count'];
+
+type EsClientMock = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
+type BulkLine = Record<string, unknown>;
+
+/** A bulk response, as `BULK_FILTER_PATH` filters it. */
+interface BulkAnswer {
+  errors: boolean;
+  items: Array<Record<string, { status: number; error?: estypes.ErrorCause }>>;
+}
+
+const BULK_OK: BulkAnswer = { errors: false, items: [] };
+
+/** The lines of each bulk body read, by the stream that sent them. */
+const bodiesRead = new WeakMap<Readable, BulkLine[]>();
+
+/** Reads a streamed bulk body to its end, as Elasticsearch does before it answers. */
+const readBulkBody = async (bulkBody: unknown): Promise<void> => {
+  if (!(bulkBody instanceof Readable)) {
+    throw new Error('Expected a streamed bulk body');
+  }
+  let text = '';
+  for await (const chunk of bulkBody) {
+    text += chunk;
+  }
+  bodiesRead.set(
+    bulkBody,
+    text
+      .split('\n')
+      .filter((line) => line.length > 0)
+      .map((line): BulkLine => JSON.parse(line))
+  );
+};
+
+/** Answers each bulk request with `answer()` once its body is read. */
+const answerBulks = (esClient: EsClientMock, answer: () => Promise<BulkAnswer>) =>
+  esClient.transport.request.mockImplementation(async ({ bulkBody }) => {
+    await readBulkBody(bulkBody);
+    return answer();
+  });
+
+/** The lines of each bulk request sent. */
+const bulksOf = (esClient: EsClientMock): BulkLine[][] =>
+  esClient.transport.request.mock.calls.map(([{ bulkBody }]) =>
+    bulkBody instanceof Readable ? (bodiesRead.get(bulkBody) ?? []) : []
+  );
 
 /**
  * Answers the count query with `changed(window)`, the ids query with `ids(params)` and the summary
@@ -82,7 +133,7 @@ const setUp = ({
     await beforeSummary();
     return result(SUMMARY_COLUMNS, summaryRows(query));
   }) as typeof esClient.esql.query);
-  esClient.bulk.mockResolvedValue({ errors: false, items: [], took: 1 });
+  answerBulks(esClient, async () => BULK_OK);
   return esClient;
 };
 
@@ -118,10 +169,76 @@ describe('summarizeSessions', () => {
       caughtUp: true,
       sessions: 2,
     });
-    const [{ operations }] = esClient.bulk.mock.calls[0];
-    expect(operations).toHaveLength(4);
-    expect(operations?.[0]).toEqual({ index: { _index: SESSIONS_INDEX, _id: expect.any(String) } });
-    expect(operations?.[1]).toMatchObject({ session: { id: 'a' }, service: { name: 'app' } });
+    const [lines] = bulksOf(esClient);
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toEqual({ index: { _id: expect.any(String) } });
+    expect(lines[1]).toMatchObject({ session: { id: 'a' }, service: { name: 'app' } });
+  });
+
+  it('streams the summaries of a batch to the platform’s index, each keyed by its session', async () => {
+    const esClient = setUp();
+    const controller = new AbortController();
+
+    await run(esClient, { signal: controller.signal });
+
+    expect(esClient.transport.request).toHaveBeenCalledTimes(1);
+    const [[params, options]] = esClient.transport.request.mock.calls;
+    expect(params).toMatchObject({
+      method: 'POST',
+      path: `/${SESSIONS_INDEX}/_bulk`,
+      querystring: { filter_path: BULK_FILTER_PATH },
+    });
+    expect(options).toEqual({ signal: controller.signal });
+    // The same summaries as before the body was streamed, under the same ids.
+    const documents: SummaryDocument[] = buildDocuments(
+      toEsqlRows(result(SUMMARY_COLUMNS, [summaryRow('a'), summaryRow('b')]))
+    );
+    expect(bulksOf(esClient)).toEqual([
+      documents.flatMap((document) => [
+        { index: { _id: sessionDocumentId(document.service.name, document.session.id) } },
+        JSON.parse(JSON.stringify(document)),
+      ]),
+    ]);
+  });
+
+  it('builds the body as Elasticsearch reads it, a chunk ahead at most', async () => {
+    const chunks = 4;
+    const rows = chunks * ROWS_PER_TICK;
+    const esClient = setUp({
+      summaryRows: () => Array.from({ length: rows }, (_, index) => summaryRow(`s${index}`)),
+    });
+    // How many chunks of summaries were built each time Elasticsearch read one.
+    const builtAtRead: number[] = [];
+    let body = '';
+    esClient.transport.request.mockImplementation(async ({ bulkBody }) => {
+      if (!(bulkBody instanceof Readable)) {
+        throw new Error('Expected a streamed bulk body');
+      }
+      for await (const chunk of bulkBody) {
+        builtAtRead.push(jest.mocked(toSessionDocuments).mock.calls.length);
+        body += chunk;
+      }
+      return BULK_OK;
+    });
+    jest.mocked(toSessionDocuments).mockClear();
+
+    const progress = await run(esClient);
+
+    expect(progress.sessions).toBe(rows);
+    expect(body.split('\n').filter((line) => line.length > 0)).toHaveLength(2 * rows);
+    expect(builtAtRead).toHaveLength(chunks);
+    builtAtRead.forEach((built, read) => expect(built).toBeLessThanOrEqual(read + 2));
+  });
+
+  it('writes nothing for rows that make no summary', async () => {
+    const esClient = setUp({
+      summaryRows: () => [['app', 'a', null, null, 0]],
+    });
+
+    const progress = await run(esClient);
+
+    expect(progress).toMatchObject({ caughtUp: true, sessions: 0 });
+    expect(esClient.transport.request).not.toHaveBeenCalled();
   });
 
   it('rebuilds the changed sessions from up to a day before the window', async () => {
@@ -247,7 +364,7 @@ describe('summarizeSessions', () => {
       const progress = await run(esClient, { checkpoint, concurrency: 1, timeLimitMs: 2 * MINUTE });
 
       expect(progress).toEqual({ checkpoint, windowMs: MINUTE, caughtUp: false, sessions: 2 });
-      expect(esClient.bulk).toHaveBeenCalledTimes(2);
+      expect(esClient.transport.request).toHaveBeenCalledTimes(2);
     });
 
     it('keeps the windows it finished and leaves a later one to the next run, with all of the limit', async () => {
@@ -381,10 +498,10 @@ describe('summarizeSessions', () => {
       'other work',
       'chunk of 1',
     ]);
-    const [{ operations }] = esClient.bulk.mock.calls[0];
-    expect(operations).toHaveLength(2 * rows);
-    expect(operations?.[1]).toMatchObject({ session: { id: 's0' } });
-    expect(operations?.[2 * rows - 1]).toMatchObject({ session: { id: `s${rows - 1}` } });
+    const [lines] = bulksOf(esClient);
+    expect(lines).toHaveLength(2 * rows);
+    expect(lines[1]).toMatchObject({ session: { id: 's0' } });
+    expect(lines[2 * rows - 1]).toMatchObject({ session: { id: `s${rows - 1}` } });
   });
 
   it('writes a full batch of summaries in one bulk request', async () => {
@@ -397,9 +514,9 @@ describe('summarizeSessions', () => {
 
     await run(esClient);
 
-    expect(esClient.bulk).toHaveBeenCalledTimes(1);
-    const [{ operations }] = esClient.bulk.mock.calls[0];
-    expect(operations).toHaveLength(2 * SESSIONS_PER_QUERY);
+    expect(esClient.transport.request).toHaveBeenCalledTimes(1);
+    const [lines] = bulksOf(esClient);
+    expect(lines).toHaveLength(2 * SESSIONS_PER_QUERY);
   });
 
   it.each([1, 2, 3])(
@@ -425,7 +542,7 @@ describe('summarizeSessions', () => {
 
       expect(mostInFlight).toBe(concurrency);
       expect(progress.sessions).toBe(batches);
-      expect(esClient.bulk).toHaveBeenCalledTimes(batches);
+      expect(esClient.transport.request).toHaveBeenCalledTimes(batches);
     }
   );
 
@@ -434,20 +551,24 @@ describe('summarizeSessions', () => {
       changed: () => 2 * SESSIONS_PER_QUERY,
       ids: () => Array.from({ length: 2 * SESSIONS_PER_QUERY }, (_, index) => `s${index}`),
     });
-    esClient.bulk
-      .mockResolvedValueOnce({ errors: false, items: [], took: 1 })
-      .mockRejectedValueOnce(new Error('bulk failed'));
+    let bulks = 0;
+    answerBulks(esClient, async () => {
+      bulks++;
+      if (bulks === 2) {
+        throw new Error('bulk failed');
+      }
+      return BULK_OK;
+    });
 
     await expect(run(esClient, { concurrency: 2 })).rejects.toThrow('bulk failed');
   });
 
   it('keeps the checkpoint before a window that fails to write', async () => {
     const esClient = setUp();
-    esClient.bulk.mockResolvedValue({
+    answerBulks(esClient, async () => ({
       errors: true,
-      took: 1,
       items: [{ index: { status: 403, error: { type: 'security_exception', reason: 'denied' } } }],
-    } as estypes.BulkResponse);
+    }));
 
     await expect(run(esClient)).rejects.toThrow(
       'Writing session summaries failed: security_exception: denied'
@@ -457,10 +578,10 @@ describe('summarizeSessions', () => {
   it('leaves out a summary Elasticsearch refuses, rather than retrying it forever', async () => {
     const esClient = setUp();
     const ownLogger = loggingSystemMock.createLogger();
-    esClient.bulk.mockResolvedValue({
+    answerBulks(esClient, async () => ({
       errors: true,
-      took: 1,
       items: [
+        { index: { status: 201 } },
         {
           index: {
             status: 400,
@@ -468,7 +589,7 @@ describe('summarizeSessions', () => {
           },
         },
       ],
-    } as estypes.BulkResponse);
+    }));
 
     // The window still completes, so the checkpoint moves past the session it could not write.
     await expect(run(esClient, { logger: ownLogger })).resolves.toEqual(
@@ -482,13 +603,12 @@ describe('summarizeSessions', () => {
   it('fails the window when a 400 is the index, not the documents', async () => {
     const esClient = setUp();
     // A closed index answers 400 for every item; dropping them would lose the window silently.
-    esClient.bulk.mockResolvedValue({
+    answerBulks(esClient, async () => ({
       errors: true,
-      took: 1,
       items: [
         { index: { status: 400, error: { type: 'index_closed_exception', reason: 'closed' } } },
       ],
-    } as estypes.BulkResponse);
+    }));
 
     await expect(run(esClient)).rejects.toThrow(
       'Writing session summaries failed: index_closed_exception: closed'
@@ -518,7 +638,7 @@ describe('summarizeSessions', () => {
       controller.signal,
       controller.signal,
     ]);
-    expect(esClient.bulk).not.toHaveBeenCalled();
+    expect(esClient.transport.request).not.toHaveBeenCalled();
   });
 
   it('keeps windows between a minute and a day', async () => {
@@ -575,11 +695,11 @@ describe('summarizeSessions', () => {
     expect(queries).toHaveLength(3);
     queries.forEach((query) => expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")'));
     expect(queries[2]).toContain('crash_count = COUNT(*) WHERE is_crash');
-    const [{ operations }] = esClient.bulk.mock.calls[0];
-    expect(operations?.[0]).toEqual({
-      index: { _index: MOBILE_SESSIONS_INDEX, _id: expect.any(String) },
-    });
-    expect(operations?.[1]).toMatchObject({ session: { id: 'a' }, crash_count: 0 });
+    const [[{ path }]] = esClient.transport.request.mock.calls;
+    expect(path).toBe(`/${MOBILE_SESSIONS_INDEX}/_bulk`);
+    const [lines] = bulksOf(esClient);
+    expect(lines[0]).toEqual({ index: { _id: expect.any(String) } });
+    expect(lines[1]).toMatchObject({ session: { id: 'a' }, crash_count: 0 });
   });
 
   it('rebuilds mobile sessions from two days before the window, for crashes sent a day late', async () => {

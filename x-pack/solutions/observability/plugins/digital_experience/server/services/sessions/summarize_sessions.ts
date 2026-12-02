@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Readable } from 'stream';
 import { setImmediate as yieldToEventLoop } from 'timers/promises';
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
@@ -55,10 +56,12 @@ export const MAX_WINDOW_MS = DAY_MS;
 /** The first window of a backfill; it then grows or shrinks with the sessions found. */
 export const INITIAL_WINDOW_MS = HOUR_MS;
 /**
- * Summary rows turned into documents per tick. Mapping a full batch at once blocked a small Kibana's
- * event loop for about half a second, delaying its other requests and tasks.
+ * Summary rows turned into documents and bulk lines per tick. Mapping a full batch at once blocked a
+ * small Kibana's event loop for about half a second, delaying its other requests and tasks.
  */
 export const ROWS_PER_TICK = 500;
+/** All of a bulk response that `isRetryable` and the warning about left out summaries read. */
+export const BULK_FILTER_PATH = 'errors,items.*.error,items.*.status';
 
 export interface SummarizeSessionsParams {
   platform: SessionsPlatform;
@@ -120,19 +123,43 @@ const runEsql = async (
   signal: AbortSignal
 ): Promise<EsqlRow[]> => toEsqlRows(await queryEsql(esClient, query, signal));
 
-/** The summaries of a summary query's rows, `ROWS_PER_TICK` at a time between event loop turns. */
-const toSessionDocumentsInChunks = async (
+/** The bulk lines indexing the summaries: an action keyed by the session, then the summary. */
+const toBulkLines = (documents: SummaryDocument[]): string =>
+  documents
+    .map(
+      (document) =>
+        `${JSON.stringify({
+          index: { _id: sessionDocumentId(document.service.name, document.session.id) },
+        })}\n${JSON.stringify(document)}\n`
+    )
+    .join('');
+
+/**
+ * The bulk body of a summary query's rows, built `ROWS_PER_TICK` rows at a time between event loop
+ * turns, so a batch never holds all its summaries nor its whole body. Counts the summaries in
+ * `written` as it yields them; a chunk without any yields nothing.
+ */
+async function* toBulkBody(
   { columns, values }: estypes.EsqlEsqlResult,
-  toDocuments: SessionsPlatform['toDocuments']
-): Promise<SummaryDocument[]> => {
-  const documents: SummaryDocument[] = [];
+  toDocuments: SessionsPlatform['toDocuments'],
+  written: { summaries: number }
+): AsyncGenerator<string> {
   for (let start = 0; start < values.length; start += ROWS_PER_TICK) {
     await yieldToEventLoop();
-    const rows = toEsqlRows({ columns, values: values.slice(start, start + ROWS_PER_TICK) });
-    documents.push(...toDocuments(rows));
+    const documents = toDocuments(
+      toEsqlRows({ columns, values: values.slice(start, start + ROWS_PER_TICK) })
+    );
+    if (documents.length > 0) {
+      written.summaries += documents.length;
+      yield toBulkLines(documents);
+    }
   }
-  return documents;
-};
+}
+
+async function* startingWith(first: string, rest: AsyncGenerator<string>): AsyncGenerator<string> {
+  yield first;
+  yield* rest;
+}
 
 const countChangedSessions = async (
   esClient: ElasticsearchClient,
@@ -143,6 +170,14 @@ const countChangedSessions = async (
   const [row] = await runEsql(esClient, changedSessionsCountQuery(window, events), signal);
   return typeof row?.sessions === 'number' ? row.sessions : 0;
 };
+
+type BulkItem = Pick<estypes.BulkResponseItem, 'status' | 'error'>;
+
+/** A bulk response filtered to `BULK_FILTER_PATH`. */
+interface BulkResult {
+  errors: boolean;
+  items: Array<Partial<Record<estypes.BulkOperationType, BulkItem>>>;
+}
 
 /**
  * Bulk failures that are the document's own: every retry hits them again, so those summaries are
@@ -161,36 +196,45 @@ const DOCUMENT_ERRORS = new Set([
  * busy cluster, and the 400 a closed index answers for every item, which must not pass for a window
  * of bad documents and take the checkpoint with it.
  */
-const isRetryable = ({ status, error }: estypes.BulkResponseItem): boolean =>
+const isRetryable = ({ status, error }: BulkItem): boolean =>
   status !== 400 || !DOCUMENT_ERRORS.has(error?.type ?? '');
 
 /**
- * Writes a batch's summaries in one bulk request: on serverless a bulk waits about 0.15 to 0.4s for
- * durability whatever its size, so 5,000 summaries in bulks of 2,000 waited three times as long.
- * A batch holds at most one ES|QL response's rows (`esqlMaxRows`, 10,000: about 13 MB).
+ * Writes a batch's summaries in one bulk request, and returns how many: on serverless a bulk waits
+ * about 0.15 to 0.4s for durability whatever its size, so 5,000 summaries in bulks of 2,000 waited
+ * three times as long. A batch holds at most one ES|QL response's rows (`esqlMaxRows`, 10,000), and
+ * its body is streamed as it is built rather than held whole with every summary: that took a batch
+ * of 5,000 browser sessions from about 16 MB of Kibana memory to 8 (see `query_performance.md`).
  */
 const writeSessions = async (
   esClient: ElasticsearchClient,
-  index: string,
-  documents: SummaryDocument[],
+  { index, toDocuments }: SessionsPlatform,
+  rows: estypes.EsqlEsqlResult,
   signal: AbortSignal,
   logger: Logger
-): Promise<void> => {
-  if (documents.length === 0) {
-    return;
+): Promise<number> => {
+  const written = { summaries: 0 };
+  const body = toBulkBody(rows, toDocuments, written);
+  // Elasticsearch refuses a bulk without any action, so rows that make no summary write nothing.
+  const first = await body.next();
+  if (first.done) {
+    return 0;
   }
-  const operations = documents.flatMap((document) => [
+  // The transport never retries a streamed body, which it cannot send again: a connection error
+  // fails the window, and the next run summarizes it again.
+  const response = await esClient.transport.request<BulkResult>(
     {
-      index: {
-        _index: index,
-        _id: sessionDocumentId(document.service.name, document.session.id),
-      },
+      method: 'POST',
+      path: `/${index}/_bulk`,
+      querystring: { filter_path: BULK_FILTER_PATH },
+      // `Readable.from` reads a chunk ahead at most, so a slow Elasticsearch never queues it all here.
+      bulkBody: Readable.from(startingWith(first.value, body)),
+      meta: { name: 'bulk', pathParts: { index } },
     },
-    document,
-  ]);
-  const response = await esClient.bulk({ operations }, { signal });
+    { signal }
+  );
   if (!response.errors) {
-    return;
+    return written.summaries;
   }
   const failures = response.items.flatMap((item) => (item.index?.error ? [item.index] : []));
   const retryable = failures.find(isRetryable);
@@ -207,6 +251,7 @@ const writeSessions = async (
       } left out: ${type ?? 'unknown'}: ${reason ?? ''}`
     );
   }
+  return written.summaries;
 };
 
 /** The ids of the sessions with an event in the window, `IDS_PER_QUERY` hash range at a time. */
@@ -253,9 +298,7 @@ const summarizeBatch = async (
     const half = Math.ceil(batch.length / 2);
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
-  const documents = await toSessionDocumentsInChunks(response, platform.toDocuments);
-  await writeSessions(esClient, platform.index, documents, signal, logger);
-  return { written: documents.length };
+  return { written: await writeSessions(esClient, platform, response, signal, logger) };
 };
 
 /**

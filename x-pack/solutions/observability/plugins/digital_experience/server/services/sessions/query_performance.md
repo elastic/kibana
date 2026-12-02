@@ -254,6 +254,34 @@ Not covered: the Overview queries. `overviewKpisQuery` filters on `event_name` o
 filter is set, so without one it reads every replay event: 383,000 rows against 57,000 for one
 application over 3 hours, with the same results.
 
+### Kibana memory per batch (December 3, 2026)
+
+While it wrote, a batch held its ES|QL response, every summary, the bulk operations and the NDJSON
+body the Elasticsearch client serializes from them. It now builds the body `ROWS_PER_TICK` rows at
+a time and streams it (`transport.request` with a `Readable` bulk body), so a batch holds its
+response and a chunk or two of body.
+
+Peak live memory over the run's baseline, sampled every 20 ms after a forced GC (`--expose-gc`),
+with Kibana's connection class (`HttpConnection`), on a laptop against a local 9.7 snapshot. Two
+hours of synthtrace data at scale 10: 19,855 sessions in batches of 5,000, 6 alternating runs
+each:
+
+| Batches in flight | Before | Streamed | Run, median |
+| --- | --- | --- | --- |
+| 1 (concurrency 1) | 14.8–17.0 MB | 7.6–8.1 MB | 2.99 s / 2.98 s |
+| 4 (concurrency 4) | 79.5–80.2 MB | 26.5–29.6 MB | 1.85 s / 1.98 s |
+
+Both wrote the same 19,855 summaries, identical by id and source.
+
+- What is left is mostly the parsed response, about 6.5 MB for 5,000 rows of 53 columns. Dropping
+  each chunk of its rows once written gained nothing more in a prototype.
+- A batch reaches 10,000 rows when applications share session ids, and memory grows with rows:
+  about twice this at worst.
+- The transport never retries a streamed body. A connection error fails the window, and the next
+  run summarizes it again. A mapping error halfway through the body fails it the same way.
+- The Task Manager cost tiers still budget about 50 MB per summary query in flight
+  (`MB_PER_SUMMARY_QUERY`). They are left as they are, and could be revisited.
+
 ## Tried and dropped
 
 On the 5 minute window of the Elastic Cloud node, against the `FORK` query, identical rows unless
