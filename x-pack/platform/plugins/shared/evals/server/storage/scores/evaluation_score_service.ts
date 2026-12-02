@@ -134,7 +134,11 @@ export class EvaluationScoreService {
     return client.search(request);
   }
 
-  async write(request: IngestScoresRequestBody, spaceIds: string[]): Promise<WriteResult> {
+  async write(
+    request: IngestScoresRequestBody,
+    spaceIds: string[],
+    { waitForRefresh = true }: { waitForRefresh?: boolean } = {}
+  ): Promise<WriteResult> {
     if (request.scores.length === 0) {
       return { ingested: 0, conflicted: 0, failed: [] };
     }
@@ -144,7 +148,7 @@ export class EvaluationScoreService {
     const client = await this.getClient();
     const response = await client.create({
       documents,
-      refresh: 'wait_for',
+      refresh: waitForRefresh ? 'wait_for' : false,
     });
 
     let conflicted = 0;

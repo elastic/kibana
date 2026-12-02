@@ -147,9 +147,25 @@ describe('EvalsClient', () => {
       expect.objectContaining({
         path: EVALS_SCORES_URL,
         method: 'POST',
+        query: { refresh: 'wait_for' },
         body: requestBody,
         ignoreErrors: [400, 429, 500],
       })
+    );
+  });
+
+  it('ingestScores asks the server not to wait for a refresh when waitForRefresh is false', async () => {
+    const kbnClient = createMockKbnClient();
+    const log = createLog();
+    kbnClient.request.mockResolvedValue(
+      asKbnResponse({ ingested: 1, conflicted: 0, failed: [] }, 200)
+    );
+    const client = new EvalsClient(kbnClient, log);
+
+    await client.ingestScores(createIngestRequest(), { waitForRefresh: false });
+
+    expect(kbnClient.request).toHaveBeenCalledWith(
+      expect.objectContaining({ query: { refresh: 'false' } })
     );
   });
 

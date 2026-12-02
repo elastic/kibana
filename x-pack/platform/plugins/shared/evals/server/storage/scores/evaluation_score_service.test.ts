@@ -315,6 +315,20 @@ describe('EvaluationScoreService', () => {
     expect(result).toEqual({ ingested: 0, conflicted: 1, failed: [] });
   });
 
+  it('skips the refresh wait when waitForRefresh is false', async () => {
+    const logger = loggingSystemMock.createLogger();
+    const { coreDataStreams, create } = createDataStreamsMock();
+    create.mockResolvedValue({
+      errors: false,
+      items: [{ create: { _id: 'doc-1', status: 201 } }],
+    });
+
+    const service = new EvaluationScoreService(logger, coreDataStreams);
+    await service.write(getBaseRequest(), ['default'], { waitForRefresh: false });
+
+    expect(create).toHaveBeenCalledWith({ documents: expect.any(Array), refresh: false });
+  });
+
   it('stamps every document with the provided space ids', async () => {
     const logger = loggingSystemMock.createLogger();
     const request = getBaseRequest();

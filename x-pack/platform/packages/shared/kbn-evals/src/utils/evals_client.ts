@@ -43,6 +43,7 @@ import {
   type DatasetMaturity,
   type EvaluationScoreDocument,
   type IngestScoresRequestBodyInput,
+  type IngestScoresRequestQueryInput,
   type PinnedBaseline,
   type Model as EvalsModel,
 } from '@kbn/evals-common';
@@ -225,11 +226,22 @@ export class EvalsClient {
     return this.homeSpaceId ? `/s/${encodeURIComponent(this.homeSpaceId)}${path}` : path;
   }
 
-  async ingestScores(request: IngestScoresRequestBodyInput): Promise<IngestScoresResult> {
+  /**
+   * Writes a batch of scores. With `waitForRefresh: false` the server returns without waiting for
+   * the next index refresh, so the scores may not be searchable yet when this resolves.
+   */
+  async ingestScores(
+    request: IngestScoresRequestBodyInput,
+    { waitForRefresh = true }: { waitForRefresh?: boolean } = {}
+  ): Promise<IngestScoresResult> {
     const body = IngestScoresRequestBody.parse(request);
+    const query: IngestScoresRequestQueryInput = {
+      refresh: waitForRefresh ? 'wait_for' : 'false',
+    };
     const response = await this.kbnClient.request({
       path: this.path(EVALS_SCORES_URL),
       method: 'POST',
+      query,
       body,
       headers: VERSIONED_HEADERS,
       ignoreErrors: [400, 429, 500],

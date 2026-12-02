@@ -9,6 +9,7 @@ import { hostname as osHostname } from 'os';
 import { execFileSync } from 'child_process';
 import { createRestClient } from '@kbn/inference-plugin/common';
 import { test as base } from '@kbn/scout';
+import type { IngestScoresRequestBodyInput } from '@kbn/evals-common';
 import { createEsClientForTesting } from '@kbn/test-es-server';
 import { KibanaEvalsClient } from './kibana_evals_executor/client';
 import { httpHandlerFromKbnClient } from './utils/http_handler_from_kbn_client';
@@ -39,6 +40,7 @@ import { getSpaceIdsFromEnv } from './utils/space_ids';
 import { reportExperimentLinks, resolveEvalsUiKibanaUrl } from './utils/report_experiment_links';
 import { DEFAULT_EXPERIMENT_CONCURRENCY, getConcurrencyFromEnv } from './utils/concurrency';
 import { buildIngestRequest, toScoreModel } from './utils/build_ingest_request';
+import { createDeferredRefreshWriter } from './utils/deferred_refresh_writer';
 import { buildModelFromConnector } from './utils/build_model_from_connector';
 import type {
   DefaultEvaluators,
@@ -322,6 +324,33 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
       // a baseline pin is not: the count is published to Buildkite metadata so the pin
       // step can refuse to bless a partially exported run.
       let scoreIngestFailures = 0;
+      // Scores are only read back once the run is over, so each write skips the index refresh
+      // wait (5s per request) and the final flush waits once for all of them.
+      const scoreWriter = createDeferredRefreshWriter<{
+        exampleId: string;
+        ingestRequests: IngestScoresRequestBodyInput[];
+      }>(async ({ exampleId, ingestRequests }, { waitForRefresh }) => {
+        try {
+          const results = await Promise.all(
+            ingestRequests.map((ingestRequest) =>
+              evalsClient.ingestScores(ingestRequest, { waitForRefresh })
+            )
+          );
+          for (const result of results) {
+            if (result.failed.length > 0) {
+              scoreIngestFailures += result.failed.length;
+              log.warning(
+                `Score ingest partially failed for example ${exampleId}: ${result.failed
+                  .map((f) => f.reason)
+                  .join(', ')}`
+              );
+            }
+          }
+        } catch (error) {
+          scoreIngestFailures += 1;
+          log.warning(`Score ingest failed for example ${exampleId}: ${error}`);
+        }
+      });
 
       const executorClient = new KibanaEvalsClient({
         log,
@@ -344,8 +373,9 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
           workerExperimentId.current = experimentId;
         },
         onEvaluationComplete: async (event) => {
-          try {
-            const ingestRequests = buildIngestRequest({
+          await scoreWriter.write({
+            exampleId: event.exampleId,
+            ingestRequests: buildIngestRequest({
               taskModel: model,
               evaluatorModel,
               repetitions,
@@ -357,28 +387,13 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               spaceIds,
               source: { kind: 'event', event },
               log,
-            });
-            const results = await Promise.all(
-              ingestRequests.map((ingestRequest) => evalsClient.ingestScores(ingestRequest))
-            );
-            for (const result of results) {
-              if (result.failed.length > 0) {
-                scoreIngestFailures += result.failed.length;
-                log.warning(
-                  `Score ingest partially failed for example ${event.exampleId}: ${result.failed
-                    .map((f) => f.reason)
-                    .join(', ')}`
-                );
-              }
-            }
-          } catch (error) {
-            scoreIngestFailures += 1;
-            log.warning(`Score ingest failed for example ${event.exampleId}: ${error}`);
-          }
+            }),
+          });
         },
       });
 
       await use(executorClient);
+      await scoreWriter.flush();
 
       const datasetRunResults = await executorClient.getDatasetRunResults();
       if (datasetRunResults.length > 0 && executionId) {

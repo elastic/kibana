@@ -12,6 +12,20 @@ paths:
       summary: Ingest evaluation scores
       tags:
         - Evals API
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          description: >-
+            Whether the response waits for the next index refresh, which makes
+            the scores searchable when it returns. Pass `false` for writes that
+            are not read back straight away.
+          schema:
+            type: string
+            enum:
+              - wait_for
+              - 'false'
+            default: wait_for
       requestBody:
         required: true
         content:

@@ -10,6 +10,7 @@ import {
   EVALS_SCORES_URL,
   INTERNAL_API_ACCESS,
   IngestScoresRequestBody,
+  IngestScoresRequestQuery,
 } from '@kbn/evals-common';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
@@ -94,6 +95,7 @@ export const registerIngestScoresRoute = ({
         validate: {
           request: {
             body: buildRouteValidationWithZod(IngestScoresRequestBody),
+            query: buildRouteValidationWithZod(IngestScoresRequestQuery),
           },
         },
       },
@@ -129,7 +131,9 @@ export const registerIngestScoresRoute = ({
           }
 
           const evalsContext = await context.evals;
-          const result = await evalsContext.evaluationScoreService.write(request.body, spaceIds);
+          const result = await evalsContext.evaluationScoreService.write(request.body, spaceIds, {
+            waitForRefresh: request.query.refresh !== 'false',
+          });
 
           const statusCode = getResponseStatusCode(result);
 
