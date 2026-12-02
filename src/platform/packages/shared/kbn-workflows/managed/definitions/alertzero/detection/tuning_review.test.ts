@@ -344,7 +344,7 @@ describe('tuning_review stale approved action', () => {
   });
 
   it.each([
-    ['a processed stale action', true, 'The alerts are marked as reviewed.'],
+    ['a processed stale action', true, 'The alerts are being marked as reviewed.'],
     ['an unprocessed stale action', false, 'The alerts stay untagged.'],
   ])('journals why a stale action did nothing for %s', (_scenario, processed, ending) => {
     const note = stepByName('note_action_failed');
@@ -353,6 +353,18 @@ describe('tuning_review stale approved action', () => {
     expect(renderTemplate(message, { resolve_stale_action: { output: { processed } } })).toBe(
       '**The approved change could not be applied.** The rule was changed or deleted after this ' +
         `proposal was created.\n\n${ending}`
+    );
+  });
+
+  // A tagging failure fails the run, so it must come last. Before the note and the close it
+  // would leave the investigation open and unexplained, and the settled proposal cannot be
+  // approved again to finish the cleanup.
+  it('tags the alerts after the note and the close', () => {
+    const names = allSteps.map(({ name }) => name);
+
+    expect(names.indexOf('mark_alerts_stale')).toBeGreaterThan(names.indexOf('note_action_failed'));
+    expect(names.indexOf('mark_alerts_stale')).toBeGreaterThan(
+      names.indexOf('close_investigation_applied')
     );
   });
 

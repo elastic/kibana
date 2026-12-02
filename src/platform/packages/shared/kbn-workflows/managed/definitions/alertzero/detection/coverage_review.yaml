@@ -1058,7 +1058,7 @@ steps:
         message: |-
           **The approved action could not be applied.** The rule changed, was deleted, or is no longer available since this proposal was created.
 
-          {% if steps.resolve_outcome.output.enable_gap_pending == true or steps.resolve_outcome.output.install_gap_pending == true %}The gap stays pending, and the next sweep checks it again.{% else %}Nothing was changed, and the gap will not be checked again.{% endif %}
+          {% if steps.resolve_outcome.output.enable_gap_pending == true or steps.resolve_outcome.output.install_gap_pending == true %}The gap stays pending, and the next sweep checks it again.{% else %}Nothing was changed. The gap is being marked as handled.{% endif %}
 
   # Step 9 of 10: close the investigation. Metadata writes fire the
   # ai.conversation.metadataUpdated trigger, which is the emit point for downstream

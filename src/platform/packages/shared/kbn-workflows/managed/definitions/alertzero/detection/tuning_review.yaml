@@ -1698,16 +1698,6 @@ steps:
         - "{{ consts.reviewed_tag }}"
         - "{{ consts.applied_tag }}"
 
-  # An approved change whose rule changed since the proposal. Tagged reviewed only: no
-  # change was applied, acknowledged or dismissed.
-  - name: mark_alerts_stale
-    type: security.setAlertTags
-    if: "${{ steps.resolve_stale_action.output.processed == true }}"
-    with:
-      alert_ids: "${{ inputs.alert_ids }}"
-      tags_to_add:
-        - "{{ consts.reviewed_tag }}"
-
   # The chat otherwise shows an approval with no effect, so the analyst is told why.
   - name: note_action_failed
     type: workflow.execute
@@ -1725,7 +1715,7 @@ steps:
         message: |-
           **The approved change could not be applied.** The rule was changed or deleted after this proposal was created.
 
-          {% if steps.resolve_stale_action.output.processed == true %}The alerts are marked as reviewed.{% else %}The alerts stay untagged.{% endif %}
+          {% if steps.resolve_stale_action.output.processed == true %}The alerts are being marked as reviewed.{% else %}The alerts stay untagged.{% endif %}
 
   # An approved change the pipeline does not apply itself is the analyst's to act
   # on. Tagging retires these alerts so later sweeps do not re-open the same gate;
@@ -1772,6 +1762,17 @@ steps:
       event: worker_investigation_closed
       investigation_id: "{{ steps.create_investigation.output.conversation_id }}"
       close_reason: "{{ steps.close_investigation_applied.output.metadata.close_reason }}"
+
+  # An approved change whose rule changed since the proposal. Tagged reviewed only: no
+  # change was applied, acknowledged or dismissed. It runs after the note and the close, so
+  # a tagging failure fails the run but cannot leave the investigation open and unexplained.
+  - name: mark_alerts_stale
+    type: security.setAlertTags
+    if: "${{ steps.resolve_stale_action.output.processed == true }}"
+    with:
+      alert_ids: "${{ inputs.alert_ids }}"
+      tags_to_add:
+        - "{{ consts.reviewed_tag }}"
 
   - name: close_investigation_dismissed
     type: ai.conversation.metadata.patch

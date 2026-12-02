@@ -1272,7 +1272,7 @@ describe('Detection Coverage review', () => {
       [
         'a stale install',
         { enable_gap_pending: false, install_gap_pending: false },
-        'Nothing was changed, and the gap will not be checked again.',
+        'Nothing was changed. The gap is being marked as handled.',
       ],
     ])('journals why a stale action did nothing for %s', (_scenario, flags, ending) => {
       const note = stepByName('note_action_failed');

@@ -1057,11 +1057,11 @@ describe('detection rule workflows', () => {
           'mark_alerts_declined',
           'mark_alerts_dismissed',
           'mark_alerts_applied',
-          'mark_alerts_stale',
           'mark_alerts_acknowledged',
+          'mark_alerts_stale',
         ]);
 
-        const [declined, dismissed, applied, stale, acknowledged] = tagSteps;
+        const [declined, dismissed, applied, acknowledged, stale] = tagSteps;
         // A declined entry gate retires the alerts too, or the next sweep re-opens it.
         const entryDecision = reviewSteps.find(({ name }) => name === 'entry_decision')!;
         expect(
