@@ -2309,14 +2309,19 @@ export class ProposalsService {
           return await this.liftRelease(stored);
         }
       }
-      return await this.applyUpdate(stored, {
-        id,
-        // `executing` is only ever approved, and `pending` only ever undecided.
-        status: proposal.status === 'executing' ? 'failed' : 'expired',
-        executionError: isGatelessProposal(proposal)
-          ? resolveEndedError(status)
-          : gateEndedError(status),
-      });
+      return await this.applyUpdate(
+        stored,
+        {
+          id,
+          // `executing` is only ever approved, and `pending` only ever undecided.
+          status: proposal.status === 'executing' ? 'failed' : 'expired',
+          executionError: isGatelessProposal(proposal)
+            ? resolveEndedError(status)
+            : gateEndedError(status),
+        },
+        // Cleanup on a read, which nobody waits on: settles share the next scheduled refresh.
+        { interactive: false }
+      );
     } catch (error) {
       if (error instanceof ProposalConflictError) {
         this.deps.logger.debug(`Proposal [${id}] moved before it could be settled: ${error}`);

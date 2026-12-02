@@ -3757,6 +3757,27 @@ describe('ProposalsService', () => {
       expect(proposal.executionError).toContain('timed_out');
     });
 
+    it('should wait for the next refresh when settling a proposal a person approved', async () => {
+      const storage = createStorage(
+        baseDocument({
+          status: 'executing',
+          decision: 'approved',
+          decisionMode: 'manual',
+          expiresAt: PAST_DEADLINE,
+        })
+      );
+      const { service, workflowsApi } = createService(storage);
+      workflowsApi.getWorkflowExecutionStatuses.mockResolvedValue(
+        gateStatus(ExecutionStatus.TIMED_OUT)
+      );
+
+      const proposal = await service.get('proposal-1', SPACE_ID, request);
+
+      expect(proposal.status).toBe('failed');
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs.refresh).toBeUndefined();
+    });
+
     it('should leave a proposal untouched when its gate is still waiting', async () => {
       const storage = createStorage(baseDocument());
       const { service } = createService(storage);
