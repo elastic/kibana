@@ -12,12 +12,13 @@ import {
 
 describe('createLastValueAggBucketSelector', () => {
   it('keeps the bucket only when the filter matched a document carrying the field', () => {
-    expect(createLastValueAggBucketSelector('aggregatedValue_A')).toEqual({
-      _aggregatedValue_A_has_value: {
-        bucket_selector: {
-          buckets_path: { count: '_aggregatedValue_A>_count' },
-          script: 'params.count > 0',
-        },
+    const selector = createLastValueAggBucketSelector('aggregatedValue_A');
+
+    expect(Object.keys(selector)).toEqual(['_aggregatedValue_A_has_value']);
+    expect(selector._aggregatedValue_A_has_value).toEqual({
+      bucket_selector: {
+        buckets_path: { count: '_aggregatedValue_A>_count' },
+        script: 'params.count > 0',
       },
     });
   });
