@@ -5,36 +5,17 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo } from 'react';
-import {
-  Axis,
-  Chart,
-  CurveType,
-  LineSeries,
-  Position,
-  ScaleType,
-  Settings,
-  Tooltip,
-  type TooltipProps,
-  type YDomainRange,
-} from '@elastic/charts';
-import { EuiText, useEuiTheme } from '@elastic/eui';
+import React, { useCallback } from 'react';
+import type { YDomainRange } from '@elastic/charts';
+import { useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useElasticChartsTheme } from '@kbn/charts-theme';
 import type { HistogramBuckets } from '../../../../../common/types/applications';
 import type { MobileCrashRatePoint } from '../../../../../common/types/mobile';
-import { PartialBucketsEndzones } from '../../../../components/partial_buckets_endzones';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
-import { onBrushTimeRange } from '../../../../utils/brush_time_range';
-import { getTimeChartXDomain } from '../../../../utils/histogram_interval';
-import { ChartPanel } from '../chart_panel';
+import { MobileLineChart } from '../mobile_line_chart';
 
-const CHART_SIZE = { height: '100%' };
-const GRID_LINE = { visible: true };
-const HIDDEN_AXIS_LINES = { tickLine: { visible: false }, axisLine: { visible: false } };
 const FIT_DOMAIN: YDomainRange = { fit: true, min: NaN, max: NaN };
-const CRASH_RATE_ACCESSORS = ['crashRate'];
 
 const TITLE = i18n.translate('xpack.digitalExperience.mobile.stability.crashRateTitle', {
   defaultMessage: 'Crash rate over time',
@@ -80,77 +61,34 @@ export function CrashRateChart({
   points: MobileCrashRatePoint[];
   histogram: HistogramBuckets;
   onTimeRangeSelect: TimeRangeSelect;
-}) {
-  const baseTheme = useElasticChartsTheme();
+}): React.ReactElement {
   const { euiTheme } = useEuiTheme();
-  const { formatDate, formatNumber, formatPrecisePercent, timeZone } = useFormatters();
-  const xDomain = useMemo(
-    () => getTimeChartXDomain({ points, histogram, timeZone, hasBars: false }),
-    [points, histogram, timeZone]
-  );
-  const onBrushEnd = useMemo(() => onBrushTimeRange(onTimeRangeSelect), [onTimeRangeSelect]);
-  const headerFormatter = useCallback<NonNullable<TooltipProps['headerFormatter']>>(
-    ({ value }) => formatDate(value),
-    [formatDate]
-  );
-  const TooltipFooter = useCallback<
-    Exclude<NonNullable<TooltipProps<MobileCrashRatePoint>['footer']>, string>
-  >(
-    ({ items: [item] }) =>
-      item?.datum && item.datum.sessions > 0 ? (
-        <EuiText
-          size="xs"
-          color="subdued"
-          data-test-subj="digitalExperienceMobileCrashRateSessions"
-        >
-          {crashedSessionsLabel(item.datum.crashedSessions, item.datum.sessions, formatNumber)}
-        </EuiText>
-      ) : null,
+  const { formatNumber, formatPrecisePercent } = useFormatters();
+  const tooltipFooter = useCallback(
+    ({ crashedSessions, sessions }: MobileCrashRatePoint) =>
+      sessions > 0 ? crashedSessionsLabel(crashedSessions, sessions, formatNumber) : null,
     [formatNumber]
   );
 
   return (
-    <ChartPanel
+    <MobileLineChart
       data-test-subj="digitalExperienceMobileCrashRateChart"
       title={TITLE}
       tooltip={TOOLTIP}
       hasData={points.some(({ crashRate }) => crashRate !== null)}
       emptyMessage={EMPTY}
-    >
-      <Chart size={CHART_SIZE}>
-        <Settings
-          baseTheme={baseTheme}
-          locale={i18n.getLocale()}
-          xDomain={xDomain}
-          showLegend
-          legendPosition={Position.Bottom}
-          onBrushEnd={onBrushEnd}
-        />
-        <Tooltip<MobileCrashRatePoint> headerFormatter={headerFormatter} footer={TooltipFooter} />
-        <PartialBucketsEndzones xDomain={xDomain} />
-        <Axis id="time" position={Position.Bottom} style={HIDDEN_AXIS_LINES} />
-        <Axis
-          id="crashRateAxis"
-          position={Position.Left}
-          domain={FIT_DOMAIN}
-          gridLine={GRID_LINE}
-          ticks={3}
-          style={HIDDEN_AXIS_LINES}
-          tickFormat={formatPrecisePercent}
-        />
-        <LineSeries
-          id="crashRate"
-          name={SERIES_NAME}
-          color={euiTheme.colors.vis.euiColorVis0}
-          xScaleType={ScaleType.Time}
-          yScaleType={ScaleType.Linear}
-          xAccessor="timestamp"
-          yAccessors={CRASH_RATE_ACCESSORS}
-          data={points}
-          curve={CurveType.CURVE_MONOTONE_X}
-          timeZone={timeZone}
-        />
-      </Chart>
-    </ChartPanel>
+      data={points}
+      histogram={histogram}
+      onTimeRangeSelect={onTimeRangeSelect}
+      seriesId="crashRate"
+      seriesName={SERIES_NAME}
+      yAccessor="crashRate"
+      color={euiTheme.colors.vis.euiColorVis0}
+      yAxisId="crashRateAxis"
+      yDomain={FIT_DOMAIN}
+      formatValue={formatPrecisePercent}
+      tooltipFooter={tooltipFooter}
+      tooltipFooterTestSubj="digitalExperienceMobileCrashRateSessions"
+    />
   );
 }

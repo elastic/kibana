@@ -11,7 +11,7 @@ import { CRASH_EVENTS } from '../otel_data';
 import type { HistogramInterval } from '../types/applications';
 import { SENT_LATE } from './crash_time';
 import type { RESULT_COLUMNS } from './fields';
-import { inValues, mobileColumn, resultColumn } from './fields';
+import { inValues, mobileColumn, resultColumn, sessionsStat } from './fields';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 
 /** Whether a document is an on-time crash reported by EDOT Android or EDOT iOS. */
@@ -33,10 +33,7 @@ export const crashedUsersStat = (): ESQLSingleAstItem =>
   ]);
 
 /** Distinct sessions and crashed sessions, for a crash rate. */
-export const crashRateStats = (): ESQLSingleAstItem[] => [
-  esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${mobileColumn('sessionId')})`,
-  crashedSessionsStat(),
-];
+export const crashRateStats = (): ESQLSingleAstItem[] => [sessionsStat(), crashedSessionsStat()];
 
 /** Sessions and crashed sessions per time bucket, in the request's `time_zone`. */
 export const withCrashRateSeries = (

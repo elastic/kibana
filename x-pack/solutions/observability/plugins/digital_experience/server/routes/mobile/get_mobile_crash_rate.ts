@@ -5,14 +5,13 @@
  * 2.0.
  */
 
-import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
   crashRateOf,
   withCrashRateSeries,
   type CrashRateSeriesRow,
 } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
-import { mobilePanelQuery, type MobilePanelFilters } from '../../../common/mobile/filters';
+import { mobilePanelQuery } from '../../../common/mobile/filters';
 import type { MobileCrashRatePoint, MobileCrashRateResponse } from '../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
@@ -21,16 +20,7 @@ import {
   fillBuckets,
   getBucketTimestamps,
 } from '../../lib/mobile/bucket_timestamps';
-
-export interface GetMobileCrashRateParams {
-  esClient: TracedElasticsearchClient;
-  filters: MobilePanelFilters;
-  start: number;
-  end: number;
-  environment?: string;
-  /** The time zone of the series' buckets. */
-  timeZone: string;
-}
+import type { MobileSeriesSearch } from './mobile_params';
 
 const emptyPoint = (timestamp: number): MobileCrashRatePoint => ({
   timestamp,
@@ -47,7 +37,7 @@ export const getMobileCrashRate = async ({
   end,
   environment,
   timeZone,
-}: GetMobileCrashRateParams): Promise<MobileCrashRateResponse> => {
+}: MobileSeriesSearch): Promise<MobileCrashRateResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
   const rows = await runEsql<CrashRateSeriesRow>(
     esClient,

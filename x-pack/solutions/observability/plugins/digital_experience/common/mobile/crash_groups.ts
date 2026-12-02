@@ -22,9 +22,9 @@ import {
   CRASH_TIME,
   CRASH_TIME_WITH_SENT_LATE,
   MAX_OBSERVED_CRASH_AGE_DAYS,
-  SENT_LATE,
   inDiscoverRange,
 } from './crash_time';
+import { isCrashEvent } from './crash_rate';
 import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
 import { inValues, mobileColumn, resultColumn } from './fields';
@@ -80,12 +80,11 @@ const crashesInRange = (
 ): ComposerQuery => {
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
-  const isCrash = inValues('eventName', CRASH_EVENTS);
   const logs = mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }));
   const crashes = includeSentLate
-    ? logs.pipe`WHERE ${isCrash}`.pipe`EVAL ${crashTime} = ${esql.exp(CRASH_TIME_WITH_SENT_LATE)}`
-    : logs.pipe`WHERE ${isCrash} AND NOT COALESCE(${esql.exp(SENT_LATE)}, false)`
-        .pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
+    ? logs.pipe`WHERE ${inValues('eventName', CRASH_EVENTS)}`
+        .pipe`EVAL ${crashTime} = ${esql.exp(CRASH_TIME_WITH_SENT_LATE)}`
+    : logs.pipe`WHERE ${isCrashEvent()}`.pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
   const crashOsVersion = resultColumn('crashOsVersion');
   const query = inRange(crashes, crashTime).pipe`EVAL ${crashRelease} = ${reportRelease()},
       ${crashOsVersion} = ${reportOsVersion()}`.pipe`EVAL

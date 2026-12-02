@@ -6,11 +6,10 @@
  */
 
 import { groupBy, orderBy, sortBy } from 'lodash';
-import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { toAppStart } from '../../../common/mobile/app_starts';
 import { crashRateOf } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
-import { mobilePanelQuery, type MobilePanelFilters } from '../../../common/mobile/filters';
+import { mobilePanelQuery } from '../../../common/mobile/filters';
 import {
   MIN_BUCKET_SESSIONS,
   MIN_RELEASE_SESSIONS,
@@ -39,16 +38,7 @@ import {
   fillBuckets,
   getBucketTimestamps,
 } from '../../lib/mobile/bucket_timestamps';
-
-export interface GetMobileReleasesParams {
-  esClient: TracedElasticsearchClient;
-  filters: MobilePanelFilters;
-  start: number;
-  end: number;
-  environment?: string;
-  /** The time zone of the series' buckets. */
-  timeZone: string;
-}
+import type { MobileSeriesSearch } from './mobile_params';
 
 /** A release seen this long before the range gets no marker. */
 const FIRST_SEEN_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
@@ -82,7 +72,7 @@ export const getMobileReleases = async ({
   end,
   environment,
   timeZone,
-}: GetMobileReleasesParams): Promise<MobileReleasesResponse> => {
+}: MobileSeriesSearch): Promise<MobileReleasesResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
   // A new query each time: `pipe` adds to the query it's called on.
   const query = () => mobilePanelQuery(filters);

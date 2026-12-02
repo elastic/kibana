@@ -6,7 +6,7 @@
  */
 
 import { Builder, esql } from '@elastic/esql';
-import type { ESQLBinaryExpression, ESQLColumn } from '@elastic/esql/types';
+import type { ESQLBinaryExpression, ESQLColumn, ESQLSingleAstItem } from '@elastic/esql/types';
 import {
   EXCEPTION_MESSAGE,
   EXCEPTION_TYPE,
@@ -173,6 +173,10 @@ export type FreezeKind = (typeof FREEZE_KINDS)[keyof typeof FREEZE_KINDS];
 /** A column the mobile queries compute, as an ES|QL column. */
 export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
   esql.col(RESULT_COLUMNS[column]);
+
+/** Distinct sessions (`session.id`), as a `STATS` field. */
+export const sessionsStat = (): ESQLSingleAstItem =>
+  esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${mobileColumn('sessionId')})`;
 
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (
