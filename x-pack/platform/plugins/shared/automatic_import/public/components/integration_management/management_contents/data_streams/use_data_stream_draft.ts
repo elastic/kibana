@@ -116,6 +116,8 @@ export const useDataStreamDraft = ({
   const [isSaving, setIsSaving] = useState(false);
   const [draftVersion, setDraftVersion] = useState<string>();
   const syncedTextRef = useRef('');
+  // The saved pipeline text the draft started from.
+  const loadedTextRef = useRef('');
   const hasCheckResultsRef = useRef(false);
 
   const { isDataStreamApproved, savedOverrides, fieldMappings, fieldTypeOverrides, documents } =
@@ -198,23 +200,30 @@ export const useDataStreamDraft = ({
   );
 
   /**
-   * Whether staging the saved type for a field can be dropped instead of sent as a revert. It
-   * can't while the synced text has a generated processor that would restore another type, since
-   * the server would read that processor back as a type change.
+   * Whether staging the saved type for a field can be dropped instead of sent as a revert. That's
+   * only when the synced text has exactly the generated processor the saved type needs, or none
+   * when it needs none: the server reads a missing or different processor back as a type change.
    */
   const isPlainRevert = useCallback(
     (fieldName: string, type: string, convertTypes: Map<string, string>): boolean => {
       const savedType = data?.field_mapping.find(({ name }) => name === fieldName)?.type;
-      const baseType =
-        preview?.field_mapping.find(({ name }) => name === fieldName)?.type ?? savedType;
-      if (type !== savedType || baseType !== savedType) return false;
-      const convertType = convertTypes.get(fieldName);
-      if (convertType === undefined) return true;
+      if (type !== savedType) return false;
       const savedOverride = savedOverrides.find(({ name }) => name === fieldName);
-      return (
-        savedOverride !== undefined &&
-        convertType === getConvertType(savedOverride.original_type, savedOverride.type)
-      );
+      // A preview only matches the saved field when it reaches the same type the same way. If the
+      // pipeline now infers another type, the saved type is an override that has to be sent.
+      if (preview) {
+        const previewType = preview.field_mapping.find(({ name }) => name === fieldName)?.type;
+        const previewOverride = preview.field_type_overrides.find(({ name }) => name === fieldName);
+        if (
+          previewType !== savedType ||
+          previewOverride?.original_type !== savedOverride?.original_type
+        ) {
+          return false;
+        }
+      }
+      const savedConvertType =
+        savedOverride && getConvertType(savedOverride.original_type, savedOverride.type);
+      return convertTypes.get(fieldName) === savedConvertType;
     },
     [data, preview, savedOverrides]
   );
@@ -379,6 +388,7 @@ export const useDataStreamDraft = ({
       cancelCheck();
       hasCheckResultsRef.current = false;
       syncedTextRef.current = text;
+      loadedTextRef.current = text;
       setPipelineText(text);
       setPreview(undefined);
       setPendingTypes(EMPTY_PENDING);
@@ -398,8 +408,12 @@ export const useDataStreamDraft = ({
     setDraftVersion(undefined);
   }, [clearDraft, dataStreamId]);
 
+  // A draft with nothing staged follows the saved pipeline, unless the text has hand edits, which
+  // are kept. Generated processors left from reverted types are replaced.
   useEffect(() => {
     if (preview || hasPending || pipelineText !== syncedTextRef.current) return;
+    if (toHandEditedText(pipelineText) !== toHandEditedText(loadedTextRef.current)) return;
+    loadedTextRef.current = baselineText;
     syncedTextRef.current = baselineText;
     setPipelineText(baselineText);
   }, [baselineText, hasPending, pipelineText, preview]);
