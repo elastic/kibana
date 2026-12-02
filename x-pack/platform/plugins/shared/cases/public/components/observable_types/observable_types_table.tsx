@@ -10,10 +10,14 @@ import React, { memo, useCallback, useMemo, useState } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBasicTable,
+  EuiButtonEmpty,
   EuiButtonIcon,
+  EuiConfirmModal,
   EuiFlexGroup,
   EuiFlexItem,
   EuiScreenReaderOnly,
+  EuiSpacer,
+  useGeneratedHtmlId,
   EuiToolTip,
 } from '@elastic/eui';
 import type { ObservableTypePath } from '../../../common/observables/default_observable_types';
@@ -21,6 +25,7 @@ import { DEFAULT_OBSERVABLE_TYPES } from '../../../common/observables/default_ob
 import { DeleteConfirmationModal } from '../configure_cases/delete_confirmation_modal';
 import * as configureCasesI18n from '../configure_cases/translations';
 import type { ObservableTypeRow } from './observable_type_rows';
+import { toObservableTypeSettings } from './observable_type_rows';
 import { ObservableTypePathsTable } from './observable_type_paths_table';
 import * as i18n from './translations';
 
@@ -47,6 +52,8 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
   onDeleteObservableType,
 }) => {
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
+  const [typeToReset, setTypeToReset] = useState<ObservableTypeRow | null>(null);
+  const resetTitleId = useGeneratedHtmlId();
   const [typeToDelete, setTypeToDelete] = useState<ObservableTypeRow | null>(null);
 
   const toggleRow = useCallback((key: string) => {
@@ -73,6 +80,16 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
     }
     setTypeToDelete(null);
   }, [onDeleteObservableType, typeToDelete]);
+
+  const onConfirmReset = useCallback(() => {
+    if (typeToReset) {
+      onChangePaths(
+        typeToReset.key,
+        DEFAULT_OBSERVABLE_TYPES[typeToReset.key].paths.map((path) => ({ ...path }))
+      );
+    }
+    setTypeToReset(null);
+  }, [onChangePaths, typeToReset]);
 
   const columns: Array<EuiBasicTableColumn<ObservableTypeRow>> = useMemo(
     () => [
@@ -160,13 +177,29 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
       rows.reduce<Record<string, ReactNode>>((expandedRows, row) => {
         if (expandedKeys.has(row.key)) {
           expandedRows[row.key] = (
-            <ObservableTypePathsTable
-              typeKey={row.key}
-              paths={row.paths}
-              defaultPaths={DEFAULT_PATHS_BY_KEY.get(row.key)}
-              disabled={disabled}
-              onChange={(paths) => onChangePaths(row.key, paths)}
-            />
+            <div>
+              <ObservableTypePathsTable
+                typeKey={row.key}
+                paths={row.paths}
+                defaultPaths={DEFAULT_PATHS_BY_KEY.get(row.key)}
+                disabled={disabled}
+                onChange={(paths) => onChangePaths(row.key, paths)}
+              />
+              {row.isBuiltin && toObservableTypeSettings([row]).length > 0 ? (
+                <>
+                  <EuiSpacer size="s" />
+                  <EuiButtonEmpty
+                    size="s"
+                    iconType="refresh"
+                    isDisabled={disabled}
+                    onClick={() => setTypeToReset(row)}
+                    data-test-subj={`observable-type-reset-${row.key}`}
+                  >
+                    {i18n.RESET_TO_DEFAULTS}
+                  </EuiButtonEmpty>
+                </>
+              ) : null}
+            </div>
           );
         }
         return expandedRows;
@@ -184,6 +217,21 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
         itemIdToExpandedRowMap={itemIdToExpandedRowMap}
         rowProps={(row: ObservableTypeRow) => ({ 'data-test-subj': `observable-type-${row.key}` })}
       />
+      {typeToReset ? (
+        <EuiConfirmModal
+          title={i18n.RESET_OBSERVABLE_TYPE_TITLE(typeToReset.label)}
+          titleProps={{ id: resetTitleId }}
+          aria-labelledby={resetTitleId}
+          onCancel={() => setTypeToReset(null)}
+          onConfirm={onConfirmReset}
+          cancelButtonText={i18n.CANCEL}
+          confirmButtonText={i18n.RESET}
+          defaultFocusedButton="confirm"
+          data-test-subj="confirm-reset-modal"
+        >
+          {i18n.RESET_OBSERVABLE_TYPE_DESCRIPTION}
+        </EuiConfirmModal>
+      ) : null}
       {typeToDelete ? (
         <DeleteConfirmationModal
           title={i18n.DELETE_OBSERVABLE_TYPE_TITLE(typeToDelete.label)}

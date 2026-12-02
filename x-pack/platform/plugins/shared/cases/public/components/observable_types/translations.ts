@@ -141,3 +141,29 @@ export const MAX_FIELDS_LIMIT = (maxFields: number) =>
     values: { maxFields },
     defaultMessage: 'Maximum number of {maxFields} fields reached.',
   });
+
+export const RESET_TO_DEFAULTS = i18n.translate('xpack.cases.observableTypes.resetToDefaults', {
+  defaultMessage: 'Reset fields to defaults',
+});
+
+export const RESET_OBSERVABLE_TYPE_TITLE = (label: string) =>
+  i18n.translate('xpack.cases.observableTypes.resetObservableTypeTitle', {
+    values: { label },
+    defaultMessage: 'Reset fields of {label}?',
+  });
+
+export const RESET_OBSERVABLE_TYPE_DESCRIPTION = i18n.translate(
+  'xpack.cases.observableTypes.resetObservableTypeDescription',
+  {
+    defaultMessage:
+      'The fields that you added are removed. The default fields return to their default settings.',
+  }
+);
+
+export const RESET = i18n.translate('xpack.cases.observableTypes.reset', {
+  defaultMessage: 'Reset',
+});
+
+export const CANCEL = i18n.translate('xpack.cases.observableTypes.cancel', {
+  defaultMessage: 'Cancel',
+});

@@ -13,6 +13,7 @@ import { OBSERVABLE_TYPE_AGENT_ID } from '../../../common/constants/observables'
 import { renderWithTestingProviders } from '../../common/mock';
 import type { ObservableTypesTableProps } from './observable_types_table';
 import { ObservableTypesTable } from './observable_types_table';
+import type { ObservableTypeRow } from './observable_type_rows';
 import { toObservableTypeRows } from './observable_type_rows';
 
 const customType = { key: 'employee-id', label: 'Employee ID' };
@@ -185,5 +186,73 @@ describe('ObservableTypesTable', () => {
 
     const [[rows]] = (props.onChangeRows as jest.Mock).mock.calls;
     expect(rows.find(({ key }: { key: string }) => key === 'employee-id').paths).toEqual([]);
+  });
+
+  describe('reset to defaults', () => {
+    const changedRows = (): ObservableTypeRow[] =>
+      toObservableTypeRows({
+        observableTypes: props.rows.filter(({ isBuiltin }) => !isBuiltin),
+        observableTypeSettings: [
+          {
+            key: OBSERVABLE_TYPE_AGENT_ID.key,
+            paths: [
+              { path: 'agent.id', enabled: false },
+              { path: 'host.id', enabled: true },
+            ],
+          },
+        ],
+      });
+
+    it('shows no reset button for a type with the default fields', async () => {
+      renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+      await userEvent.click(
+        screen.getByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+      );
+
+      expect(
+        screen.queryByTestId(`observable-type-reset-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows no reset button for a custom type', async () => {
+      renderWithTestingProviders(<ObservableTypesTable {...props} rows={changedRows()} />);
+
+      await userEvent.click(screen.getByTestId('observable-type-expand-employee-id'));
+
+      expect(screen.queryByTestId('observable-type-reset-employee-id')).not.toBeInTheDocument();
+    });
+
+    it('restores the default fields after the user confirms', async () => {
+      renderWithTestingProviders(<ObservableTypesTable {...props} rows={changedRows()} />);
+
+      await userEvent.click(
+        screen.getByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+      );
+      await userEvent.click(
+        screen.getByTestId(`observable-type-reset-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+      );
+      await userEvent.click(screen.getByText('Reset'));
+
+      const [[rows]] = (props.onChangeRows as jest.Mock).mock.calls;
+      expect(
+        rows.find(({ key }: { key: string }) => key === OBSERVABLE_TYPE_AGENT_ID.key).paths
+      ).toEqual([{ path: 'agent.id', enabled: true }]);
+    });
+
+    it('keeps the fields when the user cancels', async () => {
+      renderWithTestingProviders(<ObservableTypesTable {...props} rows={changedRows()} />);
+
+      await userEvent.click(
+        screen.getByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+      );
+      await userEvent.click(
+        screen.getByTestId(`observable-type-reset-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+      );
+      await userEvent.click(screen.getByText('Cancel'));
+
+      expect(props.onChangeRows).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('confirm-reset-modal')).not.toBeInTheDocument();
+    });
   });
 });
