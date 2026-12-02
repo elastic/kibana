@@ -561,7 +561,7 @@ export const Mattermost: ConnectorSpec = {
   metadata: {
     id: '.mattermost',
     displayName: 'Mattermost',
-    description: i18n.translate('core.kibanaConnectorSpecs.mattermost.metadata.description', {
+    description: i18n.translate('connectorSpecs.mattermost.metadata.description', {
       defaultMessage:
         'Browse Mattermost content and manage channels, memberships, posts, reactions, and users',
     }),
@@ -577,22 +577,18 @@ export const Mattermost: ConnectorSpec = {
         isRecommended: true,
         defaults: {},
         overrides: {
-          label: i18n.translate('core.kibanaConnectorSpecs.mattermost.auth.bearer.label', {
+          label: i18n.translate('connectorSpecs.mattermost.auth.bearer.label', {
             defaultMessage: 'Bot access token',
           }),
           meta: {
             token: {
-              label: i18n.translate(
-                'core.kibanaConnectorSpecs.mattermost.auth.bearer.token.label',
-                { defaultMessage: 'Bot access token' }
-              ),
-              helpText: i18n.translate(
-                'core.kibanaConnectorSpecs.mattermost.auth.bearer.token.helpText',
-                {
-                  defaultMessage:
-                    'A Mattermost bot account access token. Add the bot to every required team and channel. Reads can require read_channel, read_channel_content, list_team_channels, view_members, and view_team. Grant create_post, create_direct_channel, upload_file, create_public_channel or create_private_channel, join_public_channels or manage_public_channel_members or manage_private_channel_members, delete_public_channel or delete_private_channel, manage_team or sysconsole_write_user_management_channels, delete_post or delete_others_posts, add_reaction, remove_reaction, and edit_other_users only for the actions you enable. createEphemeralPost requires create_post_ephemeral, currently system-admin-only. Deactivating a system administrator and some channel operations also require manage_system.',
-                }
-              ),
+              label: i18n.translate('connectorSpecs.mattermost.auth.bearer.token.label', {
+                defaultMessage: 'Bot access token',
+              }),
+              helpText: i18n.translate('connectorSpecs.mattermost.auth.bearer.token.helpText', {
+                defaultMessage:
+                  'A Mattermost bot account access token. Add the bot to every required team and channel. Reads can require read_channel, read_channel_content, list_team_channels, view_members, and view_team. Grant create_post, create_direct_channel, upload_file, create_public_channel or create_private_channel, join_public_channels or manage_public_channel_members or manage_private_channel_members, delete_public_channel or delete_private_channel, manage_team or sysconsole_write_user_management_channels, delete_post or delete_others_posts, add_reaction, remove_reaction, and edit_other_users only for the actions you enable. createEphemeralPost requires create_post_ephemeral, currently system-admin-only. Deactivating a system administrator and some channel operations also require manage_system.',
+              }),
             },
           },
         },
@@ -1120,7 +1116,7 @@ Permissions and safety:
 
   test: {
     enabled: true,
-    description: i18n.translate('core.kibanaConnectorSpecs.mattermost.test.description', {
+    description: i18n.translate('connectorSpecs.mattermost.test.description', {
       defaultMessage: 'Verifies the Mattermost connection by retrieving the authenticated bot user',
     }),
     handler: async (ctx) => {

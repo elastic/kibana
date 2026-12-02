@@ -1,0 +1,12 @@
+{
+  "searchChannels": {
+    "queries": [
+      { "source": "mattermost", "method": "POST", "path": "/api/v4/teams/{team_id}/channels/search" }
+    ]
+  },
+  "searchPosts": {
+    "queries": [
+      { "source": "mattermost", "method": "POST", "path": "/api/v4/teams/{team_id}/posts/search" }
+    ]
+  }
+}

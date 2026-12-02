@@ -3,7 +3,7 @@ navigation_title: "Mattermost"
 type: reference
 description: "Use the Mattermost connector to manage channels, users, posts, threads, reactions, and memberships."
 applies_to:
-  stack: preview 9.6
+  stack: preview 9.7
   serverless: preview
 ---
 
@@ -12,6 +12,8 @@ applies_to:
 Use the Mattermost connector to find conversation context and keep incident responders informed.
 In Agent Builder, search messages, read threads, and find teams, channels, and users. In Workflows,
 post incident updates, add responders to channels, and archive or restore channels.
+
+You can use this connector in **Agent Builder** and **Workflows**.
 
 :::{note}
 Workflows can use all 22 actions. Agent Builder can use the 11 read actions. Actions that change

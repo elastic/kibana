@@ -135,10 +135,10 @@ export const MattermostConfigSchema = lazySchema(() =>
       .describe('Mattermost Site URL, including an optional deployment subpath but without /api/v4')
       .meta({
         widget: 'text',
-        label: i18n.translate('core.kibanaConnectorSpecs.mattermost.config.serverUrl.label', {
+        label: i18n.translate('connectorSpecs.mattermost.config.serverUrl.label', {
           defaultMessage: 'Mattermost server URL',
         }),
-        helpText: i18n.translate('core.kibanaConnectorSpecs.mattermost.config.serverUrl.helpText', {
+        helpText: i18n.translate('connectorSpecs.mattermost.config.serverUrl.helpText', {
           defaultMessage:
             'The Site URL of your Mattermost server, for example https://mattermost.example.com or https://example.com/company/mattermost. Do not include /api/v4.',
         }),
@@ -305,21 +305,19 @@ export const CreateEphemeralPostInputSchema = lazySchema(() =>
 );
 export type CreateEphemeralPostInput = z.infer<typeof CreateEphemeralPostInputSchema>;
 
-const reactionEmojiSchema = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(
-    /^[A-Za-z0-9+_-]+$/,
-    'Emoji names contain only letters, numbers, plus signs, hyphens, and underscores'
-  )
-  .describe('Mattermost emoji name without surrounding colons');
-
 export const ReactionInputSchema = lazySchema(() =>
   z
     .object({
       postId: idSchema('ID of the post to react to'),
-      emojiName: reactionEmojiSchema,
+      emojiName: z
+        .string()
+        .min(1)
+        .max(64)
+        .regex(
+          /^[A-Za-z0-9+_-]+$/,
+          'Emoji names contain only letters, numbers, plus signs, hyphens, and underscores'
+        )
+        .describe('Mattermost emoji name without surrounding colons'),
     })
     .strict()
 );

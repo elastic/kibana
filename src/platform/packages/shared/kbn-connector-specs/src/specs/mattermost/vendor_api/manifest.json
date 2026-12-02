@@ -1,0 +1,248 @@
+{
+  "operations": {
+    "addUserToChannel": [
+      {
+        "method": "post",
+        "path": "/api/v4/channels/{channel_id}/members",
+        "source": "mattermost"
+      }
+    ],
+    "createChannel": [
+      {
+        "method": "post",
+        "path": "/api/v4/channels",
+        "source": "mattermost"
+      }
+    ],
+    "createDirectChannel": [
+      {
+        "method": "post",
+        "path": "/api/v4/channels/direct",
+        "source": "mattermost"
+      },
+      {
+        "method": "get",
+        "path": "/api/v4/users/{user_id}",
+        "source": "mattermost"
+      }
+    ],
+    "createEphemeralPost": [
+      {
+        "method": "post",
+        "path": "/api/v4/posts/ephemeral",
+        "source": "mattermost"
+      }
+    ],
+    "createPost": [
+      {
+        "method": "post",
+        "path": "/api/v4/posts",
+        "source": "mattermost"
+      }
+    ],
+    "createReaction": [
+      {
+        "method": "post",
+        "path": "/api/v4/reactions",
+        "source": "mattermost"
+      },
+      {
+        "method": "get",
+        "path": "/api/v4/users/{user_id}",
+        "source": "mattermost"
+      }
+    ],
+    "deactivateUser": [
+      {
+        "method": "delete",
+        "path": "/api/v4/users/{user_id}",
+        "source": "mattermost"
+      }
+    ],
+    "deleteChannel": [
+      {
+        "method": "delete",
+        "path": "/api/v4/channels/{channel_id}",
+        "source": "mattermost"
+      }
+    ],
+    "deletePost": [
+      {
+        "method": "delete",
+        "path": "/api/v4/posts/{post_id}",
+        "source": "mattermost"
+      }
+    ],
+    "deleteReaction": [
+      {
+        "method": "get",
+        "path": "/api/v4/users/{user_id}",
+        "source": "mattermost"
+      },
+      {
+        "method": "delete",
+        "path": "/api/v4/users/{user_id}/posts/{post_id}/reactions/{emoji_name}",
+        "source": "mattermost"
+      }
+    ],
+    "findUserByEmail": [
+      {
+        "method": "get",
+        "path": "/api/v4/users/email/{email}",
+        "source": "mattermost"
+      }
+    ],
+    "getChannelStats": [
+      {
+        "method": "get",
+        "path": "/api/v4/channels/{channel_id}/stats",
+        "source": "mattermost"
+      }
+    ],
+    "getThread": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 60,
+          "end": "empty_string",
+          "request": {
+            "cursorParam": "fromPost",
+            "sizeParam": "perPage"
+          },
+          "response": {
+            "hasMorePath": "has_next",
+            "itemsPath": "order",
+            "nextPath": "next_post_id"
+          },
+          "style": "cursor"
+        },
+        "path": "/api/v4/posts/{post_id}/thread",
+        "source": "mattermost"
+      }
+    ],
+    "getUserById": [
+      {
+        "method": "get",
+        "path": "/api/v4/users/{user_id}",
+        "source": "mattermost"
+      }
+    ],
+    "listChannelMembers": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 60,
+          "request": {
+            "firstPage": 0,
+            "pageParam": "page",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "page"
+        },
+        "path": "/api/v4/channels/{channel_id}/members",
+        "source": "mattermost"
+      }
+    ],
+    "listChannels": [
+      {
+        "method": "get",
+        "path": "/api/v4/users/{user_id}",
+        "source": "mattermost"
+      },
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/api/v4/users/{user_id}/teams/{team_id}/channels",
+        "source": "mattermost"
+      }
+    ],
+    "listPosts": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 60,
+          "request": {
+            "firstPage": 0,
+            "pageParam": "page",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": "order"
+          },
+          "style": "page"
+        },
+        "path": "/api/v4/channels/{channel_id}/posts",
+        "source": "mattermost"
+      }
+    ],
+    "listReactions": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/api/v4/posts/{post_id}/reactions",
+        "source": "mattermost"
+      }
+    ],
+    "listTeams": [
+      {
+        "method": "get",
+        "path": "/api/v4/users/{user_id}",
+        "source": "mattermost"
+      },
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/api/v4/users/{user_id}/teams",
+        "source": "mattermost"
+      }
+    ],
+    "restoreChannel": [
+      {
+        "method": "post",
+        "path": "/api/v4/channels/{channel_id}/restore",
+        "source": "mattermost"
+      }
+    ],
+    "searchChannels": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/api/v4/teams/{team_id}/channels/search",
+        "source": "mattermost"
+      }
+    ],
+    "searchPosts": [
+      {
+        "method": "post",
+        "pagination": {
+          "defaultSize": 60,
+          "request": {
+            "firstPage": 0,
+            "in": "body",
+            "pageParam": "page",
+            "sizeParam": "per_page"
+          },
+          "response": {
+            "itemsPath": "order"
+          },
+          "style": "page"
+        },
+        "path": "/api/v4/teams/{team_id}/posts/search",
+        "source": "mattermost"
+      }
+    ]
+  },
+  "sources": {
+    "mattermost": {
+      "apiVersion": "4.0.0",
+      "captured": true,
+      "fetchedAt": "2026-12-02T12:26:20.786Z",
+      "format": "openapi",
+      "note": "Mattermost publishes its v4 OpenAPI only as split files in mattermost/mattermost api/v4/source, built into one document by api/Makefile (build-v4). This snapshot concatenates introduction.yaml, the build-v4 files in Makefile order, and definitions.yaml at commit 23ed78b46ff3b3f99ebe27c672878400d3a6bc67, without the optional playbooks files. Mattermost is self-hosted, so the templated server URL is replaced with the relative URL /. The drift check cannot refetch it.",
+      "url": "https://github.com/mattermost/mattermost/tree/23ed78b46ff3b3f99ebe27c672878400d3a6bc67/api/v4/source"
+    }
+  }
+}
