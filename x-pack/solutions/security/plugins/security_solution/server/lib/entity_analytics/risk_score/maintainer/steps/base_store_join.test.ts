@@ -64,12 +64,24 @@ describe('readBaseStoreJoin', () => {
   });
 
   it('is read by both the score parser and the store reader', () => {
-    const row = inStoreRow('host:h1', { criticality: 'extreme_impact', watchlists: ['wl-9'] });
+    const row = inStoreRow('host:h1', {
+      sources: ['2:okta', '1:azure'],
+      criticality: 'extreme_impact',
+      watchlists: ['wl-9'],
+    });
 
     const parsed = parseEsqlBaseScoreRow('.alerts-security.alerts-default', 1000)(row);
     const entities = readBaseStoreJoin([row]);
 
-    expect(parsed).toMatchObject({ entity_id: 'host:h1', alert_count: 1, score: 0.5 });
+    expect(parsed).toMatchObject({
+      entity_id: 'host:h1',
+      alert_count: 1,
+      score: 0.5,
+      source_alert_counts: [
+        { source: 'okta', alerts: 2 },
+        { source: 'azure', alerts: 1 },
+      ],
+    });
     expect(entities.get('host:h1')?.asset).toStrictEqual({ criticality: 'extreme_impact' });
     expect(entities.get('host:h1')?.entity?.attributes?.watchlists).toStrictEqual(['wl-9']);
   });

@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { FieldValue } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { FieldValue } from '@elastic/elasticsearch/lib/api/types';
@@ -59,16 +58,6 @@ const mockEsqlPage = (
   jest
     .mocked(esClient.esql.query)
     .mockResolvedValueOnce({ columns: [], ...extra, values: values as FieldValue[][] });
-// Build a fake ES|QL row in the column order parseEsqlBaseScoreRow expects:
-// [alert_count, scores, risk_inputs, source_alert_counts, entity_id]
-const esqlRow = (entityId: string, alertCount = 1, sources: string | string[] = '1:okta') =>
-  [
-    alertCount,
-    0.5,
-    '{"risk_score":"50","time":"2026-01-01T00:00:00.000Z","id":"a"}',
-    sources,
-    entityId,
-  ] as FieldValue[];
 
 // Composite agg page: pass entityIds as bucket keys, optional after_key for
 // the next page (omitted means terminal page).
@@ -578,14 +567,10 @@ describe('score_base_entities', () => {
       mockCompositeAggPage(esClient, ['user:a@okta', 'user:b@okta', 'user:phantom@okta']);
       (esClient.esql.query as jest.Mock).mockResolvedValueOnce({
         values: [
-          esqlRow('user:a@okta', 3, '3:okta'),
-          esqlRow('user:b@okta', 3, ['2:okta', '1:azure']),
-          esqlRow('user:phantom@okta', 5, '5:azure'),
+          inStoreRow('user:a@okta', { sources: '3:okta' }),
+          inStoreRow('user:b@okta', { sources: ['2:okta', '1:azure'] }),
+          notInStoreRow('user:phantom@okta', { sources: '5:azure' }),
         ],
-      });
-      (crudClient.listEntities as jest.Mock).mockResolvedValue({
-        entities: [makeStoreEntity('user:a@okta'), makeStoreEntity('user:b@okta')],
-        nextSearchAfter: undefined,
       });
 
       const summary = await scoreBaseEntities({

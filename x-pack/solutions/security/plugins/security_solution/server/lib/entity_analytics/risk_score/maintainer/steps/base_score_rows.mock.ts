@@ -7,7 +7,12 @@
 
 // The layout is literal, not derived from the production column list,
 // so a moved or renamed column fails the tests.
-export const SCORE_COLUMNS = ['alert_count', 'scores', 'risk_inputs'] as const;
+export const SCORE_COLUMNS = [
+  'alert_count',
+  'scores',
+  'risk_inputs',
+  'source_alert_counts',
+] as const;
 
 export const STORE_COLUMNS = [
   '@timestamp',
@@ -20,27 +25,32 @@ export const JOINED_ROW_COLUMNS = [...SCORE_COLUMNS, 'entity.id', ...STORE_COLUM
 const RISK_INPUT =
   '{"risk_score":"50","time":"2026-01-01T00:00:00.000Z","id":"a","rule_name":"rule"}';
 
+const DEFAULT_SOURCES = '1:okta';
+
 const STORE_DOCUMENT_TIMESTAMP = '2026-01-01T00:00:00.000Z';
 
-interface StoreCells {
+interface RowCells {
+  sources?: string | string[];
   criticality?: unknown;
   watchlists?: unknown;
 }
 
 export const joinedRow = (
   entityId: string,
-  cells: StoreCells & { documentTimestamp?: unknown } = {}
+  cells: RowCells & { documentTimestamp?: unknown } = {}
 ): unknown[] => [
   1,
   0.5,
   RISK_INPUT,
+  cells.sources ?? DEFAULT_SOURCES,
   entityId,
   cells.documentTimestamp ?? null,
   cells.criticality ?? null,
   cells.watchlists ?? null,
 ];
 
-export const inStoreRow = (entityId: string, cells: StoreCells = {}): unknown[] =>
+export const inStoreRow = (entityId: string, cells: RowCells = {}): unknown[] =>
   joinedRow(entityId, { ...cells, documentTimestamp: STORE_DOCUMENT_TIMESTAMP });
 
-export const notInStoreRow = (entityId: string): unknown[] => joinedRow(entityId);
+export const notInStoreRow = (entityId: string, cells: Pick<RowCells, 'sources'> = {}): unknown[] =>
+  joinedRow(entityId, cells);

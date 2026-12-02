@@ -6,11 +6,7 @@
  */
 
 import { EntityType } from '../../../../common/search_strategy';
-import {
-  JOINED_ROW_COLUMNS,
-  SCORE_COLUMNS,
-  STORE_COLUMNS,
-} from './maintainer/steps/base_score_rows.mock';
+import { JOINED_ROW_COLUMNS, STORE_COLUMNS } from './maintainer/steps/base_score_rows.mock';
 import {
   buildEuidRuntimeMappingWithStoredFieldFastPath,
   getBaseScoreESQL,
@@ -384,22 +380,20 @@ describe('Calculate risk scores with ESQL', () => {
         ]);
       });
 
-      it('keeps every score column as a STATS alias, with entity.id as the renamed group key', () => {
+      it('keeps the STATS aliases in order, followed by the renamed group key', () => {
         const query = buildJoinedQuery();
         const [keepLine] = queryLines(query).filter((line) => line.startsWith('| KEEP'));
         const keptColumns = keepLine.replace('| KEEP ', '').split(', ');
         const storeColumns: readonly string[] = STORE_COLUMNS;
-        const scoreColumns = keptColumns.filter(
-          (column) => column !== 'entity.id' && !storeColumns.includes(column)
-        );
         const stats = query.slice(query.indexOf('| STATS'), query.indexOf('| SORT'));
+        const statsAliases = queryLines(stats).flatMap((line) => /^(\w+) = /.exec(line)?.[1] ?? []);
 
-        expect(scoreColumns).toStrictEqual([...SCORE_COLUMNS]);
-        for (const column of scoreColumns) {
-          expect(stats).toMatch(new RegExp(`(?:^|\\s)${column} = `));
-        }
         expect(stats).toMatch(/BY entity_id\s*$/);
         expect(query).toContain('| RENAME entity_id AS entity.id');
+        expect(keptColumns.filter((column) => !storeColumns.includes(column))).toStrictEqual([
+          ...statsAliases,
+          'entity.id',
+        ]);
       });
     });
   });

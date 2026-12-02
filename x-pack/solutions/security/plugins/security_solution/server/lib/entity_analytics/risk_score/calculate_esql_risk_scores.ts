@@ -110,8 +110,8 @@ export interface EuidCompositeAggregation {
  * 4. STATs alert_count, scores (MV_PSERIES_WEIGHTED_SUM), risk_inputs, source_alert_counts BY entity_id.
  *    Each `source_alert_counts` value is `<alert count>:<source>`, so the counts are exact per source.
  *
- * Column order: [alert_count, scores, risk_inputs, entity_id]. `parseEsqlBaseScoreRow` reads the row
- * by position.
+ * Column order: [alert_count, scores, risk_inputs, source_alert_counts, entity_id].
+ * `parseEsqlBaseScoreRow` reads the row by position.
  */
 export const getBaseScoreESQL = (
   entityType: EntityType,
@@ -247,6 +247,7 @@ export const BASE_SCORE_ROW_COLUMNS = [
   'alert_count',
   'scores',
   'risk_inputs',
+  'source_alert_counts',
   'entity.id',
   ...STORE_JOIN_FIELDS,
 ] as const;
