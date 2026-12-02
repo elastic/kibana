@@ -208,18 +208,20 @@ describe('unblockIp', () => {
     const request = jest
       .fn()
       .mockResolvedValueOnce(group([IP_OBJECT]))
+      .mockResolvedValueOnce(ipObject())
       .mockResolvedValueOnce(okResponse())
       .mockResolvedValueOnce(group([]))
       .mockResolvedValueOnce(okResponse());
     const ctx = mockCtx({ request });
     const result = await runAction('unblockIp', ctx, { groupName: GROUP, ip: IP, vdom: 'root' });
     const sent = sentRequests(ctx);
-    expect(sent[1]).toMatchObject({
+    expect(sent[1].url).toBe(`${BASE}/cmdb/firewall/address/${IP_OBJECT}`);
+    expect(sent[2]).toMatchObject({
       method: 'DELETE',
       url: `${BASE}/cmdb/firewall/addrgrp/${GROUP}/member/${IP_OBJECT}`,
       params: { vdom: 'root' },
     });
-    expect(sent[3]).toMatchObject({
+    expect(sent[4]).toMatchObject({
       method: 'DELETE',
       url: `${BASE}/cmdb/firewall/address/${IP_OBJECT}`,
     });
@@ -230,6 +232,7 @@ describe('unblockIp', () => {
     const request = jest
       .fn()
       .mockResolvedValueOnce(group([IP_OBJECT]))
+      .mockResolvedValueOnce(ipObject())
       .mockResolvedValueOnce(okResponse())
       .mockResolvedValueOnce(group([]));
     const ctx = mockCtx({ request });
@@ -237,6 +240,18 @@ describe('unblockIp', () => {
     expect(writesOf(ctx).map((req) => req.url)).toEqual([
       `${BASE}/cmdb/firewall/addrgrp/${GROUP}/member/${IP_OBJECT}`,
     ]);
+  });
+
+  it('leaves a member whose address object holds another value, and writes nothing', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(group([IP_OBJECT]))
+      .mockResolvedValueOnce(ipObject('198.51.100.1 255.255.255.255'));
+    const ctx = mockCtx({ request });
+    await expect(runAction('unblockIp', ctx, { groupName: GROUP, ip: IP })).rejects.toThrow(
+      `Address object "${IP_OBJECT}" already exists with subnet "198.51.100.1 255.255.255.255", not "${IP} 255.255.255.255". Nothing was removed`
+    );
+    expect(writesOf(ctx)).toHaveLength(0);
   });
 
   it('succeeds with nothing to remove when the address is not a member', async () => {
@@ -255,11 +270,14 @@ describe('unblockIp', () => {
 describe('unblockDomain', () => {
   const DOMAIN = 'bad.example.com';
   const DOMAIN_OBJECT = `kbn-block-${DOMAIN}`;
+  const domainObject = (fqdn = DOMAIN, type = 'fqdn') =>
+    okResponse({ results: [{ name: DOMAIN_OBJECT, type, fqdn }] });
 
   it('deletes the domain member named in the path, then the managed address object', async () => {
     const request = jest
       .fn()
       .mockResolvedValueOnce(group([DOMAIN_OBJECT]))
+      .mockResolvedValueOnce(domainObject())
       .mockResolvedValueOnce(okResponse())
       .mockResolvedValueOnce(group([]))
       .mockResolvedValueOnce(okResponse());
@@ -294,6 +312,7 @@ describe('unblockDomain', () => {
     const request = jest
       .fn()
       .mockResolvedValueOnce(group([DOMAIN_OBJECT]))
+      .mockResolvedValueOnce(domainObject())
       .mockResolvedValueOnce(okResponse())
       .mockResolvedValueOnce(group([]));
     const ctx = mockCtx({ request });
@@ -309,6 +328,20 @@ describe('unblockDomain', () => {
       objectDeleted: false,
       objectKept: 'deleteAddressObject was false, so the address object was kept.',
     });
+  });
+
+  it('leaves a member whose address object is not that domain, and writes nothing', async () => {
+    const request = jest
+      .fn()
+      .mockResolvedValueOnce(group([DOMAIN_OBJECT]))
+      .mockResolvedValueOnce(domainObject('other.example.com'));
+    const ctx = mockCtx({ request });
+    await expect(
+      runAction('unblockDomain', ctx, { groupName: GROUP, domain: DOMAIN })
+    ).rejects.toThrow(
+      `Address object "${DOMAIN_OBJECT}" already exists with fqdn "other.example.com", not "${DOMAIN}". Nothing was removed`
+    );
+    expect(writesOf(ctx)).toHaveLength(0);
   });
 
   it('succeeds with nothing to remove when the domain is not a member', async () => {

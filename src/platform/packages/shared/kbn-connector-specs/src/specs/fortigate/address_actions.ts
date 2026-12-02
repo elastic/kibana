@@ -65,30 +65,45 @@ interface BlockPlan {
  * write. A different type, or an expected field that is absent or holds another value, means
  * the name belongs to something else and is never silently blocked in its place.
  */
+interface ExpectedObject {
+  type: unknown;
+  field: string;
+  value: string;
+}
+
+const BLOCK_ADVICE = 'Remove or rename the object, or block the value it holds.';
+const UNBLOCK_ADVICE = 'Nothing was removed: check the group member by hand before you remove it.';
+
+const blockExpectation = (plan: BlockPlan): ExpectedObject => ({
+  type: (plan.objectBody as { type?: unknown }).type,
+  ...plan.expect,
+});
+
 const assertSameObject = (
   existing: Record<string, unknown>,
-  plan: BlockPlan,
-  addressName: string
+  expected: ExpectedObject,
+  addressName: string,
+  advice: string = BLOCK_ADVICE
 ): void => {
-  const expectedType = (plan.objectBody as { type?: unknown }).type;
+  const expectedType = expected.type;
   if (existing.type !== expectedType) {
     throw new Error(
       `Address object "${addressName}" already exists as type "${String(
         existing.type ?? 'unset'
-      )}", not "${String(expectedType)}". Remove or rename the object, or block the value it holds.`
+      )}", not "${String(expectedType)}". ${advice}`
     );
   }
-  const actual = existing[plan.expect.field];
+  const actual = existing[expected.field];
   // Domain names are case-insensitive, so a stored fqdn that differs only in letter case matches.
   const sameValue =
-    plan.expect.field === 'fqdn' && typeof actual === 'string'
-      ? actual.toLowerCase() === plan.expect.value.toLowerCase()
-      : actual === plan.expect.value;
+    expected.field === 'fqdn' && typeof actual === 'string'
+      ? actual.toLowerCase() === expected.value.toLowerCase()
+      : actual === expected.value;
   if (!sameValue) {
     throw new Error(
-      `Address object "${addressName}" already exists with ${plan.expect.field} ${
+      `Address object "${addressName}" already exists with ${expected.field} ${
         typeof actual === 'string' ? `"${actual}"` : 'not set'
-      }, not "${plan.expect.value}". Remove or rename the object, or block the value it holds.`
+      }, not "${expected.value}". ${advice}`
     );
   }
 };
@@ -106,7 +121,7 @@ const runBlock = async (ctx: ActionContext, plan: BlockPlan) => {
   const before = await readAddressGroup(ctx, plan.action, groupName, plan.vdom);
   if (memberNames(before.entry).includes(addressName)) {
     const member = await readAddressObject(ctx, plan.action, addressName, plan.vdom);
-    if (member) assertSameObject(member, plan, addressName);
+    if (member) assertSameObject(member, blockExpectation(plan), addressName);
     return {
       addressName,
       groupName,
@@ -122,7 +137,7 @@ const runBlock = async (ctx: ActionContext, plan: BlockPlan) => {
   const existing = await readAddressObject(ctx, plan.action, addressName, plan.vdom);
   let objectCreated = false;
   if (existing) {
-    assertSameObject(existing, plan, addressName);
+    assertSameObject(existing, blockExpectation(plan), addressName);
   } else {
     try {
       await fgRequest(ctx, {
@@ -138,7 +153,7 @@ const runBlock = async (ctx: ActionContext, plan: BlockPlan) => {
       // holds what this call would have written.
       if (!isDuplicateError(error)) throw error;
       const raced = await readAddressObject(ctx, plan.action, addressName, plan.vdom);
-      if (raced) assertSameObject(raced, plan, addressName);
+      if (raced) assertSameObject(raced, blockExpectation(plan), addressName);
     }
   }
 
@@ -181,6 +196,8 @@ interface UnblockPlan {
   groupName: string;
   /** Value that names the managed object: the address or the domain. */
   value: string;
+  /** What the member's address object must hold, so a member that blocks something else is never removed. */
+  expected: ExpectedObject;
   deleteAddressObject?: boolean;
   vdom?: string;
 }
@@ -199,6 +216,8 @@ const runUnblock = async (ctx: ActionContext, plan: UnblockPlan) => {
   const wasMember = memberNames(before.entry).includes(addressName);
   let removed = false;
   if (wasMember) {
+    const member = await readAddressObject(ctx, plan.action, addressName, plan.vdom);
+    if (member) assertSameObject(member, plan.expected, addressName, UNBLOCK_ADVICE);
     removed =
       (await removeGroupMember(ctx, plan.action, groupName, addressName, plan.vdom)) === 'removed';
   }
@@ -297,6 +316,7 @@ export const addressActions: ConnectorSpec['actions'] = {
         action: 'unblockIp',
         groupName: input.groupName,
         value: input.ip,
+        expected: { type: 'ipmask', field: 'subnet', value: hostSubnet(input.ip) },
         deleteAddressObject: input.deleteAddressObject,
         vdom: input.vdom,
       }),
@@ -312,6 +332,7 @@ export const addressActions: ConnectorSpec['actions'] = {
         action: 'unblockDomain',
         groupName: input.groupName,
         value: input.domain,
+        expected: { type: 'fqdn', field: 'fqdn', value: input.domain },
         deleteAddressObject: input.deleteAddressObject,
         vdom: input.vdom,
       }),
