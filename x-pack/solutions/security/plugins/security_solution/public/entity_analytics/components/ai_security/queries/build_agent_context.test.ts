@@ -381,7 +381,7 @@ describe('queries', () => {
       'FROM logs-endpoint*.events.process-gen-demo'
     );
     expect(sources(buildOtelEventsQuery('gen-demo', { sessionIds: ['s1'] }))).toBe(
-      'FROM logs-claude_code.events*-gen-demo'
+      'FROM logs-claude_code.events*-gen-demo METADATA _id'
     );
   });
 });
