@@ -10,7 +10,6 @@ import type { HistogramInterval } from '../types/applications';
 import type { RESULT_COLUMNS } from './fields';
 import { inValues, mobileColumn, resultColumn } from './fields';
 import { appStartStats, withAppStartDurations, type AppStartStats } from './app_starts';
-import { isReleaseSighting } from './crash_rate';
 import { kpiStats, releaseSeriesStats } from './kpis';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 
@@ -39,12 +38,12 @@ const withReleaseGroup = (query: ComposerQuery, releases: readonly string[]): Co
   )`;
 
 /**
- * The KPIs, app starts and first sighting of each release in the range, most sessions first; no
- * first sighting for a release only reports without a `Version:` line attribute to.
+ * The KPIs, app starts and first sighting of each release in a `withCrashEventsInRange` query, most
+ * sessions first; no first sighting for a release only reports without a `Version:` line attribute to.
  */
 export const withReleaseStats = (query: ComposerQuery, limit: number): ComposerQuery =>
   withAppStartDurations(withRelease(query)).pipe`STATS ${kpiStats()}, ${appStartStats()},
-      ${resultColumn('firstSeen')} = MIN(@timestamp) WHERE ${isReleaseSighting()}
+      ${resultColumn('firstSeen')} = MIN(@timestamp) WHERE ${resultColumn('releaseSighting')}
       BY ${resultColumn('release')} = ${mobileColumn('serviceVersion')}`.pipe`SORT ${resultColumn(
     'sessions'
   )} DESC, ${resultColumn('release')} DESC`.pipe`LIMIT ${limit}`;

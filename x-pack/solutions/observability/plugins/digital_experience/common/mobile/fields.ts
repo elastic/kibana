@@ -132,6 +132,7 @@ export const RESULT_COLUMNS = {
   releaseEnd: 'release_end',
   releaseSeenAt: 'release_seen_at',
   crashRelease: 'crash_release',
+  releaseSighting: 'release_sighting',
   isCrash: 'is_crash',
   crashOsVersion: 'crash_os_version',
   reportedAt: 'reported_at',

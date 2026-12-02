@@ -46,12 +46,8 @@ const isCrashEventName = (): ESQLAstExpression =>
   esql.exp`COALESCE(${inValues('eventName', CRASH_EVENTS)}, false)`;
 
 /** The release in a crash's EDOT iOS report: `NULL` for any other document, empty without one. */
-const crashReportRelease = (isCrash: ESQLAstExpression = isCrashEventName()): ESQLAstExpression =>
+const crashReportRelease = (isCrash: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${isCrash}, ${reportRelease()}, NULL)`;
-
-/** Whether a document shows its release ran: all but an EDOT iOS crash report without a `Version:` line. */
-export const isReleaseSighting = (): ESQLAstExpression =>
-  esql.exp`COALESCE(${crashReportRelease()} != "", true)`;
 
 export interface CrashEventsInRangeOptions {
   /** For which releases ran: an EDOT iOS report without a `Version:` line counts on no release. */
@@ -61,7 +57,8 @@ export interface CrashEventsInRangeOptions {
 /**
  * Documents of `[start, end)` when run with a `mobileTimeFilter(start, end, ...)` window: non-crash
  * events keep `@timestamp` and `service.version`, while on-time crashes are dated at `CRASH_TIME`
- * and attributed to the release in an EDOT iOS report.
+ * and attributed to the release in an EDOT iOS report. `release_sighting` says whether a document
+ * shows its release ran: all but an EDOT iOS crash report without a `Version:` line.
  */
 export const withCrashEventsInRange = (
   query: ComposerQuery,
@@ -79,7 +76,8 @@ export const withCrashEventsInRange = (
     .pipe`EVAL @timestamp = CASE(${isCrash}, ${esql.exp(CRASH_TIME)}, TO_DATETIME(@timestamp))`
     .pipe`WHERE @timestamp >= TO_DATETIME(${{ range_start: new Date(start).toISOString() }})
       AND @timestamp < TO_DATETIME(${{ range_end: new Date(end).toISOString() }})`
-    .pipe`EVAL ${crashRelease} = ${crashReportRelease(isCrash)}`
+    .pipe`EVAL ${crashRelease} = ${crashReportRelease(isCrash)},
+      ${resultColumn('releaseSighting')} = COALESCE(${crashRelease} != "", true)`
     .pipe`EVAL ${serviceVersion} = ${ranRelease}`.pipe`DROP ${isCrash}, ${crashRelease}`;
 
   return release ? inRange.pipe`WHERE ${serviceVersion} == ${{ release }}` : inRange;

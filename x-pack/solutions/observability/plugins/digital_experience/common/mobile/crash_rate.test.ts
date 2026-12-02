@@ -114,6 +114,15 @@ describe('crash rate queries', () => {
     expect(query).not.toContain('COALESCE(CASE(crash_release != ""');
   });
 
+  it('keeps whether each document is a release sighting: all but an iOS report without a release', () => {
+    const { query } = mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END).toRequest();
+
+    expect(query).toMatch(
+      /, release_sighting = COALESCE\(crash_release != "", TRUE\) \| EVAL `service\.version` = /
+    );
+    expect(query).toMatch(/\| DROP is_crash, crash_release$/);
+  });
+
   it('keeps every release without a release filter', () => {
     const { query, params } = mobilePanelRangeQuery(
       { serviceName: 'shop-mobile' },
