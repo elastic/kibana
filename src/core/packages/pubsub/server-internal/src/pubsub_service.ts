@@ -10,6 +10,7 @@
 import type { Logger } from '@kbn/logging';
 import type { CoreContext, CoreService } from '@kbn/core-base-server-internal';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
+import type { InternalEnvironmentServiceSetup } from '@kbn/core-environment-server-internal';
 import {
   assertTopicName,
   PUBSUB_MAX_ID_LENGTH,
@@ -21,10 +22,15 @@ import {
   type Topic,
 } from '@kbn/core-pubsub-server';
 import { scopeConsumerName } from './consumer_name';
-import { DurableDelivery } from './durable';
+import { DurableDelivery, DurableRunner } from './durable';
 import { findJsonRoundTripMismatch } from './json_round_trip';
 import { runWithoutRequestContext } from './run_without_request_context';
 import type { InternalPubSubSetup, InternalPubSubStart } from './internal_contracts';
+
+/** @internal */
+export interface PubSubSetupDeps {
+  readonly environment: Pick<InternalEnvironmentServiceSetup, 'instanceUuid'>;
+}
 
 /** @internal */
 export interface PubSubStartDeps {
@@ -75,6 +81,8 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   /** In dev mode, data that does not survive the JSON round trip is rejected instead of delivered mangled. */
   private readonly checkJsonRoundTrip: boolean;
   private readonly durable: DurableDelivery;
+  private runner: DurableRunner | undefined;
+  private instanceUuid = '';
   private phase: Phase = 'created';
 
   constructor(coreContext: CoreContext) {
@@ -83,12 +91,13 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     this.durable = new DurableDelivery(this.logger.get('durable'));
   }
 
-  public setup(): InternalPubSubSetup {
+  public setup({ environment }: PubSubSetupDeps): InternalPubSubSetup {
     if (this.phase !== 'created') {
       throw new Error('Pubsub setup can only be called once.');
     }
 
     this.phase = 'setup';
+    this.instanceUuid = environment.instanceUuid;
     this.logger.debug('Setting up pubsub service');
 
     return {
@@ -138,6 +147,18 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
             },
           }))
       );
+
+      const runner = new DurableRunner({
+        nodeId: this.instanceUuid,
+        consumers: this.durable.consumers,
+        logger: this.logger.get('durable'),
+      });
+      this.runner = runner;
+      // A failed start is already logged by DurableDelivery; there is nothing to run then.
+      this.durable.whenReady().then(
+        (store) => runner.start(store),
+        () => {}
+      );
     }
 
     this.phase = 'started';
@@ -147,8 +168,9 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     };
   }
 
-  public stop(): void {
+  public async stop(): Promise<void> {
     this.phase = 'stopped';
+    await this.runner?.stop();
   }
 
   private async publish<TData>(

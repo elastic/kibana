@@ -15,9 +15,15 @@ export {
   type DurableConsumer,
 } from './durable_consumer';
 export {
+  DurableRunner,
+  type DurableRunnerOptions,
+  type DurableRunnerStore,
+} from './durable_runner';
+export {
   DurableStore,
   PUBSUB_CURSORS_INDEX,
   PUBSUB_EVENTS_INDEX,
+  type Claim,
   type Cursor,
   type DurableEventInit,
   type StoredEvent,

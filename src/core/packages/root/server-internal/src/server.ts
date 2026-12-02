@@ -388,7 +388,7 @@ export class Server {
     });
 
     const dataStreamsSetup = await this.dataStreams.setup();
-    const pubsubSetup = this.pubsub.setup();
+    const pubsubSetup = this.pubsub.setup({ environment: environmentSetup });
 
     const metricsSetup = await this.metrics.setup({
       http: httpSetup,
@@ -720,7 +720,7 @@ export class Server {
     this.httpRateLimiter.stop();
     await this.analytics.stop();
     await this.http.stop(); // HTTP server has to stop before savedObjects and ES clients are closed to be able to gracefully attempt to resolve any pending requests
-    this.pubsub.stop(); // Stop dispatching before consumers are torn down, so no handler starts against a stopped plugin
+    await this.pubsub.stop(); // Stop dispatching before consumers are torn down, so no handler starts against a stopped plugin
     await this.plugins.stop();
     await this.savedObjects.stop();
     await this.elasticsearch.stop();
