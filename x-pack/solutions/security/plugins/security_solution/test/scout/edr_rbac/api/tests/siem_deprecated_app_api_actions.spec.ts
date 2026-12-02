@@ -37,8 +37,10 @@ import {
  * sub-feature privileges. The extension does not compose them into the top-level privileges: they
  * are separate grants, and the pin keeps both.
  *
- * The versions and the request (`fetchFeaturePrivileges`, which ignores the license level) are
- * shared with `siem_deprecated_ui_actions.spec.ts` through `../fixtures/feature_privileges.ts`.
+ * The versions and the request (`fetchFeaturePrivileges`) are shared with
+ * `siem_deprecated_ui_actions.spec.ts` through `../fixtures/feature_privileges.ts`. Unlike that
+ * spec, this one passes `respectLicenseLevel: false`, so it pins the registered definitions: with
+ * the default, a license below Gold drops every sub-feature privilege from the response.
  * Order is not part of the contract, so both sides are sorted before comparing.
  */
 
@@ -87,7 +89,9 @@ apiTest.describe(
         `pins the app: and api: actions of every ${featureId} privilege`,
         async ({ apiClient, requestAuth }) => {
           const { apiKeyHeader } = await requestAuth.getApiKey('admin');
-          const features = await fetchFeaturePrivileges(apiClient, apiKeyHeader);
+          const features = await fetchFeaturePrivileges(apiClient, apiKeyHeader, {
+            respectLicenseLevel: false,
+          });
           const privileges = features[featureId];
           expect(privileges).toBeDefined();
           const expected = EXPECTED_DEPRECATED_SIEM_APP_API_ACTIONS[featureId];
@@ -114,7 +118,9 @@ apiTest.describe(
       'keeps the actions the endpoint list relies on in every deprecated version',
       async ({ apiClient, requestAuth }) => {
         const { apiKeyHeader } = await requestAuth.getApiKey('admin');
-        const features = await fetchFeaturePrivileges(apiClient, apiKeyHeader);
+        const features = await fetchFeaturePrivileges(apiClient, apiKeyHeader, {
+          respectLicenseLevel: false,
+        });
 
         const missing = DEPRECATED_SIEM_FEATURE_IDS.flatMap((featureId) =>
           Object.entries(ENDPOINT_LIST_REQUIRED_ACTIONS).flatMap(([privilegeId, required]) =>

@@ -35,24 +35,35 @@ export const DEPRECATED_SIEM_FEATURE_IDS = [
 /** Feature ID to privilege ID to the actions that privilege grants. */
 export type FeaturePrivileges = Record<string, Record<string, string[]>>;
 
+interface FetchFeaturePrivilegesOptions {
+  /**
+   * Defaults to `true`, the license-filtered map Kibana registers with Elasticsearch, which is what
+   * roles receive: below Gold it has no sub-feature privileges. `false` returns every registered
+   * definition whatever the license.
+   */
+  respectLicenseLevel?: boolean;
+}
+
 /**
- * Fetches every registered feature privilege with its actions.
+ * Fetches every feature privilege with its actions.
  *
- * `respectLicenseLevel=false` makes the response cover the registered definitions: with the
- * default, a license below Gold drops every sub-feature privilege from it. The specs pin the
- * definitions, so what they check must not depend on the license the test cluster runs with.
+ * `siem_deprecated_ui_actions.spec.ts` checks the `ui:` actions legacy roles receive, so it keeps
+ * the license-filtered default. `siem_deprecated_app_api_actions.spec.ts` pins the registered
+ * definitions, which must not depend on the license the test cluster runs with, so it passes
+ * `respectLicenseLevel: false`.
  */
 export const fetchFeaturePrivileges = async (
   apiClient: ApiClientFixture,
-  headers: Record<string, string>
+  headers: Record<string, string>,
+  { respectLicenseLevel = true }: FetchFeaturePrivilegesOptions = {}
 ): Promise<FeaturePrivileges> => {
-  const response = await apiClient.get(
-    'api/security/privileges?includeActions=true&respectLicenseLevel=false',
-    {
-      headers: { ...headers, 'kbn-xsrf': 'true', ...PUBLIC_API_HEADERS },
-      responseType: 'json',
-    }
-  );
+  const query = respectLicenseLevel
+    ? 'includeActions=true'
+    : 'includeActions=true&respectLicenseLevel=false';
+  const response = await apiClient.get(`api/security/privileges?${query}`, {
+    headers: { ...headers, 'kbn-xsrf': 'true', ...PUBLIC_API_HEADERS },
+    responseType: 'json',
+  });
 
   expect(response).toHaveStatusCode(200);
 
