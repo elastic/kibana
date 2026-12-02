@@ -162,6 +162,7 @@ dependsOn:
   - '@kbn/projects-solutions-groups'
   - '@kbn/flyout-template'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/context-engine-common'
 tags:
   - plugin
   - prod

@@ -522,17 +522,22 @@ background write errors, `not_found`, `failed`, and Elasticsearch errors as fail
 Dreaming reads what agents saved in the two session stores, and nothing from the AI index it
 writes to or from traces.
 
-- The dreaming workflow reads **session memories** with `context-engine.readSessionMemories`.
+- The dreaming workflow reads **session memories** with `context-engine.readSessionMemoryBatches`.
   It reads the memories that list the AI index in `ai_index_ids` and were remembered or revised
   since the last run, across all users of the space. A memory revised since is read once, as its
   latest revision. A forgotten memory, or one whose latest revision no longer lists the AI index,
-  is left out.
+  is left out. The read returns the ids of the memories in batches of 100, not the memories:
+  each batch workflow loads its own with `context-engine.loadSessionMemories`, and the batches
+  run in parallel.
 - The transcript dreaming workflow reads **transcripts** with `context-engine.readSessionTranscripts`.
   It finds the events that list the AI index and were saved since the last run, then rebuilds
   each turn they belong to from all its events. A turn that continues after a run is read again,
   whole, by a later run. Reasoning and meta events are left out of a transcript, and a turn
   nobody said anything in is skipped. Events saved in the last 5 minutes wait for the next run,
-  by default, so a turn still running is not read half way.
+  by default, so a turn still running is not read half way. The read returns the batches as
+  references to their turns, not their transcripts: each batch workflow loads its own with
+  `context-engine.loadSessionTranscripts`, so a run carries no more than one batch of transcripts
+  between steps, and a read returns at most 100 batches, ending earlier when its turns would make more.
 
 Both steps read as the internal user once they check that the workflow user can read AI
 indices in the space, and the memories they return are visible to the space, not to the user

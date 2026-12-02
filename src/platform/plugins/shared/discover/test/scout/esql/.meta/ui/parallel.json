@@ -1,5 +1,5 @@
 {
-  "sha1": "ce3d5395efd6c63654afd8fd8e5f953758389143",
+  "sha1": "a8ded364ab12de24ed4ffb24812a14b82cc42d37",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -929,8 +929,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/esql/ui/parallel_tests/esql_view_chrome.spec.ts",
-        "line": 77,
-        "column": 22
+        "line": 78,
+        "column": 20
       }
     },
     {
@@ -950,7 +950,7 @@
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/esql/ui/parallel_tests/esql_view_chrome.spec.ts",
         "line": 87,
-        "column": 17
+        "column": 26
       }
     },
     {
