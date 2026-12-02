@@ -148,13 +148,12 @@ export type CreateExternalSourceData = z.infer<typeof createExternalSourceDataSc
 
 /**
  * Data accepted when updating an external source. Omitted fields are kept and `null` clears an
- * optional field. `type` and `connector_id` are not accepted: an external source keeps the system and
- * connector it was created with.
+ * optional field. `kind`, `type` and `connector_id` are not accepted: an external source keeps the
+ * kind, system and connector it was created with.
  */
 export const updateExternalSourceDataSchema = lazySchema(() =>
   z
     .object({
-      kind: externalSourceKindSchema.optional(),
       metadata: externalSourceMetadataPatchSchema.optional(),
     })
     .strict()
@@ -168,12 +167,6 @@ export const externalSourceResponseSchema = lazySchema(() =>
   externalSourceDataBaseSchema
     .extend({
       id: z.string().describe('Unique external source identifier.'),
-      type: z
-        .string()
-        .max(256)
-        .describe(
-          'The system the external source receives events from. It cannot be changed after creation.'
-        ),
       version: z
         .number()
         .int()

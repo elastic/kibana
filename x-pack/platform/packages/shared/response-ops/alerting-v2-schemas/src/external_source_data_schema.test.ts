@@ -7,6 +7,7 @@
 
 import {
   createExternalSourceDataSchema,
+  externalSourceResponseSchema,
   updateExternalSourceDataSchema,
 } from './external_source_data_schema';
 
@@ -65,7 +66,33 @@ describe('updateExternalSourceDataSchema', () => {
     );
   });
 
+  it('does not accept a kind', () => {
+    expect(updateExternalSourceDataSchema.safeParse({ kind: 'signal' }).success).toBe(false);
+  });
+
   it('does not accept a type', () => {
     expect(updateExternalSourceDataSchema.safeParse({ type: 'datadog' }).success).toBe(false);
+  });
+});
+
+describe('externalSourceResponseSchema', () => {
+  const validResponse = {
+    ...validCreateData,
+    id: 'external-source-1',
+    version: 1,
+    created_by: null,
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_by: null,
+    updated_at: '2026-01-01T00:00:00.000Z',
+  };
+
+  it('accepts a supported type', () => {
+    expect(externalSourceResponseSchema.safeParse(validResponse).success).toBe(true);
+  });
+
+  it('rejects an unsupported type', () => {
+    expect(
+      externalSourceResponseSchema.safeParse({ ...validResponse, type: 'pagerduty' }).success
+    ).toBe(false);
   });
 });
