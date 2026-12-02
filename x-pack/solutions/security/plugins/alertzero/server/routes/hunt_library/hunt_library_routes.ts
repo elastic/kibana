@@ -99,6 +99,7 @@ export const registerHuntLibraryRoutes = ({
   getWorkflowsManagement,
   resolveUserNames,
   isServerless,
+  isCpsEnabled,
 }: RouteDependencies) => {
   const cache = new HuntAvailabilityCache();
 
@@ -175,7 +176,7 @@ export const registerHuntLibraryRoutes = ({
         try {
           const spaceId = getSpaceId(request);
           const esClient = (await context.core).elasticsearch.client.asCurrentUser;
-          const universe = await resolveHuntUniverse(context, logger);
+          const { patterns: universe } = await resolveHuntUniverse(context, logger, isCpsEnabled());
           const userKey = await readUserKey(context);
 
           const hunts: HuntLibraryListItem[] = await Promise.all(
@@ -228,7 +229,7 @@ export const registerHuntLibraryRoutes = ({
         try {
           const spaceId = getSpaceId(request);
           const esClient = (await context.core).elasticsearch.client.asCurrentUser;
-          const universe = await resolveHuntUniverse(context, logger);
+          const { patterns: universe } = await resolveHuntUniverse(context, logger, isCpsEnabled());
           const userKey = await readUserKey(context);
           const roleName = getWorkerRoleName(
             WORKER_SERVICE_ACCOUNT_NAMES[SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID],
@@ -340,7 +341,7 @@ export const registerHuntLibraryRoutes = ({
         try {
           const spaceId = getSpaceId(request);
           const esClient = (await context.core).elasticsearch.client.asCurrentUser;
-          const universe = await resolveHuntUniverse(context, logger);
+          const { patterns: universe } = await resolveHuntUniverse(context, logger, isCpsEnabled());
           const userKey = await readUserKey(context);
 
           // A hunt the caller cannot run is not launched, so history never records a dead start.

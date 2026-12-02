@@ -111,6 +111,7 @@ describe('WorkflowsPlugin', () => {
         encryptedSavedObjects,
         spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
         workflowsExtensions: workflowsExtensionsMock.createSetup(),
+        workflowsExecutionEngine: workflowsExecutionEngineMock.createSetup(),
       });
 
       const pageTypeCalls = coreSetup.savedObjects.registerType.mock.calls.filter(

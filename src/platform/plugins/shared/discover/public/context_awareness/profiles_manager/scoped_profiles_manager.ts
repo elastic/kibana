@@ -84,6 +84,7 @@ const serializeDataSourceProfileParams = (
       isOfAggregateQueryType(params.query)
         ? params.query.esql
         : undefined,
+    profileState: params.profileState,
   };
 };
 
