@@ -14,8 +14,8 @@ import { aiIndexIdSchema } from './ki';
 export const GET_DREAMING_CURSOR_STEP_ID = 'context-engine.getDreamingCursor' as const;
 export const SET_DREAMING_CURSOR_STEP_ID = 'context-engine.setDreamingCursor' as const;
 
-/** What a dreaming run reads: the memories of an AI index, or the traces its sources record. */
-export const DREAMING_CURSOR_SOURCES = ['memories', 'traces'] as const;
+/** What a dreaming run reads: the memories of an AI index, or the agent conversations saved as session events. */
+export const DREAMING_CURSOR_SOURCES = ['memories', 'transcripts'] as const;
 export type DreamingCursorSource = (typeof DREAMING_CURSOR_SOURCES)[number];
 
 const MAX_CURSOR_FROM_LENGTH = 64;
@@ -23,7 +23,7 @@ const MAX_CURSOR_AFTER_LENGTH = 512;
 const MAX_CURSOR_WINDOW_HOURS = 24 * 365;
 
 const sourceSchema = lazySchema(() =>
-  z.enum(DREAMING_CURSOR_SOURCES).describe('Whether the cursor is for memory or trace dreaming')
+  z.enum(DREAMING_CURSOR_SOURCES).describe('Whether the cursor is for memory or transcript dreaming')
 );
 
 export const getDreamingCursorInputSchema = lazySchema(() =>

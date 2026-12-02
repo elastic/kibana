@@ -17,8 +17,8 @@ interface Step {
   type: string;
   condition?: string;
   'on-failure'?: { continue?: boolean };
-  foreach?: string;
   'max-iterations'?: number;
+  foreach?: string;
   steps?: Step[];
   with?: {
     memories?: string;
@@ -28,6 +28,9 @@ interface Step {
     [key: string]: unknown;
   };
 }
+
+const pageSteps = (workflow: { steps: Step[] }): Step[] =>
+  findStep(workflow.steps, 'drain').steps ?? [];
 
 const findStep = (steps: Step[], name: string): Step => {
   const step = steps.find((candidate) => candidate.name === name);
@@ -63,6 +66,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     expect(render().consts).toEqual({
       ai_index_id: 'support-cases',
       memories_index: 'ai-index-idx-support-cases',
+      drain_budget_seconds: 1440,
       connector_id: 'my-connector',
       instructions: values.instructions,
       fact_types: values.factTypes,
@@ -100,146 +104,116 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     expect(manual.inputs).not.toHaveProperty('required');
   });
 
-  it('reads memories since the given time, else after the last memory the last run read, else since the last run', () => {
-    const filters = findStep(render().steps, 'read_memories').with?.query?.bool
-      ?.filter as unknown[];
-    const window = filters.find((filter) => JSON.stringify(filter).includes('updated_at'));
+  it('starts from the given time, else after the last memory the last run read, else since the last run', () => {
+    const init = findStep(render().steps, 'init').with as Record<string, string>;
     const engine = createWorkflowLiquidEngine();
     const lastRun = { output: { since: '2026-11-01T00:00:00.000Z' } };
     const lastOutput = (resumeFrom: string, resumeAfterId: string) => ({
       output: { context: { output: { resume_from: resumeFrom, resume_after_id: resumeAfterId } } },
     });
-    const rendered = (scope: Record<string, unknown>) =>
-      JSON.parse(engine.parseAndRenderSync(JSON.stringify(window), scope));
-    const after = (since: string, afterId: string) => ({
-      bool: {
-        should: [
-          { range: { updated_at: { gt: since } } },
-          {
-            bool: { filter: [{ term: { updated_at: since } }, { range: { id: { gt: afterId } } }] },
-          },
-        ],
-        minimum_should_match: 1,
-      },
+    const cursor = (scope: Record<string, unknown>) => ({
+      from: engine.parseAndRenderSync(init.resume_from, scope),
+      after: engine.parseAndRenderSync(init.resume_after_id, scope),
     });
 
-    expect(rendered({ inputs: {}, steps: { last_run: lastRun } })).toEqual(
-      after('2026-11-01T00:00:00.000Z', '')
-    );
+    expect(cursor({ inputs: {}, steps: { last_run: lastRun } })).toEqual({
+      from: '2026-11-01T00:00:00.000Z',
+      after: '',
+    });
     expect(
-      rendered({ inputs: {}, steps: { last_run: lastRun, last_output: lastOutput('', '') } })
-    ).toEqual(after('2026-11-01T00:00:00.000Z', ''));
+      cursor({ inputs: {}, steps: { last_run: lastRun, last_output: lastOutput('', '') } })
+    ).toEqual({ from: '2026-11-01T00:00:00.000Z', after: '' });
     expect(
-      rendered({
+      cursor({
         inputs: {},
         steps: { last_run: lastRun, last_output: lastOutput('2026-10-20T00:00:00.000Z', 'm-9') },
       })
-    ).toEqual(after('2026-10-20T00:00:00.000Z', 'm-9'));
+    ).toEqual({ from: '2026-10-20T00:00:00.000Z', after: 'm-9' });
     expect(
-      rendered({
+      cursor({
         inputs: { since: '2026-10-01T00:00:00.000Z' },
         steps: { last_run: lastRun, last_output: lastOutput('2026-10-20T00:00:00.000Z', 'm-9') },
       })
-    ).toEqual(after('2026-10-01T00:00:00.000Z', ''));
+    ).toEqual({ from: '2026-10-01T00:00:00.000Z', after: '' });
   });
 
-  it('reads memories from the saved cursor before the last run output, unless given a time', () => {
-    const filters = findStep(render().steps, 'read_memories').with?.query?.bool
-      ?.filter as unknown[];
-    const window = filters.find((filter) => JSON.stringify(filter).includes('updated_at'));
+  it('starts from the saved cursor before the last run output, unless given a time', () => {
+    const init = findStep(render().steps, 'init').with as Record<string, string>;
     const engine = createWorkflowLiquidEngine();
     const lastRun = { output: { since: '2026-11-01T00:00:00.000Z' } };
     const lastOutput = {
       output: {
-        context: {
-          output: { resume_from: '2026-10-20T00:00:00.000Z', resume_after_id: 'm-old' },
-        },
+        context: { output: { resume_from: '2026-10-20T00:00:00.000Z', resume_after_id: 'm-old' } },
       },
     };
-    const rendered = (scope: Record<string, unknown>) =>
-      engine.parseAndRenderSync(JSON.stringify(window), scope);
-
-    const withCursor = rendered({
-      inputs: {},
-      steps: {
-        last_run: lastRun,
-        last_output: lastOutput,
-        cursor: { output: { found: true, from: '2026-11-05T00:00:00.000Z', after: 'm-9' } },
-      },
+    const cursor = (scope: Record<string, unknown>) => ({
+      from: engine.parseAndRenderSync(init.resume_from, scope),
+      after: engine.parseAndRenderSync(init.resume_after_id, scope),
     });
-    expect(withCursor).toContain('2026-11-05T00:00:00.000Z');
-    expect(withCursor).toContain('"gt":"m-9"');
-    expect(withCursor).not.toContain('m-old');
-
-    const cursorWithoutTieBreaker = rendered({
-      inputs: {},
-      steps: {
-        last_run: lastRun,
-        last_output: lastOutput,
-        cursor: { output: { found: true, from: '2026-11-05T00:00:00.000Z' } },
-      },
+    const steps = (saved: Record<string, unknown>) => ({
+      last_run: lastRun,
+      last_output: lastOutput,
+      saved_cursor: { output: saved },
     });
-    expect(cursorWithoutTieBreaker).toContain('"gt":""');
 
-    const withoutCursor = rendered({
-      inputs: {},
-      steps: { last_run: lastRun, last_output: lastOutput, cursor: { output: { found: false } } },
+    expect(
+      cursor({
+        inputs: {},
+        steps: steps({ found: true, from: '2026-11-05T00:00:00.000Z', after: 'm-9' }),
+      })
+    ).toEqual({ from: '2026-11-05T00:00:00.000Z', after: 'm-9' });
+    expect(
+      cursor({ inputs: {}, steps: steps({ found: true, from: '2026-11-05T00:00:00.000Z' }) })
+    ).toEqual({ from: '2026-11-05T00:00:00.000Z', after: '' });
+    expect(cursor({ inputs: {}, steps: steps({ found: false }) })).toEqual({
+      from: '2026-10-20T00:00:00.000Z',
+      after: 'm-old',
     });
-    expect(withoutCursor).toContain('2026-10-20T00:00:00.000Z');
-    expect(withoutCursor).toContain('"gt":"m-old"');
-
-    const given = rendered({
-      inputs: { since: '2026-10-01T00:00:00.000Z' },
-      steps: {
-        last_run: lastRun,
-        cursor: { output: { found: true, from: '2026-11-05T00:00:00.000Z', after: 'm-9' } },
-      },
-    });
-    expect(given).toContain('2026-10-01T00:00:00.000Z');
-    expect(given).not.toContain('m-9');
-    expect(given).not.toContain('2026-11-05');
+    expect(
+      cursor({
+        inputs: { since: '2026-10-01T00:00:00.000Z' },
+        steps: steps({ found: true, from: '2026-11-05T00:00:00.000Z', after: 'm-9' }),
+      })
+    ).toEqual({ from: '2026-10-01T00:00:00.000Z', after: '' });
   });
 
   it('reads the saved cursor of its AI index, never older than the longest window', () => {
-    expect(findStep(render().steps, 'cursor')).toEqual({
-      name: 'cursor',
+    expect(findStep(render().steps, 'saved_cursor')).toEqual({
+      name: 'saved_cursor',
       type: 'context-engine.getDreamingCursor',
       with: { ai_index_id: '{{ consts.ai_index_id }}', source: 'memories', max_hours: 720 },
     });
   });
 
-  it('saves the cursor once the page is written, so a later failure loses at most that page', () => {
-    const { steps } = render();
-    const names = steps.map(({ name }: { name: string }) => name);
-    const checkpoint = findStep(steps, 'checkpoint');
-    const engine = createWorkflowLiquidEngine();
+  it('saves the cursor after each page is written, so a later failure loses at most that page', () => {
+    const page = pageSteps(render());
+    const names = page.map(({ name }) => name);
+    const checkpoint = findStep(page, 'checkpoint');
     const [save] = checkpoint.steps ?? [];
-    const render_ = (expression: unknown, variables: Record<string, unknown>) =>
+    const engine = createWorkflowLiquidEngine();
+    const evaluate = (expression: unknown, variables: Record<string, unknown>) =>
       engine.parseAndRenderSync(String(expression), {
         variables,
         execution: { startedAt: '2026-11-09T12:00:00.000Z' },
       });
 
     expect(names.indexOf('checkpoint')).toBeGreaterThan(names.indexOf('dream'));
-    expect(names.indexOf('checkpoint')).toBeLessThan(names.indexOf('output_result'));
+    expect(names.indexOf('checkpoint')).toBeLessThan(names.indexOf('clock'));
     expect(checkpoint.condition).toBe('${{ inputs.dry_run != true and inputs.since == blank }}');
     expect(save).toEqual(expect.objectContaining({ type: 'context-engine.setDreamingCursor' }));
     expect(save.with?.source).toBe('memories');
     expect(
-      render_(save.with?.from, {
-        resume_from: '2026-11-05T00:00:00.000Z',
-        resume_after_id: 'm-9',
-      })
+      evaluate(save.with?.from, { resume_from: '2026-11-05T00:00:00.000Z', resume_after_id: 'm-9' })
     ).toBe('2026-11-05T00:00:00.000Z');
-    expect(render_(save.with?.after, { resume_after_id: 'm-9' })).toBe('m-9');
-    expect(render_(save.with?.from, { resume_from: '', resume_after_id: '' })).toBe(
+    expect(evaluate(save.with?.after, { resume_after_id: 'm-9' })).toBe('m-9');
+    expect(evaluate(save.with?.from, { resume_from: '', resume_after_id: '' })).toBe(
       '2026-11-09T12:00:00.000Z'
     );
   });
 
   it('sets the step size, iteration and Liquid limits itself rather than taking the engine defaults', () => {
     const workflow = render();
-    const dream = findStep(workflow.steps, 'dream');
+    const dream = findStep(pageSteps(workflow), 'dream');
 
     expect(workflow.settings['max-step-size']).toBe('10mb');
     expect(workflow.settings.liquid).toEqual({
@@ -248,6 +222,144 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       memoryLimit: 30000000,
     });
     expect(findStep(dream.steps ?? [], 'batches')['max-iterations']).toBe(500);
+  });
+
+  it('measures the run from its start, the clock the run timeout uses', () => {
+    const init = findStep(render().steps, 'init').with as Record<string, string>;
+    const startedAt = new Date('2026-11-30T10:00:00.000Z');
+
+    expect(
+      createWorkflowLiquidEngine().evalValueSync(String(init.started_at).slice(3, -2).trim(), {
+        execution: { startedAt },
+      })
+    ).toBe(String(startedAt.getTime() / 1000));
+  });
+
+  it('reads each page after the cursor the previous page left', () => {
+    const read = findStep(pageSteps(render()), 'read_memories');
+    const engine = createWorkflowLiquidEngine();
+    const variables = { resume_from: '2026-10-20T00:00:00.000Z', resume_after_id: 'm-9' };
+
+    expect(read.type).toBe('context-engine.readSessionMemories');
+    expect(read.with?.ai_index_id).toBe('{{ consts.ai_index_id }}');
+    expect(engine.parseAndRenderSync(String(read.with?.since), { variables })).toBe(
+      '2026-10-20T00:00:00.000Z'
+    );
+    expect(engine.parseAndRenderSync(String(read.with?.after), { variables })).toBe('m-9');
+  });
+
+  describe('draining a backlog', () => {
+    const engine = createWorkflowLiquidEngine();
+    const evaluate = (expression: unknown, scope: Record<string, unknown>) =>
+      engine.evalValueSync(String(expression).slice(3, -2).trim(), scope);
+    const drain = () => findStep(render().steps, 'drain');
+    const consts = { drain_budget_seconds: 1440 };
+
+    it('loops pages in a while step, bounded by max-iterations and 80% of the run timeout', () => {
+      const workflow = render();
+
+      expect(drain().type).toBe('while');
+      expect(drain()['max-iterations']).toBe(100);
+      expect(workflow.consts.drain_budget_seconds).toBe(0.8 * 30 * 60);
+      expect(workflow.settings.timeout).toBe('30m');
+    });
+
+    it('continues only while the last page was capped, a page fits the budget, and it is not a dry run', () => {
+      const run = (variables: Record<string, unknown>, inputs: Record<string, unknown> = {}) =>
+        evaluate(drain().condition, { variables, inputs, consts });
+      const capped = {
+        resume_after_id: 'm-9',
+        projected_s: 600,
+        cursor: 't|9',
+        previous_cursor: 't|8',
+      };
+
+      expect(run(capped)).toBe(true);
+      expect(run({ ...capped, resume_after_id: '' })).toBe(false);
+      expect(run({ ...capped, projected_s: 1500 })).toBe(false);
+      expect(run({ ...capped, previous_cursor: 't|9' })).toBe(false);
+      expect(run(capped, { dry_run: true })).toBe(false);
+    });
+
+    it('projects the next page to take as long as the slowest page so far', () => {
+      const steps = drain().steps ?? [];
+      const clock = findStep(steps, 'clock').with as Record<string, string>;
+      const budget = findStep(steps, 'budget').with as Record<string, string>;
+      const startedAt = Math.floor(Date.now() / 1000) - 300;
+      const variables = { started_at: String(startedAt), elapsed_s: 100 };
+      const elapsed = Number(evaluate(clock.elapsed_s, { variables }));
+      const slowestSoFar = (previous: number) =>
+        Number(
+          evaluate(clock.slowest_page_s, { variables: { ...variables, slowest_page_s: previous } })
+        );
+
+      expect(elapsed).toBeGreaterThanOrEqual(300);
+      expect(slowestSoFar(0)).toBeGreaterThanOrEqual(200);
+      expect(slowestSoFar(900)).toBe(900);
+      expect(
+        Number(
+          evaluate(budget.projected_s, {
+            variables: { elapsed_s: elapsed, slowest_page_s: 900 },
+          })
+        )
+      ).toBe(elapsed + 900);
+    });
+
+    it('adds the pages up into one total', () => {
+      const page = findStep(drain().steps ?? [], 'page').with as Record<string, string>;
+
+      expect(
+        evaluate(page.memories_total, {
+          variables: { memories_total: 500 },
+          steps: { read_memories: { output: { memories: [1, 2, 3] } } },
+        })
+      ).toBe(503);
+      expect(findStep(render().steps, 'output_result').with).toEqual(
+        expect.objectContaining({ memories: '${{ variables.memories_total | default: 0 }}' })
+      );
+    });
+
+    it('queues the next run of the same workflow when it stopped at a cap, not on a dry run or a test run', () => {
+      const more = findStep(render().steps, 'more_memories');
+      const moved = { cursor: 't|9', start_cursor: 't|1' };
+      const [queue] = more.steps ?? [];
+
+      expect(
+        evaluate(more.condition, { variables: { resume_after_id: 'm-9', ...moved }, inputs: {} })
+      ).toBe(true);
+      expect(
+        evaluate(more.condition, { variables: { resume_after_id: '', ...moved }, inputs: {} })
+      ).toBe(false);
+      expect(
+        evaluate(more.condition, {
+          variables: { resume_after_id: 'm-9', ...moved },
+          inputs: { dry_run: true },
+        })
+      ).toBe(false);
+      expect(
+        evaluate(more.condition, {
+          variables: { resume_after_id: 'm-9', cursor: 't|1', start_cursor: 't|1' },
+          inputs: {},
+        })
+      ).toBe(false);
+      expect(
+        evaluate(more.condition, {
+          variables: { resume_after_id: 'm-9', ...moved },
+          inputs: {},
+          execution: { isTestRun: true },
+        })
+      ).toBe(false);
+      expect(queue).toEqual(
+        expect.objectContaining({
+          type: 'kibana.request',
+          'on-failure': { continue: true },
+          with: expect.objectContaining({
+            method: 'POST',
+            path: '/s/{{ workflow.spaceId }}/api/workflows/workflow/{{ workflow.id }}/run',
+          }),
+        })
+      );
+    });
   });
 
   it('reads the last run output only when it is not given a time and there is a last run', () => {
@@ -273,28 +385,19 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     ]);
   });
 
-  it('outputs where to resume when it read as many memories as it can, and nothing otherwise', () => {
-    const readMemories = findStep(render().steps, 'read_memories').with;
-    const active = findStep(render().steps, 'active').with;
+  it('outputs where the memory read stopped, so the next run resumes there', () => {
+    const active = findStep(pageSteps(render()), 'page').with;
     const output = findStep(render().steps, 'output_result').with;
-    const hits = (count: number) =>
-      Array.from({ length: count }, (_, index) => ({
-        _source: {
-          id: `m-${index}`,
-          updated_at: `2026-11-01T00:00:${String(index % 60).padStart(2, '0')}.000Z`,
-        },
-      }));
-    const rendered = (template: unknown, count: number) =>
-      createWorkflowLiquidEngine().parseAndRenderSync(String(template), {
-        steps: { read_memories: { output: { hits: { hits: hits(count) } } } },
-      });
-    const size = readMemories?.size as number;
 
-    expect(readMemories?._source).toEqual(['updated_at', 'id']);
-    expect(rendered(active?.resume_from, size)).toBe(hits(size).at(-1)?._source.updated_at);
-    expect(rendered(active?.resume_after_id, size)).toBe(`m-${size - 1}`);
-    expect(rendered(active?.resume_from, 3)).toBe('');
-    expect(rendered(active?.resume_after_id, 3)).toBe('');
+    expect(active).toEqual(
+      expect.objectContaining({
+        resume_from: '{{ steps.read_memories.output.resume_from }}',
+        resume_after_id: '{{ steps.read_memories.output.resume_after_id }}',
+        previous_cursor: '{{ variables.cursor }}',
+        cursor:
+          '{{ steps.read_memories.output.resume_from }}|{{ steps.read_memories.output.resume_after_id }}',
+      })
+    );
     expect(output).toEqual(
       expect.objectContaining({
         resume_from: '{{ variables.resume_from }}',
@@ -313,7 +416,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
   });
 
   it('passes dry_run to every write and totals what each batch did', () => {
-    const batches = findStep(findStep(render().steps, 'dream').steps ?? [], 'batches');
+    const batches = findStep(findStep(pageSteps(render()), 'dream').steps ?? [], 'batches');
     const apply = findStep(batches.steps ?? [], 'apply_changes');
     const tally = findStep(batches.steps ?? [], 'tally');
     const engine = createWorkflowLiquidEngine();
@@ -375,7 +478,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       } = {}
     ) => {
       const workflow = render(overrides);
-      const batches = findStep(findStep(workflow.steps, 'dream').steps ?? [], 'batches');
+      const batches = findStep(findStep(pageSteps(workflow), 'dream').steps ?? [], 'batches');
       const consolidate = findStep(batches.steps ?? [], 'consolidate');
       return createWorkflowLiquidEngine().parseAndRenderSync(String(consolidate.with?.prompt), {
         consts: workflow.consts,
@@ -406,6 +509,35 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     it('tells the model to leave a person-edited item as it is', () => {
       expect(prompt()).toContain(
         'An EXISTING item with attributes["memory.edited_by"] was edited by a person, and its text cannot change. When a memory changes or contradicts what it says, write what the memory says as a new item, and do not return the edited item\'s ref for that memory.'
+      );
+    });
+
+    it('shares the extraction rules of trace dreaming', () => {
+      const rendered = prompt();
+
+      expect(rendered).toContain('counts as much as its main point');
+      expect(rendered).toContain('Keep lists whole.');
+      expect(rendered).toContain('the small ones too');
+      expect(rendered).toContain(
+        'write the latest value and keep the earlier ones with when they held'
+      );
+      expect(rendered).toContain(
+        'give dates in full rather than as "yesterday" or "next week", working them out from when the memory was saved (its updated_at)'
+      );
+      expect(rendered).toContain('Name each entity by its canonical name, the same way every time');
+    });
+
+    it('dates what happened from when the memory was saved, and keeps unnamed entities', () => {
+      const rendered = prompt();
+
+      expect(rendered).toContain(
+        'without saying when, write when it was known, such as "as of January 8, 2023", from when the memory was saved'
+      );
+      expect(rendered).toContain(
+        "Something the MEMORIES do not name, such as the user's sister, is still an entity"
+      );
+      expect(rendered).toContain(
+        'with what tells it apart when they say, such as "Sister" or "Older sister"'
       );
     });
 
@@ -468,7 +600,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
   });
 
   it('batches only memories with the same permissions, 100 at a time', () => {
-    const batches = findStep(findStep(render().steps, 'dream').steps ?? [], 'batches');
+    const batches = findStep(findStep(pageSteps(render()), 'dream').steps ?? [], 'batches');
     const audience = (name: string) => ({
       kibana: { privileges: [{ space: 'default', name: [name], count: 1 }] },
     });
@@ -481,7 +613,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     ];
     const rendered: Array<Array<{ id: string }>> = JSON.parse(
       createWorkflowLiquidEngine().parseAndRenderSync(String(batches.foreach), {
-        variables: { memories },
+        steps: { read_memories: { output: { memories } } },
       })
     );
 
@@ -494,7 +626,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
   });
 
   it('reads existing facts and entities with what each is for', () => {
-    const batches = findStep(findStep(render().steps, 'dream').steps ?? [], 'batches');
+    const batches = findStep(findStep(pageSteps(render()), 'dream').steps ?? [], 'batches');
     const readExisting = findStep(batches.steps ?? [], 'read_existing').with;
 
     expect(readExisting?._source).toEqual(expect.arrayContaining(['description', 'content']));
@@ -505,7 +637,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
   });
 
   it('asks the model for entities and facts, and nothing else', () => {
-    const batches = findStep(findStep(render().steps, 'dream').steps ?? [], 'batches');
+    const batches = findStep(findStep(pageSteps(render()), 'dream').steps ?? [], 'batches');
     const { schema } = findStep(batches.steps ?? [], 'consolidate').with as {
       schema: {
         properties: Record<string, { items: { properties: Record<string, unknown> } }>;
@@ -518,7 +650,7 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
   });
 
   it('names every item by its title, as EXISTING shows it', () => {
-    const batches = findStep(findStep(render().steps, 'dream').steps ?? [], 'batches');
+    const batches = findStep(findStep(pageSteps(render()), 'dream').steps ?? [], 'batches');
     const { schema } = findStep(batches.steps ?? [], 'consolidate').with as {
       schema: { properties: Record<string, { items: { properties: Record<string, unknown> } }> };
     };
@@ -547,11 +679,11 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
       'paused',
       'last_run',
       'resume',
+      'saved_cursor',
+      'init',
       'cursor',
-      'read_memories',
-      'active',
-      'dream',
-      'checkpoint',
+      'drain',
+      'more_memories',
       'dry_run_result',
       'output_result',
     ]);
@@ -565,61 +697,5 @@ describe('CONTEXT_ENGINE_DREAMING_WORKFLOW', () => {
     expect(paused.steps).toEqual([
       expect.objectContaining({ type: 'workflow.output', status: 'cancelled' }),
     ]);
-  });
-
-  it('keeps tombstones and expired revisions in the memory query, so collapse finds each memory latest revision', () => {
-    const readMemories = findStep(render().steps, 'read_memories').with;
-
-    expect(readMemories?.sort).toEqual([{ updated_at: 'asc' }, { id: 'asc' }]);
-    expect(readMemories?.collapse).toEqual({
-      field: 'id',
-      inner_hits: expect.objectContaining({
-        name: 'latest',
-        size: 1,
-        sort: [{ updated_at: 'desc' }],
-        _source: {
-          includes: expect.arrayContaining(['governance.lifecycle.status', 'permissions']),
-        },
-        docvalue_fields: [{ field: 'expires_at', format: 'strict_date_time' }],
-      }),
-    });
-    expect(readMemories?.query?.bool).not.toHaveProperty('must_not');
-    expect(JSON.stringify(readMemories?.query)).not.toContain('expires_at');
-  });
-
-  it('dreams only on the latest revisions that are neither deleted nor expired, oldest first', () => {
-    const memories = findStep(render().steps, 'active').with?.memories ?? '';
-    const latest = (
-      id: string,
-      { status, expiresAt }: { status?: string; expiresAt?: string } = {}
-    ) => ({
-      inner_hits: {
-        latest: {
-          hits: {
-            hits: [
-              {
-                _source: { id, ...(status && { governance: { lifecycle: { status } } }) },
-                ...(expiresAt && { fields: { expires_at: [expiresAt] } }),
-              },
-            ],
-          },
-        },
-      },
-    });
-    const hits = [
-      latest('m-1'),
-      latest('m-2', { status: 'deleted' }),
-      latest('m-3', { status: 'active', expiresAt: '2026-12-01T00:00:00.000Z' }),
-      latest('m-4', { status: 'verification_failed' }),
-      latest('m-5', { expiresAt: '2026-11-01T00:00:00.000Z' }),
-    ];
-
-    expect(memories.startsWith('${{') && memories.endsWith('}}')).toBe(true);
-    expect(
-      createWorkflowLiquidEngine().evalValueSync(memories.slice(3, -2).trim(), {
-        execution: { startedAt: '2026-11-09T12:00:00.000Z' },
-        steps: { read_memories: { output: { hits: { hits } } } },
-      })
-    ).toEqual([{ id: 'm-1' }, { id: 'm-3', governance: { lifecycle: { status: 'active' } } }]);
   });
 });

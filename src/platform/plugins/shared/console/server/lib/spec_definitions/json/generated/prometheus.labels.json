@@ -1,0 +1,28 @@
+{
+  "prometheus.labels": {
+    "url_params": {
+      "error_trace": "__flag__",
+      "filter_path": [],
+      "human": "__flag__",
+      "pretty": "__flag__",
+      "match[]": "",
+      "start": "",
+      "end": "",
+      "limit": ""
+    },
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "patterns": [
+      "_prometheus/api/v1/labels",
+      "_prometheus/{index}/api/v1/labels"
+    ],
+    "documentation": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-prometheus-labels",
+    "documentation_serverless": "https://www.elastic.co/docs/api/doc/elasticsearch-serverless/operation/operation-prometheus-labels",
+    "availability": {
+      "stack": true,
+      "serverless": true
+    }
+  }
+}

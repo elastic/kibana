@@ -7,15 +7,15 @@ Server-side plugin for the Context Engine.
 AI Indices attach a logical name to a single user index or data stream. AI Index records are stored in a hidden Kibana system index
 (`.contextengine-ai-indices`), separate from the backing data.
 
-| Method   | Path                                                       | Description                                       |
-| -------- | ---------------------------------------------------------- | ------------------------------------------------- |
-| `PUT`    | `/api/context_engine/ai_index/{id}`                        | Create or update an AI Index                      |
-| `GET`    | `/api/context_engine/ai_index/{id}`                        | Get an AI Index by id                             |
-| `GET`    | `/api/context_engine/ai_index`                             | List AI Indices available to the caller (max 100) |
-| `POST`   | `/api/context_engine/ai_index/_query`                      | Run ES\|QL against AI Indices                     |
-| `GET`    | `/api/context_engine/ai_index/{id}/_describe`              | Describe an AI Index for querying                 |
-| `DELETE` | `/api/context_engine/ai_index/{id}`                        | Delete an AI Index                                |
-| `PUT`    | `/internal/context_engine/ai_index/{id}/feedback_analysis` | Update the feedback analysis config               |
+| Method   | Path                                                            | Description                          |
+| -------- | --------------------------------------------------------------- | ------------------------------------ |
+| `PUT`    | `/api/context_engine/ai_index/{id}`                               | Create or update an AI Index         |
+| `GET`    | `/api/context_engine/ai_index/{id}`                               | Get an AI Index by id                |
+| `GET`    | `/api/context_engine/ai_index`                                    | List AI Indices available to the caller (max 100) |
+| `POST`   | `/api/context_engine/ai_index/_query`                             | Run ES\|QL against AI Indices        |
+| `GET`    | `/api/context_engine/ai_index/{id}/_describe`                     | Describe an AI Index for querying    |
+| `DELETE` | `/api/context_engine/ai_index/{id}`                               | Delete an AI Index                   |
+| `PUT`    | `/internal/context_engine/ai_index/{id}/feedback_analysis`        | Update the feedback analysis config  |
 
 Notes:
 
@@ -39,7 +39,7 @@ Notes:
   - `{ "type": "connector", "value": "<connector id>" }` — an action-connector
     instance id (from Stack Management → Connectors). See
     [Connector sources](#connector-sources) below.
-    Required, may be empty.
+  Required, may be empty.
 - Deleting an AI Index deletes **only** the AI Index entry. Backing indices
   are left untouched and must be removed with the Delete index API if desired.
 - `feedback_analysis` configures this index's feedback loop. See
@@ -206,11 +206,11 @@ The `contextEngineAgentBuilder` plugin adds three read-only tools under
 `platform.context_engine.*`. Each one runs the same code as the matching route
 above, as the same user, so a tool and its route always return the same thing:
 
-| Tool                | Route                                             | Result                                                                           |
-| ------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `list_ai_indices`   | `GET /api/context_engine/ai_index`                | `{ id, esql_target, description, managed, assigned_to_agent? }` per listed entry |
-| `describe_ai_index` | `GET /api/context_engine/ai_index/{id}/_describe` | `{ response }`, the text block describing the index                              |
-| `query_ai_indices`  | `POST /api/context_engine/ai_index/_query`        | `{ columns, values }`                                                            |
+| Tool                | Route                                             | Result                                                                            |
+| ------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `list_ai_indices`   | `GET /api/context_engine/ai_index`                | `{ id, esql_target, description, managed, assigned_to_agent? }` per listed entry  |
+| `describe_ai_index` | `GET /api/context_engine/ai_index/{id}/_describe` | `{ response }`, the text block describing the index                               |
+| `query_ai_indices`  | `POST /api/context_engine/ai_index/_query`        | `{ columns, values }`                                                             |
 
 `assigned_to_agent` is only set when an Agent Builder agent calls the tool. It
 says whether that agent is configured with the index. Any other caller, such as
@@ -242,8 +242,8 @@ space and `/s/{spaceId}/api/agent_builder/mcp` is another space.
 
 ## Feedback analysis configuration
 
-Signal _generation_ is global — one background task, one advanced setting.
-Signal _analysis_ is per AI Index, because the improvement it proposes targets
+Signal *generation* is global — one background task, one advanced setting.
+Signal *analysis* is per AI Index, because the improvement it proposes targets
 that index's KI pipeline. The configuration therefore lives on the AI Index
 record:
 
@@ -258,7 +258,7 @@ record:
 }
 ```
 
-- `enabled` is _desired_ state, reconciled onto the scheduler after the write.
+- `enabled` is *desired* state, reconciled onto the scheduler after the write.
   Enabling it schedules the analysis under the credentials of whoever asked, so
   the scheduler stays authoritative for whether analysis is really running.
 - `agent_id` is the Agent Builder agent that analyzes this index's signals. It
@@ -372,23 +372,8 @@ POST /api/context_engine/memory/_save_event
   "session_id": "3f9c2e1a-7b4d-4c8e-9a61-5d2f0b7e8c43",
   "ai_index_ids": ["ops-memory"],
   "events": [
-    {
-      "id": "evt-001",
-      "type": "user",
-      "turn_id": "turn-1",
-      "event_at": "2026-11-16T09:58:00.000Z",
-      "content": "Why is checkout latency up?"
-    },
-    {
-      "id": "evt-002",
-      "type": "tool",
-      "turn_id": "turn-1",
-      "event_at": "2026-11-16T09:58:32.000Z",
-      "tool_call_id": "call-1",
-      "tool_name": "search_logs",
-      "status": "failed",
-      "result": "Search timed out"
-    }
+    { "id": "evt-001", "type": "user", "turn_id": "turn-1", "event_at": "2026-11-16T09:58:00.000Z", "content": "Why is checkout latency up?" },
+    { "id": "evt-002", "type": "tool", "turn_id": "turn-1", "event_at": "2026-11-16T09:58:32.000Z", "tool_call_id": "call-1", "tool_name": "search_logs", "status": "failed", "result": "Search timed out" }
   ]
 }
 ```
@@ -427,11 +412,12 @@ and returns 404 while either is off. The space comes from the request URL.
 
 ### Privileges and audit
 
-The route needs `contextEngine:write`. Without `user_id`, the events belong to the caller's
-user profile, as core's `userProfile.getCurrentProfileId()` resolves it: the profile of a UI
+The route needs `contextEngine:write`. Without `user_id`, the events belong to the caller. A
+service account is keyed as `service_account:<id>`. Any other caller is keyed by its user
+profile, as core's `userProfile.getCurrentProfileId()` resolves it: the profile of a UI
 session, the API key owner's profile, or for basic authentication the profile Elasticsearch
-activates for those credentials. A caller without a profile, such as a service account or an
-API key whose owner never logged in to Kibana, gets a 403 unless it names `user_id`.
+activates for those credentials. A caller with neither, such as an API key whose owner never
+logged in to Kibana, gets a 403 unless it names `user_id`.
 
 Naming another user in `user_id` also needs `contextEngine:manage_memory`, for example on the
 API key of a harness that saves events for many users. It is not part of All, so an
@@ -442,10 +428,11 @@ needs the Elasticsearch `write` privilege on each backing index, checked with `h
 or the route returns 403. If any AI index fails, the route rejects the request and saves
 nothing.
 
-Each request writes one `memory_save_event` audit event. It records the user the events belong
-to in `user.target.id`, the session in `kibana.saved_object`, and how many events were saved
-and failed. It records rejected requests, failed writes, and batches where every event fails as
-failures. Core adds the caller, the space and the request id.
+After route authorization, request validation, and feature-flag checks pass, each request writes
+one `memory_save_event` audit event. It records the user the events belong to in `user.target.id`,
+the session in `kibana.saved_object`, and how many events were saved and failed. Requests
+rejected by user-resolution or AI-index checks, failed writes, and batches where every event
+fails are recorded as failures. Core adds the caller, the space and the request id.
 
 ## Session memory
 
@@ -468,14 +455,18 @@ POST /api/context_engine/memory/_remember
 ```
 
 `session_id` and `content` are required. Pass `id` to revise an existing memory. The revision
-replaces the memory in full, and the route does not check whether the id exists. Without `id`,
-the route generates one. `ai_index_ids` lists the AI indices that dreaming promotes the memory
-into. `attributes` is a map of string hints for dreaming.
+replaces the memory in full, and the route returns 404 if the memory does not exist, was
+forgotten, or belongs to another user or space. Without `id`, the route generates a new UUID.
+`ai_index_ids` lists the AI indices that dreaming promotes the memory into. `attributes` is a
+map of string hints for dreaming.
 
 The route returns `202` with `{ "id": "..." }` and writes the memory in the background, because
 `semantic_text` inference runs inside the index request. The memory becomes searchable after
-the background write completes. The route does not report a failed write in the response.
-Instead, it logs the error to the Kibana logs and writes a failure audit event.
+the background write completes and Elasticsearch refreshes, so revising a memory immediately
+after creating it can return 404 until the write is visible. The route does not report a failed
+write in the response. Instead, it logs the error to the Kibana logs and writes a failure audit
+event. When this Kibana instance is at its in-flight background write limit, the route returns
+`429` with a `Retry-After` header.
 
 The space comes from the request URL. The route returns 404 while `contextEngine:enabled` or
 the memory setting is off. Each AI index in `ai_index_ids` must exist in the request space, or
@@ -507,7 +498,8 @@ works after memory is turned off.
 ### Privileges and audit
 
 Both routes require `contextEngine:write`. Without `user_id`, they act on the caller's own
-memories. A caller without a user profile gets a 403.
+memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any
+other caller without a user profile gets a 403.
 
 Naming another user in `user_id` also requires `contextEngine:manage_memory`. That privilege
 is not part of All, so an administrator must grant it. Without it, the request gets a 403
@@ -519,13 +511,66 @@ After authorization (`contextEngine:write`), schema validation, and feature-flag
 finishes or when the handler rejects the request, and `_forget` writes one `memory_forget`
 audit event per unique id. Requests rejected before the handler (for example, missing
 `contextEngine:write`, invalid request body, or Context Engine disabled) do not emit these
-events. Because `_remember` does not check whether a supplied `id` exists, a request with an
-unknown `id` creates a memory while auditing with `event.type` set to `change`. Both events
-record the authenticated actor in `user.*`, the memory's owner in `user.target.id`, and the
-memory in `kibana.saved_object`. Because memories are scoped by space and user and the caller
-can choose `id`, two users can share the same id; combine the space, `user.target.id`, and
-`kibana.saved_object.id` to identify a single memory. The routes record in-handler rejections,
+events. Both events record the authenticated actor in `user.*`, the memory's owner in
+`user.target.id`, and the memory in `kibana.saved_object` when known (`user.target.id` is absent
+when neither `user_id` nor a caller profile is available, and `kibana.saved_object.id` is absent
+when `_remember` rejects a request before assigning an id). The routes record in-handler rejections,
 background write errors, `not_found`, `failed`, and Elasticsearch errors as failures.
+
+## Dreaming input
+
+Dreaming reads what agents saved in the two session stores, and nothing from the AI index it
+writes to or from traces.
+
+- The dreaming workflow reads **session memories** with `context-engine.readSessionMemories`.
+  It reads the memories that list the AI index in `ai_index_ids` and were remembered or revised
+  since the last run, across all users of the space. A memory revised since is read once, as its
+  latest revision. A forgotten memory, or one whose latest revision no longer lists the AI index,
+  is left out.
+- The transcript dreaming workflow reads **transcripts** with `context-engine.readSessionTranscripts`.
+  It finds the events that list the AI index and were saved since the last run, then rebuilds
+  each turn they belong to from all its events. A turn that continues after a run is read again,
+  whole, by a later run. Reasoning and meta events are left out of a transcript, and a turn
+  nobody said anything in is skipped. Events saved in the last 5 minutes wait for the next run,
+  by default, so a turn still running is not read half way. The read returns the batches as
+  references to their turns, not their transcripts: each batch workflow loads its own with
+  `context-engine.loadSessionTranscripts`, so a run carries no more than one batch of transcripts
+  between steps, and a read returns at most 100 batches, ending earlier when its turns would make more.
+
+Both steps read as the internal user once they check that the workflow user can read AI
+indices in the space, and the memories they return are visible to the space, not to the user
+who saved them. A fact or entity cites the memories it came from as `session-memory://<id>`
+and `session://<session id>/<turn id>`.
+
+## Dreaming progress and failures
+
+Memory dreaming and transcript dreaming each read page after page in a `drain` loop. Where the
+last page stopped is the cursor, kept on the AI index document (`dreaming_cursors.memories` and
+`dreaming_cursors.transcripts`) and never returned by the AI index API.
+
+- A run reads the cursor with `context-engine.getDreamingCursor`. With no cursor (before the first
+  save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
+  window. A cursor older than `max_hours` (720) moves forward to that age.
+- Each pass of the loop saves the cursor with `context-engine.setDreamingCursor` in its
+  `checkpoint` step, once the page is written. The cursor is where a capped page stopped, or the
+  start time of the run when the read was not capped. A timeout or failure before that step
+  leaves the cursor where it was, so the next run reads the same page again and skips nothing,
+  and loses at most the page in progress. Writes are idempotent: memories a fact already cites are
+  not dreamed twice.
+- Dry runs and runs with `since` set never save the cursor, and a run with `since` set ignores it.
+- Relationships and maintenance runs still start from the last successful run.
+
+A failed branch of a `parallel` step (transcript dreaming runs its batches with one) fails the
+whole step by default (`mode: fail-fast`): branches that have not started are skipped, branches in
+flight finish, and the step, and with it the run, ends failed. Transcript dreaming sets the mode
+explicitly. The page's `checkpoint` step does not run, so the cursor does not move, and
+`workflow.getLastRun` does not count the failed run. A branch already written stays written, and
+the next run reads the whole page again. `mode: settled` would run every branch and complete the
+step with the failures in its output; dreaming does not use it, because a completed run would look
+green after dropping a batch.
+
+The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
+so a change to the engine defaults does not change what a dreaming run can carry.
 
 ## Improvements
 
@@ -604,9 +649,9 @@ signals, work out what would make it serve agents better, and record the
 proposals in the improvements store. Runs are scheduled per AI index by
 `feedback_analysis` (see [Feedback analysis configuration](#feedback-analysis-configuration)).
 
-| Step                                | Description                |
-| ----------------------------------- | -------------------------- |
-| `context-engine.getFeedbackContext` | Everything one run reads   |
+| Step                                | Description              |
+| ----------------------------------- | ------------------------ |
+| `context-engine.getFeedbackContext` | Everything one run reads |
 | `context-engine.recordImprovements` | Record what a run proposed |
 
 Both are workflow steps, not HTTP routes, and both reach plugin services
@@ -694,7 +739,7 @@ failure to reconcile does not fail the configuration write.
 
 A run selects over everything `signal_time_range` and `signal_filter` admit,
 with no restriction by signal type. A signal's type governs how it is
-_attributed_ to an AI index. A signal is admitted by any of three paths:
+*attributed* to an AI index. A signal is admitted by any of three paths:
 
 1. **Retrieval.** A `ki_retrieval` tool call names the KI index it read in
    `data.target_index`, matched exactly against the AI index's `dest.value`.
@@ -743,30 +788,3 @@ A bad proposal is skipped, not fatal. Every rejection comes back as a `skipped`
 entry with a reason: `invalid`, `action_not_allowed`, `duplicate`, `conflict`,
 or `limit_exceeded`.
 
-## Dreaming runs: cursor and failures
-
-Memory dreaming and trace dreaming each read one capped page per run. Where a page stopped is the
-cursor, kept on the AI index document (`dreaming_cursors.memories` and `dreaming_cursors.traces`)
-and never returned by the AI index API.
-
-- A run reads the cursor with `context-engine.getDreamingCursor`. With no cursor (before the first
-  save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
-  window. A cursor older than `max_hours` (720) moves forward to that age.
-- A run saves the cursor with `context-engine.setDreamingCursor` once its page is written. The
-  cursor is where a capped page stopped, or the start time of the run when the read was not capped.
-  A timeout or failure before that step leaves the cursor where it was, so the next run reads the
-  same page again and skips nothing. Writes are idempotent: memories a fact already cites are not
-  dreamed twice.
-- Dry runs and runs with `since` set never save the cursor, and a run with `since` set ignores it.
-- Relationships and maintenance runs still start from the last successful run.
-
-A failed branch of a `parallel` step (trace dreaming runs its batches with one) fails the whole
-step by default (`mode: fail-fast`): branches that have not started are skipped, branches in flight
-finish, and the step, and with it the run, ends failed. Trace dreaming sets the mode explicitly. The
-run's `checkpoint` step does not run, so the cursor does not move, and `workflow.getLastRun` does not
-count the failed run. A branch already written stays written, and the next run reads the whole page
-again. `mode: settled` would run every branch and complete the step with the failures in its output;
-dreaming does not use it, because a completed run would look green after dropping a batch.
-
-The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
-so a change to the engine defaults does not change what a dreaming run can carry.

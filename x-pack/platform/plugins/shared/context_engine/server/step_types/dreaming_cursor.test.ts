@@ -79,10 +79,10 @@ describe('getGetDreamingCursorStepDefinition', () => {
       date_saved: new Date().toISOString(),
     });
 
-    const { output } = await run({ getDreamingCursor }, {}, { source: 'traces' });
+    const { output } = await run({ getDreamingCursor }, {}, { source: 'transcripts' });
 
     expect(output).toEqual({ found: true, from: expect.any(String), after: 'memory-9' });
-    expect(getDreamingCursor).toHaveBeenCalledWith('support', 'default', 'traces');
+    expect(getDreamingCursor).toHaveBeenCalledWith('support', 'default', 'transcripts');
   });
 
   it('moves a cursor older than max_hours forward', async () => {

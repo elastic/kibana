@@ -170,12 +170,133 @@ describe('Output model', () => {
                 auth_type: 'keytab',
                 config_path: '/etc/krb5.conf',
                 keytab: '/etc/kafka.keytab',
+                username: 'kafka',
                 realm: 'EXAMPLE.COM',
               },
               secrets: undefined,
             })
           )
         ).not.toThrow();
+      });
+
+      it('should require a username for the keytab authentication', () => {
+        const keytabKerberos = {
+          auth_type: 'keytab',
+          config_path: '/etc/krb5.conf',
+          keytab: '/etc/kafka.keytab',
+          realm: 'EXAMPLE.COM',
+        };
+
+        expect(() =>
+          schema
+            .object(KafkaSchema)
+            .validate(kerberosOutput({ kerberos: keytabKerberos, secrets: undefined }))
+        ).toThrow();
+        expect(() =>
+          schema.object(KafkaSchema).validate(
+            kerberosOutput({
+              kerberos: { ...keytabKerberos, username: '' },
+              secrets: undefined,
+            })
+          )
+        ).toThrow();
+      });
+
+      describe.each(['username', 'realm', 'config_path'])('a blank %s', (setting) => {
+        const validKerberos = {
+          auth_type: 'keytab',
+          config_path: '/etc/krb5.conf',
+          keytab: '/etc/kafka.keytab',
+          username: 'kafka',
+          realm: 'EXAMPLE.COM',
+        };
+
+        it.each(['keytab', 'password'])(
+          'should not be accepted for the %s authentication',
+          (authType) => {
+            expect(() =>
+              schema.object(KafkaSchema).validate(
+                kerberosOutput({
+                  kerberos: { ...validKerberos, auth_type: authType, [setting]: '   ' },
+                })
+              )
+            ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
+          }
+        );
+
+        it('should not be accepted in an update payload (UpdateOutputSchema)', () => {
+          const update = (kerberos: Record<string, unknown>) => ({
+            name: 'test-kafka-output',
+            type: 'kafka',
+            auth_type: kafkaAuthType.Kerberos,
+            kerberos,
+          });
+
+          // the same payload with a value is accepted, so the error is about the blank setting
+          expect(() => UpdateOutputSchema.validate(update(validKerberos))).not.toThrow();
+          expect(() =>
+            UpdateOutputSchema.validate(update({ ...validKerberos, [setting]: '   ' }))
+          ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
+        });
+      });
+
+      describe('a blank keytab', () => {
+        const withKeytab = (authType: string, keytab: string) => ({
+          auth_type: authType,
+          config_path: '/etc/krb5.conf',
+          keytab,
+          username: 'kafka',
+          realm: 'EXAMPLE.COM',
+        });
+
+        it.each(['', '   '])(
+          'should not be accepted for the keytab authentication (%j)',
+          (keytab) => {
+            expect(() =>
+              schema
+                .object(KafkaSchema)
+                .validate(kerberosOutput({ kerberos: withKeytab('keytab', keytab) }))
+            ).toThrow(/keytab must not be blank/);
+            expect(() =>
+              UpdateOutputSchema.validate({
+                name: 'test-kafka-output',
+                type: 'kafka',
+                auth_type: kafkaAuthType.Kerberos,
+                kerberos: withKeytab('keytab', keytab),
+              })
+            ).toThrow(/keytab must not be blank/);
+          }
+        );
+
+        it.each(['', '   '])(
+          'should be accepted for the password authentication, which ignores it (%j)',
+          (keytab) => {
+            expect(() =>
+              schema
+                .object(KafkaSchema)
+                .validate(kerberosOutput({ kerberos: withKeytab('password', keytab) }))
+            ).not.toThrow();
+          }
+        );
+      });
+
+      it('should limit the length of the username', () => {
+        const withUsername = (username: string) =>
+          kerberosOutput({
+            kerberos: {
+              auth_type: 'keytab',
+              config_path: '/etc/krb5.conf',
+              keytab: '/etc/kafka.keytab',
+              username,
+              realm: 'EXAMPLE.COM',
+            },
+            secrets: undefined,
+          });
+
+        expect(() =>
+          schema.object(KafkaSchema).validate(withUsername('a'.repeat(256)))
+        ).not.toThrow();
+        expect(() => schema.object(KafkaSchema).validate(withUsername('a'.repeat(257)))).toThrow();
       });
 
       it('should accept a secret reference as the password', () => {
@@ -196,7 +317,12 @@ describe('Output model', () => {
         expect(() =>
           schema.object(KafkaSchema).validate(
             kerberosOutput({
-              kerberos: { auth_type: 'token', config_path: '/etc/krb5.conf', realm: 'EXAMPLE.COM' },
+              kerberos: {
+                auth_type: 'token',
+                config_path: '/etc/krb5.conf',
+                username: 'kafka',
+                realm: 'EXAMPLE.COM',
+              },
             })
           )
         ).toThrow();
@@ -204,16 +330,18 @@ describe('Output model', () => {
 
       it('should require the path of the configuration and the realm', () => {
         expect(() =>
-          schema
-            .object(KafkaSchema)
-            .validate(kerberosOutput({ kerberos: { auth_type: 'keytab', realm: 'EXAMPLE.COM' } }))
+          schema.object(KafkaSchema).validate(
+            kerberosOutput({
+              kerberos: { auth_type: 'keytab', username: 'kafka', realm: 'EXAMPLE.COM' },
+            })
+          )
         ).toThrow();
         expect(() =>
-          schema
-            .object(KafkaSchema)
-            .validate(
-              kerberosOutput({ kerberos: { auth_type: 'keytab', config_path: '/etc/krb5.conf' } })
-            )
+          schema.object(KafkaSchema).validate(
+            kerberosOutput({
+              kerberos: { auth_type: 'keytab', username: 'kafka', config_path: '/etc/krb5.conf' },
+            })
+          )
         ).toThrow();
       });
 
@@ -224,6 +352,7 @@ describe('Output model', () => {
               kerberos: {
                 auth_type: 'password',
                 config_path: '/etc/krb5.conf',
+                username: 'kafka',
                 realm: 'EXAMPLE.COM',
                 password: 'plain',
               },

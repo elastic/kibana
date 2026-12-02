@@ -11,7 +11,6 @@ import type {
   SavedObjectReference,
   SavedObjectsFindOptions,
 } from '@kbn/core-saved-objects-api-server';
-import { isSavedObjectErrorResult } from '@kbn/core-saved-objects-api-server';
 import Boom from '@hapi/boom';
 import type {
   CreateResult,
@@ -20,8 +19,8 @@ import type {
 } from '@kbn/content-management-plugin/common';
 import type { MapItem, MapsSearchOut } from '../../common/content_management';
 import { MAP_SAVED_OBJECT_TYPE } from '../../common';
+import { MAPS_API_PATH } from '../../common/constants';
 import type {
-  MapsGetOut,
   MapsSearchOptions,
   MapsCreateOptions,
   MapsCreateOut,
@@ -69,43 +68,10 @@ const searchArgsToSOFindOptions = (
 };
 
 export class MapsStorage {
-  async get(ctx: StorageContext, id: string): Promise<MapsGetOut> {
-    const transforms = ctx.utils.getTransforms(cmServicesDefinition);
-    const soClient = await savedObjectClientFromRequest(ctx);
-
-    const {
-      saved_object: savedObject,
-      alias_purpose: aliasPurpose,
-      alias_target_id: aliasTargetId,
-      outcome,
-    } = await soClient.resolve<StoredMapAttributes>(MAP_SAVED_OBJECT_TYPE, id);
-
-    if (isSavedObjectErrorResult(savedObject)) {
-      throw Boom.internal(`Invalid response. ${savedObject.error.message}`);
-    }
-
-    const item = savedObjectToItem(savedObject, false);
-    const response = {
-      item,
-      meta: { aliasPurpose, aliasTargetId, outcome },
-    };
-
-    const validationError = transforms.get.out.result.validate(response);
-    if (validationError) {
-      throw Boom.badRequest(`Invalid response. ${validationError.message}`);
-    }
-    const { value, error: resultError } = transforms.get.out.result.down<MapsGetOut, MapsGetOut>(
-      // @ts-expect-error - fix type error
-      response,
-      undefined,
-      { validate: false }
+  async get(): Promise<never> {
+    throw new Error(
+      `[get] has been removed from content management. Use the maps read route instead: GET ${MAPS_API_PATH}/{id}`
     );
-
-    if (resultError) {
-      throw Boom.badRequest(`Invalid response. ${resultError.message}`);
-    }
-
-    return value;
   }
 
   async bulkGet(): Promise<never> {
