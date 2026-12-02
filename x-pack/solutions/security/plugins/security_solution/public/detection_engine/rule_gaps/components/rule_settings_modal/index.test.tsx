@@ -209,6 +209,34 @@ describe('RuleSettingsModal', () => {
     expect(callout).toHaveTextContent('A user who can edit automatic gap filling');
   });
 
+  it('shows only the unavailable title to users who can save nothing in the modal', () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: false,
+      hasEnterpriseLicense: true,
+      scheduler: undefined,
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: true,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+    mockUseKibana.mockReturnValue({
+      services: {
+        application: { capabilities: { advancedSettings: { save: false } } },
+        uiSettings: { get: uiSettingsGet, set: uiSettingsSet },
+      },
+    });
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    const callout = screen.getByTestId('rule-settings-scheduler-unavailable');
+    expect(callout).toHaveTextContent('Automatic gap filling settings could not be loaded');
+    expect(callout).not.toHaveTextContent('save');
+    expect(screen.getByTestId('rule-settings-save')).toBeDisabled();
+  });
+
   it('creates scheduler when enabled is turned on and no scheduler exists', async () => {
     mockUseGapAutoFillSchedulerContext.mockReturnValue({
       canAccessGapAutoFill: true,

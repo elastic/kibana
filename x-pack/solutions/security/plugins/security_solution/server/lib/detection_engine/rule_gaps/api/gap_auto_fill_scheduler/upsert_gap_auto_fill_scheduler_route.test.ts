@@ -173,9 +173,10 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
       getGapAutoFillSchedulerMock({ enabled: false, updatedAt: '2026-02-02T00:00:00.000Z' })
     );
+    const spacePath = `/s/other-space${DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL}`;
 
     const response = await server.inject(
-      getRequest({ enabled: false }),
+      requestMock.create({ method: 'put', path: spacePath, body: { enabled: false } }),
       requestContextMock.convertContext(context)
     );
 
@@ -183,9 +184,9 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     expect(response.body.updated_at).toEqual('2026-02-02T00:00:00.000Z');
     // The count must see every backfill of the request's space, including those for rule types
     // the caller cannot read: no security extension, hidden alerting type included, and the
-    // request (hence its space) passed through for scoping.
+    // space-prefixed request itself (which core scopes to that space) passed through.
     expect(getScopedClient).toHaveBeenCalledWith(
-      expect.objectContaining({ route: expect.anything() }),
+      expect.objectContaining({ route: expect.objectContaining({ path: spacePath }) }),
       {
         excludedExtensions: [SECURITY_EXTENSION_ID],
         includedHiddenTypes: ['ad_hoc_run_params'],
