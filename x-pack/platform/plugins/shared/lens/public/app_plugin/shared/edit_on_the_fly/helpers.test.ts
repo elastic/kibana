@@ -183,19 +183,10 @@ describe('Lens inline editing helpers', () => {
       get: jest.fn(),
     } as unknown as IUiSettingsClient;
 
-    const dataviewSpecArr = [
-      {
-        id: 'd2588ae7-9ea0-4439-9f5b-f808754a3b97',
-        title: 'index1',
-        timeFieldName: '@timestamp',
-        sourceFilters: [],
-        fieldFormats: {},
-        runtimeFieldMap: {},
-        fieldAttrs: {},
-        allowNoIndex: false,
-        name: 'index1',
-      },
-    ];
+    beforeEach(() => {
+      mockCreateEsqlAdHocDataView.mockResolvedValue(mockDataViewWithTimefield);
+    });
+
     const startDependencies = {
       ...mockStartDependencies,
       dataViews,
@@ -209,7 +200,6 @@ describe('Lens inline editing helpers', () => {
         uiSettingsMock,
         mockDatasourceMap(),
         mockVisualizationMap(),
-        dataviewSpecArr,
         jest.fn()
       );
       expect(suggestionsAttributes?.visualizationType).toBe(mockAllSuggestions[0].visualizationId);
@@ -241,7 +231,6 @@ describe('Lens inline editing helpers', () => {
         uiSettingsMock,
         mockDatasourceMap(),
         mockVisualizationMap(),
-        dataviewSpecArr,
         jest.fn(),
         undefined,
         undefined,
@@ -266,7 +255,6 @@ describe('Lens inline editing helpers', () => {
         uiSettingsMock,
         mockDatasourceMap(),
         mockVisualizationMap(),
-        dataviewSpecArr,
         jest.fn()
       );
       expect(mockAllSuggestions[0].title).not.toBe('');
@@ -282,7 +270,6 @@ describe('Lens inline editing helpers', () => {
         uiSettingsMock,
         mockDatasourceMap(),
         mockVisualizationMap(),
-        dataviewSpecArr,
         jest.fn()
       );
       expect(suggestionsAttributes).toBeUndefined();
@@ -300,7 +287,6 @@ describe('Lens inline editing helpers', () => {
         uiSettingsMock,
         mockDatasourceMap(),
         mockVisualizationMap(),
-        dataviewSpecArr,
         setErrorsSpy
       );
       expect(suggestionsAttributes).toBeUndefined();
@@ -321,7 +307,6 @@ describe('Lens inline editing helpers', () => {
         uiSettingsMock,
         mockDatasourceMap(),
         mockVisualizationMap(),
-        dataviewSpecArr,
         setErrorsSpy,
         abortController
       );
@@ -437,7 +422,6 @@ describe('Lens inline editing helpers', () => {
           uiSettingsMock,
           mockDatasourceMap(),
           mockVisualizationMap(),
-          dataviewSpecArr,
           jest.fn(),
           undefined,
           undefined,
@@ -462,7 +446,6 @@ describe('Lens inline editing helpers', () => {
           uiSettingsMock,
           mockDatasourceMap(),
           mockVisualizationMap(),
-          dataviewSpecArr,
           jest.fn(),
           undefined,
           undefined,
@@ -561,7 +544,6 @@ describe('Lens inline editing helpers', () => {
           uiSettingsMock,
           mockDatasourceMap(),
           mockVisualizationMap(),
-          dataviewSpecArr,
           jest.fn(),
           undefined,
           undefined,
@@ -629,7 +611,6 @@ describe('Lens inline editing helpers', () => {
           uiSettingsMock,
           mockDatasourceMap(),
           mockVisualizationMap(),
-          dataviewSpecArr,
           jest.fn(),
           undefined,
           undefined,
@@ -753,7 +734,6 @@ describe('Lens inline editing helpers', () => {
           uiSettingsMock,
           mockDatasourceMap(),
           mockVisualizationMap(),
-          dataviewSpecArr,
           jest.fn(),
           undefined,
           undefined,
@@ -793,7 +773,6 @@ describe('Lens inline editing helpers', () => {
           uiSettingsMock,
           mockDatasourceMap(),
           mockVisualizationMap(),
-          dataviewSpecArr,
           jest.fn(),
           undefined,
           undefined,
@@ -832,7 +811,6 @@ describe('Lens inline editing helpers', () => {
           uiSettingsMock,
           mockDatasourceMap(),
           mockVisualizationMap(),
-          dataviewSpecArr,
           jest.fn(),
           undefined,
           undefined,
@@ -932,7 +910,6 @@ describe('Lens inline editing helpers', () => {
           uiSettingsMock,
           mockDatasourceMap(),
           mockVisualizationMap(),
-          dataviewSpecArr,
           jest.fn(),
           undefined,
           undefined,
@@ -959,19 +936,6 @@ describe('Lens inline editing helpers', () => {
     dataViews.create.mockResolvedValue(mockDataViewWithTimefield);
     mockStartDependencies.data.dataViews = dataViews;
     mockStartDependencies.data.search.esql = mockFetchData;
-    const dataviewSpecArr = [
-      {
-        id: 'd2588ae7-9ea0-4439-9f5b-f808754a3b97',
-        title: 'index1',
-        timeFieldName: '@timestamp',
-        sourceFilters: [],
-        fieldFormats: {},
-        runtimeFieldMap: {},
-        fieldAttrs: {},
-        allowNoIndex: false,
-        name: 'index1',
-      },
-    ];
     const startDependencies = {
       ...mockStartDependencies,
       dataViews,
@@ -981,6 +945,10 @@ describe('Lens inline editing helpers', () => {
     const uiSettingsMock = {
       get: jest.fn(),
     } as unknown as IUiSettingsClient;
+
+    beforeEach(() => {
+      mockCreateEsqlAdHocDataView.mockResolvedValue(mockDataViewWithTimefield);
+    });
 
     it('returns the columns if the array is not empty in the response', async () => {
       mockFetchData.mockImplementation(() => {
@@ -993,7 +961,6 @@ describe('Lens inline editing helpers', () => {
       });
       const gridAttributes = await getGridAttrs(
         query,
-        dataviewSpecArr,
         startDependencies.data,
         startDependencies.http,
         uiSettingsMock
@@ -1023,7 +990,6 @@ describe('Lens inline editing helpers', () => {
       mockformatESQLColumns.mockImplementation(() => emptyColumns);
       const gridAttributes = await getGridAttrs(
         query,
-        dataviewSpecArr,
         startDependencies.data,
         startDependencies.http,
         uiSettingsMock
@@ -1053,7 +1019,6 @@ describe('Lens inline editing helpers', () => {
 
       const gridAttributes = await getGridAttrs(
         query,
-        dataviewSpecArr,
         startDependencies.data,
         startDependencies.http,
         uiSettingsMock
@@ -1067,83 +1032,39 @@ describe('Lens inline editing helpers', () => {
       ]);
     });
 
-    it('falls back to createEsqlAdHocDataView when spec has no timeFieldName', async () => {
-      dataViews.create.mockClear();
-      mockFetchData.mockImplementation(() => ({
-        rawResponse: { columns: queryResponseColumns, values: [] },
-      }));
-      mockCreateEsqlAdHocDataView.mockResolvedValue({
-        timeFieldName: '@timestamp',
-      });
-
-      const specWithoutTimeField = [
-        {
-          id: 'spec-id-123',
-          title: 'index1',
-          sourceFilters: [],
-          fieldFormats: {},
-          runtimeFieldMap: {},
-          fieldAttrs: {},
-          allowNoIndex: false,
-          name: 'index1',
-        },
-      ];
-
-      await getGridAttrs(
-        query,
-        specWithoutTimeField,
-        startDependencies.data,
-        startDependencies.http,
-        uiSettingsMock
-      );
-
-      expect(mockCreateEsqlAdHocDataView).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: query.esql,
-          skipFetchFields: true,
-          id: 'spec-id-123',
-        })
-      );
-      expect(dataViews.create).not.toHaveBeenCalled();
-    });
-
-    it('falls back to createEsqlAdHocDataView with id undefined when no spec matches', async () => {
-      mockFetchData.mockImplementation(() => ({
-        rawResponse: { columns: queryResponseColumns, values: [] },
-      }));
-      mockCreateEsqlAdHocDataView.mockResolvedValue({
-        timeFieldName: '@timestamp',
-      });
-
-      await getGridAttrs(query, [], startDependencies.data, startDependencies.http, uiSettingsMock);
-
-      expect(mockCreateEsqlAdHocDataView).toHaveBeenCalledWith(
-        expect.objectContaining({
-          skipFetchFields: true,
-          id: undefined,
-        })
-      );
-    });
-
-    it('uses dataViews.create without fetching fields when spec has timeFieldName', async () => {
+    it('creates the data view from the query, without a persisted one', async () => {
       mockFetchData.mockImplementation(() => ({
         rawResponse: { columns: queryResponseColumns, values: [] },
       }));
       mockCreateEsqlAdHocDataView.mockClear();
 
-      await getGridAttrs(
+      await getGridAttrs(query, startDependencies.data, startDependencies.http, uiSettingsMock);
+
+      expect(mockCreateEsqlAdHocDataView).toHaveBeenCalledTimes(1);
+      expect(mockCreateEsqlAdHocDataView).toHaveBeenCalledWith({
+        dataViews: startDependencies.data.dataViews,
+        query: query.esql,
+        skipFetchFields: true,
+        http: startDependencies.http,
+      });
+      expect(dataViews.create).not.toHaveBeenCalled();
+    });
+
+    it('returns the data view of the query, which has no time field when the query has none', async () => {
+      mockFetchData.mockImplementation(() => ({
+        rawResponse: { columns: queryResponseColumns, values: [] },
+      }));
+      const dataViewWithoutTimeField = { timeFieldName: undefined };
+      mockCreateEsqlAdHocDataView.mockResolvedValue(dataViewWithoutTimeField);
+
+      const { dataView } = await getGridAttrs(
         query,
-        dataviewSpecArr,
         startDependencies.data,
         startDependencies.http,
         uiSettingsMock
       );
 
-      expect(dataViews.create).toHaveBeenCalledWith(
-        expect.objectContaining({ timeFieldName: '@timestamp' }),
-        true
-      );
-      expect(mockCreateEsqlAdHocDataView).not.toHaveBeenCalled();
+      expect(dataView).toBe(dataViewWithoutTimeField);
     });
   });
 });

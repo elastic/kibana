@@ -137,7 +137,6 @@ export const AnnotationsPanel = (
     (query: AggregateQuery, abortController: AbortController) =>
       getGridAttrs(
         query,
-        [],
         data,
         http,
         uiSettings,

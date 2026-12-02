@@ -10,20 +10,18 @@ import { EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import type { AggregateQuery, Query } from '@kbn/es-query';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import { getRepresentativeQuery } from '@kbn/lens-common';
-import type { TextBasedPersistedState } from '@kbn/lens-common';
 import type { DatatableColumn } from '@kbn/expressions-plugin/public';
 import { useFetchContext } from '@kbn/presentation-publishing';
 import type { CoreStart, IUiSettingsClient } from '@kbn/core/public';
 import { isEqual } from 'lodash';
 import type { MutableRefObject } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ESQLLangEditor, useESQLQueryStats } from '@kbn/esql/public';
 import { mapVariableToColumn } from '@kbn/esql-utils';
 import { type ESQLControlVariable, type ESQLQueryStats } from '@kbn/esql-types';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 import type { DataView } from '@kbn/data-views-plugin/public';
-import type { DataViewSpec } from '@kbn/data-views-plugin/common';
 import type { Simplify } from '@kbn/chart-expressions-common';
 import { useObservable } from '@kbn/use-observable';
 import { EMPTY } from 'rxjs';
@@ -33,7 +31,6 @@ import { getActiveDataFromDatatable } from '../../../state_management/shared_log
 import { useLensSelector, selectSearchSessionId } from '../../../state_management';
 import type { ESQLDataGridAttrs } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
 import { getGridAttrs, getSuggestions } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
-import { withEsqlLayerDataViewSpecs } from '../../../data_views_service/esql_layer_data_view_specs';
 import { addColumnsToCache } from '../../../datasources/text_based/fieldlist_cache';
 import { useESQLVariables } from '../../../app_plugin/shared/edit_on_the_fly/use_esql_variables';
 import { MAX_NUM_OF_COLUMNS } from '../../../datasources/text_based/utils';
@@ -157,22 +154,6 @@ export function ESQLEditor({
   const currentAttributesRef = useRef(currentAttributes);
   currentAttributesRef.current = currentAttributes;
 
-  const adHocDataViews = useMemo(() => {
-    if (attributes && attributes.state.adHocDataViews) {
-      const textBasedState = attributes.state.datasourceStates?.textBased as
-        | TextBasedPersistedState
-        | undefined;
-      return Object.values(
-        withEsqlLayerDataViewSpecs(
-          attributes.state.adHocDataViews,
-          textBasedState?.layers,
-          attributes.references
-        )
-      );
-    }
-    return Object.values(framePublicAPI.dataViews.indexPatterns).map((index) => index.spec);
-  }, [attributes, framePublicAPI.dataViews.indexPatterns]);
-
   const lensAdaptersRef = useRef(lensAdapters);
   lensAdaptersRef.current = lensAdapters;
 
@@ -208,7 +189,6 @@ export function ESQLEditor({
         try {
           const gridAttrs = await getGridAttrs(
             q,
-            adHocDataViews,
             data,
             http,
             uiSettings,
@@ -242,7 +222,6 @@ export function ESQLEditor({
         uiSettings,
         datasourceMap,
         visualizationMap,
-        adHocDataViews,
         setErrors,
         abortController,
         setDataGridAttrs,
@@ -274,7 +253,6 @@ export function ESQLEditor({
       http,
       datasourceMap,
       visualizationMap,
-      adHocDataViews,
       esqlVariables,
       isApproximate,
       setCurrentAttributes,
@@ -308,7 +286,6 @@ export function ESQLEditor({
     const abortController = new AbortController();
     getGridAttrs(
       lastSubmittedQuery,
-      adHocDataViews,
       data,
       http,
       uiSettings,
@@ -336,16 +313,7 @@ export function ESQLEditor({
     return () => {
       abortController.abort();
     };
-  }, [
-    onLayerQuerySubmit,
-    dataGridAttrs,
-    adHocDataViews,
-    data,
-    http,
-    uiSettings,
-    esqlVariables,
-    isApproximate,
-  ]);
+  }, [onLayerQuerySubmit, dataGridAttrs, data, http, uiSettings, esqlVariables, isApproximate]);
 
   // Track and report query state to parent
   useEffect(() => {
@@ -375,7 +343,6 @@ export function ESQLEditor({
     if (onLayerQuerySubmit) {
       getGridAttrs(
         lastSubmittedQuery,
-        adHocDataViews,
         data,
         http,
         uiSettings,
@@ -403,7 +370,6 @@ export function ESQLEditor({
         uiSettings,
         datasourceMap,
         visualizationMap,
-        adHocDataViews,
         undefined,
         abortController,
         setDataGridAttrs,
@@ -428,7 +394,6 @@ export function ESQLEditor({
     uiSettings,
     datasourceMap,
     visualizationMap,
-    adHocDataViews,
     onLayerQuerySubmit,
   ]);
 
@@ -443,7 +408,6 @@ export function ESQLEditor({
         prevQuery={prevQuery}
         setQuery={setQuery}
         runQuery={runQuery}
-        adHocDataViews={adHocDataViews}
         errors={errors}
         setErrors={setErrors}
         suggestsLimitedColumns={suggestsLimitedColumns}
@@ -500,7 +464,6 @@ type InnerEditorProps = Simplify<
     isVisualizationLoading: boolean | undefined;
     setIsVisualizationLoading: (status: boolean) => void;
     suggestsLimitedColumns: boolean;
-    adHocDataViews: DataViewSpec[];
     esqlVariables: ESQLControlVariable[] | undefined;
     queryStats?: ESQLQueryStats;
     showTopBorder: boolean;
@@ -509,7 +472,6 @@ type InnerEditorProps = Simplify<
 
 function InnerESQLEditor({
   query,
-  adHocDataViews,
   errors,
   setErrors,
   suggestsLimitedColumns,
