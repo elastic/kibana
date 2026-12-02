@@ -47,37 +47,29 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
     savedObjectType,
   } = opts;
 
-  let hasMoreApiKeysPendingInvalidation = true;
   let missingApiKeyRetries = opts.missingApiKeyRetries ?? {};
   let totalInvalidated = 0;
 
-  const excludedSOIds = new Set<string>();
+  // Reads every pending invalidation once per run. One that is left in place, because its key is
+  // still in use or could not be invalidated, is neither read again nor added to the search
+  // filter, so any number of them can be passed over to reach the ones after them.
+  const finder = savedObjectsClient.createPointInTimeFinder<ApiKeyToInvalidate>({
+    type: savedObjectType,
+    filter: getFindFilter({ removalDelay, savedObjectType }),
+    sortField: 'createdAt',
+    sortOrder: 'asc',
+    perPage: PAGE_SIZE,
+  });
 
-  do {
-    const filter = getFindFilter({
-      removalDelay,
-      excludedSOIds: [...excludedSOIds],
-      savedObjectType,
-    });
-    const apiKeysToInvalidate = await savedObjectsClient.find<ApiKeyToInvalidate>({
-      type: savedObjectType,
-      page: 1,
-      sortField: 'createdAt',
-      sortOrder: 'asc',
-      perPage: PAGE_SIZE,
-      ...(filter.length > 0 ? { filter } : {}),
-    });
-
-    if (apiKeysToInvalidate.total > 0) {
-      const { apiKeyIdsToExclude, apiKeyIdsToInvalidate, uiamApiKeysToInvalidate } =
-        await getApiKeyIdsToInvalidate({
-          apiKeySOsPendingInvalidation: apiKeysToInvalidate,
-          encryptedSavedObjectsClient,
-          savedObjectsClient,
-          savedObjectType,
-          savedObjectTypesToQuery: opts.savedObjectTypesToQuery,
-        });
-      apiKeyIdsToExclude.forEach(({ id }) => excludedSOIds.add(id));
+  try {
+    for await (const apiKeysToInvalidate of finder.find()) {
+      const { apiKeyIdsToInvalidate, uiamApiKeysToInvalidate } = await getApiKeyIdsToInvalidate({
+        apiKeySOsPendingInvalidation: apiKeysToInvalidate,
+        encryptedSavedObjectsClient,
+        savedObjectsClient,
+        savedObjectType,
+        savedObjectTypesToQuery: opts.savedObjectTypesToQuery,
+      });
 
       const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
         apiKeyIdsToInvalidate,
@@ -91,13 +83,10 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
       });
       totalInvalidated += result.totalInvalidated;
       missingApiKeyRetries = result.missingApiKeyRetries;
-      // The first page is read again on every iteration, so an SO left in place would be retried
-      // until the run ends.
-      result.failedSOIds.forEach((id) => excludedSOIds.add(id));
     }
-
-    hasMoreApiKeysPendingInvalidation = apiKeysToInvalidate.total > PAGE_SIZE;
-  } while (hasMoreApiKeysPendingInvalidation);
+  } finally {
+    await finder.close();
+  }
 
   return { totalInvalidated, missingApiKeyRetries };
 }

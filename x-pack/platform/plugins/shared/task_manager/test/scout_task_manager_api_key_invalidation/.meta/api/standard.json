@@ -1,0 +1,36 @@
+{
+  "sha1": "68bce4e06ee61a311022b056bd04523f3a556916",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "237cdd2d3fd4494-115b08441476669",
+      "title": "[NON-MKI] Task Manager API key invalidation invalidates the ES and UIAM API keys of a removed task",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_task_manager_api_key_invalidation/api/tests/api_key_invalidation.spec.ts",
+        "line": 157,
+        "column": 13
+      }
+    },
+    {
+      "id": "237cdd2d3fd4494-5f3bf79f1483bf8",
+      "title": "[NON-MKI] Task Manager API key invalidation invalidates the API keys queued behind a UIAM API key that was queued without being decrypted",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_task_manager_api_key_invalidation/api/tests/api_key_invalidation.spec.ts",
+        "line": 167,
+        "column": 47
+      }
+    }
+  ]
+}

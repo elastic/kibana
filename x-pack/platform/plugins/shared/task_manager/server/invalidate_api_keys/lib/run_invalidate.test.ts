@@ -18,8 +18,9 @@ import { runInvalidate } from './run_invalidate';
 
 let clock: sinon.SinonFakeTimers;
 const logger: ReturnType<typeof loggingSystemMock.createLogger> = loggingSystemMock.createLogger();
-const internalSavedObjectsRepository = savedObjectsRepositoryMock.create();
+let internalSavedObjectsRepository: ReturnType<typeof savedObjectsRepositoryMock.create>;
 const invalidateApiKeyFn = jest.fn();
+const pit = { id: 'pit-id', keepAlive: '2m' };
 
 const mockInvalidatePendingApiKeyObject1 = {
   id: '1',
@@ -58,6 +59,10 @@ describe('runInvalidate', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     clock.reset();
+    // Created after the reset, which would drop the point in time finder of the mock. The finder
+    // reads its pages with `find`.
+    internalSavedObjectsRepository = savedObjectsRepositoryMock.create();
+    internalSavedObjectsRepository.openPointInTimeForType.mockResolvedValue({ id: pit.id });
   });
 
   [
@@ -119,14 +124,17 @@ describe('runInvalidate', () => {
 
         expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(1);
 
-        expect(internalSavedObjectsRepository.find).toHaveBeenCalledWith({
-          type,
-          filter: expectedFilter,
-          page: 1,
-          sortField: 'createdAt',
-          sortOrder: 'asc',
-          perPage: 100,
-        });
+        expect(internalSavedObjectsRepository.find).toHaveBeenCalledWith(
+          {
+            type,
+            filter: expectedFilter,
+            pit,
+            sortField: 'createdAt',
+            sortOrder: 'asc',
+            perPage: 100,
+          },
+          undefined
+        );
         expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
         expect(invalidateApiKeyFn).not.toHaveBeenCalled();
         expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalled();
@@ -199,14 +207,18 @@ describe('runInvalidate', () => {
           1 + savedObjectTypes.length
         );
 
-        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(1, {
-          type,
-          filter: expectedFilter,
-          page: 1,
-          sortField: 'createdAt',
-          sortOrder: 'asc',
-          perPage: 100,
-        });
+        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(
+          1,
+          {
+            type,
+            filter: expectedFilter,
+            pit,
+            sortField: 'createdAt',
+            sortOrder: 'asc',
+            perPage: 100,
+          },
+          undefined
+        );
 
         if (encrypted) {
           expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenCalledTimes(2);
@@ -333,14 +345,18 @@ describe('runInvalidate', () => {
           1 + savedObjectTypes.length
         );
 
-        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(1, {
-          type,
-          filter: expectedFilter,
-          page: 1,
-          sortField: 'createdAt',
-          sortOrder: 'asc',
-          perPage: 100,
-        });
+        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(
+          1,
+          {
+            type,
+            filter: expectedFilter,
+            pit,
+            sortField: 'createdAt',
+            sortOrder: 'asc',
+            perPage: 100,
+          },
+          undefined
+        );
 
         if (encrypted) {
           expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenCalledTimes(2);
@@ -449,14 +465,18 @@ describe('runInvalidate', () => {
           1 + savedObjectTypes.length
         );
 
-        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(1, {
-          type,
-          filter: expectedFilter,
-          page: 1,
-          sortField: 'createdAt',
-          sortOrder: 'asc',
-          perPage: 100,
-        });
+        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(
+          1,
+          {
+            type,
+            filter: expectedFilter,
+            pit,
+            sortField: 'createdAt',
+            sortOrder: 'asc',
+            perPage: 100,
+          },
+          undefined
+        );
         if (encrypted) {
           expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenCalledTimes(2);
           expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenNthCalledWith(
@@ -493,268 +513,100 @@ describe('runInvalidate', () => {
         expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalled();
       });
 
-      test(`${label} - should succeed when there are more than PAGE_SIZE API keys to invalidate`, async () => {
-        // first iteration
+      const pendingApiKeys = (firstId: number, count: number) =>
+        Array.from({ length: count }, (_, index) => ({
+          id: `${firstId + index}`,
+          type,
+          attributes: {
+            apiKeyId: `api-key-${firstId + index}`,
+            createdAt: '2024-04-11T17:08:44.035Z',
+          },
+          references: [],
+        }));
+
+      const mockPendingPage = (
+        pendingPage: ReturnType<typeof pendingApiKeys>,
+        apiKeyIdsInUse: string[] = []
+      ) => {
         internalSavedObjectsRepository.find.mockResolvedValueOnce({
-          saved_objects: [
-            {
-              id: '1',
-              type,
-              score: 0,
-              attributes: { apiKeyId: findApiKeyId1, createdAt: '2024-04-11T17:08:44.035Z' },
-              references: [],
+          saved_objects: pendingPage.map((pendingApiKey) => ({
+            ...pendingApiKey,
+            score: 0,
+            sort: [pendingApiKey.attributes.createdAt, Number(pendingApiKey.id)],
+            attributes: {
+              ...pendingApiKey.attributes,
+              apiKeyId: encrypted ? 'encryptedencrypted' : pendingApiKey.attributes.apiKeyId,
             },
-          ],
-          total: 105,
+          })),
+          total: 101,
           per_page: 100,
           page: 1,
+          pit_id: pit.id,
         });
-
         if (encrypted) {
-          encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-            mockInvalidatePendingApiKeyObject1
+          pendingPage.forEach((pendingApiKey) =>
+            encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+              pendingApiKey
+            )
           );
         }
-
-        savedObjectTypes.forEach(() => {
+        savedObjectTypes.forEach((_, index) => {
           internalSavedObjectsRepository.find.mockResolvedValueOnce({
             saved_objects: [],
-            total: 1,
+            total: 0,
             page: 1,
             per_page: 10,
             aggregations: {
-              apiKeyId: { doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: [] },
+              apiKeyId: {
+                doc_count_error_upper_bound: 0,
+                sum_other_doc_count: 0,
+                buckets: index === 0 ? apiKeyIdsInUse.map((key) => ({ key, doc_count: 1 })) : [],
+              },
             },
           });
         });
+      };
 
-        invalidateApiKeyFn.mockResolvedValue({
-          invalidated_api_keys: ['1'],
-          previously_invalidated_api_keys: [],
-          error_count: 0,
-        });
-
-        // second iteration
-        internalSavedObjectsRepository.find.mockResolvedValueOnce({
-          saved_objects: [
-            {
-              id: '2',
-              type,
-              score: 0,
-              attributes: { apiKeyId: findApiKeyId2, createdAt: '2024-04-11T17:08:44.035Z' },
-              references: [],
-            },
-          ],
-          total: 5,
-          per_page: 100,
-          page: 1,
-        });
-
-        if (encrypted) {
-          encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-            mockInvalidatePendingApiKeyObject2
-          );
-        }
-        savedObjectTypes.forEach(() => {
-          internalSavedObjectsRepository.find.mockResolvedValueOnce({
-            saved_objects: [],
-            total: 1,
-            page: 1,
-            per_page: 10,
-            aggregations: {
-              apiKeyId: { doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: [] },
-            },
-          });
-        });
-
-        invalidateApiKeyFn.mockResolvedValue({
-          invalidated_api_keys: ['2'],
-          previously_invalidated_api_keys: [],
-          error_count: 0,
-        });
-
-        const result = await runInvalidate({
-          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
-          removalDelay: '1h',
-          invalidateApiKeyFn,
-          logger,
-          savedObjectsClient: internalSavedObjectsRepository,
-          savedObjectType: type,
-          savedObjectTypesToQuery: savedObjectTypes,
-        });
-        expect(result.totalInvalidated).toEqual(2);
-        expect(result.missingApiKeyRetries).toEqual({});
-
+      const expectSecondPageRead = () => {
         expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(
           2 * (1 + savedObjectTypes.length)
         );
-        if (encrypted) {
-          expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenCalledTimes(2);
-        }
-        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(2);
-        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(2);
-        expect(logger.debug).toHaveBeenCalledTimes(2);
-
-        // first iteration
-        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(1, {
-          type,
-          filter: expectedFilter,
-          page: 1,
-          sortField: 'createdAt',
-          sortOrder: 'asc',
-          perPage: 100,
-        });
-        if (encrypted) {
-          expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenNthCalledWith(
-            1,
+        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(
+          1,
+          {
             type,
-            '1'
-          );
-        } else {
-          expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
-        }
-
-        let N = 2;
-        savedObjectTypes.forEach((t) => {
-          expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(N, {
-            type: t.type,
-            perPage: 0,
-            filter: `${t.apiKeyAttributePath}: "abcd====!"`,
-            namespaces: ['*'],
-            aggs: {
-              apiKeyId: {
-                terms: {
-                  field: t.apiKeyAttributePath,
-                  size: 100,
-                },
-              },
-            },
-          });
-          N = N + 1;
-        });
-
-        expect(invalidateApiKeyFn).toHaveBeenNthCalledWith(1, {
-          ids: ['abcd====!'],
-        });
-        expect(internalSavedObjectsRepository.delete).toHaveBeenNthCalledWith(1, type, '1');
-        expect(logger.debug).toHaveBeenNthCalledWith(1, `Total invalidated API keys "1"`);
-
-        // second iteration
-        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(N, {
-          type,
-          filter: expectedFilter,
-          page: 1,
-          sortField: 'createdAt',
-          sortOrder: 'asc',
-          perPage: 100,
-        });
-        if (encrypted) {
-          expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenNthCalledWith(
-            2,
+            filter: expectedFilter,
+            pit,
+            sortField: 'createdAt',
+            sortOrder: 'asc',
+            perPage: 100,
+          },
+          undefined
+        );
+        // The second page continues after the last API key of the first one, with the same filter.
+        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(
+          2 + savedObjectTypes.length,
+          {
             type,
-            '2'
-          );
-        } else {
-          expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
-        }
+            filter: expectedFilter,
+            pit,
+            searchAfter: ['2024-04-11T17:08:44.035Z', 100],
+            sortField: 'createdAt',
+            sortOrder: 'asc',
+            perPage: 100,
+          },
+          undefined
+        );
+        expect(internalSavedObjectsRepository.closePointInTime).toHaveBeenCalledTimes(1);
+      };
 
-        N = N + 1;
-        savedObjectTypes.forEach((t) => {
-          expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(N, {
-            type: t.type,
-            perPage: 0,
-            filter: `${t.apiKeyAttributePath}: "xyz!==!"`,
-            namespaces: ['*'],
-            aggs: {
-              apiKeyId: {
-                terms: {
-                  field: t.apiKeyAttributePath,
-                  size: 100,
-                },
-              },
-            },
-          });
-          N = N + 1;
-        });
-        expect(invalidateApiKeyFn).toHaveBeenNthCalledWith(2, {
-          ids: ['xyz!==!'],
-        });
-        expect(internalSavedObjectsRepository.delete).toHaveBeenNthCalledWith(2, type, '2');
-        expect(logger.debug).toHaveBeenNthCalledWith(2, `Total invalidated API keys "1"`);
-      });
-
-      test(`${label} - should succeed when there are more than PAGE_SIZE API keys to invalidate and API keys to exclude`, async () => {
-        // first iteration
-        internalSavedObjectsRepository.find.mockResolvedValueOnce({
-          saved_objects: [
-            {
-              id: '1',
-              type,
-              score: 0,
-              attributes: { apiKeyId: findApiKeyId1, createdAt: '2024-04-11T17:08:44.035Z' },
-              references: [],
-            },
-            {
-              id: '2',
-              type,
-              score: 0,
-              attributes: { apiKeyId: findApiKeyId2, createdAt: '2024-04-11T17:08:44.035Z' },
-              references: [],
-            },
-          ],
-          total: 105,
-          per_page: 100,
-          page: 1,
-        });
-
-        if (encrypted) {
-          encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-            mockInvalidatePendingApiKeyObject1
-          );
-          encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-            mockInvalidatePendingApiKeyObject2
-          );
-        }
-
-        savedObjectTypes.forEach((t) => {
-          if (t.type === 'ad_hoc_run_params' || t.type === 'task') {
-            internalSavedObjectsRepository.find.mockResolvedValueOnce({
-              saved_objects: [],
-              total: 1,
-              page: 1,
-              per_page: 10,
-              aggregations: {
-                apiKeyId: {
-                  doc_count_error_upper_bound: 0,
-                  sum_other_doc_count: 0,
-                  buckets: [{ key: 'abcd====!', doc_count: 1 }],
-                },
-              },
-            });
-          } else {
-            internalSavedObjectsRepository.find.mockResolvedValueOnce({
-              saved_objects: [],
-              total: 1,
-              page: 1,
-              per_page: 10,
-              aggregations: {
-                apiKeyId: { doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: [] },
-              },
-            });
-          }
-        });
-
+      test(`${label} - should read the next page when there are more than PAGE_SIZE API keys to invalidate`, async () => {
+        mockPendingPage(pendingApiKeys(1, 100));
+        mockPendingPage(pendingApiKeys(101, 1));
         invalidateApiKeyFn.mockResolvedValue({
-          invalidated_api_keys: ['1'],
+          invalidated_api_keys: [],
           previously_invalidated_api_keys: [],
           error_count: 0,
-        });
-        // second iteration
-        internalSavedObjectsRepository.find.mockResolvedValueOnce({
-          saved_objects: [],
-          total: 0,
-          per_page: 100,
-          page: 1,
         });
 
         const result = await runInvalidate({
@@ -766,81 +618,63 @@ describe('runInvalidate', () => {
           savedObjectType: type,
           savedObjectTypesToQuery: savedObjectTypes,
         });
-        expect(result.totalInvalidated).toEqual(1);
+
+        expect(result.totalInvalidated).toEqual(101);
         expect(result.missingApiKeyRetries).toEqual({});
+        expectSecondPageRead();
+        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(2);
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(101);
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '101');
+      });
 
-        expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(
-          2 + savedObjectTypes.length
+      test(`${label} - should read past an API key that is still in use without adding it to the filter`, async () => {
+        mockPendingPage(pendingApiKeys(1, 100), ['api-key-1']);
+        mockPendingPage(pendingApiKeys(101, 1));
+        invalidateApiKeyFn.mockResolvedValue({
+          invalidated_api_keys: [],
+          previously_invalidated_api_keys: [],
+          error_count: 0,
+        });
+
+        const result = await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        expect(result.totalInvalidated).toEqual(100);
+        expectSecondPageRead();
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(100);
+        expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalledWith(type, '1');
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '101');
+      });
+
+      test(`${label} - should close the point in time when a page fails`, async () => {
+        mockPendingPage(pendingApiKeys(1, 100));
+        invalidateApiKeyFn.mockRejectedValue(new Error('Elasticsearch is unavailable'));
+
+        await expect(
+          runInvalidate({
+            ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+            removalDelay: '1h',
+            invalidateApiKeyFn,
+            logger,
+            savedObjectsClient: internalSavedObjectsRepository,
+            savedObjectType: type,
+            savedObjectTypesToQuery: savedObjectTypes,
+          })
+        ).rejects.toThrow('Elasticsearch is unavailable');
+
+        expect(internalSavedObjectsRepository.closePointInTime).toHaveBeenCalledTimes(1);
+        expect(internalSavedObjectsRepository.closePointInTime).toHaveBeenCalledWith(
+          pit.id,
+          undefined,
+          undefined
         );
-        if (encrypted) {
-          expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenCalledTimes(2);
-        } else {
-          expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
-        }
-        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(1);
-        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
-        expect(logger.debug).toHaveBeenCalledTimes(1);
-
-        // first iteration
-        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(1, {
-          type,
-          filter: expectedFilter,
-          page: 1,
-          sortField: 'createdAt',
-          sortOrder: 'asc',
-          perPage: 100,
-        });
-        if (encrypted) {
-          expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenNthCalledWith(
-            1,
-            type,
-            '1'
-          );
-          expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenNthCalledWith(
-            2,
-            type,
-            '2'
-          );
-        } else {
-          expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
-        }
-
-        let N = 2;
-        savedObjectTypes.forEach((t) => {
-          expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(N, {
-            type: t.type,
-            perPage: 0,
-            filter: `${t.apiKeyAttributePath}: "abcd====!" OR ${t.apiKeyAttributePath}: "xyz!==!"`,
-            namespaces: ['*'],
-            aggs: {
-              apiKeyId: {
-                terms: {
-                  field: t.apiKeyAttributePath,
-                  size: 100,
-                },
-              },
-            },
-          });
-          N = N + 1;
-        });
-        expect(invalidateApiKeyFn).toHaveBeenNthCalledWith(1, {
-          ids: ['xyz!==!'],
-        });
-        expect(internalSavedObjectsRepository.delete).toHaveBeenNthCalledWith(1, type, '2');
-        expect(logger.debug).toHaveBeenNthCalledWith(1, `Total invalidated API keys "1"`);
-
-        // second iteration
-        const filter = expectedFilter
-          ? `${expectedFilter} AND NOT ${type}.id: "${type}:1"`
-          : `NOT ${type}.id: "${type}:1"`;
-        expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(N, {
-          type,
-          filter,
-          page: 1,
-          sortField: 'createdAt',
-          sortOrder: 'asc',
-          perPage: 100,
-        });
       });
     }
   );
@@ -864,14 +698,16 @@ describe('runInvalidate', () => {
       total: number
     ) => {
       internalSavedObjectsRepository.find.mockResolvedValueOnce({
-        saved_objects: pendingApiKeys.map((pendingApiKey) => ({
+        saved_objects: pendingApiKeys.map((pendingApiKey, index) => ({
           ...pendingApiKey,
           score: 0,
+          sort: [pendingApiKey.attributes.createdAt, index],
           attributes: { ...pendingApiKey.attributes, uiamApiKey: 'encryptedencrypted' },
         })),
         total,
         per_page: 100,
         page: 1,
+        pit_id: pit.id,
       });
       pendingApiKeys.forEach((pendingApiKey) =>
         encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(pendingApiKey)
@@ -927,28 +763,27 @@ describe('runInvalidate', () => {
       expect(result.totalInvalidated).toEqual(1);
     });
 
-    test('should not retry an API key that failed to invalidate during the same run', async () => {
+    test('should attempt an API key that fails to invalidate once per run, without adding it to the filter', async () => {
       invalidateUiamApiKeyFn.mockResolvedValueOnce({
         invalidated_api_keys: [],
         previously_invalidated_api_keys: [],
         error_count: 1,
         error_details: [{ type: 'exception', reason: 'Internal Server Error' }],
       });
-      // first iteration
       mockPendingPage(
         [
-          pendingUiamApiKey('failing', 'uiam-key-1', 'essu_secret_1'),
-          pendingUiamApiKey('valid', 'uiam-key-2', 'essu_secret_2'),
+          pendingUiamApiKey('failing', 'uiam-key-0', 'essu_secret_0'),
+          ...Array.from({ length: 99 }, (_, index) =>
+            pendingUiamApiKey(
+              `valid-${index + 1}`,
+              `uiam-key-${index + 1}`,
+              `essu_secret_${index + 1}`
+            )
+          ),
         ],
-        105
+        101
       );
-      // second iteration
-      internalSavedObjectsRepository.find.mockResolvedValueOnce({
-        saved_objects: [],
-        total: 0,
-        per_page: 100,
-        page: 1,
-      });
+      mockPendingPage([pendingUiamApiKey('valid-100', 'uiam-key-100', 'essu_secret_100')], 101);
 
       const result = await runInvalidate({
         encryptedSavedObjectsClient,
@@ -960,20 +795,27 @@ describe('runInvalidate', () => {
         savedObjectTypesToQuery,
       });
 
-      expect(invalidateUiamApiKeyFn).toHaveBeenCalledTimes(2);
-      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
-      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, 'valid');
-      expect(result.totalInvalidated).toEqual(1);
+      expect(invalidateUiamApiKeyFn).toHaveBeenCalledTimes(101);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(100);
+      expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalledWith(type, 'failing');
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, 'valid-100');
+      expect(result.totalInvalidated).toEqual(100);
 
-      expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(3);
-      expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(3, {
-        type,
-        filter: `${type}.attributes.createdAt <= "2021-01-01T11:00:00.000Z" AND NOT ${type}.id: "${type}:failing"`,
-        page: 1,
-        sortField: 'createdAt',
-        sortOrder: 'asc',
-        perPage: 100,
-      });
+      // The second page is read after the in-use query of the first one.
+      expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(4);
+      expect(internalSavedObjectsRepository.find).toHaveBeenNthCalledWith(
+        3,
+        {
+          type,
+          filter: `${type}.attributes.createdAt <= "2021-01-01T11:00:00.000Z"`,
+          pit,
+          searchAfter: ['2020-12-01T12:00:00.000Z', 99],
+          sortField: 'createdAt',
+          sortOrder: 'asc',
+          perPage: 100,
+        },
+        undefined
+      );
     });
   });
 });

@@ -30,8 +30,6 @@ interface InvalidateApiKeysAndDeleteSO {
 export interface InvalidateApiKeysResult {
   totalInvalidated: number;
   missingApiKeyRetries: Record<string, number>;
-  /** Pending UIAM invalidations that were left in place, to be retried on a later run. */
-  failedSOIds: string[];
 }
 
 export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
@@ -46,7 +44,6 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
 }: InvalidateApiKeysAndDeleteSO): Promise<InvalidateApiKeysResult> {
   let totalInvalidated = 0;
   const missingApiKeyRetries = { ...inputRetries };
-  const failedSOIds: string[] = [];
 
   // ES APIKey invalidation
   if (apiKeyIdsToInvalidate.length > 0) {
@@ -79,7 +76,6 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
         logger.error(`Failed to delete invalidated UIAM API key. Error: ${err.message}`, {
           tags: UIAM_LOGS_INVALIDATE_TAGS,
         });
-        failedSOIds.push(id);
         return false;
       }
     };
@@ -104,7 +100,6 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
         logger.error(`Failed to invalidate UIAM APIKey "${apiKeyId}": ${err.message}`, {
           tags: UIAM_LOGS_INVALIDATE_TAGS,
         });
-        failedSOIds.push(id);
         continue;
       }
 
@@ -124,7 +119,6 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
                 `Error: ${response.result.error_details?.map((d) => d.reason).join('; ')}`,
               { tags: UIAM_LOGS_INVALIDATE_TAGS }
             );
-            failedSOIds.push(id);
             continue;
           }
           logger.warn(
@@ -139,7 +133,6 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
               .join('; ')}`,
             { tags: UIAM_LOGS_INVALIDATE_TAGS }
           );
-          failedSOIds.push(id);
           continue;
         }
       }
@@ -151,5 +144,5 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
   }
 
   logger.debug(`Total invalidated API keys "${totalInvalidated}"`);
-  return { totalInvalidated, missingApiKeyRetries, failedSOIds };
+  return { totalInvalidated, missingApiKeyRetries };
 }

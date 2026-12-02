@@ -21,9 +21,10 @@ import {
 import { isUiamApiKeyRevoked } from '../lib/uiam_api_keys';
 
 const PENDING_INVALIDATION_TYPE = 'api_key_to_invalidate';
+const INVALIDATION_TASK_ID = 'invalidate_api_keys';
 
-// The server config set invalidates a queued key a few seconds after the task is removed.
 const INVALIDATION_TIMEOUT_MS = 60_000;
+const RUN_INVALIDATION_TASK_INTERVAL_MS = 1_000;
 
 interface TaskWithApiKeys {
   id: string;
@@ -38,35 +39,70 @@ const isEsApiKeyInvalidated = async (esClient: Client, apiKeyId: string): Promis
   return apiKey!.invalidated;
 };
 
-const expectApiKeysInvalidated = async (
-  esClient: Client,
-  { apiKeyId, uiamApiKeyId }: TaskWithApiKeys
-): Promise<void> => {
-  await expect
-    .poll(() => isEsApiKeyInvalidated(esClient, apiKeyId), { timeout: INVALIDATION_TIMEOUT_MS })
-    .toBe(true);
-  await expect
-    .poll(() => isUiamApiKeyRevoked(uiamApiKeyId), { timeout: INVALIDATION_TIMEOUT_MS })
-    .toBe(true);
+const readPendingInvalidations = async (esClient: Client, apiKeyIds: string[]) => {
+  const pending = await readInvalidationMarkerKeyIds(esClient);
+  return apiKeyIds.filter((apiKeyId) => pending.includes(apiKeyId));
 };
 
-const expectNoLongerPendingInvalidation = async (
+/**
+ * Whether the invalidation task is waiting for its next scheduled run. The server config set puts
+ * that run an hour away, so until a test asks for a run, nothing takes keys off the queue.
+ */
+const isInvalidationTaskWaitingForNextRun = async (
+  apiClient: ApiClientFixture,
+  cookieHeader: CookieHeader
+): Promise<boolean> => {
+  const response = await apiClient.get(`internal/ftr/task_manager/${INVALIDATION_TASK_ID}`, {
+    headers: { ...COMMON_HEADERS, ...cookieHeader },
+    responseType: 'json',
+  });
+  expect(response).toHaveStatusCode(200);
+  const { status, runAt } = response.body as { status: string; runAt: string };
+  return status === 'idle' && Date.parse(runAt) > Date.now();
+};
+
+const runInvalidationTask = async (
+  apiClient: ApiClientFixture,
+  cookieHeader: CookieHeader
+): Promise<void> => {
+  // Answers 200 with an `error` when the task is already running, which is fine here.
+  const response = await apiClient.post(
+    `internal/ftr/task_manager/${INVALIDATION_TASK_ID}/run_soon`,
+    {
+      headers: { ...COMMON_HEADERS, ...cookieHeader },
+      body: { requestImmediateClaim: true },
+      responseType: 'json',
+    }
+  );
+  expect(response).toHaveStatusCode(200);
+};
+
+/**
+ * Runs the invalidation task until it has invalidated the API keys of the task. A run leaves a key
+ * that was queued more recently than the removal delay, so one run is not always enough.
+ */
+const expectApiKeysInvalidatedByInvalidationTask = async (
+  apiClient: ApiClientFixture,
   esClient: Client,
-  apiKeyIds: string[]
+  cookieHeader: CookieHeader,
+  { apiKeyId, uiamApiKeyId }: TaskWithApiKeys
 ): Promise<void> => {
   await expect
     .poll(
       async () => {
-        const pending = await readInvalidationMarkerKeyIds(esClient);
-        return apiKeyIds.filter((apiKeyId) => pending.includes(apiKeyId));
+        await runInvalidationTask(apiClient, cookieHeader);
+        return {
+          esApiKeyInvalidated: await isEsApiKeyInvalidated(esClient, apiKeyId),
+          uiamApiKeyRevoked: await isUiamApiKeyRevoked(uiamApiKeyId),
+        };
       },
-      { timeout: INVALIDATION_TIMEOUT_MS }
+      { timeout: INVALIDATION_TIMEOUT_MS, intervals: [RUN_INVALIDATION_TASK_INTERVAL_MS] }
     )
-    .toStrictEqual([]);
+    .toStrictEqual({ esApiKeyInvalidated: true, uiamApiKeyRevoked: true });
 };
 
 // These tests cannot be run on MKI because they read the UIAM API keys from the local UIAM
-// emulator and rely on the short invalidation delay of the server config set.
+// emulator and rely on the invalidation task settings of the server config set.
 apiTest.describe(
   '[NON-MKI] Task Manager API key invalidation',
   { tag: tags.serverless.observability.complete },
@@ -116,6 +152,17 @@ apiTest.describe(
       taskIdsToCleanup.splice(taskIdsToCleanup.indexOf(taskId), 1);
     };
 
+    // A run that Kibana started on its own, or that an earlier test asked for, would take keys
+    // off the queue while a test still expects them there.
+    apiTest.beforeEach(async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
+      await expect
+        .poll(() => isInvalidationTaskWaitingForNextRun(apiClient, cookieHeader), {
+          timeout: INVALIDATION_TIMEOUT_MS,
+        })
+        .toBe(true);
+    });
+
     apiTest.afterAll(async ({ apiClient, kbnClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
       for (const taskId of taskIdsToCleanup) {
@@ -138,6 +185,7 @@ apiTest.describe(
       async ({ apiClient, esClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
         const task = await scheduleTaskWithApiKeys(apiClient, esClient, cookieHeader);
+        const apiKeyIds = [task.apiKeyId, task.uiamApiKeyId];
 
         expect(await isEsApiKeyInvalidated(esClient, task.apiKeyId)).toBe(false);
         expect(await isUiamApiKeyRevoked(task.uiamApiKeyId)).toBe(false);
@@ -146,12 +194,12 @@ apiTest.describe(
 
         // Removing the task only queues its keys: they stay valid until the invalidation task
         // picks them up.
-        const pending = await readInvalidationMarkerKeyIds(esClient);
-        expect(pending).toContain(task.apiKeyId);
-        expect(pending).toContain(task.uiamApiKeyId);
+        expect(await readPendingInvalidations(esClient, apiKeyIds)).toStrictEqual(apiKeyIds);
+        expect(await isEsApiKeyInvalidated(esClient, task.apiKeyId)).toBe(false);
+        expect(await isUiamApiKeyRevoked(task.uiamApiKeyId)).toBe(false);
 
-        await expectApiKeysInvalidated(esClient, task);
-        await expectNoLongerPendingInvalidation(esClient, [task.apiKeyId, task.uiamApiKeyId]);
+        await expectApiKeysInvalidatedByInvalidationTask(apiClient, esClient, cookieHeader, task);
+        await expect.poll(() => readPendingInvalidations(esClient, apiKeyIds)).toStrictEqual([]);
       }
     );
 
@@ -181,16 +229,14 @@ apiTest.describe(
           },
         });
         pendingInvalidationIdsToCleanup.push(undecryptedPendingInvalidationId);
-        expect(await readInvalidationMarkerKeyIds(esClient)).toContain(undecryptedApiKeyId);
 
         await removeTask(apiClient, cookieHeader, task.id);
 
-        await expectApiKeysInvalidated(esClient, task);
-        await expectNoLongerPendingInvalidation(esClient, [
-          task.apiKeyId,
-          task.uiamApiKeyId,
-          undecryptedApiKeyId,
-        ]);
+        const apiKeyIds = [undecryptedApiKeyId, task.apiKeyId, task.uiamApiKeyId];
+        expect(await readPendingInvalidations(esClient, apiKeyIds)).toStrictEqual(apiKeyIds);
+
+        await expectApiKeysInvalidatedByInvalidationTask(apiClient, esClient, cookieHeader, task);
+        await expect.poll(() => readPendingInvalidations(esClient, apiKeyIds)).toStrictEqual([]);
       }
     );
   }

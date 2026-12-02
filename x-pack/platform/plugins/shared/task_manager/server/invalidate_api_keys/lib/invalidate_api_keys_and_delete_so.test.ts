@@ -241,7 +241,6 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
       expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalled();
       expect(result.totalInvalidated).toEqual(0);
       expect(result.missingApiKeyRetries).toEqual({ so_1: 1 });
-      expect(result.failedSOIds).toEqual(['so_1']);
     });
 
     test('should delete SO after APIKEY_MISSING reaches the retry threshold', async () => {
@@ -352,7 +351,6 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
       );
       expect(internalSavedObjectsRepository.delete).not.toHaveBeenCalled();
       expect(result.totalInvalidated).toEqual(0);
-      expect(result.failedSOIds).toEqual(['so_1']);
     });
 
     test('should delete SO without calling UIAM when the stored key is not a UIAM credential', async () => {
@@ -401,7 +399,6 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
       // The key that could not be revoked is not counted as invalidated.
       expect(result.totalInvalidated).toEqual(2);
       expect(result.missingApiKeyRetries).toEqual({});
-      expect(result.failedSOIds).toEqual([]);
     });
 
     test('should continue with the next key when UIAM invalidation throws', async () => {
@@ -435,10 +432,9 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
         'so_2'
       );
       expect(result.totalInvalidated).toEqual(1);
-      expect(result.failedSOIds).toEqual(['so_1']);
     });
 
-    test('should report the SO as failed when it cannot be deleted', async () => {
+    test('should not count the key as invalidated when its SO cannot be deleted', async () => {
       invalidateUiamApiKeyFn.mockResolvedValueOnce({
         invalidated_api_keys: ['uiam_key_1'],
         previously_invalidated_api_keys: [],
@@ -463,7 +459,6 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
         expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
       );
       expect(result.totalInvalidated).toEqual(0);
-      expect(result.failedSOIds).toEqual(['so_1']);
     });
 
     test('should delete SO when UIAM security is disabled', async () => {
