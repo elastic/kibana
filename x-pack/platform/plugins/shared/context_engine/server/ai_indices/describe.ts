@@ -7,11 +7,11 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { AiIndexItem, KiTypeCount } from '../../common/http_api/ai_indices';
+import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX, RELATIONSHIP_KI_TYPE } from '../../common/dreaming';
 import { MEMORY_KI_TYPES, takesMemories } from '../../common/memory';
 import { describeAiIndexAggregations } from './describe_aggregations';
 import { describeAiIndexFields } from './describe_fields';
 import { buildExampleQueries, EXCLUDE_MEMORY_KI_TYPES_FILTER } from './example_queries';
-import { buildMemoryExampleQueries } from './memory_example_queries';
 import type { AiIndexField, AiIndexTagCount } from './types';
 
 const MEMORY_KI_TYPE_SET: ReadonlySet<string> = new Set(MEMORY_KI_TYPES);
@@ -68,27 +68,19 @@ const tagCountsSection = (counts: AiIndexTagCount[]): string[] =>
     counts.map(({ tag, count }) => [tag, count])
   );
 
-const memorySection = (aiIndex: AiIndexItem, target: string): string[] => {
+const memorySection = (aiIndex: AiIndexItem): string[] => {
   if (!takesMemories(aiIndex)) {
     return [];
   }
 
-  const { crossSession } = buildMemoryExampleQueries(target);
-
   return [
     'Memory',
-    'Memory writes are enabled for this AI-index registry entry.',
-    'Available memory types',
-    'memory.session',
-    'memory.session_fact',
-    'Use platform.context_engine.remember to write memory.',
-    'Use platform.context_engine.forget with a memory id to tombstone memory.',
-    'Unless the task specifically calls for memory, exclude memory types from ordinary KI retrieval:',
+    'This AI index takes memories. Agents do not write memory to it directly; dreaming may promote session memories into it.',
+    `Use platform.context_engine.remember to save a session memory, with \`${aiIndex.id}\` in aiIndexIds so dreaming can promote it into this AI index.`,
+    'Use platform.context_engine.forget with the ids returned by remember to forget session memories. It does not change KIs stored in this AI index.',
+    `Dreaming stores what it learns as ${FACT_TYPE_PREFIX}<type> and ${ENTITY_TYPE_PREFIX}<type> KIs, linked by ${RELATIONSHIP_KI_TYPE} KIs. Query them like any other KI.`,
+    `Older ${MEMORY_KI_TYPES.join(' and ')} KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:`,
     EXCLUDE_MEMORY_KI_TYPES_FILTER,
-    'For cross-session recall, search granular facts with hybrid retrieval:',
-    crossSession,
-    'Select the latest revision before filtering deleted or expired memories, or an older active data-stream revision can reappear.',
-    'References identify the source conversations.',
   ];
 };
 
@@ -134,7 +126,7 @@ export const describeAiIndex = async ({
     semanticFieldsSection(semanticFields),
     kiTypeCountsSection(kiTypeCounts),
     tagCountsSection(tagCounts),
-    includeMemory ? memorySection(aiIndex, target) : [],
+    includeMemory ? memorySection(aiIndex) : [],
     exampleQueriesSection(aiIndex.dest, includeMemory),
   ]);
 };

@@ -260,6 +260,7 @@ describe('executeDashboardUpsert', () => {
       title: 'Title',
       panels: [],
       options: { use_margins: false, sync_cursor: false },
+      esql_approximation: true,
     };
 
     it('merges options over the existing options', async () => {
@@ -298,6 +299,17 @@ describe('executeDashboardUpsert', () => {
       });
 
       expect(result.dashboardData).toEqual(dashboardData);
+    });
+
+    it.each([true, false])('sets esql_approximation to %s', async (esqlApproximation) => {
+      const result = await executeDashboardUpsert({
+        dashboardData: { ...dashboardWithSettings, esql_approximation: !esqlApproximation },
+        upsert: { esql_approximation: esqlApproximation },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(result.dashboardData.esql_approximation).toBe(esqlApproximation);
     });
 
     it('keeps the settings a call leaves out', async () => {
@@ -879,6 +891,26 @@ describe('executeDashboardUpsert', () => {
         kind: 'panel',
         identifier: 'kpi',
         error: 'Data query 2 of the new panel "kpi" needs a `description` or an `esql` query.',
+      },
+      {
+        name: 'a new custom_content panel that removes a query',
+        panels: [],
+        upsert: {
+          panels: [
+            {
+              id: 'kpi',
+              content: {
+                type: 'custom_content',
+                query: 'totals',
+                dataQueries: [{ description: 'totals' }, { remove: true }],
+              },
+            },
+          ],
+        },
+        kind: 'panel',
+        identifier: 'kpi',
+        error:
+          'Data query 2 of the new panel "kpi" removes a query, but a new panel has none to remove.',
       },
       {
         name: 'a custom_content edit that removes every query and sends data queries',
@@ -2475,6 +2507,50 @@ describe('executeDashboardUpsert', () => {
         expect.objectContaining({
           type: 'custom_content',
           dataQueries: [{ esql: 'FROM metrics-* | STATS count = COUNT(*)' }],
+          existingPanel,
+        })
+      );
+      expect(result.failures).toEqual([]);
+    });
+
+    it('hands a removal past the current queries to the resolver instead of asking for a query', async () => {
+      const existingPanel: AttachmentPanel = {
+        id: 'cc-1',
+        type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+        config: {
+          esql_query: [
+            'FROM logs | STATS count = COUNT(*)',
+            'FROM logs | STATS c = COUNT(*) BY host',
+          ],
+          template: '<div>Old</div>',
+        },
+        grid: { x: 0, y: 0, w: 24, h: 6 },
+      };
+      const resolvePanelContent = createResolverMock(async () =>
+        createResolvedPanelContent({
+          type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+          config: { template: '<div>New</div>' },
+        })
+      );
+
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [existingPanel] },
+        upsert: {
+          panels: [
+            {
+              id: 'cc-1',
+              content: { type: 'custom_content', dataQueries: [{}, {}, { remove: true }] },
+            },
+          ],
+        },
+        logger,
+        resolvePanelContent,
+      });
+
+      expect(resolvePanelContent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'custom_content',
+          dataQueries: [{}, {}, { remove: true }],
           existingPanel,
         })
       );
