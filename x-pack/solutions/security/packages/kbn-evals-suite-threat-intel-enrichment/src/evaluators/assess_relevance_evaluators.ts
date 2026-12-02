@@ -29,6 +29,26 @@ export const createIsIntelligenceEvaluator = (): Evaluator<
   },
 });
 
+/**
+ * CODE evaluator: `quality_class` must match the label when the example sets one. Examples with
+ * no `quality_class` label are not asserted (they score 1 as `not_asserted`), so older rows
+ * keep passing. Enrich also hard-stops on `marketing`, so a product post the model labels
+ * `marketing` is rejected even when it says `is_intelligence: true`.
+ */
+export const createQualityClassEvaluator = (): Evaluator<
+  AssessRelevanceExample,
+  RelevanceResponse
+> => ({
+  name: 'QualityClassMatch',
+  kind: 'CODE',
+  direction: 'maximize',
+  evaluate: async ({ output, expected }) => {
+    if (expected?.quality_class === undefined) return { score: 1, label: 'not_asserted' };
+    const match = output?.quality_class === expected.quality_class;
+    return { score: match ? 1 : 0, label: match ? 'match' : 'mismatch' };
+  },
+});
+
 const QUALITY_CLASSES = ['intel', 'marketing', 'rollup', 'thought_leadership'];
 const EVIDENCE_TIERS = ['primary', 'pointer', 'mixed'];
 
