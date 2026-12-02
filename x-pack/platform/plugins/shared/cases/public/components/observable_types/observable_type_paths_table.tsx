@@ -115,6 +115,7 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
             fullWidth
             isDisabled={disabled}
             noSuggestions
+            isCaseSensitive
             selectedOptions={excludedValues.map((value) => ({ label: value }))}
             onChange={(options) =>
               updateExcludedValues(
@@ -123,9 +124,10 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
               )
             }
             onCreateOption={(input) => {
-              const value = input.trim();
+              // Extraction compares excluded values exactly, so the value keeps its spaces.
+              const value = input;
               if (
-                value.length === 0 ||
+                value.trim().length === 0 ||
                 value.length > MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH ||
                 excludedValues.length >= MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES ||
                 excludedValues.includes(value)

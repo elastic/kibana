@@ -34,6 +34,8 @@ export interface ObservableTypesProps {
   observableTypeSettings?: readonly ObservableTypeSettingConfiguration[];
   disabled: boolean;
   hideTitle?: boolean;
+  /** Shows the fields of each type. Defaults to true. */
+  showFields?: boolean;
   isLoading: boolean;
   handleAddObservableType: () => void;
   handleDeleteObservableType: (key: string) => void;
@@ -49,6 +51,7 @@ export interface ObservableTypesProps {
 const ObservableTypesComponent: React.FC<ObservableTypesProps> = ({
   disabled,
   hideTitle = false,
+  showFields = true,
   isLoading,
   handleAddObservableType,
   handleDeleteObservableType,
@@ -86,6 +89,7 @@ const ObservableTypesComponent: React.FC<ObservableTypesProps> = ({
       <ObservableTypesTable
         rows={rows}
         disabled={!canModifyObservableTypes}
+        showFields={showFields}
         onChangeRows={handleSaveObservableTypeRows}
         onDeleteObservableType={handleDeleteObservableType}
         onEditObservableType={onEditObservableType}

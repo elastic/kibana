@@ -209,14 +209,25 @@ describe('ObservableTypePathsTable', () => {
       expect(screen.getByText('127.0.0.1')).toBeInTheDocument();
     });
 
-    it('adds a trimmed value to a field that had none', async () => {
+    it('adds the value exactly as typed, with its spaces, to a field that had none', async () => {
       renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 
       await userEvent.type(getCombo('source.ip'), '  10.0.0.1  {Enter}');
 
       expect(props.onChange).toHaveBeenCalledWith([
-        { path: 'source.ip', enabled: true, excludedValues: ['10.0.0.1'] },
+        { path: 'source.ip', enabled: true, excludedValues: ['  10.0.0.1  '] },
         props.paths[1],
+      ]);
+    });
+
+    it('adds a value that differs only in case from an excluded value', async () => {
+      const paths = [{ path: 'user.id', enabled: true, excludedValues: ['Employee-42'] }];
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
+
+      await userEvent.type(getCombo('user.id'), 'employee-42{Enter}');
+
+      expect(props.onChange).toHaveBeenCalledWith([
+        { path: 'user.id', enabled: true, excludedValues: ['Employee-42', 'employee-42'] },
       ]);
     });
 

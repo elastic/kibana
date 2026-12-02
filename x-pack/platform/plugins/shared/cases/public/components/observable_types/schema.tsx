@@ -46,13 +46,15 @@ export const schema = {
     defaultValue: '',
     validations: [
       {
-        validator: maxLengthField({
-          length: MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH,
-          message: i18n.MAX_LENGTH_ERROR(
-            i18n.VALUE_PATTERN_LABEL.toLocaleLowerCase(),
-            MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH
-          ),
-        }),
+        validator: ({ value }: { value: string }) =>
+          value.length > MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH
+            ? {
+                message: i18n.MAX_LENGTH_ERROR(
+                  i18n.VALUE_PATTERN_LABEL.toLocaleLowerCase(),
+                  MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH
+                ),
+              }
+            : undefined,
       },
       {
         validator: ({ value }: { value: string }) =>

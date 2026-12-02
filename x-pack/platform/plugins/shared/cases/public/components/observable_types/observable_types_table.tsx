@@ -43,6 +43,8 @@ export interface ObservableTypesTableProps {
   onChangeRows: (rows: ObservableTypeRow[]) => void;
   onEditObservableType: (key: string) => void;
   onDeleteObservableType: (key: string) => void;
+  /** Shows the fields of each type. An owner without auto-extraction has no use for them. */
+  showFields?: boolean;
 }
 
 const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
@@ -51,6 +53,7 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
   onChangeRows,
   onEditObservableType,
   onDeleteObservableType,
+  showFields = true,
 }) => {
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
   const [typeToReset, setTypeToReset] = useState<ObservableTypeRow | null>(null);
@@ -92,7 +95,7 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
     setTypeToReset(null);
   }, [onChangePaths, typeToReset]);
 
-  const columns: Array<EuiBasicTableColumn<ObservableTypeRow>> = useMemo(
+  const allColumns: Array<EuiBasicTableColumn<ObservableTypeRow>> = useMemo(
     () => [
       {
         isExpander: true,
@@ -173,11 +176,25 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
     [disabled, expandedKeys, onEditObservableType, toggleRow]
   );
 
+  const columns = useMemo(
+    () =>
+      showFields
+        ? allColumns
+        : allColumns.filter(
+            (column) =>
+              !('isExpander' in column && column.isExpander) && column.name !== i18n.FIELDS_COLUMN
+          ),
+    [allColumns, showFields]
+  );
+
   const itemIdToExpandedRowMap = useMemo(
     () =>
-      rows.reduce<Record<string, ReactNode>>((expandedRows, row) => {
-        if (expandedKeys.has(row.key)) {
-          expandedRows[row.key] = (
+      // `Object.fromEntries` defines own properties, so a key such as `__proto__` still expands.
+      Object.fromEntries<ReactNode>(
+        rows
+          .filter((row) => showFields && expandedKeys.has(row.key))
+          .map((row) => [
+            row.key,
             <div>
               <EuiFlexGroup
                 alignItems="center"
@@ -187,7 +204,7 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
               >
                 <EuiFlexItem grow={false}>
                   <EuiTitle size="xxs">
-                    <h4>{i18n.FIELDS_OF_TYPE(row.label)}</h4>
+                    <h3>{i18n.FIELDS_OF_TYPE(row.label)}</h3>
                   </EuiTitle>
                 </EuiFlexItem>
                 {row.isBuiltin && toObservableTypeSettings([row]).length > 0 ? (
@@ -212,12 +229,10 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
                 disabled={disabled}
                 onChange={(paths) => onChangePaths(row.key, paths)}
               />
-            </div>
-          );
-        }
-        return expandedRows;
-      }, {}),
-    [disabled, expandedKeys, onChangePaths, rows]
+            </div>,
+          ])
+      ),
+    [disabled, expandedKeys, onChangePaths, rows, showFields]
   );
 
   return (

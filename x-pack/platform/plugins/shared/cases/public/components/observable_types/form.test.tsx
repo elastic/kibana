@@ -168,3 +168,23 @@ describe('ObservableTypesForm value pattern', () => {
     expect(isValid).toBe(false);
   });
 });
+
+describe('ObservableTypesForm value pattern length', () => {
+  it('counts the spaces of the pattern', async () => {
+    let formState: FormState<ObservableTypeFormValue> | undefined;
+    renderWithTestingProviders(
+      <ObservableTypesForm
+        onChange={(state) => (formState = state)}
+        initialValue={{ key: 'initial-key', label: 'initial label' }}
+      />
+    );
+    await waitFor(() => expect(formState).not.toBeUndefined());
+    fireEvent.change(await screen.findByTestId('observable-type-value-pattern-input'), {
+      target: { value: `${'a'.repeat(MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH)} ` },
+    });
+
+    const { isValid } = await formState!.submit();
+
+    expect(isValid).toBe(false);
+  });
+});

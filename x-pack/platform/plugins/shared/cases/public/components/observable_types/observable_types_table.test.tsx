@@ -285,4 +285,28 @@ describe('ObservableTypesTable', () => {
       expect(screen.queryByTestId('confirm-reset-modal')).not.toBeInTheDocument();
     });
   });
+
+  it('shows no expander and no extraction status when showFields is false', () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} showFields={false} />);
+
+    expect(
+      screen.queryByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId(`observable-type-fields-count-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('employee-id-observable-type-edit')).toBeInTheDocument();
+  });
+
+  it('expands a custom type with the key __proto__', async () => {
+    const rows = toObservableTypeRows({
+      observableTypes: [{ key: '__proto__', label: 'Proto' }],
+      observableTypeSettings: [{ key: '__proto__', paths: [{ path: 'user.id', enabled: true }] }],
+    });
+    renderWithTestingProviders(<ObservableTypesTable {...props} rows={rows} />);
+
+    await userEvent.click(screen.getByTestId('observable-type-expand-__proto__'));
+
+    expect(screen.getByText('user.id')).toBeInTheDocument();
+  });
 });

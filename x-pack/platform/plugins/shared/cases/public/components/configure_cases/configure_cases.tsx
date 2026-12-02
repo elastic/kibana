@@ -224,7 +224,12 @@ export const ConfigureCases: React.FC = React.memo(() => {
                       observableTypes={observableTypes}
                       observableTypeSettings={observableTypeSettings}
                       isLoading={isLoadingCaseConfiguration}
-                      disabled={isLoadingCaseConfiguration}
+                      disabled={
+                        isLoadingCaseConfiguration ||
+                        !isCaseConfigurationFetched ||
+                        isConfigurationFetchError
+                      }
+                      showFields={isExtractObservablesEnabled}
                       hideTitle
                       useLineSeparators
                       handleAddObservableType={() =>
