@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { alertRef, investigationNode } from '../graph/__fixtures__/trail_fixtures';
+import { alertRef, evidenceNode, investigationNode } from '../graph/__fixtures__/trail_fixtures';
 import { renderWithProviders } from '../graph/__fixtures__/render_with_providers';
 import { useTrailLinks } from '../graph/use_trail_links';
 import type { ExplanationGroup } from './trail_explanation';
@@ -48,6 +48,7 @@ const makeGroup = (overrides: Partial<ExplanationGroup> = {}): ExplanationGroup 
     alertCount: 2,
   },
   investigation: { nodeId: 'investigation:inv-1', conversationId: 'inv-1', status: 'open' },
+  evidenceAlertIds: ['a1', 'a2'],
   unavailable: [],
   notRecorded: [],
   ...overrides,
@@ -792,6 +793,147 @@ describe('TrailSummaryGroup', () => {
       renderGroup(makeGroup({ investigation: undefined }), { investigationNode: undefined });
 
       expect(screen.queryByTestId('trailSummaryInvestigationLink-0')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('evidence considered', () => {
+    const okEvidence = () => ({ status: 'ok' as const, details: evidenceNode().details });
+    const unavailableEvidence = (reason: string, detail?: string) => ({
+      status: 'unavailable' as const,
+      reason,
+      detail,
+    });
+    const getAccordionButton = () =>
+      within(screen.getByTestId('trailSummaryEvidence-0')).getByRole('button', {
+        name: 'Evidence considered',
+      });
+
+    it('is a collapsed accordion inside the Why area of the group', () => {
+      renderGroup(makeGroup(), { evidence: okEvidence() });
+
+      const area = screen.getByTestId('trailSummaryWhyArea-0');
+      expect(within(area).getByTestId('trailSummaryWhy-0')).toBeInTheDocument();
+      expect(within(area).getByTestId('trailSummaryEvidence-0')).toBeInTheDocument();
+      expect(getAccordionButton()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('mounts the facts only after the first opening', () => {
+      renderGroup(makeGroup(), { evidence: okEvidence() });
+
+      expect(screen.queryByTestId('evidenceFacts')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('evidenceFactsAlert-a1')).not.toBeInTheDocument();
+
+      fireEvent.click(getAccordionButton());
+
+      expect(getAccordionButton()).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('evidenceFacts')).toBeInTheDocument();
+      expect(screen.getByTestId('evidenceFactsRuleName')).toHaveTextContent('gcp processes');
+    });
+
+    it('keeps the facts mounted when it is closed again', () => {
+      renderGroup(makeGroup(), { evidence: okEvidence() });
+
+      fireEvent.click(getAccordionButton());
+      fireEvent.click(getAccordionButton());
+
+      expect(getAccordionButton()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByTestId('evidenceFacts')).toBeInTheDocument();
+    });
+
+    it('links each alert id of the evidence to that alert on the Alerts page', () => {
+      getAlertsHref.mockImplementation(
+        (ids: string[]) => `/app/security/alerts?ids=${ids.join(',')}`
+      );
+      renderGroup(makeGroup(), { evidence: okEvidence() });
+
+      fireEvent.click(getAccordionButton());
+
+      const link = screen.getByTestId('evidenceFactsAlertId-a1');
+      expect(link).toHaveAttribute('href', '/app/security/alerts?ids=a1');
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(screen.getByTestId('evidenceFactsAlertId-a2')).toHaveAttribute(
+        'href',
+        '/app/security/alerts?ids=a2'
+      );
+      expect(getAlertsHref).toHaveBeenCalledWith(['a1']);
+    });
+
+    it('shows the alert ids of the evidence as plain text when no Alerts link can be built', () => {
+      renderGroup(makeGroup(), { evidence: okEvidence() });
+
+      fireEvent.click(getAccordionButton());
+
+      expect(screen.getByTestId('evidenceFactsAlertId-a1').tagName).not.toBe('A');
+      expect(screen.getByTestId('evidenceFactsAlertId-a1')).toHaveTextContent('a1');
+    });
+
+    it('picks only the alerts of the group from the node', () => {
+      renderGroup(makeGroup({ evidenceAlertIds: ['a2'] }), { evidence: okEvidence() });
+
+      fireEvent.click(getAccordionButton());
+
+      expect(screen.queryByTestId('evidenceFactsAlert-a1')).not.toBeInTheDocument();
+      expect(screen.getByTestId('evidenceFactsAlert-a2')).toBeInTheDocument();
+    });
+
+    it('is shown when the group has no reasons and no rationale', () => {
+      renderGroup(makeGroup({ reasons: [], rationale: undefined }), { evidence: okEvidence() });
+
+      expect(screen.queryByTestId('trailSummaryWhy-0')).not.toBeInTheDocument();
+      expect(screen.getByTestId('trailSummaryEvidence-0')).toBeInTheDocument();
+    });
+
+    it('is left out when the trail has no evidence node', () => {
+      renderGroup(makeGroup());
+
+      expect(screen.queryByTestId('trailSummaryEvidence-0')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailSummaryEvidenceUnavailable-0')).not.toBeInTheDocument();
+      expect(screen.queryByText('Evidence considered')).not.toBeInTheDocument();
+    });
+
+    it('says in one line that evidence that could not be read could not be read', () => {
+      renderGroup(makeGroup(), { evidence: unavailableEvidence('evidence_unreadable') });
+
+      const line = screen.getByTestId('trailSummaryEvidenceUnavailable-0');
+      expect(line).toHaveTextContent('Evidence considered');
+      expect(line).toHaveTextContent('The evidence could not be read');
+      expect(screen.getByTestId('trailSummaryEvidenceWarning-0')).toBeInTheDocument();
+      expect(screen.queryByTestId('trailSummaryEvidence-0')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Evidence considered' })).not.toBeInTheDocument();
+    });
+
+    it('words evidence that was not found as one that could not be read', () => {
+      renderGroup(makeGroup(), { evidence: unavailableEvidence('evidence_not_found') });
+
+      expect(screen.getByTestId('trailSummaryEvidenceUnavailable-0')).toHaveTextContent(
+        'The evidence was not found or you cannot access it'
+      );
+      expect(screen.getByTestId('trailSummaryEvidenceWarning-0')).toBeInTheDocument();
+    });
+
+    it('words evidence that was never recorded neutrally, with no warning', () => {
+      renderGroup(makeGroup(), { evidence: unavailableEvidence('evidence_not_recorded') });
+
+      const line = screen.getByTestId('trailSummaryEvidenceUnavailable-0');
+      expect(line).toHaveTextContent('No evidence is recorded for this run');
+      expect(line).not.toHaveTextContent('could not be read');
+      expect(screen.queryByTestId('trailSummaryEvidenceWarning-0')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailSummaryUnavailableNotice-0')).not.toBeInTheDocument();
+    });
+
+    it('shows a reason this UI does not know as it is, as one that could not be read', () => {
+      renderGroup(makeGroup(), { evidence: unavailableEvidence('a_code_from_the_future') });
+
+      expect(screen.getByTestId('trailSummaryEvidenceUnavailable-0')).toHaveTextContent(
+        'a_code_from_the_future'
+      );
+      expect(screen.getByTestId('trailSummaryEvidenceWarning-0')).toBeInTheDocument();
+    });
+
+    it('does not claim the whole trail was unreadable because the evidence was', () => {
+      renderGroup(makeGroup(), { evidence: unavailableEvidence('evidence_unreadable') });
+
+      expect(screen.queryByTestId('trailSummaryUnavailableNotice-0')).not.toBeInTheDocument();
     });
   });
 });

@@ -39,12 +39,15 @@ export const renderWithProviders = (
     },
   };
 
-  const utils = render(
+  const wrap = (element: React.ReactNode) => (
     <KibanaContextProvider services={core}>
       <I18nProvider>
-        <EuiProvider>{ui}</EuiProvider>
+        <EuiProvider>{element}</EuiProvider>
       </I18nProvider>
     </KibanaContextProvider>
   );
-  return { ...utils, core };
+
+  const utils = render(wrap(ui));
+  // A re-render keeps the providers: `rerender` of the testing library would replace them with the new element.
+  return { ...utils, rerender: (next) => utils.rerender(wrap(next)), core };
 };

@@ -7,11 +7,12 @@
 
 import React, { useContext, useMemo } from 'react';
 import { css } from '@emotion/react';
-import { EuiBadge, EuiIcon, EuiLink, EuiText, useEuiTheme } from '@elastic/eui';
+import { EuiBadge, EuiIcon, EuiLink, EuiText, euiCanAnimate, useEuiTheme } from '@elastic/eui';
 import type { EuiBadgeProps, EuiThemeComputed } from '@elastic/eui';
 import type { TrailNode, TrailNodeStatus } from '@kbn/alertzero-common';
 import { GRAPH_NODE_STATUS_LABELS, getGraphUnavailableReason, labelOrRaw } from '../translations';
 import { TrailOriginContext } from './trail_origin_context';
+import { TrailPanelContext, hasTrailPanel } from './trail_panel_context';
 import type { TrailDetailCell } from './trail_node_content';
 import { isPendingStatus } from '../trail_status';
 import { TrailNodeRings, TrailStackedGhost } from './trail_node_decorations';
@@ -47,6 +48,17 @@ const TrailNodeStatusBadge: React.FC<{ status: string }> = ({ status }) => (
   </EuiBadge>
 );
 
+/** Marks the control of a card that opens its panel, so the graph can return the focus to it. */
+export const TRAIL_PANEL_TRIGGER_ATTRIBUTE = 'data-trail-panel-trigger';
+
+/** What a click inside the card leaves to its own control: a link or a button of the card. */
+const OWN_CONTROL_SELECTOR = 'a, button, input, select, textarea, [role="button"], [role="link"]';
+
+const PANEL_CARD_CSS = css`
+  cursor: pointer;
+`;
+
+/** The entity graph's hover and keyboard focus look: the border turns primary and dashed, same width. */
 const getCardCss = (euiTheme: EuiThemeComputed) => css`
   position: relative;
   display: flex;
@@ -58,6 +70,30 @@ const getCardCss = (euiTheme: EuiThemeComputed) => css`
   border: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain};
   border-radius: ${NODE_BORDER_RADIUS}px;
   overflow: hidden;
+
+  ${euiCanAnimate} {
+    transition:
+      border-color 0.2s ease,
+      border-style 0.2s ease;
+  }
+
+  &:hover {
+    border-color: ${euiTheme.colors.primary};
+    border-style: dashed;
+  }
+
+  /* The React Flow node is focusable: the keyboard focus on it, as in the entity graph. */
+  .react-flow__node:focus-visible & {
+    border-color: ${euiTheme.colors.primary};
+    border-style: dashed;
+  }
+
+  /* The keyboard focus on the card's own control, the title. A rule of its own: an engine that
+     does not know :has() would otherwise drop the rules above with it. */
+  &:has(:focus-visible) {
+    border-color: ${euiTheme.colors.primary};
+    border-style: dashed;
+  }
 `;
 
 const getSectionCss = (euiTheme: EuiThemeComputed) => css`
@@ -80,12 +116,15 @@ interface TrailNodeFrameProps {
   notes?: readonly string[];
   /** Draws the ghost of a second card behind this one: the card stands for a group. */
   isStacked?: boolean;
+  /** A note card: the status badge shows only when the node is unavailable. */
+  compact?: boolean;
   children?: React.ReactNode;
 }
 
 /**
  * The entity-card chrome every trail card shares: a header with the icon box, title, subtitle and
  * status badge, the details grid, and around the card the origin, pending and stacked decorations.
+ * A `compact` card is a note: the same chrome, with the badge only when the node is unavailable.
  */
 export const TrailNodeFrame: React.FC<TrailNodeFrameProps> = ({
   node,
@@ -97,6 +136,7 @@ export const TrailNodeFrame: React.FC<TrailNodeFrameProps> = ({
   details = [],
   notes = [],
   isStacked = false,
+  compact = false,
   children,
 }) => {
   const { euiTheme } = useEuiTheme();
@@ -112,8 +152,19 @@ export const TrailNodeFrame: React.FC<TrailNodeFrameProps> = ({
   const tokens = getNodeColorTokens(euiTheme, nodeStyle.color);
   const isOrigin = useContext(TrailOriginContext).has(node.id);
   const isPending = node.type !== 'connector' && isPendingStatus(status);
+  const panel = useContext(TrailPanelContext);
+  const opensPanel = panel !== undefined && hasTrailPanel(node);
   const cardCss = useMemo(() => getCardCss(euiTheme), [euiTheme]);
   const sectionCss = useMemo(() => getSectionCss(euiTheme), [euiTheme]);
+
+  // A click anywhere on the card opens its panel, except where it lands on a control of the card (such
+  // as the title link), which keeps its own behaviour. The keyboard goes through the title button below.
+  const handleCardClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const { currentTarget, target } = event;
+    const control = target instanceof Element ? target.closest(OWN_CONTROL_SELECTOR) : null;
+    if (control && currentTarget.contains(control)) return;
+    panel?.openPanel(node.id);
+  };
 
   return (
     <div
@@ -125,7 +176,13 @@ export const TrailNodeFrame: React.FC<TrailNodeFrameProps> = ({
       `}
     >
       {isStacked ? <TrailStackedGhost /> : null}
-      <div data-test-subj={`trailNode-${node.type}`} css={cardCss}>
+      <div
+        data-test-subj={`trailNode-${node.type}`}
+        // The card is a pointer convenience: the keyboard and assistive technology use the title button.
+        role="presentation"
+        css={opensPanel ? [cardCss, PANEL_CARD_CSS] : cardCss}
+        onClick={opensPanel ? handleCardClick : undefined}
+      >
         <div
           data-test-subj="trailNodeHeader"
           css={css`
@@ -176,6 +233,20 @@ export const TrailNodeFrame: React.FC<TrailNodeFrameProps> = ({
                 <EuiLink href={linkHref} target="_blank" external>
                   <span data-test-subj="trailNodeTitle">{title}</span>
                 </EuiLink>
+              ) : opensPanel ? (
+                // The title is the one control of a card that has a panel and no link: not an anchor inside
+                // a button, so the card is not nested interactive content.
+                <EuiLink
+                  color="text"
+                  onClick={() => panel?.openPanel(node.id)}
+                  aria-haspopup="dialog"
+                  aria-expanded={panel?.openNodeId === node.id}
+                  {...{ [TRAIL_PANEL_TRIGGER_ATTRIBUTE]: node.id }}
+                >
+                  <span data-test-subj="trailNodeTitle" title={title}>
+                    {title}
+                  </span>
+                </EuiLink>
               ) : (
                 <span data-test-subj="trailNodeTitle" title={title}>
                   {title}
@@ -198,13 +269,15 @@ export const TrailNodeFrame: React.FC<TrailNodeFrameProps> = ({
               </EuiText>
             ) : null}
           </div>
-          <div
-            css={css`
-              flex-shrink: 0;
-            `}
-          >
-            <TrailNodeStatusBadge status={status} />
-          </div>
+          {compact && !isUnavailable ? null : (
+            <div
+              css={css`
+                flex-shrink: 0;
+              `}
+            >
+              <TrailNodeStatusBadge status={status} />
+            </div>
+          )}
         </div>
         {reasonText ? (
           <EuiText

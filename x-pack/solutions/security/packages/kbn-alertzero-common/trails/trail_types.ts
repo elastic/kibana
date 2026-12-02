@@ -73,12 +73,23 @@ export const TRAIL_NODE_UNAVAILABLE_REASONS = {
   noProposalRecorded: 'no_proposal_recorded',
   proposalsTruncated: 'proposals_truncated',
   proposalsUnreadable: 'proposals_unreadable',
+  evidenceNotRecorded: 'evidence_not_recorded',
+  evidenceNotFound: 'evidence_not_found',
+  evidenceUnreadable: 'evidence_unreadable',
 } as const;
 export type TrailNodeUnavailableReasonCode =
   (typeof TRAIL_NODE_UNAVAILABLE_REASONS)[keyof typeof TRAIL_NODE_UNAVAILABLE_REASONS];
 
 /** The longest `unavailableDetail` the server sends; a longer value is cut. */
 export const TRAIL_NODE_UNAVAILABLE_DETAIL_MAX_LENGTH = 64;
+
+/** One alert of the evidence node: its curated fields and what the analysis found related to it. */
+export interface TrailEvidenceAlert {
+  alertId: string;
+  fields: Array<{ key: string; value: string }>;
+  relatedCount?: number;
+  relatedSummary?: string;
+}
 
 interface TrailNodeBase {
   id: string;
@@ -122,6 +133,30 @@ export type TrailNode =
         durationMs?: number;
         confidenceFloor?: number;
         autonomy?: string;
+      };
+    })
+  | (TrailNodeBase & {
+      /**
+       * The context the alert analysis was given before it classified the alerts; a completed batch
+       * has one. It is a note tied to the batch by a `context` edge, not a step of the trail: nothing
+       * flows through it. All text in it is plain text from alerts and runs.
+       */
+      type: 'evidence';
+      details: {
+        rule?: { name?: string; severity?: string; type?: string; description?: string };
+        prevalence?: {
+          totalAlerts: number;
+          uniqueSources: number;
+          uniqueActors: number;
+          topSources: Array<{ name: string; alerts: number }>;
+        };
+        noise?: { totalAlerts: number; uniqueSources: number; uniqueActors: number };
+        closeHistory?: { totalClosed: number; falsePositives: number; reasons?: string[] };
+        entities?: Array<{ id: string; name?: string; type?: string }>;
+        alerts: TrailEvidenceAlert[];
+        /** The number of the batch's alerts found in the alerts index, which may exceed `alerts`. */
+        alertCount: number;
+        truncated?: boolean;
       };
     })
   | (TrailNodeBase & {
@@ -213,13 +248,14 @@ export type TrailNode =
       type: 'connector';
       details: {
         connectorKind: TrailConnectorKind;
-        linkKind: TrailEdgeKind;
+        linkKind: TrailLinkKind;
         sourceId: string;
         targetId: string;
       };
     });
 
-export type TrailEdgeKind =
+/** The links of the trail's spine; each is drawn as a connector node between the two nodes it joins. */
+export type TrailLinkKind =
   | 'raised'
   | 'triaged_in'
   | 'classified_as'
@@ -230,7 +266,10 @@ export type TrailEdgeKind =
   | 'created'
   | 'resulted_in';
 
-export const TRAIL_CONNECTOR_KIND_BY_LINK: Readonly<Record<TrailEdgeKind, TrailConnectorKind>> = {
+/** A link of the spine, or `context`: a note joined to its anchor by one edge and no connector node. */
+export type TrailEdgeKind = TrailLinkKind | 'context';
+
+export const TRAIL_CONNECTOR_KIND_BY_LINK: Readonly<Record<TrailLinkKind, TrailConnectorKind>> = {
   raised: 'detection',
   triaged_in: 'execution',
   reviewed_by: 'execution',
@@ -242,7 +281,10 @@ export const TRAIL_CONNECTOR_KIND_BY_LINK: Readonly<Record<TrailEdgeKind, TrailC
   resulted_in: 'outcome',
 };
 
-/** Both edges of a link (`source -> connector`, `connector -> target`) carry the link's kind and state. */
+/**
+ * Both edges of a link (`source -> connector`, `connector -> target`) carry the link's kind and state;
+ * a `context` edge joins a note to its anchor directly.
+ */
 export interface TrailEdge {
   id: string;
   source: string;

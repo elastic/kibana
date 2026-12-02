@@ -84,7 +84,8 @@ const FlyoutContent: React.FC<{
   view: TrailView;
   error: Error | null;
   onRetry: () => void;
-}> = ({ resolution, isLoading, isBatch, view, error, onRetry }) => {
+  onShowSummary: () => void;
+}> = ({ resolution, isLoading, isBatch, view, error, onRetry, onShowSummary }) => {
   if (error) {
     return (
       <KbnDangerCallout
@@ -118,7 +119,7 @@ const FlyoutContent: React.FC<{
   }
 
   return view === 'graph' ? (
-    <TrailGraph trail={resolution.trail} />
+    <TrailGraph trail={resolution.trail} onShowSummary={onShowSummary} />
   ) : (
     <TrailSummaryPanel trail={resolution.trail} />
   );
@@ -203,6 +204,7 @@ export const TrailFlyout: React.FC<TrailFlyoutProps> = ({
             onRetry={() => {
               void refetch();
             }}
+            onShowSummary={() => onViewChange('summary')}
           />
         </div>
       </EuiFlyoutBody>

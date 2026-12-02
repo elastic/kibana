@@ -11,6 +11,7 @@ import type {
   TrailAlertRef,
   TrailEdge,
   TrailEdgeKind,
+  TrailLinkKind,
   TrailNode,
   TrailVerdict,
 } from '@kbn/alertzero-common';
@@ -39,7 +40,7 @@ const CONNECTOR_STATUS_BY_STATE: Record<TrailEdge['state'], NodeOf<'connector'>[
 /** The connector node and the two edges the server emits for the link `source -kind-> target`. */
 export const connect = (
   source: string,
-  kind: TrailEdgeKind,
+  kind: TrailLinkKind,
   target: string,
   state: TrailEdge['state'] = 'completed'
 ): { node: NodeOf<'connector'>; edges: TrailEdge[] } => {
@@ -61,15 +62,20 @@ export const connect = (
   };
 };
 
-/** Draws every edge of a trail of plain links as a connector between its nodes, as the server does. */
+/**
+ * Draws every edge of a trail of plain links as a connector between its nodes, as the server does;
+ * a `context` edge joins a note to its anchor directly and stays as it is.
+ */
 export const connectLinks = ({ nodes, edges, ...rest }: Trail): Trail => {
-  const connected = edges.map(({ source, kind, target, state }) =>
-    connect(source, kind, target, state)
+  const connected = edges.flatMap(({ source, kind, target, state }) =>
+    kind === 'context' ? [] : [connect(source, kind, target, state)]
   );
+  const connectedEdges = connected.flatMap((link) => link.edges);
+  const contextEdges = edges.filter(({ kind }) => kind === 'context');
   return {
     ...rest,
     nodes: [...nodes, ...connected.map(({ node }) => node)],
-    edges: connected.flatMap((link) => link.edges),
+    edges: [...connectedEdges, ...contextEdges],
   };
 };
 
@@ -204,6 +210,67 @@ export const creationNode = (
   },
   ...overrides,
 });
+
+/**
+ * The evidence node of a completed batch, with the values of the real captured classify run
+ * (`gcp processes`, four alerts from one source and one actor). Pass `details` to replace them.
+ */
+export const evidenceNode = (overrides: Partial<NodeOf<'evidence'>> = {}): NodeOf<'evidence'> => ({
+  id: 'evidence',
+  type: 'evidence',
+  status: 'completed',
+  title: 'Evidence',
+  details: {
+    rule: { name: 'gcp processes', severity: 'high', type: 'query' },
+    prevalence: {
+      totalAlerts: 4,
+      uniqueSources: 1,
+      uniqueActors: 1,
+      topSources: [{ name: 'gke-prod-cluster-billing-api-7f3a', alerts: 4 }],
+    },
+    noise: { totalAlerts: 4, uniqueSources: 1, uniqueActors: 1 },
+    closeHistory: { totalClosed: 0, falsePositives: 0 },
+    alerts: [
+      {
+        alertId: 'a1',
+        fields: [
+          { key: 'event_action', value: 'exec' },
+          { key: 'process_command_line', value: '/bin/sh -c probe' },
+        ],
+        relatedCount: 3,
+      },
+      { alertId: 'a2', fields: [{ key: 'host_name', value: 'gke-prod-1' }], relatedCount: 3 },
+    ],
+    alertCount: 2,
+  },
+  ...overrides,
+});
+
+/**
+ * The trail with an evidence note drawn the way the server does: the node right after the batch and
+ * the connector into it, tied to the batch by one `context` edge and no connector.
+ */
+export const withEvidenceNote = (
+  trail: Trail,
+  node: NodeOf<'evidence'> = evidenceNode()
+): Trail => {
+  const lastIndexOf = (matches: (candidate: TrailNode) => boolean): number =>
+    trail.nodes.reduce((last, candidate, index) => (matches(candidate) ? index : last), -1);
+  const insertAt =
+    Math.max(
+      lastIndexOf(({ id }) => id === 'batch'),
+      lastIndexOf(
+        (candidate) => candidate.type === 'connector' && candidate.details.targetId === 'batch'
+      ),
+      lastIndexOf(({ type }) => type === 'evidence')
+    ) + 1;
+
+  return {
+    ...trail,
+    nodes: [...trail.nodes.slice(0, insertAt), node, ...trail.nodes.slice(insertAt)],
+    edges: [...trail.edges, edge('batch', 'context', node.id)],
+  };
+};
 
 export const outcomeNode = (
   key: string,
@@ -340,7 +407,7 @@ export const creationTrail = (focusAlertId?: string): Trail => {
   const nodes: TrailNode[] = [];
   const edges: TrailEdge[] = [];
   const add = (node: TrailNode) => nodes.push(node);
-  const link = (source: string, kind: TrailEdgeKind, target: string) => {
+  const link = (source: string, kind: TrailLinkKind, target: string) => {
     const connector = connect(source, kind, target);
     add(connector.node);
     edges.push(...connector.edges);

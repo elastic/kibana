@@ -254,17 +254,19 @@ counts the others. Limits:
 Types are in `@kbn/alertzero-common` (`trails/trail_types.ts`). Every node has a `status` (`completed`,
 `in_progress`, `failed`, `skipped`, `pending_creation`, `unavailable`); a hop that cannot be read becomes an
 `unavailable` node and the rest of the trail still renders. The node's `unavailableReason` is a code, never prose
-(`TRAIL_NODE_UNAVAILABLE_REASONS`, such as `investigation_unreadable`, `review_not_loaded` or `creation_not_found`), with an optional short
+(`TRAIL_NODE_UNAVAILABLE_REASONS`, such as `investigation_unreadable`, `review_not_loaded`, `creation_not_found` or
+`evidence_unreadable`), with an optional short
 `unavailableDetail` (the raw status text of an `unrecognized_*` code). The UI maps each code to a translated sentence
 and shows a code it does not know as it is.
 
-The table lists the logical flow. Each link in it (`kind`) is drawn as a `connector` node between its two nodes.
+The table lists the logical flow. Each link in it (`kind`) is drawn as a `connector` node between its two nodes; the `evidence` note is the one node that is not on this flow and has no connector.
 
 | Node `type` | Represents | Link into it (`kind`) |
 |-------------|------------|-----------------------|
 | `detection_rule` | The detection rule that raised the alerts (`ruleId`, `ruleName`, `alertCount`); emitted first, only when the batch knows a rule id or name | none (start) |
 | `alerts` | The alerts of the batch, by rule and severity; the origin of the graph | `raised` from `detection_rule` (none without a rule) |
 | `triage_batch` | The batch run (duration, floor, autonomy) | `triaged_in` from `alerts` |
+| `evidence` | What the alert analysis gathered before it classified the alerts (see [The evidence of a run](#the-evidence-of-a-run)); id `evidence`; emitted for a completed batch only, always (`unavailable` with a reason when it cannot be read); a side note of the batch, not a step | `context` from the batch (one edge, no connector) |
 | `classification` | One verdict group (`true_positive`, `false_positive`, `inconclusive`, `no_verdict`) | `classified_as` from the batch |
 | `triage_decision` | The floor decision for a group (`proposal_candidate`, `below_floor`, `not_a_false_positive`, `failed`), `mint` or `join` | `evaluated` from the classification |
 | `investigation` | The Investigation conversation that holds the proposal | `recorded_in` from the decision |
@@ -274,8 +276,9 @@ The table lists the logical flow. Each link in it (`kind`) is drawn as a `connec
 | `outcome` | The final end state of a group (`closed_as_false_positive`, `expired`, `dismissed`, `rejected`, `action_failed`, `no_action`, `triage_failed`); not emitted while the proposal awaits a decision | `resulted_in` |
 | `connector` | One link, as a node: `details` hold `connectorKind`, `linkKind`, `sourceId` and `targetId` | `source -> connector -> target` |
 
-Every logical link is two edges, `source -> connector` and `connector -> target`, so no edge joins two plain nodes.
-Both edges carry the link `kind` and a `state`, and the connector's `status` mirrors that state. Links are solid
+Every logical link is two edges, `source -> connector` and `connector -> target`, so no edge of a link joins two plain nodes;
+the one `context` edge of the evidence note (`batch -> evidence`, kind `context`, state `completed`) is the exception,
+since a note is not a link. Both edges of a link carry the link `kind` and a `state`, and the connector's `status` mirrors that state. Links are solid
 unless skipped: the state is `skipped` when the target is `skipped` and `completed` whenever the target node exists,
 even while it is `in_progress` (the node shows the progress). The builder never emits a `pending` state, so no
 connector is `in_progress`; `pending` stays in the type for the generic canvas. The outcome node, and its
@@ -313,6 +316,40 @@ Failure never fails the trail, and follows the review and Investigation pattern:
 run is not returned (missing, or not visible to the caller) draws the node with `creation_not_found`; a failed read, a
 403 included (as for the review read), draws it with `creation_unreadable`.
 
+#### The evidence of a run
+
+The `evidence` node is what the classifier was given, so an analyst can see what a verdict rested on. It is a
+**side note of the triage run, not a step of the trail**: the spine stays `batch -classified_as-> classification`, and
+the note hangs off the batch by one `context` edge with no connector node (there is no `gathered` link). It exists
+only for a **completed** batch: a batch that is in progress, failed or skipped has no evidence node, and a completed
+batch with no alerts has one with an empty alert list. It is read without a model call, a new route or a write, with
+the viewer's own privileges: the batch's `classify_alerts` record names the classify run (`state.executionId`, the
+`system-security-alert-analysis` workflow), whose recorded `data.set` steps (rule metadata, global prevalence, noise
+signal, close history, related-alert summary and the host and user entities) are read in one search, and the alert
+documents already read for the trail give a fixed list of curated fields per alert. The step ids must exist in the
+managed `alert_analysis_workflow.yaml` (a drift test pins them). **Nothing is read from the prompt text** or from any
+model output: only the recorded step outputs and the alert documents.
+
+Details (all optional but `alerts` and `alertCount`): `rule` (`name`, `severity`, `type`, `description`), `prevalence`
+(`totalAlerts`, `uniqueSources`, `uniqueActors`, `topSources`), `noise`, `closeHistory` (`totalClosed`,
+`falsePositives`, `reasons`), `entities` (`id`, `name`, `type`), `alerts` (per alert its curated `fields`, and the
+related-alert `relatedCount` and `relatedSummary`), `alertCount` (the number of the batch's alerts found in the alerts index, as on the Alerts node) and
+`truncated`. A step that is missing, or whose output has another shape, leaves only that piece absent; the node
+is still `completed` with the rest. An absent value is absent: the UI never shows "none" or 0 for it.
+
+Bounds (`TRAIL_EVIDENCE_BOUNDS` in `@kbn/alertzero-common`; the server cuts to them, a test pins each value): at most
+100 alerts (`truncated` is set when the batch has more), 10 curated fields per alert (`TRAIL_EVIDENCE_FIELDS`:
+event code, action and category, user name, host name, process executable and command line, source IP, cloud
+provider and region), each value at most 120 characters (a longer value is cut to its first 119 characters and a single
+"…", so a cut text is never read as a complete one; one of exactly 120 is left whole), 5 `topSources`, 5 close `reasons` and 10 `entities`. All of
+it is text from alerts and runs: it is only ever shown as plain text (no markdown, HTML or links built from it).
+
+Failure never fails the trail: the node stays in the graph, `unavailable`, with one of three reason codes, so the
+shape of the graph does not depend on permissions. `evidence_not_recorded`: the batch has no classify run (a
+never-recorded hop, listed neutrally in the Summary and never a "could not be read" notice); `evidence_not_found`: the
+classify run has no step records left (retention); `evidence_unreadable`: the read
+failed, a 403 included. An alert with no document in the alerts index gets no fields.
+
 Decision and outcome nodes carry the group's `groupId`; decisions also carry `proposalId`, proposal nodes
 `rootProposalId`. The UI uses those ids, not node ids, to find the group of the focus alert for the initial view.
 
@@ -344,7 +381,12 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   apart, the parts that were never recorded (no Investigation tag, no proposal tag), which are not a failed read. A
   proposal is read only for a group the graph draws one for (a proposal candidate). Alerts that got no verdict form a group of their own, as in the graph. The
   Summary never says who decided: the outcome node does not record it. Its wording is in `summary/translations.ts`;
-  a kind or verdict it does not know (a newer server) is shown as it is.
+  a kind or verdict it does not know (a newer server) is shown as it is. Under "Why", each group has a collapsed
+  **Evidence considered** block (`summary/evidence_facts.tsx`, shared with the graph panel): the rule, prevalence,
+  noise, close history and entities, then per alert of the group its curated fields and related-alert count; the
+  per-alert list is mounted only after the first open. Everything in it is plain text. When the evidence node is
+  `unavailable` the block is one line with the reason (the same sentence as the graph card, with a warning icon
+  except for a never-recorded run), and the group count never changes with the node.
 - **Full trail**: the trail graph (`@kbn/alertzero-graph`). Group cards list their alerts and a
   below-floor group shows the compared confidence and floor. Nodes link to the batch run, Investigation and
   review run where the id is known and the user can open it. Execution links (batch and review) appear only when
@@ -357,6 +399,26 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   The proposal creation node links to its run in the Workflows app under its own
   workflow (`/<workflowId>?tab=executions&executionId=<id>`), on the same condition as the other execution links.
   The other nodes, including the alerts node and connectors, have no link.
+- **Evidence note and inline panel**: the `evidence` node is drawn as a **satellite above the triage run**: a compact
+  note card (260 px wide) centered over the batch card, outside the layout of the spine (it adds no column and moves no
+  card) and joined to the batch by a short straight dotted line with no arrow (the `context` edge, no connector pill).
+  `toCanvas` marks it with `asideOf` (the source of its `context` edge); the graph package lays it out and draws the
+  line (`ASIDE_GAP` above the anchor). An evidence node with no `context` edge is laid out like any card. The note
+  is part of the start view (the view when no focus target other than the start of the trail exists), so it is not cut
+  off above the batch; the other focus targets leave it out. The card has the chrome of the other cards (the
+  card with `compact`): the header with the icon, the title "Evidence" and the rule name as the subtitle, then one
+  headline line, the prevalence ("4 alerts, 1 source, 1 actor"), and no details grid. It has no status badge, except
+  when the note is unavailable, which shows the badge and its reason and states no fact. A click anywhere on the card
+  opens the **inline panel** over the top left of the canvas (a `Panel` of the canvas supplied by `TrailGraph`): a heading with the title, a 1 px border, a scrolling plain-text body (`EvidenceFacts` of the
+  node) and an x button named "Close" at the top right, 400 px wide, with the shell of the entity graph's Display panel
+  (single column). The card's title is the one control of the card (a button with `aria-haspopup="dialog"`, so
+  Enter and Space open the panel, and no interactive element is nested in another); the card-level click ignores clicks on
+  a link or button of the card, such as a title link, which keep their own behaviour. The x, Escape and a click on the
+  canvas background close it (a drag of the canvas does not); the x and Escape return the focus to the card, and
+  opening moves the focus into the panel. One panel is open at a time: opening another replaces it. An `unavailable`
+  evidence node has no panel (its card already says why), and when the trail is loaded again and the open node is gone
+  or unavailable, the panel closes and does not reopen by itself. The panel has a "Read in Summary" button when
+  `TrailGraph` is given `onShowSummary`, which the flyout sets to switch to the Summary tab.
 - **Connectors**: a pill as in the entity graph: a 220x72 layout box holding a 26 px pill with a kind icon (`play`,
   `shield`, `folderOpen`, `checkCircleFill`, `bell` for execution, verdict, record, outcome, detection) and the label.
   A skipped connector has a dashed border; the pill still pulses a `pending` connector (static under reduced motion),
@@ -370,6 +432,7 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   | `detection_rule` | `radar` | primary |
   | `alerts` | `bell` | danger |
   | `triage_batch` | `play` | primary |
+  | `evidence` | `documents` | accentSecondary |
   | `classification` | `shield` | by verdict: true positive danger, false positive success, inconclusive warning, no verdict subdued |
   | `triage_decision` | `routeSplit` | accent |
   | `investigation` | `folderOpen` | primary |
@@ -384,7 +447,8 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   grid shows Status, Started, Duration and Triggered by (a dash when unknown); a duration of an hour or more reads
   `18 h 45 min` because the run waits for the human review. It is 300 x 183 px like the triage run card and, being a
   source, the layout puts it in the column of the Investigation, just before the proposal. It is not an origin
-  (the origin ring stays on the `alerts` node), and the initial view does not include it.
+  (the origin ring stays on the `alerts` node). It belongs to the pipeline of its proposal (investigation, creation,
+  proposal, review), which is the initial view while that proposal is in progress.
 - **Rule node**: the first card of a trail. Its title is the rule name ("Detection rule" when the name is unknown), the
   subtitle is "Detection rule", and the details grid shows "Rule ID" (the first 8 characters of a long id, the full
   id as the tooltip, a dash when unknown) and "Alerts" (the alert count). It has no origin ring: that stays on the
@@ -392,11 +456,26 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
 - **Alignment**: the layout snaps the center of each node to the 8 px grid (not its top-left corner), so the nodes
   of a straight chain, whatever their heights, share one center line and their edges are horizontal. Nodes of one
   rank share the same center x.
-- **Initial view**: the trail opens at no more than 60% zoom (`initialMaxZoom`), centered on the group of the focus
-  alert (its classification, decision and Investigation nodes), or, without a focus alert or when no group lists
-  it, on the first six nodes of the trail (rule, alerts, batch, their connectors and the first verdict), so the
-  first cards are legible. The "Fit view" control still fits every node.
-  The view is re-fitted to this initial subset only when the set of nodes changes (for example a node is added while
+- **Focus targets and initial view**: the trail opens at no more than 60% zoom (`initialMaxZoom`), fitted to the
+  first of its focus targets, so the first cards are legible. The targets, in order, are: (1) the initial target;
+  (2) the opened alert's group, labeled "Opened alert's group" (its classification, decision and Investigation
+  nodes), when it is not the initial target; (3) the other proposals in progress, in trail order (each one is its pipeline: the investigation that
+  opened it, the creation run, the proposal and its review); (4) "Start of the trail" (the first six nodes: rule,
+  alerts, batch, their connectors and the first verdict, plus the evidence note), always last. It is left out when
+  another target holds exactly its nodes. The initial target is: with a focus alert whose group's proposal is in
+  progress, that proposal's pipeline; with a focus alert otherwise, the group; with no focus alert (or no group
+  that lists it), the pipeline of the first proposal in progress; and with none of these, the start view, with the
+  evidence note. A proposal is "in progress" when its `proposal` node has `status: in_progress`, which the server
+  sets for a proposal that is `pending` (waiting for a person) or `executing` (its action is running); the creation
+  run does not count. Cycling: a flag button in the controls (tooltip: the next target, "label, N of M (Space)")
+  and the Space key jump to the next target and wrap around; the button exists only with two or more targets. Space
+  works only while the canvas itself has focus (click the canvas background first, or Tab to it): on a card or a
+  button it keeps its own meaning (it opens the evidence panel, presses a button). A polite live region announces
+  each jump ("Focused: label, N of M"). A trail whose only target is the start of the trail has neither the button
+  nor the canvas tab stop. The cycle starts over when the targets change or the view is fitted to the initial
+  target again. The zoom controls are unchanged: "Fit view" fits every node and "Center on highlighted nodes"
+  centers on the Alerts node.
+  The view is re-fitted to the initial target only when the set of nodes changes (for example a node is added while
   an in-progress trail is polled), never on a refresh that returns the same nodes, so panning and zooming survive the
   10-second polling.
 - **Highlight**: as in the entity graph, only the origin is highlighted: the `alerts` node gets the origin ring (the
@@ -418,8 +497,10 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   writes them with `parseTrailUrlState`), so it survives a reload, can be shared and Back closes it; on the home page
   only an alert opens a trail, and `trail` alone or `view` alone open nothing. The link's `href` is the Trails page
   with that alert open, so a modified click (a new tab or window) lands there.
-- **Direct URL**: `/app/alertzero/trails?alert=<alertId>` opens the flyout for that alert, centered on its group
-  and with the alert marked in the group cards (`?trail=<batchExecutionId>` opens a batch without a focus alert).
+- **Direct URL**: `/app/alertzero/trails?alert=<alertId>` opens the flyout for that alert, fitted to its initial
+  target (the pipeline of its group's proposal when that is in progress, else its group; see Focus targets) and with
+  the alert marked in the group cards (`?trail=<batchExecutionId>` opens a batch without a focus alert: the first
+  proposal in progress, else the start of the trail).
 
 ### Known approximations
 

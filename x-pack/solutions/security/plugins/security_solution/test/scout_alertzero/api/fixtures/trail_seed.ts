@@ -34,6 +34,8 @@ export const PROPOSALS_INDEX_ALIAS = '.kibana-proposals';
  */
 export const BATCH_WORKFLOW_ID = 'system-security-floor-alert-triage-batch';
 export const CREATE_PROPOSAL_WORKFLOW_ID = 'system-create-alertzero-proposal';
+/** The workflow the batch's `classify_alerts` step runs; its steps hold the evidence. */
+export const ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-alert-analysis';
 /** The workflow of the review run of a proposal; the platform's proposal gate. */
 export const REVIEW_WORKFLOW_ID = 'system-create-proposal';
 export const CLOSE_ALERTS_ACTION_WORKFLOW_ID = 'system-alertzero-action-close-alerts-fp';
@@ -71,6 +73,8 @@ export interface SeedAlert {
   id: string;
   tags: string[];
   ruleName: string;
+  /** Extra `_source` fields, by their dotted ECS path (for the curated evidence fields). */
+  fields?: Record<string, string>;
 }
 
 /** Alerts as the trail reads them: id, tags, rule name, severity and timestamp. */
@@ -97,9 +101,10 @@ export const seedAlerts = async (
   });
   await esClient.bulk({
     refresh: 'wait_for',
-    operations: alerts.flatMap(({ id, tags, ruleName }) => [
+    operations: alerts.flatMap(({ id, tags, ruleName, fields }) => [
       { index: { _index: index, _id: id } },
       {
+        ...fields,
         '@timestamp': timestamp,
         'kibana.alert.workflow_tags': tags,
         'kibana.alert.workflow_status': 'open',
@@ -181,6 +186,11 @@ export interface SeedBatchInput {
   autonomy: string;
   confidenceFloor: number;
   verdicts: ClassifyVerdictSeed[];
+  /**
+   * The id of the classify run the `classify_alerts` step started (`seedClassifyRun` writes its
+   * steps). Without it the step records no child run, as a run that predates the field.
+   */
+  classifyExecutionId?: string;
 }
 
 /** The batch run and its `classify_alerts` step document, written as the engine writes them. */
@@ -195,6 +205,7 @@ export const seedBatchRun = async (
     autonomy,
     confidenceFloor,
     verdicts,
+    classifyExecutionId,
   }: SeedBatchInput
 ): Promise<void> => {
   const startedAt = new Date().toISOString();
@@ -244,6 +255,9 @@ export const seedBatchRun = async (
       spaceId,
       isTestRun: false,
       managed: true,
+      ...(classifyExecutionId === undefined
+        ? {}
+        : { state: { workflowId: ALERT_ANALYSIS_WORKFLOW_ID, executionId: classifyExecutionId } }),
       output: {
         verdicts: verdicts.map(
           ({ alertId, classification, confidenceScore, rationale, contributingFactors }) => ({
@@ -260,6 +274,136 @@ export const seedBatchRun = async (
         inconclusive_count: count('inconclusive'),
       },
     },
+  });
+};
+
+export interface SeedClassifyRunInput {
+  spaceId: string;
+  /** The classify run's id: the `executionId` the batch's `classify_alerts` step records. */
+  executionId: string;
+  /** The uid of the alert analysis workflow; see `readWorkflowUid`. */
+  workflowUid: string;
+  ruleId: string;
+  ruleName: string;
+  /** The alerts of the run: one related summary step record is written for each. */
+  alertIds: string[];
+}
+
+/**
+ * The `data.set` step records of an alert analysis (classify) run that hold the evidence, in the
+ * shapes of a real run (`docs/superpowers/fixtures/classify_run_evidence_steps.json`): the rule,
+ * prevalence, noise and close history of the rule's alerts, one related summary per alert, and a
+ * host and a user entity. Written as step documents only, with the workflow's own uid, as the
+ * engine writes them.
+ */
+export const seedClassifyRun = async (
+  esClient: Client,
+  { spaceId, executionId, workflowUid, ruleId, ruleName, alertIds }: SeedClassifyRunInput
+): Promise<void> => {
+  const startedAt = Date.now();
+  const steps: Array<{ stepId: string; output: Record<string, unknown> }> = [
+    {
+      stepId: 'get_close_history',
+      output: {
+        total_closed_alerts: '0',
+        false_positive_count: '0',
+        close_reasons_summary: [],
+        message: 'Found 0 closed alerts for same rule in the last 30d. ',
+      },
+    },
+    {
+      stepId: 'get_global_prevalence',
+      output: {
+        total_alerts: 4,
+        unique_sources: 1,
+        unique_actors: 1,
+        top_sources: [{ key: 'gke-prod-cluster-billing-api-7f3a', doc_count: 4 }],
+        message: 'Low prevalence: Rule is triggering across 1 unique source(s) during +- 24h. ',
+      },
+    },
+    {
+      stepId: 'set_noise_signal_values',
+      output: {
+        noise_signal_total_alerts: 4,
+        noise_signal_unique_sources: 1,
+        noise_signal_unique_actors: 1,
+      },
+    },
+    {
+      stepId: 'get_rule_metadata',
+      output: {
+        rule_id: ruleId,
+        metadata: {
+          rule_id: ruleId,
+          rule_name: ruleName,
+          rule_uuid: ruleId,
+          rule_description: ruleName,
+          rule_category: 'Custom Query Rule',
+          rule_type: 'query',
+          severity: 'high',
+          references: [],
+          threat_framework: '',
+          threats: [],
+        },
+        message: 'Fetched latest rule metadata from recent alerts.',
+      },
+    },
+    ...alertIds.map((alertId) => ({
+      stepId: 'build_related_summary',
+      output: {
+        related_summary: {
+          id: alertId,
+          count: 3,
+          summary: `${ruleName} [high] at 2026-11-30T15:24:25.921Z`,
+        },
+      },
+    })),
+    {
+      stepId: 'build_host_entity',
+      output: {
+        current_entity: {
+          id: 'host:gke-prod-cluster-billing-api-7f3a',
+          name: 'gke-prod-cluster-billing-api-7f3a',
+          type: 'host',
+        },
+      },
+    },
+    {
+      stepId: 'build_user_entity',
+      output: {
+        current_entity: {
+          id: 'user:liveness-probe@prod-billing-project.iam.gserviceaccount.com',
+          name: 'liveness-probe@prod-billing-project.iam.gserviceaccount.com',
+          type: 'user',
+        },
+      },
+    },
+  ];
+
+  await esClient.bulk({
+    refresh: 'wait_for',
+    operations: steps.flatMap(({ stepId, output }, index) => {
+      const id = `${executionId}-${index}-${stepId}`;
+      const stepStartedAt = new Date(startedAt + index).toISOString();
+      return [
+        { index: { _index: STEP_EXECUTIONS_INDEX, _id: id } },
+        {
+          id,
+          stepId,
+          stepType: 'data.set',
+          status: 'completed',
+          startedAt: stepStartedAt,
+          finishedAt: stepStartedAt,
+          workflowRunId: executionId,
+          workflowId: ALERT_ANALYSIS_WORKFLOW_ID,
+          workflowUid,
+          spaceId,
+          isTestRun: false,
+          managed: true,
+          output,
+        },
+      ];
+    }),
   });
 };
 

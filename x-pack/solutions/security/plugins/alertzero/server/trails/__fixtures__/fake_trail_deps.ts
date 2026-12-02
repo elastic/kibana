@@ -14,7 +14,11 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { Proposal } from '@kbn/proposals-common';
 import { ExecutionStatus } from '@kbn/workflows';
-import type { WorkflowExecutionDto, WorkflowExecutionListDto } from '@kbn/workflows';
+import type {
+  WorkflowExecutionDto,
+  WorkflowExecutionListDto,
+  WorkflowStepExecutionDto,
+} from '@kbn/workflows';
 import type { WatchWorkflowsManagementClient } from '../../services/watches/watch_workflows_management_client';
 import type { TrailDeps } from '../resolve_trail';
 
@@ -80,6 +84,20 @@ export const createFakeManagement = (executions: FakeExecution[] = []) => {
     getLatestWorkflowExecution: never('getLatestWorkflowExecution'),
     getLatestFinishedWorkflowExecution: never('getLatestFinishedWorkflowExecution'),
     getStepExecution: never('getStepExecution'),
+    getChildExecutionId: jest.fn(
+      async (
+        ..._args: Parameters<WatchWorkflowsManagementClient['getChildExecutionId']>
+      ): Promise<string | undefined> => {
+        throw new Error('getChildExecutionId is not faked');
+      }
+    ),
+    getStepRecords: jest.fn(
+      async (
+        ..._args: Parameters<WatchWorkflowsManagementClient['getStepRecords']>
+      ): Promise<WorkflowStepExecutionDto[]> => {
+        throw new Error('getStepRecords is not faked');
+      }
+    ),
     cancelAllActiveWorkflowExecutions: never('cancelAllActiveWorkflowExecutions'),
     updateWorkflow: never('updateWorkflow'),
     getWorkflowExecution: jest.fn(async (id: string): Promise<WorkflowExecutionDto | null> => {
@@ -205,7 +223,15 @@ export const alertDoc = (
     timestamp = '2026-11-20T09:00:00.000Z',
     ruleName = 'Suspicious PowerShell Download',
     severity = 'high',
-  }: { tags?: string[]; timestamp?: string; ruleName?: string; severity?: string } = {}
+    extraSource = {},
+  }: {
+    tags?: string[];
+    timestamp?: string;
+    ruleName?: string;
+    severity?: string;
+    /** More `_source` fields, flat or nested, as the alert document holds them. */
+    extraSource?: Record<string, unknown>;
+  } = {}
 ): { _id: string; _source: Record<string, unknown> } => ({
   _id: id,
   _source: {
@@ -213,6 +239,7 @@ export const alertDoc = (
     'kibana.alert.workflow_tags': tags,
     'kibana.alert.rule.name': ruleName,
     'kibana.alert.severity': severity,
+    ...extraSource,
   },
 });
 

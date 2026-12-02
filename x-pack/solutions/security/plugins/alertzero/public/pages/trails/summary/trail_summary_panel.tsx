@@ -45,6 +45,7 @@ export const TrailSummaryPanel: React.FC<TrailSummaryPanelProps> = ({ trail }) =
     startedAt,
     durationMs,
     earlierAttempts,
+    evidence,
     groups,
   } = explanation;
   const hasGroups = groups.length > 0;
@@ -154,6 +155,7 @@ export const TrailSummaryPanel: React.FC<TrailSummaryPanelProps> = ({ trail }) =
             floor={floor}
             run={run}
             investigationNode={group.investigation && nodesById.get(group.investigation.nodeId)}
+            evidence={evidence}
           />
         </EuiFlexItem>
       ))}

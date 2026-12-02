@@ -16,6 +16,7 @@ import {
   connect,
   creationNode,
   decisionNode,
+  evidenceNode,
   investigationNode,
   outcomeNode,
   proposalNode,
@@ -27,6 +28,7 @@ const NODES: Array<[string, TrailNode]> = [
   ['detection_rule', ruleNode()],
   ['alerts', alertsNode()],
   ['triage_batch', batchNode()],
+  ['evidence', evidenceNode()],
   ['classification', classificationNode([alertRef('a1')])],
   ['triage_decision', decisionNode('k', [alertRef('a1')])],
   ['investigation', investigationNode('inv-1')],
@@ -60,6 +62,7 @@ describe('getNodeContent details', () => {
     ['detection_rule', ruleNode(), ['ruleId', 'alerts']],
     ['alerts', alertsNode(), ['rule', 'severity', 'earlierAttempts']],
     ['triage_batch', batchNode(), ['status', 'duration', 'confidenceFloor', 'autonomy']],
+    ['evidence', evidenceNode(), []],
     ['investigation', investigationNode('i'), ['status', 'alerts']],
     ['proposal', proposalNode('p'), ['status', 'category', 'confidence', 'expires']],
     ['proposal_creation', creationNode('c'), ['status', 'started', 'duration', 'triggeredBy']],
@@ -67,6 +70,85 @@ describe('getNodeContent details', () => {
     ['outcome', outcomeNode('k', 'no_action'), ['alerts']],
   ])('the %s node shows its facts in this order', (_type, node, keys) => {
     expect(getNodeContent(node).details.map(({ key }) => key)).toEqual(keys);
+  });
+
+  describe('the evidence note', () => {
+    it('is titled Evidence, with the rule name under it and the prevalence as its one headline', () => {
+      const content = getNodeContent(evidenceNode());
+
+      expect(content.title).toBe('Evidence');
+      expect(content.subtitle).toBe('gcp processes');
+      expect(content.details).toEqual([]);
+      expect(content.notes).toEqual(['4 alerts, 1 source, 1 actor']);
+    });
+
+    it('has no details grid whatever the node holds', () => {
+      const node = evidenceNode();
+
+      expect(getNodeDetailCount(node)).toBe(0);
+      expect(getNodeContent(node).details).toEqual([]);
+      expect(getNodeContent({ ...node, details: { alerts: [], alertCount: 0 } }).details).toEqual(
+        []
+      );
+    });
+
+    it('words the headline in the singular for a count of one', () => {
+      const node = evidenceNode();
+      const content = getNodeContent({
+        ...node,
+        details: {
+          ...node.details,
+          alertCount: 1,
+          prevalence: { totalAlerts: 1, uniqueSources: 1, uniqueActors: 1, topSources: [] },
+        },
+      });
+
+      expect(content.notes).toEqual(['1 alert, 1 source, 1 actor']);
+    });
+
+    it('has no subtitle without a rule name, and says nothing it does not know', () => {
+      const node = evidenceNode();
+      const content = getNodeContent({
+        ...node,
+        details: { alerts: [], alertCount: 0 },
+      });
+
+      expect(content.subtitle).toBeUndefined();
+      expect(content.notes).toEqual([]);
+      expect(content.details).toEqual([]);
+    });
+
+    it('does not state a prevalence that has a count missing', () => {
+      const node = evidenceNode();
+      const prevalence = { totalAlerts: 4, uniqueSources: 1, topSources: [] };
+      const content = getNodeContent({
+        ...node,
+        details: { ...node.details, prevalence: prevalence as never },
+      });
+
+      expect(content.notes).toEqual([]);
+    });
+
+    it('reads unavailable: no fact of it is stated, whatever its details hold', () => {
+      const node = evidenceNode({
+        status: 'unavailable',
+        unavailableReason: 'evidence_unreadable',
+      });
+      const content = getNodeContent(node);
+
+      expect(content.title).toBe('Evidence');
+      expect(content.subtitle).toBeUndefined();
+      expect(content.details).toEqual([]);
+      expect(content.notes).toEqual([]);
+      expect(getNodeNoteCount(node)).toBe(0);
+    });
+
+    it('reserves the headline line exactly when the node states a prevalence', () => {
+      const node = evidenceNode();
+
+      expect(getNodeNoteCount(node)).toBe(1);
+      expect(getNodeNoteCount({ ...node, details: { alerts: [], alertCount: 0 } })).toBe(0);
+    });
   });
 
   describe('the proposal creation card', () => {
@@ -298,8 +380,8 @@ describe('getNodeContent notes', () => {
     );
   });
 
-  it('has no notes on any other node type', () => {
-    NODES.filter(([type]) => type !== 'proposal').forEach(([, node]) => {
+  it('has no notes on any other node type, but the evidence card, which has its prevalence', () => {
+    NODES.filter(([type]) => type !== 'proposal' && type !== 'evidence').forEach(([, node]) => {
       expect(getNodeContent(node).notes).toEqual([]);
       expect(getNodeNoteCount(node)).toBe(0);
     });

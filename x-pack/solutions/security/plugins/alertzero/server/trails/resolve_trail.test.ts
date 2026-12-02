@@ -9,6 +9,7 @@ import type { Trail, TrailNode, TrailResolution } from '@kbn/alertzero-common';
 import type { MetadataFieldValue } from '@kbn/agent-builder-common';
 import { ProposalLookupTruncatedError } from '@kbn/proposals-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
+import type { WorkflowStepExecutionDto } from '@kbn/workflows';
 import {
   alertDoc,
   conversationRecord,
@@ -28,6 +29,12 @@ import {
   coverageReviewExecution,
 } from './__fixtures__/proposal_creation_fixtures';
 import { resolveTrail } from './resolve_trail';
+import { readEvidence } from './readers/evidence_reader';
+
+jest.mock('./readers/evidence_reader', () => {
+  const actual = jest.requireActual('./readers/evidence_reader');
+  return { ...actual, readEvidence: jest.fn(actual.readEvidence) };
+});
 
 const MINTED_TAGS = ['az:false_positive', 'az:proposal:p1', 'az:triage_investigation:conv-1'];
 
@@ -97,6 +104,41 @@ const onlyNode = <T extends TrailNode['type']>(trail: Trail, type: T): NodeOf<T>
   return nodes[0];
 };
 
+const CLASSIFY_RUN_ID = 'classify-run-1';
+
+const dataSet = (stepId: string, output: WorkflowStepExecutionDto['output']) =>
+  ({ stepId, stepType: 'data.set', output }) as WorkflowStepExecutionDto;
+
+/** The classify run's recorded steps for alerts `a1` and `a2`, in the shapes of a real run. */
+const evidenceStepRecords = (): WorkflowStepExecutionDto[] => [
+  dataSet('get_rule_metadata', {
+    rule_id: 'rule-1',
+    metadata: { rule_name: 'gcp processes', severity: 'high', rule_type: 'query' },
+  }),
+  dataSet('get_global_prevalence', {
+    total_alerts: 4,
+    unique_sources: 1,
+    unique_actors: 1,
+    top_sources: [{ key: 'gke-prod-1', doc_count: 4 }],
+  }),
+  dataSet('build_related_summary', { related_summary: { id: 'a1', count: 3, summary: 'three' } }),
+  dataSet('build_related_summary', { related_summary: { id: 'a2', count: 0 } }),
+];
+
+/** Makes the classify run of the batch readable, with its recorded steps. */
+const recordClassifyRun = (
+  fake: ReturnType<typeof createFakeTrailDeps>,
+  records: WorkflowStepExecutionDto[] = evidenceStepRecords()
+): void => {
+  fake.management.getChildExecutionId.mockResolvedValue(CLASSIFY_RUN_ID);
+  fake.management.getStepRecords.mockResolvedValue(records);
+};
+
+const searchedSourceFields = (fake: ReturnType<typeof createFakeTrailDeps>): string[] => {
+  const [params] = fake.esClient.search.mock.calls[0];
+  return (params as { _source: string[] })._source;
+};
+
 describe('resolveTrail', () => {
   it('builds a trail from the execution, step output, alerts, investigations, proposals and reviews', async () => {
     const { deps } = createFakeTrailDeps(mintedScenario());
@@ -113,6 +155,7 @@ describe('resolveTrail', () => {
       'connector',
       'triage_batch',
       'connector',
+      'evidence',
       'classification',
       'connector',
       'triage_decision',
@@ -504,6 +547,7 @@ describe('resolveTrail', () => {
         'detection_rule',
         'alerts',
         'triage_batch',
+        'evidence',
         'classification',
         'triage_decision',
         'investigation',
@@ -755,6 +799,223 @@ describe('resolveTrail', () => {
           fake.deps.request
         );
       });
+    });
+  });
+
+  describe('evidence', () => {
+    beforeEach(() => {
+      jest.mocked(readEvidence).mockClear();
+    });
+
+    const MINTED_ALERTS = [
+      alertDoc('a1', {
+        tags: MINTED_TAGS,
+        extraSource: { 'event.code': '4688', 'host.name': 'web-1', 'event.category': ['process'] },
+      }),
+      alertDoc('a2', {
+        tags: MINTED_TAGS,
+        severity: 'low',
+        extraSource: { user: { name: 'alice' } },
+      }),
+    ];
+    const evidenceScenario = (overrides: FakeDepsOptions = {}): FakeDepsOptions =>
+      mintedScenario({ alerts: MINTED_ALERTS, ...overrides });
+    const statusOverride = (status: ExecutionStatus): FakeDepsOptions => {
+      const [batch, ...others] = mintedScenario().executions ?? [];
+      return evidenceScenario({ executions: [{ ...batch, status }, ...others] });
+    };
+
+    it('draws the evidence of the classify run, with the curated fields and related counts per alert', async () => {
+      const fake = createFakeTrailDeps(evidenceScenario());
+      recordClassifyRun(fake);
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      expect(onlyNode(trail, 'evidence')).toEqual({
+        id: 'evidence',
+        type: 'evidence',
+        status: 'completed',
+        title: 'Evidence',
+        details: {
+          rule: { name: 'gcp processes', severity: 'high', type: 'query' },
+          prevalence: {
+            totalAlerts: 4,
+            uniqueSources: 1,
+            uniqueActors: 1,
+            topSources: [{ name: 'gke-prod-1', alerts: 4 }],
+          },
+          alerts: [
+            {
+              alertId: 'a1',
+              fields: [
+                { key: 'event_code', value: '4688' },
+                { key: 'event_category', value: 'process' },
+                { key: 'host_name', value: 'web-1' },
+              ],
+              relatedCount: 3,
+              relatedSummary: 'three',
+            },
+            { alertId: 'a2', fields: [{ key: 'user_name', value: 'alice' }], relatedCount: 0 },
+          ],
+          alertCount: 2,
+        },
+      });
+      const connectors = trail.nodes.flatMap((node) =>
+        node.type === 'connector' ? [node.details] : []
+      );
+      // The note hangs off the batch by one context edge and has no connector node.
+      expect(trail.edges.filter(({ kind }) => kind === 'context')).toEqual([
+        {
+          id: 'batch--context--evidence',
+          source: 'batch',
+          target: 'evidence',
+          kind: 'context',
+          state: 'completed',
+        },
+      ]);
+      expect(
+        connectors.some(({ sourceId, targetId }) => [sourceId, targetId].includes('evidence'))
+      ).toBe(false);
+      expect(
+        connectors
+          .filter(({ linkKind }) => linkKind === 'classified_as')
+          .map(({ sourceId }) => sourceId)
+      ).toEqual(['batch']);
+    });
+
+    it('reads the classify run and the alert fields once, with the alert read the trail already makes', async () => {
+      const fake = createFakeTrailDeps(evidenceScenario());
+      recordClassifyRun(fake);
+
+      await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps);
+
+      expect(readEvidence).toHaveBeenCalledTimes(1);
+      expect(fake.management.getChildExecutionId).toHaveBeenCalledTimes(1);
+      expect(fake.management.getChildExecutionId).toHaveBeenCalledWith(
+        expect.objectContaining({ workflowExecutionId: 'batch-1', stepId: 'classify_alerts' }),
+        'default',
+        fake.deps.request
+      );
+      expect(fake.management.getStepRecords).toHaveBeenCalledTimes(1);
+      expect(fake.esClient.search).toHaveBeenCalledTimes(1);
+      expect(searchedSourceFields(fake)).toEqual(
+        expect.arrayContaining(['kibana.alert.workflow_tags', 'event.code', 'cloud.region'])
+      );
+    });
+
+    it('reads the evidence while the alerts are read, not before or after them', async () => {
+      const fake = createFakeTrailDeps(evidenceScenario());
+      let releaseEvidence: (executionId: string | undefined) => void = () => undefined;
+      fake.management.getChildExecutionId.mockReturnValue(
+        new Promise<string | undefined>((resolve) => {
+          releaseEvidence = resolve;
+        })
+      );
+      fake.management.getStepRecords.mockResolvedValue(evidenceStepRecords());
+
+      const pending = resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps);
+      for (let turn = 0; turn < 50 && fake.esClient.search.mock.calls.length === 0; turn++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      // The evidence read has not returned, and the alerts were read all the same.
+      expect(fake.management.getChildExecutionId).toHaveBeenCalledTimes(1);
+      expect(fake.esClient.search).toHaveBeenCalledTimes(1);
+
+      releaseEvidence(CLASSIFY_RUN_ID);
+      expect(onlyNode(trailOf(await pending), 'evidence').status).toBe('completed');
+    });
+
+    it.each<[string, ExecutionStatus]>([
+      ['running', ExecutionStatus.RUNNING],
+      ['failed', ExecutionStatus.FAILED],
+      ['cancelled', ExecutionStatus.CANCELLED],
+      ['skipped', ExecutionStatus.SKIPPED],
+    ])(
+      'a %s batch reads no evidence and no alert fields, and has no evidence node',
+      async (_name, status) => {
+        const fake = createFakeTrailDeps(statusOverride(status));
+        recordClassifyRun(fake);
+
+        const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+        expect(readEvidence).not.toHaveBeenCalled();
+        expect(fake.management.getChildExecutionId).not.toHaveBeenCalled();
+        expect(fake.management.getStepRecords).not.toHaveBeenCalled();
+        expect(searchedSourceFields(fake)).not.toContain('event.code');
+        expect(trail.nodes.some(({ type }) => type === 'evidence')).toBe(false);
+      }
+    );
+
+    it('a readEvidence that throws never fails the trail: the node is unavailable and the throw is logged', async () => {
+      const fake = createFakeTrailDeps(evidenceScenario());
+      jest.mocked(readEvidence).mockRejectedValueOnce(new Error('boom'));
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      expect(onlyNode(trail, 'evidence')).toMatchObject({
+        status: 'unavailable',
+        unavailableReason: 'evidence_unreadable',
+      });
+      expect(fake.deps.logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
+      // The rest of the trail is intact, and the classification still hangs off the batch, and the note keeps its edge.
+      expect(onlyNode(trail, 'classification').details.alertCount).toBe(2);
+      expect(trail.edges.filter(({ kind }) => kind === 'context')).toHaveLength(1);
+      expect(onlyNode(trail, 'review').status).toBe('in_progress');
+    });
+
+    it('a classify run that was never recorded is an unavailable node, and the trail is intact', async () => {
+      const fake = createFakeTrailDeps(evidenceScenario());
+      fake.management.getChildExecutionId.mockResolvedValue(undefined);
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      expect(onlyNode(trail, 'evidence')).toMatchObject({
+        status: 'unavailable',
+        unavailableReason: 'evidence_not_recorded',
+      });
+      expect(fake.management.getStepRecords).not.toHaveBeenCalled();
+      expect(onlyNode(trail, 'classification').status).toBe('completed');
+    });
+
+    it('a classify run the viewer may not read is unavailable, and the alert fields are not shown', async () => {
+      const fake = createFakeTrailDeps(evidenceScenario());
+      fake.management.getChildExecutionId.mockRejectedValue(
+        Object.assign(new Error('Forbidden'), { statusCode: 403 })
+      );
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      expect(onlyNode(trail, 'evidence')).toMatchObject({
+        status: 'unavailable',
+        unavailableReason: 'evidence_unreadable',
+        details: { alerts: [], alertCount: 2 },
+      });
+      expect(onlyNode(trail, 'proposal').status).toBe('in_progress');
+    });
+
+    it('a completed batch whose alerts are all gone has an evidence node with no alerts', async () => {
+      const fake = createFakeTrailDeps(evidenceScenario({ alerts: [] }));
+      recordClassifyRun(fake);
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      expect(onlyNode(trail, 'evidence')).toMatchObject({
+        status: 'completed',
+        details: { alerts: [], alertCount: 0 },
+      });
+    });
+
+    it('an alert that is gone from the alerts index is not listed, and one with no curated fields has none', async () => {
+      const fake = createFakeTrailDeps(
+        evidenceScenario({ alerts: [alertDoc('a2', { tags: MINTED_TAGS })] })
+      );
+      recordClassifyRun(fake);
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      const { details } = onlyNode(trail, 'evidence');
+      expect(details.alerts.map(({ alertId, fields }) => [alertId, fields])).toEqual([['a2', []]]);
+      expect(details.alertCount).toBe(1);
     });
   });
 

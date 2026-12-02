@@ -12,6 +12,8 @@ import {
   ALERTZERO_TRAIL_BATCH_URL,
   TRAIL_CONNECTOR_KINDS,
   TRAIL_CONNECTOR_KIND_BY_LINK,
+  TRAIL_EVIDENCE_BOUNDS,
+  TRAIL_EVIDENCE_FIELDS,
   TRAIL_EXECUTION_TEXT_MAX_LENGTH,
   TRAIL_NODE_UNAVAILABLE_DETAIL_MAX_LENGTH,
   TRAIL_NODE_UNAVAILABLE_REASONS,
@@ -19,7 +21,7 @@ import {
   buildTrailAlertUrl,
   buildTrailBatchUrl,
 } from '..';
-import type { TrailEdgeKind } from '..';
+import type { TrailEdgeKind, TrailEvidenceAlert, TrailLinkKind } from '..';
 
 describe('trail constants', () => {
   it('builds url-encoded batch and alert urls', () => {
@@ -51,7 +53,7 @@ describe('trail connector kinds', () => {
   });
 
   it('maps every link kind to a connector kind', () => {
-    const expected: Record<TrailEdgeKind, string> = {
+    const expected: Record<TrailLinkKind, string> = {
       raised: 'detection',
       triaged_in: 'execution',
       reviewed_by: 'execution',
@@ -71,6 +73,12 @@ describe('trail connector kinds', () => {
       expect(TRAIL_CONNECTOR_KINDS).toContain(kind)
     );
   });
+
+  it('has no connector kind for the context edge of a note', () => {
+    const contextKind: TrailEdgeKind = 'context';
+
+    expect(Object.keys(TRAIL_CONNECTOR_KIND_BY_LINK)).not.toContain(contextKind);
+  });
 });
 
 describe('trail node unavailable reasons', () => {
@@ -80,6 +88,9 @@ describe('trail node unavailable reasons', () => {
     expect([...codes].sort()).toEqual([
       'creation_not_found',
       'creation_unreadable',
+      'evidence_not_found',
+      'evidence_not_recorded',
+      'evidence_unreadable',
       'investigation_not_found',
       'investigation_not_loaded',
       'investigation_unreadable',
@@ -103,5 +114,42 @@ describe('trail node unavailable reasons', () => {
 
   it('bounds the text copied from an execution onto a node to 128 characters', () => {
     expect(TRAIL_EXECUTION_TEXT_MAX_LENGTH).toBe(128);
+  });
+});
+
+describe('trail evidence', () => {
+  it('pins the bounds', () => {
+    expect({ ...TRAIL_EVIDENCE_BOUNDS }).toEqual({
+      maxAlerts: 100,
+      maxFieldsPerAlert: 10,
+      maxValueLength: 120,
+      maxTopSources: 5,
+      maxCloseReasons: 5,
+      maxEntities: 10,
+    });
+  });
+
+  it('curates ten alert fields, in order, each key and field used once', () => {
+    expect(TRAIL_EVIDENCE_FIELDS.map(({ key, field }) => [key, field])).toEqual([
+      ['event_code', 'event.code'],
+      ['event_action', 'event.action'],
+      ['event_category', 'event.category'],
+      ['user_name', 'user.name'],
+      ['host_name', 'host.name'],
+      ['process_executable', 'process.executable'],
+      ['process_command_line', 'process.command_line'],
+      ['source_ip', 'source.ip'],
+      ['cloud_provider', 'cloud.provider'],
+      ['cloud_region', 'cloud.region'],
+    ]);
+    expect(new Set(TRAIL_EVIDENCE_FIELDS.map(({ key }) => key)).size).toBe(10);
+    expect(new Set(TRAIL_EVIDENCE_FIELDS.map(({ field }) => field)).size).toBe(10);
+    expect(TRAIL_EVIDENCE_FIELDS).toHaveLength(TRAIL_EVIDENCE_BOUNDS.maxFieldsPerAlert);
+  });
+
+  it('allows an alert entry with only an id and no fields', () => {
+    const alert: TrailEvidenceAlert = { alertId: 'a1', fields: [] };
+
+    expect(alert).toEqual({ alertId: 'a1', fields: [] });
   });
 });

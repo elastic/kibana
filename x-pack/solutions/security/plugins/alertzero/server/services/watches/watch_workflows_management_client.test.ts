@@ -198,6 +198,155 @@ describe('WatchWorkflowsManagementClientImpl', () => {
     });
   });
 
+  describe('getChildExecutionId', () => {
+    const setup = (results: unknown[]) => {
+      const searchStepExecutions = jest.fn().mockResolvedValue({ results, total: results.length });
+      const client = new WatchWorkflowsManagementClientImpl({
+        searchStepExecutions,
+      } as unknown as NonNullable<WorkflowsServerPluginSetup['management']>);
+      return { client, searchStepExecutions };
+    };
+    const params = {
+      workflowId: 'system-security-floor-alert-triage-batch',
+      workflowExecutionId: '6621e532-10f6-404a-aff0-5c7e1de3ab07',
+      stepId: 'classify_alerts',
+    };
+    // The batch's `classify_alerts` record as captured from a real run (output left out).
+    const batchClassifyRecord = {
+      stepId: 'classify_alerts',
+      stepType: 'workflow.execute',
+      status: 'completed',
+      workflowRunId: '6621e532-10f6-404a-aff0-5c7e1de3ab07',
+      workflowId: 'system-security-floor-alert-triage-batch',
+      state: {
+        workflowId: 'system-security-alert-analysis',
+        executionId: '2bdf5aae-392f-4001-9e7a-08d49694e2e3',
+        startedAt: '2026-11-30T15:28:43.239Z',
+        __inputRecorded: true,
+      },
+    };
+
+    it('searches the workflow.execute record of the step in the one execution, reading its state', async () => {
+      const { client, searchStepExecutions } = setup([]);
+      const request = httpServerMock.createKibanaRequest();
+      await client.getChildExecutionId(params, 'space', request);
+      expect(searchStepExecutions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          request,
+          workflowId: params.workflowId,
+          stepId: 'classify_alerts',
+          stepType: 'workflow.execute',
+          workflowExecutionIds: [params.workflowExecutionId],
+          sourceIncludes: expect.arrayContaining(['state']),
+        }),
+        'space'
+      );
+    });
+
+    it('returns the id of the child execution from the real batch record', async () => {
+      const { client } = setup([batchClassifyRecord]);
+      await expect(
+        client.getChildExecutionId(params, 'space', httpServerMock.createKibanaRequest())
+      ).resolves.toBe('2bdf5aae-392f-4001-9e7a-08d49694e2e3');
+    });
+
+    it('returns the first record that has an id, skipping wrapper records', async () => {
+      const { client } = setup([
+        { stepId: 'classify_alerts', state: { attempt: 0 } },
+        { stepId: 'classify_alerts', state: null },
+        batchClassifyRecord,
+      ]);
+      await expect(
+        client.getChildExecutionId(params, 'space', httpServerMock.createKibanaRequest())
+      ).resolves.toBe('2bdf5aae-392f-4001-9e7a-08d49694e2e3');
+    });
+
+    it('is undefined when there is no record', async () => {
+      const { client } = setup([]);
+      await expect(
+        client.getChildExecutionId(params, 'space', httpServerMock.createKibanaRequest())
+      ).resolves.toBeUndefined();
+    });
+
+    it('is undefined for a wrapper record whose state has no execution id', async () => {
+      const { client } = setup([{ stepId: 'classify_alerts', state: { attempt: 0 } }]);
+      await expect(
+        client.getChildExecutionId(params, 'space', httpServerMock.createKibanaRequest())
+      ).resolves.toBeUndefined();
+    });
+
+    it('is undefined for a record with a null state or no state', async () => {
+      const { client } = setup([{ stepId: 'classify_alerts', state: null }, { stepId: 'x' }]);
+      await expect(
+        client.getChildExecutionId(params, 'space', httpServerMock.createKibanaRequest())
+      ).resolves.toBeUndefined();
+    });
+
+    it.each([[42], [null], [{ id: 'x' }], [''], [['a']]])(
+      'is undefined when the execution id is not a non-empty string (%p)',
+      async (executionId) => {
+        const { client } = setup([{ stepId: 'classify_alerts', state: { executionId } }]);
+        await expect(
+          client.getChildExecutionId(params, 'space', httpServerMock.createKibanaRequest())
+        ).resolves.toBeUndefined();
+      }
+    );
+  });
+
+  describe('getStepRecords', () => {
+    const setup = (results: unknown[]) => {
+      const searchStepExecutions = jest.fn().mockResolvedValue({ results, total: results.length });
+      const client = new WatchWorkflowsManagementClientImpl({
+        searchStepExecutions,
+      } as unknown as NonNullable<WorkflowsServerPluginSetup['management']>);
+      return { client, searchStepExecutions };
+    };
+    const params = {
+      workflowId: 'system-security-alert-analysis',
+      workflowExecutionId: '2bdf5aae-392f-4001-9e7a-08d49694e2e3',
+      stepIds: ['get_rule_metadata', 'build_host_entity'],
+      sourceIncludes: ['stepId', 'stepType', 'output'],
+      size: 120,
+    };
+
+    it('searches the step ids as an array within the one run, with the given fields and size', async () => {
+      const { client, searchStepExecutions } = setup([]);
+      const request = httpServerMock.createKibanaRequest();
+      await client.getStepRecords(params, 'space', request);
+      expect(searchStepExecutions).toHaveBeenCalledWith(
+        {
+          request,
+          workflowId: 'system-security-alert-analysis',
+          stepId: ['get_rule_metadata', 'build_host_entity'],
+          workflowExecutionIds: ['2bdf5aae-392f-4001-9e7a-08d49694e2e3'],
+          sourceIncludes: ['stepId', 'stepType', 'output'],
+          page: 1,
+          size: 120,
+        },
+        'space'
+      );
+    });
+
+    it('returns every record, keeping several per step id', async () => {
+      const records = [
+        { stepId: 'get_rule_metadata', stepType: 'data.set', output: { a: 1 } },
+        { stepId: 'get_rule_metadata', stepType: 'timeout', output: null },
+        { stepId: 'build_host_entity', stepType: 'data.set', output: { b: 2 } },
+      ];
+      const { client } = setup(records);
+      await expect(
+        client.getStepRecords(params, 'space', httpServerMock.createKibanaRequest())
+      ).resolves.toEqual(records);
+    });
+
+    it('is empty when there are no records', async () => {
+      const { client } = setup([]);
+      await expect(
+        client.getStepRecords(params, 'space', httpServerMock.createKibanaRequest())
+      ).resolves.toEqual([]);
+    });
+  });
+
   describe('searchExecutions', () => {
     it('searchExecutions passes workflowId term, startedAfter, sort and paging to searchExecutionsView with the request', async () => {
       const page = { results: [], total: 0, page: 2, size: 50 };

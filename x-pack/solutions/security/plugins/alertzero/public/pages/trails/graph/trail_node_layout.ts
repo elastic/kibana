@@ -6,6 +6,7 @@
  */
 
 import type { TrailNode } from '@kbn/alertzero-common';
+import { getEvidencePrevalenceLine } from './trail_evidence_headline';
 
 /*
  * Geometry of a trail node card. The card is drawn at exactly the height the layout reserves for it
@@ -15,6 +16,8 @@ import type { TrailNode } from '@kbn/alertzero-common';
 
 /** Width of a node card, as the entity card of the cloud graph. */
 export const NODE_WIDTH = 300;
+/** Width of a note card (the evidence note): narrower than a step card, as it is a side note. */
+export const NOTE_NODE_WIDTH = 260;
 /** Corner radius of the card, its icon box and the stacked ghost behind it. */
 export const NODE_BORDER_RADIUS = 12;
 /** Height of the card header: icon box, title and subtitle, status badge. */
@@ -47,6 +50,7 @@ const DETAIL_COUNTS: Readonly<Record<TrailNode['type'], number>> = {
   detection_rule: 2,
   alerts: 3,
   triage_batch: 4,
+  evidence: 0,
   classification: 0,
   triage_decision: 0,
   investigation: 2,
@@ -57,12 +61,20 @@ const DETAIL_COUNTS: Readonly<Record<TrailNode['type'], number>> = {
   connector: 0,
 };
 
+/** The node types drawn as a compact note card beside the spine, not as a step of it. */
+const NOTE_NODE_TYPES: ReadonlySet<TrailNode['type']> = new Set(['evidence']);
+
+/** Whether the node is drawn as a compact note card: no details grid, the badge only when unavailable. */
+export const isNoteNode = ({ type }: TrailNode): boolean => NOTE_NODE_TYPES.has(type);
+
 /** Cells in the details grid of a node: a function of its type only, so layout never depends on state. */
 export const getNodeDetailCount = (node: TrailNode): number =>
   Object.prototype.hasOwnProperty.call(DETAIL_COUNTS, node.type) ? DETAIL_COUNTS[node.type] : 0;
 
 /** Note lines a node can show under the grid, from its data only. */
 export const getNodeNoteCount = (node: TrailNode): number => {
+  // The headline of the evidence note: its prevalence, one line, only when the node states it.
+  if (node.type === 'evidence') return getEvidencePrevalenceLine(node) === undefined ? 0 : 1;
   if (node.type !== 'proposal') return 0;
   const { openedByEarlierBatch, otherAlertCount } = node.details;
   return [

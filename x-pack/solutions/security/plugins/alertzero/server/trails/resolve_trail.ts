@@ -7,6 +7,7 @@
 
 import type { ConversationPublicClient } from '@kbn/agent-builder-server';
 import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
+import { TRAIL_NODE_UNAVAILABLE_REASONS } from '@kbn/alertzero-common';
 import type { TrailResolution } from '@kbn/alertzero-common';
 import type { Proposal } from '@kbn/proposals-common';
 import type { WatchWorkflowsManagementClient } from '../services/watches/watch_workflows_management_client';
@@ -16,13 +17,16 @@ import type {
   ReviewRecord,
   TrailSource,
 } from './build_trail';
-import { buildTrail } from './build_trail';
+import { buildTrail, isBatchCompleted } from './build_trail';
 import type { TrailAlertInput } from './group_alerts';
 import { parseAlertTags } from './group_alerts';
-import { readAlerts } from './readers/alerts_reader';
+import type { AlertDocument } from './readers/alerts_reader';
+import { readAlertDocuments } from './readers/alerts_reader';
 import type { ClassifyOutput } from './readers/classify_output';
 import { classifiedAlertIds } from './readers/classify_output';
 import { readInvestigations } from './readers/conversations_reader';
+import type { EvidenceRecord } from './readers/evidence_reader';
+import { readEvidence } from './readers/evidence_reader';
 import {
   BatchExecutionForbiddenError,
   readBatchRun,
@@ -96,6 +100,21 @@ const readClassifyOutput = async (
   }
 };
 
+/** `readEvidence` does not throw; if it ever does, the trail still renders with the node unavailable. */
+const readEvidenceSafely = async (
+  batchExecutionId: string,
+  readerDeps: ExecutionReaderDeps
+): Promise<EvidenceRecord> => {
+  try {
+    return await readEvidence(batchExecutionId, readerDeps);
+  } catch (error) {
+    readerDeps.logger.warn(
+      `Trail: could not read the evidence of batch ${batchExecutionId}: ${error}`
+    );
+    return { status: 'unavailable', reason: TRAIL_NODE_UNAVAILABLE_REASONS.evidenceUnreadable };
+  }
+};
+
 /** Puts each alert's parsed verdict on it; an alert the step did not list gets none. */
 const withVerdicts = (
   alerts: TrailAlertInput[],
@@ -143,14 +162,22 @@ export const resolveTrail = async (
   }
   if (!run) return { kind: 'unavailable', reason: 'not_found' };
 
+  // Only a completed batch has evidence: its classify run and the curated alert fields are read,
+  // once, while the rest of the hops are read.
+  const withEvidence = isBatchCompleted(run.batch.status);
+  const evidenceRead = withEvidence ? readEvidenceSafely(batchExecutionId, readerDeps) : undefined;
+
   // The batch's alerts are the ones the classify step listed; when it has no output (still
   // running, failed, or listed nothing) the batch's inputs are the only record of them.
   const classified = await readClassifyOutput(batchExecutionId, readerDeps);
   const classifiedIds = classified ? classifiedAlertIds(classified) : [];
   const alertIds = classifiedIds.length > 0 ? classifiedIds : run.inputs.alertIds;
-  let readAlertInputs: TrailAlertInput[];
+  let alertDocuments: AlertDocument[];
   try {
-    readAlertInputs = await readAlerts(esClient, spaceId, alertIds);
+    // The one read of the batch's alerts; it also takes the curated evidence fields when needed.
+    alertDocuments = await readAlertDocuments(esClient, spaceId, alertIds, {
+      evidenceFields: withEvidence,
+    });
   } catch (error) {
     // Forbidden or a missing alerts index is a typed result; anything else is rethrown unchanged
     // and the route layer maps it to a 500.
@@ -158,7 +185,17 @@ export const resolveTrail = async (
     if (unavailable) return unavailable;
     throw error;
   }
-  const alerts = withVerdicts(readAlertInputs, classified);
+  const alerts = withVerdicts(
+    alertDocuments.map(({ alert }) => alert),
+    classified
+  );
+  const alertEvidenceFields = withEvidence
+    ? new Map(
+        alertDocuments.flatMap(({ alert, evidenceFields }) =>
+          evidenceFields === undefined ? [] : [[alert.id, evidenceFields] as const]
+        )
+      )
+    : undefined;
 
   // Only the latest chain of each alert is drawn, so only its latest ids are read.
   const parsedTags = alerts.map(({ tags }) => parseAlertTags(tags));
@@ -194,6 +231,8 @@ export const resolveTrail = async (
     proposals,
     reviews,
     creations,
+    evidence: await evidenceRead,
+    alertEvidenceFields,
     focusAlertId,
     earlierAttempts,
   };

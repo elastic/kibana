@@ -6,9 +6,9 @@
  */
 
 import React from 'react';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import type { Trail } from '@kbn/alertzero-common';
-import { forkedTrail } from '../graph/__fixtures__/trail_fixtures';
+import { evidenceNode, forkedTrail } from '../graph/__fixtures__/trail_fixtures';
 import { renderWithProviders } from '../graph/__fixtures__/render_with_providers';
 import { useTrailLinks } from '../graph/use_trail_links';
 import { TrailSummaryPanel } from './trail_summary_panel';
@@ -235,5 +235,53 @@ describe('TrailSummaryPanel', () => {
         'trailSummaryInvestigationLink-0'
       )
     ).toHaveAttribute('href', '/app/chat/inv-1');
+  });
+
+  describe('the evidence of the run', () => {
+    const withNode = (node: Trail['nodes'][number]): Trail => {
+      const trail = forkedTrail();
+      return { ...trail, nodes: [...trail.nodes, node] };
+    };
+
+    it('gives each group its own block, with the alerts of that group only', () => {
+      renderWithProviders(<TrailSummaryPanel trail={withNode(evidenceNode())} />);
+
+      [0, 1, 2].forEach((index) =>
+        expect(screen.getByTestId(`trailSummaryEvidence-${index}`)).toBeInTheDocument()
+      );
+      // forkedTrail: group 0 is a1 and a2, groups 1 and 2 are a3 and a4, which the node does not hold.
+      fireEvent.click(
+        within(screen.getByTestId('trailSummaryEvidence-0')).getByRole('button', {
+          name: 'Evidence considered',
+        })
+      );
+      expect(screen.getAllByTestId(/^evidenceFactsAlert-/)).toHaveLength(2);
+    });
+
+    it('gives no group a block when the trail has no evidence node', () => {
+      renderWithProviders(<TrailSummaryPanel trail={forkedTrail()} />);
+
+      expect(screen.queryByTestId(/^trailSummaryEvidence/)).not.toBeInTheDocument();
+    });
+
+    it('says in each group that unavailable evidence is unavailable', () => {
+      renderWithProviders(
+        <TrailSummaryPanel
+          trail={withNode(
+            evidenceNode({
+              status: 'unavailable',
+              unavailableReason: 'evidence_not_recorded',
+              details: { alerts: [], alertCount: 0 },
+            })
+          )}
+        />
+      );
+
+      [0, 1, 2].forEach((index) =>
+        expect(screen.getByTestId(`trailSummaryEvidenceUnavailable-${index}`)).toHaveTextContent(
+          'No evidence is recorded for this run'
+        )
+      );
+    });
   });
 });

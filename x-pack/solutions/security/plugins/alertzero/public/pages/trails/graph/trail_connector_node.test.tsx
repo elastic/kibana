@@ -109,6 +109,17 @@ describe('trail_connector_node', () => {
       expect(getPill()).toHaveStyleRule('border-style', 'dashed');
     });
 
+    it('has no hover rule: only the cards turn dashed and primary', () => {
+      renderPill(withStatus('completed'));
+
+      expect(getPill()).not.toHaveStyleRule('border-style', expect.anything(), {
+        target: ':hover',
+      });
+      expect(getPill()).not.toHaveStyleRule('border-color', expect.anything(), {
+        target: ':hover',
+      });
+    });
+
     it('pulses the border of an in progress connector only where animation is allowed', () => {
       renderPill(withStatus('in_progress'));
 

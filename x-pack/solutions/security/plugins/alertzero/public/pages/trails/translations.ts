@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { TRAIL_NODE_UNAVAILABLE_REASONS } from '@kbn/alertzero-common';
+import type { TrailLinkKind } from '@kbn/alertzero-common';
 
 export const PAGE_TITLE = i18n.translate('xpack.alertzero.trails.pageTitle', {
   defaultMessage: 'Trails',
@@ -229,7 +230,7 @@ export const GRAPH_CONNECTOR_LABELS = {
   raised: i18n.translate('xpack.alertzero.trails.graph.connector.raised', {
     defaultMessage: 'Raised',
   }),
-} as const;
+} as const satisfies Readonly<Record<Exclude<TrailLinkKind, 'classified_as'>, string>>;
 
 export const getGraphConnectorEvaluatedLabel = (floor: string): string =>
   i18n.translate('xpack.alertzero.trails.graph.connector.evaluatedFloor', {
@@ -326,6 +327,15 @@ export const GRAPH_UNAVAILABLE_REASON_LABELS = {
   proposals_unreadable: i18n.translate('xpack.alertzero.trails.graph.reason.proposalsUnreadable', {
     defaultMessage: 'The proposals could not be read',
   }),
+  evidence_not_recorded: i18n.translate('xpack.alertzero.trails.graph.reason.evidenceNotRecorded', {
+    defaultMessage: 'No evidence is recorded for this run',
+  }),
+  evidence_not_found: i18n.translate('xpack.alertzero.trails.graph.reason.evidenceNotFound', {
+    defaultMessage: 'The evidence was not found or you cannot access it',
+  }),
+  evidence_unreadable: i18n.translate('xpack.alertzero.trails.graph.reason.evidenceUnreadable', {
+    defaultMessage: 'The evidence could not be read',
+  }),
 } as const;
 
 /** The reason of an unavailable node as a sentence; a code this UI does not know is shown raw. */
@@ -365,6 +375,9 @@ export const GRAPH_NODE_TITLES = {
   }),
   triage_batch: i18n.translate('xpack.alertzero.trails.graph.node.triageBatch', {
     defaultMessage: 'Triage run',
+  }),
+  evidence: i18n.translate('xpack.alertzero.trails.graph.node.evidence', {
+    defaultMessage: 'Evidence',
   }),
   investigation: i18n.translate('xpack.alertzero.trails.graph.node.investigation', {
     defaultMessage: 'Investigation',
@@ -521,10 +534,40 @@ export const getGraphDurationLabel = (durationMs: number): string => {
   });
 };
 
+/** The close button of the inline panel over the canvas. */
+export const GRAPH_PANEL_CLOSE_LABEL = i18n.translate('xpack.alertzero.trails.graph.panel.close', {
+  defaultMessage: 'Close',
+});
+
+/** Switches the flyout from the graph to the Summary tab, which words the same facts. */
+export const GRAPH_PANEL_READ_IN_SUMMARY = i18n.translate(
+  'xpack.alertzero.trails.graph.panel.readInSummary',
+  { defaultMessage: 'Read in Summary' }
+);
+
 /** The accessible name of the graph region in the flyout. */
 export const GRAPH_REGION_LABEL = i18n.translate('xpack.alertzero.trails.graph.regionLabel', {
   defaultMessage: 'Trail graph',
 });
+
+/** The names of the focus targets the graph can jump between (the toolbar button and the Space key). */
+export const GRAPH_FOCUS_LABELS = {
+  alertGroup: i18n.translate('xpack.alertzero.trails.graph.focus.alertGroup', {
+    defaultMessage: "Opened alert's group",
+  }),
+  origin: i18n.translate('xpack.alertzero.trails.graph.focus.origin', {
+    defaultMessage: 'Start of the trail',
+  }),
+  proposalPending: i18n.translate('xpack.alertzero.trails.graph.focus.proposalPending', {
+    defaultMessage: 'Proposal awaiting a decision',
+  }),
+  proposalExecuting: i18n.translate('xpack.alertzero.trails.graph.focus.proposalExecuting', {
+    defaultMessage: 'Proposal action running',
+  }),
+  proposalInProgress: i18n.translate('xpack.alertzero.trails.graph.focus.proposalInProgress', {
+    defaultMessage: 'Proposal in progress',
+  }),
+} as const;
 
 export const GRAPH_SEVERITY_LABELS = {
   critical: i18n.translate('xpack.alertzero.trails.graph.severity.critical', {

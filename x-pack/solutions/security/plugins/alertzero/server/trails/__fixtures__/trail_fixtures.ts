@@ -12,6 +12,7 @@ import type {
   ProposalSummary,
   TrailSource,
 } from '../build_trail';
+import type { EvidenceRecord } from '../readers/evidence_reader';
 
 /**
  * Hand-written from the floor alert triage batch and review workflows. A minted proposal tags its
@@ -70,6 +71,30 @@ const ownInvestigation = (executionId = BATCH_ID): InvestigationRecord => ({
 
 const MINTED_TAGS = ['az:false_positive', 'az:proposal:p1', 'az:triage_investigation:conv-1'];
 
+/**
+ * What the classify run recorded, as the evidence reader returns it (the shapes of the real run
+ * `6621e532…`): the rule, prevalence, noise and entities, and three related alerts for `a1`.
+ */
+export const okEvidence = (
+  overrides: Partial<Extract<EvidenceRecord, { status: 'ok' }>> = {}
+): EvidenceRecord => ({
+  status: 'ok',
+  details: {
+    rule: { name: 'gcp processes', severity: 'high', type: 'query' },
+    prevalence: {
+      totalAlerts: 4,
+      uniqueSources: 1,
+      uniqueActors: 1,
+      topSources: [{ name: 'gke-prod-cluster-billing-api-7f3a', alerts: 4 }],
+    },
+    noise: { totalAlerts: 4, uniqueSources: 1, uniqueActors: 1 },
+    closeHistory: { totalClosed: 0, falsePositives: 0 },
+    entities: [{ id: 'host:gke-prod-1', name: 'gke-prod-1', type: 'host' }],
+  },
+  related: new Map([['a1', { count: 3, summary: 'three alerts on the same host' }]]),
+  ...overrides,
+});
+
 /** Two confident false positives that minted proposal `p1`; the review is waiting for a human. */
 export const mintedProposal: TrailSource = {
   batch: batch(),
@@ -77,6 +102,17 @@ export const mintedProposal: TrailSource = {
   investigations: new Map([['conv-1', ownInvestigation()]]),
   proposals: new Map([['p1', { status: 'ok', proposal: proposal() }]]),
   reviews: new Map([['review-1', { status: 'ok', executionStatus: 'waiting_for_input' }]]),
+  evidence: okEvidence(),
+  alertEvidenceFields: new Map([
+    ['a1', [{ key: 'event_code', value: '4688' }]],
+    [
+      'a2',
+      [
+        { key: 'event_code', value: '4624' },
+        { key: 'host_name', value: 'web-1' },
+      ],
+    ],
+  ]),
   focusAlertId: 'a1',
 };
 

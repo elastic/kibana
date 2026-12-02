@@ -52,6 +52,8 @@ export const getNodeStyle = (node: TrailNode): NodeStyle => {
       return { icon: 'bell', color: 'danger' };
     case 'triage_batch':
       return { icon: 'play', color: 'primary' };
+    case 'evidence':
+      return { icon: 'documents', color: 'accentSecondary' };
     case 'classification': {
       const { verdict } = node.details;
       return hasKey(VERDICT_COLORS, verdict)

@@ -39,7 +39,10 @@ import {
   labelOrRaw,
 } from '../translations';
 import { getVerdictBadgeColor } from '../trail_shared';
-import type { ExplanationGroup, TrailExplanation } from './trail_explanation';
+import { EvidenceFacts } from './evidence_facts';
+import { EVIDENCE_TITLE } from './evidence_translations';
+import { isNotRecordedReason } from './trail_explanation';
+import type { ExplanationEvidence, ExplanationGroup, TrailExplanation } from './trail_explanation';
 import {
   SUMMARY_DETAILS_ALERTS_TITLE,
   SUMMARY_DETAILS_BUTTON,
@@ -84,6 +87,8 @@ interface TrailSummaryGroupProps {
   run?: TrailSummaryRunDetails;
   /** The node behind `group.investigation`, for its link. */
   investigationNode?: TrailNode;
+  /** What the run recorded of the evidence the classifier was given; unset when the trail has none. */
+  evidence?: ExplanationEvidence;
 }
 
 /** A rationale longer than this can be expanded; a shorter one is always shown whole. */
@@ -251,6 +256,66 @@ const Why: React.FC<{ group: ExplanationGroup; index: number }> = ({
   );
 };
 
+/**
+ * What the classifier was given, collapsed. Its facts mount on the first opening. Evidence that is
+ * not there says so in one line: a never-recorded run neutrally, any other reason as a failed read.
+ */
+const EvidenceConsidered: React.FC<{
+  evidence: ExplanationEvidence;
+  alertIds: string[];
+  index: number;
+  getAlertHref: (alertId: string) => string | undefined;
+}> = ({ evidence, alertIds, index, getAlertHref }) => {
+  const accordionId = useGeneratedHtmlId({ prefix: 'trailSummaryEvidence' });
+  const [hasOpened, setHasOpened] = useState(false);
+  const { status, details, reason = 'unknown', detail } = evidence;
+
+  if (status !== 'ok' || !details) {
+    return (
+      <EuiFlexGroup
+        gutterSize="xs"
+        alignItems="center"
+        responsive={false}
+        data-test-subj={`trailSummaryEvidenceUnavailable-${index}`}
+      >
+        {isNotRecordedReason(reason) ? null : (
+          <EuiFlexItem grow={false}>
+            <EuiIcon
+              type="warning"
+              color="warning"
+              size="s"
+              aria-hidden="true"
+              data-test-subj={`trailSummaryEvidenceWarning-${index}`}
+            />
+          </EuiFlexItem>
+        )}
+        <EuiFlexItem>
+          <EuiText size="s" color="subdued">
+            <strong>{EVIDENCE_TITLE}</strong> {getGraphUnavailableReason(reason, detail)}
+          </EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    );
+  }
+
+  return (
+    <EuiAccordion
+      id={accordionId}
+      buttonContent={EVIDENCE_TITLE}
+      initialIsOpen={false}
+      onToggle={(isOpen) => {
+        if (isOpen) setHasOpened(true);
+      }}
+      paddingSize="s"
+      data-test-subj={`trailSummaryEvidence-${index}`}
+    >
+      {hasOpened ? (
+        <EvidenceFacts details={details} alertIds={alertIds} getAlertHref={getAlertHref} />
+      ) : null}
+    </EuiAccordion>
+  );
+};
+
 /** One block of the Summary: what the system concluded for a group of alerts, why, and what is next. */
 export const TrailSummaryGroup: React.FC<TrailSummaryGroupProps> = ({
   group,
@@ -258,6 +323,7 @@ export const TrailSummaryGroup: React.FC<TrailSummaryGroupProps> = ({
   floor,
   run,
   investigationNode,
+  evidence,
 }) => {
   const { euiTheme } = useEuiTheme();
   const detailsId = useGeneratedHtmlId({ prefix: 'trailSummaryDetails' });
@@ -285,6 +351,7 @@ export const TrailSummaryGroup: React.FC<TrailSummaryGroupProps> = ({
   // The mint/join line belongs to a decision that is still awaited; a decided group has moved on.
   const isAwaitingDecision =
     meaning.kind === 'awaiting_decision' || meaning.kind === 'awaiting_expired';
+  const hasWhy = group.reasons.length > 0 || Boolean(group.rationale);
   // When the result is unavailable, its line already names the proposal's reason: the notice is for the other hops.
   const hasUnreadableNotice = unavailable.some(
     ({ hop }) => !(meaning.kind === 'unavailable' && hop === 'proposal')
@@ -386,9 +453,30 @@ export const TrailSummaryGroup: React.FC<TrailSummaryGroupProps> = ({
           </EuiFlexItem>
         ) : null}
 
-        {group.reasons.length > 0 || group.rationale ? (
+        {hasWhy || evidence ? (
           <EuiFlexItem>
-            <Why group={group} index={index} />
+            <EuiFlexGroup
+              direction="column"
+              gutterSize="s"
+              responsive={false}
+              data-test-subj={`trailSummaryWhyArea-${index}`}
+            >
+              {hasWhy ? (
+                <EuiFlexItem>
+                  <Why group={group} index={index} />
+                </EuiFlexItem>
+              ) : null}
+              {evidence ? (
+                <EuiFlexItem>
+                  <EvidenceConsidered
+                    evidence={evidence}
+                    alertIds={group.evidenceAlertIds}
+                    index={index}
+                    getAlertHref={(alertId) => getAlertsHref([alertId])}
+                  />
+                </EuiFlexItem>
+              ) : null}
+            </EuiFlexGroup>
           </EuiFlexItem>
         ) : null}
 

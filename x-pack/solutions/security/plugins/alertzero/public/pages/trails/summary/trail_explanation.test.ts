@@ -16,6 +16,7 @@ import {
   creationTrail,
   decisionNode,
   edge,
+  evidenceNode,
   forkedTrail,
   investigationNode,
   outcomeNode,
@@ -972,6 +973,89 @@ describe('buildTrailExplanation', () => {
 
       expect(groups).toHaveLength(1);
       expect(groups[0].proposal?.proposalStatus).toBe('pending');
+    });
+  });
+
+  describe('the evidence', () => {
+    const withEvidence = (node: TrailNode): Trail =>
+      candidateTrail({
+        extraNodes: [node],
+      });
+
+    it('reads the evidence from the evidence node', () => {
+      const node = evidenceNode();
+
+      expect(buildTrailExplanation(withEvidence(node), NOW).evidence).toEqual({
+        status: 'ok',
+        details: node.details,
+      });
+    });
+
+    it('has no evidence when the trail has no evidence node', () => {
+      const explanation = buildTrailExplanation(candidateTrail(), NOW);
+
+      expect(explanation.evidence).toBeUndefined();
+    });
+
+    it('reads an unavailable node as unavailable, with its reason and detail', () => {
+      const node = evidenceNode({
+        status: 'unavailable',
+        unavailableReason: 'evidence_unreadable',
+        unavailableDetail: 'forbidden',
+        details: { alerts: [], alertCount: 0 },
+      });
+
+      expect(buildTrailExplanation(withEvidence(node), NOW).evidence).toEqual({
+        status: 'unavailable',
+        reason: 'evidence_unreadable',
+        detail: 'forbidden',
+      });
+    });
+
+    it('reads an unavailable node with no reason as unavailable with an unknown reason', () => {
+      const node = evidenceNode({ status: 'unavailable', details: { alerts: [], alertCount: 0 } });
+
+      expect(buildTrailExplanation(withEvidence(node), NOW).evidence).toEqual({
+        status: 'unavailable',
+        reason: 'unknown',
+        detail: undefined,
+      });
+    });
+
+    it('does not trust a completed node whose details are not an object', () => {
+      // A server of another shape: the type says details is an object, the wire may not.
+      const node = { ...evidenceNode(), details: null as never };
+
+      expect(buildTrailExplanation(withEvidence(node), NOW).evidence?.status).toBe('unavailable');
+    });
+
+    it('gives every group the ids of its own alerts to pick from the node', () => {
+      const { groups } = buildTrailExplanation(forkedTrail(), NOW);
+
+      expect(groups.map(({ evidenceAlertIds }) => evidenceAlertIds)).toEqual([
+        ['a1', 'a2'],
+        ['a3'],
+        ['a4'],
+      ]);
+    });
+
+    it('gives a group of alerts with no verdict no alert ids', () => {
+      const trail = candidateTrail({
+        extraNodes: [outcomeNode('nv', 'triage_failed', 2)],
+      });
+      const group = buildTrailExplanation(trail, NOW).groups.find(
+        ({ groupId }) => groupId === 'nv'
+      );
+
+      expect(group?.evidenceAlertIds).toEqual([]);
+    });
+
+    it('does not change the groups, with or without the evidence node', () => {
+      const without = buildTrailExplanation(candidateTrail(), NOW);
+      const withNode = buildTrailExplanation(withEvidence(evidenceNode()), NOW);
+
+      expect(withNode.groups).toEqual(without.groups);
+      expect(withNode.state).toBe(without.state);
     });
   });
 });

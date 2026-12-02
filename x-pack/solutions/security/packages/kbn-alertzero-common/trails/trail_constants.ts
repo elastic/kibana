@@ -33,6 +33,33 @@ export const TRAIL_CLOSE_ALERTS_ACTION_WORKFLOW_ID =
 /** The longest workflow id, trigger or execution id the server copies from an execution onto a node. */
 export const TRAIL_EXECUTION_TEXT_MAX_LENGTH = 128;
 
+/** The caps on the evidence node of a trail; the server cuts to them, and a test pins each value. */
+export const TRAIL_EVIDENCE_BOUNDS = {
+  maxAlerts: 100,
+  maxFieldsPerAlert: 10,
+  maxValueLength: 120,
+  maxTopSources: 5,
+  maxCloseReasons: 5,
+  maxEntities: 10,
+} as const;
+
+/** The alert fields the evidence node shows, in display order: `key` is the payload key, `field` the ECS path. */
+export const TRAIL_EVIDENCE_FIELDS: ReadonlyArray<{
+  readonly key: string;
+  readonly field: string;
+}> = [
+  { key: 'event_code', field: 'event.code' },
+  { key: 'event_action', field: 'event.action' },
+  { key: 'event_category', field: 'event.category' },
+  { key: 'user_name', field: 'user.name' },
+  { key: 'host_name', field: 'host.name' },
+  { key: 'process_executable', field: 'process.executable' },
+  { key: 'process_command_line', field: 'process.command_line' },
+  { key: 'source_ip', field: 'source.ip' },
+  { key: 'cloud_provider', field: 'cloud.provider' },
+  { key: 'cloud_region', field: 'cloud.region' },
+];
+
 export const buildTrailBatchUrl = (batchExecutionId: string): string =>
   `${ALERTZERO_TRAILS_URL}/batch/${encodeURIComponent(batchExecutionId)}`;
 

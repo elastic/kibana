@@ -350,6 +350,90 @@ describe('trail_node_frame', () => {
     });
   });
 
+  describe('hover and keyboard focus', () => {
+    // The entity graph's look: the border turns primary and dashed, at the same width, and the
+    // change eases where animation is allowed.
+    const FOCUS_TARGETS = ['.react-flow__node:focus-visible', ':has(:focus-visible)'];
+
+    it('has a solid plain border at rest', () => {
+      renderCard(batchNode());
+
+      expect(getCard('triage_batch')).toHaveStyleRule(
+        'border',
+        `${theme.border.width.thin} solid ${theme.colors.borderBasePlain}`
+      );
+    });
+
+    it('turns the border primary and dashed on hover', () => {
+      renderCard(batchNode());
+
+      const card = getCard('triage_batch');
+      expect(card).toHaveStyleRule('border-color', theme.colors.primary, { target: ':hover' });
+      expect(card).toHaveStyleRule('border-style', 'dashed', { target: ':hover' });
+    });
+
+    it('does not change the width of the border on hover, so the layout does not shift', () => {
+      renderCard(batchNode());
+
+      const card = getCard('triage_batch');
+      expect(card).not.toHaveStyleRule('border-width', expect.anything(), { target: ':hover' });
+      expect(card).not.toHaveStyleRule('border', expect.anything(), { target: ':hover' });
+      expect(card).toHaveStyleRule('box-sizing', 'border-box');
+    });
+
+    it.each(FOCUS_TARGETS)('turns the border primary and dashed on %s', (target) => {
+      renderCard(batchNode());
+
+      const card = getCard('triage_batch');
+      expect(card).toHaveStyleRule('border-color', theme.colors.primary, { target });
+      expect(card).toHaveStyleRule('border-style', 'dashed', { target });
+    });
+
+    it('does not use :focus-within, which also matches a mouse focus', () => {
+      renderCard(batchNode());
+
+      expect(getCard('triage_batch')).not.toHaveStyleRule('border-style', 'dashed', {
+        target: ':focus-within',
+      });
+    });
+
+    it('eases the border change only where animation is allowed', () => {
+      renderCard(batchNode());
+
+      const card = getCard('triage_batch');
+      expect(card).toHaveStyleRule(
+        'transition',
+        expect.stringMatching(/^border-color 0\.2s ease,\s*border-style 0\.2s ease$/),
+        { media: CAN_ANIMATE }
+      );
+      // Outside the media query there is no transition: reduced motion gets the change at once.
+      expect(card).not.toHaveStyleRule('transition', expect.anything());
+    });
+
+    it.each<[string, TrailNode]>([
+      ['a plain card', batchNode()],
+      ['an unavailable card', withStatus(proposalNode('prop-1'), 'unavailable')],
+      ['an alert group card', classificationNode([alertRef('a1')])],
+    ])('gives %s the hover', (_name, node) => {
+      renderCard(node);
+
+      const card = screen.getByTestId(`trailNode-${node.type}`);
+      expect(card).toHaveStyleRule('border-style', 'dashed', { target: ':hover' });
+    });
+
+    it('leaves the origin ring and the pending ring in place, outside the card border', () => {
+      renderCard(withStatus(alertsNode(), 'in_progress'));
+
+      const card = getCard('alerts');
+      expect(queryOriginRing()).toBeInTheDocument();
+      expect(queryPendingRing()).toBeInTheDocument();
+      expect(card.contains(queryOriginRing())).toBe(false);
+      expect(card.contains(queryPendingRing())).toBe(false);
+      // The rings are not hovered by the card rule: they keep their own border colors.
+      expect(queryOriginRing()).not.toHaveStyleRule('border-style', 'dashed', { target: ':hover' });
+    });
+  });
+
   describe('origin ring', () => {
     it('is drawn on the alerts node', () => {
       renderCard(alertsNode());

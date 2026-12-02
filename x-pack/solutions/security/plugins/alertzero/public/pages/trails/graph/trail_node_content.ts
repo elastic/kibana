@@ -32,6 +32,7 @@ import {
   joinGraphLabels,
   labelOrRaw,
 } from '../translations';
+import { getEvidencePrevalenceLine } from './trail_evidence_headline';
 import { shortenAlertId } from './trail_view_model';
 
 /** One cell of the details grid: a label over a value, an em dash on the card when it is undefined. */
@@ -181,6 +182,16 @@ export const getNodeContent = (node: TrailNode, now: number = Date.now()): Trail
           cell('autonomy', autonomy),
         ],
         notes: [],
+      };
+    }
+    case 'evidence': {
+      const { rule } = node.details;
+      // A note card: no details grid, its one line is the prevalence. An unavailable node states no fact.
+      return {
+        title: GRAPH_NODE_TITLES.evidence,
+        subtitle: node.status === 'unavailable' ? undefined : rule?.name || undefined,
+        details: [],
+        notes: compact([getEvidencePrevalenceLine(node)]),
       };
     }
     case 'classification': {

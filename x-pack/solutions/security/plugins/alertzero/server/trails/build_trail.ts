@@ -7,6 +7,7 @@
 
 import {
   TRAIL_CONNECTOR_KIND_BY_LINK,
+  TRAIL_EVIDENCE_BOUNDS,
   TRAIL_NODE_UNAVAILABLE_DETAIL_MAX_LENGTH,
   TRAIL_NODE_UNAVAILABLE_REASONS,
 } from '@kbn/alertzero-common';
@@ -15,6 +16,7 @@ import type {
   TrailAlertRef,
   TrailEdge,
   TrailEdgeKind,
+  TrailLinkKind,
   TrailNode,
   TrailNodeStatus,
   TrailNodeUnavailableReasonCode,
@@ -28,6 +30,7 @@ import {
 import type { AlertGroup, TrailAlertInput } from './group_alerts';
 import { countEarlierAttempts, groupAlerts, parseAlertTags } from './group_alerts';
 import { isKnownProposalStatus, proposalOutcome } from './outcome';
+import type { EvidenceRecord } from './readers/evidence_reader';
 
 export interface ProposalSummary {
   id: string;
@@ -109,6 +112,13 @@ export interface TrailSource {
    * proposal with no entry has no creator node.
    */
   creations?: Map<string, ProposalCreationRecord>;
+  /**
+   * What the classify run of a completed batch recorded. Without it the evidence node is drawn
+   * `unavailable` as not recorded; a batch that is not completed has no evidence node at all.
+   */
+  evidence?: EvidenceRecord;
+  /** The curated fields of each alert, keyed by alert id; an alert with no entry shows no fields. */
+  alertEvidenceFields?: Map<string, Array<{ key: string; value: string }>>;
   focusAlertId?: string;
   /**
    * Earlier batch runs that also triaged the focus alert, when the caller scanned for them. The
@@ -123,6 +133,7 @@ export const TRAIL_NODE_TITLES: Readonly<Record<TrailNode['type'], string>> = {
   detection_rule: 'Detection rule',
   alerts: 'Alerts',
   triage_batch: 'Triage batch',
+  evidence: 'Evidence',
   classification: 'Classification',
   triage_decision: 'Triage decision',
   investigation: 'Investigation',
@@ -161,6 +172,10 @@ const executionNodeStatus = (executionStatus: string): TrailNodeStatus | undefin
   if (executionStatus === ExecutionStatus.SKIPPED) return 'skipped';
   return undefined;
 };
+
+/** Whether a batch execution status means the batch ran to the end; only such a batch has evidence. */
+export const isBatchCompleted = (executionStatus: string): boolean =>
+  executionNodeStatus(executionStatus) === 'completed';
 
 const outcomeNodeStatus = (outcome: TrailOutcome): TrailNodeStatus => {
   if (outcome === 'action_failed' || outcome === 'triage_failed') return 'failed';
@@ -280,7 +295,7 @@ export const buildTrail = (source: TrailSource): Trail => {
    * while that node is in progress (the node shows the progress); only a link into a `skipped`
    * node is `skipped`.
    */
-  const addLink = (sourceId: string, kind: TrailEdgeKind, targetId: string): void => {
+  const addLink = (sourceId: string, kind: TrailLinkKind, targetId: string): void => {
     const connectorId = `connector:${kind}:${sourceId}:${targetId}`;
     if (nodes.has(connectorId)) return;
     const state: TrailEdge['state'] =
@@ -302,13 +317,13 @@ export const buildTrail = (source: TrailSource): Trail => {
   };
 
   const batchExecutionStatus = executionNodeStatus(batch.status);
-  const groups =
-    batchExecutionStatus === 'completed'
-      ? groupAlerts(alerts, {
-          confidenceFloor: batch.confidenceFloor,
-          ownProposalIds: findOwnProposalIds(source, alerts),
-        })
-      : [];
+  const isCompleted = isBatchCompleted(batch.status);
+  const groups = isCompleted
+    ? groupAlerts(alerts, {
+        confidenceFloor: batch.confidenceFloor,
+        ownProposalIds: findOwnProposalIds(source, alerts),
+      })
+    : [];
 
   // Nodes from the detection rule to the batch.
   const ruleNodeId =
@@ -358,6 +373,55 @@ export const buildTrail = (source: TrailSource): Trail => {
   });
 
   addLink(alertsNodeId, 'triaged_in', batchNodeId);
+
+  /**
+   * The evidence the classifier was given: one node for a completed batch (a batch that is not
+   * completed has none), drawn unavailable with a reason when it could not be read, so the shape of
+   * the graph does not depend on what the viewer may read. It is a note, not a step: one `context`
+   * edge ties it to the batch, with no connector node, and the classifications are linked from the
+   * batch. The edge is `completed` even for an unavailable note, since the note is never `skipped`.
+   */
+  const addEvidence = (): void => {
+    const { evidence, alertEvidenceFields } = source;
+    const evidenceNodeId = addNode({
+      id: 'evidence',
+      type: 'evidence',
+      status: evidence?.status === 'ok' ? 'completed' : 'unavailable',
+      title: TRAIL_NODE_TITLES.evidence,
+      ...(evidence === undefined
+        ? unavailable(REASONS.evidenceNotRecorded)
+        : evidence.status === 'unavailable'
+          ? unavailable(evidence.reason)
+          : {}),
+      details: {
+        ...(evidence?.status === 'ok' ? evidence.details : {}),
+        alerts:
+          evidence?.status === 'ok'
+            ? alerts.slice(0, TRAIL_EVIDENCE_BOUNDS.maxAlerts).map(({ id }) => {
+                const related = evidence.related.get(id);
+                return {
+                  alertId: id,
+                  fields: alertEvidenceFields?.get(id) ?? [],
+                  ...(related === undefined
+                    ? {}
+                    : {
+                        relatedCount: related.count,
+                        ...(related.summary === undefined
+                          ? {}
+                          : { relatedSummary: related.summary }),
+                      }),
+                };
+              })
+            : [],
+        alertCount: alerts.length,
+        ...(evidence?.status === 'ok' && alerts.length > TRAIL_EVIDENCE_BOUNDS.maxAlerts
+          ? { truncated: true }
+          : {}),
+      },
+    });
+    addEdge(batchNodeId, 'context', evidenceNodeId, 'completed');
+  };
+  if (isCompleted) addEvidence();
 
   // Groups of alerts with the same verdict share one classification node.
   const groupsByVerdict = new Map<string, AlertGroup[]>();
@@ -411,10 +475,10 @@ export const buildTrail = (source: TrailSource): Trail => {
       record === undefined
         ? unavailable(REASONS.reviewNotLoaded)
         : record.status === 'unavailable'
-        ? unavailable(record.reason)
-        : reviewStatus === undefined
-        ? unavailable(REASONS.unrecognizedExecutionStatus, record.executionStatus)
-        : {};
+          ? unavailable(record.reason)
+          : reviewStatus === undefined
+            ? unavailable(REASONS.unrecognizedExecutionStatus, record.executionStatus)
+            : {};
     const reviewNodeId = addNode({
       id: `review:${workflowExecutionId}`,
       type: 'review',
@@ -578,8 +642,8 @@ export const buildTrail = (source: TrailSource): Trail => {
       ...(record === undefined
         ? unavailable(REASONS.investigationNotLoaded)
         : record.status === 'unavailable'
-        ? unavailable(record.reason)
-        : {}),
+          ? unavailable(record.reason)
+          : {}),
       details: {
         conversationId: investigationId,
         alertCount: alertCountByInvestigation.get(investigationId) ?? group.alerts.length,

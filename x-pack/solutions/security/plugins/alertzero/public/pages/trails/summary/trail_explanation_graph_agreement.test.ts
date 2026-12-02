@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import React from 'react';
+import { screen } from '@testing-library/react';
 import type { Trail, TrailNode } from '@kbn/alertzero-common';
 import {
   alertRef,
@@ -16,16 +18,27 @@ import {
   creationTrail,
   decisionNode,
   edge,
+  evidenceNode,
   forkedTrail,
   investigationNode,
   outcomeNode,
   proposalNode,
   reviewNode,
   twoCandidateTrail,
+  withEvidenceNote,
 } from '../graph/__fixtures__/trail_fixtures';
+import { renderWithProviders } from '../graph/__fixtures__/render_with_providers';
+import { TrailNodeCardContent } from '../graph/trail_node_card';
 import { getNodeContent } from '../graph/trail_node_content';
-import { GRAPH_DECISION_LABELS, GRAPH_OUTCOME_LABELS, labelOrRaw } from '../translations';
+import {
+  GRAPH_DECISION_LABELS,
+  GRAPH_NODE_STATUS_LABELS,
+  GRAPH_OUTCOME_LABELS,
+  getGraphUnavailableReason,
+  labelOrRaw,
+} from '../translations';
 import { buildTrailExplanation } from './trail_explanation';
+import { TrailSummaryPanel } from './trail_summary_panel';
 
 /**
  * The Summary must never contradict the graph drawn from the same trail. These tests read the
@@ -262,4 +275,72 @@ describe('the Summary agrees with the graph', () => {
       expect(buildTrailExplanation(trail, NOW).groups[0].meaning.kind).toBe(kind);
     }
   );
+
+  describe('the evidence node', () => {
+    /** The trail as the server draws it: the evidence is a note tied to the batch, off the spine. */
+    const withEvidence = (trail: Trail, node: NodeOf<'evidence'>): Trail =>
+      withEvidenceNote(trail, node);
+
+    it('keeps the group count and the groups with and without the evidence node', () => {
+      const without = forkedTrail();
+      const withNode = withEvidence(without, evidenceNode());
+
+      // The note is off the spine: one context edge to it, and no link of any kind runs through it.
+      expect(withNode.edges.filter(({ target }) => target === 'evidence')).toHaveLength(1);
+      expect(withNode.edges.filter(({ source }) => source === 'evidence')).toHaveLength(0);
+
+      expectAgreement(withNode);
+      expect(buildTrailExplanation(withNode, NOW).groups).toEqual(
+        buildTrailExplanation(without, NOW).groups
+      );
+      expect(getGraphGroups(withNode)).toHaveLength(getGraphGroups(without).length);
+    });
+
+    it('reads an unavailable evidence node as unavailable in the Summary and in the graph', () => {
+      const node = evidenceNode({
+        status: 'unavailable',
+        unavailableReason: 'evidence_unreadable',
+        details: { alerts: [], alertCount: 0 },
+      });
+      const trail = withEvidence(forkedTrail(), node);
+
+      expectAgreement(trail);
+      const { evidence } = buildTrailExplanation(trail, NOW);
+
+      // The Summary: unavailable, with the reason the card words.
+      expect(evidence).toEqual({
+        status: 'unavailable',
+        reason: 'evidence_unreadable',
+        detail: undefined,
+      });
+      const reasonCopy = getGraphUnavailableReason(evidence?.reason ?? '', evidence?.detail);
+      expect(reasonCopy).toBe('The evidence could not be read');
+
+      // The graph: `getNodeContent` states no fact of the node, and its card reads unavailable with
+      // that same reason copy.
+      const content = getNodeContent(node, NOW);
+      expect(content.details).toEqual([]);
+      expect(content.notes).toEqual([]);
+      const { unmount } = renderWithProviders(React.createElement(TrailNodeCardContent, { node }));
+      expect(screen.getByTestId('trailNodeStatus')).toHaveTextContent(
+        GRAPH_NODE_STATUS_LABELS.unavailable
+      );
+      expect(screen.getByTestId('trailNodeUnavailableReason')).toHaveTextContent(reasonCopy);
+      unmount();
+
+      // And the Summary tab shows the very same sentence for the same trail.
+      renderWithProviders(React.createElement(TrailSummaryPanel, { trail }));
+      screen
+        .getAllByTestId(/^trailSummaryEvidenceUnavailable-/)
+        .forEach((line) => expect(line).toHaveTextContent(reasonCopy));
+    });
+
+    it('reads a completed evidence node as ok in the Summary and not as unavailable in the graph', () => {
+      const node = evidenceNode();
+      const trail = withEvidence(forkedTrail(), node);
+
+      expect(buildTrailExplanation(trail, NOW).evidence?.status).toBe('ok');
+      expect(node.status).toBe('completed');
+    });
+  });
 });

@@ -70,3 +70,13 @@ Object.defineProperty(globalThis.SVGElement.prototype, 'getBBox', {
   configurable: true,
   value: () => ({ x: 0, y: 0, width: 0, height: 0 }),
 });
+
+// React Flow asks a focused node whether it matches `:focus-visible`, which jsdom does not know.
+const nativeMatches = globalThis.Element.prototype.matches;
+Object.defineProperty(globalThis.Element.prototype, 'matches', {
+  configurable: true,
+  writable: true,
+  value(this: Element, selector: string) {
+    return selector === ':focus-visible' ? false : nativeMatches.call(this, selector);
+  },
+});

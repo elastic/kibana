@@ -44,6 +44,7 @@ export {
 export { type SupplyWorkflowKey } from './supply_workflow_ids';
 export { findStepOutput, runWorkflow, waitForExecution } from './workflow_runs';
 export {
+  ALERT_ANALYSIS_WORKFLOW_ID,
   BATCH_WORKFLOW_ID,
   CLOSE_ALERTS_ACTION_WORKFLOW_ID,
   CREATE_PROPOSAL_WORKFLOW_ID,
@@ -57,6 +58,7 @@ export {
   REVIEW_WORKFLOW_ID,
   seedAlerts,
   seedBatchRun,
+  seedClassifyRun,
   seedPendingProposal,
   STEP_EXECUTIONS_INDEX,
   type ClassifyVerdictSeed,

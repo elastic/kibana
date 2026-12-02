@@ -5,7 +5,9 @@
  * 2.0.
  */
 
-import type { TrailNode } from '@kbn/alertzero-common';
+import { TRAIL_CONNECTOR_KIND_BY_LINK } from '@kbn/alertzero-common';
+import type { TrailLinkKind, TrailNode } from '@kbn/alertzero-common';
+import { GRAPH_CONNECTOR_LABELS } from '../translations';
 import { getConnectorLabel } from './trail_connector_label';
 import {
   alertRef,
@@ -134,6 +136,50 @@ describe('getConnectorLabel', () => {
     ],
   ])('%s', (_name, nodes, { node }, expected) => {
     expect(getConnectorLabel(node, nodesById(...nodes))).toBe(expected);
+  });
+
+  describe('the nine link kinds', () => {
+    const linkKinds = Object.keys(TRAIL_CONNECTOR_KIND_BY_LINK) as TrailLinkKind[];
+
+    it('are the original nine: evidence is a note, not a link', () => {
+      expect([...linkKinds].sort()).toEqual([
+        'classified_as',
+        'created',
+        'evaluated',
+        'opened',
+        'raised',
+        'recorded_in',
+        'resulted_in',
+        'reviewed_by',
+        'triaged_in',
+      ]);
+    });
+
+    it('all read as a label of their own, never as the raw kind', () => {
+      const [rule, alerts] = [ruleNode(), alertsNode()];
+      const neighbours = nodesById(
+        rule,
+        alerts,
+        batchNode(),
+        verdictNode({ confidenceMin: 0.5, confidenceMax: 0.9 }),
+        decision(0.85)
+      );
+
+      linkKinds.forEach((kind) => {
+        const { node } = connect('rule', kind, 'class:false_positive');
+        const label = getConnectorLabel(node, neighbours);
+
+        expect(label).not.toBe(kind);
+        expect(label).not.toBe('—');
+      });
+    });
+
+    it('have a label in the table, but the one of classified_as, which words its verdict', () => {
+      expect(Object.keys(GRAPH_CONNECTOR_LABELS).sort()).toEqual(
+        linkKinds.filter((kind) => kind !== 'classified_as').sort()
+      );
+      expect(Object.keys(GRAPH_CONNECTOR_LABELS)).not.toContain('gathered');
+    });
   });
 
   it('shows the raw link kind when the verdict node of a classification link is missing', () => {

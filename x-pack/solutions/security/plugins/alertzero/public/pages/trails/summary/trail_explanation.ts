@@ -75,10 +75,21 @@ export interface ExplanationGroup {
     alertCount: number;
   };
   investigation?: { nodeId: string; conversationId: string; status?: string };
+  /** The ids of the group's alerts, to pick its own alerts from the evidence node. */
+  evidenceAlertIds: string[];
   /** The hops of the group that could not be read (a lookup failed, or a status was not recognised). */
   unavailable: ExplanationUnavailableHop[];
   /** The hops the run never recorded: no Investigation tag, no proposal tag. Nothing failed to read. */
   notRecorded: ExplanationUnavailableHop[];
+}
+
+/** What the run recorded of the facts the classifier was given; absent when the trail has no evidence node. */
+export interface ExplanationEvidence {
+  status: 'ok' | 'unavailable';
+  /** For `unavailable`: the code and the raw value of the node's reason. */
+  reason?: string;
+  detail?: string;
+  details?: NodeOf<'evidence'>['details'];
 }
 
 export interface TrailExplanation {
@@ -91,6 +102,8 @@ export interface TrailExplanation {
   earlierAttempts?: number;
   /** Set when the state is `unavailable`: why the batch of the run could not be read. */
   unavailable?: { reason: string; detail?: string };
+  /** Read from the evidence node of the run; every group shows its own alerts of it. */
+  evidence?: ExplanationEvidence;
   /** The group of the focus alert first, then the others in graph order. */
   groups: ExplanationGroup[];
 }
@@ -104,7 +117,11 @@ const UNKNOWN_UNAVAILABLE_REASON = 'unknown';
 const NOT_RECORDED_REASONS: ReadonlySet<string> = new Set([
   TRAIL_NODE_UNAVAILABLE_REASONS.noInvestigationRecorded,
   TRAIL_NODE_UNAVAILABLE_REASONS.noProposalRecorded,
+  TRAIL_NODE_UNAVAILABLE_REASONS.evidenceNotRecorded,
 ]);
+
+/** Whether a reason says the step was never recorded, which is no failure; any other reason is one. */
+export const isNotRecordedReason = (reason: string): boolean => NOT_RECORDED_REASONS.has(reason);
 
 // A status this UI does not know (a newer server, `pending_creation` on a batch) is not a ready run.
 const getState = (batch: NodeOf<'triage_batch'> | undefined): ExplanationState => {
@@ -149,6 +166,15 @@ const toUnavailable = ({ id, unavailableReason, unavailableDetail }: TrailNode) 
   detail: unavailableDetail || undefined,
 });
 
+// A completed node with details is the evidence; anything else, a status or a shape this UI does not know, is not.
+const toEvidence = (node: NodeOf<'evidence'>): ExplanationEvidence => {
+  if (node.status === 'completed' && typeof node.details === 'object' && node.details !== null) {
+    return { status: 'ok', details: node.details };
+  }
+  const { reason, detail } = toUnavailable(node);
+  return { status: 'unavailable', reason, detail };
+};
+
 /** Why the batch cannot be read: its own reason, else the raw status when it is not `unavailable`. */
 const toBatchUnavailable = (batch: NodeOf<'triage_batch'>) => {
   if (batch.unavailableReason || batch.status === 'unavailable') return toUnavailable(batch);
@@ -191,6 +217,7 @@ export const buildTrailExplanation = (trail: Trail, now: number = Date.now()): T
   );
   const outcomes = nodes.filter((node): node is NodeOf<'outcome'> => node.type === 'outcome');
   const proposals = nodes.filter((node): node is NodeOf<'proposal'> => node.type === 'proposal');
+  const evidenceNode = nodes.find((node): node is NodeOf<'evidence'> => node.type === 'evidence');
   const state = getState(batch);
 
   const buildGroup = (
@@ -322,6 +349,7 @@ export const buildTrailExplanation = (trail: Trail, now: number = Date.now()): T
               status: investigationNode.details.investigationStatus,
             }
           : undefined,
+      evidenceAlertIds: alerts.map(({ id }) => id),
       unavailable,
       notRecorded,
     };
@@ -360,6 +388,7 @@ export const buildTrailExplanation = (trail: Trail, now: number = Date.now()): T
     startedAt: batch?.timestamp,
     durationMs: batch?.details.durationMs,
     earlierAttempts: alertsOrigin?.details.earlierAttempts,
+    evidence: evidenceNode && toEvidence(evidenceNode),
     // A stable sort: the groups of the focus alert come first, the others keep the graph order.
     groups: [
       ...groups.filter(({ isFocus }) => isFocus),

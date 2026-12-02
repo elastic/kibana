@@ -20,6 +20,7 @@ import {
   connect,
   creationNode,
   decisionNode,
+  evidenceNode,
   investigationNode,
   outcomeNode,
   proposalNode,
@@ -160,6 +161,78 @@ describe('trail_node_card', () => {
     expect(screen.queryByText('Server batch title')).not.toBeInTheDocument();
   });
 
+  describe('the evidence note card', () => {
+    const HOSTILE_HTML = '<img src=x onerror=alert(1)>';
+
+    it('is a compact card: the title, the rule under it and one headline line, and no link', () => {
+      renderCard(evidenceNode());
+
+      expect(screen.getByTestId('trailNode-evidence')).toBeInTheDocument();
+      expect(screen.getByTestId('trailNodeIconBox')).toBeInTheDocument();
+      expect(screen.getByTestId('trailNodeTitle')).toHaveTextContent('Evidence');
+      expect(screen.getByTestId('trailNodeSubtitle')).toHaveTextContent('gcp processes');
+      expect(screen.getAllByTestId('trailNodeNote')).toHaveLength(1);
+      expect(screen.getByTestId('trailNodeNote')).toHaveTextContent('4 alerts, 1 source, 1 actor');
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('has no details grid and no cell of it', () => {
+      renderCard(evidenceNode());
+
+      expect(screen.queryByTestId('trailNodeDetails')).not.toBeInTheDocument();
+      expect(screen.queryByTestId(/^trailNodeDetail-/)).not.toBeInTheDocument();
+    });
+
+    it('has no status badge while it is available', () => {
+      renderCard(evidenceNode());
+
+      expect(screen.queryByTestId('trailNodeStatus')).not.toBeInTheDocument();
+    });
+
+    it('shows the badge and the reason of an unavailable note, and states no fact', () => {
+      renderCard(
+        evidenceNode({ status: 'unavailable', unavailableReason: 'evidence_not_recorded' })
+      );
+
+      expect(screen.getByTestId('trailNodeStatus')).toHaveTextContent('Unavailable');
+      expect(screen.getByTestId('trailNodeUnavailableReason')).toHaveTextContent(
+        'No evidence is recorded for this run'
+      );
+      expect(screen.queryByTestId('trailNodeSubtitle')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailNodeNote')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailNodeDetails')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('renders nothing for the pieces it does not have', () => {
+      renderCard(evidenceNode({ details: { alerts: [], alertCount: 0 } }));
+
+      expect(screen.getByTestId('trailNodeTitle')).toHaveTextContent('Evidence');
+      expect(screen.queryByTestId('trailNodeSubtitle')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailNodeNote')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailNodeNotes')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('trailNodeStatus')).not.toBeInTheDocument();
+    });
+
+    it('shows the text of the rule as it is: hostile markup stays literal', () => {
+      const node = evidenceNode();
+      const { container } = renderCard(
+        evidenceNode({
+          details: { ...node.details, rule: { name: HOSTILE_HTML, severity: 'high' } },
+        })
+      );
+
+      expect(screen.getByTestId('trailNodeSubtitle')).toHaveTextContent(HOSTILE_HTML);
+      expect(container.querySelector('img')).toBeNull();
+    });
+
+    it('does not use the server title', () => {
+      renderCard(evidenceNode({ title: 'Server evidence title' }));
+
+      expect(screen.queryByText('Server evidence title')).not.toBeInTheDocument();
+    });
+  });
+
   it('an unavailable node shows its reason and no link', () => {
     renderCard({
       ...investigationNode('inv-1'),
@@ -201,6 +274,9 @@ describe('trail_node_card', () => {
       ['no_proposal_recorded', 'No proposal is recorded on the alerts'],
       ['proposals_truncated', 'Too many proposals to look up at once'],
       ['proposals_unreadable', 'The proposals could not be read'],
+      ['evidence_not_recorded', 'No evidence is recorded for this run'],
+      ['evidence_not_found', 'The evidence was not found or you cannot access it'],
+      ['evidence_unreadable', 'The evidence could not be read'],
     ])('maps %s to its sentence', (code, sentence) => {
       expect(showsReason(code)).toHaveTextContent(sentence);
     });

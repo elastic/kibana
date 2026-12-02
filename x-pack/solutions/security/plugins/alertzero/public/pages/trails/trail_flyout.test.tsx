@@ -12,7 +12,7 @@ import type { TrailResolution, TrailUnavailableReason } from '@kbn/alertzero-com
 import { useTrailByAlert, useTrailByBatch } from '../../hooks/use_trails_api';
 import { TrailFlyout } from './trail_flyout';
 import { renderWithProviders } from './graph/__fixtures__/render_with_providers';
-import { forkedTrail } from './graph/__fixtures__/trail_fixtures';
+import { evidenceNode, forkedTrail } from './graph/__fixtures__/trail_fixtures';
 
 jest.mock('../../hooks/use_trails_api');
 
@@ -203,6 +203,20 @@ describe('trail_flyout', () => {
 
       fireEvent.click(screen.getByTestId('trailFlyoutTab-summary'));
 
+      expect(onViewChange).toHaveBeenCalledWith('summary');
+    });
+
+    it('switches to the summary view from the Read in Summary link of the evidence panel', async () => {
+      const trail = forkedTrail('a1');
+      mockUseTrailByBatch.mockReturnValue(
+        loaded({ kind: 'trail', trail: { ...trail, nodes: [...trail.nodes, evidenceNode()] } })
+      );
+      const { onViewChange } = renderFlyout({ batchExecutionId: 'batch-exec-1', view: 'graph' });
+      fireEvent.click(await screen.findByTestId('trailNode-evidence'));
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Read in Summary' }));
+
+      expect(onViewChange).toHaveBeenCalledTimes(1);
       expect(onViewChange).toHaveBeenCalledWith('summary');
     });
 

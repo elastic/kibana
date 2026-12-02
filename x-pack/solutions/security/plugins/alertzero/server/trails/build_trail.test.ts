@@ -7,6 +7,7 @@
 
 import {
   TRAIL_CONNECTOR_KIND_BY_LINK,
+  TRAIL_EVIDENCE_BOUNDS,
   TRAIL_NODE_UNAVAILABLE_DETAIL_MAX_LENGTH,
   TRAIL_NODE_UNAVAILABLE_REASONS,
 } from '@kbn/alertzero-common';
@@ -14,7 +15,7 @@ import type {
   Trail,
   TrailAlertRef,
   TrailEdge,
-  TrailEdgeKind,
+  TrailLinkKind,
   TrailNode,
 } from '@kbn/alertzero-common';
 import type { ProposalSummary, TrailSource } from './build_trail';
@@ -27,6 +28,7 @@ import {
   joinedProposal,
   mintedProposal,
   mintedProposalWithCreation,
+  okEvidence,
   pendingCreation,
   reTriaged,
   sharedInvestigation,
@@ -57,7 +59,7 @@ const outgoing = (trail: Trail, nodeId: string): TrailEdge[] =>
 
 interface TrailLink {
   source: string;
-  kind: TrailEdgeKind;
+  kind: TrailLinkKind;
   target: string;
   state: TrailEdge['state'];
 }
@@ -69,13 +71,21 @@ const linksOf = (trail: Trail): TrailLink[] =>
     const [inEdge] = incoming(trail, node.id);
     const [outEdge] = outgoing(trail, node.id);
     return [
-      { source: inEdge.source, kind: inEdge.kind, target: outEdge.target, state: inEdge.state },
+      {
+        source: inEdge.source,
+        kind: node.details.linkKind,
+        target: outEdge.target,
+        state: inEdge.state,
+      },
     ];
   });
+/** The `context` edges: notes joined to their anchor directly, with no connector node. */
+const contextEdges = (trail: Trail): TrailEdge[] =>
+  trail.edges.filter(({ kind }) => kind === 'context');
 const linkKinds = (trail: Trail) => linksOf(trail).map(({ kind }) => kind);
 
 describe('buildTrail', () => {
-  it('minted proposal: rule → alerts → batch → classification → decision → investigation → proposal → review, no outcome while awaiting', () => {
+  it('minted proposal: rule → alerts → batch → evidence → classification → decision → investigation → proposal → review, no outcome while awaiting', () => {
     const trail = buildTrail(mintedProposal);
 
     expect(trail.batchExecutionId).toBe('batch-1');
@@ -83,6 +93,7 @@ describe('buildTrail', () => {
       'detection_rule',
       'alerts',
       'triage_batch',
+      'evidence',
       'classification',
       'triage_decision',
       'investigation',
@@ -96,6 +107,7 @@ describe('buildTrail', () => {
       'connector',
       'triage_batch',
       'connector',
+      'evidence',
       'classification',
       'connector',
       'triage_decision',
@@ -236,6 +248,7 @@ describe('buildTrail', () => {
       'detection_rule',
       'alerts',
       'triage_batch',
+      'evidence',
       'classification',
       'triage_decision',
       'investigation',
@@ -263,6 +276,7 @@ describe('buildTrail', () => {
       'detection_rule',
       'alerts',
       'triage_batch',
+      'evidence',
       'classification',
       'triage_decision',
       'investigation',
@@ -344,6 +358,7 @@ describe('buildTrail', () => {
       'detection_rule',
       'alerts',
       'triage_batch',
+      'evidence',
       'classification',
       'triage_decision',
       'investigation',
@@ -566,12 +581,18 @@ describe('buildTrail', () => {
           ],
         ]),
       };
+      const unreadableEvidence: TrailSource = {
+        ...mintedProposal,
+        evidence: { status: 'unavailable', reason: 'evidence_unreadable' },
+      };
       for (const source of [
         unavailableHops,
         batchRunning,
         mintedProposal,
         pendingCreation,
         unreadableCreation,
+        unreadableEvidence,
+        { ...mintedProposal, evidence: undefined },
       ]) {
         for (const { unavailableReason } of buildTrail(source).nodes) {
           if (unavailableReason !== undefined) expect(codes.has(unavailableReason)).toBe(true);
@@ -659,6 +680,10 @@ describe('buildTrail', () => {
     ['shared investigation', sharedInvestigation],
     ['with a creation run', mintedProposalWithCreation],
     ['two proposals, one creator', twoProposalsOneCreator],
+    [
+      'unavailable evidence',
+      { ...mintedProposal, evidence: { status: 'unavailable', reason: 'evidence_not_found' } },
+    ],
   ])('node and edge ids are unique and every edge endpoint exists (%s)', (_name, source) => {
     const { nodes, edges } = buildTrail(source);
     const nodeIds = nodes.map(({ id }) => id);
@@ -774,12 +799,20 @@ describe('buildTrail', () => {
       focusAlertId: undefined,
     });
 
-    expect(stepTypes(trail)).toEqual(['detection_rule', 'alerts', 'triage_batch', 'outcome']);
+    expect(stepTypes(trail)).toEqual([
+      'detection_rule',
+      'alerts',
+      'triage_batch',
+      'evidence',
+      'outcome',
+    ]);
     expect(onlyNode(trail, 'outcome')).toMatchObject({
       status: 'failed',
       details: { outcome: 'triage_failed', alertCount: 1 },
     });
     expect(linkKinds(trail)).toEqual(['raised', 'triaged_in', 'resulted_in']);
+    // The alert has no verdict, so it was never classified: its outcome still comes from the batch.
+    expect(linksOf(trail).find(({ kind }) => kind === 'resulted_in')?.source).toBe('batch');
   });
 
   it('reads the verdict per alert: step output first, else the verdict tag', () => {
@@ -1019,8 +1052,11 @@ describe('buildTrail', () => {
         const trail = buildTrail(source);
         const isConnector = new Map(trail.nodes.map(({ id, type }) => [id, type === 'connector']));
 
-        // An edge always has a connector at exactly one end: never two nodes, never two connectors.
-        for (const { source: from, target } of trail.edges) {
+        // An edge of the spine always has a connector at exactly one end: never two nodes, never two
+        // connectors. A `context` edge is the one edge that joins two nodes directly.
+        for (const { source: from, target } of trail.edges.filter(
+          ({ kind }) => kind !== 'context'
+        )) {
           expect([isConnector.get(from), isConnector.get(target)].filter(Boolean)).toHaveLength(1);
         }
         for (const node of trail.nodes) {
@@ -1032,19 +1068,22 @@ describe('buildTrail', () => {
           expect(incoming(trail, node.id)[0].source).toBe(node.details.sourceId);
           expect(outgoing(trail, node.id)[0].target).toBe(node.details.targetId);
         }
-        expect(trail.edges).toHaveLength(2 * nodesOfType(trail, 'connector').length);
+        expect(trail.edges).toHaveLength(
+          2 * nodesOfType(trail, 'connector').length + contextEdges(trail).length
+        );
       }
     );
 
-    it('draws the links of the minted proposal with seven connectors', () => {
+    it('draws the links of the minted proposal with seven connectors, and the evidence note with one more edge', () => {
       const trail = buildTrail(mintedProposal);
 
       expect(nodesOfType(trail, 'connector')).toHaveLength(7);
-      expect(trail.nodes).toHaveLength(15);
-      expect(trail.edges).toHaveLength(14);
+      expect(trail.nodes).toHaveLength(16);
+      // Two edges per connector, plus the one `context` edge of the evidence note.
+      expect(trail.edges).toHaveLength(15);
     });
 
-    it.each<[TrailEdgeKind, string]>([
+    it.each<[TrailLinkKind, string]>([
       ['raised', 'detection'],
       ['triaged_in', 'execution'],
       ['reviewed_by', 'execution'],
@@ -1170,6 +1209,320 @@ describe('buildTrail', () => {
     });
   });
 
+  describe('evidence node', () => {
+    const [firstAlert] = truePositive.alerts;
+    /** A completed batch of `count` true positives, `t0`, `t1`, ... in that order. */
+    const manyAlerts = (count: number): TrailSource => ({
+      ...truePositive,
+      evidence: okEvidence(),
+      alerts: Array.from({ length: count }, (_value, index) => ({
+        ...firstAlert,
+        id: `t${index}`,
+      })),
+      focusAlertId: undefined,
+    });
+    const classifiedFrom = (trail: Trail): string[] =>
+      linksOf(trail)
+        .filter(({ kind }) => kind === 'classified_as')
+        .map(({ source }) => source);
+
+    it('is drawn once for a completed batch, completed, as a note tied to the batch', () => {
+      const trail = buildTrail(mintedProposal);
+
+      expect(onlyNode(trail, 'evidence')).toEqual({
+        id: 'evidence',
+        type: 'evidence',
+        status: 'completed',
+        title: 'Evidence',
+        details: {
+          rule: { name: 'gcp processes', severity: 'high', type: 'query' },
+          prevalence: {
+            totalAlerts: 4,
+            uniqueSources: 1,
+            uniqueActors: 1,
+            topSources: [{ name: 'gke-prod-cluster-billing-api-7f3a', alerts: 4 }],
+          },
+          noise: { totalAlerts: 4, uniqueSources: 1, uniqueActors: 1 },
+          closeHistory: { totalClosed: 0, falsePositives: 0 },
+          entities: [{ id: 'host:gke-prod-1', name: 'gke-prod-1', type: 'host' }],
+          alerts: [
+            {
+              alertId: 'a1',
+              fields: [{ key: 'event_code', value: '4688' }],
+              relatedCount: 3,
+              relatedSummary: 'three alerts on the same host',
+            },
+            {
+              alertId: 'a2',
+              fields: [
+                { key: 'event_code', value: '4624' },
+                { key: 'host_name', value: 'web-1' },
+              ],
+            },
+          ],
+          alertCount: 2,
+        },
+      });
+      expect(onlyNode(trail, 'evidence').details.truncated).toBeUndefined();
+      expect(contextEdges(trail)).toEqual([
+        {
+          id: 'batch--context--evidence',
+          source: 'batch',
+          target: 'evidence',
+          kind: 'context',
+          state: 'completed',
+        },
+      ]);
+    });
+
+    it('draws no connector node for the note: it is not a step of the trail', () => {
+      const trail = buildTrail(mintedProposal);
+
+      expect(nodesOfType(trail, 'connector').some(({ id }) => id.includes('evidence'))).toBe(false);
+      expect(
+        nodesOfType(trail, 'connector').some(
+          ({ details }) => details.sourceId === 'evidence' || details.targetId === 'evidence'
+        )
+      ).toBe(false);
+      // The note's only edge is the context edge, and nothing leaves it.
+      expect(incoming(trail, 'evidence')).toEqual(contextEdges(trail));
+      expect(outgoing(trail, 'evidence')).toEqual([]);
+      expect(Object.keys(TRAIL_CONNECTOR_KIND_BY_LINK)).not.toContain('context');
+    });
+
+    it('links each classification from the batch, not from the evidence note', () => {
+      const trail = buildTrail(sharedInvestigation);
+
+      expect(nodesOfType(trail, 'classification')).toHaveLength(2);
+      expect(classifiedFrom(trail)).toEqual(['batch', 'batch']);
+      expect(
+        linksOf(trail).some(({ source, target }) => source === 'evidence' || target === 'evidence')
+      ).toBe(false);
+    });
+
+    it('draws the node unavailable with the code of the record, still joined to the batch, and the same links', () => {
+      const trail = buildTrail({
+        ...mintedProposal,
+        evidence: { status: 'unavailable', reason: 'evidence_unreadable' },
+      });
+
+      expect(onlyNode(trail, 'evidence')).toEqual({
+        id: 'evidence',
+        type: 'evidence',
+        status: 'unavailable',
+        title: 'Evidence',
+        unavailableReason: 'evidence_unreadable',
+        unavailableDetail: undefined,
+        details: { alerts: [], alertCount: 2 },
+      });
+      expect(linkKinds(trail)).toEqual(linkKinds(buildTrail(mintedProposal)));
+      expect(contextEdges(trail)).toEqual(contextEdges(buildTrail(mintedProposal)));
+      expect(contextEdges(trail)).toEqual([
+        {
+          id: 'batch--context--evidence',
+          source: 'batch',
+          target: 'evidence',
+          kind: 'context',
+          state: 'completed',
+        },
+      ]);
+      expect(classifiedFrom(trail)).toEqual(['batch']);
+      // The rest of the trail is intact.
+      expect(stepTypes(trail)).toEqual(stepTypes(buildTrail(mintedProposal)));
+    });
+
+    it.each(['evidence_not_recorded', 'evidence_not_found', 'evidence_unreadable'] as const)(
+      'passes the code %s through',
+      (reason) => {
+        const trail = buildTrail({
+          ...mintedProposal,
+          evidence: { status: 'unavailable', reason },
+        });
+
+        expect(onlyNode(trail, 'evidence')).toMatchObject({
+          status: 'unavailable',
+          unavailableReason: reason,
+        });
+      }
+    );
+
+    it('a completed batch given no evidence record draws the node unavailable as not recorded', () => {
+      const trail = buildTrail({ ...mintedProposal, evidence: undefined });
+
+      expect(onlyNode(trail, 'evidence')).toMatchObject({
+        status: 'unavailable',
+        unavailableReason: 'evidence_not_recorded',
+      });
+      expect(contextEdges(trail)).toHaveLength(1);
+      expect(classifiedFrom(trail)).toEqual(['batch']);
+    });
+
+    it.each<[string, TrailSource]>([
+      ['running', { ...batchRunning, evidence: okEvidence() }],
+      ['failed', { ...batchFailed, evidence: okEvidence() }],
+      [
+        'skipped',
+        {
+          ...mintedProposal,
+          batch: { ...mintedProposal.batch, status: 'skipped' },
+          evidence: okEvidence(),
+        },
+      ],
+      [
+        'of an unrecognised status',
+        {
+          ...mintedProposal,
+          batch: { ...mintedProposal.batch, status: 'weird' },
+          evidence: okEvidence(),
+        },
+      ],
+    ])(
+      'a batch that is %s has no evidence node and no context edge, even given a record',
+      (_name, source) => {
+        const trail = buildTrail(source);
+
+        expect(nodesOfType(trail, 'evidence')).toHaveLength(0);
+        expect(trail.nodes.some(({ id }) => id === 'evidence')).toBe(false);
+        expect(contextEdges(trail)).toEqual([]);
+        expect(trail.edges.some(({ id }) => id.includes('evidence'))).toBe(false);
+        // Nothing is classified in such a batch: no classification hangs off the batch either.
+        expect(nodesOfType(trail, 'classification')).toHaveLength(0);
+      }
+    );
+
+    it('lists the alerts in the order of the batch, with an empty field list for an alert with no document', () => {
+      const trail = buildTrail({
+        ...mintedProposal,
+        alerts: [...mintedProposal.alerts].reverse(),
+        alertEvidenceFields: new Map([['a1', [{ key: 'event_code', value: '4688' }]]]),
+      });
+
+      const { alerts } = onlyNode(trail, 'evidence').details;
+      expect(alerts.map(({ alertId }) => alertId)).toEqual(['a2', 'a1']);
+      expect(alerts[0]).toEqual({ alertId: 'a2', fields: [] });
+      expect(alerts[1]).toEqual({
+        alertId: 'a1',
+        fields: [{ key: 'event_code', value: '4688' }],
+        relatedCount: 3,
+        relatedSummary: 'three alerts on the same host',
+      });
+    });
+
+    it('keeps a related count that has no summary, and leaves both out for an alert the run did not relate', () => {
+      const trail = buildTrail({
+        ...mintedProposal,
+        evidence: okEvidence({ related: new Map([['a2', { count: 0 }]]) }),
+      });
+
+      const [first, second] = onlyNode(trail, 'evidence').details.alerts;
+      expect(first).toEqual({ alertId: 'a1', fields: [{ key: 'event_code', value: '4688' }] });
+      expect(second).toMatchObject({ alertId: 'a2', relatedCount: 0 });
+      expect(second.relatedSummary).toBeUndefined();
+    });
+
+    it('ignores a related entry for an alert the batch does not have', () => {
+      const trail = buildTrail({
+        ...mintedProposal,
+        evidence: okEvidence({ related: new Map([['elsewhere', { count: 9 }]]) }),
+      });
+
+      expect(onlyNode(trail, 'evidence').details.alerts.map(({ alertId }) => alertId)).toEqual([
+        'a1',
+        'a2',
+      ]);
+    });
+
+    it('is not truncated at the cap, and truncated one over it, with the real total either way', () => {
+      const { maxAlerts } = TRAIL_EVIDENCE_BOUNDS;
+      expect(maxAlerts).toBe(100);
+
+      const atCap = onlyNode(buildTrail(manyAlerts(maxAlerts)), 'evidence').details;
+      expect(atCap.alerts).toHaveLength(maxAlerts);
+      expect(atCap.alertCount).toBe(maxAlerts);
+      expect(atCap.truncated).toBeUndefined();
+
+      const overCap = onlyNode(buildTrail(manyAlerts(maxAlerts + 1)), 'evidence').details;
+      expect(overCap.alerts).toHaveLength(maxAlerts);
+      expect(overCap.alerts.map(({ alertId }) => alertId)).toEqual(
+        Array.from({ length: maxAlerts }, (_value, index) => `t${index}`)
+      );
+      expect(overCap.alertCount).toBe(maxAlerts + 1);
+      expect(overCap.truncated).toBe(true);
+    });
+
+    it('alertCount is the real total however many alerts are cut, and matches the alerts node', () => {
+      const trail = buildTrail(manyAlerts(250));
+
+      const { details } = onlyNode(trail, 'evidence');
+      expect(details.alerts).toHaveLength(TRAIL_EVIDENCE_BOUNDS.maxAlerts);
+      expect(details.alertCount).toBe(250);
+      expect(details.truncated).toBe(true);
+      expect(onlyNode(trail, 'alerts').details.alertCount).toBe(250);
+    });
+
+    it('an unavailable node over the cap still reports the real total', () => {
+      const trail = buildTrail({
+        ...manyAlerts(150),
+        evidence: { status: 'unavailable', reason: 'evidence_not_found' },
+      });
+
+      expect(onlyNode(trail, 'evidence').details).toEqual({ alerts: [], alertCount: 150 });
+    });
+
+    it('a completed batch with no alerts has one evidence node with an empty list', () => {
+      const trail = buildTrail({ ...mintedProposal, alerts: [], focusAlertId: undefined });
+
+      expect(onlyNode(trail, 'evidence')).toMatchObject({
+        id: 'evidence',
+        status: 'completed',
+        details: { alerts: [], alertCount: 0 },
+      });
+      expect(onlyNode(trail, 'evidence').details.truncated).toBeUndefined();
+      expect(contextEdges(trail)).toHaveLength(1);
+      expect(linkKinds(trail)).toEqual(['raised', 'triaged_in']);
+      expect(nodesOfType(trail, 'classification')).toHaveLength(0);
+    });
+
+    it('keeps hostile text in a field as it is', () => {
+      const hostile = '<img src=x onerror=alert(1)> [x](https://evil.example)';
+      const trail = buildTrail({
+        ...mintedProposal,
+        alertEvidenceFields: new Map([['a1', [{ key: 'process_command_line', value: hostile }]]]),
+      });
+
+      expect(onlyNode(trail, 'evidence').details.alerts[0].fields).toEqual([
+        { key: 'process_command_line', value: hostile },
+      ]);
+    });
+
+    it('keeps the payload JSON-clean: a round trip changes nothing, in every evidence state', () => {
+      const sources: TrailSource[] = [
+        mintedProposal,
+        { ...mintedProposal, evidence: undefined },
+        { ...mintedProposal, evidence: { status: 'unavailable', reason: 'evidence_not_found' } },
+      ];
+
+      for (const source of sources) {
+        const trail = buildTrail(source);
+
+        expect(JSON.parse(JSON.stringify(trail))).toEqual(trail);
+        expect(contextEdges(trail)).toHaveLength(1);
+      }
+    });
+
+    it('does not mutate the evidence record or the fields it reads', () => {
+      const snapshot = (source: TrailSource) =>
+        JSON.stringify(source, (_key, value) => (value instanceof Map ? [...value] : value));
+      const before = snapshot(mintedProposal);
+
+      const first = buildTrail(mintedProposal);
+      const second = buildTrail(mintedProposal);
+
+      expect(snapshot(mintedProposal)).toBe(before);
+      expect(second).toEqual(first);
+    });
+  });
+
   describe('proposal creation node', () => {
     const creationNodes = (trail: Trail) => nodesOfType(trail, 'proposal_creation');
 
@@ -1182,6 +1535,7 @@ describe('buildTrail', () => {
         'connector',
         'triage_batch',
         'connector',
+        'evidence',
         'classification',
         'connector',
         'triage_decision',

@@ -19,6 +19,7 @@ import {
 } from '@kbn/alertzero-common';
 import { expect } from '@kbn/scout-security/api';
 import {
+  ALERT_ANALYSIS_WORKFLOW_ID,
   apiTest,
   asRole,
   BATCH_WORKFLOW_ID,
@@ -36,6 +37,7 @@ import {
   runCleanupSteps,
   seedAlerts,
   seedBatchRun,
+  seedClassifyRun,
   seedPendingProposal,
   TRAILS_FULL_READER_ROLE,
   withHuntHeaders,
@@ -51,6 +53,7 @@ const RULE_NAME = 'gcp processes';
 const FLOOR = 0.5;
 
 const BATCH_ID = randomUUID();
+const CLASSIFY_ID = randomUUID();
 const PROPOSAL_ID = randomUUID();
 const REVIEW_ID = randomUUID();
 const CREATION_ID = randomUUID();
@@ -59,6 +62,9 @@ const FP_ALERT_1 = `fp-1-${RUN}`;
 const FP_ALERT_2 = `fp-2-${RUN}`;
 const BELOW_FLOOR_ALERT = `below-floor-${RUN}`;
 const TP_ALERT = `tp-${RUN}`;
+
+const FP_HOST = 'gke-prod-cluster-billing-api-7f3a';
+const FP_COMMAND_LINE = '/bin/sh -c cat /healthz';
 
 const FP_RATIONALE = 'The liveness-probe account checks the health endpoint.';
 
@@ -140,7 +146,12 @@ apiTest.describe('AlertZero trails - resolved trail', { tag: ['@local-stateful-c
       `az:proposal:${PROPOSAL_ID}`,
     ];
     await seedAlerts(esClient, SPACE, [
-      { id: FP_ALERT_1, ruleName: RULE_NAME, tags: ['az:false_positive', ...proposalTags] },
+      {
+        id: FP_ALERT_1,
+        ruleName: RULE_NAME,
+        tags: ['az:false_positive', ...proposalTags],
+        fields: { 'host.name': FP_HOST, 'process.command_line': FP_COMMAND_LINE },
+      },
       { id: FP_ALERT_2, ruleName: RULE_NAME, tags: ['az:false_positive', ...proposalTags] },
       { id: BELOW_FLOOR_ALERT, ruleName: RULE_NAME, tags: ['az:inconclusive', 'az:model_fp'] },
       { id: TP_ALERT, ruleName: RULE_NAME, tags: ['az:true_positive'] },
@@ -156,6 +167,15 @@ apiTest.describe('AlertZero trails - resolved trail', { tag: ['@local-stateful-c
       autonomy: 'manual',
       confidenceFloor: FLOOR,
       verdicts: verdicts(),
+      classifyExecutionId: CLASSIFY_ID,
+    });
+    await seedClassifyRun(esClient, {
+      spaceId: SPACE,
+      executionId: CLASSIFY_ID,
+      workflowUid: await workflowUid(ALERT_ANALYSIS_WORKFLOW_ID),
+      ruleId: RULE_ID,
+      ruleName: RULE_NAME,
+      alertIds: [FP_ALERT_1, FP_ALERT_2, BELOW_FLOOR_ALERT, TP_ALERT],
     });
     await ensureProposalsIndex(esClient);
     await seedPendingProposal(esClient, {
@@ -230,7 +250,9 @@ apiTest.describe('AlertZero trails - resolved trail', { tag: ['@local-stateful-c
       );
       expect(decisions).toHaveLength(3);
 
-      const [candidate] = decisions.filter(({ details }) => details.outcome === 'proposal_candidate');
+      const [candidate] = decisions.filter(
+        ({ details }) => details.outcome === 'proposal_candidate'
+      );
       expect(candidate.details).toMatchObject({
         confidenceFloor: FLOOR,
         confidenceMin: 0.92,
@@ -318,10 +340,77 @@ apiTest.describe('AlertZero trails - resolved trail', { tag: ['@local-stateful-c
   );
 
   apiTest(
+    'GET trails/batch/{id} draws the evidence the classifier was given as a note tied to the batch',
+    async ({ apiClient, samlAuth }) => {
+      const headers = await asRole(samlAuth, TRAILS_FULL_READER_ROLE);
+      const response = await getTrailRoute(apiClient, headers, SPACE, buildTrailBatchUrl(BATCH_ID));
+      const trail = asTrail(response.body as TrailResolution);
+
+      const evidenceNodes = nodesOfType(trail, 'evidence');
+      expect(evidenceNodes).toHaveLength(1);
+      const [evidence] = evidenceNodes;
+      expect(evidence.status).toBe('completed');
+      expect(evidence.details).toMatchObject({
+        rule: { name: RULE_NAME, severity: 'high', type: 'query' },
+        prevalence: {
+          totalAlerts: 4,
+          uniqueSources: 1,
+          uniqueActors: 1,
+          topSources: [{ name: FP_HOST, alerts: 4 }],
+        },
+        noise: { totalAlerts: 4, uniqueSources: 1, uniqueActors: 1 },
+        closeHistory: { totalClosed: 0, falsePositives: 0 },
+        alertCount: 4,
+      });
+      expect(evidence.details.entities?.map(({ type }) => type)).toStrictEqual(['host', 'user']);
+
+      // One entry per alert, in the batch's order, with what the run found related to it and the
+      // curated fields of the alert document (an alert without them has none).
+      expect(evidence.details.alerts).toHaveLength(4);
+      const alertEvidence = new Map(
+        evidence.details.alerts.map((alert) => [alert.alertId, alert] as const)
+      );
+      expect([...alertEvidence.keys()].sort()).toStrictEqual(
+        [FP_ALERT_1, FP_ALERT_2, BELOW_FLOOR_ALERT, TP_ALERT].sort()
+      );
+      expect(alertEvidence.get(FP_ALERT_1)).toMatchObject({ relatedCount: 3 });
+      expect(alertEvidence.get(FP_ALERT_1)?.fields).toStrictEqual(
+        expect.arrayContaining([
+          { key: 'host_name', value: FP_HOST },
+          { key: 'process_command_line', value: FP_COMMAND_LINE },
+        ])
+      );
+      expect(alertEvidence.get(FP_ALERT_2)?.fields).toStrictEqual([]);
+
+      // The note hangs off the batch by one `context` edge and has no connector node of its own;
+      // every classification comes from the batch.
+      const [batch] = nodesOfType(trail, 'triage_batch');
+      const contextEdges = trail.edges.filter(({ kind }) => kind === 'context');
+      expect(contextEdges).toStrictEqual([
+        expect.objectContaining({ source: batch.id, target: evidence.id, state: 'completed' }),
+      ]);
+      const connectors = nodesOfType(trail, 'connector').map(({ details }) => details);
+      expect(
+        connectors.some(({ sourceId, targetId }) => [sourceId, targetId].includes(evidence.id))
+      ).toBe(false);
+      const classifiedFrom = connectors
+        .filter(({ linkKind }) => linkKind === 'classified_as')
+        .map(({ sourceId }) => sourceId);
+      expect(classifiedFrom.length).toBeGreaterThan(0);
+      expect(new Set(classifiedFrom)).toStrictEqual(new Set([batch.id]));
+    }
+  );
+
+  apiTest(
     'GET trails/alert/{id} finds the run that triaged the alert and focuses it',
     async ({ apiClient, samlAuth }) => {
       const headers = await asRole(samlAuth, TRAILS_FULL_READER_ROLE);
-      const response = await getTrailRoute(apiClient, headers, SPACE, buildTrailAlertUrl(FP_ALERT_1));
+      const response = await getTrailRoute(
+        apiClient,
+        headers,
+        SPACE,
+        buildTrailAlertUrl(FP_ALERT_1)
+      );
 
       expect(response).toHaveStatusCode(200);
       const trail = asTrail(response.body as TrailResolution);
@@ -359,9 +448,15 @@ apiTest.describe('AlertZero trails - resolved trail', { tag: ['@local-stateful-c
     'GET trails/summary counts the alerts by the outcome their tags record',
     async ({ apiClient, samlAuth }) => {
       const headers = await asRole(samlAuth, TRAILS_FULL_READER_ROLE);
-      const response = await getTrailRoute(apiClient, headers, SPACE, ALERTZERO_TRAILS_SUMMARY_URL, {
-        range: '24h',
-      });
+      const response = await getTrailRoute(
+        apiClient,
+        headers,
+        SPACE,
+        ALERTZERO_TRAILS_SUMMARY_URL,
+        {
+          range: '24h',
+        }
+      );
 
       expect(response).toHaveStatusCode(200);
       expect(response.body as TrailSummary).toMatchObject({
