@@ -287,7 +287,7 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
   const skippedEvidence = countSkippedEvidence(fitted);
   if (activity && skippedEvidence.query_cap > 0) {
     activity.record({
-      step: 'case',
+      step: 'cap',
       action: 'evidence_query_cap',
       message: `Evidence query cap of ${reader.stats().max_queries} reached: ${
         skippedEvidence.query_cap

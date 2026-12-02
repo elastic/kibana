@@ -498,7 +498,7 @@ describe('buildCase', () => {
 
       expect(activity.recorded).toEqual([
         {
-          step: 'case',
+          step: 'cap',
           action: 'evidence_query_cap',
           message: expect.stringContaining('cap of 2 reached: 1 of 3 evidence items'),
           strategy: signal.data.strategy,
