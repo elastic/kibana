@@ -9,7 +9,8 @@ Scout tests for the Snapshot and Restore management app.
 - `ui/tests/restore_form.spec.ts` — restore wizard rendering.
 - `ui/tests/logsdb_snapshot_restore.spec.ts` — create SLM policy, run it, verify a logsdb snapshot, and restore with rename.
 - `ui/tests/source_only_logsdb.spec.ts` — source-only logsdb snapshot (partial) and restore rejection.
-- `ui/tests/a11y.spec.ts` — accessibility checks across tabs, tables, and the create-policy wizard.
+- `ui/tests/a11y.spec.ts` — accessibility checks across tables and the create-policy wizard.
+- `ui/tests/a11y_empty_state.spec.ts` — accessibility checks across tabs in the empty state (no repositories registered).
 
 ## API tests
 
