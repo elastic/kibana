@@ -31,7 +31,8 @@ describe('getOtelUsage', () => {
     await expect(getOtelUsage({ esClient, ...PARAMS })).resolves.toEqual({
       serviceName: 'shop',
       topPages: [],
-      breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [] },
+      breakdowns: { pageLoads: 0, browsers: [], operatingSystems: [], devices: [], countries: [] },
+      hasCountryVitals: false,
       topClicks: [],
       totalClicks: 0,
       frustration: { rageClicks: 0, deadClicks: 0, errorClicks: 0, total: 0, sessions: 0 },
@@ -55,6 +56,7 @@ describe('getOtelUsage', () => {
             browsers: termsAggregate([]),
             operatingSystems: termsAggregate([]),
             devices: termsAggregate([]),
+            countries: termsAggregate([]),
           },
           clicks: { doc_count: 0, selectors: termsAggregate([]) },
           frustration: {

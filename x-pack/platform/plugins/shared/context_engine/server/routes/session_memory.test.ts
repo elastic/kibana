@@ -11,19 +11,29 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import { registerSessionMemoryRoutes } from './session_memory';
 import {
   MAX_KI_CONTENT_LENGTH,
-  MAX_MEMORY_AI_INDEX_IDS,
   MAX_MEMORY_ID_LENGTH,
-  MAX_MEMORY_USER_ID_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTES,
   MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH,
   MAX_SESSION_MEMORY_FORGET_IDS,
+} from '@kbn/context-engine-common';
+import {
+  AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
+  MAX_AI_INDEX_ID_LENGTH,
+  MAX_MEMORY_AI_INDEX_IDS,
+  MAX_MEMORY_USER_ID_LENGTH,
   SESSION_MEMORY_FORGET_PATH,
   SESSION_MEMORY_REMEMBER_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import type { SessionMemoryClient } from '../session_memory_client/client';
-import { RememberCapacityError, SessionMemoryNotFoundError } from '../session_memory_client/errors';
+import {
+  ContextEngineDisabledError,
+  MemoryDisabledError,
+  MemoryForbiddenError,
+  RememberCapacityError,
+  SessionMemoryNotFoundError,
+} from '../session_memory_client/errors';
 
 interface RegisteredRoute {
   config: {
@@ -33,14 +43,16 @@ interface RegisteredRoute {
     options: { availability: unknown };
   };
   handler: RequestHandler;
-  validate: { request: { body: Type<Record<string, unknown>> } };
+  validate: {
+    request: { body: Type<Record<string, unknown>>; params: Type<Record<string, unknown>> };
+  };
 }
 
 describe('session memory routes', () => {
   let routes: Record<string, RegisteredRoute>;
   let route: RegisteredRoute;
   let response: ReturnType<typeof httpServerMock.createResponseFactory>;
-  let client: jest.Mocked<Pick<SessionMemoryClient, 'remember' | 'forget'>>;
+  let client: jest.Mocked<Pick<SessionMemoryClient, 'remember' | 'forget' | 'hasMemories'>>;
   let getSessionMemoryClient: jest.Mock;
 
   const validateBody = (body: unknown) => route.validate.request.body.validate(body);
@@ -58,21 +70,19 @@ describe('session memory routes', () => {
     client = {
       remember: jest.fn(async ({ id }) => ({ id: id ?? 'generated-id' })),
       forget: jest.fn(async ({ ids }) => ids.map((id) => ({ id, outcome: 'forgotten' as const }))),
+      hasMemories: jest.fn().mockResolvedValue(true),
     };
     getSessionMemoryClient = jest.fn(async () => client);
 
-    const router = {
-      versioned: {
-        post: jest.fn((config: RegisteredRoute['config']) => ({
-          addVersion: (
-            versionConfig: { validate: RegisteredRoute['validate'] },
-            handler: RequestHandler
-          ) => {
-            routes[config.path] = { config, handler, validate: versionConfig.validate };
-          },
-        })),
+    const register = jest.fn((config: RegisteredRoute['config']) => ({
+      addVersion: (
+        versionConfig: { validate: RegisteredRoute['validate'] },
+        handler: RequestHandler
+      ) => {
+        routes[config.path] = { config, handler, validate: versionConfig.validate };
       },
-    } as unknown as IRouter;
+    }));
+    const router = { versioned: { post: register, get: register } } as unknown as IRouter;
 
     registerSessionMemoryRoutes({ router, getSessionMemoryClient });
     route = routes[SESSION_MEMORY_FORGET_PATH];
@@ -271,6 +281,66 @@ describe('session memory routes', () => {
       ])('rejects %s', (_name, invalid) => {
         expect(() => validateBody(invalid)).toThrow();
       });
+    });
+  });
+
+  describe('_exists', () => {
+    const validateParams = (params: unknown) => route.validate.request.params.validate(params);
+
+    const callExists = (aiIndexId: string) =>
+      route.handler(
+        {} as Parameters<RequestHandler>[0],
+        httpServerMock.createKibanaRequest({ params: validateParams({ aiIndexId }) }),
+        response
+      );
+
+    beforeEach(() => {
+      route = routes[AI_INDEX_SESSION_MEMORY_EXISTS_PATH];
+    });
+
+    it('registers an internal route that needs only read', () => {
+      expect(route.config).toMatchObject({
+        path: AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
+        access: 'internal',
+        security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
+      });
+    });
+
+    it.each([true, false])('answers 200 with exists: %s from the client', async (exists) => {
+      client.hasMemories.mockResolvedValueOnce(exists);
+
+      await callExists('ops-memory');
+
+      expect(client.hasMemories).toHaveBeenCalledWith({ aiIndexId: 'ops-memory' });
+      expect(response.ok).toHaveBeenCalledWith({ body: { exists } });
+    });
+
+    it.each([
+      ['Context Engine is off', new ContextEngineDisabledError(), 'notFound'],
+      ['memory is off', new MemoryDisabledError(), 'notFound'],
+      ['the caller has no user profile', new MemoryForbiddenError('no profile'), 'forbidden'],
+    ] as const)('maps the error when %s', async (_name, error, status) => {
+      client.hasMemories.mockRejectedValueOnce(error);
+
+      await callExists('ops-memory');
+
+      expect(response[status]).toHaveBeenCalled();
+      expect(response.ok).not.toHaveBeenCalled();
+    });
+
+    it('rethrows unexpected client errors', async () => {
+      const error = new Error('shard unavailable');
+      client.hasMemories.mockRejectedValueOnce(error);
+
+      await expect(callExists('ops-memory')).rejects.toBe(error);
+    });
+
+    it.each([
+      ['an empty id', ''],
+      ['an invalid id', 'INVALID_UPPER'],
+      ['an id over the limit', 'x'.repeat(MAX_AI_INDEX_ID_LENGTH + 1)],
+    ])('rejects %s', (_name, aiIndexId) => {
+      expect(() => validateParams({ aiIndexId })).toThrow();
     });
   });
 });

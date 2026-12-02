@@ -32,8 +32,6 @@ export interface ColumnProps extends ColumnLayoutProps {
   id: string;
   /** Display name for the column header. */
   name: ReactNode;
-  /** Whether the column is sortable. */
-  sortable?: boolean;
   /**
    * Optional field name to use for sorting and/or value lookup.
    *
@@ -96,6 +94,15 @@ export const column = table.definePart<
   SkeletonOutput
 >({ name: 'column' });
 
+/** A table header toggles between ascending and descending, so it requires both directions. */
+export const isColumnSortable = (
+  field: string,
+  { isSortAllowed }: ColumnBuilderContext
+): boolean => {
+  if (!isSortAllowed) return false;
+  return isSortAllowed({ field, direction: 'asc' }) && isSortAllowed({ field, direction: 'desc' });
+};
+
 /**
  * Build an `EuiBasicTableColumn` from a custom (non-preset) column.
  *
@@ -110,20 +117,18 @@ const resolveCustomColumn = (
     minWidth,
     maxWidth,
     truncateText,
-    sortable,
     field,
     render,
     'data-test-subj': dataTestSubj,
   }: ColumnProps,
-  { supports }: ColumnBuilderContext
+  context: ColumnBuilderContext
 ): EuiBasicTableColumn<ContentListItem> => {
   const fieldId = field ?? id;
-  const supportsSorting = supports?.sorting ?? true;
 
   return {
     name,
     field: fieldId,
-    sortable: supportsSorting ? sortable : false,
+    sortable: isColumnSortable(fieldId, context),
     ...getColumnLayoutProps({ width, minWidth, maxWidth, truncateText }),
     render: (_value: unknown, record: ContentListItem) => render(record),
     'data-test-subj': dataTestSubj ?? `content-list-table-column-${id}`,

@@ -13,6 +13,10 @@ import { connectorsSpecs } from '@kbn/connector-specs';
 import type { ElasticsearchClient, ElasticsearchServiceStart, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { OnboardingUnavailableError } from './errors';
+import {
+  getElasticsearchUrlUnresolvedMessage,
+  getLocalConnectorApiKeyFailedMessage,
+} from '../routes/error_messages';
 
 const LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID = connectorsSpecs.Elasticsearch.metadata.id;
 const LOCAL_ELASTICSEARCH_CONNECTOR_NAME = 'Local Elasticsearch';
@@ -22,7 +26,23 @@ const LOCAL_ELASTICSEARCH_API_KEY_ROLE_DESCRIPTORS = {
     cluster: [],
     indices: [
       {
-        names: ['logs-*', 'metrics-*', 'traces-*'],
+        names: [
+          'logs',
+          'logs.*',
+          'logs-*',
+          'logstash-*',
+          'filebeat-*',
+          'auditbeat-*',
+          'winlogbeat-*',
+          'metrics-*',
+          'metricbeat-*',
+          'traces-*',
+          'apm-*',
+          'profiling-*',
+          'synthetics-*',
+          '.rule-events',
+          '.alert-actions',
+        ],
         privileges: ['read', 'view_index_metadata'],
         allow_restricted_indices: false,
       },
@@ -60,7 +80,7 @@ export const resolveLocalElasticsearchUrl = ({
   const candidate = cloud?.elasticsearchUrl || elasticsearch?.publicBaseUrl || esHosts?.[0];
   const url = normalizeUrlOrUndefined(candidate);
   if (!url) {
-    throw new OnboardingUnavailableError('The Elasticsearch URL could not be resolved');
+    throw new OnboardingUnavailableError(getElasticsearchUrlUnresolvedMessage());
   }
   return url;
 };
@@ -93,7 +113,7 @@ const createReadOnlyApiKey = async (
     if (isResponseError(error) && (error.statusCode === 400 || error.statusCode === 403)) {
       const reason =
         (error.body as { error?: { reason?: string } } | undefined)?.error?.reason ?? error.message;
-      const message = `Could not create the Elasticsearch API key for the local connector: ${reason}`;
+      const message = getLocalConnectorApiKeyFailedMessage(reason);
       throw error.statusCode === 403 ? forbidden(message) : badRequest(message);
     }
     throw error;

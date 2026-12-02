@@ -8,6 +8,8 @@
 import type { ReactNode } from 'react';
 import React, { useMemo } from 'react';
 import type { ActiveFilters, ContentListItem, FindItemsParams } from '@kbn/content-list-provider';
+import { isManagedProfile } from '../../../common/profiles';
+import { isDefaultRule } from '../../../common/rules';
 import type { BoostProfile, BoostProfileType, BoostRule } from '../../../common/types';
 import { InMemoryListProvider } from '../in_memory_list_provider';
 import { useItemActions } from '../item_actions';
@@ -16,6 +18,8 @@ import { matchesIncludeExclude, matchesSearch } from '../list_matchers';
 import { RowTypesProvider, TYPE_FIELD, TYPE_FIELD_DEFINITION } from '../type_filter';
 import {
   MANAGED_EDIT_REASON,
+  PROFILE_COLUMNS,
+  PROFILE_NAME_LABEL,
   PROFILES_LIST_LABELS,
   PROFILE_TYPE_LABELS,
   USED_BY_DEFAULT_RULE_REASONS,
@@ -24,6 +28,7 @@ import {
 type ProfileItem = ContentListItem &
   BoostProfile & {
     source: BoostProfile;
+    isManaged: boolean;
     minBoost: number;
     maxBoost: number;
     typeLabel: string;
@@ -37,13 +42,23 @@ export const useProfileItem = useItemLookup;
 
 const QUERY_KEY_SCOPE = 'search-boost-profiles';
 const FIELDS = [TYPE_FIELD_DEFINITION];
+const SORTING = {
+  fields: [
+    { field: 'title', name: PROFILE_NAME_LABEL },
+    { field: 'typeLabel', name: PROFILE_COLUMNS.type },
+    { field: 'minBoost', name: PROFILE_COLUMNS.minBoost },
+    { field: 'maxBoost', name: PROFILE_COLUMNS.maxBoost },
+    { field: 'ruleCount', name: PROFILE_COLUMNS.rulesUsing },
+  ],
+};
 
 const toItems = (profiles: BoostProfile[], rules: BoostRule[]): ProfileItem[] => {
   const ruleCounts = new Map<string, number>();
   const defaultRuleProfiles = new Set<string>();
-  for (const { boost_profile: profileName, is_builtin: isBuiltin } of rules) {
+  for (const rule of rules) {
+    const profileName = rule.boost_profile;
     ruleCounts.set(profileName, (ruleCounts.get(profileName) ?? 0) + 1);
-    if (isBuiltin) {
+    if (isDefaultRule(rule)) {
       defaultRuleProfiles.add(profileName);
     }
   }
@@ -56,6 +71,7 @@ const toItems = (profiles: BoostProfile[], rules: BoostRule[]): ProfileItem[] =>
       source: profile,
       id: profile.name,
       title: profile.name,
+      isManaged: isManagedProfile(profile),
       minBoost,
       maxBoost,
       typeLabel: PROFILE_TYPE_LABELS[profile.type],
@@ -112,7 +128,7 @@ export const ProfilesListProvider = ({
     onEdit,
     onDuplicate,
     onDelete,
-    editRestriction: (item) => (getItem(item)?.is_builtin ? MANAGED_EDIT_REASON : undefined),
+    editRestriction: (item) => (getItem(item)?.isManaged ? MANAGED_EDIT_REASON : undefined),
     deleteRestriction: (item) => {
       const defaultRuleType = getItem(item)?.defaultRuleType;
       return defaultRuleType && USED_BY_DEFAULT_RULE_REASONS[defaultRuleType];
@@ -126,6 +142,7 @@ export const ProfilesListProvider = ({
       labels={PROFILES_LIST_LABELS}
       matches={matchesProfile}
       fields={FIELDS}
+      sorting={SORTING}
       item={itemConfig}
     >
       <ProfileItemsProvider value={profileItems}>
