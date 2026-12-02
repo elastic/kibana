@@ -11,10 +11,13 @@ import {
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getMobileReleases } from './get_mobile_releases';
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const START = 40 * DAY;
 const END = 41 * DAY;
+/** The auto interval of the day. */
+const BUCKET = 30 * MINUTE;
 
 type Row = Record<string, unknown>;
 
@@ -34,18 +37,15 @@ const kindOf = (query: string): QueryKind => {
   return 'stats';
 };
 
-/** Answers each query with its rows, whatever order the parallel ones run in, and the buckets. */
+/** Answers each query with its rows, whatever order the parallel ones run in. */
 const setup = ({
-  buckets = [],
+  timeZone = 'America/New_York',
   ...rows
-}: Partial<Record<QueryKind, Row[]>> & { buckets?: number[] }) => {
+}: Partial<Record<QueryKind, Row[]>> & { timeZone?: string }) => {
   const { client, esClient } = createTracedEsClientMock();
   client.esql.query.mockImplementation(
     async (request) => esqlResponse(rows[kindOf(String(request.query))] ?? []) as never
   );
-  client.search.mockResolvedValue({
-    aggregations: { buckets: { buckets: buckets.map((key) => ({ key, doc_count: 0 })) } },
-  } as never);
   const run = (release?: string) =>
     getMobileReleases({
       esClient,
@@ -53,7 +53,7 @@ const setup = ({
       start: START,
       end: END,
       environment: 'production',
-      timeZone: 'America/New_York',
+      timeZone,
     });
   const requests = (kind: QueryKind) =>
     client.esql.query.mock.calls
@@ -285,15 +285,14 @@ describe('getMobileReleases', () => {
   });
 
   it('gives every release every bucket of the range, an empty one with no sessions nor rate', async () => {
-    const { run } = setup({
-      buckets: [START, START + HOUR, START + 2 * HOUR],
+    const { client, run } = setup({
       stats: [stats('1', 300), stats('2', 200)],
       // Release 2 has no documents in the first bucket, release 1 none in the second
       series: [
         { release_group: '1', bucket: new Date(START).toISOString(), sessions: 50, exceptions: 5 },
         {
           release_group: '2',
-          bucket: new Date(START + HOUR).toISOString(),
+          bucket: new Date(START + BUCKET).toISOString(),
           sessions: 20,
           exceptions: 0,
         },
@@ -302,42 +301,44 @@ describe('getMobileReleases', () => {
 
     const { series } = await run();
 
-    const empty = (timestamp: number) => ({ timestamp, sessions: 0, errorRate: null });
+    const timestamps = Array.from({ length: 48 }, (_, index) => START + index * BUCKET);
+    const pointsWith = (point: { timestamp: number; sessions: number; errorRate: number }) =>
+      timestamps.map((timestamp) =>
+        timestamp === point.timestamp ? point : { timestamp, sessions: 0, errorRate: null }
+      );
     expect(series.map(({ points }) => points)).toEqual([
-      [
-        { timestamp: START, sessions: 50, errorRate: 0.1 },
-        empty(START + HOUR),
-        empty(START + 2 * HOUR),
-      ],
-      [
-        empty(START),
-        { timestamp: START + HOUR, sessions: 20, errorRate: 0 },
-        empty(START + 2 * HOUR),
-      ],
+      pointsWith({ timestamp: START, sessions: 50, errorRate: 0.1 }),
+      pointsWith({ timestamp: START + BUCKET, sessions: 20, errorRate: 0 }),
     ]);
+    // The empty buckets are computed, not searched for
+    expect(client.search).not.toHaveBeenCalled();
   });
 
-  it('asks Elasticsearch for the buckets of the range in the time zone, the empty ones too', async () => {
-    const { client, run } = setup({ stats: [stats('1', 300)] });
-
-    await run();
-
-    expect(client.search).toHaveBeenCalledWith(
-      expect.objectContaining({
-        size: 0,
-        query: { match_none: {} },
-        aggs: {
-          buckets: {
-            date_histogram: expect.objectContaining({
-              time_zone: 'America/New_York',
-              min_doc_count: 0,
-              // The range is half-open; `extended_bounds` includes its max
-              extended_bounds: { min: START, max: END - 1 },
-            }),
-          },
+  it('lines the empty buckets up with the time zone', async () => {
+    const { run } = setup({
+      // Half-hour buckets, which start at a quarter past and to in UTC
+      timeZone: '+05:45',
+      stats: [stats('1', 300)],
+      series: [
+        {
+          release_group: '1',
+          bucket: new Date(START + 15 * MINUTE).toISOString(),
+          sessions: 50,
+          exceptions: 0,
         },
-      }),
-      expect.anything()
+      ],
+    });
+
+    const { series } = await run();
+
+    const [{ points }] = series;
+    expect(points).toHaveLength(49);
+    expect(points.slice(0, 2)).toEqual([
+      { timestamp: START - 15 * MINUTE, sessions: 0, errorRate: null },
+      { timestamp: START + 15 * MINUTE, sessions: 50, errorRate: 0 },
+    ]);
+    points.forEach(({ timestamp }) =>
+      expect([15, 45]).toContain(new Date(timestamp).getUTCMinutes())
     );
   });
 

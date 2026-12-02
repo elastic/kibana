@@ -35,8 +35,8 @@ import { runEsql, timeFilter } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   allBucketTimestamps,
+  bucketTimestampsOf,
   fillBuckets,
-  getBucketTimestamps,
 } from '../../lib/mobile/bucket_timestamps';
 
 export interface GetMobileReleasesParams {
@@ -56,7 +56,6 @@ interface ReleaseDetails {
   otherRows: OtherReleaseStatsRow[];
   seriesRows: ReleaseSeriesRow[];
   seenRows: ReleaseSeenRow[];
-  bucketTimestamps: number[];
 }
 
 interface ReleaseRows extends ReleaseDetails {
@@ -67,7 +66,6 @@ const NO_DETAILS: ReleaseDetails = {
   otherRows: [],
   seriesRows: [],
   seenRows: [],
-  bucketTimestamps: [],
 };
 
 const errorRateOf = (sessions: number, exceptions: number): number | null =>
@@ -95,18 +93,8 @@ export const getMobileReleases = async ({
       rangeFilter
     );
 
-  const fetchBucketTimestamps = () =>
-    getBucketTimestamps({
-      esClient,
-      operationName: 'get_mobile_release_buckets',
-      start,
-      end,
-      interval: histogram.interval,
-      timeZone,
-    });
-
   const detailsOf = async (releases: string[], hasOther: boolean): Promise<ReleaseDetails> => {
-    const [otherRows, seriesRows, seenRows, bucketTimestamps] = await Promise.all([
+    const [otherRows, seriesRows, seenRows] = await Promise.all([
       hasOther
         ? runEsql<OtherReleaseStatsRow>(
             esClient,
@@ -129,9 +117,8 @@ export const getMobileReleases = async ({
         withReleasesSeen(query(), releases),
         timeFilter(start - FIRST_SEEN_LOOKBACK_MS, start, environment)
       ),
-      fetchBucketTimestamps(),
     ]);
-    return { otherRows, seriesRows, seenRows, bucketTimestamps };
+    return { otherRows, seriesRows, seenRows };
   };
 
   // The release filter is the only group, so every query runs at once
@@ -151,7 +138,7 @@ export const getMobileReleases = async ({
     return { statsRows, ...(await detailsOf(releases, rows.length > TOP_RELEASES)) };
   };
 
-  const { statsRows, otherRows, seriesRows, seenRows, bucketTimestamps } = filters.release
+  const { statsRows, otherRows, seriesRows, seenRows } = filters.release
     ? await fetchRelease(filters.release)
     : await fetchTopReleases();
   if (statsRows.length === 0) {
@@ -204,7 +191,7 @@ export const getMobileReleases = async ({
     pointRows.length === 0
       ? []
       : allBucketTimestamps(
-          bucketTimestamps,
+          bucketTimestampsOf({ start, end, interval: histogram.interval, timeZone }),
           pointRows.map(({ point }) => point.timestamp)
         );
   const pointsByRelease = groupBy(pointRows, 'release');

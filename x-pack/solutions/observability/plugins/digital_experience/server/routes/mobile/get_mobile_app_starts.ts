@@ -18,8 +18,8 @@ import { runEsql, timeFilter } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   allBucketTimestamps,
+  bucketTimestampsOf,
   fillBuckets,
-  getBucketTimestamps,
 } from '../../lib/mobile/bucket_timestamps';
 
 export interface GetMobileAppStartsParams {
@@ -49,18 +49,9 @@ export const getMobileAppStarts = async ({
     timeFilter(start, end, environment),
     timeZone
   );
-  // Most apps on SDKs without app starts stop here, without searching for the empty buckets
   if (rows.length === 0) {
     return { histogram, points: [] };
   }
-  const bucketTimestamps = await getBucketTimestamps({
-    esClient,
-    operationName: 'get_mobile_app_start_buckets',
-    start,
-    end,
-    interval: histogram.interval,
-    timeZone,
-  });
 
   const points = rows.map((row): MobileAppStartPoint => ({
     timestamp: Date.parse(row[RESULT_COLUMNS.bucket]),
@@ -69,7 +60,7 @@ export const getMobileAppStarts = async ({
   }));
   // Every bucket, so the charts leave a gap where there were no starts
   const timestamps = allBucketTimestamps(
-    bucketTimestamps,
+    bucketTimestampsOf({ start, end, interval: histogram.interval, timeZone }),
     points.map(({ timestamp }) => timestamp)
   );
   return {

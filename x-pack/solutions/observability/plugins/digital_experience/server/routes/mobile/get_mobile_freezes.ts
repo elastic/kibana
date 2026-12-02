@@ -16,8 +16,8 @@ import { runEsql, timeFilter } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   allBucketTimestamps,
+  bucketTimestampsOf,
   fillBuckets,
-  getBucketTimestamps,
 } from '../../lib/mobile/bucket_timestamps';
 
 export interface GetMobileFreezesParams {
@@ -54,18 +54,6 @@ export const getMobileFreezes = async ({
   timeZone,
 }: GetMobileFreezesParams): Promise<MobileFreezesResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
-  // Started with the freezes' query, but awaited only when there are freezes, so a response
-  // without any neither waits for it nor fails with it.
-  const bucketTimestamps = getBucketTimestamps({
-    esClient,
-    operationName: 'get_mobile_freeze_buckets',
-    start,
-    end,
-    interval: histogram.interval,
-    timeZone,
-    indices: [OTEL_LOGS_INDEX],
-  });
-  bucketTimestamps.catch(() => {});
   const rows = await runEsql<FreezeSeriesRow>(
     esClient,
     'get_mobile_freezes',
@@ -94,7 +82,7 @@ export const getMobileFreezes = async ({
     return { histogram, points, totals };
   }
   const timestamps = allBucketTimestamps(
-    await bucketTimestamps,
+    bucketTimestampsOf({ start, end, interval: histogram.interval, timeZone }),
     points.map(({ timestamp }) => timestamp)
   );
   return { histogram, points: fillBuckets(points, timestamps, emptyPoint), totals };

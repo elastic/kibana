@@ -11,31 +11,33 @@ import {
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getMobileFreezes } from './get_mobile_freezes';
 
-const HOUR = 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const START = 40 * DAY;
 const END = START + 3 * HOUR;
+/** The auto interval of the 3 hours. */
+const BUCKET = 5 * MINUTE;
 
 const setup = ({
   rows = [],
-  buckets = [],
+  end = END,
+  timeZone = 'Europe/Madrid',
 }: {
   rows?: Array<Record<string, unknown>>;
-  buckets?: number[];
+  end?: number;
+  timeZone?: string;
 }) => {
   const { client, esClient } = createTracedEsClientMock();
   client.esql.query.mockResolvedValue(esqlResponse(rows) as never);
-  client.search.mockResolvedValue({
-    aggregations: { buckets: { buckets: buckets.map((key) => ({ key, doc_count: 0 })) } },
-  } as never);
   const run = () =>
     getMobileFreezes({
       esClient,
       filters: { serviceName: 'shop-mobile', osName: 'Android', release: '2.0.0' },
       start: START,
-      end: END,
+      end,
       environment: 'production',
-      timeZone: 'Europe/Madrid',
+      timeZone,
     });
   return { client, run };
 };
@@ -44,7 +46,7 @@ const bucket = (timestamp: number) => new Date(timestamp).toISOString();
 
 describe('getMobileFreezes', () => {
   it('has no points and no freezes without any, not even the empty buckets', async () => {
-    const { run } = setup({ buckets: [START, START + HOUR] });
+    const { run } = setup({});
 
     const { points, totals } = await run();
 
@@ -52,51 +54,49 @@ describe('getMobileFreezes', () => {
     expect(totals).toEqual({ anr: 0, hang: 0 });
   });
 
-  it.each([
-    ['fails', () => Promise.reject(new Error('search timed out'))],
-    ['never answers', () => new Promise(() => {})],
-  ])('answers without freezes when the buckets search %s', async (_, search) => {
-    const { client, run } = setup({});
-    client.search.mockImplementation(search as never);
-
-    await expect(run()).resolves.toMatchObject({ points: [], totals: { anr: 0, hang: 0 } });
-  });
-
-  it('fails when the buckets search fails and there are freezes to fill', async () => {
-    const { client, run } = setup({ rows: [{ bucket: bucket(START), kind: 'anr', freezes: 1 }] });
-    client.search.mockRejectedValue(new Error('search timed out'));
-
-    await expect(run()).rejects.toThrow('search timed out');
-  });
-
-  it("searches the buckets at once with the freezes, without waiting for the freezes' query", async () => {
-    const { client, run } = setup({});
-    client.esql.query.mockReturnValue(new Promise(() => {}) as never);
-
-    void run();
-    await new Promise(setImmediate);
-
-    expect(client.search).toHaveBeenCalledTimes(1);
-  });
-
   it('gives every bucket its ANRs and hangs, zero where there were none, and their totals', async () => {
-    const { run } = setup({
+    const { client, run } = setup({
       rows: [
         { bucket: bucket(START), kind: 'anr', freezes: 3 },
         { bucket: bucket(START), kind: 'hang', freezes: 2 },
-        { bucket: bucket(START + 2 * HOUR), kind: 'hang', freezes: 1 },
+        { bucket: bucket(START + 2 * BUCKET), kind: 'hang', freezes: 1 },
       ],
-      buckets: [START, START + HOUR, START + 2 * HOUR],
     });
 
     const { points, totals } = await run();
 
-    expect(points).toEqual([
+    expect(points).toHaveLength(36);
+    expect(points.slice(0, 3)).toEqual([
       { timestamp: START, anr: 3, hang: 2 },
-      { timestamp: START + HOUR, anr: 0, hang: 0 },
-      { timestamp: START + 2 * HOUR, anr: 0, hang: 1 },
+      { timestamp: START + BUCKET, anr: 0, hang: 0 },
+      { timestamp: START + 2 * BUCKET, anr: 0, hang: 1 },
     ]);
+    points
+      .slice(3)
+      .forEach((point, index) =>
+        expect(point).toEqual({ timestamp: START + (index + 3) * BUCKET, anr: 0, hang: 0 })
+      );
     expect(totals).toEqual({ anr: 3, hang: 3 });
+    // The empty buckets are computed, not searched for
+    expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it('lines the empty buckets up with the time zone', async () => {
+    const { run } = setup({
+      rows: [{ bucket: bucket(START + 15 * MINUTE), kind: 'anr', freezes: 1 }],
+      // Hourly buckets, which start a quarter past in UTC
+      end: START + 2 * DAY,
+      timeZone: '+05:45',
+    });
+
+    const { points } = await run();
+
+    expect(points).toHaveLength(49);
+    expect(points.slice(0, 2)).toEqual([
+      { timestamp: START - 45 * MINUTE, anr: 0, hang: 0 },
+      { timestamp: START + 15 * MINUTE, anr: 1, hang: 0 },
+    ]);
+    points.forEach(({ timestamp }) => expect(new Date(timestamp).getUTCMinutes()).toBe(15));
   });
 
   it('reads the freezes of the filters from the logs, in the time zone, over the range', async () => {
@@ -126,17 +126,5 @@ describe('getMobileFreezes', () => {
       { os_name: 'Android' },
       { release: '2.0.0' },
     ]);
-    // The empty buckets come from a date histogram over the logs, in the same time zone
-    expect(client.search).toHaveBeenCalledWith(
-      expect.objectContaining({
-        index: ['logs-*.otel-*'],
-        aggs: {
-          buckets: {
-            date_histogram: expect.objectContaining({ time_zone: 'Europe/Madrid' }),
-          },
-        },
-      }),
-      expect.anything()
-    );
   });
 });
