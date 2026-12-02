@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { SortCombinations } from '@elastic/elasticsearch/lib/api/types';
 import type { KibanaRequest } from '@kbn/core/server';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { MAX_PROPOSALS } from './constants';
@@ -27,8 +28,13 @@ const setup = ({
   openTotal?: number;
 }) => {
   const proposalsService = {
-    list: jest.fn(async ({ statuses }: { statuses?: string[] }) =>
-      statuses ? { proposals: open, total: openTotal } : { proposals: newest, total }
+    list: jest.fn(
+      async (
+        { statuses }: { statuses?: string[] },
+        _spaceId: string,
+        _request: KibanaRequest,
+        _sort?: SortCombinations[]
+      ) => (statuses ? { proposals: open, total: openTotal } : { proposals: newest, total })
     ),
   };
   const proposalPrivileges = { assertCanRead: jest.fn(async () => {}) };
@@ -76,8 +82,17 @@ describe('listForensicsProposals', () => {
         statuses: ['pending', 'executing'],
       }),
       'default',
-      request
+      request,
+      expect.any(Array)
     );
+  });
+
+  // `pending` sorts after `executing`, so a descending status sort lists those awaiting a decision first.
+  it('sorts open proposals awaiting a decision ahead of running ones, before the limit', async () => {
+    const { list, proposalsService } = setup({ open: [], newest: [], total: 0 });
+    await list();
+    const openCall = proposalsService.list.mock.calls.find(([{ statuses }]) => statuses);
+    expect(openCall?.[3]?.[0]).toEqual({ status: { order: 'desc' } });
   });
 
   // One search returns the open rows and their count, so a proposal approved mid-read can't be

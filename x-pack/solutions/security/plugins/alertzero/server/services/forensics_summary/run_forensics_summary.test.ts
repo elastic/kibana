@@ -438,11 +438,12 @@ describe('runForensicsSummary', () => {
       openTotal: 51,
     });
     await run();
-    const [[{ data }]] = attachmentsClient.create.mock.calls;
+    const [[{ data, description }]] = attachmentsClient.create.mock.calls;
     expect(data.visualization.template).toContain(
       `${fixtureInputs.proposals.length} of 60 proposals, open ones first`
     );
     expect(data.visualization.template).toContain('51 of 60 proposals open');
+    expect(description).toMatch(/decisions: 1 awaiting, .*50 more open$/);
   });
 
   it('passes the abort signal to its searches', async () => {

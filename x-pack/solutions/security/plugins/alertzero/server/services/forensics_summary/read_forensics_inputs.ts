@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { SortCombinations } from '@elastic/elasticsearch/lib/api/types';
 import type { VersionedAttachment } from '@kbn/agent-builder-common';
 import { getLatestVersion } from '@kbn/agent-builder-common';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
@@ -24,11 +25,22 @@ import type { ForensicsAlert, ForensicsProposals, ForensicsSummaryInputs } from 
 import { toPlainAttackTitle } from './view_model';
 
 /**
+ * Open proposals awaiting a decision before running ones, each newest first. `status` is a keyword, and
+ * `pending` sorts after `executing`, so descending puts it first. The root id breaks ties between proposals raised together.
+ */
+const OPEN_PROPOSALS_SORT: SortCombinations[] = [
+  { status: { order: 'desc' } },
+  { createdAt: { order: 'desc' } },
+  { rootProposalId: { order: 'asc' } },
+];
+
+/**
  * The Investigation's proposals the card shows, superseded revisions left out, how many it has in all, and
  * how many are open. The open ones are read on their own: by newest alone, an older one still awaiting a
  * decision could fall past the limit behind newer settled ones. One search returns them and their count, so
- * a proposal moving from pending to executing is neither listed twice nor counted twice. Checks the caller
- * may read proposals first, because the service reads as the internal user.
+ * a proposal moving from pending to executing is neither listed twice nor counted twice; it sorts those
+ * awaiting a decision first, so running ones can't push them past the limit. Checks the caller may read
+ * proposals first, because the service reads as the internal user.
  */
 export const listForensicsProposals = async ({
   proposalsService,
@@ -56,7 +68,12 @@ export const listForensicsProposals = async ({
     from: 0,
   } as const;
   const [open, newest] = await Promise.all([
-    proposalsService.list({ ...query, statuses: ['pending', 'executing'] }, spaceId, request),
+    proposalsService.list(
+      { ...query, statuses: ['pending', 'executing'] },
+      spaceId,
+      request,
+      OPEN_PROPOSALS_SORT
+    ),
     proposalsService.list(query, spaceId, request),
   ]);
   const openIds = new Set(open.proposals.map(({ id }) => id));

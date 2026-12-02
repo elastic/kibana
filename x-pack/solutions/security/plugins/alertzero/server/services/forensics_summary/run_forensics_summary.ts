@@ -53,12 +53,17 @@ const renderedCardSchema = lazySchema(() =>
   })
 );
 
-/** The decision counts by state, as the description records them: `1 awaiting, 3 closed`, or `none`. */
-const describeDecisions = ({ decisions }: ForensicsSummaryViewModel): string =>
-  Object.entries(decisions)
-    .filter(([, count]) => count > 0)
-    .map(([group, count]) => `${count} ${group}`)
-    .join(', ') || 'none';
+/**
+ * The decision counts by state, as the description records them: `1 awaiting, 3 closed`, or `none`. Open
+ * proposals past the list are `N more open`, since which of them await a decision isn't known.
+ */
+const describeDecisions = ({ decisions, openUnlisted }: ForensicsSummaryViewModel): string =>
+  [
+    ...Object.entries(decisions)
+      .filter(([, count]) => count > 0)
+      .map(([group, count]) => `${count} ${group}`),
+    ...(openUnlisted > 0 ? [`${openUnlisted} more open`] : []),
+  ].join(', ') || 'none';
 
 /** The card's description; it also records the decision counts. */
 export const describeForensicsSummary = (viewModel: ForensicsSummaryViewModel): string =>
