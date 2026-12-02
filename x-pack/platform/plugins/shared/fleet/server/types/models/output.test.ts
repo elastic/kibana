@@ -202,6 +202,84 @@ describe('Output model', () => {
         ).toThrow();
       });
 
+      describe.each(['username', 'realm', 'config_path'])('a blank %s', (setting) => {
+        const validKerberos = {
+          auth_type: 'keytab',
+          config_path: '/etc/krb5.conf',
+          keytab: '/etc/kafka.keytab',
+          username: 'kafka',
+          realm: 'EXAMPLE.COM',
+        };
+
+        it.each(['keytab', 'password'])(
+          'should not be accepted for the %s authentication',
+          (authType) => {
+            expect(() =>
+              schema.object(KafkaSchema).validate(
+                kerberosOutput({
+                  kerberos: { ...validKerberos, auth_type: authType, [setting]: '   ' },
+                })
+              )
+            ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
+          }
+        );
+
+        it('should not be accepted in an update payload (UpdateOutputSchema)', () => {
+          const update = (kerberos: Record<string, unknown>) => ({
+            name: 'test-kafka-output',
+            type: 'kafka',
+            auth_type: kafkaAuthType.Kerberos,
+            kerberos,
+          });
+
+          // the same payload with a value is accepted, so the error is about the blank setting
+          expect(() => UpdateOutputSchema.validate(update(validKerberos))).not.toThrow();
+          expect(() =>
+            UpdateOutputSchema.validate(update({ ...validKerberos, [setting]: '   ' }))
+          ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
+        });
+      });
+
+      describe('a blank keytab', () => {
+        const withKeytab = (authType: string, keytab: string) => ({
+          auth_type: authType,
+          config_path: '/etc/krb5.conf',
+          keytab,
+          username: 'kafka',
+          realm: 'EXAMPLE.COM',
+        });
+
+        it.each(['', '   '])(
+          'should not be accepted for the keytab authentication (%j)',
+          (keytab) => {
+            expect(() =>
+              schema
+                .object(KafkaSchema)
+                .validate(kerberosOutput({ kerberos: withKeytab('keytab', keytab) }))
+            ).toThrow(/keytab must not be blank/);
+            expect(() =>
+              UpdateOutputSchema.validate({
+                name: 'test-kafka-output',
+                type: 'kafka',
+                auth_type: kafkaAuthType.Kerberos,
+                kerberos: withKeytab('keytab', keytab),
+              })
+            ).toThrow(/keytab must not be blank/);
+          }
+        );
+
+        it.each(['', '   '])(
+          'should be accepted for the password authentication, which ignores it (%j)',
+          (keytab) => {
+            expect(() =>
+              schema
+                .object(KafkaSchema)
+                .validate(kerberosOutput({ kerberos: withKeytab('password', keytab) }))
+            ).not.toThrow();
+          }
+        );
+      });
+
       it('should limit the length of the username', () => {
         const withUsername = (username: string) =>
           kerberosOutput({
@@ -629,6 +707,80 @@ describe('Output model', () => {
       it('rejects a hash longer than 512 characters', () => {
         expect(() => validate({ id: 'credential-id', hash: 'b'.repeat(513) })).toThrow();
       });
+    });
+  });
+
+  describe('OTLP Azure authentication', () => {
+    const validate = (auth: unknown, secrets?: unknown) =>
+      schema.object(OtlpSchema).validate({
+        name: 'otlp',
+        type: 'otlp',
+        otlp_exporter: { endpoint: 'https://otel.example.com:4318', protocol: 'http/protobuf' },
+        auth,
+        secrets,
+      });
+
+    it('accepts a service principal with its client secret', () => {
+      expect(() =>
+        validate(
+          {
+            type: 'azure',
+            azure_auth_method: 'service_principal',
+            tenant_id: 'tenant',
+            client_id: 'client',
+            scopes: ['https://monitor.azure.com/.default'],
+          },
+          { auth: { azure_client_secret: 'my-secret' } }
+        )
+      ).not.toThrow();
+    });
+
+    it('accepts a managed identity without any setting', () => {
+      expect(() =>
+        validate({ type: 'azure', azure_auth_method: 'managed_identity' })
+      ).not.toThrow();
+    });
+
+    it('rejects an unknown method', () => {
+      expect(() => validate({ type: 'azure', azure_auth_method: 'workload_identity' })).toThrow();
+    });
+
+    it('rejects the settings of the header types', () => {
+      expect(() =>
+        validate({ type: 'azure', azure_auth_method: 'managed_identity', scheme: 'api_key' })
+      ).toThrow();
+    });
+
+    it('rejects empty or too many scopes', () => {
+      const auth = { type: 'azure', azure_auth_method: 'managed_identity' };
+      expect(() => validate({ ...auth, scopes: [] })).toThrow();
+      expect(() => validate({ ...auth, scopes: [''] })).toThrow();
+      expect(() => validate({ ...auth, scopes: ['  '] })).toThrow('scope cannot be blank');
+      // a token is issued for a single resource, whatever the method
+      expect(() =>
+        validate({
+          ...auth,
+          scopes: ['https://monitor.azure.com/.default', 'https://other.example.com/.default'],
+        })
+      ).toThrow();
+      expect(() =>
+        validate({
+          type: 'azure',
+          azure_auth_method: 'service_principal',
+          tenant_id: 'tenant',
+          client_id: 'client',
+          scopes: ['https://monitor.azure.com/.default', 'https://other.example.com/.default'],
+        })
+      ).toThrow();
+    });
+
+    it('accepts removing the client secret in an update', () => {
+      expect(() =>
+        UpdateOutputSchema.validate({
+          type: 'otlp',
+          secrets: { auth: { azure_client_secret: null } },
+        })
+      ).not.toThrow();
     });
   });
 });

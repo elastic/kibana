@@ -33,7 +33,16 @@ describe('registerUngatedStepDefinitions', () => {
       'context-engine.gatherMaintenance',
       'context-engine.applyMaintenanceChanges',
       'context-engine.recordMaintenanceRun',
-      ...MANAGED_WORKFLOW_STEP_IDS,
+      'context-engine.getFeedbackContext',
+      'context-engine.recordImprovements',
+      'context-engine.getDreamingStatus',
+      'context-engine.readSessionMemories',
+      'context-engine.readSessionMemoryBatches',
+      'context-engine.loadSessionMemories',
+      'context-engine.readSessionTranscripts',
+      'context-engine.loadSessionTranscripts',
+      'context-engine.applyDreamChanges',
+      'context-engine.applyDreamRelationships',
     ]);
   });
 

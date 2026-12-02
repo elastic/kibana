@@ -831,6 +831,7 @@ describe('Discover state', () => {
           respondToSave(data)
         ),
         get: jest.fn(async (_id: string) => ({ ...cloneDeep(savedResponse), resolve: {} })),
+        delete: jest.fn(),
       };
       const discoverSessionService = createDiscoverSessionService({ apiClient });
       jest
