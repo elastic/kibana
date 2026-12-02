@@ -7,8 +7,6 @@
 
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiPanel, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
-import type { Severity } from '@kbn/securitysolution-io-ts-alerting-types';
-import { useRiskSeverityColors } from '../../../../common/utils/risk_color_palette';
 import type { DetectionSummary } from '../sessions/build_detections';
 import { DETECTION_COUNTS, DETECTIONS_TITLE } from '../translations';
 import { DetectionSeverityBadge, getShortRuleName } from './detection_badge';
@@ -27,7 +25,6 @@ export interface DetectionsStripProps {
  */
 export const DetectionsStrip = ({ detections, activeRule, onToggleRule }: DetectionsStripProps) => {
   const { euiTheme } = useEuiTheme();
-  const colors = useRiskSeverityColors();
   if (detections.length === 0) return null;
   return (
     <div data-test-subj={DETECTIONS_STRIP_TEST_ID}>
@@ -36,8 +33,6 @@ export const DetectionsStrip = ({ detections, activeRule, onToggleRule }: Detect
       </EuiTitle>
       <EuiFlexGroup gutterSize="s" wrap responsive={false} css={{ marginTop: euiTheme.size.s }}>
         {detections.map(({ rule, severity, alerts, rowIds }) => {
-          const color =
-            colors[(severity?.toLowerCase() ?? 'low') as Severity] ?? euiTheme.colors.mediumShade;
           return (
             <EuiFlexItem key={rule} grow={false}>
               <EuiPanel
@@ -46,7 +41,6 @@ export const DetectionsStrip = ({ detections, activeRule, onToggleRule }: Detect
                 color={activeRule === rule ? 'primary' : 'plain'}
                 onClick={() => onToggleRule(rule)}
                 aria-pressed={activeRule === rule}
-                css={{ borderLeft: `${euiTheme.size.xs} solid ${color}` }}
                 data-test-subj={`aiSecurityDetection-${rule}`}
               >
                 <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>

@@ -351,10 +351,8 @@ export const AiAgentsTable = memo(
           render: (count: number) =>
             alertsUnavailable ? (
               <EmptyReason text={ALERTS_UNREADABLE_REASON} />
-            ) : count > 0 ? (
-              <EuiBadge color="danger">{count}</EuiBadge>
             ) : (
-              0
+              <span data-test-subj="aiAgentsTableAlertCount">{count}</span>
             ),
         },
         {

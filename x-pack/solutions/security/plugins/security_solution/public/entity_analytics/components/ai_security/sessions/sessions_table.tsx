@@ -190,7 +190,7 @@ export const SessionsTable = memo(
                 <EuiFlexItem grow={false}>
                   <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
                     {session.permissionPromptsOff && (
-                      <EuiBadge color="warning" data-test-subj="aiSecuritySessionPromptsOff">
+                      <EuiBadge color="hollow" data-test-subj="aiSecuritySessionPromptsOff">
                         {SESSION_PROMPTS_OFF_BADGE}
                       </EuiBadge>
                     )}

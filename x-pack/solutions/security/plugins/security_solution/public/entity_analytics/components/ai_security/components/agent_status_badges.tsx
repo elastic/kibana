@@ -6,8 +6,7 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiToolTip, useEuiTheme } from '@elastic/eui';
-import { css } from '@emotion/react';
+import { EuiBadge, EuiToolTip } from '@elastic/eui';
 import {
   SUSPICIOUS_ACTIVITY_BADGE,
   SUSPICIOUS_ACTIVITY_BADGE_TOOLTIP,
@@ -22,33 +21,20 @@ interface StatusBadgeProps {
 }
 
 /**
- * A status next to the agent's name: an outlined badge with a red warning icon, so it reads as a
- * status rather than competing with the name. The tooltip says what put it there.
+ * A status next to the agent's name: a plain outlined badge, so it reads as a status and carries no
+ * colour of its own. The tooltip says what put it there.
  */
 const AgentStatusBadge = ({
   label,
   tooltip,
   'data-test-subj': dataTestSubj,
-}: StatusBadgeProps & { label: string; tooltip: string }) => {
-  const { euiTheme } = useEuiTheme();
-  return (
-    <EuiToolTip content={tooltip}>
-      <EuiBadge
-        color="hollow"
-        iconType="warning"
-        tabIndex={0}
-        data-test-subj={dataTestSubj}
-        css={css`
-          .euiBadge__icon {
-            color: ${euiTheme.colors.textDanger};
-          }
-        `}
-      >
-        {label}
-      </EuiBadge>
-    </EuiToolTip>
-  );
-};
+}: StatusBadgeProps & { label: string; tooltip: string }) => (
+  <EuiToolTip content={tooltip}>
+    <EuiBadge color="hollow" tabIndex={0} data-test-subj={dataTestSubj}>
+      {label}
+    </EuiBadge>
+  </EuiToolTip>
+);
 
 /** The install is on the Unsanctioned AI agents watchlist. */
 export const UnsanctionedBadge = (props: StatusBadgeProps) => (

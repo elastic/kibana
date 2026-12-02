@@ -40,12 +40,8 @@ const TILE_TEXT: Readonly<Record<AiAgentTileId, { title: string; description: st
   },
 };
 
-/** What a count above zero means: danger for suspicious activity, a warning for the rest. */
-const TILE_TONE: Readonly<Record<AiAgentTileId, 'danger' | 'warning'>> = {
-  suspiciousActivity: 'danger',
-  unsanctioned: 'warning',
-  personWatchlists: 'warning',
-};
+/** Only the number of Suspicious activity takes a colour when it is above zero. The others stay neutral. */
+const DANGER_TILES: ReadonlySet<AiAgentTileId> = new Set<AiAgentTileId>(['suspiciousActivity']);
 
 export interface AiAgentTilesProps {
   readonly rows: readonly AgentInventoryRow[];
@@ -100,35 +96,19 @@ export const AiAgentTiles = ({
       `}
     >
       {cards.map(({ tileId, card }) => {
-        const tone = TILE_TONE[tileId];
-        const hasRisk = card.hasCount && card.value > 0;
-        const tinted =
-          tone === 'danger'
-            ? {
-                background: euiTheme.colors.backgroundLightDanger,
-                text: euiTheme.colors.textDanger,
-                edge: euiTheme.colors.danger,
-              }
-            : {
-                background: euiTheme.colors.backgroundLightWarning,
-                text: euiTheme.colors.textWarning,
-                edge: euiTheme.colors.warning,
-              };
+        const isDanger = DANGER_TILES.has(tileId) && card.hasCount && card.value > 0;
         return (
           <div
             key={tileId}
             css={[
               { minInlineSize: 0 },
-              hasRisk && {
-                borderRadius: euiTheme.border.radius.medium,
-                boxShadow: `inset 0 ${euiTheme.size.xs} 0 ${tinted.edge}`,
-                [`[data-test-subj="eaFaceliftSignalCard-${tileId}"]`]: {
-                  backgroundColor: tinted.background,
+              isDanger && {
+                '[data-test-subj="eaFaceliftSignalCardValue"]': {
+                  color: euiTheme.colors.textDanger,
                 },
-                '[data-test-subj="eaFaceliftSignalCardValue"]': { color: tinted.text },
               },
             ]}
-            data-tone={hasRisk ? tone : 'none'}
+            data-tone={isDanger ? 'danger' : 'none'}
           >
             <SignalCard
               card={card}

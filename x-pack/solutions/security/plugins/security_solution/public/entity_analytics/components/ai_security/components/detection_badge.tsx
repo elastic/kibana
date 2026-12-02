@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { upperFirst } from 'lodash/fp';
-import { EuiBadge, EuiToolTip } from '@elastic/eui';
+import { EuiHealth, EuiToolTip } from '@elastic/eui';
 import type { Severity } from '@kbn/securitysolution-io-ts-alerting-types';
 import { DETECTION_BADGE_TOOLTIP } from '../translations';
 import { useRiskSeverityColors } from '../../../../common/utils/risk_color_palette';
@@ -17,7 +17,7 @@ const RULE_NAME_PREFIX = 'Claude Code Telemetry: ';
 export const getShortRuleName = (name: string): string =>
   name.startsWith(RULE_NAME_PREFIX) ? name.slice(RULE_NAME_PREFIX.length) : name;
 
-/** A badge in the alert severity colour the rest of the product uses. */
+/** The severity as a small dot in the colour the rest of the product uses, and its name in plain text. */
 export const DetectionSeverityBadge = ({
   severity,
   'data-test-subj': dataTestSubj = 'aiSecurityDetectionSeverity',
@@ -28,13 +28,18 @@ export const DetectionSeverityBadge = ({
   const colors = useRiskSeverityColors();
   const key = severity?.toLowerCase() as Severity | undefined;
   return (
-    <EuiBadge color={(key && colors[key]) || 'hollow'} data-test-subj={dataTestSubj}>
+    <EuiHealth
+      color={(key && colors[key]) || 'subdued'}
+      textSize="xs"
+      css={{ flexShrink: 0 }}
+      data-test-subj={dataTestSubj}
+    >
       {upperFirst(severity ?? 'unknown')}
-    </EuiBadge>
+    </EuiHealth>
   );
 };
 
-/** The most severe open detection of an agent: its rule name, in the colour of its severity. */
+/** The most severe open detection of an agent: its rule name as plain text, with a severity dot. */
 export const TopDetectionBadge = ({
   rule,
   severity,
@@ -50,14 +55,15 @@ export const TopDetectionBadge = ({
   const key = severity?.toLowerCase() as Severity | undefined;
   return (
     <EuiToolTip content={DETECTION_BADGE_TOOLTIP(rule, upperFirst(severity ?? 'unknown'), alerts)}>
-      <EuiBadge
-        color={(key && colors[key]) || 'hollow'}
-        iconType="warning"
+      <EuiHealth
+        color={(key && colors[key]) || 'subdued'}
+        textSize="xs"
         tabIndex={0}
+        css={{ minWidth: 0 }}
         data-test-subj={dataTestSubj}
       >
-        {getShortRuleName(rule)}
-      </EuiBadge>
+        <span className="eui-textTruncate">{getShortRuleName(rule)}</span>
+      </EuiHealth>
     </EuiToolTip>
   );
 };
