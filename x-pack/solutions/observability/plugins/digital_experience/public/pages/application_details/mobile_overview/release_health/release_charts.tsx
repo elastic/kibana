@@ -45,12 +45,12 @@ import {
 import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
 import { onBrushTimeRange } from '../../../../utils/brush_time_range';
 import { getTimeChartXDomain } from '../../../../utils/histogram_interval';
-import { getZoomedRateDomain } from '../../../../utils/zoomed_rate_domain';
 
 const HIDDEN_AXIS_LINES = { tickLine: { visible: false }, axisLine: { visible: false } };
 
 const CHART_SIZE = { height: '100%' };
 const GRID_LINE = { visible: true };
+const FIT_DOMAIN: YDomainRange = { fit: true, min: NaN, max: NaN };
 const CRASH_RATE_ACCESSORS = ['crashRate'];
 const ERROR_RATE_ACCESSORS = ['errorRate'];
 const SESSIONS_ACCESSORS = ['sessions'];
@@ -304,15 +304,6 @@ export function ReleaseCrashRateChart({
         withRate.has(release) && points.some(({ crashRate }) => crashRate !== null)
     );
   }, [releases, allSeries]);
-  const yDomain = useMemo(
-    () =>
-      getZoomedRateDomain(
-        series.flatMap(({ points }) =>
-          points.flatMap(({ crashRate }) => (crashRate === null ? [] : [crashRate]))
-        )
-      ),
-    [series]
-  );
 
   return (
     <ChartPanel
@@ -326,7 +317,7 @@ export function ReleaseCrashRateChart({
         {...props}
         series={series}
         yAxisId="releaseCrashRateAxis"
-        yDomain={yDomain}
+        yDomain={FIT_DOMAIN}
         formatValue={formatPrecisePercent}
         renderSeries={({ series: { release, isOther, points }, color, timeZone }) => (
           <LineSeries

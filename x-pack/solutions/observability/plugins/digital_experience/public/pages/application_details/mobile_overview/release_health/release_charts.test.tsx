@@ -142,9 +142,7 @@ describe('release charts', () => {
     expect(mockLines.map(({ name }) => name)).toEqual(['2.0.0', 'Other']);
     const yAxis = mockAxes.find(({ id }) => id === 'releaseCrashRateAxis');
     expect(yAxis?.tickFormat?.(0.005)).toBe('0.50%');
-    const domain = yAxis?.domain as { min: number; max: number };
-    expect(domain.min).toBeGreaterThanOrEqual(0);
-    expect(domain.max).toBeLessThan(0.02);
+    expect(yAxis?.domain).toEqual({ fit: true, min: NaN, max: NaN });
   });
 
   it('says so when no release has enough sessions for a crash rate', () => {

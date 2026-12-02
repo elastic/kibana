@@ -82,9 +82,7 @@ describe('CrashRateChart', () => {
     expect(line.data).toEqual(POINTS);
     const yAxis = mockAxes.find(({ id }) => id === 'crashRateAxis');
     expect(yAxis?.tickFormat?.(0.005)).toBe('0.50%');
-    const domain = yAxis?.domain as { min: number; max: number };
-    expect(domain.min).toBeGreaterThanOrEqual(0);
-    expect(domain.max).toBeLessThan(0.02);
+    expect(yAxis?.domain).toEqual({ fit: true, min: NaN, max: NaN });
   });
 
   it('explains in its tooltip that ANRs and hangs are not counted as crashes', async () => {

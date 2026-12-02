@@ -194,7 +194,7 @@ on serverless and stateful.
   `GET .../mobile_applications/{serviceName}/crash_rate` (same params as `/releases` and
   `/app_starts`), filling empty buckets with `null` so gaps are preserved and showing `{crashed} of
   {total} sessions crashed` in the hover tooltip. Both the Stability crash rate chart and the
-  Release health crash rate chart zoom their y-axis to the observed rate range (`getZoomedRateDomain`)
+  Release health crash rate chart fit their y-axis to the observed rate range (`domain={{ fit: true, min: NaN, max: NaN }}`)
   with two-decimal ticks, so sub-percent regressions stay legible instead of hugging the baseline of
   a `0%–100%` axis.
 - **App start** (`common/mobile/app_starts.ts`). Our definition: the duration the SDK reports in

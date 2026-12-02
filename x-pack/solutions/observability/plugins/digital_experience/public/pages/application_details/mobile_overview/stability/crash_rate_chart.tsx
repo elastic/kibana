@@ -16,6 +16,7 @@ import {
   Settings,
   Tooltip,
   type TooltipProps,
+  type YDomainRange,
 } from '@elastic/charts';
 import { EuiText, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -27,12 +28,12 @@ import { useFormatters } from '../../../../hooks/use_formatters';
 import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
 import { onBrushTimeRange } from '../../../../utils/brush_time_range';
 import { getTimeChartXDomain } from '../../../../utils/histogram_interval';
-import { getZoomedRateDomain } from '../../../../utils/zoomed_rate_domain';
 import { ChartPanel } from '../chart_panel';
 
 const CHART_SIZE = { height: '100%' };
 const GRID_LINE = { visible: true };
 const HIDDEN_AXIS_LINES = { tickLine: { visible: false }, axisLine: { visible: false } };
+const FIT_DOMAIN: YDomainRange = { fit: true, min: NaN, max: NaN };
 const CRASH_RATE_ACCESSORS = ['crashRate'];
 
 const TITLE = i18n.translate('xpack.digitalExperience.mobile.stability.crashRateTitle', {
@@ -87,13 +88,6 @@ export function CrashRateChart({
     () => getTimeChartXDomain({ points, histogram, timeZone, hasBars: false }),
     [points, histogram, timeZone]
   );
-  const yDomain = useMemo(
-    () =>
-      getZoomedRateDomain(
-        points.flatMap(({ crashRate }) => (crashRate === null ? [] : [crashRate]))
-      ),
-    [points]
-  );
   const onBrushEnd = useMemo(() => onBrushTimeRange(onTimeRangeSelect), [onTimeRangeSelect]);
   const headerFormatter = useCallback<NonNullable<TooltipProps['headerFormatter']>>(
     ({ value }) => formatDate(value),
@@ -138,7 +132,7 @@ export function CrashRateChart({
         <Axis
           id="crashRateAxis"
           position={Position.Left}
-          domain={yDomain}
+          domain={FIT_DOMAIN}
           gridLine={GRID_LINE}
           ticks={3}
           style={HIDDEN_AXIS_LINES}
