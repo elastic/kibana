@@ -132,7 +132,9 @@ describe('buildCase', () => {
 
     expect(result.kind).toBe('new_event');
     expect(result).not.toHaveProperty('candidates');
-    expect(result.evidence).toEqual([{ id: 'E1', ki_id: 'ki-timeouts', query: 'FROM signal' }]);
+    expect(result.evidence).toEqual([
+      { id: 'E1', ki_id: 'ki-timeouts', query: 'FROM signal', result: 'found' },
+    ]);
     expect(diagnostics.skipped_evidence).toEqual({ query_cap: 0, case_budget: 0 });
     expect(diagnostics.budget).toMatchObject({
       max_evidence_chars: 60_000,
@@ -438,7 +440,7 @@ describe('buildCase', () => {
     });
 
     expect(result.evidence.map((item) => item.result)).toEqual([
-      undefined,
+      'found',
       'empty',
       'error',
       'skipped',
@@ -460,7 +462,7 @@ describe('buildCase', () => {
       candidates,
     });
 
-    expect(result.evidence.map((item) => item.result)).toEqual([undefined, undefined, 'skipped']);
+    expect(result.evidence.map((item) => item.result)).toEqual(['found', 'found', 'skipped']);
     expect(diagnostics.skipped_evidence.query_cap).toBe(1);
   });
 
@@ -547,7 +549,7 @@ describe('buildCase', () => {
       cells_truncated: true,
     };
 
-    it('is a pointer with no result, rows, counts or columns, for a member too', async () => {
+    it('is a pointer with a found result and no rows, counts or columns, for a member too', async () => {
       const reader = fakeReader({ 'FROM signal': documents, 'FROM a': documents });
 
       const {
@@ -560,9 +562,9 @@ describe('buildCase', () => {
       });
 
       expect(evidence).toEqual([
-        { id: 'E1', ki_id: 'ki-timeouts', query: 'FROM signal' },
-        { id: 'E2', title: 'member a', query: 'FROM a' },
-        { id: 'E3', title: 'member b', query: 'FROM b' },
+        { id: 'E1', ki_id: 'ki-timeouts', query: 'FROM signal', result: 'found' },
+        { id: 'E2', title: 'member a', query: 'FROM a', result: 'found' },
+        { id: 'E3', title: 'member b', query: 'FROM b', result: 'found' },
       ]);
     });
 
@@ -608,9 +610,9 @@ describe('buildCase', () => {
       reader: fakeReader(),
       candidates,
     });
-    // One character under the whole case (55 + 248 + 248): dropping E3 alone is enough to fit.
-    expect(whole.budget.evidence_chars).toBe(551);
-    const maxEvidenceChars = 550;
+    // One character under the whole case (72 + 265 + 265): dropping E3 alone is enough to fit.
+    expect(whole.budget.evidence_chars).toBe(602);
+    const maxEvidenceChars = 601;
 
     const { case: result, diagnostics } = await buildCase({
       ...base,
@@ -621,8 +623,8 @@ describe('buildCase', () => {
     });
 
     expect(result.evidence.map(({ id, result: status }) => [id, status])).toEqual([
-      ['E1', undefined],
-      ['E2', undefined],
+      ['E1', 'found'],
+      ['E2', 'found'],
       ['E3', 'skipped'],
     ]);
     expect(diagnostics.skipped_evidence).toEqual({ query_cap: 0, case_budget: 1 });
@@ -630,7 +632,7 @@ describe('buildCase', () => {
       max_evidence_chars: maxEvidenceChars,
       over_budget: false,
     });
-    // E1 55 characters, E2 248, and the stub of E3 72.
-    expect(diagnostics.budget.evidence_chars).toBe(375);
+    // E1 72 characters, E2 265, and the stub of E3 72.
+    expect(diagnostics.budget.evidence_chars).toBe(409);
   });
 });

@@ -115,12 +115,12 @@ const planEvent = ({
 
 /**
  * A read result as the case shows it, never with row values or column names: the judge reads the
- * rows the reader holds, every column included, with a tool. A found result has no `result`: it is
- * a pointer, its `id` and `query`. `empty`, `error` and `skipped` keep their `result`, which is all
- * they say.
+ * rows the reader holds, every column included, with a tool. A found result is `result: 'found'`
+ * and nothing else: a pointer, with its `id` and `query`. `empty`, `error` and `skipped` keep their
+ * `result`, which is all they say.
  */
 const toCaseResult = (result: ReadEvidenceResult): CaseReadResult =>
-  result.result === 'found' ? {} : result;
+  result.result === 'found' ? { result: 'found' } : result;
 
 const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence => ({
   id: item.id,

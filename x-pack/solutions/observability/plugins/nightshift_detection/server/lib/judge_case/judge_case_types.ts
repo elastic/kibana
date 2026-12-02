@@ -124,17 +124,17 @@ interface CaseEvidenceBase {
 }
 
 /**
- * A result that returned rows: a pointer, with no `result` and no values. The judge reads the rows
- * with a tool, by the item's id, every column with a value included.
+ * A result that returned rows: a pointer, with no values. The judge reads the rows with a tool, by
+ * the item's id, every column with a value included.
  */
 export interface FoundRowsCaseEvidence {
-  result?: undefined;
+  result: 'found';
 }
 
 /**
  * One evidence item, by status:
- * - found: the query returned rows, and the item has no `result`. The case never holds their
- *   values: the item is a pointer, its `id` and `query`, and the judge reads the rows with a tool.
+ * - `found`: the query returned rows. The case never holds their values: the item is a pointer,
+ *   its `id` and `query`, and the judge reads the rows with a tool.
  * - `empty`: the query ran and returned nothing to read. No evidence, never a refutation.
  * - `error`: the query failed, timed out or was aborted. No evidence.
  * - `skipped`: the query was not read, for the run's query cap, or dropped for the case's size
