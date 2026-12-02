@@ -12,13 +12,14 @@ import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
 import { AI_AGENT_SESSIONS_RUN_URL } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { runAiAgentSessionJob } from './run_session_job';
+import { ensureAiAgentSessionTaskScheduled } from './task';
 import { isAiAgentSessionsEnabled } from './setting';
 
 /**
- * Runs the session job for the request's space now and returns what it read and wrote. The task does
- * the same every ten minutes. A demo seed uses this so a space doesn't wait for the next run, and
- * so does a measurement. It reads the space's `config` as the task does, and runs nothing when the
- * setting is off.
+ * Runs the session job for the request's space now, as the caller, and returns what it read and
+ * wrote. It also schedules the space's task, which then runs every ten minutes as the same user. A
+ * demo seed calls it so a space doesn't wait for the first run, and so does a measurement. It runs
+ * nothing when the space's setting is off.
  */
 export const registerAiAgentSessionRunRoute = ({
   router,
@@ -42,7 +43,7 @@ export const registerAiAgentSessionRunRoute = ({
       async (context, request, response) => {
         const siemResponse = buildSiemResponse(response);
         try {
-          const [coreStart] = await getStartServices();
+          const [coreStart, startPlugins] = await getStartServices();
           const namespace = (await context.securitySolution).getSpaceId();
           const enabled = await isAiAgentSessionsEnabled({
             repository: coreStart.savedObjects.createInternalRepository(),
@@ -52,8 +53,15 @@ export const registerAiAgentSessionRunRoute = ({
           if (!enabled) return response.ok({ body: { enabled: false } });
           const abort = new AbortController();
           request.events.aborted$.subscribe(() => abort.abort());
+          if (startPlugins.taskManager) {
+            await ensureAiAgentSessionTaskScheduled({
+              taskManager: startPlugins.taskManager,
+              namespace,
+              request,
+            });
+          }
           const result = await runAiAgentSessionJob({
-            esClient: coreStart.elasticsearch.client.asInternalUser,
+            esClient: (await context.core).elasticsearch.client.asCurrentUser,
             namespace,
             logger,
             signal: abort.signal,

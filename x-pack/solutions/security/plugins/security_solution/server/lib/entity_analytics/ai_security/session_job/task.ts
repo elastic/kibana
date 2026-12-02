@@ -5,36 +5,25 @@
  * 2.0.
  */
 
-import type { CoreStart, Logger } from '@kbn/core/server';
+import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import type {
-  ConcreteTaskInstance,
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import { runAiAgentSessionJob } from './run_session_job';
-import { getSpacesWithAiAgentSessions } from './setting';
+import { isAiAgentSessionsEnabled } from './setting';
 
 export const AI_AGENT_SESSION_TASK_TYPE = 'security:ai_agent_session_summaries';
-const TASK_ID = `${AI_AGENT_SESSION_TASK_TYPE}:1.0.0`;
 const INTERVAL = '10m';
 const TIMEOUT = '10m';
 
-/** When each space's last complete run began, in milliseconds. */
-interface TaskState {
-  readonly lastRunAtBySpace: Record<string, number>;
-}
-
-const readState = (state: ConcreteTaskInstance['state']): TaskState => ({
-  lastRunAtBySpace:
-    typeof state?.lastRunAtBySpace === 'object' && state.lastRunAtBySpace !== null
-      ? (state.lastRunAtBySpace as Record<string, number>)
-      : {},
-});
+const getTaskId = (namespace: string): string => `${AI_AGENT_SESSION_TASK_TYPE}:${namespace}:1.0.0`;
 
 /**
- * One Task Manager task owned by Security Solution, with no Entity Store behind it. Each run finds the
- * spaces whose advanced setting has the session job on and runs the job for each, one after another.
- * A space that turns the setting off is left alone, and its sessions stay until retention removes them.
+ * One Task Manager task per space, owned by Security Solution, with no Entity Store behind it. It
+ * runs as the user who scheduled it, through the API key Task Manager keeps for the task, because
+ * the internal user (`kibana_system`) can read neither the vendors' telemetry streams nor create the
+ * session index. A run does nothing while the space's advanced setting is off.
  */
 export const registerAiAgentSessionTask = ({
   taskManager,
@@ -57,38 +46,39 @@ export const registerAiAgentSessionTask = ({
     [AI_AGENT_SESSION_TASK_TYPE]: {
       title: 'AI agent session summaries',
       timeout: TIMEOUT,
-      createTaskRunner: ({ taskInstance }) => {
+      createTaskRunner: ({ taskInstance, fakeRequest }) => {
         const controller = new AbortController();
         return {
           run: async () => {
+            const namespace = taskInstance.params?.namespace as string | undefined;
+            const state = taskInstance.state ?? {};
+            if (!namespace || !fakeRequest) {
+              logger.warn(
+                '[ai_agent_session] The task has no space or no API key, so it did nothing'
+              );
+              return { state };
+            }
             const [coreStart] = await getStartServices();
-            const spaces = await getSpacesWithAiAgentSessions({
+            const enabled = await isAiAgentSessionsEnabled({
               repository: coreStart.savedObjects.createInternalRepository(),
+              namespace,
               kibanaVersion,
             });
-            const state = readState(taskInstance.state);
-            const lastRunAtBySpace: Record<string, number> = {};
-            for (const namespace of spaces) {
-              if (controller.signal.aborted) break;
-              try {
-                const result = await runAiAgentSessionJob({
-                  esClient: coreStart.elasticsearch.client.asInternalUser,
-                  namespace,
-                  logger,
-                  signal: controller.signal,
-                  lastRunAt: state.lastRunAtBySpace[namespace],
-                });
-                lastRunAtBySpace[namespace] =
-                  result?.lastRunAt ?? state.lastRunAtBySpace[namespace];
-              } catch (error) {
-                // One space failing keeps its last run time, so the next run reads from there.
-                logger.error(`[ai_agent_session] Run failed for space ${namespace}: ${error}`);
-                if (state.lastRunAtBySpace[namespace] !== undefined) {
-                  lastRunAtBySpace[namespace] = state.lastRunAtBySpace[namespace];
-                }
-              }
+            if (!enabled) return { state };
+            try {
+              const result = await runAiAgentSessionJob({
+                esClient: coreStart.elasticsearch.client.asScoped(fakeRequest).asCurrentUser,
+                namespace,
+                logger,
+                signal: controller.signal,
+                lastRunAt: typeof state.lastRunAt === 'number' ? state.lastRunAt : undefined,
+              });
+              return { state: { lastRunAt: result?.lastRunAt ?? state.lastRunAt } };
+            } catch (error) {
+              // A failed run keeps its last run time, so the next one reads from there.
+              logger.error(`[ai_agent_session] Run failed for space ${namespace}: ${error}`);
+              return { state };
             }
-            return { state: { lastRunAtBySpace } };
           },
           cancel: async () => controller.abort(),
         };
@@ -97,24 +87,28 @@ export const registerAiAgentSessionTask = ({
   });
 };
 
-/** Schedules the task once. A second call with the same ID changes nothing. */
-export const scheduleAiAgentSessionTask = async ({
+/**
+ * Keeps the space's task scheduled, as the user whose request this is. A second call for the same
+ * space changes nothing but the API key, which becomes this user's.
+ */
+export const ensureAiAgentSessionTaskScheduled = async ({
   taskManager,
-  logger,
+  namespace,
+  request,
 }: {
   taskManager: TaskManagerStartContract;
-  logger: Logger;
+  namespace: string;
+  request: KibanaRequest;
 }): Promise<void> => {
-  try {
-    await taskManager.ensureScheduled({
-      id: TASK_ID,
+  await taskManager.ensureScheduled(
+    {
+      id: getTaskId(namespace),
       taskType: AI_AGENT_SESSION_TASK_TYPE,
       schedule: { interval: INTERVAL },
       scope: ['securitySolution'],
-      params: {},
-      state: { lastRunAtBySpace: {} },
-    });
-  } catch (error) {
-    logger.error(`[ai_agent_session] Couldn't schedule the session job: ${error}`);
-  }
+      params: { namespace },
+      state: {},
+    },
+    { request }
+  );
 };

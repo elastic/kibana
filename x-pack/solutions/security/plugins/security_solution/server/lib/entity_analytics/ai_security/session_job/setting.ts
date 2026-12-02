@@ -31,27 +31,3 @@ export const isAiAgentSessionsEnabled = async ({
     return false;
   }
 };
-
-/**
- * The spaces whose advanced setting has the session job on. The setting lives in each space's
- * `config` saved object, so one find across namespaces answers it without asking the spaces plugin.
- * A space that never changed the setting has no value, which is off.
- */
-export const getSpacesWithAiAgentSessions = async ({
-  repository,
-  kibanaVersion,
-}: {
-  repository: Pick<ISavedObjectsRepository, 'find'>;
-  kibanaVersion: string;
-}): Promise<string[]> => {
-  const { saved_objects: configs } = await repository.find<Record<string, unknown>>({
-    type: 'config',
-    namespaces: ['*'],
-    perPage: 1000,
-  });
-  return configs
-    .filter(
-      ({ id, attributes }) => id === kibanaVersion && attributes[AI_AGENT_SESSIONS_SETTING] === true
-    )
-    .flatMap(({ namespaces }) => namespaces ?? []);
-};

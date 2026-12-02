@@ -14,7 +14,6 @@ import {
   EuiIcon,
   EuiInMemoryTable,
   EuiText,
-  EuiTextColor,
   EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
@@ -215,17 +214,18 @@ export const SessionsTable = memo(
                   <EuiFlexItem css={{ minWidth: 0 }}>
                     <EuiText size="s" className="eui-textTruncate">
                       <strong>{getAgentDisplayName(session.agentName)}</strong>{' '}
-                      {session.agentId ? (
-                        agentLabel(session.agentId, agentsById.get(session.agentId))
-                      ) : (
-                        <EuiTextColor color="subdued" data-test-subj="aiSecuritySessionNoAccount">
-                          {ACCOUNT_NOT_REPORTED}
-                        </EuiTextColor>
-                      )}
+                      {agentLabel(session.agentId, agentsById.get(session.agentId))}
                     </EuiText>
                   </EuiFlexItem>
                 </EuiFlexGroup>
               </EuiFlexItem>
+              {!session.agentId && (
+                <EuiFlexItem grow={false}>
+                  <EuiText size="xs" color="subdued" data-test-subj="aiSecuritySessionNoAccount">
+                    {ACCOUNT_NOT_REPORTED}
+                  </EuiText>
+                </EuiFlexItem>
+              )}
               {isLaunch(session) && (
                 <EuiFlexItem grow={false}>
                   <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLaunchLine">

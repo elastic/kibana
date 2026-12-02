@@ -93,7 +93,7 @@ export const AiAgentTiles = ({
       css={css`
         display: grid;
         gap: ${euiTheme.size.s};
-        grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
       `}
     >
       {cards.map(({ tileId, card }) => {

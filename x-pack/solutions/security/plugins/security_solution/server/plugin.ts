@@ -158,10 +158,7 @@ import { supervisesMaintainer } from './lib/entity_analytics/maintainers/supervi
 import { ownsMaintainer } from './lib/entity_analytics/maintainers/owns';
 import { ownsInferredMaintainer } from './lib/entity_analytics/maintainers/owns_inferred';
 import { aiAgentContextMaintainer } from './lib/entity_analytics/maintainers/ai_agent_context';
-import {
-  registerAiAgentSessionTask,
-  scheduleAiAgentSessionTask,
-} from './lib/entity_analytics/ai_security/session_job/task';
+import { registerAiAgentSessionTask } from './lib/entity_analytics/ai_security/session_job/task';
 import { registerAiAgentSessionRunRoute } from './lib/entity_analytics/ai_security/session_job/route';
 import { registerProtectionUpdatesNoteRoutes } from './endpoint/routes/protection_updates_note';
 import {
@@ -1223,12 +1220,6 @@ export class Plugin implements ISecuritySolutionPlugin {
     }
 
     this.asyncTelemetryEventsSender.start(plugins.telemetry);
-
-    if (plugins.taskManager) {
-      scheduleAiAgentSessionTask({ taskManager: plugins.taskManager, logger: this.logger }).catch(
-        () => {}
-      );
-    }
 
     this.telemetryEventsSender.start(
       plugins.telemetry,
