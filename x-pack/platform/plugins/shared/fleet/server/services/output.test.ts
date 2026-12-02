@@ -40,9 +40,16 @@ import {
 } from './secrets';
 import { getAgentCountForAgentPolicies } from './agent_policies/agent_policy_agent_count';
 import { buildAgentStatusRuntimeField } from './agents/build_status_runtime_field';
+import { getAllSpaceIds, isSpaceAwarenessEnabled } from './spaces/helpers';
+import { FleetUnauthorizedError } from '../errors';
 
 jest.mock('./app_context');
 jest.mock('./agent_policy');
+jest.mock('./spaces/helpers', () => ({
+  ...jest.requireActual('./spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn(),
+  getAllSpaceIds: jest.fn(),
+}));
 jest.mock('./package_policy');
 jest.mock('./audit_logging');
 jest.mock('./secrets');
@@ -347,6 +354,36 @@ function getMockedSoClient(
           },
           auth: { type: 'auth_header', scheme: 'api_key' },
           secrets: { auth: { credential: { id: 'credential-secret-id' } } },
+        });
+      }
+
+      case outputIdToUuid('existing-otlp-output-with-insecure-tls'): {
+        return mockOutputSO('existing-otlp-output-with-insecure-tls', {
+          type: 'otlp',
+          is_default: false,
+          otlp_exporter: {
+            endpoint: 'https://otel.example.com:4318',
+            protocol: 'http/protobuf',
+            tls: { insecure_skip_verify: true },
+          },
+        });
+      }
+
+      case outputIdToUuid('existing-otlp-output-with-azure-auth'): {
+        return mockOutputSO('existing-otlp-output-with-azure-auth', {
+          type: 'otlp',
+          is_default: false,
+          otlp_exporter: {
+            endpoint: 'https://otel.example.com:4318',
+            protocol: 'http/protobuf',
+          },
+          auth: {
+            type: 'azure',
+            azure_auth_method: 'service_principal',
+            tenant_id: 'tenant',
+            client_id: 'client',
+          },
+          secrets: { auth: { azure_client_secret: { id: 'client-secret-id' } } },
         });
       }
 
@@ -657,6 +694,36 @@ function getMockedEncryptedSoClient() {
           },
           auth: { type: 'auth_header', scheme: 'api_key' },
           secrets: { auth: { credential: { id: 'credential-secret-id' } } },
+        });
+      }
+
+      case outputIdToUuid('existing-otlp-output-with-insecure-tls'): {
+        return mockOutputSO('existing-otlp-output-with-insecure-tls', {
+          type: 'otlp',
+          is_default: false,
+          otlp_exporter: {
+            endpoint: 'https://otel.example.com:4318',
+            protocol: 'http/protobuf',
+            tls: { insecure_skip_verify: true },
+          },
+        });
+      }
+
+      case outputIdToUuid('existing-otlp-output-with-azure-auth'): {
+        return mockOutputSO('existing-otlp-output-with-azure-auth', {
+          type: 'otlp',
+          is_default: false,
+          otlp_exporter: {
+            endpoint: 'https://otel.example.com:4318',
+            protocol: 'http/protobuf',
+          },
+          auth: {
+            type: 'azure',
+            azure_auth_method: 'service_principal',
+            tenant_id: 'tenant',
+            client_id: 'client',
+          },
+          secrets: { auth: { azure_client_secret: { id: 'client-secret-id' } } },
         });
       }
 
@@ -2225,6 +2292,63 @@ describe('Output Service', () => {
               { id: 'output-test' }
             )
           ).rejects.toThrow('secrets.auth.credential is required when auth is set');
+        });
+
+        it('stores the Azure client secret as a secret', async () => {
+          const soClient = getMockedSoClient();
+          const auth = {
+            type: 'azure' as const,
+            azure_auth_method: 'service_principal' as const,
+            tenant_id: 'tenant',
+            client_id: 'client',
+          };
+          const otlpExporter = {
+            endpoint: 'https://otel.example.com:4318',
+            protocol: 'http/protobuf' as const,
+          };
+          mockedExtractAndWriteOutputSecrets.mockResolvedValueOnce({
+            output: {
+              ...newOtlpOutput,
+              otlp_exporter: otlpExporter,
+              auth,
+              secrets: { auth: { azure_client_secret: { id: 'client-secret-id' } } },
+            },
+          } as any);
+
+          await outputService.create(
+            soClient,
+            esClientMock,
+            {
+              ...newOtlpOutput,
+              otlp_exporter: otlpExporter,
+              auth,
+              secrets: { auth: { azure_client_secret: ' my-secret\n' } },
+            },
+            { id: 'output-test' }
+          );
+
+          expect(mockedExtractAndWriteOutputSecrets.mock.lastCall![0].output.secrets).toEqual({
+            auth: { azure_client_secret: 'my-secret' },
+          });
+          expect(soClient.create).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.objectContaining({
+              auth,
+              secrets: { auth: { azure_client_secret: { id: 'client-secret-id' } } },
+            }),
+            expect.anything()
+          );
+        });
+
+        it('rejects an Azure authentication with the gRPC protocol', async () => {
+          await expect(
+            outputService.create(
+              getMockedSoClient(),
+              esClientMock,
+              { ...newOtlpOutput, auth: { type: 'azure', azure_auth_method: 'managed_identity' } },
+              { id: 'output-test' }
+            )
+          ).rejects.toThrow('auth.type "azure" requires otlp_exporter.protocol "http/protobuf"');
         });
 
         it('rejects a header that the authentication sets', async () => {
@@ -5687,6 +5811,169 @@ describe('Output Service', () => {
           ).rejects.toThrow('secrets.auth.credential is required when auth is set');
         });
 
+        describe('Azure', () => {
+          const servicePrincipal = {
+            type: 'azure' as const,
+            azure_auth_method: 'service_principal' as const,
+            tenant_id: 'tenant',
+            client_id: 'client',
+          };
+          const httpExporter = {
+            endpoint: 'https://otel.example.com:4318',
+            protocol: 'http/protobuf' as const,
+          };
+
+          it('keeps the stored client secret when the update does not touch it', async () => {
+            await outputService.update(
+              getMockedSoClient({}),
+              esClientMock,
+              'existing-otlp-output-with-azure-auth',
+              { auth: { ...servicePrincipal, client_id: 'other-client' } }
+            );
+
+            expect(
+              mockedExtractAndUpdateOutputSecrets.mock.lastCall![0].outputUpdate.secrets
+            ).toEqual({ auth: { azure_client_secret: { id: 'client-secret-id' } } });
+          });
+
+          it('removes the client secret and the service principal settings when switching to a managed identity', async () => {
+            const soClient = getMockedSoClient({});
+
+            await outputService.update(
+              soClient,
+              esClientMock,
+              'existing-otlp-output-with-azure-auth',
+              { auth: { type: 'azure', azure_auth_method: 'managed_identity' } }
+            );
+
+            expect(
+              mockedExtractAndUpdateOutputSecrets.mock.lastCall![0].outputUpdate.secrets
+            ).toBeUndefined();
+            expect(soClient.update).toHaveBeenCalledWith(
+              expect.anything(),
+              expect.anything(),
+              expect.objectContaining({
+                auth: {
+                  type: 'azure',
+                  azure_auth_method: 'managed_identity',
+                  tenant_id: null,
+                  client_id: null,
+                },
+              })
+            );
+          });
+
+          it('removes the stored credential when switching from a header to Azure', async () => {
+            await outputService.update(
+              getMockedSoClient({}),
+              esClientMock,
+              'existing-otlp-output-with-auth',
+              {
+                otlp_exporter: httpExporter,
+                auth: servicePrincipal,
+                secrets: { auth: { azure_client_secret: 'my-secret' } },
+              }
+            );
+
+            expect(
+              mockedExtractAndUpdateOutputSecrets.mock.lastCall![0].outputUpdate.secrets
+            ).toEqual({ auth: { azure_client_secret: 'my-secret' } });
+          });
+
+          it('rejects switching to Azure while the protocol is gRPC', async () => {
+            await expect(
+              outputService.update(
+                getMockedSoClient({}),
+                esClientMock,
+                'existing-otlp-output-with-auth',
+                { auth: { type: 'azure', azure_auth_method: 'managed_identity' } }
+              )
+            ).rejects.toThrow('auth.type "azure" requires otlp_exporter.protocol "http/protobuf"');
+          });
+
+          it('rejects switching the protocol to gRPC while Azure is stored', async () => {
+            await expect(
+              outputService.update(
+                getMockedSoClient({}),
+                esClientMock,
+                'existing-otlp-output-with-azure-auth',
+                { otlp_exporter: { endpoint: 'otel.example.com:4317', protocol: 'grpc' } }
+              )
+            ).rejects.toThrow('auth.type "azure" requires otlp_exporter.protocol "http/protobuf"');
+          });
+
+          it('rejects an endpoint that is not https while Azure is stored', async () => {
+            await expect(
+              outputService.update(
+                getMockedSoClient({}),
+                esClientMock,
+                'existing-otlp-output-with-azure-auth',
+                {
+                  otlp_exporter: {
+                    endpoint: 'http://otel.example.com:4318',
+                    protocol: 'http/protobuf',
+                  },
+                }
+              )
+            ).rejects.toThrow('auth.type "azure" requires https endpoints');
+          });
+
+          it('rejects Azure when the stored TLS settings skip the certificate verification', async () => {
+            await expect(
+              outputService.update(
+                getMockedSoClient({}),
+                esClientMock,
+                'existing-otlp-output-with-insecure-tls',
+                {
+                  // the update only changes another TLS setting: the stored one is kept
+                  otlp_exporter: {
+                    ...httpExporter,
+                    tls: { ca_pem: 'ca' },
+                  },
+                  auth: { type: 'azure', azure_auth_method: 'managed_identity' },
+                }
+              )
+            ).rejects.toThrow('cannot be set together with otlp_exporter.tls.insecure_skip_verify');
+          });
+
+          it('accepts Azure once the update stops skipping the certificate verification', async () => {
+            await outputService.update(
+              getMockedSoClient({}),
+              esClientMock,
+              'existing-otlp-output-with-insecure-tls',
+              {
+                otlp_exporter: { ...httpExporter, tls: { insecure_skip_verify: false } },
+                auth: { type: 'azure', azure_auth_method: 'managed_identity' },
+              }
+            );
+          });
+
+          it('rejects switching to a header without a new credential', async () => {
+            await expect(
+              outputService.update(
+                getMockedSoClient({}),
+                esClientMock,
+                'existing-otlp-output-with-azure-auth',
+                { auth: { type: 'auth_header', scheme: 'api_key' } }
+              )
+            ).rejects.toThrow('secrets.auth.credential is required when auth is set');
+          });
+
+          it('rejects the reference to the stored client secret as the credential', async () => {
+            await expect(
+              outputService.update(
+                getMockedSoClient({}),
+                esClientMock,
+                'existing-otlp-output-with-azure-auth',
+                {
+                  auth: { type: 'auth_header', scheme: 'api_key' },
+                  secrets: { auth: { credential: { id: 'client-secret-id' } } },
+                } as any
+              )
+            ).rejects.toThrow('secrets.auth.credential must be a new value');
+          });
+        });
+
         it('rejects a stored authentication when the endpoint changes to the managed OTLP endpoint', async () => {
           mockedAppContextService.getCloud.mockReturnValue({
             managedOtlp: { url: 'managed-otlp.ingest.elastic.cloud' },
@@ -6401,6 +6688,10 @@ describe('Output Service', () => {
       }
 
       beforeEach(() => {
+        jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+        jest
+          .mocked(getAllSpaceIds)
+          .mockResolvedValue({ spaceIds: new Set(['default']), truncated: false });
         mockAtSpaces.mockReset();
         mockedAgentPolicyService.getSpacesForPoliciesUsingOutput.mockResolvedValue({
           spaceIds: new Set(['default']),
@@ -6537,6 +6828,171 @@ describe('Output Service', () => {
           })
         );
       });
+
+      it('authorizes both ids and clears them in a single pass when deleting by saved-object id', async () => {
+        mockSecurity(true);
+        getMockedSoClient();
+        const savedObjectId = outputIdToUuid('output-test');
+        const refIds = [savedObjectId, 'output-test'];
+
+        await outputService.delete(savedObjectId, { request: mockRequest });
+
+        for (const refId of refIds) {
+          expect(mockedAgentPolicyService.getSpacesForPoliciesUsingOutput).toHaveBeenCalledWith(
+            refId
+          );
+          expect(mockedPackagePolicyService.getSpacesForPoliciesUsingOutput).toHaveBeenCalledWith(
+            refId
+          );
+        }
+        for (const service of [mockedPackagePolicyService, mockedAgentPolicyService]) {
+          expect(service.removeOutputFromAll).toHaveBeenCalledTimes(2);
+          expect(service.removeOutputFromAll).toHaveBeenNthCalledWith(1, undefined, refIds, {
+            force: false,
+            validateOnly: true,
+          });
+          expect(service.removeOutputFromAll).toHaveBeenNthCalledWith(2, undefined, refIds, {
+            force: false,
+          });
+        }
+      });
+
+      it('does not rewrite package policies when agent policy validation fails', async () => {
+        mockSecurity(true);
+        getMockedSoClient();
+        mockedAgentPolicyService.removeOutputFromAll.mockImplementation(async (_es, _ids, opts) => {
+          if (opts?.validateOnly) {
+            throw new Error('agent policy cannot use the default output');
+          }
+        });
+
+        await expect(outputService.delete('output-test', { request: mockRequest })).rejects.toThrow(
+          /cannot use the default output/
+        );
+
+        expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledTimes(1);
+        expect(mockedPackagePolicyService.removeOutputFromAll).toHaveBeenCalledWith(
+          undefined,
+          'output-test',
+          { force: false, validateOnly: true }
+        );
+      });
+
+      it('rejects an update by saved-object id when the public id is used in an unauthorized space', async () => {
+        mockSecurity(true);
+        const soClient = getMockedSoClient();
+        const savedObjectId = outputIdToUuid('output-test');
+        mockedAgentPolicyService.getSpacesForPoliciesUsingOutput.mockImplementation(
+          async (refId: string) => ({
+            spaceIds: new Set([refId === 'output-test' ? 'hidden-space' : 'default']),
+            truncated: false,
+          })
+        );
+        mockAtSpaces.mockImplementation(async (spaceIds: string[]) => ({
+          hasAllRequested: !spaceIds.includes('hidden-space'),
+        }));
+
+        await expect(
+          outputService.update(
+            soClient,
+            esClientMock,
+            savedObjectId,
+            { name: 'Renamed' },
+            { fromPreconfiguration: false, request: mockRequest }
+          )
+        ).rejects.toThrow(/Insufficient privileges to update output/);
+
+        expect(mockAtSpaces).toHaveBeenCalledWith(['default'], expect.anything());
+        expect(mockAtSpaces).toHaveBeenCalledWith(['hidden-space'], expect.anything());
+        expect(soClient.update).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  describe('default output authorization', () => {
+    const mockRequest = {} as any;
+    const mockAtSpaces = jest.fn();
+    const newDefault = {
+      is_default: true,
+      is_default_monitoring: false,
+      name: 'Test',
+      type: 'elasticsearch' as const,
+    };
+
+    beforeEach(() => {
+      mockedAppContextService.getEncryptedSavedObjectsSetup.mockReturnValue({
+        canEncrypt: true,
+      } as any);
+      mockedPackagePolicyService.list.mockResolvedValue({ items: [] } as any);
+      mockedAgentPolicyService.list.mockResolvedValue({ items: [] } as any);
+      // A role with Fleet privileges in the default space only.
+      mockAtSpaces.mockReset();
+      mockAtSpaces.mockImplementation(async (spaceIds: string[]) => ({
+        hasAllRequested: spaceIds.every((id) => id === 'default'),
+      }));
+      mockedAppContextService.getSecurity.mockReturnValue({
+        authz: {
+          mode: { useRbacForRequest: jest.fn().mockReturnValue(true) },
+          actions: { api: { get: (name: string) => `api:${name}` } },
+          checkPrivilegesWithRequest: jest.fn().mockReturnValue({
+            atSpaces: mockAtSpaces,
+            globally: jest.fn().mockResolvedValue({ hasAllRequested: false }),
+          }),
+        },
+      } as any);
+      jest
+        .mocked(getAllSpaceIds)
+        .mockResolvedValue({ spaceIds: new Set(['default', 'space-a']), truncated: false });
+      mockedAgentPolicyService.getSpacesForPoliciesUsingOutput.mockResolvedValue({
+        spaceIds: new Set<string>(),
+        truncated: false,
+      });
+      mockedPackagePolicyService.getSpacesForPoliciesUsingOutput.mockResolvedValue({
+        spaceIds: new Set<string>(),
+        truncated: false,
+      });
+    });
+
+    afterEach(() => {
+      mockedAppContextService.getSecurity.mockReturnValue(undefined as any);
+    });
+
+    it('rejects creating a default output for a role scoped to one space when space awareness is on', async () => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+      const soClient = getMockedSoClient();
+
+      await expect(
+        outputService.create(soClient, esClientMock, newDefault, {
+          id: 'output-test',
+          request: mockRequest,
+        })
+      ).rejects.toThrow(FleetUnauthorizedError);
+      expect(soClient.create).not.toHaveBeenCalled();
+    });
+
+    it('lets a role scoped to the default space create and edit a default output when space awareness is off', async () => {
+      jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
+      const soClient = getMockedSoClient({ defaultOutputId: 'existing-default-output' });
+
+      await outputService.create(soClient, esClientMock, newDefault, {
+        id: 'output-test',
+        request: mockRequest,
+      });
+      await outputService.update(
+        soClient,
+        esClientMock,
+        'existing-default-output',
+        { is_default: true, name: 'Renamed' },
+        { fromPreconfiguration: false, request: mockRequest }
+      );
+
+      expect(soClient.create).toHaveBeenCalled();
+      expect(soClient.update).toHaveBeenCalledWith(
+        expect.anything(),
+        outputIdToUuid('existing-default-output'),
+        { is_default: true, name: 'Renamed' }
+      );
+      expect(mockAtSpaces).not.toHaveBeenCalled();
     });
   });
 

@@ -7,7 +7,6 @@
 
 import type { z } from '@kbn/zod';
 import type {
-  mapsGetResultSchema,
   mapsCreateOptionsSchema,
   mapsCreateResultSchema,
   mapsSearchOptionsSchema,
@@ -18,6 +17,5 @@ export type MapsCreateOptions = z.output<typeof mapsCreateOptionsSchema>;
 export type MapsUpdateOptions = z.output<typeof mapsUpdateOptionsSchema>;
 export type MapsSearchOptions = z.output<typeof mapsSearchOptionsSchema>;
 
-export type MapsGetOut = z.output<typeof mapsGetResultSchema>;
 export type MapsCreateOut = z.output<typeof mapsCreateResultSchema>;
 export type MapsUpdateOut = z.output<typeof mapsCreateResultSchema>;

@@ -15,7 +15,6 @@
     "x-pack/solutions/security/packages/kbn-cloud-security-posture/common/types/graph/**",
     "x-pack/solutions/security/packages/kbn-cloud-security-posture/common/types/graph_events/**",
     "x-pack/solutions/security/packages/kbn-cloud-security-posture/common/types/graph_entities/**",
-    "x-pack/solutions/security/plugins/security_solution/public/flyout/**/*graph*",
     "x-pack/solutions/security/plugins/security_solution/public/flyout_v2/**/*graph*",
     "x-pack/solutions/security/plugins/security_solution/public/common/lib/telemetry/events/graph/**",
     "x-pack/solutions/security/plugins/security_solution/public/common/hooks/use_has_graph_visualization_license.ts",
