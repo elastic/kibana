@@ -9,7 +9,7 @@ export {
   SystemEventsWriter,
   buildLifecycleDoc,
   buildRunDoc,
-  truncateErrorMessage,
+  toViewerSafeErrorMessage,
 } from './system_events_writer';
 export {
   installSystemEventsStreams,

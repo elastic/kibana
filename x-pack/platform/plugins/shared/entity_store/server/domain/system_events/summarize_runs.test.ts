@@ -35,6 +35,7 @@ describe('summarizeExtractionRuns', () => {
   beforeEach(() => {
     esClient = elasticsearchServiceMock.createElasticsearchClient();
     esClient.indices.exists.mockResolvedValue(true);
+    esClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
     writeEvent = jest.fn().mockResolvedValue(true);
   });
 
@@ -73,19 +74,16 @@ describe('summarizeExtractionRuns', () => {
 
   it('adds the latest error to keys with failures', async () => {
     esClient.esql.query.mockImplementation(async ({ query }) =>
-      query.includes('STATS')
-        ? esqlResponse(STATS_COLUMNS, [[10, 2, 1, 0, 0, 0, 1, 2, 3, 'user', 'priority']])
-        : esqlResponse(
+      query.includes('LAST(error.message')
+        ? esqlResponse(
             [
+              { name: 'last_error' },
               { name: 'entity_store.entity_type' },
               { name: 'entity_store.mode' },
-              { name: 'error.message' },
             ],
-            [
-              ['user', 'priority', 'newest'],
-              ['user', 'priority', 'older'],
-            ]
+            [['newest', 'user', 'priority']]
           )
+        : esqlResponse(STATS_COLUMNS, [[10, 2, 1, 0, 0, 0, 1, 2, 3, 'user', 'priority']])
     );
 
     await run();
@@ -95,6 +93,22 @@ describe('summarizeExtractionRuns', () => {
       aborted: 1,
       last_error: 'newest',
     });
+  });
+
+  it('skips a summary that exists in an older backing index', async () => {
+    esClient.esql.query.mockResolvedValue(
+      esqlResponse(STATS_COLUMNS, [[1, 0, 0, 0, 0, 0, 1, 1, 1, 'host', 'single']])
+    );
+    esClient.search.mockResolvedValue({
+      hits: { hits: [{ _index: '.ds-old', _id: '2026-11-15:extraction:host:single' }] },
+    } as never);
+
+    await run();
+
+    expect(writeEvent.mock.calls.map(([, id]) => id)).toEqual([
+      '2026-11-14:extraction:host:single',
+      '2026-11-16:extraction:host:single',
+    ]);
   });
 
   it('counts only new summaries', async () => {

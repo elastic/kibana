@@ -29,7 +29,7 @@ describe('system events streams', () => {
   });
 
   it('puts both templates with their retention and creates both streams', async () => {
-    await installSystemEventsStreams(esClient, 'default', logger);
+    await installSystemEventsStreams(esClient, 'default');
 
     const templates = esClient.indices.putIndexTemplate.mock.calls.map(([t]) => ({
       patterns: t.index_patterns,
@@ -45,14 +45,14 @@ describe('system events streams', () => {
     ]);
   });
 
-  it('replaces a plain index at a stream name', async () => {
+  it('fails, and leaves the index as is, when a plain index holds a stream name', async () => {
     esClient.indices.getDataStream.mockResolvedValue({ data_streams: [] } as never);
 
-    await installSystemEventsStreams(esClient, 'default', logger);
-
-    expect(esClient.indices.delete).toHaveBeenCalledWith({
-      index: '.entities.v2.system.extraction_runs.default',
-    });
+    await expect(installSystemEventsStreams(esClient, 'default')).rejects.toThrow(
+      'A plain index occupies the data stream name .entities.v2.system.extraction_runs.default'
+    );
+    expect(esClient.indices.delete).not.toHaveBeenCalled();
+    expect(esClient.indices.createDataStream).not.toHaveBeenCalled();
   });
 
   it('does not create streams when Entity Store is not installed', async () => {

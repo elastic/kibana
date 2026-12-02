@@ -34,7 +34,10 @@ const LAYER_ID = 'layer_0';
 /** Colors for values that need attention. */
 export const STATUS_COLOR = { warning: '#F5A700', danger: '#C61E25' } as const;
 
-/** A palette that colors values at or above `from`, in the Lens custom palette format. */
+/**
+ * A palette that colors values at or above `from`, in the Lens custom palette format. The stop
+ * sits at `from`, so lens-as-code reads it as the steps `[gte from, lt from]` and `[gte from]`.
+ */
 export const thresholdPalette = ({ from, color }: { from: number; color: string }) => ({
   type: 'palette',
   name: 'custom',
@@ -45,7 +48,7 @@ export const thresholdPalette = ({ from, color }: { from: number; color: string 
     rangeMin: from,
     rangeMax: null,
     progression: 'fixed',
-    stops: [{ color, stop: null }],
+    stops: [{ color, stop: from }],
     colorStops: [{ color, stop: from }],
     steps: 1,
     maxSteps: 5,

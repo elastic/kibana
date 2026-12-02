@@ -8,7 +8,10 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import moment from 'moment';
-import { getExtractionRunsDataStreamName } from '../../../common/domain/system_events';
+import {
+  getExtractionRunsDataStreamName,
+  getSystemEventsDataStreamName,
+} from '../../../common/domain/system_events';
 import type { EntityType, ExtractionMode } from '../../../common/domain/definitions/entity_schema';
 import { executeEsqlQuery } from '../../infra/elasticsearch/esql';
 import type { SystemEventsWriter } from './system_events_writer';
@@ -17,7 +20,6 @@ import { SYSTEM_EVENT_ACTION, SYSTEM_EVENT_REASON } from './types';
 
 /** Raw extraction runs live up to 4 days, so only the last 3 complete days can be summarized. */
 const DAYS_TO_SUMMARIZE = 3;
-const LAST_ERRORS_LIMIT = 500;
 
 type Row = Record<string, unknown>;
 
@@ -50,16 +52,35 @@ const buildStatsQuery = (index: string, from: string, to: string) => `FROM ${ind
     duration_max_ms = MAX(duration_ms)
   BY entity_store.entity_type, entity_store.mode`;
 
+// One row per entity type and mode, so a task that fails every minute cannot hide the errors of
+// another task.
 const buildLastErrorsQuery = (index: string, from: string, to: string) => `FROM ${index}
-| WHERE @timestamp >= "${from}" AND @timestamp < "${to}" AND event.outcome == "failure"
-| SORT @timestamp DESC
-| KEEP entity_store.entity_type, entity_store.mode, error.message
-| LIMIT ${LAST_ERRORS_LIMIT}`;
+| WHERE @timestamp >= "${from}" AND @timestamp < "${to}" AND event.outcome == "failure" AND error.message IS NOT NULL
+| STATS last_error = LAST(error.message, @timestamp) BY entity_store.entity_type, entity_store.mode`;
+
+/**
+ * The summary ids that already exist anywhere in the events stream. `op_type: create` only
+ * catches a duplicate in the current write index, not in an older backing index after rollover.
+ */
+const findExistingIds = async (
+  esClient: ElasticsearchClient,
+  index: string,
+  ids: string[]
+): Promise<Set<string>> => {
+  const { hits } = await esClient.search({
+    index,
+    ignore_unavailable: true,
+    size: ids.length,
+    _source: false,
+    query: { ids: { values: ids } },
+  });
+  return new Set(hits.hits.flatMap(({ _id: id }) => (id ? [id] : [])));
+};
 
 /**
  * Compacts raw extraction runs into one summary doc per complete UTC day, entity type and
- * mode. Summary ids are deterministic and written with `op_type: create`, so days that are
- * already summarized (by this or another Kibana node) are skipped.
+ * mode. Summary ids are deterministic, so days that are already summarized (by this or another
+ * Kibana node) are skipped.
  */
 export const summarizeExtractionRuns = async ({
   esClient,
@@ -96,6 +117,22 @@ export const summarizeExtractionRuns = async ({
       continue;
     }
 
+    const ids = stats.map((row) =>
+      getSummaryDocId(
+        day,
+        String(row['entity_store.entity_type']),
+        String(row['entity_store.mode'])
+      )
+    );
+    const existingIds = await findExistingIds(
+      esClient,
+      getSystemEventsDataStreamName(namespace),
+      ids
+    );
+    if (ids.every((id) => existingIds.has(id))) {
+      continue;
+    }
+
     const lastErrors = new Map<string, string>();
     if (stats.some((row) => toNumber(row.failures) > 0)) {
       const errors = toRows(
@@ -103,8 +140,8 @@ export const summarizeExtractionRuns = async ({
       );
       for (const row of errors) {
         const key = keyOf(row['entity_store.entity_type'], row['entity_store.mode']);
-        if (!lastErrors.has(key) && typeof row['error.message'] === 'string') {
-          lastErrors.set(key, row['error.message']);
+        if (typeof row.last_error === 'string') {
+          lastErrors.set(key, row.last_error);
         }
       }
     }
@@ -112,6 +149,10 @@ export const summarizeExtractionRuns = async ({
     for (const row of stats) {
       const entityType = row['entity_store.entity_type'] as EntityType;
       const mode = row['entity_store.mode'] as ExtractionMode;
+      const id = getSummaryDocId(day, entityType, mode);
+      if (existingIds.has(id)) {
+        continue;
+      }
       const lastError = lastErrors.get(keyOf(entityType, mode));
       const doc: SystemEventDoc = {
         '@timestamp': from,
@@ -134,7 +175,7 @@ export const summarizeExtractionRuns = async ({
           },
         },
       };
-      if (await writer.writeEvent(doc, getSummaryDocId(day, entityType, mode))) {
+      if (await writer.writeEvent(doc, id)) {
         written++;
       }
     }
