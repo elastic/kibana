@@ -125,4 +125,13 @@ describe('snake case', () => {
       we_match: 'true',
     });
   });
+
+  test('skipKeys preserves values without converting nested keys', () => {
+    const query = { term: { 'host.name': 'a' }, bool: { minimumShouldMatch: 1 } };
+    expect(
+      convertCamelCasedKeysToSnakeCase({ fillColor: 'a', join: { whereQuery: query } }, [
+        'whereQuery',
+      ])
+    ).toEqual({ fill_color: 'a', join: { where_query: query } });
+  });
 });

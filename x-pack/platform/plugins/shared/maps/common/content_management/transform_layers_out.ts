@@ -11,6 +11,9 @@ import type { ESQLSourceDescriptor } from '../descriptor_types';
 import { isMapsOwnedSource } from './is_maps_owned_source';
 import type { StoredLayer } from '../../server';
 
+// Query state contains Elasticsearch DSL. Keys must be returned as stored.
+const SKIP_SNAKE_CASE_KEYS = ['query', 'whereQuery'];
+
 export function transformLayersOut(layers: StoredLayer[]) {
   return layers.map((layer) => {
     const transformed = { ...layer };
@@ -30,7 +33,8 @@ export function transformLayersOut(layers: StoredLayer[]) {
       }
       if (isMapsOwnedSource(transformed.sourceDescriptor)) {
         transformed.sourceDescriptor = convertCamelCasedKeysToSnakeCase(
-          transformed.sourceDescriptor
+          transformed.sourceDescriptor,
+          SKIP_SNAKE_CASE_KEYS
         ) as typeof transformed.sourceDescriptor;
       }
     }
@@ -39,7 +43,10 @@ export function transformLayersOut(layers: StoredLayer[]) {
         join.right && isMapsOwnedSource(join.right)
           ? {
               ...join,
-              right: convertCamelCasedKeysToSnakeCase(join.right) as typeof join.right,
+              right: convertCamelCasedKeysToSnakeCase(
+                join.right,
+                SKIP_SNAKE_CASE_KEYS
+              ) as typeof join.right,
             }
           : join
       );
