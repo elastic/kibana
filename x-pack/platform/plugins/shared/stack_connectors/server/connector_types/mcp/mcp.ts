@@ -21,7 +21,6 @@ import {
   buildClientLeaseKey,
   createConnectorNetworkSettings,
   createPlatformServices,
-  isWorkflowExecutionSource,
 } from '@kbn/actions-plugin/server/lib';
 import type { AxiosError } from 'axios';
 import type { z } from '@kbn/zod/v4';
@@ -61,11 +60,6 @@ export const listToolsCache = new LRUCache<string, ListToolsResponse>({
   allowStale: false,
   ttlAutopurge: false,
 });
-
-export const MCP_META_USERNAME = 'co.elastic.kibana/username';
-export const MCP_META_USER_PROFILE_UID = 'co.elastic.kibana/user_profile_uid';
-export const MCP_META_WORKFLOW_ID = 'co.elastic.kibana/workflow_id';
-export const MCP_META_WORKFLOW_EXECUTION_ID = 'co.elastic.kibana/workflow_execution_id';
 
 /** Consecutive connection failures inside the window before a thrown error is not retryable. */
 export const CONNECTION_FAILURE_RETRY_LIMIT = 3;
@@ -434,7 +428,7 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
     connectorUsageCollector: ConnectorUsageCollector
   ): Promise<CallToolResponse> {
     connectorUsageCollector.addRequestBodyBytes(undefined, params);
-    const meta = params.includeMetadata ? this.getWorkflowMeta() : undefined;
+    const meta = params.includeMetadata ? this.source?.meta : undefined;
 
     const result = await this.withBreaker(() =>
       this.withPooledClient(
@@ -446,24 +440,6 @@ export class McpConnector extends SubActionConnector<MCPConnectorConfig, MCPConn
     );
     this.logger.debug(`Successfully called tool: ${params.name}`);
     return result;
-  }
-
-  /**
-   * Reads `_meta` from the workflow execution source, never from call params, so a workflow
-   * author or connector caller cannot forge it.
-   */
-  private getWorkflowMeta(): Record<string, string | undefined> | undefined {
-    if (!isWorkflowExecutionSource(this.source)) {
-      return undefined;
-    }
-
-    const { workflowId, executionId, username, profileUid } = this.source.source;
-    return {
-      [MCP_META_USERNAME]: username,
-      [MCP_META_USER_PROFILE_UID]: profileUid,
-      [MCP_META_WORKFLOW_ID]: workflowId,
-      [MCP_META_WORKFLOW_EXECUTION_ID]: executionId,
-    };
   }
 
   protected getResponseErrorMessage(error: AxiosError): string {

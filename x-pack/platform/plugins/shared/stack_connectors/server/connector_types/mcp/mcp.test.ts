@@ -7,10 +7,6 @@
 
 import {
   CONNECTION_FAILURE_RETRY_LIMIT,
-  MCP_META_USERNAME,
-  MCP_META_USER_PROFILE_UID,
-  MCP_META_WORKFLOW_EXECUTION_ID,
-  MCP_META_WORKFLOW_ID,
   McpConnector,
   connectionFailures,
   listToolsCache,
@@ -383,12 +379,11 @@ describe('McpConnector', () => {
   });
 
   describe('callTool', () => {
-    const workflowSource = asWorkflowExecutionSource({
-      workflowId: 'wf-1',
-      executionId: 'exec-1',
-      username: 'alice',
-      profileUid: 'profile-alice',
-    });
+    const meta = { 'co.elastic.kibana/username': 'alice' };
+    const sourceWithMeta = asWorkflowExecutionSource(
+      { workflowId: 'wf-1', executionId: 'exec-1' },
+      meta
+    );
 
     it('forwards { name, arguments } and returns the full result', async () => {
       const callResult = {
@@ -408,16 +403,16 @@ describe('McpConnector', () => {
       });
     });
 
-    it('does not send _meta for workflow calls unless includeMetadata is true', async () => {
-      const connector = createConnector({ source: workflowSource });
+    it('does not send _meta unless includeMetadata is true', async () => {
+      const connector = createConnector({ source: sourceWithMeta });
 
       await connector.callTool({ name: 'test-tool', arguments: {} }, connectorUsageCollector);
 
       expect(fakeClient.callTool).toHaveBeenCalledWith({ name: 'test-tool', arguments: {} });
     });
 
-    it('sends the workflow user and execution in _meta when includeMetadata is true', async () => {
-      const connector = createConnector({ source: workflowSource });
+    it('sends the source meta as _meta when includeMetadata is true', async () => {
+      const connector = createConnector({ source: sourceWithMeta });
 
       await connector.callTool(
         { name: 'test-tool', arguments: {}, includeMetadata: true },
@@ -427,16 +422,11 @@ describe('McpConnector', () => {
       expect(fakeClient.callTool).toHaveBeenCalledWith({
         name: 'test-tool',
         arguments: {},
-        _meta: {
-          [MCP_META_USERNAME]: 'alice',
-          [MCP_META_USER_PROFILE_UID]: 'profile-alice',
-          [MCP_META_WORKFLOW_ID]: 'wf-1',
-          [MCP_META_WORKFLOW_EXECUTION_ID]: 'exec-1',
-        },
+        _meta: meta,
       });
     });
 
-    it('does not send _meta outside workflows, even when includeMetadata is true', async () => {
+    it('does not send _meta when the call has no source, even when includeMetadata is true', async () => {
       const connector = createConnector();
 
       await connector.callTool(

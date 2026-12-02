@@ -22,6 +22,8 @@ export const WORKFLOWS_NOTIFICATION_REQUESTER_ID = 'workflows';
 export interface ActionExecutionSource<T> {
   type: ActionExecutionSourceType;
   source: T;
+  /** Metadata a connector can forward to the remote server, like MCP `_meta`. Only server code sets it. */
+  meta?: Record<string, unknown>;
 }
 export type HttpRequestExecutionSource = ActionExecutionSource<KibanaRequest>;
 export type SavedObjectExecutionSource = ActionExecutionSource<Omit<SavedObjectReference, 'name'>>;
@@ -38,8 +40,6 @@ export type AgentBuilderExecutionSource = ActionExecutionSource<AgentBuilderSour
 export interface WorkflowSource {
   workflowId: string;
   executionId: string;
-  username?: string;
-  profileUid?: string;
 }
 export type WorkflowExecutionSource = ActionExecutionSource<WorkflowSource>;
 export interface NotificationSource {
@@ -98,10 +98,14 @@ export function asAgentBuilderExecutionSource(
   };
 }
 
-export function asWorkflowExecutionSource(source: WorkflowSource): WorkflowExecutionSource {
+export function asWorkflowExecutionSource(
+  source: WorkflowSource,
+  meta?: Record<string, unknown>
+): WorkflowExecutionSource {
   return {
     type: ActionExecutionSourceType.WORKFLOW,
     source,
+    meta,
   };
 }
 
@@ -127,10 +131,4 @@ export function isBackgroundTaskExecutionSource(
   executionSource?: ActionExecutionSource<unknown>
 ): executionSource is BackgroundTaskExecutionSource {
   return executionSource?.type === ActionExecutionSourceType.BACKGROUND_TASK;
-}
-
-export function isWorkflowExecutionSource(
-  executionSource?: ActionExecutionSource<unknown>
-): executionSource is WorkflowExecutionSource {
-  return executionSource?.type === ActionExecutionSourceType.WORKFLOW;
 }

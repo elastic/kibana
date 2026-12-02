@@ -17,11 +17,10 @@ import { ConnectorExecutor } from './connector_executor';
 describe('ConnectorExecutor', () => {
   let mockActionsClient: jest.Mocked<ActionsClient>;
   let connectorExecutor: ConnectorExecutor;
-  const workflowSource = {
+  const workflowRun = {
+    id: 'execution-1',
     workflowId: 'workflow-1',
-    executionId: 'execution-1',
-    username: 'alice',
-    profileUid: 'profile-alice',
+    executedByUser: { name: 'Alice', username: 'alice', profileUid: 'profile-alice' },
   };
 
   beforeEach(() => {
@@ -43,7 +42,7 @@ describe('ConnectorExecutor', () => {
       } as ConnectorWithExtraFindData),
     } as unknown as jest.Mocked<ActionsClient>;
 
-    connectorExecutor = new ConnectorExecutor(mockActionsClient, workflowSource);
+    connectorExecutor = new ConnectorExecutor(mockActionsClient, workflowRun);
   });
 
   afterEach(() => {
@@ -263,7 +262,15 @@ describe('ConnectorExecutor', () => {
         actionId: connectorId,
         params: { subAction: 'callTool', subActionParams: { name: 'whoami' } },
         signal: abortController.signal,
-        source: asWorkflowExecutionSource(workflowSource),
+        source: asWorkflowExecutionSource(
+          { workflowId: 'workflow-1', executionId: 'execution-1' },
+          {
+            'co.elastic.kibana/username': 'alice',
+            'co.elastic.kibana/user_profile_uid': 'profile-alice',
+            'co.elastic.kibana/workflow_id': 'workflow-1',
+            'co.elastic.kibana/workflow_execution_id': 'execution-1',
+          }
+        ),
       });
     });
 

@@ -171,11 +171,14 @@ describe('setupDependencies', () => {
   });
 
   it('should give the connector executor the identity stored on the execution', async () => {
-    mockWorkflowExecutionRepository.getWorkflowExecutionById = jest.fn().mockResolvedValue({
+    const storedExecution = {
       ...mockWorkflowExecution,
       executedBy: 'u_alice',
       executedByUser: { name: 'Alice', username: 'alice', profileUid: 'u_alice' },
-    });
+    };
+    mockWorkflowExecutionRepository.getWorkflowExecutionById = jest
+      .fn()
+      .mockResolvedValue(storedExecution);
 
     await setupDependencies(
       workflowRunId,
@@ -188,12 +191,7 @@ describe('setupDependencies', () => {
       { headers: {} } as KibanaRequest
     );
 
-    expect(ConnectorExecutor).toHaveBeenCalledWith(mockScopedActionsClient, {
-      workflowId: 'test-workflow',
-      executionId: workflowRunId,
-      username: 'alice',
-      profileUid: 'u_alice',
-    });
+    expect(ConnectorExecutor).toHaveBeenCalledWith(mockScopedActionsClient, storedExecution);
   });
 
   describe('WorkflowGraph', () => {

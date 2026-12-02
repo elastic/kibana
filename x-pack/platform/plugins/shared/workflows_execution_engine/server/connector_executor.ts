@@ -11,16 +11,27 @@ import {
   asWorkflowExecutionSource,
   WORKFLOWS_NOTIFICATION_REQUESTER_ID,
 } from '@kbn/actions-plugin/server';
-import type { ActionsClient, WorkflowSource } from '@kbn/actions-plugin/server';
+import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
+import type { EsWorkflowExecution } from '@kbn/workflows';
+
+type WorkflowRun = Pick<EsWorkflowExecution, 'id' | 'workflowId' | 'executedByUser'>;
 
 function getWorkflowConnectorExecutionSource(
   actionTypeId: string,
   actionId: string,
-  workflowSource: WorkflowSource
+  { id, workflowId, executedByUser }: WorkflowRun
 ) {
   if (actionTypeId === 'mcp') {
-    return asWorkflowExecutionSource(workflowSource);
+    return asWorkflowExecutionSource(
+      { workflowId, executionId: id },
+      {
+        'co.elastic.kibana/username': executedByUser?.username,
+        'co.elastic.kibana/user_profile_uid': executedByUser?.profileUid,
+        'co.elastic.kibana/workflow_id': workflowId,
+        'co.elastic.kibana/workflow_execution_id': id,
+      }
+    );
   }
   if (actionTypeId.replace(/^\./, '') !== 'email') {
     return undefined;
@@ -39,7 +50,7 @@ export class ConnectorExecutor {
 
   constructor(
     private actionsClient: ActionsClient,
-    private workflowSource: WorkflowSource
+    private workflowRun: WorkflowRun
   ) {}
 
   // Execute a regular connector with a saved object. It will resolve the connector ID from saved objects.
@@ -83,7 +94,7 @@ export class ConnectorExecutor {
     abortController: AbortController;
   }): Promise<ActionTypeExecutorResult<unknown>> {
     const { actionTypeId, actionId, input, abortController } = params;
-    const source = getWorkflowConnectorExecutionSource(actionTypeId, actionId, this.workflowSource);
+    const source = getWorkflowConnectorExecutionSource(actionTypeId, actionId, this.workflowRun);
 
     const executeActionPromise = this.actionsClient.execute({
       actionId,
