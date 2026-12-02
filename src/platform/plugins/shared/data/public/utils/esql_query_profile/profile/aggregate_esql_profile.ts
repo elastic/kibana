@@ -72,6 +72,7 @@ export function aggregateEsqlProfile(profile: unknown): QueryProfileView {
     planNodeSources: readPlanNodeSources(esqlProfile?.plans ?? []),
     hasTimeline: timeline.drivers.length > 0,
     timeline,
+    rawProfile: profile,
   };
 }
 

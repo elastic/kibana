@@ -31,6 +31,8 @@ import {
   serializeWorkflowsUrlSearchParams,
 } from './url_search_params';
 import { PLUGIN_ID, WORKFLOWS_DOCUMENTATION_URL } from '../../../common';
+import { APP_PATHS } from '../../app_paths';
+import { useCanManageSecrets } from '../../entities/secrets';
 import { useWorkflowFiltersOptions } from '../../entities/workflows/model/use_workflow_stats';
 import { ImportWorkflowsFlyout } from '../../features/import_workflows/ui/import_workflows_flyout';
 import { WorkflowExecutionStatsBar } from '../../features/workflow_executions_stats/ui';
@@ -132,6 +134,11 @@ export function WorkflowsPage() {
     application.navigateToApp(PLUGIN_ID, { path: '/create' });
   }, [application]);
 
+  const canManageSecrets = useCanManageSecrets();
+  const navigateToSecrets = useCallback(() => {
+    application.navigateToApp(PLUGIN_ID, { path: APP_PATHS.secrets });
+  }, [application]);
+
   const { data: workflows, isLoading: isLoadingWorkflows } = useWorkflows(search);
   useWorkflowsBreadcrumbs();
 
@@ -162,6 +169,17 @@ export function WorkflowsPage() {
         testId: 'importWorkflowsButton',
       });
     }
+    if (canManageSecrets) {
+      items.push({
+        id: 'secrets',
+        order: 2,
+        label: i18n.translate('workflows.secretsMenuItemLabel', { defaultMessage: 'Secrets' }),
+        iconType: 'lock',
+        overflow: true,
+        run: navigateToSecrets,
+        testId: 'workflowsSecretsButton',
+      });
+    }
     if (addConnectorsMenuItem) {
       items.push(addConnectorsMenuItem);
     }
@@ -187,8 +205,10 @@ export function WorkflowsPage() {
     addConnectorsMenuItem,
     canCreateWorkflow,
     canImportWorkflows,
+    canManageSecrets,
     isLoadingWorkflows,
     navigateToCreateWorkflow,
+    navigateToSecrets,
     shouldShowEmptyState,
   ]);
 

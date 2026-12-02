@@ -133,7 +133,9 @@
     "xpack.observability": "solutions/observability/plugins/observability",
     "xpack.observabilityAlerting": "solutions/observability/plugins/observability_alerting",
     "xpack.nightshift": "solutions/observability/plugins/nightshift",
+    "xpack.nightshiftDetection": ["solutions/observability/plugins/nightshift_detection"],
     "xpack.nightshiftInvestigations": ["solutions/observability/plugins/nightshift_investigations"],
+    "xpack.nightshiftSources": ["solutions/observability/plugins/nightshift_sources"],
     "xpack.observabilityAgentBuilder": "solutions/observability/plugins/observability_agent_builder",
     "xpack.observabilityAiAssistant": [
       "platform/plugins/shared/observability_ai_assistant",
@@ -162,6 +164,7 @@
     "xpack.resolverTest": "solutions/security/test_plugins/resolver_test",
     "xpack.rollupJobs": ["platform/packages/private/rollup", "platform/plugins/private/rollup"],
     "xpack.runtimeFields": "platform/plugins/private/runtime_fields",
+    "xpack.secretsUi": "platform/packages/private/kbn-secrets-ui",
     "xpack.screenshotting": "platform/plugins/shared/screenshotting",
     "xpack.searchSharedUI": "solutions/search/packages/shared-ui",
     "xpack.searchGettingStarted": "solutions/search/plugins/search_getting_started",

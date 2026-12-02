@@ -13,8 +13,9 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ContentListItem } from '@kbn/content-list-provider';
 import { CONTENT_LIST_TEST_SUBJECTS } from '@kbn/content-list-common';
+import { WIDE_VIEWPORT_NAME_WIDTH_VAR } from '../../breakpoints';
 import type { ColumnBuilderContext } from '../types';
-import { column } from '../part';
+import { column, isColumnSortable } from '../part';
 import { getColumnLayoutProps, pickAttribute, type ColumnLayoutProps } from '../layout';
 import { NameCell, type NameCellProps } from './name_cell';
 
@@ -83,12 +84,8 @@ const DEFAULT_NAME_MAX_WIDTH = DEFAULT_NAME_WIDTH;
 export interface NameColumnProps extends ColumnLayoutProps {
   /** Custom column title. Defaults to `'Name'`. */
   columnTitle?: string;
-  /**
-   * Whether the column is sortable.
-   *
-   * @default true
-   */
-  sortable?: boolean;
+  /** Registered sort field for this header. Defaults to `title`. */
+  field?: string;
   /**
    * Whether to show the description.
    *
@@ -149,7 +146,7 @@ export const buildNameColumn = (
 ): EuiBasicTableColumn<ContentListItem> => {
   const {
     columnTitle,
-    sortable: sortableProp,
+    field = 'title',
     showDescription = true,
     showTags = context.supports?.tags ?? false,
     showStarred = false,
@@ -159,23 +156,21 @@ export const buildNameColumn = (
     render: customRender,
   } = attributes;
 
-  const supportsSorting = context.supports?.sorting ?? true;
-
-  // Default sortable to `true` for the title field, when sorting is supported.
-  const sortable = supportsSorting ? (sortableProp ?? true) : false;
+  const width = pickAttribute(attributes, 'width', DEFAULT_NAME_WIDTH) || 'auto';
+  const maxWidth = pickAttribute(attributes, 'maxWidth', DEFAULT_NAME_MAX_WIDTH) || 'none';
 
   return {
-    field: 'title',
+    field,
     name: columnTitle ?? DEFAULT_NAME_COLUMN_TITLE,
-    sortable,
+    sortable: isColumnSortable(field, context),
     ...getColumnLayoutProps({
-      width: pickAttribute(attributes, 'width', DEFAULT_NAME_WIDTH),
+      width: `var(${WIDE_VIEWPORT_NAME_WIDTH_VAR}, ${width})`,
       minWidth: pickAttribute(attributes, 'minWidth', DEFAULT_NAME_MIN_WIDTH),
-      maxWidth: pickAttribute(attributes, 'maxWidth', DEFAULT_NAME_MAX_WIDTH),
+      maxWidth: `var(${WIDE_VIEWPORT_NAME_WIDTH_VAR}, ${maxWidth})`,
       truncateText: pickAttribute(attributes, 'truncateText', undefined),
     }),
     'data-test-subj': CONTENT_LIST_TEST_SUBJECTS.columnName,
-    render: (title: string, item: ContentListItem) => {
+    render: (_value: ContentListItem[string], item: ContentListItem) => {
       if (customRender) {
         return customRender(item);
       }

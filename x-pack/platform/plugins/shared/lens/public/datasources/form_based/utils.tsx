@@ -43,12 +43,10 @@ import type {
   RangeIndexPatternColumn,
   FormulaIndexPatternColumn,
   DateHistogramIndexPatternColumn,
-  MaxIndexPatternColumn,
-  MinIndexPatternColumn,
   FieldBasedIndexPatternColumn,
   StateSetter,
 } from '@kbn/lens-common';
-import { isColumnOfType } from '@kbn/lens-common';
+import { getSamplingValue, isColumnOfType } from '@kbn/lens-common';
 import { renewIDs } from '../../utils';
 
 import type { GenericOperationDefinition } from './operations';
@@ -81,42 +79,6 @@ import {
   TSDB_UNSUPPORTED_COUNTER_OP,
   UNSUPPORTED_DOWNSAMPLED_INDEX_AGG_PREFIX,
 } from '../../user_messages_ids';
-
-function isMinOrMaxColumn(
-  column?: GenericIndexPatternColumn
-): column is MaxIndexPatternColumn | MinIndexPatternColumn {
-  if (!column) {
-    return false;
-  }
-  return (
-    isColumnOfType<MaxIndexPatternColumn>('max', column) ||
-    isColumnOfType<MinIndexPatternColumn>('min', column)
-  );
-}
-
-function isReferenceColumn(
-  column: GenericIndexPatternColumn
-): column is ReferenceBasedIndexPatternColumn {
-  return 'references' in column;
-}
-
-export function isSamplingValueEnabled(layer: FormBasedLayer) {
-  // Do not use columnOrder here as it needs to check also inside formulas columns
-  return !Object.values(layer.columns).some(
-    (column) =>
-      isMinOrMaxColumn(column) ||
-      (isReferenceColumn(column) && isMinOrMaxColumn(layer.columns[column.references[0]]))
-  );
-}
-
-/**
- * Centralized logic to get the actual random sampling value for a layer
- * @param layer
- * @returns
- */
-export function getSamplingValue(layer: FormBasedLayer) {
-  return isSamplingValueEnabled(layer) ? (layer.sampling ?? 1) : 1;
-}
 
 export function isColumnInvalid(
   layer: FormBasedLayer,

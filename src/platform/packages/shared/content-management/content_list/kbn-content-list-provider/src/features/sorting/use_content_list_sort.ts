@@ -22,9 +22,9 @@ export interface UseContentListSortReturn {
   field: string;
   /** Current sort direction. */
   direction: SortDirection;
-  /** Updates the sort configuration and persists it to `localStorage`. No-op if sorting is disabled. */
+  /** Sets and persists a registered sort. No-op when sorting is disabled or the sort is invalid. */
   setSort: (field: string, direction: SortDirection) => void;
-  /** Whether sorting is supported (enabled via features). */
+  /** Whether at least one sort is allowed. */
   isSupported: boolean;
 }
 
@@ -32,8 +32,7 @@ export interface UseContentListSortReturn {
  * Hook to access and control sorting functionality.
  *
  * Use this hook when you need to read or update the sort configuration.
- * When sorting is disabled via `features.sorting: false`, `setSort` becomes a no-op
- * and `isSupported` returns `false`.
+ * When no sorts are allowed, `setSort` is a no-op and `isSupported` is `false`.
  *
  * @throws Error if used outside `ContentListProvider`.
  * @returns Object containing field, direction, setSort function, and isSupported flag.
@@ -63,24 +62,38 @@ export interface UseContentListSortReturn {
  * ```
  */
 export const useContentListSort = (): UseContentListSortReturn => {
-  const { supports, queryKeyScope } = useContentListConfig();
+  const {
+    supports: { sorting: isSupported },
+    queryKeyScope,
+    allowedSorts: { isAllowed },
+  } = useContentListConfig();
   const { state, dispatch } = useContentListState();
 
   const setSort = useCallback(
     (field: string, direction: SortDirection) => {
-      if (!supports.sorting) {
+      if (!isSupported) {
         return;
       }
-      setPersistedSort(queryKeyScope, { field, direction });
-      dispatch({ type: CONTENT_LIST_ACTIONS.SET_SORT, payload: { field, direction } });
+      const sort = { field, direction };
+      if (!isAllowed(sort)) {
+        if (process.env.NODE_ENV !== 'production') {
+          globalThis.console.warn(
+            '[ContentList] Ignoring an unregistered sort passed to setSort',
+            sort
+          );
+        }
+        return;
+      }
+      setPersistedSort(queryKeyScope, sort);
+      dispatch({ type: CONTENT_LIST_ACTIONS.SET_SORT, payload: sort });
     },
-    [dispatch, supports.sorting, queryKeyScope]
+    [dispatch, isAllowed, isSupported, queryKeyScope]
   );
 
   return {
     field: state.sort.field,
     direction: state.sort.direction,
     setSort,
-    isSupported: supports.sorting,
+    isSupported,
   };
 };

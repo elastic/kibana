@@ -5,14 +5,13 @@
  * 2.0.
  */
 
-import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
   toAppStart,
   withAppStartSeries,
   type AppStartSeriesRow,
 } from '../../../common/mobile/app_starts';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
-import { mobilePanelQuery, type MobilePanelFilters } from '../../../common/mobile/filters';
+import { mobilePanelQuery } from '../../../common/mobile/filters';
 import type { MobileAppStartPoint, MobileAppStartsResponse } from '../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
@@ -21,16 +20,7 @@ import {
   fillBuckets,
   getBucketTimestamps,
 } from '../../lib/mobile/bucket_timestamps';
-
-export interface GetMobileAppStartsParams {
-  esClient: TracedElasticsearchClient;
-  filters: MobilePanelFilters;
-  start: number;
-  end: number;
-  environment?: string;
-  /** The time zone of the series' buckets. */
-  timeZone: string;
-}
+import type { MobileSeriesSearch } from './mobile_params';
 
 /** The average cold and warm start per bucket of the range, every bucket included. */
 export const getMobileAppStarts = async ({
@@ -40,7 +30,7 @@ export const getMobileAppStarts = async ({
   end,
   environment,
   timeZone,
-}: GetMobileAppStartsParams): Promise<MobileAppStartsResponse> => {
+}: MobileSeriesSearch): Promise<MobileAppStartsResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
   const rows = await runEsql<AppStartSeriesRow>(
     esClient,
