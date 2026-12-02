@@ -236,14 +236,12 @@ describe('installPrebuiltWatchlists', function () {
     // Both okta and ad entity sources should be created with managed: true
     expect(mockEntitySourceCreate).toHaveBeenCalledTimes(2);
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'okta', managed: true }),
-      undefined,
-      expect.anything()
+      expect.any(String),
+      expect.objectContaining({ name: 'okta', managed: true })
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'ad', managed: true }),
-      undefined,
-      expect.anything()
+      expect.any(String),
+      expect.objectContaining({ name: 'ad', managed: true })
     );
   });
 
@@ -254,14 +252,12 @@ describe('installPrebuiltWatchlists', function () {
     await callInstall();
 
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'okta' }),
-      undefined,
-      { id: 'prebuilt-watchlist-entity-source-okta-default' }
+      'prebuilt-watchlist-entity-source-okta-default',
+      expect.objectContaining({ name: 'okta' })
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'ad' }),
-      undefined,
-      { id: 'prebuilt-watchlist-entity-source-ad-default' }
+      'prebuilt-watchlist-entity-source-ad-default',
+      expect.objectContaining({ name: 'ad' })
     );
   });
 
@@ -396,20 +392,18 @@ describe('installPrebuiltWatchlists', function () {
     await callInstall();
 
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      expect.any(String),
       expect.objectContaining({
         name: 'okta',
         integrations: { syncMarkerIndex: 'logs-entityanalytics_okta.entity-default' },
-      }),
-      undefined,
-      expect.anything()
+      })
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      expect.any(String),
       expect.objectContaining({
         name: 'ad',
         integrations: { syncMarkerIndex: 'logs-entityanalytics_ad.user-default' },
-      }),
-      undefined,
-      expect.anything()
+      })
     );
   });
 
@@ -497,36 +491,32 @@ describe('installPrebuiltWatchlists', function () {
     await callInstall();
 
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      expect.any(String),
       expect.objectContaining({
         name: 'okta',
         indexPattern: 'logs-entityanalytics_okta.user-default',
-      }),
-      undefined,
-      expect.anything()
+      })
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      expect.any(String),
       expect.objectContaining({
         name: 'ad',
         indexPattern: 'logs-entityanalytics_ad.user-default',
-      }),
-      undefined,
-      expect.anything()
+      })
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      expect.any(String),
       expect.objectContaining({
         name: 'okta',
         indexPattern: 'logs-entityanalytics_okta.user-space-2',
-      }),
-      undefined,
-      expect.anything()
+      })
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      expect.any(String),
       expect.objectContaining({
         name: 'ad',
         indexPattern: 'logs-entityanalytics_ad.user-space-2',
-      }),
-      undefined,
-      expect.anything()
+      })
     );
   });
 

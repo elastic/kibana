@@ -328,9 +328,10 @@ const createOrFindEntitySource = async ({
 }): Promise<MonitoringEntitySource> => {
   const { name } = entitySourceInput;
   try {
-    return await sourceClient.create(entitySourceInput, undefined, {
-      id: getPrebuiltEntitySourceSavedObjectId(name, namespace),
-    });
+    return await sourceClient.create(
+      getPrebuiltEntitySourceSavedObjectId(name, namespace),
+      entitySourceInput
+    );
   } catch (error) {
     const { sources } = await sourceClient.list({ name, per_page: 1 });
     if (!sources[0]) {
