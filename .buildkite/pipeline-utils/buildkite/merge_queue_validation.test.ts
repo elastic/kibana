@@ -15,13 +15,13 @@ const sha = 'b'.repeat(40);
 const queueBranch = 'gh-readonly-queue/main/pr-1-abc';
 
 const build = (overrides: Partial<Build>) =>
-  ({ state: 'passed', branch: queueBranch, commit: sha, ...overrides } as Build);
+  ({ state: 'passed', branch: queueBranch, commit: sha, ...overrides }) as Build;
 
 const clientReturning = (builds: Build[]) =>
-  ({ getBuildsForCommit: jest.fn().mockResolvedValue(builds) } as Pick<
+  ({ getBuildsForCommit: jest.fn().mockResolvedValue(builds) }) as Pick<
     BuildkiteClient,
     'getBuildsForCommit'
-  >);
+  >;
 
 describe('findMergeQueueValidation', () => {
   it('validates a commit with a passed queue build', async () => {
