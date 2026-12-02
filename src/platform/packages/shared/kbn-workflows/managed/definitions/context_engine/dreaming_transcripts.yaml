@@ -60,7 +60,7 @@ triggers:
         after:
           type: string
           maxLength: 2048
-          description: 'With `since`: where the read that stopped at `since` stopped within it, the `resume_after` of the read that stopped at `since`. Without it, the read starts after everything saved at `since`.'
+          description: 'With `since`: where the read that stopped at `since` stopped within it: the `resume_after` of that read, as it returned it (a JSON pair of session id and event id). Any other value fails the run. Without it, the read starts after everything saved at `since`.'
 steps:
   - name: status
     type: context-engine.getDreamingStatus

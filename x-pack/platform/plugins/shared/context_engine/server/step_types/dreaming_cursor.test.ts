@@ -161,6 +161,21 @@ describe('getSetDreamingCursorStepDefinition', () => {
     expect(output).toEqual({ from: '2026-11-09T12:00:00.000Z', after: 'memory-9' });
   });
 
+  it('takes a tie-breaker only as long as the reader of its source takes back', () => {
+    const parse = (source: string, length: number) =>
+      setDreamingCursorInputSchema.safeParse({
+        ai_index_id: 'support',
+        source,
+        from: '2026-06-29T10:00:00.000Z',
+        after: 'a'.repeat(length),
+      }).success;
+
+    expect(parse('memories', 512)).toBe(true);
+    expect(parse('memories', 513)).toBe(false);
+    expect(parse('transcripts', 2048)).toBe(true);
+    expect(parse('transcripts', 2049)).toBe(false);
+  });
+
   it('takes any tie-breaker the transcript reader can return', () => {
     const after = JSON.stringify(['s'.repeat(256), 'e'.repeat(256)]);
 

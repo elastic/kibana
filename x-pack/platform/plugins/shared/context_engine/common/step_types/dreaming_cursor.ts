@@ -10,6 +10,8 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
 import { aiIndexIdSchema } from './ki';
+import { MAX_SESSION_MEMORIES_CURSOR_LENGTH } from './read_session_memories';
+import { MAX_SESSION_TRANSCRIPTS_CURSOR_LENGTH } from './read_session_transcripts';
 
 export const GET_DREAMING_CURSOR_STEP_ID = 'context-engine.getDreamingCursor' as const;
 export const SET_DREAMING_CURSOR_STEP_ID = 'context-engine.setDreamingCursor' as const;
@@ -19,8 +21,11 @@ export const DREAMING_CURSOR_SOURCES = ['memories', 'transcripts'] as const;
 export type DreamingCursorSource = (typeof DREAMING_CURSOR_SOURCES)[number];
 
 const MAX_CURSOR_FROM_LENGTH = 64;
-// The transcript reader encodes its cursor as a JSON pair of session and event ids, and takes up to this many characters back.
-const MAX_CURSOR_AFTER_LENGTH = 2048;
+// The most each reader takes back as its tie-breaker: a transcript cursor is a JSON pair of session and event ids.
+const MAX_CURSOR_AFTER_LENGTH: Record<DreamingCursorSource, number> = {
+  memories: MAX_SESSION_MEMORIES_CURSOR_LENGTH,
+  transcripts: MAX_SESSION_TRANSCRIPTS_CURSOR_LENGTH,
+};
 const MAX_CURSOR_WINDOW_HOURS = 24 * 365;
 
 const sourceSchema = lazySchema(() =>
@@ -57,16 +62,27 @@ export const getDreamingCursorOutputSchema = lazySchema(() =>
 );
 
 export const setDreamingCursorInputSchema = lazySchema(() =>
-  z.object({
-    ai_index_id: aiIndexIdSchema,
-    source: sourceSchema,
-    from: z.string().min(1).max(MAX_CURSOR_FROM_LENGTH).describe('ISO 8601 time to read from next'),
-    after: z
-      .string()
-      .max(MAX_CURSOR_AFTER_LENGTH)
-      .optional()
-      .describe('Tie-breaker within `from`: the id of the last item read'),
-  })
+  z
+    .object({
+      ai_index_id: aiIndexIdSchema,
+      source: sourceSchema,
+      from: z
+        .string()
+        .min(1)
+        .max(MAX_CURSOR_FROM_LENGTH)
+        .describe('ISO 8601 time to read from next'),
+      after: z
+        .string()
+        .max(Math.max(...Object.values(MAX_CURSOR_AFTER_LENGTH)))
+        .optional()
+        .describe(
+          'Tie-breaker within `from`: the id of the last item read. At most as long as the reader of the source takes back'
+        ),
+    })
+    .refine(({ source, after }) => (after ?? '').length <= MAX_CURSOR_AFTER_LENGTH[source], {
+      path: ['after'],
+      message: 'The tie-breaker is longer than the reader of this source takes back',
+    })
 );
 
 export const setDreamingCursorOutputSchema = lazySchema(() =>
