@@ -1019,6 +1019,47 @@ describe('AiIndexService', () => {
         expect(storageClient.index).toHaveBeenCalledTimes(1);
       });
 
+      it('counts a cursor with no tie-breaker as ahead of any at the same time', async () => {
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { memories: cursor } }));
+
+        await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+          from: cursor.from,
+        });
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
+
+        mockSearchHits(
+          storedHit({
+            ...aiIndexDocument,
+            dreaming_cursors: { memories: { from: cursor.from, date_saved: cursor.date_saved } },
+          })
+        );
+        await expect(
+          service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+            from: cursor.from,
+            after: 'memory-1',
+          })
+        ).resolves.toEqual({ from: cursor.from });
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
+      });
+
+      it('orders ids by their UTF-8 bytes, as Elasticsearch orders keywords', async () => {
+        // U+FF5E sorts after U+1F600 in UTF-16 and before it in UTF-8.
+        mockSearchHits(
+          storedHit({
+            ...aiIndexDocument,
+            dreaming_cursors: { memories: { ...cursor, after: 'm-\u{1F600}' } },
+          })
+        );
+
+        await expect(
+          service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+            from: cursor.from,
+            after: 'm-\uFF5E',
+          })
+        ).resolves.toEqual({ from: cursor.from, after: 'm-\u{1F600}' });
+        expect(storageClient.index).not.toHaveBeenCalled();
+      });
+
       it('moves a cursor forward, within a time by tie-breaker', async () => {
         mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { memories: cursor } }));
 

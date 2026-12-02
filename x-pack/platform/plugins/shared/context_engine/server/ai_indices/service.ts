@@ -98,33 +98,39 @@ const withoutIgnoredProperties = ({
   ...properties
 }: AiIndexProperties): AiIndexProperties => properties;
 
+/** Orders ids as Elasticsearch orders keywords: by their UTF-8 bytes, not UTF-16 code units. */
+const compareKeywords = (a: string, b: string): number =>
+  Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+
 /**
- * Whether a tie-breaker sorts before another within one time: memory ids as text, transcript
- * events by session id then event id, as the reader orders them. One that cannot be decoded is
- * not taken to be behind.
+ * Whether a tie-breaker is behind another within one time. A read with no tie-breaker skips
+ * everything saved at that time, so none is ahead of any. Memory ids are ordered as text,
+ * transcript events by session id then event id, as the readers order them. One that cannot be
+ * decoded is not taken to be behind.
  */
 const isAfterBehind = (
   source: DreamingCursorSource,
   after: string | undefined,
   other: string | undefined
 ): boolean => {
-  if (source !== 'transcripts') {
-    return (after ?? '') < (other ?? '');
-  }
-  if (!other) {
+  if (!after) {
     return false;
   }
-  if (!after) {
+  if (!other) {
     return true;
+  }
+  if (source !== 'transcripts') {
+    return compareKeywords(after, other) < 0;
   }
   const position = decodeAfter(after);
   const otherPosition = decodeAfter(other);
   if (!position || !otherPosition) {
     return false;
   }
-  return position.sessionId !== otherPosition.sessionId
-    ? position.sessionId < otherPosition.sessionId
-    : position.eventId < otherPosition.eventId;
+  const bySession = compareKeywords(position.sessionId, otherPosition.sessionId);
+  return bySession !== 0
+    ? bySession < 0
+    : compareKeywords(position.eventId, otherPosition.eventId) < 0;
 };
 
 /** Whether a cursor reads from before another: by time, then by tie-breaker within a time. */
