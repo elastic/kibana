@@ -126,7 +126,7 @@ describe('AgentPolicySelection enrollment token settings', () => {
 
   it('clears the enrollment token when the selected policy changes to one that is not listed', async () => {
     mockSendGetEnrollmentAPIKeys.mockResolvedValue({
-      data: { items: [{ id: 'key-1', policy_id: 'policy-1', active: true }] },
+      data: { items: [{ id: 'key-1', name: 'Key 1', policy_id: 'policy-1', active: true }] },
     });
 
     const SelectionWithState = () => {
