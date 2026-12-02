@@ -138,7 +138,7 @@ describe('OnboardingFirstInvestigationStep', () => {
 
     expect(screen.getByTestId('nightshiftOnboardingCustomPrompt')).toHaveFocus();
     expect(screen.getByTestId('nightshiftOnboardingComposeHint')).toHaveTextContent(
-      'Describe a question first, or pick an example.'
+      'Enter a question or select an example.'
     );
     expect(mockStartInvestigation).not.toHaveBeenCalled();
 
@@ -158,7 +158,7 @@ describe('OnboardingFirstInvestigationStep', () => {
     const textArea = screen.getByTestId('nightshiftOnboardingCustomPrompt');
     expect(textArea).toHaveAttribute(
       'placeholder',
-      'Any additional information about your system is helpful'
+      'Ask a question. Provide additional information about your system for better results.'
     );
     expect(textArea).toHaveValue("What's the overall health of my services?");
     expect(textArea).toHaveFocus();
@@ -196,9 +196,9 @@ describe('OnboardingFirstInvestigationStep', () => {
   it('investigates a custom question from the compose card', () => {
     renderStep({ execution_id: 'e1', status: 'succeeded', suggestions: [suggestion('S', 0)] });
 
-    expect(
-      screen.getByRole('region', { name: 'Want something else investigated?' })
-    ).toContainElement(screen.getByTestId('nightshiftOnboardingCompose'));
+    expect(screen.getByRole('region', { name: 'Investigate something else' })).toContainElement(
+      screen.getByTestId('nightshiftOnboardingCompose')
+    );
     const investigate = screen.getByTestId('nightshiftOnboardingInvestigateButton');
 
     fireEvent.change(screen.getByTestId('nightshiftOnboardingCustomPrompt'), {

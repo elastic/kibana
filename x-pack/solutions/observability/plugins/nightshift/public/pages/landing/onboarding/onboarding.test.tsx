@@ -246,11 +246,11 @@ describe('NightshiftOnboarding', () => {
       mockConnectors({ '.new_relic': 1, '.github': 0 });
     });
 
-    it('titles the section Try first investigation once the suggestions are in', () => {
+    it('titles the section Try your first investigation once the suggestions are in', () => {
       renderOnboarding();
 
       expect(screen.getByTestId('nightshiftOnboardingStepTitle')).toHaveTextContent(
-        'Try first investigation'
+        'Try your first investigation'
       );
       expect(
         screen.queryByTestId('nightshiftOnboardingFindingSignalsDots')
@@ -278,7 +278,7 @@ describe('NightshiftOnboarding', () => {
       expect(linkedSteps()).toEqual(['addData', 'connectSources']);
     });
 
-    it('links back to Try first investigation from a detour', () => {
+    it('links back to Try your first investigation from a detour', () => {
       renderOnboarding();
 
       fireEvent.click(screen.getByTestId('nightshiftOnboardingStepLink-connectSources'));

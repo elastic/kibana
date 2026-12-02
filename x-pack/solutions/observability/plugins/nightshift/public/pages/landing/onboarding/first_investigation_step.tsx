@@ -123,7 +123,7 @@ export function OnboardingFirstInvestigationStep({
   const compose = (
     <ComposeCard
       title={i18n.translate('xpack.nightshift.onboarding.investigate.customTitle', {
-        defaultMessage: 'Want something else investigated?',
+        defaultMessage: 'Investigate something else',
       })}
       value={message}
       onChange={setMessage}
@@ -550,7 +550,8 @@ function ComposeCard({
             }
           }}
           placeholder={i18n.translate('xpack.nightshift.onboarding.investigate.customPlaceholder', {
-            defaultMessage: 'Any additional information about your system is helpful',
+            defaultMessage:
+              'Ask a question. Provide additional information about your system for better results.',
           })}
         />
         <div role="status" id={hintId}>
@@ -564,7 +565,7 @@ function ComposeCard({
               data-test-subj="nightshiftOnboardingComposeHint"
             >
               {i18n.translate('xpack.nightshift.onboarding.investigate.emptyQuestionHint', {
-                defaultMessage: 'Describe a question first, or pick an example.',
+                defaultMessage: 'Enter a question or select an example.',
               })}
             </EuiText>
           )}

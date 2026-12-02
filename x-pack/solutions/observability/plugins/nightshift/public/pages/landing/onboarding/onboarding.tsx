@@ -69,7 +69,7 @@ const HERO_TITLES: Record<OnboardingStepId, string> = {
     defaultMessage: 'Meet Elastic nightshift',
   }),
   investigate: i18n.translate('xpack.nightshift.onboarding.heroTitleInvestigate', {
-    defaultMessage: 'Try first investigation',
+    defaultMessage: 'Try your first investigation',
   }),
   automate: i18n.translate('xpack.nightshift.onboarding.heroTitleAutomate', {
     defaultMessage: 'Create first automation',
@@ -90,7 +90,7 @@ const OPTIONAL_HINT = i18n.translate('xpack.nightshift.onboarding.steps.optional
 
 const INVESTIGATE_SECTION_TITLE = i18n.translate(
   'xpack.nightshift.onboarding.investigate.sectionTitle',
-  { defaultMessage: 'Try first investigation' }
+  { defaultMessage: 'Try your first investigation' }
 );
 const FINDING_SIGNALS_SECTION_TITLE = i18n.translate(
   'xpack.nightshift.onboarding.investigate.findingSignalsSectionTitle',
@@ -104,7 +104,7 @@ const ENABLE_SECTION_TITLE = i18n.translate('xpack.nightshift.onboarding.enable.
 const AUTOMATE_SECTION_TITLE = i18n.translate(
   'xpack.nightshift.onboarding.automate.tryFirstInvestigationTitle',
   {
-    defaultMessage: 'Try first investigation',
+    defaultMessage: 'Try your first investigation',
   }
 );
 
