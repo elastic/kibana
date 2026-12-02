@@ -7,12 +7,12 @@
 
 import type { IClusterClient, Logger } from '@kbn/core/server';
 import type { AttachmentsStart, ConversationsStart } from '@kbn/agent-builder-server';
+import type { ActionCatalogClient } from '@kbn/proposals-plugin/server';
 import type { AlertZeroRouter, AlertZeroSpaceIdResolver } from '../types';
 import type { WatchWorkflowsManagementClient } from '../services/watches/watch_workflows_management_client';
 import type { WatchesService } from '../services/watches/watches_service';
 import type { WorkersService } from '../services/workers/workers_service';
 import type { ConversationProposalsService } from '../services/conversation_proposals/conversation_proposals_service';
-import type { ActionsService } from '../services/actions/actions_service';
 import type { HuntServices } from '../services/watches/hunt';
 import type { ScanFailuresService } from '../services/scan_failures/scan_failures_service';
 import type { ThreatIntelSupplyService } from '../services/threat_intel_supply';
@@ -25,6 +25,7 @@ import { registerGetProposalsByCategoryRoute } from './proposals/get_proposals_b
 import { registerGetClosedProposalsRoute } from './proposals/get_closed_proposals';
 import { registerListActionsRoute } from './actions/list_actions';
 import { registerGetInvestigationsCountRoute } from './investigations/get_investigations_count';
+import { registerFindOrCreateWorkerInvestigationRoute } from './investigations/find_or_create_investigation';
 import { registerGetScanFailuresRoute } from './scan_failures/get_scan_failures';
 import { registerHuntRoutes } from './hunt/register_hunt_routes';
 
@@ -39,7 +40,7 @@ export interface RouteDependencies {
   getWatchesService: () => WatchesService;
   getWorkersService: () => WorkersService;
   getConversationProposalsService: () => ConversationProposalsService;
-  getActionsService: () => ActionsService;
+  getActionsService: () => ActionCatalogClient;
   getAgentBuilderConversations: () => ConversationsStart;
   getAgentBuilderAttachments: () => AttachmentsStart;
   getHuntServices: () => HuntServices;
@@ -62,6 +63,7 @@ export const registerRoutes = (deps: RouteDependencies): void => {
   registerGetClosedProposalsRoute(deps);
   registerListActionsRoute(deps);
   registerGetInvestigationsCountRoute(deps);
+  registerFindOrCreateWorkerInvestigationRoute(deps);
   registerGetScanFailuresRoute(deps);
   registerHuntRoutes(deps);
 };

@@ -29,7 +29,6 @@ export class DiscoverAppMenu {
   public readonly selectorFlyout: Locator;
   public readonly createEsqlRuleCard: Locator;
   public readonly createAlertButton: Locator;
-  public readonly manageAlertsButton: Locator;
   public readonly rulesTopLevelButton: Locator;
 
   constructor(private readonly page: ScoutPage) {
@@ -38,7 +37,6 @@ export class DiscoverAppMenu {
     this.selectorFlyout = this.page.testSubj.locator('ruleCreateOptionsFlyout');
     this.createEsqlRuleCard = this.page.testSubj.locator('createEsqlRuleCard');
     this.createAlertButton = this.page.testSubj.locator('discoverCreateAlertButton');
-    this.manageAlertsButton = this.page.testSubj.locator('discoverManageAlertsButton');
     this.rulesTopLevelButton = this.page.testSubj.locator('discoverRulesMenuButton');
   }
 
@@ -85,7 +83,7 @@ export class DiscoverAppMenu {
     await this.page.waitForFunction(() =>
       Boolean(
         document.querySelector('[data-test-subj="composeDiscoverNext"]') ||
-          document.querySelector('[data-test-subj="composeDiscoverSubmit"]')
+        document.querySelector('[data-test-subj="composeDiscoverSubmit"]')
       )
     );
     await this.dismissQuerySandboxIfOpen();
