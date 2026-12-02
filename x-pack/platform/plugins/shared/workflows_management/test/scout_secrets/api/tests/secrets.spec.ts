@@ -332,10 +332,13 @@ apiTest.describe('Workflow secrets routes', { tag: LOCAL_STATEFUL_CLASSIC }, () 
       // An avatar of the creator's own, so that the list can only show it by reading the profile.
       // The profile outlives the test, so the avatar it had is put back in teardown.
       const profileHeaders = { ...INTERNAL_HEADERS, ...creator.cookieHeader };
-      const previousProfile = await apiClient.get('internal/security/user_profile?dataPath=avatar', {
-        headers: profileHeaders,
-        responseType: 'json',
-      });
+      const previousProfile = await apiClient.get(
+        'internal/security/user_profile?dataPath=avatar',
+        {
+          headers: profileHeaders,
+          responseType: 'json',
+        }
+      );
       expect(previousProfile).toHaveStatusCode(200);
       avatarToRestore = {
         cookieHeader: creator.cookieHeader,
