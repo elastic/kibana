@@ -76,12 +76,6 @@ test.describe(
         'The action was called with a non-existing event field name: entity_id',
         { timeout: RESPONSE_STATUS_TIMEOUT_MS }
       );
-
-      // FAULT INJECTION (experiment, do not merge): on serverless, fail the test after the response
-      // actions ran. Hooks and fixture teardown still run, as for an ordinary assertion failure.
-      if (process.env.SCOUT_TARGET_ARCH === 'serverless') {
-        throw new Error('[fault-injection] failing the test after the response actions ran');
-      }
     });
   }
 );

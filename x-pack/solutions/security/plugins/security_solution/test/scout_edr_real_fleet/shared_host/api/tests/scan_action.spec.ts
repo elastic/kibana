@@ -167,13 +167,6 @@ apiTest.describe('Real agent scan response action', { tag: SCAN_ACTION_TAGS }, (
       const missingPath = `/tmp/scan-missing-${Date.now()}`;
 
       const actionId = await sendScan(apiClient, requestHeaders, agentId, missingPath);
-
-      // FAULT INJECTION (experiment, do not merge): on stateful, kill the worker in the last test of
-      // this config while an action is pending. Nothing is torn down: no hooks, no fixture cleanup.
-      if (process.env.SCOUT_TARGET_ARCH === 'stateful') {
-        process.kill(process.pid, 'SIGKILL');
-      }
-
       const action = await waitForCompletedAction(apiClient, requestHeaders, actionId);
       expect(action.outputs?.[agentId]?.content.code).toBe(SCAN_NOT_FOUND_CODE);
       expect(action.status).toBe('failed');
