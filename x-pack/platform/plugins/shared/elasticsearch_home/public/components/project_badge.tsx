@@ -13,11 +13,6 @@ import { useHomeServices } from '../context';
 
 export const ProjectBadge = () => {
   const { cloud } = useHomeServices();
-  // Project name and type are only present on serverless.
-  if (cloud?.isServerlessEnabled !== true) {
-    return null;
-  }
-
   const projectName =
     cloud?.serverless.projectName ??
     i18n.translate('xpack.elasticsearchHome.integratedHome.projectNamePlaceholderDescription', {
