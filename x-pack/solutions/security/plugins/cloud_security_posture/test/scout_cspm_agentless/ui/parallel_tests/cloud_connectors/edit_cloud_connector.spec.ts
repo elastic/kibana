@@ -18,6 +18,9 @@ const existingConnectorName = 'My Existing AWS Connector';
 const AWS_CLOUD_CONNECTOR_SUPER_SELECT = 'aws-cloud-connector-super-select';
 // Rendered only by Fleet's shared AWS Identity Federation setup, which CSPM must not get.
 const SHARED_IDENTITY_FEDERATION_SETUP = 'awsIdentityFederationSetup-existingIdentity';
+// The create page enables Save once the connector is selected; the save request follows the click.
+const SAVE_ENABLED_TIMEOUT_MS = 10_000;
+const SAVE_REQUEST_TIMEOUT_MS = 30_000;
 
 const existingAwsConnector = {
   id: existingConnectorId,
@@ -104,10 +107,10 @@ spaceTest.describe(
         );
         await pageObjects.cspmIntegrationPage.fillIntegrationName(`aws-cspm-edit-${Date.now()}`);
         await expect(page.getByTestId('createPackagePolicySaveButton')).toBeEnabled({
-          timeout: 10000,
+          timeout: SAVE_ENABLED_TIMEOUT_MS,
         });
         await pageObjects.cspmIntegrationPage.saveIntegration();
-        await expect.poll(() => savedPolicy, { timeout: 30000 }).toBeDefined();
+        await expect.poll(() => savedPolicy, { timeout: SAVE_REQUEST_TIMEOUT_MS }).toBeDefined();
 
         await page.gotoApp(`integrations/edit-integration/${policyId}?isAgentless=true`);
 
