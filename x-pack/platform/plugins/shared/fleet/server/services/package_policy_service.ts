@@ -307,8 +307,8 @@ export interface PackagePolicyClient {
    */
   removeOutputFromAll(
     esClient: ElasticsearchClient,
-    outputId: string,
-    options?: { force?: boolean }
+    outputId: string | string[],
+    options?: { force?: boolean; validateOnly?: boolean }
   ): Promise<void>;
 
   getSpacesForPoliciesUsingOutput(outputId: string): Promise<{

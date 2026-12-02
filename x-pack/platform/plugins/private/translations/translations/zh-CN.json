@@ -18795,7 +18795,6 @@
     "xpack.alertingV2.ruleLibrary.pageTitle": "规则库",
     "xpack.alertingV2.ruleLibrary.searchPlaceholder": "搜索规则模板",
     "xpack.alertingV2.ruleLibrary.sort.name": "名称",
-    "xpack.alertingV2.ruleLibrary.sort.tags": "标签",
     "xpack.alertingV2.ruleLibrary.universalRulesOnlyCalloutBody": "浏览通用规则的模板，并据此创建新规则。",
     "xpack.alertingV2.ruleLibraryApp.pageName": "规则库",
     "xpack.alertingV2.rulesApp.pageName": "通用规则",
