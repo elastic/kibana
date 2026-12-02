@@ -14,6 +14,8 @@ const session = (overrides: Partial<SessionRecord> & { id: string }): SessionRec
   start: '2026-12-01T10:00:00.000Z',
   agentId: 'ai_agent:avery@example.org@claude_code',
   agentName: 'claude_code',
+  models: [],
+  requests: 0,
   headless: false,
   permissionPromptsOff: false,
   prompts: 0,

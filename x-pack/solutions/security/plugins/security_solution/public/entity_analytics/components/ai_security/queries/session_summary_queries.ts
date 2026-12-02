@@ -38,8 +38,10 @@ export const buildAgentSessionsQuery = (namespace: string, agentId: string, from
   ].join('\n');
 
 /**
- * Per agent and host: the sessions in the window, how many were unattended and the newest. A
- * session only telemetry saw has no host, and is one group of its own.
+ * Per agent and host: the sessions in the window, how many were launches and how many unattended,
+ * the newest, and which sources saw them. A session only telemetry saw has no host, and is one
+ * group of its own. A session with no agent ID falls in the group with no agent, which the page
+ * leaves out of the Agents list.
  */
 export const buildAgentSessionStatsQuery = (namespace: string, from: string): string =>
   [
@@ -47,7 +49,9 @@ export const buildAgentSessionStatsQuery = (namespace: string, from: string): st
     `FROM ${getAiAgentSessionIndex(namespace)}`,
     `| WHERE ${inWindow(from)}`,
     '| EVAL unattended = CASE(process.interactive == true, 0, process.entry_leader.entry_meta.type IS NOT NULL, 1, 0)',
-    '| STATS sessions = COUNT(*), unattended = SUM(unattended), last_session = MAX(event.start),',
+    '| EVAL is_launch = CASE(ai_agent_session.id IS NULL, 1, 0)',
+    '| STATS sessions = COUNT(*), launches = SUM(is_launch), unattended = SUM(unattended),',
+    '    last_session = MAX(event.start), sources = VALUES(ai_agent_session.sources),',
     '    host_name = MAX(host.name) BY agent_id = gen_ai.agent.id, host_id = host.id',
     '| LIMIT 10000',
   ].join('\n');

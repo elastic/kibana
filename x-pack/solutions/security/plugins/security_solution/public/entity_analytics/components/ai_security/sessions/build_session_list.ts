@@ -25,8 +25,12 @@ export interface ReviewAlert extends RunAlertRecord {
   readonly sourceIds: readonly string[];
   /** What matched, from the alert's source event or process. */
   readonly evidence?: string;
-  /** The session ID in the alert's source, from telemetry or from Defend. */
+  /** The session ID in the alert's own source, or failing that in the source event it was built from. */
   readonly sessionId?: string;
+  readonly processName?: string;
+  readonly userName?: string;
+  /** The alert was built from a generated document (`tags` has `poc-mock`). */
+  readonly isMock?: boolean;
 }
 
 /** The riskiest alert that fired in a session. */

@@ -33,9 +33,9 @@ describe('groupByResolutionTarget', () => {
   it('shows rows it did not link as separate people, and picks none', () => {
     const upper = user('user:A@x@okta');
     const lower = user('user:a@x@okta');
-    expect(groupByResolutionTarget([upper, lower], []).map(({ target }) => target.entityId)).toEqual(
-      ['user:A@x@okta', 'user:a@x@okta']
-    );
+    expect(
+      groupByResolutionTarget([upper, lower], []).map(({ target }) => target.entityId)
+    ).toEqual(['user:A@x@okta', 'user:a@x@okta']);
   });
 
   it('keeps a matched row whose target could not be read', () => {

@@ -8,7 +8,7 @@
 import { useQuery } from '@kbn/react-query';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
-import { AI_AGENTS_QUERY_KEYS } from '../constants';
+import { AI_AGENT_ID_PREFIX, AI_AGENTS_QUERY_KEYS } from '../constants';
 import { getSessionsWindow } from '../activity/build_agent_sessions';
 import {
   buildDefendAlertSessionsQuery,
@@ -17,7 +17,7 @@ import {
 } from '../queries/session_review_queries';
 import { isDefined } from '../queries/parse_rows';
 import { optionalRecords, recordsIfIndexExists } from '../hooks/use_ai_agents';
-import { firstString, toNumber, toStringArray } from '../utils';
+import { firstString, isMockRow, toNumber, toStringArray } from '../utils';
 import { toDefendEvidence, toTelemetryEvidence } from './alert_evidence';
 import type { ReviewAlert } from './build_session_list';
 
@@ -40,8 +40,15 @@ const toReviewAlert = (row: EsqlRecord): ReviewAlert | undefined => {
     riskScore: toNumber(row['kibana.alert.risk_score']),
     ruleName: firstString(row['kibana.alert.rule.name']),
     ruleUuid: firstString(row['kibana.alert.rule.uuid']),
-    agentIds: toStringArray(row['kibana.alert.entity.id']),
+    // The store's stamp, which an alert only has when the store holds the agent's row. Sessions don't use it.
+    agentIds: toStringArray(row['kibana.alert.entity.id']).filter((entityId) =>
+      entityId.startsWith(AI_AGENT_ID_PREFIX)
+    ),
     sourceIds: toStringArray(row['kibana.alert.ancestors.id']),
+    sessionId: firstString(row.vendor_session_id),
+    processName: firstString(row['process.name']),
+    userName: firstString(row['user.name']),
+    isMock: isMockRow(row),
   };
 };
 
@@ -128,7 +135,12 @@ export const useSessionAlerts = () => {
         const source = alert.processEntityId
           ? ofProcess.get(alert.processEntityId)
           : alert.sourceIds.map((id) => ofEvent.get(id)).find(isDefined);
-        return { ...alert, sessionId: source?.session, evidence: source?.evidence };
+        // The alert's own source says which session it is in. The source event is read for what matched.
+        return {
+          ...alert,
+          sessionId: alert.sessionId ?? source?.session,
+          evidence: source?.evidence,
+        };
       });
     },
   });

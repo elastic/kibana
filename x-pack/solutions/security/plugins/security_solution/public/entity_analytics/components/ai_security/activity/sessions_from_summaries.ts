@@ -85,6 +85,14 @@ export const buildSessionsFromSummaries = ({
           toolCalls: record.toolCalls,
           commands: record.commands,
           commandNames: record.commandNames,
+          requesterEmail: record.requesterEmail,
+          firstPrompt: record.firstPrompt,
+          models: record.models,
+          requests: record.requests,
+          inputTokens: record.inputTokens,
+          outputTokens: record.outputTokens,
+          filesOutside: record.filesOutside,
+          networkDestinations: record.networkDestinations,
         },
       };
     })
@@ -93,7 +101,8 @@ export const buildSessionsFromSummaries = ({
     sessions,
     window: getSessionsWindow(now),
     ownEvents: [],
-    alerts,
+    // Only the alerts that landed in one of these sessions, so another agent's alerts aren't carried.
+    alerts: [...placed.values()].flat(),
     now,
     truncated: false,
   };

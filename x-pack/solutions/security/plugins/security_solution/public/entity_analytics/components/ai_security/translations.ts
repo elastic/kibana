@@ -517,3 +517,40 @@ export const OPEN_SESSIONS_SETTING = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sources.openSetting',
   { defaultMessage: 'Open Advanced Settings' }
 );
+
+/** A session the vendor sent no account email for, such as one on an API key, Bedrock, Vertex or Foundry. */
+export const ACCOUNT_NOT_REPORTED = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.accountNotReported',
+  { defaultMessage: 'Account not reported by the vendor' }
+);
+export const COLUMN_FIRST_PROMPT = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.columns.firstPrompt',
+  { defaultMessage: 'First prompt' }
+);
+/** The vendor's telemetry saw the session and sent no prompt text, which the customer has to turn on. */
+export const PROMPT_NOT_SENT = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.promptNotSent',
+  { defaultMessage: 'Prompt text not sent by the vendor' }
+);
+export const NO_TELEMETRY_FOR_PROMPT = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.noTelemetryForPrompt',
+  { defaultMessage: 'No vendor telemetry for this session' }
+);
+/** The line that says what Entity Store adds when it isn't installed in the space. */
+export const STORE_ADDS_LINE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.storeAdds',
+  {
+    defaultMessage:
+      'Turn on Entity Store to add each agent\u2019s risk, watchlists and the person it works for.',
+  }
+);
+export const STORE_ONLY_AGENTS = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.storeOnlyAgents', {
+    defaultMessage:
+      '{count, plural, one {# more agent is} other {# more agents are}} in Entity Store with no session in the last 30 days.',
+    values: { count },
+  });
+export const SESSION_OPEN_NO_AGENT = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.openNoAgent',
+  { defaultMessage: 'Show what the summary holds' }
+);

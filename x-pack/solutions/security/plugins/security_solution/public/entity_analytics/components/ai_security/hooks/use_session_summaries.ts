@@ -19,7 +19,7 @@ import {
 import { isDefined } from '../queries/parse_rows';
 import { toSessionRecord, type SessionRecord } from '../sessions/session_records';
 import type { AgentSessionStats } from '../types';
-import { firstString, toNumber } from '../utils';
+import { firstString, toNumber, toStringArray } from '../utils';
 import { esqlRecords, isMissingIndexError, type SearchService } from './use_ai_agents';
 
 export interface SessionRead<T> {
@@ -74,6 +74,8 @@ export const useAgentSessionStats = () => {
         const last = firstString(row.last_session);
         summaries.set(agentId, {
           sessions: (known?.sessions ?? 0) + (toNumber(row.sessions) ?? 0),
+          launches: (known?.launches ?? 0) + (toNumber(row.launches) ?? 0),
+          sources: [...new Set([...(known?.sources ?? []), ...toStringArray(row.sources)])],
           unattendedSessions: (known?.unattendedSessions ?? 0) + (toNumber(row.unattended) ?? 0),
           lastSessionAt: [known?.lastSessionAt, last].filter(isDefined).sort().pop(),
           machines: hostId

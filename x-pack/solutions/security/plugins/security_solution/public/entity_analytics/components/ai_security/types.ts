@@ -46,7 +46,12 @@ export interface AgentRow extends AgentIdentity {
 /** `entity.attributes.ai_agent_activity`: the agent's sessions over the last 30 days. */
 /** What the agent's session summaries say about the last 30 days. Set by the page from one read. */
 export interface AgentSessionStats {
+  /** Sessions the vendor reported, plus launches Defend saw. */
   readonly sessions: number;
+  /** The launches among them: Defend saw the process tree and no vendor session ID joins it. */
+  readonly launches: number;
+  /** Which sources saw the agent's sessions: `endpoint`, `claude_code`, `cursor`. */
+  readonly sources: readonly string[];
   /** Sessions started by a schedule or a script, with nobody at the keyboard. */
   readonly unattendedSessions: number;
   readonly lastSessionAt?: string;
@@ -87,6 +92,8 @@ export interface SignedInAccount {
 }
 
 export interface AgentInventoryRow extends AgentRow {
+  /** Entity Store holds a row for the agent. False for an agent only the session summaries name. */
+  readonly hasStoreRow: boolean;
   readonly alertCount: number;
   /** Open high or critical alerts from the last 7 days: the "Suspicious activity" signal. */
   readonly recentSevereAlertCount: number;

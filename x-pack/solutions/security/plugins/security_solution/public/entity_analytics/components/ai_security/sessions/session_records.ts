@@ -22,8 +22,21 @@ export interface SessionRecord {
   readonly start: string;
   /** Absent while the session is running, and absent for one only telemetry has seen end. */
   readonly end?: string;
-  readonly agentId: string;
+  /** Absent when no source reported the account (an API key customer), so nothing names an agent. */
+  readonly agentId?: string;
   readonly agentName: string;
+  /** The account email as a source reported it. */
+  readonly requesterEmail?: string;
+  /** The first prompt, cut at 2,000 characters. Absent when the vendor sent no prompt text. */
+  readonly firstPrompt?: string;
+  readonly models: readonly string[];
+  readonly requests: number;
+  /** Absent when the vendor reported no model request. */
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  /** Absent when no Defend launch saw the session. */
+  readonly filesOutside?: number;
+  readonly networkDestinations?: number;
   readonly hostId?: string;
   readonly hostName?: string;
   readonly userName?: string;
@@ -46,6 +59,9 @@ export const SESSION_COLUMNS = [
   'event.end',
   'gen_ai.agent.id',
   'gen_ai.agent.name',
+  'gen_ai.request.model',
+  'gen_ai.usage.input_tokens',
+  'gen_ai.usage.output_tokens',
   'host.id',
   'host.name',
   'user.name',
@@ -58,6 +74,11 @@ export const SESSION_COLUMNS = [
   'ai_agent_session.tool_calls',
   'ai_agent_session.commands',
   'ai_agent_session.command_names',
+  'ai_agent_session.requester_email',
+  'ai_agent_session.first_prompt',
+  'ai_agent_session.requests',
+  'ai_agent_session.files_outside_working_directory',
+  'ai_agent_session.network_destinations',
 ] as const;
 
 export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | undefined => {
@@ -66,7 +87,7 @@ export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | u
   const id = vendorSessionId ?? processEntityId;
   const start = firstString(row['event.start']);
   const agentId = firstString(row['gen_ai.agent.id']);
-  if (!id || !start || !agentId) return undefined;
+  if (!id || !start) return undefined;
   return {
     id,
     vendorSessionId,
@@ -75,6 +96,14 @@ export const toSessionRecord = (row: Record<string, unknown>): SessionRecord | u
     end: firstString(row['event.end']),
     agentId,
     agentName: firstString(row['gen_ai.agent.name']) ?? '',
+    requesterEmail: firstString(row['ai_agent_session.requester_email']),
+    firstPrompt: firstString(row['ai_agent_session.first_prompt']),
+    models: toStringArray(row['gen_ai.request.model']),
+    requests: toNumber(row['ai_agent_session.requests']) ?? 0,
+    inputTokens: toNumber(row['gen_ai.usage.input_tokens']),
+    outputTokens: toNumber(row['gen_ai.usage.output_tokens']),
+    filesOutside: toNumber(row['ai_agent_session.files_outside_working_directory']),
+    networkDestinations: toNumber(row['ai_agent_session.network_destinations']),
     hostId: firstString(row['host.id']),
     hostName: firstString(row['host.name']),
     userName: firstString(row['user.name']),

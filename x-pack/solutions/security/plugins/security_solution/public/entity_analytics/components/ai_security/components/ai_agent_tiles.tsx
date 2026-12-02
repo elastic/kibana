@@ -49,6 +49,8 @@ export interface AiAgentTilesProps {
   readonly context: TileContext;
   readonly activeTile: AiAgentTileId | null;
   readonly onToggleTile: (tileId: AiAgentTileId) => void;
+  /** The tiles to show. A tile that needs Entity Store is left out where the store isn't installed. */
+  readonly tileIds?: readonly AiAgentTileId[];
   /** Replaces a tile's default description, such as the watchlist sources behind Unsanctioned. */
   readonly descriptions?: Partial<Record<AiAgentTileId, string>>;
 }
@@ -61,29 +63,28 @@ export const AiAgentTiles = ({
   activeTile,
   onToggleTile,
   descriptions,
+  tileIds = AI_AGENT_TILE_IDS,
 }: AiAgentTilesProps) => {
   const { euiTheme } = useEuiTheme();
   const cards = useMemo(
     () =>
-      AI_AGENT_TILE_IDS.map(
-        (tileId): { tileId: AiAgentTileId; card: SignalCardData<AiAgentTileId> } => {
-          const { title } = TILE_TEXT[tileId];
-          const description = descriptions?.[tileId] ?? TILE_TEXT[tileId].description;
-          return {
-            tileId,
-            card: {
-              id: tileId,
-              title,
-              description,
-              filterLabel: title,
-              value: rows.filter((row) => matchesTile(tileId, row, context)).length,
-              hasCount: !isLoading,
-              isLoading,
-            },
-          };
-        }
-      ),
-    [rows, isLoading, context, descriptions]
+      tileIds.map((tileId): { tileId: AiAgentTileId; card: SignalCardData<AiAgentTileId> } => {
+        const { title } = TILE_TEXT[tileId];
+        const description = descriptions?.[tileId] ?? TILE_TEXT[tileId].description;
+        return {
+          tileId,
+          card: {
+            id: tileId,
+            title,
+            description,
+            filterLabel: title,
+            value: rows.filter((row) => matchesTile(tileId, row, context)).length,
+            hasCount: !isLoading,
+            isLoading,
+          },
+        };
+      }),
+    [rows, isLoading, context, descriptions, tileIds]
   );
 
   return (

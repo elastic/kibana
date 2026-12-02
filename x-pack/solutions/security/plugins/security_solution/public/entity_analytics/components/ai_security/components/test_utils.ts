@@ -20,6 +20,8 @@ export const mockSessionStats = (
   overrides: Partial<AgentSessionStats> = {}
 ): AgentSessionStats => ({
   sessions: 0,
+  launches: 0,
+  sources: [],
   unattendedSessions: 0,
   machines: [],
   ...overrides,
@@ -28,6 +30,7 @@ export const mockSessionStats = (
 export const mockInventoryRow = (
   overrides: Partial<AgentInventoryRow> & { entityId: string }
 ): AgentInventoryRow => ({
+  hasStoreRow: true,
   agentName: 'claude_code',
   hostId: 'host-1',
   userName: 'ec2-user',

@@ -70,6 +70,7 @@ import {
   rankSessionAlerts,
   type SessionAlertSummary,
 } from '../../../../../entity_analytics/components/ai_security/activity/notable_session';
+import { SessionFacts } from '../../../../../entity_analytics/components/ai_security/components/session_facts';
 import { parseHeadlessPrompt } from '../../../../../../common/entity_analytics/ai_security/activity/session_rules';
 import { SessionsSummary } from './sessions_summary';
 import { findPhraseRanges } from '../../../../../entity_analytics/components/ai_security/activity/rule_phrases';
@@ -1351,6 +1352,11 @@ const SessionRowHeader = ({
       <EuiFlexItem>
         <SessionSubject session={session} />
       </EuiFlexItem>
+      {session.summary && (
+        <EuiFlexItem>
+          <SessionFacts facts={session.summary} />
+        </EuiFlexItem>
+      )}
       <EuiFlexItem>
         <SessionMachine session={session} />
       </EuiFlexItem>

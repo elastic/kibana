@@ -21,8 +21,6 @@ import {
 import { runEsqlQuery } from '../../home/queries/run_esql_query';
 import { AI_AGENTS_QUERY_KEYS, getEndpointProcessIndex } from '../constants';
 import {
-  buildAgentAlertCountsQuery,
-  buildAgentAlertsQuery,
   buildAgentContextQuery,
   buildAgentInventoryQuery,
   buildAgentsForAccountsQuery,
@@ -30,26 +28,13 @@ import {
   buildGroupQuery,
   buildSignedInAsQuery,
 } from '../queries/agent_queries';
-import {
-  isDefined,
-  toAgentAlert,
-  toAgentRow,
-  toInventoryPerson,
-  toRelatedEntity,
-} from '../queries/parse_rows';
+import { isDefined, toAgentRow, toInventoryPerson, toRelatedEntity } from '../queries/parse_rows';
 import { buildAgentContext } from '../queries/build_agent_context';
-import type {
-  AgentAlert,
-  AgentContext,
-  AgentIdentity,
-  AgentInventoryRow,
-  AgentRow,
-} from '../types';
+import type { AgentContext, AgentIdentity, AgentRow, SignedInAccount } from '../types';
 import {
   firstString,
   getAgentIdentity,
   getSignedInAccounts,
-  toNumber,
   toStringArray,
   type AccountLookup,
 } from '../utils';
@@ -111,10 +96,11 @@ export const recordsIfIndexExists = async (
   }
 };
 
-export interface AgentInventory {
-  readonly rows: readonly AgentInventoryRow[];
-  /** The alerts index couldn't be read, so alert counts show as unknown. */
-  readonly alertsUnavailable: boolean;
+export interface StoreAgents {
+  /** The agents Entity Store holds, each with the people its accounts are linked to. Empty when the store isn't installed. */
+  readonly rows: ReadonlyArray<AgentRow & { readonly accounts: readonly SignedInAccount[] }>;
+  /** The space has an Entity Store index. Without it the page reads the session summaries alone. */
+  readonly installed: boolean;
 }
 
 /**
@@ -173,40 +159,32 @@ const readAgentsAndAccounts = async (
   return { agents, accountsById };
 };
 
-/** One row per agent install in the space, with its open alert count and the people it acts for. */
-export const useAiAgentsInventory = () => {
+/**
+ * The agents in Entity Store, with their accounts and people. A space where the store was never
+ * installed has no entity index, which reads as no agents and `installed: false`. The Agents list
+ * doesn't need this: it adds the store's facts to the agents the session summaries name.
+ */
+export const useStoreAgents = () => {
   const { data } = useKibana().services;
   const spaceId = useSpaceId();
   return useQuery({
     queryKey: [AI_AGENTS_QUERY_KEYS.inventory, spaceId],
     enabled: !!spaceId,
-    queryFn: async ({ signal }): Promise<AgentInventory> => {
+    queryFn: async ({ signal }): Promise<StoreAgents> => {
       const space = spaceId ?? 'default';
-      const [{ agents, accountsById }, alerts] = await Promise.all([
-        readAgentsAndAccounts(data.search, space, signal),
-        optionalRecords(data.search, buildAgentAlertCountsQuery(space), 'alert_counts', signal),
-      ]);
-      const alertCounts = new Map(
-        alerts.records.map((row) => [
-          firstString(row['kibana.alert.entity.id']) ?? '',
-          {
-            open: toNumber(row.alert_count) ?? 0,
-            recentCritical: toNumber(row.recent_severe_count) ?? 0,
-          },
-        ])
-      );
-      return {
-        rows: agents.map((agent) => {
-          const counts = alertCounts.get(agent.entityId);
-          const row = {
+      try {
+        const { agents, accountsById } = await readAgentsAndAccounts(data.search, space, signal);
+        return {
+          installed: true,
+          rows: agents.map((agent) => ({
             ...agent,
-            alertCount: counts?.open ?? 0,
-            recentSevereAlertCount: counts?.recentCritical ?? 0,
-          };
-          return { ...row, accounts: getSignedInAccounts(row, accountsById) };
-        }),
-        alertsUnavailable: alerts.failed,
-      };
+            accounts: getSignedInAccounts(agent, accountsById),
+          })),
+        };
+      } catch (error) {
+        if (!signal?.aborted && isMissingIndexError(error)) return { installed: false, rows: [] };
+        throw error;
+      }
     },
   });
 };
@@ -221,7 +199,8 @@ export const useAiAgentContext = (entityId: string) => {
     queryFn: async ({ signal }): Promise<AgentContext & { identity?: AgentIdentity }> => {
       const space = spaceId ?? 'default';
       const parsed = getAgentIdentity(entityId);
-      const agentRows = await esqlRecords(
+      // A space with no Entity Store has no row for any agent. The agent is then read from its ID alone.
+      const agentRows = await recordsIfIndexExists(
         data.search,
         buildEntitiesByIdQuery(space, [entityId]),
         'agent',
@@ -232,7 +211,7 @@ export const useAiAgentContext = (entityId: string) => {
       if (!identity) return { people: [], otherAgentsOnHost: [], otherInstallsOnAccount: [] };
 
       const [relatedRecords, signedInRecords] = await Promise.all([
-        esqlRecords(
+        recordsIfIndexExists(
           data.search,
           buildAgentContextQuery({
             spaceId: space,
@@ -300,25 +279,6 @@ export const useAiAgentContext = (entityId: string) => {
           signedInAt: firstString(signedInRecords.records[0]?.['@timestamp']),
         }),
       };
-    },
-  });
-};
-
-/** Open alerts stamped with the agent ID. */
-export const useAiAgentAlerts = (entityId: string) => {
-  const { data } = useKibana().services;
-  const spaceId = useSpaceId();
-  return useQuery({
-    queryKey: [AI_AGENTS_QUERY_KEYS.alerts, spaceId, entityId],
-    enabled: !!spaceId,
-    queryFn: async ({ signal }): Promise<{ alerts: AgentAlert[]; unavailable: boolean }> => {
-      const { records, failed } = await optionalRecords(
-        data.search,
-        buildAgentAlertsQuery(spaceId ?? 'default', entityId),
-        'alerts',
-        signal
-      );
-      return { alerts: records.map(toAgentAlert).filter(isDefined), unavailable: failed };
     },
   });
 };

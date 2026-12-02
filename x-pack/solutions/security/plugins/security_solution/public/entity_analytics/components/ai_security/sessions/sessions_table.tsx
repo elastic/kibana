@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { memo, useMemo } from 'react';
+import React, { memo, useCallback, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiButtonIcon,
@@ -14,6 +14,7 @@ import {
   EuiIcon,
   EuiInMemoryTable,
   EuiText,
+  EuiTextColor,
   EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
@@ -21,6 +22,7 @@ import { FormattedRelativePreferenceDate } from '../../../../common/components/f
 import { getAgentIconType } from '../components/agent_logo';
 import { DetectionSeverityBadge, getShortRuleName } from '../components/detection_badge';
 import { EmptyReason } from '../components/empty_reason';
+import { SessionFacts } from '../components/session_facts';
 import type { AgentInventoryRow } from '../types';
 import { getAccountLabel, getAgentDisplayName } from '../utils';
 import {
@@ -28,7 +30,10 @@ import {
   COLUMN_COMMANDS,
   COLUMN_DETECTION,
   COLUMN_MACHINE,
-  COLUMN_PROMPTS,
+  COLUMN_FIRST_PROMPT,
+  ACCOUNT_NOT_REPORTED,
+  NO_TELEMETRY_FOR_PROMPT,
+  PROMPT_NOT_SENT,
   COLUMN_STARTED,
   LAUNCH_BADGE,
   LAUNCH_LINE,
@@ -57,12 +62,32 @@ export interface SessionsTableProps {
   readonly onOpenSession: (row: SessionListRow) => void;
 }
 
-const agentLabel = (agentId: string, agent?: AgentInventoryRow): string =>
-  agent?.accounts[0] ? getAccountLabel(agent.accounts[0]) : agentId.replace(/^ai_agent:/, '');
+const agentLabel = (agentId: string | undefined, agent?: AgentInventoryRow): string | undefined =>
+  agentId === undefined
+    ? undefined
+    : agent?.accounts[0]
+    ? getAccountLabel(agent.accounts[0])
+    : agentId.replace(/^ai_agent:/, '');
 
 /** Every session in the window, those an alert fired in first. */
 export const SessionsTable = memo(
-  ({ rows, agentsById, loading, onOpenSession }: SessionsTableProps) => {
+  ({ rows, agentsById, loading, onOpenSession: openAgentSession }: SessionsTableProps) => {
+    // A session with no agent has no agent flyout to open, so its row opens inline with what its summary holds.
+    const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(new Set());
+    const onOpenSession = useCallback(
+      (row: SessionListRow) => {
+        if (row.session.agentId) {
+          openAgentSession(row);
+          return;
+        }
+        setExpandedIds((current) => {
+          const next = new Set(current);
+          if (!next.delete(row.session.id)) next.add(row.session.id);
+          return next;
+        });
+      },
+      [openAgentSession]
+    );
     const columns = useMemo<Array<EuiBasicTableColumn<SessionListRow>>>(
       () => [
         {
@@ -113,7 +138,7 @@ export const SessionsTable = memo(
         },
         {
           name: COLUMN_DETECTION,
-          width: '32%',
+          width: '26%',
           truncateText: true,
           render: ({ detection }: SessionListRow) =>
             detection ? (
@@ -173,7 +198,7 @@ export const SessionsTable = memo(
         },
         {
           name: COLUMN_AGENT,
-          width: '24%',
+          width: '22%',
           truncateText: true,
           render: ({ session }: SessionListRow) => (
             <EuiFlexGroup
@@ -190,7 +215,13 @@ export const SessionsTable = memo(
                   <EuiFlexItem css={{ minWidth: 0 }}>
                     <EuiText size="s" className="eui-textTruncate">
                       <strong>{getAgentDisplayName(session.agentName)}</strong>{' '}
-                      {agentLabel(session.agentId, agentsById.get(session.agentId))}
+                      {session.agentId ? (
+                        agentLabel(session.agentId, agentsById.get(session.agentId))
+                      ) : (
+                        <EuiTextColor color="subdued" data-test-subj="aiSecuritySessionNoAccount">
+                          {ACCOUNT_NOT_REPORTED}
+                        </EuiTextColor>
+                      )}
                     </EuiText>
                   </EuiFlexItem>
                 </EuiFlexGroup>
@@ -231,13 +262,33 @@ export const SessionsTable = memo(
           ),
         },
         {
-          name: COLUMN_PROMPTS,
-          width: '7%',
-          render: ({ session }: SessionListRow) => session.prompts,
+          name: COLUMN_FIRST_PROMPT,
+          width: '16%',
+          truncateText: true,
+          render: ({ session }: SessionListRow) =>
+            session.firstPrompt ? (
+              <EuiText
+                size="xs"
+                className="eui-textTruncate"
+                title={session.firstPrompt}
+                data-test-subj="aiSecuritySessionFirstPrompt"
+              >
+                {session.firstPrompt}
+              </EuiText>
+            ) : (
+              <EmptyReason
+                text={
+                  session.sources.some((source) => source !== 'endpoint')
+                    ? PROMPT_NOT_SENT
+                    : NO_TELEMETRY_FOR_PROMPT
+                }
+                data-test-subj="aiSecuritySessionNoPrompt"
+              />
+            ),
         },
         {
           name: COLUMN_COMMANDS,
-          width: '8%',
+          width: '7%',
           render: ({ session }: SessionListRow) => (
             <EuiToolTip content={session.commandNames.join(', ')}>
               <span tabIndex={0}>{session.commands}</span>
@@ -246,7 +297,7 @@ export const SessionsTable = memo(
         },
         {
           name: COLUMN_MACHINE,
-          width: '15%',
+          width: '12%',
           truncateText: true,
           render: ({ session }: SessionListRow) =>
             session.hostName || session.hostId ? (
@@ -263,9 +314,25 @@ export const SessionsTable = memo(
       [agentsById, onOpenSession]
     );
     const items = useMemo(() => [...rows], [rows]);
+    const expandedRows = useMemo(
+      () =>
+        Object.fromEntries(
+          items
+            .filter(({ session }) => !session.agentId && expandedIds.has(session.id))
+            .map(({ session }) => [
+              session.id,
+              <div key={session.id} data-test-subj="aiSecuritySessionExpanded">
+                <SessionFacts facts={session} />
+              </div>,
+            ])
+        ),
+      [items, expandedIds]
+    );
     return (
       <EuiInMemoryTable<SessionListRow>
         items={items}
+        itemId={({ session }: SessionListRow) => session.id}
+        itemIdToExpandedRowMap={expandedRows}
         columns={columns}
         loading={loading}
         pagination={{ initialPageSize: 25, pageSizeOptions: [10, 25, 50, 100] }}

@@ -11,19 +11,11 @@ import {
   AI_AGENT_CONTEXT_FIELD_TYPES,
 } from '@kbn/entity-store/common/domain/definitions/ai_agent_context';
 import {
-  getAlertsIndex,
   getEntityAlias,
   SET_UNMAPPED_NULLIFY,
   toList,
 } from '../../home/entities_grid/queries/esql';
-import { ALERT_OPEN_STATUS_FILTER } from '../../home/entities_grid/queries/alerts';
-import {
-  AGENT_ALERTS_MAX_ROWS,
-  AI_AGENT_ENGINE_TYPE,
-  AI_AGENT_ID_PREFIX,
-  AI_AGENTS_MAX_ROWS,
-  getEndpointProcessIndex,
-} from '../constants';
+import { AI_AGENT_ENGINE_TYPE, AI_AGENTS_MAX_ROWS, getEndpointProcessIndex } from '../constants';
 import type { AgentIdentity } from '../types';
 import { getLocalUserEntityId } from '../utils';
 
@@ -73,23 +65,6 @@ export const buildAgentInventoryQuery = (spaceId: string): string =>
     `| WHERE entity.EngineMetadata.Type == "${AI_AGENT_ENGINE_TYPE}"`,
     `| KEEP ${ENTITY_ROW_COLUMNS.join(', ')}`,
     '| SORT entity.lifecycle.last_seen DESC',
-    `| LIMIT ${AI_AGENTS_MAX_ROWS}`,
-  ].join('\n');
-
-/** Open alerts per agent, read from the agent IDs detection appends to `kibana.alert.entity.id`. */
-/** How far back an open high or critical alert counts as suspicious activity. */
-export const SUSPICIOUS_ACTIVITY_WINDOW_DAYS = 7;
-
-/** Open alerts per agent, and how many of them are high or critical and from the last 7 days. */
-export const buildAgentAlertCountsQuery = (spaceId: string): string =>
-  [
-    SET_UNMAPPED_NULLIFY,
-    `FROM ${getAlertsIndex(spaceId)}`,
-    `| WHERE ${ALERT_OPEN_STATUS_FILTER}`,
-    '| MV_EXPAND kibana.alert.entity.id',
-    `| WHERE STARTS_WITH(kibana.alert.entity.id, "${AI_AGENT_ID_PREFIX}")`,
-    `| EVAL is_recent_severe = CASE(kibana.alert.severity IN ("high", "critical") AND @timestamp >= NOW() - ${SUSPICIOUS_ACTIVITY_WINDOW_DAYS} days, 1, 0)`,
-    '| STATS alert_count = COUNT(*), recent_severe_count = SUM(is_recent_severe) BY kibana.alert.entity.id',
     `| LIMIT ${AI_AGENTS_MAX_ROWS}`,
   ].join('\n');
 
@@ -239,23 +214,4 @@ export const buildSignedInAsQuery = (namespace: string, identity: AgentIdentity)
     '| SORT @timestamp DESC',
     '| KEEP @timestamp, process.ai_agent.email',
     '| LIMIT 1',
-  ].join('\n');
-
-/**
- * Open alerts stamped with the agent ID, including alerts on its descendants. "Open" is the same
- * filter the AI security page counts with, so the flyout and the table agree. Detection copies the
- * source event's `tags` onto the alert, so `tags` says whether the alert was built from a
- * generated document.
- */
-export const buildAgentAlertsQuery = (spaceId: string, entityId: string): string =>
-  [
-    SET_UNMAPPED_NULLIFY,
-    `FROM ${getAlertsIndex(spaceId)} METADATA _id, _index`,
-    `| WHERE MV_CONTAINS(kibana.alert.entity.id, ${escapeStringValue(
-      entityId
-    )}) AND (${ALERT_OPEN_STATUS_FILTER})`,
-    '| KEEP @timestamp, _id, _index, kibana.alert.rule.name, kibana.alert.severity,',
-    '    kibana.alert.workflow_status, kibana.alert.risk_score, process.name, user.name, tags',
-    '| SORT @timestamp DESC',
-    `| LIMIT ${AGENT_ALERTS_MAX_ROWS}`,
   ].join('\n');

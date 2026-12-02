@@ -61,7 +61,8 @@ export const useAiAgentSessions = (agent: AgentRow | AgentIdentity | undefined) 
     if (!agentId || state !== 'ready' || !records.data) return undefined;
     return buildSessionsFromSummaries({
       records: records.data.data,
-      alerts: (alerts.data ?? NO_ALERTS).filter(({ agentIds }) => agentIds.includes(agentId)),
+      // Each alert finds its session by the session ID or process in its own source, so no store stamp is read.
+      alerts: alerts.data ?? NO_ALERTS,
       now: records.dataUpdatedAt,
     });
   }, [agentId, state, records.data, records.dataUpdatedAt, alerts.data]);

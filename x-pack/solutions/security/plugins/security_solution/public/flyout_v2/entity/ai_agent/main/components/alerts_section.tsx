@@ -26,7 +26,7 @@ import { getSeverityColor } from '../../../../../detections/components/alerts_kp
 import { useFlyoutApi } from '../../../../use_flyout_api';
 import { cellActionRenderer } from '../../../../shared/components/cell_actions';
 import { FLYOUT_ORIGIN } from '../../../../../common/lib/telemetry';
-import { useAiAgentAlerts } from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_agents';
+import { useAiAgentAlerts } from '../../../../../entity_analytics/components/ai_security/hooks/use_agent_alerts';
 import { AGENT_ALERTS_MAX_ROWS } from '../../../../../entity_analytics/components/ai_security/constants';
 import { countBySeverity, groupAlertsByRule, type AlertGroup } from './alert_groups';
 import { AI_AGENT_TEST_IDS } from '../test_ids';
@@ -46,7 +46,7 @@ import {
 const COLLAPSED_GROUPS = 5;
 
 /**
- * Open alerts stamped with the agent ID, including those on its descendants, grouped by rule with
+ * Open alerts in the agent's sessions, including those on its descendants, grouped by rule with
  * the worst first. Each group opens its newest alert in the alert flyout.
  */
 export const AlertsSection = memo(({ entityId }: { entityId: string }) => {

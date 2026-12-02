@@ -9,7 +9,7 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TestProviders } from '../../common/mock';
-import { useAiAgentsInventory } from '../components/ai_security/hooks/use_ai_agents';
+import { useAgentInventory } from '../components/ai_security/hooks/use_agent_inventory';
 import {
   mockInventoryRow as row,
   mockPerson,
@@ -17,7 +17,6 @@ import {
 import {
   useSessionRecords,
   useSessionsEnabled,
-  useAgentSessionStats,
 } from '../components/ai_security/hooks/use_session_summaries';
 import { useSourceData } from '../components/ai_security/hooks/use_source_data';
 import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
@@ -34,8 +33,8 @@ jest.mock('@elastic/charts', () => ({
   CurveType: { CURVE_STEP: 'curveStep' },
 }));
 jest.mock('../../common/hooks/use_space_id', () => ({ useSpaceId: () => 'gen-demo' }));
-jest.mock('../components/ai_security/hooks/use_ai_agents', () => ({
-  useAiAgentsInventory: jest.fn(),
+jest.mock('../components/ai_security/hooks/use_agent_inventory', () => ({
+  useAgentInventory: jest.fn(),
 }));
 jest.mock('../components/ai_security/hooks/use_detections', () => ({
   useDetections: () => ({
@@ -58,7 +57,6 @@ jest.mock('../components/ai_security/hooks/use_detections', () => ({
 jest.mock('../components/ai_security/hooks/use_session_summaries', () => ({
   useSessionRecords: jest.fn(),
   useSessionsEnabled: jest.fn(),
-  useAgentSessionStats: jest.fn(),
 }));
 jest.mock('../components/ai_security/hooks/use_source_data', () => ({
   useSourceData: jest.fn(),
@@ -120,6 +118,8 @@ const sessionRecord = {
   end: '2026-11-27T10:05:00.000Z',
   agentId: 'avery-install',
   agentName: 'claude_code',
+  models: [],
+  requests: 0,
   hostId: 'runner',
   hostName: 'ci-build-01',
   userName: 'ec2-user',
@@ -145,6 +145,32 @@ const sessionAlert = {
   evidence: 'default → bypassPermissions',
 };
 
+const mockInventory = (overrides: Record<string, unknown>) =>
+  (useAgentInventory as jest.Mock).mockReturnValue({
+    rows: rows.map((agentRow) =>
+      agentRow.entityId === 'avery-install'
+        ? {
+            ...agentRow,
+            sessionStats: {
+              sessions: 4,
+              launches: 0,
+              sources: ['endpoint', 'claude_code'],
+              unattendedSessions: 1,
+              machines: [{ hostId: 'runner', hostName: 'ci-build-01' }],
+            },
+          }
+        : agentRow
+    ),
+    storeOnlyCount: 0,
+    detectionCounts: [],
+    storeInstalled: true,
+    sessionsState: 'ready',
+    isLoading: false,
+    isError: false,
+    alertsUnavailable: false,
+    ...overrides,
+  });
+
 const shownRowIds = () =>
   screen
     .getAllByTestId(/^aiAgentsTableRow-/)
@@ -152,30 +178,8 @@ const shownRowIds = () =>
 
 describe('EntityAnalyticsAiSecurityPage', () => {
   beforeEach(() => {
-    (useAiAgentsInventory as jest.Mock).mockReturnValue({
-      data: { rows, alertsUnavailable: false },
-      isLoading: false,
-      isError: false,
-      dataUpdatedAt: new Date('2026-11-27T12:00:00.000Z').getTime(),
-    });
+    mockInventory({});
     (useSessionsEnabled as jest.Mock).mockReturnValue(true);
-    (useAgentSessionStats as jest.Mock).mockReturnValue({
-      isLoading: false,
-      isError: false,
-      data: {
-        missing: false,
-        data: new Map([
-          [
-            'avery-install',
-            {
-              sessions: 4,
-              unattendedSessions: 1,
-              machines: [{ hostId: 'runner', hostName: 'ci-build-01' }],
-            },
-          ],
-        ]),
-      },
-    });
     (useSessionRecords as jest.Mock).mockReturnValue({
       data: { missing: false, data: [sessionRecord] },
       isLoading: false,
@@ -339,15 +343,85 @@ describe('EntityAnalyticsAiSecurityPage', () => {
   });
 
   it('says why Agents is empty', () => {
-    (useAiAgentsInventory as jest.Mock).mockReturnValue({
-      data: { rows: [], alertsUnavailable: false },
-      isLoading: false,
-      isError: false,
-      dataUpdatedAt: 0,
-    });
+    mockInventory({ rows: [] });
     renderPage();
     expect(screen.getByTestId('aiSecurityAgentsEmpty')).toHaveTextContent(
       'Agents come from Elastic Defend on your machines'
+    );
+  });
+
+  it('says the sessions are off, and not that there are no agents, when the setting is off', () => {
+    mockInventory({ rows: [], sessionsState: 'off' });
+    renderPage();
+    expect(screen.getByTestId('aiSecurityAgentsSessionsState')).toHaveTextContent(
+      'AI agent sessions are off'
+    );
+    expect(screen.queryByTestId('aiSecurityAgentsEmpty')).not.toBeInTheDocument();
+  });
+
+  describe('where Entity Store is not installed', () => {
+    beforeEach(() => mockInventory({ storeInstalled: false }));
+
+    it('shows the agents, with one line on what the store adds and no tile or column that needs it', () => {
+      renderPage();
+      expect(shownRowIds()).toHaveLength(2);
+      expect(screen.getByTestId('aiSecurityStoreAdds')).toHaveTextContent(
+        'Turn on Entity Store to add each agent’s risk, watchlists and the person it works for.'
+      );
+      expect(screen.getByTestId('eaFaceliftSignalCard-suspiciousActivity')).toBeInTheDocument();
+      expect(screen.queryByTestId('eaFaceliftSignalCard-unsanctioned')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('eaFaceliftSignalCard-personWatchlists')).not.toBeInTheDocument();
+      expect(screen.queryByText('Watchlists')).not.toBeInTheDocument();
+      expect(screen.queryByText('Agent risk')).not.toBeInTheDocument();
+    });
+
+    it('does not say the account was reported by Elastic Defend, which only means the store has no row', () => {
+      mockInventory({
+        storeInstalled: false,
+        rows: [
+          row({
+            entityId: 'no-row',
+            accounts: [{ emails: ['kim@example.org'], hasAccountRow: false }],
+          }),
+        ],
+      });
+      renderPage();
+      expect(screen.queryByTestId('aiAgentsTableReportedByDefend')).not.toBeInTheDocument();
+    });
+  });
+
+  it('lists a session whose vendor sent no account, says so, and opens it with what its summary holds', () => {
+    (useSessionRecords as jest.Mock).mockReturnValue({
+      data: {
+        missing: false,
+        data: [
+          {
+            ...sessionRecord,
+            id: 's-api-key',
+            vendorSessionId: 's-api-key',
+            sources: ['claude_code'],
+            agentId: undefined,
+            hostId: undefined,
+            hostName: undefined,
+            processEntityId: undefined,
+          },
+        ],
+      },
+      isLoading: false,
+      isError: false,
+    });
+    (useSessionAlerts as jest.Mock).mockReturnValue({ data: [] });
+    renderPage({ tab: 'sessions' });
+    const sessionRow = screen.getByTestId('aiSecuritySessionsRow-s-api-key');
+    expect(within(sessionRow).getByTestId('aiSecuritySessionNoAccount')).toHaveTextContent(
+      'Account not reported by the vendor'
+    );
+    expect(within(sessionRow).getByTestId('aiSecuritySessionNoPrompt')).toHaveTextContent(
+      'Prompt text not sent by the vendor'
+    );
+    fireEvent.click(within(sessionRow).getByTestId('aiSecuritySessionsOpen'));
+    expect(screen.getByTestId('aiSecuritySessionExpanded')).toHaveTextContent(
+      'Account not reported by the vendor'
     );
   });
 });

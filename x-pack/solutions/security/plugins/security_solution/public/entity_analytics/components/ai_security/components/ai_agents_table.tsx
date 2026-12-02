@@ -177,6 +177,11 @@ export interface AiAgentsTableProps {
   /** The session summaries couldn't be read, because the maintainer is off for the space. */
   readonly sessionsState?: SessionsState;
   readonly unsanctionedWatchlistId: string;
+  /**
+   * Entity Store is installed in the space. Without it the watchlists and risk columns have nothing
+   * to show, so they are left out rather than shown empty.
+   */
+  readonly storeInstalled?: boolean;
   readonly onOpenAgent: (row: AgentInventoryRow) => void;
   readonly initialPageSize?: number;
   readonly 'data-test-subj'?: string;
@@ -191,13 +196,14 @@ export const AiAgentsTable = memo(
     loading,
     alertsUnavailable,
     unsanctionedWatchlistId,
+    storeInstalled = true,
     onOpenAgent,
     initialPageSize = 25,
     'data-test-subj': dataTestSubj = AI_AGENTS_TABLE_TEST_ID,
   }: AiAgentsTableProps) => {
     const watchlistLookup = useWatchlistLookup();
-    const columns = useMemo<Array<EuiBasicTableColumn<AgentInventoryRow>>>(
-      () => [
+    const columns = useMemo<Array<EuiBasicTableColumn<AgentInventoryRow>>>(() => {
+      const allColumns: Array<EuiBasicTableColumn<AgentInventoryRow>> = [
         {
           name: '',
           width: '40px',
@@ -264,7 +270,7 @@ export const AiAgentsTable = memo(
                     <PersonText accounts={row.accounts} />
                   </EuiFlexGroup>
                 </EuiFlexItem>
-                {row.accounts[0] && !row.accounts[0].hasAccountRow && (
+                {storeInstalled && row.accounts[0] && !row.accounts[0].hasAccountRow && (
                   <EuiFlexItem grow={false}>
                     <EuiText
                       size="xs"
@@ -406,16 +412,26 @@ export const AiAgentsTable = memo(
               <RiskScoreCell riskScore={score} />
             ),
         },
-      ],
-      [
-        alertsUnavailable,
-        onOpenAgent,
-        sessionsState,
-        topDetections,
-        unsanctionedWatchlistId,
-        watchlistLookup,
-      ]
-    );
+      ];
+      // The watchlists and the agent's risk are Entity Store's. Without the store they would be empty columns.
+      return storeInstalled
+        ? allColumns
+        : allColumns.filter(
+            (column) =>
+              !(
+                'field' in column &&
+                (column.field === 'watchlistIds' || column.field === 'riskScore')
+              )
+          );
+    }, [
+      alertsUnavailable,
+      onOpenAgent,
+      sessionsState,
+      storeInstalled,
+      topDetections,
+      unsanctionedWatchlistId,
+      watchlistLookup,
+    ]);
 
     const items = useMemo(() => [...rows], [rows]);
 
@@ -424,7 +440,7 @@ export const AiAgentsTable = memo(
         items={items}
         columns={columns}
         loading={loading}
-        sorting={{ sort: { field: 'riskScore', direction: 'desc' } }}
+        sorting={{ sort: { field: storeInstalled ? 'riskScore' : 'lastSeen', direction: 'desc' } }}
         pagination={{ initialPageSize, pageSizeOptions: [10, 25, 50, 100] }}
         rowProps={(row) => ({
           onClick: () => onOpenAgent(row),

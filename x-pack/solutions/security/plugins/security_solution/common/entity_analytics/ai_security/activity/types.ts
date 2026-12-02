@@ -124,6 +124,17 @@ export interface SessionSummaryFacts {
   readonly toolCalls: number;
   readonly commands: number;
   readonly commandNames: readonly string[];
+  /** The account email as a source reported it. */
+  readonly requesterEmail?: string;
+  /** The first prompt, cut at 2,000 characters. Absent when the vendor sent no prompt text. */
+  readonly firstPrompt?: string;
+  readonly models: readonly string[];
+  readonly requests: number;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  /** Absent when no Defend launch saw the session. */
+  readonly filesOutside?: number;
+  readonly networkDestinations?: number;
 }
 
 /** The agent's sessions in a fixed window, newest first, plus what the detail read reuses. */

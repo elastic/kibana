@@ -16,27 +16,33 @@ import { inRange } from '../../../../../common/entity_analytics/ai_security/acti
 /** The most alerts the Sessions tab reads. */
 export const SESSION_ALERTS_MAX = 1000;
 
+/** Reads fields the index doesn't map from the document's `_source`. */
+const SESSION_ALERTS_LOAD_UNMAPPED = 'SET unmapped_fields="load";';
+
 /**
- * The alerts stamped to an agent in the window. The alerts index doesn't map the session ID of
- * either source, so the next two reads find it from the alert's source event (telemetry) or its
- * process (Defend).
+ * The alerts in the window that came from an agent's session, read from the alert's own source:
+ * the vendor's session ID (`claude_code.events.session.id` on a telemetry alert,
+ * `process.ai_agent.session_id` on a Defend alert) or, for a Defend launch with no vendor ID, the
+ * process. None of these is a mapped field on the alerts index, so the query loads them from the
+ * alert's `_source`. It never reads an Entity Store stamp (`kibana.alert.entity.id`), so a space
+ * without the store finds the same alerts. The stamp is returned too, so the two routes can be compared.
  */
 export const buildSessionAlertsQuery = (namespace: string, from: string): string =>
   [
-    SET_UNMAPPED_NULLIFY,
+    SESSION_ALERTS_LOAD_UNMAPPED,
     `FROM ${getAlertsIndex(namespace)} METADATA _id, _index`,
     `| WHERE ${inRange(from)}`,
-    '| MV_EXPAND kibana.alert.entity.id',
-    '| WHERE STARTS_WITH(kibana.alert.entity.id, "ai_agent:")',
+    '| EVAL vendor_session_id = COALESCE(process.ai_agent.session_id, claude_code.events.session.id)',
+    '| WHERE vendor_session_id IS NOT NULL OR process.ai_agent.name IS NOT NULL',
     '| KEEP @timestamp, _id, _index, kibana.alert.original_time, kibana.alert.workflow_status,',
     '    kibana.alert.severity, kibana.alert.risk_score, kibana.alert.rule.name,',
     '    kibana.alert.rule.uuid, kibana.alert.entity.id, kibana.alert.ancestors.id,',
-    '    process.entity_id, process.parent.entity_id, process.Ext.ancestry',
+    '    process.entity_id, process.parent.entity_id, process.Ext.ancestry, process.name,',
+    '    user.name, tags, vendor_session_id',
     '| SORT @timestamp DESC',
     `| LIMIT ${SESSION_ALERTS_MAX}`,
   ].join('\n');
 
-/** The Claude Code session of each source event, for the alerts a telemetry rule made. */
 export const buildTelemetryAlertSessionsQuery = (
   namespace: string,
   sourceEventIds: readonly string[]

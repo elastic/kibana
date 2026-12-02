@@ -28,6 +28,7 @@ const summary = (
     tool_calls: 0,
     commands: 0,
     command_names: [],
+    requests: 0,
   },
 });
 

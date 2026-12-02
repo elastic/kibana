@@ -7,7 +7,6 @@
 
 import { buildAgentContext } from './build_agent_context';
 import {
-  buildAgentAlertsQuery,
   buildAgentContextQuery,
   buildAgentInventoryQuery,
   buildSignedInAsQuery,
@@ -384,9 +383,5 @@ describe('queries', () => {
     expect(sources(buildOtelEventsQuery('gen-demo', { sessionIds: ['s1'] }))).toBe(
       'FROM logs-claude_code.events*-gen-demo'
     );
-  });
-
-  it('keeps tags on alert reads so generated values can be labelled', () => {
-    expect(buildAgentAlertsQuery('gen-demo', identity.entityId)).toMatch(/KEEP[^|]*\btags\b/);
   });
 });
