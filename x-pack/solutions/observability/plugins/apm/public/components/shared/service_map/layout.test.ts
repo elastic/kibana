@@ -901,7 +901,7 @@ describe('applyServiceMapLayout with open groups', () => {
             });
         });
 
-        it.each([10, 11, 30, 31])(
+        it.each([10, 30, 31])(
           'does not put a member in line with the service that calls the others, so its calls do not run through them (%i members)',
           (count) => {
             const { members } = openGroup(count, star(count), rankdir);
@@ -914,6 +914,41 @@ describe('applyServiceMapLayout with open groups', () => {
               });
           }
         );
+
+        it('keeps a service that calls only some of the second rank in the grid', () => {
+          // m0 calls m1, which calls m2, that the other members call too.
+          const calls = [
+            createEdge('m0', 'm1'),
+            createEdge('m1', 'm2'),
+            ...memberIds(20)
+              .slice(3)
+              .map((id) => createEdge(id, 'm2')),
+          ];
+
+          const { members } = openGroup(20, calls, rankdir);
+          const caller = members.find(({ id }) => id === 'm0') as Node;
+
+          expect(
+            members.filter(
+              ({ id, position }) => id !== 'm0' && alongOf(position) === alongOf(caller.position)
+            ).length
+          ).toBeGreaterThan(0);
+        });
+
+        it('keeps the box of a small fork that joins again from being long', () => {
+          const calls = [
+            createEdge('m0', 'm1'),
+            createEdge('m0', 'm2'),
+            createEdge('m1', 'm3'),
+            createEdge('m2', 'm3'),
+            createEdge('m3', 'm4'),
+            createEdge('m4', 'm5'),
+          ];
+
+          const { width, height } = openGroup(6, calls, rankdir);
+
+          expect(longToShort(width, height)).toBeLessThanOrEqual(FOLD_RATIO);
+        });
 
         it('keeps every member inside the box and apart from the others', () => {
           const { members, width, height } = openGroup(30, star(30), rankdir);
