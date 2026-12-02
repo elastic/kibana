@@ -1412,26 +1412,6 @@ describe('getFullAgentPolicy', () => {
     });
   });
 
-  describe('agent policy with agent version conditions', () => {
-    it('should throw when no package policies were found', async () => {
-      mockAgentPolicy({ has_agent_version_conditions: true, package_policies: [] });
-
-      await expect(
-        getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy', { spaceId: '*' })
-      ).rejects.toThrow(
-        'Agent policy [agent-policy] has agent version conditions but no package policies were found in space [*]'
-      );
-    });
-
-    it('should not throw for a policy without agent version conditions and no package policies', async () => {
-      mockAgentPolicy({ has_agent_version_conditions: false, package_policies: [] });
-
-      await expect(
-        getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy')
-      ).resolves.toMatchObject({ id: 'agent-policy', inputs: [] });
-    });
-  });
-
   describe('uninstall token hash', () => {
     const mockScoped = jest.fn();
 

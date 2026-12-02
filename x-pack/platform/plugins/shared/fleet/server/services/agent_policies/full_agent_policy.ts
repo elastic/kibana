@@ -62,7 +62,6 @@ import {
   getOutputSecretReferences,
   getDownloadSourceSecretReferences,
 } from '../secrets';
-import { FleetError } from '../../errors';
 
 import { getOutputIdForAgentPolicy } from '../../../common/services/output_helpers';
 import { sanitizeAgentPolicyOverrides } from '../../../common/services/agent_policy_overrides';
@@ -133,18 +132,6 @@ export async function getFullAgentPolicy(
   if (!agentPolicy) {
     logger.debug(`Agent policy [${id}] was not found. Exiting.`);
     return null;
-  }
-
-  // `has_agent_version_conditions` is derived from the policy's package policies, so it cannot be
-  // set on a policy without any. If it is, the package policies were not loaded (e.g. read from the
-  // wrong space): fail instead of building a policy without inputs.
-  // https://github.com/elastic/kibana/issues/307864
-  if (agentPolicy.has_agent_version_conditions && !agentPolicy.package_policies?.length) {
-    throw new FleetError(
-      `Agent policy [${id}] has agent version conditions but no package policies were found${
-        options?.spaceId ? ` in space [${options.spaceId}]` : ''
-      }`
-    );
   }
 
   logger.debug(`fetching related saved objects for agent policy [${id}]`);

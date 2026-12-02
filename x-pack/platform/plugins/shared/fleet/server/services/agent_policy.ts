@@ -2011,7 +2011,6 @@ class AgentPolicyService {
           }
         }
 
-        const versionSpecificPolicyErrors: Error[] = [];
         for (const fullPolicy of fullPolicies) {
           if (!fullPolicy || !fullPolicy.revision) {
             continue;
@@ -2032,15 +2031,13 @@ class AgentPolicyService {
             default_fleet_server: policy.is_default_fleet_server === true,
           };
 
-          // Documents of this policy, added to the deployment only once all of them were built
-          const policyDocs: FleetServerPolicy[] = [];
           if (!options?.agentVersions) {
-            policyDocs.push(fleetServerPolicy);
+            fleetServerPolicies.push(fleetServerPolicy);
             if (enableSentinelPolicyVersion && hasSentinelVersionPolicy(policy)) {
               // Same content as the base doc, under the `#sentinel` id. The base doc is kept for
               // agents that were not reassigned yet (newly enrolled, or enrolled by an older fleet-server).
               const sentinelPolicyId = getSentinelVersionPolicyId(fullPolicy.id);
-              policyDocs.push({
+              fleetServerPolicies.push({
                 ...fleetServerPolicy,
                 policy_id: sentinelPolicyId,
                 data: { ...fleetServerPolicy.data, id: sentinelPolicyId },
@@ -2061,27 +2058,15 @@ class AgentPolicyService {
                 ...(agentVersionsByPolicy.get(policy.id) ?? []),
               ]),
             ];
-            try {
-              const versionSpecificPolicies = await getVersionSpecificPolicies(
-                soClient,
-                fleetServerPolicy,
-                fullPolicy,
-                agentVersionsToUse,
-                options?.spaceId ? { spaceId: options.spaceId } : {}
-              );
-              policyDocs.push(...versionSpecificPolicies);
-            } catch (err) {
-              // Skip the whole policy, so its base and version-specific documents stay on the same
-              // revision, and deploy the other policies of the batch. The error is rethrown once they
-              // are deployed, so that callers still see the failure.
-              logger.error(
-                `Error building version-specific policies for [${policy.id}], skipping its deployment: ${err.message}`
-              );
-              versionSpecificPolicyErrors.push(err);
-              continue;
-            }
+            const versionSpecificPolicies = await getVersionSpecificPolicies(
+              soClient,
+              fleetServerPolicy,
+              fullPolicy,
+              agentVersionsToUse,
+              options?.spaceId ? { spaceId: options.spaceId } : {}
+            );
+            fleetServerPolicies.push(...versionSpecificPolicies);
           }
-          fleetServerPolicies.push(...policyDocs);
         }
 
         logger.debug(
@@ -2257,10 +2242,6 @@ class AgentPolicyService {
             appContextService.getTaskManagerStart()!,
             versionSpecificAgentPolicyIds
           );
-        }
-
-        if (versionSpecificPolicyErrors.length > 0) {
-          throw versionSpecificPolicyErrors[0];
         }
 
         return writtenPolicyIds;

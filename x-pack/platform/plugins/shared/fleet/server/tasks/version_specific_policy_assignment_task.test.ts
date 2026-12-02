@@ -698,7 +698,7 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
         getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
       mockAgentPolicyService.deployPolicies = jest
         .fn()
-        .mockRejectedValue(new Error('no package policies were found'));
+        .mockRejectedValue(new Error('ES bulk operation failed'));
       mockedGetAgentsByKuery.mockResolvedValue({ total: 2, agents, page: 1, perPage: 2 });
       mockedFetchAllAgentsByKuery.mockResolvedValue(getMockFetchAllAgentsByKuery(agents));
 
