@@ -1,5 +1,5 @@
 {
-  "sha1": "93193107c1ac0d3ea91dc62d762c01e0ddbfdf6d",
+  "sha1": "85a565f2df76ed1d854b55e4512403624bc9b408",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -468,7 +468,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/api/tests/conversations_access_control_api.spec.ts",
-        "line": 411,
+        "line": 418,
         "column": 29
       }
     },
@@ -482,8 +482,22 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/api/tests/conversations_access_control_api.spec.ts",
-        "line": 744,
+        "line": 751,
         "column": 7
+      }
+    },
+    {
+      "id": "5e1819ccd21625a-b43c3a416f85492",
+      "title": "Agent Builder — conversations access-control API callback origin lookup never resolves to another user's public conversation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/api/tests/conversations_access_control_api.spec.ts",
+        "line": 794,
+        "column": 16
       }
     },
     {
@@ -496,8 +510,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/api/tests/conversations_access_control_api.spec.ts",
-        "line": 787,
-        "column": 16
+        "line": 863,
+        "column": 17
       }
     },
     {
