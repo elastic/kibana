@@ -17,7 +17,11 @@ import {
   PLUGIN_ID,
   ROUTE_VERSIONS,
 } from '../../common/constants';
-import type { InferenceSettingsAttributes, InferenceSettingsResponse } from '../../common/types';
+import type {
+  InferenceSettingsAttributes,
+  InferenceSettingsResponse,
+  InvalidEndpoint,
+} from '../../common/types';
 import { APIRoutes } from '../../common/types';
 import type { InferenceTaskType } from '../types';
 import { inferenceSettingsSchemaV2 } from '../saved_objects/schema/v2';
@@ -63,13 +67,13 @@ const resolveAllEndpointIds = (
 const findInvalidEndpoints = async (
   endpointIds: ResolvedEndpointId[],
   checkConnector: (id: string, taskType: InferenceTaskType) => Promise<InferenceConnector>
-): Promise<string[]> => {
-  const invalid: string[] = [];
+): Promise<InvalidEndpoint[]> => {
+  const invalid: InvalidEndpoint[] = [];
   for (const { id, taskType } of endpointIds) {
     try {
       await checkConnector(id, taskType);
     } catch {
-      invalid.push(id);
+      invalid.push({ id, taskType });
     }
   }
   return invalid;
@@ -134,7 +138,7 @@ export const defineInferenceSettingsRoutes = ({
           throw e;
         }
 
-        let invalidEndpoints: string[] = [];
+        let invalidEndpoints: InvalidEndpoint[] = [];
 
         if (settingsBody.data.features.length > 0) {
           try {

@@ -79,7 +79,12 @@ export interface InferenceSettingsResponse {
     updatedAt?: string;
   };
   data: InferenceSettingsAttributes;
-  invalidEndpoints?: string[];
+  invalidEndpoints?: InvalidEndpoint[];
+}
+
+export interface InvalidEndpoint {
+  id: string;
+  taskType: InferenceTaskType;
 }
 
 export interface InferenceFeaturesResponse {

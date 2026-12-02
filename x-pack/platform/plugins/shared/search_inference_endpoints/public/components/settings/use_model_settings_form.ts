@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isEqual, pick } from 'lodash';
-import { defaultInferenceEndpoints } from '@kbn/inference-common';
+import { defaultInferenceEndpoints, type InferenceTaskType } from '@kbn/inference-common';
 import { useInferenceSettings, useSaveInferenceSettings } from '../../hooks/use_inference_settings';
 import { useRegisteredFeatures } from '../../hooks/use_registered_features';
 import type {
@@ -34,7 +34,7 @@ export interface ModelSettingsForm {
   effectiveRecommendedEndpoints: Record<string, string[]>;
   effectiveRecommendedEfforts: FeatureEfforts;
   sections: FeatureSection[];
-  invalidEndpointIds: Set<string>;
+  invalidEndpointIdsByTaskType: Map<InferenceTaskType, Set<string>>;
   hasSavedObject: Record<string, boolean>;
   dirtyFeatureIds: ReadonlySet<string>;
   updateEndpoints: (featureId: string, endpointIds: string[]) => void;
@@ -265,10 +265,13 @@ export const useModelSettingsForm = (): ModelSettingsForm => {
     setEfforts(defaultEfforts);
   }, [defaultEfforts]);
 
-  const invalidEndpointIds = useMemo(
-    () => new Set<string>(settingsData?.invalidEndpoints ?? []),
-    [settingsData]
-  );
+  const invalidEndpointIdsByTaskType = useMemo(() => {
+    const idsByTaskType = new Map<InferenceTaskType, Set<string>>();
+    for (const { id, taskType } of settingsData?.invalidEndpoints ?? []) {
+      idsByTaskType.set(taskType, (idsByTaskType.get(taskType) ?? new Set()).add(id));
+    }
+    return idsByTaskType;
+  }, [settingsData]);
 
   const dirtyFeatureIds = useMemo<ReadonlySet<string>>(() => {
     const ids = new Set<string>();
@@ -325,7 +328,7 @@ export const useModelSettingsForm = (): ModelSettingsForm => {
     effectiveRecommendedEndpoints,
     effectiveRecommendedEfforts,
     sections,
-    invalidEndpointIds,
+    invalidEndpointIdsByTaskType,
     hasSavedObject,
     dirtyFeatureIds,
     updateEndpoints,

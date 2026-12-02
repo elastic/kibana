@@ -96,7 +96,7 @@ const defaultFormState = {
       children: [childFeature],
     },
   ],
-  invalidEndpointIds: new Set<string>(),
+  invalidEndpointIdsByTaskType: new Map(),
   hasSavedObject: {} as Record<string, boolean>,
   dirtyFeatureIds: new Set<string>() as ReadonlySet<string>,
   updateEndpoints: jest.fn(),

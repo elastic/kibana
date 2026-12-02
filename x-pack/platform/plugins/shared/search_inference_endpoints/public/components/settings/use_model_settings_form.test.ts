@@ -121,6 +121,23 @@ describe('useModelSettingsForm', () => {
     expect(result.current.assignments.child_2).toEqual(['endpoint-c']);
   });
 
+  it('groups invalid endpoints by task type so a shared id flags only its own task type', () => {
+    mockUseInferenceSettings.mockReturnValue({
+      data: {
+        data: { features: [] },
+        invalidEndpoints: [{ id: 'shared-1', taskType: 'decision' }],
+      },
+      isLoading: false,
+    });
+
+    const { result } = renderHook(() => useModelSettingsForm());
+
+    expect(result.current.invalidEndpointIdsByTaskType.get('decision')).toEqual(
+      new Set(['shared-1'])
+    );
+    expect(result.current.invalidEndpointIdsByTaskType.get('chat_completion')).toBeUndefined();
+  });
+
   it('falls back to recommendedEndpoints when saved data has empty endpoints', () => {
     mockUseInferenceSettings.mockReturnValue({
       data: {

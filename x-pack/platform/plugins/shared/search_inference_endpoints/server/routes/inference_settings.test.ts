@@ -139,7 +139,9 @@ describe('Inference Settings API', () => {
       expect(getConnectorById).toHaveBeenCalledWith('decision-1', expect.anything(), 'decision');
       expect(mockRouter.response.ok).toHaveBeenCalledWith(
         expect.objectContaining({
-          body: expect.objectContaining({ invalidEndpoints: ['chat-1'] }),
+          body: expect.objectContaining({
+            invalidEndpoints: [{ id: 'chat-1', taskType: 'chat_completion' }],
+          }),
         })
       );
     });

@@ -45,7 +45,7 @@ export const ModelSettings: React.FC = () => {
     effectiveRecommendedEndpoints,
     effectiveRecommendedEfforts,
     sections,
-    invalidEndpointIds,
+    invalidEndpointIdsByTaskType,
     hasSavedObject,
     dirtyFeatureIds,
     updateEndpoints,
@@ -66,6 +66,10 @@ export const ModelSettings: React.FC = () => {
   const defaultModelValidation = useDefaultModelValidation(defaultModelState);
   const { data: connectors, isLoading: connectorsLoading } = useConnectors();
   const { data: decisionConnectors } = useConnectors(DECISION_TASK_TYPE);
+  const invalidEndpointIds = useMemo(
+    () => [...new Set([...invalidEndpointIdsByTaskType.values()].flatMap((ids) => [...ids]))],
+    [invalidEndpointIdsByTaskType]
+  );
   const allConnectors = useMemo(
     () => [...(connectors ?? []), ...(decisionConnectors ?? [])],
     [connectors, decisionConnectors]
@@ -291,7 +295,7 @@ export const ModelSettings: React.FC = () => {
             <EuiSpacer size="l" />
           </>
         )}
-        {showFeatureSections && invalidEndpointIds.size > 0 && (
+        {showFeatureSections && invalidEndpointIds.length > 0 && (
           <>
             <KbnDangerCallout
               title={i18n.translate(
@@ -308,7 +312,7 @@ export const ModelSettings: React.FC = () => {
                   defaultMessage:
                     'The following endpoints could not be found: {endpointList}. Features using these endpoints may not work as expected.',
                   values: {
-                    endpointList: [...invalidEndpointIds].join(', '),
+                    endpointList: invalidEndpointIds.join(', '),
                   },
                 }
               )}
@@ -406,7 +410,7 @@ export const ModelSettings: React.FC = () => {
                     }))}
                     onEndpointsChange={updateEndpoints}
                     onEffortsChange={updateEfforts}
-                    invalidEndpointIds={invalidEndpointIds}
+                    invalidEndpointIdsByTaskType={invalidEndpointIdsByTaskType}
                     deprecatedEndpointsMap={deprecatedEndpointsMap}
                     isBeta={section.isBeta}
                     isTechPreview={section.isTechPreview}
