@@ -106,18 +106,6 @@ describe('getPageForm', () => {
     });
   });
 
-  it('shows the confirmation after a submit without spending the page budget', async () => {
-    const deps = setup({
-      consumePageBudget: jest.fn(() => ({ allowed: false, retryAfterSeconds: 12 })),
-    });
-
-    const result = await getPageForm(deps, request, { submitted: true });
-
-    expect(result.statusCode).toBe(200);
-    expect(result.html).toContain('submission was received');
-    expect(deps.consumePageBudget).not.toHaveBeenCalled();
-  });
-
   it('returns a 429 with the retry delay when the page budget is spent', async () => {
     const result = await getPageForm(
       setup({ consumePageBudget: jest.fn(() => ({ allowed: false, retryAfterSeconds: 12 })) }),

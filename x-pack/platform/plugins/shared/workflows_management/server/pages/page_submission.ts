@@ -140,8 +140,7 @@ export const rateLimitedPage = (
 
 const resolvePage = async (
   deps: PageSubmissionDeps,
-  { secret, ...ref }: PageRequest,
-  { countAgainstBudget = true }: { countAgainstBudget?: boolean } = {}
+  { secret, ...ref }: PageRequest
 ): Promise<ServablePage | PageResponse> => {
   if (!(await deps.arePagesEnabled())) {
     return notFoundPage('pages_disabled');
@@ -159,7 +158,7 @@ const resolvePage = async (
     return notFoundPage('trigger_missing');
   }
   // The secret matched, so a 429 does not show that the page exists.
-  const decision = countAgainstBudget ? deps.consumePageBudget(ref) : { allowed: true as const };
+  const decision = deps.consumePageBudget(ref);
   if (!decision.allowed) {
     return rateLimitedPage('page_rate_limited', decision.retryAfterSeconds);
   }
@@ -205,9 +204,7 @@ export const getPageForm = async (
   request: PageRequest,
   { submitted = false }: { submitted?: boolean } = {}
 ): Promise<PageResponse> => {
-  // The confirmation after a submit does not spend the budget. The submit that used the last
-  // request still shows its receipt, so the visitor does not submit again.
-  const page = await resolvePage(deps, request, { countAgainstBudget: !submitted });
+  const page = await resolvePage(deps, request);
   if (!('workflow' in page)) {
     return page;
   }

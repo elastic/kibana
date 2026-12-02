@@ -24,6 +24,8 @@ const USER_AGENT = `scout-workflow-pages-${Date.now()}`;
 const RUN_TEST_TIMEOUT_MS = 120_000;
 // How long to keep requesting a page until its request budget answers 429.
 const BUDGET_POLL_TIMEOUT_MS = 30_000;
+// How long to retry the wrong-secret sequence on fresh pages until no minute boundary interrupts it.
+const LOCKOUT_POLL_TIMEOUT_MS = 60_000;
 
 const DEFAULT_PAGE_STEPS = `${authenticationStep}  - name: echo
     type: console
@@ -565,28 +567,32 @@ steps:
     apiTest(
       'a socket over its wrong-secret budget gets the 404 for the real secret too',
       async ({ apiClient }) => {
-        const { id, path } = await createPublishedPage(apiClient);
-        const wrong = path.replace(/\/k\/.+$/, '/k/wrong-secret');
-        const missBody = (await apiClient.get(wrong, { responseType: 'text' })).body as string;
-
-        for (let attempt = 1; attempt < 10; attempt++) {
-          expect(await apiClient.get(wrong, { responseType: 'text' })).toHaveStatusCode(404);
-        }
-        // The window slides: right after a minute boundary the budget has room again. One more
-        // wrong secret right before each check spends that room, wherever the test starts.
-        let locked = await apiClient.get(path, { responseType: 'text' });
+        apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
+        // A minute boundary inside the sequence lets the real secret through, because the window
+        // slides. Each attempt runs the whole sequence on a fresh page, so the limit stays at 10.
+        let id = '';
+        let missBody = '';
+        let locked = await apiClient.get('pages/none/default/k/none', { responseType: 'text' });
+        let lockedSubmit = locked;
         await expect
           .poll(
             async () => {
-              await apiClient.get(wrong, { responseType: 'text' });
-              locked = await apiClient.get(path, { responseType: 'text' });
-              return locked.statusCode;
+              const page = await createPublishedPage(apiClient);
+              id = page.id;
+              const wrong = page.path.replace(/\/k\/.+$/, '/k/wrong-secret');
+              const wrongStatuses: number[] = [];
+              for (let attempt = 1; attempt <= 10; attempt++) {
+                const miss = await apiClient.get(wrong, { responseType: 'text' });
+                wrongStatuses.push(miss.statusCode);
+                missBody = miss.body as string;
+              }
+              locked = await apiClient.get(page.path, { responseType: 'text' });
+              lockedSubmit = await submit(apiClient, page.path, 'summary=Login+fails');
+              return [...new Set(wrongStatuses), locked.statusCode, lockedSubmit.statusCode];
             },
-            { intervals: [0], timeout: BUDGET_POLL_TIMEOUT_MS }
+            { intervals: [0], timeout: LOCKOUT_POLL_TIMEOUT_MS }
           )
-          .toBe(404);
-        await apiClient.get(wrong, { responseType: 'text' });
-        const lockedSubmit = await submit(apiClient, path, 'summary=Login+fails');
+          .toStrictEqual([404, 404, 404]);
 
         // The same 404 as any miss: a 429 here would show that the page exists.
         expect(locked).toHaveStatusCode(404);
