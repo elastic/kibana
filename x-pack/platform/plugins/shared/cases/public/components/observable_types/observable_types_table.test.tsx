@@ -141,4 +141,49 @@ describe('ObservableTypesTable', () => {
 
     expect(props.onEditObservableType).toHaveBeenCalledWith('employee-id');
   });
+
+  it('shows no delete button for a default field of a built-in type', async () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    await userEvent.click(
+      screen.getByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+    );
+
+    expect(
+      screen.queryByTestId(`observable-type-path-remove-${OBSERVABLE_TYPE_AGENT_ID.key}-agent.id`)
+    ).not.toBeInTheDocument();
+  });
+
+  it('adds a field to a built-in type and keeps the other rows', async () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    await userEvent.click(
+      screen.getByTestId(`observable-type-expand-${OBSERVABLE_TYPE_AGENT_ID.key}`)
+    );
+    await userEvent.type(
+      screen.getByTestId(`observable-type-path-input-${OBSERVABLE_TYPE_AGENT_ID.key}`),
+      'host.id{Enter}'
+    );
+
+    const [[rows]] = (props.onChangeRows as jest.Mock).mock.calls;
+    expect(rows).toHaveLength(props.rows.length);
+    expect(
+      rows.find(({ key }: { key: string }) => key === OBSERVABLE_TYPE_AGENT_ID.key).paths
+    ).toEqual([
+      { path: 'agent.id', enabled: true },
+      { path: 'host.id', enabled: true },
+    ]);
+  });
+
+  it('deletes a field of a custom type', async () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} />);
+
+    await userEvent.click(screen.getByTestId('observable-type-expand-employee-id'));
+    await userEvent.click(
+      screen.getByTestId('observable-type-path-remove-employee-id-user.employee_id')
+    );
+
+    const [[rows]] = (props.onChangeRows as jest.Mock).mock.calls;
+    expect(rows.find(({ key }: { key: string }) => key === 'employee-id').paths).toEqual([]);
+  });
 });

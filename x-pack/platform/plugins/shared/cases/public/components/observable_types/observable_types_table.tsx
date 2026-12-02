@@ -17,11 +17,19 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import type { ObservableTypePath } from '../../../common/observables/default_observable_types';
+import { DEFAULT_OBSERVABLE_TYPES } from '../../../common/observables/default_observable_types';
 import { DeleteConfirmationModal } from '../configure_cases/delete_confirmation_modal';
 import * as configureCasesI18n from '../configure_cases/translations';
 import type { ObservableTypeRow } from './observable_type_rows';
 import { ObservableTypePathsTable } from './observable_type_paths_table';
 import * as i18n from './translations';
+
+const DEFAULT_PATHS_BY_KEY: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.values(DEFAULT_OBSERVABLE_TYPES).map(({ key, paths }) => [
+    key,
+    new Set(paths.map(({ path }) => path)),
+  ])
+);
 
 export interface ObservableTypesTableProps {
   rows: readonly ObservableTypeRow[];
@@ -155,6 +163,7 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
             <ObservableTypePathsTable
               typeKey={row.key}
               paths={row.paths}
+              defaultPaths={DEFAULT_PATHS_BY_KEY.get(row.key)}
               disabled={disabled}
               onChange={(paths) => onChangePaths(row.key, paths)}
             />
