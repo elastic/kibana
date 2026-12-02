@@ -6,6 +6,7 @@
  */
 
 import type {
+  AttachmentAddedEvent,
   CompactionSummary,
   Conversation,
   ConversationWithPermissions,
@@ -13,6 +14,7 @@ import type {
 } from '@kbn/agent-builder-common';
 import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
 import {
+  activityEventFixture,
   completedRoundTimeline,
   eventsNativeConversation,
   abortedExec0Timeline,
@@ -60,13 +62,7 @@ describe('cutIndexForThread', () => {
   it('cuts after the last terminal event by default', () => {
     const events = [
       ...twoRounds,
-      {
-        id: 'activity-1',
-        type: 'title_updated',
-        created_at: '2026-01-01T00:00:00.000Z',
-        actor: { type: EventActorType.agent, id: 'agent-1' },
-        data: { previous_title: 'a', title: 'b' },
-      } as unknown as TimelineEvent,
+      activityEventFixture({ id: 'activity-1', created_at: '2026-01-01T00:00:00.000Z' }),
     ];
 
     expect(cutIndexForThread(events)).toBe(twoRounds.length);
@@ -80,7 +76,7 @@ describe('cutIndexForThread', () => {
 
   it('extends the default cut over the attachment events of a trailing message', () => {
     const message = { ...userMessageEvent('no-run'), id: 'no-run-message' };
-    const attachment = {
+    const attachment: AttachmentAddedEvent = {
       id: 'attachment-added',
       type: TimelineEventType.attachmentAdded,
       created_at: '2026-01-01T00:00:00.000Z',
@@ -93,7 +89,7 @@ describe('cutIndexForThread', () => {
         render_inline: false,
         source: 'chat_input',
       },
-    } as unknown as TimelineEvent;
+    };
 
     expect(cutIndexForThread([...twoRounds, message, attachment])).toBe(twoRounds.length + 2);
   });
