@@ -296,7 +296,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
       const panelSpace = DETAIL_PANEL_WIDTH + DETAIL_PANEL_MARGIN;
       const hasFreeStrip = canvasWidth - panelSpace >= node.width * zoom + DETAIL_PANEL_MARGIN * 2;
       const detailPanelOffset = hasFreeStrip ? panelSpace / 2 / zoom : 0;
-      // A node taller than the canvas is aligned to its bottom, where its fold card is.
+      // A node taller than the canvas is aligned to its bottom, where its Show more button is.
       const bottomAlignedY =
         node.position.y + height + DETAIL_PANEL_MARGIN / zoom - canvasHeight / 2 / zoom;
       const centreY = node.position.y + height / 2;
@@ -313,7 +313,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
   centreOnNodeRef.current = centreOnNode;
 
   /**
-   * The fold card toggled while the detail panel is open. Fitting the whole tree would put it
+   * The fold toggled while the detail panel is open. Fitting the whole tree would put it
    * under the panel, so the canvas centres it beside the panel instead.
    */
   const toggledFoldIdRef = useRef<string | null>(null);
@@ -330,7 +330,7 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     ) {
       return;
     }
-    // An update can remove the card, for example when the row gets too short to fold.
+    // An update can remove the fold, for example when the row gets too short to fold.
     toggledFoldIdRef.current = null;
     void fitView(FIT_VIEW_OPTIONS);
   }, [layoutKey, canvasWidth, canvasHeight, fitView]);
@@ -346,8 +346,8 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     void fitView(FIT_VIEW_OPTIONS);
   }, [fitView, selectedNodeId]);
 
-  // Expanding removes the "+N more" card, so focus moves on to the first hypothesis it revealed;
-  // folding brings the card back and focus returns to it.
+  // Expanding removes the "+N more" chip, so focus moves on to the first hypothesis it revealed;
+  // folding brings the chip back and focus returns to it.
   const hypothesesFocusTargetRef = useRef<string | null>(null);
   const hypothesesFocusTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const isHypothesesFocusTarget = useCallback(

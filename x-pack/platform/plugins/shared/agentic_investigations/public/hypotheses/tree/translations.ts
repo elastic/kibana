@@ -75,20 +75,21 @@ export const moreHypothesesLabel = (count: number): string =>
     values: { count },
   });
 
-export const moreActionsLabel = (count: number): string =>
-  i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.moreActions', {
-    defaultMessage: '+{count} more',
+export const showMoreHypothesesLabel = (count: number): string =>
+  i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.showMoreHypotheses', {
+    defaultMessage: 'Show {count} more {count, plural, one {hypothesis} other {hypotheses}}',
     values: { count },
   });
 
-export const SHOW_ALL_LABEL = i18n.translate(
-  'xpack.agenticInvestigations.hypothesisTree.node.showAll',
-  { defaultMessage: 'Show all' }
-);
+export const showMoreActionsLabel = (count: number): string =>
+  i18n.translate('xpack.agenticInvestigations.hypothesisTree.node.showMoreActions', {
+    defaultMessage: 'Show {count} more',
+    values: { count },
+  });
 
-export const SHOW_FEWER_LABEL = i18n.translate(
-  'xpack.agenticInvestigations.hypothesisTree.node.showFewer',
-  { defaultMessage: 'Show fewer' }
+export const SHOW_LESS_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.hypothesisTree.node.showLess',
+  { defaultMessage: 'Show less' }
 );
 
 export const SHOW_FEWER_HYPOTHESES_LABEL = i18n.translate(

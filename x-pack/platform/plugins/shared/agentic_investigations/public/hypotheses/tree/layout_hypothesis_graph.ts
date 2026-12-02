@@ -21,7 +21,7 @@ export const HYPOTHESIS_TREE_NODE_WIDTH: Record<HypothesisTreeNodeKind, number> 
   trigger: 320,
   hypotheses: 240,
   hypothesis: 280,
-  moreHypotheses: 220,
+  moreHypotheses: 140,
   conclusion: 440,
   actions: 360,
 };
@@ -34,7 +34,7 @@ export const HYPOTHESIS_TREE_ESTIMATED_NODE_HEIGHT: Record<HypothesisTreeNodeKin
   trigger: 96,
   hypotheses: 80,
   hypothesis: 220,
-  moreHypotheses: 220,
+  moreHypotheses: 42,
   conclusion: 180,
   actions: 200,
 };
@@ -51,6 +51,9 @@ const ROWS: ReadonlyArray<readonly HypothesisTreeNodeKind[]> = [
   ['conclusion'],
   ['actions'],
 ];
+
+/** Chips shorter than the cards beside them sit on the row's middle rather than its top. */
+const VERTICALLY_CENTRED_KINDS: readonly HypothesisTreeNodeKind[] = ['moreHypotheses'];
 
 /**
  * Lays the tree out in rows on one centred spine: Trigger, Hypotheses chip, the hypothesis row,
@@ -79,12 +82,16 @@ export const layoutHypothesisGraph = (
       (row.length - 1) * HYPOTHESIS_TREE_SIBLING_GAP;
     let left = -rowWidth / 2;
 
+    const rowHeight = Math.max(...row.map(getHeight));
     row.forEach((node, index) => {
-      positioned.push({ ...node, width: widths[index], position: { x: left, y: rowTop } });
+      const top = VERTICALLY_CENTRED_KINDS.includes(node.data.kind)
+        ? rowTop + (rowHeight - getHeight(node)) / 2
+        : rowTop;
+      positioned.push({ ...node, width: widths[index], position: { x: left, y: top } });
       left += widths[index] + HYPOTHESIS_TREE_SIBLING_GAP;
     });
 
-    rowTop += Math.max(...row.map(getHeight)) + HYPOTHESIS_TREE_ROW_GAP;
+    rowTop += rowHeight + HYPOTHESIS_TREE_ROW_GAP;
   });
 
   return positioned;

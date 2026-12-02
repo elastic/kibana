@@ -186,7 +186,6 @@ describe('buildHypothesisGraph', () => {
       expect(graph.nodes.find(({ data }) => data.kind === 'moreHypotheses')?.data).toEqual({
         kind: 'moreHypotheses',
         hiddenCount: 3,
-        hiddenCounts: { confirmed: 0, dismissed: 3, investigating: 0 },
       });
       expect(graph.nodes[1].data).toMatchObject({ kind: 'hypotheses', isRowExpanded: false });
       expect(graph.edges.map(({ id }) => id)).toContain(

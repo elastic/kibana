@@ -54,16 +54,15 @@ export type HypothesisTreeNodeData =
       kind: 'moreHypotheses';
       /** Hypotheses left out of the row while it is collapsed. */
       hiddenCount: number;
-      hiddenCounts: HypothesisStatusCounts;
     }
   | { kind: 'conclusion'; conclusion: string }
   | {
       kind: 'actions';
       /** Highest confidence first, so the recommended one is on top. */
       proposals: InvestigationProposalSummary[];
-      /** How many of `proposals` the node draws; the rest are behind its "+N more" card. */
+      /** How many of `proposals` the node draws; the rest are behind its "Show N more" button. */
       shownCount: number;
-      /** The list is long enough to fold, so the node draws the card that folds and unfolds it. */
+      /** The list is long enough to fold, so the node draws the button that folds and unfolds it. */
       isCollapsible: boolean;
     };
 
@@ -103,9 +102,9 @@ export const COLLAPSED_ACTIONS_LIMIT = 3;
 const MIN_HIDDEN_ITEMS = 2;
 
 export interface HypothesisGraphOptions {
-  /** Shows every hypothesis instead of the top ones and a "+N more" card. */
+  /** Shows every hypothesis instead of the top ones and a "+N more" chip. */
   isHypothesesExpanded?: boolean;
-  /** Shows every proposed action instead of the most confident ones and a "+N more" card. */
+  /** Shows every proposed action instead of the most confident ones and a "Show N more" button. */
   isActionsExpanded?: boolean;
 }
 
@@ -179,8 +178,8 @@ const createEdge = (source: string, target: string, isHappyPath: boolean): Hypot
  * Builds the hypothesis tree: Trigger → Hypotheses chip → one ranked row of hypotheses →
  * Conclusion → Proposed actions. Only confirmed hypotheses lead to the conclusion. Conclusion and
  * actions are drafts until the run ends, so they are left out while it is still running. A long row
- * shows only its top hypotheses, plus every confirmed one, and a card that expands it; the chip
- * then folds it again.
+ * shows only its top hypotheses, plus every confirmed one, and a chip that expands it; the
+ * Hypotheses chip then folds it again.
  */
 export const buildHypothesisGraph = (
   { title, subjects, hypotheses, conclusion, proposals, isRunning }: HypothesisTreeInput,
@@ -196,7 +195,6 @@ export const buildHypothesisGraph = (
   const isCollapsible = hypotheses.length - collapsedCount >= MIN_HIDDEN_ITEMS;
   const isCollapsed = isCollapsible && !isHypothesesExpanded;
   const shownIndexes = isCollapsed ? ranked.slice(0, collapsedCount) : ranked;
-  const hiddenHypotheses = ranked.slice(collapsedCount).map((index) => hypotheses[index]);
 
   const nodes: HypothesisGraphNode[] = [
     { id: HYPOTHESIS_TREE_NODE_IDS.trigger, data: { kind: 'trigger', subjects, title } },
@@ -224,14 +222,13 @@ export const buildHypothesisGraph = (
     edges.push(createEdge(HYPOTHESIS_TREE_NODE_IDS.hypotheses, id, isWinner));
   });
 
-  // Once expanded, the chip folds the row again, so the card is only drawn while it is folded.
+  // Once expanded, the Hypotheses chip folds the row again, so the "+N more" chip is only drawn while it is folded.
   if (isCollapsed) {
     nodes.push({
       id: HYPOTHESIS_TREE_NODE_IDS.moreHypotheses,
       data: {
         kind: 'moreHypotheses',
-        hiddenCount: hiddenHypotheses.length,
-        hiddenCounts: getHypothesisStatusCounts(hiddenHypotheses),
+        hiddenCount: hypotheses.length - collapsedCount,
       },
     });
     edges.push(

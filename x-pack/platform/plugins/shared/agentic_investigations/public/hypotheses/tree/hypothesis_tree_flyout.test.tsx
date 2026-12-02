@@ -65,11 +65,11 @@ const hypothesisNode = (candidate: string): HTMLElement =>
     .getAllByTestId('investigationHypothesisTreeNode-hypothesis')
     .find((node) => within(node).queryByText(candidate) !== null) as HTMLElement;
 
-const moreHypothesesCard = () =>
+const moreHypothesesChip = () =>
   screen.getByTestId('investigationHypothesisTreeNode-moreHypotheses');
 const showFewerHypotheses = () =>
   screen.getByTestId('investigationHypothesisTreeShowFewerHypotheses');
-const expandHypotheses = () => fireEvent.keyDown(moreHypothesesCard(), { key: 'Enter' });
+const expandHypotheses = () => fireEvent.keyDown(moreHypothesesChip(), { key: 'Enter' });
 const foldHypotheses = () => fireEvent.click(showFewerHypotheses());
 
 const detail = () => screen.queryByTestId('investigationHypothesisTreeDetail');
@@ -100,9 +100,9 @@ describe('HypothesisTreeFlyout', () => {
     expect(screen.getAllByTestId('investigationHypothesisTreeNode-hypothesis')).toHaveLength(3);
   });
 
-  it('moves focus to the first revealed hypothesis on expanding and back to the card on folding', () => {
+  it('moves focus to the first revealed hypothesis on expanding and back to the chip on folding', () => {
     renderFlyout();
-    expect(moreHypothesesCard()).toHaveAttribute('aria-expanded', 'false');
+    expect(moreHypothesesChip()).toHaveAttribute('aria-expanded', 'false');
 
     expandHypotheses();
     expect(screen.queryByTestId('investigationHypothesisTreeNode-moreHypotheses')).toBeNull();
@@ -110,7 +110,7 @@ describe('HypothesisTreeFlyout', () => {
     expect(showFewerHypotheses()).toHaveAttribute('aria-label', 'Show fewer hypotheses');
 
     foldHypotheses();
-    expect(moreHypothesesCard()).toHaveFocus();
+    expect(moreHypothesesChip()).toHaveFocus();
   });
 
   it('keeps the details of a hypothesis that stays shown when the row folds', () => {
