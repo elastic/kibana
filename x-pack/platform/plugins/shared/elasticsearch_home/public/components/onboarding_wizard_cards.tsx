@@ -58,7 +58,7 @@ export const OnboardingWizardCards = () => {
   ];
 
   return (
-    <EuiFlexGroup gutterSize="m" data-test-subj="elasticsearchHomeWizardCards">
+    <EuiFlexGroup gutterSize="l" data-test-subj="elasticsearchHomeWizardCards">
       {wizardCards.map(({ key, path, title, description, image }) => (
         <EuiFlexItem key={key}>
           <EuiCard
