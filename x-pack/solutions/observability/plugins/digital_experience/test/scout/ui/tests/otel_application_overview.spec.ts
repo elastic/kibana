@@ -58,6 +58,10 @@ test.describe(
       await expect(digitalExperience.otelOverviewTopPages).toContainText('1.20 s');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('Safari');
       await expect(digitalExperience.otelOverviewBreakdowns).toContainText('iPhone');
+      // The fixture's page loads are from Germany and France, by their ISO codes, listed in the
+      // map's panel once the list is picked.
+      await digitalExperience.otelOverviewAudienceListView.click();
+      await expect(digitalExperience.otelOverviewCountries).toContainText('Germany');
       await expect(digitalExperience.otelOverviewTopClicks).toContainText('#add-to-cart');
     });
 
@@ -746,7 +750,20 @@ test.describe(
         // The suggestions it opened cover the page, so the focus is taken away directly.
         await digitalExperience.overviewKuery.blur();
 
-        await expect.poll(() => widthOf(digitalExperience.overviewKuery)).toBeLessThan(resting + 5);
+        // Placed by its neighbours rather than a width: the row's other controls can still change
+        // width as the page loads, and the bar takes what they leave. The row wraps, so a bar left
+        // too wide shows as the date picker falling to a second row.
+        await expect
+          .poll(async () => {
+            const bar = await digitalExperience.overviewKuery.boundingBox();
+            const environment = await digitalExperience.environmentFilter.boundingBox();
+            const picker = await digitalExperience.overviewDatePicker.boundingBox();
+            const endsBeforeEnvironment =
+              (bar?.x ?? 0) + (bar?.width ?? Infinity) <= (environment?.x ?? 0) + 1;
+            const pickerOnItsRow = Math.abs((picker?.y ?? Infinity) - (bar?.y ?? 0)) < 20;
+            return endsBeforeEnvironment && pickerOnItsRow;
+          })
+          .toBe(true);
         await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
       });
     });
@@ -771,11 +788,12 @@ test.describe(
         })
         .toBeLessThan(2);
 
-      // The last chart reaches the bottom of the panel, minus its padding, instead of leaving room.
+      // The last chart, the sessions, reaches the bottom of the panel, minus its padding, instead of
+      // leaving room.
       await expect
         .poll(async () => {
           const trends = await digitalExperience.otelOverviewTrends.boundingBox();
-          const lastRow = await digitalExperience.otelOverviewLoadTimeTrend.boundingBox();
+          const lastRow = await digitalExperience.otelOverviewSessionsTrend.boundingBox();
           return (
             (trends?.y ?? 0) + (trends?.height ?? 0) - ((lastRow?.y ?? 0) + (lastRow?.height ?? 0))
           );

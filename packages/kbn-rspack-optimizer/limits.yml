@@ -33,7 +33,7 @@ pageLoadAssetSize:
   console: 24516
   contentConnectors: 3166
   contentManagement: 6737
-  contextEngine: 4053
+  contextEngine: 4535
   contextEngineAgentBuilder: 2911
   controls: 4166
   core: 320
@@ -54,7 +54,7 @@ pageLoadAssetSize:
   dataViews: 1697
   dataVisualizer: 7461
   devTools: 4281
-  digitalExperience: 9252
+  digitalExperience: 10586
   discover: 21958
   discoverEnhanced: 1359
   discoveries: 31528

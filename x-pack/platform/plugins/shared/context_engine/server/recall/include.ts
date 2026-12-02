@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { MAX_AI_INDEX_ID_LENGTH, RECALL_AI_INDEX_PREFIX } from '../../common/constants';
+import { RECALL_AI_INDEX_PREFIX } from '@kbn/context-engine-common';
+import { MAX_AI_INDEX_ID_LENGTH } from '../../common/constants';
 import { AI_INDEX_ID_PATTERN } from '../../common/validation';
 
 export type RecallAiIndexSelector =

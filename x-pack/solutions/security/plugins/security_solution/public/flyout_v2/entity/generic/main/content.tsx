@@ -28,7 +28,7 @@ import { useExpandSection } from '../../../shared/hooks/use_expand_section';
 import { GENERIC_FLYOUT_STORAGE_KEYS } from './constants';
 import { FieldsTable, usePinnedFields } from './components/fields_table';
 import { ExpandableSection } from '../../../shared/components/expandable_section';
-import { FlyoutBody } from '../../../../flyout/shared/components/flyout_body';
+import { FlyoutBody } from '../../../shared/components/flyout_body';
 import { ExpandablePanel } from '../../../shared/components/expandable_panel';
 import { AssetCriticalityAccordion } from '../../../../entity_analytics/components/asset_criticality/asset_criticality_selector';
 
