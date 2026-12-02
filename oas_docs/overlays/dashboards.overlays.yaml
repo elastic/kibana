@@ -111,6 +111,7 @@ actions:
         |------|-------------|
         | `vis` | Visualization (bar, line, metric, and so on), supports both data view and ES&#124;QL queries |
         | `discover_session` | Discover session |
+        | `change_point_grid` | Change point charts added from Discover |
         | `image` | Image |
         | `markdown` | Markdown text |
         | `links` | Navigation links to dashboards and external URLs |
@@ -155,6 +156,7 @@ actions:
         | --- | --- | --- |
         | Visualizations | Since 9.4 | Since 9.4 |
         | Discover sessions | Since 9.4 | Since 9.4 |
+        | Discover change point charts | Since 9.7 | N/A |
         | Images | Since 9.4 | N/A |
         | Markdown | Since 9.4 | Since 9.4 |
         | Links | Since 9.5 | Since 9.5 |
