@@ -30717,7 +30717,7 @@ paths:
         '404':
           description: The current Kibana space has no gap auto fill scheduler.
         '409':
-          description: The scheduler task of the current Kibana space is owned by a gap auto fill scheduler created in another space. Retrying does not help until that scheduler is deleted.
+          description: The scheduler task of the current Kibana space is owned by a gap auto fill scheduler created in another space. Retrying the same request does not help until that scheduler is disabled or deleted.
       summary: Delete the gap auto fill scheduler
       tags:
         - Security Detections API
@@ -30834,7 +30834,7 @@ paths:
         '403':
           description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         '409':
-          description: The scheduler task of the current Kibana space is owned by a gap auto fill scheduler created in another space. Retrying does not help until that scheduler is deleted.
+          description: The scheduler cannot be written because of another gap auto fill scheduler. Either a scheduler created through the internal alerting API in the current space covers one of the Security Solution rule types, which clears once that scheduler no longer covers them, or the scheduler task of the current space is owned by a scheduler created in another space, which clears once that scheduler is disabled or deleted. Retrying the same request does not help until then.
       summary: Create or update the gap auto fill scheduler
       tags:
         - Security Detections API
