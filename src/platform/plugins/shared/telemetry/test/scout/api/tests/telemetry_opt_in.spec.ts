@@ -84,6 +84,7 @@ apiTest.describe('Telemetry opt-in API', { tag: tags.stateful.classic }, () => {
       const attributes = await apiServices.telemetrySavedObject.get();
       expect(attributes).toMatchObject({ allowChangingOptInStatus: false });
       expect(attributes?.enabled).toBeUndefined();
+      expect(attributes?.lastVersionChecked).toBeUndefined();
     }
   );
 
@@ -103,6 +104,7 @@ apiTest.describe('Telemetry opt-in API', { tag: tags.stateful.classic }, () => {
       const attributes = await apiServices.telemetrySavedObject.get();
       expect(attributes).toMatchObject({ allowChangingOptInStatus: false });
       expect(attributes?.enabled).toBeUndefined();
+      expect(attributes?.lastVersionChecked).toBeUndefined();
     }
   );
 

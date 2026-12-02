@@ -12,6 +12,7 @@ import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
 
 const { INTERNAL_HEADERS, LAST_REPORTED_PATH } = testData;
+const CLOCK_SKEW_TOLERANCE_MS = 60_000;
 
 apiTest.describe('Telemetry last reported API', { tag: tags.stateful.classic }, () => {
   let headers: Record<string, string>;
@@ -40,13 +41,14 @@ apiTest.describe('Telemetry last reported API', { tag: tags.stateful.classic }, 
 
   apiTest('PUT stores lastReported', async ({ apiClient, apiServices }) => {
     await apiServices.telemetrySavedObject.delete();
-    const requestTime = Date.now();
+    // Kibana sets the timestamp with its own clock, which can differ from the test runner's.
+    const earliestExpected = Date.now() - CLOCK_SKEW_TOLERANCE_MS;
 
     const response = await apiClient.put(LAST_REPORTED_PATH, { headers });
 
     expect(response).toHaveStatusCode(200);
     const attributes = await apiServices.telemetrySavedObject.get();
-    expect(attributes?.lastReported).toBeGreaterThanOrEqual(requestTime);
+    expect(attributes?.lastReported).toBeGreaterThanOrEqual(earliestExpected);
   });
 
   apiTest('GET returns the stored lastReported', async ({ apiClient, apiServices }) => {
