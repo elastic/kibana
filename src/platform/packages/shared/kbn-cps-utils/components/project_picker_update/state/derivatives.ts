@@ -19,8 +19,7 @@ import {
 } from '../utils';
 import { getEnabledFilterExpressions, getEnabledFiltersIdentity } from '../utils/state_utils';
 
-
-export { applyStoreDerivatives }
+export { applyStoreDerivatives };
 
 export const hasActiveFilterExpressions = (
   filterExpressions: Map<string, FilterEntry>
