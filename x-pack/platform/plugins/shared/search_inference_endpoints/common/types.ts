@@ -9,6 +9,7 @@ import type { InferenceAPIConfigResponse } from '@kbn/ml-trained-models-utils';
 import type {
   ChatCompletionReasoning,
   InferenceConnector,
+  InferenceTaskType,
   EisInferenceEndpointMetadata,
   CspRegion,
 } from '@kbn/inference-common';
@@ -78,7 +79,12 @@ export interface InferenceSettingsResponse {
     updatedAt?: string;
   };
   data: InferenceSettingsAttributes;
-  invalidEndpoints?: string[];
+  invalidEndpoints?: InvalidEndpoint[];
+}
+
+export interface InvalidEndpoint {
+  id: string;
+  taskType: InferenceTaskType;
 }
 
 export interface InferenceFeaturesResponse {
@@ -90,7 +96,7 @@ export interface InferenceFeatureResponse {
   parentFeatureId?: string;
   featureName: string;
   featureDescription: string;
-  taskType: string;
+  taskType: InferenceTaskType;
   maxNumberOfEndpoints?: number;
   recommendedEndpoints: string[];
   recommendedEndpointParameters?: Record<string, InferenceEndpointParameters>;

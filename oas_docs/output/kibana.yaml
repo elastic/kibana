@@ -137,7 +137,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -400,7 +400,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -824,7 +824,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -24711,10 +24711,6 @@ paths:
                   maxLength: 256
                   minLength: 1
                   type: string
-                memory_enabled:
-                  deprecated: true
-                  description: Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.
-                  type: boolean
                 sources:
                   default: []
                   description: Additional sources that provide context for the AI Index. Defaults to an empty array when omitted.
@@ -25888,10 +25884,6 @@ paths:
                       description: Which signals the analysis reads. A read filter only.
                   required:
                     - enabled
-                memory_enabled:
-                  deprecated: true
-                  description: Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.
-                  type: boolean
                 sources:
                   default: []
                   description: Additional sources that provide context for the AI Index. Defaults to an empty array when omitted.
@@ -27600,7 +27592,7 @@ paths:
 
                           &nbsp;
 
-                          Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
+                          Created with the [Dashboards API](https://www.elastic.co/docs/api/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
                           - This markdown panel
                           - 2 metrics, showing request count and average response size
                           - A line chart based on an ES|QL query
@@ -28385,7 +28377,7 @@ paths:
 
                               &nbsp;
 
-                              Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
+                              Created with the [Dashboards API](https://www.elastic.co/docs/api/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
                               - This markdown panel
                               - 2 metrics, showing request count and average response size
                               - A line chart based on an ES|QL query
@@ -29443,7 +29435,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Swap saved object references from one data view to another. Use this endpoint to update dashboards, visualizations, and other saved objects that reference a data view. WARNING: Misuse can break large numbers of saved objects! Use the [`_preview`](https://www.elastic.co/docs/api/doc/kibana/operation/operation-previewswapdataviewsdefault) endpoint to see which saved objects would be affected before making changes.
+        Swap saved object references from one data view to another. Use this endpoint to update dashboards, visualizations, and other saved objects that reference a data view. WARNING: Misuse can break large numbers of saved objects! Use the [`_preview`](https://www.elastic.co/docs/api/kibana/operation/operation-previewswapdataviewsdefault) endpoint to see which saved objects would be affected before making changes.
       operationId: swapDataViewsDefault
       parameters:
         - $ref: '#/components/parameters/Data_views_kbn_xsrf'
@@ -31425,13 +31417,13 @@ paths:
         > info
         > For more information on PagerDuty fields, see [Send a v2 Event](https://developer.pagerduty.com/docs/events-api-v2/trigger-events/).
 
-        To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-findsavedobjects) with `"type": "action"` in the request payload.
+        To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/kibana/operation/operation-get-saved-objects-find) with `"type": "action"` in the request payload.
 
         For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-        * [Kibana Classic Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
+        * [Kibana Classic Alerting API](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting)
         * [Kibana Classic Alerting](https://www.elastic.co/docs/explore-analyze/alerting/alerts)
-        * [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+        * [Connectors API](https://www.elastic.co/docs/api/kibana/group/endpoint-connectors)
       operationId: CreateRule
       requestBody:
         content:
@@ -76911,6 +76903,7 @@ paths:
           required: false
           schema:
             description: A base64-encoded cursor for pagination. Use the value from the previous response to fetch the next page.
+            maxLength: 4096
             type: string
         - description: A search string to filter history entries by pack name, query text, or query ID.
           in: query
@@ -76918,6 +76911,7 @@ paths:
           required: false
           schema:
             description: A search string to filter history entries by pack name, query text, or query ID.
+            maxLength: 65536
             type: string
         - description: Comma-separated list of user IDs to filter live query history.
           in: query
@@ -76926,6 +76920,16 @@ paths:
           schema:
             description: Comma-separated list of user IDs to filter live query history.
             example: elastic,admin
+            maxLength: 65536
+            type: string
+        - description: A JSON-encoded array of tags to filter live query history. A comma-separated list is also accepted when the value is not valid JSON. Scheduled query runs have no tags, so they are left out when this filter is set.
+          in: query
+          name: tags
+          required: false
+          schema:
+            description: A JSON-encoded array of tags to filter live query history.
+            example: '["incident-42","prod"]'
+            maxLength: 65536
             type: string
         - description: Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.
           in: query
@@ -76934,6 +76938,7 @@ paths:
           schema:
             description: Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.
             example: live,scheduled
+            maxLength: 64
             type: string
         - description: The start of the time range filter (ISO 8601).
           in: query
@@ -76942,6 +76947,7 @@ paths:
           schema:
             description: The start of the time range filter (ISO 8601).
             example: '2024-01-01T00:00:00Z'
+            maxLength: 64
             type: string
         - description: The end of the time range filter (ISO 8601).
           in: query
@@ -76950,6 +76956,7 @@ paths:
           schema:
             description: The end of the time range filter (ISO 8601).
             example: '2024-12-31T23:59:59Z'
+            maxLength: 64
             type: string
       responses:
         '200':
@@ -77349,6 +77356,7 @@ paths:
           schema:
             description: The ID of the live query.
             example: 3c42c847-eb30-4452-80e0-728584042334
+            maxLength: 1024
             type: string
         - description: The query action ID whose results are exported. Filters the export to rows for this specific per-agent action.
           in: path
@@ -77357,6 +77365,7 @@ paths:
           schema:
             description: The ID of the query action.
             example: 609c4c66-ba3d-43fa-afdd-53e244577aa0
+            maxLength: 1024
             type: string
         - description: The output format of the exported file.
           in: query
@@ -78202,6 +78211,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: pack_my_pack_uptime
+            maxLength: 1024
             type: string
         - description: The execution count for this scheduled query run.
           in: path
@@ -78216,7 +78226,11 @@ paths:
           name: kuery
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_KueryOrUndefined'
+            description: The kuery to filter the results by.
+            example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
+            maxLength: 65536
+            nullable: true
+            type: string
         - description: The page number to return. The default is 1.
           in: query
           name: page
@@ -78234,7 +78248,12 @@ paths:
           name: sort
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_SortOrUndefined'
+            default: createdAt
+            description: The field that is used to sort the results.
+            example: agent.name
+            maxLength: 256
+            nullable: true
+            type: string
         - description: Specifies the sort order.
           in: query
           name: sortOrder
@@ -78302,6 +78321,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: 90f342ee-9c05-4844-849b-173993234f22
+            maxLength: 1024
             type: string
         - description: The execution counter for the scheduled query run whose results are exported. Must be a non-negative integer.
           in: path
@@ -78434,6 +78454,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: pack_my_pack_uptime
+            maxLength: 1024
             type: string
         - description: The execution count for this scheduled query run.
           in: path
@@ -78448,7 +78469,20 @@ paths:
           name: kuery
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_KueryOrUndefined'
+            description: The kuery to filter the results by.
+            example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
+            maxLength: 65536
+            nullable: true
+            type: string
+        - description: A JSON-encoded array of Kibana filters, such as the search bar filter pills, to apply to the results. A value that is not valid JSON or not a filters array returns a 400 error.
+          in: query
+          name: esFilters
+          required: false
+          schema:
+            description: A JSON-encoded array of Kibana filters to apply to the results.
+            example: '[{"meta":{"key":"agent.name","type":"phrase","params":{"query":"prod-host-1"}},"query":{"match_phrase":{"agent.name":"prod-host-1"}}}]'
+            maxLength: 65536
+            type: string
         - description: The page number to return. The default is 1.
           in: query
           name: page
@@ -78466,7 +78500,12 @@ paths:
           name: sort
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_SortOrUndefined'
+            default: createdAt
+            description: The field that is used to sort the results.
+            example: agent.name
+            maxLength: 256
+            nullable: true
+            type: string
         - description: Specifies the sort order.
           in: query
           name: sortOrder
@@ -78480,6 +78519,7 @@ paths:
           schema:
             description: The start date filter (ISO 8601) to narrow down results.
             example: '2024-01-01T00:00:00Z'
+            maxLength: 64
             type: string
       responses:
         '200':
@@ -189246,7 +189286,7 @@ components:
           additionalProperties:
             items:
               $ref: '#/components/schemas/Kibana_HTTP_APIs_package_info_kibana_asset_reference'
-            maxItems: 100
+            maxItems: 10000
             type: array
           type: object
         created_at:
@@ -222661,7 +222701,9 @@ components:
             - 980a6b73-0b03-4d1e-8915-67c202e4a980
             - e40fde1c-5729-4885-b0b2-16a42e9332e3
           items:
+            maxLength: 1024
             type: string
+          maxItems: 100000
           nullable: true
           type: array
         esFilters:
@@ -222685,6 +222727,7 @@ components:
           description: |
             An optional KQL filter appended (with AND) to the base action/schedule filter. The filter is wrapped in parentheses so it cannot override or escape the built-in action_id / schedule_id gate.
           example: 'host.name: "prod-host-1"'
+          maxLength: 65536
           nullable: true
           type: string
     Security_Osquery_API_ExportResultRow:
@@ -227222,20 +227265,3 @@ components:
     basicAuth:
       scheme: basic
       type: http
-x-topics:
-  - title: Kibana spaces
-    content: |
-      Spaces enable you to organize your dashboards and other saved objects into meaningful categories.
-      You can use the default space or create your own spaces.
-
-      To run APIs in non-default spaces, you must add `s/{space_id}/` to the path.
-      For example:
-
-      ```bash
-      curl -X GET "http://${KIBANA_URL}/s/marketing/api/data_views" \
-        -H "Authorization: ApiKey ${API_KEY}"
-      ```
-
-      If you use the Kibana console to send API requests, it automatically adds the appropriate space identifier.
-
-      To learn more, check out [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces).

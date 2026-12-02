@@ -14,12 +14,12 @@ import { randomUUID } from 'crypto';
 import { aiIndexIdFieldSchema } from '@kbn/context-engine-plugin/common/ai_index_schemas';
 import {
   MAX_KI_CONTENT_LENGTH,
-  MAX_MEMORY_AI_INDEX_IDS,
   MAX_MEMORY_ID_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTES,
   MAX_SESSION_MEMORY_ATTRIBUTE_KEY_LENGTH,
   MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH,
-} from '@kbn/context-engine-plugin/common/constants';
+} from '@kbn/context-engine-common';
+import { MAX_MEMORY_AI_INDEX_IDS } from '@kbn/context-engine-plugin/common/constants';
 import type { SessionMemoryClient } from '@kbn/context-engine-plugin/server';
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { z, lazySchema } from '@kbn/zod/v4';

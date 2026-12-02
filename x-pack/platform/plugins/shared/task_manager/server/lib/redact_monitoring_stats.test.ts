@@ -12,6 +12,7 @@ import { redactHealth, redactMetrics } from './redact_monitoring_stats';
 import {
   createNodeMetricsWithTaskTypes,
   createRawMonitoringStatsWithTaskTypes,
+  MOCK_PAUSED_TASK_ID,
   MOCK_PAUSED_TASK_TYPE,
   MOCK_TASK_TYPE,
   MOCK_TASK_TYPE_GROUP,
@@ -30,6 +31,7 @@ const expectNoTaskTypes = (body: object) => {
   expect(serialized).not.toContain(MOCK_TASK_TYPE);
   expect(serialized).not.toContain(MOCK_TASK_TYPE.replaceAll('.', '__'));
   expect(serialized).not.toContain(MOCK_PAUSED_TASK_TYPE);
+  expect(serialized).not.toContain(MOCK_PAUSED_TASK_ID);
 };
 
 describe('redactHealth', () => {
@@ -52,7 +54,11 @@ describe('redactHealth', () => {
               ...configuration.value.monitored_task_execution_thresholds,
               custom: {},
             },
-            execution_control: { ...configuration.value.execution_control, paused_task_types: [] },
+            execution_control: {
+              ...configuration.value.execution_control,
+              paused_task_types: [],
+              paused_task_ids: [],
+            },
           },
         },
         workload: { ...workload, value: { ...workload.value, task_types: {}, schedule: [] } },

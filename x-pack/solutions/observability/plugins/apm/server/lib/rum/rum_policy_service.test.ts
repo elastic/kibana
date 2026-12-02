@@ -41,7 +41,12 @@ describe('RumPolicyService', () => {
   beforeEach(() => {
     logger = loggingSystemMock.createLogger();
     savedObjects = savedObjectsClientMock.create();
-    agentless = { isConfigured: jest.fn(() => true), mintToken: jest.fn(), publish: jest.fn() };
+    agentless = {
+      isConfigured: jest.fn(() => true),
+      mintToken: jest.fn(),
+      validate: jest.fn().mockResolvedValue(true),
+      publish: jest.fn(),
+    };
     service = new RumPolicyService(savedObjects, agentless, logger);
   });
 
@@ -162,21 +167,45 @@ describe('RumPolicyService', () => {
     expect(agentless.publish).toHaveBeenCalledWith(policy, { signal: undefined });
   });
 
-  it.each([
-    ['https://example.org/path'],
-    ['https://*.example.org'],
-    ['https://example{test}.org'],
-    ['https://example.org', 'https://example.org'],
-    ['ftp://example.org'],
-    ['https://example.org/'],
-    ['https://Example.org'],
-    ['https://example.org:443'],
-  ])('rejects invalid origins before saving', async (...allowedOrigins) => {
+  it('validates the next policy with Agentless API before saving it', async () => {
+    savedObjects.get.mockResolvedValue(storedPolicy(initialPolicy, 'version-1'));
+
+    await expect(service.updateSettings({ ...settings, enabled: false })).resolves.toBe(true);
+    expect(agentless.validate).toHaveBeenCalledWith({ ...initialPolicy, enabled: false });
+    expect(agentless.validate.mock.invocationCallOrder[0]).toBeLessThan(
+      savedObjects.update.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('does not save or publish a policy that Agentless API rejects', async () => {
+    agentless.validate.mockResolvedValue(false);
+
     await expect(
-      service.updateSettings({ enabled: true, allowed_origins: allowedOrigins })
+      service.updateSettings({ enabled: true, allowed_origins: ['https://example.org/path'] })
     ).rejects.toThrow('Allowed origins must be unique HTTP(S) origins or a literal wildcard');
     expect(savedObjects.create).not.toHaveBeenCalled();
     expect(savedObjects.update).not.toHaveBeenCalled();
+    expect(agentless.publish).not.toHaveBeenCalled();
+  });
+
+  it('does not save when Agentless API cannot validate the policy', async () => {
+    agentless.validate.mockRejectedValue(new Error('Agentless unavailable'));
+
+    await expect(service.updateSettings(settings)).rejects.toThrow(
+      'Could not validate the RUM policy'
+    );
+    expect(savedObjects.create).not.toHaveBeenCalled();
+    expect(savedObjects.update).not.toHaveBeenCalled();
+    expect(agentless.publish).not.toHaveBeenCalled();
+  });
+
+  it('revokes tokens and deletes the policy without asking Agentless API to validate', async () => {
+    savedObjects.get.mockResolvedValue(storedPolicy(initialPolicy, 'version-1'));
+    agentless.validate.mockRejectedValue(new Error('Agentless unavailable'));
+
+    await expect(service.revokeToken(tokenRecord.id)).resolves.toBe(true);
+    await expect(service.deleteSettings()).resolves.toBe(true);
+    expect(agentless.validate).not.toHaveBeenCalled();
   });
 
   it('republishes when a newer revision is saved during publishing', async () => {
@@ -258,16 +287,6 @@ describe('RumPolicyService', () => {
     ).toEqual(initialPolicy);
     expect(() => typeof create === 'object' && create.validate(newerPolicy)).toThrow();
   });
-
-  it.each([['*'], ['http://[::1]:8080'], ['https://example.org:8443']])(
-    'accepts the valid origin %s',
-    async (origin) => {
-      await expect(
-        service.updateSettings({ enabled: true, allowed_origins: [origin] })
-      ).resolves.toBe(true);
-      expect(savedObjects.create).toHaveBeenCalled();
-    }
-  );
 
   it('does not bump the revision when revoking an unknown token', async () => {
     savedObjects.get.mockResolvedValue(storedPolicy(initialPolicy, 'version-1'));
