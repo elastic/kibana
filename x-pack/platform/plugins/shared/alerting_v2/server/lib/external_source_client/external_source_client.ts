@@ -263,7 +263,10 @@ export class ExternalSourceClient {
     return parsed.data;
   }
 
-  /** Reads an external source. One with a type this Kibana does not support is not found, as in find. */
+  /**
+   * Reads an external source and narrows its stored `type`. A source whose type this Kibana does
+   * not support returns a 404, matching `find`, which leaves those sources out.
+   */
   private async getExistingExternalSource(
     id: string
   ): Promise<{ doc: ExternalSourceSavedObjectDoc; type: ExternalSourceType }> {
