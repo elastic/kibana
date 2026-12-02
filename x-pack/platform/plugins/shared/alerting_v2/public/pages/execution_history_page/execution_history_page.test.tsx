@@ -139,8 +139,8 @@ jest.mock('./hooks/use_unified_data_table_services', () => ({
   useUnifiedDataTableServices: () => ({}),
 }));
 
-// The diagnose button depends on Agent Builder services; it is covered in ./diagnose tests.
-jest.mock('./diagnose', () => ({
+// The diagnose button depends on Agent Builder services; it is covered in its own hook tests.
+jest.mock('../../hooks/use_rule_diagnose_button', () => ({
   useRuleDiagnoseButton: () => () => null,
 }));
 

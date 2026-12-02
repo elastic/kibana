@@ -59,12 +59,13 @@ export const buildRuleDiagnosisHandoff = ({
 
   const items: AttachmentInput[] = [];
   if (rule != null) {
-    items.push({
+    const ruleAttachment: AttachmentInput = {
       id: `rule:${ruleId}`,
       type: RULE_ATTACHMENT_TYPE,
       origin: ruleId,
       data: rule,
-    } as AttachmentInput);
+    };
+    items.push(ruleAttachment);
   }
   items.push(
     textAttachment(

@@ -6,27 +6,19 @@
  */
 
 import React, { useCallback, useState } from 'react';
-import { EuiButtonEmpty, EuiToolTip } from '@elastic/eui';
+import { EuiButtonEmpty } from '@elastic/eui';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/public';
 import type { RuleExecutionView, RuleResponse } from '@kbn/alerting-v2-schemas';
 import { PluginStart } from '@kbn/core-di';
 import { CoreStart, useService } from '@kbn/core-di-browser';
 import { i18n } from '@kbn/i18n';
-import { useAreAgentBuilderSkillsAvailable } from '../../../hooks/use_are_agent_builder_skills_available';
-import { RulesApi } from '../../../services/rules_api';
-import { buildRuleDiagnosisHandoff } from './build_rule_diagnosis_handoff';
+import { useAreAgentBuilderSkillsAvailable } from './use_are_agent_builder_skills_available';
+import { RulesApi } from '../services/rules_api';
+import { buildRuleDiagnosisHandoff } from '../pages/execution_history_page/diagnose/build_rule_diagnosis_handoff';
 
 const DIAGNOSE_LABEL = i18n.translate('xpack.alertingV2.executionHistory.rulesTab.diagnose.label', {
   defaultMessage: 'Diagnose',
 });
-
-const MISSING_PRIVILEGE_TOOLTIP = i18n.translate(
-  'xpack.alertingV2.executionHistory.rulesTab.diagnose.missingPrivilegeTooltip',
-  {
-    defaultMessage:
-      'To diagnose failures with the AI Agent, you need the "Agent Builder: Read" privilege.',
-  }
-);
 
 const HANDOFF_ERROR_TITLE = i18n.translate(
   'xpack.alertingV2.executionHistory.rulesTab.diagnose.handoffErrorTitle',
@@ -39,17 +31,17 @@ interface UseRuleDiagnoseButtonParams {
 }
 
 /**
- * Returns a renderer for the failed-rule "Diagnose" action. The button is always shown and is
- * disabled, with a tooltip, when the user lacks the Agent Builder capability. Licensing and LLM
- * connector checks are left to Agent Builder.
+ * Returns a renderer for the failed-rule "Diagnose" action, or `null` when the user lacks the
+ * Agent Builder capability or Agent Builder is not available, so callers do not mount the button.
+ * Licensing and LLM connector checks are left to Agent Builder.
  */
 export const useRuleDiagnoseButton = ({
   getRuleName,
-}: UseRuleDiagnoseButtonParams): ((execution: RuleExecutionView) => React.ReactNode) => {
+}: UseRuleDiagnoseButtonParams): ((execution: RuleExecutionView) => React.ReactNode) | null => {
   const rulesApi = useService(RulesApi);
-  const agentBuilder = useService(PluginStart('agentBuilder'), { optional: true }) as
-    | AgentBuilderPluginStart
-    | undefined;
+  const agentBuilder = useService(PluginStart<AgentBuilderPluginStart>('agentBuilder'), {
+    optional: true,
+  });
   const { toasts } = useService(CoreStart('notifications'));
   const isAvailable = useAreAgentBuilderSkillsAvailable() && agentBuilder != null;
   const [loadingExecutionId, setLoadingExecutionId] = useState<string | null>(null);
@@ -92,10 +84,10 @@ export const useRuleDiagnoseButton = ({
     [agentBuilder, rulesApi, toasts, getRuleName]
   );
 
-  return useCallback(
+  const renderDiagnoseButton = useCallback(
     (execution: RuleExecutionView): React.ReactNode => {
       const isLoading = loadingExecutionId === execution.id;
-      const button = (
+      return (
         <EuiButtonEmpty
           size="xs"
           iconType="sparkles"
@@ -103,24 +95,15 @@ export const useRuleDiagnoseButton = ({
             void onDiagnose(execution);
           }}
           isLoading={isLoading}
-          isDisabled={!isAvailable || isLoading}
+          isDisabled={isLoading}
           data-test-subj="ruleExecutionDiagnoseButton"
         >
           {DIAGNOSE_LABEL}
         </EuiButtonEmpty>
       );
-
-      if (isAvailable) {
-        return button;
-      }
-
-      // A disabled button swallows pointer events, so the tooltip anchors on a wrapper.
-      return (
-        <EuiToolTip content={MISSING_PRIVILEGE_TOOLTIP}>
-          <span tabIndex={0}>{button}</span>
-        </EuiToolTip>
-      );
     },
-    [isAvailable, loadingExecutionId, onDiagnose]
+    [loadingExecutionId, onDiagnose]
   );
+
+  return isAvailable ? renderDiagnoseButton : null;
 };

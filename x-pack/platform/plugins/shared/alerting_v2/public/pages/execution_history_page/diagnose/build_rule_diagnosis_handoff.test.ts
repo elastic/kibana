@@ -13,20 +13,41 @@ import {
   buildRuleDiagnosisHandoff,
 } from './build_rule_diagnosis_handoff';
 
-const createExecution = (overrides: Partial<RuleExecutionView> = {}): RuleExecutionView =>
-  ({
-    id: 'exec-1',
-    started_at: '2026-11-24T19:18:27.907Z',
-    ended_at: '2026-11-24T19:34:40.000Z',
-    outcome: 'failure',
-    reason: undefined,
-    rule: { id: 'rule-1', version: 3 },
-    timings: { duration_ms: 972000, scheduled_delay_ms: 10 },
-    error: { message: 'verification_exception: Unknown column [host.name]' },
-    ...overrides,
-  }) as RuleExecutionView;
+const createExecution = (overrides: Partial<RuleExecutionView> = {}): RuleExecutionView => ({
+  id: 'exec-1',
+  started_at: '2026-11-24T19:18:27.907Z',
+  ended_at: '2026-11-24T19:34:40.000Z',
+  outcome: 'failure',
+  reason: undefined,
+  rule: { id: 'rule-1', version: 3 },
+  timings: { duration_ms: 972000, scheduled_delay_ms: 10 },
+  error: { message: 'verification_exception: Unknown column [host.name]' },
+  ...overrides,
+});
 
-const rule = { id: 'rule-1', metadata: { name: 'High CPU Usage' } } as RuleResponse;
+const rule: RuleResponse = {
+  id: 'rule-1',
+  kind: 'alert',
+  version: 3,
+  metadata: { name: 'High CPU Usage' },
+  time_field: '@timestamp',
+  schedule: { every: '1m', lookback: '5m' },
+  query: { base: 'FROM logs-* | LIMIT 10' },
+  recovery: { strategy: 'no_breach' },
+  no_data: { strategy: 'ignore' },
+  grouping: { fields: [] },
+  enabled: true,
+  created_by: { profile_uid: 'elastic_profile_uid' },
+  created_at: '2026-01-01T00:00:00.000Z',
+  updated_by: { profile_uid: 'elastic_profile_uid' },
+  updated_at: '2026-01-01T00:00:00.000Z',
+};
+
+const hasContent = (data: unknown): data is { content: string } =>
+  typeof data === 'object' &&
+  data !== null &&
+  'content' in data &&
+  typeof data.content === 'string';
 
 describe('buildRuleDiagnosisHandoff', () => {
   it('starts the prompt with the diagnosis skill badge', () => {
@@ -81,8 +102,11 @@ describe('buildRuleDiagnosisHandoff', () => {
     });
 
     const errorItem = attachments[0].items.find((item) => item.id === 'rule-diagnose-error-exec-1');
-    const { content } = errorItem?.data as { content: string };
-    expect(content).toHaveLength(DIAGNOSIS_ERROR_MAX_CHARS);
-    expect(content).toContain('[truncated');
+    const data = errorItem?.data;
+    if (!hasContent(data)) {
+      throw new Error('expected the error attachment to carry text content');
+    }
+    expect(data.content).toHaveLength(DIAGNOSIS_ERROR_MAX_CHARS);
+    expect(data.content).toContain('[truncated');
   });
 });

@@ -42,7 +42,7 @@ import {
   ruleExecutionToDataTableRecord,
   useRuleExecutionsDataView,
 } from '../data_view';
-import { useRuleDiagnoseButton } from '../diagnose';
+import { useRuleDiagnoseButton } from '../../../hooks/use_rule_diagnose_button';
 import { useExecutionHistoryTableConfig } from '../hooks/use_execution_history_table_config';
 import { useUnifiedDataTableServices } from '../hooks/use_unified_data_table_services';
 import { FilteredEmptyState, RulesEmptyState } from './empty_state';
@@ -190,9 +190,11 @@ const RuleDurationCell = ({ row }: DataGridCellValueElementProps) => (
 
 const RuleResponseCell = ({
   row,
+  executionsById,
   renderDiagnoseButton,
 }: DataGridCellValueElementProps & {
-  renderDiagnoseButton: (execution: RuleExecutionView) => React.ReactNode;
+  executionsById: ReadonlyMap<string, RuleExecutionView>;
+  renderDiagnoseButton: ((execution: RuleExecutionView) => React.ReactNode) | null;
 }) => {
   const outcome = row.flattened[RULE_EXECUTION_FIELDS.outcome] as RuleExecutionOutcome;
   const badge = (
@@ -203,15 +205,14 @@ const RuleResponseCell = ({
       {outcome}
     </EuiBadge>
   );
-  if (outcome !== 'failure') {
+  const execution = executionsById.get(row.id);
+  if (outcome !== 'failure' || execution == null || renderDiagnoseButton == null) {
     return badge;
   }
   return (
     <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
       <EuiFlexItem grow={false}>{badge}</EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        {renderDiagnoseButton(row.raw._source as unknown as RuleExecutionView)}
-      </EuiFlexItem>
+      <EuiFlexItem grow={false}>{renderDiagnoseButton(execution)}</EuiFlexItem>
     </EuiFlexGroup>
   );
 };
@@ -259,6 +260,7 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
 
   const items = useMemo(() => data?.items ?? [], [data?.items]);
   const rows = useMemo(() => items.map(ruleExecutionToDataTableRecord), [items]);
+  const executionsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
 
   const ruleIds = useMemo(
     () => (canReadRules ? [...new Set(items.map((item) => item.rule.id))] : []),
@@ -286,10 +288,14 @@ export const RulesTabContent = ({ onRuleClick }: Props) => {
       ),
       [RULE_EXECUTION_FIELDS.duration]: RuleDurationCell,
       [RULE_EXECUTION_FIELDS.outcome]: (props) => (
-        <RuleResponseCell {...props} renderDiagnoseButton={renderDiagnoseButton} />
+        <RuleResponseCell
+          {...props}
+          executionsById={executionsById}
+          renderDiagnoseButton={renderDiagnoseButton}
+        />
       ),
     }),
-    [dateTimeFormat, rulesCache, onRuleClick, renderDiagnoseButton]
+    [dateTimeFormat, rulesCache, onRuleClick, executionsById, renderDiagnoseButton]
   );
 
   const sort = useMemo<SortOrder[]>(() => [[sortField, sortDirection]], [sortField, sortDirection]);
