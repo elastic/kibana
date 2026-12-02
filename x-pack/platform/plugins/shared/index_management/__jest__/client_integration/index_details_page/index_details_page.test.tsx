@@ -43,6 +43,9 @@ import {
 } from './mocks';
 import { setupEnvironment, WithAppDependencies } from '../helpers/setup_environment';
 import { renderIndexDetailsMappings, renderIndexDetailsPage } from './index_details_page.helpers';
+// The code editor mock spreads the real module, which loads Monaco. Load it with the test file
+// rather than inside the first test that opens the editor, where loading counts against its timeout.
+import '@kbn/code-editor';
 
 jest.mock('@kbn/code-editor');
 

@@ -8,6 +8,8 @@ import type { NewPackagePolicy, PackageInfo, PackagePolicy } from '@kbn/fleet-pl
 import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
+// Load EUI with the test file rather than inside the test, where loading counts against its timeout.
+import '@elastic/eui';
 import { TestProviders } from '../../../common/mock';
 import { getFleetManagedIndexTemplates } from '../api/api';
 import { CustomCriblForm } from './custom_cribl_form';
