@@ -90,7 +90,7 @@ export const generateOtelTemplates = ({
         const counts: QueryTemplate = {
           description: 'Counts a source-instrumented span and its error outcomes.',
           evidence: signal.evidence,
-          query: `FROM ${TRACE_SOURCE}\n| WHERE name == ${spanNameLiteral}\n| STATS total = COUNT(*), errors = COUNT(*) WHERE status.code == "Error"`,
+          query: `FROM ${TRACE_SOURCE}\n| WHERE span.name == ${spanNameLiteral}\n| STATS total = COUNT(*), errors = COUNT(*) WHERE status.code == "Error"`,
           signalType: 'trace',
           title: `Span outcomes: ${value}`,
         };
@@ -98,7 +98,7 @@ export const generateOtelTemplates = ({
         const latency: QueryTemplate = {
           ...counts,
           description: 'Calculates latency for a source-instrumented span.',
-          query: `FROM ${TRACE_SOURCE}\n| WHERE name == ${spanNameLiteral}\n| STATS p95_latency = PERCENTILE(duration, ${PERCENTILE})`,
+          query: `FROM ${TRACE_SOURCE}\n| WHERE span.name == ${spanNameLiteral}\n| STATS p95_latency = PERCENTILE(duration, ${PERCENTILE})`,
           title: `Span latency: ${value}`,
         };
         return [
@@ -206,7 +206,7 @@ export const generateOtelTemplates = ({
             template: {
               description: 'Counts OpenTelemetry trace records with an error status.',
               evidence: signal.evidence,
-              query: `FROM ${TRACE_SOURCE}\n| WHERE status.code == "Error"\n| STATS count = COUNT(*) BY name`,
+              query: `FROM ${TRACE_SOURCE}\n| WHERE status.code == "Error"\n| STATS count = COUNT(*) BY span.name`,
               signalType: 'trace',
               title: 'OpenTelemetry error status',
             },

@@ -80,13 +80,13 @@ describe('deterministic template generation', () => {
     });
     const queries = templates.map((template) => template.query);
     expect(queries).toEqual([
-      'FROM traces*\n| WHERE name == "user_session_start"\n| STATS total = COUNT(*), errors = COUNT(*) WHERE status.code == "Error"',
-      'FROM traces*\n| WHERE name == "user_session_start"\n| STATS p95_latency = PERCENTILE(duration, 95)',
-      'FROM traces*\n| WHERE status.code == "Error"\n| STATS count = COUNT(*) BY name',
+      'FROM traces*\n| WHERE span.name == "user_session_start"\n| STATS total = COUNT(*), errors = COUNT(*) WHERE status.code == "Error"',
+      'FROM traces*\n| WHERE span.name == "user_session_start"\n| STATS p95_latency = PERCENTILE(duration, 95)',
+      'FROM traces*\n| WHERE status.code == "Error"\n| STATS count = COUNT(*) BY span.name',
     ]);
     for (const query of queries.slice(0, 2)) {
       expect(query.startsWith('FROM traces*\n')).toBe(true);
-      expect(query).toContain('name ==');
+      expect(query).toContain('span.name ==');
     }
     expect(queries[0]).toContain('status.code');
   });
