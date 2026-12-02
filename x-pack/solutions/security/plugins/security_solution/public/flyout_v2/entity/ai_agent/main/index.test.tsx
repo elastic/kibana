@@ -135,6 +135,49 @@ describe('AiAgent', () => {
     expect(screen.queryByTestId('asset-criticality-edit-chevron')).not.toBeInTheDocument();
   });
 
+  it('opens an agent Entity Store has no row for from its sessions alone, with no graph, risk or related agents', () => {
+    const entityId = 'ai_agent:avery.quinn@example.com@claude_code';
+    jest.mocked(useAiAgentContext).mockReturnValue({
+      data: {
+        people: [],
+        otherAgentsOnHost: [],
+        otherInstallsOnAccount: [],
+        identity: {
+          entityId,
+          agentName: 'claude_code',
+          hostId: '',
+          userName: '',
+          isAccountRow: true,
+        },
+      },
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useAiAgentContext>);
+    jest.mocked(useAiAgentSessions).mockReturnValue({
+      data: {
+        sessions: [{ id: 's1', summary: { sources: ['claude_code'] } }],
+        truncated: false,
+      },
+      state: 'ready',
+    } as unknown as ReturnType<typeof useAiAgentSessions>);
+    render(
+      <TestProviders>
+        <AiAgent entityId={entityId} scopeId="scope" />
+      </TestProviders>
+    );
+    const summary = screen.getByTestId(AI_AGENT_TEST_IDS.summaryWithoutRow);
+    expect(summary).toHaveTextContent('avery.quinn@example.com');
+    expect(summary).toHaveTextContent('Not linked to a person');
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.storeAdds)).toHaveTextContent(
+      'Turn on Entity Store'
+    );
+    expect(screen.getByTestId('aiAgentsSeenBy')).toBeInTheDocument();
+    expect(screen.queryByTestId('mockRiskSummary')).not.toBeInTheDocument();
+    expect(screen.queryByTestId(AI_AGENT_TEST_IDS.relatedAgents)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`${AI_AGENT_TEST_IDS.tabs}-graph`)).not.toBeInTheDocument();
+    expect(screen.getByTestId(`${AI_AGENT_TEST_IDS.tabs}-activity`)).toBeInTheDocument();
+  });
+
   it("opens the full flyout for a person's tool, named for the person with their email under it", () => {
     const entityId = 'ai_agent:avery.quinn@example.com@claude_code';
     const accountIdentity = {

@@ -37,6 +37,7 @@ import { AlertsSection } from './components/alerts_section';
 import { RelatedAgentsSection } from './components/related_agents_section';
 import { InstallDetailsSection } from './components/install_details_section';
 import { MachinesSection } from './components/machines_section';
+import { SummaryWithoutRow } from './components/summary_without_row';
 import { AgentSources } from '../../../../entity_analytics/components/ai_security/components/seen_by_cell';
 import { AgentActivity } from './components/agent_activity';
 import { NotableSessionCard } from './components/notable_session_card';
@@ -129,10 +130,15 @@ export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({
   const title = getAgentTitle(identity, agent?.hostName, personName);
   const subtitle = identity.isAccountRow && personName ? getAccountEmail(entityId) : undefined;
 
+  // An agent with no Entity Store row has no graph, risk or person: the page opens from its sessions alone.
+  const hasRow = !!agent;
+  const sessionSources = [
+    ...new Set(sessions?.sessions.flatMap((session) => session.summary?.sources ?? []) ?? []),
+  ];
   const tabs: ReadonlyArray<{ id: TabId; name: string }> = [
     { id: 'overview', name: TAB_OVERVIEW },
     { id: 'activity', name: TAB_ACTIVITY },
-    { id: 'graph', name: TAB_GRAPH },
+    ...(hasRow ? [{ id: 'graph' as const, name: TAB_GRAPH }] : []),
   ];
 
   return (
@@ -172,20 +178,26 @@ export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({
           ) : (
             <>
               <NotableSessionCard agent={agent ?? identity} onOpenSession={onOpenSession} />
-              <EntitySummaryGrid
-                entityRecord={toSummaryRecord(entityId, agent)}
-                criticalityLevel={agent?.criticality ?? 'unassigned'}
-                dataSourcePanel={{
-                  label: SEEN_BY,
-                  content: <AgentSources dataSources={agent?.dataSources ?? []} />,
-                }}
-              />
-              <AttributionSection
-                context={data}
-                scopeId={scopeId}
-                onShowRelatedAgents={onShowRelatedAgents}
-                onShowGraph={onShowGraph}
-              />
+              {agent ? (
+                <>
+                  <EntitySummaryGrid
+                    entityRecord={toSummaryRecord(entityId, agent)}
+                    criticalityLevel={agent.criticality ?? 'unassigned'}
+                    dataSourcePanel={{
+                      label: SEEN_BY,
+                      content: <AgentSources dataSources={agent.dataSources} />,
+                    }}
+                  />
+                  <AttributionSection
+                    context={data}
+                    scopeId={scopeId}
+                    onShowRelatedAgents={onShowRelatedAgents}
+                    onShowGraph={onShowGraph}
+                  />
+                </>
+              ) : (
+                <SummaryWithoutRow identity={identity} sources={sessionSources} />
+              )}
               <EuiSpacer size="m" />
               <MachinesSection
                 sessions={sessions?.sessions}
@@ -201,23 +213,27 @@ export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({
                 }
               />
               <EuiSpacer size="m" />
-              <RiskSummarySection
-                entityId={entityId}
-                entityName={agentName}
-                scopeId={scopeId}
-                onShowAgent={onShowAgent}
-              />
+              {hasRow && (
+                <RiskSummarySection
+                  entityId={entityId}
+                  entityName={agentName}
+                  scopeId={scopeId}
+                  onShowAgent={onShowAgent}
+                />
+              )}
               <AlertsSection entityId={entityId} />
               <EuiHorizontalRule margin="m" />
-              <div ref={relatedAgentsRef}>
-                <RelatedAgentsSection
-                  sameAccount={data.otherInstallsOnAccount}
-                  sameHost={data.otherAgentsOnHost}
-                  scopeId={scopeId}
-                  isOpen={isRelatedAgentsOpen}
-                  onToggle={setIsRelatedAgentsOpen}
-                />
-              </div>
+              {hasRow && (
+                <div ref={relatedAgentsRef}>
+                  <RelatedAgentsSection
+                    sameAccount={data.otherInstallsOnAccount}
+                    sameHost={data.otherAgentsOnHost}
+                    scopeId={scopeId}
+                    isOpen={isRelatedAgentsOpen}
+                    onToggle={setIsRelatedAgentsOpen}
+                  />
+                </div>
+              )}
               {!identity.isAccountRow && <InstallDetailsSection agent={agent} />}
             </>
           ))}
