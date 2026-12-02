@@ -16,7 +16,6 @@ import { i18n } from '@kbn/i18n';
 export const DIAGNOSIS_ERROR_MAX_CHARS = 32_000;
 
 export interface RuleDiagnosisHandoff {
-  conversationTitle: string;
   initialMessage: string;
   sessionTag: string;
   attachments: AttachmentGroup[];
@@ -117,13 +116,6 @@ export const buildRuleDiagnosisHandoff = ({
         });
 
   return {
-    conversationTitle: i18n.translate(
-      'xpack.alertingV2.executionHistory.rulesTab.diagnose.conversationTitle',
-      {
-        defaultMessage: 'Diagnose: {ruleName} — {startedAt}',
-        values: { ruleName, startedAt },
-      }
-    ),
     initialMessage: `${getUniversalAlertingFailureDiagnosisSkillBadge()} ${message}`,
     sessionTag: `rule-execution-diagnose:${executionId}`,
     attachments: [
