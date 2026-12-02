@@ -132,6 +132,14 @@ export const EmailActionConnectorFields: React.FunctionComponent<ActionConnector
     initialService.current = service;
   }
 
+  if (initialHost.current === undefined && config?.host) {
+    initialHost.current = config.host;
+  }
+
+  if (!previousService.current && service) {
+    previousService.current = service;
+  }
+
   const availableEmailServices = getEmailServices(
     isCloud,
     enabledEmailServices,

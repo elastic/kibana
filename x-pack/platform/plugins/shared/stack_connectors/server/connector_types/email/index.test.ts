@@ -446,6 +446,25 @@ describe('config validation', () => {
     );
   });
 
+  test('config validation fails when Amazon SES custom host is not an SES endpoint', () => {
+    expect(() => {
+      validateConfig(
+        connectorType,
+        {
+          service: 'ses',
+          from: 'bob@example.com',
+          host: 'smtp.example.com',
+          port: 465,
+          secure: true,
+          hasAuth: true,
+        },
+        { configurationUtilities }
+      );
+    }).toThrowErrorMatchingInlineSnapshot(
+      `"error validating connector type config: [host] value 'smtp.example.com' is not an Amazon SES SMTP endpoint"`
+    );
+  });
+
   test('config validation for emails calls validateEmailAddresses', async () => {
     const configUtils = actionsConfigMock.create();
     configUtils.validateEmailAddresses.mockImplementation(validateEmailAddressesImpl);

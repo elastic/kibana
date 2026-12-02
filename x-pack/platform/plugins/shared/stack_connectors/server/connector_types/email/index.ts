@@ -97,6 +97,8 @@ const HTML_NOT_ALLOWED_ERROR_MESSAGE = i18n.translate(
 
 const isNonBlankRecipient = (email: string) => email.trim().length > 0;
 
+const SES_SMTP_ENDPOINT_PATTERN = /^email-smtp\.[a-z0-9-]+\.amazonaws\.com(\.cn)?$/i;
+
 function validateConfig(
   configObject: ConnectorTypeConfigType,
   validatorServices: ValidatorServices
@@ -174,6 +176,9 @@ function validateConfig(
   } else if (config.service === AdditionalEmailServices.AWS_SES && config.host != null) {
     if (config.port == null) {
       throw new Error('[port] is required');
+    }
+    if (!SES_SMTP_ENDPOINT_PATTERN.test(config.host)) {
+      throw new Error(`[host] value '${config.host}' is not an Amazon SES SMTP endpoint`);
     }
     if (!configurationUtilities.isHostnameAllowed(config.host)) {
       throw new Error(`[host] value '${config.host}' is not in the allowedHosts configuration`);
