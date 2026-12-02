@@ -649,7 +649,8 @@ throw new Error('after');`,
         makeTransformOptions()
       );
 
-      expect(code).toContain('_react().css');
+      // SWC 1.15 prints `_react().css`, SWC 1.16 `(_react()).css`.
+      expect(code).toMatch(/\(?_react\(\)\)?\.css/);
       expect(code).toMatch(/"px",\s*";label:noSemi"/);
     });
 
