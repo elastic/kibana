@@ -4017,6 +4017,70 @@ describe('CasesService', () => {
       });
     });
 
+    describe('searchCasesGroupedByID by observable value', () => {
+      const namespaces = ['default'];
+
+      const mockSearch = () => {
+        const searchMock = jest.fn().mockImplementation(async ({ type }: { type: string[] }) =>
+          type.includes(CASE_SAVED_OBJECT)
+            ? { hits: { hits: [], total: { value: 0 } } }
+            : {
+                hits: { hits: [] },
+                aggregations: {
+                  references: {
+                    cases: { caseIds: { buckets: [{ key: 'case-1' }, { key: 'case-2' }] } },
+                  },
+                },
+              }
+        );
+        Object.assign(unsecuredSavedObjectsClient, { search: searchMock });
+        jest
+          .spyOn(attachmentService.getter, 'getCaseAttatchmentStats')
+          .mockResolvedValue(new Map());
+        return searchMock;
+      };
+
+      it('joins the cases whose cases-observables objects match, once each, with the comment matches', async () => {
+        const searchMock = mockSearch();
+        observableService.getter.findCaseIdsByValuePrefix.mockResolvedValueOnce([
+          'case-2',
+          'case-3',
+        ]);
+
+        await service.searchCasesGroupedByID({
+          caseOptions: {
+            search: '10.0.0',
+            searchFields: ['cases.observables.value', 'cases-comments.comment'],
+          },
+          namespaces,
+          observableValueOwners: ['securitySolution'],
+        });
+
+        expect(observableService.getter.findCaseIdsByValuePrefix).toHaveBeenCalledWith({
+          prefix: '10.0.0',
+          owners: ['securitySolution'],
+          size: 1_000,
+        });
+        const listCall = searchMock.mock.calls.find(([{ type }]) =>
+          type.includes(CASE_SAVED_OBJECT)
+        )?.[0];
+        expect(listCall.query.bool.should).toContainEqual({
+          terms: { _id: ['cases:case-1', 'cases:case-2', 'cases:case-3'] },
+        });
+      });
+
+      it.each([
+        ['observable values are not searched', { search: '10.0.0', searchFields: ['cases.title'] }],
+        ['there is no search', { searchFields: ['cases.observables.value'] }],
+      ])('does not search cases-observables objects when %s', async (_, caseOptions) => {
+        mockSearch();
+
+        await service.searchCasesGroupedByID({ caseOptions, namespaces });
+
+        expect(observableService.getter.findCaseIdsByValuePrefix).not.toHaveBeenCalled();
+      });
+    });
+
     describe('observables previews', () => {
       const fieldObservable = {
         id: 'field-1',
