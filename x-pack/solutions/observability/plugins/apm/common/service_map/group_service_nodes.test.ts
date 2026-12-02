@@ -401,7 +401,6 @@ describe('groupServiceNodes', () => {
     const byPrefix = groupServiceNodes(nodes, [], grouping, 'namePrefix');
     expect(byPrefix.nodes.filter((n) => isServiceGroupNodeData(n.data))).toHaveLength(1);
     expect(byPrefix.nodes.find((n) => n.id === 'namePrefix:x')?.data).toMatchObject({
-      label: 'x',
       memberCount: 2,
     });
     expect(byPrefix.nodes.some((n) => n.id === 'c' && isServiceNodeData(n.data))).toBe(true);

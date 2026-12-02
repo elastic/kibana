@@ -9,6 +9,12 @@
 
 /** Below this many services the map is not grouped. */
 export const SERVICE_GROUPING_MIN_SERVICES = 100;
+/**
+ * Grouping by name prefix is offered only when it finds at least this many groups, the group of
+ * services with no prefix not counted: a single group holds everything, or splits the map in two
+ * with the services that have no prefix.
+ */
+export const NAME_PREFIX_MIN_GROUPS = 2;
 
 export const SHARED_GROUP_ID = 'shared';
 export const NOT_CONNECTED_GROUP_ID = 'notConnected';
