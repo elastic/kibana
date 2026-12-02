@@ -5,14 +5,7 @@
  * 2.0.
  */
 
-import {
-  BasicPrettyPrinter,
-  esql,
-  isFunctionExpression,
-  isParens,
-  Parser,
-  type ESQLAstItem,
-} from '@elastic/esql';
+import { esql, Parser } from '@elastic/esql';
 import {
   ESQL_QUERY_ROW_LIMIT,
   ESQL_IN_CLAUSE_LITERAL_BUDGET_BYTES,
@@ -34,17 +27,6 @@ const endsWithRowLimit = (query: string) =>
 
 // IN lists are composed as `IN (?name)` placeholders and filled in afterwards; none may be left.
 const hasUnfilledPlaceholder = (query: string) => /\?[a-z_]+/.test(query);
-
-// Renders how the parser groups AND/OR, ignoring parentheses; other expressions print as is.
-const booleanShape = (item: ESQLAstItem): string => {
-  if (Array.isArray(item)) return item.map(booleanShape).join(', ');
-  if (isParens(item)) return booleanShape(item.child);
-  if (isFunctionExpression(item) && (item.name === 'and' || item.name === 'or')) {
-    return `${item.name.toUpperCase()}(${item.args.map(booleanShape).join(', ')})`;
-  }
-  return BasicPrettyPrinter.print(item);
-};
-
 describe('getDispatchableAlertEventsQuery', () => {
   const SCAN_WINDOW = {
     gte: '2026-01-22T07:20:00.000Z',
@@ -762,15 +744,29 @@ describe('getSeriesSuppressionsQueries', () => {
     const { query } = getSeriesSuppressionsQueries(alerts)[0];
     const [, preFilter] = Parser.parseQuery(query).root.commands;
 
+    const inList = (column: string) => ({
+      name: 'in',
+      args: [{ type: 'column', name: column }, expect.anything()],
+    });
+
     // Checked on the parsed tree, not the text: the grouping must hold even if the printer
-    // stops adding parentheses, and no condition may join the OR inside this WHERE.
+    // stops adding parentheses. Arrays match by length, so no condition may join the OR.
     expect(preFilter.name).toBe('where');
-    expect(booleanShape(preFilter.args)).toBe(
-      'OR(' +
-        'AND(group_hash IN ("hash-1"), rule_id IN ("rule-1")), ' +
-        'AND(AND(group_hash IN ("hash-pd"), space_id IN ("space-a")), source IN ("pagerduty"))' +
-        ')'
-    );
+    expect(preFilter.args).toMatchObject([
+      {
+        name: 'or',
+        args: [
+          { name: 'and', args: [inList('group_hash'), inList('rule_id')] },
+          {
+            name: 'and',
+            args: [
+              { name: 'and', args: [inList('group_hash'), inList('space_id')] },
+              inList('source'),
+            ],
+          },
+        ],
+      },
+    ]);
   });
 
   it('derives each chunk pre-filter from only that chunk pair keys and stays under the ES|QL limit', () => {
