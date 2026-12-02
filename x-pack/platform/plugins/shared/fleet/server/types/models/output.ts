@@ -6,6 +6,7 @@
  */
 
 import { schema } from '@kbn/config-schema';
+import type { Type } from '@kbn/config-schema';
 
 import {
   kafkaAuthType,
@@ -17,12 +18,16 @@ import {
   kafkaPartitionType,
   kafkaSaslMechanism,
   kafkaVerificationModes,
+  KAFKA_KERBEROS_USERNAME_MAX_LENGTH,
   MAX_HOSTS,
   otlpAuthScheme,
   otlpAuthType,
+  otlpAzureAuthMethod,
   otlpCompressionType,
   otlpProtocol,
   outputType,
+  OTLP_AZURE_ID_MAX_LENGTH,
+  OTLP_AZURE_SCOPE_MAX_LENGTH,
 } from '../../../common/constants';
 import {
   isValidOtlpHeaderName,
@@ -342,58 +347,79 @@ const KafkaOAuth2Schema = schema.object({
   claims: schema.maybe(schema.recordOf(schema.string(), schema.any())),
 });
 
+// `minLength` accepts spaces: a blank value of a Kerberos setting is rejected here, as the
+// preconfigured outputs only log the validation errors of the service
+const validateNotBlank = (value: string) => (value.trim() === '' ? 'must not be blank' : undefined);
+
 /**
  * Settings of the Kerberos authentication method, they follow the `kerberos` settings of the Kafka
  * output of Beats. The password is in `secrets`. The paths are paths on the host of the agent.
  */
-const KafkaKerberosSchema = schema.object({
-  auth_type: schema.oneOf(
-    [schema.literal(kafkaKerberosAuthType.Keytab), schema.literal(kafkaKerberosAuthType.Password)],
-    {
+const KafkaKerberosSchema = schema.object(
+  {
+    auth_type: schema.oneOf(
+      [
+        schema.literal(kafkaKerberosAuthType.Keytab),
+        schema.literal(kafkaKerberosAuthType.Password),
+      ],
+      {
+        meta: {
+          description:
+            'How the agent authenticates with Kerberos: a keytab file, or a username and password.',
+        },
+      }
+    ),
+    config_path: schema.string({
+      minLength: 1,
+      validate: validateNotBlank,
+      meta: {
+        description: 'Path to the Kerberos configuration file (`krb5.conf`) on the agent host.',
+      },
+    }),
+    keytab: schema.maybe(
+      schema.string({
+        meta: {
+          description:
+            'Path to the keytab file on the agent host. Required when `auth_type` is `keytab`.',
+        },
+      })
+    ),
+    username: schema.string({
+      minLength: 1,
+      maxLength: KAFKA_KERBEROS_USERNAME_MAX_LENGTH,
+      validate: validateNotBlank,
       meta: {
         description:
-          'How the agent authenticates with Kerberos: a keytab file, or a username and password.',
+          'Kerberos username (the principal). Required. When `auth_type` is `keytab`, it is the principal to look up in the keytab file; when it is `password`, the password is set in `secrets.kerberos.password`.',
       },
-    }
-  ),
-  config_path: schema.string({
-    minLength: 1,
-    meta: {
-      description: 'Path to the Kerberos configuration file (`krb5.conf`) on the agent host.',
-    },
-  }),
-  keytab: schema.maybe(
-    schema.string({
-      meta: {
-        description:
-          'Path to the keytab file on the agent host. Required when `auth_type` is `keytab`.',
-      },
-    })
-  ),
-  username: schema.maybe(
-    schema.string({
-      meta: {
-        description:
-          'Kerberos username. Required when `auth_type` is `password`; the password is set in `secrets.kerberos.password`.',
-      },
-    })
-  ),
-  service_name: schema.maybe(
-    schema.string({ meta: { description: 'Kerberos service name of the Kafka brokers.' } })
-  ),
-  realm: schema.string({
-    minLength: 1,
-    meta: { description: 'Kerberos realm. This is usually the domain name in uppercase.' },
-  }),
-  enable_krb5_fast: schema.maybe(
-    schema.boolean({
-      meta: {
-        description:
-          'Whether to use Kerberos FAST authentication. This can conflict with some Active Directory installations. It defaults to `false` when not set.',
-      },
-    })
-  ),
-});
+    }),
+    service_name: schema.maybe(
+      schema.string({ meta: { description: 'Kerberos service name of the Kafka brokers.' } })
+    ),
+    realm: schema.string({
+      minLength: 1,
+      validate: validateNotBlank,
+      meta: { description: 'Kerberos realm. This is usually the domain name in uppercase.' },
+    }),
+    enable_krb5_fast: schema.maybe(
+      schema.boolean({
+        meta: {
+          description:
+            'Whether to use Kerberos FAST authentication. This can conflict with some Active Directory installations. It defaults to `false` when not set.',
+        },
+      })
+    ),
+  },
+  {
+    // only the keytab authentication uses the keytab: the other one ignores it, and an existing
+    // preconfigured output may carry an empty one that must still be accepted
+    // an object-level error is not prefixed with the field, so the message names it
+    validate: ({ auth_type: authType, keytab }) =>
+      authType === kafkaKerberosAuthType.Keytab && keytab !== undefined && keytab.trim() === ''
+        ? 'keytab must not be blank'
+        : undefined,
+  }
+);
 
 export const KafkaSchema = {
   ...BeatsBaseSchema,
@@ -590,40 +616,81 @@ const OtlpExporterTlsSchema = schema.object({
   ),
 });
 
+// A setting that takes a value, or `null` to remove a stored value.
+const nullable = <T>(type: Type<T>, description: string) =>
+  schema.maybe(schema.oneOf([schema.literal(null), type], { meta: { description } }));
+
 const OtlpExporterSendingQueueSchema = schema.object({
-  enabled: schema.maybe(schema.boolean()),
-  num_consumers: schema.maybe(schema.oneOf([schema.literal(null), schema.number()])),
-  queue_size: schema.maybe(schema.oneOf([schema.literal(null), schema.number()])),
-  sizer: schema.maybe(
-    schema.oneOf([schema.literal('requests'), schema.literal('items'), schema.literal('bytes')])
+  enabled: schema.maybe(
+    schema.boolean({
+      meta: { description: 'Whether the exporter uses a sending queue. Default: `true`.' },
+    })
   ),
-  wait_for_result: schema.maybe(schema.boolean()),
-  block_on_overflow: schema.maybe(schema.boolean()),
-  batch: schema.maybe(
-    schema.oneOf([
-      schema.literal(null),
-      schema.object({
-        flush_timeout: schema.maybe(
-          schema.oneOf([schema.literal(null), schema.string({ maxLength: 64 })])
-        ),
-        min_size: schema.maybe(schema.oneOf([schema.literal(null), schema.number()])),
-        max_size: schema.maybe(schema.oneOf([schema.literal(null), schema.number()])),
-        sizer: schema.maybe(schema.oneOf([schema.literal('items'), schema.literal('bytes')])),
-        partition: schema.maybe(
-          schema.oneOf([
-            schema.literal(null),
-            schema.object({
-              metadata_keys: schema.maybe(
-                schema.oneOf([
-                  schema.literal(null),
-                  schema.arrayOf(schema.string({ maxLength: 256 }), { maxSize: 100 }),
-                ])
-              ),
-            }),
-          ])
-        ),
-      }),
-    ])
+  num_consumers: nullable(
+    schema.number(),
+    'Number of consumers that send the data of the queue. Default: `10`.'
+  ),
+  queue_size: nullable(
+    schema.number(),
+    'Maximum size of the queue, in the unit of `sizer`. Default: `1000`, or `50000000` on the managed OTLP endpoint when `sizer` is `bytes`.'
+  ),
+  sizer: schema.maybe(
+    schema.oneOf([schema.literal('requests'), schema.literal('items'), schema.literal('bytes')], {
+      meta: {
+        description:
+          'Unit of `queue_size`. Default: `requests`, or `bytes` on the managed OTLP endpoint.',
+      },
+    })
+  ),
+  wait_for_result: schema.maybe(
+    schema.boolean({
+      meta: {
+        description:
+          'Whether incoming requests are blocked until they are processed. Default: `false`.',
+      },
+    })
+  ),
+  block_on_overflow: schema.maybe(
+    schema.boolean({
+      meta: {
+        description:
+          'Whether incoming requests are blocked when the queue is full, instead of rejected. Default: `false`, or `true` on the managed OTLP endpoint.',
+      },
+    })
+  ),
+  batch: nullable(
+    schema.object({
+      flush_timeout: nullable(
+        schema.string({ maxLength: 64 }),
+        'Time after which a batch is sent, whatever its size. Default: `200ms`, or `1s` on the managed OTLP endpoint.'
+      ),
+      min_size: nullable(
+        schema.number(),
+        'Minimum size of a batch, in the unit of the batch `sizer`. Default: `8192`, or `1000000` on the managed OTLP endpoint.'
+      ),
+      max_size: nullable(
+        schema.number(),
+        'Maximum size of a batch, `0` for no maximum. Default: `0`, or `4000000` on the managed OTLP endpoint.'
+      ),
+      sizer: schema.maybe(
+        schema.oneOf([schema.literal('items'), schema.literal('bytes')], {
+          meta: {
+            description:
+              'Unit of the batch sizes. Default: the unit of the queue, `items` for a queue that counts requests, or `bytes` on the managed OTLP endpoint.',
+          },
+        })
+      ),
+      partition: nullable(
+        schema.object({
+          metadata_keys: nullable(
+            schema.arrayOf(schema.string({ maxLength: 256 }), { maxSize: 100 }),
+            'Client metadata keys used to batch data separately.'
+          ),
+        }),
+        'Batches data separately by client metadata.'
+      ),
+    }),
+    'Batching of the queue. An empty object batches with the defaults. Set to `null` to turn batching off.'
   ),
 });
 
@@ -652,7 +719,10 @@ const OtlpExporterBaseSchema = {
   ),
   timeout: schema.maybe(schema.oneOf([schema.literal(null), schema.string({ maxLength: 64 })])),
   tls: schema.maybe(schema.oneOf([schema.literal(null), OtlpExporterTlsSchema])),
-  sending_queue: schema.maybe(schema.oneOf([schema.literal(null), OtlpExporterSendingQueueSchema])),
+  sending_queue: nullable(
+    OtlpExporterSendingQueueSchema,
+    'The sending queue of the exporter. Set to `null` to use the collector defaults for the whole queue. In an update, a setting that is left out keeps its stored value, and a setting that accepts `null` is reset to its default when set to `null`. To change `enabled`, `sizer`, `wait_for_result`, `block_on_overflow` or `batch.sizer`, send the value you want. On the managed OTLP endpoint, a setting that is reset, or that has no value, gets the Elastic default. Set `batch` to `null` to turn batching off.'
+  ),
   retry_on_failure: schema.maybe(schema.oneOf([schema.literal(null), OtlpExporterRetrySchema])),
 };
 
@@ -806,36 +876,131 @@ const OtlpCustomAuthHeaderSchema = schema.object(
   { meta: { id: 'otlp_custom_auth_header' } }
 );
 
+// the Azure authentication of the OTLP output was added in this version
+const OTLP_AZURE_AUTH_AVAILABILITY = { since: '9.7.0', stability: 'stable' } as const;
+
+// a token is issued for a single resource: a managed identity requires exactly one scope, and
+// Microsoft Entra ID rejects a client credentials request for several resources
+const OTLP_AZURE_SCOPES_MAX_SIZE = 1;
+
+const OtlpAzureAuthSchema = schema.object(
+  {
+    type: schema.literal(otlpAuthType.Azure),
+    azure_auth_method: schema.oneOf(
+      [
+        schema.literal(otlpAzureAuthMethod.ManagedIdentity),
+        schema.literal(otlpAzureAuthMethod.ServicePrincipal),
+      ],
+      {
+        meta: {
+          description:
+            'How the collector gets the Microsoft Entra ID token: `managed_identity` uses the managed identity of the Azure resource the agent runs on, `service_principal` uses an application registration and its client secret, set in `secrets.auth.azure_client_secret`.',
+          availability: OTLP_AZURE_AUTH_AVAILABILITY,
+        },
+      }
+    ),
+    client_id: schema.maybe(
+      schema.string({
+        minLength: 1,
+        maxLength: OTLP_AZURE_ID_MAX_LENGTH,
+        meta: {
+          description:
+            'Client ID of the service principal. Required when `azure_auth_method` is `service_principal`. For `managed_identity`, the client ID of a user-assigned identity; omit it to use the system-assigned identity.',
+          availability: OTLP_AZURE_AUTH_AVAILABILITY,
+        },
+      })
+    ),
+    tenant_id: schema.maybe(
+      schema.string({
+        minLength: 1,
+        maxLength: OTLP_AZURE_ID_MAX_LENGTH,
+        meta: {
+          description:
+            'Microsoft Entra tenant of the service principal (tenant ID or domain name). Required when `azure_auth_method` is `service_principal`. Not accepted for `managed_identity`.',
+          availability: OTLP_AZURE_AUTH_AVAILABILITY,
+        },
+      })
+    ),
+    scopes: schema.maybe(
+      schema.arrayOf(
+        schema.string({
+          minLength: 1,
+          maxLength: OTLP_AZURE_SCOPE_MAX_LENGTH,
+          // the scope is published as it is: a blank one cannot get a token
+          validate: (scope) => (scope.trim() ? undefined : 'scope cannot be blank'),
+        }),
+        {
+          minSize: 1,
+          maxSize: OTLP_AZURE_SCOPES_MAX_SIZE,
+          meta: {
+            description:
+              'The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.',
+            availability: OTLP_AZURE_AUTH_AVAILABILITY,
+          },
+        }
+      )
+    ),
+  },
+  { meta: { id: 'otlp_azure_auth' } }
+);
+
 /**
  * How the OTLP output authenticates with an endpoint that is not the managed OTLP endpoint. The
- * credential is in `secrets.auth.credential`, it is placed verbatim in the header.
+ * credential of the header types is in `secrets.auth.credential`, it is placed verbatim in the
+ * header.
  */
 const OtlpAuthSchema = schema.discriminatedUnion('type', [
   OtlpAuthHeaderSchema,
   OtlpCustomAuthHeaderSchema,
+  OtlpAzureAuthSchema,
 ]);
 
 // the response schema allows unknown keys: it has its own ids, as the exporter ones
 const OtlpAuthResponseSchema = schema.discriminatedUnion('type', [
   OtlpAuthHeaderSchema.extends({}, { meta: { id: 'otlp_response_auth_header' } }),
   OtlpCustomAuthHeaderSchema.extends({}, { meta: { id: 'otlp_response_custom_auth_header' } }),
+  OtlpAzureAuthSchema.extends({}, { meta: { id: 'otlp_response_azure_auth' } }),
 ]);
 
 // the credential is sent in a single header: it is bounded to what servers accept for a header
 // a reference is the id of the secret document, bounded as Elasticsearch bounds document ids
 const SECRET_REFERENCE_MAX_LENGTH = 512;
 
+const OtlpAuthSecretReferenceSchema = schema.object({
+  id: schema.string({ minLength: 1, maxLength: SECRET_REFERENCE_MAX_LENGTH }),
+  hash: schema.maybe(schema.string({ maxLength: SECRET_REFERENCE_MAX_LENGTH })),
+});
+const OtlpAuthSecretValueSchema = schema.string({
+  minLength: 1,
+  maxLength: OTLP_AUTH_CREDENTIAL_MAX_LENGTH,
+});
+
 const OtlpAuthCredentialSchema = schema.oneOf([
-  schema.object({
-    id: schema.string({ minLength: 1, maxLength: SECRET_REFERENCE_MAX_LENGTH }),
-    hash: schema.maybe(schema.string({ maxLength: SECRET_REFERENCE_MAX_LENGTH })),
-  }),
-  schema.string({ minLength: 1, maxLength: OTLP_AUTH_CREDENTIAL_MAX_LENGTH }),
+  OtlpAuthSecretReferenceSchema,
+  OtlpAuthSecretValueSchema,
 ]);
+
+const OTLP_AZURE_CLIENT_SECRET_DESCRIPTION =
+  'The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.';
+
+const OtlpAzureClientSecretSchema = schema.oneOf(
+  [OtlpAuthSecretReferenceSchema, OtlpAuthSecretValueSchema],
+  {
+    meta: {
+      description: OTLP_AZURE_CLIENT_SECRET_DESCRIPTION,
+      availability: OTLP_AZURE_AUTH_AVAILABILITY,
+    },
+  }
+);
 
 const OtlpSecretsSchema = schema.maybe(
   schema.object({
-    auth: schema.maybe(schema.object({ credential: schema.maybe(OtlpAuthCredentialSchema) })),
+    auth: schema.maybe(
+      schema.object({
+        credential: schema.maybe(OtlpAuthCredentialSchema),
+        azure_client_secret: schema.maybe(OtlpAzureClientSecretSchema),
+      })
+    ),
     otlp_exporter: schema.maybe(
       schema.object({
         tls: schema.maybe(
@@ -859,6 +1024,17 @@ const OtlpUpdateSecretsSchema = schema.maybe(
     auth: schema.maybe(
       schema.object({
         credential: schema.maybe(schema.oneOf([schema.literal(null), OtlpAuthCredentialSchema])),
+        azure_client_secret: schema.maybe(
+          schema.oneOf(
+            [schema.literal(null), OtlpAuthSecretReferenceSchema, OtlpAuthSecretValueSchema],
+            {
+              meta: {
+                description: `${OTLP_AZURE_CLIENT_SECRET_DESCRIPTION} On update, \`null\` removes the stored secret.`,
+                availability: OTLP_AZURE_AUTH_AVAILABILITY,
+              },
+            }
+          )
+        ),
       })
     ),
     otlp_exporter: schema.maybe(
@@ -880,7 +1056,7 @@ const OtlpUpdateSecretsSchema = schema.maybe(
 );
 
 const OTLP_AUTH_DESCRIPTION =
-  'How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.';
+  'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.';
 
 export const OtlpSchema = {
   ...BaseSchema,

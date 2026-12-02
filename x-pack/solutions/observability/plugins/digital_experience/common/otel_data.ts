@@ -23,6 +23,19 @@ export const ENVIRONMENT_FIELDS: readonly string[] = [
 export const OTEL_LOGS_INDEX = 'logs-*.otel-*';
 export const OTEL_TRACES_INDEX = 'traces-*.otel-*';
 
+/**
+ * The session replay records, which `OTEL_LOGS_INDEX` matches too (see `EVENT_REPLAY_EVENT`).
+ */
+export const OTEL_REPLAY_LOGS_INDEX = 'logs-rum.replay.otel-*';
+
+/**
+ * The logs without the replay records, for a query that counts what users did: a replay record
+ * carries the session's id and application but not its sampling rate, so it would count the
+ * session once more as one recorded in full, and outnumbers the telemetry by orders of magnitude.
+ * The `-` leaves an index out of an ES|QL `FROM`.
+ */
+export const OTEL_TELEMETRY_LOGS_INDEX = `${OTEL_LOGS_INDEX},-${OTEL_REPLAY_LOGS_INDEX}`;
+
 /** `telemetry.sdk.language` of the browser SDKs; the OTel indices also hold backend services. */
 export const BROWSER_SDK_LANGUAGE = 'webjs';
 
@@ -53,6 +66,21 @@ export type MobilePlatform = keyof typeof MOBILE_OS_NAMES;
 export const CRASH_EVENTS = ['app.crash', 'crash'] as const;
 /** Taps, as EDOT React Native records them. */
 export const EVENT_WIDGET_CLICK = 'app.widget.click';
+/** Taps outside any widget, as EDOT Android records them. */
+export const EVENT_SCREEN_CLICK = 'app.screen.click';
+/** EDOT Android's span of a screen shown. */
+export const SCREEN_LOAD_SPAN = 'elastic.app.screen.load';
+export const APP_SCREEN_NAME = 'app.screen.name';
+export const APP_WIDGET_NAME = 'app.widget.name';
+export const APP_WIDGET_ID = 'app.widget.id';
+/** A log record's text and level, in the OTel logs indices. */
+export const OTEL_LOG_BODY = 'body.text';
+export const OTEL_SEVERITY_TEXT = 'severity_text';
+export const OTEL_SEVERITY_NUMBER = 'severity_number';
+/** The lowest OTel severity number of a warning: `WARN` is 13 to 16, then `ERROR` and `FATAL`. */
+export const OTEL_SEVERITY_WARN = 13;
+/** A span's duration in nanoseconds, in the OTel traces indices. */
+export const OTEL_SPAN_DURATION = 'duration';
 /** The instrumentation scope of EDOT iOS view controller spans: one per screen shown. */
 export const VIEW_CONTROLLER_SCOPE = 'UIViewController';
 export const OTEL_SCOPE_NAME = 'scope.name';
@@ -69,12 +97,19 @@ export const attributeField = (name: string): string => `attributes.${name}`;
 /** A resource attribute as stored in the OTel indices, e.g. `resource.attributes.service.name`. */
 export const resourceAttributeField = (name: string): string => `resource.attributes.${name}`;
 
+/**
+ * The low-cardinality route of the page a browser record was written on, like `/products/{slug}`:
+ * EDOT Browser adds it to logs, except to resource timings. `@kbn/apm-types` doesn't name it.
+ */
+export const URL_TEMPLATE = 'url.template';
+
 /** One per install of a mobile app, which `@kbn/apm-types` doesn't name. */
 export const APP_INSTALLATION_ID = 'app.installation.id';
 
 /** Span name in the OTel traces indices; events are named in `event_name` instead. */
 export const OTEL_SPAN_NAME = 'name';
 export const OTEL_SPAN_ID = 'span_id';
+export const OTEL_TRACE_ID = 'trace_id';
 
 export const WEB_VITAL_NAME = 'browser.web_vital.name';
 export const WEB_VITAL_VALUE = 'browser.web_vital.value';
@@ -86,6 +121,7 @@ export const NAVIGATION_TIMING_LOAD_EVENT_END = 'browser.navigation_timing.load_
 export const EVENT_NAVIGATION_TIMING = 'browser.navigation_timing';
 export const EVENT_WEB_VITAL = 'browser.web_vital';
 export const EVENT_EXCEPTION = 'exception';
+/** EDOT Browser's span of a page load, from its navigation start to its load event. */
 export const EVENT_DOCUMENT_LOAD = 'documentLoad';
 export const EVENT_NAVIGATION = 'browser.navigation';
 export const EVENT_CLICK = 'click';
@@ -96,17 +132,30 @@ export const EVENT_RESOURCE_TIMING = 'browser.resource_timing';
  * EDOT Browser frustration signals, one log event per occurrence, timestamped at the first click.
  * Not clicks: the clicks they summarize are `browser.user_action.click` events already.
  */
-export const EVENT_RAGE_CLICK = 'browser.frustration.rage_click';
-export const EVENT_DEAD_CLICK = 'browser.frustration.dead_click';
-export const EVENT_ERROR_CLICK = 'browser.frustration.error_click';
+export const EVENT_RAGE_CLICK = 'elastic.frustration.rage_click';
+export const EVENT_DEAD_CLICK = 'elastic.frustration.dead_click';
+export const EVENT_ERROR_CLICK = 'elastic.frustration.error_click';
 export const FRUSTRATION_EVENTS = [EVENT_RAGE_CLICK, EVENT_DEAD_CLICK, EVENT_ERROR_CLICK] as const;
 
-/** Page loads and in-app navigations, which sessions count as page views. */
-export const PAGE_VIEW_EVENTS = [EVENT_DOCUMENT_LOAD, EVENT_NAVIGATION] as const;
+/**
+ * EDOT Browser session replay records, which share the session and application of the telemetry
+ * and are written to `logs-rum.replay.otel-*`, a match of `OTEL_LOGS_INDEX`. A recording is one
+ * `elastic.replay.event` per rrweb event, so it outnumbers the telemetry of its session by orders
+ * of magnitude, and one `elastic.replay.start` per recorded segment.
+ * Neither is user activity: sessions count only the start records, to know that a replay exists.
+ */
+export const EVENT_REPLAY_EVENT = 'elastic.replay.event';
+export const EVENT_REPLAY_START = 'elastic.replay.start';
+
+/**
+ * Page loads and in-app navigations, which sessions count as page views: EDOT Browser logs
+ * `browser.navigation` for both. Not its `documentLoad` span, which repeats the page load's.
+ */
+export const PAGE_VIEW_EVENTS = [EVENT_NAVIGATION] as const;
 export const CLICK_EVENTS = [EVENT_CLICK, EVENT_USER_ACTION_CLICK] as const;
 
 /** Clicks in a rage click burst. */
-export const FRUSTRATION_CLICK_COUNT = 'browser.frustration.click_count';
+export const FRUSTRATION_CLICK_COUNT = 'elastic.frustration.click_count';
 
 /** Fields of the browser events, not in `@kbn/apm-types`. */
 export const EXCEPTION_STACKTRACE = 'exception.stacktrace';
@@ -136,6 +185,8 @@ export const RESOURCE_TIMING_NEXT_HOP_PROTOCOL = 'browser.resource_timing.next_h
 export const NAVIGATION_TIMING_DOM_CONTENT_LOADED_EVENT_END =
   'browser.navigation_timing.dom_content_loaded_event_end';
 export const BROWSER_CSS_SELECTOR = 'browser.css_selector';
+/** `false` on the `browser.navigation` of a page load, `true` on an in-app navigation. */
+export const BROWSER_NAVIGATION_SAME_DOCUMENT = 'browser.navigation.same_document';
 export const BROWSER_TAG_NAME = 'browser.tag_name';
 
 /** Resource attributes describing the browser, as stored in the OTel indices. */

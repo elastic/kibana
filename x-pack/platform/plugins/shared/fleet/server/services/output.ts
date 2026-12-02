@@ -81,6 +81,9 @@ import {
 
 import type { ValueOf } from '../../common/types';
 import { normalizeHostsForAgents, validateFleetSavedObjectId } from '../../common/services';
+import { getOtlpAuthSecretKey } from '../../common/services/otlp_auth';
+import type { OtlpAuthSecretKey } from '../../common/services/otlp_auth';
+import { omitRemovedOtlpQueueSettings } from '../../common/services/otlp_sending_queue';
 import {
   FleetEncryptedSavedObjectEncryptionKeyRequired,
   OutputInvalidError,
@@ -111,7 +114,7 @@ import { getOutputSecretFields } from './outputs/secret_fields';
 import {
   omitRemovedOtlpAuthSettings,
   validateOtlpAuth,
-  validateOtlpAuthCredential,
+  validateOtlpAuthSecrets,
   withRemovedOtlpAuthSettings,
   withTrimmedOtlpAuthCredential,
 } from './outputs/otlp_auth';
@@ -134,6 +137,7 @@ import {
   validateOutputSslPaths,
   ensureNoDuplicateSecrets,
   validateKafkaAuthMethods,
+  validateOtlpTlsCertificatesHaveNoPrivateKey,
   validateOutputServerless,
 } from './outputs/validators';
 
@@ -141,7 +145,11 @@ import {
   canEnableSyncIntegrations,
   createOrUpdateFleetSyncedIntegrationsIndex,
 } from './setup/fleet_synced_integrations';
-import { applyManagedOtlpDefaults } from './utils/managed_otlp';
+import {
+  applyManagedOtlpDefaults,
+  getOtlpExporterUpdate,
+  validateOtlpSendingQueueSizes,
+} from './utils/managed_otlp';
 import { assertPrivilegesInSpaces } from './security/assert_privileges_in_spaces';
 
 type Nullable<T> = { [P in keyof T]: T[P] | null };
@@ -193,7 +201,7 @@ export function withRemovedOtlpHeaders(
 /**
  * The exporter an output has once an update is saved. The update is merged into the saved
  * exporter, unless it changes the protocol: the settings of the previous protocol are removed,
- * the shared headers are kept.
+ * the headers and TLS settings, shared by both protocols, are kept.
  */
 function getMergedOtlpExporter(
   update: OtlpExporterConfig | undefined,
@@ -205,10 +213,18 @@ function getMergedOtlpExporter(
   // headers replace the stored ones, which are kept when they are left out, also by an update
   // that changes the protocol: they are shared by both protocols
   const headers = update.headers !== undefined ? update.headers : stored?.headers;
+  // the TLS settings are shared by both protocols too, and the saved object merges them key by
+  // key: `null` clears them
+  const tls =
+    update.tls === undefined
+      ? stored?.tls
+      : update.tls === null
+        ? undefined
+        : { ...stored?.tls, ...update.tls };
   if (!stored || update.protocol !== stored.protocol) {
-    return { ...update, headers } as Partial<OtlpExporterConfig>;
+    return { ...update, headers, tls } as Partial<OtlpExporterConfig>;
   }
-  return { ...stored, ...update, headers } as Partial<OtlpExporterConfig>;
+  return { ...stored, ...update, headers, tls } as Partial<OtlpExporterConfig>;
 }
 
 /** Drops the headers that an update removed, which the saved object keeps as `null`. */
@@ -226,6 +242,20 @@ function omitRemovedOtlpHeaders(
   );
 
   return { ...exporter, headers: storedHeaders };
+}
+
+// the settings that an update removed are kept as `null` by the saved object update
+function omitRemovedOtlpQueueSettingsOfExporter<T extends { sending_queue?: unknown }>(
+  exporter: T
+): T {
+  return exporter.sending_queue
+    ? {
+        ...exporter,
+        sending_queue: omitRemovedOtlpQueueSettings(
+          exporter.sending_queue as Parameters<typeof omitRemovedOtlpQueueSettings>[0]
+        ),
+      }
+    : exporter;
 }
 
 export function outputSavedObjectToOutput(so: SavedObject<OutputSOAttributes>): Output {
@@ -262,7 +292,9 @@ export function outputSavedObjectToOutput(so: SavedObject<OutputSOAttributes>): 
     return {
       ...attributes,
       ...(attributes.otlp_exporter && {
-        otlp_exporter: omitRemovedOtlpHeaders(attributes.otlp_exporter),
+        otlp_exporter: omitRemovedOtlpQueueSettingsOfExporter(
+          omitRemovedOtlpHeaders(attributes.otlp_exporter)
+        ),
       }),
       ...(storedAuth && { auth: storedAuth }),
       id: outputId ?? so.id,
@@ -581,6 +613,20 @@ async function remoteSyncIntegrationsCheck(
 const OTLP_AUTH_REQUIRES_SECRET_STORAGE_MESSAGE =
   'auth of an OTLP output requires secret storage to be enabled, its credential is only stored as a secret';
 
+const OTLP_TLS_SECRETS_REQUIRE_SECRET_STORAGE_MESSAGE =
+  'secrets.otlp_exporter.tls of an OTLP output requires secret storage to be enabled, the TLS credentials are only stored as secrets';
+
+/**
+ * Whether the output sets a TLS credential of the OTLP exporter. A `null` credential removes a
+ * stored one, which does not need secret storage.
+ */
+const hasOtlpTlsSecretValue = (secrets: NewOtlpOutput['secrets']): boolean => {
+  const tls = secrets?.otlp_exporter?.tls;
+  return [tls?.key_pem, tls?.tpm?.owner_auth, tls?.tpm?.auth].some(
+    (secret) => secret !== undefined && secret !== null
+  );
+};
+
 class OutputService {
   private get soClient() {
     return appContextService.getInternalUserSOClient();
@@ -825,7 +871,7 @@ class OutputService {
     if (isOtlpOutput(output)) {
       const otlpOutput = withTrimmedOtlpAuthCredential(output);
       // a new output has no credential yet: it can only be sent as a value
-      validateOtlpAuthCredential(otlpOutput.secrets?.auth?.credential);
+      validateOtlpAuthSecrets(otlpOutput.secrets);
       output = otlpOutput;
     }
 
@@ -843,11 +889,15 @@ class OutputService {
         ('is_preconfigured' in output && output.is_preconfigured)) ??
       false;
     this._runOutputValidators(output, isPreconfigured);
+    // not only a warning for preconfigured outputs: the key would be stored and returned in plain
+    // text (preconfiguration skips such an output before it gets here)
+    validateOtlpTlsCertificatesHaveNoPrivateKey(output);
 
     if (isOtlpOutput(output)) {
       validateOtlpAuth({
         auth: output.auth,
         hasCredential: !!output.secrets?.auth?.credential,
+        hasAzureClientSecret: !!output.secrets?.auth?.azure_client_secret,
         exporter: output.otlp_exporter,
       });
     }
@@ -1000,6 +1050,10 @@ class OutputService {
 
     if (output.type === outputType.Otlp && data.type === outputType.Otlp) {
       data.otlp_exporter = applyManagedOtlpDefaults(data.otlp_exporter);
+      validateOtlpSendingQueueSizes({
+        queue: data.otlp_exporter.sending_queue,
+        fromPreconfiguration: !!options?.fromPreconfiguration,
+      });
     }
 
     await remoteSyncIntegrationsCheck(esClient, output);
@@ -1010,6 +1064,10 @@ class OutputService {
     const secretStorageEnabled = await isOutputSecretStorageEnabled(esClient, soClient);
     if (isOtlpOutput(output) && output.auth && !secretStorageEnabled) {
       throw new OutputInvalidError(OTLP_AUTH_REQUIRES_SECRET_STORAGE_MESSAGE);
+    }
+    // without secret storage the TLS credentials would be dropped: they have no plain text field
+    if (isOtlpOutput(output) && hasOtlpTlsSecretValue(output.secrets) && !secretStorageEnabled) {
+      throw new OutputInvalidError(OTLP_TLS_SECRETS_REQUIRE_SECRET_STORAGE_MESSAGE);
     }
     if (secretStorageEnabled) {
       const { output: outputWithSecrets } = await extractAndWriteOutputSecrets({
@@ -1361,10 +1419,10 @@ class OutputService {
 
     if (mergedType === outputType.Otlp) {
       data = withTrimmedOtlpAuthCredential(data);
-      // checked before the saved credential is added to the update
-      validateOtlpAuthCredential(
-        (data as Partial<NewOtlpOutput>).secrets?.auth?.credential,
-        isOtlpOutput(originalOutput) ? originalOutput.secrets?.auth?.credential : undefined
+      // checked before the saved credentials are added to the update
+      validateOtlpAuthSecrets(
+        (data as Partial<NewOtlpOutput>).secrets,
+        isOtlpOutput(originalOutput) ? originalOutput.secrets : undefined
       );
     }
 
@@ -1428,11 +1486,20 @@ class OutputService {
           } as UpdateTypedOutput)
         : typedFullUpdateData;
     this._runOutputValidators(validatedData, isPreconfigured, keptAuthMethods);
+    validateOtlpTlsCertificatesHaveNoPrivateKey(validatedData);
 
     if (mergedType === outputType.Otlp) {
       this._validateOtlpAuthUpdate(data as Partial<NewOtlpOutput>, originalOutput, {
         secretStorageEnabled,
       });
+      // secret storage cannot be turned off once on, so a saved output has no TLS credential to
+      // keep without it: only the credentials of the update need checking
+      if (
+        !secretStorageEnabled &&
+        hasOtlpTlsSecretValue((data as Partial<NewOtlpOutput>).secrets)
+      ) {
+        throw new OutputInvalidError(OTLP_TLS_SECRETS_REQUIRE_SECRET_STORAGE_MESSAGE);
+      }
     }
 
     // type is always defined here after merging; ssl/secrets/id omitted at runtime but allowed on the type.
@@ -1699,7 +1766,11 @@ class OutputService {
     }
 
     if (isOtlpOutput(updateData) && updateData.otlp_exporter) {
-      updateData.otlp_exporter = applyManagedOtlpDefaults(updateData.otlp_exporter);
+      updateData.otlp_exporter = getOtlpExporterUpdate({
+        update: updateData.otlp_exporter,
+        stored: isOtlpOutput(originalOutput) ? originalOutput.otlp_exporter : undefined,
+        fromPreconfiguration,
+      });
     }
 
     if (isOtlpOutput(updateData) && isOtlpOutput(originalOutput) && updateData.auth) {
@@ -2071,17 +2142,20 @@ class OutputService {
       throw new OutputInvalidError(OTLP_AUTH_REQUIRES_SECRET_STORAGE_MESSAGE);
     }
 
-    // `auth: null` removes the credential with the authentication
-    const credential =
-      data.secrets?.auth && 'credential' in data.secrets.auth
-        ? data.secrets.auth.credential
-        : auth
-        ? original?.secrets?.auth?.credential
-        : undefined;
+    // `auth: null` removes the credentials with the authentication, and an authentication that
+    // does not use a saved credential removes it too
+    const secretKey = getOtlpAuthSecretKey(auth);
+    const getSecret = (key: OtlpAuthSecretKey) =>
+      data.secrets?.auth && key in data.secrets.auth
+        ? data.secrets.auth[key]
+        : secretKey === key
+          ? original?.secrets?.auth?.[key]
+          : undefined;
 
     validateOtlpAuth({
       auth,
-      hasCredential: !!credential,
+      hasCredential: !!getSecret('credential'),
+      hasAzureClientSecret: !!getSecret('azure_client_secret'),
       exporter: getMergedOtlpExporter(data.otlp_exporter, original?.otlp_exporter),
     });
   }
