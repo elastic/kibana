@@ -20,6 +20,7 @@ import {
 } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
+import { AgentSources } from '../../../../entity_analytics/components/ai_security/components/seen_by_cell';
 import { useAiAgentsInventory } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agents';
 import {
   useAgentSessionRecords,
@@ -171,7 +172,10 @@ export const AccountAgent: FC<{ entityId: string; entityName?: string; scopeId: 
                   </span>
                 ),
               },
-              { title: i18n.ACCOUNT_SOURCES, description: row.dataSources.join(', ') || '-' },
+              {
+                title: i18n.ACCOUNT_SOURCES,
+                description: <AgentSources dataSources={row.dataSources} />,
+              },
             ]}
           />
           <EuiSpacer size="l" />

@@ -6,42 +6,30 @@
  */
 
 import React from 'react';
-import { EuiCard, EuiFlexGroup, EuiFlexItem, EuiHealth, EuiIcon, EuiTitle } from '@elastic/eui';
-import type { IconType } from '@elastic/eui';
+import { EuiCard, EuiFlexGroup, EuiFlexItem, EuiHealth, EuiTitle } from '@elastic/eui';
 import { useKibana } from '../../../../common/lib/kibana';
 import type { AiSecuritySource } from '../queries/source_queries';
 import { AI_SECURITY_SOURCES } from '../queries/source_queries';
 import {
   OPEN_INTEGRATION,
   SOURCE_CLAUDE_CODE_ADDS,
-  SOURCE_CLAUDE_CODE_NAME,
   SOURCE_CURSOR_ADDS,
-  SOURCE_CURSOR_NAME,
   SOURCE_ENDPOINT_ADDS,
-  SOURCE_ENDPOINT_NAME,
   SOURCE_NOT_SENDING,
   SOURCE_SENDING,
   SOURCES_TITLE,
 } from '../translations';
-import { getAgentIconType } from './agent_logo';
+import { SourceIcon } from './source_badge';
+import { SOURCE_CONFIG } from './source_badge_config';
 
 export const INTEGRATION_CARDS_TEST_ID = 'aiSecurityIntegrationCards';
 
-/** The package name is the one Fleet knows the integration by, so its page is at `detail/<name>`. */
-const SOURCES: Readonly<Record<AiSecuritySource, { name: string; adds: string; icon: IconType }>> =
-  {
-    endpoint: { name: SOURCE_ENDPOINT_NAME, adds: SOURCE_ENDPOINT_ADDS, icon: 'logoSecurity' },
-    claude_code: {
-      name: SOURCE_CLAUDE_CODE_NAME,
-      adds: SOURCE_CLAUDE_CODE_ADDS,
-      icon: getAgentIconType('claude_code'),
-    },
-    cursor: {
-      name: SOURCE_CURSOR_NAME,
-      adds: SOURCE_CURSOR_ADDS,
-      icon: getAgentIconType('cursor'),
-    },
-  };
+/** What each source adds. The package name is the one Fleet knows the integration by, so its page is at `detail/<name>`. */
+const SOURCE_ADDS: Readonly<Record<AiSecuritySource, string>> = {
+  endpoint: SOURCE_ENDPOINT_ADDS,
+  claude_code: SOURCE_CLAUDE_CODE_ADDS,
+  cursor: SOURCE_CURSOR_ADDS,
+};
 
 export interface IntegrationCardsProps {
   /** Whether each source sent data to this space. A source not in the map hasn't been read. */
@@ -58,7 +46,8 @@ export const IntegrationCards = ({ sendingData }: IntegrationCardsProps) => {
       </EuiTitle>
       <EuiFlexGroup gutterSize="m" wrap responsive={false} css={{ marginTop: 8 }}>
         {AI_SECURITY_SOURCES.map((source) => {
-          const { name, adds, icon } = SOURCES[source];
+          const { name } = SOURCE_CONFIG[source];
+          const adds = SOURCE_ADDS[source];
           const sending = sendingData.get(source);
           return (
             <EuiFlexItem key={source} css={{ minWidth: 260 }}>
@@ -66,7 +55,7 @@ export const IntegrationCards = ({ sendingData }: IntegrationCardsProps) => {
                 textAlign="left"
                 titleSize="xs"
                 hasBorder
-                icon={<EuiIcon type={icon} size="l" aria-hidden={true} />}
+                icon={<SourceIcon source={source} size="l" />}
                 title={name}
                 description={adds}
                 href={application.getUrlForApp('integrations', {

@@ -166,17 +166,9 @@ export const COLUMN_SEEN_BY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.seenBy',
   { defaultMessage: 'Seen by' }
 );
-export const SEEN_BY_DEFEND = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.defend',
-  { defaultMessage: 'Elastic Defend' }
-);
 export const SEEN_BY_OSQUERY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.osquery',
   { defaultMessage: 'osquery' }
-);
-export const SEEN_BY_CLAUDE_CODE = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.claudeCode',
-  { defaultMessage: 'Claude Code telemetry' }
 );
 export const MACHINE_COUNT = (count: number) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.machineCount', {
