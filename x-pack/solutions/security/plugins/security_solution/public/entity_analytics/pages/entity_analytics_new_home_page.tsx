@@ -458,7 +458,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         openEntityAlertsInsights({
           entityType,
           value:
-            entityType === SecurityEntityType.generic ? entity.entityId : entity.entityName ?? '',
+            entityType === SecurityEntityType.generic ? entity.entityId : (entity.entityName ?? ''),
           entityId: entity.entityId,
           scopeId,
           mode: getEntityViewMode(rowMode),
@@ -521,6 +521,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
           entityId: entity.entityId,
           entityName: entity.entityName ?? '',
           scopeId,
+          entryPoint: 'entity_data_grid',
           onShowEntity: ({ engineType, entityId: relatedId, entityName: relatedName }) => {
             openEntityFlyout({
               engineType,

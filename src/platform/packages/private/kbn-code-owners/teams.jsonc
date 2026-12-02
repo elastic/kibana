@@ -143,6 +143,13 @@
     }
   },
   {
+    "id": "docs-engineering",
+    "name": "Docs Engineering",
+    "github": {
+      "team": "elastic/docs-engineering"
+    }
+  },
+  {
     "id": "eui",
     "name": "Eui",
     "github": {
@@ -196,21 +203,6 @@
       "team": "elastic/kibana-accessibility",
       "label": "Project:Accessibility"
     }
-  },
-  {
-    "id": "cases",
-    "name": "Cases",
-    "areas": [
-      "security"
-    ],
-    "github": {
-      "team": "elastic/kibana-cases",
-      "label": "Team:Cases"
-    },
-    "responsibilities": [
-      "Security Solution specific connectors",
-      "Security Solution Cases"
-    ]
   },
   {
     "id": "kibana-cloud-security-posture",
@@ -910,16 +902,6 @@
     "name": "Security Ml",
     "github": {
       "team": "elastic/security-ml"
-    }
-  },
-  {
-    "id": "security-pds-deployment",
-    "name": "Security Pds Deployment",
-    "areas": [
-      "security"
-    ],
-    "github": {
-      "team": "elastic/security-pds-deployment"
     }
   },
   {

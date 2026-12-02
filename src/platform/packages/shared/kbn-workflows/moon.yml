@@ -28,6 +28,9 @@ dependsOn:
   - '@kbn/std'
   - '@kbn/core-user-profile-common'
   - '@kbn/core-user-settings-types'
+  - '@kbn/picomatcher'
+  - '@kbn/repo-packages'
+  - '@kbn/oxfmt'
 tags:
   - shared-common
   - package

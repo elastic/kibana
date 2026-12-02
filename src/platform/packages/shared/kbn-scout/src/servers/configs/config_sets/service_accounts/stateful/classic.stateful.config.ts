@@ -32,6 +32,8 @@ export const servers: ScoutServerConfig = {
     serverArgs: [
       ...defaultConfig.kbnTestServer.serverArgs,
       ...serviceAccountsServerArgs,
+      // Workflow pages run as a service account, so their API tests live in this config set.
+      '--workflowsManagement.pages.enabled=true',
       // The audit log is shared by every spec in this config set, so audit specs match events by
       // the unique account or workload they create.
       ...securityAuditServerArgs,
@@ -44,7 +46,7 @@ export const servers: ScoutServerConfig = {
       // Buffers server EBT events so specs can read what an execution reported.
       `--plugin-path=${resolve(
         REPO_ROOT,
-        'src/platform/test/analytics/plugins/analytics_ftr_helpers'
+        'src/platform/test_plugins/analytics/analytics_ftr_helpers'
       )}`,
     ],
   },

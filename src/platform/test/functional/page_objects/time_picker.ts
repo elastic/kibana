@@ -56,6 +56,30 @@ export class TimePickerPageObject extends FtrService {
   }
 
   /**
+   * Converts a date string typed into the picker to the ISO string Kibana
+   * stores in the URL, parsing it in the configured timezone so it matches what
+   * the picker itself produces. Falls back to moment's auto-detection so
+   * callers can pass dates in any format (e.g. a custom `dateFormat`).
+   */
+  private toIsoInTimezone(value: string, timezone: string): string {
+    const parsed = moment.tz(value, TimePickerPageObject.LEGACY_DATE_FORMAT, true, timezone);
+    return (parsed.isValid() ? parsed : moment.tz(value, timezone)).toISOString();
+  }
+
+  /**
+   * The `_g` time segment Kibana writes to the URL once an absolute range has
+   * been committed, used both to skip redundant work and to confirm that an
+   * apply click actually landed.
+   */
+  private async getGlobalTimeUrlSegment(fromTime: string, toTime: string): Promise<string> {
+    const timezone = await this.getConfiguredTimezone();
+    return `time:(from:'${this.toIsoInTimezone(fromTime, timezone)}',to:'${this.toIsoInTimezone(
+      toTime,
+      timezone
+    )}'`;
+  }
+
+  /**
    * Detects whether the page is using the new DateRangePicker or the legacy
    * EuiSuperDatePicker. Not cached because different apps may use different
    * picker variants within the same test suite.
@@ -252,24 +276,26 @@ export class TimePickerPageObject extends FtrService {
    * @param {Boolean} force time picker force update, default is false
    */
   public async setAbsoluteRange(fromTime: string, toTime: string, force = false) {
-    if (!force) {
-      const currentUrl = decodeURI(await this.browser.getCurrentUrl());
-      const DEFAULT_DATE_FORMAT = 'MMM D, YYYY @ HH:mm:ss.SSS';
-      const startMoment = moment.utc(fromTime, DEFAULT_DATE_FORMAT).toISOString();
-      const endMoment = moment.utc(toTime, DEFAULT_DATE_FORMAT).toISOString();
-      if (currentUrl.includes(`time:(from:'${startMoment}',to:'${endMoment}'`)) {
-        this.log.debug(
-          `We already have the desired start (${fromTime}) and end (${toTime}) in the URL, returning from setAbsoluteRange`
-        );
-        return;
-      }
+    const expectedTimeInUrl = await this.getGlobalTimeUrlSegment(fromTime, toTime);
+    const currentUrl = decodeURI(await this.browser.getCurrentUrl());
+    if (!force && currentUrl.includes(expectedTimeInUrl)) {
+      this.log.debug(
+        `We already have the desired start (${fromTime}) and end (${toTime}) in the URL, returning from setAbsoluteRange`
+      );
+      return;
     }
     this.log.debug(`Setting absolute range to ${fromTime} to ${toTime}`);
 
     if (await this.isNewDateRangePicker()) {
       await this.setAbsoluteRangeNewPicker(fromTime, toTime);
     } else {
-      await this.setAbsoluteRangeLegacyPicker(fromTime, toTime);
+      // Neither a forced re-apply nor an app that keeps global time out of the
+      // URL (hashed `_g`, embedded pickers) leaves a committed value to wait on.
+      await this.setAbsoluteRangeLegacyPicker(
+        fromTime,
+        toTime,
+        !force && currentUrl.includes('time:(') ? expectedTimeInUrl : undefined
+      );
     }
 
     await this.header.awaitGlobalLoadingIndicatorHidden();
@@ -281,14 +307,8 @@ export class TimePickerPageObject extends FtrService {
     // contain ISO strings. Convert the expected start time to ISO for matching,
     // using the configured timezone so it matches what the picker's parser produces.
     const tz = await this.getConfiguredTimezone();
-    // Try the legacy format first; fall back to moment's auto-detection
-    // so callers can pass dates in any format (e.g. custom dateFormat).
-    const parsedFrom = moment.tz(fromTime, TimePickerPageObject.LEGACY_DATE_FORMAT, true, tz);
-    const parsedTo = moment.tz(toTime, TimePickerPageObject.LEGACY_DATE_FORMAT, true, tz);
-    const expectedFromISO = (
-      parsedFrom.isValid() ? parsedFrom : moment.tz(fromTime, tz)
-    ).toISOString();
-    const expectedToISO = (parsedTo.isValid() ? parsedTo : moment.tz(toTime, tz)).toISOString();
+    const expectedFromISO = this.toIsoInTimezone(fromTime, tz);
+    const expectedToISO = this.toIsoInTimezone(toTime, tz);
     await this.retry.waitFor(`date range to be set to ${rangeText}`, async () => {
       // Tooltips can sometimes hide the picker, so move mouse directly to it instead of direct click
       const picker = await this.testSubjects.find('dateRangePickerControlButton');
@@ -329,7 +349,11 @@ export class TimePickerPageObject extends FtrService {
     await this.browser.pressKeys(this.browser.keys.ESCAPE);
   }
 
-  private async setAbsoluteRangeLegacyPicker(fromTime: string, toTime: string) {
+  private async setAbsoluteRangeLegacyPicker(
+    fromTime: string,
+    toTime: string,
+    expectedTimeInUrl?: string
+  ) {
     // set to time
     await this.retry.waitFor(`endDate is set to ${toTime}`, async () => {
       await this.showStartEndTimes();
@@ -377,6 +401,28 @@ export class TimePickerPageObject extends FtrService {
     }
     // The picker re-renders as its date popover closes, so a bare resolve-and-click can be swallowed.
     await this.testSubjects.clickWhenNotDisabled(submitButton);
+
+    if (!expectedTimeInUrl) {
+      return;
+    }
+
+    // A click racing a consumer that disables the button (ML feeds its in-flight
+    // HTTP count into the picker) is dropped silently; re-applying is idempotent.
+    await this.retry.tryForTime(
+      20_000,
+      async () => {
+        const currentUrl = decodeURI(await this.browser.getCurrentUrl());
+        if (!currentUrl.includes(expectedTimeInUrl)) {
+          throw new Error(
+            `Applying the absolute range ${fromTime} to ${toTime} did not commit it: expected the URL to contain "${expectedTimeInUrl}", got "${currentUrl}"`
+          );
+        }
+      },
+      async () => {
+        await this.testSubjects.clickWhenNotDisabled(submitButton);
+      },
+      1_000
+    );
   }
 
   public async isOff() {
@@ -400,8 +446,7 @@ export class TimePickerPageObject extends FtrService {
   }
 
   private async getRefreshConfigNewPicker() {
-    // Open popover → navigate to Settings panel
-    await this.openNewPickerSettingsPanel();
+    await this.openNewPickerAutoRefreshPanel();
 
     const interval = await this.testSubjects.getAttribute(
       'dateRangePickerAutoRefreshIntervalCount',
@@ -425,7 +470,7 @@ export class TimePickerPageObject extends FtrService {
       'aria-checked'
     );
 
-    await this.closeNewPickerSettingsPanel();
+    await this.closeNewPickerAutoRefreshPanel();
 
     return {
       interval,
@@ -472,42 +517,24 @@ export class TimePickerPageObject extends FtrService {
   }
 
   /**
-   * Opens the DateRangePicker settings panel by clicking the control button,
-   * then navigating to the settings sub-panel.
+   * Opens the DateRangePicker Auto-refresh sub-panel by clicking the control
+   * button, then the Auto-refresh nav item in the main panel.
    */
-  private async openNewPickerSettingsPanel() {
-    // If the settings panel is already visible, nothing to do.
-    const alreadyOpen = await this.testSubjects.exists('dateRangePickerSettingsPanel');
-    if (alreadyOpen) return;
+  private async openNewPickerAutoRefreshPanel() {
+    if (await this.testSubjects.exists('dateRangePickerAutoRefreshPanel')) return;
 
     await this.testSubjects.click('dateRangePickerControlButton');
     await this.testSubjects.existOrFail('dateRangePickerMainPanel', { timeout: 5000 });
-    await this.testSubjects.click('dateRangePickerSettingsButton');
-    await this.testSubjects.existOrFail('dateRangePickerSettingsPanel', { timeout: 5000 });
+    await this.testSubjects.click('dateRangePickerAutoRefreshNavItem');
+    await this.testSubjects.existOrFail('dateRangePickerAutoRefreshPanel', { timeout: 5000 });
   }
 
   /**
-   * Closes the DateRangePicker after settings-panel interactions and waits for
-   * idle state (control button visible, popover gone, tooltip dismissed).
-   *
-   * `browser.pressKeys(ESCAPE)` sends to `document.body` after focus drifts
-   * away from panel elements (WebDriver behaviour), so it never reaches
-   * `onPanelKeyDown` and the popover stays open. Fix: navigate back to the main
-   * panel via the back button, focus the text input (which is in the control,
-   * not the popover), then press Escape so `onInputKeyDown` fires and calls
-   * `setIsEditing(false)`.
+   * Closes the DateRangePicker from the Auto-refresh sub-panel with its Done
+   * button and waits for idle state (popover gone, tooltip dismissed).
    */
-  private async closeNewPickerSettingsPanel() {
-    // Navigate back from settings sub-panel to main panel if still there.
-    if (await this.testSubjects.exists('dateRangePickerSubPanelBackButton')) {
-      await this.testSubjects.click('dateRangePickerSubPanelBackButton');
-      await this.testSubjects.existOrFail('dateRangePickerMainPanel', { timeout: 3000 });
-    }
-    // Focus the text input (always visible in editing mode) and press Escape.
-    // onInputKeyDown handles Escape → setIsEditing(false) → popover closes.
-    await this.testSubjects.click('dateRangePickerInput');
-    await this.browser.pressKeys(this.browser.keys.ESCAPE);
-    // Wait for popover to close and button to reappear.
+  private async closeNewPickerAutoRefreshPanel() {
+    await this.testSubjects.click('dateRangePickerAutoRefreshDoneButton');
     await this.testSubjects.missingOrFail('dateRangePickerPopoverPanel', { timeout: 5000 });
     // Blur the control button to dismiss the EuiToolTip that appears when it regains focus.
     await this.browser.pressKeys(this.browser.keys.ESCAPE);
@@ -648,7 +675,7 @@ export class TimePickerPageObject extends FtrService {
   }
 
   private async startAutoRefreshNewPicker(intervalS = 3) {
-    await this.openNewPickerSettingsPanel();
+    await this.openNewPickerAutoRefreshPanel();
 
     // Enable auto-refresh if not already enabled
     const toggleChecked = await this.testSubjects.getAttribute(
@@ -671,7 +698,7 @@ export class TimePickerPageObject extends FtrService {
       );
     });
 
-    await this.closeNewPickerSettingsPanel();
+    await this.closeNewPickerAutoRefreshPanel();
   }
 
   private async startAutoRefreshLegacy(intervalS = 3) {
@@ -697,10 +724,10 @@ export class TimePickerPageObject extends FtrService {
   public async pauseAutoRefresh() {
     this.log.debug('pauseAutoRefresh');
     if (await this.isNewDateRangePicker()) {
-      // Disable auto-refresh via the settings panel toggle so that
-      // onRefreshChange fires with isPaused: true (the play/pause button
-      // only toggles isPaused locally without notifying the timefilter).
-      await this.openNewPickerSettingsPanel();
+      // Turn off the auto-refresh switch instead of clicking the play/pause
+      // button: getRefreshConfig reports isPaused from the switch, so a paused
+      // but still enabled auto-refresh would read as running.
+      await this.openNewPickerAutoRefreshPanel();
       const toggleChecked = await this.testSubjects.getAttribute(
         'dateRangePickerAutoRefreshToggle',
         'aria-checked'
@@ -708,7 +735,7 @@ export class TimePickerPageObject extends FtrService {
       if (toggleChecked === 'true') {
         await this.testSubjects.click('dateRangePickerAutoRefreshToggle');
       }
-      await this.closeNewPickerSettingsPanel();
+      await this.closeNewPickerAutoRefreshPanel();
     } else {
       const refreshConfig = await this.getRefreshConfig(true);
       if (!refreshConfig.isPaused) {
@@ -741,8 +768,8 @@ export class TimePickerPageObject extends FtrService {
           await this.testSubjects.click('dateRangePickerAutoRefreshButton');
         }
       } else {
-        // Auto-refresh is not enabled at all — enable it via the settings panel.
-        await this.openNewPickerSettingsPanel();
+        // Auto-refresh is not enabled at all — enable it via the auto-refresh switch.
+        await this.openNewPickerAutoRefreshPanel();
         const toggleChecked = await this.testSubjects.getAttribute(
           'dateRangePickerAutoRefreshToggle',
           'aria-checked'
@@ -750,7 +777,7 @@ export class TimePickerPageObject extends FtrService {
         if (toggleChecked !== 'true') {
           await this.testSubjects.click('dateRangePickerAutoRefreshToggle');
         }
-        await this.closeNewPickerSettingsPanel();
+        await this.closeNewPickerAutoRefreshPanel();
       }
     } else {
       const refreshConfig = await this.getRefreshConfig(true);

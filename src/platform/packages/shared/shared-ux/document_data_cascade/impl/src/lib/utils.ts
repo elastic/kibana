@@ -47,10 +47,13 @@ export function getCascadeRowNodePathValueRecord<G extends GroupNode, L extends 
   if (rowDepth === 0) {
     return { [nodePath[0]]: rowData[nodePath[0]] };
   } else {
-    return nodePath.reduce((acc, columnName) => {
-      acc[columnName] = rowData[columnName];
-      return acc;
-    }, {} as Record<string, string>);
+    return nodePath.reduce(
+      (acc, columnName) => {
+        acc[columnName] = rowData[columnName];
+        return acc;
+      },
+      {} as Record<string, string>
+    );
   }
 }
 
@@ -66,6 +69,21 @@ export function getCascadeRowLeafDataCacheKey(
     .map((path) => nodePathMap[path])
     .concat(leafId)
     .join(':');
+}
+
+/**
+ * @description The id of the cell that renders the leaf content of a row, which is also the key that its
+ * leaf data is cached with.
+ */
+export function getCascadeRowCellId<G extends GroupNode>(
+  currentGroupByColumns: string[],
+  row: CascadeTableRow<G>
+) {
+  return getCascadeRowLeafDataCacheKey(
+    getCascadeRowNodePath(currentGroupByColumns, row),
+    getCascadeRowNodePathValueRecord(currentGroupByColumns, row),
+    row.id
+  );
 }
 
 /**

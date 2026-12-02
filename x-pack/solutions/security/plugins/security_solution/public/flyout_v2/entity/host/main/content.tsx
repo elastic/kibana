@@ -9,6 +9,7 @@ import React, { useMemo } from 'react';
 import { EuiHorizontalRule } from '@elastic/eui';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
 import type { Entity } from '../../../../../common/api/entity_analytics';
+import type { GraphEntryPoint } from '../../../../common/lib/telemetry';
 import type { EntityViewMode } from '../../../../../common/entity_analytics/entity_store/resolution_group';
 import { ObservedDataSection } from '../../shared/components/observed_data_section';
 import { useAnomalyOverview } from '../../../../entity_analytics/api/hooks/use_anomaly_overview';
@@ -23,12 +24,12 @@ import type { RiskScoreState } from '../../../../entity_analytics/api/hooks/use_
 import type { EntityRiskScoresState } from '../../../../entity_analytics/api/hooks/use_entity_risk_scores';
 import { EntityIdentifierFields, EntityType } from '../../../../../common/entity_analytics/types';
 import { HOST_PANEL_OBSERVED_HOST_QUERY_ID } from './constants';
-import type { EntityDetailsPath } from '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
-import type { IdentityFields } from '../../../../flyout/document_details/shared/utils';
+import type { EntityDetailsPath } from '../../../shared/components/left_panel_header';
+import type { IdentityFields } from '../../../shared/utils/document_utils';
 import type { ObservedEntityData } from '../../shared/components/observed_entity/types';
 import type { EntityRiskScore, HostItem } from '../../../../../common/search_strategy';
-import type { EntityStoreRecord } from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
-import { VisualizationsSection } from '../../../../flyout/entity_details/shared/components/right/visualizations_section';
+import type { EntityStoreRecord } from '../../../shared/hooks/use_entity_from_store';
+import { VisualizationsSection } from '../../shared/components/visualizations_section';
 import { ResolutionSection } from '../../../../entity_analytics/components/entity_resolution/resolution_section';
 import { useNewEntityAnalyticsPage } from '../../../../entity_analytics/hooks/use_new_entity_analytics_page';
 import {
@@ -108,6 +109,8 @@ export interface ContentProps {
    * The risk summary then shows only the group's risk score. See {@link RiskSummaryProps.isGroupView}.
    */
   isGroupView?: boolean;
+  /** Where the flyout was opened from; reported by the graph preview telemetry. */
+  graphEntryPoint?: GraphEntryPoint;
 }
 
 /**
@@ -138,6 +141,7 @@ export const Content = ({
   onShowEntity,
   riskScoreQueryId,
   isGroupView = false,
+  graphEntryPoint,
 }: ContentProps) => {
   const hasEntityResolutionLicense = useHasEntityResolutionLicense();
   const isNewEntityAnalyticsPage = useNewEntityAnalyticsPage();
@@ -181,7 +185,7 @@ export const Content = ({
     <>
       {!noEntityInStore && (
         <EntityHighlightsAccordion
-          entityIdentifier={entityRecord ? entityRecord.entity?.id ?? hostName : hostName}
+          entityIdentifier={entityRecord ? (entityRecord.entity?.id ?? hostName) : hostName}
           entityType={EntityType.host}
           entityRecord={entityRecord}
           refetchEntityRecord={refetchEntityRecord}
@@ -234,6 +238,7 @@ export const Content = ({
             scopeId={scopeId}
             openDetailsPanel={enableGraphAndResolutionNavigation ? openDetailsPanel : undefined}
             hideHeaderIcons={hideHeaderIcons}
+            graphEntryPoint={graphEntryPoint}
           />
           <EuiHorizontalRule margin="m" />
         </>

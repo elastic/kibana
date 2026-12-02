@@ -206,6 +206,51 @@ describe('renderInvestigationSlackMessage', () => {
     expect(json).not.toContain('Less likely');
   });
 
+  it('shows the result of an open hypothesis, not how it would be settled', () => {
+    const message = render({
+      investigation: completed({
+        hypotheses: [
+          {
+            candidate: 'Retry storm',
+            confidence: 0.4,
+            status: 'investigating',
+            reason:
+              '**Tested:** retry rate.\n**Result:** retries doubled at 14:05. Unresolved.\n**Settled by:** Refuted if retries stay flat after the rollback; confirmed if they fall.',
+          },
+        ],
+      }),
+    });
+    const details = detailsOf(message);
+
+    expect(details).toContain('retries doubled at 14:05. Unresolved.');
+    expect(details).not.toContain('Settled by');
+    expect(details).not.toContain('retries stay flat');
+  });
+
+  it('lists every pending proposal in the details, not in the leads', () => {
+    const message = render({
+      investigation: completed({
+        recommendations: [
+          {
+            title: 'Roll back payments-api to v1.41',
+            impact: 'low',
+            confidence: 'high',
+          },
+          { title: 'Raise the pool limit' },
+        ],
+      }),
+    });
+    const details = detailsOf(message);
+
+    expect(details).toContain('Proposed actions');
+    expect(details).toContain('Roll back payments-api to v1.41');
+    expect(details.indexOf('Roll back payments-api to v1.41')).toBeLessThan(
+      details.indexOf('Raise the pool limit')
+    );
+    expect(details).toContain('(Low impact · High confidence)');
+    expect(leadsOf(message)).not.toContain('Roll back');
+  });
+
   it('keeps the affected entities when the impact text is long', () => {
     const summary = `Checkout failed. ${'Orders were rejected after the deploy. '.repeat(60)}`;
     const message = render({
@@ -263,6 +308,31 @@ describe('renderInvestigationSlackMessage', () => {
     expect((blocks[1].elements as Array<{ text: string }>)[0].text.length).toBeLessThan(600);
     expect(blocks.length).toBeLessThanOrEqual(50);
     expect(text.length).toBeLessThanOrEqual(4000);
+  });
+
+  it('shows time tags in the findings and hypotheses as readable UTC times', () => {
+    const tag = '<time datetime="2026-08-09T14:02:00Z"></time>';
+    const message = render({
+      investigation: completed({
+        summary: `p99 latency on checkout rose after the deploy at ${tag}.`,
+        verdict: `Connection pool exhausted. It filled up at ${tag}.`,
+        impact: { summary: `Checkout errors for 12% of users from ${tag}.`, entities: [] },
+        hypotheses: [
+          {
+            candidate: 'payments-api leaks connections',
+            confidence: 0.86,
+            status: 'confirmed',
+            reason: `**Result:** pool hit its max at ${tag}.`,
+          },
+        ],
+      }),
+    });
+    const output = JSON.stringify(message);
+
+    expect(output).not.toContain('<time');
+    expect(output).not.toContain('&lt;time');
+    expect(leadsOf(message)).toContain('after the deploy at Aug 9');
+    expect(output.match(/Aug 9(, 2026)?, 14:02 UTC/g)?.length).toBeGreaterThanOrEqual(4);
   });
 
   it('does not let agent text broadcast or link through Slack control sequences', () => {

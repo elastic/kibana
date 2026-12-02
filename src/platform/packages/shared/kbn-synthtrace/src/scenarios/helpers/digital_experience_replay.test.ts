@@ -9,7 +9,6 @@
 
 import { createHash } from 'crypto';
 import { timerange, type EdotBrowserDocument, type ReplaySize } from '@kbn/synthtrace-client';
-import type { ToolingLog } from '@kbn/tooling-log';
 import {
   generateEdotBrowserSessions,
   parseDigitalExperienceScenarioOpts,
@@ -18,11 +17,7 @@ import {
 } from './digital_experience_apps';
 
 const REPLAY_INDEX = 'logs-rum.replay.otel-default';
-const range = timerange(
-  new Date('2026-10-16T12:00:00.000Z'),
-  new Date('2026-10-16T12:10:00.000Z'),
-  {} as ToolingLog
-);
+const range = timerange(new Date('2026-10-16T12:00:00.000Z'), new Date('2026-10-16T12:10:00.000Z'));
 const FROM = range.from.getTime();
 const TO = range.to.getTime();
 
@@ -37,15 +32,19 @@ const generate = (
     environment: 'test',
     from,
     withSessionId: true,
+    withPageRoute: true,
     includeRawAttribution: false,
     environments: false,
+    geo: false,
     edgeCases: false,
     replayRate: 0,
     errorReplayRate: 0,
     replaySize: 'light' as ReplaySize,
     sessionLength: 'typical' as SessionLength,
+    ongoingSessions: false,
     scale: 1,
     seed: 'digital-experience-replay-test',
+    frustration: true,
     ...opts,
   }).flatMap((generator) =>
     Array.from(generator).flatMap((event): EdotBrowserDocument[] => event.serialize())
@@ -283,9 +282,19 @@ describe('digital experience session replay', () => {
       };
 
       it('keeps typical sessions as they were before the option existed', () => {
-        // Taken from the output of the scenario before `sessionLength` was added
+        // Taken from the output of the scenario before `sessionLength` was added, with the browser
+        // dataset's index names, and before users and frustration signals, which don't change
+        // anything else. Updated for app versions, diurnal traffic, incidents and the clicks
+        // retried after a failure but not after a slow success, and the page routes and the pages
+        // they come with, which do.
         const docs = generate(
-          { replaySize: 'light', seed: 'fingerprint-seed', sessionLength: 'typical' },
+          {
+            replaySize: 'light',
+            seed: 'fingerprint-seed',
+            sessionLength: 'typical',
+            signedInRate: 0,
+            frustration: false,
+          },
           { from: FROM }
         );
         const times = docs.map((doc) => Number(doc['@timestamp']));
@@ -295,10 +304,10 @@ describe('digital experience session replay', () => {
           last: Math.max(...times),
           sha: createHash('sha256').update(JSON.stringify(docs)).digest('hex'),
         }).toEqual({
-          count: 6035,
-          first: 1792152000326,
-          last: 1792152599999,
-          sha: '86b04dce0083098ac1b024eebfefb918cbff00dd0aa2a3c293093807e9380009',
+          count: 7064,
+          first: 1792152000161,
+          last: 1792152597374,
+          sha: '3c041a8aecaf1ba379b4e61acf8f5659a03e6d7ea31d2f29385f256e0865074c',
         });
       });
 

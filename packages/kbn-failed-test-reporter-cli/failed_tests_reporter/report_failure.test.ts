@@ -13,7 +13,6 @@ import type { FlakySuiteIssue } from './existing_failed_test_issues';
 import type { TestFailure } from './get_failures';
 import {
   createFailureIssue,
-  extractErrorMessage,
   redactSensitiveGithubFailureText,
   updateFailureIssue,
   updateSuiteIssue,
@@ -71,6 +70,106 @@ describe('redactSensitiveGithubFailureText()', () => {
     expect(redactSensitiveGithubFailureText('other https://fixture-api.found.no/x')).toBe(
       'other <redacted>.found.no'
     );
+  });
+
+  it('redacts the credential from an Authorization header printed as JSON', () => {
+    const input = dedent`
+      "headers": {
+          "kbn-xsrf": "true",
+          "authorization": "ApiKey ZmFrZS1pZDpmYWtlLXNlY3JldA==",
+          "content-type": "application/json"
+      }
+    `;
+
+    const out = redactSensitiveGithubFailureText(input);
+
+    expect(out).toContain('"authorization": "ApiKey <redacted>"');
+    expect(out).not.toContain('ZmFrZS1pZDpmYWtlLXNlY3JldA==');
+    expect(out).toContain('"kbn-xsrf": "true"');
+    expect(out).toContain('"content-type": "application/json"');
+  });
+
+  it('redacts the credential from a bare Authorization header line', () => {
+    expect(redactSensitiveGithubFailureText('Authorization: Bearer fake-token-value')).toBe(
+      'Authorization: Bearer <redacted>'
+    );
+    expect(redactSensitiveGithubFailureText('authorization=Basic Zm9vOmJhcg==')).toBe(
+      'authorization=Basic <redacted>'
+    );
+  });
+
+  it('redacts an Authorization value that carries no recognised scheme', () => {
+    expect(redactSensitiveGithubFailureText('"Authorization": "fake-opaque-token"')).toBe(
+      '"Authorization": "<redacted>"'
+    );
+  });
+
+  it('redacts a whole comma-separated credential, not just up to the first comma', () => {
+    expect(
+      redactSensitiveGithubFailureText(
+        'Authorization: Digest username="u", nonce="abc", response="fake-hash"'
+      )
+    ).toBe('Authorization: Digest <redacted>');
+    expect(
+      redactSensitiveGithubFailureText(
+        'Authorization: AWS4-HMAC-SHA256 Credential=AK/x, SignedHeaders=h, Signature=fake-signature'
+      )
+    ).toBe('Authorization: AWS4-HMAC-SHA256 <redacted>');
+  });
+
+  it('does not let an empty Authorization header consume the line below it', () => {
+    expect(redactSensitiveGithubFailureText('Authorization:\nX-Request-Id: abc123')).toBe(
+      'Authorization:\nX-Request-Id: abc123'
+    );
+  });
+
+  it('redacts a JSON Authorization value written on the line after its colon', () => {
+    const text = '{\n  "authorization":\n    "ApiKey fake-key"\n}';
+
+    expect(redactSensitiveGithubFailureText(text)).toBe(
+      '{\n  "authorization":\n    "ApiKey <redacted>"\n}'
+    );
+  });
+
+  it('redacts only the credential in an object dump, leaving the other fields intact', () => {
+    const text = "{ authorization: 'ApiKey fake-key', statusCode: 403, path: '/api/x' }";
+
+    expect(redactSensitiveGithubFailureText(text)).toBe(
+      "{ authorization: 'ApiKey <redacted>', statusCode: 403, path: '/api/x' }"
+    );
+  });
+
+  it('leaves a wrapped empty Authorization alone instead of redacting the next field name', () => {
+    const text = '{\n  "authorization":\n  "X-Request-Id": "abc123"\n}';
+
+    expect(redactSensitiveGithubFailureText(text)).toBe(text);
+  });
+
+  it('ignores a property that merely ends in authorization', () => {
+    const text = "{ requiresAuthorization: false, statusCode: 403, path: '/api/x' }";
+
+    expect(redactSensitiveGithubFailureText(text)).toBe(text);
+  });
+
+  it('still redacts a Proxy-Authorization header', () => {
+    expect(redactSensitiveGithubFailureText('Proxy-Authorization: Basic fake-value')).toBe(
+      'Proxy-Authorization: Basic <redacted>'
+    );
+  });
+
+  it('redacts a credential left unterminated by body truncation', () => {
+    expect(redactSensitiveGithubFailureText('  "authorization": "ApiKey fake-key')).toBe(
+      '  "authorization": "ApiKey <redacted>'
+    );
+  });
+
+  it('redacts a credential whose username looks like an @elastic.co email', () => {
+    const out = redactSensitiveGithubFailureText(
+      '{"authorization":"svc-user@elastic.co:fake-password"}'
+    );
+
+    expect(out).toBe('{"authorization":"<redacted>"}');
+    expect(out).not.toContain('fake-password');
   });
 });
 
@@ -960,32 +1059,6 @@ describe('updateFailureIssue()', () => {
     expect(comment).toContain('New failure for "local-serverless-observability_complete" target');
     expect(comment).not.toContain('New error message');
     expect(comment).toContain('Error message matches a failure already reported on this issue.');
-  });
-});
-
-describe('extractErrorMessage()', () => {
-  it('returns the text before the first stack-frame line', () => {
-    const failure = dedent`
-      Error: retry.tryWithRetries reached the limit of attempts
-      waiting for element to be visible
-        at onFailure (retry_for_success.ts:17:9)
-        at retryForSuccess (retry_for_success.ts:59:13)
-    `;
-
-    expect(extractErrorMessage(failure)).toBe(
-      'Error: retry.tryWithRetries reached the limit of attempts\nwaiting for element to be visible'
-    );
-  });
-
-  it('returns the full text when there are no stack-frame lines', () => {
-    expect(extractErrorMessage('some failure text without a stack\nsecond line')).toBe(
-      'some failure text without a stack\nsecond line'
-    );
-  });
-
-  it('falls back to the full text when the blob starts with stack frames', () => {
-    const failure = '  at onFailure (retry_for_success.ts:17:9)\n  at retryForSuccess (rfs.ts:5:1)';
-    expect(extractErrorMessage(failure)).toBe(failure.trim());
   });
 });
 

@@ -10,7 +10,14 @@
 import { cloneDeep } from 'lodash';
 import { createDiscoverServicesMock } from '../../../../../__mocks__/services';
 import { getDiscoverInternalStateMock } from '../../../../../__mocks__/discover_state.mock';
-import { getTabDataView, internalStateActions, selectTab, selectTabRuntimeState } from '..';
+import {
+  getTabDataView,
+  internalStateActions,
+  selectHasUnsavedChanges,
+  selectTab,
+  selectTabRuntimeState,
+  TabInitializationStatus,
+} from '..';
 import type { InternalStateStore } from '../internal_state';
 import { internalStateSlice } from '../internal_state';
 import { getPersistedTabMock } from '../__mocks__/internal_state.mocks';
@@ -20,7 +27,7 @@ import { dataViewWithTimefieldMock } from '../../../../../__mocks__/data_view_wi
 import { dataViewWithNoTimefieldMock } from '../../../../../__mocks__/data_view_no_timefield';
 import { createResolvedMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { mockControlState } from '../../../../../__mocks__/esql_controls';
-import { DataSourceType } from '../../../../../../common/data_sources';
+import { createDataViewDataSource, DataSourceType } from '../../../../../../common/data_sources';
 import * as resolveEsqlSourceModule from '../../../data_fetching/resolve_esql_source';
 
 const markUnsavedTabs = (internalState: InternalStateStore, tabIds: string[]) =>
@@ -33,11 +40,17 @@ const markUnsavedTabs = (internalState: InternalStateStore, tabIds: string[]) =>
 
 export const setup = async () => {
   const services = createDiscoverServicesMock();
-  const { internalState, runtimeStateManager, initializeTabs, initializeSingleTab, switchToTab } =
-    getDiscoverInternalStateMock({
-      services,
-      persistedDataViews: [dataViewWithTimefieldMock, dataViewWithNoTimefieldMock],
-    });
+  const {
+    internalState,
+    runtimeStateManager,
+    searchSessionManager,
+    initializeTabs,
+    initializeSingleTab,
+    switchToTab,
+  } = getDiscoverInternalStateMock({
+    services,
+    persistedDataViews: [dataViewWithTimefieldMock, dataViewWithNoTimefieldMock],
+  });
   const persistedTab1 = getPersistedTabMock({
     tabId: 'tab-1',
     dataView: dataViewWithTimefieldMock,
@@ -68,6 +81,7 @@ export const setup = async () => {
   return {
     internalState,
     runtimeStateManager,
+    searchSessionManager,
     services,
     persistedTab1,
     persistedTab2,
@@ -125,6 +139,7 @@ describe('resetDiscoverSession', () => {
     const {
       internalState,
       runtimeStateManager,
+      searchSessionManager,
       services,
       persistedTab1,
       persistedTab2,
@@ -133,6 +148,7 @@ describe('resetDiscoverSession', () => {
     } = await setup();
 
     jest.mocked(services.data.search.searchSource.create).mockClear();
+    const forgetTab = jest.spyOn(searchSessionManager, 'forgetTab');
 
     const tab1RuntimeState = selectTabRuntimeState(runtimeStateManager, persistedTab1.id);
     const tab2RuntimeState = selectTabRuntimeState(runtimeStateManager, persistedTab2.id);
@@ -169,6 +185,7 @@ describe('resetDiscoverSession', () => {
     expect(tab1.forceFetchOnSelect).toBe(false);
     expect(tab2.forceFetchOnSelect).toBe(true);
     expect(tab3.forceFetchOnSelect).toBe(true);
+    expect(forgetTab.mock.calls).toEqual([[persistedTab2.id], [persistedTab3.id]]);
 
     expect(getTabDataView(tab1RuntimeState)).toBe(dataViewWithTimefieldMock);
     expect(getTabDataView(tab2RuntimeState)).toBe(dataViewWithNoTimefieldMock);
@@ -176,7 +193,9 @@ describe('resetDiscoverSession', () => {
   });
 
   it('should use provided discover session and next selected tab', async () => {
-    const { internalState, persistedTab2, persistedDiscoverSession } = await setup();
+    const { internalState, searchSessionManager, persistedTab2, persistedDiscoverSession } =
+      await setup();
+    const forgetTab = jest.spyOn(searchSessionManager, 'forgetTab');
 
     markUnsavedTabs(internalState, [persistedTab2.id]);
 
@@ -200,6 +219,7 @@ describe('resetDiscoverSession', () => {
 
     const refetchedTab = selectTab(internalState.getState(), persistedTab2.id);
     expect(refetchedTab.forceFetchOnSelect).toBe(false);
+    expect(forgetTab).not.toHaveBeenCalled();
   });
 
   it('should keep current tab runtime state available while replacing all session tabs', async () => {
@@ -250,6 +270,115 @@ describe('resetDiscoverSession', () => {
     expect(
       selectTabRuntimeState(runtimeStateManager, updatedDiscoverSession.tabs[0].id)
     ).toBeDefined();
+  });
+
+  it('should ask again for a replacement of a tab whose saved data view no longer exists', async () => {
+    const services = createDiscoverServicesMock();
+    const toolkit = getDiscoverInternalStateMock({
+      services,
+      persistedDataViews: [dataViewWithTimefieldMock],
+    });
+    // The saved data view is not among the persisted ones, like a data view deleted after saving
+    const persistedTab = getPersistedTabMock({ dataView: dataViewWithNoTimefieldMock, services });
+    const savedDataSource = createDataViewDataSource({
+      dataViewId: dataViewWithNoTimefieldMock.id!,
+    });
+    const hasUnsavedChanges = () =>
+      selectHasUnsavedChanges(toolkit.internalState.getState(), {
+        runtimeStateManager: toolkit.runtimeStateManager,
+        services,
+      }).hasUnsavedChanges;
+
+    await toolkit.initializeTabs({
+      persistedDiscoverSession: createDiscoverSessionMock({ id: 'test-id', tabs: [persistedTab] }),
+    });
+    await toolkit.initializeSingleTab({ tabId: persistedTab.id, skipWaitForDataFetching: true });
+    await toolkit.initializeSingleTab({
+      tabId: persistedTab.id,
+      defaultUrlState: {
+        dataSource: createDataViewDataSource({ dataViewId: dataViewWithTimefieldMock.id! }),
+      },
+    });
+    expect(hasUnsavedChanges()).toBe(true);
+
+    await toolkit.internalState.dispatch(internalStateActions.resetDiscoverSession()).unwrap();
+
+    const tabRuntimeState = selectTabRuntimeState(toolkit.runtimeStateManager, persistedTab.id);
+    expect(getTabDataView(tabRuntimeState)).toBeUndefined();
+    expect(tabRuntimeState.dataStateContainer$.getValue()).toBeUndefined();
+    expect(hasUnsavedChanges()).toBe(false);
+
+    let tab = selectTab(toolkit.internalState.getState(), persistedTab.id);
+    expect(tab.initializationState).toEqual({
+      initializationStatus: TabInitializationStatus.NotStarted,
+    });
+    expect(tab.appState.dataSource).toEqual(savedDataSource);
+
+    await toolkit.initializeSingleTab({ tabId: persistedTab.id, skipWaitForDataFetching: true });
+
+    tab = selectTab(toolkit.internalState.getState(), persistedTab.id);
+    expect(tab.initializationState).toEqual({
+      initializationStatus: TabInitializationStatus.MissingDataView,
+      missingDataViewId: dataViewWithNoTimefieldMock.id,
+    });
+  });
+
+  it('should keep a tab with a replacement data view usable when resetting another tab fails', async () => {
+    const services = createDiscoverServicesMock();
+    const toolkit = getDiscoverInternalStateMock({
+      services,
+      persistedDataViews: [dataViewWithTimefieldMock],
+    });
+    const missingDataViewTab = getPersistedTabMock({
+      tabId: 'missing',
+      dataView: dataViewWithNoTimefieldMock,
+      services,
+    });
+    const otherTab = getPersistedTabMock({
+      tabId: 'other',
+      dataView: dataViewWithTimefieldMock,
+      services,
+    });
+
+    await toolkit.initializeTabs({
+      persistedDiscoverSession: createDiscoverSessionMock({
+        id: 'test-id',
+        tabs: [missingDataViewTab, otherTab],
+      }),
+    });
+    await toolkit.initializeSingleTab({
+      tabId: missingDataViewTab.id,
+      skipWaitForDataFetching: true,
+    });
+    await toolkit.initializeSingleTab({
+      tabId: missingDataViewTab.id,
+      defaultUrlState: {
+        dataSource: createDataViewDataSource({ dataViewId: dataViewWithTimefieldMock.id! }),
+      },
+    });
+    await toolkit.initializeSingleTab({ tabId: otherTab.id });
+
+    // The lookup of the other tab's data view fails while resetting
+    const createSearchSource = services.data.search.searchSource.create;
+    services.data.search.searchSource.create = jest.fn(async (fields) =>
+      fields?.index === dataViewWithTimefieldMock.id
+        ? Promise.reject(new Error('lookup failed'))
+        : createSearchSource(fields)
+    );
+
+    await expect(
+      toolkit.internalState.dispatch(internalStateActions.resetDiscoverSession()).unwrap()
+    ).rejects.toHaveProperty('message', 'lookup failed');
+
+    const tabRuntimeState = selectTabRuntimeState(
+      toolkit.runtimeStateManager,
+      missingDataViewTab.id
+    );
+    expect(getTabDataView(tabRuntimeState)).toBe(dataViewWithTimefieldMock);
+    expect(tabRuntimeState.dataStateContainer$.getValue()).toBeDefined();
+    expect(
+      selectTab(toolkit.internalState.getState(), missingDataViewTab.id).initializationState
+    ).toEqual({ initializationStatus: TabInitializationStatus.Complete });
   });
 
   it('resolves an ES|QL tab with its control variables', async () => {

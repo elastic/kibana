@@ -1,12 +1,12 @@
 {
-  "sha1": "f2cd3000e408d48b77381cf4bfece5a6d939c094",
+  "sha1": "097eb351caf28978e7c8547aef476e2b416c28ac",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "09db0f9b251af6a-62e78b299821a45",
-      "title": "Global setup",
+      "id": "09db0f9b251af6a-f9b99f9ae44f969",
+      "title": "Prepare Fleet for EDR response-action seeds",
       "expectedStatus": "passed",
       "tags": [],
       "location": {
@@ -28,6 +28,61 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/alert_flyout_results.spec.ts",
         "line": 55,
         "column": 35
+      }
+    },
+    {
+      "id": "7586980fd1201f0-6b4cad9190ac4be",
+      "title": "Endpoint list row actions on Security Essentials offers Release but not Respond in the row actions of an isolated host",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_essentials_row_actions.spec.ts",
+        "line": 32,
+        "column": 35
+      }
+    },
+    {
+      "id": "d49b79f55796584-2e637d03cac3e7a",
+      "title": "Endpoint list sorting no column is sorted by default",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_sorting.spec.ts",
+        "line": 57,
+        "column": 29
+      }
+    },
+    {
+      "id": "d49b79f55796584-fe8fd1775f6e55c",
+      "title": "Endpoint list sorting sorts by each column ascending then descending",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_sorting.spec.ts",
+        "line": 79,
+        "column": 5
+      }
+    },
+    {
+      "id": "d49b79f55796584-e506127c6201f5f",
+      "title": "Endpoint list sorting applies the sort passed in the URL",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_sorting.spec.ts",
+        "line": 106,
+        "column": 21
       }
     },
     {
@@ -98,8 +153,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/isolate_from_alert.spec.ts",
-        "line": 59,
-        "column": 31
+        "line": 55,
+        "column": 56
       }
     },
     {
@@ -112,8 +167,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/isolate_from_case.spec.ts",
-        "line": 72,
-        "column": 9
+        "line": 67,
+        "column": 13
       }
     },
     {
@@ -126,8 +181,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/isolate_from_console.spec.ts",
-        "line": 57,
-        "column": 31
+        "line": 51,
+        "column": 56
       }
     },
     {
@@ -136,12 +191,13 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_from_alerts.spec.ts",
-        "line": 37,
-        "column": 33
+        "line": 46,
+        "column": 7
       }
     },
     {
@@ -150,12 +206,13 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_from_alerts.spec.ts",
-        "line": 51,
-        "column": 53
+        "line": 61,
+        "column": 17
       }
     },
     {
@@ -169,7 +226,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_from_case.spec.ts",
-        "line": 48,
+        "line": 50,
         "column": 7
       }
     }
