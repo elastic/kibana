@@ -216,6 +216,31 @@ describe('PackagePolicyAwsIdentityFederationSetup attaching the reported identit
     }
   );
 
+  it('detaches a saved identity that no longer exists, so Save stays blocked (edit page)', async () => {
+    mockReportedConnectorId = 'deleted-connector';
+    let latest: NewPackagePolicy | undefined;
+    const saved = {
+      ...policyWithRoleArnVar('role_arn'),
+      cloud_connector_id: 'deleted-connector',
+      vars: { role_arn: { type: 'text', value: roleArn } },
+    } as NewPackagePolicy;
+
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={saved}
+        onUpdate={jest.fn()}
+        onPolicy={(policy) => {
+          latest = policy;
+        }}
+        isEditPage
+      />
+    );
+
+    // No identity on the policy is what holds the edit page's Save (useIdentityFederationSaveGate).
+    await waitFor(() => expect(latest?.cloud_connector_id).toBeUndefined());
+  });
+
   it('changes nothing when the policy already carries the reported identity (edit page)', async () => {
     const onUpdate = jest.fn();
     const saved = {

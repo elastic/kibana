@@ -33,6 +33,7 @@ import { ExperimentalFeaturesService } from '../../../services';
 import { allowedExperimentalValues } from '../../../../../../common/experimental_features';
 
 import { UpgradePackagePolicyPage } from '../upgrade_package_policy_page';
+import { useIdentityFederationSaveGate } from '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate';
 
 import { EditPackagePolicyPage } from '.';
 
@@ -163,6 +164,7 @@ jest.mock('../../../hooks', () => {
         toasts: {
           addError: jest.fn(),
           addSuccess: jest.fn(),
+          addWarning: jest.fn(),
         },
       },
       docLinks: {
@@ -235,6 +237,19 @@ jest.mock('../create_package_policy_page/single_page_layout/components', () => {
     }),
   };
 });
+
+jest.mock(
+  '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate',
+  () => {
+    const actual = jest.requireActual(
+      '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate'
+    );
+    return {
+      ...actual,
+      useIdentityFederationSaveGate: jest.fn(actual.useIdentityFederationSaveGate),
+    };
+  }
+);
 
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
@@ -643,6 +658,112 @@ describe('edit package policy page', () => {
     });
 
     expect(policySeenByExtension.var_group_selections).toBeUndefined();
+  });
+
+  describe('AWS Identity Federation save gate', () => {
+    const mockSaveGate = jest.mocked(useIdentityFederationSaveGate);
+    const { useIdentityFederationSaveGate: actualSaveGate } = jest.requireActual(
+      '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate'
+    );
+    const gateResult = (overrides: Partial<ReturnType<typeof useIdentityFederationSaveGate>>) => ({
+      identityFederationProvider: undefined,
+      identityFederation: undefined,
+      onIdentityFederationReadyChange: jest.fn(),
+      onIacTemplateRecorded: jest.fn(),
+      isIdentityFederationSaveBlocked: false,
+      persistRecordedIacTemplateAfterSave: jest.fn().mockResolvedValue(undefined),
+      ...overrides,
+    });
+
+    afterEach(() => {
+      mockSaveGate.mockImplementation(actualSaveGate);
+    });
+
+    const editAnInput = async () => {
+      await waitFor(() => {
+        expect(renderResult.getByText('Collect logs from Nginx instances')).toBeInTheDocument();
+      });
+      fireEvent.click(renderResult.getByRole('switch'));
+    };
+
+    it('passes the identity and inputs the policy was saved with, as the edit page', async () => {
+      const savedPolicy = { ...mockPackagePolicy, cloud_connector_id: 'connector-1' };
+      (useGetOnePackagePolicyQuery as MockFn).mockReturnValue({ data: { item: savedPolicy } });
+      (sendGetOnePackagePolicy as MockFn).mockResolvedValue({ data: { item: savedPolicy } });
+
+      render();
+
+      await waitFor(() => {
+        expect(mockSaveGate).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            isEditPage: true,
+            savedSelection: {
+              connectorId: 'connector-1',
+              integrations: [
+                {
+                  name: 'nginx',
+                  policyTemplates: [{ name: 'nginx', enabledInputs: ['logfile'] }],
+                },
+              ],
+            },
+          })
+        );
+      });
+    });
+
+    it('passes no saved selection for a policy without an identity', async () => {
+      render();
+
+      await waitFor(() => {
+        expect(mockSaveGate).toHaveBeenLastCalledWith(
+          expect.objectContaining({ isEditPage: true, savedSelection: undefined })
+        );
+      });
+    });
+
+    it('keeps Save disabled while the identity is not ready', async () => {
+      mockSaveGate.mockImplementation(() =>
+        gateResult({ identityFederationProvider: 'aws', isIdentityFederationSaveBlocked: true })
+      );
+
+      render();
+      await editAnInput();
+
+      expect(renderResult.getByText('Save integration').closest('button')).toBeDisabled();
+    });
+
+    it('writes the recorded stack-update template after the policy saves', async () => {
+      const persist = jest.fn().mockResolvedValue(undefined);
+      mockSaveGate.mockImplementation(() =>
+        gateResult({ persistRecordedIacTemplateAfterSave: persist })
+      );
+
+      render();
+      await editAnInput();
+      fireEvent.click(renderResult.getByText('Save integration').closest('button')!);
+
+      await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+      expect(jest.mocked(sendUpdatePackagePolicy).mock.invocationCallOrder[0]).toBeLessThan(
+        persist.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('writes nothing when the save fails', async () => {
+      (sendUpdatePackagePolicy as MockFn).mockResolvedValue({ error: { statusCode: 500 } });
+      const persist = jest.fn().mockResolvedValue(undefined);
+      mockSaveGate.mockImplementation(() =>
+        gateResult({ persistRecordedIacTemplateAfterSave: persist })
+      );
+
+      render();
+      await editAnInput();
+      fireEvent.click(renderResult.getByText('Save integration').closest('button')!);
+
+      await waitFor(() => {
+        expect(useStartServices().notifications.toasts.addError).toHaveBeenCalled();
+      });
+      expect(persist).not.toHaveBeenCalled();
+    });
   });
 
   it('passes useWidePageLayout from the replace-define-step extension to the layout', async () => {
