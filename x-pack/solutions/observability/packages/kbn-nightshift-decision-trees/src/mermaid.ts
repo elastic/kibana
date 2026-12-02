@@ -12,26 +12,211 @@ import type {
   DecisionTreeView,
 } from './types';
 
+interface NodeShape {
+  nodeType: DecisionNodeType;
+  /** Tried in order right after the node ID. */
+  openers: readonly string[];
+  closer: string;
+}
+
 /**
  * Node shapes encode the node type, so a shape mismatch silently changes semantics.
  * Order matters: `([...])` and `((...))` must be tried before the bare `[...]`
  * evidence shape, which would otherwise match their inner brackets.
  */
-const NODE_PATTERNS: ReadonlyArray<readonly [DecisionNodeType, RegExp]> = [
-  ['symptom', /([A-Za-z]\w*)\(\[(.+?)\]\)/],
-  ['end', /([A-Za-z]\w*)\(\((.+?)\)\)/],
+const NODE_SHAPES: readonly NodeShape[] = [
+  { nodeType: 'symptom', openers: ['(['], closer: '])' },
+  { nodeType: 'end', openers: ['(('], closer: '))' },
   // Tolerate both the single-brace `{label}` and double-brace `{{label}}` decision shapes.
-  ['decision', /([A-Za-z]\w*)\{\{?(.+?)\}?\}/],
-  ['evidence_gatherer', /([A-Za-z]\w*)\[(.+?)\]/],
+  { nodeType: 'decision', openers: ['{{', '{'], closer: '}' },
+  { nodeType: 'evidence_gatherer', openers: ['['], closer: ']' },
 ];
 
-/**
- * Splits a line on its arrow, capturing an optional condition label in either
- * Mermaid syntax: `A -->|condition| B` or `A -- "condition" --> B`. Every part is captured, so
- * joining the groups in order rebuilds the line.
- */
-const ARROW_RE =
-  /^(?<left>.+?)(?<leftGap>\s*)(?:(?<dashOpen>--\s*"?)(?<dashCondition>[^"|>]+?)(?<dashClose>"?\s*))?(?<arrow>-->|---)(?<arrowGap>\s*)(?:(?<pipeOpen>\|)(?<pipeCondition>[^|]*)(?<pipeClose>\|\s*))?(?<right>.+)$/;
+const WORD_CHAR_RE = /\w/;
+
+const LETTER_RE = /[A-Za-z]/;
+
+/** The parts of an edge line; joining them in order rebuilds the line. */
+export interface EdgeLineGroups {
+  left: string;
+  leftGap: string;
+  dashOpen: string | undefined;
+  dashCondition: string | undefined;
+  dashClose: string | undefined;
+  arrow: string;
+  arrowGap: string;
+  pipeOpen: string | undefined;
+  pipeCondition: string | undefined;
+  pipeClose: string | undefined;
+  right: string;
+}
+
+type EdgeTail = Pick<
+  EdgeLineGroups,
+  'arrowGap' | 'pipeOpen' | 'pipeCondition' | 'pipeClose' | 'right'
+>;
+
+const WHITESPACE_RE = /\s/;
+
+/** The characters `.` does not match. */
+const DOT_EXCLUDED = new Set(['\n', '\r', '\u2028', '\u2029']);
+
+/** For each index, the first index at or after it where `needle` starts, or `text.length`. */
+const nextOccurrences = (text: string, needle: string): Int32Array => {
+  const next = new Int32Array(text.length + 2).fill(text.length);
+  for (let index = text.length - needle.length; index >= 0; index--) {
+    next[index] = text.startsWith(needle, index) ? index : next[index + 1];
+  }
+  return next;
+};
+
+/** Splits an edge line into its parts, reading a `-->|label|` or `-- "label" -->` condition. */
+export const splitEdgeLine = (line: string): EdgeLineGroups | undefined => {
+  // Gives exactly the groups of this regex, which backtracks polynomially on long whitespace runs:
+  //
+  //   ^(?<left>.+?)(?<leftGap>\s*)(?:(?<dashOpen>--\s*"?)(?<dashCondition>[^"|>]+?)(?<dashClose>"?\s*))?
+  //   (?<arrow>-->|---)(?<arrowGap>\s*)(?:(?<pipeOpen>\|)(?<pipeCondition>[^|]*)(?<pipeClose>\|\s*))?(?<right>.+)$
+  //
+  // Positions are precomputed right to left, then each choice the regex would try is reduced to the
+  // one that can succeed: an arrow or a dash label must start with `-`, so a greedy `\s*` before one
+  // only succeeds when it takes its whole run, and the lazy condition ends at the first position
+  // followed by an arrow and a matching tail. That keeps the scan linear.
+  const { length } = line;
+  // Per position: the whitespace run starting there, the first `"`, `|` or `>` at or after it (which
+  // ends a dash condition), and the first `|` at or after it.
+  const whitespaceRun = new Int32Array(length + 2);
+  const conditionRunEnd = new Int32Array(length + 2).fill(length);
+  const nextPipe = new Int32Array(length + 2).fill(length);
+  let firstExcluded = length;
+  let lastExcluded = -1;
+  for (let index = length - 1; index >= 0; index--) {
+    const char = line[index];
+    whitespaceRun[index] = WHITESPACE_RE.test(char) ? whitespaceRun[index + 1] + 1 : 0;
+    conditionRunEnd[index] =
+      char === '"' || char === '|' || char === '>' ? index : conditionRunEnd[index + 1];
+    nextPipe[index] = char === '|' ? index : nextPipe[index + 1];
+    if (DOT_EXCLUDED.has(char)) {
+      firstExcluded = index;
+      lastExcluded = Math.max(lastExcluded, index);
+    }
+  }
+  const skipWhitespace = (index: number): number => index + whitespaceRun[index];
+  // `(?<right>.+)$`: a non-empty rest of the line that `.` matches throughout.
+  const rightFits = (start: number): boolean => start < length && start > lastExcluded;
+
+  // Everything after the arrow, trying the pipe label first, then the longest gap that leaves a right.
+  const splitTail = (start: number): EdgeTail | undefined => {
+    const gapEnd = skipWhitespace(start);
+    if (line[gapEnd] === '|') {
+      const closingPipe = nextPipe[gapEnd + 1];
+      const rightStart =
+        closingPipe + 1 + Math.min(whitespaceRun[closingPipe + 1], length - closingPipe - 2);
+      if (closingPipe + 1 < length && rightFits(rightStart)) {
+        return {
+          arrowGap: line.slice(start, gapEnd),
+          pipeOpen: '|',
+          pipeCondition: line.slice(gapEnd + 1, closingPipe),
+          pipeClose: line.slice(closingPipe, rightStart),
+          right: line.slice(rightStart),
+        };
+      }
+    }
+    const rightStart = Math.min(gapEnd, length - 1);
+    if (rightStart < start || !rightFits(rightStart)) {
+      return undefined;
+    }
+    return {
+      arrowGap: line.slice(start, rightStart),
+      pipeOpen: undefined,
+      pipeCondition: undefined,
+      pipeClose: undefined,
+      right: line.slice(rightStart),
+    };
+  };
+
+  // Whether an arrow followed by a matching tail starts at each position.
+  const arrowFits = new Uint8Array(length + 2);
+  for (let index = 0; index + 3 <= length; index++) {
+    arrowFits[index] =
+      line[index] === '-' &&
+      line[index + 1] === '-' &&
+      (line[index + 2] === '>' || line[index + 2] === '-') &&
+      splitTail(index + 3) !== undefined
+        ? 1
+        : 0;
+  }
+  // `(?<dashClose>"?\s*)`: where the arrow must start once a dash condition ends at `index`.
+  const arrowAfterCondition = (index: number): number =>
+    line[index] === '"' ? skipWhitespace(index + 1) : skipWhitespace(index);
+  // The first position at or after each index where a dash condition can end.
+  const nextConditionEnd = new Int32Array(length + 2).fill(length + 1);
+  for (let index = length; index >= 0; index--) {
+    nextConditionEnd[index] = arrowFits[arrowAfterCondition(index)]
+      ? index
+      : nextConditionEnd[index + 1];
+  }
+
+  const withTail = (
+    head: Omit<EdgeLineGroups, keyof EdgeTail | 'arrow'>,
+    arrowStart: number
+  ): EdgeLineGroups | undefined => {
+    const tail = splitTail(arrowStart + 3);
+    return tail && { ...head, arrow: line.slice(arrowStart, arrowStart + 3), ...tail };
+  };
+
+  // `(?<dashOpen>--\s*"?)`: the quote is tried first, then `\s*` gives back one character at a time.
+  const splitDashLabel = (
+    head: Pick<EdgeLineGroups, 'left' | 'leftGap'>,
+    dashStart: number
+  ): EdgeLineGroups | undefined => {
+    if (line[dashStart + 1] !== '-') {
+      return undefined;
+    }
+    const blankStart = dashStart + 2;
+    const blankEnd = skipWhitespace(blankStart);
+    const conditionStarts = line[blankEnd] === '"' ? [blankEnd + 1] : [];
+    for (let start = blankEnd; start >= blankStart; start--) {
+      conditionStarts.push(start);
+    }
+    for (const conditionStart of conditionStarts) {
+      const conditionEnd = nextConditionEnd[conditionStart + 1];
+      if (conditionEnd <= conditionRunEnd[conditionStart]) {
+        const arrowStart = arrowAfterCondition(conditionEnd);
+        return withTail(
+          {
+            ...head,
+            dashOpen: line.slice(dashStart, conditionStart),
+            dashCondition: line.slice(conditionStart, conditionEnd),
+            dashClose: line.slice(conditionEnd, arrowStart),
+          },
+          arrowStart
+        );
+      }
+    }
+    return undefined;
+  };
+
+  // `(?<left>.+?)` grows one character at a time; ends sharing a gap end share an outcome, and both
+  // the dash label and the arrow must start with `-`.
+  for (let leftEnd = 1; leftEnd <= firstExcluded && leftEnd < length; leftEnd++) {
+    const gapEnd = skipWhitespace(leftEnd);
+    if (line[gapEnd] === '-' && (leftEnd === 1 || skipWhitespace(leftEnd - 1) !== gapEnd)) {
+      const head = { left: line.slice(0, leftEnd), leftGap: line.slice(leftEnd, gapEnd) };
+      const groups =
+        splitDashLabel(head, gapEnd) ??
+        (arrowFits[gapEnd]
+          ? withTail(
+              { ...head, dashOpen: undefined, dashCondition: undefined, dashClose: undefined },
+              gapEnd
+            )
+          : undefined);
+      if (groups) {
+        return groups;
+      }
+    }
+  }
+  return undefined;
+};
 
 /**
  * The legacy ✅ markers older prompts put at the start of edge labels; they carry no meaning now.
@@ -55,8 +240,11 @@ const SURROUNDING_QUOTES_RE = /^["']|["']$/g;
 /** Condition the parser gives an edge drawn without a label. */
 export const UNLABELED_EDGE_CONDITION = 'next';
 
-/** Display-only usage counters some renderers append; never persisted into a label. */
-const STATS_SUFFIX_RE = /\s*\u00b7\s*visits\s+\d+\s*\u00b7\s*reinforced\s+\d+(?:\.\d+)?\s*$/;
+/**
+ * Display-only usage counters some renderers append; never persisted into a label. The lookbehind
+ * starts a match only where a whitespace run starts, so a long blank run is read once, not per start.
+ */
+const STATS_SUFFIX_RE = /(?<!\s)\s*\u00b7\s*visits\s+\d+\s*\u00b7\s*reinforced\s+\d+(?:\.\d+)?\s*$/;
 
 const SKIPPED_LINE_PREFIXES = ['flowchart', '%%', 'style ', 'classDef ', 'class '];
 
@@ -109,7 +297,7 @@ const relabel = (open: string, label: string, close: string, whenEmpty: string):
 
 /** What the parser reads from an edge line: its two ends and its condition. */
 const edgeParts = (body: string): string => {
-  const groups = ARROW_RE.exec(body)?.groups;
+  const groups = splitEdgeLine(body);
   if (!groups) {
     return '';
   }
@@ -127,7 +315,7 @@ const stripEdgeLineCheckmarks = (line: string): string => {
   if (!body.includes('\u2705') || SKIPPED_LINE_PREFIXES.some((prefix) => body.startsWith(prefix))) {
     return line;
   }
-  const groups = ARROW_RE.exec(body)?.groups;
+  const groups = splitEdgeLine(body);
   if (!groups) {
     return line;
   }
@@ -268,11 +456,51 @@ interface ParsedNode {
 }
 
 const tryParseNode = (text: string): ParsedNode | undefined => {
+  // Finds what `/([A-Za-z]\w*)\(\[(.+?)\]\)/.exec(trimmed)` and the other shapes' regexes would, in
+  // linear time; those regexes retry every start of a long word and every lazy label end. The
+  // opener is not a word character, so the ID always runs to the end of a word, starting at its
+  // first letter, and the lazy label ends at the first closer, unless a line terminator comes first.
   const trimmed = text.trim();
-  for (const [nodeType, pattern] of NODE_PATTERNS) {
-    const match = pattern.exec(trimmed);
-    if (match) {
-      return { nodeId: match[1], nodeType, label: match[2].trim() };
+  const { length } = trimmed;
+  // Per index: where the ID ending just before it starts, or -1, and the first line terminator.
+  const idStarts = new Int32Array(length + 1).fill(-1);
+  let firstLetter = -1;
+  for (let index = 0; index < length; index++) {
+    const char = trimmed[index];
+    if (WORD_CHAR_RE.test(char)) {
+      firstLetter = firstLetter === -1 && LETTER_RE.test(char) ? index : firstLetter;
+      idStarts[index + 1] = firstLetter;
+    } else {
+      firstLetter = -1;
+    }
+  }
+  const nextExcluded = new Int32Array(length + 2).fill(length);
+  for (let index = length - 1; index >= 0; index--) {
+    nextExcluded[index] = DOT_EXCLUDED.has(trimmed[index]) ? index : nextExcluded[index + 1];
+  }
+
+  for (const { nodeType, openers, closer } of NODE_SHAPES) {
+    const nextCloser = nextOccurrences(trimmed, closer);
+    for (let idEnd = 1; idEnd < length; idEnd++) {
+      const idStart = idStarts[idEnd];
+      if (idStart === -1) {
+        continue;
+      }
+      for (const opener of openers) {
+        const labelStart = idEnd + opener.length;
+        const labelEnd = labelStart < length ? nextCloser[labelStart + 1] : length;
+        if (
+          trimmed.startsWith(opener, idEnd) &&
+          labelEnd < length &&
+          nextExcluded[labelStart] >= labelEnd
+        ) {
+          return {
+            nodeId: trimmed.slice(idStart, idEnd),
+            nodeType,
+            label: trimmed.slice(labelStart, labelEnd).trim(),
+          };
+        }
+      }
     }
   }
   return undefined;
@@ -322,13 +550,13 @@ export const parseMermaidDecisionTree = (
       continue;
     }
 
-    const arrowMatch = ARROW_RE.exec(line);
-    if (!arrowMatch?.groups) {
+    const groups = splitEdgeLine(line);
+    if (!groups) {
       registerNode(line);
       continue;
     }
 
-    const { left, dashCondition, pipeCondition, right } = arrowMatch.groups;
+    const { left, dashCondition, pipeCondition, right } = groups;
     const rawCondition = (dashCondition ?? pipeCondition ?? '').trim();
 
     const sourceId = registerNode(left.trim()) ?? extractNodeId(left);

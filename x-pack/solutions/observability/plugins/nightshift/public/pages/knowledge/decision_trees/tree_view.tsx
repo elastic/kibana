@@ -201,7 +201,11 @@ export function TreeView({ symptom }: TreeViewProps) {
             values: { version: activeVersion },
           })}
         >
-          <ChangesPanel symptom={symptom} version={activeVersion} />
+          <ChangesPanel
+            key={`${symptom}-${activeVersion}`}
+            symptom={symptom}
+            version={activeVersion}
+          />
         </Section>
       )}
 

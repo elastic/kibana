@@ -12,6 +12,7 @@ import {
   parseMermaidDecisionTree,
   parseStoredDecisionTree,
   serializeEvidenceMetadata,
+  splitEdgeLine,
   stripCheckmarks,
 } from './mermaid';
 
@@ -156,6 +157,129 @@ describe('parseMermaidDecisionTree', () => {
     );
 
     expect(tree.nodes.find((node) => node.node_id === 'S1')?.label).toBe('Checkout latency');
+  });
+
+  it('parses long node lines in linear time', () => {
+    // The node-shape and visit-counter regexes this replaced took about 2.2 s, 0.9 s and 1.7 s.
+    const lines = ['a'.repeat(40_000), 'a(['.repeat(20_000), `A[x${' '.repeat(40_000)}y]`];
+
+    for (const line of lines) {
+      const started = performance.now();
+      parseMermaidDecisionTree(`flowchart TD\n  ${line}`);
+      expect(performance.now() - started).toBeLessThan(500);
+    }
+  });
+});
+
+describe('splitEdgeLine', () => {
+  const NO_LABELS = {
+    dashOpen: undefined,
+    dashCondition: undefined,
+    dashClose: undefined,
+    pipeOpen: undefined,
+    pipeCondition: undefined,
+    pipeClose: undefined,
+  };
+  const PART_ORDER = [
+    'left',
+    'leftGap',
+    'dashOpen',
+    'dashCondition',
+    'dashClose',
+    'arrow',
+    'arrowGap',
+    'pipeOpen',
+    'pipeCondition',
+    'pipeClose',
+    'right',
+  ] as const;
+
+  it.each([
+    [
+      'A -->|yes| B',
+      {
+        left: 'A',
+        leftGap: ' ',
+        arrow: '-->',
+        arrowGap: '',
+        pipeOpen: '|',
+        pipeCondition: 'yes',
+        pipeClose: '| ',
+        right: 'B',
+      },
+    ],
+    [
+      'A -- no --> B',
+      {
+        left: 'A',
+        leftGap: ' ',
+        dashOpen: '-- ',
+        dashCondition: 'no',
+        dashClose: ' ',
+        arrow: '-->',
+        arrowGap: ' ',
+        right: 'B',
+      },
+    ],
+    [
+      'A -- "pool full" --> B',
+      {
+        left: 'A',
+        leftGap: ' ',
+        dashOpen: '-- "',
+        dashCondition: 'pool full',
+        dashClose: '" ',
+        arrow: '-->',
+        arrowGap: ' ',
+        right: 'B',
+      },
+    ],
+    [
+      'A -- x -->|y| B',
+      {
+        left: 'A',
+        leftGap: ' ',
+        dashOpen: '-- ',
+        dashCondition: 'x',
+        dashClose: ' ',
+        arrow: '-->',
+        arrowGap: '',
+        pipeOpen: '|',
+        pipeCondition: 'y',
+        pipeClose: '| ',
+        right: 'B',
+      },
+    ],
+    ['A --- B', { left: 'A', leftGap: ' ', arrow: '---', arrowGap: ' ', right: 'B' }],
+  ])('splits %j into parts that rebuild it', (line, expected) => {
+    const groups = splitEdgeLine(line);
+
+    expect(groups).toStrictEqual({ ...NO_LABELS, ...expected });
+    expect(PART_ORDER.map((part) => groups?.[part] ?? '').join('')).toBe(line);
+  });
+
+  it('returns undefined for a line without an arrow', () => {
+    expect(splitEdgeLine('A[No arrow] -- here')).toBeUndefined();
+  });
+
+  it('splits long whitespace runs in linear time', () => {
+    // Inputs CodeQL reported for the regex this replaced. At 50k repetitions it took about 4.4 s,
+    // hours (cubic: 80 s at 8k), 8.8 s and 2 s on these; the scanner takes a few milliseconds.
+    const lines = [
+      ['a', '\t\t'],
+      ['a--', '\t'],
+      ['a--!', '\t\t'],
+      ['a-->', '\t'],
+    ].map(([prefix, repeated]) => prefix + repeated.repeat(50_000));
+
+    for (const line of lines) {
+      const started = performance.now();
+      // A line terminator makes the regex fail only at the end; edge lines are split on them first.
+      splitEdgeLine(`${line}\n`);
+      parseMermaidDecisionTree(`flowchart TD\n  ${line}\u2705`);
+      stripCheckmarks(`flowchart TD\n  ${line}\u2705`);
+      expect(performance.now() - started).toBeLessThan(500);
+    }
   });
 });
 

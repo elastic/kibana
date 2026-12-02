@@ -242,6 +242,8 @@ export function ChangesPanel({ symptom, version }: ChangesPanelProps) {
             children: RETRY_BUTTON_LABEL,
             iconType: 'refresh',
             isLoading: isRetrying,
+            // aria-disabled rather than disabled, so the button keeps keyboard focus while loading.
+            hasAriaDisabled: true,
             onClick: retry,
             'data-test-subj': 'nightshiftDecisionTreeChangesRetryButton',
             ...getEbtProps({
