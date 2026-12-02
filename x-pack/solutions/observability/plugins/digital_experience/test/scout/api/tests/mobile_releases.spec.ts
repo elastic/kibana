@@ -53,6 +53,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           sessions: 4,
           users: 3,
           errorRate: null,
+          freezeRate: null,
           coldStart: null,
           coldStarts: 0,
         },
@@ -124,6 +125,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         sessions: 2,
         users: 2,
         errorRate: null,
+        freezeRate: null,
         coldStart: null,
         coldStarts: 0,
       });
@@ -138,6 +140,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         sessions: 1,
         users: 1,
         errorRate: null,
+        freezeRate: null,
         coldStart: null,
         coldStarts: 0,
       });
@@ -179,6 +182,8 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           sessions: BUSY_SESSIONS,
           users: BUSY_SESSIONS,
           errorRate: 0.1,
+          // Above the floor, with no ANR nor hang
+          freezeRate: 0,
           // The guard leaves out the background launch, and `hot` counts in no average
           coldStart: BUSY_COLD_START.avg,
           coldStarts: BUSY_COLD_START.count,

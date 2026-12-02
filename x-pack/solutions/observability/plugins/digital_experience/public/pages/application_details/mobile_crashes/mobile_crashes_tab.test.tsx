@@ -16,9 +16,11 @@ import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
 import { MobileCrashGroupsTable } from './mobile_crash_groups_table';
 import { MobileCrashesTab } from './mobile_crashes_tab';
+import { useCrashGroupKind } from './use_crash_group_kind';
 import { useMobileCrashGroups, type MobileCrashGroupsState } from './use_mobile_crash_groups';
 
 jest.mock('../../../hooks/use_query_param');
+jest.mock('./use_crash_group_kind');
 jest.mock('./use_mobile_crash_groups');
 jest.mock('../mobile_overview/mobile_toolbar', () => ({
   MobileToolbar: jest.fn(({ onRefresh }: { onRefresh: () => void }) => (
@@ -68,6 +70,7 @@ const KPIS_STATE: MobileKpisState = {
 };
 
 const setCrashGroup = jest.fn();
+const setKind = jest.fn();
 
 const mockCrashGroups = (state: Partial<MobileCrashGroupsState>) =>
   jest.mocked(useMobileCrashGroups).mockReturnValue({
@@ -103,6 +106,7 @@ const renderTab = (kpisState: MobileKpisState = KPIS_STATE) =>
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useQueryParam).mockReturnValue({ value: undefined, setValue: setCrashGroup });
+  jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'crashes', setKind });
   jest.mocked(useMobileFilters).mockReturnValue({ isFiltered: false });
   mockCrashGroups({});
 });
@@ -111,7 +115,7 @@ describe('MobileCrashesTab', () => {
   it("lists the application's crash groups, and opens one in the URL", () => {
     renderTab();
 
-    expect(useMobileCrashGroups).toHaveBeenCalledWith('trailmap-android');
+    expect(useMobileCrashGroups).toHaveBeenCalledWith('trailmap-android', 'crashes');
     expect(jest.mocked(MobileCrashGroupsTable).mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({ crashGroups: [GROUP], isLoading: false })
     );
@@ -258,5 +262,46 @@ describe('MobileCrashesTab', () => {
     renderTab();
 
     expect(screen.queryByTestId('crashFlyout')).toBeNull();
+  });
+
+  it('switches to the ANRs and hangs from its toggle', () => {
+    renderTab();
+
+    expect(screen.getByTestId('digitalExperienceMobileCrashKindCrashes')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileCrashKindFreezes'));
+    expect(setKind).toHaveBeenCalledWith('freezes');
+  });
+
+  it("groups the URL's freezes, in the table and the flyout", () => {
+    jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'freezes', setKind });
+    jest.mocked(useQueryParam).mockReturnValue({ value: 'npe', setValue: setCrashGroup });
+    renderTab();
+
+    expect(useMobileCrashGroups).toHaveBeenCalledWith('trailmap-android', 'freezes');
+    expect(jest.mocked(MobileCrashGroupsTable).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ kind: 'freezes' })
+    );
+    expect(jest.mocked(MobileCrashFlyout).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ kind: 'freezes' })
+    );
+    expect(screen.getByTestId('digitalExperienceMobileCrashKindFreezes')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  it('says there are no ANRs or hangs, rather than no crashes', () => {
+    jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'freezes', setKind });
+    mockCrashGroups({
+      response: { crashGroups: [], releases: [], osNames: [], environments: [], isPartial: false },
+    });
+    renderTab();
+
+    expect(screen.getByTestId('digitalExperienceMobileCrashesEmpty')).toHaveTextContent(
+      'No ANRs or hangs'
+    );
   });
 });

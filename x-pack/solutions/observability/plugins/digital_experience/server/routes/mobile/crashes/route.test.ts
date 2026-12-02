@@ -123,6 +123,28 @@ describe('mobile crash groups route', () => {
     );
   });
 
+  it('groups the freezes when asked, with every picker of the freezes too', async () => {
+    await runHandler({ start: START, end: END, kind: 'freezes' });
+
+    [getCrashGroups, getCrashReleases, getCrashFilterOptions].forEach((get) =>
+      expect(jest.mocked(get)).toHaveBeenCalledWith(expect.objectContaining({ kind: 'freezes' }))
+    );
+  });
+
+  it('takes crashes or freezes only', () => {
+    const schema = mobileCrashesRouteRepository[MOBILE_CRASH_GROUPS_ENDPOINT].params as unknown as {
+      shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
+    };
+    const isValid = (query: Record<string, string>) =>
+      schema.shape.query.safeParse({ start: START, end: END, ...query }).success;
+
+    expect(isValid({})).toBe(true);
+    expect(isValid({ kind: 'crashes' })).toBe(true);
+    expect(isValid({ kind: 'freezes' })).toBe(true);
+    expect(isValid({ kind: 'errors' })).toBe(false);
+    expect(isValid({ start: END, end: START, kind: 'freezes' })).toBe(false);
+  });
+
   it("reports partial values when the user can't read every OTel logs and traces index", async () => {
     jest.mocked(hasPartialReadAccess).mockResolvedValue(true);
 
@@ -193,6 +215,14 @@ describe('mobile crash group route', () => {
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
     ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+  });
+
+  it("reads a freeze group's detail when asked", async () => {
+    await runDetailHandler('anr', { kind: 'freezes' });
+
+    expect(jest.mocked(getCrashGroup)).toHaveBeenCalledWith(
+      expect.objectContaining({ fingerprint: 'anr', kind: 'freezes' })
+    );
   });
 
   it('bounds the fingerprint', () => {

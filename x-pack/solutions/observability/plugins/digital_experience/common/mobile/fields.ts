@@ -6,7 +6,7 @@
  */
 
 import { Builder, esql } from '@elastic/esql';
-import type { ESQLBinaryExpression, ESQLColumn } from '@elastic/esql/types';
+import type { ESQLAstExpression, ESQLBinaryExpression, ESQLColumn } from '@elastic/esql/types';
 import {
   EXCEPTION_MESSAGE,
   EXCEPTION_TYPE,
@@ -64,6 +64,14 @@ export const MOBILE_FIELDS = {
   exceptionFingerprint: attributeField('elastic.error.grouping_key'),
   /** `anr` on an EDOT Android ANR, `hang` on an EDOT iOS hang; see `FREEZE_KINDS`. */
   errorKind: attributeField('elastic.error.kind'),
+  /** Of a freeze, in milliseconds: how long the main thread was blocked. Proposed to the SDKs. */
+  errorDuration: attributeField('elastic.error.duration'),
+  /** Of a freeze, in milliseconds: how long a block takes for the SDK to report it. Proposed. */
+  errorThreshold: attributeField('elastic.error.threshold'),
+  /** Of a freeze: whether the app was killed during it. Proposed to the SDKs. */
+  errorFatal: attributeField('elastic.error.fatal'),
+  /** Of an ANR: false when the user couldn't see it, e.g. in a broadcast receiver. Proposed. */
+  errorUserPerceived: attributeField('elastic.error.user_perceived'),
   eventName: OTEL_EVENT_NAME,
   osVersion: resourceAttributeField('os.version'),
   /** EDOT iOS sends the marketing name, EDOT Android only the identifier, e.g. `Pixel 8`. */
@@ -161,6 +169,17 @@ export const RESULT_COLUMNS = {
   warmStarts: 'warm_starts',
   freezes: 'freezes',
   kind: 'kind',
+  anrUser: 'anr_user',
+  anrUsers: 'anr_users',
+  hangUsers: 'hang_users',
+  hangSessions: 'hang_sessions',
+  freezeSession: 'freeze_session',
+  freezeSessions: 'freeze_sessions',
+  durationBin: 'duration_bin',
+  freezeDuration: 'freeze_duration',
+  freezeFatal: 'freeze_fatal',
+  threshold: 'threshold',
+  hangs: 'hangs',
 } as const;
 
 /** The `elastic.error.kind` values of a freeze: an ANR on Android, a hang on iOS. */
@@ -171,6 +190,16 @@ export type FreezeKind = (typeof FREEZE_KINDS)[keyof typeof FREEZE_KINDS];
 /** A column the mobile queries compute, as an ES|QL column. */
 export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
   esql.col(RESULT_COLUMNS[column]);
+
+/** A keyword that is `NULL` when empty, as some SDKs send an empty value for none. */
+export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
+  esql.exp`CASE(${column} != "", ${column}, NULL)`;
+
+/** The device's model: EDOT iOS's marketing name, or the identifier where it's missing or empty. */
+export const deviceModelOf = (): ESQLAstExpression =>
+  esql.exp`COALESCE(${nonEmpty(mobileColumn('deviceModelName'))}, ${nonEmpty(
+    mobileColumn('deviceModelIdentifier')
+  )})`;
 
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (

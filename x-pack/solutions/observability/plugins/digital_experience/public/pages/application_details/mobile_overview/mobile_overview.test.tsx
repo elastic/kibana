@@ -23,12 +23,17 @@ import { MobileOverview } from './mobile_overview';
 import { ReleaseHealth } from './release_health/release_health';
 import { useMobileAppStarts, type MobileAppStartsState } from './performance/use_mobile_app_starts';
 import { useMobileReleases, type MobileReleasesState } from './release_health/use_mobile_releases';
+import {
+  useMobileFreezeRates,
+  type MobileFreezeRatesState,
+} from './stability/use_mobile_freeze_rates';
 import { useMobileFreezes, type MobileFreezesState } from './stability/use_mobile_freezes';
 import { useMobileKpis } from './use_mobile_kpis';
 
 jest.mock('./release_health/use_mobile_releases');
 jest.mock('./performance/use_mobile_app_starts');
 jest.mock('./stability/use_mobile_freezes');
+jest.mock('./stability/use_mobile_freeze_rates');
 jest.mock('./release_health/release_health', () => ({
   ReleaseHealth: jest.fn(() => <div data-test-subj="digitalExperienceMobileReleaseHealth" />),
 }));
@@ -118,6 +123,13 @@ const FREEZES_STATE: MobileFreezesState = {
   refresh: jest.fn(),
 };
 
+const FREEZE_RATES_STATE: MobileFreezeRatesState = {
+  freezeRates: undefined,
+  isLoading: true,
+  error: undefined,
+  refresh: jest.fn(),
+};
+
 const Overview = () => (
   <MobileOverview serviceName="shop-mobile" kpisState={useMobileKpis('shop-mobile')} />
 );
@@ -129,6 +141,7 @@ beforeEach(() => {
   jest.mocked(useMobileReleases).mockReturnValue(RELEASES_STATE);
   jest.mocked(useMobileAppStarts).mockReturnValue(APP_STARTS_STATE);
   jest.mocked(useMobileFreezes).mockReturnValue(FREEZES_STATE);
+  jest.mocked(useMobileFreezeRates).mockReturnValue(FREEZE_RATES_STATE);
   fetch.mockResolvedValue(KPIS);
   jest
     .mocked(useApiClient)
@@ -538,10 +551,11 @@ describe('MobileOverview', () => {
 
     await waitFor(() => expect(useMobileReleases).toHaveBeenCalledWith('shop-mobile'));
     expect(useMobileFreezes).toHaveBeenCalledWith('shop-mobile');
+    expect(useMobileFreezeRates).toHaveBeenCalledWith('shop-mobile');
     expect(useMobileAppStarts).toHaveBeenCalledWith('shop-mobile');
   });
 
-  it('refreshes the release health, the freezes and the app starts with the KPIs from the toolbar', async () => {
+  it('refreshes the release health, the freezes, their rates and the app starts with the KPIs from the toolbar', async () => {
     renderPage();
     await screen.findByTestId('digitalExperienceMobileKpis');
 
@@ -549,6 +563,7 @@ describe('MobileOverview', () => {
 
     expect(RELEASES_STATE.refresh).toHaveBeenCalled();
     expect(FREEZES_STATE.refresh).toHaveBeenCalled();
+    expect(FREEZE_RATES_STATE.refresh).toHaveBeenCalled();
     expect(APP_STARTS_STATE.refresh).toHaveBeenCalled();
   });
 

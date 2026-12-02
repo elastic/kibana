@@ -1,0 +1,111 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { apiTest, type ApiClientFixture } from '@kbn/scout-oblt';
+import { expect } from '@kbn/scout-oblt/api';
+import type { MobileFreezeRatesResponse } from '../../../../common/types/mobile';
+import { FREEZE_DEVICE_MODEL, MOBILE_APPS } from '../../common/fixtures/mobile_data';
+import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
+import { testData } from '../fixtures';
+import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
+
+const { COMMON_HEADERS, mobileFreezeRatesPath } = testData;
+
+apiTest.describe(
+  'Digital Experience mobile freeze rates API',
+  { tag: DIGITAL_EXPERIENCE_TAGS },
+  () => {
+    let headers: Record<string, string>;
+
+    apiTest.beforeAll(async ({ apiServices, samlAuth }) => {
+      await apiServices.core.settings(FLAG_ON_OVERRIDE);
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+      headers = { ...COMMON_HEADERS, ...cookieHeader };
+    });
+
+    apiTest.afterAll(async ({ apiServices }) => {
+      await apiServices.core.settings(FLAG_RESET_OVERRIDE);
+    });
+
+    const getRates = async (
+      apiClient: ApiClientFixture,
+      serviceName: string,
+      query: Record<string, string> = {}
+    ) => {
+      const response = await apiClient.get(mobileFreezeRatesPath(serviceName, query), {
+        headers,
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as MobileFreezeRatesResponse;
+    };
+
+    apiTest(
+      'answers the user-perceived ANR rate over a range under two days, leaving out the ANR in the background',
+      async ({ apiClient }) => {
+        const { anr } = await getRates(apiClient, MOBILE_APPS.freezesMobile);
+
+        // Three Android users; the ANR whose SDK doesn't say whether the user saw it counts
+        expect(anr).toMatchObject({ isDaily: false, points: [] });
+        expect(anr.rate).toBeCloseTo(2 / 3);
+      }
+    );
+
+    apiTest('answers the shares of iOS users and sessions with a hang', async ({ apiClient }) => {
+      const { hang } = await getRates(apiClient, MOBILE_APPS.freezesMobile);
+
+      expect(hang).toStrictEqual({ users: 2, sessions: 2, userRate: 0.5, sessionRate: 0.5 });
+    });
+
+    apiTest(
+      'lists the Android device models, holding a rate back below the users it needs',
+      async ({ apiClient }) => {
+        const { devices } = await getRates(apiClient, MOBILE_APPS.freezesMobile);
+
+        expect(devices).toStrictEqual([
+          { model: FREEZE_DEVICE_MODEL, users: 3, anrUsers: 2, rate: null },
+        ]);
+      }
+    );
+
+    apiTest(
+      'bins the hangs by duration, with the thresholds they were reported with',
+      async ({ apiClient }) => {
+        const { hangDurations, hangThresholds } = await getRates(
+          apiClient,
+          MOBILE_APPS.freezesMobile
+        );
+
+        expect(hangDurations).toStrictEqual([
+          { bin: 'under_1s', hangs: 0 },
+          { bin: '1s_to_2s', hangs: 1 },
+          { bin: '2s_to_5s', hangs: 0 },
+          { bin: '5s_and_over', hangs: 0 },
+        ]);
+        expect(hangThresholds).toStrictEqual([250]);
+      }
+    );
+
+    apiTest('respects the OS filter, each platform with its own rates', async ({ apiClient }) => {
+      const android = await getRates(apiClient, MOBILE_APPS.freezesMobile, { osName: 'Android' });
+      const ios = await getRates(apiClient, MOBILE_APPS.freezesMobile, { osName: 'iOS' });
+
+      expect(android.hang.userRate).toBeNull();
+      expect(ios.anr.rate).toBeNull();
+      expect(ios.devices).toStrictEqual([]);
+    });
+
+    apiTest('has no rates for an application without freezes data', async ({ apiClient }) => {
+      const { anr, hang, devices } = await getRates(apiClient, MOBILE_APPS.busyAndroid);
+
+      // Android users without an ANR: a rate of zero, not missing
+      expect(anr.rate).toBe(0);
+      expect(hang.userRate).toBeNull();
+      expect(devices).toStrictEqual([]);
+    });
+  }
+);

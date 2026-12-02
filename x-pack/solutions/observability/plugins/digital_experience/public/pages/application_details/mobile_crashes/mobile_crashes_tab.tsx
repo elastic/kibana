@@ -6,9 +6,10 @@
  */
 
 import React from 'react';
-import { EuiEmptyPrompt, EuiSpacer } from '@elastic/eui';
+import { EuiButtonGroup, EuiEmptyPrompt, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../../../../common/sessions';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { MOBILE_CRASHES_EBT_ELEMENTS } from '../../../ebt_constants';
@@ -17,6 +18,7 @@ import { MobileToolbar, useMobileFilters } from '../mobile_overview/mobile_toolb
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
 import { MobileCrashGroupsTable } from './mobile_crash_groups_table';
+import { useCrashGroupKind } from './use_crash_group_kind';
 import { useMobileCrashGroups } from './use_mobile_crash_groups';
 
 const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.crashes.loadError', {
@@ -46,9 +48,69 @@ const NO_MATCHES_BODY = i18n.translate('xpack.digitalExperience.mobile.crashes.n
     'No crash of this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
 });
 
+const FREEZES_LOAD_ERROR_TITLE = i18n.translate(
+  'xpack.digitalExperience.mobile.freezes.loadError',
+  { defaultMessage: 'Could not load the ANRs and hangs' }
+);
+
+const NO_FREEZES_TITLE = i18n.translate('xpack.digitalExperience.mobile.freezes.empty.title', {
+  defaultMessage: 'No ANRs or hangs',
+});
+
+const NO_FREEZES_BODY = i18n.translate('xpack.digitalExperience.mobile.freezes.empty.body', {
+  defaultMessage:
+    'EDOT Android and EDOT iOS reported no ANR or hang for this application in the selected time range.',
+});
+
+const NO_FREEZE_MATCHES_BODY = i18n.translate(
+  'xpack.digitalExperience.mobile.freezes.noMatches.body',
+  {
+    defaultMessage:
+      'No ANR or hang of this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
+  }
+);
+
+const LABELS: Readonly<
+  Record<CrashGroupKind, { loadError: string; empty: string; emptyBody: string; noMatches: string }>
+> = {
+  crashes: {
+    loadError: LOAD_ERROR_TITLE,
+    empty: NO_CRASHES_TITLE,
+    emptyBody: NO_CRASHES_BODY,
+    noMatches: NO_MATCHES_BODY,
+  },
+  freezes: {
+    loadError: FREEZES_LOAD_ERROR_TITLE,
+    empty: NO_FREEZES_TITLE,
+    emptyBody: NO_FREEZES_BODY,
+    noMatches: NO_FREEZE_MATCHES_BODY,
+  },
+};
+
+const KIND_LEGEND = i18n.translate('xpack.digitalExperience.mobile.crashes.kind.legend', {
+  defaultMessage: 'Group crashes or freezes',
+});
+
+const KIND_OPTIONS: Array<{ id: CrashGroupKind; label: string; 'data-test-subj': string }> = [
+  {
+    id: 'crashes',
+    label: i18n.translate('xpack.digitalExperience.mobile.crashes.kind.crashes', {
+      defaultMessage: 'Crashes',
+    }),
+    'data-test-subj': 'digitalExperienceMobileCrashKindCrashes',
+  },
+  {
+    id: 'freezes',
+    label: i18n.translate('xpack.digitalExperience.mobile.crashes.kind.freezes', {
+      defaultMessage: 'ANRs and hangs',
+    }),
+    'data-test-subj': 'digitalExperienceMobileCrashKindFreezes',
+  },
+];
+
 /**
- * The Crashes tab of a mobile application's page: the toolbar its tabs share, and the crash
- * groups of the URL's range and filters.
+ * The Crashes tab of a mobile application's page: the toolbar its tabs share, and the crash or
+ * freeze groups of the URL's range and filters.
  */
 export function MobileCrashesTab({
   serviceName,
@@ -58,7 +120,12 @@ export function MobileCrashesTab({
   /** Fetched by the page, refreshed alongside the crashes. */
   kpisState: MobileKpisState;
 }) {
-  const { response, lastResponse, isLoading, error, refresh } = useMobileCrashGroups(serviceName);
+  const { kind, setKind } = useCrashGroupKind();
+  const labels = LABELS[kind];
+  const { response, lastResponse, isLoading, error, refresh } = useMobileCrashGroups(
+    serviceName,
+    kind
+  );
   const { isFiltered, clearFiltersButton } = useMobileFilters();
   // In the URL, so a reload or a shared link reopens the group's detail.
   const { value: crashGroup, setValue: setCrashGroup } = useQueryParam('crashGroup');
@@ -74,7 +141,7 @@ export function MobileCrashesTab({
           data-test-subj="digitalExperienceMobileCrashesError"
           retryDataTestSubj="digitalExperienceMobileCrashesRetry"
           retryEbtElement={MOBILE_CRASHES_EBT_ELEMENTS.RETRY}
-          title={LOAD_ERROR_TITLE}
+          title={labels.loadError}
           error={error}
           onRetry={refresh}
         />
@@ -86,8 +153,8 @@ export function MobileCrashesTab({
           data-test-subj="digitalExperienceMobileCrashesEmpty"
           iconType={isFiltered ? 'magnify' : 'check'}
           titleSize="s"
-          title={<h2>{NO_CRASHES_TITLE}</h2>}
-          body={<p>{isFiltered ? NO_MATCHES_BODY : NO_CRASHES_BODY}</p>}
+          title={<h2>{labels.empty}</h2>}
+          body={<p>{isFiltered ? labels.noMatches : labels.emptyBody}</p>}
           actions={clearFiltersButton}
         />
       );
@@ -97,6 +164,7 @@ export function MobileCrashesTab({
         crashGroups={response?.crashGroups ?? []}
         isLoading={isLoading}
         onSelect={setCrashGroup}
+        kind={kind}
       />
     );
   };
@@ -123,6 +191,16 @@ export function MobileCrashesTab({
           <EuiSpacer size="m" />
         </>
       )}
+      <EuiButtonGroup
+        legend={KIND_LEGEND}
+        type="single"
+        buttonSize="compressed"
+        options={KIND_OPTIONS}
+        idSelected={kind}
+        onChange={(id) => setKind(id === 'freezes' ? 'freezes' : 'crashes')}
+        data-test-subj="digitalExperienceMobileCrashKind"
+      />
+      <EuiSpacer size="m" />
       {renderContent()}
       {crashGroup && (
         <MobileCrashFlyout
@@ -130,6 +208,7 @@ export function MobileCrashesTab({
           fingerprint={crashGroup}
           // The last list, so the header keeps its counts while the list refreshes.
           group={lastResponse?.crashGroups.find(({ fingerprint }) => fingerprint === crashGroup)}
+          kind={kind}
           onClose={() => setCrashGroup(undefined)}
         />
       )}

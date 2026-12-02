@@ -114,6 +114,9 @@ describe('getCrashGroup', () => {
       osVersion: '18.1',
       deviceModel: 'iPhone 12',
       sessionId: 'DF831C22-A367',
+      durationMs: null,
+      thresholdMs: null,
+      fatal: null,
     });
     // The top 5, the rest and the crashes without a release as "Other".
     expect(detail.releases).toEqual({

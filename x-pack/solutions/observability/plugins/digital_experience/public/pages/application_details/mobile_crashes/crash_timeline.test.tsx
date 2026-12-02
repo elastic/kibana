@@ -23,6 +23,9 @@ const CRASH: MobileCrash = {
   osVersion: '15',
   deviceModel: 'Pixel 8',
   sessionId: 'session',
+  durationMs: null,
+  thresholdMs: null,
+  fatal: null,
 };
 
 const event = (fields: Partial<SessionTimelineEvent>): SessionTimelineEvent => ({

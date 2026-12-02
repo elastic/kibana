@@ -30,6 +30,7 @@ const RELEASES: MobileReleaseRow[] = [
     sessions: 600,
     users: 150,
     errorRate: 0.256,
+    freezeRate: 0.012,
     coldStart: 2600,
     coldStarts: 120,
   },
@@ -39,6 +40,7 @@ const RELEASES: MobileReleaseRow[] = [
     sessions: 300,
     users: 200,
     errorRate: 0.1,
+    freezeRate: 0,
     coldStart: null,
     coldStarts: 0,
   },
@@ -48,6 +50,7 @@ const RELEASES: MobileReleaseRow[] = [
     sessions: 60,
     users: 40,
     errorRate: null,
+    freezeRate: null,
     coldStart: null,
     coldStarts: 0,
   },
@@ -57,6 +60,7 @@ const RELEASES: MobileReleaseRow[] = [
     sessions: 40,
     users: 500,
     errorRate: null,
+    freezeRate: null,
     coldStart: null,
     coldStarts: 0,
   },
@@ -103,12 +107,14 @@ beforeEach(() => {
 });
 
 describe('ReleaseTable', () => {
-  it('has a column for the release, sessions, users, error rate and cold start', () => {
+  it('has a column for the release, sessions, users, error rate, freeze rate and cold start', () => {
     renderTable();
 
-    ['Release', 'Sessions', 'Users', 'Error rate', 'Avg. cold start'].forEach((name) => {
-      expect(screen.getByRole('columnheader', { name: new RegExp(name) })).toBeInTheDocument();
-    });
+    ['Release', 'Sessions', 'Users', 'Error rate', 'Freeze rate', 'Avg. cold start'].forEach(
+      (name) => {
+        expect(screen.getByRole('columnheader', { name: new RegExp(name) })).toBeInTheDocument();
+      }
+    );
   });
 
   it('labels the "Other" row, and keeps it last', () => {
@@ -127,6 +133,7 @@ describe('ReleaseTable', () => {
             sessions: 11,
             users: 1,
             errorRate: null,
+            freezeRate: null,
             coldStart: null,
             coldStarts: 0,
           },
@@ -136,6 +143,7 @@ describe('ReleaseTable', () => {
             sessions: 1,
             users: 1,
             errorRate: null,
+            freezeRate: null,
             coldStart: null,
             coldStarts: 0,
           },
@@ -173,6 +181,16 @@ describe('ReleaseTable', () => {
     ).toHaveTextContent('Not enough data');
   });
 
+  it('shows the share of sessions with a freeze, and "Not enough data" below the floor', () => {
+    renderTable();
+
+    const freezeRate = (release: string) =>
+      within(row(release)).getByTestId('digitalExperienceMobileReleaseFreezeRate');
+    expect(freezeRate('2.0.0')).toHaveTextContent('1.2%');
+    expect(freezeRate('1.5.0')).toHaveTextContent('0%');
+    expect(freezeRate('1.0.0')).toHaveTextContent('Not enough data');
+  });
+
   it('shows the average cold start with its count, a dash without cold starts, and holds it back below the floor', async () => {
     renderTable();
 
@@ -206,7 +224,7 @@ describe('ReleaseTable', () => {
     renderTable('2.0.0');
 
     expect(row('2.0.0')).toHaveTextContent('600');
-    expect(row('2.0.0')).not.toHaveTextContent('%');
+    expect(row('2.0.0')).not.toHaveTextContent('600 (');
   });
 
   it('has no filter on "Other", which is no release', () => {
@@ -227,6 +245,7 @@ describe('ReleaseTable', () => {
             sessions: 1,
             users: 1,
             errorRate: null,
+            freezeRate: null,
             coldStart: null,
             coldStarts: 0,
           },
@@ -267,6 +286,7 @@ describe('sortReleases', () => {
       sessions: 10,
       users: 1,
       errorRate: null,
+      freezeRate: null,
       coldStart: null,
       coldStarts: 0,
     }));

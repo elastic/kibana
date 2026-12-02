@@ -96,6 +96,9 @@ export const createDigitalExperienceRoutes = (
                 release: boundedParamRt(MAX_RELEASE_LENGTH),
                 // Its Compare toggle: on when `true`, off when unset, so a reload or Share keeps it.
                 compare: t.literal('true'),
+                // What the Crashes tab groups: freezes, or crashes when unset. Here rather than on
+                // the tab, so the page's Discover link lists what the tab does.
+                crashKind: t.literal('freezes'),
               }),
             ]),
           }),

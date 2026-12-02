@@ -10,6 +10,7 @@ import type { HistogramInterval } from '../types/applications';
 import type { RESULT_COLUMNS } from './fields';
 import { inValues, mobileColumn, resultColumn } from './fields';
 import { appStartStats, withAppStartDurations, type AppStartStats } from './app_starts';
+import { freezeStats, withFreezeSessions, type FreezeStats } from './freezes';
 import { errorRateStats, kpiStats } from './kpis';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 
@@ -37,22 +38,28 @@ const withReleaseGroup = (query: ComposerQuery, releases: readonly string[]): Co
     ${OTHER_RELEASE_KEY}
   )`;
 
-/** The KPIs, app starts and first document of each release in the range, most sessions first. */
+/**
+ * The KPIs, app starts, sessions with a freeze and first document of each release in the range,
+ * most sessions first.
+ */
 export const withReleaseStats = (query: ComposerQuery, limit: number): ComposerQuery =>
-  withAppStartDurations(withRelease(query)).pipe`STATS ${kpiStats()}, ${appStartStats()},
+  withFreezeSessions(withAppStartDurations(withRelease(query)))
+    .pipe`STATS ${kpiStats()}, ${appStartStats()}, ${freezeStats()},
       ${resultColumn('firstSeen')} = MIN(@timestamp)
       BY ${resultColumn('release')} = ${mobileColumn('serviceVersion')}`.pipe`SORT ${resultColumn(
     'sessions'
   )} DESC, ${resultColumn('release')} DESC`.pipe`LIMIT ${limit}`;
 
-/** The KPIs and app starts of every release but `releases` together: the "Other" group. */
+/** The stats of `withReleaseStats` of every release but `releases` together: the "Other" group. */
 export const withOtherReleaseStats = (
   query: ComposerQuery,
   releases: readonly string[]
 ): ComposerQuery =>
-  withAppStartDurations(
-    withRelease(query).pipe`WHERE NOT (${inValues('serviceVersion', releases)})`
-  ).pipe`STATS ${kpiStats()}, ${appStartStats()}`;
+  withFreezeSessions(
+    withAppStartDurations(
+      withRelease(query).pipe`WHERE NOT (${inValues('serviceVersion', releases)})`
+    )
+  ).pipe`STATS ${kpiStats()}, ${appStartStats()}, ${freezeStats()}`;
 
 /** Sessions and exceptions per time bucket and group, in the request's `time_zone`. */
 export const withReleaseSeries = (
@@ -80,12 +87,12 @@ interface ReleaseKpis {
   [RESULT_COLUMNS.exceptions]?: number;
 }
 
-export interface ReleaseStatsRow extends ReleaseKpis, AppStartStats {
+export interface ReleaseStatsRow extends ReleaseKpis, AppStartStats, FreezeStats {
   [RESULT_COLUMNS.release]: string;
   [RESULT_COLUMNS.firstSeen]: string;
 }
 
-export type OtherReleaseStatsRow = ReleaseKpis & AppStartStats;
+export type OtherReleaseStatsRow = ReleaseKpis & AppStartStats & FreezeStats;
 
 export interface ReleaseSeriesRow extends Omit<ReleaseKpis, typeof RESULT_COLUMNS.users> {
   [RESULT_COLUMNS.releaseGroup]: string;

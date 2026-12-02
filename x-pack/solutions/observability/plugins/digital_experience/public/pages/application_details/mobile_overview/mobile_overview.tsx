@@ -43,6 +43,7 @@ import { useMobileAppStarts } from './performance/use_mobile_app_starts';
 import { ReleaseHealth } from './release_health/release_health';
 import { useMobileReleases } from './release_health/use_mobile_releases';
 import { Stability } from './stability/stability';
+import { useMobileFreezeRates } from './stability/use_mobile_freeze_rates';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { MobileToolbar, useMobileFilters } from './mobile_toolbar';
 import type { MobileKpisState } from './use_mobile_kpis';
@@ -197,11 +198,13 @@ export function MobileOverview({
   // Fetched here, so only the Overview runs its queries; the toolbar's refresh reloads them with the KPIs.
   const releasesState = useMobileReleases(serviceName);
   const freezesState = useMobileFreezes(serviceName);
+  const freezeRatesState = useMobileFreezeRates(serviceName);
   const appStartsState = useMobileAppStarts(serviceName);
   const refresh = () => {
     refreshKpis();
     releasesState.refresh();
     freezesState.refresh();
+    freezeRatesState.refresh();
     appStartsState.refresh();
   };
   const formatters = useFormatters();
@@ -312,7 +315,7 @@ export function MobileOverview({
               rankedReleases={rankedReleases}
             />
             <EuiSpacer size="l" />
-            <Stability freezesState={freezesState} />
+            <Stability freezesState={freezesState} freezeRatesState={freezeRatesState} />
             <EuiSpacer size="l" />
             <Performance appStartsState={appStartsState} />
           </>

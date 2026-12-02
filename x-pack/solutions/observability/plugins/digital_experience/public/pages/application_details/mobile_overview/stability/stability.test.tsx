@@ -9,14 +9,34 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { MobileFreezesResponse } from '../../../../../common/types/mobile';
+import type {
+  MobileFreezeRatesResponse,
+  MobileFreezesResponse,
+} from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
+import { AnrRateChart } from './anr_rate_chart';
+import { DeviceAnrTable } from './device_anr_table';
+import { FreezeRates } from './freeze_rates';
 import { FreezesChart } from './freezes_chart';
+import { HangDurationsChart } from './hang_durations_chart';
 import { Stability } from './stability';
+import type { MobileFreezeRatesState } from './use_mobile_freeze_rates';
 import type { MobileFreezesState } from './use_mobile_freezes';
 
 jest.mock('./freezes_chart', () => ({
   FreezesChart: jest.fn(() => <div data-test-subj="freezesChart" />),
+}));
+jest.mock('./freeze_rates', () => ({
+  FreezeRates: jest.fn(() => <div data-test-subj="freezeRates" />),
+}));
+jest.mock('./anr_rate_chart', () => ({
+  AnrRateChart: jest.fn(() => <div data-test-subj="anrRateChart" />),
+}));
+jest.mock('./device_anr_table', () => ({
+  DeviceAnrTable: jest.fn(() => <div data-test-subj="deviceAnrTable" />),
+}));
+jest.mock('./hang_durations_chart', () => ({
+  HangDurationsChart: jest.fn(() => <div data-test-subj="hangDurationsChart" />),
 }));
 jest.mock('../../../../hooks/use_time_range');
 
@@ -28,7 +48,36 @@ const FREEZES: MobileFreezesResponse = {
   totals: { anr: 2, hang: 1 },
 };
 
-const renderSection = (state: Partial<MobileFreezesState>) =>
+const FREEZE_RATES: MobileFreezeRatesResponse = {
+  anr: {
+    isDaily: true,
+    histogram: { interval: { value: 1, unit: 'd' }, start: 0, end: 172_800_000 },
+    points: [{ timestamp: 0, rate: 0.01, users: 100, anrUsers: 1 }],
+    rate: 0.01,
+  },
+  hang: { users: 50, sessions: 80, userRate: 0.1, sessionRate: 0.05 },
+  devices: [{ model: 'Galaxy A14', users: 40, anrUsers: 5, rate: 0.125 }],
+  hangDurations: [{ bin: 'under_1s', hangs: 3 }],
+  hangThresholds: [250],
+};
+
+const ANDROID_ONLY: MobileFreezeRatesResponse = {
+  ...FREEZE_RATES,
+  hang: { users: 0, sessions: 0, userRate: null, sessionRate: null },
+  hangDurations: [],
+  hangThresholds: [],
+};
+
+const IOS_ONLY: MobileFreezeRatesResponse = {
+  ...FREEZE_RATES,
+  anr: { ...FREEZE_RATES.anr, points: [], rate: null },
+  devices: [],
+};
+
+const renderSection = (
+  state: Partial<MobileFreezesState> = {},
+  ratesState: Partial<MobileFreezeRatesState> = {}
+) =>
   render(
     <Stability
       freezesState={{
@@ -37,6 +86,13 @@ const renderSection = (state: Partial<MobileFreezesState>) =>
         error: undefined,
         refresh: jest.fn(),
         ...state,
+      }}
+      freezeRatesState={{
+        freezeRates: FREEZE_RATES,
+        isLoading: false,
+        error: undefined,
+        refresh: jest.fn(),
+        ...ratesState,
       }}
     />,
     {
@@ -74,20 +130,57 @@ describe('Stability', () => {
     );
   });
 
-  it('shows its loading state', () => {
-    renderSection({ isLoading: true });
+  it('shows the rates, the Android ANR rate per day and device, and the hang durations', () => {
+    renderSection({ freezes: FREEZES });
+
+    expect(jest.mocked(FreezeRates).mock.calls[0][0]).toEqual({
+      anr: FREEZE_RATES.anr,
+      hang: FREEZE_RATES.hang,
+    });
+    expect(jest.mocked(AnrRateChart).mock.calls[0][0]).toEqual({ anr: FREEZE_RATES.anr });
+    expect(jest.mocked(DeviceAnrTable).mock.calls[0][0]).toEqual({
+      devices: FREEZE_RATES.devices,
+    });
+    expect(jest.mocked(HangDurationsChart).mock.calls[0][0]).toEqual({
+      hangDurations: FREEZE_RATES.hangDurations,
+      hangThresholds: FREEZE_RATES.hangThresholds,
+    });
+  });
+
+  it('leaves out the hang durations of an Android-only application', () => {
+    renderSection({ freezes: FREEZES }, { freezeRates: ANDROID_ONLY });
+
+    expect(screen.getByTestId('anrRateChart')).toBeInTheDocument();
+    expect(screen.queryByTestId('hangDurationsChart')).toBeNull();
+  });
+
+  it('leaves out the ANR rate and the device table of an iOS-only application', () => {
+    renderSection({ freezes: FREEZES }, { freezeRates: IOS_ONLY });
+
+    expect(screen.queryByTestId('anrRateChart')).toBeNull();
+    expect(screen.queryByTestId('deviceAnrTable')).toBeNull();
+    expect(screen.getByTestId('hangDurationsChart')).toBeInTheDocument();
+  });
+
+  it('shows its loading state until both the freezes and their rates load', () => {
+    renderSection({ freezes: FREEZES }, { freezeRates: undefined, isLoading: true });
 
     expect(screen.getByTestId('digitalExperienceMobileStabilityLoading')).toBeInTheDocument();
     expect(FreezesChart).not.toHaveBeenCalled();
   });
 
-  it('shows its error with a retry', () => {
+  it('shows its error with a retry of both', () => {
     const refresh = jest.fn();
-    renderSection({ error: new Error('boom'), refresh });
+    const refreshRates = jest.fn();
+    renderSection(
+      { freezes: FREEZES, refresh },
+      { freezeRates: undefined, error: new Error('boom'), refresh: refreshRates }
+    );
 
     expect(screen.getByTestId('digitalExperienceMobileStabilityError')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('digitalExperienceMobileStabilityRetry'));
     expect(refresh).toHaveBeenCalled();
+    expect(refreshRates).toHaveBeenCalled();
   });
 
   it('leaves saying there were no freezes to the panels, so they keep their header', () => {
@@ -100,5 +193,6 @@ describe('Stability', () => {
         expect.objectContaining({ kind, points: [], total: 0 })
       )
     );
+    expect(FreezeRates).toHaveBeenCalled();
   });
 });

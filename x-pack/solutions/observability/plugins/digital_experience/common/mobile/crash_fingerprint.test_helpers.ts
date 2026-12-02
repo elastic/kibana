@@ -22,6 +22,8 @@ export interface CrashFields {
   stacktrace?: string;
   /** `elastic.exception.source`. */
   source?: string;
+  /** `elastic.error.kind`. */
+  errorKind?: string;
   storedFingerprint?: string;
 }
 
@@ -42,6 +44,7 @@ export const crashFramesOf = ({
   message,
   stacktrace,
   source,
+  errorKind,
 }: CrashFields): string | null => {
   const javascriptStack =
     source === JAVASCRIPT_EXCEPTION_SOURCE && stacktrace !== undefined
@@ -56,7 +59,10 @@ export const crashFramesOf = ({
   if (stacktrace === undefined) {
     return null;
   }
-  return applyRules(stacktrace, isIosReportOf({ stacktrace }) ? 'ios' : 'jvm');
+  if (isIosReportOf({ stacktrace })) {
+    return applyRules(stacktrace, 'ios');
+  }
+  return applyRules(stacktrace, errorKind === 'hang' ? 'hang' : 'jvm');
 };
 
 /** The fingerprint `crashFingerprint` computes in ES|QL, computed in JavaScript. */
@@ -201,6 +207,25 @@ const javascriptCoreStack = (caller: string, column: number): string =>
 const nativeJavascriptCoreStack = (native: string): string =>
   [`${native}@[native code]`, javascriptCoreStack('submitTransfer', 48213)].join('\n');
 
+/** An EDOT Android ANR: the message, then the main thread blocked in `method` of `className`. */
+const anrTrace = (className: string, method: string, line: number): string =>
+  [
+    'ApplicationNotResponding: Application did not respond for 7200ms',
+    `\tat com.example.${className}.${method}(${className}.kt:${line})`,
+    `\tat android.os.Handler.handleCallback(Handler.java:${line + 900})`,
+    '\tat android.os.Looper.loop(Looper.java:313)',
+  ].join('\n');
+
+/** An EDOT iOS hang: the main thread blocked in `symbol`, its addresses moving with each launch. */
+const iosHang = (symbol: string, slide: number): string =>
+  [
+    'Thread 0 (main thread):',
+    `0   RideIos                     0x${(0x1039fc000 + slide).toString(16)} ${symbol} + 112`,
+    `1   CoreFoundation              0x${(0x1a1b6c4f8 + slide).toString(
+      16
+    )} __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 28`,
+  ].join('\n');
+
 /** Crashes that must share a fingerprint, or not, in ES|QL and at ingest alike. */
 export const CRASH_FINGERPRINT_CASES = {
   jvmLine88: {
@@ -313,6 +338,37 @@ export const CRASH_FINGERPRINT_CASES = {
   },
   javascriptMentioningCrashed: javascriptCrash('Error: Thread 0 Crashed: in a native module'),
   noStacktrace: { type: 'SIGKILL' },
+  // Freezes: grouped by the app frame the main thread was blocked in.
+  anrLine42: {
+    type: 'ApplicationNotResponding',
+    errorKind: 'anr',
+    stacktrace: anrTrace('TileCache', 'readTile', 42),
+  },
+  anrLine57: {
+    type: 'ApplicationNotResponding',
+    errorKind: 'anr',
+    stacktrace: anrTrace('TileCache', 'readTile', 57),
+  },
+  anrOtherFrame: {
+    type: 'ApplicationNotResponding',
+    errorKind: 'anr',
+    stacktrace: anrTrace('TrackRecorder', 'flush', 42),
+  },
+  hangLaunchA: {
+    type: 'AppHang',
+    errorKind: 'hang',
+    stacktrace: iosHang('RouteRenderer.drawPolyline', 0x4000),
+  },
+  hangLaunchB: {
+    type: 'AppHang',
+    errorKind: 'hang',
+    stacktrace: iosHang('RouteRenderer.drawPolyline', 0x2c8000),
+  },
+  hangOtherFrame: {
+    type: 'AppHang',
+    errorKind: 'hang',
+    stacktrace: iosHang('PricingCache.recompute', 0x4000),
+  },
   stored: { ...javascriptCrash('TypeError: anything'), storedFingerprint: 'ingest-fingerprint' },
 } satisfies Record<string, CrashFields>;
 
@@ -343,6 +399,12 @@ export const EXPECTED_CRASH_FINGERPRINTS: Record<keyof typeof CRASH_FINGERPRINT_
   javascriptSourceCoreB: '15025dd6ee96a64e0796923a882dd14c8739b6bde1172e2b78984517e37b64ee',
   javascriptSourceCoreOtherCaller:
     '9cedf54ad665e19f5b266d74c537c77520373d1b47c52d13ee58518893b51d18',
+  anrLine42: '6653b478892fb06cdd43ce37efd079907f3a31f227c541a2d5e80b036b350691',
+  anrLine57: '6653b478892fb06cdd43ce37efd079907f3a31f227c541a2d5e80b036b350691',
+  anrOtherFrame: '09932ceaa0802552e7ed2272349c0846b4b7c5414821a023d4f0c7aa9b3ffc8b',
+  hangLaunchA: '251e8cd043394869abbf8ff7a9f80e2b30aad75457c0ab52ced2a35eb759823e',
+  hangLaunchB: '251e8cd043394869abbf8ff7a9f80e2b30aad75457c0ab52ced2a35eb759823e',
+  hangOtherFrame: '75d651ad3dc5456c6b52034c0f28815c3ad56d9f429776019eadf0e02a7f6e47',
   javascriptSourceCoreOneFrame: 'f1cc1af1a1579fad904c0a436e741319da0a7eae8578a0628c537971c79c13a9',
   javascriptSourceCoreNativeParse:
     '33402f0dbb70d8ddd51ce1b70a0113c1563415b02e1819b3eabdf080f3bcbc4b',

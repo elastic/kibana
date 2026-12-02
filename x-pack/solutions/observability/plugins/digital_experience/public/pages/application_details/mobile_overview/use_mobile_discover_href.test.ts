@@ -25,7 +25,8 @@ const mockUrl = ({
   environment,
   osName,
   release,
-}: { environment?: string; osName?: string; release?: string } = {}) => {
+  crashKind,
+}: { environment?: string; osName?: string; release?: string; crashKind?: 'freezes' } = {}) => {
   jest.mocked(useTimeRange).mockReturnValue({
     timeRange: { rangeFrom: 'now-2h', rangeTo: 'now' },
     isTimeRangeInUrl: true,
@@ -35,7 +36,7 @@ const mockUrl = ({
   jest.mocked(useQueryParam).mockImplementation(
     (key) =>
       ({
-        value: { osName, release }[key as 'osName' | 'release'],
+        value: { osName, release, crashKind }[key as 'osName' | 'release' | 'crashKind'],
         setValue: jest.fn(),
       }) as ReturnType<typeof useQueryParam>
   );
@@ -104,6 +105,16 @@ describe('useMobileDiscoverHref', () => {
     );
     // Discover resolves "now" when the link opens, so it never shows an older window.
     expect(timeRange).toEqual({ from: 'now-2h', to: 'now' });
+  });
+
+  it("opens the Crashes tab's freezes when it groups them", () => {
+    mockUrl({ crashKind: 'freezes' });
+
+    renderHook(() => useMobileDiscoverHref('ride-ios', 'crashes'));
+
+    const [esql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
+    expect(esql).toBe(mobileCrashesDiscoverEsql({ serviceName: 'ride-ios' }, { kind: 'freezes' }));
+    expect(esql).toContain('`attributes.elastic.error.kind`');
   });
 
   it('has no link without access to Discover', () => {

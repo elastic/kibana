@@ -84,6 +84,12 @@ export const mobileFreezesPath = (
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'freezes', query);
 
+/** The freeze rates route of a mobile application in `TIME_RANGE`. */
+export const mobileFreezeRatesPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'freeze_rates', query);
+
 export const APPLICATIONS_IN_TIME_RANGE_PATH = `${APPLICATIONS_PATH}?start=${TIME_RANGE.rangeFrom}&end=${TIME_RANGE.rangeTo}`;
 
 export const SESSIONS_ENABLE_PATH = 'internal/digital_experience/sessions/enable';

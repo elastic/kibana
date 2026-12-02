@@ -50,6 +50,7 @@ const RELEASES: MobileReleasesResponse = {
       sessions: 120,
       users: 30,
       errorRate: 0.1,
+      freezeRate: null,
       coldStart: null,
       coldStarts: 0,
     },

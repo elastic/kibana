@@ -170,6 +170,10 @@ export const getMobileReleases = async ({
         sessions >= MIN_RELEASE_SESSIONS
           ? errorRateOf(sessions, kpis[RESULT_COLUMNS.exceptions] ?? 0)
           : null,
+      freezeRate:
+        sessions >= MIN_RELEASE_SESSIONS
+          ? (kpis[RESULT_COLUMNS.freezeSessions] ?? 0) / sessions
+          : null,
       // The same floor as the error rate, so a release's row is all shown or all held back
       coldStart: sessions >= MIN_RELEASE_SESSIONS ? coldStart.avg : null,
       coldStarts: coldStart.count,

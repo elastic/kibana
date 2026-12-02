@@ -157,6 +157,7 @@ describe('getMobileReleases', () => {
         sessions: 100,
         users: 10,
         errorRate: 0.25,
+        freezeRate: 0,
         coldStart: null,
         coldStarts: 0,
       },
@@ -166,6 +167,7 @@ describe('getMobileReleases', () => {
         sessions: 99,
         users: 9,
         errorRate: null,
+        freezeRate: null,
         coldStart: null,
         coldStarts: 0,
       },
@@ -220,6 +222,25 @@ describe('getMobileReleases', () => {
 
     expect(releases[0]).toEqual(
       expect.objectContaining({ errorRate: null, coldStart: null, coldStarts: 30 })
+    );
+  });
+
+  it('shows the share of sessions with a freeze, held back below 100 sessions', async () => {
+    const { run, requests } = setup({
+      stats: [
+        { ...stats('2', 200), freeze_sessions: 3 },
+        { ...stats('1', 99), freeze_sessions: 3 },
+      ],
+    });
+
+    const { releases } = await run();
+
+    expect(releases.map(({ release, freezeRate }) => [release, freezeRate])).toEqual([
+      ['2', 0.015],
+      ['1', null],
+    ]);
+    [...requests('stats'), ...requests('other')].forEach(({ query }) =>
+      expect(query).toContain('freeze_sessions = COUNT_DISTINCT(freeze_session)')
     );
   });
 

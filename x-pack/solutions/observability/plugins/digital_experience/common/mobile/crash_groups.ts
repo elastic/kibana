@@ -27,8 +27,9 @@ import {
 } from './crash_time';
 import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
-import { inValues, mobileColumn, resultColumn } from './fields';
+import { deviceModelOf, inValues, mobileColumn, nonEmpty, resultColumn } from './fields';
 import { mobilePanelQuery, type MobilePanelFilters } from './filters';
+import { isFreeze } from './freezes';
 
 /**
  * How far past the range the `@timestamp` filter of a crash query reaches: EDOT iOS sends a crash
@@ -55,9 +56,9 @@ export interface CrashEventsParams extends MobilePanelFilters {
 
 const crashTimeOf = (): ESQLAstExpression => esql.exp(CRASH_TIME);
 
-/** A keyword that is `NULL` when empty, as some SDKs send an empty value for none. */
-const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
-  esql.exp`CASE(${column} != "", ${column}, NULL)`;
+/** What the Crashes tab groups: crashes, or freezes (ANRs and hangs). */
+export const CRASH_GROUP_KINDS = ['crashes', 'freezes'] as const;
+export type CrashGroupKind = (typeof CRASH_GROUP_KINDS)[number];
 
 export interface CrashEventsOptions {
   /**
@@ -65,27 +66,36 @@ export interface CrashEventsOptions {
    * their group on their release, for whether a group is new and when it first crashed.
    */
   includeSentLate?: boolean;
+  /** Crashes by default. */
+  kind?: CrashGroupKind;
 }
 
 /**
  * The crashes of an application, but those sent late, that `inRange` keeps by their `crash_time`,
  * each with its `crash_release` and `crash_os_version`, the release and OS that crashed: EDOT iOS
  * sends a crash with the resource of the next launch, which may run an update, so an iOS report's
- * own lines win. The release filter is on `crash_release`.
+ * own lines win. The release filter is on `crash_release`. Freezes are sent as they happen, so their
+ * `crash_time` is their `@timestamp`, and none is sent late.
  */
 const crashesInRange = (
   { release, ...filters }: MobilePanelFilters,
   inRange: (query: ComposerQuery, crashTime: ESQLColumn) => ComposerQuery,
-  { includeSentLate = false }: CrashEventsOptions = {}
+  { includeSentLate = false, kind = 'crashes' }: CrashEventsOptions = {}
 ): ComposerQuery => {
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
   const isCrash = inValues('eventName', CRASH_EVENTS);
   const logs = mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }));
-  const crashes = includeSentLate
-    ? logs.pipe`WHERE ${isCrash}`.pipe`EVAL ${crashTime} = ${esql.exp(CRASH_TIME_WITH_SENT_LATE)}`
-    : logs.pipe`WHERE ${isCrash} AND NOT COALESCE(${esql.exp(SENT_LATE)}, false)`
-        .pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
+  const eventsOf = (): ComposerQuery => {
+    if (kind === 'freezes') {
+      return logs.pipe`WHERE ${isFreeze()}`.pipe`EVAL ${crashTime} = @timestamp`;
+    }
+    return includeSentLate
+      ? logs.pipe`WHERE ${isCrash}`.pipe`EVAL ${crashTime} = ${esql.exp(CRASH_TIME_WITH_SENT_LATE)}`
+      : logs.pipe`WHERE ${isCrash} AND NOT COALESCE(${esql.exp(SENT_LATE)}, false)`
+          .pipe`EVAL ${crashTime} = ${crashTimeOf()}`;
+  };
+  const crashes = eventsOf();
   const crashOsVersion = resultColumn('crashOsVersion');
   const query = inRange(crashes, crashTime).pipe`EVAL ${crashRelease} = ${reportRelease()},
       ${crashOsVersion} = ${reportOsVersion()}`.pipe`EVAL
@@ -112,11 +122,15 @@ export const crashEvents = (
     options
   );
 
-/** The crashes as Discover lists them in its time range: the Crashes tab's. */
-export const crashEventsInDiscoverRange = (filters: MobilePanelFilters): ComposerQuery =>
+/** The crashes, or freezes, as Discover lists them in its time range: the Crashes tab's. */
+export const crashEventsInDiscoverRange = (
+  filters: MobilePanelFilters,
+  kind?: CrashGroupKind
+): ComposerQuery =>
   crashesInRange(
     filters,
-    (query, crashTime) => query.pipe`WHERE ${esql.exp(inDiscoverRange(crashTime.name))}`
+    (query, crashTime) => query.pipe`WHERE ${esql.exp(inDiscoverRange(crashTime.name))}`,
+    { kind }
   );
 
 /** How many releases the Crashes tab's picker lists, at most. */
@@ -295,8 +309,9 @@ export const withStoredCrashGroup = (query: ComposerQuery, fingerprint: string):
   query.pipe`WHERE ${mobileColumn('exceptionFingerprint')} == ${{ fingerprint }}`;
 
 /**
- * A group's latest crash, with its stack trace and session, and with `computedFingerprint` the
- * fingerprint its type and frames compute and those frames, for the one row it keeps only.
+ * A group's latest crash, with its stack trace and session, a freeze's duration, threshold and
+ * whether it was fatal, and with `computedFingerprint` the fingerprint its type and frames compute
+ * and those frames, for the one row it keeps only.
  */
 export const withLatestCrash = (
   query: ComposerQuery,
@@ -311,6 +326,9 @@ export const withLatestCrash = (
       ${resultColumn('deviceModel')} = ${CRASH_BREAKDOWNS.deviceModels()},
       ${resultColumn('sessionId')} = ${nonEmpty(mobileColumn('sessionId'))},
       ${resultColumn('storedFingerprint')} = ${mobileColumn('exceptionFingerprint')},
+      ${resultColumn('freezeDuration')} = TO_DOUBLE(${mobileColumn('errorDuration')}),
+      ${resultColumn('threshold')} = TO_DOUBLE(${mobileColumn('errorThreshold')}),
+      ${resultColumn('freezeFatal')} = TO_BOOLEAN(${mobileColumn('errorFatal')}),
       ${resultColumn('reportedAt')} = @timestamp`;
   const withComputed = computedFingerprint
     ? latest.pipe`EVAL ${resultColumn('computedFingerprint')} = ${computedCrashFingerprint()},
@@ -327,6 +345,9 @@ export const withLatestCrash = (
     resultColumn('deviceModel'),
     resultColumn('sessionId'),
     resultColumn('storedFingerprint'),
+    resultColumn('freezeDuration'),
+    resultColumn('threshold'),
+    resultColumn('freezeFatal'),
     ...(computedFingerprint
       ? [resultColumn('computedFingerprint'), resultColumn('computedFrames')]
       : []),
@@ -339,11 +360,7 @@ export const CRASH_BREAKDOWNS: Readonly<
 > = {
   releases: () => resultColumn('crashRelease'),
   osVersions: () => resultColumn('crashOsVersion'),
-  // The identifier where the name is missing or empty.
-  deviceModels: () =>
-    esql.exp`COALESCE(${nonEmpty(mobileColumn('deviceModelName'))}, ${nonEmpty(
-      mobileColumn('deviceModelIdentifier')
-    )})`,
+  deviceModels: deviceModelOf,
 };
 
 export type CrashBreakdownName = keyof typeof CRASH_BREAKDOWNS;
@@ -380,6 +397,9 @@ export interface LatestCrashRow {
   [RESULT_COLUMNS.osVersion]?: string | null;
   [RESULT_COLUMNS.deviceModel]?: string | null;
   [RESULT_COLUMNS.sessionId]?: string | null;
+  [RESULT_COLUMNS.freezeDuration]?: number | null;
+  [RESULT_COLUMNS.threshold]?: number | null;
+  [RESULT_COLUMNS.freezeFatal]?: boolean | null;
   /** Set when the crash's fingerprint was stored, so its type says nothing of the group's. */
   [RESULT_COLUMNS.storedFingerprint]?: string | null;
   /** The fingerprint the crash's type and frames compute, when asked for. */

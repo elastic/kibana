@@ -217,10 +217,29 @@ on serverless and stateful.
   the logs only, with an `exists` filter on the kind so Lucene skips the other logs, and answers
   every bucket of the range and the totals. The empty-buckets search starts with the freezes'
   query but is awaited only when there are freezes: without any, the route returns no points
-  without waiting for it, nor failing with it. No EDOT SDK reports freezes yet, so only synthtrace
-  (`digital_experience_mobile_native`) shows them today. Rates per user or session, the Android
-  0.47% and 8% reference lines, hang durations and grouping by stack trace are rum-dev#67's
-  milestone 2.
+  without waiting for it, nor failing with it. Its rates come from
+  `GET .../mobile_applications/{serviceName}/freeze_rates` (the same params), each platform on its
+  own:
+  - The Android **user-perceived ANR rate**: the share of daily users with an ANR the user could
+    see, averaged over the days, against Google Play's **0.47%**, drawn per day in the request's
+    time zone. A range under 2 days (`MIN_DAILY_ANR_RANGE_MS`) gets one rate over the whole range.
+    An ANR with `elastic.error.user_perceived: false` (a broadcast receiver or a service) is left
+    out; one without the attribute counts. It won't match Google Play's, which counts every user
+    of the app.
+  - The same rate per **Android device model**, for the 10 with the most users, against Google
+    Play's **8%** for a single phone model, held back below 20 users (`MIN_DEVICE_USERS`).
+  - The shares of **iOS users and sessions with a hang**, and the **hang durations**
+    (`elastic.error.duration`) in bins, with the thresholds they were reported with
+    (`elastic.error.threshold`): the app configures the threshold, and a lower one reports more,
+    shorter hangs.
+
+  The release table's **Freeze rate** is the share of a release's sessions with a freeze, held back
+  under 100 sessions as its error rate. The Crashes tab groups the freezes too, from its
+  **Crashes / ANRs and hangs** toggle (`crashKind=freezes` in the URL, `kind=freezes` on its
+  routes): freezes are fingerprinted as crashes, an ANR by its JVM frames and a hang by its main
+  thread's frames without their addresses, and a freeze's detail adds its duration, threshold and
+  whether it killed the app (`elastic.error.fatal`). No EDOT SDK reports freezes yet, nor these
+  attributes, so only synthtrace (`digital_experience_mobile_native`) shows them today.
 
 ## Pages
 

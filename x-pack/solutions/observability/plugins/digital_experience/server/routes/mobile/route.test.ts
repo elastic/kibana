@@ -14,12 +14,14 @@ import {
 } from '../application_tab_route';
 import { hasPartialReadAccess } from '../applications/get_partial_access';
 import { getMobileAppStarts } from './get_mobile_app_starts';
+import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileReleases } from './get_mobile_releases';
 import {
   MOBILE_APP_STARTS_ENDPOINT,
   MOBILE_FREEZES_ENDPOINT,
+  MOBILE_FREEZE_RATES_ENDPOINT,
   MOBILE_KPIS_ENDPOINT,
   MOBILE_RELEASES_ENDPOINT,
   mobileRouteRepository,
@@ -29,6 +31,7 @@ jest.mock('./get_mobile_kpis');
 jest.mock('./get_mobile_releases');
 jest.mock('./get_mobile_app_starts');
 jest.mock('./get_mobile_freezes');
+jest.mock('./get_mobile_freeze_rates');
 jest.mock('../applications/get_partial_access');
 
 const START = '2021-01-18T12:00:00.000Z';
@@ -330,6 +333,67 @@ describe('mobile freezes route', () => {
     expect(jest.mocked(getMobileFreezes)).toHaveBeenCalledWith(
       expect.objectContaining({
         filters: { serviceName: 'shop-mobile', osName: 'Android', release: '1.2.3' },
+        start: Date.parse(START),
+        end: Date.parse(END),
+        environment: 'production',
+        timeZone: 'Europe/Madrid',
+      })
+    );
+  });
+});
+
+describe('mobile freeze rates route', () => {
+  const { params, handler } = mobileRouteRepository[MOBILE_FREEZE_RATES_ENDPOINT];
+  const schema = params as unknown as {
+    shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
+  };
+  const isValid = (query: Record<string, string>) =>
+    schema.shape.query.safeParse({ start: START, end: END, ...query }).success;
+
+  it('takes the params, options and security of the freezes route', () => {
+    expect(isValid({ osName: 'Android', release: '1.2.3', timeZone: 'Europe/Madrid' })).toBe(true);
+    expect(isValid({ start: END, end: START })).toBe(false);
+    expect(isValid({ timeZone: 'Mars/Olympus' })).toBe(false);
+    expect(mobileRouteRepository[MOBILE_FREEZE_RATES_ENDPOINT]).toEqual(
+      expect.objectContaining({
+        options: APPLICATION_TAB_ROUTE_OPTIONS,
+        security: APPLICATION_TAB_ROUTE_SECURITY,
+      })
+    );
+  });
+
+  it('queries the freeze rates with the filters, the time range and the time zone', async () => {
+    const freezeRates = { devices: [] };
+    jest.mocked(getMobileFreezeRates).mockResolvedValue(freezeRates as never);
+
+    const response = await (handler as unknown as (resources: unknown) => Promise<unknown>)({
+      params: {
+        path: { serviceName: 'shop-mobile' },
+        query: {
+          start: START,
+          end: END,
+          environment: 'production',
+          osName: 'Android',
+          timeZone: 'Europe/Madrid',
+        },
+      },
+      context: {
+        core: Promise.resolve({
+          elasticsearch: { client: { asCurrentUser: esClient, asInternalUser: internalEsClient } },
+          featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+        }),
+      },
+      request: { events: { aborted$: NEVER } },
+      plugins: {},
+      isServerless: false,
+      isUxEnabled: true,
+      logger: loggingSystemMock.createLogger(),
+    });
+
+    expect(response).toBe(freezeRates);
+    expect(jest.mocked(getMobileFreezeRates)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filters: { serviceName: 'shop-mobile', osName: 'Android', release: undefined },
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',

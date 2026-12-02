@@ -131,6 +131,8 @@ export class DigitalExperiencePage {
   public readonly mobileCrashStacktrace: Locator;
   public readonly mobileCrashTimeline: EuiBasicTableObject;
   public readonly mobileCrashOpenSession: Locator;
+  public readonly mobileCrashKindFreezes: Locator;
+  public readonly mobileCrashContext: Locator;
   public readonly platformFilter: Locator;
   public readonly platformList: EuiSelectableObject;
 
@@ -259,6 +261,8 @@ export class DigitalExperiencePage {
     this.mobileCrashStacktrace = page.getByTestId('digitalExperienceMobileCrashStacktrace');
     this.mobileCrashTimeline = page.components.basicTable('digitalExperienceMobileCrashTimeline');
     this.mobileCrashOpenSession = page.getByTestId('digitalExperienceMobileCrashOpenSession');
+    this.mobileCrashKindFreezes = page.getByTestId('digitalExperienceMobileCrashKindFreezes');
+    this.mobileCrashContext = page.getByTestId('digitalExperienceMobileCrashContext');
     this.platformFilter = page.getByTestId('digitalExperiencePlatformFilter');
     this.platformList = page.components.selectable('digitalExperiencePlatformFilterList');
   }

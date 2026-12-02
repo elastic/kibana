@@ -10,6 +10,7 @@ import {
   MAX_CRASH_FINGERPRINT_LENGTH,
   MAX_CRASH_TYPE_LENGTH,
 } from '../../../common/mobile/crash_fingerprint';
+import { CRASH_GROUP_KINDS } from '../../../common/mobile/crash_groups';
 import { MAX_OS_NAME_LENGTH, MAX_RELEASE_LENGTH } from '../../lib/constants';
 import {
   START_AFTER_END_ISSUE,
@@ -42,6 +43,18 @@ export const mobileSeriesParams = () =>
       .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
   });
 
+/** Whether the Crashes tab groups crashes, the default, or freezes. */
+const crashGroupKindShape = () => ({ kind: z.enum(CRASH_GROUP_KINDS).optional() });
+
+/** The params of the Crashes tab's list: the page's, and what it groups. */
+export const mobileCrashGroupsParams = () =>
+  z.object({
+    path: z.object({ serviceName: serviceNameParam() }),
+    query: z
+      .object({ ...mobileFiltersShape(), ...crashGroupKindShape() })
+      .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+  });
+
 /**
  * The params of a crash group's routes: the page's, the group's fingerprint, and its type when the
  * app knows it, an empty one for none, so only the crashes of that type are fingerprinted.
@@ -56,6 +69,7 @@ export const mobileCrashGroupParams = () => {
       .object({
         ...mobileFiltersShape(),
         crashType: z.string().max(MAX_CRASH_TYPE_LENGTH).optional(),
+        ...crashGroupKindShape(),
       })
       .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
   });

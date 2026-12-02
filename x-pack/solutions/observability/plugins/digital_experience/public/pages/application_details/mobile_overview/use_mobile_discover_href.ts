@@ -19,7 +19,7 @@ import { useTimeRange } from '../../../hooks/use_time_range';
 /**
  * The Discover link of a mobile application's tab, `undefined` without access to Discover. Built
  * from the URL's filters and time range, so it always matches what the tab shows: the Crashes
- * tab's lists its crashes, by when they happened and the release that crashed.
+ * tab's lists its crashes, or freezes, by when they happened and the release that crashed.
  */
 export const useMobileDiscoverHref = (
   serviceName: string,
@@ -29,14 +29,17 @@ export const useMobileDiscoverHref = (
   const { environment } = useEnvironment();
   const { value: osName } = useQueryParam('osName');
   const { value: release } = useQueryParam('release');
+  const { value: crashKind } = useQueryParam('crashKind');
 
   const esql = useMemo(
     () =>
-      (tab === 'crashes' ? mobileCrashesDiscoverEsql : mobilePanelDiscoverEsql)(
-        { serviceName, osName, release },
-        { environment }
-      ),
-    [tab, serviceName, osName, release, environment]
+      tab === 'crashes'
+        ? mobileCrashesDiscoverEsql(
+            { serviceName, osName, release },
+            { environment, kind: crashKind }
+          )
+        : mobilePanelDiscoverEsql({ serviceName, osName, release }, { environment }),
+    [tab, serviceName, osName, release, environment, crashKind]
   );
   // The range as the URL has it, so Discover resolves "now" when the link is opened.
   const discoverTimeRange = useMemo(
