@@ -1709,6 +1709,33 @@ export function defineRuleTypes(
       params: schema.any(),
     },
   };
+  const reportUserErrorRuleType: RuleType<{}, {}, {}, {}, {}, 'default'> = {
+    id: 'test.reportUserError',
+    name: 'Test: Report a user error',
+    actionGroups: [
+      {
+        id: 'default',
+        name: 'Default',
+      },
+    ],
+    category: 'kibana',
+    producer: 'alertsFixture',
+    solution: 'stack',
+    defaultActionGroupId: 'default',
+    minimumLicenseRequired: 'basic',
+    isExportable: true,
+    async executor({ services }) {
+      // Reports the failure and finishes the run, as rule types do for an invalid query.
+      services.ruleResultService?.addLastRunError(
+        'this rule is intended to be misconfigured',
+        true
+      );
+      return { state: {} };
+    },
+    validate: {
+      params: schema.any(),
+    },
+  };
   function getLongRunningRuleType() {
     const paramsSchema = schema.object({
       delay: schema.maybe(schema.number({ defaultValue: 5000 })),
@@ -1836,6 +1863,7 @@ export function defineRuleTypes(
   alerting.registerType(onlyStateVariablesRuleType);
   alerting.registerType(getPatternFiringRuleType());
   alerting.registerType(throwRuleType);
+  alerting.registerType(reportUserErrorRuleType);
   alerting.registerType(getLongRunningRuleType());
   alerting.registerType(goldNoopRuleType);
   alerting.registerType(exampleAlwaysFiringRuleType);
