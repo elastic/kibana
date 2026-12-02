@@ -23,10 +23,12 @@ import type { DestinationSignal } from '../../../../streams_layout/destinations/
 
 interface NodeCardLayoutProps {
   title: string;
-  /** A short line under the name, such as the index count of a destination. */
+  /** A short line under the name, such as the type of a source or the index count of a destination. */
   caption?: string;
   captionTestSubj?: string;
   subtitle?: string;
+  /** Whether the card has a subtitle row, which keeps its height when empty. Defaults to `true`. */
+  hasSubtitleRow?: boolean;
   iconType?: IconType;
   signals?: readonly DestinationSignal[];
   signalBadgeTestSubj: string;
@@ -51,6 +53,7 @@ export function NodeCardLayout({
   caption,
   captionTestSubj,
   subtitle,
+  hasSubtitleRow = true,
   iconType,
   signals,
   signalBadgeTestSubj,
@@ -136,25 +139,27 @@ export function NodeCardLayout({
           </EuiBadge>
         ))}
       </div>
-      <div
-        css={css`
-          height: ${subtitleLineHeight};
-        `}
-      >
-        {subtitle ? (
-          <EuiToolTip content={subtitle} display="block">
-            <EuiText
-              size="xs"
-              color="subdued"
-              tabIndex={0}
-              css={truncatedStyle}
-              data-test-subj={subtitleTestSubj}
-            >
-              {subtitle}
-            </EuiText>
-          </EuiToolTip>
-        ) : null}
-      </div>
+      {hasSubtitleRow ? (
+        <div
+          css={css`
+            height: ${subtitleLineHeight};
+          `}
+        >
+          {subtitle ? (
+            <EuiToolTip content={subtitle} display="block">
+              <EuiText
+                size="xs"
+                color="subdued"
+                tabIndex={0}
+                css={truncatedStyle}
+                data-test-subj={subtitleTestSubj}
+              >
+                {subtitle}
+              </EuiText>
+            </EuiToolTip>
+          ) : null}
+        </div>
+      ) : null}
       {children}
     </div>
   );

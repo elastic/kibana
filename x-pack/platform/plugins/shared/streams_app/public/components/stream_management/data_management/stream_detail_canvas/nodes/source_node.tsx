@@ -36,7 +36,9 @@ export function SourceNode({ data, selected, dragging }: NodeProps<SourceNodeTyp
       >
         <NodeCardLayout
           title={data.title}
-          subtitle={data.subtitle}
+          caption={data.subtitle}
+          captionTestSubj="streamsCanvasSourceType"
+          hasSubtitleRow={false}
           iconType={data.iconType}
           signals={data.signals}
           signalBadgeTestSubj="streamsCanvasSourceSignalBadge"

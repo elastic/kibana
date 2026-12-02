@@ -70,8 +70,9 @@ export const PROCESSING_NODE_WIDTH = 118;
 // (24), the signals (24) and the subtitle (16), with a gap of 4 between rows, inside the card's
 // vertical padding and border (26). The stats footer adds 32 (a 24 row, its 4 margin and the 4
 // gap). A direct source and a node still to be configured have no footer, so their cards are
-// shorter than the height the layout reserves.
-export const SOURCE_NODE_HEIGHT = 130;
+// shorter than the height the layout reserves. A source shows its type under the name (16) and
+// has no subtitle row.
+export const SOURCE_NODE_HEIGHT = 126;
 // The index count of an Elasticsearch destination adds a line (16) under the name. A destination
 // without one is shorter than the height the layout reserves.
 export const DESTINATION_NODE_HEIGHT = 146;

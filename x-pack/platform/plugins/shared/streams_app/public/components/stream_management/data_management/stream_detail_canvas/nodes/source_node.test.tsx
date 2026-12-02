@@ -61,12 +61,24 @@ describe('SourceNode', () => {
     );
   });
 
-  it('still shows the title, the signals and the subtitle', () => {
+  it('still shows the title and the signals', () => {
     renderNode(OTLP_NODE_DATA);
 
     expect(screen.getByText('otlp-input')).toBeTruthy();
-    expect(screen.getByText('OTLP')).toBeTruthy();
     expect(isShown('streamsCanvasSourceSignalBadge')).toBe(true);
+  });
+
+  it('shows the type under the name, above the signals', () => {
+    renderNode(OTLP_NODE_DATA);
+
+    const type = screen.getByTestId('streamsCanvasSourceType');
+    expect(type.textContent).toBe('OTLP');
+    const elementsInOrder = [
+      ...screen.getByTestId('streamsCanvasSourceNode').querySelectorAll('[data-test-subj]'),
+    ];
+    expect(elementsInOrder.indexOf(type)).toBe(
+      elementsInOrder.indexOf(screen.getByTestId('streamsCanvasNodeTitle')) + 1
+    );
   });
 
   it('puts the signals on their own row, under the name', () => {
