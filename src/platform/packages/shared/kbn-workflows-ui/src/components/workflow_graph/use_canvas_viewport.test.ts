@@ -57,15 +57,15 @@ const makeInstance = (zoom: number) =>
     fitView: jest.fn(),
   }) as unknown as jest.Mocked<ReactFlowInstance>;
 
-const baseParams = {
+const baseParams: Parameters<typeof useCanvasViewport>[0] = {
   nodes,
-  direction: 'TB' as const,
+  direction: 'TB',
   hasWorkflowStructure: true,
   fitView: false,
   fitViewOptions: undefined,
   defaultViewport: undefined,
-  selectedNodePanelInset: undefined as number | undefined,
-  panelFocusNodeId: undefined as string | undefined,
+  selectedNodePanelInset: undefined,
+  panelFocusNodeId: undefined,
   onReady: undefined,
 };
 
@@ -150,5 +150,95 @@ describe('useCanvasViewport', () => {
     const { x, y } = focusTarget(INITIAL_ZOOM);
     expect(instance.setCenter).toHaveBeenCalledWith(x, y, { zoom: INITIAL_ZOOM, duration: 0 });
     expect(instance.setCenter).toHaveBeenCalledTimes(1);
+  });
+
+  describe('first structure on an empty workflow', () => {
+    const emptyParams: Parameters<typeof useCanvasViewport>[0] = {
+      ...baseParams,
+      nodes: [],
+      hasWorkflowStructure: false,
+    };
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('stays where it settled when the layout changes after the first structure appeared', () => {
+      const instance = makeInstance(INITIAL_ZOOM);
+      const onReady = jest.fn();
+      const { result, rerender } = renderHook((params) => useCanvasViewport(params), {
+        initialProps: { ...emptyParams, onReady },
+      });
+      act(() => result.current.handleInit(instance));
+
+      // The first trigger is added: the node takes the place of the draft, and the canvas is ready.
+      rerender({ ...baseParams, onReady });
+      expect(instance.setCenter).toHaveBeenCalledTimes(1);
+      expect(onReady).toHaveBeenCalledTimes(1);
+
+      // After the settle window, the next YAML edit produces a new `nodes` array. That must not be
+      // mistaken for the page load and snap the viewport to the home frame.
+      act(() => {
+        jest.advanceTimersByTime(400);
+      });
+      const callsAfterSettle = instance.setCenter.mock.calls.length;
+      rerender({ ...baseParams, onReady, nodes: [...nodes] });
+
+      expect(instance.setCenter.mock.calls.slice(callsAfterSettle)).toEqual([]);
+    });
+  });
+
+  describe('an unmeasured container', () => {
+    it('is not framed just because React Flow reports its 500px fallback size', () => {
+      // React Flow writes `width || 500` into its store, so a container that is not laid out yet
+      // (0×0) still shows up as 500×500.
+      mockStore.width = 500;
+      mockStore.height = 500;
+      const instance = makeInstance(INITIAL_ZOOM);
+      const { result, rerender } = renderHook((params) => useCanvasViewport(params), {
+        initialProps: baseParams,
+      });
+      result.current.wrapperRef.current = { clientWidth: 0, clientHeight: 0 } as HTMLDivElement;
+      act(() => result.current.handleInit(instance));
+
+      expect(instance.setCenter).not.toHaveBeenCalled();
+
+      // The container is laid out and React Flow's ResizeObserver reports its real size.
+      result.current.wrapperRef.current = {
+        clientWidth: 1000,
+        clientHeight: 800,
+      } as HTMLDivElement;
+      mockStore.width = 1000;
+      mockStore.height = 800;
+      rerender(baseParams);
+
+      expect(instance.setCenter).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('direction change', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('still reframes when the layout is re-rendered before the frame is applied', () => {
+      const instance = makeInstance(INITIAL_ZOOM);
+      const { result, rerender } = renderHook((params) => useCanvasViewport(params), {
+        initialProps: baseParams,
+      });
+      act(() => result.current.handleInit(instance));
+      instance.setCenter.mockClear();
+
+      rerender({ ...baseParams, direction: 'LR' });
+      // An execution poll or a resize re-renders with a new `nodes` array before the frames run.
+      rerender({ ...baseParams, direction: 'LR', nodes: [...nodes] });
+      act(() => {
+        jest.advanceTimersByTime(64);
+      });
+
+      expect(instance.setCenter).toHaveBeenCalledTimes(1);
+      expect(instance.setCenter).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), {
+        zoom: INITIAL_ZOOM,
+        duration: 200,
+      });
+    });
   });
 });
