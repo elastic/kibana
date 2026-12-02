@@ -204,13 +204,15 @@ describe('MobileOverview', () => {
 
     fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileKpiCrashRateHint'));
     expect(
-      await screen.findByText(/ANRs, hangs and handled exceptions are not counted as crashes\./)
+      await screen.findByText(
+        /ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes\./
+      )
     ).toBeInTheDocument();
 
     fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileKpiCrashFreeUsersHint'));
     expect(
       await screen.findByText(
-        /Share of distinct app installations \(app\.installation\.id\) without a crash/
+        /Share of distinct app installations \(app\.installation\.id\) without a native crash/
       )
     ).toBeInTheDocument();
   });

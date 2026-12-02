@@ -5,10 +5,12 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
+import { termsQuery } from '@kbn/es-query';
 import { groupBy, orderBy, sortBy } from 'lodash';
 import { toAppStart } from '../../../common/mobile/app_starts';
 import { crashRateOf, mobilePanelRangeQuery } from '../../../common/mobile/crash_rate';
-import { RESULT_COLUMNS } from '../../../common/mobile/fields';
+import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
 import {
   MIN_BUCKET_SESSIONS,
   MIN_RELEASE_SESSIONS,
@@ -30,6 +32,7 @@ import type {
   MobileReleaseSeries,
   MobileReleasesResponse,
 } from '../../../common/types/mobile';
+import { CRASH_EVENTS } from '../../../common/otel_data';
 import { mobileTimeFilter, runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
@@ -62,6 +65,29 @@ const NO_DETAILS: ReleaseDetails = {
 
 const errorRateOf = (sessions: number, exceptions: number): number | null =>
   sessions > 0 ? exceptions / sessions : null;
+
+/** The window's documents of `releases`, and every crash: an EDOT iOS report has its release in its text only. */
+const releasesSeenFilter = (
+  start: number,
+  end: number,
+  environment: string | undefined,
+  releases: string[]
+): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: [
+      mobileTimeFilter(start, end, environment),
+      {
+        bool: {
+          should: [
+            ...termsQuery(MOBILE_FIELDS.serviceVersion, releases),
+            ...termsQuery(MOBILE_FIELDS.eventName, [...CRASH_EVENTS]),
+          ],
+          minimum_should_match: 1,
+        },
+      },
+    ],
+  },
+});
 
 /** The release health of an application: its top releases and "Other", their trends and markers. */
 export const getMobileReleases = async ({
@@ -117,10 +143,12 @@ export const getMobileReleases = async ({
         esClient,
         'get_mobile_release_seen_before',
         withReleasesSeen(
-          mobilePanelRangeQuery(filters, start - FIRST_SEEN_LOOKBACK_MS, start),
+          mobilePanelRangeQuery(filters, start - FIRST_SEEN_LOOKBACK_MS, start, {
+            releaseSightings: true,
+          }),
           releases
         ),
-        mobileTimeFilter(start - FIRST_SEEN_LOOKBACK_MS, start, environment)
+        releasesSeenFilter(start - FIRST_SEEN_LOOKBACK_MS, start, environment, releases)
       ),
       fetchBucketTimestamps(),
     ]);

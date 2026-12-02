@@ -31,7 +31,7 @@ const SERIES_NAME = i18n.translate(
 
 const TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.stability.crashRateTooltip', {
   defaultMessage:
-    'Share of distinct sessions (session.id) with a crash reported by EDOT Android or EDOT iOS in each time bucket. Time buckets with fewer than {minBucketSessions} sessions are left out. ANRs, hangs and handled exceptions are not counted as crashes.',
+    'Share of distinct sessions (session.id) with a native crash reported by EDOT Android or EDOT iOS in each time bucket. Time buckets with fewer than {minBucketSessions} sessions are left out. ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes.',
   values: { minBucketSessions: MIN_BUCKET_SESSIONS },
 });
 

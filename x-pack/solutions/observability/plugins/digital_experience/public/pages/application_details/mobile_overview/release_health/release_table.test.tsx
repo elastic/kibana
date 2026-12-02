@@ -184,7 +184,7 @@ describe('ReleaseTable', () => {
     const header = screen.getByRole('columnheader', { name: /Crash rate/ });
     fireEvent.mouseOver(within(header).getByTestId('tableHeaderSortButton'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      /ANRs, hangs and handled exceptions are not counted as crashes\./
+      /ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes\./
     );
   });
 

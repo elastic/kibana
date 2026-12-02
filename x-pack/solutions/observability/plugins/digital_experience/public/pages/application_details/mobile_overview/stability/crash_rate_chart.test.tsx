@@ -90,7 +90,10 @@ describe('CrashRateChart', () => {
 
     fireEvent.mouseOver(screen.getByText('Info'));
     const tooltip = await screen.findByText(
-      /ANRs, hangs and handled exceptions are not counted as crashes\./
+      /ANRs, hangs, handled exceptions and fatal JavaScript errors are not counted as crashes\./
+    );
+    expect(tooltip).toHaveTextContent(
+      'Share of distinct sessions (session.id) with a native crash reported by EDOT Android or EDOT iOS in each time bucket.'
     );
     expect(tooltip).toHaveTextContent('Time buckets with fewer than 10 sessions are left out.');
   });
