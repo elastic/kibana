@@ -373,14 +373,23 @@ describe('updateGapAutoFillScheduler()', () => {
 
   test('removes a task scheduled between the lookup and the configuration write when disabling', async () => {
     const existingSo = setupSchedulerSo({ enabled: false });
-    unsecuredSavedObjectsClient.update.mockResolvedValue(existingSo);
-    // No task when the update starts; a concurrent enable schedules one before the write lands
     const task = mockSchedulerTask();
-    taskManager.get.mockRejectedValueOnce(notFoundError).mockResolvedValueOnce(task);
+    // No task when the update starts; a concurrent enable schedules one while the write lands,
+    // so only a lookup made after the write can see it
+    let taskScheduled = false;
+    taskManager.get.mockImplementation(async () => {
+      if (!taskScheduled) {
+        throw notFoundError;
+      }
+      return task;
+    });
+    unsecuredSavedObjectsClient.update.mockImplementation(async () => {
+      taskScheduled = true;
+      return existingSo;
+    });
 
     await rulesClient.updateGapAutoFillScheduler(getParams({ enabled: false }));
 
-    expect(taskManager.get).toHaveBeenCalledTimes(2);
     expect(taskManager.removeIfExists).toHaveBeenCalledWith(existingSo.id);
     expect(backfillClient.deleteBackfillsByInitiatorId).toHaveBeenCalled();
   });
