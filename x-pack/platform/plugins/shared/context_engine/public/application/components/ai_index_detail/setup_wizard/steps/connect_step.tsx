@@ -65,7 +65,7 @@ export const connectStep: SetupWizardStep = {
   },
   getDocsLink: ({ overview }) => overview,
   // The first memory an agent saves shows it is connected. Without memory it can never be done.
-  isDone: ({ memoryCount }) => memoryCount > 0,
+  isDone: ({ hasSessionMemory }) => hasSessionMemory,
   isOptional: true,
   Content: ConnectStepContent,
 };

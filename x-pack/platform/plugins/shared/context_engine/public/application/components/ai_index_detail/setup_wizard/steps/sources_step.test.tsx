@@ -50,7 +50,7 @@ const pickSources = (sources: SelectedSource[]) => {
 const progress: SetupWizardProgress = {
   aiIndex: testAiIndex,
   dreaming: undefined,
-  memoryCount: 0,
+  hasSessionMemory: false,
   isMemoryEnabled: true,
 };
 

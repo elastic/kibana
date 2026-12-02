@@ -23,7 +23,7 @@ const aiIndex: GetAiIndexResponse = {
 const progress: SetupWizardProgress = {
   aiIndex,
   dreaming: undefined,
-  memoryCount: 0,
+  hasSessionMemory: false,
   isMemoryEnabled: true,
 };
 

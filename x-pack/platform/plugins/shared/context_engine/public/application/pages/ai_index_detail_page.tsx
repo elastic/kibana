@@ -42,6 +42,7 @@ import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/s
 import { ListKiPanel } from '../components/ki';
 import { useAiIndex } from '../hooks/use_ai_index';
 import { useAgentConnection } from '../hooks/use_agent_connection';
+import { useSetupPoll } from '../hooks/use_setup_poll';
 import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
 import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
@@ -158,6 +159,7 @@ export const AiIndexDetailPage = () => {
     isLoading: isKiSummaryLoading,
     isPreviousData: isKiSummaryPreviousData,
     error: kiSummaryError,
+    refetch: refetchKiSummary,
   } = useListKi({
     // The URL id, so the summary loads in parallel with the AI index instead of after it.
     aiIndexId: id,
@@ -172,12 +174,18 @@ export const AiIndexDetailPage = () => {
   const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
-  // The connect panel and the setup wizard live on the Overview, so it checks for the agent there.
-  const agentConnection = useAgentConnection({
-    aiIndexId: id,
-    aiIndex,
-    isMemoryEnabled,
-    poll: isOverviewTab,
+  const agentConnection = useAgentConnection({ aiIndexId: id, aiIndex, isMemoryEnabled });
+
+  // The connect panel and the setup wizard live on the Overview, so it checks for progress there.
+  // Also after a failed check, so one network error doesn't stop the wait for good.
+  useSetupPoll({
+    isActive: isOverviewTab,
+    isWaitingForAgent:
+      aiIndex !== undefined &&
+      (agentConnection.status === 'not_connected' || agentConnection.status === 'unknown'),
+    refetchAgentConnection: agentConnection.refetch,
+    isWaitingForDocuments: hasLoadedKiSummary && aiIndex?.managed !== true && summary.total === 0,
+    refetchDocumentCount: refetchKiSummary,
   });
 
   const { hideEditControls, showNoDocsOverview, showOnboardingPanel, showAutomationsPanel } =
@@ -417,7 +425,7 @@ export const AiIndexDetailPage = () => {
       </EuiFlexGroup>
       <EuiSpacer size="l" />
       {/* Below the sections that are always there, so it does not push them down when it shows.
-          The rest waits for the memory count too: the panel then never pops in above it. */}
+          The rest waits for the memory check too: the panel then never pops in above it. */}
       {agentConnection.status === 'loading' ? (
         <EuiPanel hasBorder paddingSize="l" data-test-subj="contextAiIndexOverviewLowerLoading">
           <EuiSkeletonText lines={3} />

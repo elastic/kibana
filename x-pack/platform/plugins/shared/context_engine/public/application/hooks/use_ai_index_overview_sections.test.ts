@@ -144,7 +144,7 @@ describe('useAiIndexOverviewSections', () => {
       expect(result.current.showOnboardingPanel).toBe(false);
     });
 
-    it('hides the connect panel while the memory count loads, so it does not pop in later', () => {
+    it('hides the connect panel while the memory check loads, so it does not pop in later', () => {
       const { result } = renderHook(() =>
         useAiIndexOverviewSections({
           ...baseParams,
@@ -156,7 +156,7 @@ describe('useAiIndexOverviewSections', () => {
       expect(result.current.showOnboardingPanel).toBe(false);
     });
 
-    it('hides the connect panel when the memory count failed', () => {
+    it('hides the connect panel when the memory check failed', () => {
       const { result } = renderHook(() =>
         useAiIndexOverviewSections({
           ...baseParams,

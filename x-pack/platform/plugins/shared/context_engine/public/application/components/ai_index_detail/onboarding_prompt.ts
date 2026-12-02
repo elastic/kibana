@@ -13,14 +13,14 @@ export interface AiIndexOnboardingPromptParams {
   isMemoryEnabled: boolean;
 }
 
-// The page shows an agent as connected once its first real memory arrives.
+// The page shows an agent as connected once its first real memory for this AI index arrives.
 const buildMemorySetupStep = (aiIndexId: string): string => `
 Right after that check works, hook up memory, so saving what you learn becomes part of how you work here:
 
-- Add a short rule to this project's agent instructions file (for example CLAUDE.md, AGENTS.md or .cursor/rules): when you learn something other agents working here should know (a pattern, a fix that worked, a domain fact), save it with \`platform_context_engine_remember\` on the "${aiIndexId}" AI index. Use \`memory.session_fact\` for one fact and \`memory.session\` for a summary of a work session. Show the user the rule and ask before you write the file.
+- Add a short rule to this project's agent instructions file (for example CLAUDE.md, AGENTS.md or .cursor/rules): when you learn something other agents working here should know (a pattern, a fix that worked, a domain fact), save it with \`platform_context_engine_remember\`: put it in \`content\` and pass \`${aiIndexId}\` in \`aiIndexIds\`. Show the user the rule and ask before you write the file.
 - Do not save a made-up or test memory.
 
-Then tell the user that the Kibana page is waiting for them to test you out, and ask them to run a short example conversation with you in this project. Suggest one example question about this project (for example, how to run its tests). Wait for the user to run that conversation before you go on with the steps below. Do not ask for personal details: memories are shared with everyone who can read this AI index. Save the first real memory from that conversation. The Kibana page shows you as connected when it arrives.
+Then tell the user that the Kibana page is waiting for them to test you out, and ask them to run a short example conversation with you in this project. Suggest one example question about this project (for example, how to run its tests). Wait for the user to run that conversation before you go on with the steps below. Do not ask for personal details: dreaming can copy memories into this AI index, where everyone who can read it sees them. Save the first real memory from that conversation. The Kibana page shows you as connected when it arrives.
 
 If the remember call fails, tell the user why (for example, the API key can't write to Context Engine, or the MCP server isn't set up), so they can fix it.
 `;

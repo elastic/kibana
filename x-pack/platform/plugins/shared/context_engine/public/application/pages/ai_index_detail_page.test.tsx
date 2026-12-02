@@ -126,8 +126,26 @@ const defaultListKiMock = {
   refetch: jest.fn(),
 };
 
+const mockRefetchSessionMemory = jest.fn();
+const sessionMemoryResult = (overrides: Record<string, unknown> = {}) => ({
+  exists: true,
+  isLoading: false,
+  isError: false,
+  refetch: mockRefetchSessionMemory,
+  ...overrides,
+});
+const mockUseSessionMemoryExists = jest.fn(() => sessionMemoryResult());
+jest.mock('../hooks/use_session_memory_exists', () => ({
+  useSessionMemoryExists: (...args: unknown[]) => mockUseSessionMemoryExists(...args),
+}));
+
 jest.mock('../hooks/use_memory_enabled', () => ({
   useMemoryEnabled: jest.fn(() => true),
+}));
+
+const mockUseSetupPoll = jest.fn();
+jest.mock('../hooks/use_setup_poll', () => ({
+  useSetupPoll: (...args: unknown[]) => mockUseSetupPoll(...args),
 }));
 
 jest.mock('../hooks/use_setup_wizard_enabled', () => ({
@@ -302,6 +320,7 @@ describe('AiIndexDetailPage', () => {
     mockCreateWorkflow.mockResolvedValue({ id: 'wf-created' });
     mockGetWorkflowExecutions.mockResolvedValue({ results: [] });
     mockUseListKi.mockImplementation(() => defaultListKiMock);
+    mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult());
     mockUseMemoryEnabled.mockReturnValue(true);
     mockUseSetupWizardEnabled.mockReturnValue(true);
     mockUseAiIndexDreaming.mockReturnValue({
@@ -437,11 +456,9 @@ describe('AiIndexDetailPage', () => {
       ).toBeInTheDocument();
     });
 
-    it('shows the normal Overview when the memory count request fails', async () => {
-      mockUseListKi.mockImplementation(({ type }: { type?: string }) =>
-        type?.startsWith('memory.')
-          ? { ...defaultListKiMock, total: 0, error: new Error('Request timed out') }
-          : defaultListKiMock
+    it('shows the normal Overview when the memory check fails', async () => {
+      mockUseSessionMemoryExists.mockImplementation(() =>
+        sessionMemoryResult({ exists: false, isError: true })
       );
       const services = createServices();
       services.http.get.mockResolvedValue({ ...aiIndex, sources: [] });
@@ -1694,12 +1711,15 @@ describe('AiIndexDetailPage', () => {
   });
 
   describe('setup-only Overview (0 knowledge documents)', () => {
-    const withEmptyKi = () =>
+    // A new AI index: no documents, and no memory from an agent yet.
+    const withEmptyKi = () => {
       mockUseListKi.mockImplementation(() => ({
         ...defaultListKiMock,
         total: 0,
         summary: { total: 0, countsByType: [] },
       }));
+      mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult({ exists: false }));
+    };
 
     beforeAll(() => {
       document.execCommand = jest.fn(() => true);
@@ -1885,11 +1905,7 @@ describe('AiIndexDetailPage', () => {
     describe('waiting for an agent', () => {
       // Documents from sources, but no memory from an agent yet.
       const withoutMemories = () =>
-        mockUseListKi.mockImplementation(({ type }: { type?: string }) =>
-          type?.startsWith('memory.')
-            ? { ...defaultListKiMock, total: 0, summary: { total: 0, countsByType: [] } }
-            : defaultListKiMock
-        );
+        mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult({ exists: false }));
 
       beforeEach(() => {
         closeSetupWizard();
@@ -1948,11 +1964,9 @@ describe('AiIndexDetailPage', () => {
         );
       });
 
-      it('holds the lower Overview with a placeholder while the memory count loads', async () => {
-        mockUseListKi.mockImplementation(({ type }: { type?: string }) =>
-          type?.startsWith('memory.')
-            ? { ...defaultListKiMock, total: 0, isLoading: true }
-            : defaultListKiMock
+      it('holds the lower Overview with a placeholder while the memory check loads', async () => {
+        mockUseSessionMemoryExists.mockImplementation(() =>
+          sessionMemoryResult({ exists: false, isLoading: true })
         );
         const services = createServices();
         services.http.get.mockResolvedValue(aiIndex);
@@ -1976,6 +1990,110 @@ describe('AiIndexDetailPage', () => {
         expect(
           screen.queryByTestId('contextAiIndexDetailNotConnectedBadge')
         ).not.toBeInTheDocument();
+      });
+    });
+
+    // The timer itself is tested in use_setup_poll.test.ts.
+    describe('checking for progress', () => {
+      const mockRefetchDocumentCount = jest.fn();
+
+      const withCounts = ({ memories, documents }: { memories: number; documents: number }) => {
+        mockUseSessionMemoryExists.mockImplementation(() =>
+          sessionMemoryResult({ exists: memories > 0 })
+        );
+        mockUseListKi.mockImplementation(() => ({
+          ...defaultListKiMock,
+          total: documents,
+          summary: { total: documents, countsByType: [] },
+          refetch: mockRefetchDocumentCount,
+        }));
+      };
+
+      const renderAndExpectSetupPoll = async (
+        expected: {
+          isActive: boolean;
+          isWaitingForAgent: boolean;
+          isWaitingForDocuments: boolean;
+        },
+        pathname?: string
+      ) => {
+        const services = createServices();
+        services.http.get.mockResolvedValue(aiIndex);
+        renderWithProviders(services, undefined, pathname);
+        await waitForAiIndexDetailLoaded();
+
+        await waitFor(() =>
+          expect(mockUseSetupPoll).toHaveBeenLastCalledWith(expect.objectContaining(expected))
+        );
+      };
+
+      it('waits for the agent and the documents while both counts are 0', async () => {
+        withCounts({ memories: 0, documents: 0 });
+
+        await renderAndExpectSetupPoll({
+          isActive: true,
+          isWaitingForAgent: true,
+          isWaitingForDocuments: true,
+        });
+      });
+
+      it('waits only for documents with memory off', async () => {
+        mockUseMemoryEnabled.mockReturnValue(false);
+        withCounts({ memories: 0, documents: 0 });
+
+        await renderAndExpectSetupPoll({
+          isActive: true,
+          isWaitingForAgent: false,
+          isWaitingForDocuments: true,
+        });
+      });
+
+      it('waits only for the agent once documents exist', async () => {
+        withCounts({ memories: 0, documents: 3 });
+
+        await renderAndExpectSetupPoll({
+          isActive: true,
+          isWaitingForAgent: true,
+          isWaitingForDocuments: false,
+        });
+      });
+
+      it('waits for nothing once documents exist with memory off', async () => {
+        mockUseMemoryEnabled.mockReturnValue(false);
+        withCounts({ memories: 0, documents: 3 });
+
+        await renderAndExpectSetupPoll({
+          isActive: true,
+          isWaitingForAgent: false,
+          isWaitingForDocuments: false,
+        });
+      });
+
+      it('is not active on another tab', async () => {
+        withCounts({ memories: 0, documents: 0 });
+
+        await renderAndExpectSetupPoll(
+          { isActive: false, isWaitingForAgent: true, isWaitingForDocuments: true },
+          getAiIndexSettingsPath(aiIndex.id)
+        );
+      });
+
+      it('reloads only the count queries it waits for', async () => {
+        withCounts({ memories: 0, documents: 0 });
+        await renderAndExpectSetupPoll({
+          isActive: true,
+          isWaitingForAgent: true,
+          isWaitingForDocuments: true,
+        });
+        const [{ refetchAgentConnection, refetchDocumentCount }] = mockUseSetupPoll.mock.lastCall;
+
+        refetchDocumentCount();
+        expect(mockRefetchDocumentCount).toHaveBeenCalledTimes(1);
+        expect(mockRefetchSessionMemory).not.toHaveBeenCalled();
+
+        refetchAgentConnection();
+        expect(mockRefetchSessionMemory).toHaveBeenCalledTimes(1);
+        expect(mockRefetchDocumentCount).toHaveBeenCalledTimes(1);
       });
     });
   });

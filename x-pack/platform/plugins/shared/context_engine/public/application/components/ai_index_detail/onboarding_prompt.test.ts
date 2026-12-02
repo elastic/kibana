@@ -55,7 +55,8 @@ describe('buildAiIndexOnboardingPrompt', () => {
     const withoutMemory = buildAiIndexOnboardingPrompt(params);
 
     expect(withMemory).toContain('hook up memory');
-    expect(withMemory).toContain('on the "my-ai-index" AI index');
+    expect(withMemory).toContain('pass `my-ai-index` in `aiIndexIds`');
+    expect(withMemory).not.toContain('memory.session');
     expect(withMemory).toContain('Do not save a made-up or test memory.');
     expect(withMemory).toContain('the Kibana page is waiting for them to test you out');
     expect(withMemory).toContain('run a short example conversation');

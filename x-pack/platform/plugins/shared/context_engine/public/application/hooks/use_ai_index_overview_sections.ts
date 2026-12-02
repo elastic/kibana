@@ -13,7 +13,7 @@ interface UseAiIndexOverviewSectionsParams {
   isLoading: boolean;
   hasKnowledgeIndicators: boolean;
   isKnowledgeIndicatorsLoading: boolean;
-  agentConnection: UseAgentConnectionResult;
+  agentConnection: Pick<UseAgentConnectionResult, 'status' | 'isNewlyConnected'>;
 }
 
 export interface AiIndexOverviewSections {

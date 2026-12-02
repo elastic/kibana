@@ -5,18 +5,14 @@
  * 2.0.
  */
 
-import { act, renderHook } from '@testing-library/react';
+import { renderHook } from '@testing-library/react';
 import type { GetAiIndexResponse } from '../../../common/http_api/ai_indices';
-import { AGENT_CONNECTION_POLL_INTERVAL_MS, useAgentConnection } from './use_agent_connection';
+import { useAgentConnection } from './use_agent_connection';
 
-jest.mock('./use_memory_count');
-jest.mock('@kbn/react-query', () => ({
-  useQueryClient: () => mockQueryClient,
-}));
+jest.mock('./use_session_memory_exists');
 
-const { useMemoryCount } = jest.requireMock('./use_memory_count');
+const { useSessionMemoryExists } = jest.requireMock('./use_session_memory_exists');
 
-const mockQueryClient = { invalidateQueries: jest.fn() };
 const mockRefetch = jest.fn();
 
 const aiIndex: GetAiIndexResponse = {
@@ -30,8 +26,8 @@ const aiIndex: GetAiIndexResponse = {
   date_modified: '2026-01-01T00:00:00.000Z',
 };
 
-const memoryCountResult = (overrides: Record<string, unknown> = {}) => ({
-  memoryCount: 0,
+const existsResult = (overrides: Record<string, unknown> = {}) => ({
+  exists: false,
   isLoading: false,
   isError: false,
   refetch: mockRefetch,
@@ -46,7 +42,6 @@ const renderAgentConnection = (props: Partial<HookProps> = {}) =>
       aiIndexId: 'my-ai-index',
       aiIndex,
       isMemoryEnabled: true,
-      poll: false,
       ...props,
     },
   });
@@ -54,25 +49,23 @@ const renderAgentConnection = (props: Partial<HookProps> = {}) =>
 describe('useAgentConnection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.useFakeTimers();
-    useMemoryCount.mockReturnValue(memoryCountResult());
+    useSessionMemoryExists.mockReturnValue(existsResult());
   });
 
-  afterEach(() => {
-    jest.useRealTimers();
-  });
-
-  it('is off with memory off, without loading the memory count', () => {
+  it('is off with memory off, without checking for a memory', () => {
     const { result } = renderAgentConnection({ isMemoryEnabled: false });
 
     expect(result.current.status).toBe('off');
-    expect(useMemoryCount).toHaveBeenCalledWith('my-ai-index', { enabled: false, retry: 1 });
+    expect(useSessionMemoryExists).toHaveBeenCalledWith('my-ai-index', {
+      enabled: false,
+      retry: 1,
+    });
   });
 
-  it('loads the count from the URL id before the AI index is loaded', () => {
+  it('checks with the URL id before the AI index is loaded', () => {
     const { result } = renderAgentConnection({ aiIndex: undefined });
 
-    expect(useMemoryCount).toHaveBeenCalledWith('my-ai-index', { enabled: true, retry: 1 });
+    expect(useSessionMemoryExists).toHaveBeenCalledWith('my-ai-index', { enabled: true, retry: 1 });
     expect(result.current.status).toBe('loading');
   });
 
@@ -82,96 +75,60 @@ describe('useAgentConnection', () => {
     expect(result.current.status).toBe('off');
   });
 
-  it('is loading while the count loads, and unknown after it failed', () => {
-    useMemoryCount.mockReturnValue(memoryCountResult({ isLoading: true }));
+  it('is loading while the check loads, and unknown after it failed', () => {
+    useSessionMemoryExists.mockReturnValue(existsResult({ isLoading: true }));
     expect(renderAgentConnection().result.current.status).toBe('loading');
     expect(renderAgentConnection({ aiIndex: undefined }).result.current.status).toBe('loading');
 
-    useMemoryCount.mockReturnValue(memoryCountResult({ isError: true }));
+    useSessionMemoryExists.mockReturnValue(existsResult({ isError: true }));
     expect(renderAgentConnection().result.current.status).toBe('unknown');
   });
 
-  it('is not connected without memories, and connected with one', () => {
+  it('is not connected without a memory, and connected with one', () => {
     expect(renderAgentConnection().result.current.status).toBe('not_connected');
 
-    useMemoryCount.mockReturnValue(memoryCountResult({ memoryCount: 1 }));
+    useSessionMemoryExists.mockReturnValue(existsResult({ exists: true }));
     expect(renderAgentConnection().result.current).toEqual({
       status: 'connected',
       isNewlyConnected: false,
+      refetch: mockRefetch,
     });
   });
 
   it('stays not connected when a later check fails', () => {
-    const { result, rerender } = renderAgentConnection({ poll: true });
+    const { result, rerender } = renderAgentConnection();
     expect(result.current.status).toBe('not_connected');
 
-    useMemoryCount.mockReturnValue(memoryCountResult({ isError: true }));
-    rerender({ aiIndexId: 'my-ai-index', aiIndex, isMemoryEnabled: true, poll: true });
+    useSessionMemoryExists.mockReturnValue(existsResult({ isError: true }));
+    rerender({ aiIndexId: 'my-ai-index', aiIndex, isMemoryEnabled: true });
 
     expect(result.current.status).toBe('not_connected');
   });
 
   it('stays connected when a later check fails', () => {
-    useMemoryCount.mockReturnValue(memoryCountResult({ memoryCount: 1, isError: true }));
+    useSessionMemoryExists.mockReturnValue(existsResult({ exists: true, isError: true }));
 
     expect(renderAgentConnection().result.current.status).toBe('connected');
   });
 
-  it('checks again every few seconds while polling and not connected', () => {
-    renderAgentConnection({ poll: true });
-
-    act(() => {
-      jest.advanceTimersByTime(AGENT_CONNECTION_POLL_INTERVAL_MS * 2);
-    });
-
-    expect(mockRefetch).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps checking after a failed check', () => {
-    useMemoryCount.mockReturnValue(memoryCountResult({ isError: true }));
-    renderAgentConnection({ poll: true });
-
-    act(() => {
-      jest.advanceTimersByTime(AGENT_CONNECTION_POLL_INTERVAL_MS);
-    });
-
-    expect(mockRefetch).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not check again without polling, or once connected', () => {
-    renderAgentConnection({ poll: false });
-    useMemoryCount.mockReturnValue(memoryCountResult({ memoryCount: 1 }));
-    renderAgentConnection({ poll: true });
-
-    act(() => {
-      jest.advanceTimersByTime(AGENT_CONNECTION_POLL_INTERVAL_MS * 2);
-    });
-
-    expect(mockRefetch).not.toHaveBeenCalled();
-  });
-
-  it('is newly connected when the first memory arrives while open, and reloads the lists', () => {
-    const { result, rerender } = renderAgentConnection({ poll: true });
+  it('is newly connected when the first memory arrives while open', () => {
+    const { result, rerender } = renderAgentConnection();
     expect(result.current.isNewlyConnected).toBe(false);
 
-    useMemoryCount.mockReturnValue(memoryCountResult({ memoryCount: 1 }));
-    rerender({ aiIndexId: 'my-ai-index', aiIndex, isMemoryEnabled: true, poll: true });
+    useSessionMemoryExists.mockReturnValue(existsResult({ exists: true }));
+    rerender({ aiIndexId: 'my-ai-index', aiIndex, isMemoryEnabled: true });
 
-    expect(result.current).toEqual({ status: 'connected', isNewlyConnected: true });
-    expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['context_engine', 'ai_index', 'my-ai-index', 'list_ki'],
-    });
+    expect(result.current).toMatchObject({ status: 'connected', isNewlyConnected: true });
   });
 
   it('is not newly connected for another AI index', () => {
     const { result, rerender } = renderAgentConnection();
 
-    useMemoryCount.mockReturnValue(memoryCountResult({ memoryCount: 1 }));
+    useSessionMemoryExists.mockReturnValue(existsResult({ exists: true }));
     rerender({
       aiIndexId: 'other-ai-index',
       aiIndex: { ...aiIndex, id: 'other-ai-index' },
       isMemoryEnabled: true,
-      poll: false,
     });
 
     expect(result.current.isNewlyConnected).toBe(false);
