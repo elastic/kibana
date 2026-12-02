@@ -18,7 +18,10 @@ import type { Criteria, EuiBasicTableColumn, PropertySort } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
-import { CRASH_NEW_LOOKBACK_DAYS } from '../../../../common/mobile/crash_groups';
+import {
+  CRASH_NEW_LOOKBACK_DAYS,
+  type CrashGroupKind,
+} from '../../../../common/mobile/crash_groups';
 import { MOBILE_MAX_CRASH_DELAY_HOURS } from '../../../../common/sessions';
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import type { CrashGroupSeen, MobileCrashGroup } from '../../../../common/types/mobile';
@@ -81,6 +84,73 @@ const FIRST_SEEN_TOOLTIP = i18n.translate(
   }
 );
 
+const FREEZES_TITLE = i18n.translate('xpack.digitalExperience.mobile.freezes.table.title', {
+  defaultMessage: 'ANR and hang groups',
+});
+
+const FREEZES_SUBTITLE = i18n.translate('xpack.digitalExperience.mobile.freezes.table.subtitle', {
+  defaultMessage:
+    "Android ANRs and iOS hangs grouped by type and the main thread's stack trace, line numbers and memory addresses aside, ranked by affected users.",
+});
+
+const FREEZES_TRUNCATED_SUBTITLE = i18n.translate(
+  'xpack.digitalExperience.mobile.freezes.table.truncatedSubtitle',
+  {
+    defaultMessage:
+      'The {max} groups that affected the most users. Narrow the time range or filters to see the others.',
+    values: { max: ERROR_GROUPS_ROWS },
+  }
+);
+
+const FREEZE_LABEL = i18n.translate('xpack.digitalExperience.mobile.freezes.table.freeze', {
+  defaultMessage: 'Freeze',
+});
+
+const FREEZE_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.freezes.table.freezeTooltip',
+  {
+    defaultMessage:
+      '"New in" marks a group only the newest release had in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer.',
+    values: { days: CRASH_NEW_LOOKBACK_DAYS },
+  }
+);
+
+const FREEZES_USERS_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.freezes.table.usersTooltip',
+  { defaultMessage: 'Installations of the app that froze this way (app.installation.id).' }
+);
+
+const LABELS: Readonly<
+  Record<
+    CrashGroupKind,
+    {
+      title: string;
+      subtitle: string;
+      truncatedSubtitle: string;
+      group: string;
+      groupTooltip: string;
+      usersTooltip: string;
+    }
+  >
+> = {
+  crashes: {
+    title: TITLE,
+    subtitle: SUBTITLE,
+    truncatedSubtitle: TRUNCATED_SUBTITLE,
+    group: CRASH_LABEL,
+    groupTooltip: CRASH_TOOLTIP,
+    usersTooltip: USERS_TOOLTIP,
+  },
+  freezes: {
+    title: FREEZES_TITLE,
+    subtitle: FREEZES_SUBTITLE,
+    truncatedSubtitle: FREEZES_TRUNCATED_SUBTITLE,
+    group: FREEZE_LABEL,
+    groupTooltip: FREEZE_TOOLTIP,
+    usersTooltip: FREEZES_USERS_TOOLTIP,
+  },
+};
+
 const NEW_IN_RELEASE_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.mobile.crashes.table.newInReleaseTooltip',
   {
@@ -118,19 +188,22 @@ function Seen({ seen: { time, release } }: { seen: CrashGroupSeen }) {
 }
 
 /**
- * A mobile application's crash groups, the most affected users first, each opening its detail.
- * Groups only the newest release crashed on are marked new in it.
+ * A mobile application's crash or freeze groups, the most affected users first, each opening its
+ * detail. Groups only the newest release had are marked new in it.
  */
 export function MobileCrashGroupsTable({
   crashGroups,
   isLoading,
   onSelect,
+  kind = 'crashes',
 }: {
   crashGroups: MobileCrashGroup[];
   isLoading: boolean;
   onSelect: (fingerprint: string) => void;
+  kind?: CrashGroupKind;
 }) {
   const { formatNumber } = useFormatters();
+  const labels = LABELS[kind];
   // Kept here, as the table remounts while a refresh loads, which would reset them.
   const [sort, setSort] = useState<PropertySort>(INITIAL_SORT);
   const [pageIndex, setPageIndex] = useState(0);
@@ -152,8 +225,8 @@ export function MobileCrashGroupsTable({
   const columns: Array<EuiBasicTableColumn<MobileCrashGroup>> = [
     {
       field: 'type',
-      name: CRASH_LABEL,
-      nameTooltip: { content: CRASH_TOOLTIP },
+      name: labels.group,
+      nameTooltip: { content: labels.groupTooltip },
       render: (type: string | null, { fingerprint, message, newInRelease }: MobileCrashGroup) => (
         <div className="eui-textTruncate">
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
@@ -199,7 +272,7 @@ export function MobileCrashGroupsTable({
     {
       field: 'users',
       name: USERS_LABEL,
-      nameTooltip: { content: USERS_TOOLTIP },
+      nameTooltip: { content: labels.usersTooltip },
       sortable: true,
       ...metricColumnPreset<MobileCrashGroup>(),
       render: (users: number) => formatNumber(users),
@@ -239,14 +312,16 @@ export function MobileCrashGroupsTable({
 
   return (
     <DataPanel
-      title={TITLE}
-      subtitle={crashGroups.length >= ERROR_GROUPS_ROWS ? TRUNCATED_SUBTITLE : SUBTITLE}
+      title={labels.title}
+      subtitle={
+        crashGroups.length >= ERROR_GROUPS_ROWS ? labels.truncatedSubtitle : labels.subtitle
+      }
       isLoading={isLoading}
       isEmpty={crashGroups.length === 0}
       data-test-subj="digitalExperienceMobileCrashGroups"
     >
       <EuiInMemoryTable<MobileCrashGroup>
-        tableCaption={TITLE}
+        tableCaption={labels.title}
         items={crashGroups}
         itemId="fingerprint"
         columns={columns}

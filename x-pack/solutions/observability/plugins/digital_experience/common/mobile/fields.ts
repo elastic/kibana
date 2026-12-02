@@ -73,6 +73,8 @@ export const MOBILE_FIELDS = {
   errorDuration: attributeField('elastic.error.duration'),
   /** Of a freeze, in milliseconds: how long a block takes for the SDK to report it. Proposed. */
   errorThreshold: attributeField('elastic.error.threshold'),
+  /** Of a freeze: whether the app was killed during it. Proposed to the SDKs. */
+  errorFatal: attributeField('elastic.error.fatal'),
   /** Of an ANR: false when the user couldn't see it, e.g. in a broadcast receiver. Proposed. */
   errorUserPerceived: attributeField('elastic.error.user_perceived'),
   eventName: OTEL_EVENT_NAME,
@@ -183,6 +185,7 @@ export const RESULT_COLUMNS = {
   freezeSessions: 'freeze_sessions',
   durationBin: 'duration_bin',
   threshold: 'threshold',
+  fatal: 'fatal',
   hangs: 'hangs',
 } as const;
 

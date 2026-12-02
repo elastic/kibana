@@ -26,6 +26,7 @@ import {
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import { SESSIONS_MAX_SESSION_MS } from '../../../../common/sessions';
 import type { MobileCrash, MobileCrashGroup } from '../../../../common/types/mobile';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
@@ -44,6 +45,7 @@ import {
 } from '../../../labels';
 import { mobileSessionDiscoverEsql } from '../../../../common/mobile/discover';
 import { sessionTimeRange } from '../../session_detail/utils/session_discover';
+import { formatDurationMs } from '../../../utils/format_duration';
 import { CrashBreakdowns } from './crash_breakdowns';
 import { CrashTimeline } from './crash_timeline';
 import { useMobileCrashGroup } from './use_mobile_crash_group';
@@ -135,6 +137,69 @@ const OPEN_SESSION_NO_DISCOVER = i18n.translate(
   { defaultMessage: 'Opening a session needs access to Discover.' }
 );
 
+const DURATION_LABEL = i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.duration', {
+  defaultMessage: 'Duration',
+});
+
+const THRESHOLD_LABEL = i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.threshold', {
+  defaultMessage: 'Threshold',
+});
+
+const FATAL_LABEL = i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.fatal', {
+  defaultMessage: 'Killed the app',
+});
+
+const FATAL_YES = i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.fatalYes', {
+  defaultMessage: 'Yes',
+});
+
+const FATAL_NO = i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.fatalNo', {
+  defaultMessage: 'No',
+});
+
+const KIND_LABELS: Readonly<
+  Record<
+    CrashGroupKind,
+    { noEvent: string; stacktrace: string; breakdowns: string; before: string; beforeSubtitle: string }
+  >
+> = {
+  crashes: {
+    noEvent: NO_CRASH_TITLE,
+    stacktrace: STACKTRACE_TITLE,
+    breakdowns: BREAKDOWNS_TITLE,
+    before: BEFORE_CRASH_TITLE,
+    beforeSubtitle: BEFORE_CRASH_SUBTITLE,
+  },
+  freezes: {
+    noEvent: i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.noFreeze', {
+      defaultMessage: 'This group has no ANR or hang in the selected time range and filters',
+    }),
+    stacktrace: i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.stacktrace', {
+      defaultMessage: 'Main thread of the latest freeze',
+    }),
+    breakdowns: i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.breakdowns', {
+      defaultMessage: 'Freezes by app version, OS and device',
+    }),
+    before: i18n.translate('xpack.digitalExperience.mobile.freezes.flyout.beforeFreeze', {
+      defaultMessage: 'Before the freeze',
+    }),
+    beforeSubtitle: i18n.translate(
+      'xpack.digitalExperience.mobile.freezes.flyout.beforeFreezeSubtitle',
+      {
+        defaultMessage:
+          "The latest freeze's session: its last requests, screens, taps, warning and error logs, and handled errors before the freeze.",
+      }
+    ),
+  },
+};
+
+const fatalLabel = (fatal: boolean | null): string | null => {
+  if (fatal === null) {
+    return null;
+  }
+  return fatal ? FATAL_YES : FATAL_NO;
+};
+
 // EUI announces it as "Loading crash details".
 const DETAILS_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.details', {
   defaultMessage: 'crash details',
@@ -188,12 +253,25 @@ function OpenSessionButton({ serviceName, crash }: { serviceName: string; crash:
   return disabledReason ? <EuiToolTip content={disabledReason}>{button}</EuiToolTip> : button;
 }
 
-/** Where the latest crash happened: its release, OS version and device, those it has. */
-function LatestCrashContext({ release, osVersion, deviceModel }: MobileCrash) {
+/**
+ * Where the latest crash happened: its release, OS version and device, and a freeze's duration,
+ * threshold and whether it killed the app, those it has.
+ */
+function LatestCrashContext({
+  release,
+  osVersion,
+  deviceModel,
+  durationMs,
+  thresholdMs,
+  fatal,
+}: MobileCrash) {
   const items = [
     { title: RELEASE_LABEL, value: release },
     { title: OS_VERSION_LABEL, value: osVersion },
     { title: DEVICE_LABEL, value: deviceModel },
+    { title: DURATION_LABEL, value: durationMs === null ? null : formatDurationMs(durationMs) },
+    { title: THRESHOLD_LABEL, value: thresholdMs === null ? null : formatDurationMs(thresholdMs) },
+    { title: FATAL_LABEL, value: fatalLabel(fatal) },
   ].flatMap(({ title, value }) => (value ? [{ title, description: value }] : []));
   if (items.length === 0) {
     return null;
@@ -228,24 +306,33 @@ function CrashStacktrace({ stacktrace }: MobileCrash) {
 }
 
 /**
- * One crash group: its counts, the latest crash's stack trace, the crashes by app version, OS
- * version and device model, and what the latest crash's session did before it.
+ * One crash or freeze group: its counts, the latest event's stack trace (and a freeze's duration
+ * and whether it was fatal), the events by app version, OS version and device model, and what the
+ * latest event's session did before it.
  */
 export function MobileCrashFlyout({
   serviceName,
   fingerprint,
   group,
+  kind = 'crashes',
   onClose,
 }: {
   serviceName: string;
   fingerprint: string;
   /** The group as the table lists it; missing when a link opens a group the list doesn't have. */
   group: MobileCrashGroup | undefined;
+  kind?: CrashGroupKind;
   onClose: () => void;
 }) {
   const { formatNumber, formatDate } = useFormatters();
   const titleId = useGeneratedHtmlId({ prefix: 'digitalExperienceMobileCrashFlyoutTitle' });
-  const { detail, error, refresh } = useMobileCrashGroup(serviceName, fingerprint, group?.type);
+  const labels = KIND_LABELS[kind];
+  const { detail, error, refresh } = useMobileCrashGroup(
+    serviceName,
+    fingerprint,
+    group?.type,
+    kind
+  );
   const latestCrash = detail?.latestCrash ?? null;
   // Once loaded, the header names the crash the body shows, without mixing in the group's fields.
   // A neutral title until there is a crash to name, so a link to a missing group doesn't look like
@@ -294,7 +381,7 @@ export function MobileCrashFlyout({
       return (
         <>
           {partialAccess}
-          <KbnInfoCallout size="s" title={NO_CRASH_TITLE} />
+          <KbnInfoCallout size="s" title={labels.noEvent} />
         </>
       );
     }
@@ -303,18 +390,18 @@ export function MobileCrashFlyout({
         {partialAccess}
         <OpenSessionButton serviceName={serviceName} crash={latestCrash} />
         <EuiSpacer size="l" />
-        <SectionTitle title={STACKTRACE_TITLE} />
+        <SectionTitle title={labels.stacktrace} />
         <EuiSpacer size="s" />
         <LatestCrashContext {...latestCrash} />
         <CrashStacktrace {...latestCrash} />
         <EuiSpacer size="l" />
-        <SectionTitle title={BREAKDOWNS_TITLE} />
+        <SectionTitle title={labels.breakdowns} />
         <EuiSpacer size="s" />
         <CrashBreakdowns detail={detail} />
         <EuiSpacer size="l" />
-        <SectionTitle title={BEFORE_CRASH_TITLE} />
+        <SectionTitle title={labels.before} />
         <EuiText size="xs" color="subdued">
-          {BEFORE_CRASH_SUBTITLE}
+          {labels.beforeSubtitle}
         </EuiText>
         <EuiSpacer size="s" />
         {!latestCrash.sessionId ? (

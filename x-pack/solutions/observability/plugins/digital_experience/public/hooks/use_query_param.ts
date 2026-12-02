@@ -13,7 +13,8 @@ import { useUpdateUrlQuery } from './use_update_url_query';
 
 /**
  * Filters kept in the URL, each with the route that declares it: the list's, and the mobile page's
- * OS, release and Compare toggle. The time range has its own hook, `useTimeRange`.
+ * OS, release, Compare toggle and what its Crashes tab groups. The time range has its own hook,
+ * `useTimeRange`.
  */
 const QUERY_PARAM_ROUTES = {
   environment: '/',
@@ -23,6 +24,7 @@ const QUERY_PARAM_ROUTES = {
   osName: '/{serviceName}',
   release: '/{serviceName}',
   compare: '/{serviceName}',
+  crashKind: '/{serviceName}',
   crashGroup: '/{serviceName}/crashes',
 } as const;
 
@@ -37,7 +39,7 @@ type QueryParams = Pick<
   ListQuery,
   'environment' | 'sourceFilter' | 'platformFilter' | 'applicationType'
 > &
-  Pick<ApplicationQuery, 'osName' | 'release' | 'compare'> &
+  Pick<ApplicationQuery, 'osName' | 'release' | 'compare' | 'crashKind'> &
   Pick<CrashesQuery, 'crashGroup'>;
 
 export interface QueryParamState<TValue> {

@@ -114,6 +114,9 @@ describe('getCrashGroup', () => {
       osVersion: '18.1',
       deviceModel: 'iPhone 12',
       sessionId: 'DF831C22-A367',
+      durationMs: null,
+      thresholdMs: null,
+      fatal: null,
     });
     // The top 5, the rest and the crashes without a release as "Other".
     expect(detail.releases).toEqual({
@@ -294,6 +297,33 @@ describe('getCrashGroup', () => {
     expect(detail.deviceModels).toEqual({ top: [], other: 0 });
     // The latest crash and the three breakdowns; no session query.
     expect(client.esql.query).toHaveBeenCalledTimes(4);
+  });
+
+  it("reads a freeze group's freezes, with the latest one's duration, threshold and fatal", async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockImplementation(async ({ query }) =>
+      esqlResponse(
+        query.includes('LIMIT 1 |')
+          ? [{ ...LATEST, duration_ms: 7500, threshold: 5000, fatal: true }]
+          : []
+      )
+    );
+
+    const detail = await getCrashGroup({
+      esClient,
+      filters: { serviceName: 'ride-android' },
+      fingerprint: FINGERPRINT,
+      start: START,
+      end: END,
+      kind: 'freezes',
+    });
+
+    expect(detail.latestCrash).toEqual(
+      expect.objectContaining({ durationMs: 7500, thresholdMs: 5000, fatal: true })
+    );
+    const [{ query }] = client.esql.query.mock.calls[0];
+    expect(query).toContain('IN ("anr", "hang")');
+    expect(query).not.toContain('event_name');
   });
 
   it('counts an empty value in "Other", not as a blank one', async () => {

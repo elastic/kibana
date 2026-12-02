@@ -260,6 +260,12 @@ export interface MobileCrash {
   osVersion: string | null;
   deviceModel: string | null;
   sessionId: string | null;
+  /** Of a freeze, in milliseconds: how long the main thread was blocked. */
+  durationMs: number | null;
+  /** Of a freeze, in milliseconds: how long a block takes for the SDK to report it. */
+  thresholdMs: number | null;
+  /** Of a freeze: whether the app was killed during it. */
+  fatal: boolean | null;
 }
 
 export interface MobileCrashGroupDetailResponse {

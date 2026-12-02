@@ -7,6 +7,7 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 import { MAX_CRASH_TYPE_LENGTH } from '../../../../common/mobile/crash_fingerprint';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useQueryParam } from '../../../hooks/use_query_param';
@@ -68,6 +69,26 @@ describe('useMobileCrashGroups', () => {
     expect(result.current.lastResponse).toBe(LIST);
     await waitFor(() => expect(result.current.isLoading).toBe(false));
   });
+
+  it('asks for the crashes by default, and for the freezes when the tab groups them', async () => {
+    const { result, rerender } = renderHook(
+      ({ kind }: { kind?: CrashGroupKind }) => useMobileCrashGroups('trailmap-android', kind),
+      { initialProps: {} }
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(fetch.mock.calls.at(-1)?.[1].params.query).toEqual(
+      expect.objectContaining({ kind: 'crashes' })
+    );
+
+    rerender({ kind: 'freezes' });
+
+    // Never a frame with the crash groups under the freeze toggle.
+    expect(result.current.response).toBeUndefined();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(fetch.mock.calls.at(-1)?.[1].params.query).toEqual(
+      expect.objectContaining({ kind: 'freezes' })
+    );
+  });
 });
 
 describe('useMobileCrashGroup', () => {
@@ -95,6 +116,22 @@ describe('useMobileCrashGroup', () => {
   });
 
   const lastQuery = () => fetch.mock.calls.at(-1)?.[1].params.query;
+
+  it("sends what the group is, a freeze group's detail fetched again from the crash one's", async () => {
+    const { result, rerender } = renderHook(
+      ({ kind }: { kind?: CrashGroupKind }) =>
+        useMobileCrashGroup('trailmap-android', 'npe', undefined, kind),
+      { initialProps: {} }
+    );
+    await waitFor(() => expect(result.current.detail).toBe(DETAIL));
+    expect(lastQuery()).toEqual(expect.objectContaining({ kind: 'crashes' }));
+
+    rerender({ kind: 'freezes' });
+
+    expect(result.current.detail).toBeUndefined();
+    await waitFor(() => expect(result.current.detail).toBe(DETAIL));
+    expect(lastQuery()).toEqual(expect.objectContaining({ kind: 'freezes' }));
+  });
 
   it('sends the known type of the group', async () => {
     const { result } = renderHook(() =>

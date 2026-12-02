@@ -85,6 +85,9 @@ const toCrash = (row: LatestCrashRow): MobileCrash => ({
   osVersion: row[RESULT_COLUMNS.osVersion] ?? null,
   deviceModel: row[RESULT_COLUMNS.deviceModel] ?? null,
   sessionId: row[RESULT_COLUMNS.sessionId] ?? null,
+  durationMs: row[RESULT_COLUMNS.durationMs] ?? null,
+  thresholdMs: row[RESULT_COLUMNS.threshold] ?? null,
+  fatal: row[RESULT_COLUMNS.fatal] ?? null,
 });
 
 /** A session event as the browser's timeline has it, offset from the first one listed. */

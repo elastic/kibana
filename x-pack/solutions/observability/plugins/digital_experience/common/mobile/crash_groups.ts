@@ -126,11 +126,15 @@ export const crashEvents = (
     options
   );
 
-/** The crashes as Discover lists them in its time range: the Crashes tab's. */
-export const crashEventsInDiscoverRange = (filters: MobilePanelFilters): ComposerQuery =>
+/** The crashes, or freezes, as Discover lists them in its time range: the Crashes tab's. */
+export const crashEventsInDiscoverRange = (
+  filters: MobilePanelFilters,
+  kind?: CrashGroupKind
+): ComposerQuery =>
   crashesInRange(
     filters,
-    (query, crashTime) => query.pipe`WHERE ${esql.exp(inDiscoverRange(crashTime.name))}`
+    (query, crashTime) => query.pipe`WHERE ${esql.exp(inDiscoverRange(crashTime.name))}`,
+    { kind }
   );
 
 /** How many releases the Crashes tab's picker lists, at most. */
@@ -305,8 +309,9 @@ export const withStoredCrashGroup = (query: ComposerQuery, fingerprint: string):
   query.pipe`WHERE ${mobileColumn('exceptionFingerprint')} == ${{ fingerprint }}`;
 
 /**
- * A group's latest crash, with its stack trace and session, and with `computedFingerprint` the
- * fingerprint its type and frames compute and those frames, for the one row it keeps only.
+ * A group's latest crash, with its stack trace and session, a freeze's duration, threshold and
+ * whether it was fatal, and with `computedFingerprint` the fingerprint its type and frames compute
+ * and those frames, for the one row it keeps only.
  */
 export const withLatestCrash = (
   query: ComposerQuery,
@@ -321,6 +326,9 @@ export const withLatestCrash = (
       ${resultColumn('deviceModel')} = ${CRASH_BREAKDOWNS.deviceModels()},
       ${resultColumn('sessionId')} = ${nonEmpty(mobileColumn('sessionId'))},
       ${resultColumn('storedFingerprint')} = ${mobileColumn('exceptionFingerprint')},
+      ${resultColumn('durationMs')} = TO_DOUBLE(${mobileColumn('errorDuration')}),
+      ${resultColumn('threshold')} = TO_DOUBLE(${mobileColumn('errorThreshold')}),
+      ${resultColumn('fatal')} = TO_BOOLEAN(${mobileColumn('errorFatal')}),
       ${resultColumn('reportedAt')} = @timestamp`;
   const withComputed = computedFingerprint
     ? latest.pipe`EVAL ${resultColumn('computedFingerprint')} = ${computedCrashFingerprint()},
@@ -337,6 +345,9 @@ export const withLatestCrash = (
     resultColumn('deviceModel'),
     resultColumn('sessionId'),
     resultColumn('storedFingerprint'),
+    resultColumn('durationMs'),
+    resultColumn('threshold'),
+    resultColumn('fatal'),
     ...(computedFingerprint
       ? [resultColumn('computedFingerprint'), resultColumn('computedFrames')]
       : []),
@@ -386,6 +397,10 @@ export interface LatestCrashRow {
   [RESULT_COLUMNS.osVersion]?: string | null;
   [RESULT_COLUMNS.deviceModel]?: string | null;
   [RESULT_COLUMNS.sessionId]?: string | null;
+  /** Of a freeze, in milliseconds. */
+  [RESULT_COLUMNS.durationMs]?: number | null;
+  [RESULT_COLUMNS.threshold]?: number | null;
+  [RESULT_COLUMNS.fatal]?: boolean | null;
   /** Set when the crash's fingerprint was stored, so its type says nothing of the group's. */
   [RESULT_COLUMNS.storedFingerprint]?: string | null;
   /** The fingerprint the crash's type and frames compute, when asked for. */

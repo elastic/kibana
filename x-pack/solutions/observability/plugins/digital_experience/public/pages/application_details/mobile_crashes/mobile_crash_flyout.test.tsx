@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import type { SessionTimelineEvent } from '../../../../common/sessions';
 import type {
   MobileCrash,
@@ -67,6 +68,9 @@ const LATEST_CRASH: MobileCrash = {
   osVersion: '15',
   deviceModel: 'Pixel 8',
   sessionId: '7f4b0c7e',
+  durationMs: null,
+  thresholdMs: null,
+  fatal: null,
 };
 
 const DETAIL: MobileCrashGroupDetailResponse = {
@@ -107,12 +111,14 @@ const mockDetail = (state: Partial<MobileCrashGroupState>) =>
 const renderFlyout = ({
   group = GROUP,
   onClose = jest.fn(),
-}: { group?: MobileCrashGroup | null; onClose?: () => void } = {}) =>
+  kind,
+}: { group?: MobileCrashGroup | null; onClose?: () => void; kind?: CrashGroupKind } = {}) =>
   render(
     <MobileCrashFlyout
       serviceName="trailmap-android"
       fingerprint="npe"
       group={group ?? undefined}
+      kind={kind}
       onClose={onClose}
     />,
     {
@@ -147,7 +153,8 @@ describe('MobileCrashFlyout', () => {
     expect(useMobileCrashGroup).toHaveBeenCalledWith(
       'trailmap-android',
       'npe',
-      'java.lang.NullPointerException'
+      'java.lang.NullPointerException',
+      'crashes'
     );
   });
 
@@ -200,6 +207,56 @@ describe('MobileCrashFlyout', () => {
     expect(context).toHaveTextContent('App version4.2.0');
     expect(context).toHaveTextContent('OS version15');
     expect(context).toHaveTextContent('DevicePixel 8');
+    expect(context).not.toHaveTextContent('Duration');
+    expect(context).not.toHaveTextContent('Killed the app');
+  });
+
+  it("shows a freeze's main thread, duration, threshold and whether it killed the app", () => {
+    mockDetail({
+      detail: {
+        ...DETAIL,
+        latestCrash: {
+          ...LATEST_CRASH,
+          type: 'ApplicationNotResponding',
+          durationMs: 7_500,
+          thresholdMs: 5_000,
+          fatal: true,
+        },
+      },
+    });
+    renderFlyout({ kind: 'freezes' });
+
+    expect(useMobileCrashGroup).toHaveBeenCalledWith(
+      'trailmap-android',
+      'npe',
+      'java.lang.NullPointerException',
+      'freezes'
+    );
+    const flyout = screen.getByTestId('digitalExperienceMobileCrashFlyout');
+    expect(flyout).toHaveTextContent('Main thread of the latest freeze');
+    expect(flyout).toHaveTextContent('Freezes by app version, OS and device');
+    expect(flyout).toHaveTextContent('Before the freeze');
+    const context = screen.getByTestId('digitalExperienceMobileCrashContext');
+    expect(context).toHaveTextContent('Duration7.50 s');
+    expect(context).toHaveTextContent('Threshold5.00 s');
+    expect(context).toHaveTextContent('Killed the appYes');
+  });
+
+  it("says a freeze that didn't kill the app didn't, and a freeze group without one has no ANR or hang", () => {
+    mockDetail({
+      detail: { ...DETAIL, latestCrash: { ...LATEST_CRASH, fatal: false } },
+    });
+    const { unmount } = renderFlyout({ kind: 'freezes' });
+    expect(screen.getByTestId('digitalExperienceMobileCrashContext')).toHaveTextContent(
+      'Killed the appNo'
+    );
+    unmount();
+
+    mockDetail({ detail: { ...DETAIL, latestCrash: null } });
+    renderFlyout({ kind: 'freezes' });
+    expect(screen.getByTestId('digitalExperienceMobileCrashFlyout')).toHaveTextContent(
+      'This group has no ANR or hang in the selected time range and filters'
+    );
   });
 
   it('shows the message once in the header, not again above the stack trace', () => {

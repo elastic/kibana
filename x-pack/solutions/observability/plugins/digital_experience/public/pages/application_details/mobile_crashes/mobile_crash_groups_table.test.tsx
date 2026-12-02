@@ -173,4 +173,16 @@ describe('MobileCrashGroupsTable', () => {
       screen.getByText(/A crash sent more than 24 hours after it happened is not counted/)
     ).toBeInTheDocument();
   });
+
+  it('names freeze groups as such, without the late-crash note, as freezes are sent as they happen', () => {
+    render(
+      <MobileCrashGroupsTable crashGroups={GROUPS} isLoading={false} onSelect={jest.fn()} kind="freezes" />,
+      { wrapper: Wrapper }
+    );
+
+    expect(screen.getByText('ANR and hang groups')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /Freeze/ })).toBeInTheDocument();
+    expect(screen.getByText(/Android ANRs and iOS hangs grouped by type/)).toBeInTheDocument();
+    expect(screen.queryByText(/sent more than 24 hours/)).toBeNull();
+  });
 });
