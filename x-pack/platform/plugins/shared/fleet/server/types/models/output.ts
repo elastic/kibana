@@ -874,6 +874,9 @@ const OtlpCustomAuthHeaderSchema = schema.object(
   { meta: { id: 'otlp_custom_auth_header' } }
 );
 
+// the Azure authentication of the OTLP output was added in this version
+const OTLP_AZURE_AUTH_AVAILABILITY = { since: '9.7.0', stability: 'stable' } as const;
+
 // Microsoft Entra ID ids are GUIDs, a tenant can also be given by one of its domain names
 const OTLP_AZURE_ID_MAX_LENGTH = 256;
 const OTLP_AZURE_SCOPE_MAX_LENGTH = 2048;
@@ -893,6 +896,7 @@ const OtlpAzureAuthSchema = schema.object(
         meta: {
           description:
             'How the collector gets the Microsoft Entra ID token: `managed_identity` uses the managed identity of the Azure resource the agent runs on, `service_principal` uses an application registration and its client secret, set in `secrets.auth.azure_client_secret`.',
+          availability: OTLP_AZURE_AUTH_AVAILABILITY,
         },
       }
     ),
@@ -902,7 +906,8 @@ const OtlpAzureAuthSchema = schema.object(
         maxLength: OTLP_AZURE_ID_MAX_LENGTH,
         meta: {
           description:
-            'The client id of the service principal, required for it. For a managed identity, the client id of a user-assigned identity, left out for the system-assigned one.',
+            'Client ID of the service principal. Required when `azure_auth_method` is `service_principal`. For `managed_identity`, the client ID of a user-assigned identity; omit it to use the system-assigned identity.',
+          availability: OTLP_AZURE_AUTH_AVAILABILITY,
         },
       })
     ),
@@ -910,7 +915,11 @@ const OtlpAzureAuthSchema = schema.object(
       schema.string({
         minLength: 1,
         maxLength: OTLP_AZURE_ID_MAX_LENGTH,
-        meta: { description: 'The tenant of the service principal, required for it.' },
+        meta: {
+          description:
+            'Microsoft Entra tenant of the service principal (tenant ID or domain name). Required when `azure_auth_method` is `service_principal`. Not accepted for `managed_identity`.',
+          availability: OTLP_AZURE_AUTH_AVAILABILITY,
+        },
       })
     ),
     scopes: schema.maybe(
@@ -920,6 +929,7 @@ const OtlpAzureAuthSchema = schema.object(
         meta: {
           description:
             'The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.',
+          availability: OTLP_AZURE_AUTH_AVAILABILITY,
         },
       })
     ),
@@ -949,20 +959,33 @@ const OtlpAuthResponseSchema = schema.discriminatedUnion('type', [
 // a reference is the id of the secret document, bounded as Elasticsearch bounds document ids
 const SECRET_REFERENCE_MAX_LENGTH = 512;
 
-const OtlpAuthCredentialSchema = schema.oneOf([
-  schema.object({
-    id: schema.string({ minLength: 1, maxLength: SECRET_REFERENCE_MAX_LENGTH }),
-    hash: schema.maybe(schema.string({ maxLength: SECRET_REFERENCE_MAX_LENGTH })),
-  }),
-  schema.string({ minLength: 1, maxLength: OTLP_AUTH_CREDENTIAL_MAX_LENGTH }),
-]);
+const otlpAuthSecretTypes = () =>
+  [
+    schema.object({
+      id: schema.string({ minLength: 1, maxLength: SECRET_REFERENCE_MAX_LENGTH }),
+      hash: schema.maybe(schema.string({ maxLength: SECRET_REFERENCE_MAX_LENGTH })),
+    }),
+    schema.string({ minLength: 1, maxLength: OTLP_AUTH_CREDENTIAL_MAX_LENGTH }),
+  ] as const;
+
+const OtlpAuthCredentialSchema = schema.oneOf(otlpAuthSecretTypes());
+
+const OTLP_AZURE_CLIENT_SECRET_DESCRIPTION =
+  'The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.';
+
+const OtlpAzureClientSecretSchema = schema.oneOf(otlpAuthSecretTypes(), {
+  meta: {
+    description: OTLP_AZURE_CLIENT_SECRET_DESCRIPTION,
+    availability: OTLP_AZURE_AUTH_AVAILABILITY,
+  },
+});
 
 const OtlpSecretsSchema = schema.maybe(
   schema.object({
     auth: schema.maybe(
       schema.object({
         credential: schema.maybe(OtlpAuthCredentialSchema),
-        azure_client_secret: schema.maybe(OtlpAuthCredentialSchema),
+        azure_client_secret: schema.maybe(OtlpAzureClientSecretSchema),
       })
     ),
     otlp_exporter: schema.maybe(
@@ -989,7 +1012,12 @@ const OtlpUpdateSecretsSchema = schema.maybe(
       schema.object({
         credential: schema.maybe(schema.oneOf([schema.literal(null), OtlpAuthCredentialSchema])),
         azure_client_secret: schema.maybe(
-          schema.oneOf([schema.literal(null), OtlpAuthCredentialSchema])
+          schema.oneOf([schema.literal(null), ...otlpAuthSecretTypes()], {
+            meta: {
+              description: `${OTLP_AZURE_CLIENT_SECRET_DESCRIPTION} On update, \`null\` removes the stored secret.`,
+              availability: OTLP_AZURE_AUTH_AVAILABILITY,
+            },
+          })
         ),
       })
     ),
@@ -1012,7 +1040,7 @@ const OtlpUpdateSecretsSchema = schema.maybe(
 );
 
 const OTLP_AUTH_DESCRIPTION =
-  'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint`, and for the signal endpoints that are set, and cannot be used with `otlp_exporter.tls.insecure_skip_verify`. Not accepted for the managed OTLP endpoint.';
+  'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.';
 
 export const OtlpSchema = {
   ...BaseSchema,

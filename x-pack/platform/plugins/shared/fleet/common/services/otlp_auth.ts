@@ -63,15 +63,17 @@ export type OtlpAuthSecretKey = (typeof OTLP_AUTH_SECRET_KEYS)[number];
 export const getOtlpAuthSecretKey = (
   auth: OtlpOutputAuth | null | undefined
 ): OtlpAuthSecretKey | undefined => {
-  if (!auth) {
-    return undefined;
+  switch (auth?.type) {
+    case otlpAuthType.AuthHeader:
+    case otlpAuthType.CustomHeader:
+      return 'credential';
+    case otlpAuthType.Azure:
+      return auth.azure_auth_method === otlpAzureAuthMethod.ServicePrincipal
+        ? 'azure_client_secret'
+        : undefined;
+    default:
+      return undefined;
   }
-  if (auth.type !== otlpAuthType.Azure) {
-    return 'credential';
-  }
-  return auth.azure_auth_method === otlpAzureAuthMethod.ServicePrincipal
-    ? 'azure_client_secret'
-    : undefined;
 };
 
 /** The header of `headers` that has the name of the authentication header, whatever its case. */
