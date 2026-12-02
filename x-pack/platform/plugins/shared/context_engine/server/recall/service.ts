@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { RECALL_AI_INDEX_PREFIX } from '../../common/constants';
-import type {
-  AiIndexRecallResult,
-  RecallJsonResponse,
-  RecallRequest,
-} from '../../common/http_api/recall';
+import {
+  RECALL_AI_INDEX_PREFIX,
+  type AiIndexRecallResult,
+  type RecallJsonResponse,
+  type RecallRequest,
+} from '@kbn/context-engine-common';
 import type {
   AiIndexDataReadServiceApi,
   AiIndexSearchResult,

@@ -10,6 +10,12 @@ import type { Type } from '@kbn/config-schema';
 import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import {
+  MAX_RECALL_QUERY_LENGTH,
+  MAX_RECALL_TOKEN_BUDGET,
+  MIN_RECALL_TOKEN_BUDGET,
+  type RecallJsonResponse,
+} from '@kbn/context-engine-common';
 import { registerRecallRoutes } from './recall';
 import {
   AI_INDEX_API_VERSION,
@@ -17,14 +23,10 @@ import {
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,
-  MAX_RECALL_QUERY_LENGTH,
   MAX_RECALL_SESSION_IDS,
-  MAX_RECALL_TOKEN_BUDGET,
-  MIN_RECALL_TOKEN_BUDGET,
   RECALL_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
-import type { RecallJsonResponse } from '../../common/http_api/recall';
 import { AiIndexThrottledError } from '../ai_indices/errors';
 import type { RecallClient } from '../recall_client/client';
 import {

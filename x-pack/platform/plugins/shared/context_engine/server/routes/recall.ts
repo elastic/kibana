@@ -10,20 +10,22 @@ import type { IRouter, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { isResponseError } from '@kbn/es-errors';
 import {
+  MAX_RECALL_QUERY_LENGTH,
+  MAX_RECALL_TOKEN_BUDGET,
+  MIN_RECALL_TOKEN_BUDGET,
+  RECALL_AI_INDEX_PREFIX,
+  type RecallIncludeEntry,
+} from '@kbn/context-engine-common';
+import {
   AI_INDEX_API_VERSION,
   MAX_MEMORY_ID_LENGTH,
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,
-  MAX_RECALL_QUERY_LENGTH,
   MAX_RECALL_SESSION_IDS,
-  MAX_RECALL_TOKEN_BUDGET,
-  MIN_RECALL_TOKEN_BUDGET,
-  RECALL_AI_INDEX_PREFIX,
   RECALL_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
-import type { RecallIncludeEntry } from '../../common/http_api/recall';
 import { validateNonBlank } from '../../common/validation';
 import { AiIndexThrottledError } from '../ai_indices/errors';
 import { validateRecallIncludeEntry } from '../recall/include';

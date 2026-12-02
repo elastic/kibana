@@ -390,6 +390,7 @@
     "@kbn/content-packs-schema": "workspace:*",
     "@kbn/content-sanitization": "workspace:*",
     "@kbn/context-engine-agent-builder-plugin": "workspace:*",
+    "@kbn/context-engine-common": "workspace:*",
     "@kbn/context-engine-plugin": "workspace:*",
     "@kbn/context-switcher-components": "workspace:*",
     "@kbn/control-group-renderer": "workspace:*",

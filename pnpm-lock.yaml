@@ -1103,6 +1103,9 @@ importers:
       '@kbn/context-engine-agent-builder-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/context_engine_agent_builder
+      '@kbn/context-engine-common':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-context-engine-common
       '@kbn/context-engine-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/context_engine
@@ -9235,6 +9238,8 @@ importers:
   x-pack/platform/packages/shared/kbn-content-packs-schema: {}
 
   x-pack/platform/packages/shared/kbn-content-sanitization: {}
+
+  x-pack/platform/packages/shared/kbn-context-engine-common: {}
 
   x-pack/platform/packages/shared/kbn-data-forge: {}
 
