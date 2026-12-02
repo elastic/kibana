@@ -47,7 +47,7 @@ interface EsqlTable {
 export interface RunEvidenceParams {
   /** The client that reads customer data: the space's detection service account. */
   esClient: ElasticsearchClient;
-  /** A signal's `evidence_esql`; it runs with one more `LIMIT` than the rows that are read. */
+  /** A signal's `evidence_esql`; it runs with one more `LIMIT`, of the most rows that are read. */
   query: string;
   /** Stops the query when the run is out of time or cancelled. */
   abortSignal?: AbortSignal;
@@ -95,10 +95,9 @@ const toResult = (table: EsqlTable): EvidenceResult => {
     return queryFailed('the response has no columns or no values');
   }
 
-  const readValues = values.slice(0, COMPUTED_SERIES_MAX_ROWS);
-  const heldValues = readValues.slice(0, EVIDENCE_MAX_ROWS);
-  // Elasticsearch drops the columns that are null in every returned row, the extra row included,
-  // so a column with a value only in that row is dropped here.
+  const heldValues = values.slice(0, EVIDENCE_MAX_ROWS);
+  // Elasticsearch drops the columns that are null in every returned row, so a column with a value
+  // only beyond the held rows is dropped here.
   const columnsWithValue = (rowsValues: EsqlCell[][]) =>
     columns
       .map(({ name }, index) => ({ name, index }))
@@ -132,17 +131,17 @@ const toResult = (table: EsqlTable): EvidenceResult => {
   const found = {
     result: 'found',
     rows,
-    rows_read: readValues.length,
+    rows_read: values.length,
     rows_truncated: values.length > EVIDENCE_MAX_ROWS,
     cells_truncated: cellsTruncated,
   } as const;
-  // The series reads every row read, with the columns that have a value in any of them. A result
-  // cut at the cap is no series: its rows are not shaped.
+  // The series reads every row, with the columns that have a value in any of them. A result that
+  // reaches the limit may be cut, so it is no series: its rows are not shaped.
   const series =
-    values.length > COMPUTED_SERIES_MAX_ROWS
+    values.length >= COMPUTED_SERIES_MAX_ROWS
       ? undefined
       : digestSeries({
-          rows: shapeRows(readValues, columnsWithValue(readValues)),
+          rows: shapeRows(values, columnsWithValue(values)),
           columnTypes: new Map(columns.map(({ name, type }) => [name, type])),
         });
   return series ? { ...found, ...series } : found;
@@ -153,7 +152,7 @@ const toResult = (table: EsqlTable): EvidenceResult => {
  * {@link COMPUTED_SERIES_MAX_ROWS} rows for the series fields and holds the first
  * {@link EVIDENCE_MAX_ROWS}, with cells cut at {@link EVIDENCE_MAX_CELL_LENGTH}. It never throws: a
  * failure, a timeout and an abort are results. The query runs as stored, not parsed here, with one
- * `LIMIT` of one row more than is read appended; a shard failure or a partial response fails it, so
+ * `LIMIT` of {@link COMPUTED_SERIES_MAX_ROWS} appended; a shard failure or a partial response fails it, so
  * a result with fewer rows than the query matched never passes for the whole.
  */
 export const runEvidence = async ({
@@ -179,13 +178,10 @@ export const runEvidence = async ({
     timeout.addEventListener('abort', abortQuery, { once: true });
     // Elasticsearch drops the columns that are null in every row before it responds: without a
     // `KEEP`, a log source returns every mapped field, and most are null in any given minute. The
-    // limit bounds the rows it sends, one more than is read; a column with a value only in the
-    // extra row is dropped in `toResult`. The composer throws on a syntax error: a failed query.
+    // limit bounds the rows it sends. The composer throws on a syntax error: a failed query.
     const response: EsqlTable = await esClient.esql.query(
       {
-        query: esql(query)
-          .limit(COMPUTED_SERIES_MAX_ROWS + 1)
-          .print('basic'),
+        query: esql(query).limit(COMPUTED_SERIES_MAX_ROWS).print('basic'),
         allow_partial_results: false,
         drop_null_columns: true,
       },

@@ -452,13 +452,13 @@ describe('runEvidence', () => {
       expect(result.result === 'found' && result.rows).toHaveLength(5);
     });
 
-    it('reads up to 500 rows and gives no series over a cut one', async () => {
+    it('gives no series for a result that reaches the 500-row limit, which may be cut', async () => {
       const esClient = createClient();
       respondWith(
         esClient,
         table(
           ['period', 'matches'],
-          minutes(501, () => 1),
+          minutes(500, () => 1),
           SERIES_TYPES
         )
       );
@@ -472,7 +472,7 @@ describe('runEvidence', () => {
 
   describe('the call', () => {
     it.each([QUERY, DOCUMENT_QUERY])(
-      'appends one limit of one row more than is read to %s, refuses partial results, drops null columns and passes a signal',
+      'appends one limit of 500 rows to %s, refuses partial results, drops null columns and passes a signal',
       async (query) => {
         const esClient = createClient();
         respondWith(esClient, table(['message'], []));
@@ -481,7 +481,7 @@ describe('runEvidence', () => {
 
         expect(esClient.esql.query).toHaveBeenCalledWith(
           {
-            query: `${query} | LIMIT 501`,
+            query: `${query} | LIMIT 500`,
             allow_partial_results: false,
             drop_null_columns: true,
           },

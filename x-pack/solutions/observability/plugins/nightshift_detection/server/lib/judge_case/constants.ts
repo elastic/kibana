@@ -9,7 +9,7 @@
 export const SIGNAL_EVIDENCE_ID = 'E1';
 
 /**
- * The most rows of a query's result that are read to build its series fields; a result over it is no series. The
+ * The most rows a query is asked for; a result that reaches it may be cut, so it is no series. The
  * longest series Known failures sends is a lasting rise's evidence: 60 minutes before the change
  * plus the 360-minute window, in 1-minute buckets, so at most 420 rows. 500 leaves room above it.
  */

@@ -95,8 +95,8 @@ export type FoundEvidence = {
   /** The rows the query returned, up to {@link COMPUTED_SERIES_MAX_ROWS}; the series fields cover them. */
   rows_read: number;
   /**
-   * The query returned more rows than `rows` holds. It is asked for {@link COMPUTED_SERIES_MAX_ROWS}
-   * and one more, so this says only that there were more, not how many.
+   * The query returned more rows than `rows` holds. It is asked for {@link COMPUTED_SERIES_MAX_ROWS},
+   * so this says only that there were more, not how many.
    */
   rows_truncated: boolean;
   /** A cell of `rows` was cut at {@link EVIDENCE_MAX_CELL_LENGTH} code units, so a value in `rows` is clipped. */
