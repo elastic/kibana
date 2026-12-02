@@ -554,20 +554,14 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
   save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
   window. A cursor older than `max_hours` (720) moves forward to that age.
 - Each pass of the loop saves the cursor with `context-engine.setDreamingCursor` in its
-  `checkpoint` step, once the page is written. The cursor is where a capped page stopped. Memory dreaming
-  keeps it behind the read time by 30 seconds, since a memory written just before a read may not
-  be searchable yet: when a capped page ended after that point, or the read was not capped, it
-  saves the read time minus 30 seconds with no tie-breaker, so a memory that turns up late behind
-  the cursor is read again after a failure, and a finished run leaves the next one to re-read at
-  most that window. Transcript dreaming, when the read was not capped, saves the end of the read
-  window, which stops short of the events too recent to read, so the next run picks those up.
-  A timeout or failure before that step leaves the cursor where it was, so the next run starts
-  from the last saved cursor: it reads again the page that was in progress, and a failure never
-  skips a memory that was read and not written. For memory dreaming the saved cursor of a capped
-  page is the earlier of the page's last memory and the read time minus 30 seconds (the latter
-  with no tie-breaker), and that of an uncapped page is the read time minus 30 seconds. So a
-  retry reads again the memories with a timestamp after that cursor: the page in progress, and
-  the memories of the last saved page that were written in the 30 seconds before it was read.
+  `checkpoint` step, once the page is written. Memory dreaming saves the page's last memory and
+  its id, except that when the read was not capped, or the page's last memory is later than the
+  read time minus 30 seconds (compared in whole seconds), it saves the read time minus 30 seconds
+  with no tie-breaker. Transcript dreaming saves where a capped page stopped, and, when the read
+  was not capped, the end of the read window, which stops short of the events too recent to read.
+- A timeout or failure before that step leaves the cursor where it was, so the next run reads the
+  memories that sort after the saved cursor (by time, then id; a cursor with no tie-breaker is
+  after every memory at its time). A failure never skips a memory that was read and not written.
 - The 30 seconds only covers the end of the read. A memory that becomes searchable after a read
   but sorts before the end of that page, by any lag, is not read by the next page, and once a
   later checkpoint passes it a retry does not recover it.
