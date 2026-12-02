@@ -11,12 +11,12 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { schema } from './schema';
 import { FormFields } from './form_fields';
-import type { ObservableTypeConfiguration } from '../../../common/types/domain';
+import type { ObservableTypeFormValue } from './observable_type_rows';
 import type { FormState } from '../configure_cases/flyout';
 
 export interface ObservableTypesFormProps {
-  onChange: (state: FormState<ObservableTypeConfiguration>) => void;
-  initialValue: ObservableTypeConfiguration | null;
+  onChange: (state: FormState<ObservableTypeFormValue>) => void;
+  initialValue: ObservableTypeFormValue | null;
 }
 
 const FormComponent: React.FC<ObservableTypesFormProps> = ({ onChange, initialValue }) => {

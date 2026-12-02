@@ -167,3 +167,27 @@ export const RESET = i18n.translate('xpack.cases.observableTypes.reset', {
 export const CANCEL = i18n.translate('xpack.cases.observableTypes.cancel', {
   defaultMessage: 'Cancel',
 });
+
+export const VALUE_PATTERN_LABEL = i18n.translate('xpack.cases.observableTypes.valuePatternLabel', {
+  defaultMessage: 'Value pattern (optional)',
+});
+
+export const VALUE_PATTERN_HELP = i18n.translate('xpack.cases.observableTypes.valuePatternHelp', {
+  defaultMessage:
+    'Extract only the values that match this regular expression. Leave empty to extract all values.',
+});
+
+export const VALUE_PATTERN_PLACEHOLDER = i18n.translate(
+  'xpack.cases.observableTypes.valuePatternPlaceholder',
+  {
+    defaultMessage: 'For example, ^E[0-9]+$',
+  }
+);
+
+export const INVALID_VALUE_PATTERN = i18n.translate(
+  'xpack.cases.observableTypes.invalidValuePattern',
+  {
+    defaultMessage:
+      'The value pattern is not a valid regular expression. Lookaheads, lookbehinds and backreferences are not supported.',
+  }
+);
