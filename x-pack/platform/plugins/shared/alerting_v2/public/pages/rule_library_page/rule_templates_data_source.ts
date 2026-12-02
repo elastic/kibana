@@ -58,18 +58,6 @@ export type RuleTemplateContentListItem = ContentListItem & {
   template: RuleTemplateResponse;
 };
 
-const SORT_FIELDS = new Set<FindRuleTemplatesSortField>(['name', 'tags']);
-
-const toApiSortField = (field: string | undefined): FindRuleTemplatesSortField | undefined => {
-  if (!field) {
-    return undefined;
-  }
-  if (SORT_FIELDS.has(field as FindRuleTemplatesSortField)) {
-    return field as FindRuleTemplatesSortField;
-  }
-  return undefined;
-};
-
 export const toRuleTemplateContentListItem = (
   template: RuleTemplateResponse
 ): RuleTemplateContentListItem => ({
@@ -96,7 +84,7 @@ export const useRuleTemplatesDataSource = (): DataSourceConfig => {
             search: searchQuery || undefined,
             tags: tagFilter?.include,
             excludedTags: tagFilter?.exclude,
-            sortField: toApiSortField(sort?.field),
+            sortField: sort?.field === 'name' ? 'name' : undefined,
             sortOrder: sort?.direction,
           })
         );
