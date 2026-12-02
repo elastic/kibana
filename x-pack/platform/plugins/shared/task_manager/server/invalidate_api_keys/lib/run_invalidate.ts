@@ -41,12 +41,14 @@ export interface RunInvalidateResult {
 // Nothing but reading happens between two requests on the point in time, so it cannot expire
 // while an invalidation is slow, which would end the run before the remaining pages are read.
 const getPagesOfPendingInvalidationIds = async ({
+  logger,
   removalDelay,
   savedObjectsClient,
   savedObjectType,
-}: Pick<RunInvalidateOpts, 'removalDelay' | 'savedObjectsClient' | 'savedObjectType'>): Promise<
-  string[][]
-> => {
+}: Pick<
+  RunInvalidateOpts,
+  'logger' | 'removalDelay' | 'savedObjectsClient' | 'savedObjectType'
+>): Promise<string[][]> => {
   const finder = savedObjectsClient.createPointInTimeFinder<ApiKeyToInvalidate>({
     type: savedObjectType,
     filter: getFindFilter({ removalDelay, savedObjectType }),
@@ -60,8 +62,18 @@ const getPagesOfPendingInvalidationIds = async ({
     for await (const { saved_objects: pendingInvalidations } of finder.find()) {
       pagesOfIds.push(pendingInvalidations.map(({ id }) => id));
     }
+  } catch (err) {
+    if (pagesOfIds.length === 0) {
+      throw err;
+    }
+    // The pages that were read are still handled. The ones after them wait for the next run.
+    logger.error(
+      `Failed to read all pending API key invalidations, continuing with the first ${pagesOfIds.length} pages: ${err.message}`
+    );
   } finally {
-    await finder.close();
+    // The finder logs a point in time it cannot close, which then expires on its own. That must
+    // not stop the pages that were read from being handled.
+    await finder.close().catch(() => {});
   }
   return pagesOfIds;
 };
@@ -112,6 +124,7 @@ export async function runInvalidate(opts: RunInvalidateOpts): Promise<RunInvalid
   // is still in use or could not be invalidated, is neither read again nor added to a search
   // filter, so any number of them can be passed over to reach the ones after them.
   const pagesOfPendingInvalidationIds = await getPagesOfPendingInvalidationIds({
+    logger,
     removalDelay,
     savedObjectsClient,
     savedObjectType,

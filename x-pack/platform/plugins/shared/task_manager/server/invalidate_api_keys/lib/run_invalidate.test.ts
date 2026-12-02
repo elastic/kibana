@@ -65,10 +65,12 @@ describe('runInvalidate', () => {
     internalSavedObjectsRepository.openPointInTimeForType.mockResolvedValue({ id: pit.id });
     // Reads a pending invalidation back from the page that `find` returned it in.
     internalSavedObjectsRepository.bulkGet.mockImplementation(async (objects = []) => {
-      const pages = await Promise.all(
+      const pages = await Promise.allSettled(
         internalSavedObjectsRepository.find.mock.results.map(({ value }) => value)
       );
-      const pendingInvalidations = pages.flatMap((page) => page?.saved_objects ?? []);
+      const pendingInvalidations = pages.flatMap((page) =>
+        page.status === 'fulfilled' ? (page.value?.saved_objects ?? []) : []
+      );
       return {
         saved_objects: objects.map(
           ({ id, type }) =>
@@ -560,11 +562,15 @@ describe('runInvalidate', () => {
       // Every page is read before the API keys of the first one are handled.
       const mockPendingPages = (
         pendingPages: Array<ReturnType<typeof pendingApiKeys>>,
-        apiKeyIdsInUse: string[] = []
+        apiKeyIdsInUse: string[] = [],
+        nextPageError?: Error
       ) => {
         pendingPages.forEach((pendingPage) =>
           internalSavedObjectsRepository.find.mockResolvedValueOnce(findResponse(pendingPage))
         );
+        if (nextPageError) {
+          internalSavedObjectsRepository.find.mockRejectedValueOnce(nextPageError);
+        }
         pendingPages.forEach((pendingPage) => {
           if (encrypted) {
             pendingPage.forEach((pendingApiKey) =>
@@ -776,10 +782,64 @@ describe('runInvalidate', () => {
         );
       });
 
-      test(`${label} - should close the point in time when a page cannot be read`, async () => {
-        internalSavedObjectsRepository.find.mockResolvedValueOnce(
-          findResponse(pendingApiKeys(1, 100))
+      test(`${label} - should invalidate the API keys of the pages read before one that cannot be read`, async () => {
+        mockPendingPages([pendingApiKeys(1, 100)], [], new Error('Elasticsearch is unavailable'));
+        invalidateApiKeyFn.mockResolvedValue({
+          invalidated_api_keys: [],
+          previously_invalidated_api_keys: [],
+          error_count: 0,
+        });
+
+        const result = await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        expect(result.totalInvalidated).toEqual(100);
+        expect(invalidateApiKeyFn).toHaveBeenCalledTimes(1);
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(100);
+        expect(logger.error).toHaveBeenCalledWith(
+          'Failed to read all pending API key invalidations, continuing with the first 1 pages: Elasticsearch is unavailable'
         );
+        expect(internalSavedObjectsRepository.closePointInTime).toHaveBeenCalledTimes(1);
+        expect(internalSavedObjectsRepository.closePointInTime).toHaveBeenCalledWith(
+          pit.id,
+          undefined,
+          undefined
+        );
+      });
+
+      test(`${label} - should invalidate the API keys of the pages read when the point in time cannot be closed either`, async () => {
+        mockPendingPages([pendingApiKeys(1, 100)], [], new Error('Elasticsearch is unavailable'));
+        internalSavedObjectsRepository.closePointInTime.mockRejectedValue(
+          new Error('Point in time cannot be closed')
+        );
+        invalidateApiKeyFn.mockResolvedValue({
+          invalidated_api_keys: [],
+          previously_invalidated_api_keys: [],
+          error_count: 0,
+        });
+
+        const result = await runInvalidate({
+          ...(encrypted ? { encryptedSavedObjectsClient } : {}),
+          removalDelay: '1h',
+          invalidateApiKeyFn,
+          logger,
+          savedObjectsClient: internalSavedObjectsRepository,
+          savedObjectType: type,
+          savedObjectTypesToQuery: savedObjectTypes,
+        });
+
+        expect(result.totalInvalidated).toEqual(100);
+        expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(100);
+      });
+
+      test(`${label} - should fail when no pending API key invalidation can be read`, async () => {
         internalSavedObjectsRepository.find.mockRejectedValueOnce(
           new Error('Elasticsearch is unavailable')
         );
@@ -797,11 +857,6 @@ describe('runInvalidate', () => {
         ).rejects.toThrow('Elasticsearch is unavailable');
 
         expect(internalSavedObjectsRepository.closePointInTime).toHaveBeenCalledTimes(1);
-        expect(internalSavedObjectsRepository.closePointInTime).toHaveBeenCalledWith(
-          pit.id,
-          undefined,
-          undefined
-        );
         expect(invalidateApiKeyFn).not.toHaveBeenCalled();
       });
     }
