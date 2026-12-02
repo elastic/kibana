@@ -16,11 +16,31 @@ import {
 
 const NOT_RETRIED_ERRORS = [BrowserUnexpectedlyClosedError, PdfWorkerOutOfMemoryError];
 
+interface FailedReport {
+  errorCode?: string;
+  attempts?: number;
+  maxAttempts?: number;
+}
+
 export const sharedI18nTexts = {
   /** The message for a failure that is not retried, which a report only stores as an error code. */
-  notRetriedError: (errorCode?: string): string | undefined => {
+  notRetriedError: ({ errorCode, attempts, maxAttempts }: FailedReport): string | undefined => {
     const NotRetriedError = NOT_RETRIED_ERRORS.find(({ code }) => code === errorCode);
-    return NotRetriedError ? new NotRetriedError().humanFriendlyMessage() : undefined;
+    if (!NotRetriedError) {
+      return undefined;
+    }
+
+    const errorMessage = new NotRetriedError().humanFriendlyMessage();
+    // Reports that failed before these errors stopped being retried used all of their attempts.
+    const wasNotRetried = attempts != null && maxAttempts != null && attempts < maxAttempts;
+
+    return wasNotRetried
+      ? i18n.translate('xpack.reporting.reports.notRetriedErrorMessage', {
+          defaultMessage:
+            '{errorMessage} The report was not retried automatically because it would likely fail again.',
+          values: { errorMessage },
+        })
+      : errorMessage;
   },
   cloud: {
     insufficientMemoryError: (helpUrl: string) => (

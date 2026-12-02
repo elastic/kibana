@@ -159,8 +159,9 @@ export class HeadlessChromiumDriver {
    */
   isPageOpen() {
     // Puppeteer only marks the page closed when its target is destroyed, which a crashed page or
-    // a dropped browser connection does not report.
-    return !this.browserExitError && !this.page.isClosed();
+    // a dropped browser connection does not report. Calls to a page that Kibana is closing fail
+    // before the browser disconnects, so the page counts as closed from the start of the close.
+    return !this.browserExitError && !this.closedIntentionally && !this.page.isClosed();
   }
 
   /** True once Kibana started closing the browser itself, which is not a browser failure. */

@@ -229,7 +229,11 @@ export const ReportInfoFlyoutContent: FunctionComponent<Props> = ({ info, config
       ? sharedI18nTexts.cloud.insufficientMemoryError(
           docLinks.links.reporting.cloudMinimumRequirements
         )
-      : (sharedI18nTexts.notRetriedError(info.error_code) ?? info.getError());
+      : (sharedI18nTexts.notRetriedError({
+          errorCode: info.error_code,
+          attempts: info.attempts,
+          maxAttempts: info.max_attempts,
+        }) ?? info.getError());
 
   return (
     <>

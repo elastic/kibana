@@ -208,7 +208,7 @@ describe('HeadlessChromiumDriverFactory', () => {
 
         expect(mockBrowser.close).toHaveBeenCalledTimes(1);
         expect(onError).not.toHaveBeenCalled();
-        expect(driver.isPageOpen()).toBe(true);
+        expect(driver.isPageOpen()).toBe(false);
         expect(driver.isClosedIntentionally()).toBe(true);
       });
 

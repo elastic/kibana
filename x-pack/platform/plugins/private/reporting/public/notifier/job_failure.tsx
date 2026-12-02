@@ -38,7 +38,7 @@ export const getFailureToast = (
             ? sharedI18nTexts.cloud.insufficientMemoryError(
                 docLinks.links.reporting.cloudMinimumRequirements
               )
-            : (sharedI18nTexts.notRetriedError(job.errorCode) ?? errorText)}
+            : (sharedI18nTexts.notRetriedError(job) ?? errorText)}
         </EuiCallOut>
 
         <EuiSpacer />

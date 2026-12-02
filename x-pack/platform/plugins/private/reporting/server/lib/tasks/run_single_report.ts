@@ -38,8 +38,10 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
     const store = await this.opts.reporting.getStore();
     const report = await store.findReportFromTask(task); // receives seq_no and primary_term
 
-    if (report.status === 'completed') {
-      throw new Error(`Can not claim the report job: it is already completed!`);
+    // A report is only saved as failed once it will not be attempted again. The task can still
+    // run again if Kibana stopped before the task was removed, and must not repeat the export.
+    if (report.status === 'completed' || report.status === 'failed') {
+      throw new Error(`Can not claim the report job: it is already ${report.status}!`);
     }
 
     const m = moment();

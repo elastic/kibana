@@ -1159,7 +1159,7 @@ describe('Run Scheduled Report Task', () => {
         completed_at: expect.any(String),
         output: expect.objectContaining({
           error_code: 'browser_unexpectedly_closed_error',
-          content: expect.stringContaining('The report was not retried'),
+          content: expect.stringContaining('the browser closed unexpectedly'),
         }),
       })
     );

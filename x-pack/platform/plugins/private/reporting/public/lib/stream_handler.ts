@@ -40,6 +40,8 @@ function getReportStatus(src: Job): JobSummary {
     maxSizeReached: src.max_size_reached,
     csvContainsFormulas: src.csv_contains_formulas,
     errorCode: src.error_code,
+    attempts: src.attempts,
+    maxAttempts: src.max_attempts,
   };
 }
 

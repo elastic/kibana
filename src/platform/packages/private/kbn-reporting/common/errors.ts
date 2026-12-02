@@ -115,7 +115,7 @@ export class PdfWorkerOutOfMemoryError extends ReportingError {
 
   public humanFriendlyMessage() {
     return i18n.translate('reporting.common.pdfWorkerOutOfMemoryErrorMessage', {
-      defaultMessage: `Can't generate a PDF due to insufficient memory. The report was not retried because it would likely fail again. Try making a smaller PDF.`,
+      defaultMessage: `Can't generate a PDF due to insufficient memory. Try making a smaller PDF and retrying this report.`,
     });
   }
 }
@@ -141,7 +141,7 @@ export class BrowserUnexpectedlyClosedError extends ReportingError {
 
   public humanFriendlyMessage() {
     return i18n.translate('reporting.common.browserUnexpectedlyClosedErrorMessage', {
-      defaultMessage: `Can't generate this report because the browser closed unexpectedly. The report was not retried because it would likely fail again. Try reducing the amount of data in the report.`,
+      defaultMessage: `Can't generate this report because the browser closed unexpectedly. Try reducing the amount of data in the report.`,
     });
   }
 }
