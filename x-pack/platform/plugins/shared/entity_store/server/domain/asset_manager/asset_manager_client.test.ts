@@ -196,6 +196,45 @@ describe('AssetManagerClient', () => {
       );
     });
 
+    it('records each engine its own result when one engine fails to install', async () => {
+      mockScheduleExtractEntityTask.mockImplementation(async ({ type }) => {
+        if (type === 'user') throw new Error('user failed');
+      });
+
+      await expect(client.init({} as KibanaRequest, ['host', 'user'])).rejects.toThrow(
+        'user failed'
+      );
+
+      expect(writeLifecycle).toHaveBeenCalledTimes(2);
+      expect(writeLifecycle).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'install', outcome: 'success', entityType: 'host' }),
+        { duringInstall: true }
+      );
+      expect(writeLifecycle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'install',
+          outcome: 'failure',
+          entityType: 'user',
+          error: new Error('user failed'),
+        }),
+        { duringInstall: true }
+      );
+    });
+
+    it('records a failed stop when an extraction task could not be removed, and still resolves', async () => {
+      mockStopExtractEntityTask.mockRejectedValueOnce(new Error('task removal failed'));
+
+      await expect(client.stop('host')).resolves.toBeUndefined();
+
+      expect(writeLifecycle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'stop',
+          outcome: 'failure',
+          error: new Error('task removal failed'),
+        })
+      );
+    });
+
     it('records one failure event and rethrows when start fails', async () => {
       mockScheduleExtractEntityTask.mockRejectedValueOnce(new Error('boom'));
 

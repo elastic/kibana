@@ -48,19 +48,19 @@ const isPlainIndex = async (esClient: ElasticsearchClient, name: string): Promis
 };
 
 /**
- * Puts both system events index templates and creates both data streams. Repairs a plain
- * index that occupies a stream name. Idempotent.
+ * Puts both system events index templates and creates both data streams. Idempotent. Throws
+ * when a plain index occupies a stream name: Entity Store did not create it, so it is left as is.
  */
 export const installSystemEventsStreams = async (
   esClient: ElasticsearchClient,
-  namespace: string,
-  logger: Logger
+  namespace: string
 ): Promise<void> => {
   for (const { dataStream, template } of getStreams(namespace)) {
     await putIndexTemplate(esClient, template);
     if (await isPlainIndex(esClient, dataStream)) {
-      logger.warn(`Plain index found at data stream name ${dataStream}; recreating it`);
-      await esClient.indices.delete({ index: dataStream });
+      throw new Error(
+        `A plain index occupies the data stream name ${dataStream}; remove it to record system events`
+      );
     }
     await createDataStream(esClient, dataStream, { throwIfExists: false });
   }
@@ -88,23 +88,27 @@ const ensuredNamespaces = new Set<string>();
 /**
  * Installs the streams at most once per namespace per process, and only while Entity Store is
  * installed: a run that ends after uninstall must not recreate the streams. Returns false when
- * the streams may be missing, so the caller can skip the write.
+ * the streams may be missing, so the caller can skip the write. `duringInstall` skips the
+ * installed check, so an install that fails before it creates the latest index is recorded.
  */
 export const ensureSystemEventsStreamsOnce = async (
   esClient: ElasticsearchClient,
   namespace: string,
-  logger: Logger
+  logger: Logger,
+  { duringInstall = false }: { duringInstall?: boolean } = {}
 ): Promise<boolean> => {
   if (ensuredNamespaces.has(namespace)) {
     return true;
   }
   try {
-    const latestIndex = await resolveLatestEntitiesIndexName(esClient, namespace);
-    if (!(await esClient.indices.exists({ index: latestIndex }))) {
-      logger.debug(`Entity store is not installed in "${namespace}"; skipping system events`);
-      return false;
+    if (!duringInstall) {
+      const latestIndex = await resolveLatestEntitiesIndexName(esClient, namespace);
+      if (!(await esClient.indices.exists({ index: latestIndex }))) {
+        logger.debug(`Entity store is not installed in "${namespace}"; skipping system events`);
+        return false;
+      }
     }
-    await installSystemEventsStreams(esClient, namespace, logger);
+    await installSystemEventsStreams(esClient, namespace);
     ensuredNamespaces.add(namespace);
     return true;
   } catch (error) {

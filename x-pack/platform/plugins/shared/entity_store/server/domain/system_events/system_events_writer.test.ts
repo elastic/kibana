@@ -5,11 +5,12 @@
  * 2.0.
  */
 
+import { errors as esErrors } from '@elastic/elasticsearch';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { SystemEventsWriter, buildLifecycleDoc, buildRunDoc } from './system_events_writer';
 import { resetEnsuredSystemEventsNamespaces } from './ensure_system_events_streams';
-import { SYSTEM_EVENT_ACTION } from './types';
+import { LIFECYCLE_ACTION, SYSTEM_EVENT_ACTION } from './types';
 
 const EXTRACTION_RUNS = '.entities.v2.system.extraction_runs.default';
 const EVENTS = '.entities.v2.system.events.default';
@@ -90,6 +91,25 @@ describe('SystemEventsWriter', () => {
     expect(esClient.index).not.toHaveBeenCalled();
   });
 
+  it('records an install failure before the latest index exists', async () => {
+    esClient.indices.exists.mockResolvedValue(false);
+
+    await writer.writeLifecycle(
+      {
+        action: LIFECYCLE_ACTION.install,
+        outcome: 'failure',
+        trigger: 'user',
+        entityType: 'host',
+        error: new Error('pipeline failed'),
+      },
+      { duringInstall: true }
+    );
+
+    expect(esClient.index).toHaveBeenCalledWith(
+      expect.objectContaining({ index: '.entities.v2.system.events.default' })
+    );
+  });
+
   it('ensures the streams once per namespace', async () => {
     await writer.writeRun(runInput());
     await writer.writeRun(runInput());
@@ -110,6 +130,25 @@ describe('buildRunDoc', () => {
 
     expect(doc.event).toMatchObject({ outcome: 'failure', reason: 'aborted' });
     expect(doc.error?.message).toHaveLength(1000);
+  });
+
+  it('keeps only the type and status of an Elasticsearch error', () => {
+    const error = new esErrors.ResponseError({
+      statusCode: 403,
+      body: {
+        error: {
+          type: 'security_exception',
+          reason: 'action [indices:data/read] is unauthorized for user [alice] on [logs-secret]',
+        },
+      },
+      headers: {},
+      warnings: [],
+      meta: {} as never,
+    });
+
+    const doc = buildRunDoc('default', { ...runInput(), outcome: 'failure', error });
+
+    expect(doc.error?.message).toBe('Elasticsearch error security_exception (status 403)');
   });
 });
 

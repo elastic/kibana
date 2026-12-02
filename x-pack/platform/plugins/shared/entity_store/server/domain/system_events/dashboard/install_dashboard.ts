@@ -17,8 +17,13 @@ import {
 const DASHBOARD_TYPE = 'dashboard';
 
 export interface SystemEventsDashboardClient {
-  /** Installs the dashboard unless the installed one is already at the current version. */
-  install(): Promise<void>;
+  /**
+   * Installs the dashboard unless the installed one is current: at this version and reading
+   * `latestEntitiesIndex`. Returns false when the dashboard type is not registered, or when a
+   * dashboard that Entity Store does not manage holds the id.
+   */
+  install(latestEntitiesIndex: string): Promise<boolean>;
+  /** Deletes the dashboard, unless a dashboard that Entity Store does not manage holds the id. */
   uninstall(): Promise<void>;
 }
 
@@ -41,14 +46,19 @@ export const createSystemEventsDashboardClient = ({
     savedObjects.getTypeRegistry().getType(DASHBOARD_TYPE) !== undefined;
   const getClient = () => new SavedObjectsClient(savedObjects.createInternalRepository());
 
-  const getInstalledVersion = async (): Promise<number | undefined> => {
+  const getInstalled = async (): Promise<
+    { managed: boolean; version: number; panelsJSON: string } | undefined
+  > => {
     try {
-      const { attributes } = await getClient().get<{ version?: number }>(
-        DASHBOARD_TYPE,
-        dashboardId,
-        { namespace: soNamespace }
-      );
-      return attributes.version ?? 0;
+      const { managed, attributes } = await getClient().get<{
+        version?: number;
+        panelsJSON?: string;
+      }>(DASHBOARD_TYPE, dashboardId, { namespace: soNamespace });
+      return {
+        managed: managed === true,
+        version: attributes.version ?? 0,
+        panelsJSON: attributes.panelsJSON ?? '',
+      };
     } catch (error) {
       if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
         return undefined;
@@ -58,19 +68,27 @@ export const createSystemEventsDashboardClient = ({
   };
 
   return {
-    install: async () => {
+    install: async (latestEntitiesIndex) => {
       if (!isDashboardTypeRegistered()) {
         logger.debug('Dashboard saved object type is not registered; skipping dashboard install');
-        return;
+        return false;
       }
-      const installedVersion = await getInstalledVersion();
-      if (installedVersion !== undefined && installedVersion >= SYSTEM_EVENTS_DASHBOARD_VERSION) {
-        return;
+      const installed = await getInstalled();
+      if (installed && !installed.managed) {
+        logger.warn(`Dashboard ${dashboardId} is not managed by Entity Store; leaving it as is`);
+        return false;
+      }
+      if (
+        installed &&
+        installed.version >= SYSTEM_EVENTS_DASHBOARD_VERSION &&
+        installed.panelsJSON.includes(latestEntitiesIndex)
+      ) {
+        return true;
       }
 
       const client = getClient();
       const result = await savedObjects.createImporter(client).import({
-        readStream: Readable.from([buildSystemEventsDashboard(namespace)]),
+        readStream: Readable.from([buildSystemEventsDashboard(namespace, latestEntitiesIndex)]),
         overwrite: true,
         createNewCopies: false,
         managed: true,
@@ -87,10 +105,15 @@ export const createSystemEventsDashboardClient = ({
         );
       }
       logger.debug(`Installed system events dashboard ${dashboardId}`);
+      return true;
     },
 
     uninstall: async () => {
       if (!isDashboardTypeRegistered()) {
+        return;
+      }
+      const installed = await getInstalled();
+      if (!installed?.managed) {
         return;
       }
       try {

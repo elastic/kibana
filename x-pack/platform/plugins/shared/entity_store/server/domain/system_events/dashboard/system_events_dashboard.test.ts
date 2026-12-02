@@ -21,7 +21,7 @@ interface PanelJson {
 }
 
 const buildPanels = () => {
-  const dashboard = buildSystemEventsDashboard('default');
+  const dashboard = buildSystemEventsDashboard('default', '.entities.v2.latest.default-00001');
   return {
     dashboard,
     panels: JSON.parse(dashboard.attributes.panelsJSON) as PanelJson[],
@@ -78,6 +78,15 @@ describe('buildSystemEventsDashboard', () => {
 
     expect(queries.join('\n')).toContain('.entities.v2.system.extraction_runs.default');
     expect(queries.join('\n')).toContain('.entities.v2.system.events.default');
+  });
+
+  it('reads entity counts from the exact latest index, not a pattern', () => {
+    const { panels } = buildPanels();
+    const entities = panels.find(({ panelIndex }) => panelIndex === 'status-entities');
+
+    expect(entities?.embeddableConfig.attributes?.state.query.esql).toMatch(
+      /^FROM .entities.v2.latest.default-00001\n/
+    );
   });
 
   it('only has valid ES|QL queries', async () => {

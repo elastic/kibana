@@ -43,6 +43,7 @@ import {
   type SystemEventsDashboardClient,
   type SystemEventsWriter,
 } from '../system_events';
+import { resolveLatestEntitiesIndexName } from './resolve_entity_store_indices';
 import { deleteLegacyRemoteStateSavedObjects } from '../saved_objects/remote_log_extraction_state/types';
 import type { LogExtractionConfig } from '../saved_objects';
 import {
@@ -179,6 +180,8 @@ export class AssetManagerClient {
     historySnapshotParams?: HistorySnapshotBodyParams,
     excludedUserNames?: string[]
   ) {
+    // Set once Phase 2 has run, so a partial failure records each engine's own result.
+    let engineErrors: Map<EntityType, unknown> | undefined;
     try {
       const historySnapshot = HistorySnapshotState.parse(historySnapshotParams ?? {});
 
@@ -225,18 +228,22 @@ export class AssetManagerClient {
       // schedules are created — those tasks self-delete when they find zero engines,
       // so scheduling them in parallel with initEntity can tear down a freshly
       // scheduled status task mid-install.
-      await Promise.all(entityTypes.map((type) => this.initEntity(request, type)));
+      const engineResults = await Promise.allSettled(
+        entityTypes.map((type) => this.initEntity(request, type))
+      );
+      engineErrors = new Map(
+        entityTypes.flatMap((type, i) => {
+          const result = engineResults[i];
+          return result.status === 'rejected' ? [[type, result.reason] as const] : [];
+        })
+      );
+      const [firstEngineError] = engineErrors.values();
+      if (engineErrors.size > 0) {
+        throw firstEngineError;
+      }
 
       // Phase 3: Schedule namespace-scoped background tasks after descriptors exist.
       await Promise.all([
-        ...entityTypes.map((entityType) =>
-          this.systemEventsWriter?.writeLifecycle({
-            action: LIFECYCLE_ACTION.install,
-            outcome: 'success',
-            trigger: 'user',
-            entityType,
-          })
-        ),
         scheduleHistorySnapshotTasks({
           logger: this.logger,
           taskManager: this.taskManager,
@@ -261,22 +268,38 @@ export class AssetManagerClient {
 
         this.installSystemEvents(),
       ]);
+      await Promise.all(
+        entityTypes.map((entityType) =>
+          this.systemEventsWriter?.writeLifecycle({
+            action: LIFECYCLE_ACTION.install,
+            outcome: 'success',
+            trigger: 'user',
+            entityType,
+          })
+        )
+      );
     } catch (error) {
       this.analytics.reportEvent(ENTITY_STORE_INITIALIZATION_FAILURE_EVENT, {
         namespace: this.namespace,
         error: getErrorMessage(error),
       });
       this.logger.error(`Error during entity store init: ${getErrorMessage(error)}`);
+      const failedEngines = engineErrors?.size ? engineErrors : undefined;
       await Promise.all(
-        entityTypes.map((entityType) =>
-          this.systemEventsWriter?.writeLifecycle({
-            action: LIFECYCLE_ACTION.install,
-            outcome: 'failure',
-            trigger: 'user',
-            entityType,
-            error,
-          })
-        )
+        entityTypes.map((entityType) => {
+          // After a partial Phase 2 failure, an engine that installed records its success.
+          const engineFailed = !failedEngines || failedEngines.has(entityType);
+          return this.systemEventsWriter?.writeLifecycle(
+            {
+              action: LIFECYCLE_ACTION.install,
+              outcome: engineFailed ? 'failure' : 'success',
+              trigger: 'user',
+              entityType,
+              ...(engineFailed ? { error: failedEngines?.get(entityType) ?? error } : {}),
+            },
+            { duringInstall: true }
+          );
+        })
       );
       throw error;
     }
@@ -285,14 +308,20 @@ export class AssetManagerClient {
   /**
    * Creates the system events streams and dashboard as the internal user. Best-effort: run
    * history is not needed for the store to work. The first write retries the streams, and the
-   * Settings tab retries the dashboard through the system events setup route.
+   * Settings tab retries the dashboard through the system events setup route. Returns true
+   * when both the streams and the dashboard are in place.
    */
-  public async installSystemEvents(): Promise<void> {
+  public async installSystemEvents(): Promise<boolean> {
     try {
-      await installSystemEventsStreams(this.internalEsClient, this.namespace, this.logger);
-      await this.systemEventsDashboard?.install();
+      await installSystemEventsStreams(this.internalEsClient, this.namespace);
+      const latestIndex = await resolveLatestEntitiesIndexName(
+        this.internalEsClient,
+        this.namespace
+      );
+      return (await this.systemEventsDashboard?.install(latestIndex)) ?? false;
     } catch (error) {
       this.logger.warn(`Failed to install system events assets: ${getErrorMessage(error)}`);
+      return false;
     }
   }
 
@@ -387,9 +416,10 @@ export class AssetManagerClient {
   /**
    * Removes both extraction tasks. Runs regardless of the flag: a task scheduled while it was on
    * must not survive a stop issued after it was turned off. `priority` and `single` resolve to the
-   * same task id, so covering `priority` also covers the single process.
+   * same task id, so covering `priority` also covers the single process. Returns the removal
+   * errors; callers that roll back ignore them.
    */
-  private async removeExtractionTasks(type: EntityType) {
+  private async removeExtractionTasks(type: EntityType): Promise<unknown[]> {
     // Use allSettled so a failure removing one task does not skip the other and does not swallow
     // the original error that triggered rollback in start() or stop().
     const results = await Promise.allSettled(
@@ -410,22 +440,37 @@ export class AssetManagerClient {
         );
       }
     }
+    return results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
   }
 
   public async stop(type: EntityType) {
-    await this.withLifecycleEvent(
-      { action: LIFECYCLE_ACTION.stop, trigger: 'user', entityType: type },
-      () => this.stopEngine(type)
+    const event = { action: LIFECYCLE_ACTION.stop, trigger: 'user', entityType: type } as const;
+    let removalErrors: unknown[];
+    try {
+      removalErrors = await this.stopEngine(type);
+    } catch (error) {
+      await this.systemEventsWriter?.writeLifecycle({ ...event, outcome: 'failure', error });
+      throw error;
+    }
+    // Stop still resolves, but a task that could not be removed may keep running, so the event
+    // records a failure.
+    const [removalError] = removalErrors;
+    await this.systemEventsWriter?.writeLifecycle(
+      removalError === undefined
+        ? { ...event, outcome: 'success' }
+        : { ...event, outcome: 'failure', error: removalError }
     );
   }
 
-  private async stopEngine(type: EntityType) {
+  /** Stops the engine. Returns the errors of extraction tasks it could not remove. */
+  private async stopEngine(type: EntityType): Promise<unknown[]> {
     try {
-      await this.removeExtractionTasks(type);
+      const removalErrors = await this.removeExtractionTasks(type);
       await this.engineDescriptorClient.update(type, {
         status: ENGINE_STATUS.STOPPED,
         ...(hasPriorityExtractionGate(type) ? { nonPriorityStatus: ENGINE_STATUS.STOPPED } : {}),
       });
+      return removalErrors;
     } catch (error) {
       this.logger
         .get(type)

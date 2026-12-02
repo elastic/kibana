@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { getLatestEntityIndexPattern } from '../../../../common/domain/entity_index';
 import {
   getExtractionRunsDataStreamName,
   getSystemEventsDataStreamName,
@@ -22,7 +21,7 @@ import {
 } from './esql_panels';
 
 /** Bump when the dashboard changes. Installed dashboards with a lower version are overwritten. */
-export const SYSTEM_EVENTS_DASHBOARD_VERSION = 2;
+export const SYSTEM_EVENTS_DASHBOARD_VERSION = 3;
 
 // Pin the dashboard SO past the legacy embeddable migrations, as the Agent Builder and
 // inference dashboards do.
@@ -88,12 +87,15 @@ const gridIn =
   } => ({ x, y, w, h, ...(sectionId ? { sectionId } : {}) });
 
 /**
- * One row per task, with the time of its last failure and last success in the range. With
+ * One row per task, with the time of its last failure and last success in the range. Only
+ * scheduled runs count: a manual run uses another identity and does not move the task on. With
  * `includeLifecycle`, engine changes count as tasks too, so a later success clears a failed one.
  */
 const perTaskStatus = (runStreams: string, { includeLifecycle = false } = {}) => `FROM ${runStreams}
 | ${IN_RANGE} AND ${
-  includeLifecycle ? '(event.kind == "run" OR event.kind == "lifecycle")' : 'event.kind == "run"'
+  includeLifecycle
+    ? '((event.kind == "run" AND entity_store.trigger == "task") OR event.kind == "lifecycle")'
+    : 'event.kind == "run" AND entity_store.trigger == "task"'
 }
 | EVAL Task = CASE(event.kind == "lifecycle", ${LIFECYCLE_LABEL}, ${TASK_LABEL}), ok_at = CASE(event.outcome == "success", @timestamp, null), fail_at = CASE(event.outcome == "failure", @timestamp, null), failed = CASE(event.outcome == "failure", 1, 0), failure_text = CASE(event.outcome == "failure", ${FAILURE_TEXT}, null)
 | STATS Failures = SUM(failed), last_failure = MAX(fail_at), last_success = MAX(ok_at), last_error = LAST(failure_text, fail_at) BY Task`;
@@ -119,7 +121,9 @@ const statusStripPanels = ({
       panelId: 'status-failing-tasks',
       title: 'Task health',
       grid: grid(0, 0, 9, 6),
-      timeRange: LAST_3_DAYS,
+      // Snapshot and maintainer runs are kept for 30 days, so a weekly failure still counts.
+      // Raw extraction runs exist for 4 days at most, whatever the range.
+      timeRange: LAST_30_DAYS,
       index: runStreams,
       esql: `${perTaskStatus(runStreams)}
 | EVAL failing = CASE(${IS_FAILING}, 1, 0)
@@ -308,15 +312,15 @@ const extractionTrendPanels = (index: string) => {
     }),
     xyPanel({
       panelId: 'trend-duration',
-      title: 'Daily extraction duration p95 by type (seconds)',
+      title: 'Daily extraction duration p95 by type and mode (seconds)',
       grid: grid(32, 0, 16, 11),
       index,
       esql: `${from}
 | EVAL seconds = entity_store.summary.duration_p95_ms / 1000.0
-| STATS p95 = MAX(seconds) BY Day = BUCKET(@timestamp, 1 day), Type = entity_store.entity_type`,
+| STATS p95 = MAX(seconds) BY Day = BUCKET(@timestamp, 1 day), Series = CONCAT(entity_store.entity_type, " · ", entity_store.mode)`,
       x: 'Day',
       y: ['p95'],
-      breakdown: 'Type',
+      breakdown: 'Series',
       seriesType: 'line',
     }),
   ];
@@ -507,11 +511,14 @@ const detailsPanels = ({ extractionRuns, events }: { extractionRuns: string; eve
   ];
 };
 
-/** Builds the managed system events dashboard saved object for one space. */
-export const buildSystemEventsDashboard = (namespace: string) => {
+/**
+ * Builds the managed system events dashboard saved object for one space. `latestEntities` is the
+ * exact latest index of that space: a pattern would also match other spaces whose id starts
+ * with this one.
+ */
+export const buildSystemEventsDashboard = (namespace: string, latestEntities: string) => {
   const extractionRuns = getExtractionRunsDataStreamName(namespace);
   const events = getSystemEventsDataStreamName(namespace);
-  const latestEntities = getLatestEntityIndexPattern(namespace);
   const STATUS_STRIP_HEIGHT = 6;
   const panels = [
     ...statusStripPanels({ extractionRuns, events, latestEntities }),
