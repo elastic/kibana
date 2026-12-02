@@ -22,6 +22,7 @@ import {
   type ClassicAlertActionContext,
   mapClassicAlertToEpisode,
   CLASSIC_ALERT_EPISODE_SOURCE_FIELDS,
+  stripKeywordSuffix,
 } from '../utils/map_alert';
 import { CLASSIC_ALERTS_LIST_PAGE_SIZE } from '../constants';
 import { type BaseRacOptions, findClassicAlerts, toTimeRangeParam } from './rac_find';
@@ -32,6 +33,7 @@ export interface FetchClassicAlertsAsEpisodesOptions extends BaseRacOptions {
   filterState?: EpisodesFilterState;
   sortState?: EpisodesSortState;
   severityExtensions?: SeverityExtension[];
+  extraSourceFields?: readonly string[];
   abortSignal?: AbortSignal;
   services: { http: HttpStart };
 }
@@ -48,9 +50,19 @@ export const fetchClassicAlertsAsEpisodes = async ({
   filterState,
   sortState,
   severityExtensions,
+  extraSourceFields,
   abortSignal,
   services: { http },
 }: FetchClassicAlertsAsEpisodesOptions): Promise<AlertEpisode[]> => {
+  const sourceFields = extraSourceFields?.length
+    ? Array.from(
+        new Set([
+          ...CLASSIC_ALERT_EPISODE_SOURCE_FIELDS,
+          ...extraSourceFields.map(stripKeywordSuffix),
+        ])
+      )
+    : [...CLASSIC_ALERT_EPISODE_SOURCE_FIELDS];
+
   const response = await findClassicAlerts(
     http,
     {
@@ -59,14 +71,20 @@ export const fetchClassicAlertsAsEpisodes = async ({
       sort: buildClassicAlertsSort(sortState, severityExtensions),
       size: Math.min(pageSize, CLASSIC_ALERTS_LIST_PAGE_SIZE),
       track_total_hits: false,
-      _source: [...CLASSIC_ALERT_EPISODE_SOURCE_FIELDS],
+      _source: sourceFields,
     },
     abortSignal
   );
 
   const episodes = response.hits.hits.flatMap((hit) =>
     hit._source && hit._index
-      ? [mapClassicAlertToEpisode(hit._source as unknown as ClassicAlertSource, hit._index)]
+      ? [
+          mapClassicAlertToEpisode(
+            hit._source as unknown as ClassicAlertSource,
+            hit._index,
+            extraSourceFields
+          ),
+        ]
       : []
   );
 

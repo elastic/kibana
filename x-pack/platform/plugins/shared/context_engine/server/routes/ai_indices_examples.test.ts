@@ -90,6 +90,7 @@ const disabledSessionMemoryClient = async (): Promise<SessionMemoryClient> => ({
   saveEvents: rejectAsDisabled,
   remember: rejectAsDisabled,
   forget: rejectAsDisabled,
+  hasMemories: rejectAsDisabled,
 });
 
 registerSessionEventsRoutes({

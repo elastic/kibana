@@ -169,6 +169,39 @@ describe('recall routes', () => {
         })
       ).toThrow();
     });
+
+    const sessionMemoryResult = {
+      id: 'memory-1',
+      session_id: 'session-1',
+      source: 'session_memory',
+      date: '2026-11-21T10:00:00.000Z',
+      content: 'Checkout latency comes from the pool limit',
+    };
+
+    it('validates session memory results in the 200 response', () => {
+      const responseSchema = route.versionConfig.validate.response[200].body?.();
+      const body = {
+        results: [
+          { id: 'ki-1', source: 'ai_index:ops', content: 'Checkout depends on payments' },
+          { ...sessionMemoryResult, attributes: { incident: 'INC-4211' } },
+          { ...sessionMemoryResult, id: 'memory-2' },
+        ],
+        took_ms: 5,
+      };
+
+      expect(responseSchema?.validate(body)).toEqual(body);
+    });
+
+    it.each([
+      ['a missing session_id', { ...sessionMemoryResult, session_id: undefined }],
+      ['a missing date', { ...sessionMemoryResult, date: undefined }],
+      ['a non-string attribute', { ...sessionMemoryResult, attributes: { count: 3 } }],
+      ['a wrong source', { ...sessionMemoryResult, source: 'session_events' }],
+    ])('rejects a session memory result with %s', (_name, result) => {
+      const responseSchema = route.versionConfig.validate.response[200].body?.();
+
+      expect(() => responseSchema?.validate({ results: [result], took_ms: 1 })).toThrow();
+    });
   });
 
   describe('client', () => {
@@ -256,6 +289,18 @@ describe('recall routes', () => {
       client.recall.mockRejectedValueOnce(esResponseError(429));
 
       await callRoute(aiIndexBody);
+
+      expect(response.customError).toHaveBeenCalledWith({
+        statusCode: 429,
+        body: { message: 'es_rejected_execution_exception: too many requests' },
+      });
+      expect(logger.error).not.toHaveBeenCalled();
+    });
+
+    it('returns 429 when the session memory search hits an Elasticsearch 429', async () => {
+      client.recall.mockRejectedValueOnce(esResponseError(429));
+
+      await callRoute({ ...aiIndexBody, include: ['session_memory'] });
 
       expect(response.customError).toHaveBeenCalledWith({
         statusCode: 429,
