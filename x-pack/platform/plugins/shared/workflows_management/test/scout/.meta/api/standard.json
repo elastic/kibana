@@ -1,5 +1,5 @@
 {
-  "sha1": "ec57e6c98a24392ee874daf10fe694836b3a010e",
+  "sha1": "40c4f1dbf88941909a783d217bdf215d3dc3da01",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -170,6 +170,34 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/import_export.spec.ts",
         "line": 256,
         "column": 43
+      }
+    },
+    {
+      "id": "06aed8e54c07390-4bfb54bbf678612",
+      "title": "Workflow secrets while secrets are disabled has no secrets routes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/secrets_disabled.spec.ts",
+        "line": 16,
+        "column": 9
+      }
+    },
+    {
+      "id": "06aed8e54c07390-2b22376869eef08",
+      "title": "Workflow secrets while secrets are disabled has no privilege that grants managing secrets",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/secrets_disabled.spec.ts",
+        "line": 46,
+        "column": 7
       }
     },
     {
@@ -770,8 +798,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 171,
-        "column": 29
+        "line": 183,
+        "column": 27
       }
     },
     {
@@ -787,8 +815,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 198,
-        "column": 54
+        "line": 211,
+        "column": 38
       }
     },
     {
@@ -804,8 +832,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 210,
-        "column": 16
+        "line": 222,
+        "column": 25
       }
     },
     {
@@ -821,8 +849,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 228,
-        "column": 24
+        "line": 246,
+        "column": 13
       }
     },
     {
@@ -838,8 +866,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_execution/workflow_error_trigger.spec.ts",
-        "line": 250,
-        "column": 26
+        "line": 271,
+        "column": 31
       }
     },
     {
@@ -1397,7 +1425,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/executed_by_profile.spec.ts",
-        "line": 130,
+        "line": 128,
         "column": 17
       }
     },
@@ -1410,7 +1438,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/workflow_management/executed_by_profile.spec.ts",
-        "line": 145,
+        "line": 143,
         "column": 14
       }
     },

@@ -1,5 +1,5 @@
 pageLoadAssetSize:
-  actions: 3928
+  actions: 4400
   advancedSettings: 1981
   agentBuilder: 745
   agentBuilderDashboards: 4468
@@ -13,7 +13,7 @@ pageLoadAssetSize:
   aiops: 586
   alerting: 8789
   alertingVTwo: 24358
-  alertzero: 9130
+  alertzero: 10663
   apm: 35746
   apmShared: 2226
   apmSourcesAccess: 1174
@@ -23,8 +23,8 @@ pageLoadAssetSize:
   cases: 3341
   charts: 1188
   clientApps: 1368
-  cloud: 9539
-  cloudConnect: 5575
+  cloud: 10666
+  cloudConnect: 5886
   cloudDataMigration: 2042
   cloudDefend: 3030
   cloudFullStory: 1642
@@ -33,7 +33,7 @@ pageLoadAssetSize:
   console: 24516
   contentConnectors: 3166
   contentManagement: 6737
-  contextEngine: 4053
+  contextEngine: 4535
   contextEngineAgentBuilder: 2911
   controls: 4166
   core: 320
@@ -67,13 +67,13 @@ pageLoadAssetSize:
   embeddableAlertsTable: 1536
   enterpriseSearch: 28188
   entityInventoryApp: 2682
-  entityStore: 2508
+  entityStore: 2869
   esql: 382
   esqlDataGrid: 215
   esqlViews: 1652
   esUiShared: 2284
   evals: 4875
-  eventAnnotation: 17278
+  eventAnnotation: 11600
   eventAnnotationListing: 2952
   exploratoryView: 971
   expressionGauge: 5122
@@ -115,7 +115,7 @@ pageLoadAssetSize:
   kibanaOverview: 1863
   kibanaReact: 1618
   kibanaUsageCollection: 529
-  kibanaUtils: 2884
+  kibanaUtils: 4372
   kql: 337
   kubernetesSecurity: 515
   lens: 585
@@ -195,7 +195,7 @@ pageLoadAssetSize:
   share: 379
   shared-core: 343301
   shared-misc: 155260
-  shared-packages: 6672139
+  shared-packages: 6693571
   shared-plugins: 13536562
   shared-solution-packages: 386709
   significantEvents: 4439

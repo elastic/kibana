@@ -65,6 +65,18 @@ export const SESSIONS_MAX_CONCURRENCY = 4;
 export const SESSIONS_SYNC_DELAY_SECONDS = 60;
 /** Sessions are built from, and kept for, this many days of events. */
 export const SESSIONS_LOOKBACK_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+// A range as long as the retention, e.g. `now-30d`, is resolved a moment before `now` is read.
+const RETENTION_SLACK_MS = 60 * 1000;
+
+/** Whether a time range starting at `rangeStart` is within the sessions kept. */
+export const isWithinSessionsRetention = (
+  rangeStart: number,
+  retentionDays: number,
+  now: number = Date.now()
+): boolean => rangeStart >= now - retentionDays * DAY_MS - RETENTION_SLACK_MS;
+
 /**
  * Longest `session.id` that is summarized. The detail route takes ids up to this, so a longer one
  * would be listed and then fail to open; it also bounds what a summary query inlines.
@@ -402,16 +414,65 @@ export interface SessionPageVisit {
   webVitals: SessionWebVitals;
   /** Set on a visit that loaded the page document, rather than an in-app navigation. */
   load: SessionPageLoad | null;
+  /**
+   * The requests, the failed ones and the bytes over the network the visit made, counted by when
+   * they were reported, so before its details load: those place a request by when it started.
+   */
+  requestCount: number;
+  failedRequestCount: number;
+  transferSize: number;
 }
 
+/** The kinds of activity the journey of a session lists and filters by. */
+export const SESSION_ACTIVITY_KINDS = [
+  'request',
+  'click',
+  'error',
+  'frustration',
+  'web_vital',
+] as const;
+export type SessionActivityKind = (typeof SESSION_ACTIVITY_KINDS)[number];
+
+/** How many of each kind of activity the whole session has. */
+export type SessionActivityCounts = Record<SessionActivityKind, number>;
+
+/**
+ * A session without the activity of its visits: every page visit with its counts, and the errors
+ * and frustration signals for the markers of the waterfall. What a visit did is loaded when it is
+ * opened (`SessionVisitsResponse`), so a long session is shown whole, however many events it has.
+ */
 export interface SessionDetailResponse {
   session: SessionSummary;
-  timeline: SessionTimelineEvent[];
-  timelineTruncated: boolean;
   pageVisits: SessionPageVisit[];
+  /** The page views are cut off at the size the page loads them to: the visits end early. */
+  pageVisitsTruncated: boolean;
+  /** The errors and frustration signals of the session, in time order. */
+  markers: SessionTimelineEvent[];
+  markersTruncated: boolean;
+  counts: SessionActivityCounts;
+}
+
+/** What happened in one page visit: its journey events and its requests. */
+export interface SessionVisitDetail {
+  /** The visit's `startTime`, which names it. */
+  startTime: string;
+  events: SessionTimelineEvent[];
+  eventsTruncated: boolean;
   requests: SessionRequest[];
   requestsTruncated: boolean;
 }
+
+export interface SessionVisitsResponse {
+  visits: SessionVisitDetail[];
+}
+
+/** The page visits of a session that hold activity matching a search, named by their `startTime`. */
+export interface SessionVisitMatchesResponse {
+  startTimes: string[];
+}
+
+/** The most page visits one request loads the details of. */
+export const SESSION_VISITS_MAX_PER_REQUEST = 25;
 
 export const emptyWebVitals = (): SessionWebVitals => ({
   lcp: null,
