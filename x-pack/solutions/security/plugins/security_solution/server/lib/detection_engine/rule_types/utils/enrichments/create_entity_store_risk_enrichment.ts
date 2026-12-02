@@ -7,6 +7,7 @@
 
 import { chunk, cloneDeep } from 'lodash';
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
+import { VENDOR_ACCOUNT_NAMESPACES } from '@kbn/entity-store/common/domain/definitions/user_entity_constants';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import { ALERT_ENTITY_ID } from '../../../../../../common/field_maps/field_names';
 import type { DetectionAlertLatest } from '../../../../../../common/api/detection_engine/model/alerts';
@@ -102,6 +103,26 @@ export const getAiAgentEuidFromAlert = <T extends DetectionAlertLatest>(
     ])
   );
   return euid.getEuidFromObjectForSearch(definition, identityDoc);
+};
+
+/**
+ * The user ID of the account an AI agent works for, from the alert itself. A Defend alert carries the
+ * account email and the tool on `process.ai_agent`, and the user definition makes the ID from them
+ * as it does for the vendor's own documents: the tool is the namespace and the email is lower-cased.
+ * An alert with no email, or from a tool whose vendor reports no account, has none.
+ */
+export const getAiAgentRequesterEuidFromAlert = <T extends DetectionAlertLatest>(
+  event: EventsForEnrichment<T>
+): string | undefined => {
+  const tool = getEventValue(event, 'process.ai_agent.name');
+  const email = getEventValue(event, 'process.ai_agent.email');
+  if (!email || !(VENDOR_ACCOUNT_NAMESPACES as readonly string[]).includes(tool)) {
+    return undefined;
+  }
+  return euid.getEuidFromObjectForSearch(getBuiltInEntityDefinition('user'), {
+    event: { module: tool },
+    user: { email },
+  });
 };
 
 const getEuidForEntityType = <T extends DetectionAlertLatest>(

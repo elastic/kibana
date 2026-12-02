@@ -20,6 +20,7 @@ import {
   createServiceRiskEnrichments,
 } from './enrichment_by_type/service_risk';
 import { createV2AiAgentRiskEnrichments } from './enrichment_by_type/ai_agent_risk';
+import { createV2AiAgentRequesterEnrichments } from './enrichment_by_type/ai_agent_requester';
 import {
   createV2HostAssetCriticalityEnrichments,
   createV2ServiceAssetCriticalityEnrichments,
@@ -65,6 +66,7 @@ const resolveV2Enrichments = async <T extends DetectionAlertLatest>(
     createV2UserRiskEnrichments(opts),
     createV2ServiceRiskEnrichments(opts),
     createV2AiAgentRiskEnrichments(opts),
+    createV2AiAgentRequesterEnrichments(opts),
     createV2HostAssetCriticalityEnrichments(opts),
     createV2UserAssetCriticalityEnrichments(opts),
     createV2ServiceAssetCriticalityEnrichments(opts),
