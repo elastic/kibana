@@ -35,8 +35,9 @@ export interface SessionCommands {
 
 /**
  * What each session ran, for its row in the list: commands placed under a session by ancestry,
- * without the agent's setup and its subtrees, or the shells that wrap each command. Expects the
- * rows of `buildSessionCommandsQuery`, which already leaves setup out.
+ * without the agent's setup and its subtrees, or the shells that wrap each command. Expects descendant start
+ * events with the agent's setup already left out. The session rows now read their commands from the
+ * session summaries, so this stays for the tests that build sessions from process events.
  */
 export const summariseSessionCommands = (
   { sessions, ownEvents }: Pick<AgentSessions, 'sessions' | 'ownEvents'>,

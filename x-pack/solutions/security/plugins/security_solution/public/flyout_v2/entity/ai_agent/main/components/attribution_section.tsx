@@ -6,59 +6,31 @@
  */
 
 import React, { memo, useMemo } from 'react';
-import {
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiHorizontalRule,
-  EuiIcon,
-  EuiLink,
-  EuiText,
-  EuiTextColor,
-} from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiLink, EuiText, EuiTextColor } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { RiskSeverity } from '../../../../../../common/search_strategy';
 import type { DescriptionList } from '../../../../../../common/utility_types';
 import { EntityType } from '../../../../../../common/entity_analytics/types';
 import { EntityIconByType } from '../../../../../entity_analytics/components/entity_store/entity_icon_by_type';
-import { AssetCriticalityBadge } from '../../../../../entity_analytics/components/asset_criticality/asset_criticality_badge';
-import { RiskScoreLevel } from '../../../../../entity_analytics/components/severity/common';
-import { HOST_RISK_LEVEL } from '../../../../../overview/components/host_overview/translations';
-import { USER_RISK_LEVEL } from '../../../../../overview/components/user_overview/translations';
 import { useWatchlistLookup } from '../../../../../entity_analytics/components/ai_security/hooks/use_watchlist_lookup';
 import type {
   AgentContext,
-  AgentIdentity,
   AgentPerson,
   AgentStoreContext,
-  RelatedEntity,
 } from '../../../../../entity_analytics/components/ai_security/types';
 import { ExpandablePanel } from '../../../../shared/components/expandable_panel';
-import { AlertCountInsight } from '../../../../document/main/components/alert_count_insight';
 import { TruncatedBadgeList } from '../../../shared/components/entity_source_value';
 import { EntityLink, useOpenRelatedEntity, type OpenRelatedEntity } from './entity_link';
 import { formatPersonStatus, getPersonSignals } from './person_signals';
 import { RelatedEntityCard } from './related_entity_card';
 import { AI_AGENT_TEST_IDS } from '../test_ids';
 import {
-  ASSET_CRITICALITY_LABEL,
   ATTRIBUTION_TITLE,
-  HOST_LABEL,
   NO_SIGNED_IN_ACCOUNT,
-  RUNS_AS_LABEL,
-  RUNS_AS_ROOT,
   SHOW_IN_GRAPH,
   SIGNED_IN_AS_LABEL,
   WATCHLISTS_LABEL,
   WATCHLISTS_OVERFLOW_TITLE,
 } from '../translations';
-
-const HOST_ALERTS_QUERY_ID = 'aiAgentAttributionHostAlerts';
-
-const RiskLevelValue = ({ severity }: { severity: RiskSeverity }) => (
-  <EuiText size="xs">
-    <RiskScoreLevel severity={severity} hideBackgroundColor />
-  </EuiText>
-);
 
 const PersonName = ({ person, onOpen }: { person: AgentPerson; onOpen: OpenRelatedEntity }) => {
   const { primary, email } = person;
@@ -164,90 +136,8 @@ const PersonCard = ({
   );
 };
 
-const HostCard = ({
-  context: { agent, host },
-  identity,
-  onOpen,
-}: {
-  context: AgentContext;
-  identity: AgentIdentity;
-  onOpen: OpenRelatedEntity;
-}) => {
-  const hostName = host?.hostName ?? host?.name ?? agent?.hostName;
-  const criticality = host?.criticality ?? agent?.storeContext?.hostCriticality;
-  const items: DescriptionList[] = [
-    ...(criticality && criticality !== 'unassigned'
-      ? [
-          {
-            title: ASSET_CRITICALITY_LABEL,
-            description: <AssetCriticalityBadge criticalityLevel={criticality} textSize="xs" />,
-          },
-        ]
-      : []),
-    ...(host?.riskLevel
-      ? [{ title: HOST_RISK_LEVEL, description: <RiskLevelValue severity={host.riskLevel} /> }]
-      : []),
-  ];
-  return (
-    <RelatedEntityCard
-      caption={HOST_LABEL}
-      iconType={EntityIconByType[EntityType.host]}
-      name={
-        host ? (
-          <EntityLink row={host} label={hostName ?? host.entityId} onOpen={onOpen} />
-        ) : (
-          hostName ?? identity.hostId
-        )
-      }
-      items={items}
-      data-test-subj={AI_AGENT_TEST_IDS.host}
-    >
-      {hostName && (
-        <AlertCountInsight
-          identityFields={{ 'host.name': hostName }}
-          entityType={EntityType.host}
-          queryId={HOST_ALERTS_QUERY_ID}
-          data-test-subj={AI_AGENT_TEST_IDS.hostAlerts}
-        />
-      )}
-    </RelatedEntityCard>
-  );
-};
-
-const RunsAsCard = ({
-  runsAs,
-  identity,
-  onOpen,
-}: {
-  runsAs?: RelatedEntity;
-  identity: AgentIdentity;
-  onOpen: OpenRelatedEntity;
-}) => {
-  const userName = runsAs?.userName ?? identity.userName;
-  return (
-    <RelatedEntityCard
-      caption={RUNS_AS_LABEL}
-      iconType={EntityIconByType[EntityType.user]}
-      name={runsAs ? <EntityLink row={runsAs} label={userName} onOpen={onOpen} /> : userName}
-      items={
-        runsAs?.riskLevel
-          ? [
-              {
-                title: USER_RISK_LEVEL,
-                description: <RiskLevelValue severity={runsAs.riskLevel} />,
-              },
-            ]
-          : []
-      }
-      status={userName === 'root' ? [RUNS_AS_ROOT] : []}
-      data-test-subj={AI_AGENT_TEST_IDS.runsAs}
-    />
-  );
-};
-
 export interface AttributionSectionProps {
   readonly context: AgentContext;
-  readonly identity: AgentIdentity;
   readonly scopeId: string;
   /** Opens and scrolls to the related agents section. */
   readonly onShowRelatedAgents: () => void;
@@ -256,14 +146,14 @@ export interface AttributionSectionProps {
 }
 
 /**
- * Who is behind the agent and where it runs, with the AI security table's labels and order: the
- * signed-in person, the host and the OS user. Each is a card like the alert flyout's entity
- * blocks, and every name opens that entity's flyout. The title opens the Graph tab.
+ * Who is behind the agent: the signed-in person, as a card like the alert flyout's entity blocks.
+ * The name opens that person's flyout, and the title opens the Graph tab. Where it runs is in the
+ * Machines section.
  */
 export const AttributionSection = memo(
-  ({ context, identity, scopeId, onShowRelatedAgents, onShowGraph }: AttributionSectionProps) => {
+  ({ context, scopeId, onShowRelatedAgents, onShowGraph }: AttributionSectionProps) => {
     const onOpen = useOpenRelatedEntity(scopeId);
-    const { agent, runsAs, people, signedInAs, otherInstallsOnAccount } = context;
+    const { agent, people, signedInAs, otherInstallsOnAccount } = context;
     // The row's person facts are a union over every person, so they only stand in for one person.
     const rowFacts = people.length === 1 ? agent?.storeContext : undefined;
     const link = useMemo(() => ({ callback: onShowGraph, tooltip: SHOW_IN_GRAPH }), [onShowGraph]);
@@ -306,14 +196,6 @@ export const AttributionSection = memo(
               }
               onOpen={onOpen}
             />
-          </EuiFlexItem>
-          <EuiHorizontalRule margin="none" />
-          <EuiFlexItem>
-            <HostCard context={context} identity={identity} onOpen={onOpen} />
-          </EuiFlexItem>
-          <EuiHorizontalRule margin="none" />
-          <EuiFlexItem>
-            <RunsAsCard runsAs={runsAs} identity={identity} onOpen={onOpen} />
           </EuiFlexItem>
         </EuiFlexGroup>
       </ExpandablePanel>

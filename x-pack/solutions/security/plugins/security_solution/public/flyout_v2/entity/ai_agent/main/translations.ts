@@ -150,30 +150,6 @@ export const GRAPH_OPEN_FULL = i18n.translate(
   { defaultMessage: 'Open graph view' }
 );
 
-export const ACCOUNT_RISK = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.risk',
-  { defaultMessage: 'Agent risk' }
-);
-export const ACCOUNT_SOURCES = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.sources',
-  { defaultMessage: 'Seen by' }
-);
-export const ACCOUNT_MACHINES_TITLE = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.machinesTitle',
-  { defaultMessage: 'Machines' }
-);
-export const ACCOUNT_NO_MACHINES = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.noMachines',
-  { defaultMessage: "Not sent by this agent's telemetry. Only Elastic Defend names a machine." }
-);
-export const ACCOUNT_SESSIONS_TITLE = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.sessionsTitle',
-  { defaultMessage: 'Sessions in the last 30 days' }
-);
-export const ACCOUNT_NO_SESSIONS = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.noSessions',
-  { defaultMessage: 'No sessions in the last 30 days.' }
-);
 export const ACCOUNT_SESSIONS_STATE = {
   off: i18n.translate('xpack.securitySolution.flyout.entity.aiAgent.account.sessionsOff', {
     defaultMessage: 'AI agent sessions are off for this space. Turn them on in Advanced Settings.',
@@ -189,35 +165,7 @@ export const ACCOUNT_SESSIONS_STATE = {
   }),
   ready: '',
 } as const;
-export const ACCOUNT_COLUMN_MACHINE = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.columnMachine',
-  { defaultMessage: 'Machine' }
-);
-export const ACCOUNT_COLUMN_RUNS_AS = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.columnRunsAs',
-  { defaultMessage: 'Runs as' }
-);
-export const ACCOUNT_COLUMN_SESSIONS = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.columnSessions',
-  { defaultMessage: 'Sessions' }
-);
-export const ACCOUNT_COLUMN_LAST_SESSION = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.columnLastSession',
-  { defaultMessage: 'Last session' }
-);
-export const ACCOUNT_COLUMN_STARTED = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.columnStarted',
-  { defaultMessage: 'Started' }
-);
-export const ACCOUNT_COLUMN_PROMPTS = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.columnPrompts',
-  { defaultMessage: 'Prompts' }
-);
-export const ACCOUNT_COLUMN_COMMANDS = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.columnCommands',
-  { defaultMessage: 'Commands' }
-);
-export const ACCOUNT_OPEN_SESSION = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgent.account.openSession',
-  { defaultMessage: 'Open' }
-);
+
+export const SEEN_BY = i18n.translate('xpack.securitySolution.flyout.entity.aiAgent.seenBy', {
+  defaultMessage: 'Seen by',
+});

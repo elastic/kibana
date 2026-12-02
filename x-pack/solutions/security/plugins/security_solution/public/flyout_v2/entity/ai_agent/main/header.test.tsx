@@ -49,14 +49,23 @@ const agent: AgentRow = {
 const renderHeader = (props: Partial<React.ComponentProps<typeof AiAgentHeader>> = {}) =>
   render(
     <TestProviders>
-      <AiAgentHeader identity={identity} agent={agent} isLoading={false} {...props} />
+      <AiAgentHeader
+        identity={identity}
+        agent={agent}
+        title="Claude Code \u00b7 ec2-user@ci-build-01"
+        isLoading={false}
+        {...props}
+      />
     </TestProviders>
   );
 
 describe('AiAgentHeader', () => {
-  it('titles the install with the agent, OS user and host name', () => {
-    renderHeader();
-    expect(screen.getByText('Claude Code · ec2-user@ci-build-01')).toBeInTheDocument();
+  it('shows the title it is given, and the account email under a title that names the person', () => {
+    renderHeader({ title: "Avery Quinn's Claude Code", subtitle: 'avery.quinn@example.com' });
+    expect(screen.getByText("Avery Quinn's Claude Code")).toBeInTheDocument();
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.headerSubtitle)).toHaveTextContent(
+      'avery.quinn@example.com'
+    );
     expect(screen.getByText('AI agent')).toBeInTheDocument();
   });
 
@@ -99,6 +108,7 @@ describe('AiAgentHeader', () => {
         <AiAgentHeader
           identity={identity}
           agent={agent}
+          title="Claude Code"
           isLoading={false}
           sessionCount={{ count: 1, truncated: true }}
         />
@@ -137,9 +147,8 @@ describe('AiAgentHeader', () => {
     expect(isUnsanctionedAgent(undefined, 'gen-demo')).toBe(false);
   });
 
-  it('falls back to the install ID fields when there is no store row', () => {
+  it('has no last seen when there is no store row', () => {
     renderHeader({ agent: undefined });
-    expect(screen.getByText('Claude Code · ec2-user@host-1')).toBeInTheDocument();
     expect(screen.queryByTestId(AI_AGENT_TEST_IDS.lastSeen)).not.toBeInTheDocument();
   });
 });

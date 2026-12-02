@@ -186,32 +186,20 @@ export const EntityAnalyticsAiSecurityPage = () => {
     (row: AgentInventoryRow) =>
       openAiAgentFlyout({
         entityId: row.entityId,
-        entityName: getAgentTitle(row, row.hostName),
+        entityName: getAgentTitle(row, row.hostName, row.accounts[0]?.person?.name),
         scopeId: AI_SECURITY_SCOPE_ID,
       }),
     [openAiAgentFlyout]
   );
 
   const onOpenSession = useCallback(
-    ({ session }: SessionListRow) => {
-      const title = getAgentDisplayName(session.agentName);
-      // A session Defend saw opens the install's activity view on that launch. One only telemetry
-      // saw has no machine, so it opens the agent.
-      if (session.hostId && session.userName && session.processEntityId) {
-        openAiAgentFlyout({
-          entityId: `ai_agent:${session.agentName}@${session.hostId}@${session.userName}@local`,
-          entityName: title,
-          scopeId: AI_SECURITY_SCOPE_ID,
-          sessionId: session.processEntityId,
-        });
-      } else {
-        openAiAgentFlyout({
-          entityId: session.agentId,
-          entityName: title,
-          scopeId: AI_SECURITY_SCOPE_ID,
-        });
-      }
-    },
+    ({ session }: SessionListRow) =>
+      openAiAgentFlyout({
+        entityId: session.agentId,
+        entityName: getAgentDisplayName(session.agentName),
+        scopeId: AI_SECURITY_SCOPE_ID,
+        sessionId: session.id,
+      }),
     [openAiAgentFlyout]
   );
 

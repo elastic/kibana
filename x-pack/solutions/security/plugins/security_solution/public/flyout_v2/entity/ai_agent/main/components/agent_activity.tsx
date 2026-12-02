@@ -85,6 +85,7 @@ import {
   useStepAlerts,
 } from './session_alerts';
 import { AI_AGENT_TEST_IDS } from '../test_ids';
+import { ACCOUNT_SESSIONS_STATE } from '../translations';
 
 const RECORDED_BY_DEFEND = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.recordedByDefend',
@@ -932,6 +933,8 @@ interface SessionRowProps extends SessionProps {
   readonly newCommands?: readonly string[];
   /** Opened from the overview: starts expanded and scrolls into view. */
   readonly isFocused?: boolean;
+  /** Start expanded if the session has alerts or is running. False when one session was asked for. */
+  readonly autoExpand?: boolean;
 }
 
 /** The second read: what one session did, loaded when its row is expanded. */
@@ -1137,6 +1140,24 @@ const NEW_COMMAND_TOOLTIP = i18n.translate(
 );
 
 /** The commands the session ran, by name, once the commands read is back. New ones first. */
+const NO_MACHINE = i18n.translate(
+  'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.noMachine',
+  { defaultMessage: 'No machine: only the vendor\u2019s telemetry saw this session' }
+);
+
+/** Where the session ran, so sessions on different machines are told apart in one list. */
+const SessionMachine = ({ session }: { session: AgentSession }) => {
+  const facts = session.summary;
+  if (!facts) return null;
+  const machine = facts.hostName ?? facts.hostId;
+  return (
+    <EuiText size="xs" color="subdued" data-test-subj={AI_AGENT_TEST_IDS.sessionMachine}>
+      <EuiIcon type="compute" size="s" aria-hidden={true} />{' '}
+      {machine ? (facts.userName ? `${machine} \u00b7 ${facts.userName}` : machine) : NO_MACHINE}
+    </EuiText>
+  );
+};
+
 const SessionCommandsLine = ({
   commands,
   newCommands = [],
@@ -1317,13 +1338,19 @@ const SessionRowHeader = ({
         <SessionSubject session={session} />
       </EuiFlexItem>
       <EuiFlexItem>
+        <SessionMachine session={session} />
+      </EuiFlexItem>
+      <EuiFlexItem>
         <SessionCommandsLine commands={commands} newCommands={newCommands} />
       </EuiFlexItem>
     </EuiFlexGroup>
   );
 };
 
-/** Sessions with alerts and sessions still running start expanded. */
+/**
+ * Sessions with alerts and sessions still running start expanded, unless one session was asked
+ * for. Then only that one opens, so the rows above it stay short and it scrolls into view.
+ */
 const SessionRow = memo(
   ({
     agent,
@@ -1332,10 +1359,13 @@ const SessionRow = memo(
     commands,
     newCommands,
     isFocused = false,
+    autoExpand = true,
     onOpenProcessTree,
   }: SessionRowProps) => {
     const [isOpen, setIsOpen] = useState(
-      () => isFocused || session.alertIds.length > 0 || session.status?.kind === 'running'
+      () =>
+        isFocused ||
+        (autoExpand && (session.alertIds.length > 0 || session.status?.kind === 'running'))
     );
     const accordionId = useGeneratedHtmlId({ prefix: 'aiAgentSession' });
     const alertSummary = useMemo(
@@ -1432,7 +1462,7 @@ export interface AgentActivityProps {
  * session did. Process steps open Session View for their terminal session.
  */
 export const AgentActivity = memo(({ agent, focusSessionId }: AgentActivityProps) => {
-  const { data, isLoading, isError } = useAiAgentSessions(agent);
+  const { data, state, isLoading } = useAiAgentSessions(agent);
   const { data: commands } = useAiAgentSessionCommands(agent, data);
   const newCommands = useMemo(
     () => (data && commands ? findNewCommands(data, commands) : undefined),
@@ -1476,7 +1506,7 @@ export const AgentActivity = memo(({ agent, focusSessionId }: AgentActivityProps
   );
 
   if (isLoading) return <EuiSkeletonText lines={6} />;
-  if (isError || !data) {
+  if (state === 'error') {
     return (
       <KbnDangerCallout
         announceOnMount
@@ -1484,7 +1514,16 @@ export const AgentActivity = memo(({ agent, focusSessionId }: AgentActivityProps
           'xpack.securitySolution.flyout.entityDetails.aiAgent.activity.error',
           { defaultMessage: 'Agent activity could not be loaded' }
         )}
-      />
+      >
+        {ACCOUNT_SESSIONS_STATE.error}
+      </KbnDangerCallout>
+    );
+  }
+  if (!data) {
+    return (
+      <EuiText size="s" data-test-subj={AI_AGENT_TEST_IDS.sessionsState}>
+        {ACCOUNT_SESSIONS_STATE[state === 'ready' ? 'missing' : state]}
+      </EuiText>
     );
   }
 
@@ -1515,6 +1554,7 @@ export const AgentActivity = memo(({ agent, focusSessionId }: AgentActivityProps
             commands={commands?.get(session.id)}
             newCommands={newCommands?.get(session.id)}
             isFocused={session.id === focusSessionId}
+            autoExpand={!focusSessionId}
             onOpenProcessTree={onOpenProcessTree}
           />
           <EuiSpacer size="s" />

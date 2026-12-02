@@ -15,6 +15,10 @@ import {
   useAiAgentSessionDetail,
   useAiAgentSessions,
 } from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
+import {
+  buildSessionsFromSummaries,
+  getSessionCommands,
+} from '../../../../../entity_analytics/components/ai_security/activity/sessions_from_summaries';
 import { summariseSessionCommands } from '../../../../../entity_analytics/components/ai_security/activity/session_commands';
 import {
   buildAgentSessions,
@@ -754,5 +758,82 @@ describe('AgentActivity', () => {
     expandAll();
 
     expect(screen.getByTestId(AI_AGENT_TEST_IDS.unplacedSteps)).toHaveTextContent('ls');
+  });
+
+  it('says why there are no sessions when the setting is off or the read failed', () => {
+    jest.mocked(useAiAgentSessions).mockReturnValue({
+      data: undefined,
+      state: 'off',
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useAiAgentSessions>);
+    const { unmount } = renderActivity();
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.sessionsState)).toHaveTextContent(
+      'AI agent sessions are off for this space'
+    );
+    unmount();
+
+    jest.mocked(useAiAgentSessions).mockReturnValue({
+      data: undefined,
+      state: 'error',
+      isLoading: false,
+      isError: true,
+    } as unknown as ReturnType<typeof useAiAgentSessions>);
+    renderActivity();
+    expect(screen.getByText('Agent activity could not be loaded')).toBeInTheDocument();
+    expect(screen.getByText("The sessions couldn't be read.")).toBeInTheDocument();
+  });
+
+  it('names the machine on each session row, or says that only telemetry saw it', () => {
+    const sessions = buildSessionsFromSummaries({
+      records: [
+        {
+          id: 'proc-1',
+          processEntityId: 'proc-1',
+          sources: ['endpoint'],
+          start: '2026-11-26T10:00:00.000Z',
+          agentId: 'ai_agent:avery@example.org@claude_code',
+          agentName: 'claude_code',
+          hostId: 'host-1',
+          hostName: 'laptop',
+          userName: 'avery',
+          headless: false,
+          permissionPromptsOff: false,
+          prompts: 0,
+          toolCalls: 0,
+          commands: 0,
+          commandNames: [],
+        },
+        {
+          id: 'conversation-1',
+          vendorSessionId: 'conversation-1',
+          sources: ['claude_code'],
+          start: '2026-11-25T10:00:00.000Z',
+          agentId: 'ai_agent:avery@example.org@claude_code',
+          agentName: 'claude_code',
+          headless: false,
+          permissionPromptsOff: false,
+          prompts: 2,
+          toolCalls: 4,
+          commands: 0,
+          commandNames: [],
+        },
+      ],
+      alerts: [],
+      now: NOW,
+    });
+    jest.mocked(useAiAgentSessions).mockReturnValue({
+      data: sessions,
+      state: 'ready',
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useAiAgentSessions>);
+    jest.mocked(useAiAgentSessionCommands).mockReturnValue({
+      data: getSessionCommands(sessions),
+    } as unknown as ReturnType<typeof useAiAgentSessionCommands>);
+    renderActivity();
+    const [defend, telemetry] = screen.getAllByTestId(AI_AGENT_TEST_IDS.sessionMachine);
+    expect(defend).toHaveTextContent('laptop · avery');
+    expect(telemetry).toHaveTextContent('only the vendor');
   });
 });

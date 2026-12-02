@@ -114,11 +114,12 @@ export const buildAgentContextQuery = ({
   dependsOnIds,
 }: AgentContextQueryParams): string => {
   const { entityId, hostId } = identity;
+  // One person's tool has no host or OS user of its own, so it asks only for the people behind it.
+  const hasInstall = !identity.isAccountRow;
   const directIds = Array.from(
     new Set([
       entityId,
-      `host:${hostId}`,
-      getLocalUserEntityId(identity),
+      ...(hasInstall ? [`host:${hostId}`, getLocalUserEntityId(identity)] : []),
       ...dependsOnIds,
       ...accountIds,
     ])
@@ -128,9 +129,13 @@ export const buildAgentContextQuery = ({
     `(entity.EngineMetadata.Type == "user" AND ${anyOf('entity.relationships.owns_inferred.ids', [
       entityId,
     ])})`,
-    `(entity.EngineMetadata.Type == "${AI_AGENT_ENGINE_TYPE}" AND host.id == ${escapeStringValue(
-      hostId
-    )})`,
+    ...(hasInstall
+      ? [
+          `(entity.EngineMetadata.Type == "${AI_AGENT_ENGINE_TYPE}" AND host.id == ${escapeStringValue(
+            hostId
+          )})`,
+        ]
+      : []),
   ];
   if (accountEmails.length > 0) {
     conditions.push(

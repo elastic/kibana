@@ -23,7 +23,6 @@ import type {
   AgentIdentity,
   AgentRow,
 } from '../../../../entity_analytics/components/ai_security/types';
-import { getAgentTitle } from '../../../../entity_analytics/components/ai_security/utils';
 import { getAgentIconType } from '../../../../entity_analytics/components/ai_security/components/agent_logo';
 import { getUnsanctionedAiAgentsWatchlistSavedObjectId } from '../../../../../common/entity_analytics/watchlists/constants';
 import { AI_AGENT_TEST_IDS } from './test_ids';
@@ -39,6 +38,10 @@ export const isUnsanctionedAgent = (agent: AgentRow | undefined, spaceId: string
 export interface AiAgentHeaderProps {
   readonly identity: AgentIdentity;
   readonly agent?: AgentRow;
+  /** The person and the tool, such as "Avery Quinn's Claude Code", or the install's name. */
+  readonly title: string;
+  /** The account email, under a title that names the person. */
+  readonly subtitle?: string;
   readonly isLoading: boolean;
   readonly isUnsanctioned?: boolean;
   /** A session's root process has a start event and no end event, within the running cap. */
@@ -70,6 +73,8 @@ export const AiAgentHeader = memo(
   ({
     identity,
     agent,
+    title,
+    subtitle,
     isLoading,
     isUnsanctioned = false,
     isRunning = false,
@@ -77,10 +82,12 @@ export const AiAgentHeader = memo(
   }: AiAgentHeaderProps) => {
     return (
       <div data-test-subj={AI_AGENT_TEST_IDS.header}>
-        <FlyoutTitle
-          title={getAgentTitle(identity, agent?.hostName)}
-          iconType={getAgentIconType(identity.agentName)}
-        />
+        <FlyoutTitle title={title} iconType={getAgentIconType(identity.agentName)} />
+        {subtitle && (
+          <EuiText size="xs" color="subdued" data-test-subj={AI_AGENT_TEST_IDS.headerSubtitle}>
+            {subtitle}
+          </EuiText>
+        )}
         <EuiSpacer size="s" />
         <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
           <EuiFlexItem grow={false}>

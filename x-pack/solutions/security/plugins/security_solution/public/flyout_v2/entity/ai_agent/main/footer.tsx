@@ -12,41 +12,43 @@ import { useIsInSecurityApp } from '../../../../common/hooks/is_in_security_app'
 import { useKibana } from '../../../../common/lib/kibana';
 import { NewAgentBuilderAttachment } from '../../../../agent_builder/components/new_agent_builder_attachment';
 import { ENTITY_PROMPT } from '../../../../agent_builder/components/prompts';
-import type { AgentSession } from '../../../../entity_analytics/components/ai_security/activity/types';
 import type {
   AgentIdentity,
   AgentRow,
 } from '../../../../entity_analytics/components/ai_security/types';
+import { getAccountEmail } from '../../../../entity_analytics/components/ai_security/utils';
 import { buildAgentEntityAttachment } from './chat_attachments';
-import { useKillProcessItems } from './hooks/use_kill_process_items';
 
 const quoted = (value: string): string => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
-/** KQL for the install's own events: its three identity fields. */
-export const buildAgentTimelineQuery = ({ agentName, hostId, userName }: AgentIdentity): string =>
-  [
-    `process.ai_agent.name: ${quoted(agentName)}`,
-    `host.id: ${quoted(hostId)}`,
-    `user.name: ${quoted(userName)}`,
-  ].join(' and ');
+/**
+ * KQL for the agent's own events. An install has its three identity fields. One person's tool has
+ * no host, so it is the tool and the account email, wherever the person ran it.
+ */
+export const buildAgentTimelineQuery = (identity: AgentIdentity): string =>
+  identity.isAccountRow
+    ? [
+        `process.ai_agent.name: ${quoted(identity.agentName)}`,
+        `process.ai_agent.email: ${quoted(getAccountEmail(identity.entityId))}`,
+      ].join(' and ')
+    : [
+        `process.ai_agent.name: ${quoted(identity.agentName)}`,
+        `host.id: ${quoted(identity.hostId)}`,
+        `user.name: ${quoted(identity.userName)}`,
+      ].join(' and ');
 
 export interface FooterProps {
   readonly identity: AgentIdentity;
   readonly agent?: AgentRow;
-  /** Sessions whose root process is running now, offered to Kill process. */
-  readonly runningSessions?: readonly AgentSession[];
 }
-
-const NO_SESSIONS: readonly AgentSession[] = [];
 
 /**
  * Footer for the AI agent flyout, as on hosts and users: "Add to chat" with the agent attached, and
- * Take action with "Investigate in Timeline" and Kill process for a running session.
+ * Take action with "Investigate in Timeline".
  */
-export const Footer = memo(({ identity, agent, runningSessions = NO_SESSIONS }: FooterProps) => {
+export const Footer = memo(({ identity, agent }: FooterProps) => {
   const isInSecurityApp = useIsInSecurityApp();
   const { agentBuilder } = useKibana().services;
-  const killProcessItems = useKillProcessItems(runningSessions);
 
   const onAddToChat = useCallback(() => {
     agentBuilder?.openChat({
@@ -67,11 +69,7 @@ export const Footer = memo(({ identity, agent, runningSessions = NO_SESSIONS }: 
         />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <TakeAction
-          isDisabled={!isInSecurityApp}
-          kqlQuery={buildAgentTimelineQuery(identity)}
-          additionalItems={killProcessItems}
-        />
+        <TakeAction isDisabled={!isInSecurityApp} kqlQuery={buildAgentTimelineQuery(identity)} />
       </EuiFlexItem>
     </EuiFlexGroup>
   );

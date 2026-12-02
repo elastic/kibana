@@ -11,7 +11,7 @@ import { TestProviders } from '../../../../../common/mock';
 import { useFlyoutApi } from '../../../../use_flyout_api';
 import { createFlyoutApiMock } from '../../../../use_flyout_api.mock';
 import type { AgentContext } from '../../../../../entity_analytics/components/ai_security/types';
-import { mockAgentContext, mockAgentIdentity, mockAgentRow, mockRelatedRow } from '../mocks';
+import { mockAgentContext, mockAgentRow } from '../mocks';
 import { AttributionSection } from './attribution_section';
 import { AI_AGENT_TEST_IDS } from '../test_ids';
 
@@ -24,16 +24,6 @@ jest.mock('../../../../../entity_analytics/api/hooks/use_get_watchlists', () => 
     ],
   }),
 }));
-jest.mock('../../../../document/main/components/alert_count_insight', () => ({
-  AlertCountInsight: ({
-    identityFields,
-    'data-test-subj': dataTestSubj,
-  }: {
-    identityFields: Record<string, string>;
-    'data-test-subj'?: string;
-  }) => <div data-test-subj={dataTestSubj}>{JSON.stringify(identityFields)}</div>,
-}));
-
 const PANEL = `${AI_AGENT_TEST_IDS.attribution}Panel`;
 
 const renderSection = (
@@ -44,7 +34,6 @@ const renderSection = (
     <TestProviders>
       <AttributionSection
         context={context}
-        identity={mockAgentIdentity}
         scopeId="scope"
         onShowRelatedAgents={onShowRelatedAgents}
         onShowGraph={onShowGraph}
@@ -60,9 +49,10 @@ describe('AttributionSection', () => {
     jest.mocked(useFlyoutApi).mockReturnValue(flyoutApi);
   });
 
-  it('uses the AI security table captions in its order: Signed in as, Host, Runs as', () => {
+  it('shows who is behind the agent, and leaves the machines to their own section', () => {
     renderSection();
-    expect(screen.getByTestId(PANEL)).toHaveTextContent(/Attribution.*Signed in as.*Host.*Runs as/);
+    expect(screen.getByTestId(PANEL)).toHaveTextContent(/Attribution.*Signed in as/);
+    expect(screen.getByTestId(PANEL)).not.toHaveTextContent('Runs as');
   });
 
   it('opens the Graph tab from the title', () => {
@@ -133,58 +123,11 @@ describe('AttributionSection', () => {
     );
   });
 
-  it("shows the host's criticality, risk level and alert bar under labels", () => {
-    renderSection();
-    const host = screen.getByTestId(AI_AGENT_TEST_IDS.host);
-    expect(host).toHaveTextContent('ci-build-01');
-    expect(host).toHaveTextContent('Asset criticality');
-    expect(host).toHaveTextContent('High Impact');
-    expect(host).toHaveTextContent('Host risk level');
-    expect(host).not.toHaveTextContent('Risk:');
-    expect(screen.getByTestId(AI_AGENT_TEST_IDS.hostAlerts)).toHaveTextContent(
-      JSON.stringify({ 'host.name': 'ci-build-01' })
-    );
-  });
-
-  it('shows the OS user risk level under a label, without a pill', () => {
-    renderSection();
-    const runsAs = screen.getByTestId(AI_AGENT_TEST_IDS.runsAs);
-    expect(runsAs).toHaveTextContent('ec2-user');
-    expect(runsAs).toHaveTextContent('User risk level');
-    expect(runsAs).toHaveTextContent('Moderate');
-    expect(runsAs).not.toHaveTextContent('Risk:');
-    expect(within(runsAs).queryByTestId(AI_AGENT_TEST_IDS.entityStatus)).not.toBeInTheDocument();
-  });
-
-  it('flags an install running as root on the status line', () => {
-    renderSection({
-      ...mockAgentContext,
-      runsAs: mockRelatedRow({
-        entityId: 'user:root@host-1@local',
-        engineType: 'user',
-        userName: 'root',
-      }),
-    });
-    expect(
-      within(screen.getByTestId(AI_AGENT_TEST_IDS.runsAs)).getByTestId(
-        AI_AGENT_TEST_IDS.entityStatus
-      )
-    ).toHaveTextContent('Runs as root');
-  });
-
-  it('opens the person, host and OS user as child flyouts', () => {
+  it('opens the person as a child flyout', () => {
     renderSection();
     fireEvent.click(screen.getByText('Avery Quinn'));
     expect(flyoutApi.openEntityDetailsAsChild).toHaveBeenCalledWith(
       expect.objectContaining({ engineType: 'user', entityId: 'user:avery.quinn@example.com@okta' })
-    );
-    fireEvent.click(within(screen.getByTestId(AI_AGENT_TEST_IDS.host)).getByText('ci-build-01'));
-    expect(flyoutApi.openEntityDetailsAsChild).toHaveBeenCalledWith(
-      expect.objectContaining({ engineType: 'host', entityName: 'ci-build-01' })
-    );
-    fireEvent.click(within(screen.getByTestId(AI_AGENT_TEST_IDS.runsAs)).getByText('ec2-user'));
-    expect(flyoutApi.openEntityDetailsAsChild).toHaveBeenCalledWith(
-      expect.objectContaining({ engineType: 'user', entityId: 'user:ec2-user@host-1@local' })
     );
   });
 
@@ -197,7 +140,7 @@ describe('AttributionSection', () => {
     expect(onShowRelatedAgents).toHaveBeenCalled();
   });
 
-  it('copes with an install that never signed in and has no host or OS user row', () => {
+  it('copes with an agent that never signed in', () => {
     renderSection({
       agent: { ...mockAgentRow, accountEmails: [] },
       people: [],
@@ -207,10 +150,6 @@ describe('AttributionSection', () => {
     expect(screen.getByTestId(AI_AGENT_TEST_IDS.noSignedInAccount)).toHaveTextContent(
       'No signed-in account'
     );
-    const host = screen.getByTestId(AI_AGENT_TEST_IDS.host);
-    expect(host).toHaveTextContent('ci-build-01');
-    expect(host).not.toHaveTextContent('Host risk level');
-    expect(screen.getByTestId(AI_AGENT_TEST_IDS.runsAs)).toHaveTextContent('ec2-user');
     expect(screen.queryByTestId(AI_AGENT_TEST_IDS.sharedAccountLink)).not.toBeInTheDocument();
   });
 });

@@ -11,7 +11,6 @@ import { useIsInSecurityApp } from '../../../../common/hooks/is_in_security_app'
 import { ENTITY_PROMPT } from '../../../../agent_builder/components/prompts';
 import { mockAgentIdentity, mockAgentRow } from './mocks';
 import { buildAgentEntityAttachment } from './chat_attachments';
-import { useKillProcessItems } from './hooks/use_kill_process_items';
 import { buildAgentTimelineQuery, Footer } from './footer';
 
 const mockOpenChat = jest.fn();
@@ -22,10 +21,6 @@ jest.mock('../../../../common/lib/kibana', () => ({
 
 jest.mock('../../../../common/hooks/is_in_security_app', () => ({
   useIsInSecurityApp: jest.fn(() => true),
-}));
-
-jest.mock('./hooks/use_kill_process_items', () => ({
-  useKillProcessItems: jest.fn(() => () => [<div key="kill" data-test-subj="mockKillProcess" />]),
 }));
 
 jest.mock('../../../../agent_builder/components/new_agent_builder_attachment', () => ({
@@ -92,11 +87,5 @@ describe('Footer', () => {
       attachments: [buildAgentEntityAttachment(mockAgentIdentity, mockAgentRow)],
       sessionTag: 'security',
     });
-  });
-
-  it('puts Kill process for the running sessions in Take action', () => {
-    render(<Footer identity={mockAgentIdentity} runningSessions={[]} />);
-    expect(useKillProcessItems).toHaveBeenCalledWith([]);
-    expect(screen.getByTestId('mockKillProcess')).toBeInTheDocument();
   });
 });

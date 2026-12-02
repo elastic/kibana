@@ -48,13 +48,13 @@ export interface SessionListRow {
 const isOpen = ({ workflowStatus }: RunAlertRecord): boolean => workflowStatus !== 'closed';
 
 /**
- * Every session, with the ones an alert fired in first. An alert reaches its session by the session
- * ID in its source, or, where the session has none, by the launch process in its ancestry.
+ * Ties each alert to a session. An alert reaches its session by the session ID in its source, or,
+ * where the session has none, by the launch process in its ancestry. An alert in no session is left out.
  */
-export const buildSessionList = (
+export const placeAlertsInSessions = (
   sessions: readonly SessionRecord[],
   alerts: readonly ReviewAlert[]
-): SessionListRow[] => {
+): Map<string, ReviewAlert[]> => {
   const byId = new Map(
     sessions.flatMap(
       (session): Array<[string, SessionRecord]> =>
@@ -78,6 +78,15 @@ export const buildSessionList = (
       alertsBySession.set(session.id, [...(alertsBySession.get(session.id) ?? []), alert]);
     }
   });
+  return alertsBySession;
+};
+
+/** Every session, with the ones an alert fired in first. */
+export const buildSessionList = (
+  sessions: readonly SessionRecord[],
+  alerts: readonly ReviewAlert[]
+): SessionListRow[] => {
+  const alertsBySession = placeAlertsInSessions(sessions, alerts);
 
   const rows = sessions.map((session): SessionListRow => {
     const found = alertsBySession.get(session.id) ?? [];

@@ -105,6 +105,25 @@ export interface AgentSession {
    * alerts on deeper descendants, newest first. The detail read adds any it ties by ancestry.
    */
   readonly alertIds: readonly string[];
+  /** Set where the session comes from a session summary, which also names the machine it ran on. */
+  readonly summary?: SessionSummaryFacts;
+}
+
+/** What a session summary says about the session, for a row in the agent's activity. */
+export interface SessionSummaryFacts {
+  /** The vendor's session ID, which telemetry and alerts hold. Absent for a Defend launch with none. */
+  readonly vendorSessionId?: string;
+  /** The launch's root process, where Defend saw the session. */
+  readonly processEntityId?: string;
+  readonly sources: readonly string[];
+  readonly agentName: string;
+  readonly hostId?: string;
+  readonly hostName?: string;
+  readonly userName?: string;
+  readonly prompts: number;
+  readonly toolCalls: number;
+  readonly commands: number;
+  readonly commandNames: readonly string[];
 }
 
 /** The agent's sessions in a fixed window, newest first, plus what the detail read reuses. */

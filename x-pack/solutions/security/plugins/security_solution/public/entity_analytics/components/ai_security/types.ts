@@ -14,6 +14,8 @@ export interface AgentIdentity {
   readonly agentName: string;
   readonly hostId: string;
   readonly userName: string;
+  /** True for one person's tool, like Avery's Claude. It has no host and no OS user, so both are empty. */
+  readonly isAccountRow?: boolean;
 }
 
 /** One agent install, read from its Entity Store row. */
@@ -36,8 +38,6 @@ export interface AgentRow extends AgentIdentity {
   readonly dataSources: readonly string[];
   /** Facts the AI agent context maintainer copies onto the row. Absent until it has run. */
   readonly storeContext?: AgentStoreContext;
-  /** True for the row of one tool and one account, like Mark's Claude. It has no host and no OS user. */
-  readonly isAccountRow?: boolean;
 }
 
 /** `entity.attributes.ai_agent_activity`: the agent's sessions over the last 30 days. */

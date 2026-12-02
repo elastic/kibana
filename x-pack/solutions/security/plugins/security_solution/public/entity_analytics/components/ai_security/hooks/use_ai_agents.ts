@@ -44,7 +44,13 @@ import type {
   AgentRow,
   InventoryPerson,
 } from '../types';
-import { firstString, getSignedInAccounts, parseAgentId, toNumber, toStringArray } from '../utils';
+import {
+  firstString,
+  getAgentIdentity,
+  getSignedInAccounts,
+  toNumber,
+  toStringArray,
+} from '../utils';
 
 export type SearchService = DataPublicPluginStart['search'];
 export type EsqlRecord = Record<string, unknown>;
@@ -185,7 +191,7 @@ export const useAiAgentContext = (entityId: string) => {
     enabled: !!spaceId,
     queryFn: async ({ signal }): Promise<AgentContext & { identity?: AgentIdentity }> => {
       const space = spaceId ?? 'default';
-      const parsed = parseAgentId(entityId);
+      const parsed = getAgentIdentity(entityId);
       const agentRows = await esqlRecords(
         data.search,
         buildEntitiesByIdQuery(space, [entityId]),
@@ -209,7 +215,15 @@ export const useAiAgentContext = (entityId: string) => {
           'context',
           signal
         ),
-        optionalRecords(data.search, buildSignedInAsQuery(space, identity), 'signed_in_as', signal),
+        // One person's tool is signed in as that person, and has no install to read it from.
+        identity.isAccountRow
+          ? Promise.resolve({ records: [], failed: false })
+          : optionalRecords(
+              data.search,
+              buildSignedInAsQuery(space, identity),
+              'signed_in_as',
+              signal
+            ),
       ]);
       const related = relatedRecords.map(toRelatedEntity).filter(isDefined);
 

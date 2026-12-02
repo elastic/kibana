@@ -35,13 +35,19 @@ export const buildAgentContext = ({
   signedInAt,
 }: BuildAgentContextParams): AgentContext => {
   const byId = new Map(related.map((row) => [row.entityId, row]));
-  const hostIds = new Set([getHostEntityId(identity), ...(agent?.dependsOnIds ?? [])]);
-  const host = related.find((row) => row.engineType === 'host' && hostIds.has(row.entityId));
-  const localUserId = getLocalUserEntityId(identity);
-  const runsAs =
-    related.find(
-      (row) => row.engineType === 'user' && row.ownsInferredIds.includes(identity.entityId)
-    ) ?? byId.get(localUserId);
+  const hasInstall = !identity.isAccountRow;
+  const hostIds = new Set([
+    ...(hasInstall ? [getHostEntityId(identity)] : []),
+    ...(agent?.dependsOnIds ?? []),
+  ]);
+  const host = hasInstall
+    ? related.find((row) => row.engineType === 'host' && hostIds.has(row.entityId))
+    : undefined;
+  const runsAs = hasInstall
+    ? related.find(
+        (row) => row.engineType === 'user' && row.ownsInferredIds.includes(identity.entityId)
+      ) ?? byId.get(getLocalUserEntityId(identity))
+    : undefined;
 
   const accountIds = agent?.accountIds ?? [];
   const accountEmails = agent?.accountEmails ?? [];
@@ -100,7 +106,7 @@ export const buildAgentContext = ({
     host,
     runsAs,
     people,
-    otherAgentsOnHost: agentRows.filter((row) => row.hostId === identity.hostId),
+    otherAgentsOnHost: hasInstall ? agentRows.filter((row) => row.hostId === identity.hostId) : [],
     otherInstallsOnAccount,
     signedInAs,
     signedInAt: signedInAs ? signedInAt : undefined,

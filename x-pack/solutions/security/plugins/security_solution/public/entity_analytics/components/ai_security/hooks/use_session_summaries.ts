@@ -108,18 +108,18 @@ export const useSessionRecords = () => {
 };
 
 /** One agent's sessions in the window, for its flyout. */
-export const useAgentSessionRecords = (agentId: string) => {
+export const useAgentSessionRecords = (agentId: string | undefined) => {
   const { data } = useKibana().services;
   const spaceId = useSpaceId();
   const enabled = useSessionsEnabled();
   return useQuery({
     queryKey: [AI_AGENTS_QUERY_KEYS.agentSessionList, spaceId, agentId],
-    enabled: enabled && !!spaceId,
+    enabled: enabled && !!spaceId && !!agentId,
     queryFn: async ({ signal }): Promise<SessionRead<SessionRecord[]>> => {
       const { from } = getSessionsWindow(Date.now());
       const { data: rows, missing } = await readSessions(
         data.search,
-        buildAgentSessionsQuery(spaceId ?? 'default', agentId, from),
+        buildAgentSessionsQuery(spaceId ?? 'default', agentId ?? '', from),
         'agent_sessions',
         signal
       );

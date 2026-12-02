@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import type { RiskSeverity } from '../../../../common/search_strategy';
 import type { CriticalityLevelWithUnassigned } from '../../../../common/entity_analytics/asset_criticality/types';
 import { AI_AGENT_ID_PREFIX, POC_MOCK_TAG } from './constants';
@@ -107,6 +108,23 @@ export const parseAgentId = (entityId: string): AgentIdentity | undefined => {
 };
 
 /**
+ * The identity of any agent ID. An install has its tool, host and OS user in the ID. One person's
+ * tool has the tool, and no host or OS user, because it runs on whichever machines the person uses.
+ */
+export const getAgentIdentity = (entityId: string): AgentIdentity | undefined => {
+  const install = parseAgentId(entityId);
+  if (install) return install;
+  if (!isAccountRowId(entityId)) return undefined;
+  return {
+    entityId,
+    agentName: entityId.slice(entityId.lastIndexOf('@') + 1),
+    hostId: '',
+    userName: '',
+    isAccountRow: true,
+  };
+};
+
+/**
  * The version from a native install path: `~/.local/share/claude/versions/<version>` for Claude
  * Code, `~/.local/share/cursor-agent/versions/<version>/node` for Cursor CLI and
  * `/opt/homebrew/Caskroom/claude-code/<version>/claude` for Homebrew. npm, Windows and the Cursor
@@ -136,11 +154,33 @@ const AGENT_DISPLAY_NAMES: Readonly<Record<string, string>> = {
 export const getAgentDisplayName = (agentName: string): string =>
   AGENT_DISPLAY_NAMES[agentName] ?? agentName;
 
-/** Display title of an install: `Claude Code · ec2-user@ci-build-01`. */
+/** The account email in the ID of one person's tool: `ai_agent:{email}@{tool}`. */
+export const getAccountEmail = (entityId: string): string =>
+  entityId.slice(AI_AGENT_ID_PREFIX.length, entityId.lastIndexOf('@'));
+
+/**
+ * Display title of an agent. One person's tool is named for the person, such as "Avery Quinn's
+ * Claude Code", or for their email when no person row is known. An install is
+ * `Claude Code · ec2-user@ci-build-01`.
+ */
 export const getAgentTitle = (
-  { agentName, userName, hostId }: AgentIdentity,
-  hostName?: string
-): string => `${getAgentDisplayName(agentName)} · ${userName}@${hostName ?? hostId}`;
+  identity: AgentIdentity,
+  hostName?: string,
+  personName?: string
+): string => {
+  if (identity.isAccountRow) {
+    return i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.accountAgentTitle', {
+      defaultMessage: "{owner}''s {tool}",
+      values: {
+        owner: personName ?? getAccountEmail(identity.entityId),
+        tool: getAgentDisplayName(identity.agentName),
+      },
+    });
+  }
+  return `${getAgentDisplayName(identity.agentName)} \u00b7 ${identity.userName}@${
+    hostName ?? identity.hostId
+  }`;
+};
 
 export const isClaudeCode = (agentName: string): boolean => agentName === 'claude_code';
 

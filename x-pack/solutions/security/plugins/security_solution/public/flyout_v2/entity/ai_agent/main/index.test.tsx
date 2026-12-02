@@ -78,6 +78,7 @@ describe('AiAgent', () => {
     } as unknown as ReturnType<typeof useAiAgentContext>);
     jest.mocked(useAiAgentSessions).mockReturnValue({
       data: undefined,
+      state: 'ready',
     } as unknown as ReturnType<typeof useAiAgentSessions>);
   });
 
@@ -90,6 +91,7 @@ describe('AiAgent', () => {
         ],
         truncated: false,
       },
+      state: 'ready',
     } as unknown as ReturnType<typeof useAiAgentSessions>);
     renderFlyout();
     expect(screen.getByTestId(AI_AGENT_TEST_IDS.headerRunning)).toBeInTheDocument();
@@ -105,12 +107,13 @@ describe('AiAgent', () => {
     );
   });
 
-  it('orders the overview: session to review, summary grid, attribution, risk, alerts, related agents, install details', () => {
+  it('orders the overview: session to review, summary grid, attribution, machines, risk, alerts, related agents, install details', () => {
     renderFlyout();
     const sections = [
       screen.getByTestId('mockNotableSession'),
       screen.getByTestId('entityIdCell'),
       screen.getByTestId(`${AI_AGENT_TEST_IDS.attribution}Panel`),
+      screen.getByTestId(`${AI_AGENT_TEST_IDS.machines}Panel`),
       screen.getByTestId('mockRiskSummary'),
       screen.getByTestId('mockAlerts'),
       screen.getByTestId(AI_AGENT_TEST_IDS.relatedAgents),
@@ -128,10 +131,42 @@ describe('AiAgent', () => {
     expect(screen.getByTestId('entityWatchlistsCell')).toHaveTextContent(
       'Agents acting for departing employees'
     );
-    const [agentCriticality, hostCriticality] = screen.getAllByTestId('asset-criticality-badge');
-    expect(agentCriticality).toHaveTextContent('Unassigned');
-    expect(hostCriticality).toHaveTextContent('High Impact');
+    expect(screen.getByTestId('asset-criticality-badge')).toHaveTextContent('Unassigned');
     expect(screen.queryByTestId('asset-criticality-edit-chevron')).not.toBeInTheDocument();
+  });
+
+  it("opens the full flyout for a person's tool, named for the person with their email under it", () => {
+    const entityId = 'ai_agent:avery.quinn@example.com@claude_code';
+    const accountIdentity = {
+      entityId,
+      agentName: 'claude_code',
+      hostId: '',
+      userName: '',
+      isAccountRow: true,
+    };
+    jest.mocked(useAiAgentContext).mockReturnValue({
+      data: {
+        ...mockAgentContext,
+        agent: { ...mockAgentRow, ...accountIdentity, dataSources: ['endpoint', 'claude_code'] },
+        identity: accountIdentity,
+      },
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useAiAgentContext>);
+    render(
+      <TestProviders>
+        <AiAgent entityId={entityId} scopeId="scope" />
+      </TestProviders>
+    );
+    expect(screen.getByText("Avery Quinn's Claude Code")).toBeInTheDocument();
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.headerSubtitle)).toHaveTextContent(
+      'avery.quinn@example.com'
+    );
+    expect(screen.getByTestId('mockNotableSession')).toBeInTheDocument();
+    expect(screen.getByTestId(`${AI_AGENT_TEST_IDS.attribution}Panel`)).toBeInTheDocument();
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.tabs)).toHaveTextContent('Agent activity');
+    expect(screen.getByTestId('mockFooter')).toBeInTheDocument();
+    expect(screen.queryByTestId(AI_AGENT_TEST_IDS.installDetails)).not.toBeInTheDocument();
   });
 
   it('opens the session to review on the Activity tab', () => {

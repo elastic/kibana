@@ -21,14 +21,14 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import { useAiAgentContext } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agents';
 import { useAiAgentSessions } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 import {
-  isAccountRowId,
-  parseAgentId,
+  getAccountEmail,
+  getAgentIdentity,
+  getAgentTitle,
 } from '../../../../entity_analytics/components/ai_security/utils';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { EntitySummaryGrid } from '../../shared/components/entity_summary_grid';
-import { AccountAgent } from './account_agent';
 import { AiAgentHeader, isUnsanctionedAgent } from './header';
 import { Footer } from './footer';
 import { AttributionSection } from './components/attribution_section';
@@ -36,33 +36,36 @@ import { RiskSummarySection } from './components/risk_summary_section';
 import { AlertsSection } from './components/alerts_section';
 import { RelatedAgentsSection } from './components/related_agents_section';
 import { InstallDetailsSection } from './components/install_details_section';
+import { MachinesSection } from './components/machines_section';
+import { AgentSources } from '../../../../entity_analytics/components/ai_security/components/seen_by_cell';
 import { AgentActivity } from './components/agent_activity';
 import { NotableSessionCard } from './components/notable_session_card';
 import { GraphTab } from './components/graph_tab';
 import { toSummaryRecord } from './summary_record';
 import { AI_AGENT_TEST_IDS } from './test_ids';
-import { LOAD_ERROR, TAB_ACTIVITY, TAB_GRAPH, TAB_OVERVIEW } from './translations';
+import { LOAD_ERROR, SEEN_BY, TAB_ACTIVITY, TAB_GRAPH, TAB_OVERVIEW } from './translations';
 
 export interface AiAgentProps {
-  /** Install ID: `ai_agent:{process.ai_agent.name}@{host.id}@{user.name}`. */
+  /** The agent's ID: a person's tool, `ai_agent:{email}@{tool}`, or an install with no account. */
   entityId: string;
   /** Display name, used in the flyout history title. */
   entityName?: string;
   /** Scope id for downstream flyouts and cell actions. */
   scopeId: string;
-  /** Opens an install on its Agent activity tab, with this session in focus. */
+  /** Opens the agent on its Agent activity tab, with this session in focus. */
   sessionId?: string;
 }
 
 type TabId = 'overview' | 'activity' | 'graph';
 
 /**
- * AI agent flyout (proof of concept). The overview reads top down: the shared summary grid for the
- * agent's own facts, attribution (who signed in, the host and the OS user), the shared risk
- * summary, alerts worst first, related agents and install details. Agent activity and the
- * relationships graph have their own tabs. Agent criticality is read only.
+ * AI agent flyout (proof of concept), one flyout for every agent. The overview reads top down: the
+ * session to review, the shared summary grid for the agent's own facts, attribution (who signed
+ * in), the machines it ran on, the shared risk summary, alerts worst first, related agents and
+ * install details. Agent activity, from the session summaries, and the relationships graph have
+ * their own tabs. Agent criticality is read only.
  */
-const InstallAgent: FC<AiAgentProps> = memo(function InstallAgent({
+export const AiAgent: FC<AiAgentProps> = memo(function AiAgent({
   entityId,
   entityName,
   scopeId,
@@ -74,12 +77,14 @@ const InstallAgent: FC<AiAgentProps> = memo(function InstallAgent({
   const { data, isLoading, isError } = useAiAgentContext(entityId);
   const { openAiAgentFlyoutAsChild } = useFlyoutApi();
   const spaceId = useSpaceId();
-  const identity = data?.identity ?? parseAgentId(entityId);
+  const identity = data?.identity ?? getAgentIdentity(entityId);
   const agent = data?.agent;
   const agentName = entityName ?? agent?.entityName ?? entityId;
-  const { data: sessions } = useAiAgentSessions(isLoading ? undefined : agent ?? identity);
-  const runningSessions = useMemo(
-    () => sessions?.sessions.filter((session) => session.status?.kind === 'running') ?? [],
+  const { data: sessions, state: sessionsState } = useAiAgentSessions(
+    isLoading ? undefined : agent ?? identity
+  );
+  const isRunning = useMemo(
+    () => !!sessions?.sessions.some((session) => session.status?.kind === 'running'),
     [sessions]
   );
 
@@ -117,6 +122,16 @@ const InstallAgent: FC<AiAgentProps> = memo(function InstallAgent({
     );
   }
 
+  // One person's tool is named for the person, with their email under it.
+  const person = identity.isAccountRow
+    ? data?.people.find(
+        ({ email }) => email.toLowerCase() === getAccountEmail(entityId).toLowerCase()
+      )?.primary
+    : undefined;
+  const personName = person?.fullName;
+  const title = getAgentTitle(identity, agent?.hostName, personName);
+  const subtitle = identity.isAccountRow && personName ? getAccountEmail(entityId) : undefined;
+
   const tabs: ReadonlyArray<{ id: TabId; name: string }> = [
     { id: 'overview', name: TAB_OVERVIEW },
     { id: 'activity', name: TAB_ACTIVITY },
@@ -129,9 +144,11 @@ const InstallAgent: FC<AiAgentProps> = memo(function InstallAgent({
         <AiAgentHeader
           identity={identity}
           agent={agent}
+          title={title}
+          subtitle={subtitle}
           isLoading={isLoading}
           isUnsanctioned={isUnsanctionedAgent(agent, spaceId)}
-          isRunning={runningSessions.length > 0}
+          isRunning={isRunning}
           sessionCount={
             sessions && { count: sessions.sessions.length, truncated: sessions.truncated }
           }
@@ -161,13 +178,30 @@ const InstallAgent: FC<AiAgentProps> = memo(function InstallAgent({
               <EntitySummaryGrid
                 entityRecord={toSummaryRecord(entityId, agent)}
                 criticalityLevel={agent?.criticality ?? 'unassigned'}
+                dataSourcePanel={{
+                  label: SEEN_BY,
+                  content: <AgentSources dataSources={agent?.dataSources ?? []} />,
+                }}
               />
               <AttributionSection
                 context={data}
-                identity={identity}
                 scopeId={scopeId}
                 onShowRelatedAgents={onShowRelatedAgents}
                 onShowGraph={onShowGraph}
+              />
+              <EuiSpacer size="m" />
+              <MachinesSection
+                sessions={sessions?.sessions}
+                state={sessionsState}
+                installMachine={
+                  !identity.isAccountRow && identity.hostId
+                    ? {
+                        name: agent?.hostName ?? identity.hostId,
+                        userName: identity.userName,
+                        lastSeen: agent?.lastSeen,
+                      }
+                    : undefined
+                }
               />
               <EuiSpacer size="m" />
               <RiskSummarySection
@@ -187,7 +221,7 @@ const InstallAgent: FC<AiAgentProps> = memo(function InstallAgent({
                   onToggle={setIsRelatedAgentsOpen}
                 />
               </div>
-              <InstallDetailsSection agent={agent} />
+              {!identity.isAccountRow && <InstallDetailsSection agent={agent} />}
             </>
           ))}
         {selectedTab === 'activity' && (
@@ -203,13 +237,8 @@ const InstallAgent: FC<AiAgentProps> = memo(function InstallAgent({
         )}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
-        <Footer identity={identity} agent={agent} runningSessions={runningSessions} />
+        <Footer identity={identity} agent={agent} />
       </EuiFlyoutFooter>
     </>
   );
-});
-
-/** An account row (one tool, one account) has its own flyout. Anything else is an install. */
-export const AiAgent: FC<AiAgentProps> = memo(function AiAgent(props) {
-  return isAccountRowId(props.entityId) ? <AccountAgent {...props} /> : <InstallAgent {...props} />;
 });

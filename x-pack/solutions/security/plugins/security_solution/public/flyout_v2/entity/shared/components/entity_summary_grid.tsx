@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ReactNode } from 'react';
 import React, { memo, useMemo, useState } from 'react';
 import {
   EuiButtonIcon,
@@ -56,10 +57,18 @@ interface EntitySummaryGridProps {
   aliasRecords?: readonly Entity[];
   criticalityLevel?: CriticalityLevelWithUnassigned | null;
   onCriticalitySave?: (value: CriticalityLevelWithUnassigned) => void;
+  /** Replaces the data source panel, for an entity whose sources have a better display than their names. */
+  dataSourcePanel?: { readonly label: string; readonly content: ReactNode };
 }
 
 export const EntitySummaryGrid = memo(
-  ({ entityRecord, aliasRecords, criticalityLevel, onCriticalitySave }: EntitySummaryGridProps) => {
+  ({
+    entityRecord,
+    aliasRecords,
+    criticalityLevel,
+    onCriticalitySave,
+    dataSourcePanel,
+  }: EntitySummaryGridProps) => {
     const [modalVisible, setModalVisible] = useState(false);
 
     const entityId = entityRecord.entity?.id;
@@ -93,12 +102,14 @@ export const EntitySummaryGrid = memo(
             />
           </SummaryPanel>
           <SummaryPanel
-            label={i18n.translate(
-              'xpack.securitySolution.flyout.entityDetails.grid.dataSourceLabel',
-              { defaultMessage: 'Data source' }
-            )}
+            label={
+              dataSourcePanel?.label ??
+              i18n.translate('xpack.securitySolution.flyout.entityDetails.grid.dataSourceLabel', {
+                defaultMessage: 'Data source',
+              })
+            }
           >
-            <EntitySourceValue values={dataSources} textSize="xs" />
+            {dataSourcePanel?.content ?? <EntitySourceValue values={dataSources} textSize="xs" />}
           </SummaryPanel>
           <SummaryPanel
             label={i18n.translate(
