@@ -43,7 +43,7 @@ export const ProjectBadge = () => {
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
         <EuiTitle size="xs" data-test-subj="elasticsearchHomeProjectName">
-          <h2>{projectName}</h2>
+          <p>{projectName}</p>
         </EuiTitle>
       </EuiFlexItem>
     </EuiFlexGroup>
