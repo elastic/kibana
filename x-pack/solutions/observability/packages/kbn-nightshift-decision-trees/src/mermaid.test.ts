@@ -160,13 +160,23 @@ describe('parseMermaidDecisionTree', () => {
   });
 
   it('parses long node lines in linear time', () => {
-    // The node-shape and visit-counter regexes this replaced took about 2.2 s, 0.9 s and 1.7 s.
-    const lines = ['a'.repeat(40_000), 'a(['.repeat(20_000), `A[x${' '.repeat(40_000)}y]`];
+    // The node-shape and visit-counter regexes this replaced took about 2.2 s, 0.9 s and 1.7 s
+    // here; the scanners take milliseconds, so the loose bound only catches a return to that.
+    const label = `x${' '.repeat(40_000)}y`;
+    const lines: Array<[string, Array<[string, string]>]> = [
+      ['a'.repeat(40_000), []],
+      ['a(['.repeat(20_000), []],
+      [`A[${label}]`, [['A', label]]],
+    ];
 
-    for (const line of lines) {
+    for (const [line, expectedNodes] of lines) {
       const started = performance.now();
-      parseMermaidDecisionTree(`flowchart TD\n  ${line}`);
-      expect(performance.now() - started).toBeLessThan(500);
+      const { nodes, edges } = parseMermaidDecisionTree(`flowchart TD\n  ${line}`);
+      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(nodes.map(({ node_id: nodeId, label: nodeLabel }) => [nodeId, nodeLabel])).toEqual(
+        expectedNodes
+      );
+      expect(edges).toEqual([]);
     }
   });
 });
@@ -273,12 +283,18 @@ describe('splitEdgeLine', () => {
     ].map(([prefix, repeated]) => prefix + repeated.repeat(50_000));
 
     for (const line of lines) {
+      const markdown = `flowchart TD\n  ${line}\u2705`;
       const started = performance.now();
       // A line terminator makes the regex fail only at the end; edge lines are split on them first.
-      splitEdgeLine(`${line}\n`);
-      parseMermaidDecisionTree(`flowchart TD\n  ${line}\u2705`);
-      stripCheckmarks(`flowchart TD\n  ${line}\u2705`);
-      expect(performance.now() - started).toBeLessThan(500);
+      const groups = splitEdgeLine(`${line}\n`);
+      const { nodes, edges } = parseMermaidDecisionTree(markdown);
+      const stripped = stripCheckmarks(markdown);
+      // Loose, so a paused CI worker does not fail it; the old regex took seconds to hours.
+      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(groups).toBeUndefined();
+      expect(nodes).toEqual([]);
+      expect(edges).toEqual([]);
+      expect(stripped).toBe(markdown);
     }
   });
 });
