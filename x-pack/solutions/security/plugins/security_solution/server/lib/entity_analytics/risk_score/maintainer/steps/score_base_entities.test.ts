@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { FieldValue } from '@elastic/elasticsearch/lib/api/types';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
@@ -46,13 +47,15 @@ const baseParams = {
 };
 
 // Build a fake ES|QL row in the column order parseEsqlBaseScoreRow expects:
-// [alert_count, scores, risk_inputs, entity_id]
-const esqlRow = (entityId: string) => [
-  1,
-  0.5,
-  '{"risk_score":"50","time":"2026-01-01T00:00:00.000Z","id":"a"}',
-  entityId,
-];
+// [alert_count, scores, risk_inputs, source_alert_counts, entity_id]
+const esqlRow = (entityId: string, alertCount = 1, sources: string | string[] = '1:okta') =>
+  [
+    alertCount,
+    0.5,
+    '{"risk_score":"50","time":"2026-01-01T00:00:00.000Z","id":"a"}',
+    sources,
+    entityId,
+  ] as FieldValue[];
 
 // Composite agg page: pass entityIds as bucket keys, optional after_key for
 // the next page (omitted means terminal page).
@@ -241,6 +244,15 @@ describe('score_base_entities', () => {
         })
       );
 
+    it('marks every page as scored from stamped EUIDs', async () => {
+      mockCompositeAggPage(esClient, ['user:a@okta']);
+      esClient.esql.query = jest.fn().mockResolvedValue({ values: [esqlRow('user:a@okta')] });
+
+      const pages = await run();
+
+      expect(pages.map(({ entityIdSource }) => entityIdSource)).toEqual(['stamped']);
+    });
+
     it('checks for unstamped alerts of the type being scored', async () => {
       mockCompositeAggPage(esClient, []);
 
@@ -348,6 +360,24 @@ describe('score_base_entities', () => {
   });
 
   describe('when some alerts have no stamped EUID', () => {
+    it('marks every page as scored from derived EUIDs', async () => {
+      mockCompositeAggPage(esClient, ['user:a@okta']);
+      esClient.esql.query = jest.fn().mockResolvedValue({ values: [esqlRow('user:a@okta')] });
+
+      const pages = await collectPages(
+        calculateBaseEntityScores({
+          pageTimings: createPageStepTimings(),
+          esClient,
+          crudClient,
+          logger,
+          createMissingEntities: false,
+          ...baseParams,
+        })
+      );
+
+      expect(pages.map(({ entityIdSource }) => entityIdSource)).toEqual(['derived']);
+    });
+
     it('derives EUIDs with the runtime mapping and reads every alert in range', async () => {
       mockCompositeAggPage(esClient, ['user:a@okta']);
       (esClient.esql.query as jest.Mock).mockResolvedValueOnce({
@@ -521,6 +551,52 @@ describe('score_base_entities', () => {
       expect(summary.entityCreationsFailed).toBe(0);
     });
 
+    it('counts alerts per source, split by whether the entity is in the store', async () => {
+      mockCompositeAggPage(esClient, ['user:a@okta', 'user:b@okta', 'user:phantom@okta']);
+      (esClient.esql.query as jest.Mock).mockResolvedValueOnce({
+        values: [
+          esqlRow('user:a@okta', 3, '3:okta'),
+          esqlRow('user:b@okta', 3, ['2:okta', '1:azure']),
+          esqlRow('user:phantom@okta', 5, '5:azure'),
+        ],
+      });
+      (crudClient.listEntities as jest.Mock).mockResolvedValue({
+        entities: [makeStoreEntity('user:a@okta'), makeStoreEntity('user:b@okta')],
+        nextSearchAfter: undefined,
+      });
+
+      const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
+        esClient,
+        crudClient,
+        logger,
+        writer: buildWriter(),
+        createMissingEntities: false,
+        ...baseParams,
+      });
+
+      expect(summary.alertSources).toEqual({
+        okta: { scored: 5, unmatched: 0 },
+        azure: { scored: 1, unmatched: 5 },
+      });
+    });
+
+    it('reports no alert sources when there are no alerts', async () => {
+      mockCompositeAggPage(esClient, []);
+
+      const summary = await scoreBaseEntities({
+        pageTimings: createPageStepTimings(),
+        esClient,
+        crudClient,
+        logger,
+        writer: buildWriter(),
+        createMissingEntities: false,
+        ...baseParams,
+      });
+
+      expect(summary.alertSources).toEqual({});
+    });
+
     // Root cause of https://github.com/elastic/kibana/issues/280414.
     //
     // After an asset criticality change the flyout asks the risk engine to score
@@ -670,6 +746,111 @@ describe('score_base_entities', () => {
       expect(summary.entitiesCreated).toBe(1);
       expect(summary.entityCreationsSkipped).toBe(0);
       expect(summary.entityCreationsFailed).toBe(0);
+    });
+
+    describe('representative alert lookup', () => {
+      const MISSING_EUID = 'user:new@okta';
+
+      const scoreOneMissingEntity = async (unstampedAlertCount: number) => {
+        esClient.count = jest.fn().mockResolvedValue({ count: unstampedAlertCount });
+        const search = jest
+          .fn()
+          .mockResolvedValueOnce({
+            aggregations: { by_entity_id: { buckets: [{ key: { entity_id: MISSING_EUID } }] } },
+          })
+          .mockResolvedValueOnce({
+            aggregations: {
+              by_entity_id: {
+                buckets: [
+                  {
+                    key: MISSING_EUID,
+                    latest: { hits: { hits: [{ _source: { user: { name: 'new' } } }] } },
+                    first_seen: { value_as_string: '2026-01-01T00:00:00.000Z' },
+                  },
+                ],
+              },
+            },
+          });
+        esClient.search = search;
+        esClient.esql.query = jest.fn().mockResolvedValue({ values: [esqlRow(MISSING_EUID)] });
+        crudClient.createEntitiesFromSource = jest.fn().mockResolvedValue({
+          created: [MISSING_EUID],
+          alreadyExists: [],
+          skipped: [],
+          failed: [],
+        });
+
+        const summary = await scoreBaseEntities({
+          pageTimings: createPageStepTimings(),
+          esClient,
+          crudClient,
+          logger,
+          writer: buildWriter(),
+          createMissingEntities: true,
+          ...baseParams,
+        });
+
+        return { search, summary };
+      };
+
+      it('looks the alert up by the stored entity ID when base scoring paged by it', async () => {
+        const { search, summary } = await scoreOneMissingEntity(0);
+
+        expect(search).toHaveBeenCalledTimes(2);
+        expect(search).toHaveBeenNthCalledWith(
+          2,
+          expect.not.objectContaining({ runtime_mappings: expect.anything() }),
+          expect.anything()
+        );
+        expect(search).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            query: expect.objectContaining({
+              bool: expect.objectContaining({
+                filter: [{ terms: { 'kibana.alert.entity.id': [MISSING_EUID] } }],
+              }),
+            }),
+            aggs: {
+              by_entity_id: expect.objectContaining({
+                terms: { field: 'kibana.alert.entity.id', size: 1, include: [MISSING_EUID] },
+              }),
+            },
+          }),
+          expect.anything()
+        );
+        expect(summary.entitiesCreated).toBe(1);
+      });
+
+      it('looks the alert up by the derived entity ID when base scoring derived it', async () => {
+        const { search, summary } = await scoreOneMissingEntity(1);
+
+        expect(search).toHaveBeenCalledTimes(2);
+        expect(search).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({
+            runtime_mappings: { entity_id: expect.objectContaining({ type: 'keyword' }) },
+            query: expect.objectContaining({
+              bool: expect.objectContaining({
+                filter: [{ terms: { entity_id: [MISSING_EUID] } }],
+              }),
+            }),
+            aggs: {
+              by_entity_id: expect.objectContaining({
+                terms: { field: 'entity_id', size: 1 },
+              }),
+            },
+          }),
+          expect.anything()
+        );
+        expect(summary.entitiesCreated).toBe(1);
+      });
+
+      it('does not re-check for unstamped alerts when creating entities', async () => {
+        const { search } = await scoreOneMissingEntity(0);
+
+        expect(search).toHaveBeenCalledTimes(2);
+        expect(esClient.count).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('routes a 409 race to the entity store update path in addition to the risk index', async () => {

@@ -8,10 +8,13 @@ what they find as detection signals. The server is built with Kibana DI (`server
 `public/` holds one hidden page for the engine's developers, `/app/nightshiftDetectionDebug`. It
 calls `_tick` and `_reconcile` in the current space and shows what they return. **Set up this
 space** finds or creates the `nightshift_detection` service account as the current user and calls
-`_enable` with it; on stateful the account's role must exist first (`ensureNightshiftServiceAccountRoles`). It has no nav link
-and no gate besides the plugin being enabled, so it is deleted, with `public/` and the
-`nightshiftDetection` entry in `packages/kbn-rspack-optimizer/limits.yml`, before the plugin is
-turned on in any shipped config.
+`_enable` with it; on stateful the account's role must exist first (`ensureNightshiftServiceAccountRoles`). The header shows
+the engine's health (`/health`); **Runs** lists the space's newest run summaries through
+`GET /internal/nightshift/detection/_debug/runs` (`manage_nightshift`), and a run opens what each
+strategy did and noted. It has no nav link
+and no gate besides the plugin being enabled, so it is deleted, with `public/`, the `_debug` routes
+and the `nightshiftDetection` entry in `packages/kbn-rspack-optimizer/limits.yml`, before the plugin
+is turned on in any shipped config.
 
 ## Availability
 
@@ -24,7 +27,8 @@ Enterprise license.
 
 Server code is grouped by what it does, so a new feature adds a folder instead of growing a shared one:
 
-- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` builds what the judge reads from a signal's evidence.
+- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` runs a signal's evidence queries (once each per run, up to a cap) and builds the judge's case from them, within a size budget.
+- `server/utils/`: small helpers that more than one domain uses, one function per file, as in other Kibana plugins. A helper only one domain uses stays in that domain's folder.
 - `server/routes/<feature>/`: one folder of routes per feature, built on `BaseEngineRoute`.
 - `server/setup/bind_<feature>.ts`: the DI bindings of one feature, loaded from `server/index.ts`.
 
@@ -89,6 +93,30 @@ entries are lost, so check the stream for that run id.
 
 The stream's mapping is strict: a new field needs a mapping and a `version` bump. The judge and cost
 fields are mapped already.
+
+## Run summaries and health
+
+Every tick that does not find the engine off writes one summary to the hidden
+`.nightshift-detection_engine-run_summaries` data stream (14 days), after the run lock is released or
+refused: its status (`ok`, `partial`, `failed`, `aborted`, `busy`), how long it took, and per due
+strategy the window, the signals stored and breached, the skipped minutes, notes and error. A `busy`
+tick writes one too, so a minute another run held reads differently from a minute nothing ran, and so
+does a tick whose availability check throws, as `failed`. The counts later phases produce (outcomes,
+events, judge calls, tokens, cost) are mapped and stay empty until those phases fill them. Writing is best effort and gives up after 10 seconds, like the activity log.
+
+`GET /internal/nightshift/detection/health` (`read_nightshift`) computes the space's health from the
+last hour of summaries, the strategies' generator states and the space's service account
+(`computeHealth`, a pure function): per strategy its last run, lag (minutes behind now, less its settle
+delay), failures in a row, last error and signals in the last hour. The space reads `degraded` when a
+strategy lags more than three cadences or failed three runs in a row, `stalled` when no run ended in
+the last 7 minutes (busy ticks don't count, so a run that never ends and keeps the lock reads
+`stalled`), and `not_set_up` without a service account; `reasons` says why in words.
+
+`GET /internal/nightshift/detection/strategies` (`read_nightshift`) lists every registered strategy
+with its description, cadence and settle delay, the alerting rules it owns (read as the space's
+detection service account, so the reader needs no Alerting privilege) and its health, including what
+its last run noted. In a space that is not set up, every strategy has `rules: null` and the response
+says `rules_unavailable_reason: 'not_set_up'`.
 
 ## Running it locally
 

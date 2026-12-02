@@ -7,7 +7,11 @@
 
 import type { IUiSettingsClient, Logger } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { type InferenceConnector, InferenceConnectorType } from '@kbn/inference-common';
+import {
+  type InferenceConnector,
+  type InferenceTaskType,
+  InferenceConnectorType,
+} from '@kbn/inference-common';
 import {
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
@@ -61,7 +65,8 @@ describe('resolveModelsForFeature', () => {
     uiSettings: UiSettings = {},
     featureId = 'my_feature',
     ignoreGlobalDefault = false,
-    opts?: GetForFeatureOptions
+    opts?: GetForFeatureOptions,
+    taskType?: InferenceTaskType
   ) =>
     resolveModelsForFeature({
       getForFeature,
@@ -70,6 +75,7 @@ describe('resolveModelsForFeature', () => {
       uiSettingsClient: createUiSettingsClient(uiSettings),
       featureId,
       ignoreGlobalDefault,
+      taskType,
       opts,
       logger,
     });
@@ -225,6 +231,39 @@ describe('resolveModelsForFeature', () => {
     expect(result).toEqual({ connectors: [], warnings: [], soEntryFound: false });
   });
 
+  it('returns an empty list for a decision feature when defaultConnectorOnly is set with a default', async () => {
+    const result = await resolve(
+      { defaultConnectorId: 'default-id', defaultConnectorOnly: true },
+      'decision_feature',
+      true,
+      undefined,
+      'decision'
+    );
+
+    expect(getConnectorById).not.toHaveBeenCalled();
+    expect(getForFeature).not.toHaveBeenCalled();
+    expect(result).toEqual({ connectors: [], warnings: [], soEntryFound: false });
+  });
+
+  it('returns an empty list for a decision feature when AI is disabled', async () => {
+    getForFeature.mockResolvedValue({
+      endpoints: [inferenceConnector('decision-ep')],
+      warnings: [],
+      soEntryFound: true,
+    });
+
+    const result = await resolve(
+      { defaultConnectorId: 'NO_DEFAULT_CONNECTOR', defaultConnectorOnly: true },
+      'decision_feature',
+      true,
+      { onlyReturnConfigured: true },
+      'decision'
+    );
+
+    expect(getForFeature).not.toHaveBeenCalled();
+    expect(result).toEqual({ connectors: [], warnings: [], soEntryFound: false });
+  });
+
   it('prepends the default connector when soEntryFound is false and a default is configured', async () => {
     const recommended = inferenceConnector('rec');
     const other = inferenceConnector('other');
@@ -307,6 +346,37 @@ describe('resolveModelsForFeature', () => {
     expect(result.connectors[0]).not.toHaveProperty('parameters');
   });
 
+  it('puts the endpoint behind a stack connector alias default first when the setting holds the alias', async () => {
+    const endpoint = inferenceConnector('endpoint-id');
+    const other = inferenceConnector('other');
+    getForFeature.mockResolvedValue({ endpoints: [], warnings: [], soEntryFound: false });
+    // The endpoint is not first in the catalog, so only resolving the alias can put it first.
+    getConnectorList.mockResolvedValue([other, endpoint]);
+    // The alias `.my-alias` resolves to the inference endpoint, whose id differs from the setting.
+    getConnectorById.mockResolvedValue(endpoint);
+
+    const result = await resolve({ defaultConnectorId: '.my-alias' });
+
+    expect(getConnectorById).toHaveBeenCalledWith('.my-alias');
+    expect(result.connectors).toEqual([endpoint, other]);
+  });
+
+  it('keeps the recommended flag and parameters when the default setting is an alias of the recommended endpoint', async () => {
+    const parameters = { reasoning: { effort: 'low' as const } };
+    const endpoint = inferenceConnector('endpoint-id');
+    getForFeature.mockResolvedValue({
+      endpoints: [{ ...endpoint, parameters }],
+      warnings: [],
+      soEntryFound: false,
+    });
+    getConnectorList.mockResolvedValue([endpoint]);
+    getConnectorById.mockResolvedValue(endpoint);
+
+    const result = await resolve({ defaultConnectorId: '.my-alias' });
+
+    expect(result.connectors).toEqual([{ ...endpoint, parameters, isRecommended: true }]);
+  });
+
   it('ignores the default connector when soEntryFound is true', async () => {
     const resolved = inferenceConnector('feature-ep');
     getForFeature.mockResolvedValue({
@@ -324,6 +394,50 @@ describe('resolveModelsForFeature', () => {
       warnings: [],
       soEntryFound: true,
     });
+  });
+
+  it.each(['NO_DEFAULT_CONNECTOR', 'NO_DEFAULT_MODEL'])(
+    'does not look the default up for a saved override when the setting is the %s sentinel',
+    async (sentinel) => {
+      const resolved = inferenceConnector('feature-ep');
+      getForFeature.mockResolvedValue({
+        endpoints: [resolved],
+        warnings: [],
+        soEntryFound: true,
+      });
+      getConnectorList.mockResolvedValue([resolved]);
+
+      const result = await resolve({ defaultConnectorId: sentinel });
+
+      expect(getConnectorById).not.toHaveBeenCalled();
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(result.connectors).toEqual([resolved]);
+    }
+  );
+
+  it('does not look the default up when the setting is the NO_DEFAULT_MODEL sentinel and there is no saved override', async () => {
+    const recommended = inferenceConnector('rec');
+    getForFeature.mockResolvedValue({
+      endpoints: [recommended],
+      warnings: [],
+      soEntryFound: false,
+    });
+    getConnectorList.mockResolvedValue([recommended]);
+
+    const result = await resolve({ defaultConnectorId: 'NO_DEFAULT_MODEL' });
+
+    expect(getConnectorById).not.toHaveBeenCalled();
+    expect(result.connectors).toEqual([{ ...recommended, isRecommended: true }]);
+  });
+
+  it('returns an empty list when defaultConnectorOnly is set with the NO_DEFAULT_MODEL sentinel', async () => {
+    const result = await resolve({
+      defaultConnectorId: 'NO_DEFAULT_MODEL',
+      defaultConnectorOnly: true,
+    });
+
+    expect(getConnectorById).not.toHaveBeenCalled();
+    expect(result).toEqual({ connectors: [], warnings: [], soEntryFound: false });
   });
 
   it('returns the merged list without the default connector when its lookup fails', async () => {
