@@ -30,8 +30,8 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import {
+  AreaSeries,
   Axis,
-  BarSeries,
   Chart,
   Position,
   ScaleType,
@@ -126,6 +126,18 @@ const StatCard: FunctionComponent<{
   </EuiFlexItem>
 );
 
+const renderTrend = (value: number) => {
+  const isPositive = value > 0;
+  const isNegative = value < 0;
+  const icon = isPositive ? '↑' : isNegative ? '↓' : '→';
+  const color = isPositive ? 'success' : isNegative ? 'danger' : 'subdued';
+  return (
+    <EuiText size="s" color={color}>
+      {icon} {Math.abs(value)}%
+    </EuiText>
+  );
+};
+
 const fqsByDatasetColumns: Array<EuiBasicTableColumn<FqsByDatasetRow>> = [
   {
     field: 'dataset',
@@ -144,7 +156,7 @@ const fqsByDatasetColumns: Array<EuiBasicTableColumn<FqsByDatasetRow>> = [
   {
     field: 'fqs',
     name: i18n.translate('xpack.dataFederation.usage.fqsByDataset.fqs', {
-      defaultMessage: 'FQS consumed',
+      defaultMessage: 'FQS',
     }),
     sortable: true,
     render: formatFqs,
@@ -156,6 +168,30 @@ const fqsByDatasetColumns: Array<EuiBasicTableColumn<FqsByDatasetRow>> = [
     }),
     sortable: true,
     render: (value: number) => value.toLocaleString(),
+  },
+  {
+    field: 'cancelledCount',
+    name: i18n.translate('xpack.dataFederation.usage.fqsByDataset.cancelledCount', {
+      defaultMessage: 'Cancelled',
+    }),
+    sortable: true,
+    render: (value: number) => value.toLocaleString(),
+  },
+  {
+    field: 'avgFqsPerQuery',
+    name: i18n.translate('xpack.dataFederation.usage.fqsByDataset.avgFqsPerQuery', {
+      defaultMessage: 'Avg FQS/query',
+    }),
+    sortable: true,
+    render: (value: number) => value.toLocaleString(),
+  },
+  {
+    field: 'trend',
+    name: i18n.translate('xpack.dataFederation.usage.fqsByDataset.trend', {
+      defaultMessage: 'Trend',
+    }),
+    sortable: true,
+    render: renderTrend,
   },
 ];
 
@@ -175,9 +211,16 @@ const fqsByDataSourceColumns: Array<EuiBasicTableColumn<FqsByDataSourceRow>> = [
     sortable: true,
   },
   {
+    field: 'datasetCount',
+    name: i18n.translate('xpack.dataFederation.usage.fqsByDataSource.datasetCount', {
+      defaultMessage: 'Datasets',
+    }),
+    sortable: true,
+  },
+  {
     field: 'fqs',
     name: i18n.translate('xpack.dataFederation.usage.fqsByDataSource.fqs', {
-      defaultMessage: 'FQS consumed',
+      defaultMessage: 'FQS',
     }),
     sortable: true,
     render: formatFqs,
@@ -191,11 +234,20 @@ const fqsByDataSourceColumns: Array<EuiBasicTableColumn<FqsByDataSourceRow>> = [
     render: (value: number) => value.toLocaleString(),
   },
   {
-    field: 'datasetCount',
-    name: i18n.translate('xpack.dataFederation.usage.fqsByDataSource.datasetCount', {
-      defaultMessage: 'Datasets',
+    field: 'cancelledCount',
+    name: i18n.translate('xpack.dataFederation.usage.fqsByDataSource.cancelledCount', {
+      defaultMessage: 'Cancelled',
     }),
     sortable: true,
+    render: (value: number) => value.toLocaleString(),
+  },
+  {
+    field: 'trend',
+    name: i18n.translate('xpack.dataFederation.usage.fqsByDataSource.trend', {
+      defaultMessage: 'Trend',
+    }),
+    sortable: true,
+    render: renderTrend,
   },
 ];
 
@@ -253,8 +305,8 @@ const topQueriesColumns: Array<EuiBasicTableColumn<TopQueryRow>> = [
   },
   {
     field: 'executedAt',
-    name: i18n.translate('xpack.dataFederation.usage.topQueries.executedAt', {
-      defaultMessage: 'Executed at',
+    name: i18n.translate('xpack.dataFederation.usage.topQueries.lastRun', {
+      defaultMessage: 'Last run',
     }),
     sortable: true,
     render: (value: string) => new Date(value).toLocaleString(),
@@ -403,9 +455,10 @@ export const UsageStatisticsPage: FunctionComponent = () => {
 
       {/* Summary stats — row 2 */}
       <EuiFlexGroup gutterSize="m">
-        <StatCard label="Unique datasets" stat={summary.uniqueDatasets} />
-        <StatCard label="Unique data sources" stat={summary.uniqueDataSources} />
-        <StatCard label="New datasets & sources" stat={summary.newItems} />
+        <StatCard label="New data sources added" stat={summary.newDataSources} />
+        <StatCard label="Unique data sources (≥1 query)" stat={summary.uniqueDataSources} />
+        <StatCard label="New datasets added" stat={summary.newDatasets} />
+        <StatCard label="Unique datasets (≥1 query)" stat={summary.uniqueDatasets} />
       </EuiFlexGroup>
 
       <EuiSpacer size="l" />
@@ -500,7 +553,7 @@ export const UsageStatisticsPage: FunctionComponent = () => {
             ticks={5}
             tickFormat={(value) => Number(value).toLocaleString()}
           />
-          <BarSeries
+          <AreaSeries
             id="trend"
             name={TREND_METRIC_LABELS[selectedMetric]}
             color={euiTheme.colors.vis.euiColorVis0}
@@ -509,7 +562,6 @@ export const UsageStatisticsPage: FunctionComponent = () => {
             xAccessor="timestamp"
             yAccessors={['value']}
             data={trendData}
-            enableHistogramMode
           />
         </Chart>
       </EuiPanel>

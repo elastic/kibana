@@ -43,9 +43,10 @@ export interface UsageSummaryStats {
   totalFqs: StatValue;
   totalQueries: StatValue;
   cancelledQueries: StatValue;
-  uniqueDatasets: StatValue;
+  newDataSources: StatValue;
   uniqueDataSources: StatValue;
-  newItems: StatValue;
+  newDatasets: StatValue;
+  uniqueDatasets: StatValue;
 }
 
 export interface TrendDataPoint {
@@ -58,14 +59,19 @@ export interface FqsByDatasetRow {
   dataSource: string;
   fqs: number;
   queryCount: number;
+  cancelledCount: number;
+  avgFqsPerQuery: number;
+  trend: number;
 }
 
 export interface FqsByDataSourceRow {
   dataSource: string;
   type: string;
+  datasetCount: number;
   fqs: number;
   queryCount: number;
-  datasetCount: number;
+  cancelledCount: number;
+  trend: number;
 }
 
 export interface TopQueryRow {
@@ -171,9 +177,10 @@ export const generateSummary = (start: string, end: string, filter = ''): UsageS
     totalFqs: makeStat(12400, 5000),
     totalQueries: makeStat(850, 400),
     cancelledQueries: makeStat(23, 15),
-    uniqueDatasets: makeStat(6, 3),
+    newDataSources: makeStat(2, 2),
     uniqueDataSources: makeStat(3, 2),
-    newItems: makeStat(2, 2),
+    newDatasets: makeStat(3, 3),
+    uniqueDatasets: makeStat(6, 3),
   };
 };
 
@@ -207,25 +214,37 @@ export const generateFqsByDataset = (start: string, end: string): FqsByDatasetRo
   const seed = hashString(`${start}-${end}-fqs-dataset`);
   const rng = createRng(seed);
 
-  return DATASETS.map((dataset) => ({
-    dataset,
-    dataSource: DATA_SOURCES[randomInt(rng, 0, DATA_SOURCES.length - 1)].name,
-    fqs: randomInt(rng, 200, 5000),
-    queryCount: randomInt(rng, 10, 300),
-  })).sort((a, b) => b.fqs - a.fqs);
+  return DATASETS.map((dataset) => {
+    const fqs = randomInt(rng, 200, 5000);
+    const queryCount = randomInt(rng, 10, 300);
+    return {
+      dataset,
+      dataSource: DATA_SOURCES[randomInt(rng, 0, DATA_SOURCES.length - 1)].name,
+      fqs,
+      queryCount,
+      cancelledCount: randomInt(rng, 0, Math.max(1, Math.round(queryCount * 0.15))),
+      avgFqsPerQuery: Math.round((fqs / queryCount) * 10) / 10,
+      trend: Math.round((rng() * 50 - 15) * 10) / 10,
+    };
+  }).sort((a, b) => b.fqs - a.fqs);
 };
 
 export const generateFqsByDataSource = (start: string, end: string): FqsByDataSourceRow[] => {
   const seed = hashString(`${start}-${end}-fqs-datasource`);
   const rng = createRng(seed);
 
-  return DATA_SOURCES.map(({ name, type }) => ({
-    dataSource: name,
-    type,
-    fqs: randomInt(rng, 1000, 15000),
-    queryCount: randomInt(rng, 50, 800),
-    datasetCount: randomInt(rng, 1, 5),
-  })).sort((a, b) => b.fqs - a.fqs);
+  return DATA_SOURCES.map(({ name, type }) => {
+    const queryCount = randomInt(rng, 50, 800);
+    return {
+      dataSource: name,
+      type,
+      datasetCount: randomInt(rng, 1, 5),
+      fqs: randomInt(rng, 1000, 15000),
+      queryCount,
+      cancelledCount: randomInt(rng, 0, Math.max(1, Math.round(queryCount * 0.12))),
+      trend: Math.round((rng() * 40 - 10) * 10) / 10,
+    };
+  }).sort((a, b) => b.fqs - a.fqs);
 };
 
 export const generateTopQueries = (start: string, end: string): TopQueryRow[] => {
@@ -235,13 +254,15 @@ export const generateTopQueries = (start: string, end: string): TopQueryRow[] =>
   const now = Date.now();
   const dayMs = 24 * 60 * 60 * 1000;
 
-  return SAMPLE_QUERIES.map((query, i) => ({
-    rank: i + 1,
+  return SAMPLE_QUERIES.map((query) => ({
+    rank: 0,
     query,
     dataset: DATASETS[randomInt(rng, 0, DATASETS.length - 1)],
     dataSource: DATA_SOURCES[randomInt(rng, 0, DATA_SOURCES.length - 1)].name,
     user: USERS[randomInt(rng, 0, USERS.length - 1)],
     fqs: randomInt(rng, 100, 3000),
     executedAt: new Date(now - randomInt(rng, 0, dayMs)).toISOString(),
-  })).sort((a, b) => b.fqs - a.fqs);
+  }))
+    .sort((a, b) => b.fqs - a.fqs)
+    .map((row, i) => ({ ...row, rank: i + 1 }));
 };

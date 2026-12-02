@@ -14,7 +14,7 @@ import { useController, useFormContext, useFormState, useWatch } from 'react-hoo
 
 import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { InferSchemaToggle } from './infer_schema_toggle';
-import { MappingHeader } from './mapping_header';
+import { MappingHeader, type PreviewMode } from './mapping_header';
 import { TimeseriesDataSection } from './timeseries_data_section';
 import type { DataFederationKibanaServices } from '../../types';
 import { MappingEditor, type MappingEditorValue } from './mapping_editor';
@@ -38,6 +38,7 @@ export function StepMapping() {
   const schemaResolutionIsValid = useWatch({ control, name: 'ui.schemaResolutionIsValid' });
   const datasetFormat = useWatch({ control, name: 'settings.format' }) as string;
   const [hasAttemptedValidation, setHasAttemptedValidation] = useState(false);
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('inline');
 
   const setMappings = useCallback(
     (next: SetStateAction<MappingEditorValue>) => {
@@ -198,7 +199,11 @@ export function StepMapping() {
 
   return (
     <div data-test-subj="createDatasetWizardMappingStep">
-      <MappingHeader docLinks={docLinks} />
+      <MappingHeader
+        docLinks={docLinks}
+        previewMode={previewMode}
+        onPreviewModeChange={setPreviewMode}
+      />
 
       <div data-test-subj="createDatasetWizardMappedFields">
         <EuiSpacer size="xl" />
@@ -219,6 +224,7 @@ export function StepMapping() {
           onChange={onEditorChange}
           reservedFieldNames={isTimeseriesEnabled ? [TIMESTAMP_LOGICAL_FIELD_NAME] : undefined}
           datasetFormat={datasetFormat}
+          previewMode={previewMode}
         />
         {mappingStepErrors.length > 0 ? (
           <>
