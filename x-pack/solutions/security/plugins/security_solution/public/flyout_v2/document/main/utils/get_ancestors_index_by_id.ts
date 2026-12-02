@@ -55,7 +55,7 @@ const toValues = (value?: string | string[]): string[] =>
  */
 export const getAncestorsIndexPatternById = (
   hit: DataTableRecord,
-  documentIndex: string,
+  documentIndex: string
 ): Record<string, string> => {
   const ruleType = getFieldValue(hit, ALERT_RULE_TYPE);
   if (ruleType === 'threshold') {
@@ -69,7 +69,7 @@ export const getAncestorsIndexPatternById = (
     const ids = toValues(ancestor.id);
     const indices = [
       ...new Set(
-        toValues(ancestor.index).map((index) => getNonLocalQualifiedIndex(index, documentIndex)),
+        toValues(ancestor.index).map((index) => getNonLocalQualifiedIndex(index, documentIndex))
       ),
     ];
     // Entries missing an id or an index are skipped: the value renders as plain text.
