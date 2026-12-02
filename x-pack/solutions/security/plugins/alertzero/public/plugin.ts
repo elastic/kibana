@@ -55,15 +55,12 @@ const APP_TITLE = i18n.translate('xpack.alertzero.appTitle', {
   defaultMessage: 'AlertZero',
 });
 
-export class AlertZeroPublicPlugin
-  implements
-    Plugin<
-      AlertZeroPublicSetup,
-      AlertZeroPublicStart,
-      AlertZeroSetupDependencies,
-      AlertZeroStartDependencies
-    >
-{
+export class AlertZeroPublicPlugin implements Plugin<
+  AlertZeroPublicSetup,
+  AlertZeroPublicStart,
+  AlertZeroSetupDependencies,
+  AlertZeroStartDependencies
+> {
   private readonly config: AlertZeroClientConfig;
   private readonly isServerless: boolean;
   private readonly serverlessTierAvailable$ = new BehaviorSubject(false);
@@ -113,13 +110,13 @@ export class AlertZeroPublicPlugin
       title: APP_TITLE,
       appRoute: ALERTZERO_APP_PATH,
       category: DEFAULT_APP_CATEGORIES.security,
-      euiIconType: 'securitySignalDetected',
+      euiIconType: 'productAlertZero',
       // Inaccessible until the per-space setting is on. Core then empties `visibleIn` and
       // `deepLinks` for us, which is what removes the AlertZero nodes from the Security
       // navigation tree — those trees hold no check of their own.
       status: AppStatus.inaccessible,
+      // Not `classicSideNav`: the Classic nav lists AlertZero's pages as deep links (see `getAlertZeroDeepLinks`).
       visibleIn: ['projectSideNav', 'globalSearch'],
-      order: 101,
       // Initial deep links without capability filtering — capabilities are not available at
       // setup. `start()` emits an update via appUpdater$ once capabilities are known.
       deepLinks: getAlertZeroDeepLinks(),

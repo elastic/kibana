@@ -8,6 +8,10 @@
 import { notFound } from '@hapi/boom';
 import { z } from '@kbn/zod/v4';
 import { symptomTreeId } from '@kbn/nightshift-decision-trees';
+import {
+  getDecisionTreeNotFoundMessage,
+  getDecisionTreesNotEnabledMessage,
+} from './error_messages';
 import { MAX_KEYWORD_LENGTH } from '../../common';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 
@@ -27,11 +31,11 @@ export const getDecisionTreeRoute = createNightshiftInvestigationsServerRoute({
     }),
   }),
   handler: async ({ request, params, getDecisionTreeStore, isDecisionTreesEnabled }) => {
-    if (!isDecisionTreesEnabled()) throw notFound('Decision trees are not enabled');
+    if (!isDecisionTreesEnabled()) throw notFound(getDecisionTreesNotEnabledMessage());
 
     const tree = await getDecisionTreeStore(request).get(symptomTreeId(params.path.symptom));
     if (!tree) {
-      throw notFound(`Decision tree ${params.path.symptom} was not found`);
+      throw notFound(getDecisionTreeNotFoundMessage(params.path.symptom));
     }
     return { tree };
   },

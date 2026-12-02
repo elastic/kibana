@@ -24,3 +24,8 @@ export const NAV_WATCHES = i18n.translate('xpack.alertzero.chrome.nav.watches', 
 export const NAV_HUNT_LIBRARY = i18n.translate('xpack.alertzero.chrome.nav.huntLibrary', {
   defaultMessage: 'Hunt library',
 });
+
+export const SECURITY_BREADCRUMB = i18n.translate(
+  'xpack.alertzero.chrome.breadcrumbs.securityLabel',
+  { defaultMessage: 'Security' }
+);
