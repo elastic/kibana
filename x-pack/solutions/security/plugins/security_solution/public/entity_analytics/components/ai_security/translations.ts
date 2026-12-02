@@ -298,10 +298,11 @@ export const SESSIONS_LOAD_ERROR = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.loadError',
   { defaultMessage: 'Sessions could not be loaded' }
 );
-export const SESSIONS_SHOWN = (count: number) =>
+export const SESSIONS_SHOWN = (total: number, withAlert: number) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessions.shown', {
-    defaultMessage: '{count, plural, one {# session} other {# sessions}} with alerts',
-    values: { count },
+    defaultMessage:
+      '{total, plural, one {# session} other {# sessions}}, {withAlert} with an alert',
+    values: { total, withAlert },
   });
 export const COLUMN_STARTED = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.sessions.columns.started',

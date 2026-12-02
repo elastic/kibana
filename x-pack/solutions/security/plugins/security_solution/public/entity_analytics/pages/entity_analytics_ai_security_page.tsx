@@ -246,7 +246,10 @@ export const EntityAnalyticsAiSecurityPage = () => {
               {SESSIONS_DESCRIPTION}
             </EuiText>
             <EuiText size="xs" color="subdued" data-test-subj="aiSecuritySessionsShown">
-              {SESSIONS_SHOWN(sessionRows.length)}
+              {SESSIONS_SHOWN(
+                sessionRows.length,
+                sessionRows.filter(({ detection }) => !!detection).length
+              )}
             </EuiText>
             <EuiSpacer size="s" />
             <SessionsTable

@@ -231,6 +231,9 @@ describe('EntityAnalyticsAiSecurityPage', () => {
     expect(screen.getByTestId('aiSecuritySessionsDescription')).toHaveTextContent(
       'Every session in the last 30 days'
     );
+    expect(screen.getByTestId('aiSecuritySessionsShown')).toHaveTextContent(
+      '1 session, 1 with an alert'
+    );
     expect(screen.getByTestId('aiSecuritySessionsWhy')).toHaveTextContent(
       'Permission Mode Changed to Bypass'
     );
@@ -249,6 +252,9 @@ describe('EntityAnalyticsAiSecurityPage', () => {
   it('lists a session no alert fired in, and says so', () => {
     (useSessionAlerts as jest.Mock).mockReturnValue({ data: [] });
     renderPage({ tab: 'sessions' });
+    expect(screen.getByTestId('aiSecuritySessionsShown')).toHaveTextContent(
+      '1 session, 0 with an alert'
+    );
     expect(screen.getByTestId('aiSecuritySessionsRow-s1')).toHaveTextContent(
       'No alert fired in this session'
     );
