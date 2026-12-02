@@ -29,6 +29,10 @@ export const mainTranslations = {
     defaultMessage: 'Quickstart',
   }),
 
+  usageLink: i18n.translate('xpack.dataFederation.usageLink', {
+    defaultMessage: 'Usage stats',
+  }),
+
   columns: {
     dataSources: {
       name: i18n.translate('xpack.dataFederation.table.columnName', {

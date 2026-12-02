@@ -6,28 +6,67 @@
  */
 
 import React from 'react';
-import { EuiLink, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
+import {
+  EuiButtonGroup,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLink,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';
 
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 
+export type PreviewMode = 'inline' | 'flyout';
+
 export interface MappingHeaderProps {
   docLinks: DocLinksStart;
+  previewMode: PreviewMode;
+  onPreviewModeChange: (mode: PreviewMode) => void;
 }
 
-export function MappingHeader({ docLinks }: MappingHeaderProps) {
+const PREVIEW_MODE_OPTIONS = [
+  {
+    id: 'inline' as const,
+    label: 'Inline',
+    iconType: 'alignRight',
+  },
+  {
+    id: 'flyout' as const,
+    label: 'Flyout',
+    iconType: 'menuRight',
+  },
+];
+
+export function MappingHeader({ docLinks, previewMode, onPreviewModeChange }: MappingHeaderProps) {
   const datasetMappingsDocLink = docLinks.links.dataFederation.datasetMappings;
 
   return (
     <>
-      <EuiTitle size="m">
-        <h3>
-          {i18n.translate('xpack.dataFederation.createDatasetWizard.schemaMappingsTitle', {
-            defaultMessage: 'Schema',
-          })}
-        </h3>
-      </EuiTitle>
+      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiTitle size="m">
+            <h3>
+              {i18n.translate('xpack.dataFederation.createDatasetWizard.schemaMappingsTitle', {
+                defaultMessage: 'Schema',
+              })}
+            </h3>
+          </EuiTitle>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButtonGroup
+            legend="Preview layout"
+            buttonSize="compressed"
+            options={PREVIEW_MODE_OPTIONS}
+            idSelected={previewMode}
+            onChange={(id) => onPreviewModeChange(id as PreviewMode)}
+            data-test-subj="dataFederationPreviewModeToggle"
+          />
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiSpacer size="s" />
       <EuiText size="s" color="subdued">
         <p>
