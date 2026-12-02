@@ -22,6 +22,9 @@ const visit = (page: string | null, offsetMs: number): SessionPageVisit => ({
   clickCount: 0,
   errorCount: 0,
   frustrationCount: 0,
+  requestCount: 0,
+  failedRequestCount: 0,
+  transferSize: 0,
   webVitals: emptyWebVitals(),
   load: null,
 });
