@@ -117,7 +117,7 @@ const queueCpmOperation = async (
   return { accountId, queued: true };
 };
 
-/** The account fields addAccount returns; anything else the API echoes, such as the secret, is left out. */
+/** The account fields addAccount returns; anything else the API returns is left out. */
 const NEW_ACCOUNT_FIELDS = [
   'id',
   'name',
@@ -387,13 +387,12 @@ export const Idira: ConnectorSpec = {
     },
 
     addAccount: {
-      // Not offered to agents: it stores a credential in the vault, and a tool call would put the
-      // initial secret in the conversation. The secret is passed straight to Privilege Cloud and
-      // never logged or returned; it is redacted from errors.
+      // Not offered to agents: it adds an account that the CPM then manages. It sends no
+      // credential: a workflow step stores its input with the execution.
       isTool: false,
       scope: 'write',
       description:
-        'Onboard a privileged account into a safe so the vault stores and the CPM manages its credential. safeName and platformId are required; address, userName, name, secretType, secret (initial credential, passed straight to Privilege Cloud and never stored, logged or returned by the connector), platformAccountProperties and secretManagement are optional. Returns the id, name, address, userName, platformId, safeName, secretType, platformAccountProperties, secretManagement and createdTime of the new account, never the secret. Fails with "Already exists" when the account is already in the safe. Needs Add accounts on the safe (and Update account properties when setting properties).',
+        'Onboard a privileged account into a safe so the vault stores and the CPM manages its credential. safeName and platformId are required; address, userName, name, platformAccountProperties and secretManagement are optional. No credential is sent: have the CPM set one afterwards, for example with reconcileAccountCredentials when the platform has a reconcile account. Returns the id, name, address, userName, platformId, safeName, secretType, platformAccountProperties, secretManagement and createdTime of the new account. Fails with "Already exists" when the account is already in the safe. Needs Add accounts on the safe (and Update account properties when setting properties).',
       input: AddAccountInputSchema,
       handler: async (ctx, input: AddAccountInput) => {
         const account = await idiraRecord(
@@ -405,7 +404,6 @@ export const Idira: ConnectorSpec = {
             permission: 'the Add accounts permission on the safe',
             target: `safe ${input.safeName} or platform ${input.platformId}`,
             conflictTarget: describeNewAccount(input),
-            redact: [input.secret],
           },
           'the new account record'
         );

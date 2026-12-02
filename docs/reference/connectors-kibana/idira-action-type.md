@@ -113,12 +113,10 @@ Account IDs look like `12_3` and come from `listAccounts`. Safe names come from 
     - `limit` (optional): The most activities to return, from 1 to 1000. Defaults to 100.
 
 `addAccount`
-:   Add a privileged account to a safe. Returns the new account's `id`, `name`, `address`, `userName`, `platformId`, `safeName`, `secretType`, `platformAccountProperties`, `secretManagement`, and `createdTime`, never the secret. When the account is already in the safe, the action fails with an `Already exists` error that names the account and the safe.
+:   Add a privileged account to a safe. Returns the new account's `id`, `name`, `address`, `userName`, `platformId`, `safeName`, `secretType`, `platformAccountProperties`, `secretManagement`, and `createdTime`. The connector doesn't send a credential: to set one, have the CPM reconcile the account with `reconcileAccountCredentials` when its platform has a reconcile account. When the account is already in the safe, the action fails with an `Already exists` error that names the account and the safe.
     - `safeName` (required): The safe, at most 28 characters. Safe names can't contain `\ / : * < > " . | ? % & +`.
     - `platformId` (required): The platform that manages the account.
     - `address`, `userName`, `name` (optional): The target address, the account's user name, and the account name in the vault. The vault generates a name when you omit it.
-    - `secretType` (optional): `password` or `key`.
-    - `secret` (optional): The initial credential: a password, or an SSH private key when `secretType` is `key`. Take the value from a secret source, such as a secrets manager, never from alert data or chat. The connector passes it straight to Privilege Cloud: it never logs or returns it, and removes it from error messages. In a workflow, the step's input, including `secret`, is stored with the workflow execution.
     - `platformAccountProperties` (optional): Platform properties as string values, for example `{"LogonDomain": "corp"}`.
     - `secretManagement` (optional): `automaticManagementEnabled` and `manualManagementReason`.
 
@@ -226,7 +224,7 @@ The vault user actions take a numeric user ID. To find it from the user name tha
 - When Privilege Cloud rate-limits a request (HTTP 429), the action fails with an error that gives the `Retry-After` wait when Privilege Cloud sends one. Run the action again after that wait. The connector doesn't retry any request.
 - Each request times out after 30 seconds, or after the {{kib}} Actions timeout (`xpack.actions.responseTimeout`) when that's shorter.
 - When a request that changes data times out, loses its connection, or gets HTTP 500 or higher, Privilege Cloud might have applied the change, and the error says so. To avoid queuing a rotation twice, check the current state before you run the action again. For example, use `getAccountDetails` after a credential operation, or `listSafeMembers` after a membership change. An error for a request that was never sent doesn't carry that note. This happens, for example, when the host isn't in `xpack.actions.allowedHosts`, the TLS handshake fails, or the host name doesn't resolve.
-- A response larger than `xpack.actions.maxResponseContentLength` (1 MB by default) fails with an error that says so. Request a smaller page with `limit`, narrow the search, or raise the setting.
+- A response larger than the response size limit fails with an error that says so. In a workflow the limit is the step's `max-step-size`, otherwise `xpack.actions.maxResponseContentLength` (1 MB by default). Request a smaller page with `limit`, narrow the search, or raise the limit.
 - An HTTP 403 error names the permission that the action needs.
-- When Privilege Cloud answers with something an action doesn't expect, such as an HTML sign-in page, the action fails and the error quotes what came back. For `addAccount` and `setAccountPassword`, which send a secret, the error doesn't quote the answer. An empty list is a valid answer and returns no items.
+- When Privilege Cloud answers with something an action doesn't expect, such as an HTML sign-in page, the action fails and the error quotes what came back. For `setAccountPassword`, which sends a secret, the error doesn't quote the answer. An empty list is a valid answer and returns no items.
 - The connector removes leading and trailing spaces from text inputs such as `search`, `filter`, `sort`, and `userName` before it checks them. A value of only spaces counts as not set.

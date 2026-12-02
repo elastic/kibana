@@ -162,12 +162,17 @@ const wasNotSent = (error: unknown): boolean => {
 const MAY_HAVE_APPLIED_TEXT =
   'Privilege Cloud may have applied the change: check the current state before you run the action again.';
 
-/** Axios stops reading a response at xpack.actions.maxResponseContentLength with this message. */
-const isResponseTooLarge = (error: unknown): boolean =>
-  error instanceof Error && /maxContentLength size of .* exceeded/i.test(error.message);
+/**
+ * The Axios text for a response cut at the response size limit, for example "maxContentLength size
+ * of 1048576 exceeded". The message keeps it: Workflows reads it to report the step's own limit.
+ */
+const responseTooLargeText = (error: unknown): string | undefined =>
+  error instanceof Error
+    ? /maxContentLength size of \d+ exceeded/.exec(error.message)?.[0]
+    : undefined;
 
 const RESPONSE_TOO_LARGE_TEXT =
-  'The response is larger than the xpack.actions.maxResponseContentLength setting allows. Request a smaller page with a lower limit (or narrow the search), or raise the setting.';
+  "The response is larger than the response size limit: the step's max-step-size in a workflow, otherwise the xpack.actions.maxResponseContentLength setting. Request a smaller page with a lower limit (or narrow the search), or raise the limit.";
 
 /** Seconds (or an HTTP date) from a Retry-After header, as milliseconds. */
 export const parseRetryAfter = (value: unknown): number | undefined => {
@@ -257,8 +262,11 @@ const NOT_QUOTED_TEXT =
 export const formatIdiraError = (error: unknown, options: IdiraRequestOptions): IdiraApiError => {
   const label = `${options.method.toUpperCase()} ${API_BASE_PATH}${options.path}`;
   const isWrite = options.method.toUpperCase() !== 'GET';
-  if (isResponseTooLarge(error)) {
-    return new IdiraApiError(`Privilege Cloud request ${label} failed. ${RESPONSE_TOO_LARGE_TEXT}`);
+  const tooLarge = responseTooLargeText(error);
+  if (tooLarge) {
+    return new IdiraApiError(
+      `Privilege Cloud request ${label} failed (${tooLarge}). ${RESPONSE_TOO_LARGE_TEXT}`
+    );
   }
   if (!isAxiosError(error) || !error.response) {
     const reason = withoutShortSecrets(

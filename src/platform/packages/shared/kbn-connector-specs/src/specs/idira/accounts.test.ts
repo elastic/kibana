@@ -276,19 +276,12 @@ describe('Idira Privilege Cloud connector', () => {
   describe('addAccount', () => {
     const required = { safeName: 'SOC-Servers', platformId: 'UnixSSHKeys' };
 
-    it('accepts an SSH private key as the secret', () => {
-      const sshKey = `-----BEGIN OPENSSH PRIVATE KEY-----\n${'A'.repeat(
-        3300
-      )}\n-----END OPENSSH PRIVATE KEY-----`;
-      expect(
-        AddAccountInputSchema.safeParse({ ...required, secretType: 'key', secret: sshKey }).success
-      ).toBe(true);
-      expect(
-        AddAccountInputSchema.safeParse({ ...required, secret: 'a'.repeat(16_384) }).success
-      ).toBe(true);
-      expect(
-        AddAccountInputSchema.safeParse({ ...required, secret: 'a'.repeat(16_385) }).success
-      ).toBe(false);
+    it('never sends a credential, even when the input carries one', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValue({ status: 201, data: ACCOUNT });
+
+      await run('addAccount', ctx, { ...required, secretType: 'key', secret: 'Initial-Canary-1' });
+      expect(sent(request).data).toEqual(required);
     });
 
     it.each(['Operating System-UnixSSH-db01', 'db01_svc'])(
@@ -321,8 +314,6 @@ describe('Idira Privilege Cloud connector', () => {
         platformId: 'WinServerLocal',
         address: '10.0.0.5',
         userName: 'svc-backup',
-        secretType: 'password',
-        secret: 'Initial-Canary-1',
         platformAccountProperties: { LogonDomain: 'corp' },
         secretManagement: { automaticManagementEnabled: true },
       };
@@ -335,7 +326,6 @@ describe('Idira Privilege Cloud connector', () => {
         data: input,
       });
       expect(result).toEqual(ACCOUNT);
-      expect(JSON.stringify(result)).not.toContain('Initial-Canary-1');
     });
 
     it('fails with "Already exists" on a 409', async () => {
@@ -391,7 +381,6 @@ describe('Idira Privilege Cloud connector', () => {
       [{ safeName: 'x'.repeat(29), platformId: 'P' }, false],
       [{ platformId: 'P' }, false],
       [{ safeName: 'S' }, false],
-      [{ safeName: 'S', platformId: 'P', secretType: 'certificate' }, false],
       [{ safeName: 'S', platformId: 'P', address: 'a'.repeat(256) }, false],
       [{ safeName: 'S', platformId: 'P', userName: 'u'.repeat(128) }, true],
       [{ safeName: 'S', platformId: 'P', userName: 'u'.repeat(129) }, false],
@@ -403,7 +392,6 @@ describe('Idira Privilege Cloud connector', () => {
         { safeName: 'S', platformId: 'P', platformAccountProperties: { k: 'v'.repeat(1001) } },
         false,
       ],
-      [{ safeName: 'S', platformId: 'P', secret: 's'.repeat(16_385) }, false],
       [
         {
           safeName: 'S',

@@ -8,7 +8,7 @@
  */
 
 import { AccountIdInputSchema } from './types';
-import { createContext, httpError, run, ACCOUNT } from './test_helpers';
+import { createContext, run, ACCOUNT } from './test_helpers';
 
 /** A 2xx answer whose body is not the record an action returns is an error, never a success. */
 describe('Idira Privilege Cloud connector', () => {
@@ -36,24 +36,12 @@ describe('Idira Privilege Cloud connector', () => {
 
   describe('addAccount response body', () => {
     it.each([
-      [201, '<html><title>Portal</title></html>', undefined, 'an HTML page titled "Portal"'],
-      [201, '', undefined, 'an empty body'],
-      [200, { safeName: 'SOC-Servers' }, undefined, 'a JSON body without the id'],
-      [
-        201,
-        '<html><title>Portal</title></html>',
-        'Initial-Canary-1',
-        'an unexpected body (not quoted, because the request carried a secret)',
-      ],
-      [
-        200,
-        { safeName: 'SOC-Servers' },
-        'Initial-Canary-1',
-        'an unexpected body (not quoted, because the request carried a secret)',
-      ],
+      [201, '<html><title>Portal</title></html>', 'an HTML page titled "Portal"'],
+      [201, '', 'an empty body'],
+      [200, { safeName: 'SOC-Servers' }, 'a JSON body without the id'],
     ])(
-      'does not report an account for HTTP %s with a body that is not an account record (%j, secret %p)',
-      async (status, data, secret, described) => {
+      'does not report an account for HTTP %s with a body that is not an account record (%j)',
+      async (status, data, described) => {
         const { ctx, request } = createContext();
         request.mockResolvedValue({ status, data });
 
@@ -61,7 +49,6 @@ describe('Idira Privilege Cloud connector', () => {
           run('addAccount', ctx, {
             safeName: 'SOC-Servers',
             platformId: 'WinServerLocal',
-            ...(secret ? { secret } : {}),
           })
         ).rejects.toThrow(
           `Privilege Cloud answered POST /PasswordVault/API/Accounts with HTTP ${status} and ${described} instead of the new account record`
@@ -270,44 +257,18 @@ describe('Idira Privilege Cloud connector', () => {
       }
     );
 
-    it.each([404, 409])(
-      'addAccount keeps a secret that equals an account field out of a %s error',
-      async (status) => {
-        const { ctx, request } = createContext();
-        request.mockRejectedValue(httpError(status, { ErrorMessage: 'x' }));
-        const secret = 'Legacy-Account-7';
-
-        const error = (await run('addAccount', ctx, {
-          safeName: 'SOC-Servers',
-          platformId: 'WinServerLocal',
-          name: secret,
-          userName: secret,
-          secret,
-        }).catch((e: Error) => e)) as Error;
-        expect(error.message).not.toContain(secret);
-        if (status === 409) {
-          // The 409 names the account, which here equals the secret.
-          expect(error.message).toContain(
-            'Already exists: the account [REDACTED] in safe SOC-Servers'
-          );
-        }
-      }
-    );
-
-    it('addAccount never returns a secret that Privilege Cloud echoes in the new account record', async () => {
+    it('addAccount returns only the account fields of the new account record', async () => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({
         status: 201,
-        data: { ...ACCOUNT, secret: 'Initial-Canary-1', password: 'Initial-Canary-1' },
+        data: { ...ACCOUNT, password: 'Echoed-Value-1' },
       });
 
       const result = await run('addAccount', ctx, {
         safeName: 'SOC-Servers',
         platformId: 'WinServerLocal',
-        secret: 'Initial-Canary-1',
       });
       expect(result).toEqual(ACCOUNT);
-      expect(JSON.stringify(result)).not.toContain('Initial-Canary-1');
     });
   });
 });

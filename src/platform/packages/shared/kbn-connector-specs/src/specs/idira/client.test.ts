@@ -466,7 +466,7 @@ describe('Idira client', () => {
       const error = await idiraRequest(ctx, get({ path: '/Accounts' })).catch((e) => e);
       expect(error).toBeInstanceOf(IdiraApiError);
       expect(error.message).toBe(
-        'Privilege Cloud request GET /PasswordVault/API/Accounts failed. The response is larger than the xpack.actions.maxResponseContentLength setting allows. Request a smaller page with a lower limit (or narrow the search), or raise the setting.'
+        "Privilege Cloud request GET /PasswordVault/API/Accounts failed (maxContentLength size of 1048576 exceeded). The response is larger than the response size limit: the step's max-step-size in a workflow, otherwise the xpack.actions.maxResponseContentLength setting. Request a smaller page with a lower limit (or narrow the search), or raise the limit."
       );
       expect(request).toHaveBeenCalledTimes(1);
     });

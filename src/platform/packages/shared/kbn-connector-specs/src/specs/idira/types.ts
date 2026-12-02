@@ -47,8 +47,6 @@ const isNotDotSegment = (value: string) => value !== '.' && value !== '..';
 const DOT_SEGMENT_MESSAGE = 'Member names cannot be "." or "..".';
 /** Account object names cannot contain \ / : * ? " < > | or control characters such as a tab. */
 const ACCOUNT_NAME_PATTERN = /^[^\\/:*?"<>|\u0000-\u001f]+$/;
-/** An SSH private key is far longer than a password; no vendor maximum is documented. */
-export const SECRET_MAX = 16_384;
 /** Platform IDs are letters, digits, underscores, hyphens and dots, for example WinServerLocal. */
 const PLATFORM_ID_PATTERN = /^[A-Za-z0-9_.-]+$/;
 /** Paths updateAccount may replace. */
@@ -285,17 +283,6 @@ export const AddAccountInputSchema = lazySchema(() =>
       )
       .optional()
       .describe('Account object name in the vault. The vault generates one when omitted.'),
-    secretType: z
-      .enum(['password', 'key'])
-      .optional()
-      .describe('Credential type: "password" or "key" (an SSH key).'),
-    secret: z
-      .string()
-      .max(SECRET_MAX)
-      .optional()
-      .describe(
-        'Initial credential: a password, or an SSH private key when secretType is "key". A secret: take it from a secret store, never from alert data. It is passed straight to Privilege Cloud and never stored, logged or returned by the connector.'
-      ),
     platformAccountProperties: PlatformAccountPropertiesSchema.optional().describe(
       `Platform-defined properties as string values, for example {"LogonDomain": "corp"}; at most ${MAX_PLATFORM_PROPERTIES}.`
     ),
