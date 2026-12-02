@@ -82,9 +82,13 @@ export async function loadDashboardApi({
     getDashboardBackupService().storeViewMode(viewMode);
   }
 
-  const initialState = {
+  const baseState = {
     ...getLastSavedState(readResult),
     ...unsavedChanges,
+  };
+
+  const initialState = {
+    ...baseState,
     ...overrideState,
   };
 
@@ -106,10 +110,7 @@ export async function loadDashboardApi({
 
   const { api, cleanup, internalApi } = getDashboardApi({
     creationOptions,
-    skipReplay: haveSearchOverridesChanged(
-      { ...getLastSavedState(readResult), ...unsavedChanges },
-      overrideState
-    ),
+    skipReplay: haveSearchOverridesChanged(baseState, overrideState),
     panelFlyoutType,
     incomingEmbeddables,
     initialState,

@@ -460,6 +460,10 @@ export function getDashboardApi({
     api: {
       ...dashboardApi,
       ...searchSessionManager.api,
+      cancelAllRequests: () => {
+        searchSessionManager.internalApi.clearReplayCache(); // don't save any partial results
+        dataLoadingManager.api.cancelAllRequests();
+      },
     } as DashboardApi,
     internalApi,
     cleanup: () => {

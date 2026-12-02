@@ -65,25 +65,22 @@ function filterByMetaData<FilterType extends ESQLControlVariable | Filter>(
   );
 }
 
-function getParentTimeRange$(parentApi: PublishesTimeRange): Observable<TimeRange | undefined> {
-  // resolved time range is the absolute range used during a replayed (cached) load.
-  // it comes from the replay cache and needs to be used in requests to hit the response cache.
-  if (!apiPublishesResolvedTimeRange(parentApi)) return parentApi.timeRange$;
-
-  return combineLatest([parentApi.resolvedTimeRange$, parentApi.timeRange$]).pipe(
-    map(([resolvedTimeRange, timeRange]) => resolvedTimeRange ?? timeRange),
-    distinctUntilChanged()
-  );
-}
-
-/**
- * While the parent publishes a resolved range, a panel's own range is resolved against the same
- * reference time, so it is stable for a session.
- */
-function resolveLocalTimeRange(parentApi: PublishesTimeRange, local: TimeRange): TimeRange {
-  return apiPublishesResolvedTimeRange(parentApi) && parentApi.resolvedTimeRange$.value
-    ? parentApi.resolveTimeRange(local)
-    : local;
+function selectTimeRange({
+  local,
+  parent,
+  resolvedParent,
+  resolveTimeRange,
+}: {
+  local: TimeRange | undefined;
+  parent: TimeRange | undefined;
+  resolvedParent: TimeRange | undefined;
+  resolveTimeRange?: (timeRange: TimeRange) => TimeRange;
+}): TimeRange | undefined {
+  // the resolved range is the absolute range of a replayed (cached) load,
+  // requests need it to hit the response cache
+  if (!local) return resolvedParent ?? parent;
+  // keep the panel's own relative range on the parent's session reference time
+  return resolvedParent && resolveTimeRange ? resolveTimeRange(local) : local;
 }
 
 function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload'>> {
@@ -118,18 +115,25 @@ function getFetchContext$(api: unknown): Observable<Omit<FetchContext, 'isReload
 
   const parentTimeRange =
     apiHasParentApi(api) && apiPublishesTimeRange(api.parentApi) ? api.parentApi : undefined;
+  const parentResolvedTimeRange =
+    apiHasParentApi(api) && apiPublishesResolvedTimeRange(api.parentApi)
+      ? api.parentApi
+      : undefined;
   // Derived together, so setting or clearing a panel's own time range changes both in one context:
   // a panel with its own time range ignores the dashboard's slice.
   const time$ = combineLatest({
     local: apiPublishesTimeRange(api) ? api.timeRange$ : of(undefined),
-    parent: parentTimeRange ? getParentTimeRange$(parentTimeRange) : of(undefined),
+    parent: parentTimeRange?.timeRange$ ?? of(undefined),
+    resolvedParent: parentResolvedTimeRange?.resolvedTimeRange$ ?? of(undefined),
     timeslice: parentTimeRange?.timeslice$ ?? of(undefined),
   }).pipe(
-    map(({ local, parent, timeslice }) => ({
-      timeRange:
-        local && parentTimeRange
-          ? resolveLocalTimeRange(parentTimeRange, local)
-          : (local ?? parent),
+    map(({ local, parent, resolvedParent, timeslice }) => ({
+      timeRange: selectTimeRange({
+        local,
+        parent,
+        resolvedParent,
+        resolveTimeRange: parentResolvedTimeRange?.resolveTimeRange,
+      }),
       timeslice: local ? undefined : timeslice,
     }))
   );
@@ -197,24 +201,6 @@ export function fetch$(api: unknown): Observable<FetchContext> {
   );
 }
 
-const getInitialTimeRange = (
-  api:
-    | Partial<
-        PublishesTimeRange &
-          HasParentApi<Partial<PublishesUnifiedSearch & PublishesResolvedTimeRange>>
-      >
-    | undefined
-): TimeRange | undefined => {
-  const resolvedTimeRange = api?.parentApi?.resolvedTimeRange$?.value;
-  const localTimeRange = api?.timeRange$?.value;
-  if (localTimeRange) {
-    return resolvedTimeRange
-      ? (api?.parentApi?.resolveTimeRange?.(localTimeRange) ?? localTimeRange)
-      : localTimeRange;
-  }
-  return resolvedTimeRange ?? api?.parentApi?.timeRange$?.value;
-};
-
 export const useFetchContext = (api: unknown): FetchContext => {
   const context$ = useMemo(() => {
     const typeApi = api as Partial<
@@ -233,7 +219,12 @@ export const useFetchContext = (api: unknown): FetchContext => {
       query: typeApi?.parentApi?.query$?.value,
       esqlVariables: typeApi.parentApi?.esqlVariables$?.value,
       searchSessionId: typeApi?.parentApi?.searchSessionId$?.value,
-      timeRange: getInitialTimeRange(typeApi),
+      timeRange: selectTimeRange({
+        local: typeApi?.timeRange$?.value,
+        parent: typeApi?.parentApi?.timeRange$?.value,
+        resolvedParent: typeApi?.parentApi?.resolvedTimeRange$?.value,
+        resolveTimeRange: typeApi?.parentApi?.resolveTimeRange,
+      }),
       timeslice: typeApi?.timeRange$?.value ? undefined : typeApi?.parentApi?.timeslice$?.value,
       isReload: false,
       projectRouting: undefined,

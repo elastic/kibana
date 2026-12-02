@@ -188,10 +188,10 @@ export function initializeSearchSessionManager(
       resolvedTimeRange$,
       resolveTimeRange,
       requestSearchSessionId,
-      cancelAllRequests: () => {
-        replayCache.delete(getAssetId()); // don't save any partial results
-        dashboardApi.cancelAllRequests();
-      },
+    },
+    internalApi: {
+      // Removes the replay cache entry so a cancelled load's partial results are not replayed.
+      clearReplayCache: () => replayCache.delete(getAssetId()),
     },
     cleanup: () => {
       timeRangeSubscription?.unsubscribe();

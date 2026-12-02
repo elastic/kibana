@@ -43,7 +43,7 @@ const loadTypesMapping: { [key in DashboardLoadType]: number } = {
 
 export function startTrackingDashboardLoadTelemetry(
   dashboard: DashboardApi,
-  dashboardInternalApi: DashboardInternalApi,
+  dashboardInternalApi: Pick<DashboardInternalApi, 'replayCacheLastFetched$'>,
   performanceState: PerformanceState
 ) {
   return dashboard.children$
