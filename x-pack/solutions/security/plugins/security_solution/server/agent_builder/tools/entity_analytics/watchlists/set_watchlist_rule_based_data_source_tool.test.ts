@@ -670,6 +670,7 @@ describe('setWatchlistRuleBasedDataSourceTool', () => {
         )) as ToolHandlerStandardReturn;
 
         expect(mockCreateFn).toHaveBeenCalledWith(
+          expect.any(String),
           expect.objectContaining({
             type: 'store',
             queryRule: 'host.os.name: "Ubuntu*"',

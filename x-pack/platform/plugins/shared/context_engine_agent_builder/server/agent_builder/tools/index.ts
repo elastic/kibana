@@ -6,7 +6,7 @@
  */
 
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
-import type { CoreStart } from '@kbn/core/server';
+import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
@@ -64,18 +64,11 @@ export const registerAgentBuilderTools = ({
   agentBuilder.tools.register(createListAiIndicesTool(aiIndexToolDeps));
   agentBuilder.tools.register(createDescribeAiIndexTool(aiIndexToolDeps));
   agentBuilder.tools.register(createQueryAiIndicesTool(aiIndexToolDeps));
-  agentBuilder.tools.register(
-    createRememberTool({
-      getAiIndexService: async () => (await getContextEngineStart()).getAiIndexService(),
-      getCoreStart,
-      getSecurityStart,
-    })
-  );
-  agentBuilder.tools.register(
-    createForgetTool({
-      getAiIndexService: async () => (await getContextEngineStart()).getAiIndexService(),
-      getCoreStart,
-      getSecurityStart,
-    })
-  );
+  const memoryToolDeps = {
+    getSessionMemoryClient: async (request: KibanaRequest) =>
+      (await getContextEngineStart()).getSessionMemoryClient(request),
+    getCoreStart,
+  };
+  agentBuilder.tools.register(createRememberTool(memoryToolDeps));
+  agentBuilder.tools.register(createForgetTool(memoryToolDeps));
 };

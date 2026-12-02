@@ -47,3 +47,8 @@ export interface RunSummary {
   tokens?: { prompt_tokens: number; cached_tokens: number; completion_tokens: number };
   cost?: { usd: number };
 }
+
+/** Response of `GET /internal/nightshift/detection/_debug/runs`, newest first. */
+export interface RunsResponse {
+  runs: RunSummary[];
+}

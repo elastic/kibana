@@ -148,4 +148,6 @@ export interface QueryProfileView {
    * that can take a while for a large result.
    */
   readResults?: () => QueryResultsSummary | undefined;
+  /** The profile as Elasticsearch sent it, which holds no rows of the result. */
+  rawProfile: unknown;
 }

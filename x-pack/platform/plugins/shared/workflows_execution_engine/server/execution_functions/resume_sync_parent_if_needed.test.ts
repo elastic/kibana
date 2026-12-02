@@ -99,6 +99,45 @@ describe('resumeSyncParentIfNeeded', () => {
     expect(mockMarkFailed).not.toHaveBeenCalled();
   });
 
+  it('requests an immediate claim for the parent of a fast-resume child', async () => {
+    const { internalResumeWorkflowExecution, ...repos } = createDeps();
+    const child = createChild();
+
+    await resumeSyncParentIfNeeded({
+      childExecution: {
+        ...child,
+        context: { ...child.context, fastResumeUntil: Date.now() + 60_000 },
+      },
+      spaceId,
+      internalResumeWorkflowExecution,
+      logger,
+      ...repos,
+    });
+
+    expect(internalResumeWorkflowExecution).toHaveBeenCalledWith(
+      parentExecId,
+      spaceId,
+      undefined,
+      undefined,
+      { requestImmediateClaim: true }
+    );
+  });
+
+  it('wakes the parent as before once the fast-resume deadline has passed', async () => {
+    const { internalResumeWorkflowExecution, ...repos } = createDeps();
+    const child = createChild();
+
+    await resumeSyncParentIfNeeded({
+      childExecution: { ...child, context: { ...child.context, fastResumeUntil: Date.now() - 1 } },
+      spaceId,
+      internalResumeWorkflowExecution,
+      logger,
+      ...repos,
+    });
+
+    expect(internalResumeWorkflowExecution).toHaveBeenCalledWith(parentExecId, spaceId, undefined);
+  });
+
   it('does not resume the parent under a descendant identity when the child completes after a HITL approval', async () => {
     const { internalResumeWorkflowExecution, ...repos } = createDeps();
 
