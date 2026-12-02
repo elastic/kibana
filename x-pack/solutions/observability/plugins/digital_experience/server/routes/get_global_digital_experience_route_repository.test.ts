@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { getGlobalDigitalExperienceServerRouteRepository } from './get_global_digital_experience_route_repository';
 
 describe('digital experience route repository', () => {

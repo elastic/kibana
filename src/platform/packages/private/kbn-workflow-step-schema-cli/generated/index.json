@@ -15,6 +15,7 @@
     ".brave-search",
     ".buildkite",
     ".censys",
+    ".cisco_duo",
     ".confluence-cloud",
     ".crowdstrike2",
     ".d3security",
@@ -272,6 +273,24 @@
     "censys.getWebProperty",
     "censys.rescan",
     "censys.scanStatus",
+    "cisco_duo.addUserToGroup",
+    "cisco_duo.authenticate",
+    "cisco_duo.createBypassCode",
+    "cisco_duo.deleteUser",
+    "cisco_duo.deleteUserPhone",
+    "cisco_duo.getAdministratorLogs",
+    "cisco_duo.getAuthenticationLogs",
+    "cisco_duo.getPhone",
+    "cisco_duo.getTelephonyLogs",
+    "cisco_duo.getUser",
+    "cisco_duo.listGroups",
+    "cisco_duo.listUserGroups",
+    "cisco_duo.listUserPhones",
+    "cisco_duo.listUserTokens",
+    "cisco_duo.listUsers",
+    "cisco_duo.preauthUser",
+    "cisco_duo.removeUserFromGroup",
+    "cisco_duo.updateUser",
     "confluence-cloud.getPage",
     "confluence-cloud.getSpace",
     "confluence-cloud.listPages",
@@ -285,8 +304,10 @@
     "context-engine.gatherMaintenance",
     "context-engine.getDreamingStatus",
     "context-engine.getFeedbackContext",
+    "context-engine.loadSessionMemories",
     "context-engine.loadSessionTranscripts",
     "context-engine.readSessionMemories",
+    "context-engine.readSessionMemoryBatches",
     "context-engine.readSessionTranscripts",
     "context-engine.recordImprovements",
     "context-engine.recordMaintenanceRun",
@@ -1199,11 +1220,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "e8342b0f8f96212e670bc90c8e96abe845ca4142cc67145b9690204b888f2bbd"
+      "sha256": "db6335ee540c7dbb881d92e84141bdd0cb751dc7f98ad300b298b16e2b3fb218"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "8f46323868c2a27264143d85d39e9e3c8c831440fb653aa08fc548716503b49e"
+      "sha256": "8d1ea1496ae277593d5cdda7e4c23ce86d624aca2b7c49bad619355c82c61a92"
     }
   }
 }
