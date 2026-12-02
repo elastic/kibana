@@ -8,7 +8,7 @@
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { ActivityLog } from '../activity/activity_log';
 import type { EvidenceReader } from './evidence_reader';
-import type { EmptyEvidence, ErroredEvidence, SeriesFields } from './evidence_types';
+import type { EmptyEvidence, ErroredEvidence } from './evidence_types';
 
 /** The signal the judge decides on: a reading as stored, with its query in `data.evidence_esql`. */
 export type CaseSignal = DetectionSignal;
@@ -71,6 +71,8 @@ export interface CaseMember {
   strategy: string;
   unit: string;
   importance: number;
+  /** The knowledge indicator the member's reading came from; it becomes its evidence item's `ki_id`. */
+  ki_id?: string;
 }
 
 /** An event as the caller gives it. */
@@ -85,7 +87,7 @@ export interface CaseEvent {
 }
 
 /** A member as the case shows it: its query is in the evidence item `evidence_id` names. */
-export type CaseMemberSummary = Omit<CaseMember, 'evidence_esql'> & {
+export type CaseMemberSummary = Omit<CaseMember, 'evidence_esql' | 'ki_id'> & {
   evidence_id: string;
 };
 
@@ -117,28 +119,22 @@ interface CaseEvidenceBase {
   id: string;
   /** A member's own title; E1 has none, because it is the signal's `title`. */
   title?: string;
+  /** The knowledge indicator the query comes from; left out when the signal or member has none. */
+  ki_id?: string;
 }
 
 /**
- * A result that returned rows and is not a series: a pointer, with no `result` and no values. The
- * judge reads the rows with a tool, by the item's id, every column with a value included.
+ * A result that returned rows: a pointer, with no `result` and no values. The judge reads the rows
+ * with a tool, by the item's id, every column with a value included.
  */
 export interface FoundRowsCaseEvidence {
   result?: undefined;
 }
 
 /**
- * A result that is a series as the case shows it: the flat series fields over all the rows read,
- * which describe those rows, not the incident's onset. It has no `result`. The reader still holds
- * the first rows, for a tool.
- */
-export type FoundSeriesCaseEvidence = SeriesFields & { result?: undefined };
-
-/**
  * One evidence item, by status:
  * - found: the query returned rows, and the item has no `result`. The case never holds their
- *   values: the judge reads them with a tool. A series item has flat series fields; any other item
- *   is a pointer, its `id` and `query`.
+ *   values: the item is a pointer, its `id` and `query`, and the judge reads the rows with a tool.
  * - `empty`: the query ran and returned nothing to read. No evidence, never a refutation.
  * - `error`: the query failed, timed out or was aborted. No evidence.
  * - `skipped`: the query was not read, for the run's query cap, or dropped for the case's size
@@ -147,12 +143,7 @@ export type FoundSeriesCaseEvidence = SeriesFields & { result?: undefined };
  */
 export type CaseEvidence = CaseEvidenceBase &
   (
-    | ({ query: string } & (
-        | FoundRowsCaseEvidence
-        | FoundSeriesCaseEvidence
-        | EmptyEvidence
-        | ErroredEvidence
-      ))
+    | ({ query: string } & (FoundRowsCaseEvidence | EmptyEvidence | ErroredEvidence))
     | { query?: string; result: 'skipped'; reason: 'query_cap' }
     | { result: 'skipped'; reason: 'case_budget' }
   );

@@ -22,7 +22,6 @@ import type {
   CaseSkippedEvidence,
   BuiltCase,
   FoundRowsCaseEvidence,
-  FoundSeriesCaseEvidence,
 } from './judge_case_types';
 import { trimToBudget } from './trim_to_budget';
 
@@ -38,14 +37,13 @@ interface PlannedItem {
   id: string;
   /** A member's title; E1 has none. */
   title?: string;
+  /** The knowledge indicator the query comes from, when the signal or the member says. */
+  ki_id?: string;
   query: string;
 }
 
 /** A read result as an evidence item carries it. */
-type CaseReadResult =
-  | FoundRowsCaseEvidence
-  | FoundSeriesCaseEvidence
-  | Exclude<ReadEvidenceResult, FoundEvidence>;
+type CaseReadResult = FoundRowsCaseEvidence | Exclude<ReadEvidenceResult, FoundEvidence>;
 
 /** An event as the case shows it, and what reading its members asks for. */
 interface PlannedEvent {
@@ -95,6 +93,7 @@ const planEvent = ({
   const items = kept.map((member: CaseMember, index): PlannedItem => ({
     id: `E${firstNumber + index}`,
     title: cutFreeText(member.title),
+    ...(member.ki_id === undefined ? {} : { ki_id: member.ki_id }),
     query: member.evidence_esql,
   }));
   const { members: _members, ...eventFields } = event;
@@ -103,7 +102,7 @@ const planEvent = ({
       ...eventFields,
       title: cutFreeText(event.title),
       summary: cutFreeText(event.summary),
-      members: kept.map(({ evidence_esql: _query, ...member }, index) => ({
+      members: kept.map(({ evidence_esql: _query, ki_id: _kiId, ...member }, index) => ({
         ...member,
         title: cutFreeText(member.title),
         evidence_id: items[index].id,
@@ -116,30 +115,17 @@ const planEvent = ({
 
 /**
  * A read result as the case shows it, never with row values or column names: the judge reads the
- * rows the reader holds, every column included, with a tool. A found result has no `result`: a
- * series item holds its series fields, any other found item is a pointer, its `id` and `query`.
- * `empty`, `error` and `skipped` keep their `result`, which is all they say.
+ * rows the reader holds, every column included, with a tool. A found result has no `result`: it is
+ * a pointer, its `id` and `query`. `empty`, `error` and `skipped` keep their `result`, which is all
+ * they say.
  */
-const toCaseResult = (result: ReadEvidenceResult): CaseReadResult => {
-  if (result.result !== 'found') {
-    return result;
-  }
-  if (result.nonzero_row_ranges !== undefined) {
-    const { from, to, nonzero_row_ranges, ranges_omitted, last_row_value } = result;
-    return {
-      from,
-      to,
-      nonzero_row_ranges,
-      ...(ranges_omitted ? { ranges_omitted } : {}),
-      last_row_value,
-    };
-  }
-  return {};
-};
+const toCaseResult = (result: ReadEvidenceResult): CaseReadResult =>
+  result.result === 'found' ? {} : result;
 
 const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence => ({
   id: item.id,
   ...(item.title === undefined ? {} : { title: item.title }),
+  ...(item.ki_id === undefined ? {} : { ki_id: item.ki_id }),
   query: item.query,
   ...toCaseResult(result),
 });
@@ -226,9 +212,11 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
 export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => {
   const { kind, signal, reader, maxEvidenceChars, activity } = params;
 
+  const { ki_id: kiId } = signal.data.details;
   const planned: PlannedItem[] = [
     {
       id: SIGNAL_EVIDENCE_ID,
+      ...(typeof kiId === 'string' ? { ki_id: kiId } : {}),
       query: signal.data.evidence_esql,
     },
   ];
@@ -276,6 +264,9 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
     closedEvent = plan.summary;
   }
 
+  // Probably temporary. The case runs every evidence query only to tell found, empty, error and
+  // skipped, and to warm the run's reader for the judge's tools. What the case runs, if anything,
+  // depends on what the judge needs (#2077): this can move out of the case and into those tools.
   const results = await Promise.all(planned.map(({ query }) => reader.read(query)));
   const evidence = planned.map((item, index) => toEvidence(item, results[index]));
 

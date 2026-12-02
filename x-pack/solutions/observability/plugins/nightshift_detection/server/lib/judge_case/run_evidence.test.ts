@@ -40,8 +40,6 @@ function table(
   return { columns: names.map((name) => ({ name, type: types[name] ?? 'keyword' })), values };
 }
 
-const SERIES_TYPES = { period: 'date', matches: 'long' };
-
 /** A query that stays open until the signal it is given aborts, like a slow Elasticsearch. */
 function hangUntilAborted(esClient: TestClient): void {
   esClient.esql.query.mockImplementation(
@@ -423,54 +421,9 @@ describe('runEvidence', () => {
     });
   });
 
-  describe('computed', () => {
-    const minutes = (count: number, valueAt: (minute: number) => number) =>
-      Array.from({ length: count }, (_, minute): [string, number] => [
-        new Date(Date.UTC(2026, 11, 1, 10, 0) + minute * 60_000).toISOString(),
-        valueAt(minute),
-      ]);
-
-    it('reads the series from every row read and still holds only the first 5 rows', async () => {
-      const esClient = createClient();
-      // 60 minutes of 0, then 77 minutes with a peak of 4,587 in the middle: first 5 rows read 0.
-      const series = minutes(137, (minute) => (minute < 60 ? 0 : minute === 100 ? 4_587 : 111));
-      respondWith(esClient, table(['period', 'matches'], series, SERIES_TYPES));
-
-      const result = await runEvidence({ esClient, query: QUERY });
-
-      expect(result).toMatchObject({
-        result: 'found',
-        rows_read: 137,
-        rows_truncated: true,
-        nonzero_row_ranges: [
-          { from: series[60][0], to: series[136][0], peak_value: 4_587, peak_at: series[100][0] },
-        ],
-        last_row_value: 111,
-      });
-      expect(result.result === 'found' && result.rows).toHaveLength(5);
-    });
-
-    it('gives no series for a result that reaches the 500-row limit, which may be cut', async () => {
-      const esClient = createClient();
-      respondWith(
-        esClient,
-        table(
-          ['period', 'matches'],
-          minutes(500, () => 1),
-          SERIES_TYPES
-        )
-      );
-
-      const result = await runEvidence({ esClient, query: QUERY });
-
-      expect(result).toMatchObject({ rows_read: 500, rows_truncated: true });
-      expect(result).not.toHaveProperty('nonzero_row_ranges');
-    });
-  });
-
   describe('the call', () => {
     it.each([QUERY, DOCUMENT_QUERY])(
-      'appends one limit of 500 rows to %s, refuses partial results, drops null columns and passes a signal',
+      'appends one limit of 6 rows to %s, refuses partial results, drops null columns and passes a signal',
       async (query) => {
         const esClient = createClient();
         respondWith(esClient, table(['message'], []));
@@ -479,7 +432,7 @@ describe('runEvidence', () => {
 
         expect(esClient.esql.query).toHaveBeenCalledWith(
           {
-            query: `${query} | LIMIT 500`,
+            query: `${query} | LIMIT 6`,
             allow_partial_results: false,
             drop_null_columns: true,
           },

@@ -9,16 +9,6 @@
 export const SIGNAL_EVIDENCE_ID = 'E1';
 
 /**
- * The most rows a query is asked for; a result that reaches it may be cut, so it is no series. The
- * longest series Known failures sends is a lasting rise's evidence: 60 minutes before the change
- * plus the 360-minute window, in 1-minute buckets, so at most 420 rows. 500 leaves room above it.
- */
-export const COMPUTED_SERIES_MAX_ROWS = 500;
-
-/** The most `nonzero_row_ranges` a series item lists; a series with more keeps the most recent and counts the rest. */
-export const SERIES_MAX_RANGES = 10;
-
-/**
  * Every bound of the judge's case, in one place until a settings store exists. The numbers are
  * starting points, not measured values.
  */

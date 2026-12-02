@@ -12,16 +12,10 @@ import {
   compileCountEvidenceQuery,
   compileEvidenceQuery,
 } from '../../strategies/known_failures/compile_known_failure_query';
-import { buildCase } from '../build_case';
-import { createEvidenceReader } from '../evidence_reader';
-import type { CaseSignal } from '../judge_case_types';
 import { runEvidence } from '../run_evidence';
 
 /** A plain index: a `logs-*-*` name would match the built-in data stream template. */
 const INDEX = 'evidence-test-logs';
-const SERIES_INDEX = 'evidence-test-series';
-/** Matches per minute of the series index: a short burst, then a longer, lower run. */
-const SERIES = [0, 0, 0, 0, 0, 0, 2, 9, 3, 3, 0, 1];
 const MINUTE_MS = 60_000;
 const WINDOW_START = Date.UTC(2026, 11, 1, 10, 0);
 const DOCUMENT_COUNT = 7;
@@ -29,7 +23,7 @@ const DOCUMENT_COUNT = 7;
 const KI_QUERY = `FROM ${INDEX} | WHERE log.level == "error" | KEEP message, log.level, service.name`;
 
 // Proves against a real Elasticsearch that Known failures' evidence queries run as stored, with
-// one limit appended, and are read as rows or as a series.
+// one limit appended, and are read as rows.
 describe('runEvidence against Elasticsearch', () => {
   jest.setTimeout(10 * 60 * 1000);
 
@@ -71,27 +65,6 @@ describe('runEvidence against Elasticsearch', () => {
     });
   });
 
-  const seedSeries = async () => {
-    await esClient.indices.create({
-      index: SERIES_INDEX,
-      mappings: {
-        properties: { '@timestamp': { type: 'date' }, 'log.level': { type: 'keyword' } },
-      },
-    });
-    await esClient.bulk({
-      refresh: true,
-      operations: SERIES.flatMap((count, minute) =>
-        Array.from({ length: count }, (_, n) => [
-          { index: { _index: SERIES_INDEX } },
-          {
-            '@timestamp': new Date(WINDOW_START + minute * MINUTE_MS + n * 1_000).toISOString(),
-            'log.level': 'error',
-          },
-        ]).flat()
-      ),
-    });
-  };
-
   afterAll(async () => {
     // Teardown only: a failure to stop must not hide the test result.
     await esServer?.stop().catch(() => {});
@@ -118,55 +91,17 @@ describe('runEvidence against Elasticsearch', () => {
     });
   });
 
-  it('digests a series longer than 5 rows, so the case holds its nonzero ranges with their peaks and newest row, not its first rows', async () => {
-    await seedSeries();
-    const query = compileCountEvidenceQuery({
-      esql: `FROM ${SERIES_INDEX} | WHERE log.level == "error"`,
-      from: WINDOW_START,
-      to: WINDOW_START + SERIES.length * MINUTE_MS,
-      bucketMinutes: 1,
-      cpsEnabled: false,
-    });
-    const signal = {
-      status: 'breached',
-      data: {
-        entity: { type: 'service', name: 'checkout' },
-        bucket_start: WINDOW_START - MINUTE_MS,
-        bucket_end: WINDOW_START,
-        details: {},
-        title: 'series',
-        evidence_esql: query,
-      },
-    } as unknown as CaseSignal;
-
-    const {
-      case: { evidence },
-    } = await buildCase({
-      kind: 'new_event',
-      signal,
-      reader: createEvidenceReader({ esClient }),
+  it('holds only the first 5 rows of a longer result and flags the rest as left out', async () => {
+    const result = await runEvidence({
+      esClient,
+      query: `FROM ${INDEX} | SORT @timestamp ASC | KEEP message`,
     });
 
-    const minute = (n: number) => new Date(WINDOW_START + n * MINUTE_MS).toISOString();
-    expect(evidence[0]).toMatchObject({
-      nonzero_row_ranges: [
-        { from: minute(6), to: minute(9), peak_value: 9, peak_at: minute(7) },
-        { from: minute(11), to: minute(11), peak_value: 1, peak_at: minute(11) },
-      ],
-      last_row_value: 1,
+    expect(result).toMatchObject({
+      result: 'found',
+      rows_read: 6,
+      rows_truncated: true,
     });
-    for (const field of [
-      'kind',
-      'result',
-      'rows_read',
-      'rows',
-      'row_count',
-      'columns',
-      'rows_truncated',
-      'cells_truncated',
-      'series_skipped',
-    ]) {
-      expect(evidence[0]).not.toHaveProperty(field);
-    }
+    expect(result.result === 'found' && result.rows).toHaveLength(5);
   });
 });

@@ -132,7 +132,7 @@ describe('buildCase', () => {
 
     expect(result.kind).toBe('new_event');
     expect(result).not.toHaveProperty('candidates');
-    expect(result.evidence).toEqual([{ id: 'E1', query: 'FROM signal' }]);
+    expect(result.evidence).toEqual([{ id: 'E1', ki_id: 'ki-timeouts', query: 'FROM signal' }]);
     expect(diagnostics.skipped_evidence).toEqual({ query_cap: 0, case_budget: 0 });
     expect(diagnostics.budget).toMatchObject({
       max_evidence_chars: 60_000,
@@ -473,7 +473,13 @@ describe('buildCase', () => {
     const { case: result, diagnostics } = await buildCase({ ...base, kind: 'new_event', reader });
 
     expect(result.evidence).toEqual([
-      { id: 'E1', query: 'FROM signal', result: 'skipped', reason: 'query_cap' },
+      {
+        id: 'E1',
+        ki_id: 'ki-timeouts',
+        query: 'FROM signal',
+        result: 'skipped',
+        reason: 'query_cap',
+      },
     ]);
     expect(diagnostics.skipped_evidence.query_cap).toBe(1);
   });
@@ -527,50 +533,7 @@ describe('buildCase', () => {
     expect(runEvidenceMock).toHaveBeenCalledTimes(1);
   });
 
-  describe('a series item', () => {
-    const SERIES = {
-      nonzero_row_ranges: [
-        {
-          from: '2026-12-01T11:00:00.000Z',
-          to: '2026-12-01T12:16:00.000Z',
-          peak_value: 4_587,
-          peak_at: '2026-12-01T11:40:00.000Z',
-        },
-      ],
-      ranges_omitted: 2,
-      last_row_value: 111,
-    };
-    const rows = [
-      { period: '2026-12-01T10:00:00.000Z', matches: 0 },
-      { period: '2026-12-01T10:01:00.000Z', matches: 0 },
-    ];
-    const series: ReadEvidenceResult = {
-      result: 'found',
-      rows,
-      rows_read: 137,
-      rows_truncated: true,
-      cells_truncated: false,
-      ...SERIES,
-    };
-
-    it('holds the series fields and no rows, for a member too', async () => {
-      const {
-        case: { evidence },
-      } = await buildCase({
-        ...base,
-        kind: 'join',
-        reader: fakeReader({ 'FROM signal': series, 'FROM a': series }),
-        candidates: [candidate(event('ev', [member('a')]))],
-      });
-
-      expect(evidence[0]).toEqual({ id: 'E1', query: 'FROM signal', ...SERIES });
-      expect(evidence[1]).toEqual({ id: 'E2', title: 'member a', query: 'FROM a', ...SERIES });
-      expect(evidence[0]).not.toHaveProperty('result');
-      expect(evidence[0]).not.toHaveProperty('rows_read');
-    });
-  });
-
-  describe('an item that is not a series', () => {
+  describe('a found item', () => {
     // As the reader holds them: every row has every column with a value in some row.
     const documents: ReadEvidenceResult = {
       result: 'found',
@@ -597,7 +560,7 @@ describe('buildCase', () => {
       });
 
       expect(evidence).toEqual([
-        { id: 'E1', query: 'FROM signal' },
+        { id: 'E1', ki_id: 'ki-timeouts', query: 'FROM signal' },
         { id: 'E2', title: 'member a', query: 'FROM a' },
         { id: 'E3', title: 'member b', query: 'FROM b' },
       ]);
@@ -616,6 +579,22 @@ describe('buildCase', () => {
     });
   });
 
+  it('names the knowledge indicator on the evidence item of the signal and of a member, and not on the member summary', async () => {
+    const { case: result } = await buildCase({
+      ...base,
+      kind: 'join',
+      reader: fakeReader(),
+      candidates: [candidate(event('ev', [{ ...member('a'), ki_id: 'ki-other' }, member('b')]))],
+    });
+
+    expect(result.evidence.map(({ id, ki_id: kiId }) => [id, kiId])).toEqual([
+      ['E1', 'ki-timeouts'],
+      ['E2', 'ki-other'],
+      ['E3', undefined],
+    ]);
+    expect(result.candidates?.[0].event.members[0]).not.toHaveProperty('ki_id');
+  });
+
   it('drops members from the last to fit the evidence budget and reports it', async () => {
     // An item's size is its query, so the members' queries are long.
     const longMember = (hash: string): CaseMember => ({
@@ -629,9 +608,9 @@ describe('buildCase', () => {
       reader: fakeReader(),
       candidates,
     });
-    // One character under the whole case (33 + 248 + 248): dropping E3 alone is enough to fit.
-    expect(whole.budget.evidence_chars).toBe(529);
-    const maxEvidenceChars = 528;
+    // One character under the whole case (55 + 248 + 248): dropping E3 alone is enough to fit.
+    expect(whole.budget.evidence_chars).toBe(551);
+    const maxEvidenceChars = 550;
 
     const { case: result, diagnostics } = await buildCase({
       ...base,
@@ -651,7 +630,7 @@ describe('buildCase', () => {
       max_evidence_chars: maxEvidenceChars,
       over_budget: false,
     });
-    // E1 33 characters, E2 248, and the stub of E3 72.
-    expect(diagnostics.budget.evidence_chars).toBe(353);
+    // E1 55 characters, E2 248, and the stub of E3 72.
+    expect(diagnostics.budget.evidence_chars).toBe(375);
   });
 });

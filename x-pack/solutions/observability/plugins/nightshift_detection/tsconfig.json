@@ -29,7 +29,6 @@
     "@kbn/es-mappings",
     "@kbn/es-query",
     "@kbn/es-types",
-    "@kbn/esql-language",
     "@kbn/i18n",
     "@kbn/licensing-plugin",
     "@kbn/lock-manager",

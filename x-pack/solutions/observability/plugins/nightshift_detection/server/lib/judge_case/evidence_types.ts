@@ -42,62 +42,24 @@ export type EvidenceCell = string | number | boolean | null;
  */
 export type EvidenceRow = Record<string, EvidenceCell>;
 
-/** One unbroken stretch of rows above zero, as the dates of the rows read. */
-export interface SeriesRange {
-  /** The date of the first row of the range, in ISO 8601. */
-  from: string;
-  /** The date of the last row of the range. */
-  to: string;
-  /** The highest value in the range, the first when tied, and the date of its row. */
-  peak_value: number;
-  peak_at: string;
-}
-
-/**
- * What the rows of a result say as a series: a date column and one numeric column, no negative
- * value, equally spaced dates and no repeated date, over every row the query returned (at most
- * {@link COMPUTED_SERIES_MAX_ROWS}), sorted by the date column. The fields sit flat on the item.
- * Each describes the rows read, not the incident's onset; the span they cover is the query's.
- */
-export interface SeriesFields {
-  /**
-   * The unbroken stretches of rows above zero, in time order; `[]` when no row is above zero. At
-   * most `SERIES_MAX_RANGES`: the most recent when there are more.
-   */
-  nonzero_row_ranges: SeriesRange[];
-  /** How many older ranges were left out; present only when above 0. */
-  ranges_omitted?: number;
-  /**
-   * The value of the newest row read, `null` when that row has no value; its time is the window's
-   * end less one bucket, which the query gives.
-   */
-  last_row_value: number | null;
-}
-
-/** What a result that is not a series has of the series fields: none. */
-interface NoSeries {
-  nonzero_row_ranges?: undefined;
-}
-
 /**
  * The query returned rows. The reader holds the first {@link EVIDENCE_MAX_ROWS} of them, for the
- * judge's tool; the judge's case lists them without their values. A result that is a series also
- * has the {@link SeriesFields}.
+ * judge's tool; the judge's case lists them without their values.
  */
-export type FoundEvidence = {
+export interface FoundEvidence {
   result: 'found';
   /** At most {@link EVIDENCE_MAX_ROWS} rows, the first ones the query returned. */
   rows: EvidenceRow[];
-  /** The rows the query returned, up to {@link COMPUTED_SERIES_MAX_ROWS}; the series fields cover them. */
+  /** The rows the query returned, at most {@link EVIDENCE_MAX_ROWS} + 1. */
   rows_read: number;
   /**
-   * The query returned more rows than `rows` holds. It is asked for {@link COMPUTED_SERIES_MAX_ROWS},
-   * so this says only that there were more, not how many.
+   * The query returned more rows than `rows` holds. It is asked for one row more, so this says only
+   * that there were more, not how many.
    */
   rows_truncated: boolean;
   /** A cell of `rows` was cut at {@link EVIDENCE_MAX_CELL_LENGTH} code units, so a value in `rows` is clipped. */
   cells_truncated: boolean;
-} & (SeriesFields | NoSeries);
+}
 
 /**
  * The query ran and returned nothing to read: no rows, or one row whose every cell was null (an
