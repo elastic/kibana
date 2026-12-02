@@ -12,10 +12,7 @@ import type {
 } from '@kbn/nightshift-investigations-plugin/server';
 import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type { AlertingServerStart as AlertingV2ServerStart } from '@kbn/alerting-v2-plugin/server';
-import type {
-  PluginStartContract as ActionsPluginStart,
-  RelayClientContract,
-} from '@kbn/actions-plugin/server';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { CoreStart, Logger } from '@kbn/core/server';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import type { AgentBuilderPluginSetup, AgentBuilderPluginStart } from '@kbn/agent-builder-server';
@@ -31,6 +28,7 @@ import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
+import type { SlackAppPluginSetup, SlackAppPluginStart } from '@kbn/slack-app-plugin/server';
 import type { CPSServerSetup, CPSServerStart } from '@kbn/cps/server';
 import type {
   FieldsMetadataServerSetup,
@@ -83,6 +81,7 @@ export interface SignificantEventsPluginSetupDependencies {
   workflowsManagement?: WorkflowsServerPluginSetup;
   nightshiftSources: NightshiftSourcesServerSetup;
   nightshiftInvestigations?: NightshiftInvestigationsServerSetup;
+  slackApp: SlackAppPluginSetup;
 }
 
 export interface SignificantEventsPluginStartDependencies {
@@ -102,6 +101,7 @@ export interface SignificantEventsPluginStartDependencies {
   nightshiftInvestigations?: NightshiftInvestigationsServerStart;
   agenticInvestigations?: AgenticInvestigationsPluginStart;
   cps?: CPSServerStart;
+  slackApp: SlackAppPluginStart;
 }
 
 export interface SignificantEventsServer {
@@ -118,10 +118,6 @@ export interface SignificantEventsServer {
   agentBuilder?: AgentBuilderPluginStart;
   spaces?: SpacesPluginStart;
   cloud?: CloudSetup;
-  /** The running Kibana's version, e.g. `9.2.0`. Used to identify the deployment to the Relay service. */
-  kibanaVersion: string;
-  /** Singleton client for the Relay service, owned by the Actions plugin. */
-  relayClient?: RelayClientContract;
   nightshiftInvestigations?: NightshiftInvestigationsServerStart;
   /** Reads investigations (status of the ones a significant event lists). */
   agenticInvestigations?: AgenticInvestigationsPluginStart;

@@ -34,7 +34,7 @@ import {
   RELAY_APP_CONNECTION_STATUS,
   type RelayAppConnectionStatus,
   type SlackAppWorkspace,
-} from '@kbn/significant-events-plugin/common';
+} from '@kbn/slack-app-common';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 import { useAllRelayAppBindings } from '../../../../data/relay_apps/use_relay_app_bindings';
 import { ConfirmModal } from '../../../../components/ui/confirm_modal';

@@ -7,8 +7,7 @@
 
 import type { SavedObjectsType } from '@kbn/core/server';
 import { schema, type TypeOf } from '@kbn/config-schema';
-
-export const RELAY_APP_CONNECTION_SO_TYPE = 'relay-app-connection';
+import { RELAY_APP_CONNECTION_SO_TYPE } from '@kbn/slack-app-common';
 
 /**
  * A single, deployment-wide connection document. The Slack workspace binding is

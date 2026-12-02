@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import { StatusError } from '../errors/status_error';
+import { StatusError } from './status_error';
 
 /**
  * Thrown when the Slack App surface is not configured/available on this deployment.
- * Extends the shared `StatusError` so `createServerRoute` maps it to a 400 response
- * automatically, the same way every other Significant Events route error is handled.
+ * Extends `StatusError` so `createServerRoute` maps it to a 400 response.
  */
 export class SlackAppUnavailableError extends StatusError {
   constructor(message: string) {

@@ -8,10 +8,7 @@
 import React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import {
-  RELAY_APP_CONNECTION_STATUS,
-  type SlackAppStatusResponse,
-} from '@kbn/significant-events-plugin/common';
+import { RELAY_APP_CONNECTION_STATUS, type SlackAppStatusResponse } from '@kbn/slack-app-common';
 import {
   useRelayAppConnection,
   RELAY_APP_CONNECTION_STATUS_QUERY_KEY,
@@ -230,7 +227,7 @@ describe('useRelayAppConnection', () => {
       await result.current.disconnect();
     });
 
-    expect(httpPost).toHaveBeenCalledWith('/internal/significant_events/apps/slack/disconnect');
+    expect(httpPost).toHaveBeenCalledWith('/internal/slack_app/disconnect');
   });
 
   it('does not poll while a workspace is awaiting confirmation, and exposes it', async () => {
@@ -261,7 +258,7 @@ describe('useRelayAppConnection', () => {
     });
     await flush();
 
-    expect(httpPost).toHaveBeenCalledWith('/internal/significant_events/apps/slack/confirm', {
+    expect(httpPost).toHaveBeenCalledWith('/internal/slack_app/confirm', {
       body: JSON.stringify({ tenantKey: 'T0123ABC' }),
     });
     expect(result.current.status).toBe(RELAY_APP_CONNECTION_STATUS.connected);

@@ -17,7 +17,7 @@ const getRegisteredFeature = (): KibanaFeatureConfig => {
 };
 
 describe('registerNightshiftFeature', () => {
-  it('grants the agentic investigations and proposals API privileges with `all`', () => {
+  it('grants the agentic investigations, proposals and Slack app API privileges with `all`', () => {
     const { privileges } = getRegisteredFeature();
 
     expect(privileges?.all.api).toEqual([
@@ -27,17 +27,26 @@ describe('registerNightshiftFeature', () => {
       'manage_investigations',
       'read_proposals',
       'manage_proposals',
+      'read_slack_app',
+      'manage_slack_app',
     ]);
   });
 
-  it('grants only the investigations and proposals read API privileges with `read`', () => {
+  it('grants only the investigations, proposals and Slack app read API privileges with `read`', () => {
     const { privileges } = getRegisteredFeature();
 
     expect(privileges?.read.api).toEqual([
       NIGHTSHIFT_API_PRIVILEGES.read,
       'read_investigations',
       'read_proposals',
+      'read_slack_app',
     ]);
+  });
+
+  it('grants configuring the Slack app only with the Manage engines sub-feature', () => {
+    const [{ privileges }] = getRegisteredFeature().subFeatures![0].privilegeGroups;
+
+    expect(privileges[0].api).toEqual([NIGHTSHIFT_API_PRIVILEGES.configure, 'configure_slack_app']);
   });
 
   it('grants the Alerting v2 rule and relay app connection saved objects as all with `all` and as read with `read`', () => {

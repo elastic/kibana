@@ -8,22 +8,22 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { badGateway, conflict, forbidden, notFound, tooManyRequests } from '@hapi/boom';
 import { RelayRequestError } from '@kbn/actions-plugin/server';
-import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
-import { createServerRoute } from '../../../create_server_route';
-import type {
-  SlackAppAvailableChannelsResponse,
-  SlackAppBindChannelResponse,
-  SlackAppBindingsResponse,
-  SlackAppConfirmResponse,
-  SlackAppConnectResponse,
-  SlackAppDisconnectResponse,
-  SlackAppStatusResponse,
-  SlackAppUnbindChannelResponse,
-} from '../../../../../common/slack_app/types';
-import { SlackAppService } from '../../../../lib/slack_app/service';
+import {
+  SLACK_APP_API_PRIVILEGES,
+  type SlackAppAvailableChannelsResponse,
+  type SlackAppBindChannelResponse,
+  type SlackAppBindingsResponse,
+  type SlackAppConfirmResponse,
+  type SlackAppConnectResponse,
+  type SlackAppDisconnectResponse,
+  type SlackAppStatusResponse,
+  type SlackAppUnbindChannelResponse,
+} from '@kbn/slack-app-common';
+import { createServerRoute } from './create_server_route';
+import { SlackAppService } from '../lib/service';
 
 const connectSlackAppRoute = createServerRoute({
-  endpoint: 'POST /internal/significant_events/apps/slack/connect',
+  endpoint: 'POST /internal/slack_app/connect',
   options: {
     access: 'internal',
     summary: 'Start the Elastic Slack App install',
@@ -32,17 +32,17 @@ const connectSlackAppRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.manage, NIGHTSHIFT_API_PRIVILEGES.configure],
+      requiredPrivileges: [SLACK_APP_API_PRIVILEGES.manage, SLACK_APP_API_PRIVILEGES.configure],
     },
   },
-  params: z.object({}),
+  params: lazySchema(() => z.object({})),
   handler: async ({ request, server }): Promise<SlackAppConnectResponse> => {
     try {
       return await new SlackAppService(server).connect(request);
     } catch (error) {
       // Surface the Relay's own reason (e.g. "workspace already bound") instead
       // of a generic 500. SlackAppUnavailableError is a StatusError, so it's
-      // already mapped to a 400 by the shared createServerRoute error handler.
+      // already mapped to a 400 by createServerRoute.
       if (error instanceof RelayRequestError) {
         throw badGateway(error.relayMessage ?? error.message);
       }
@@ -52,7 +52,7 @@ const connectSlackAppRoute = createServerRoute({
 });
 
 const statusSlackAppRoute = createServerRoute({
-  endpoint: 'GET /internal/significant_events/apps/slack/status',
+  endpoint: 'GET /internal/slack_app/status',
   options: {
     access: 'internal',
     summary: 'Get Elastic Slack App connection status',
@@ -61,21 +61,21 @@ const statusSlackAppRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read],
-      extendedPrivileges: [NIGHTSHIFT_API_PRIVILEGES.manage, NIGHTSHIFT_API_PRIVILEGES.configure],
+      requiredPrivileges: [SLACK_APP_API_PRIVILEGES.read],
+      extendedPrivileges: [SLACK_APP_API_PRIVILEGES.manage, SLACK_APP_API_PRIVILEGES.configure],
     },
   },
-  params: z.object({}),
+  params: lazySchema(() => z.object({})),
   handler: async ({ request, server }): Promise<SlackAppStatusResponse> => {
     const canAdvanceInstall =
-      request.authzResult?.[NIGHTSHIFT_API_PRIVILEGES.manage] === true &&
-      request.authzResult?.[NIGHTSHIFT_API_PRIVILEGES.configure] === true;
+      request.authzResult?.[SLACK_APP_API_PRIVILEGES.manage] === true &&
+      request.authzResult?.[SLACK_APP_API_PRIVILEGES.configure] === true;
     return new SlackAppService(server).getStatus(request, { canAdvanceInstall });
   },
 });
 
 const confirmSlackAppRoute = createServerRoute({
-  endpoint: 'POST /internal/significant_events/apps/slack/confirm',
+  endpoint: 'POST /internal/slack_app/confirm',
   options: {
     access: 'internal',
     summary: 'Confirm the connected Slack workspace',
@@ -84,19 +84,21 @@ const confirmSlackAppRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.manage, NIGHTSHIFT_API_PRIVILEGES.configure],
+      requiredPrivileges: [SLACK_APP_API_PRIVILEGES.manage, SLACK_APP_API_PRIVILEGES.configure],
     },
   },
-  params: z.object({
-    body: z.object({ tenantKey: z.string().min(1).max(64) }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({ tenantKey: z.string().min(1).max(64) }),
+    })
+  ),
   handler: async ({ params, request, server }): Promise<SlackAppConfirmResponse> => {
     return new SlackAppService(server).confirm(request, params.body.tenantKey);
   },
 });
 
 const disconnectSlackAppRoute = createServerRoute({
-  endpoint: 'POST /internal/significant_events/apps/slack/disconnect',
+  endpoint: 'POST /internal/slack_app/disconnect',
   options: {
     access: 'internal',
     summary: 'Disconnect the Elastic Slack App',
@@ -105,12 +107,14 @@ const disconnectSlackAppRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.manage, NIGHTSHIFT_API_PRIVILEGES.configure],
+      requiredPrivileges: [SLACK_APP_API_PRIVILEGES.manage, SLACK_APP_API_PRIVILEGES.configure],
     },
   },
-  params: z.object({
-    body: z.object({ tenantKey: z.string().min(1).max(64).optional() }).nullish(),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({ tenantKey: z.string().min(1).max(64).optional() }).nullish(),
+    })
+  ),
   handler: async ({ params, request, server }): Promise<SlackAppDisconnectResponse> => {
     try {
       return await new SlackAppService(server).disconnect(request, params?.body?.tenantKey);
@@ -122,7 +126,7 @@ const disconnectSlackAppRoute = createServerRoute({
 });
 
 const bindingsSlackAppRoute = createServerRoute({
-  endpoint: 'GET /internal/significant_events/apps/slack/bindings',
+  endpoint: 'GET /internal/slack_app/bindings',
   options: {
     access: 'internal',
     summary: 'List bound Slack channels',
@@ -131,15 +135,17 @@ const bindingsSlackAppRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read],
+      requiredPrivileges: [SLACK_APP_API_PRIVILEGES.read],
     },
   },
-  params: z.object({
-    query: z.object({
-      cursor: z.string().max(1024).optional(),
-      perPage: z.coerce.number().int().min(1).max(200).optional(),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        cursor: z.string().max(1024).optional(),
+        perPage: z.coerce.number().int().min(1).max(200).optional(),
+      }),
+    })
+  ),
   handler: async ({ params, request, server }): Promise<SlackAppBindingsResponse> => {
     try {
       return await new SlackAppService(server).listBindings(request, params.query);
@@ -162,7 +168,7 @@ function throwRelayError(error: RelayRequestError): never {
 }
 
 const availableChannelsSlackAppRoute = createServerRoute({
-  endpoint: 'GET /internal/significant_events/apps/slack/available_channels',
+  endpoint: 'GET /internal/slack_app/available_channels',
   options: {
     access: 'internal',
     summary: 'List Slack channels that can be connected',
@@ -171,7 +177,7 @@ const availableChannelsSlackAppRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.manage, NIGHTSHIFT_API_PRIVILEGES.configure],
+      requiredPrivileges: [SLACK_APP_API_PRIVILEGES.manage, SLACK_APP_API_PRIVILEGES.configure],
     },
   },
   params: lazySchema(() => z.object({})),
@@ -186,7 +192,7 @@ const availableChannelsSlackAppRoute = createServerRoute({
 });
 
 const bindChannelSlackAppRoute = createServerRoute({
-  endpoint: 'POST /internal/significant_events/apps/slack/bindings/{channelId}/bind',
+  endpoint: 'POST /internal/slack_app/bindings/{channelId}/bind',
   options: {
     access: 'internal',
     summary: 'Bind a Slack channel to this deployment',
@@ -195,12 +201,14 @@ const bindChannelSlackAppRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.manage, NIGHTSHIFT_API_PRIVILEGES.configure],
+      requiredPrivileges: [SLACK_APP_API_PRIVILEGES.manage, SLACK_APP_API_PRIVILEGES.configure],
     },
   },
-  params: z.object({
-    path: z.object({ channelId: z.string().max(32) }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ channelId: z.string().max(32) }),
+    })
+  ),
   handler: async ({ params, request, server }): Promise<SlackAppBindChannelResponse> => {
     try {
       await new SlackAppService(server).bindChannel(request, params.path.channelId);
@@ -213,7 +221,7 @@ const bindChannelSlackAppRoute = createServerRoute({
 });
 
 const unbindChannelSlackAppRoute = createServerRoute({
-  endpoint: 'POST /internal/significant_events/apps/slack/bindings/{channelId}/unbind',
+  endpoint: 'POST /internal/slack_app/bindings/{channelId}/unbind',
   options: {
     access: 'internal',
     summary: 'Unbind a Slack channel from this deployment',
@@ -222,12 +230,14 @@ const unbindChannelSlackAppRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.manage, NIGHTSHIFT_API_PRIVILEGES.configure],
+      requiredPrivileges: [SLACK_APP_API_PRIVILEGES.manage, SLACK_APP_API_PRIVILEGES.configure],
     },
   },
-  params: z.object({
-    path: z.object({ channelId: z.string().max(32) }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ channelId: z.string().max(32) }),
+    })
+  ),
   handler: async ({ params, request, server }): Promise<SlackAppUnbindChannelResponse> => {
     try {
       await new SlackAppService(server).unbindChannel(request, params.path.channelId);
@@ -239,7 +249,7 @@ const unbindChannelSlackAppRoute = createServerRoute({
   },
 });
 
-export const internalSlackAppRoutes = {
+export const slackAppRouteRepository = {
   ...connectSlackAppRoute,
   ...statusSlackAppRoute,
   ...confirmSlackAppRoute,

@@ -12,7 +12,7 @@ import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { SlackChannelBinding } from '@kbn/significant-events-plugin/common';
+import type { SlackChannelBinding } from '@kbn/slack-app-common';
 import { parseSlackChannelInput } from '@kbn/nightshift-investigations-plugin/common';
 import { PrivateChannelIcon } from '../../../../components/ui/channel_label';
 import { findUnconnectedChannels } from '../../utils/unconnected_slack_channels';

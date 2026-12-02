@@ -1,0 +1,31 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types",
+  },
+  "include": [
+    "server/**/*",
+  ],
+  "kbn_references": [
+    "@kbn/core",
+    "@kbn/actions-plugin",
+    "@kbn/agent-builder-common",
+    "@kbn/agent-builder-server",
+    "@kbn/cloud-plugin",
+    "@kbn/config-schema",
+    "@kbn/connector-specs",
+    "@kbn/core-http-server-utils",
+    "@kbn/core-security-common",
+    "@kbn/core-spaces-common",
+    "@kbn/licensing-plugin",
+    "@kbn/security-plugin",
+    "@kbn/server-route-repository",
+    "@kbn/server-route-repository-utils",
+    "@kbn/slack-app-common",
+    "@kbn/user-profile-components",
+    "@kbn/zod",
+  ],
+  "exclude": [
+    "target/**/*",
+  ]
+}

@@ -5,18 +5,20 @@
  * 2.0.
  */
 
-import { of } from 'rxjs';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import type { SignificantEventsServer } from '../../types';
 import { RelayRequestError } from '@kbn/actions-plugin/server';
 import { createAgentNotFoundError, createAgentUnavailableError } from '@kbn/agent-builder-common';
-import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import { mockAuthenticatedUser } from '@kbn/core-security-common/mocks';
-import { RELAY_APP_CONNECTION_STATUS } from '../../../common/slack_app/types';
-import { ELASTIC_APPS_SLACK_CONNECTOR_ID, SlackAppService } from './service';
+import {
+  ELASTIC_APPS_SLACK_CONNECTOR_ID,
+  RELAY_APP_CONNECTION_SO_TYPE,
+  RELAY_APP_CONNECTION_STATUS,
+} from '@kbn/slack-app-common';
+import type { SlackAppProvider, SlackAppServer } from '../types';
+import { SlackAppService } from './service';
 import { SlackAppUnavailableError } from './errors';
-import { RELAY_APP_CONNECTION_SO_ID, RELAY_APP_CONNECTION_SO_TYPE } from './saved_object';
+import { RELAY_APP_CONNECTION_SO_ID } from './saved_object';
 
 const request = {} as unknown as KibanaRequest;
 
@@ -31,21 +33,29 @@ jest.mock('@kbn/core-http-server-utils', () => ({
   kibanaRequestFactory: jest.fn((rawRequest) => rawRequest),
 }));
 
+const providerApiKey: SlackAppProvider['apiKey'] = {
+  name: 'nightshift-relay-agent-builder',
+  metadata: { managed: true, managed_by: 'nightshift-relay', type: 'agent_builder_converse' },
+  kibana_role_descriptors: { nightshift_relay_agent_builder: { elasticsearch: {}, kibana: [] } },
+};
+
 interface HarnessOptions {
-  featureFlagEnabled?: boolean;
+  hasProvider?: boolean;
+  providerEnabled?: boolean;
   /** Whether `server.relayClient` (provided by the Actions plugin) exists. */
   hasRelayClient?: boolean;
   /** `xpack.actions.relay.uiam.enabled`. Defaults to off, which keeps the API-key install. */
   uiamEnabled?: boolean;
   isServerless?: boolean;
   serviceAccountsEnabled?: boolean;
-  /** Whether the Nightshift assistant agent is registered. */
+  /** Whether the provider lists the assistant ahead of the investigation agent. */
   assistantEnabled?: boolean;
   relayRoleExists?: boolean;
 }
 
 function createHarness({
-  featureFlagEnabled = true,
+  hasProvider = true,
+  providerEnabled = true,
   hasRelayClient = true,
   uiamEnabled = false,
   isServerless = false,
@@ -64,7 +74,16 @@ function createHarness({
   };
   const grantAsInternalUser = jest.fn();
   const invalidateAsInternalUser = jest.fn().mockResolvedValue({});
-  const getBooleanValue$ = jest.fn().mockReturnValue(of(featureFlagEnabled));
+  const isEnabled = jest.fn().mockResolvedValue(providerEnabled);
+  const provider: SlackAppProvider = {
+    isEnabled,
+    getAgentIds: () =>
+      assistantEnabled
+        ? ['nightshift.assistant', 'nightshift.investigation']
+        : ['nightshift.investigation'],
+    serviceAccount: { namePrefix: 'nightshift-relay-agent-builder', roles: ['_nightshift_agent'] },
+    apiKey: providerApiKey,
+  };
   const logger = {
     warn: jest.fn(),
     error: jest.fn(),
@@ -114,14 +133,13 @@ function createHarness({
     logger,
     config: {},
     agentBuilder: { agents: { getRegistry } },
-    nightshiftInvestigations: { isAssistantEnabled: () => assistantEnabled },
+    provider: hasProvider ? provider : undefined,
     kibanaVersion: '9.2.0',
     isServerless,
     actions: { registerDynamicConnector, unregisterDynamicConnector, inMemoryConnectors },
     relayClient: hasRelayClient ? { startInstall, fetchClaim, unbind, uiamEnabled } : undefined,
     core: {
       savedObjects: { getScopedClient: jest.fn().mockReturnValue(soClient) },
-      featureFlags: { getBooleanValue$ },
       elasticsearch: {
         client: { asScoped: jest.fn(() => ({ asCurrentUser: { security: { queryRole } } })) },
       },
@@ -141,7 +159,7 @@ function createHarness({
         getCurrentUser: jest.fn().mockReturnValue({ username: 'admin' }),
       },
     },
-  } as unknown as SignificantEventsServer;
+  } as unknown as SlackAppServer;
 
   return {
     server,
@@ -152,7 +170,7 @@ function createHarness({
     createServiceAccount,
     deleteServiceAccount,
     queryRole,
-    getBooleanValue$,
+    isEnabled,
     inMemoryConnectors,
     registerDynamicConnector,
     unregisterDynamicConnector,
@@ -167,12 +185,14 @@ describe('SlackAppService', () => {
   });
 
   describe('connect', () => {
-    it('throws when the feature flag is disabled', async () => {
-      const { server, getBooleanValue$ } = createHarness({ featureFlagEnabled: false });
+    it.each([
+      ['the provider is disabled', { providerEnabled: false }],
+      ['no provider is registered', { hasProvider: false }],
+    ])('throws when %s', async (_, options) => {
+      const { server } = createHarness(options);
       await expect(new SlackAppService(server).connect(request)).rejects.toBeInstanceOf(
         SlackAppUnavailableError
       );
-      expect(getBooleanValue$).toHaveBeenCalledWith(NIGHTSHIFT_ENABLED_FLAG, false);
     });
 
     it('throws when the relay client is not configured', async () => {
@@ -192,45 +212,7 @@ describe('SlackAppService', () => {
 
       const result = await new SlackAppService(server).connect(request);
 
-      expect(grantAsInternalUser).toHaveBeenCalledWith(
-        request,
-        expect.objectContaining({
-          metadata: expect.objectContaining({ managed: true, managed_by: 'nightshift-relay' }),
-        })
-      );
-
-      const { kibana_role_descriptors: descriptors } = grantAsInternalUser.mock.calls[0][1];
-      expect(descriptors.nightshift_relay_agent_builder).toEqual({
-        elasticsearch: {
-          cluster: ['monitor_inference'],
-          indices: [
-            {
-              names: ['traces-*', 'logs-*', 'metrics-*', 'apm-*'],
-              privileges: ['read', 'view_index_metadata'],
-            },
-            {
-              names: [
-                'ai-index-idx-nightshift-wiki',
-                'ai-index-idx-nightshift-semantic-memory',
-                'ai-index-idx-nightshift-decision-trees',
-              ],
-              privileges: ['read', 'view_index_metadata', 'write', 'auto_configure'],
-            },
-          ],
-          run_as: [],
-        },
-        kibana: [
-          {
-            spaces: ['*'],
-            feature: {
-              nightshift: ['minimal_all'],
-              agentBuilder: ['minimal_all', 'invoke_bound_agents'],
-              actions: ['read'],
-              workflowsManagement: ['read'],
-            },
-          },
-        ],
-      });
+      expect(grantAsInternalUser).toHaveBeenCalledWith(request, providerApiKey);
       // The minted key is the caller-supplied credential; no relay-minted
       // secret exists anywhere in the exchange.
       expect(startInstall).toHaveBeenCalledWith({
@@ -759,15 +741,15 @@ describe('SlackAppService', () => {
       });
     });
 
-    it('reports unavailable when the feature flag is disabled', async () => {
-      const { server, getBooleanValue$ } = createHarness({ featureFlagEnabled: false });
+    it('reports unavailable when the provider is disabled', async () => {
+      const { server, isEnabled } = createHarness({ providerEnabled: false });
       await expect(
         new SlackAppService(server).getStatus(request, { canAdvanceInstall: true })
       ).resolves.toEqual({
         available: false,
         status: RELAY_APP_CONNECTION_STATUS.notConnected,
       });
-      expect(getBooleanValue$).toHaveBeenCalledWith(NIGHTSHIFT_ENABLED_FLAG, false);
+      expect(isEnabled).toHaveBeenCalled();
     });
 
     it('reports not_connected when no connection exists', async () => {
@@ -2022,9 +2004,9 @@ describe('SlackAppService', () => {
     });
 
     it('withdraws the connector when the app is no longer available', async () => {
-      const { server, soClient, inMemoryConnectors, unregisterDynamicConnector, getBooleanValue$ } =
+      const { server, soClient, inMemoryConnectors, unregisterDynamicConnector, isEnabled } =
         createHarness({
-          featureFlagEnabled: false,
+          providerEnabled: false,
         });
       inMemoryConnectors.push({
         id: ELASTIC_APPS_SLACK_CONNECTOR_ID,
@@ -2039,7 +2021,7 @@ describe('SlackAppService', () => {
 
       expect(unregisterDynamicConnector).toHaveBeenCalledWith(ELASTIC_APPS_SLACK_CONNECTOR_ID);
       expect(soClient.get).not.toHaveBeenCalled();
-      expect(getBooleanValue$).toHaveBeenCalledWith(NIGHTSHIFT_ENABLED_FLAG, false);
+      expect(isEnabled).toHaveBeenCalled();
     });
 
     describe('when the connector id is taken by a connector this app does not own', () => {

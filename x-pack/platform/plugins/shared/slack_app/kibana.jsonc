@@ -1,0 +1,24 @@
+{
+  "type": "plugin",
+  "id": "@kbn/slack-app-plugin",
+  "owner": [
+    "@elastic/nightshift"
+  ],
+  "group": "platform",
+  "visibility": "shared",
+  "description": "Connects a deployment to the Elastic app for Slack through the Relay service.",
+  "plugin": {
+    "id": "slackApp",
+    "browser": false,
+    "server": true,
+    "requiredPlugins": [
+      "actions",
+      "licensing",
+      "security"
+    ],
+    "optionalPlugins": [
+      "agentBuilder",
+      "cloud"
+    ]
+  }
+}

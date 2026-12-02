@@ -1298,6 +1298,8 @@
     "@kbn/siem-readiness": "workspace:*",
     "@kbn/significant-events-plugin": "workspace:*",
     "@kbn/significant-events-schema": "workspace:*",
+    "@kbn/slack-app-common": "workspace:*",
+    "@kbn/slack-app-plugin": "workspace:*",
     "@kbn/slo-constants": "workspace:*",
     "@kbn/slo-plugin": "workspace:*",
     "@kbn/slo-schema": "workspace:*",

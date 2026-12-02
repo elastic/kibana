@@ -18,54 +18,34 @@ import type { AgentRegistry } from '@kbn/agent-builder-server';
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import {
-  NIGHTSHIFT_ASSISTANT_AGENT_ID,
-  NIGHTSHIFT_INVESTIGATION_AGENT_ID,
-} from '@kbn/nightshift-investigations-plugin/server';
-import {
   RelayRequestError,
   type InMemoryConnector,
   type RelayClientContract,
 } from '@kbn/actions-plugin/server';
 import { RELAY_AUTH_ID } from '@kbn/connector-specs';
 import { getUserDisplayName } from '@kbn/user-profile-components/server';
-import type { SignificantEventsServer } from '../../types';
-import type {
-  SlackAppAvailableChannelsResponse,
-  SlackAppBindingsResponse,
-  SlackAppConfirmResponse,
-  SlackAppConnectResponse,
-  SlackAppDisconnectResponse,
-  SlackAppStatusResponse,
-  SlackAppWorkspace,
-} from '../../../common/slack_app/types';
-import { RELAY_APP_CONNECTION_STATUS } from '../../../common/slack_app/types';
-import { isSignificantEventsFeatureFlagEnabled } from '../feature_flags/is_significant_events_feature_flag_enabled';
 import {
-  RELAY_APP_CONNECTION_SO_ID,
+  ELASTIC_APPS_SLACK_CONNECTOR_ID,
   RELAY_APP_CONNECTION_SO_TYPE,
-  type RelayAppConnectionAttributes,
-} from './saved_object';
-import { StatusError } from '../errors/status_error';
+  RELAY_APP_CONNECTION_STATUS,
+  type SlackAppAvailableChannelsResponse,
+  type SlackAppBindingsResponse,
+  type SlackAppConfirmResponse,
+  type SlackAppConnectResponse,
+  type SlackAppDisconnectResponse,
+  type SlackAppStatusResponse,
+  type SlackAppWorkspace,
+} from '@kbn/slack-app-common';
+import type { SlackAppProvider, SlackAppServer } from '../types';
+import { RELAY_APP_CONNECTION_SO_ID, type RelayAppConnectionAttributes } from './saved_object';
+import { StatusError } from './status_error';
 import { SlackAppUnavailableError } from './errors';
 import { getKibanaUrl } from './get_kibana_url';
-
-/**
- * One instance per deployment, under a stable id: rules and workflows reference it directly, so it
- * must survive restarts and reconnects unchanged.
- */
-export const ELASTIC_APPS_SLACK_CONNECTOR_ID = 'elastic-apps-slack';
 
 /** The Elastic Slack app is not its own connector type — it is the `relay` auth method on this one. */
 const ELASTIC_APPS_SLACK_CONNECTOR_TYPE_ID = '.slack2';
 
 const ELASTIC_APPS_SLACK_CONNECTOR_NAME = 'Slack (Elastic app)';
-
-const RELAY_SERVICE_ACCOUNT_NAME_PREFIX = 'nightshift-relay-agent-builder';
-
-const RELAY_SERVICE_ACCOUNT_ROLES = ['_nightshift_agent'];
-
-/** Agents that answer Slack turns, in order of preference. */
-const SLACK_AGENT_IDS = [NIGHTSHIFT_ASSISTANT_AGENT_ID, NIGHTSHIFT_INVESTIGATION_AGENT_ID] as const;
 
 /**
  * Selects the server-owned Relay platform assumer. The id (`relay-service`) is
@@ -152,17 +132,22 @@ export class SlackAppService {
    */
   private idTakenWarned = false;
 
-  constructor(private readonly server: SignificantEventsServer) {
+  constructor(private readonly server: SlackAppServer) {
     this.logger = server.logger.get('slack-app');
   }
 
   private async getRelayClient(): Promise<RelayClientContract | undefined> {
-    const { relayClient, agentBuilder } = this.server;
-    if (!relayClient || !agentBuilder) {
+    return (await this.getAvailable())?.relayClient;
+  }
+
+  private async getAvailable(): Promise<
+    { relayClient: RelayClientContract; provider: SlackAppProvider } | undefined
+  > {
+    const { relayClient, agentBuilder, provider } = this.server;
+    if (!relayClient || !agentBuilder || !provider) {
       return undefined;
     }
-    const enabled = await isSignificantEventsFeatureFlagEnabled(this.server.core.featureFlags);
-    return enabled ? relayClient : undefined;
+    return (await provider.isEnabled()) ? { relayClient, provider } : undefined;
   }
 
   private getSoClient(request: KibanaRequest): SavedObjectsClientContract {
@@ -312,62 +297,18 @@ export class SlackAppService {
     }
   }
 
-  private async mintApiKeyCredential(request: KibanaRequest): Promise<MintedRelayCredential> {
-    // Mint a managed, least-privilege ES API key for the agent, matching the
-    // `_nightshift_agent` predefined role. The key
-    // is granted on behalf of the connecting user but survives their deletion (ES keys
-    // outlive their owner). Because the grant intersects with the owner's privileges, the
-    // connecting user must themselves hold every privilege below or the key is silently
+  private async mintApiKeyCredential(
+    request: KibanaRequest,
+    provider: SlackAppProvider
+  ): Promise<MintedRelayCredential> {
+    // A managed key minted on behalf of the connecting user. It survives their deletion (ES keys
+    // outlive their owner), but the grant intersects with the owner's privileges, so the connecting
+    // user must hold everything the provider's descriptor asks for or the key is silently
     // under-privileged.
-    //
-    // - Observability signals get direct ES read: the obs agent tools query them as this key
-    //   (asCurrentUser). Broad conventional patterns cover APM/OTel logs, metrics and traces
-    //   without regenerating the key when new data is onboarded.
-    // - Nightshift gets `minimal_all`, not `read`, because the sandbox tools require
-    //   `manage_nightshift`. `configure_nightshift` stays out. Connectors/LLM go through
-    //   `actions` (read) via the internal Kibana client, so no grants on system/dot indices
-    //   (unsupported in serverless) are needed.
-    // - The agent's before/after workflows read and write the Wiki, memory and
-    //   decision-tree AI indices as the caller.
-    const apiKeyResult = await this.server.security.authc.apiKeys.grantAsInternalUser(request, {
-      name: 'nightshift-relay-agent-builder',
-      metadata: { managed: true, managed_by: 'nightshift-relay', type: 'agent_builder_converse' },
-      kibana_role_descriptors: {
-        nightshift_relay_agent_builder: {
-          elasticsearch: {
-            cluster: ['monitor_inference'],
-            indices: [
-              {
-                names: ['traces-*', 'logs-*', 'metrics-*', 'apm-*'],
-                privileges: ['read', 'view_index_metadata'],
-              },
-              {
-                names: [
-                  'ai-index-idx-nightshift-wiki',
-                  'ai-index-idx-nightshift-semantic-memory',
-                  'ai-index-idx-nightshift-decision-trees',
-                ],
-                privileges: ['read', 'view_index_metadata', 'write', 'auto_configure'],
-              },
-            ],
-            run_as: [],
-          },
-          kibana: [
-            {
-              spaces: ['*'],
-              feature: {
-                nightshift: ['minimal_all'],
-                // `minimal_all` leaves out the sub-feature that starts a conversation with an
-                // agent bound to a service account, like the Nightshift assistant.
-                agentBuilder: ['minimal_all', 'invoke_bound_agents'],
-                actions: ['read'],
-                workflowsManagement: ['read'],
-              },
-            },
-          ],
-        },
-      },
-    });
+    const apiKeyResult = await this.server.security.authc.apiKeys.grantAsInternalUser(
+      request,
+      provider.apiKey
+    );
 
     if (!apiKeyResult) {
       throw new Error('Unable to create an API key (API keys are disabled)');
@@ -380,7 +321,7 @@ export class SlackAppService {
     return {
       installAuth: { kibana_api_key: encodedApiKey },
       stored: { apiKeyId: apiKeyResult.id, serviceAccountId: null },
-      resolveAgentId: () => this.resolveSlackAgentId(encodedApiKey),
+      resolveAgentId: () => this.resolveSlackAgentId(encodedApiKey, provider),
       revoke: (context) => this.invalidateApiKey(apiKeyResult.id, context),
     };
   }
@@ -393,7 +334,8 @@ export class SlackAppService {
   }
 
   private async mintServiceAccountCredential(
-    request: KibanaRequest
+    request: KibanaRequest,
+    provider: SlackAppProvider
   ): Promise<MintedRelayCredential> {
     if (!this.server.isServerless) {
       throw new SlackAppUnavailableError(
@@ -409,7 +351,8 @@ export class SlackAppService {
       );
     }
 
-    for (const role of RELAY_SERVICE_ACCOUNT_ROLES) {
+    const { namePrefix, roles } = provider.serviceAccount;
+    for (const role of roles) {
       if (!(await this.relayRoleExists(request, role))) {
         throw new SlackAppUnavailableError(
           `The role [${role}] required by the Elastic Slack app does not exist on this deployment.`
@@ -418,8 +361,8 @@ export class SlackAppService {
     }
 
     const { id: serviceAccountId } = await serviceAccounts.create(request, {
-      name: `${RELAY_SERVICE_ACCOUNT_NAME_PREFIX}-${randomUUID()}`, // Add an uuid as name could collide even after a deletion
-      roles: RELAY_SERVICE_ACCOUNT_ROLES,
+      name: `${namePrefix}-${randomUUID()}`, // Add an uuid as name could collide even after a deletion
+      roles,
       platformAssumers: RELAY_PLATFORM_ASSUMERS,
     });
 
@@ -427,25 +370,19 @@ export class SlackAppService {
       installAuth: { uiam_service_account_id: serviceAccountId },
       stored: { apiKeyId: null, serviceAccountId },
       // TODO: use resolveSlackAgentId once Relay is space aware
-      resolveAgentId: async () => {
-        if (!this.server.agentBuilder) {
-          return undefined;
-        }
-        return this.server.nightshiftInvestigations?.isAssistantEnabled()
-          ? NIGHTSHIFT_ASSISTANT_AGENT_ID
-          : NIGHTSHIFT_INVESTIGATION_AGENT_ID;
-      },
+      resolveAgentId: async () =>
+        this.server.agentBuilder ? provider.getAgentIds()[0] : undefined,
       revoke: (context) => this.revokeServiceAccount(request, serviceAccountId, context),
     };
   }
 
   private mintCredential(
     request: KibanaRequest,
-    relayClient: RelayClientContract
+    { relayClient, provider }: { relayClient: RelayClientContract; provider: SlackAppProvider }
   ): Promise<MintedRelayCredential> {
     return relayClient.uiamEnabled
-      ? this.mintServiceAccountCredential(request)
-      : this.mintApiKeyCredential(request);
+      ? this.mintServiceAccountCredential(request, provider)
+      : this.mintApiKeyCredential(request, provider);
   }
 
   private toErrorMessage(error: unknown): string {
@@ -461,10 +398,13 @@ export class SlackAppService {
   /**
    * Relay posts every turn to `kibana_url`, which has no space prefix, so turns run in the default
    * space whatever space Connect was clicked from. Agent Builder accepts an unknown agent id and
-   * only fails the run, so the first of `SLACK_AGENT_IDS` that exists and is available is declared,
-   * checked with the minted key because that is the credential Relay presents.
+   * only fails the run, so the first of the provider's agents that exists and is available is
+   * declared, checked with the minted key because that is the credential Relay presents.
    */
-  private async resolveSlackAgentId(encodedApiKey: string): Promise<string | undefined> {
+  private async resolveSlackAgentId(
+    encodedApiKey: string,
+    provider: SlackAppProvider
+  ): Promise<string | undefined> {
     const { agentBuilder } = this.server;
     if (!agentBuilder) {
       return undefined;
@@ -476,21 +416,15 @@ export class SlackAppService {
     });
     try {
       const registry = await agentBuilder.agents.getRegistry({ request });
-      const isAssistantEnabled =
-        this.server.nightshiftInvestigations?.isAssistantEnabled() ?? false;
-      for (const agentId of SLACK_AGENT_IDS) {
-        // A persisted assistant outlives its disabled type, and `get` accepts it without a gate.
-        if (agentId === NIGHTSHIFT_ASSISTANT_AGENT_ID && !isAssistantEnabled) {
-          continue;
-        }
+      for (const agentId of provider.getAgentIds()) {
         if (await this.isAgentAvailable(registry, agentId)) {
           return agentId;
         }
       }
-      this.logger.debug('No nightshift agent is available, Slack turns will use the default agent');
+      this.logger.debug('No Slack agent is available, Slack turns will use the default agent');
     } catch (error) {
       this.logger.warn(
-        `Failed to look up the nightshift agents, Slack turns will use the default agent: ${this.toErrorMessage(
+        `Failed to look up the Slack agents, Slack turns will use the default agent: ${this.toErrorMessage(
           error
         )}`
       );
@@ -514,8 +448,8 @@ export class SlackAppService {
   }
 
   async connect(request: KibanaRequest): Promise<SlackAppConnectResponse> {
-    const relayClient = await this.getRelayClient();
-    if (!relayClient) {
+    const available = await this.getAvailable();
+    if (!available) {
       throw new SlackAppUnavailableError(
         'The Elastic Slack App is not available on this deployment'
       );
@@ -524,7 +458,8 @@ export class SlackAppService {
     const soClient = this.getSoClient(request);
     const now = new Date().toISOString();
     const existingConnection = await this.readConnection(soClient);
-    const credential = await this.mintCredential(request, relayClient);
+    const credential = await this.mintCredential(request, available);
+    const { relayClient } = available;
 
     const user = this.server.security.authc.getCurrentUser(request);
     const username = user?.username;

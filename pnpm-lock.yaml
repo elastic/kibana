@@ -3827,6 +3827,12 @@ importers:
       '@kbn/significant-events-schema':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-significant-events-schema
+      '@kbn/slack-app-common':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-slack-app-common
+      '@kbn/slack-app-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/slack_app
       '@kbn/slo-constants':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-slo-constants
@@ -9337,6 +9343,8 @@ importers:
 
   x-pack/platform/packages/shared/kbn-significant-events-schema: {}
 
+  x-pack/platform/packages/shared/kbn-slack-app-common: {}
+
   x-pack/platform/packages/shared/kbn-slo-constants: {}
 
   x-pack/platform/packages/shared/kbn-slo-schema: {}
@@ -9690,6 +9698,8 @@ importers:
   x-pack/platform/plugins/shared/security: {}
 
   x-pack/platform/plugins/shared/serverless: {}
+
+  x-pack/platform/plugins/shared/slack_app: {}
 
   x-pack/platform/plugins/shared/slo_shared: {}
 

@@ -15,22 +15,10 @@ import type {
   Plugin,
   PluginInitializerContext,
 } from '@kbn/core/server';
-import { SavedObjectsClient } from '@kbn/core/server';
 import { registerRoutes } from '@kbn/server-route-repository';
 import { asSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { AlertActionsClientApi, AlertEventsClientApi } from '@kbn/alerting-v2-plugin/server';
-import {
-  catchError,
-  combineLatest,
-  distinctUntilChanged,
-  exhaustMap,
-  filter,
-  from,
-  of,
-  skip,
-  switchMap,
-  timer,
-} from 'rxjs';
+import { combineLatest, distinctUntilChanged, filter, skip, switchMap } from 'rxjs';
 import type { Subscription } from 'rxjs';
 import { PROJECT_ROUTING_ALL } from '@kbn/cps-server-utils';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
@@ -42,11 +30,7 @@ import {
   SOURCE_KNOWLEDGE_STATE_TYPE,
   SOURCE_WRITE_LEASE_WAIT_MS,
 } from './lib/knowledge_indicators/source_knowledge_state';
-import {
-  getRelayAppConnectionSavedObjectType,
-  RELAY_APP_CONNECTION_SO_TYPE,
-} from './lib/slack_app/saved_object';
-import { SlackAppService } from './lib/slack_app/service';
+import { createSlackAppProvider } from './lib/slack_app_provider';
 import {
   createSeveritySync,
   registerAfterInvestigationHook,
@@ -150,7 +134,6 @@ import { syncContinuousOnboarding } from './lib/continuous_onboarding/sync_conti
 import { syncScheduledDiscovery } from './lib/scheduled_discovery/sync_scheduled_discovery';
 
 const SIGNIFICANT_EVENTS_MANAGED_WORKFLOW_OWNER = 'significantEvents';
-const SLACK_CONNECTOR_RECONCILE_INTERVAL_MS = 60_000;
 const RULE_CREATION_APP = 'nightshift';
 
 export class SignificantEventsPlugin implements Plugin<
@@ -165,7 +148,6 @@ export class SignificantEventsPlugin implements Plugin<
   private ebtTelemetryService = new EbtTelemetryService();
   private getScopedClients?: GetScopedClients;
   private subscriptions: Subscription[] = [];
-  private kibanaVersion: string;
   private streamsKIsOnboardingClient?: SignificantEventsKIsOnboardingClient;
   private managedWorkflowsInstaller?: ManagedWorkflowsInstaller;
   /** The latest managed resource install, so source changes can wait for it. */
@@ -175,7 +157,6 @@ export class SignificantEventsPlugin implements Plugin<
   constructor(context: PluginInitializerContext) {
     this.isDev = context.env.mode.dev;
     this.logger = context.logger.get();
-    this.kibanaVersion = context.env.packageInfo.version;
   }
 
   public setup(
@@ -186,7 +167,6 @@ export class SignificantEventsPlugin implements Plugin<
       logger: this.logger,
       workflowsManagement: plugins.workflowsManagement,
       cloud: plugins.cloud,
-      kibanaVersion: this.kibanaVersion,
       severitySync: createSeveritySync({
         getAgenticInvestigations: () => this.server?.agenticInvestigations,
         logger: this.logger,
@@ -194,15 +174,21 @@ export class SignificantEventsPlugin implements Plugin<
     } as SignificantEventsServer;
     this.server.workflowsManagement = plugins.workflowsManagement;
 
-    core.savedObjects.registerType(getRelayAppConnectionSavedObjectType());
     core.savedObjects.registerType(getSignificantEventsMaintenanceStateSavedObjectType());
     core.savedObjects.registerType(sourceKnowledgeStateSavedObjectType);
     core.savedObjects.registerType(runQuotaSettingsSavedObjectType);
     core.savedObjects.registerType(runQuotaLedgerSavedObjectType);
 
-    const { server: eventsServer } = this;
-    plugins.nightshiftInvestigations?.registerSlackChannelBindingChecker((request, channelId) =>
-      new SlackAppService(eventsServer).isChannelBound(request, channelId)
+    plugins.slackApp.registerProvider(
+      createSlackAppProvider({
+        getFeatureFlags: async () => (await core.getStartServices())[0].featureFlags,
+        isAssistantEnabled: () =>
+          this.server?.nightshiftInvestigations?.isAssistantEnabled() ?? false,
+      })
+    );
+    const getSlackApp = async () => (await core.getStartServices())[1].slackApp;
+    plugins.nightshiftInvestigations?.registerSlackChannelBindingChecker(
+      async (request, channelId) => (await getSlackApp()).isChannelBound(request, channelId)
     );
 
     const slackCountsByRun = new WeakMap<
@@ -214,15 +200,13 @@ export class SignificantEventsPlugin implements Plugin<
         const readSlackCountsOncePerRun = () => {
           const cached = slackCountsByRun.get(signal);
           if (cached) return cached;
-          const counts = getSlackSnapshotCounts(
-            new SlackAppService(eventsServer),
-            request,
-            signal
-          ).catch((error: Error) => {
-            if (signal.aborted) throw error;
-            this.logger.warn(`Failed to read the Slack snapshot counts: ${error.message}`);
-            return {};
-          });
+          const counts = getSlackApp()
+            .then((slackApp) => getSlackSnapshotCounts(slackApp, request, signal))
+            .catch((error: Error) => {
+              if (signal.aborted) throw error;
+              this.logger.warn(`Failed to read the Slack snapshot counts: ${error.message}`);
+              return {};
+            });
           slackCountsByRun.set(signal, counts);
           return counts;
         };
@@ -757,40 +741,6 @@ export class SignificantEventsPlugin implements Plugin<
       this.server.agentBuilder = plugins.agentBuilder;
       this.server.nightshiftInvestigations = plugins.nightshiftInvestigations;
       this.server.agenticInvestigations = plugins.agenticInvestigations;
-
-      this.server.relayClient = plugins.actions.getRelayClient();
-
-      // The Elastic Slack connector is in-memory, so it survives neither a restart nor a connect
-      // handled by another node. The connection document is namespace-agnostic, so one internal
-      // client covers the deployment. Relay config is static at start, so skip the poller when the
-      // client is absent rather than ticking a reconcile loop that can never do anything.
-      if (this.server.relayClient) {
-        const slackAppService = new SlackAppService(this.server);
-        const soClient = new SavedObjectsClient(
-          core.savedObjects.createInternalRepository([RELAY_APP_CONNECTION_SO_TYPE])
-        );
-
-        // `timer(0, …)` makes the first tick the startup restore. `catchError` must stay inside the
-        // inner observable — outside, one failed tick would end the loop for the process's lifetime.
-        this.subscriptions.push(
-          timer(0, SLACK_CONNECTOR_RECONCILE_INTERVAL_MS)
-            .pipe(
-              exhaustMap(() =>
-                from(slackAppService.reconcileConnector(soClient)).pipe(
-                  catchError((error: unknown) => {
-                    this.logger.warn(
-                      `Failed to reconcile the Elastic Slack connector: ${
-                        error instanceof Error ? error.message : String(error)
-                      }`
-                    );
-                    return of(undefined);
-                  })
-                )
-              )
-            )
-            .subscribe()
-        );
-      }
     }
 
     // Availability is the same requirement registry that gates requests, so a deployment never gets

@@ -20,6 +20,7 @@
       "nightshiftSources",
       "security",
       "fieldsMetadata",
+      "slackApp",
     ],
     "optionalPlugins": [
       "agentBuilder",
