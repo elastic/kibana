@@ -13,7 +13,10 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
 import { parseDuration } from '@kbn/alerting-plugin/common';
 import type { GapAutoFillSchedulerResponse } from '@kbn/alerting-plugin/server/application/gaps/auto_fill_scheduler/result/types';
-import type { ConcreteTaskInstance, TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type {
+  ConcreteTaskInstance,
+  TaskManagerStartContract,
+} from '@kbn/task-manager-plugin/server';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
 import type { ILicense } from '@kbn/licensing-types';
 import type { ProductFeaturesService } from '../../../product_features_service';

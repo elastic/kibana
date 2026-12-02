@@ -53,12 +53,8 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
     server = serverMock.create();
     ({ clients, context } = requestContextMock.createTools());
     clients.rulesClient.getGapAutoFillScheduler.mockRejectedValue(Boom.notFound('missing'));
-    clients.rulesClient.createGapAutoFillScheduler.mockResolvedValue(
-      getGapAutoFillSchedulerMock()
-    );
-    clients.rulesClient.updateGapAutoFillScheduler.mockResolvedValue(
-      getGapAutoFillSchedulerMock()
-    );
+    clients.rulesClient.createGapAutoFillScheduler.mockResolvedValue(getGapAutoFillSchedulerMock());
+    clients.rulesClient.updateGapAutoFillScheduler.mockResolvedValue(getGapAutoFillSchedulerMock());
     taskManager = taskManagerMock.createStart();
     taskManager.get.mockRejectedValue(
       SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'missing')
@@ -252,7 +248,9 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
   });
 
   it('returns 400 for an oversized schedule interval', async () => {
-    const result = server.validate(getRequest({ enabled: true, schedule: { interval: 'm'.repeat(101) } }));
+    const result = server.validate(
+      getRequest({ enabled: true, schedule: { interval: 'm'.repeat(101) } })
+    );
 
     expect(result.badRequest).toHaveBeenCalled();
   });

@@ -82,9 +82,7 @@ describe('getGapAutoFillSchedulerRoute', () => {
   });
 
   it('returns 403 when the product feature is disabled', async () => {
-    const productFeaturesService = createProductFeaturesServiceMock([
-      ProductFeatureKey.detections,
-    ]);
+    const productFeaturesService = createProductFeaturesServiceMock([ProductFeatureKey.detections]);
     context.securitySolution.getProductFeatureService.mockReturnValue(productFeaturesService);
 
     const response = await server.inject(getRequest(), requestContextMock.convertContext(context));

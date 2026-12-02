@@ -31,7 +31,9 @@ export default ({ getService }: FtrProviderContext) => {
   const es = getService('es');
 
   const getScheduler = (agent: SuperTest.Agent = supertest) =>
-    agent.get(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL).set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
+    agent
+      .get(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL)
+      .set(ELASTIC_HTTP_VERSION_HEADER, API_VERSION);
 
   const upsertScheduler = (body: Record<string, unknown>, agent: SuperTest.Agent = supertest) =>
     agent
