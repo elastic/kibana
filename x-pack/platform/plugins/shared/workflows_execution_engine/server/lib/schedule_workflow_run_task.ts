@@ -95,12 +95,14 @@ const nudgeClaim = async (deps: ScheduleWorkflowRunTaskDeps, taskIds: string[]):
     return;
   }
   await Promise.all(
-    taskIds.map((id) =>
-      deps.taskManager
-        .runSoon(id, { requestImmediateClaim: true })
-        .then(() => deps.logger.debug(`[ad-timing] nudged claim for ${id}`))
-        .catch((e: Error) => deps.logger.debug(`[ad-timing] nudge failed for ${id}: ${e.message}`))
-    )
+    taskIds.map(async (id) => {
+      try {
+        await deps.taskManager.runSoon(id, { requestImmediateClaim: true });
+        deps.logger.debug(`[ad-timing] nudged claim for ${id}`);
+      } catch (e) {
+        deps.logger.debug(`[ad-timing] nudge failed for ${id}: ${(e as Error).message}`);
+      }
+    })
   );
 };
 
