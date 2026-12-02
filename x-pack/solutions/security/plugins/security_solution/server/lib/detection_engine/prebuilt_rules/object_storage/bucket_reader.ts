@@ -16,6 +16,8 @@ export interface PrebuiltRulesBucketSource {
 }
 
 export interface BucketReader {
+  /** Human readable bucket location (root path or base URL) used for logging. */
+  source: string;
   /** Returns file bytes relative to the bucket root or null when the file does not exist. */
   read(relativePath: string): Promise<Buffer | null>;
 }
@@ -48,6 +50,7 @@ function createFileBucketReader(rootPath: string): BucketReader {
   const root = resolve(rootPath);
 
   return {
+    source: root,
     async read(relativePath) {
       const target = resolve(root, relativePath);
       const rel = relative(root, target);
@@ -73,6 +76,7 @@ function createHttpBucketReader(baseUrl: string): BucketReader {
   const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
 
   return {
+    source: base,
     async read(relativePath) {
       const deadline = timeoutSignal(HTTP_TIMEOUT_MS);
       try {

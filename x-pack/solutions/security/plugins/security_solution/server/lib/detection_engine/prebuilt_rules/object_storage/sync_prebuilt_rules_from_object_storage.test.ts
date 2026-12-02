@@ -216,7 +216,7 @@ interface TestEvent {
 }
 
 function createReader(files: Map<string, Buffer>): BucketReader {
-  return { read: async (path) => files.get(path) ?? null };
+  return { source: 'test-bucket', read: async (path) => files.get(path) ?? null };
 }
 
 function addRule(

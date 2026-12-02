@@ -57,12 +57,16 @@ export interface SyncResult {
  * Verifies hashes of every fetched file, head freshness and rollback protection. Signatures are not verified yet.
  */
 export async function syncPrebuiltRulesFromObjectStorage(params: SyncParams): Promise<SyncResult> {
-  const { reader, channel, lastAppliedSeq, logger } = params;
+  const { channel, lastAppliedSeq, logger } = params;
+  const startedAt = performance.now();
+  const reader = createMeteredReader(params.reader);
+
   logger.debug(
     `Syncing channel [${channel}] for stack ${params.stackVersion}, last applied seq ${lastAppliedSeq}`
   );
 
   const head = await fetchHead(reader, channel, params.now ?? new Date());
+  const meteredParams: SyncParams = { ...params, reader };
 
   logger.debug(
     `Fetched head of channel [${channel}]: seq ${head.seq}, snapshot seq ${
@@ -88,15 +92,17 @@ export async function syncPrebuiltRulesFromObjectStorage(params: SyncParams): Pr
 
   if (head.snapshot && lastAppliedSeq < snapshotSeq) {
     logger.debug(`Applying snapshot at seq ${snapshotSeq}`);
-    await applySnapshot(params, head.snapshot, result);
+    await applySnapshot(meteredParams, head.snapshot, result);
     appliedSeq = snapshotSeq;
   }
 
-  await applySegments(params, head, appliedSeq, result);
+  await applySegments(meteredParams, head, appliedSeq, result);
   result.appliedSeq = head.seq;
 
+  const tookMs = Math.round(performance.now() - startedAt);
+
   logger.info(
-    `Channel [${channel}] synced to seq ${head.seq}: wrote ${result.written} prebuilt rule asset(s) to Elasticsearch, deleted ${result.revoked}, skipped ${result.skipped}`
+    `Channel [${channel}] synced from ${reader.source} to seq ${head.seq}: created ${result.written}, deleted ${result.revoked}, skipped ${result.skipped}; took ${formatDuration(tookMs)}, fetched ${reader.stats.files} file(s) / ${formatBytes(reader.stats.bytes)}`
   );
 
   return result;
@@ -356,4 +362,43 @@ async function mapWithConcurrency<T, R>(
   await Promise.all(workers);
 
   return results;
+}
+
+interface MeteredBucketReader extends BucketReader {
+  stats: { files: number; bytes: number };
+}
+
+function createMeteredReader(reader: BucketReader): MeteredBucketReader {
+  const stats = { files: 0, bytes: 0 };
+
+  return {
+    source: reader.source,
+    stats,
+    async read(relativePath) {
+      const bytes = await reader.read(relativePath);
+
+      if (bytes) {
+        stats.files += 1;
+        stats.bytes += bytes.length;
+      }
+
+      return bytes;
+    },
+  };
+}
+
+function formatDuration(ms: number): string {
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes}B`;
+  }
+
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)}KB`;
+  }
+
+  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
 }
