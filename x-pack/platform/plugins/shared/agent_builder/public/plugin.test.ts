@@ -122,7 +122,8 @@ const createMockInitializerContext = (): PluginInitializerContext<ConfigSchema> 
         error: jest.fn(),
       })),
     },
-  } as unknown as PluginInitializerContext<ConfigSchema>);
+    env: { packageInfo: { buildFlavor: 'traditional' } },
+  }) as unknown as PluginInitializerContext<ConfigSchema>;
 
 const createMockSidebarApp = () => {
   const isOpen$ = new BehaviorSubject(false);
@@ -148,7 +149,7 @@ const createMockCoreSetup = (): CoreSetup<AgentBuilderStartDependencies, AgentBu
     chrome: {
       sidebar: { registerApp: jest.fn() },
     },
-  } as unknown as CoreSetup<AgentBuilderStartDependencies, AgentBuilderPluginStart>);
+  }) as unknown as CoreSetup<AgentBuilderStartDependencies, AgentBuilderPluginStart>;
 
 const createMockCoreStart = (sidebarApp: ReturnType<typeof createMockSidebarApp>): CoreStart =>
   ({
@@ -175,7 +176,7 @@ const createMockCoreStart = (sidebarApp: ReturnType<typeof createMockSidebarApp>
       get$: jest.fn(() => new BehaviorSubject(false)),
     },
     analytics: { reportEvent: jest.fn() },
-  } as unknown as CoreStart);
+  }) as unknown as CoreStart;
 
 const createMockSetupDeps = (): AgentBuilderSetupDependencies =>
   ({
@@ -185,14 +186,14 @@ const createMockSetupDeps = (): AgentBuilderSetupDependencies =>
     share: {},
     workflowsExtensions: {},
     files: { registerFileKind: jest.fn() },
-  } as unknown as AgentBuilderSetupDependencies);
+  }) as unknown as AgentBuilderSetupDependencies;
 
 const createMockStartDeps = (): AgentBuilderStartDependencies =>
   ({
     licensing: {},
     inference: {},
     files: { filesClientFactory: { asScoped: jest.fn().mockReturnValue({}) } },
-  } as unknown as AgentBuilderStartDependencies);
+  }) as unknown as AgentBuilderStartDependencies;
 
 const createMockAttachmentGroup = (overrides: Partial<AttachmentGroup> = {}): AttachmentGroup => ({
   type: 'group',
@@ -211,7 +212,7 @@ const openSidebarAndRegisterCallbacks = (
   const mockUpdateProps = mocks.updateProps ?? jest.fn();
   sidebarCtx.onRegisterCallbacks?.({
     updateProps: mockUpdateProps,
-    resetBrowserApiTools: jest.fn(),
+    resetChatConfig: jest.fn(),
     addAttachment: jest.fn(),
     removeAttachmentById: jest.fn(),
   });
@@ -228,7 +229,7 @@ describe('AgentBuilderPlugin', () => {
             hasRequiredLicense: true,
             hasLlmConnector: true,
           }),
-        } as unknown as AgentBuilderAccessChecker)
+        }) as unknown as AgentBuilderAccessChecker
     );
   });
 
@@ -239,7 +240,7 @@ describe('AgentBuilderPlugin', () => {
         hasLlmConnector: true,
       });
       MockAgentBuilderAccessChecker.mockImplementation(
-        () => ({ getAgentBuilderAccess } as unknown as AgentBuilderAccessChecker)
+        () => ({ getAgentBuilderAccess }) as unknown as AgentBuilderAccessChecker
       );
 
       const sidebarApp = createMockSidebarApp();
@@ -264,7 +265,7 @@ describe('AgentBuilderPlugin', () => {
     it('returns denied access without calling getAgentBuilderAccess when show privilege is missing', async () => {
       const getAgentBuilderAccess = jest.fn();
       MockAgentBuilderAccessChecker.mockImplementation(
-        () => ({ getAgentBuilderAccess } as unknown as AgentBuilderAccessChecker)
+        () => ({ getAgentBuilderAccess }) as unknown as AgentBuilderAccessChecker
       );
 
       const sidebarApp = createMockSidebarApp();
@@ -287,7 +288,7 @@ describe('AgentBuilderPlugin', () => {
         hasLlmConnector: false,
       });
       MockAgentBuilderAccessChecker.mockImplementation(
-        () => ({ getAgentBuilderAccess } as unknown as AgentBuilderAccessChecker)
+        () => ({ getAgentBuilderAccess }) as unknown as AgentBuilderAccessChecker
       );
 
       const sidebarApp = createMockSidebarApp();
@@ -348,15 +349,44 @@ describe('AgentBuilderPlugin', () => {
       );
     });
 
+    it('adds the collapsed-sidebar flag when asked to collapse the conversation list', () => {
+      const { context } = startAndGetContext();
+
+      expect(
+        context.getConversationUrl({
+          conversationId: 'conv-1',
+          agentId: 'agent-1',
+          openDetails: true,
+          collapseSidebar: true,
+        })
+      ).toBe(
+        'http://localhost:5601/app/agent_builder/agents/agent-1/conversations/conv-1?openConversationDetails=true&sidebarCollapsed=true'
+      );
+      expect(
+        context.getConversationUrl({
+          conversationId: 'conv-1',
+          agentId: 'agent-1',
+          collapseSidebar: true,
+        })
+      ).toBe(
+        'http://localhost:5601/app/agent_builder/agents/agent-1/conversations/conv-1?sidebarCollapsed=true'
+      );
+    });
+
     it('navigates to the same path the URL is built from', async () => {
       const { context, coreStart, sidebarApp } = startAndGetContext();
-      const location = { conversationId: 'conv-1', agentId: 'agent-1', openDetails: true };
+      const location = {
+        conversationId: 'conv-1',
+        agentId: 'agent-1',
+        openDetails: true,
+        collapseSidebar: true,
+      };
 
       await context.openFullscreenConversation(location);
 
       expect(sidebarApp.close).toHaveBeenCalledTimes(1);
       expect(coreStart.application.navigateToApp).toHaveBeenCalledWith('agent_builder', {
-        path: '/agents/agent-1/conversations/conv-1?openConversationDetails=true',
+        path: '/agents/agent-1/conversations/conv-1?openConversationDetails=true&sidebarCollapsed=true',
       });
     });
   });
@@ -378,6 +408,43 @@ describe('AgentBuilderPlugin', () => {
         newConversation: true,
         attachments: [mockGroup],
       });
+    });
+  });
+
+  describe('the config of the page', () => {
+    const startPlugin = () => {
+      const sidebarApp = createMockSidebarApp();
+      const plugin = new AgentBuilderPlugin(createMockInitializerContext());
+      plugin.setup(createMockCoreSetup(), createMockSetupDeps());
+      return plugin.start(createMockCoreStart(sidebarApp), createMockStartDeps());
+    };
+    const openedOptions = () => jest.mocked(setSidebarRuntimeContext).mock.calls[0][0].options;
+
+    it('opens the sidebar with the config set by the page, starters included', () => {
+      const start = startPlugin();
+      const conversationStarters = [{ label: 'Top errors' }];
+
+      start.setChatConfig({ sessionTag: 'discover', conversationStarters });
+      start.openChat();
+
+      expect(openedOptions()).toEqual({ sessionTag: 'discover', conversationStarters });
+    });
+
+    it('resets the config of the page in a sidebar that is already open', () => {
+      const start = startPlugin();
+      start.openChat({});
+      const [sidebarCtx] = jest.mocked(setSidebarRuntimeContext).mock.calls[0];
+      const resetChatConfig = jest.fn();
+      sidebarCtx.onRegisterCallbacks?.({
+        updateProps: jest.fn(),
+        resetChatConfig,
+        addAttachment: jest.fn(),
+        removeAttachmentById: jest.fn(),
+      });
+
+      start.clearChatConfig();
+
+      expect(resetChatConfig).toHaveBeenCalledTimes(1);
     });
   });
 

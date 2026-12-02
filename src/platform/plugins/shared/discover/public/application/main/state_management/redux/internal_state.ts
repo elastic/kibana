@@ -77,7 +77,7 @@ const initialState: DiscoverInternalState = {
   userId: undefined,
   spaceId: undefined,
   persistedDiscoverSession: undefined,
-  draftSessionTitle: undefined,
+  saveSessionModal: { isOpen: false, initialTitle: undefined, initialCopyOnSave: false },
   hasUnsavedChanges: false,
   defaultProfileAdHocDataViewIds: [],
   defaultProfileEsqlQuery: undefined,
@@ -197,8 +197,19 @@ const internalStateSliceDef = createSlice({
       state.persistedDiscoverSession = action.payload;
     },
 
-    setDraftSessionTitle: (state, action: PayloadAction<string | undefined>) => {
-      state.draftSessionTitle = action.payload;
+    openSaveSessionModal: (
+      state,
+      action: PayloadAction<{ initialTitle?: string; initialCopyOnSave?: boolean }>
+    ) => {
+      state.saveSessionModal = {
+        isOpen: true,
+        initialTitle: action.payload.initialTitle,
+        initialCopyOnSave: action.payload.initialCopyOnSave ?? false,
+      };
+    },
+
+    closeSaveSessionModal: (state) => {
+      state.saveSessionModal = { isOpen: false, initialTitle: undefined, initialCopyOnSave: false };
     },
 
     setUnsavedChanges: (state, action: PayloadAction<HasUnsavedChangesResult>) => {
@@ -209,6 +220,11 @@ const internalStateSliceDef = createSlice({
     disconnectTab: (state, action: TabAction) =>
       withTab(state, action.payload, (tab) => {
         tab.initializationState = { initializationStatus: TabInitializationStatus.Disconnected };
+      }),
+
+    resetTabInitialization: (state, action: TabAction) =>
+      withTab(state, action.payload, (tab) => {
+        tab.initializationState = { initializationStatus: TabInitializationStatus.NotStarted };
       }),
 
     setForceFetchOnSelect: (state, action: TabAction<Pick<TabState, 'forceFetchOnSelect'>>) =>
@@ -272,7 +288,7 @@ const internalStateSliceDef = createSlice({
     ) => {
       withTab(state, action.payload, (tab) => {
         const nextExpandedDocOwner = action.payload.expandedDoc
-          ? action.payload.expandedDocOwner ?? DEFAULT_EXPANDED_DOC_OWNER
+          ? (action.payload.expandedDocOwner ?? DEFAULT_EXPANDED_DOC_OWNER)
           : undefined;
 
         if (tab.expandedDoc?.id !== action.payload.expandedDoc?.id) {
@@ -479,6 +495,11 @@ const internalStateSliceDef = createSlice({
         tab.uiState.esqlEditor = action.payload.esqlEditorUiState;
       }),
 
+    setVisorUiState: (state, action: TabAction<{ visorUiState: TabState['uiState']['visor'] }>) =>
+      withTab(state, action.payload, (tab) => {
+        tab.uiState.visor = action.payload.visorUiState;
+      }),
+
     setDataGridUiState: (
       state,
       action: TabAction<{ dataGridUiState: Partial<TabState['uiState']['dataGrid']> }>
@@ -598,9 +619,20 @@ const internalStateSliceDef = createSlice({
 
     builder.addCase(initializeSingleTab.fulfilled, (state, action) =>
       withTab(state, action.meta.arg, (tab) => {
-        if (tab.initializationState.initializationStatus !== TabInitializationStatus.Disconnected) {
+        if (tab.initializationState.initializationStatus === TabInitializationStatus.Disconnected) {
+          return;
+        }
+
+        const { showNoDataPage, missingDataViewId } = action.payload;
+
+        if (missingDataViewId) {
           tab.initializationState = {
-            initializationStatus: action.payload.showNoDataPage
+            initializationStatus: TabInitializationStatus.MissingDataView,
+            missingDataViewId,
+          };
+        } else {
+          tab.initializationState = {
+            initializationStatus: showNoDataPage
               ? TabInitializationStatus.NoData
               : TabInitializationStatus.Complete,
           };
@@ -644,7 +676,7 @@ export const discardFlyoutsOnTabChange = createAction('internalState/discardFlyo
 
 type InternalStateListenerEffect<
   TActionCreator extends PayloadActionCreator<TPayload>,
-  TPayload = TActionCreator extends PayloadActionCreator<infer T> ? T : never
+  TPayload = TActionCreator extends PayloadActionCreator<infer T> ? T : never,
 > = ListenerEffect<
   ReturnType<TActionCreator>,
   DiscoverInternalState,
@@ -660,11 +692,17 @@ const createMiddleware = (options: InternalStateDependencies) => {
     InternalStateDependencies
   >;
 
+  const shouldPersistTabsLocally = isAnyOf(
+    internalStateSlice.actions.setTabs,
+    internalStateSlice.actions.setPersistedDiscoverSession
+  );
+
   startListening({
-    matcher: isAnyOf(
-      internalStateSlice.actions.setTabs,
-      internalStateSlice.actions.setDraftSessionTitle
-    ),
+    // Unsaved changes are recomputed on every tab change, so persist only when the unsaved tabs differ
+    predicate: (action, currentState, previousState) =>
+      shouldPersistTabsLocally(action) ||
+      (internalStateSlice.actions.setUnsavedChanges.match(action) &&
+        !isEqual(currentState.tabs.unsavedIds, previousState.tabs.unsavedIds)),
     effect: throttle<
       ListenerEffect<
         UnknownAction,
@@ -683,10 +721,13 @@ const createMiddleware = (options: InternalStateDependencies) => {
             services,
           });
         void tabsStorageManager.persistLocally(
-          { allTabs: selectAllTabs(state), recentlyClosedTabs: selectRecentlyClosedTabs(state) },
+          {
+            allTabs: selectAllTabs(state),
+            recentlyClosedTabs: selectRecentlyClosedTabs(state),
+            unsavedTabIds: state.tabs.unsavedIds,
+          },
           getTabInternalState,
-          state.persistedDiscoverSession?.id,
-          state.draftSessionTitle
+          state.persistedDiscoverSession
         );
       },
       MIDDLEWARE_THROTTLE_MS,
@@ -699,18 +740,24 @@ const createMiddleware = (options: InternalStateDependencies) => {
     effect: throttle<InternalStateListenerEffect<typeof syncLocallyPersistedTabState>>(
       (action, listenerApi) => {
         const { runtimeStateManager, tabsStorageManager, services } = listenerApi.extra;
-        withTab(listenerApi.getState(), action.payload, (tab) => {
-          tabsStorageManager.updateTabStateLocally(action.payload.tabId, {
-            internalState: selectTabRuntimeInternalState({
-              runtimeStateManager,
-              tabState: tab,
-              services,
-            }),
-            attributes: tab.attributes,
-            appState: tab.appState,
-            globalState: tab.globalState,
-            profileState: tab.profileState,
-          });
+        const state = listenerApi.getState();
+        withTab(state, action.payload, (tab) => {
+          tabsStorageManager.updateTabStateLocally(
+            action.payload.tabId,
+            {
+              internalState: selectTabRuntimeInternalState({
+                runtimeStateManager,
+                tabState: tab,
+                services,
+              }),
+              attributes: tab.attributes,
+              appState: tab.appState,
+              globalState: tab.globalState,
+              profileState: tab.profileState,
+              visorMode: tab.uiState.visor?.visorMode,
+            },
+            state.persistedDiscoverSession
+          );
         });
       },
       MIDDLEWARE_THROTTLE_MS,

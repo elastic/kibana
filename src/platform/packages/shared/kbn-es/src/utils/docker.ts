@@ -79,13 +79,7 @@ interface BaseOptions extends ImageOptions {
   files?: string | string[];
 }
 
-export const serverlessProjectTypes = [
-  'es',
-  'oblt',
-  'security',
-  'workplaceai',
-  'vectordb',
-] as const;
+export const serverlessProjectTypes = ['es', 'oblt', 'security', 'vectordb'] as const;
 export type ServerlessProjectType = (typeof serverlessProjectTypes)[number];
 
 export const esServerlessProjectTypes = [
@@ -94,7 +88,6 @@ export const esServerlessProjectTypes = [
   'elasticsearch_vector',
   'observability',
   'security',
-  'workplaceai',
   'vectordb',
 ] as const;
 export type EsServerlessProjectType = (typeof esServerlessProjectTypes)[number];
@@ -125,7 +118,6 @@ export const esProjectTypeFromKbn = new Map<string, string>([
   ['es', 'elasticsearch_general_purpose'],
   ['oblt', 'observability'],
   ['security', 'security'],
-  ['workplaceai', 'workplaceai'],
   ['vectordb', 'vectordb'],
 ]);
 
@@ -141,7 +133,6 @@ export const kbnProjectTypeFromEs = new Map<string, string>([
   ['elasticsearch_vector', 'es'],
   ['observability', 'oblt'],
   ['security', 'security'],
-  ['workplaceai', 'workplaceai'],
   ['vectordb', 'vectordb'],
 ]);
 
@@ -204,6 +195,11 @@ export interface ServerlessOptions extends EsClusterExecOptions, BaseOptions {
    * (UIAM accepts PT1M to PT5M, default PT5M). Shorten it to exercise token renewal in tests.
    */
   uiamEphemeralTokenExpiration?: string;
+  /**
+   * ISO-8601 lifetime of session access tokens issued by UIAM. The minimum is PT1M,
+   * and the default is PT1H. Shorten this lifetime to exercise token renewal in tests.
+   */
+  uiamAccessTokenExpiration?: string;
   /** Configuration for a linked project in Cross Project Search (CPS) mode */
   linkedProject?: { projectId: string; port: number };
 }
@@ -886,10 +882,13 @@ export async function setupServerlessVolumes(
   }
 
   const resourceFileOverrides: Record<string, string> = resources
-    ? (Array.isArray(resources) ? resources : [resources]).reduce((acc, filePath) => {
-        acc[basename(filePath)] = resolve(process.cwd(), filePath);
-        return acc;
-      }, {} as Record<string, string>)
+    ? (Array.isArray(resources) ? resources : [resources]).reduce(
+        (acc, filePath) => {
+          acc[basename(filePath)] = resolve(process.cwd(), filePath);
+          return acc;
+        },
+        {} as Record<string, string>
+      )
     : {};
 
   const tierSpecificRolesFileExists = (filePath: string): boolean => {
@@ -1051,6 +1050,7 @@ async function startServerlessContainers(
       ? getUiamContainers({
           includeOAuth: options.uiamOAuth,
           ephemeralTokenExpiration: options.uiamEphemeralTokenExpiration,
+          accessTokenExpiration: options.uiamAccessTokenExpiration,
         }).map(({ image }) => setupDockerImage({ log, image }))
       : []),
   ]);
@@ -1087,6 +1087,7 @@ async function startServerlessContainers(
     for (const container of getUiamContainers({
       includeOAuth: options.uiamOAuth,
       ephemeralTokenExpiration: options.uiamEphemeralTokenExpiration,
+      accessTokenExpiration: options.uiamAccessTokenExpiration,
     })) {
       nodeNames.push(await runUiamContainer(log, container));
     }

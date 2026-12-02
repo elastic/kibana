@@ -16,12 +16,11 @@ import React from 'react';
 
 import type { CoreStart } from '@kbn/core/public';
 import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
-import { getESQLAdHocDataview } from '@kbn/esql-utils';
 import type { AggregateQuery } from '@kbn/es-query';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import type { Reference } from '@kbn/content-management-utils';
 import type { ExpressionsStart, Datatable, DatatableColumn } from '@kbn/expressions-plugin/public';
-import type { DataViewsPublicPluginStart, DataView } from '@kbn/data-views-plugin/public';
+import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import memoizeOne from 'memoize-one';
 import { flatten, isEqual } from 'lodash';
@@ -29,7 +28,6 @@ import type {
   DatasourceDimensionEditorProps,
   DatasourceLayerPanelProps,
   PublicAPIProps,
-  DataType,
   TableChangeType,
   DatasourceDimensionTriggerProps,
   DataSourceInfo,
@@ -52,12 +50,10 @@ import { onDrop, getDropProps } from './dnd';
 import { removeColumn } from './remove_column';
 import {
   canColumnBeUsedBeInMetricDimension,
-  hasNumericColumn,
-  isNotNumeric,
-  isNumeric,
+  hasNumericMetricColumn,
+  isNumericMetric,
   MAX_NUM_OF_COLUMNS,
-  operationFromDataType,
-  resolveTextBasedColumnType,
+  operationFromColumn,
 } from './utils';
 import {
   getColumnsFromCache,
@@ -82,11 +78,13 @@ const getSelectedFieldsFromColumns = memoizeOne(
   isEqual
 );
 
+type ResolveOperation = (column: TextBasedLayerColumn) => ReturnType<typeof operationFromColumn>;
+
 const getUnchangedSuggestionTable = (
   state: TextBasedPrivateState,
   allColumns: TextBasedLayerColumn[],
   id: string,
-  resolveType: (column: TextBasedLayerColumn) => DataType,
+  resolveOperation: ResolveOperation,
   hasNumberColumn: boolean
 ) => {
   return {
@@ -99,18 +97,17 @@ const getUnchangedSuggestionTable = (
       layerId: id,
       columns:
         state.layers[id].columns?.map((f) => {
-          const dataType = resolveType(f);
+          const operation = resolveOperation(f);
           const inMetricDimension = canColumnBeUsedBeInMetricDimension(
             hasNumberColumn,
             allColumns.length,
-            dataType
+            operation
           );
           return {
             columnId: f.columnId,
             operation: {
-              dataType,
+              ...operation,
               label: f.fieldName,
-              isBucketed: dataType !== 'number',
               ...(inMetricDimension && {
                 inMetricDimension,
               }),
@@ -127,12 +124,14 @@ const getSuggestionsByRules = (
   allColumns: TextBasedLayerColumn[],
   id: string,
   rules: Array<{ isBucketed: boolean; allowAll?: boolean }>,
-  resolveType: (column: TextBasedLayerColumn) => DataType,
+  resolveOperation: ResolveOperation,
   hasNumberColumn: boolean
 ) => {
   const columnsToKeep = rules.reduce<TextBasedLayerColumn[]>((acc, rule) => {
-    const matchesRule = (col: TextBasedLayerColumn) =>
-      rule.isBucketed ? resolveType(col) !== 'number' : resolveType(col) === 'number';
+    const matchesRule = (col: TextBasedLayerColumn) => {
+      const { dataType, isBucketed } = resolveOperation(col);
+      return rule.isBucketed ? isBucketed : dataType === 'number' && !isBucketed;
+    };
     let column = state.layers[id].columns?.find(
       (col) => matchesRule(col) && !acc.some((c) => c.columnId === col.columnId)
     );
@@ -163,16 +162,17 @@ const getSuggestionsByRules = (
       layerId: id,
       columns:
         columnsToKeep?.map((f, i) => {
-          const dataType = resolveType(f);
+          const operation = resolveOperation(f);
           const inMetricDimension = canColumnBeUsedBeInMetricDimension(
             hasNumberColumn,
             allColumns.length,
-            dataType
+            operation
           );
           return {
             columnId: f.columnId,
             operation: {
-              dataType,
+              dataType: operation.dataType,
+              ...(operation.isBucketed === rules[i].isBucketed && { scale: operation.scale }),
               label: f.fieldName,
               isBucketed: !!rules[i].isBucketed,
               // makes non-number fields to act as metrics, used for datatable suggestions
@@ -219,20 +219,20 @@ export function getTextBasedDatasource({
       }
 
       const activeColumns = activeData?.[id]?.columns;
-      // Resolve column types against the Query Result Type overlay (activeData) once per layer,
-      // falling back to the persisted meta.type when the layer has no inspector table yet.
-      const resolveType = (column: TextBasedLayerColumn) =>
-        resolveTextBasedColumnType(
+      // Resolve column operations against the Query Result Type overlay (activeData) once per layer,
+      // falling back to the persisted meta when the layer has no inspector table yet.
+      const resolveOperation: ResolveOperation = (column) =>
+        operationFromColumn(
           column,
           activeColumns?.find((col) => col.id === column.columnId)
         );
-      const hasNumberColumn = hasNumericColumn(allColumns, activeColumns);
+      const hasNumberColumn = hasNumericMetricColumn(allColumns, activeColumns);
 
       const unchangedSuggestionTable = getUnchangedSuggestionTable(
         state,
         allColumns,
         id,
-        resolveType,
+        resolveOperation,
         hasNumberColumn
       );
 
@@ -242,7 +242,7 @@ export function getTextBasedDatasource({
         allColumns,
         id,
         [{ isBucketed: false }],
-        resolveType,
+        resolveOperation,
         hasNumberColumn
       );
       const metricBucketTable = getSuggestionsByRules(
@@ -250,7 +250,7 @@ export function getTextBasedDatasource({
         allColumns,
         id,
         [{ isBucketed: false }, { isBucketed: true, allowAll: true }],
-        resolveType,
+        resolveOperation,
         hasNumberColumn
       );
       const metricBucketBucketTable = getSuggestionsByRules(
@@ -262,7 +262,7 @@ export function getTextBasedDatasource({
           { isBucketed: true, allowAll: true },
           { isBucketed: true, allowAll: true },
         ],
-        resolveType,
+        resolveOperation,
         hasNumberColumn
       );
 
@@ -290,12 +290,14 @@ export function getTextBasedDatasource({
       // Number fields are assigned automatically as metrics (!isBucketed). There are cases where the query
       // will not return number fields. In these cases we want to suggest a datatable
       // Datatable works differently in this case. On the metrics dimension can be all type of fields
-      const hasNumberTypeColumns = textBasedQueryColumns?.some(isNumeric);
+      const hasNumberTypeColumns = textBasedQueryColumns.some((c) =>
+        isNumericMetric(operationFromColumn(c))
+      );
       const newColumns = textBasedQueryColumns.map((c) => {
         const inMetricDimension = canColumnBeUsedBeInMetricDimension(
-          Boolean(hasNumberTypeColumns),
+          hasNumberTypeColumns,
           textBasedQueryColumns.length,
-          c?.meta?.type
+          operationFromColumn(c)
         );
         return {
           columnId: c.variable ?? c.id,
@@ -355,9 +357,8 @@ export function getTextBasedDatasource({
                 return {
                   columnId: f.columnId,
                   operation: {
-                    dataType: f?.meta?.type as DataType,
+                    ...operationFromColumn(f),
                     label: f.fieldName,
-                    isBucketed: Boolean(isNotNumeric(f)),
                   },
                 };
               }) ?? [],
@@ -412,28 +413,9 @@ export function getTextBasedDatasource({
       });
 
       const initState = state ?? { layers: {} };
-      const hydratedLayers: typeof initState.layers = {};
-
-      // Validate the layers without a timeField configured at runtime.
-      // The ad-hoc DataView specs are regenerated at initialization (with time field
-      // detection via HTTP), but the persisted layer state may not have a timeField (if comes from the API)
-      // This ensures each layer picks up the correct timeFieldName so that
-      // time-based filtering works correctly for ES|QL visualizations.
-      for (const [layerId, layer] of Object.entries(initState.layers)) {
-        if (layer.timeField || !indexPatterns) {
-          hydratedLayers[layerId] = layer;
-          continue;
-        }
-
-        const matchedIndexPattern = layer.index ? indexPatterns[layer.index] : undefined;
-        hydratedLayers[layerId] = matchedIndexPattern?.timeFieldName
-          ? { ...layer, timeField: matchedIndexPattern.timeFieldName }
-          : layer;
-      }
 
       return {
         ...initState,
-        layers: hydratedLayers,
         indexPatternRefs: refs,
         initialContext: context,
       };
@@ -471,11 +453,15 @@ export function getTextBasedDatasource({
           .filter((c): c is TextBasedLayerColumn => Boolean(c))
           .map((c) => c.fieldName);
 
+        // The source (main) layer is authoritative after a query/index change.
+        // The trendline layer can still hold a previous index's time field.
+        const sourceTimeField = fromLayer.timeField ?? toLayer.timeField;
+
         const groupByColumns = trendlineLayerLinks
           .filter((l) => l.from.groupId === LENS_METRIC_GROUP_ID.BREAKDOWN_BY)
           .map((l) => fromLayer.columns.find((c) => c.columnId === l.from.columnId))
           .filter((c): c is TextBasedLayerColumn => Boolean(c))
-          .filter((c) => c.fieldName !== toLayer.timeField);
+          .filter((c) => c.fieldName !== sourceTimeField);
         const groupByFields = groupByColumns.map((c) => c.fieldName);
 
         // Sync the trendline layer's query from the source layer.
@@ -484,11 +470,11 @@ export function getTextBasedDatasource({
         let updatedQuery = toLayer.query;
         let metricFieldMap = new Map<string, string>();
         let trendlineTimeField: string | undefined;
-        if (fromLayer.query && isOfAggregateQueryType(fromLayer.query) && toLayer.timeField) {
+        if (fromLayer.query && isOfAggregateQueryType(fromLayer.query) && sourceTimeField) {
           try {
             const trendlineQueryResult = buildTrendlineQueryWithMetricFieldMap(
               fromLayer.query.esql,
-              toLayer.timeField,
+              sourceTimeField,
               metricFields,
               groupByFields
             );
@@ -502,7 +488,15 @@ export function getTextBasedDatasource({
               updatedQuery = { esql: trendlineQueryResult.query };
             }
           } catch {
-            // If the query can't be parsed, keep the existing query unchanged
+            // Empty columns prevent execution and rendering of an obsolete trendline.
+            newState = {
+              ...newState,
+              layers: {
+                ...newState.layers,
+                [link.to.layerId]: { ...toLayer, query: undefined, columns: [] },
+              },
+            };
+            continue;
           }
         }
 
@@ -548,8 +542,18 @@ export function getTextBasedDatasource({
           );
         }
 
+        const updatedTimeField = sourceTimeField ?? toLayer.timeField;
+        const updatedIndex = fromLayer.index ?? toLayer.index;
+
         // Skip if nothing changed
-        if (updatedColumns === toLayer.columns && updatedQuery === toLayer.query) continue;
+        if (
+          updatedColumns === toLayer.columns &&
+          updatedQuery === toLayer.query &&
+          updatedTimeField === toLayer.timeField &&
+          updatedIndex === toLayer.index
+        ) {
+          continue;
+        }
 
         newState = {
           ...newState,
@@ -559,6 +563,8 @@ export function getTextBasedDatasource({
               ...toLayer,
               columns: updatedColumns,
               query: updatedQuery,
+              timeField: updatedTimeField,
+              index: updatedIndex,
             },
           },
         };
@@ -776,7 +782,7 @@ export function getTextBasedDatasource({
         }
         Object.values(layer.columns).forEach((column) => {
           columnLabelMap[column.columnId] = uniqueLabelGenerator(
-            column.customLabel ? column.label ?? column.fieldName : column.fieldName
+            column.customLabel ? (column.label ?? column.fieldName) : column.fieldName
           );
         });
       });
@@ -811,11 +817,10 @@ export function getTextBasedDatasource({
             return null;
           }
           const columnLabelMap = TextBasedDatasource.uniqueLabels(state, indexPatterns);
-          const resolvedType = resolveTextBasedColumnType(
+          const { dataType, isBucketed, scale } = operationFromColumn(
             column,
             activeDataTable?.columns.find((col) => col.id === columnId)
           );
-          const { dataType, isBucketed, scale } = operationFromDataType(resolvedType);
 
           return {
             dataType,
@@ -885,18 +890,16 @@ export function getTextBasedDatasource({
                 return {
                   columnId: f.columnId,
                   operation: {
-                    dataType: f?.meta?.type as DataType,
+                    ...operationFromColumn(f),
                     label: f.fieldName,
-                    isBucketed: Boolean(isNotNumeric(f)),
                   },
                 };
               }),
               {
                 columnId: newId,
                 operation: {
-                  dataType: field?.meta?.type as DataType,
+                  ...operationFromColumn(field),
                   label: field?.name ?? '',
-                  isBucketed: Boolean(isNotNumeric(field)),
                 },
               },
             ],
@@ -925,32 +928,17 @@ export function getTextBasedDatasource({
           ...persistableState2,
         }
       ),
-    getDatasourceInfo: async (state, references, dataViewsService) => {
-      if (!dataViewsService) {
-        return [];
-      }
-      const indexPatterns: DataView[] = [];
-
-      for (const { query } of Object.values(state.layers)) {
-        if (query) {
-          const esqlAdhocDataview = await getESQLAdHocDataview({
-            dataViewsService,
-            query: query.esql,
-            options: { skipFetchFields: true },
-          });
-          indexPatterns.push(esqlAdhocDataview);
-        }
-      }
-
+    getDatasourceInfo: async (state) => {
       return Object.entries(state.layers).reduce<DataSourceInfo[]>((acc, [key, layer]) => {
-        const columns = Object.entries(layer.columns).map(([colId, col]) => {
+        const columns = layer.columns.map((col) => {
+          const { dataType, isBucketed } = operationFromColumn(col);
           return {
-            id: colId,
-            role: isNotNumeric(col) ? ('split' as const) : ('metric' as const),
+            id: col.columnId,
+            role: isBucketed ? ('split' as const) : ('metric' as const),
             operation: {
-              dataType: col?.meta?.type as DataType,
+              dataType,
               label: col.fieldName,
-              isBucketed: Boolean(isNotNumeric(col)),
+              isBucketed,
               hasTimeShift: false,
               hasReducedTimeRange: false,
               fields: [col.fieldName],
@@ -960,11 +948,7 @@ export function getTextBasedDatasource({
           };
         });
 
-        acc.push({
-          layerId: key,
-          columns,
-          dataView: indexPatterns?.find((dataView) => dataView.id === layer.index),
-        });
+        acc.push({ layerId: key, columns });
 
         return acc;
       }, []);

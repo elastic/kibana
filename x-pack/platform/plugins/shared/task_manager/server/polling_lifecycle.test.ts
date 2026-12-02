@@ -13,7 +13,7 @@ import { TaskPollingLifecycle, claimAvailableTasks } from './polling_lifecycle';
 import { createInitialMiddleware } from './lib/middleware';
 import { TaskTypeDictionary } from './task_type_dictionary';
 import { taskStoreMock } from './task_store.mock';
-import { mockLogger } from './test_utils';
+import { createEsResponseError, mockLogger } from './test_utils';
 import { taskClaimingMock } from './queries/task_claiming.mock';
 import { TaskClaiming } from './queries/task_claiming';
 import type {
@@ -43,6 +43,7 @@ import { EsApiKeyStrategy } from './api_key_strategy';
 import { resetInFlightTasksOwnedByThisNode } from './lib/task_reconciliation';
 import type { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
 import { taskExecutionControlServiceMock } from './execution_control/task_execution_control_service.mock';
+import { TaskManagerCapacityMetrics } from './otel/capacity_telemetry';
 
 const resetInFlightTasksMock = resetInFlightTasksOwnedByThisNode as jest.MockedFunction<
   typeof resetInFlightTasksOwnedByThisNode
@@ -60,6 +61,11 @@ jest.mock('./queries/task_claiming', () => {
 
 jest.mock('./constants', () => ({
   CONCURRENCY_ALLOW_LIST_BY_TASK_TYPE: ['report', 'quickReport'],
+}));
+
+jest.mock('./otel/capacity_telemetry', () => ({
+  ...jest.requireActual('./otel/capacity_telemetry'),
+  TaskManagerCapacityMetrics: jest.fn().mockImplementation(() => ({ stop: jest.fn() })),
 }));
 
 jest.mock('./lib/task_reconciliation', () => ({
@@ -269,6 +275,111 @@ describe('TaskPollingLifecycle', () => {
       expect(resetInFlightTasksMock).toHaveBeenCalledTimes(1);
     });
 
+    test('pauses polling while the ES and SavedObjects services are unavailable and resumes when they are available again', async () => {
+      clock.restore();
+      const elasticsearchAndSOAvailability$ = new Subject<boolean>();
+      const pollingLifecycle = new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        config: { ...taskManagerOpts.config, poll_interval: 100 },
+        elasticsearchAndSOAvailability$,
+      });
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'polling started',
+          () => mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length > 0
+        )
+      ).toBe(true);
+
+      taskManagerLogger.warn.mockClear();
+      elasticsearchAndSOAvailability$.next(false);
+      const callsAfterPause =
+        mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length;
+
+      await delay(300);
+      expect(mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable).toHaveBeenCalledTimes(
+        callsAfterPause
+      );
+      expect(taskManagerLogger.warn).toHaveBeenCalledWith(
+        'Elasticsearch or saved objects are unavailable, pausing task claiming until they are available again.'
+      );
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'polling resumed',
+          () =>
+            mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length >
+            callsAfterPause
+        )
+      ).toBe(true);
+      expect(resetInFlightTasksMock).toHaveBeenCalledTimes(1);
+      pollingLifecycle.stop();
+    });
+
+    test('waits for the ES and SavedObjects services to be available again if they become unavailable during the startup task reconciliation', async () => {
+      clock.restore();
+      let resolveReconciliation: () => void = () => {};
+      resetInFlightTasksMock.mockReturnValue(
+        new Promise<void>((resolve) => {
+          resolveReconciliation = resolve;
+        })
+      );
+      const elasticsearchAndSOAvailability$ = new Subject<boolean>();
+      const pollingLifecycle = new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        config: { ...taskManagerOpts.config, poll_interval: 100 },
+        elasticsearchAndSOAvailability$,
+      });
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'reconciliation started',
+          () => resetInFlightTasksMock.mock.calls.length > 0
+        )
+      ).toBe(true);
+      elasticsearchAndSOAvailability$.next(false);
+
+      resolveReconciliation();
+      await delay(100);
+      expect(mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable).not.toHaveBeenCalled();
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'polling started',
+          () => mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length > 0
+        )
+      ).toBe(true);
+      expect(resetInFlightTasksMock).toHaveBeenCalledTimes(1);
+      pollingLifecycle.stop();
+    });
+
+    test('keeps the polling schedule when the ES and SavedObjects availability flaps', async () => {
+      clock.restore();
+      const elasticsearchAndSOAvailability$ = new Subject<boolean>();
+      new TaskPollingLifecycle({ ...taskManagerOpts, elasticsearchAndSOAvailability$ });
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'polling started',
+          () => mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length > 0
+        )
+      ).toBe(true);
+
+      elasticsearchAndSOAvailability$.next(false);
+      elasticsearchAndSOAvailability$.next(true);
+      elasticsearchAndSOAvailability$.next(false);
+      elasticsearchAndSOAvailability$.next(true);
+      await delay(100);
+
+      // a restarted poller would claim immediately instead of waiting for the next poll interval
+      expect(mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable).toHaveBeenCalledTimes(1);
+    });
+
     test('provides TaskClaiming with the capacity available when strategy = CLAIM_STRATEGY_MGET', () => {
       const elasticsearchAndSOAvailability$ = new Subject<boolean>();
       new TaskPollingLifecycle({
@@ -342,6 +453,35 @@ describe('TaskPollingLifecycle', () => {
       resolveReconciliation();
       await delay(100);
       expect(mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable).not.toHaveBeenCalled();
+    });
+
+    test('does not resume polling on ES and SavedObjects availability changes after stop() is called', async () => {
+      clock.restore();
+      const elasticsearchAndSOAvailability$ = new Subject<boolean>();
+      const pollingLifecycle = new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        config: { ...taskManagerOpts.config, poll_interval: 100 },
+        elasticsearchAndSOAvailability$,
+      });
+
+      elasticsearchAndSOAvailability$.next(true);
+      expect(
+        await retryUntil(
+          'polling started',
+          () => mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length > 0
+        )
+      ).toBe(true);
+
+      pollingLifecycle.stop();
+      const callsAfterStop =
+        mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable.mock.calls.length;
+      elasticsearchAndSOAvailability$.next(false);
+      elasticsearchAndSOAvailability$.next(true);
+
+      await delay(300);
+      expect(mockTaskClaiming.claimAvailableTasksIfCapacityIsAvailable).toHaveBeenCalledTimes(
+        callsAfterStop
+      );
     });
   });
 
@@ -591,6 +731,45 @@ describe('TaskPollingLifecycle', () => {
           (event: TaskLifecycleEvent) => event.id === 'workerUtilization'
         );
       });
+    });
+  });
+
+  describe('capacity telemetry', () => {
+    test('creates capacity metrics whose providers follow backpressure', () => {
+      const errors$ = new Subject<Error>();
+      const store = taskStoreMock.create({});
+      (store as unknown as { errors$: Subject<Error> }).errors$ = errors$;
+      new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        taskStore: store,
+        elasticsearchAndSOAvailability$: new Subject<boolean>(),
+        startingCapacity: 20,
+      });
+      const { getConfiguredCapacity, getEffectiveCapacity } = (
+        TaskManagerCapacityMetrics as jest.Mock
+      ).mock.lastCall![0];
+
+      expect(getConfiguredCapacity()).toEqual(20);
+      expect(getEffectiveCapacity()).toEqual(20);
+
+      errors$.next(SavedObjectsErrorHelpers.createTooManyRequestsError('a', 'b'));
+      clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+      expect(getConfiguredCapacity()).toEqual(20);
+      expect(getEffectiveCapacity()).toBeLessThan(20);
+    });
+
+    test('stops its capacity metrics when stopped', () => {
+      const stop = jest.fn();
+      (TaskManagerCapacityMetrics as jest.Mock).mockImplementationOnce(() => ({ stop }));
+      const lifecycle = new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        elasticsearchAndSOAvailability$: new Subject<boolean>(),
+      });
+
+      lifecycle.stop();
+
+      expect(stop).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -1108,6 +1287,50 @@ describe('TaskPollingLifecycle', () => {
         active: true,
         reason: 'too_many_requests',
       });
+    });
+
+    test('emits an active backpressure event when a raw Elasticsearch request fails with 503', () => {
+      const errors$ = new Subject<Error>();
+      const store = taskStoreMock.create({});
+      (store as unknown as { errors$: Subject<Error> }).errors$ = errors$;
+
+      const lifecycle = new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        taskStore: store,
+        elasticsearchAndSOAvailability$: new Subject<boolean>(),
+      });
+      const events = collectBackpressureEvents(lifecycle);
+
+      errors$.next(createEsResponseError(503));
+      clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+      const active = events
+        .map((event) => (isOk(event.event) ? event.event.value : undefined))
+        .filter((snapshot) => snapshot?.active);
+      expect(active.length).toBeGreaterThan(0);
+      expect(active[active.length - 1]).toMatchObject({
+        active: true,
+        reason: 'es_unavailable',
+      });
+    });
+
+    test('stays inactive when a raw Elasticsearch request fails without ES pressure', () => {
+      const errors$ = new Subject<Error>();
+      const store = taskStoreMock.create({});
+      (store as unknown as { errors$: Subject<Error> }).errors$ = errors$;
+
+      const lifecycle = new TaskPollingLifecycle({
+        ...taskManagerOpts,
+        taskStore: store,
+        elasticsearchAndSOAvailability$: new Subject<boolean>(),
+      });
+      const events = collectBackpressureEvents(lifecycle);
+
+      errors$.next(createEsResponseError(404));
+      clock.tick(ADJUST_THROUGHPUT_INTERVAL);
+
+      const anyActive = events.some((event) => isOk(event.event) && event.event.value.active);
+      expect(anyActive).toBe(false);
     });
 
     test('stays inactive under the low-utilization poll-interval change (capacity-driven, not ES)', () => {

@@ -22,7 +22,7 @@ import type {
   AlertingV2HostApp,
   AlertingV2RuleLibraryLocatorParams,
   AlertingV2RulesLocatorParams,
-} from '../locators';
+} from '../../common/locators';
 import type { AlertingV2Locators, RawAlertingV2Locators } from './locator_context';
 
 interface HostParams extends SerializableRecord {
@@ -55,7 +55,7 @@ export const bindLocatorToHost = <P extends HostParams>(
     ({
       ...params,
       host: params.host ?? host,
-    } as P);
+    }) as P;
 
   const bound = Object.create(locator) as LocatorPublic<WithOptionalHost<P>>;
   bound.getLocation = (params) => locator.getLocation(withHost(params));

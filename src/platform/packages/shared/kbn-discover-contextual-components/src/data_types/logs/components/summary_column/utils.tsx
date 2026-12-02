@@ -30,8 +30,8 @@ import {
   OTEL_RESOURCE_ATTRIBUTES_TELEMETRY_SDK_LANGUAGE,
   getAvailableResourceFields,
   RESOURCE_FIELDS,
-  formatFieldValueReact,
 } from '@kbn/discover-utils';
+import { formatFieldValueReact } from '@kbn/discover-utils/components';
 import type { TraceDocument } from '@kbn/discover-utils/src';
 import { EuiIcon, useEuiTheme } from '@elastic/eui';
 import type { DataView, DataViewField } from '@kbn/data-views-plugin/common';
@@ -54,15 +54,18 @@ const getUnformattedFields = (
   doc: DataTableRecord,
   fields: readonly FieldKey[]
 ): Readonly<Record<FieldKey, FieldValue>> =>
-  fields.reduce((acc, field) => {
-    const fieldValue = getFieldValue(doc, field);
+  fields.reduce(
+    (acc, field) => {
+      const fieldValue = getFieldValue(doc, field);
 
-    if (fieldValue != null) {
-      acc[field] = fieldValue;
-    }
+      if (fieldValue != null) {
+        acc[field] = fieldValue;
+      }
 
-    return acc;
-  }, {} as Record<FieldKey, FieldValue>);
+      return acc;
+    },
+    {} as Record<FieldKey, FieldValue>
+  );
 
 const DurationIcon = () => {
   const { euiTheme } = useEuiTheme();

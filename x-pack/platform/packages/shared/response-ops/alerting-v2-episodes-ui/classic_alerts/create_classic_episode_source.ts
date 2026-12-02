@@ -6,46 +6,50 @@
  */
 
 import {
+  ALERT_SEVERITY_MAJOR,
+  ALERT_SEVERITY_MINOR,
+  ALERT_SEVERITY_WARNING,
   getRuleDetailsRoute,
   STACK_MANAGEMENT_RULES_HOST,
   type LocatorHost,
 } from '@kbn/rule-data-utils';
 import type { EpisodeDataSource, SeverityExtension } from '../types/episode_data_source';
-import { classicActionExtensions } from './action_extensions';
+import { classicActionExtensions, getActionContext } from './action_extensions';
 import {
   EPISODE_SEVERITY_WARNING_LABEL,
   EPISODE_SEVERITY_MINOR_LABEL,
   EPISODE_SEVERITY_MAJOR_LABEL,
 } from '../components/severity/translations';
+import { getSeveritySortRank } from '../components/severity/severity_utils';
 import { fetchClassicAlertsAsEpisodes } from './apis/fetch_classic_episodes';
 import { fetchClassicAlertsHistogram } from './apis/fetch_classic_histogram';
 import { fetchClassicAlertsKpis } from './apis/fetch_classic_kpis';
 import { fetchClassicAlertsTags } from './apis/fetch_classic_tags';
+import { ELASTIC_SOURCE_ICON, CLASSIC_SOURCE_LABEL } from '../source_labels';
 import { resolveClassicRules } from './apis/resolve_classic_rules';
-import { CLASSIC_ALERTS_HISTOGRAM_LIMIT, CLASSIC_EPISODE_SOURCE_ID } from './constants';
+import { fetchClassicSearchFields } from './apis/fetch_classic_search_fields';
+import { CLASSIC_EPISODE_SOURCE_ID } from './constants';
 import { classicAlertQueryKeys } from './query_keys';
+import { useClassicWriteAccess } from './use_classic_write_access';
 
 export const CLASSIC_SEVERITY_EXTENSIONS: SeverityExtension[] = [
   {
-    value: 'warning',
+    value: ALERT_SEVERITY_WARNING,
     label: EPISODE_SEVERITY_WARNING_LABEL,
     color: 'warning',
-    sortRank: 1,
-    filterDotColor: 'textWarning',
+    sortRank: getSeveritySortRank(ALERT_SEVERITY_WARNING),
   },
   {
-    value: 'minor',
+    value: ALERT_SEVERITY_MINOR,
     label: EPISODE_SEVERITY_MINOR_LABEL,
-    color: '#94D8EB',
-    sortRank: 2,
-    filterDotColor: 'textPrimary',
+    color: 'neutral',
+    sortRank: getSeveritySortRank(ALERT_SEVERITY_MINOR),
   },
   {
-    value: 'major',
+    value: ALERT_SEVERITY_MAJOR,
     label: EPISODE_SEVERITY_MAJOR_LABEL,
     color: 'risk',
-    sortRank: 3,
-    filterDotColor: 'textRisk',
+    sortRank: getSeveritySortRank(ALERT_SEVERITY_MAJOR),
   },
 ];
 
@@ -59,11 +63,21 @@ export const createClassicEpisodeSource = ({
   host = STACK_MANAGEMENT_RULES_HOST,
 }: CreateClassicEpisodeSourceOptions): EpisodeDataSource => ({
   id: CLASSIC_EPISODE_SOURCE_ID,
+  label: CLASSIC_SOURCE_LABEL,
+  icon: ELASTIC_SOURCE_ICON,
   queryKeyPrefix: classicAlertQueryKeys.all(),
 
   severityExtensions: CLASSIC_SEVERITY_EXTENSIONS,
 
-  fetchEpisodes: ({ services, pageSize, filterState, sortState, timeRange, abortSignal }) =>
+  fetchEpisodes: ({
+    services,
+    pageSize,
+    filterState,
+    sortState,
+    timeRange,
+    extraSourceFields,
+    abortSignal,
+  }) =>
     fetchClassicAlertsAsEpisodes({
       ruleTypeIds,
       services,
@@ -72,6 +86,7 @@ export const createClassicEpisodeSource = ({
       sortState,
       severityExtensions: CLASSIC_SEVERITY_EXTENSIONS,
       timeRange,
+      extraSourceFields,
       abortSignal,
     }),
 
@@ -91,25 +106,52 @@ export const createClassicEpisodeSource = ({
     };
   },
 
-  fetchHistogram: async ({ services, filterState, timeRange, breakdownField, abortSignal }) => {
-    const rows = await fetchClassicAlertsHistogram({
+  fetchHistogram: ({
+    services,
+    filterState,
+    timeRange,
+    breakdownField,
+    buckets,
+    nowMs,
+    abortSignal,
+  }) =>
+    fetchClassicAlertsHistogram({
       ruleTypeIds,
       services,
       filterState,
       timeRange,
       breakdownField,
+      buckets,
+      nowMs,
       abortSignal,
-    });
-
-    return { rows, isCapHit: rows.length >= CLASSIC_ALERTS_HISTOGRAM_LIMIT };
-  },
+    }),
 
   fetchTagOptions: ({ services, timeRange, abortSignal }) =>
     fetchClassicAlertsTags({ ruleTypeIds, services, timeRange, abortSignal }),
 
   resolveRules: ({ services, ids }) => resolveClassicRules({ ids, services }),
 
+  fetchSearchFields: ({ services, abortSignal, ruleTypeIds: scopedRuleTypeIds }) =>
+    fetchClassicSearchFields({
+      ruleTypeIds: scopedRuleTypeIds?.length ? scopedRuleTypeIds : ruleTypeIds,
+      services,
+      abortSignal,
+    }),
+
   actionExtensions: classicActionExtensions,
+
+  useWriteAccess: useClassicWriteAccess,
+
+  supportsConditionalSnooze: true,
+
+  getRuleTypeIds: (episodes) => {
+    const ids = new Set<string>();
+    for (const episode of episodes) {
+      const { ruleTypeId } = getActionContext(episode);
+      if (ruleTypeId) ids.add(ruleTypeId);
+    }
+    return [...ids];
+  },
 
   getRuleDetailsHref: (ruleId) =>
     `${host.appBasePath ?? `/app/${host.app}`}${host.pathPrefix}${getRuleDetailsRoute(ruleId)}`,

@@ -284,23 +284,66 @@ export class DatePicker {
     }
   }
 
-  private async openDateRangePickerSettingsPanel() {
+  private async openDateRangePickerAutoRefreshPanel() {
     await this.page.testSubj.locator('dateRangePickerControlButton').click();
     await this.page.testSubj.locator('dateRangePickerMainPanel').waitFor({ state: 'visible' });
-    await this.page.testSubj.locator('dateRangePickerSettingsButton').click();
-    await this.page.testSubj.locator('dateRangePickerSettingsPanel').waitFor({ state: 'visible' });
+    await this.page.testSubj.locator('dateRangePickerAutoRefreshNavItem').click();
+    await this.page.testSubj
+      .locator('dateRangePickerAutoRefreshPanel')
+      .waitFor({ state: 'visible' });
   }
 
-  private async closeDateRangePickerSettingsPanel() {
-    await this.page.testSubj.locator('dateRangePickerSubPanelBackButton').click();
-    await this.page.testSubj.locator('dateRangePickerMainPanel').waitFor({ state: 'visible' });
-    await this.page.keyboard.press('Escape');
+  private async closeDateRangePickerAutoRefreshPanel() {
+    await this.page.testSubj.locator('dateRangePickerAutoRefreshDoneButton').click();
     await this.page.testSubj.locator('dateRangePickerPopoverPanel').waitFor({ state: 'hidden' });
   }
 
   private async openLegacyQuickMenu() {
     await this.quickMenuButton.click();
     await this.refreshIntervalInput.waitFor({ state: 'visible' });
+  }
+
+  async openCalendarPanel(): Promise<void> {
+    if (!(await this.isNewDateRangePicker())) {
+      throw new Error('openCalendarPanel is only supported by the new DateRangePicker');
+    }
+
+    await this.ensurePickerVisible();
+
+    await this.page.testSubj.locator('dateRangePickerControlButton').click();
+    await this.page.testSubj.locator('dateRangePickerMainPanel').waitFor({ state: 'visible' });
+
+    await this.page.testSubj.locator('dateRangePickerCalendarNavItem').getByRole('button').click();
+
+    await this.page.testSubj.locator('dateRangePickerCalendarPanel').waitFor({ state: 'visible' });
+  }
+
+  private getCalendarMonth(monthLabel: string): Locator {
+    return this.page.testSubj
+      .locator('dateRangePickerCalendarScroller')
+      .getByRole('grid', { name: monthLabel });
+  }
+
+  getCalendarWeekdayHeaders(monthLabel: string): Locator {
+    return this.getCalendarMonth(monthLabel).getByRole('columnheader', {
+      includeHidden: true,
+    });
+  }
+
+  getCalendarDay(monthLabel: string, day: number): Locator {
+    return this.getCalendarMonth(monthLabel)
+      .getByRole('button')
+      .filter({ hasText: new RegExp(`^${day}$`) });
+  }
+
+  async selectCalendarDay(monthLabel: string, day: number): Promise<void> {
+    await this.getCalendarDay(monthLabel, day).click();
+  }
+
+  async applyCalendarSelection(): Promise<void> {
+    await this.page.testSubj.locator('dateRangePickerCalendarApplyButton').click();
+
+    await this.page.testSubj.locator('dateRangePickerPopoverPanel').waitFor({ state: 'hidden' });
   }
 
   // ---------------------------------------------------------------------------
@@ -540,7 +583,7 @@ export class DatePicker {
 
   async startAutoRefresh(interval: number, dateUnit: DateUnitSelector = DateUnitSelector.Seconds) {
     if (await this.isNewDateRangePicker()) {
-      await this.openDateRangePickerSettingsPanel();
+      await this.openDateRangePickerAutoRefreshPanel();
 
       const toggle = this.page.testSubj.locator('dateRangePickerAutoRefreshToggle');
       const isPaused = (await toggle.getAttribute('aria-checked')) !== 'true';
@@ -555,7 +598,7 @@ export class DatePicker {
         .locator('dateRangePickerAutoRefreshIntervalUnit')
         .selectOption({ value: dateUnit });
 
-      await this.closeDateRangePickerSettingsPanel();
+      await this.closeDateRangePickerAutoRefreshPanel();
     } else {
       await this.openLegacyQuickMenu();
       const isPaused = (await this.toggleRefreshButton.getAttribute('aria-checked')) === 'false';
@@ -572,7 +615,7 @@ export class DatePicker {
 
   async pauseAutoRefresh() {
     if (await this.isNewDateRangePicker()) {
-      await this.openDateRangePickerSettingsPanel();
+      await this.openDateRangePickerAutoRefreshPanel();
 
       const toggle = this.page.testSubj.locator('dateRangePickerAutoRefreshToggle');
       const isRunning = (await toggle.getAttribute('aria-checked')) === 'true';
@@ -581,7 +624,7 @@ export class DatePicker {
         await toggle.click();
       }
 
-      await this.closeDateRangePickerSettingsPanel();
+      await this.closeDateRangePickerAutoRefreshPanel();
     } else {
       await this.openLegacyQuickMenu();
       const isRunning = (await this.toggleRefreshButton.getAttribute('aria-checked')) === 'true';

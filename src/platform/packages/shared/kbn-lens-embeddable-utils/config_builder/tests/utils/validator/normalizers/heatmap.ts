@@ -11,7 +11,7 @@
  * Test-only heatmap (`lnsHeatmap`) attribute normalizer for strict SO ↔ API round-trip checks.
  */
 
-import type { HeatmapVisualizationState } from '@kbn/lens-common';
+import { LENS_HEATMAP_DEFAULT_COLOR_STEPS, type HeatmapVisualizationState } from '@kbn/lens-common';
 
 import type { LensAttributes } from '../../../../types';
 import type { NormalizerConfig } from './normalize';
@@ -37,7 +37,7 @@ const alignLegacyTypes: NormalizerConfig<HeatmapAttributes> = {
     attributes.state.visualization.gridConfig.isXAxisTitleVisible = isXAxisTitleVisible ?? false;
     // from_api uses layer.axis?.y?.title?.visible ?? false; when there is no Y bucket there is no axis.y
     attributes.state.visualization.gridConfig.isYAxisTitleVisible = hasYAxis
-      ? isYAxisTitleVisible ?? false
+      ? (isYAxisTitleVisible ?? false)
       : false;
 
     // Align deprecated naming conventions
@@ -93,5 +93,8 @@ export const normalizeHeatmap = mergeNormalizers([
   })),
   alignId,
   alignLegacyTypes,
-  getPaletteNormalizer<HeatmapAttributes>('state.visualization.palette'),
+  getPaletteNormalizer<HeatmapAttributes>(
+    'state.visualization.palette',
+    LENS_HEATMAP_DEFAULT_COLOR_STEPS
+  ),
 ]);

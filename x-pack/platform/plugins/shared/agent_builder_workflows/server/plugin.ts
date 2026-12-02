@@ -37,15 +37,12 @@ import { executeWorkflowTool } from './tools/execute_workflow';
 
 type WorkflowsManagementApi = WorkflowsServerPluginSetup['management'];
 
-export class AgentBuilderWorkflowsPlugin
-  implements
-    Plugin<
-      AgentBuilderWorkflowsPluginSetup,
-      AgentBuilderWorkflowsPluginStart,
-      PluginSetupDependencies,
-      PluginStartDependencies
-    >
-{
+export class AgentBuilderWorkflowsPlugin implements Plugin<
+  AgentBuilderWorkflowsPluginSetup,
+  AgentBuilderWorkflowsPluginStart,
+  PluginSetupDependencies,
+  PluginStartDependencies
+> {
   private readonly logger: Logger;
   private api: WorkflowsManagementApi | null = null;
   private security?: SecurityPluginStart;
@@ -83,7 +80,7 @@ export class AgentBuilderWorkflowsPlugin
     agentBuilder.skills.register(workflowAuthoringSkill);
 
     // Workflow SML type for the agent context layer
-    agentBuilderSml.registerType(createWorkflowSmlType(api));
+    agentBuilderSml.registerType(createWorkflowSmlType(api, getSecurity));
 
     // Platform-level workflow execution tools
     const platformTools: Array<BuiltinToolDefinition<any>> = [
@@ -91,7 +88,7 @@ export class AgentBuilderWorkflowsPlugin
       resumeWorkflowExecutionTool({ workflowsManagement, getSecurity }),
       listWorkflowExecutionsTool({ workflowsManagement, getSecurity }),
       generateWorkflowTool({ workflowsManagement, aiTelemetryClient }),
-      executeWorkflowTool({ workflowsManagement, getSecurity }),
+      executeWorkflowTool({ workflowsManagement, getSecurity, logger: this.logger }),
     ];
     platformTools.forEach((tool) => agentBuilder.tools.register(tool));
 

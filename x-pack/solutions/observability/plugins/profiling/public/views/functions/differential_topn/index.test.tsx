@@ -18,7 +18,9 @@ import { DifferentialTopNFunctionsView } from '.';
 
 const mockFetchTopNFunctions = jest.fn().mockResolvedValue({});
 
-jest.mock('@kbn/ebt-tools', () => ({ usePerformanceContext: () => ({ onPageReady: jest.fn() }) }));
+jest.mock('@kbn/ebt-tools/react', () => ({
+  usePerformanceContext: () => ({ onPageReady: jest.fn() }),
+}));
 jest.mock('../../../components/contexts/profiling_dependencies/use_profiling_dependencies', () => ({
   useProfilingDependencies: () => ({
     services: { fetchElasticFlamechart: jest.fn(), fetchTopNFunctions: mockFetchTopNFunctions },
@@ -65,7 +67,7 @@ jest.mock('../../../hooks/use_profiling_params', () => ({
 }));
 
 const createTopNFunctions = (functionIds: string[]) =>
-  ({ TopN: functionIds.map((Id) => ({ Id })) } as unknown as TopNFunctions);
+  ({ TopN: functionIds.map((Id) => ({ Id })) }) as unknown as TopNFunctions;
 
 // The baseline and comparison functions are fetched in this order on every render.
 const mockTopNFunctionsStates = (

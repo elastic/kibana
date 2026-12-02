@@ -27,6 +27,7 @@ import type {
   EsqlView,
 } from '@kbn/esql-types';
 import type { ESQLDependencies } from '@kbn/code-editor';
+import type { EditorCommandHeat } from './query_heat/query_heat';
 
 export interface DataErrorsControl {
   enabled: boolean;
@@ -70,6 +71,8 @@ export interface ESQLEditorProps {
   hideQueryHistory?: boolean;
   /** hide quick search **/
   hideQuickSearch?: boolean;
+  /** set when the quick search visor is rendered next to the editor, so the empty editor doesn't advertise its own AI entry point **/
+  hasExternalVisor?: boolean;
   /** adds border in the editor **/
   hasOutline?: boolean;
   /** adds a documentation icon in the footer which opens the inline docs as a flyout **/
@@ -96,6 +99,11 @@ export interface ESQLEditorProps {
   enableCreateView?: boolean;
   /** Stats about the last request made */
   queryStats?: ESQLQueryStats;
+  /**
+   * Where the query spent its time, command by command, from a query profile. It is shown next to
+   * the commands while the query text still equals the text it was measured on.
+   */
+  commandHeat?: EditorCommandHeat;
   /** Callback invoked when the ES|QL docs flyout (opened from the help menu) toggles visibility */
   onESQLDocsFlyoutVisibilityChanged?: (isOpen: boolean) => void;
   /**
@@ -103,8 +111,14 @@ export interface ESQLEditorProps {
    * The parent receives `handler` and can pass it as `onNlResult` to a sibling
    * QuickSearchVisor (the non-inline case where the visor lives outside the editor).
    */
-  onVisorNlResultReady?: (handler: (generatedQuery: string) => void) => void;
+  onVisorNlResultReady?: (handler: VisorNlResultHandler) => void;
 }
+
+/** Receives the generated ES|QL for review and the callbacks for the user's decision */
+export type VisorNlResultHandler = (
+  generatedQuery: string,
+  review: { onAccept: () => void; onReject?: () => void }
+) => void;
 
 interface ESQLVariableService {
   isCreateControlSuggestionEnabled: boolean;
@@ -118,6 +132,8 @@ interface ESQLVariableService {
 export interface EsqlPluginStartBase {
   variablesService: ESQLVariableService;
   getLicense: () => Promise<ILicense | undefined>;
+  /** False when the optional inference plugin is absent; NL / suggest-fix UI should stay hidden. */
+  isInferenceAvailable?: boolean;
   isServerless: boolean;
   enrichSources: (sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>;
   enrichViews: (views: EsqlView[]) => Promise<EsqlView[]>;

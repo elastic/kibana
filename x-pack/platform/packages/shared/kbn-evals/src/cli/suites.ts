@@ -37,6 +37,8 @@ const SKIP_DIRS = new Set([
 export interface EvalSuiteShard {
   id: string;
   specFiles: string[];
+  /** Evaluation connector for this shard's steps, overriding the suite-wide judge. */
+  judge?: string;
 }
 
 export interface EvalSuiteMetadata {
@@ -56,6 +58,24 @@ export interface EvalSuiteMetadata {
    * It reads the evals config JSON on stdin and prints `{ "env"?: {...} }`.
    */
   scoutHook?: string;
+  /**
+   * Name of the suite's own kbn-evals Vault secret (`kv/ci-shared/kbn-evals/<name>` in ci-prod,
+   * `secret/kibana-issues/dev/kbn-evals/<name>` in dev). When set, `scoutHook` reads this secret
+   * instead of the general config, so the suite's credentials rotate independently.
+   */
+  vaultSecret?: string;
+  /**
+   * Judge connector id used when no `models:judge:` label,
+   * `--evaluation-connector-id` or `EVAL_CONNECTOR_ID` is given, ahead of the Vault default.
+   */
+  defaultJudge?: string;
+  /**
+   * When true, CI compares the suite's runs against the pinned baseline
+   * (`evals compare --baseline-pinned`) instead of the latest run on main.
+   * Not supported together with `shards`: shards run as independent steps, so a
+   * per-shard pin could publish a partial execution as the baseline.
+   */
+  pinnedBaseline?: boolean;
   shards?: EvalSuiteShard[];
   stepTimeoutInMinutes?: number;
 }
@@ -75,6 +95,9 @@ export interface EvalSuiteDefinition {
   scoutArch?: string;
   scoutDomain?: string;
   scoutHook?: string;
+  vaultSecret?: string;
+  defaultJudge?: string;
+  pinnedBaseline?: boolean;
   shards?: EvalSuiteShard[];
   stepTimeoutInMinutes?: number;
 }
@@ -185,6 +208,9 @@ const normalizeSuite = (
     scoutArch: metadata?.scoutArch,
     scoutDomain: metadata?.scoutDomain,
     scoutHook: metadata?.scoutHook,
+    vaultSecret: metadata?.vaultSecret,
+    defaultJudge: metadata?.defaultJudge,
+    pinnedBaseline: metadata?.pinnedBaseline,
     shards: metadata?.shards,
     stepTimeoutInMinutes: metadata?.stepTimeoutInMinutes,
   };

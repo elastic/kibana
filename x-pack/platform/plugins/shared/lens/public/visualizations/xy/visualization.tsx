@@ -25,14 +25,15 @@ import { VIS_EVENT_TO_TRIGGER } from '@kbn/visualizations-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
-import { AreaFillOptions, LayerTypes } from '@kbn/expression-xy-plugin/public';
+import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type { SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-plugin/public';
 import type { EventAnnotationGroupConfig } from '@kbn/event-annotation-common';
 import { type AccessorConfig, DimensionTrigger } from '@kbn/visualization-ui-components';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import { getColorsFromMapping } from '@kbn/coloring';
 import { ToolbarButton } from '@kbn/shared-ux-button-toolbar';
-import { getKbnPalettes, useKbnPalettes, KbnPalette } from '@kbn/palettes';
+import { getKbnPalettes, KbnPalette } from '@kbn/palettes';
+import { useKbnPalettes } from '@kbn/palettes-components';
 
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
 import type {
@@ -72,7 +73,12 @@ import type {
   XYByValueAnnotationLayerConfig,
   XYVisualizationState,
 } from './types';
-import { visualizationSubtypes, visualizationTypes, defaultSeriesType } from './types';
+import {
+  visualizationSubtypes,
+  visualizationTypes,
+  defaultSeriesType,
+  defaultAreaFill,
+} from './types';
 import { toExpression, toPreviewExpression, getSortedAccessors } from './to_expression';
 import {
   getAccessorColorConfigs,
@@ -408,12 +414,10 @@ export const getXyVisualization = ({
     }
   },
 
-  hasLayerSettings({ state, layerId: currentLayerId, frame }) {
+  hasLayerSettings({ state, layerId: currentLayerId }) {
     const layer = state.layers?.find(({ layerId }) => layerId === currentLayerId);
     return {
-      // the only annotation layer setting (ignore global filters) only affects query-based
-      // annotations, which are not supported on ES|QL charts
-      data: Boolean(layer && isAnnotationsLayer(layer) && !isEsqlChart(frame.datasourceLayers)),
+      data: Boolean(layer && isAnnotationsLayer(layer)),
       appearance: false,
     };
   },
@@ -474,8 +478,8 @@ export const getXyVisualization = ({
     // Check locally if it has one accessor OR one accessor per axis
     const layerHasOnlyOneAccessor = Boolean(
       dataLayer.accessors.length < 2 ||
-        (left.length && left.length < 2) ||
-        (right.length && right.length < 2)
+      (left.length && left.length < 2) ||
+      (right.length && right.length < 2)
     );
     // Check also for multiple layers that can stack for percentage charts
     // Make sure that if multiple dimensions are defined for a single dataLayer, they should belong to the same axis
@@ -552,8 +556,8 @@ export const getXyVisualization = ({
                 triggerIconType: dataLayer.collapseFn
                   ? 'aggregate'
                   : i === 0
-                  ? 'colorBy'
-                  : undefined,
+                    ? 'colorBy'
+                    : undefined,
                 palette: dataLayer.collapseFn ? undefined : i === 0 ? colors : undefined,
               }))
             : [],
@@ -579,8 +583,8 @@ export const getXyVisualization = ({
     return firstDataLayer?.colorMapping
       ? { type: 'colorMapping', value: firstDataLayer.colorMapping }
       : firstDataLayer?.palette
-      ? { type: 'legacyPalette', value: firstDataLayer.palette }
-      : undefined;
+        ? { type: 'legacyPalette', value: firstDataLayer.palette }
+        : undefined;
   },
 
   getDropProps(dropProps) {
@@ -913,8 +917,11 @@ export const getXyVisualization = ({
       <AddLayerButton
         {...props}
         eventAnnotationService={eventAnnotationService}
-        addLayer={async (type, loadedGroupInfo, _, seriesType) => {
-          if (type === LayerTypes.ANNOTATIONS && loadedGroupInfo) {
+        addLayer={async (
+          layerType,
+          { extraArg: loadedGroupInfo, ignoreInitialValues, seriesType, datasourceId } = {}
+        ) => {
+          if (layerType === LayerTypes.ANNOTATIONS && loadedGroupInfo) {
             await props.ensureIndexPattern(
               loadedGroupInfo.dataViewSpec ?? loadedGroupInfo.indexPatternId
             );
@@ -924,7 +931,12 @@ export const getXyVisualization = ({
               group: loadedGroupInfo,
             });
           }
-          props.addLayer(type, loadedGroupInfo, !!loadedGroupInfo, seriesType);
+          props.addLayer(layerType, {
+            extraArg: loadedGroupInfo,
+            ignoreInitialValues: ignoreInitialValues || !!loadedGroupInfo,
+            seriesType,
+            datasourceId,
+          });
         }}
       />
     );
@@ -1059,6 +1071,48 @@ export const getXyVisualization = ({
     }
 
     const warnings: UserMessage[] = [];
+
+    for (const layer of getReferenceLayers(state.layers)) {
+      if (!datasourceLayers[layer.layerId]?.isTextBasedLanguage()) continue;
+      const table = activeData?.[layer.layerId];
+      if (!table) continue;
+      if (table.rows.length > 1) {
+        warnings.push({
+          uniqueId: 'xy_esql_reference_multiple_rows',
+          severity: 'warning',
+          fixableInEditor: true,
+          displayLocations: [{ id: 'visualization' }],
+          shortMessage: i18n.translate(
+            'xpack.lens.xyVisualization.referenceMultipleRowsDescription',
+            {
+              defaultMessage:
+                'The reference line query returned multiple rows. Only the first row is used.',
+            }
+          ),
+          longMessage: '',
+        });
+      }
+      for (const accessor of layer.accessors) {
+        const column = table.columns.find(({ id }) => id === accessor);
+        const value = table.rows[0]?.[accessor];
+        if (column?.meta.type === 'number' && typeof value === 'number' && Number.isFinite(value))
+          continue;
+        warnings.push({
+          uniqueId: 'xy_esql_reference_invalid_value',
+          severity: 'warning',
+          fixableInEditor: true,
+          displayLocations: [{ id: 'dimensionButton', dimensionId: accessor }],
+          shortMessage: i18n.translate(
+            'xpack.lens.xyVisualization.referenceInvalidValueDescription',
+            {
+              defaultMessage:
+                'The reference line requires a numeric value in the first result row.',
+            }
+          ),
+          longMessage: '',
+        });
+      }
+    }
 
     if (state?.layers.length > 0 && activeData) {
       const filteredLayers = [
@@ -1361,7 +1415,7 @@ export const applyChartDefaultsIfNeeded = (
 
   return {
     ...state,
-    areaFill: AreaFillOptions.SOLID,
+    areaFill: defaultAreaFill,
   };
 };
 

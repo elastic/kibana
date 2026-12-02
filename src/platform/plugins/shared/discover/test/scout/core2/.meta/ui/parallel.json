@@ -1,5 +1,5 @@
 {
-  "sha1": "1656a557f18342b879ce87940fb192d53af2d3dd",
+  "sha1": "060599b8ea16c059813ec9128e502eec14728ced",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -362,7 +362,7 @@
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/dataview_without_timefield.spec.ts",
         "line": 55,
-        "column": 17
+        "column": 18
       }
     },
     {
@@ -619,6 +619,26 @@
       }
     },
     {
+      "id": "3947fe46c427c16-9f92fee744a8b23",
+      "title": "Discover drag and drop should support dragging and dropping a field onto the chart as a breakdown",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/drag_drop.spec.ts",
+        "line": 72,
+        "column": 15
+      }
+    },
+    {
       "id": "622bf1c9b192201-224a066230d1aa6",
       "title": "Discover session embedded in dashboard - request cancellation cancels async search when navigating away from the dashboard",
       "expectedStatus": "passed",
@@ -649,7 +669,8 @@
       "title": "Discover feature controls — share and reporting discover:all gets a short share URL",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/feature_controls/discover_share_and_reporting.spec.ts",
@@ -662,7 +683,8 @@
       "title": "Discover feature controls — share and reporting discover:all can generate a CSV report",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/feature_controls/discover_share_and_reporting.spec.ts",
@@ -675,7 +697,8 @@
       "title": "Discover feature controls — share and reporting discover:read + url_create also gets a short share URL",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/feature_controls/discover_share_and_reporting.spec.ts",
@@ -688,7 +711,8 @@
       "title": "Discover feature controls — share and reporting discover:read without url_create only gets a long share URL",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/feature_controls/discover_share_and_reporting.spec.ts",
@@ -701,7 +725,8 @@
       "title": "Discover feature controls — share and reporting discover:read snapshot URL encodes the current query, sort and time range",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/feature_controls/discover_share_and_reporting.spec.ts",
@@ -1084,6 +1109,26 @@
         "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/large_string.spec.ts",
         "line": 40,
         "column": 31
+      }
+    },
+    {
+      "id": "44cfcdc9d0bd166-24f626d467e87d9",
+      "title": "Discover session with a missing data view should let the user pick a replacement data view without blocking the other tabs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/parallel_tests/missing_data_view.spec.ts",
+        "line": 44,
+        "column": 84
       }
     },
     {

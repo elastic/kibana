@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ExistingFailedTestIssue } from './existing_failed_test_issues';
+import type { ExistingFailedTestIssue, FlakySuiteIssue } from './existing_failed_test_issues';
 import {
   NOT_AVAILABLE,
   formatDurationFromTime,
@@ -15,7 +15,9 @@ import {
   formatOwners,
   getConfigPathFromCommandLine,
 } from './failure_details';
-import type { TestFailure } from './get_failures';
+import { isScoutFailure } from './failure_identity';
+import { extractErrorMessage } from './failure_text';
+import type { JUnitTestType, TestFailure } from './get_failures';
 import { getLocationFromClassname, getReportNameFromClassname } from './get_failures';
 import type { ScoutTestFailureExtended } from './get_scout_failures';
 import type { GithubApi, GithubIssueComment } from './github_api';
@@ -35,19 +37,76 @@ function redactHostnameSuffix(text: string, suffix: string): string {
 
 const REDACT_HOST_SUFFIXES = ['found.no', 'elastic.co', 'qa.elastic.cloud'] as const;
 
+/** Kept out of the redaction so the failure still says how the request authenticated. */
+const AUTH_SCHEME = String.raw`(?:ApiKey|Bearer|Basic|Token|Digest|AWS4-HMAC-SHA256)`;
+
+/** Horizontal whitespace only: a bare credential must never be matched across a line break. */
+const BLANK = String.raw`[^\S\r\n]`;
+
 /**
- * Redacts emails and sensitive hostnames (e.g. *.found.no, *.elastic.co, *.qa.elastic.cloud) from text posted to public GitHub issues.
+ * A quoted credential. It ends at its closing quote rather than at the first comma, so the
+ * comma-separated parts of a Digest or SigV4 value are redacted too. The closing quote is not
+ * required to be present, because a failure body is truncated before it is redacted and a
+ * credential can run off the end of the text.
+ */
+const QUOTED_VALUE = String.raw`(["'])(${AUTH_SCHEME}${BLANK}+)?([^"'\r\n]*)`;
+
+/** `authorization` has to be the whole key, not the tail of one like `requiresAuthorization`. */
+const KEY_START = String.raw`(?<!\w)`;
+
+/**
+ * A JSON `"authorization"` whose value sits on a later line. Only a quoted key may span the
+ * separator this way, because a bare header line never continues onto the next line.
+ */
+const WRAPPED_AUTHORIZATION_RE = new RegExp(
+  String.raw`${KEY_START}(["']authorization["']\s*:\s*)${QUOTED_VALUE}`,
+  'gi'
+);
+
+/**
+ * An `authorization` and its credential on one line, either quoted as an object property prints
+ * it (`{ authorization: 'ApiKey …' }`) or bare as a header line does (`Authorization: Bearer …`).
+ * A bare value must be non-empty so an empty header cannot swallow the line that follows it.
+ */
+const INLINE_AUTHORIZATION_RE = new RegExp(
+  String.raw`${KEY_START}(["']?authorization["']?${BLANK}*[:=]${BLANK}*)(?:${QUOTED_VALUE}|(${AUTH_SCHEME}${BLANK}+)?([^\r\n]+))`,
+  'gi'
+);
+
+/** A quoted token followed by a colon is the next field's name, not this field's value. */
+const FIELD_NAME_AHEAD_RE = /^["']\s*:/;
+
+function redactAuthorizationHeaders(text: string): string {
+  return text
+    .replace(
+      WRAPPED_AUTHORIZATION_RE,
+      (match, prefix, quote, scheme = '', _value, offset: number, whole: string) =>
+        FIELD_NAME_AHEAD_RE.test(whole.slice(offset + match.length))
+          ? match
+          : `${prefix}${quote}${scheme}<redacted>`
+    )
+    .replace(
+      INLINE_AUTHORIZATION_RE,
+      (_match, prefix, quote, quotedScheme = '', _quotedValue, bareScheme = '') =>
+        quote === undefined
+          ? `${prefix}${bareScheme}<redacted>`
+          : `${prefix}${quote}${quotedScheme}<redacted>`
+    );
+}
+
+/**
+ * Redacts emails, sensitive hostnames (e.g. *.found.no, *.elastic.co, *.qa.elastic.cloud) and
+ * credentials from text posted to public GitHub issues.
  */
 export function redactSensitiveGithubFailureText(text: string): string {
-  let out = text.replace(/\bconsole\.qa\.cld\.elstc\.co\b/g, '<redacted>');
+  // Credentials go first: the email pattern can otherwise consume the header name along with an
+  // `@elastic.co` username, leaving the rest of the credential with nothing left to match on.
+  let out = redactAuthorizationHeaders(text);
+  out = out.replace(/\bconsole\.qa\.cld\.elstc\.co\b/g, '<redacted>');
   for (const suffix of REDACT_HOST_SUFFIXES) {
     out = redactHostnameSuffix(out, suffix);
   }
   return out.replace(/\S+@elastic\.co\b/g, '<redacted>@elastic.co');
-}
-
-function isScoutFailure(failure: TestFailure): failure is ScoutTestFailureExtended {
-  return 'id' in failure && 'target' in failure && 'location' in failure;
 }
 
 function truncateFailureBody(failure: string, maxCharacters: number = 8192): string {
@@ -67,21 +126,6 @@ function getCodeBlocksFromText(text: string): string[] {
     blocks.push(match[1].trim());
   }
   return blocks;
-}
-
-/**
- * JUnit failure text is a single blob combining the error message and the stack
- * trace. Extract just the message, i.e. everything before the first stack-frame
- * line, falling back to the full blob when the heuristic yields nothing.
- */
-export function extractErrorMessage(failureText: string): string {
-  const lines = failureText.split('\n');
-  const firstStackFrame = lines.findIndex((line) => /^\s+at /.test(line));
-  if (firstStackFrame === -1) {
-    return failureText.trim();
-  }
-  const message = lines.slice(0, firstStackFrame).join('\n').trim();
-  return message || failureText.trim();
 }
 
 interface ErrorMessageForComment {
@@ -280,6 +324,16 @@ function createScoutBody(
   );
 }
 
+/**
+ * Distinct from the type definition so we don't silently create new GitHub
+ * labels if we add a new test framework.
+ */
+const JUNIT_FRAMEWORK_LABELS: Record<JUnitTestType, string> = {
+  ftr: 'ftr',
+  jest: 'jest',
+  cypress: 'cypress',
+};
+
 async function createJUnitFailureIssue(
   buildUrl: string,
   failure: TestFailure,
@@ -290,7 +344,9 @@ async function createJUnitFailureIssue(
 ) {
   const title = createJUnitTitle(failure, prependTitle);
   const body = createJUnitBody(failure, buildUrl, branch, pipeline);
-  const labels = ['failed-test'];
+  const labels = failure.testType
+    ? ['failed-test', JUNIT_FRAMEWORK_LABELS[failure.testType]]
+    : ['failed-test'];
 
   return await api.createIssue(title, body, labels);
 }
@@ -324,19 +380,31 @@ export async function createFailureIssue(
   }
 }
 
+/** Options of a follow-up comment. */
+interface CommentOptions {
+  /** Name the test in the first line, for an issue that tracks a whole suite */
+  nameTest?: boolean;
+}
+
+/** How a suite issue names the failed test: a Scout failure only knows its describe and title */
+export const testLabel = (failure: TestFailure | ScoutTestFailureExtended): string =>
+  isScoutFailure(failure) ? `${failure.classname} ${failure.name}` : failure.name;
+
 function createJUnitComment(
   buildUrl: string,
   branch: string,
   pipeline: string,
   errorMessage: ErrorMessageForComment,
-  failure?: TestFailure
+  failure?: TestFailure,
+  { nameTest }: CommentOptions = {}
 ): string {
   /*
    * The error message is only included when it has not been reported on the
    * issue before (see getErrorMessageForComment), so repeat failures with a
    * known error stay compact while genuinely new errors surface immediately.
    */
-  const buildLink = `New failure: [${pipeline || 'CI Build'} - ${branch}](${buildUrl})`;
+  const subject = nameTest && failure ? `New failure of \`${testLabel(failure)}\`` : 'New failure';
+  const buildLink = `${subject}: [${pipeline || 'CI Build'} - ${branch}](${buildUrl})`;
   const prefix =
     branch === 'main' && failure ? withTestHistoryDashboardLink(buildLink, failure) : buildLink;
   return `${prefix}${renderErrorMessageSection(errorMessage)}`;
@@ -347,7 +415,8 @@ function createScoutComment(
   buildUrl: string,
   branch: string,
   pipeline: string,
-  errorMessage: ErrorMessageForComment
+  errorMessage: ErrorMessageForComment,
+  { nameTest }: CommentOptions = {}
 ): string {
   /*
    * When there's a new error message, include it in the comment. This provides
@@ -374,7 +443,8 @@ function createScoutComment(
    * previous comment), a short note replaces the code block. When no message
    * was available to compare, only the link line is posted.
    */
-  const buildLink = `New failure for "${failure.target}" target: [${
+  const subject = nameTest ? `New failure of \`${testLabel(failure)}\`` : 'New failure';
+  const buildLink = `${subject} for "${failure.target}" target: [${
     pipeline || 'CI Build'
   } - ${branch}](${buildUrl})`;
   const prefix = branch === 'main' ? withTestHistoryDashboardLink(buildLink, failure) : buildLink;
@@ -453,4 +523,54 @@ export async function updateFailureIssue(
   } else {
     return updateJUnitFailureIssue(buildUrl, issue, api, branch, pipeline, failure);
   }
+}
+
+/** The failure a suite issue gets a comment about, and the build it failed in. */
+export interface SuiteIssueFailureComment {
+  buildUrl: string;
+  branch: string;
+  pipeline: string;
+  failure: TestFailure | ScoutTestFailureExtended;
+}
+
+/**
+ * Count a failure on the suite issue tracking its test. Without `comment`, that's all: the daily
+ * flaky report comments on and reopens flaky suites, and the consistent failure check comments on
+ * breaks. With it, for a job that doesn't run that check on the issue's repository, the issue is
+ * also reopened and gets a comment naming the test and the build. The body text and the
+ * `flaky-test-suite` metadata are left alone, so the count lives in the `failed-test` metadata
+ * next to it.
+ */
+export async function updateSuiteIssue(
+  issue: FlakySuiteIssue,
+  api: GithubApi,
+  comment?: SuiteIssueFailureComment
+) {
+  const { number } = issue.github;
+  // the daily report edits the body too, so count on what github has now rather than on the
+  // ci-stats copy, which is all there is in dry-run mode
+  const body = (await api.getIssue(number))?.body ?? issue.github.body;
+  const newCount = getIssueMetadata(body, 'test.failCount', 0) + 1;
+  const newBody = updateIssueMetadata(body, { 'test.failCount': newCount });
+
+  if (!comment) {
+    await api.editIssue(number, { body: newBody });
+    return { newBody, newCount };
+  }
+
+  await api.editIssueBodyAndEnsureOpen(number, newBody);
+  const { buildUrl, branch, pipeline, failure } = comment;
+  const comments = await api.getIssueComments(number);
+  const scout = isScoutFailure(failure);
+  const errorMessage = getErrorMessageForComment(
+    body,
+    comments,
+    scout ? failure.errorMessage : extractErrorMessage(failure.failure)
+  );
+  const commentText = scout
+    ? createScoutComment(failure, buildUrl, branch, pipeline, errorMessage, { nameTest: true })
+    : createJUnitComment(buildUrl, branch, pipeline, errorMessage, failure, { nameTest: true });
+  await api.addIssueComment(number, commentText);
+
+  return { newBody, newCount };
 }
