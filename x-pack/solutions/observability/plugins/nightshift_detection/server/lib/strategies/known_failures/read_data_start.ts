@@ -6,6 +6,7 @@
  */
 
 import { getErrorMessage } from '../../errors/get_error_message';
+import { toSingleLine } from '../../errors/to_single_line';
 import type { GeneratorContext } from '../types';
 import { compileDataStartQuery } from './compile_known_failure_query';
 
@@ -46,7 +47,7 @@ export function memoizeDataStart({ esClient, cpsEnabled, abortSignal, logger }: 
         return;
       }
       // One line, as the query is: an ES|QL error lists its root causes on separate lines.
-      const reason = getErrorMessage(error).replace(/\s*\n\s*/g, ' ');
+      const reason = toSingleLine(getErrorMessage(error));
       logger.warn(
         `Could not read when the data of a knowledge indicator begins: ${reason}. Query: ${JSON.stringify(
           query

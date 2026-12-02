@@ -15,6 +15,7 @@ import { inject, injectable, optional } from 'inversify';
 import type { ActivityRecord } from '../../../common/activity';
 import { ActivityLog } from '../activity/activity_log';
 import { getErrorMessage } from '../errors/get_error_message';
+import { toSingleLine } from '../errors/to_single_line';
 import { AvailabilityService } from '../availability/availability_service';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
 import { DetectionSignalStore } from '../signals/signal_store';
@@ -403,7 +404,7 @@ export class EngineRunner {
         this.logger.warn(
           `Could not store ${failures.length} signal(s) of ${strategyId} in space ${spaceId}, run ${runId}: ${failures
             .slice(0, MAX_LOGGED_FAILURES)
-            .map(({ fingerprint, reason }) => `${fingerprint}: ${reason}`)
+            .map(({ fingerprint, reason }) => toSingleLine(`${fingerprint}: ${reason}`))
             .join('; ')}`
         );
         result.error = `${failures.length} signal(s) could not be stored`;
