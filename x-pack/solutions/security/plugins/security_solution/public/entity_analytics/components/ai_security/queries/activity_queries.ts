@@ -92,13 +92,13 @@ export const buildOtelEventsQuery = (
       : `user.email IN (${toList(match.emails)})${range}`;
   return [
     SET_UNMAPPED_NULLIFY,
-    `FROM ${getClaudeCodeOtelIndex(namespace)}`,
+    `FROM ${getClaudeCodeOtelIndex(namespace)} METADATA _id`,
     '| EVAL conversation_id = COALESCE(gen_ai.conversation.id, claude_code.events.session.id)',
     `| WHERE ${where}`,
     '| EVAL prompt = COALESCE(TO_STRING(gen_ai.input.messages), claude_code.events.prompt_text),',
     '    event_name = COALESCE(claude_code.events.event.name, event.action),',
     '    prompt_id = claude_code.events.prompt.id',
-    '| KEEP @timestamp, conversation_id, event_name, prompt, prompt_id, gen_ai.tool.name,',
+    '| KEEP _id, @timestamp, conversation_id, event_name, prompt, prompt_id, gen_ai.tool.name, gen_ai.tool.call.id,',
     '    process.command_line, claude_code.events.mcp_server_name, claude_code.events.decision_type,',
     '    gen_ai.request.model, gen_ai.usage.input_tokens, gen_ai.usage.output_tokens, tags',
     '| SORT @timestamp DESC',

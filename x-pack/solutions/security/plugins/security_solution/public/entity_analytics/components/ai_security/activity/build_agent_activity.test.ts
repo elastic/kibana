@@ -388,6 +388,32 @@ describe('row readers', () => {
     expect(toProcessEvent({ '@timestamp': 'T1' })).toBeUndefined();
   });
 
+  it("keeps the telemetry document's _id and the vendor's tool call ID on a tool call, so it can be cited exactly", () => {
+    const record = toOtelRecord({
+      _id: 'doc-1',
+      '@timestamp': 'T3',
+      event_name: 'tool_result',
+      'gen_ai.tool.name': 'Bash',
+      'gen_ai.tool.call.id': 'toolu_01K1ZXgO7C7mVzp5bR4CZ3mu',
+      'process.command_line': 'npm test',
+    });
+    expect(record).toMatchObject({
+      documentId: 'doc-1',
+      toolCallId: 'toolu_01K1ZXgO7C7mVzp5bR4CZ3mu',
+    });
+    const activity = build({
+      ownEvents: [proc({ entityId: 'agent', isDescendant: false })],
+      descendantEvents: [proc({ entityId: 'npm', parentEntityId: 'agent', sessionId: 's1' })],
+      otelEvents: [{ ...(record as OtelRecord), conversationId: 's1', eventName: 'tool_result' }],
+    });
+    expect(
+      activity.runs[0].sections[0].steps.find(({ kind }) => kind === 'tool_call')
+    ).toMatchObject({
+      documentId: 'doc-1',
+      toolCallId: 'toolu_01K1ZXgO7C7mVzp5bR4CZ3mu',
+    });
+  });
+
   it('marks generated OTel as mock data', () => {
     expect(toOtelRecord({ '@timestamp': 'T1', tags: ['poc-mock'] })?.isMock).toBe(true);
     expect(toOtelRecord({ '@timestamp': 'T1', tags: null })?.isMock).toBe(false);

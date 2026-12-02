@@ -380,6 +380,20 @@ const ToolCallContent = memo(
                 <CommandLabel label={step.commandLine} variant="intent" />
               </div>
             )}
+            {step.toolCallId && (
+              <EuiText
+                size="xs"
+                color="subdued"
+                title={step.documentId}
+                data-test-subj={AI_AGENT_TEST_IDS.toolCallId}
+              >
+                <FormattedMessage
+                  id="xpack.securitySolution.flyout.entityDetails.aiAgent.activity.toolCallId"
+                  defaultMessage="Tool call ID {id}"
+                  values={{ id: <EuiCode transparentBackground>{step.toolCallId}</EuiCode> }}
+                />
+              </EuiText>
+            )}
           </EuiFlexItem>
           {step.decision === 'reject' && (
             <EuiFlexItem grow={false}>

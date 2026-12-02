@@ -32,12 +32,16 @@ export type {
 };
 
 export interface OtelRecord {
+  /** The telemetry document's `_id`, so a step can be cited exactly. */
+  readonly documentId?: string;
   readonly timestamp: string;
   readonly conversationId?: string;
   readonly eventName?: string;
   readonly prompt?: string;
   readonly promptId?: string;
   readonly toolName?: string;
+  /** The vendor's tool call ID (`gen_ai.tool.call.id`), which the tool call's events share. */
+  readonly toolCallId?: string;
   readonly commandLine?: string;
   readonly mcpServer?: string;
   readonly decision?: string;
@@ -71,7 +75,11 @@ export interface PromptStep {
 export interface ToolCallStep {
   readonly kind: 'tool_call';
   readonly timestamp: string;
+  /** The telemetry document's `_id`. */
+  readonly documentId?: string;
   readonly toolName?: string;
+  /** The vendor's tool call ID, as the vendor gave it. */
+  readonly toolCallId?: string;
   readonly commandLine?: string;
   readonly mcpServer?: string;
   readonly decision?: string;

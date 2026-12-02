@@ -88,12 +88,14 @@ export const toOtelRecord = (row: EsqlRecord): OtelRecord | undefined => {
   const timestamp = firstString(row['@timestamp']);
   if (!timestamp) return undefined;
   return {
+    documentId: firstString(row._id),
     timestamp,
     conversationId: firstString(row.conversation_id),
     eventName: firstString(row.event_name),
     prompt: firstString(row.prompt),
     promptId: firstString(row.prompt_id),
     toolName: firstString(row['gen_ai.tool.name']),
+    toolCallId: firstString(row['gen_ai.tool.call.id']),
     commandLine: firstString(row['process.command_line']),
     mcpServer: firstString(row['claude_code.events.mcp_server_name']),
     decision: firstString(row['claude_code.events.decision_type']),
@@ -322,7 +324,9 @@ const toOtelStep = (event: OtelRecord): ActivityStep | undefined => {
       return {
         kind: 'tool_call',
         timestamp: event.timestamp,
+        documentId: event.documentId,
         toolName: event.toolName,
+        toolCallId: event.toolCallId,
         commandLine: event.commandLine,
         mcpServer: event.mcpServer,
         decision: event.decision,
@@ -334,7 +338,9 @@ const toOtelStep = (event: OtelRecord): ActivityStep | undefined => {
         ? {
             kind: 'tool_call',
             timestamp: event.timestamp,
+            documentId: event.documentId,
             toolName: event.toolName,
+            toolCallId: event.toolCallId,
             commandLine: event.commandLine,
             decision: event.decision,
             isMock: event.isMock,

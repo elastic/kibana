@@ -87,6 +87,7 @@ export const AI_AGENT_TEST_IDS = {
   reportedByDefend: `${PREFIX}ReportedByDefend`,
   usersWithEmail: `${PREFIX}UsersWithEmail`,
   usersWithEmailRow: `${PREFIX}UsersWithEmailRow`,
+  toolCallId: `${PREFIX}ToolCallId`,
   summaryWithoutRow: `${PREFIX}SummaryWithoutRow`,
   storeAdds: `${PREFIX}StoreAdds`,
 } as const;
