@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import { coreMock, loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
@@ -96,13 +97,15 @@ describe('SliRetentionTask', () => {
       );
     });
 
-    it('does not schedule the task without a platinum license', async () => {
+    it('schedules the task without a platinum license, which is checked on each run', async () => {
       const { plugins, taskManager, setLicense } = createStartPlugins();
       setLicense('basic');
 
       await createTask().start(plugins);
 
-      expect(taskManager.ensureScheduled).not.toHaveBeenCalled();
+      expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+        expect.objectContaining({ id: TASK_ID })
+      );
     });
   });
 
@@ -165,12 +168,12 @@ describe('SliRetentionTask', () => {
       );
     });
 
-    it('applies the kibana.yml override over the stored SLI retention', async () => {
-      storedRetention({ enabled: false, periodDays: 200 });
+    it('applies the kibana.yml override without reading the stored SLI retention', async () => {
       const { task } = await startTask({ sliRetention: { enabled: true, periodDays: 400 } });
 
       await task.runTask(createTaskInstance(), signal);
 
+      expect(soRepository.get).not.toHaveBeenCalled();
       expect(mockRunSliRetention).toHaveBeenCalledWith(
         expect.objectContaining({ periodDays: 400 })
       );
@@ -191,16 +194,24 @@ describe('SliRetentionTask', () => {
       }
     );
 
-    it('logs an error and completes when the retention run fails', async () => {
+    it('reports a failed run when the retention run fails', async () => {
       storedRetention({ enabled: true, periodDays: 200 });
-      mockRunSliRetention.mockRejectedValue(new Error('forbidden'));
+      const error = new Error('forbidden');
+      mockRunSliRetention.mockRejectedValue(error);
+      const { task } = await startTask();
+
+      await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({
+        state: {},
+        error,
+      });
+    });
+
+    it('reports a successful run when the retention run is cancelled', async () => {
+      storedRetention({ enabled: true, periodDays: 200 });
+      mockRunSliRetention.mockRejectedValue(new errors.RequestAbortedError('Request aborted'));
       const { task } = await startTask();
 
       await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({ state: {} });
-
-      expect(loggingSystemMock.collect(loggingSystem).error).toEqual([
-        ['Failed to apply SLI retention: forbidden'],
-      ]);
     });
   });
 });

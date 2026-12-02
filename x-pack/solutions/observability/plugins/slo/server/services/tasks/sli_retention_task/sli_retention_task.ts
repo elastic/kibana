@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { CoreSetup, Logger, LoggerFactory } from '@kbn/core/server';
+import type { CoreSetup, CoreStart, Logger, LoggerFactory } from '@kbn/core/server';
 import { SavedObjectsClient } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import { SLI_RETENTION_MAX_PERIOD_DAYS, SLI_RETENTION_MIN_PERIOD_DAYS } from '@kbn/slo-constants';
@@ -16,6 +16,7 @@ import type {
 import type { RunResult } from '@kbn/task-manager-plugin/server/task';
 import { getDeleteTaskRunResult } from '@kbn/task-manager-plugin/server/task';
 import { SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../../saved_objects';
+import type { SliRetention } from '../../../domain/models';
 import type { SLOConfig, SLOPluginStartDependencies } from '../../../types';
 import { isAbortError } from '../../../utils/with_deadline';
 import {
@@ -74,12 +75,6 @@ export class SliRetentionTask {
   }
 
   public async start(plugins: SLOPluginStartDependencies): Promise<void> {
-    const hasCorrectLicense = (await plugins.licensing.getLicense()).hasAtLeast('platinum');
-    if (!hasCorrectLicense) {
-      this.logger.debug('Platinum license is required');
-      return;
-    }
-
     if (!plugins.taskManager) {
       this.logger.debug('Missing required service during start');
       return;
@@ -127,17 +122,9 @@ export class SliRetentionTask {
 
     try {
       const [coreStart] = await this.core.getStartServices();
-      const soClient = new SavedObjectsClient(
-        coreStart.savedObjects.createInternalRepository([SO_SLO_GLOBAL_SETTINGS_TYPE])
-      );
-      const { sliRetention } = await new DefaultSLOGlobalSettingsRepository(
-        soClient,
-        this.logger
-      ).get();
-      const { enabled, periodDays, source } = getEffectiveSliRetention({
-        stored: sliRetention,
-        override: this.config.sliRetention,
-      });
+      const { sliRetention: override } = this.config;
+      const stored = override ? undefined : await this.getStoredSliRetention(coreStart);
+      const { enabled, periodDays, source } = getEffectiveSliRetention({ stored, override });
 
       if (!enabled) {
         this.logger.debug('SLI retention is disabled');
@@ -162,13 +149,23 @@ export class SliRetentionTask {
         periodDays,
       });
     } catch (err) {
-      if (isAbortError(err)) {
-        this.logger.debug('SLI retention was cancelled');
-      } else {
-        this.logger.error(`Failed to apply SLI retention: ${err.message}`);
+      if (!isAbortError(err)) {
+        return { state: {}, error: err };
       }
+      this.logger.debug('SLI retention was cancelled');
     }
 
     return { state: {} };
+  }
+
+  private async getStoredSliRetention(coreStart: CoreStart): Promise<SliRetention | undefined> {
+    const soClient = new SavedObjectsClient(
+      coreStart.savedObjects.createInternalRepository([SO_SLO_GLOBAL_SETTINGS_TYPE])
+    );
+    const { sliRetention } = await new DefaultSLOGlobalSettingsRepository(
+      soClient,
+      this.logger
+    ).get();
+    return sliRetention;
   }
 }

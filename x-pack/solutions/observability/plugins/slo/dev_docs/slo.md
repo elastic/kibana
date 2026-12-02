@@ -151,13 +151,13 @@ SLI retention deletes the SLI data older than a retention period. It is a global
 ### Setting the retention period
 
 - **Global SLO settings**: the **Global** tab of the SLO settings page, or `PUT /api/observability/slo_settings/global` with `{ "sliRetention": { "enabled": true, "periodDays": 365 } }`. Requires SLO `All` on all spaces and the `delete_index` privilege on `.slo-observability.sli-*`.
-- **`kibana.yml` override**: `xpack.slo.sliRetention: { enabled: true, periodDays: 365 }`. When set, it takes precedence over the stored setting, the API rejects updates, and the UI is read-only. Set the same value on every Kibana node: the task applies the value of the node it runs on.
+- **`kibana.yml` override**: `xpack.slo.sliRetention: { enabled: true, periodDays: 365 }`. When set, it takes precedence over the stored setting. The API and the UI still save a value, but it only takes effect once the override is removed: removing the override can then enable deletion or shorten the retention period. Set the same value on every Kibana node: the task applies the value of the node it runs on.
 
 The retention period is a number of days between 180 and 3650, 365 by default.
 
 ### What gets deleted
 
-The `slo:sli-retention-task` task runs once a day as the `kibana_system` user. On each run, it reads the effective setting (the `kibana.yml` override, else the stored setting, else the default) and does nothing when SLI retention is disabled.
+The `slo:sli-retention-task` task runs once a day as the `kibana_system` user. On each run, it checks the license and reads the effective setting (the `kibana.yml` override, else the stored setting, else the default), and does nothing when the license is below platinum or SLI retention is disabled.
 
 When enabled, it deletes the dated SLI indices (`.slo-observability.sli-v3.x.YYYY-MM-DD`) of every `v3.x` resources version whose whole period ends before `now - retention period`. The index name does not tell its rounding, so the period end is conservative:
 
@@ -167,7 +167,7 @@ When enabled, it deletes the dated SLI indices (`.slo-observability.sli-v3.x.YYY
 Whole indices are deleted, never single documents. The base SLI indices, the summary, temporary summary and composite summary indices, and the health data stream are never deleted.
 
 > [!WARNING]
-> The first run after enabling SLI retention, or after decreasing the retention period, deletes data within 24 hours. Deleted SLI data cannot be recovered.
+> The next daily run after SLI retention is enabled, or after the retention period is decreased, deletes the data older than the retention period. This includes removing a `kibana.yml` override that hid a stored setting. Deleted SLI data cannot be recovered.
 
 ## Example
 
