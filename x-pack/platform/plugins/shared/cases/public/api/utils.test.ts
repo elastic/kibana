@@ -128,5 +128,27 @@ describe('utils', () => {
     it('convert similar cases to camel case', () => {
       expect(convertSimilarCasesToCamel(similarCasesSnake)).toEqual(similarCases);
     });
+
+    it('converts the total relation, the skipped count and the shared counts', () => {
+      const [snakeCase] = similarCasesSnake.cases;
+
+      expect(
+        convertSimilarCasesToCamel({
+          ...similarCasesSnake,
+          cases: [
+            {
+              ...snakeCase,
+              similarities: { ...snakeCase.similarities, total_observables: 61 },
+            },
+          ],
+          total_relation: 'gte',
+          skipped_common_observables: 2,
+        })
+      ).toMatchObject({
+        cases: [{ similarities: { totalObservables: 61 } }],
+        totalRelation: 'gte',
+        skippedCommonObservables: 2,
+      });
+    });
   });
 });
