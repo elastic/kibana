@@ -139,7 +139,8 @@ export const ADD_FIELD_LABEL = i18n.translate('xpack.cases.observableTypes.addFi
 });
 
 export const ADD_FIELD_HELP = i18n.translate('xpack.cases.observableTypes.addFieldHelp', {
-  defaultMessage: 'Enter the name of an alert field, for example user.id.',
+  defaultMessage:
+    'Enter the name of a field in the alert document, for example user.id. Extraction reads the flattened _source of the alert, not runtime fields.',
 });
 
 export const SHOW_FIELDS = (typeLabel: string) =>
