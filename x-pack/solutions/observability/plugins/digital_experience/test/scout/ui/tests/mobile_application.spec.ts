@@ -181,11 +181,12 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
 
     await expect(digitalExperience.mobileStability).toBeVisible();
-    // The series in the legend: the chart drew its bars, not an empty frame
-    for (const series of ['ANRs (Android)', 'Hangs (iOS)']) {
-      await expect(
-        digitalExperience.mobileChartSeries(digitalExperience.mobileFreezesChart, series)
-      ).toBeVisible();
+    // The series in each chart's legend: it drew its bars, not an empty frame
+    for (const [chart, series] of [
+      [digitalExperience.mobileAnrsChart, 'ANRs (Android)'],
+      [digitalExperience.mobileHangsChart, 'Hangs (iOS)'],
+    ] as const) {
+      await expect(digitalExperience.mobileChartSeries(chart, series)).toBeVisible();
     }
   });
 

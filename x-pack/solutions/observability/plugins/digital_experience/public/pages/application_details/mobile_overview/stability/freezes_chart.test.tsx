@@ -10,6 +10,7 @@ import { render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { AxisProps, BarSeriesProps } from '@elastic/charts';
+import type { FreezeKind } from '../../../../../common/mobile/fields';
 import type { MobileFreezesResponse } from '../../../../../common/types/mobile';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
@@ -44,14 +45,11 @@ const POINTS: MobileFreezesResponse['points'] = [
   { timestamp: 2 * HOUR, anr: 1, hang: 0 },
 ];
 
-const renderChart = ({
-  points = POINTS,
-  totals,
-}: Partial<Pick<MobileFreezesResponse, 'points' | 'totals'>> = {}) =>
+const renderChart = (kind: FreezeKind, points = POINTS) =>
   render(
     <FreezesChart
+      kind={kind}
       points={points}
-      totals={totals ?? { anr: 4, hang: 1 }}
       histogram={{ interval: { value: 3600, unit: 's' }, start: 0, end: 3 * HOUR }}
       onTimeRangeSelect={jest.fn()}
     />,
@@ -73,38 +71,49 @@ beforeEach(() => {
 });
 
 describe('FreezesChart', () => {
-  it('stacks a bar per kind over every bucket', () => {
-    renderChart();
+  it.each([
+    ['anr', 'ANRs over time', 'ANRs (Android)'],
+    ['hang', 'Hangs over time', 'Hangs (iOS)'],
+  ] as const)('draws the %s bars alone, unstacked, over every bucket', (kind, title, name) => {
+    renderChart(kind);
 
-    expect(screen.getByRole('heading', { name: 'ANRs and hangs over time' })).toBeInTheDocument();
-    expect(mockBars.map(({ name, yAccessors }) => ({ name, yAccessors }))).toEqual([
-      { name: 'ANRs (Android)', yAccessors: ['anr'] },
-      { name: 'Hangs (iOS)', yAccessors: ['hang'] },
-    ]);
-    mockBars.forEach(({ data, stackAccessors }) => {
-      expect(data).toBe(POINTS);
-      expect(stackAccessors).toEqual(['timestamp']);
-    });
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+    expect(mockBars).toHaveLength(1);
+    const [bar] = mockBars;
+    expect(bar).toMatchObject({ name, yAccessors: [kind], data: POINTS });
+    expect(bar.stackAccessors).toBeUndefined();
+  });
+
+  it('gives each kind the same accessors on every render, so the chart is not redrawn', () => {
+    const { rerender } = renderChart('anr');
+    rerender(
+      <FreezesChart
+        kind="anr"
+        points={POINTS}
+        histogram={{ interval: { value: 3600, unit: 's' }, start: 0, end: 3 * HOUR }}
+        onTimeRangeSelect={jest.fn()}
+      />
+    );
+
+    expect(mockBars).toHaveLength(2);
+    expect(mockBars[1].yAccessors).toBe(mockBars[0].yAccessors);
   });
 
   it('ticks the count axis on whole freezes only, as a sparse range would show 0.5', () => {
-    renderChart();
+    renderChart('anr');
 
-    expect(mockAxes.find(({ id }) => id === 'freezesAxis')).toMatchObject({
+    expect(mockAxes.find(({ id }) => id === 'anrAxis')).toMatchObject({
       maximumFractionDigits: 0,
     });
   });
 
-  it('leaves out a kind without freezes in the range, e.g. hangs on an Android-only app', () => {
-    renderChart({ totals: { anr: 4, hang: 0 } });
+  it('says there were none when its kind has no freezes, e.g. hangs on an Android-only app', () => {
+    renderChart('hang', [
+      { timestamp: 0, anr: 3, hang: 0 },
+      { timestamp: HOUR, anr: 1, hang: 0 },
+    ]);
 
-    expect(mockBars.map(({ name }) => name)).toEqual(['ANRs (Android)']);
-  });
-
-  it('says there were no freezes when neither kind has any', () => {
-    renderChart({ totals: { anr: 0, hang: 0 } });
-
-    expect(screen.getByText('No ANRs or hangs in the time range and filters.')).toBeInTheDocument();
+    expect(screen.getByText('No hangs in the time range and filters.')).toBeInTheDocument();
     expect(mockBars).toEqual([]);
   });
 });

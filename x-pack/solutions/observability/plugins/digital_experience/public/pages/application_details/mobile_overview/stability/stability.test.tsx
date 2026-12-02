@@ -58,17 +58,19 @@ beforeEach(() => {
 });
 
 describe('Stability', () => {
-  it('heads the freezes chart with its title', () => {
+  it('heads a chart of the ANRs and one of the hangs, side by side, with its title', () => {
     renderSection({ freezes: FREEZES });
 
     expect(screen.getByRole('heading', { name: 'Stability' })).toBeInTheDocument();
-    expect(screen.getByTestId('freezesChart')).toBeInTheDocument();
-    expect(jest.mocked(FreezesChart).mock.calls[0][0]).toEqual({
-      points: FREEZES.points,
-      totals: FREEZES.totals,
-      histogram: FREEZES.histogram,
-      onTimeRangeSelect: setTimeRange,
-    });
+    expect(screen.getAllByTestId('freezesChart')).toHaveLength(2);
+    expect(jest.mocked(FreezesChart).mock.calls.map(([props]) => props)).toEqual(
+      ['anr', 'hang'].map((kind) => ({
+        kind,
+        points: FREEZES.points,
+        histogram: FREEZES.histogram,
+        onTimeRangeSelect: setTimeRange,
+      }))
+    );
   });
 
   it('shows its loading state', () => {

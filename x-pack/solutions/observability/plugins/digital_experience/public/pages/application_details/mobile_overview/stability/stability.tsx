@@ -6,7 +6,9 @@
  */
 
 import React from 'react';
+import { EuiFlexGrid, EuiFlexItem } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { FREEZE_KINDS } from '../../../../../common/mobile/fields';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { MobileSection } from '../mobile_section';
 import { FreezesChart } from './freezes_chart';
@@ -29,7 +31,7 @@ const LOADING_LABEL = i18n.translate('xpack.digitalExperience.mobile.stability.l
   defaultMessage: 'Loading the ANRs and hangs',
 });
 
-/** The application's stability: its ANRs and hangs over time. */
+/** The application's stability: its ANRs and its hangs over time, side by side. */
 export function Stability({
   freezesState: { freezes: response, ...state },
 }: {
@@ -48,13 +50,19 @@ export function Stability({
       data-test-subj="digitalExperienceMobileStability"
       testSubjPrefix="digitalExperienceMobileStability"
     >
-      {({ points, totals, histogram }) => (
-        <FreezesChart
-          points={points}
-          totals={totals}
-          histogram={histogram}
-          onTimeRangeSelect={setTimeRange}
-        />
+      {({ points, histogram }) => (
+        <EuiFlexGrid columns={2} gutterSize="m">
+          {Object.values(FREEZE_KINDS).map((kind) => (
+            <EuiFlexItem key={kind}>
+              <FreezesChart
+                kind={kind}
+                points={points}
+                histogram={histogram}
+                onTimeRangeSelect={setTimeRange}
+              />
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGrid>
       )}
     </MobileSection>
   );
