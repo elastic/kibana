@@ -15,13 +15,10 @@ import type { GeneratedQuery } from './types';
 
 const TIMESTAMP_FIELD = '@timestamp';
 
-// Columns the probe keeps on its own, so a definition field of the same name is not kept twice.
-const PROBE_COLUMNS: ReadonlySet<string> = new Set(['_fork', '_index_mode', TIMESTAMP_FIELD]);
-
 /**
  * The definition fields the probe of each distinct pattern keeps, patterns in source order of first
  * appearance: the identity grouping fields, then the `field` of every attribute and metric of every
- * source that names the pattern, each once and never `@timestamp`, `_fork` or `_index_mode`.
+ * source that names the pattern, each once and never `@timestamp`, which the probe keeps on its own.
  */
 export const probeFieldsByPattern = (
   definition: EntityDefinitionWithoutId
@@ -37,7 +34,7 @@ export const probeFieldsByPattern = (
   return new Map(
     [...fieldsByPattern].map(([indexPattern, fields]): [string, string[]] => [
       indexPattern,
-      [...fields].filter((field) => !PROBE_COLUMNS.has(field)),
+      [...fields].filter((field) => field !== TIMESTAMP_FIELD),
     ])
   );
 };

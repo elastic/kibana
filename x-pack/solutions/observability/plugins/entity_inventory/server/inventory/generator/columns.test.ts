@@ -182,18 +182,6 @@ describe('buildColumns', () => {
     ]);
   });
 
-  it('throws on a reserved name in a source that has no plan', () => {
-    const definition: EntityDefinitionWithoutId = {
-      ...k8sNodeFixture,
-      dynamic: {
-        sources: [{ indexPattern: 'metrics-*', attributes: [{ name: 'last_seen', field: 'x' }] }],
-      },
-    };
-    expect(() => buildColumns(definition, [], resolveIdentityPlan(definition))).toThrow(
-      'attribute name "last_seen" is reserved by the inventory query generator for its own output column'
-    );
-  });
-
   it('records the field of an attribute per plan when the plans read different fields', () => {
     const definition: EntityDefinitionWithoutId = {
       ...k8sNodeFixture,

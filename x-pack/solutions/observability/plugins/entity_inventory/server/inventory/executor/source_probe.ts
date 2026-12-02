@@ -46,8 +46,8 @@ import type { EsqlQueryResult, EsqlStats } from './esql_client';
 // So a `time_series` row gives the `TS` plan, a row of any other mode gives the `FROM` plan when
 // `@timestamp` is not typed `null`, and no row gives no plan. Any thrown error is a failed probe,
 // reported with Elasticsearch's own status and reason; the source then runs no plan. A partial
-// response in which a half has no row fails too: the missing row does not prove there is nothing
-// behind the pattern, and reading it so would silently drop a source.
+// probe response is a failed probe too: a missing row there does not prove there is nothing behind
+// the pattern.
 
 type ProbeOutcome =
   | (SourceProbe & {
@@ -83,12 +83,12 @@ const isNullTyped = ({ columns }: EsqlQueryResult, name: string): boolean => {
 
 const fromResponse = (result: EsqlQueryResult, fields: readonly string[]): ProbeOutcome => {
   const { rows, isPartial } = result;
+  if (isPartial) {
+    return { failed: true, status: null, reason: partialProbeReason() };
+  }
   const modes = rows.map((row) => row[INDEX_MODE_COLUMN]);
   const hasTimeSeriesRow = modes.some((mode) => mode === TIME_SERIES_MODE);
   const hasOtherRow = modes.some((mode) => mode !== TIME_SERIES_MODE);
-  if (isPartial && !(hasTimeSeriesRow && hasOtherRow)) {
-    return { failed: true, status: null, reason: partialProbeReason() };
-  }
   return {
     failed: false,
     hasTimeSeries: hasTimeSeriesRow,

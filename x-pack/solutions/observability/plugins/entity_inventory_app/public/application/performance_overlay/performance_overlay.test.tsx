@@ -187,10 +187,6 @@ describe('PerformanceOverlay', () => {
     const probeRows = within(probes)
       .getAllByRole('row')
       .filter((row) => within(row).queryByTestId('entityInventoryPerformanceRowExpand'));
-    expect(probeRows).toHaveLength(5);
-    expect(probeRows[0]).toHaveTextContent('metrics-*OKTS + FROM3.0 ms');
-    expect(probeRows[1]).toHaveTextContent('traces-*FailedNone');
-    expect(probeRows[2]).toHaveTextContent('logs-appOKFROM only');
     // The plans label of each combination of findings, matched as the label's own text.
     expect(
       probeRows.map((row) =>

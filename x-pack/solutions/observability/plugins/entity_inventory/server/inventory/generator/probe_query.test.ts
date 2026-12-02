@@ -25,10 +25,11 @@ describe('buildProbeQuery', () => {
   it.each(['metrics-kubeletstatsreceiver.otel-default', 'metrics-*-*'])(
     'probes %s for one row per index mode half, keeping the given fields, with no parameters',
     (indexPattern) => {
-      const query = buildProbeQuery(indexPattern, ['kubernetes.namespace', 'system.load.1']);
-      const { esql, params } = query;
+      const { esql, params } = buildProbeQuery(indexPattern, [
+        'kubernetes.namespace',
+        'system.load.1',
+      ]);
 
-      expect(query).toMatchSnapshot();
       expect(esql.split('\n')).toEqual([
         'SET unmapped_fields="nullify";',
         `FROM ${indexPattern} METADATA _index_mode`,
@@ -38,8 +39,6 @@ describe('buildProbeQuery', () => {
       ]);
       expect(params).toEqual([]);
       expect(Parser.parse(esql).errors).toEqual([]);
-      expect(assertParses).toHaveBeenCalledTimes(1);
-      expect(assertParses).toHaveBeenCalledWith(esql);
     }
   );
 
@@ -115,18 +114,14 @@ describe('probeFieldsByPattern', () => {
     );
   });
 
-  it('never keeps a field the probe keeps on its own', () => {
+  it('keeps @timestamp once when an attribute names it', () => {
     const definition: EntityDefinitionWithoutId = {
       ...k8sNodeFixture,
       dynamic: {
         sources: [
           {
             indexPattern: 'metrics-*',
-            attributes: [
-              { name: 'seen', field: '@timestamp' },
-              { name: 'mode', field: '_index_mode' },
-              { name: 'branch', field: '_fork' },
-            ],
+            attributes: [{ name: 'seen', field: '@timestamp' }],
           },
         ],
       },

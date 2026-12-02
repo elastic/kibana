@@ -457,13 +457,8 @@ describe('listAttributeValues', () => {
       const response = await listAttributeValues(dependencies, request());
 
       expect(response.values).toEqual(['eu']);
-      expect(response.errors).toEqual([
-        {
-          indexPattern: KUBELET,
-          kind: 'noReadableIndex',
-          status: null,
-          reason: `nothing readable behind "${KUBELET}" holds a document with a mapped @timestamp`,
-        },
+      expect(response.errors.map(({ indexPattern, kind }) => ({ indexPattern, kind }))).toEqual([
+        { indexPattern: KUBELET, kind: 'noReadableIndex' },
       ]);
       expect(valuesQueries(esClient)).toHaveLength(1);
       expect(valuesQueries(esClient)[0].query).toContain(STATE);

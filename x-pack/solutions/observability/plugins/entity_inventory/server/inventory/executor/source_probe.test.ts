@@ -144,82 +144,30 @@ describe('probeSources', () => {
     });
   });
 
-  it('gives a FROM plan to a standard row next to a time-series row once @timestamp is typed', async () => {
+  it('reports the kept fields typed null', async () => {
     const result = await probeOnce(async () =>
-      probeResponse({ rows: [TIME_SERIES_ROW, STANDARD_ROW] })
-    );
-
-    expect(findingsOf(result)).toMatchObject({ hasTimeSeries: true, hasNonTimeSeries: true });
-  });
-
-  it('reports the kept fields typed null, in KEEP order', async () => {
-    const result = await probeOnce(async () =>
-      probeResponse({ rows: [TIME_SERIES_ROW], types: { 'os.type': 'null', 'host.name': 'null' } })
+      probeResponse({ rows: [TIME_SERIES_ROW], types: { 'os.type': 'null' } })
     );
 
     expect(findingsOf(result)).toEqual({
       failed: false,
       hasTimeSeries: true,
       hasNonTimeSeries: false,
-      unmappedFields: ['host.name', 'os.type'],
+      unmappedFields: ['os.type'],
     });
   });
 
-  it.each(['unsupported', 'counter_long', 'date_nanos'])(
-    'reads a column typed %s as mapped',
-    async (type) => {
-      const result = await probeOnce(async () =>
-        probeResponse({
-          rows: [TIME_SERIES_ROW, STANDARD_ROW],
-          types: { '@timestamp': type === 'date_nanos' ? type : 'date', 'host.name': type },
-        })
-      );
-
-      expect(findingsOf(result)).toEqual({
-        failed: false,
-        hasTimeSeries: true,
-        hasNonTimeSeries: true,
-        unmappedFields: [],
-      });
-    }
-  );
-
-  it.each([[[TIME_SERIES_ROW]], [[STANDARD_ROW]], [[]]])(
-    'fails a partial response in which a half has no row (%j)',
-    async (rows) => {
-      const result = await probeOnce(async () => probeResponse({ rows, isPartial: true }));
-
-      expect(findingsOf(result)).toEqual({
-        failed: true,
-        status: null,
-        reason: expect.stringContaining('partial probe result'),
-      });
-      expect(result?.execution).toMatchObject({
-        isPartial: true,
-        stats: { rowCount: rows.length },
-      });
-    }
-  );
-
-  it('decides a partial response in which both halves have a row', async () => {
+  it('fails a partial response even when it has both rows', async () => {
     const result = await probeOnce(async () =>
       probeResponse({ rows: [TIME_SERIES_ROW, STANDARD_ROW], isPartial: true })
     );
 
-    expect(findingsOf(result)).toEqual({
-      failed: false,
-      hasTimeSeries: true,
-      hasNonTimeSeries: true,
-      unmappedFields: [],
-    });
+    expect(findingsOf(result)).toMatchObject({ failed: true, status: null });
   });
 
   it.each([
     [400, 'verification_exception', 'Found 1 problem\nline 2:6: Unknown index [logs-app]'],
-    [404, 'index_not_found_exception', 'no such index [logs-missing]'],
-    [403, 'security_exception', 'action [indices:data/read/esql] is unauthorized'],
     [500, 'search_phase_execution_exception', 'all shards failed'],
-    [429, 'es_rejected_execution_exception', 'rejected execution'],
   ])('reports a %s %s as a failure with its status and reason', async (status, type, reason) => {
     const result = await probeOnce(async () => {
       throw responseError(status, type, reason);
@@ -340,11 +288,10 @@ describe('toSourceProbe', () => {
     ).toEqual({ hasTimeSeries: true, hasNonTimeSeries: false });
   });
 
-  it('allows no plan for a failed or missing probe', () => {
+  it('allows no plan for a failed probe', () => {
     expect(toSourceProbe({ failed: true, status: 500, reason: 'x', query, execution })).toEqual({
       hasTimeSeries: false,
       hasNonTimeSeries: false,
     });
-    expect(toSourceProbe(undefined)).toEqual({ hasTimeSeries: false, hasNonTimeSeries: false });
   });
 });

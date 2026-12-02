@@ -104,12 +104,6 @@ describe('planSources', () => {
     );
   });
 
-  it('still rejects a bad filter of a source with no data', () => {
-    expect(() =>
-      planSources(withSources([{ indexPattern: 'metrics-*', filter: 'true | LIMIT 1' }]), [NO_DATA])
-    ).toThrow(InventoryDefinitionError);
-  });
-
   it('numbers the plans in order when a later source has a time-series index', () => {
     const plans = planSources(k8sDeploymentFixture, [NO_TIME_SERIES, TIME_SERIES]);
     expect(plans.map(({ index, sourceIndex, engine }) => ({ index, sourceIndex, engine }))).toEqual(

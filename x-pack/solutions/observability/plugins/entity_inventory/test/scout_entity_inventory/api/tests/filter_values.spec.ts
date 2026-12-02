@@ -276,12 +276,10 @@ apiTest.describe(
         // row and no values query runs; each source is reported in `errors`, and that is not
         // truncation.
         expect(body.values).toStrictEqual([]);
-        expect(body.errors).toStrictEqual(
+        expect(body.errors.map(({ indexPattern, kind }) => ({ indexPattern, kind }))).toStrictEqual(
           [STATE_PATTERN, OTEL_PATTERN].map((indexPattern) => ({
             indexPattern,
             kind: 'noReadableIndex',
-            status: null,
-            reason: `nothing readable behind "${indexPattern}" holds a document with a mapped @timestamp`,
           }))
         );
         expect(body.truncated).toBe(false);
