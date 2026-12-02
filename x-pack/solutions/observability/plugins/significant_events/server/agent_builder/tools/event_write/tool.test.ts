@@ -13,6 +13,8 @@ import {
   SEVERITY_CONTRACT_RULE,
 } from '@kbn/significant-events-schema';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { setWorkflowEventChainContext } from '@kbn/workflows-extensions/server';
 import type { SignificantEventsServer } from '../../../types';
 import type { GetScopedClients } from '../../../routes/types';
 import { assertSignificantEventsAccess } from '../../../routes/utils/assert_significant_events_access';
@@ -63,14 +65,21 @@ const input: Partial<SignificantEvent> & { slugs: string[] } = {
 const getFeatures = jest.fn().mockResolvedValue({ hits: [] });
 
 const createTool = (
-  telemetry: { trackAgentToolEventsWrite: jest.Mock },
-  logger = loggingSystemMock.createLogger()
+  telemetry: { trackAgentToolEventsWrite: jest.Mock; trackAgentToolFailed?: jest.Mock },
+  logger = loggingSystemMock.createLogger(),
+  storedDetections: Array<
+    SignalEntry['metadata'] & {
+      workflow_execution_id?: string;
+      '@timestamp'?: string;
+      change_point_at?: string;
+    }
+  > = []
 ) => {
   const getScopedClients = jest.fn().mockResolvedValue({
     getEventSearchClient: jest.fn().mockReturnValue({}),
     getDetectionClient: jest
       .fn()
-      .mockResolvedValue({ findByIds: jest.fn().mockResolvedValue({ hits: [] }) }),
+      .mockResolvedValue({ findByIds: jest.fn().mockResolvedValue({ hits: storedDetections }) }),
     getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({ getFeatures }),
     getAlertEventsClient: jest.fn().mockResolvedValue(undefined),
     sourcesClient: mockSourcesClient(['logs.test', 'logs.batch', 'logs.web']),
@@ -119,6 +128,15 @@ describe('events_write tool', () => {
     expect(
       eventsWriteSchema.safeParse({ items: [{ ...input, reopen_deactivated: true }] }).success
     ).toBe(true);
+  });
+
+  it('does not expose workflow provenance as model input', () => {
+    const parsed = eventsWriteItemSchema.parse({
+      ...input,
+      workflow_execution_id: 'model-supplied',
+    });
+
+    expect(parsed).not.toHaveProperty('workflow_execution_id');
   });
 
   it('rejects input without an items array', () => {
@@ -382,13 +400,6 @@ describe('events_write tool', () => {
     expect(result.items[0].event_id).toBeUndefined();
   });
 
-  it('accepts only discovery as the optional caller source', () => {
-    expect(eventsWriteSchema.safeParse({ source: 'discovery', items: [input] }).success).toBe(true);
-    expect(eventsWriteSchema.safeParse({ source: 'investigation', items: [input] }).success).toBe(
-      false
-    );
-  });
-
   it.each<{
     label: string;
     stack: RunContextStackEntry[];
@@ -422,12 +433,12 @@ describe('events_write tool', () => {
 
       await invokeHandler(
         createTool({ trackAgentToolEventsWrite: jest.fn() }) as never,
-        { source: 'discovery', items: [input] },
+        { items: [input] },
         context
       );
 
       expect(eventsWriteBulkHandler).toHaveBeenCalledWith(
-        expect.objectContaining({ source: 'discovery', rejectUnknownEventIds: expected })
+        expect.objectContaining({ rejectUnknownEventIds: expected })
       );
     }
   );
@@ -469,7 +480,6 @@ describe('events_write tool', () => {
     await invokeHandler(
       createTool({ trackAgentToolEventsWrite: jest.fn() }) as never,
       {
-        source: 'discovery',
         items: [
           {
             ...input,
@@ -507,7 +517,6 @@ describe('events_write tool', () => {
     expect(eventsWriteBulkHandler).toHaveBeenCalledWith(
       expect.objectContaining({
         eventSearchClient: {},
-        source: 'discovery',
         inputs: [
           expect.objectContaining({
             causal_features: [
@@ -786,8 +795,102 @@ describe('events_write tool', () => {
     );
     expect(telemetry.trackAgentToolEventsWrite).toHaveBeenCalledTimes(2);
     expect(telemetry.trackAgentToolEventsWrite).toHaveBeenLastCalledWith(
-      expect.objectContaining({ success: false, written: false, error_message: 'busy' })
+      expect.objectContaining({ success: false, written: false, error_message: 'busy' }),
+      expect.anything()
     );
+  });
+
+  it('stamps the invoking workflow run on the written items and the telemetry', async () => {
+    (eventsWriteBulkHandler as jest.Mock).mockResolvedValue([
+      { index: 0, event_id: 'event-1', status: 'active', written: true },
+    ]);
+    const telemetry = { trackAgentToolEventsWrite: jest.fn() };
+    const context = createMockToolContext();
+    setWorkflowEventChainContext(context.request, { depth: 0, sourceExecutionId: 'discovery-run' });
+
+    await invokeHandler(createTool(telemetry) as never, { items: [input] }, context);
+
+    expect(eventsWriteBulkHandler).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inputs: [expect.objectContaining({ workflow_execution_id: 'discovery-run' })],
+      })
+    );
+    expect(telemetry.trackAgentToolEventsWrite).toHaveBeenCalledWith(
+      expect.objectContaining({ workflow_execution_id: 'discovery-run' }),
+      expect.anything()
+    );
+  });
+
+  it('reports the distinct detection runs behind the signals', async () => {
+    (eventsWriteBulkHandler as jest.Mock).mockResolvedValue([
+      { index: 0, event_id: 'event-1', status: 'active', written: true, severity: 'high' },
+    ]);
+    const telemetry = { trackAgentToolEventsWrite: jest.fn() };
+    const detection = (rule: string, run?: string) => ({
+      ...confirmingSignal.metadata,
+      rule_uuid: rule,
+      detection_id: `detection-${rule}`,
+      ...(run ? { workflow_execution_id: run } : {}),
+    });
+    const signalFor = (rule: string): SignalEntry => ({
+      ...confirmingSignal,
+      metadata: {
+        ...confirmingSignal.metadata,
+        rule_uuid: rule,
+        detection_id: `detection-${rule}`,
+      },
+    });
+
+    await invokeHandler(
+      createTool(telemetry, undefined, [
+        detection('a', 'run-1'),
+        detection('b', 'run-1'),
+        detection('c', 'run-2'),
+        detection('d'),
+      ]) as never,
+      { items: [{ ...input, signals: ['a', 'b', 'c', 'd'].map(signalFor) }] },
+      createMockToolContext()
+    );
+
+    expect(telemetry.trackAgentToolEventsWrite).toHaveBeenCalledWith(
+      expect.objectContaining({ detection_workflow_execution_ids: ['run-1', 'run-2'] }),
+      expect.anything()
+    );
+  });
+
+  describe('onset telemetry', () => {
+    const storedDetection = {
+      ...confirmingSignal.metadata,
+      '@timestamp': '2026-11-26T10:07:00.000Z',
+      change_point_at: '2026-11-26T10:02:00.000Z',
+    };
+    const write = async (result: Record<string, unknown>) => {
+      (eventsWriteBulkHandler as jest.Mock).mockResolvedValue([
+        { index: 0, event_id: 'event-1', status: 'active', written: true, ...result },
+      ]);
+      const telemetry = { trackAgentToolEventsWrite: jest.fn() };
+      await invokeHandler(
+        createTool(telemetry, undefined, [storedDetection]) as never,
+        { items: [input] },
+        createMockToolContext()
+      );
+      return telemetry.trackAgentToolEventsWrite.mock.calls[0][0];
+    };
+
+    it('reports the onset on the write that creates an event', async () => {
+      expect(await write({ created: true, group_hash: 'hash-1' })).toEqual(
+        expect.objectContaining({
+          onset_at: '2026-11-26T10:02:00.000Z',
+          onset_source: 'change_point',
+          onset_change_point_type: 'spike',
+          detected_at: '2026-11-26T10:07:00.000Z',
+        })
+      );
+    });
+
+    it('reports no onset on a continuation', async () => {
+      expect(await write({ created: false })).not.toHaveProperty('onset_at');
+    });
   });
 
   it('sends no status to the writer, which takes it from the lifecycle', async () => {
@@ -834,6 +937,60 @@ describe('events_write tool', () => {
     );
   });
 
+  it('reports only persisted alert identities and the creation group_hash', async () => {
+    const { event_id: _eventId, ...newItem } = input;
+    (eventsWriteBulkHandler as jest.Mock).mockResolvedValue([
+      {
+        index: 0,
+        event_id: 'event-1',
+        status: 'active',
+        written: true,
+        created: true,
+        group_hash: 'hash-1',
+      },
+      { index: 1, event_id: 'event-2', status: 'active', written: true, created: false },
+      {
+        index: 2,
+        event_id: 'generated-2',
+        written: false,
+        reason: 'bulk_error',
+        error: { type: 'rule_events_write_error', reason: 'busy' },
+      },
+      {
+        index: 3,
+        event_id: 'closed-event',
+        existing_event_id: 'closed-event',
+        written: false,
+        reason: 'bulk_error',
+        error: { type: 'rule_events_write_error', reason: 'busy' },
+      },
+    ]);
+    const telemetry = { trackAgentToolEventsWrite: jest.fn() };
+    const context = createMockToolContext();
+    context.request = httpServerMock.createKibanaRequest({ spaceId: 'space-a' });
+
+    await invokeHandler(
+      createTool(telemetry) as never,
+      { items: [input, { ...input, event_id: 'event-2' }, newItem, newItem] },
+      context
+    );
+
+    const identity = { alert_source: 'elastic.significant_events', space_id: 'space-a' };
+    const payloads = telemetry.trackAgentToolEventsWrite.mock.calls.map(([payload]) => payload);
+    expect(payloads[0]).toMatchObject({
+      ...identity,
+      fingerprint: 'event-1',
+      group_hash: 'hash-1',
+    });
+    expect(payloads[1]).toMatchObject({ ...identity, fingerprint: 'event-2' });
+    expect(payloads[1]).not.toHaveProperty('group_hash');
+    expect(payloads[2]).toMatchObject(identity);
+    expect(payloads[2]).not.toHaveProperty('fingerprint');
+    expect(payloads[2]).not.toHaveProperty('group_hash');
+    expect(payloads[3]).toMatchObject({ ...identity, fingerprint: 'closed-event' });
+    expect(payloads[3]).not.toHaveProperty('group_hash');
+  });
+
   it('returns a classified validation error', async () => {
     (eventsWriteBulkHandler as jest.Mock).mockRejectedValue(
       new BulkWriteError('validation_error', 'duplicate event_id')
@@ -853,6 +1010,67 @@ describe('events_write tool', () => {
           }),
         ],
       })
+    );
+  });
+});
+
+describe('events_write tool failure reporting', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (assertSignificantEventsAccess as jest.Mock).mockResolvedValue(undefined);
+    (assertCanManageSignificantEvents as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  it('reports an unresolved feature_id as a refused batch and keeps the id out of the log and telemetry', async () => {
+    getFeatures.mockImplementation((_sourceIds, options) =>
+      Promise.resolve({
+        hits:
+          options && ('featureIds' in options || 'id' in options)
+            ? []
+            : [
+                {
+                  id: 'checkout-api',
+                  uuid: 'uuid-checkout',
+                  source_id: 'logs.test',
+                  type: 'entity',
+                  subtype: 'service',
+                },
+              ],
+      })
+    );
+    const telemetry = { trackAgentToolEventsWrite: jest.fn(), trackAgentToolFailed: jest.fn() };
+    const logger = loggingSystemMock.createLogger();
+    const item = {
+      ...input,
+      blast_radius: [{ feature_id: 'topolvm-lvmvg-storage', name: 'TopoLVM' }],
+    };
+
+    const result = await invokeHandler(
+      createTool(telemetry, logger) as never,
+      { items: [item, { ...item, event_id: 'event-2' }] },
+      createMockToolContext()
+    );
+
+    expect(JSON.stringify(result)).toContain('topolvm-lvmvg-storage');
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(telemetry.trackAgentToolFailed).toHaveBeenCalledTimes(1);
+    expect(telemetry.trackAgentToolFailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tool_id: 'platform.sig_events.events_write',
+        error_code: 'unresolved_feature_reference',
+        input_rejected: true,
+        item_count: 2,
+        unresolved_count: 1,
+      }),
+      expect.anything()
+    );
+    expect(telemetry.trackAgentToolEventsWrite).toHaveBeenCalledTimes(2);
+    expect(telemetry.trackAgentToolEventsWrite).toHaveBeenCalledWith(
+      expect.objectContaining({ success: false, error_message: 'unresolved_feature_reference' }),
+      expect.anything()
+    );
+    expect(JSON.stringify(telemetry.trackAgentToolEventsWrite.mock.calls)).not.toContain(
+      'topolvm-lvmvg-storage'
     );
   });
 });

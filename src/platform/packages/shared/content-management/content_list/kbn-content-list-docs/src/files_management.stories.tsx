@@ -18,7 +18,7 @@ import {
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
-import type { ContentListItem } from '@kbn/content-list-provider';
+import type { ContentListItem, SortField } from '@kbn/content-list-provider';
 import {
   ContentList,
   ContentListProvider,
@@ -74,7 +74,15 @@ const emptyState = (
   />
 );
 
-const useFilesProviderProps = (openContentEditor?: (item: ContentListItem) => void) => {
+const PROPOSAL_SORT_FIELDS: SortField[] = [
+  { field: 'fileKind', name: 'Type' },
+  { field: 'updatedAt', name: 'Last updated' },
+];
+
+const useFilesProviderProps = (
+  openContentEditor?: (item: ContentListItem) => void,
+  additionalSortFields?: SortField[]
+) => {
   const dataSource = useMemo(
     () => ({
       debounceMs: 0,
@@ -98,13 +106,14 @@ const useFilesProviderProps = (openContentEditor?: (item: ContentListItem) => vo
         fields: [
           { field: 'title', name: 'Name' },
           { field: 'size', name: 'Size' },
+          ...(additionalSortFields ?? []),
         ],
       },
       pagination: { initialPageSize: 50 },
       // `<Action.ContentEditor />` self-skips when this is undefined.
       ...(openContentEditor ? { contentEditor: { open: openContentEditor } } : {}),
     }),
-    [openContentEditor]
+    [openContentEditor, additionalSortFields]
   );
 
   const item = useMemo(
@@ -147,7 +156,6 @@ const OriginalStory = () => {
               name="Name"
               field="title"
               width="62%"
-              sortable
               render={(item) => (
                 <>
                   <EuiLink onClick={() => openContentEditor(item)}>{item.title}</EuiLink>
@@ -164,7 +172,6 @@ const OriginalStory = () => {
               name="Size"
               field="size"
               width="120px"
-              sortable
               render={(item) => {
                 const size = item.size == null ? undefined : Number(item.size);
                 return formatBytes(size !== undefined && Number.isFinite(size) ? size : undefined);
@@ -195,7 +202,7 @@ const OriginalStory = () => {
 
 const ProposalStory = () => {
   const { open: openContentEditor, flyout } = useContentEditorFlyout();
-  const providerProps = useFilesProviderProps(openContentEditor);
+  const providerProps = useFilesProviderProps(openContentEditor, PROPOSAL_SORT_FIELDS);
 
   const pageElement = useMemo(
     () => (
@@ -223,7 +230,6 @@ const ProposalStory = () => {
                 name="Type"
                 field="fileKind"
                 width="140px"
-                sortable
                 render={(item) => (
                   <EuiBadge color="hollow">{String(item.fileKind ?? 'general')}</EuiBadge>
                 )}
@@ -233,7 +239,6 @@ const ProposalStory = () => {
                 name="Size"
                 field="size"
                 width="120px"
-                sortable
                 render={(item) => {
                   const size = item.size == null ? undefined : Number(item.size);
                   return formatBytes(

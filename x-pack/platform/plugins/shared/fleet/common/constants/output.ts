@@ -111,6 +111,9 @@ export const kafkaKerberosAuthType = {
   Password: 'password',
 } as const;
 
+// The longest Kerberos username (principal) accepted, by the API and by the form.
+export const KAFKA_KERBEROS_USERNAME_MAX_LENGTH = 256;
+
 export const kafkaPartitionType = {
   Random: 'random',
   RoundRobin: 'round_robin',
@@ -152,6 +155,47 @@ export const otlpCompressionType = {
   Zstd: 'zstd',
   None: 'none',
 } as const;
+
+/** How an OTLP output authenticates with an endpoint that is not the managed OTLP endpoint. */
+export const otlpAuthType = {
+  // `Authorization: <scheme> <credential>`
+  AuthHeader: 'auth_header',
+  // `<name>: <credential>`
+  CustomHeader: 'custom_header',
+  // a Microsoft Entra ID token, that the collector requests with the identity of the host
+  Azure: 'azure',
+} as const;
+
+/** How the collector gets the Microsoft Entra ID token of an OTLP output with Azure authentication. */
+export const otlpAzureAuthMethod = {
+  // the managed identity of the Azure resource the agent runs on, no secret is involved
+  ManagedIdentity: 'managed_identity',
+  // an application registration, authenticated with its client secret
+  ServicePrincipal: 'service_principal',
+} as const;
+
+/** The OTel Collector extension that authenticates the exporter with a Microsoft Entra ID token. */
+export const OTLP_AZURE_AUTH_EXTENSION = 'azure_auth';
+
+/** The first Elastic Agent version whose collector includes the `azure_auth` extension. */
+export const OTLP_AZURE_AUTH_MINIMUM_AGENT_VERSION = '9.3.0';
+
+// Microsoft Entra ID ids are GUIDs, a tenant can also be given by one of its domain names
+export const OTLP_AZURE_ID_MAX_LENGTH = 256;
+export const OTLP_AZURE_SCOPE_MAX_LENGTH = 2048;
+
+export const otlpAuthScheme = {
+  ApiKey: 'api_key',
+  BearerToken: 'bearer_token',
+} as const;
+
+/** The literal prefix of the `Authorization` header of each scheme. */
+export const OTLP_AUTH_SCHEME_PREFIX: Readonly<Record<ValueOf<typeof otlpAuthScheme>, string>> = {
+  [otlpAuthScheme.ApiKey]: 'ApiKey',
+  [otlpAuthScheme.BearerToken]: 'Bearer',
+};
+
+export const OTLP_AUTHORIZATION_HEADER = 'Authorization';
 
 // snappy and zstd are gRPC-only; HTTP/protobuf only supports gzip and none
 export const OTLP_GRPC_ONLY_COMPRESSION_TYPES: ReadonlyArray<string> = [
@@ -246,6 +290,10 @@ export const BEATS_OUTPUT_TYPES: Array<ValueOf<OutputType>> = [
   outputType.RemoteElasticsearch,
 ];
 
+// Output types valid for agent policies that mix OTel and Beats inputs, and that carry the
+// `otel_exporter_config_yaml` / `otel_disable_beatsauth` settings ("OpenTelemetry exporter" UI section).
+// otlp is excluded: Beats inputs cannot ship to it, and it is configured through `otlp_exporter`.
+// OTel-only policies can use otlp, see OUTPUT_TYPES_FOR_OTEL_ONLY_POLICIES.
 export const OUTPUT_TYPES_WITH_OTEL_EXPORTER_SUPPORT: Array<ValueOf<OutputType>> = [
   outputType.Elasticsearch,
   outputType.RemoteElasticsearch,

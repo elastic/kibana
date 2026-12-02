@@ -14,7 +14,7 @@ import { EntityIdentifierFields } from '../../../../common/entity_analytics/type
 import { useNonClosedAlerts } from '../../hooks/use_non_closed_alerts';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { useUiSetting } from '../../../common/lib/kibana';
-import { useEntityFromStore } from '../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import { useEntityFromStore } from '../../../flyout_v2/shared/hooks/use_entity_from_store';
 import { useQueryAlerts } from '../../../detections/containers/detection_engine/alerts/use_query';
 import {
   ENTITY_ANALYTICS_TABLE_ID,
@@ -76,7 +76,7 @@ jest.mock('../../../detections/containers/detection_engine/alerts/use_signal_ind
     .mockReturnValue({ loading: false, signalIndexName: '.alerts-security' }),
 }));
 
-jest.mock('../../../flyout/entity_details/shared/hooks/use_entity_from_store', () => ({
+jest.mock('../../../flyout_v2/shared/hooks/use_entity_from_store', () => ({
   useEntityFromStore: jest.fn().mockReturnValue({ entityRecord: null, isLoading: false }),
 }));
 
@@ -372,6 +372,54 @@ describe('AlertsDetailsTable', () => {
       );
       const { query } = (useQueryAlerts as jest.Mock).mock.calls[0][0];
       expect(JSON.stringify(query)).toContain(JSON.stringify(GROUP_FILTER));
+    });
+
+    it.each([
+      [EntityIdentifierFields.hostName, 'host'],
+      [EntityIdentifierFields.userName, 'user'],
+      [EntityIdentifierFields.serviceName, 'service'],
+    ])(
+      'infers the entity type from the %s field when entityType is not provided',
+      (field, type) => {
+        render(
+          <TestProviders>
+            <AlertsDetailsTable
+              field={field}
+              value="my-entity"
+              entityId={`${type}:target`}
+              onShowAlert={jest.fn()}
+            />
+          </TestProviders>
+        );
+
+        expect(useEntityFromStore).toHaveBeenCalledWith(
+          expect.objectContaining({ entityType: type })
+        );
+      }
+    );
+  });
+
+  describe('alerts page link filter', () => {
+    it.each([
+      [EntityIdentifierFields.hostName, 'Host name'],
+      [EntityIdentifierFields.userName, 'Username'],
+      [EntityIdentifierFields.serviceName, 'Service name'],
+    ])('uses the matching title and field name for %s', (field, title) => {
+      const { getByTestId } = render(
+        <TestProviders>
+          <AlertsDetailsTable field={field} value="my-entity" onShowAlert={jest.fn()} />
+        </TestProviders>
+      );
+
+      fireEvent.click(getByTestId('securitySolutionFlyoutInsightsAlertsCount'));
+
+      const openAlertsPageWithFilters = (useNavigateToAlertsPageWithFilters as jest.Mock)();
+      const [filters] = openAlertsPageWithFilters.mock.calls[0];
+      expect(filters[0]).toEqual({
+        title,
+        selected_options: ['my-entity'],
+        field_name: field,
+      });
     });
   });
 });

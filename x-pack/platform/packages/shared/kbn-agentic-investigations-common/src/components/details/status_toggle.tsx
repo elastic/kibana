@@ -8,20 +8,28 @@
 import React, { useCallback, useState } from 'react';
 import { EuiBadge, EuiListGroup, EuiListGroupItem, EuiPopover } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { BadgeLoadingLabel } from './badge_loading_label';
 
-const CHANGE_STATUS_LABEL = i18n.translate('xpack.alertzero.statusToggle.changeStatus', {
-  defaultMessage: 'Change status',
-});
+const CHANGE_STATUS_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.statusToggle.changeStatus',
+  {
+    defaultMessage: 'Change status',
+  }
+);
 
 const STATUS_OPTIONS = ['open', 'closed'] as const;
 
 const STATUS_CONFIG: Record<'open' | 'closed', { label: string; color: 'primary' | 'default' }> = {
   open: {
-    label: i18n.translate('xpack.alertzero.statusToggle.open', { defaultMessage: 'Open' }),
+    label: i18n.translate('xpack.agenticInvestigations.statusToggle.open', {
+      defaultMessage: 'Open',
+    }),
     color: 'primary',
   },
   closed: {
-    label: i18n.translate('xpack.alertzero.statusToggle.closed', { defaultMessage: 'Closed' }),
+    label: i18n.translate('xpack.agenticInvestigations.statusToggle.closed', {
+      defaultMessage: 'Closed',
+    }),
     color: 'default',
   },
 };
@@ -80,15 +88,19 @@ export const StatusToggle: React.FC<StatusToggleProps> = ({
 
   const badge = (
     <EuiBadge
-      iconType="chevronSingleDown"
+      iconType={isLoading ? undefined : 'chevronSingleDown'}
       iconSide="right"
-      onClick={isLoading ? () => {} : togglePopover}
+      onClick={togglePopover}
       onClickAriaLabel={CHANGE_STATUS_LABEL}
       color={config.color}
       data-test-subj={dataTestSubj}
-      style={isLoading ? { cursor: 'default', pointerEvents: 'none' } : undefined}
+      // Disabled while the change is applied: the shown value is not saved yet.
+      isDisabled={isLoading}
+      aria-busy={isLoading}
     >
-      {config.label}
+      <BadgeLoadingLabel isLoading={isLoading} data-test-subj={`${dataTestSubj}Loading`}>
+        {config.label}
+      </BadgeLoadingLabel>
     </EuiBadge>
   );
 

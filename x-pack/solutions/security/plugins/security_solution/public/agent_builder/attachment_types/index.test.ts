@@ -116,7 +116,6 @@ describe('registerEntityAttachment impact entity opener', () => {
         typeof registerEntityAttachment
       >[0]['experimentalFeatures'],
       resolveSecurityCanvasContext: jest.fn(),
-      uiSettings: {} as unknown as Parameters<typeof registerEntityAttachment>[0]['uiSettings'],
       rendering: {} as unknown as Parameters<typeof registerEntityAttachment>[0]['rendering'],
       spaces,
       registerImpactEntityOpener,
@@ -127,7 +126,7 @@ describe('registerEntityAttachment impact entity opener', () => {
   const spacesWithSolution = (solution?: string) =>
     ({
       getActiveSpace: jest.fn().mockResolvedValue({ id: 'default', name: 'Default', solution }),
-    } as unknown as SpacesPluginStart);
+    }) as unknown as SpacesPluginStart;
 
   it('registers the opener in a security space', async () => {
     const registerImpactEntityOpener = setup(spacesWithSolution('security'));

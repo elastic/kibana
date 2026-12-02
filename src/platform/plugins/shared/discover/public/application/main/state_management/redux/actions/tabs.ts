@@ -69,6 +69,7 @@ export const setTabs: InternalStateThunkActionCreator<
       getCascadedDocumentsStateManager,
       getContextAwarenessToolkit,
       services,
+      searchSessionManager,
     }
   ) {
     const previousState = getState();
@@ -100,6 +101,12 @@ export const setTabs: InternalStateThunkActionCreator<
       justRemovedTabs.push(newRecentlyClosedTab);
 
       dispatch(disconnectTab({ tabId: tab.id }));
+
+      // Only tabs closed by the user lose their cache. Opening or saving a Discover session
+      // swaps the tabs instead, and reopening that session brings the same tabs back.
+      if (!params.updatedDiscoverSession) {
+        searchSessionManager.forgetTab(tab.id);
+      }
     }
 
     // Wait to delete runtime state until after all removed tabs
@@ -150,7 +157,7 @@ export const updateTabs: InternalStateThunkActionCreator<
       selectedItem: TabState | TabItem | null;
       updatedDiscoverSession?: DiscoverSession;
     },
-    void
+    void,
   ],
   Promise<void>
 > = ({ items, selectedItem, updatedDiscoverSession }) =>
@@ -215,8 +222,8 @@ export const updateTabs: InternalStateThunkActionCreator<
         const refreshInterval =
           existingTabToDuplicateFrom.id === currentTab.id
             ? services.timefilter.getRefreshInterval()
-            : existingTabToDuplicateFrom.globalState.refreshInterval ??
-              services.timefilter.getRefreshInterval();
+            : (existingTabToDuplicateFrom.globalState.refreshInterval ??
+              services.timefilter.getRefreshInterval());
         tab.globalState = {
           ...tab.globalState,
           refreshInterval: cloneDeep(refreshInterval),
@@ -589,7 +596,7 @@ export const openInNewTab: InternalStateThunkActionCreator<
       searchSessionId?: string;
       dataViewSpec?: DataViewSpec;
       profileState?: ProfileStateMap;
-    }
+    },
   ],
   Promise<void>
 > = ({ tabLabel, appState, globalState, searchSessionId, dataViewSpec, profileState }) =>
@@ -651,7 +658,7 @@ export const openSearchSessionInNewTab: InternalStateThunkActionCreator<
   [
     {
       searchSession: UISession;
-    }
+    },
   ],
   Promise<void>
 > = ({ searchSession }) =>
@@ -715,6 +722,33 @@ export const disconnectTab: InternalStateThunkActionCreator<[TabActionPayload]> 
     dispatch(stopSyncing({ tabId }));
     tabRuntimeState.customizationService$.getValue()?.cleanup();
     dispatch(internalStateSlice.actions.disconnectTab({ tabId }));
+  };
+
+/** Clears the runtime state of a tab so it can be initialized again from its tab state */
+export const clearTabRuntimeState: InternalStateThunkActionCreator<
+  [TabActionPayload],
+  Promise<void>
+> = ({ tabId }) =>
+  async function clearTabRuntimeStateThunkFn(
+    dispatch,
+    getState,
+    { runtimeStateManager, urlStateStorage }
+  ) {
+    const tabRuntimeState = selectTabRuntimeState(runtimeStateManager, tabId);
+    tabRuntimeState.dataStateContainer$.getValue()?.cancel();
+    dispatch(stopSyncing({ tabId }));
+    tabRuntimeState.customizationService$.getValue()?.cleanup();
+    tabRuntimeState.dataStateContainer$.next(undefined);
+    tabRuntimeState.customizationService$.next(undefined);
+    tabRuntimeState.currentDataSource$.next(undefined);
+
+    // The URL state of the current tab would otherwise override its tab state when initializing
+    if (tabId === getState().tabs.unsafeCurrentId) {
+      await Promise.all([
+        urlStateStorage.set(APP_STATE_URL_KEY, undefined, { replace: true }),
+        urlStateStorage.set(PROFILE_STATE_URL_KEY, undefined, { replace: true }),
+      ]);
+    }
   };
 
 function differenceIterateeByTabId(tab: TabState) {

@@ -165,6 +165,26 @@ describe('getLatestAvailableAgentVersion', () => {
 
     expect(res).toEqual('8.12.2+build20240501');
   });
+
+  it('should return the release of the same patch when kibana is a snapshot', async () => {
+    mockKibanaVersion = '9.4.2-SNAPSHOT';
+    mockedReadFile.mockResolvedValue(`["9.4.2", "9.4.1"]`);
+    mockedFetch.mockResolvedValueOnce({
+      status: 200,
+      text: jest.fn().mockResolvedValue(
+        JSON.stringify([
+          [
+            { title: 'Elastic Agent 9.4.2', version_number: '9.4.2' },
+            { title: 'Elastic Agent 9.4.1', version_number: '9.4.1' },
+          ],
+        ])
+      ),
+    } as any);
+
+    const res = await getLatestAvailableAgentVersion({ ignoreCache: true });
+
+    expect(res).toEqual('9.4.2');
+  });
 });
 
 describe('getLatestAgentAvailableDockerImageVersion', () => {
@@ -504,6 +524,51 @@ describe('getAvailableVersions', () => {
 
     // Should include patch versions but filter out minor/major versions higher than kibana
     expect(res).toEqual(['8.10.4', '8.10.3', '8.10.2', '8.10.1', '8.9.0', '7.17.0']);
+  });
+
+  it('should include double-digit patch versions higher than kibana version', async () => {
+    mockKibanaVersion = '9.4.2';
+    mockConfig = {};
+
+    mockedReadFile.mockResolvedValue(`["9.4.2", "9.4.1", "9.3.0"]`);
+    mockedFetch.mockResolvedValueOnce({
+      status: 200,
+      text: jest.fn().mockResolvedValue(
+        JSON.stringify([
+          [
+            { title: 'Elastic Agent 9.4.10', version_number: '9.4.10' },
+            { title: 'Elastic Agent 9.4.9', version_number: '9.4.9' },
+          ],
+        ])
+      ),
+    } as any);
+
+    const res = await getAvailableVersions({ ignoreCache: true });
+
+    expect(res).toEqual(['9.4.10', '9.4.9', '9.4.2', '9.4.1', '9.3.0']);
+  });
+
+  it('should include the release of the same patch when kibana is a snapshot', async () => {
+    mockKibanaVersion = '9.4.2-SNAPSHOT';
+    mockConfig = {};
+
+    mockedReadFile.mockResolvedValue(`["9.4.1"]`);
+    mockedFetch.mockResolvedValueOnce({
+      status: 200,
+      text: jest.fn().mockResolvedValue(
+        JSON.stringify([
+          [
+            { title: 'Elastic Agent 9.5.0', version_number: '9.5.0' },
+            { title: 'Elastic Agent 9.4.3', version_number: '9.4.3' },
+            { title: 'Elastic Agent 9.4.2', version_number: '9.4.2' },
+          ],
+        ])
+      ),
+    } as any);
+
+    const res = await getAvailableVersions({ ignoreCache: true });
+
+    expect(res).toEqual(['9.4.3', '9.4.2', '9.4.1']);
   });
 
   it('should filter out versions higher than kibana version in air-gapped environments', async () => {

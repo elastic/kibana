@@ -363,7 +363,7 @@ In Kibana's TypeScript code it is considered a formatting issue to use snake cas
 
   If you would like to use object destructuring in your code:
   - Convert to camel case by renaming inline `const { snake_case: camelCase } = body`
-  - Consider opting-out of this eslint rule about naming conventions `// eslint-disable-next-line @typescript-eslint/naming-convention` or disable the lint rule for a section `/* eslint-disable @typescript-eslint/naming-convention */` and re-enabling with `/* eslint-enable ... */`.
+  - Consider opting-out of this eslint rule about naming conventions `// eslint-disable-next-line @kbn/compat/typescript-naming-convention` or disable the lint rule for a section `/* eslint-disable @kbn/compat/typescript-naming-convention */` and re-enabling with `/* eslint-enable ... */`.
 :::
 
 **Use JSON**
@@ -637,7 +637,7 @@ Alternatively, use 2 numbers in milliseconds or [ISO 8601](https://en.wikipedia.
 
 **Public HTTP APIs must have reference documentation**
 
-See our current reference documentation for [Kibana](https://www.elastic.co/docs/api/doc/kibana/). This is compiled from our OpenAPI spec.
+See our current reference documentation for [Kibana](https://www.elastic.co/docs/api/kibana/). This is compiled from our OpenAPI spec.
 
 See [this tutorial](../../tutorials/generating-oas-for-http-apis.md) about the code-first approach to generating OpenAPI spec available in Kibana.
 

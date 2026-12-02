@@ -5,22 +5,33 @@
  * 2.0.
  */
 
-import type { DynamicAttribute } from '@kbn/entity-store/common';
+import type { DynamicAttribute, DynamicMetric } from '@kbn/entity-store/common';
+import type { NamedParams, QueryEngine } from '../../../common';
 
-/** The ES|QL source command a plan runs under. */
-export type QueryEngine = 'TS' | 'FROM';
+/** What the probe found behind one source's pattern. */
+export interface SourceProbe {
+  /** Whether a readable time-series index exists behind the source's pattern. */
+  hasTimeSeries: boolean;
+}
 
-/** The unit the generator queries: one per source for now, each with its own filter and attributes. */
+/**
+ * The unit the generator queries: one source under one engine, with the plan's filter (source
+ * and/or metric filter), attributes, and the metrics of this filter group. Both plans of a source
+ * name the pattern exactly as the author wrote it.
+ */
 export interface QueryPlan {
-  /** Position in plan order, 0-based; the stable key for provenance. */
+  /** Position in plan order, 0-based; the order the merge reads plans in. */
   index: number;
   /** The source of the definition the plan came from. */
   sourceIndex: number;
   indexPattern: string;
-  /** The plan's ES|QL filter; for now the source's own. */
+  /** Combined canonical source + metric-group filter, when either is set. */
   filter?: string;
   /** The source's attributes; every plan of a source carries them. */
   attributes: DynamicAttribute[];
+  /** Metrics of this filter group (empty when the source has none for the group). */
+  metrics: DynamicMetric[];
+  /** `TS` reads the pattern's time-series indices, `FROM` every other index behind it. */
   engine: QueryEngine;
 }
 
@@ -29,9 +40,6 @@ export interface TimeWindow {
   from: string;
   to: string;
 }
-
-/** Named ES|QL parameters in the request-body shape. */
-export type NamedParams = Array<Record<string, string | number | boolean>>;
 
 /** ES|QL text with the named parameters it references. */
 export interface GeneratedQuery {

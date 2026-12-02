@@ -10,8 +10,6 @@ import { type RequestHandler, SavedObjectsErrorHelpers } from '@kbn/core/server'
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { TypeOf } from '@kbn/config-schema';
 
-import type { Script } from '@elastic/elasticsearch/lib/api/types';
-
 import type {
   GetAgentsResponse,
   GetOneAgentResponse,
@@ -44,6 +42,7 @@ import type {
 import { FleetNotFoundError } from '../../errors';
 import * as AgentService from '../../services/agents';
 import { fetchAndAssignAgentMetrics } from '../../services/agents/agent_metrics';
+import { getPendingRestartActions } from '../../services/agents/pending_restart';
 import { throwIfAgentInAgentlessPolicy } from '../../services/agents/hosted_agent';
 import { getAgentStatusForAgentPolicy } from '../../services/agents';
 import { isAgentInNamespace } from '../../services/spaces/agent_namespaces';
@@ -56,7 +55,6 @@ import {
   generateNamespaceTemplateIndexPattern,
 } from '../../services/epm/elasticsearch/template/template';
 import { isOtelDataStream } from '../../services/epm/packages/namespace_template_utils';
-import { buildAgentStatusRuntimeField } from '../../services/agents/build_status_runtime_field';
 import { appContextService, agentPolicyService } from '../../services';
 import { AGENTS_INDEX } from '../../constants';
 import type { AgentClient } from '../../services';
@@ -66,6 +64,18 @@ async function verifyNamespace(agent: Agent, namespace?: string) {
   if (!(await isAgentInNamespace(agent, namespace))) {
     throw new FleetNotFoundError(`${agent.id} not found in namespace`);
   }
+}
+
+async function assignPendingRestarts(agents: Agent[]): Promise<Agent[]> {
+  const pendingRestarts = await getPendingRestartActions(
+    appContextService.getInternalUserESClient(),
+    agents.map((agent) => agent.id)
+  );
+  return agents.map((agent) =>
+    pendingRestarts.has(agent.id)
+      ? { ...agent, pending_restart: pendingRestarts.get(agent.id) }
+      : agent
+  );
 }
 
 export const getAgentHandler: FleetRequestHandler<
@@ -81,6 +91,9 @@ export const getAgentHandler: FleetRequestHandler<
 
     if (request.query.withMetrics) {
       agent = (await fetchAndAssignAgentMetrics(esClientCurrentUser, [agent]))[0];
+    }
+    if (request.query.withPendingRestart) {
+      agent = (await assignPendingRestarts([agent]))[0];
     }
 
     const body: GetOneAgentResponse = {
@@ -274,6 +287,9 @@ export const getAgentsHandler: FleetRequestHandler<
   // Assign metrics
   if (request.query.withMetrics) {
     agents = await fetchAndAssignAgentMetrics(esClientCurrentUser, agents);
+  }
+  if (request.query.withPendingRestart) {
+    agents = await assignPendingRestarts(agents);
   }
 
   // Retrieve last agent to use for nextSearchAfter
@@ -579,16 +595,6 @@ function combineIncomingDataResults(
 function isStringArray(arr: unknown | string[]): arr is string[] {
   return Array.isArray(arr) && arr.every((p) => typeof p === 'string');
 }
-
-export const getAgentStatusRuntimeFieldHandler: RequestHandler = async (
-  context,
-  request,
-  response
-) => {
-  const runtimeFields = await buildAgentStatusRuntimeField();
-
-  return response.ok({ body: (runtimeFields.status.script as Script)!.source! });
-};
 
 export const getAvailableVersionsHandler: RequestHandler = async (context, request, response) => {
   const availableVersions = await AgentService.getAvailableVersions();

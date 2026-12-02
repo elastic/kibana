@@ -21,6 +21,7 @@ import type { DiscoveriesPluginStartDeps } from '../../../types';
 import { resolveConnectorDetails } from '../../helpers/resolve_connector_details';
 import { resolveDefaultConnectorId } from '../../helpers/resolve_default_connector_id';
 import { checkManagedWorkflowIntegrity } from '../../../managed_workflows/check_managed_workflow_integrity';
+import { DEFAULT_RUN_STEP_FEATURE_ID } from './constants';
 
 /**
  * Server-side implementation of the Attack Discovery run step.
@@ -59,6 +60,7 @@ export const getRunStepDefinition = ({
         // the documented "all inputs optional" contract holds for every path.
         const {
           additional_context: additionalContext,
+          aggregate_by: aggregateBy,
           alert_retrieval_mode: alertRetrievalMode = 'custom_query',
           alert_retrieval_workflow_ids: alertRetrievalWorkflowIds = [],
           alerts,
@@ -73,6 +75,7 @@ export const getRunStepDefinition = ({
           // `context.input`, so the default is mirrored here (see the note above).
           include_attack_discoveries: includeAttackDiscoveries = true,
           mode = 'sync',
+          plugin_id: pluginId,
           size = 100,
           start,
           validation_workflow_id: validationWorkflowId = '',
@@ -109,7 +112,7 @@ export const getRunStepDefinition = ({
         const effectiveConnectorId = connectorId
           ? connectorId
           : await resolveDefaultConnectorId({
-              featureId,
+              featureId: featureId ?? DEFAULT_RUN_STEP_FEATURE_ID,
               inference: pluginsStart.inference,
               logger,
               request,
@@ -202,6 +205,11 @@ export const getRunStepDefinition = ({
           shouldStopExecution: () => context.abortSignal?.aborted === true,
           size,
           start,
+          // Only an opting-in caller (a workflow naming `plugin_id`) tags the model calls. The
+          // workflow template can hand an unset input over as an empty string.
+          ...(pluginId
+            ? { telemetryMetadata: { pluginId, ...(aggregateBy ? { aggregateBy } : {}) } }
+            : {}),
           trigger: 'workflow',
           type: 'attack_discovery',
           workflowConfig,
