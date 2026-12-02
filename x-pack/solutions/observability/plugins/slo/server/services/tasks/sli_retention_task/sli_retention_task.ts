@@ -108,7 +108,9 @@ export class SliRetentionTask {
     signal: AbortSignal
   ): Promise<RunResult | undefined> {
     if (!this.licensing) {
-      this.logger.debug('runTask Aborted. Task not started yet');
+      this.logger.debug(
+        'Skipping SLI retention run: the task is not started yet, so the license cannot be checked'
+      );
       return;
     }
 
@@ -124,11 +126,19 @@ export class SliRetentionTask {
       { defaultValue: undefined }
     );
     if (!license) {
-      this.logger.debug('SLI retention was cancelled');
-      return { state: {} };
+      if (signal.aborted) {
+        this.logger.debug('SLI retention run was cancelled while waiting for the license');
+        return { state: {} };
+      }
+      return {
+        state: {},
+        error: new Error(
+          'Skipping SLI retention run: the license is not available, the next run will check it again'
+        ),
+      };
     }
     if (!license.hasAtLeast('platinum')) {
-      this.logger.debug('Platinum license is required');
+      this.logger.debug('Skipping SLI retention run: a platinum license is required');
       return { state: {} };
     }
 

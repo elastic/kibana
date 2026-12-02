@@ -9,7 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import { coreMock, loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { BehaviorSubject, EMPTY, Subject } from 'rxjs';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { SliRetention } from '../../../domain/models';
 import { SLO_GLOBAL_SETTINGS_ID, SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../../saved_objects';
@@ -44,9 +44,12 @@ const createStartPlugins = () => {
   const setLicensePending = () => {
     licensing.license$ = new Subject();
   };
+  const setLicenseUnavailable = () => {
+    licensing.license$ = EMPTY;
+  };
   setLicense('platinum');
   const plugins = { licensing, taskManager } as unknown as SLOPluginStartDependencies;
-  return { plugins, taskManager, setLicense, setLicensePending };
+  return { plugins, taskManager, setLicense, setLicensePending, setLicenseUnavailable };
 };
 
 describe('SliRetentionTask', () => {
@@ -149,6 +152,18 @@ describe('SliRetentionTask', () => {
       abortController.abort();
 
       await expect(run).resolves.toEqual({ state: {} });
+      expect(mockRunSliRetention).not.toHaveBeenCalled();
+    });
+
+    it('reports a failed run when the license stream ends without a license', async () => {
+      storedRetention({ enabled: true, periodDays: 200 });
+      const { task, setLicenseUnavailable } = await startTask();
+      setLicenseUnavailable();
+
+      await expect(task.runTask(createTaskInstance(), signal)).resolves.toEqual({
+        state: {},
+        error: expect.any(Error),
+      });
       expect(mockRunSliRetention).not.toHaveBeenCalled();
     });
 
