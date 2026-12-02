@@ -1,0 +1,122 @@
+{
+  "id": "vendor_p_mainframe",
+  "title": "Vendor P Mainframe",
+  "description": "IBM RACF security events from z/OS, forwarded over syslog in LEEF 1.0 with space-separated attributes",
+  "cohort": "recent",
+  "format": "text",
+  "samples": [
+    {
+      "line": "Dec 29 09:17:10 foobar.acme.net LEEF:1.0|IBM|RACF|2.5|80 7.0|devTimeFormat=yyyy-MM-dd'T'HH:mm:ss.SSSZ devTime=2024-12-29T09:17:10.060+0000 usrName=BAZ name=PROD JOB SCHEDULER usrPriv=operations grpspec job=FOOBAR intent=ALTER allow=ALTER class=DATASET prof=ABC.* res=ABC.DEFG4.HIJKLM.NOP.QRST1 vol=*BLANK dsn=ABC.DEFG4.HIJKLM.NOP.QRST1 poe=INTRDR auth=Normal desc=Success reason=Class sum=BAZ RACF DEFINE success: define DATASET ABC.DEFG4.HIJKLM.NOP.QRST1",
+      "expected": {
+        "@timestamp": "2024-12-29T09:17:10.060Z",
+        "observer": {
+          "vendor": "IBM",
+          "product": "RACF",
+          "version": "2.5"
+        },
+        "host": {
+          "hostname": "foobar.acme.net"
+        },
+        "event": {
+          "code": "80 7.0",
+          "outcome": "success"
+        },
+        "user": {
+          "name": "BAZ",
+          "full_name": "PROD JOB SCHEDULER"
+        }
+      }
+    },
+    {
+      "line": "Jan  6 16:52:59 foobar.acme.net LEEF:1.0|IBM|RACF|2.5|80 2.0|devTimeFormat=yyyy-MM-dd'T'HH:mm:ss.SSSZ devTime=2025-01-06T16:52:58.200+0000 usrName=BAZ name=DOE, JANE job=MVSJ  6 Jan 2025 05:34:00.60 BAZ    intent=READ allow=READ class=SDSF prof=ISFCMD.DSP.** res=ISFCMD.DSP.ACTIVE.JES2 owner=RESOURCE terminal=MYTERM poe=LU MYTERM auth=Normal desc=Success reason=User sum=BAZ RACF ACCESS success: (READ,READ) on ABC.DEFG4.HIJKLM.NOP.QRST1",
+      "expected": {
+        "@timestamp": "2025-01-06T16:52:58.200Z",
+        "observer": {
+          "vendor": "IBM",
+          "product": "RACF",
+          "version": "2.5"
+        },
+        "host": {
+          "hostname": "foobar.acme.net"
+        },
+        "event": {
+          "code": "80 2.0",
+          "outcome": "success"
+        },
+        "user": {
+          "name": "BAZ",
+          "full_name": "DOE, JANE"
+        }
+      }
+    },
+    {
+      "line": "Jan  6 16:52:34 foobar.acme.net LEEF:1.0|IBM|RACF|2.5|80 5.0|devTimeFormat=yyyy-MM-dd'T'HH:mm:ss.SSSZ devTime=2025-01-06T09:52:32.830-0600 usrName=BAZ name=PRODUCTION JOB USER job=BATD  6 Jan 2025 09:43:58.64 P000A000 intent=ALTER allow=ALTER class=DATASET prof=ABC.* res=ABC.DEFG4.HIJKLM.NOP.QRST1 vol=*SMS* dsn=ABC.DEFG4.HIJKLM.NOP.QRST1 owner=BAZ box=HTC-00-000000000000-XXX poe=INTRDR auth=Normal desc=Success reason=Class sum=BAZ RACF DELETE success: delete DATASET ABC.DEFG4.HIJKLM.NOP.QRST1",
+      "expected": {
+        "@timestamp": "2025-01-06T15:52:32.830Z",
+        "observer": {
+          "vendor": "IBM",
+          "product": "RACF",
+          "version": "2.5"
+        },
+        "host": {
+          "hostname": "foobar.acme.net"
+        },
+        "event": {
+          "code": "80 5.0",
+          "outcome": "success"
+        },
+        "user": {
+          "name": "BAZ",
+          "full_name": "PRODUCTION JOB USER"
+        }
+      }
+    },
+    {
+      "line": "Jan  6 16:52:57 foobar.acme.net LEEF:1.0|IBM|RACF|2.5|80 39.0|devTimeFormat=yyyy-MM-dd'T'HH:mm:ss.SSSZ devTime=2025-01-06T16:52:57.640+0000 usrName=BAZ name=TCP TLS STC usrPriv=superuser job=MVS9  6 Jan 2025 16:52:57.59 BAZ6  sum=BAZ RACF TERMOEDP success: uid 1000001 (SVC1). gid 2000001 (GRP1). poe= auth=Normal desc=Success reason=Class function=undub_exit",
+      "expected": {
+        "@timestamp": "2025-01-06T16:52:57.640Z",
+        "observer": {
+          "vendor": "IBM",
+          "product": "RACF",
+          "version": "2.5"
+        },
+        "host": {
+          "hostname": "foobar.acme.net"
+        },
+        "event": {
+          "code": "80 39.0",
+          "outcome": "success"
+        },
+        "user": {
+          "name": "BAZ",
+          "full_name": "TCP TLS STC"
+        }
+      }
+    },
+    {
+      "line": "Jan  6 16:52:57 foobar.acme.net LEEF:1.0|IBM|RACF|2.5|80 50.0|devTimeFormat=yyyy-MM-dd'T'HH:mm:ss.SSSZ devTime=2025-01-06T16:52:57.470+0000 usrName=BAZ name=BAZ job=MVS9  6 Jan 2025 16:52:57.41 BAZ5  sum=QUX RACF SETEUID success: Unchanged Real uid  1000001 (SVC1). Unchanged Effective uid  1000001 (SVC1). Unchanged Saved uid  1000001 (BAZ). terminal=MYTERM src=10.1.1.7 poe=LU MYTERM auth=Superuser desc=Success reason=Class function=seteuid nUID=-111111 (undef)",
+      "expected": {
+        "@timestamp": "2025-01-06T16:52:57.470Z",
+        "observer": {
+          "vendor": "IBM",
+          "product": "RACF",
+          "version": "2.5"
+        },
+        "host": {
+          "hostname": "foobar.acme.net"
+        },
+        "event": {
+          "code": "80 50.0",
+          "outcome": "success"
+        },
+        "user": {
+          "name": "BAZ",
+          "full_name": "BAZ"
+        },
+        "source": {
+          "ip": "10.1.1.7"
+        }
+      }
+    }
+  ]
+}

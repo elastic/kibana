@@ -30,4 +30,6 @@ export interface AutomaticImportAgentParams {
   subagents: SubAgent[];
   samples?: string[];
   userContext?: UserProvidedContext;
+  /** Context block describing a format detected in code (e.g. LEEF) and the processors seeded for it. */
+  formatHint?: string;
 }

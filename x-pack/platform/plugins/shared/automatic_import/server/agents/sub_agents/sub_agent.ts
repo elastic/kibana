@@ -39,6 +39,7 @@ interface TaskToolParams {
   model: InferenceChatModel;
   samples?: string[];
   userContext?: UserProvidedContext;
+  formatHint?: string;
   recursionLimit?: number;
 }
 
@@ -46,29 +47,24 @@ type ContextBuilder = (
   taskDescription: string,
   state: AutomaticImportAgentStateType,
   samples?: string[],
-  userContextBlock?: string
+  contextBlocks?: string
 ) => string;
 
 const hasPipelineProcessors = (state: AutomaticImportAgentStateType): boolean =>
   Array.isArray(state.current_pipeline?.processors) && state.current_pipeline.processors.length > 0;
 
-const taskParts = (taskDescription: string, userContextBlock?: string): string[] => [
+const taskParts = (taskDescription: string, contextBlocks?: string): string[] => [
   '<task>',
   taskDescription,
   '</task>',
-  ...(userContextBlock ? ['', userContextBlock] : []),
+  ...(contextBlocks ? ['', contextBlocks] : []),
 ];
 
-const buildAnalyzerContext: ContextBuilder = (
-  taskDescription,
-  _state,
-  samples,
-  userContextBlock
-) => {
+const buildAnalyzerContext: ContextBuilder = (taskDescription, _state, samples, contextBlocks) => {
   const hasSamples = samples != null && samples.length > 0;
-  if (!hasSamples && !userContextBlock) return taskDescription;
+  if (!hasSamples && !contextBlocks) return taskDescription;
 
-  const parts = taskParts(taskDescription, userContextBlock);
+  const parts = taskParts(taskDescription, contextBlocks);
 
   if (hasSamples) {
     const injectedSamples = samples.slice(0, DEFAULT_ANALYZER_SAMPLE_COUNT);
@@ -87,14 +83,9 @@ const buildAnalyzerContext: ContextBuilder = (
   return parts.join('\n');
 };
 
-const buildGeneratorContext: ContextBuilder = (
-  taskDescription,
-  state,
-  samples,
-  userContextBlock
-) => {
+const buildGeneratorContext: ContextBuilder = (taskDescription, state, samples, contextBlocks) => {
   const isReviewIteration = Boolean(state.review);
-  const parts = taskParts(taskDescription, userContextBlock);
+  const parts = taskParts(taskDescription, contextBlocks);
 
   if (!isReviewIteration && state.analysis) {
     parts.push('', '<log_format_analysis>', state.analysis, '</log_format_analysis>');
@@ -165,8 +156,8 @@ const buildGeneratorContext: ContextBuilder = (
   return parts.join('\n');
 };
 
-const buildReviewContext: ContextBuilder = (taskDescription, state, samples, userContextBlock) => {
-  const parts = taskParts(taskDescription, userContextBlock);
+const buildReviewContext: ContextBuilder = (taskDescription, state, samples, contextBlocks) => {
+  const parts = taskParts(taskDescription, contextBlocks);
 
   parts.push(
     '',
@@ -243,23 +234,35 @@ export const buildSubAgentContext = (
   taskDescription: string,
   state: AutomaticImportAgentStateType,
   samples?: string[],
-  userContext?: UserProvidedContext
+  userContext?: UserProvidedContext,
+  formatHint?: string
 ): string => {
   const builder = CONTEXT_BUILDERS[agentName];
   if (!builder) return taskDescription;
 
-  return builder(taskDescription, state, samples, formatUserContextBlock(userContext));
+  const contextBlocks = [formatUserContextBlock(userContext), formatHint]
+    .filter(Boolean)
+    .join('\n\n');
+  return builder(taskDescription, state, samples, contextBlocks || undefined);
 };
 
 const injectPipelineState = (
   taskDescription: string,
   agentName: string,
   samples?: string[],
-  userContext?: UserProvidedContext
+  userContext?: UserProvidedContext,
+  formatHint?: string
 ): string => {
   try {
     const currentState = getCurrentTaskInput<AutomaticImportAgentStateType>();
-    return buildSubAgentContext(agentName, taskDescription, currentState, samples, userContext);
+    return buildSubAgentContext(
+      agentName,
+      taskDescription,
+      currentState,
+      samples,
+      userContext,
+      formatHint
+    );
   } catch {
     // State injection is best-effort; proceed without if unavailable
   }
@@ -270,7 +273,7 @@ const injectPipelineState = (
 type AutomaticImportSubAgent = ReturnType<typeof createReactAgent>;
 
 export const createTaskTool = (params: TaskToolParams) => {
-  const { subagents, model, samples, userContext, recursionLimit } = params;
+  const { subagents, model, samples, userContext, formatHint, recursionLimit } = params;
   const agentsMap = new Map<string, AutomaticImportSubAgent>();
   for (const subagent of subagents) {
     const baseSubAgent = createReactAgent({
@@ -307,7 +310,8 @@ export const createTaskTool = (params: TaskToolParams) => {
         input.description,
         input.subagent_name,
         samples,
-        userContext
+        userContext,
+        formatHint
       );
 
       let parentState: AutomaticImportAgentStateType | undefined;

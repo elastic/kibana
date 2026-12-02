@@ -1,0 +1,154 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  buildInitialPipeline,
+  buildLeefProcessors,
+  detectLeef,
+  resolveLeefDelimiter,
+} from './leef';
+import { BOILERPLATE_PIPELINE } from '../tools/pipeline_constants';
+
+const LEEF_1_SPACES =
+  '<13>1 2019-01-18T11:07:53.520Z 10.0.1.7 LEEF:1.0|Microsoft|MSExchange|2013 SP1|15345|src=10.0.1.7 dst=10.0.0.5 sev=5 srcPort=81 dstPort=21';
+const LEEF_2_CARET =
+  '<113>1 2019-01-18T11:07:53.520+07:00 hostname4 LEEF:2.0|Lancope|StealthWatch|1.0|41|^|src=10.0.1.8^dst=10.0.0.5^sev=5^srcPort=81^dstPort=21';
+const LEEF_2_HEX = 'LEEF:2.0|Lancope|StealthWatch|1.0|41|x5E|src=10.0.1.8^dst=10.0.0.5';
+const LEEF_1_TAB = 'LEEF:1.0|QRadar|QRM|1.0|NEW_PORT_DISCOVERD|src=172.5.6.67\tdst=172.50.123.1';
+
+describe('resolveLeefDelimiter', () => {
+  it.each([
+    ['^', '^'],
+    ['x5E', '^'],
+    ['0x5E', '^'],
+    ['X09', '\t'],
+    ['', undefined],
+    [undefined, undefined],
+    ['abc', undefined],
+  ])('resolves %p to %p', (raw, expected) => {
+    expect(resolveLeefDelimiter(raw)).toBe(expected);
+  });
+});
+
+describe('detectLeef', () => {
+  it('returns undefined for non-LEEF samples', () => {
+    expect(detectLeef(['{"a":1}', 'plain text line'])).toBeUndefined();
+  });
+
+  it('returns undefined when too few samples are LEEF', () => {
+    expect(detectLeef([LEEF_1_TAB, 'a', 'b', 'c'])).toBeUndefined();
+  });
+
+  it('uses the 2.0 delimiter field, including hex form', () => {
+    expect(detectLeef([LEEF_2_CARET, LEEF_2_HEX])).toEqual({
+      versions: ['2.0'],
+      delimiter: '^',
+      hasEscapedHeader: false,
+      matchedSamples: 2,
+      totalSamples: 2,
+    });
+  });
+
+  it('ignores LEEF wrapped in JSON', () => {
+    expect(detectLeef(['{"message":"<13>host LEEF:1.0|V|P|1|E|src=1\\tdst=2"}'])).toBeUndefined();
+  });
+
+  it('breaks separator ties in favour of common LEEF separators', () => {
+    expect(detectLeef(['LEEF:1.0|V|P|1|E|url=http://a/?x=1&y=2 src=1.1.1.1'])?.delimiter).toBe(' ');
+  });
+
+  it('prefers common LEEF separators over characters inside values', () => {
+    const dn = 'CN=Jane Doe,OU=Users,OU=Corp,DC=corp,DC=local';
+    expect(
+      detectLeef([`LEEF:1.0|V|P|1|E|src=10.0.0.1\tusrName=${dn}\tdst=10.0.0.2`])?.delimiter
+    ).toBe('\t');
+    expect(
+      detectLeef([`LEEF:1.0|V|P|1|E|src=10.0.0.1 usrName=${dn} dst=10.0.0.2`])?.delimiter
+    ).toBe(' ');
+  });
+
+  it('flags escaped characters in header fields', () => {
+    expect(detectLeef(['LEEF:1.0|Acme\\|Labs|P|1|E|src=1'])?.hasEscapedHeader).toBe(true);
+  });
+
+  it('uses tab for LEEF 1.0 tab-separated attributes', () => {
+    expect(detectLeef([LEEF_1_TAB])?.delimiter).toBe('\t');
+  });
+
+  it('infers the delimiter when LEEF 1.0 uses a non-tab separator', () => {
+    expect(detectLeef([LEEF_1_SPACES])?.delimiter).toBe(' ');
+  });
+
+  it('leaves the delimiter undefined when samples disagree', () => {
+    const detection = detectLeef([LEEF_1_TAB, LEEF_2_CARET]);
+    expect(detection?.versions).toEqual(['1.0', '2.0']);
+    expect(detection?.delimiter).toBeUndefined();
+  });
+});
+
+describe('buildLeefProcessors', () => {
+  it('builds a header grok and an attribute kv split on the escaped delimiter', () => {
+    const processors = buildLeefProcessors({
+      versions: ['2.0'],
+      delimiter: '^',
+      hasEscapedHeader: false,
+      matchedSamples: 1,
+      totalSamples: 1,
+    });
+    const [header, attributes] = processors;
+    expect(processors).toHaveLength(2);
+    expect(header?.grok?.tag).toBe('leef_parse_header');
+    expect(attributes?.kv?.field_split).toBe('\\^(?=[\\w.\\-]+=)');
+    expect(attributes?.kv?.target_field).toBe('_tmp.leef.attributes');
+  });
+
+  it('omits kv when the delimiter is unknown', () => {
+    const processors = buildLeefProcessors({
+      versions: ['1.0', '2.0'],
+      hasEscapedHeader: false,
+      matchedSamples: 2,
+      totalSamples: 2,
+    });
+    expect(processors).toHaveLength(1);
+    expect(processors[0]?.grok).toBeDefined();
+  });
+
+  it('unescapes header fields when samples escape them', () => {
+    const processors = buildLeefProcessors({
+      versions: ['1.0'],
+      delimiter: '\t',
+      hasEscapedHeader: true,
+      matchedSamples: 1,
+      totalSamples: 1,
+    });
+    expect(processors.flatMap((p) => (p?.gsub ? [p.gsub.field] : []))).toEqual([
+      'observer.vendor',
+      'observer.product',
+      'observer.version',
+      'event.code',
+    ]);
+  });
+});
+
+describe('buildInitialPipeline', () => {
+  it('returns the boilerplate unchanged for non-LEEF samples', () => {
+    expect(buildInitialPipeline(['{"a":1}'])).toEqual({
+      pipeline: BOILERPLATE_PIPELINE,
+    });
+  });
+
+  it('appends the LEEF block after the boilerplate and returns a hint', () => {
+    const { pipeline, formatHint } = buildInitialPipeline([LEEF_2_CARET]);
+    const boilerplateCount = BOILERPLATE_PIPELINE.processors.length;
+    expect(pipeline.processors?.slice(0, boilerplateCount)).toEqual(
+      BOILERPLATE_PIPELINE.processors
+    );
+    expect(pipeline.processors?.[boilerplateCount]?.grok?.tag).toBe('leef_parse_header');
+    expect(formatHint).toContain('<detected_format>');
+    expect(formatHint).toContain('_tmp.leef.attributes');
+  });
+});
