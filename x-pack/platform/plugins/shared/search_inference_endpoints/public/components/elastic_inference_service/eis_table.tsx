@@ -76,7 +76,6 @@ export const EisTable = ({ onViewModelDetails }: EisTableProps) => (
         defaultMessage: 'Type',
       })}
       width="12em"
-      sortable
       data-test-subj="eisTableType"
       render={(item: ContentListItem) => {
         const { categories } = toGroupedModel(item);
@@ -89,7 +88,6 @@ export const EisTable = ({ onViewModelDetails }: EisTableProps) => (
         defaultMessage: 'Provider',
       })}
       width="12em"
-      sortable
       data-test-subj="eisTableProvider"
       render={(item: ContentListItem) => toGroupedModel(item).modelCreator}
     />
@@ -99,7 +97,6 @@ export const EisTable = ({ onViewModelDetails }: EisTableProps) => (
         defaultMessage: 'Released',
       })}
       width="12em"
-      sortable
       data-test-subj="eisTableReleased"
       render={(item: ContentListItem) => (
         <EisTableDateCell
@@ -115,7 +112,6 @@ export const EisTable = ({ onViewModelDetails }: EisTableProps) => (
         defaultMessage: 'End of Life',
       })}
       width="12em"
-      sortable
       data-test-subj="eisTableEndOfLife"
       render={(item: ContentListItem) => (
         <EisTableDateCell

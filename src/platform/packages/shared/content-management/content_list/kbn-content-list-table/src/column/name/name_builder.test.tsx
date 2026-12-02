@@ -20,6 +20,7 @@ const defaultContext: ColumnBuilderContext = {
   itemConfig: undefined,
   isReadOnly: false,
   entityName: 'dashboard',
+  isSortAllowed: ({ field }) => field === 'title',
   supports: {
     sorting: true,
     pagination: true,
@@ -54,11 +55,11 @@ describe('name column builder', () => {
     it('applies the documented width/minWidth/maxWidth defaults', () => {
       const result = buildNameColumn({}, defaultContext);
 
-      // `Column.Name` ships with `width: 64em` so the column locks at its
-      // preferred footprint instead of stretching to absorb table slack.
-      // `ContentListTable` adds a trailing spacer column that absorbs the
-      // leftover space; see `TRAILING_SPACER_COLUMN` in `content_list_table.tsx`.
-      expect(result).toMatchObject({ width: '64em', minWidth: '18em', maxWidth: '64em' });
+      expect(result).toMatchObject({
+        width: 'var(--content-list-wide-name-width, 64em)',
+        minWidth: '18em',
+        maxWidth: 'var(--content-list-wide-name-width, 64em)',
+      });
     });
 
     it('lets consumer-supplied layout props win over defaults', () => {
@@ -71,19 +72,14 @@ describe('name column builder', () => {
       const result = buildNameColumn(props, defaultContext);
 
       expect(result).toMatchObject({
-        width: '32em',
+        width: 'var(--content-list-wide-name-width, 32em)',
         minWidth: '24em',
-        maxWidth: '50em',
+        maxWidth: 'var(--content-list-wide-name-width, 50em)',
         truncateText: { lines: 4 },
       });
     });
 
-    it('treats explicit `undefined` as an opt-out — clears each default and emits no layout prop', () => {
-      // `<Column.Name width={undefined} minWidth={undefined} maxWidth={undefined} />`
-      // should render unbounded, so the cell can grow or shrink freely with
-      // no constraint from the preset. Useful for consumers who want Name to
-      // absorb slack on a layout where the trailing spacer is undesirable.
-      // Distinct from omitting the props entirely (falls back to defaults).
+    it('clears the standard width constraints when set to undefined', () => {
       const result = buildNameColumn(
         {
           width: undefined,
@@ -93,30 +89,26 @@ describe('name column builder', () => {
         defaultContext
       );
 
-      expect(result).not.toHaveProperty('width');
+      expect(result).toMatchObject({
+        width: 'var(--content-list-wide-name-width, auto)',
+        maxWidth: 'var(--content-list-wide-name-width, none)',
+      });
       expect(result).not.toHaveProperty('minWidth');
-      expect(result).not.toHaveProperty('maxWidth');
     });
 
-    it('respects sortable false', () => {
-      const props: NameColumnProps = { sortable: false };
-      const result = buildNameColumn(props, defaultContext);
+    it('uses the configured sort field for the header', () => {
+      const result = buildNameColumn(
+        { field: 'name' },
+        { ...defaultContext, isSortAllowed: ({ field }) => field === 'name' }
+      );
 
-      expect(result).toMatchObject({ sortable: false });
+      expect(result).toMatchObject({ field: 'name', sortable: true });
     });
 
     it('forces sortable false when sorting is unsupported', () => {
       const context: ColumnBuilderContext = {
         ...defaultContext,
-        supports: {
-          sorting: false,
-          pagination: true,
-          search: false,
-          selection: true,
-          tags: false,
-          starred: false,
-          userProfiles: false,
-        },
+        isSortAllowed: () => false,
       };
 
       const result = buildNameColumn({}, context);

@@ -12,6 +12,8 @@ import { ContentManagementTagsProvider } from '@kbn/content-management-tags';
 import { FavoritesContextProvider } from '@kbn/content-management-favorites-public';
 import type { ContentListCoreConfig, ContentListConfig, ContentListServices } from './types';
 import type { ContentListFeatures, ContentListSupports } from '../features';
+import type { AllowedSorts } from '../features/sorting/allowed_sorts';
+import { resolveAllowedSorts } from '../features/sorting/allowed_sorts';
 import type { DataSourceConfig } from '../datasource';
 import { ProfileCache, ProfileCacheContext } from '../services';
 import { ContentListStateProvider } from '../state';
@@ -30,8 +32,10 @@ export type ContentListProviderContextValue = Omit<
   queryKeyScope: string;
   /** Data source configuration. */
   dataSource: DataSourceConfig;
-  /** Feature configuration. */
-  features: ContentListFeatures;
+  /** Feature configuration exposed to children. */
+  features: Omit<ContentListFeatures, 'sorting'>;
+  /** Sort options and validation resolved from the current sorting configuration. */
+  allowedSorts: AllowedSorts;
   /** Resolved feature support flags. */
   supports: ContentListSupports;
   /** Services provided to the provider. */
@@ -68,9 +72,9 @@ export type ContentListProviderProps = ContentListConfig & {
  * (via React Query), sorting, search, and tags filtering.
  *
  * Props like `dataSource`, `features`, and `services` should be stable references to avoid
- * unnecessary re-renders. Configuration from `features.sorting`, `features.pagination`, and
- * `features.search` is read once at mount; use a `key` prop to remount if you need to change
- * initial state dynamically.
+ * unnecessary re-renders. Initial sort, page size, and search state are resolved at mount.
+ * Sort options follow the current `features.sorting` config. Use a different `key` to remount
+ * the provider when the available sorts can change and the active sort needs to be revalidated.
  *
  * Service-dependent features wrap children with the appropriate context provider:
  *
@@ -109,11 +113,19 @@ export const ContentListProvider = ({
   const supportsStarred = features.starred !== false && !!favoritesService;
   const supportsUserProfiles = features.userProfiles !== false && !!userProfilesService;
 
+  const { sorting } = features;
+  const contextFeatures = useMemo(() => {
+    const { sorting: _sorting, ...rest } = features;
+    return rest;
+  }, [features]);
+  const allowedSorts = useMemo(() => resolveAllowedSorts(sorting), [sorting]);
+  const hasAllowedSorts = allowedSorts.options.length > 0;
+
   // Resolve feature support flags.
   // Selection is disabled when explicitly set to `false` or when the list is read-only.
   const supports: ContentListSupports = useMemo(
     () => ({
-      sorting: features.sorting !== false,
+      sorting: hasAllowedSorts,
       pagination: features.pagination !== false,
       search: features.search !== false,
       // `selection` accepts `boolean | SelectionConfig`; only `false` disables
@@ -125,7 +137,7 @@ export const ContentListProvider = ({
       userProfiles: supportsUserProfiles,
     }),
     [
-      features.sorting,
+      hasAllowedSorts,
       features.pagination,
       features.search,
       features.selection,
@@ -144,11 +156,23 @@ export const ContentListProvider = ({
       id,
       queryKeyScope,
       dataSource,
-      features,
+      features: contextFeatures,
+      allowedSorts,
       supports,
       services,
     }),
-    [labels, item, isReadOnly, id, queryKeyScope, dataSource, features, supports, services]
+    [
+      labels,
+      item,
+      isReadOnly,
+      id,
+      queryKeyScope,
+      dataSource,
+      contextFeatures,
+      allowedSorts,
+      supports,
+      services,
+    ]
   );
 
   // Build the provider tree bottom-up (innermost → outermost).

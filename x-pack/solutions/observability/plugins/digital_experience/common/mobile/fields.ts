@@ -6,7 +6,12 @@
  */
 
 import { Builder, esql } from '@elastic/esql';
-import type { ESQLBinaryExpression, ESQLColumn } from '@elastic/esql/types';
+import type {
+  ESQLAstExpression,
+  ESQLBinaryExpression,
+  ESQLColumn,
+  ESQLSingleAstItem,
+} from '@elastic/esql/types';
 import {
   EXCEPTION_MESSAGE,
   EXCEPTION_TYPE,
@@ -107,6 +112,8 @@ export const RESULT_COLUMNS = {
   sessions: 'sessions',
   users: 'users',
   exceptions: 'exceptions',
+  crashedSessions: 'crashed_sessions',
+  crashedUsers: 'crashed_users',
   lastSeen: 'last_seen',
   release: 'release',
   osVersion: 'os_version',
@@ -125,6 +132,8 @@ export const RESULT_COLUMNS = {
   releaseEnd: 'release_end',
   releaseSeenAt: 'release_seen_at',
   crashRelease: 'crash_release',
+  releaseSighting: 'release_sighting',
+  isCrash: 'is_crash',
   crashOsVersion: 'crash_os_version',
   reportedAt: 'reported_at',
   fingerprint: 'fingerprint',
@@ -171,6 +180,18 @@ export type FreezeKind = (typeof FREEZE_KINDS)[keyof typeof FREEZE_KINDS];
 /** A column the mobile queries compute, as an ES|QL column. */
 export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
   esql.col(RESULT_COLUMNS[column]);
+
+/** `column`, or `NULL` when empty. */
+export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
+  esql.exp`CASE(${column} != "", ${column}, NULL)`;
+
+/** Lowercased `session.id`, as EDOT iOS writes uppercase UUIDs in crash reports; `NULL` when empty. */
+export const normalizedSessionId = (): ESQLAstExpression =>
+  esql.exp`TO_LOWER(${nonEmpty(mobileColumn('sessionId'))})`;
+
+/** Distinct sessions (`session.id`, case-insensitive), as a `STATS` field. */
+export const sessionsStat = (): ESQLSingleAstItem =>
+  esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${normalizedSessionId()})`;
 
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (
