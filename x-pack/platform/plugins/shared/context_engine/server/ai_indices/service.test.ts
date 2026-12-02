@@ -975,6 +975,35 @@ describe('AiIndexService', () => {
         expect(indexArgs.if_seq_no).toBe(7);
       });
 
+      it('keeps a cursor that is ahead of the one it is given, and returns it', async () => {
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { memories: cursor } }));
+
+        await expect(
+          service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+            from: '2026-07-09T09:00:00.000Z',
+          })
+        ).resolves.toEqual({ from: cursor.from, after: cursor.after });
+        await expect(
+          service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+            from: cursor.from,
+            after: 'memory-1',
+          })
+        ).resolves.toEqual({ from: cursor.from, after: cursor.after });
+
+        expect(storageClient.index).not.toHaveBeenCalled();
+      });
+
+      it('moves a cursor forward, within a time by tie-breaker', async () => {
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { memories: cursor } }));
+
+        await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'memories', {
+          from: cursor.from,
+          after: 'memory-95',
+        });
+
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
+      });
+
       it('retries when a concurrent write wins', async () => {
         mockSearchHits(storedHit(aiIndexDocument));
         storageClient.index

@@ -222,6 +222,56 @@ describe('getSetDreamingCursorStepDefinition', () => {
     });
   });
 
+  it('rejects a time in the future, without saving', async () => {
+    const setDreamingCursor = jest.fn();
+
+    await expect(
+      run({ setDreamingCursor }, {}, { from: new Date(Date.now() + 3_600_000).toISOString() })
+    ).rejects.toMatchObject({ type: 'ValidationError', retryable: false });
+    expect(setDreamingCursor).not.toHaveBeenCalled();
+  });
+
+  it('takes a time a little ahead of its clock', async () => {
+    const setDreamingCursor = jest.fn().mockResolvedValue(undefined);
+
+    await run({ setDreamingCursor }, {}, { from: new Date(Date.now() + 60_000).toISOString() });
+
+    expect(setDreamingCursor).toHaveBeenCalled();
+  });
+
+  it('returns the cursor that was kept when the one given was behind it', async () => {
+    const kept = { from: '2026-07-01T00:00:00.000Z', after: 'memory-99' };
+    const setDreamingCursor = jest.fn().mockResolvedValue(kept);
+
+    const { output } = await run({ setDreamingCursor });
+
+    expect(output).toEqual(kept);
+  });
+
+  it('does not save from a test run', async () => {
+    const setDreamingCursor = jest.fn();
+    const context = createMockStepContext({
+      input: {
+        ai_index_id: 'support',
+        source: 'memories',
+        from: '2026-06-29T10:00:00.000Z',
+        after: 'memory-9',
+      },
+      esClient: {},
+    });
+    jest.mocked(context.contextManager.getContext).mockReturnValue({
+      ...context.contextManager.getContext(),
+      execution: { id: 'exec-1', isTestRun: true, startedAt: new Date(), url: '' },
+    });
+
+    const { output } = await getSetDreamingCursorStepDefinition(
+      dependencies({ service: { setDreamingCursor } })
+    ).handler(context);
+
+    expect(setDreamingCursor).not.toHaveBeenCalled();
+    expect(output).toEqual({ from: '2026-06-29T10:00:00.000Z', after: 'memory-9' });
+  });
+
   it('omits an empty tie-breaker from the output', async () => {
     const setDreamingCursor = jest.fn().mockResolvedValue(undefined);
 

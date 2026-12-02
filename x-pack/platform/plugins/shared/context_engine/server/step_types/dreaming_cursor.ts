@@ -23,6 +23,8 @@ type DreamingCursorStepDependencies = Pick<
 >;
 
 const HOUR_MS = 60 * 60 * 1000;
+// How far ahead of this server's clock a saved time may be, for clocks that differ a little.
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
 const notFound = (aiIndexId: string) =>
   new ExecutionError({ type: 'NotFoundError', message: `AI index '${aiIndexId}' not found` });
@@ -99,7 +101,8 @@ export const getSetDreamingCursorStepDefinition = ({
     ...setDreamingCursorStepCommonDefinition,
     handler: async (context) => {
       const request = context.contextManager.getFakeRequest();
-      const { spaceId } = context.contextManager.getContext().workflow;
+      const { workflow, execution } = context.contextManager.getContext();
+      const { spaceId } = workflow;
       await assertDreamingAvailable(isDreamingAvailable, spaceId);
       await assertKiWritePrivilege(checkWritePrivilege, request, spaceId);
 
@@ -118,9 +121,24 @@ export const getSetDreamingCursorStepDefinition = ({
           retryable: false,
         });
       }
+      if (new Date(from).getTime() > Date.now() + FUTURE_TOLERANCE_MS) {
+        throw new ExecutionError({
+          type: 'ValidationError',
+          message: `'${from}' is in the future: a cursor there would stop the next runs from reading`,
+          retryable: false,
+        });
+      }
       const isoFrom = new Date(from).toISOString();
+      const requested = { from: isoFrom, ...(after !== undefined && after !== '' && { after }) };
+      if (execution.isTestRun) {
+        // A test run leaves the cursor of the scheduled runs where it is, as workflow.getLastRun
+        // ignores test runs.
+        logger.debug(`Did not save the ${source} dreaming cursor of '${aiIndexId}': test run`);
+        return { output: requested };
+      }
+      let saved: { from: string; after?: string } | undefined;
       try {
-        await getAiIndexService().setDreamingCursor(aiIndexId, spaceId, source, {
+        saved = await getAiIndexService().setDreamingCursor(aiIndexId, spaceId, source, {
           from: isoFrom,
           after,
         });
@@ -131,6 +149,6 @@ export const getSetDreamingCursorStepDefinition = ({
         throw error;
       }
       logger.debug(`Saved the ${source} dreaming cursor of AI index '${aiIndexId}' at ${isoFrom}`);
-      return { output: { from: isoFrom, ...(after !== undefined && after !== '' && { after }) } };
+      return { output: saved ?? requested };
     },
   });

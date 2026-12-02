@@ -562,6 +562,9 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
 - A page read again goes to the model again. The check that skips memories a fact already cites
   keeps an existing item from counting a source twice, but it does not stop a replay from
   creating another fact, so a retried page can write duplicates.
+- `setDreamingCursor` never moves a cursor back: a cursor behind the saved one is not written, and
+  the saved one is returned. It rejects a time more than 5 minutes in the future, and does not save
+  during a test run, as `workflow.getLastRun` ignores test runs too.
 - Dry runs and runs with `since` set never save the cursor, and a run with `since` set ignores it.
   When such a run stops at a cap, the run it queues gets where it stopped as its own `since` and
   `after` inputs (the tie-breaker within that time), so no item saved at the same time is skipped.

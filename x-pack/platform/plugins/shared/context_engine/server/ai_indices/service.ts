@@ -97,6 +97,15 @@ const withoutIgnoredProperties = ({
   ...properties
 }: AiIndexProperties): AiIndexProperties => properties;
 
+/** Whether a cursor reads from before another: by time, then by tie-breaker within a time. */
+const isCursorBehind = (
+  cursor: { from: string; after?: string },
+  other: { from: string; after?: string }
+): boolean => {
+  const byTime = Date.parse(cursor.from) - Date.parse(other.from);
+  return byTime !== 0 ? byTime < 0 : (cursor.after ?? '') < (other.after ?? '');
+};
+
 const keptFields = (
   existing: AiIndexDocument | undefined
 ): Pick<AiIndexDocument, 'dreaming' | 'dreaming_cursors' | 'memory_enabled'> => ({
@@ -375,19 +384,29 @@ export class AiIndexService {
 
   /**
    * Saves where a dreaming page of a source stopped, leaving the rest of the entry untouched.
-   * Retries on concurrent writes, so a config edit made while a run is saving is not lost.
+   * Retries on concurrent writes, so a config edit made while a run is saving is not lost. A
+   * cursor behind the one saved is not written, so the cursor never moves back, and the one that
+   * is kept comes back.
    */
   async setDreamingCursor(
     aiIndexId: string,
     spaceId: string,
     source: DreamingCursorSource,
     cursor: { from: string; after?: string }
-  ): Promise<void> {
-    await pRetry(
+  ): Promise<{ from: string; after?: string }> {
+    return pRetry(
       async () => {
         const existing = await this.findDocument(aiIndexId, spaceId);
         if (!existing) {
           throw new AiIndexNotFoundError(aiIndexId);
+        }
+        const kept = existing.document.dreaming_cursors?.[source];
+        const next = {
+          from: cursor.from,
+          ...(cursor.after !== undefined && cursor.after !== '' && { after: cursor.after }),
+        };
+        if (kept && isCursorBehind(next, kept)) {
+          return { from: kept.from, ...(kept.after !== undefined && { after: kept.after }) };
         }
         await this.writeDocument(
           aiIndexId,
@@ -396,16 +415,13 @@ export class AiIndexService {
             ...existing.document,
             dreaming_cursors: {
               ...existing.document.dreaming_cursors,
-              [source]: {
-                from: cursor.from,
-                ...(cursor.after !== undefined && cursor.after !== '' && { after: cursor.after }),
-                date_saved: new Date().toISOString(),
-              },
+              [source]: { ...next, date_saved: new Date().toISOString() },
             },
           },
           existing,
           { keepDateModified: true }
         );
+        return next;
       },
       {
         retries: ADD_AUTOMATION_CONFLICT_RETRIES,
