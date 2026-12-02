@@ -1,5 +1,5 @@
 {
-  "sha1": "6a96978000ff9f00ab05f20a4c8b352d1e337249",
+  "sha1": "40c4f1dbf88941909a783d217bdf215d3dc3da01",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -170,6 +170,34 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/import_export.spec.ts",
         "line": 256,
         "column": 43
+      }
+    },
+    {
+      "id": "06aed8e54c07390-4bfb54bbf678612",
+      "title": "Workflow secrets while secrets are disabled has no secrets routes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/secrets_disabled.spec.ts",
+        "line": 16,
+        "column": 9
+      }
+    },
+    {
+      "id": "06aed8e54c07390-2b22376869eef08",
+      "title": "Workflow secrets while secrets are disabled has no privilege that grants managing secrets",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/api/tests/secrets_disabled.spec.ts",
+        "line": 46,
+        "column": 7
       }
     },
     {

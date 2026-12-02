@@ -193,19 +193,38 @@ export class EdotAndroidClient extends EdotReactNativeClientBase {
   }
 
   /** An ANR: the main thread didn't answer within the system's timeout. */
-  freeze({ durationMs }: FreezeOptions): EdotLog {
+  freeze(options: FreezeOptions): EdotLog {
+    const { durationMs, frames = [] } = options;
     const message = `Application did not respond for ${Math.round(durationMs)}ms`;
-    return this.freezeLog(ANR_SCOPE, ERROR_KIND_ANR, {
-      type: 'ApplicationNotResponding',
-      message,
-      stacktrace: [
-        'ApplicationNotResponding: ' + message,
-        '\tat android.os.MessageQueue.nativePollOnce(Native Method)',
-        '\tat android.os.MessageQueue.next(MessageQueue.java:335)',
-        '\tat android.os.Looper.loopOnce(Looper.java:186)',
-        '\tat android.os.Looper.loop(Looper.java:313)',
-        '\tat android.app.ActivityThread.main(ActivityThread.java:8663)',
-      ].join('\n'),
-    });
+    // Blocked in the app's code, the main thread runs a message; without frames, it waits for one
+    const mainLoop = frames.length
+      ? [
+          'android.os.Handler.handleCallback(Handler.java:958)',
+          'android.os.Handler.dispatchMessage(Handler.java:99)',
+          'android.os.Looper.loopOnce(Looper.java:205)',
+        ]
+      : [
+          'android.os.MessageQueue.nativePollOnce(Native Method)',
+          'android.os.MessageQueue.next(MessageQueue.java:335)',
+          'android.os.Looper.loopOnce(Looper.java:186)',
+        ];
+    return this.freezeLog(
+      ANR_SCOPE,
+      ERROR_KIND_ANR,
+      {
+        type: 'ApplicationNotResponding',
+        message,
+        stacktrace: [
+          'ApplicationNotResponding: ' + message,
+          ...[
+            ...frames,
+            ...mainLoop,
+            'android.os.Looper.loop(Looper.java:313)',
+            'android.app.ActivityThread.main(ActivityThread.java:8663)',
+          ].map((frame) => `\tat ${frame}`),
+        ].join('\n'),
+      },
+      options
+    );
   }
 }
