@@ -818,7 +818,7 @@ export class ProposalsService {
         dismissReason,
         rationale,
       },
-      { interactive: fastResume === true }
+      { fastResume }
     );
   }
 
@@ -1128,8 +1128,13 @@ export class ProposalsService {
         ? caller.executionId
         : undefined;
     const update = { ...params, actionExecutionId, resolveExecutionId };
+    // A workflow cannot tell whether anyone waits on its write, so a decision a person made counts,
+    // along with every update after it: people decide far less often than a Worker auto-approves.
+    const fastResume =
+      (params.decision !== undefined ? params.decisionMode : stored.proposal.decisionMode) ===
+      'manual';
     try {
-      return await this.applyUpdate(stored, update);
+      return await this.applyUpdate(stored, update, { fastResume });
     } catch (error) {
       if (
         !(error instanceof ProposalWriteConflictError) ||
@@ -1149,7 +1154,7 @@ export class ProposalsService {
       ) {
         throw error;
       }
-      return this.applyUpdate(current, update);
+      return this.applyUpdate(current, update, { fastResume });
     }
   }
 
@@ -1193,7 +1198,7 @@ export class ProposalsService {
   private async applyUpdate(
     { proposal, seqNo, primaryTerm }: StoredProposal,
     params: UpdateProposalParams & { actionExecutionId?: string; resolveExecutionId?: string },
-    { interactive }: { interactive?: boolean } = {}
+    { fastResume = false }: { fastResume?: boolean } = {}
   ): Promise<Proposal> {
     const { id } = params;
 
@@ -1267,14 +1272,12 @@ export class ProposalsService {
     };
     const { id: _id, ...document } = updated;
 
-    // Refreshed now rather than at the next refresh when a person waits on the outcome. A caller
-    // that knows says whether one does; otherwise a decision a person made counts, along with every
-    // update after it, since people decide far less often than a Worker auto-approves.
+    // Refreshed now rather than at the next refresh only when a person waits on the outcome.
     await this.writeDocument(
       id,
       document,
       { seqNo, primaryTerm },
-      (interactive ?? updated.decisionMode === 'manual') ? { refresh: true } : {}
+      fastResume ? { refresh: true } : {}
     );
 
     // The one place a decision is recorded, whichever route reached it: the gate workflow's
@@ -2309,19 +2312,14 @@ export class ProposalsService {
           return await this.liftRelease(stored);
         }
       }
-      return await this.applyUpdate(
-        stored,
-        {
-          id,
-          // `executing` is only ever approved, and `pending` only ever undecided.
-          status: proposal.status === 'executing' ? 'failed' : 'expired',
-          executionError: isGatelessProposal(proposal)
-            ? resolveEndedError(status)
-            : gateEndedError(status),
-        },
-        // Cleanup on a read, which nobody waits on: settles share the next scheduled refresh.
-        { interactive: false }
-      );
+      return await this.applyUpdate(stored, {
+        id,
+        // `executing` is only ever approved, and `pending` only ever undecided.
+        status: proposal.status === 'executing' ? 'failed' : 'expired',
+        executionError: isGatelessProposal(proposal)
+          ? resolveEndedError(status)
+          : gateEndedError(status),
+      });
     } catch (error) {
       if (error instanceof ProposalConflictError) {
         this.deps.logger.debug(`Proposal [${id}] moved before it could be settled: ${error}`);
