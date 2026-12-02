@@ -18,11 +18,6 @@ const TITLE = i18n.translate('xpack.digitalExperience.mobile.stability.title', {
   defaultMessage: 'Stability',
 });
 
-const EMPTY = i18n.translate('xpack.digitalExperience.mobile.stability.empty', {
-  defaultMessage:
-    'No ANRs (EDOT Android) or hangs (EDOT iOS) in the data you can read, in the time range and filters. They show here once the SDK reports them.',
-});
-
 const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.stability.loadError', {
   defaultMessage: 'Could not load the ANRs and hangs',
 });
@@ -31,7 +26,10 @@ const LOADING_LABEL = i18n.translate('xpack.digitalExperience.mobile.stability.l
   defaultMessage: 'Loading the ANRs and hangs',
 });
 
-/** The application's stability: its ANRs and its hangs over time, side by side. */
+/**
+ * The application's stability: its ANRs and its hangs over time, side by side. Without freezes,
+ * each panel says so, keeping its header and tooltip.
+ */
 export function Stability({
   freezesState: { freezes: response, ...state },
 }: {
@@ -43,8 +41,6 @@ export function Stability({
     <MobileSection
       title={TITLE}
       state={{ response, ...state }}
-      isEmpty={({ points }) => points.length === 0}
-      emptyMessage={EMPTY}
       loadErrorTitle={LOAD_ERROR_TITLE}
       loadingLabel={LOADING_LABEL}
       data-test-subj="digitalExperienceMobileStability"

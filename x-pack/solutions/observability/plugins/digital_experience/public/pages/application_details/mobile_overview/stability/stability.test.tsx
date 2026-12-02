@@ -90,13 +90,15 @@ describe('Stability', () => {
     expect(refresh).toHaveBeenCalled();
   });
 
-  it('says no freezes were found in the readable data, without a chart, when there were none', () => {
-    renderSection({ freezes: { ...FREEZES, points: [], totals: { anr: 0, hang: 0 } } });
+  it('leaves saying there were no freezes to the panels, so they keep their header', () => {
+    const noFreezes = { ...FREEZES, points: [], totals: { anr: 0, hang: 0 } };
+    renderSection({ freezes: noFreezes });
 
-    // Not "the app never froze": the SDKs may not report freezes, or the user can't read the logs
-    expect(screen.getByTestId('digitalExperienceMobileStabilityEmpty')).toHaveTextContent(
-      'No ANRs (EDOT Android) or hangs (EDOT iOS) in the data you can read'
+    expect(screen.queryByTestId('digitalExperienceMobileStabilityEmpty')).toBeNull();
+    expect(jest.mocked(FreezesChart).mock.calls.map(([props]) => props)).toEqual(
+      (['anr', 'hang'] as const).map((kind) =>
+        expect.objectContaining({ kind, points: [], total: 0 })
+      )
     );
-    expect(FreezesChart).not.toHaveBeenCalled();
   });
 });

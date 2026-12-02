@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { AxisProps, BarSeriesProps } from '@elastic/charts';
@@ -139,5 +139,13 @@ describe('FreezesChart', () => {
     expect(screen.getByText('No hangs in the time range and filters.')).toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceMobileFreezesTotal')).toBeNull();
     expect(mockBars).toEqual([]);
+  });
+
+  it('says there were none in its bordered panel when the range has no freezes at all', () => {
+    renderChart('anr', []);
+
+    const panel = within(screen.getByTestId('digitalExperienceMobileAnrsChart'));
+    expect(panel.getByRole('heading', { name: 'ANRs over time' })).toBeInTheDocument();
+    expect(panel.getByText('No ANRs in the time range and filters.')).toBeInTheDocument();
   });
 });
