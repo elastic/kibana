@@ -16,7 +16,7 @@ import { useRiskScore } from '../../../entity_analytics/api/hooks/use_risk_score
 import type { UserSummaryProps } from '.';
 import { UserOverview } from '.';
 import type { OpenFlyoutLinkProps } from '../../../flyout_v2/shared/components/open_flyout_link';
-import { FLYOUT_LINK_TEST_ID } from '../../../flyout/shared/components/test_ids';
+import { FLYOUT_LINK_TEST_ID } from '../../../flyout_v2/shared/components/test_ids';
 
 const defaultProps = {
   data: undefined,

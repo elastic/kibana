@@ -60,13 +60,30 @@ import type { AgentVersionBlock } from '../../../../../../../../common/types';
 import { getMaxPackageName } from '../../../../../../../../common/services';
 import { isInputAllowedForDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 import { useConfirmForceInstall } from '../../../../../../integrations/hooks';
-import { detectTargetCsp } from '../../../../../../../../common/services/cloud_connectors';
+import { AWS_CLOUD_PROVIDER } from '../../../../../../../../common/types/models/cloud_connector';
+import {
+  detectTargetCsp,
+  getCloudConnectorOption,
+} from '../../../../../../../../common/services/cloud_connectors';
 import {
   validatePackagePolicy,
   validationHasErrors,
   isInputVisibleForVarGroupSelections,
 } from '../../services';
 import type { PackagePolicyValidationResults } from '../../services';
+import { getHiddenVarGroupOptionsForPolicyTemplate } from '../../services/var_group_helpers';
+import { usePackagePolicyVarGroups } from '../../components/steps/components/hooks';
+import type {
+  IacRenderedTemplate,
+  IacTemplateLaunchedFor,
+} from '../../../../../../../components/cloud_connector/components/iac_key_check';
+
+import {
+  getIdentityFederationIntegrations,
+  persistRecordedIacTemplate,
+  toRecordedIacTemplate,
+  type RecordedIacTemplate,
+} from './recorded_iac_template';
 import type { PackagePolicyFormState, SavedPolicyResult } from '../../types';
 import type { RegistryVarGroup } from '../../../../../types';
 import { SelectedPolicyTab } from '../../components';
@@ -122,6 +139,14 @@ export const createAgentPolicyIfNeeded = async ({
   packageInfo?: PackageInfo;
 }): Promise<AgentPolicy | undefined> => {
   if (selectedPolicyTab === SelectedPolicyTab.NEW) {
+    // Skip policy creation for agentless as it's done through the managed integrations API, which
+    // also installs the integration. An agentless policy has no monitoring, so nothing needs
+    // pre-installing either; doing it anyway made the save wait for the system and elastic_agent
+    // installs.
+    if (newAgentPolicy.supports_agentless) {
+      return;
+    }
+
     if ((withSysMonitoring || newAgentPolicy.monitoring_enabled?.length) ?? 0 > 0) {
       const packagesToPreinstall: Array<string | { name: string; version: string }> = [];
       // skip preinstall of input package, to be able to rollback when package policy creation fails
@@ -138,11 +163,6 @@ export const createAgentPolicyIfNeeded = async ({
       if (packagesToPreinstall.length > 0) {
         await sendBulkInstallPackages([...new Set(packagesToPreinstall)]);
       }
-    }
-
-    // Skip policy creation for agentless as it's done through the managed integrations API
-    if (newAgentPolicy.supports_agentless) {
-      return;
     }
 
     return await createAgentPolicy({
@@ -255,6 +275,8 @@ const DEFAULT_PACKAGE_POLICY = {
   inputs: [],
 };
 
+const ignoreSelectionsChange = () => {};
+
 export function useOnSubmit({
   agentCount,
   selectedPolicyTab,
@@ -268,6 +290,7 @@ export function useOnSubmit({
   setSelectedPolicyTab,
   isAddIntegrationFlyout,
   defaultPolicyData,
+  isDefineStepReplaced = false,
 }: {
   packageInfo?: PackageInfo;
   newAgentPolicy: NewAgentPolicy;
@@ -281,6 +304,8 @@ export function useOnSubmit({
   setSelectedPolicyTab: (tab: SelectedPolicyTab) => void;
   isAddIntegrationFlyout?: boolean;
   defaultPolicyData?: Partial<NewPackagePolicy>;
+  /** A `package-policy-replace-define-step` extension renders the define step instead. */
+  isDefineStepReplaced?: boolean;
 }) {
   const { notifications, docLinks } = useStartServices();
   const { reportCredentialsAdded, reportDeployClicked, reportEnrollmentSucceeded } =
@@ -518,6 +543,67 @@ export function useOnSubmit({
     getAgentlessStatusForPackage(packageInfo).isAgentless &&
     selectedSetupTechnology === SetupTechnology.AGENTLESS;
 
+  const hiddenVarGroupOptions = useMemo(
+    () =>
+      getHiddenVarGroupOptionsForPolicyTemplate(
+        packageInfo,
+        integrationToEnable,
+        isAgentlessSelected
+      ),
+    [packageInfo, integrationToEnable, isAgentlessSelected]
+  );
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups: isInitialized ? varGroups : undefined,
+    isAgentlessEnabled: isAgentlessSelected,
+    // A replaced define step owns its own state: derive the selections but do not write them.
+    onSelectionsChange: isDefineStepReplaced ? ignoreSelectionsChange : updatePackagePolicy,
+    packagePolicy,
+    hideInVarGroupOptions: hiddenVarGroupOptions,
+  });
+  const { provider: selectedProvider } = getCloudConnectorOption(
+    varGroups,
+    packageVarGroups.selections
+  );
+  const identityFederationProvider =
+    !isDefineStepReplaced &&
+    isAgentlessSelected &&
+    selectedProvider === AWS_CLOUD_PROVIDER &&
+    !packageVarGroups.disabledIdentityFederationProviders.includes(selectedProvider)
+      ? selectedProvider
+      : undefined;
+  const [identityFederationReady, onIdentityFederationReadyChange] = useState(false);
+  // Stack-update template details wait here until the policy saves (see recorded_iac_template).
+  // Only a render for the current identity and inputs is kept, and leaving that selection drops
+  // it: a late render for another launch, or an update the user abandoned, is never written.
+  const identityFederationSelectionKey =
+    identityFederationProvider && packageInfo
+      ? `${packagePolicy.cloud_connector_id}|${JSON.stringify(
+          getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
+        )}`
+      : undefined;
+  const selectionKeyRef = useRef(identityFederationSelectionKey);
+  selectionKeyRef.current = identityFederationSelectionKey;
+  const [recordedIacTemplate, setRecordedIacTemplate] = useState<RecordedIacTemplate>();
+  useEffect(() => {
+    setRecordedIacTemplate(undefined);
+  }, [identityFederationSelectionKey]);
+  const onIacTemplateRecorded = useCallback(
+    (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => {
+      const recorded = toRecordedIacTemplate(iac, launchedFor);
+      if (`${recorded.cloudConnectorId}|${recorded.integrationsKey}` === selectionKeyRef.current) {
+        setRecordedIacTemplate(recorded);
+      }
+    },
+    []
+  );
+  useEffect(() => {
+    if (!identityFederationProvider) onIdentityFederationReadyChange(false);
+  }, [identityFederationProvider]);
+  // Save waits until the shared setup reports an identity ready (created, or selected with a
+  // template covering the enabled inputs) and that identity is on the policy.
+  const isIdentityFederationSaveBlocked =
+    !!identityFederationProvider && (!identityFederationReady || !packagePolicy.cloud_connector_id);
+
   const newInputs = useMemo(() => {
     const varGroupSelections = packagePolicy.var_group_selections ?? {};
 
@@ -611,6 +697,8 @@ export function useOnSubmit({
       force?: boolean;
       skipConfirmModal?: boolean;
     } = {}) => {
+      if (isIdentityFederationSaveBlocked) return;
+
       setSubmitAttempted(true);
       if (formState === 'VALID' && hasErrors) {
         setFormState('INVALID');
@@ -763,6 +851,19 @@ export function useOnSubmit({
           }
         );
 
+        if (identityFederationProvider && packageInfo) {
+          const integrationsKey = JSON.stringify(
+            getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
+          );
+          await persistRecordedIacTemplate({
+            recorded: recordedIacTemplate,
+            cloudConnectorId: packagePolicy.cloud_connector_id,
+            integrationsKey,
+            // The policy is saved either way; only the identity's template details are missing.
+            onError: () => notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST),
+          });
+        }
+
         if (savedPolicyResult.policy.package) {
           await ensurePackageKibanaAssetsInstalled({
             currentSpaceId: spaceId ?? DEFAULT_SPACE_ID,
@@ -881,6 +982,9 @@ export function useOnSubmit({
       }
     },
     [
+      isIdentityFederationSaveBlocked,
+      identityFederationProvider,
+      recordedIacTemplate,
       formState,
       hasErrors,
       agentCount,
@@ -932,6 +1036,11 @@ export function useOnSubmit({
     selectedSetupTechnology,
     defaultSetupTechnology,
     isAgentlessSelected,
+    packageVarGroups,
+    identityFederationProvider,
+    onIdentityFederationReadyChange,
+    onIacTemplateRecorded,
+    isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,
     setCreateDatasetTemplates,

@@ -108,7 +108,11 @@ describe('POST /api/entity_analytics/watchlists/:watchlist_id/data_sources - cre
       const response = await server.inject(buildRequest(indexSourceBody), context);
 
       expect(response.status).toEqual(200);
-      expect(mockWatchlistClientCreate).toHaveBeenCalledWith(indexSourceBody, expect.anything());
+      expect(mockWatchlistClientCreate).toHaveBeenCalledWith(
+        expect.any(String),
+        indexSourceBody,
+        expect.anything()
+      );
     });
   });
 
@@ -136,6 +140,7 @@ describe('POST /api/entity_analytics/watchlists/:watchlist_id/data_sources - cre
       expect(response.status).toEqual(200);
       expect(response.body).toEqual(sourceResult);
       expect(mockWatchlistClientCreate).toHaveBeenCalledWith(
+        expect.any(String),
         {
           type: 'index',
           name: 'test-source',
