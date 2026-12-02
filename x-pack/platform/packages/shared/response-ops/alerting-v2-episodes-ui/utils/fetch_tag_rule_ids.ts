@@ -7,16 +7,20 @@
 
 import type { QueryClient } from '@kbn/react-query';
 import type { HttpStart } from '@kbn/core-http-browser';
-import { chunk } from 'lodash';
-import { MAX_TAG_LENGTH } from '@kbn/alerting-v2-constants';
 import { i18n } from '@kbn/i18n';
 import {
-  RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS,
-  RULE_TAG_RESOLUTION_MAX_IDS,
-} from '@kbn/alerting-v2-schemas';
-import { resolveRuleIdsByTags } from '../apis/resolve_rule_ids_by_tags';
+  resolveRuleIdsByTags,
+  RuleTagResolutionLimitError,
+} from '../apis/resolve_rule_ids_by_tags';
 import { queryKeys } from '../query_keys';
 import { isRuleForbiddenError } from './is_rule_forbidden_error';
+
+const getTooManyRulesMessage = ({ matchCount, limit }: RuleTagResolutionLimitError): string =>
+  i18n.translate('xpack.alertingV2EpisodesUi.tagFilter.tooManyRulesError', {
+    defaultMessage:
+      'The selected tags match {matchCount} rules, more than the maximum of {limit}. Select fewer or more specific tags.',
+    values: { matchCount, limit },
+  });
 
 /**
  * Long enough for the list, KPI and histogram queries of one refresh to share a single
@@ -35,37 +39,6 @@ export interface FetchTagRuleIdsParams {
   http: HttpStart;
 }
 
-const getTooManyRulesMessage = (matchCount: number): string =>
-  i18n.translate('xpack.alertingV2EpisodesUi.tagFilter.tooManyRulesError', {
-    defaultMessage:
-      'The selected tags match {matchCount} rules, more than the maximum of {limit}. Select fewer or more specific tags.',
-    values: { matchCount, limit: RULE_TAG_RESOLUTION_MAX_IDS },
-  });
-
-const resolveInChunks = async ({
-  http,
-  tags,
-  signal,
-}: {
-  http: HttpStart;
-  tags: string[];
-  signal?: AbortSignal;
-}): Promise<string[]> => {
-  try {
-    const idChunks = await Promise.all(
-      chunk(tags, RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS).map((tagChunk) =>
-        resolveRuleIdsByTags({ http, tags: tagChunk, abortSignal: signal })
-      )
-    );
-    return [...new Set(idChunks.flat())];
-  } catch (error) {
-    if (isRuleForbiddenError(error)) {
-      return [];
-    }
-    throw error;
-  }
-};
-
 /**
  * Resolves the selected tags to the Universal rules that carry them, through the query cache so
  * concurrent callers share one request. A user who cannot read rules gets no IDs, which leaves
@@ -77,20 +50,25 @@ export const fetchTagRuleIds = async ({
   tags,
   http,
 }: FetchTagRuleIdsParams): Promise<string[]> => {
-  // Universal rule tags cannot exceed MAX_TAG_LENGTH, so longer tags never resolve to a rule.
-  const resolvableTags = normalizeSelectedTags(tags).filter((tag) => tag.length <= MAX_TAG_LENGTH);
-  if (resolvableTags.length === 0) {
+  const normalizedTags = normalizeSelectedTags(tags);
+  if (normalizedTags.length === 0) {
     return [];
   }
 
   return queryClient.fetchQuery({
-    queryKey: queryKeys.tagRuleIds(spaceId, resolvableTags),
+    queryKey: queryKeys.tagRuleIds(spaceId, normalizedTags),
     queryFn: async ({ signal }) => {
-      const ids = await resolveInChunks({ http, tags: resolvableTags, signal });
-      if (ids.length > RULE_TAG_RESOLUTION_MAX_IDS) {
-        throw new Error(getTooManyRulesMessage(ids.length));
+      try {
+        return await resolveRuleIdsByTags({ http, tags: normalizedTags, abortSignal: signal });
+      } catch (error) {
+        if (isRuleForbiddenError(error)) {
+          return [];
+        }
+        if (error instanceof RuleTagResolutionLimitError) {
+          throw new Error(getTooManyRulesMessage(error), { cause: error });
+        }
+        throw error;
       }
-      return ids;
     },
     staleTime: TAG_RULE_IDS_STALE_TIME_MS,
   });
