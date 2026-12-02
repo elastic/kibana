@@ -70,6 +70,7 @@ describe('DispatcherPipeline', () => {
 
       expect(result.completed).toBe(false);
       expect(result.haltReason).toBe('no_alerts');
+      expect(result.abortedStep).toBeUndefined();
       expect(executionOrder).toEqual(['step1', 'step2']);
       expect(step3.execute).not.toHaveBeenCalled();
     });
@@ -199,20 +200,21 @@ describe('DispatcherPipeline', () => {
       expect(step3.execute).not.toHaveBeenCalled();
     });
 
-    it('leaves abortedStep unset when a step halts on its own', async () => {
-      const step1 = createMockDispatcherStep('step1', async () => ({
+    it('reports the halting step as abortedStep when a step halts as aborted on its own', async () => {
+      const step1 = createMockDispatcherStep('step1', async () => ({ type: 'continue' }));
+      const step2 = createMockDispatcherStep('step2', async () => ({
         type: 'halt',
         reason: 'aborted',
       }));
 
-      const pipeline = new DispatcherPipeline([step1]);
+      const pipeline = new DispatcherPipeline([step1, step2]);
       const result = await pipeline.execute(
         createDispatcherPipelineInput(),
         createLoggerService().loggerService
       );
 
       expect(result.haltReason).toBe('aborted');
-      expect(result.abortedStep).toBeUndefined();
+      expect(result.abortedStep).toBe('step2');
     });
   });
 });

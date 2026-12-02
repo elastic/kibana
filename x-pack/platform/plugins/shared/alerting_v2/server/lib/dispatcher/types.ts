@@ -100,7 +100,7 @@ export interface DispatcherTaskState {
 export interface DispatcherPipelineResult {
   readonly completed: boolean;
   readonly haltReason?: DispatcherHaltReason;
-  /** Name of the step whose in-flight work the tick signal interrupted (unset when the abort landed between steps). */
+  /** Name of the step the tick signal interrupted, whether it threw or halted as `aborted` (unset when the abort landed between steps). */
   readonly abortedStep?: string;
   readonly finalState: DispatcherPipelineState;
 }

@@ -1359,6 +1359,7 @@ describe('DispatcherService', () => {
       });
 
       expect(tick1.pipelineResult.haltReason).toBe('aborted');
+      expect(tick1.pipelineResult.abortedStep).toBe('dispatch');
       expect(tick1.nextWatermark).toEqual(eventWatermark);
       expect(bulkScheduleWorkflow).toHaveBeenCalledTimes(1);
       expect(storageEsClient.bulk).toHaveBeenCalledTimes(1);
