@@ -128,14 +128,26 @@ const customerSchema = () =>
     .optional()
     .describe('Customer ID, or my_customer (default) for the account of the authorized admin');
 
+/**
+ * A workflow `{{ }}` template renders to a string, so a number or boolean taken from an earlier
+ * step arrives as "123" or "true". These accept that text as well as the typed value. Only
+ * unsigned digit strings and true/false are converted: anything else, an empty string included,
+ * still fails validation (z.coerce.number would turn "" into 0).
+ */
+const fromIntegerText = (value: unknown) =>
+  typeof value === 'string' && /^\s*\d+\s*$/.test(value) ? Number(value) : value;
+const fromBooleanText = (value: unknown) =>
+  typeof value === 'string' && /^\s*(true|false)\s*$/i.test(value)
+    ? value.trim().toLowerCase() === 'true'
+    : value;
+
+const integerInput = (min: number, max: number) =>
+  z.preprocess(fromIntegerText, z.number().int().min(min).max(max));
+
+const booleanInput = () => z.preprocess(fromBooleanText, z.boolean());
+
 const pageSize = (max: number, byDefault: number = Math.min(DEFAULT_PAGE_SIZE, max)) =>
-  z
-    .number()
-    .int()
-    .min(1)
-    .max(max)
-    .optional()
-    .describe(`Results per page, 1 to ${max} (default ${byDefault})`);
+  integerInput(1, max).optional().describe(`Results per page, 1 to ${max} (default ${byDefault})`);
 
 const pageTokenSchema = () =>
   z.string().max(2048).optional().describe('nextPageToken from the previous page');
@@ -243,12 +255,9 @@ export type RevokeUserTokenInput = z.infer<typeof RevokeUserTokenInputSchema>;
 export const RevokeAppPasswordsInputSchema = lazySchema(() =>
   z.strictObject({
     userKey: userKeySchema(),
-    codeId: z
-      .number()
-      .int()
-      .min(0)
-      .max(2147483647)
-      .describe('Code ID of the app password, from listAppPasswords'),
+    codeId: integerInput(0, 2147483647).describe(
+      'Code ID of the app password, from listAppPasswords'
+    ),
   })
 );
 export type RevokeAppPasswordsInput = z.infer<typeof RevokeAppPasswordsInputSchema>;
@@ -263,8 +272,7 @@ export const UpdateUserInputSchema = lazySchema(() =>
         .regex(/^\//, 'Start the org unit path with /')
         .optional()
         .describe('Full org unit path starting with /, for example /Quarantine'),
-      changePasswordAtNextLogin: z
-        .boolean()
+      changePasswordAtNextLogin: booleanInput()
         .optional()
         .describe('Require a password change at next sign-in'),
       // null removes a recovery value (the handler sends Google the empty string that clears it).
@@ -328,8 +336,7 @@ export const ListGroupMembersInputSchema = lazySchema(() =>
       .max(3)
       .optional()
       .describe('Only members with these roles: OWNER, MANAGER, MEMBER'),
-    includeDerivedMembership: z
-      .boolean()
+    includeDerivedMembership: booleanInput()
       .optional()
       .describe('Include members of nested groups (default false)'),
     maxResults: pageSize(200),
@@ -384,8 +391,7 @@ export const ListRoleAssignmentsInputSchema = lazySchema(() =>
         .regex(/^(\s*|\d+)$/, 'Use a numeric role ID')
         .optional()
         .describe('Only assignments of this numeric role ID; not with userKey'),
-      includeIndirectRoleAssignments: z
-        .boolean()
+      includeIndirectRoleAssignments: booleanInput()
         .optional()
         .describe('Include roles held through groups; requires userKey'),
       maxResults: pageSize(200),

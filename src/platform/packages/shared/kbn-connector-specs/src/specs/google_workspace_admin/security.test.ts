@@ -142,6 +142,19 @@ describe('Google Workspace Admin account security actions', () => {
     it.each([-1, 1.5, 2147483648])('rejects code ID %s before any request', (codeId) => {
       expect(accepts('revokeAppPasswords', { userKey: 'a@example.com', codeId })).toBe(false);
     });
+
+    it('accepts a code ID rendered as text by a workflow template', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValue({ status: 204, data: '' });
+      expect(
+        await run('revokeAppPasswords', ctx, { userKey: 'jdoe@example.com', codeId: '42' })
+      ).toEqual({ userKey: 'jdoe@example.com', codeId: 42, status: 'revoked' });
+      expect(sent(request).url).toBe(`${DIRECTORY}/users/jdoe%40example.com/asps/42`);
+    });
+
+    it.each(['', '-1', '1.5', '42abc'])('rejects code ID text %j before any request', (codeId) => {
+      expect(accepts('revokeAppPasswords', { userKey: 'a@example.com', codeId })).toBe(false);
+    });
   });
 
   describe('listVerificationCodes', () => {

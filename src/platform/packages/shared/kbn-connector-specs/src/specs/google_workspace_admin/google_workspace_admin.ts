@@ -91,17 +91,22 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
 
   auth: {
     types: [
-      {
-        type: 'ears',
-        isRecommended: true,
-        overrides: {
-          meta: { scope: { disabled: true } },
-        },
-        defaults: {
-          provider: 'google',
-          scope: OAUTH_SCOPES.join(' '),
-        },
-      },
+      // EARS is commented out until EARS supports write scopes. The actions that change data need
+      // the write scopes admin.directory.user, admin.directory.user.security,
+      // admin.directory.group.member and admin.directory.device.mobile.action; EARS currently
+      // only supports read-only Google scopes (drive.readonly, gmail.readonly, etc.). Re-enable
+      // once EARS adds write scope support for Google connectors.
+      // {
+      //   type: 'ears',
+      //   isRecommended: true,
+      //   overrides: {
+      //     meta: { scope: { disabled: true } },
+      //   },
+      //   defaults: {
+      //     provider: 'google',
+      //     scope: OAUTH_SCOPES.join(' '),
+      //   },
+      // },
       {
         type: 'oauth_authorization_code',
         overrides: {

@@ -107,6 +107,24 @@ describe('Google Workspace Admin group actions', () => {
       expect(result).toEqual({ members: [member] });
     });
 
+    it('accepts includeDerivedMembership and maxResults rendered as text by a workflow template', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValue({ status: 200, data: { members: [MEMBER] } });
+      await run('listGroupMembers', ctx, {
+        groupKey: 'security-team@example.com',
+        includeDerivedMembership: 'true',
+        maxResults: '50',
+      });
+      expect(sent(request).params).toEqual({ includeDerivedMembership: true, maxResults: 50 });
+    });
+
+    it.each([{ maxResults: '201' }, { maxResults: '' }, { includeDerivedMembership: 'yes' }])(
+      'rejects %j before any request',
+      (input) => {
+        expect(accepts('listGroupMembers', { groupKey: 'g@example.com', ...input })).toBe(false);
+      }
+    );
+
     it('returns an empty list for a group without members', async () => {
       const { ctx, request } = createContext();
       request.mockResolvedValue({ status: 200, data: { kind: 'admin#directory#members' } });

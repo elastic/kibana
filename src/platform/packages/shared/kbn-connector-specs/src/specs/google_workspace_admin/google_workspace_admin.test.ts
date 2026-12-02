@@ -58,16 +58,15 @@ describe('GoogleWorkspaceAdmin', () => {
       expect(GoogleWorkspaceAdmin.events).toBeUndefined();
     });
 
-    it('recommends EARS with every scope the actions need, then OAuth, then legacy bearer', () => {
+    it('does not include ears auth (pending write scope support)', () => {
+      expect(authType('ears')).toBeUndefined();
+    });
+
+    it('offers OAuth, then legacy bearer', () => {
       expect(GoogleWorkspaceAdmin.auth?.types.map((entry) => (entry as AuthTypeDef).type)).toEqual([
-        'ears',
         'oauth_authorization_code',
         'bearer',
       ]);
-      const ears = authType('ears');
-      expect(ears?.isRecommended).toBe(true);
-      expect(ears?.defaults.provider).toBe('google');
-      expect(String(ears?.defaults.scope).split(' ')).toEqual(SCOPES);
       expect(authType('oauth_authorization_code')?.isRecommended).toBeUndefined();
       expect(authType('bearer')?.isLegacy).toBe(true);
     });

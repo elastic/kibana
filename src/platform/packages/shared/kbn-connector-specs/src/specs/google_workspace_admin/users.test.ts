@@ -367,9 +367,26 @@ describe('Google Workspace Admin user actions', () => {
       [{ userKey: 'jdoe@example.com', recoveryPhone: '+0123' }, false],
       [{ userKey: 'jdoe@example.com', recoveryEmail: 'not-an-email' }, false],
       [{ userKey: 'jdoe@example.com', changePasswordAtNextLogin: true }, true],
+      [{ userKey: 'jdoe@example.com', changePasswordAtNextLogin: 'yes' }, false],
     ])('input %j is accepted: %s', (input, expected) => {
       expect(accepts('updateUser', input)).toBe(expected);
     });
+
+    it.each([
+      ['true', true],
+      [' FALSE ', false],
+    ])(
+      'sends changePasswordAtNextLogin text %j from a workflow template as %s',
+      async (text, value) => {
+        const { ctx, request } = createContext();
+        request.mockResolvedValue({ status: 200, data: USER });
+        await run('updateUser', ctx, {
+          userKey: 'jdoe@example.com',
+          changePasswordAtNextLogin: text,
+        });
+        expect(sent(request).data).toEqual({ changePasswordAtNextLogin: value });
+      }
+    );
 
     it('succeeds with the same keys when the fields already hold the values, also on a repeat', async () => {
       const { ctx, request } = createContext();
