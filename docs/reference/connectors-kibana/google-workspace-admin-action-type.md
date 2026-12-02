@@ -15,7 +15,7 @@ The Google Workspace Admin connector lets AI agents in **Agent Builder** query t
 - Look up users and their third-party app grants, app passwords, and 2-Step Verification backup codes
 - Review group memberships, admin roles and who holds them, and managed mobile devices
 
-The connector calls the Admin SDK as a Google Workspace administrator, who authorizes it through Quick Connect OAuth 2.0 or your own OAuth 2.0 client.
+The connector calls the Admin SDK as a Google Workspace administrator, who authorizes it through Quick Connect OAuth 2.0 or your own OAuth 2.0 client. Both authentication types are per user: each {{kib}} user authorizes the connector separately, and the connector uses the Google token of the user who runs it. A workflow that runs without a {{kib}} user profile can't use these authentication types.
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can call only the read actions. The actions that change an account, such as suspending a user, revoking an OAuth grant, or removing a group member, are available as workflow steps.
 
