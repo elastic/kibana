@@ -17,7 +17,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { Route, Routes } from '@kbn/shared-ux-router';
 import { css } from '@emotion/react';
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useHistory, useLocation, useParams, useRouteMatch } from 'react-router-dom';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../common/telemetry';
 import {
@@ -61,7 +61,6 @@ import {
 import {
   CONTEXT_ENGINE_PATHS,
   getAiIndexDetailPath,
-  getAiIndexDiscoveryGraphPath,
   getAiIndexSourcesPath,
   getAiIndexKnowledgeDocumentsPath,
   getAiIndexSettingsPath,
@@ -91,13 +90,6 @@ const knowledgeIndicatorsTabLabel = i18n.translate(
   }
 );
 
-const discoveryGraphTabLabel = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.tabs.discoveryGraph',
-  {
-    defaultMessage: 'Discovery graph',
-  }
-);
-
 const settingsTabLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.tabs.settings', {
   defaultMessage: 'Settings',
 });
@@ -106,11 +98,6 @@ const discoverLinkLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.list
   defaultMessage: 'Open in Discover',
 });
 
-const DiscoveryGraphPanelLazy = React.lazy(() =>
-  import('../components/discovery_graph/discovery_graph_panel').then(({ DiscoveryGraphPanel }) => ({
-    default: DiscoveryGraphPanel,
-  }))
-);
 export const AiIndexDetailPage = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation<AiIndexCreatedLocationState | undefined>();
@@ -131,8 +118,6 @@ export const AiIndexDetailPage = () => {
     }) !== null;
   const isSettingsTab =
     useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailSettings, exact: true }) !== null;
-  const isDiscoveryGraphTab =
-    useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailDiscoveryGraph, exact: true }) !== null;
   const resolvedAiIndexId = aiIndex?.id ?? id ?? '';
 
   const [showCreatedCallout, setShowCreatedCallout] = useState(
@@ -171,8 +156,7 @@ export const AiIndexDetailPage = () => {
   const isKiSummaryPending = isKiSummaryLoading || (isKiSummaryPreviousData && !kiSummaryError);
   const hasLoadedKiSummary = aiIndex !== undefined && !isKiSummaryPending;
   const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
-  const showKnowledgeIndicatorsTabInHeader =
-    isKnowledgeIndicatorsTab || isDiscoveryGraphTab || hasKnowledgeIndicators;
+  const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
   const { hideEditControls, showNoDocsOverview, showAutomationsPanel } = useAiIndexOverviewSections(
     {
@@ -281,8 +265,7 @@ export const AiIndexDetailPage = () => {
     const overviewTab: AppHeaderTab = {
       id: 'overview',
       label: overviewTabLabel,
-      isSelected:
-        !isSourcesTab && !isKnowledgeIndicatorsTab && !isDiscoveryGraphTab && !isSettingsTab,
+      isSelected: !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab,
       onClick: () => navigateToContextEngine(getAiIndexDetailPath(resolvedAiIndexId)),
       'data-test-subj': 'contextAiIndexDetailTab-overview',
     };
@@ -308,13 +291,6 @@ export const AiIndexDetailPage = () => {
         badge: hasKnowledgeIndicators ? summary.total : undefined,
         'data-test-subj': 'contextAiIndexDetailTab-knowledge_indicators',
       });
-      tabs.push({
-        id: 'discovery_graph',
-        label: discoveryGraphTabLabel,
-        isSelected: isDiscoveryGraphTab,
-        onClick: () => navigateToContextEngine(getAiIndexDiscoveryGraphPath(resolvedAiIndexId)),
-        'data-test-subj': 'contextAiIndexDetailTab-discovery_graph',
-      });
     }
 
     tabs.push({
@@ -329,7 +305,6 @@ export const AiIndexDetailPage = () => {
   }, [
     error,
     hasKnowledgeIndicators,
-    isDiscoveryGraphTab,
     isKnowledgeIndicatorsTab,
     isSettingsTab,
     isSourcesTab,
@@ -492,17 +467,6 @@ export const AiIndexDetailPage = () => {
           indexManagementHref={indexManagementHref}
         />
       </Route>
-      <Route path={CONTEXT_ENGINE_PATHS.detailDiscoveryGraph} exact>
-        {aiIndex ? (
-          <Suspense
-            fallback={
-              <EuiLoadingSpinner size="m" data-test-subj="contextDiscoveryGraphPanelLoading" />
-            }
-          >
-            <DiscoveryGraphPanelLazy aiIndex={aiIndex} />
-          </Suspense>
-        ) : null}
-      </Route>
       <Route path={CONTEXT_ENGINE_PATHS.detail} exact>
         {overviewRouteContent}
       </Route>
@@ -524,9 +488,7 @@ export const AiIndexDetailPage = () => {
         badges={headerBadges}
         tabs={headerTabs}
       />
-      <ContextEnginePageSection restrictWidth={!isDiscoveryGraphTab}>
-        {pageContent}
-      </ContextEnginePageSection>
+      <ContextEnginePageSection>{pageContent}</ContextEnginePageSection>
     </ContextEnginePageTemplate>
   );
 };

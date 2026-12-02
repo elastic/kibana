@@ -5,14 +5,7 @@
  * 2.0.
  */
 
-import {
-  EuiEmptyPrompt,
-  EuiPanel,
-  EuiSkeletonRectangle,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui';
+import { EuiEmptyPrompt, EuiSkeletonRectangle, EuiSpacer, EuiText } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -37,10 +30,6 @@ const canvasContainerCss = css({
   height: 'calc(100vh - 320px)',
   minHeight: 360,
   width: '100%',
-});
-
-const panelTitle = i18n.translate('xpack.contextEngine.discoveryGraph.panelTitle', {
-  defaultMessage: 'Discovery graph',
 });
 
 const emptyTitle = i18n.translate('xpack.contextEngine.discoveryGraph.emptyTitle', {
@@ -111,8 +100,7 @@ const DiscoveryGraphBody = ({
     return node;
   }, [layout, focus]);
 
-  const isKiListPending =
-    focus.level === 'type' && (isKiListLoading || isKiListPreviousData);
+  const isKiListPending = focus.level === 'type' && (isKiListLoading || isKiListPreviousData);
 
   const kiNodes = useMemo(() => {
     if (focusTypeNode === undefined || isKiListPending) {
@@ -273,13 +261,5 @@ export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): Reac
     );
   };
 
-  return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="contextDiscoveryGraphPanel">
-      <EuiTitle size="xs">
-        <h2>{panelTitle}</h2>
-      </EuiTitle>
-      <EuiSpacer size="m" />
-      {renderBody()}
-    </EuiPanel>
-  );
+  return <div data-test-subj="contextDiscoveryGraphPanel">{renderBody()}</div>;
 };

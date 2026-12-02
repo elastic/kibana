@@ -5,12 +5,16 @@
  * 2.0.
  */
 
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import React from 'react';
 import { listKiTestAiIndex, renderListKiWithProviders } from './test_helpers';
 import { ListKiPanel } from './list_ki_panel';
 
 const mockUseListKiGroups = jest.fn();
+
+jest.mock('../../discovery_graph/discovery_graph_panel', () => ({
+  DiscoveryGraphPanel: () => <div data-test-subj="mockDiscoveryGraphPanel" />,
+}));
 
 jest.mock('../../../hooks/use_list_ki_groups', () => ({
   useListKiGroups: (...args: unknown[]) => mockUseListKiGroups(...args),
@@ -62,5 +66,22 @@ describe('ListKiPanel', () => {
     expect(screen.getByTestId('contextListKiFilters')).toBeInTheDocument();
     expect(screen.getByTestId('contextListKiList')).toBeInTheDocument();
     expect(screen.getByTestId('contextListKiViewerColumn')).toBeInTheDocument();
+  });
+
+  it('swaps the tiles, filters and list for the graph when the Graph mode is selected', async () => {
+    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+
+    fireEvent.click(screen.getByTestId('contextListKiViewMode-graph'));
+
+    expect(await screen.findByTestId('mockDiscoveryGraphPanel')).toBeInTheDocument();
+    expect(screen.getByTestId('contextListKiHeaderCount')).toBeInTheDocument();
+    expect(screen.queryByTestId('contextListKiTiles')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('contextListKiFilters')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('contextListKiList')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('contextListKiViewMode-list'));
+
+    expect(screen.queryByTestId('mockDiscoveryGraphPanel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextListKiList')).toBeInTheDocument();
   });
 });

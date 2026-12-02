@@ -5,12 +5,15 @@
  * 2.0.
  */
 
-import { EuiLink, EuiSkeletonTitle, EuiText, useEuiTheme } from '@elastic/eui';
+import { EuiButtonGroup, EuiLink, EuiSkeletonTitle, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { getEbtProps } from '@kbn/ebt-click';
+import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useMemo } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../common/telemetry';
+
+export type ListKiViewMode = 'list' | 'graph';
 
 interface ListKiHeaderProps {
   /** Documents that match the status and search filters. */
@@ -19,10 +22,36 @@ interface ListKiHeaderProps {
   isLoading: boolean;
   hasError: boolean;
   discoverHref?: string;
+  viewMode: ListKiViewMode;
+  onViewModeChange: (viewMode: ListKiViewMode) => void;
 }
 
-/** The row above the tiles: count and Discover link. */
-export const ListKiHeader = ({ total, isLoading, hasError, discoverHref }: ListKiHeaderProps) => {
+const viewModeOptions = [
+  {
+    id: 'list',
+    label: i18n.translate('xpack.contextEngine.aiIndexDetail.listKi.viewMode.list', {
+      defaultMessage: 'List',
+    }),
+    'data-test-subj': 'contextListKiViewMode-list',
+  },
+  {
+    id: 'graph',
+    label: i18n.translate('xpack.contextEngine.aiIndexDetail.listKi.viewMode.graph', {
+      defaultMessage: 'Graph',
+    }),
+    'data-test-subj': 'contextListKiViewMode-graph',
+  },
+];
+
+/** The row above the tiles: count, Discover link and the List/Graph toggle. */
+export const ListKiHeader = ({
+  total,
+  isLoading,
+  hasError,
+  discoverHref,
+  viewMode,
+  onViewModeChange,
+}: ListKiHeaderProps) => {
   const { euiTheme } = useEuiTheme();
   const styles = useMemo(
     () => ({
@@ -35,6 +64,9 @@ export const ListKiHeader = ({ total, isLoading, hasError, discoverHref }: ListK
       }),
       countSkeleton: css({
         width: euiTheme.base * 15,
+      }),
+      viewMode: css({
+        marginInlineStart: 'auto',
       }),
     }),
     [euiTheme]
@@ -79,6 +111,18 @@ export const ListKiHeader = ({ total, isLoading, hasError, discoverHref }: ListK
           />
         </EuiLink>
       ) : null}
+      <div css={styles.viewMode}>
+        <EuiButtonGroup
+          legend={i18n.translate('xpack.contextEngine.aiIndexDetail.listKi.viewMode.legend', {
+            defaultMessage: 'Show the Knowledge documents as',
+          })}
+          options={viewModeOptions}
+          idSelected={viewMode}
+          onChange={(id) => onViewModeChange(id === 'graph' ? 'graph' : 'list')}
+          buttonSize="s"
+          data-test-subj="contextListKiViewMode"
+        />
+      </div>
     </div>
   );
 };
