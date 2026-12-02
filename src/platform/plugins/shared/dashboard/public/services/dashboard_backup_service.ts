@@ -44,14 +44,8 @@ function hasUnsavedEdits(backupState?: DashboardBackupState) {
     : false;
 }
 
-/**
- * @param spacesService - Scopes the backup to the active space.
- * @param onStateCleared - Called with the dashboard id each time its backup is cleared, so the
- * owner of anything derived from that state can invalidate it.
- */
 export const createDashboardBackupService = async (
-  spacesService?: SpacesApi,
-  onStateCleared?: (dashboardId: string) => void
+  spacesService?: SpacesApi
 ): Promise<DashboardBackupService> => {
   const sessionStore = new Storage(sessionStorage);
   const localStore = new Storage(localStorage);
@@ -87,7 +81,6 @@ export const createDashboardBackupService = async (
       warnOnErrors(() => localStore.set(DASHBOARD_VIEWMODE_LOCAL_KEY, viewMode));
     },
     clearState: (dashboardId = DASHBOARD_PANELS_UNSAVED_ID) => {
-      onStateCleared?.(dashboardId);
       warnOnErrors(() => {
         const allSpaces = sessionStore.get(DASHBOARD_STATE_SESSION_KEY) ?? {};
         const dashboards = getUnsavedDashboardChanges();

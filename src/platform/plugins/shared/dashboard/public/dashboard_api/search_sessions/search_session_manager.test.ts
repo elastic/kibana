@@ -267,12 +267,12 @@ describe('Dashboard search sessions', () => {
     expect(replayCache.set).not.toHaveBeenCalled();
   });
 
-  test('discarding dashboard edits invalidates its replay registration', async () => {
+  test('discarding dashboard edits keeps its replay registration', async () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
     const { api } = setup();
     await api.asyncResetToLastSavedState();
 
-    expect(replayCache.delete).toHaveBeenCalledWith('dashboard:dashboard-id');
+    expect(replayCache.delete).not.toHaveBeenCalled();
   });
 
   test('restores a background search on load without registering it for replay', () => {

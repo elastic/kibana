@@ -188,10 +188,6 @@ export function initializeSearchSessionManager(
       resolvedTimeRange$,
       resolveTimeRange,
       requestSearchSessionId,
-      asyncResetToLastSavedState: async () => {
-        replayCache.delete(getAssetId());
-        await dashboardApi.asyncResetToLastSavedState();
-      },
       cancelAllRequests: () => {
         replayCache.delete(getAssetId()); // don't save any partial results
         dashboardApi.cancelAllRequests();
