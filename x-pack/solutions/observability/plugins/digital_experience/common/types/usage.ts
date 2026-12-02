@@ -9,19 +9,37 @@ import type { FrustrationCounts } from '../frustration';
 
 /** A page and the page loads of it. */
 export interface TopPage {
+  /** The route the app reports for the page, like `/products/{slug}`, or its URL without one. */
   url: string;
   pageLoads: number;
   /** 75th percentile of the load time in milliseconds, `null` without a timed page load. */
   loadTimeP75Ms: number | null;
+  /**
+   * 75th percentile of the page's web vitals (LCP and INP in milliseconds), and its JS errors.
+   * `null` when they are not known: a page without a route (they carry no URL to join on), or one
+   * outside the pages with the most of them.
+   */
+  lcpP75Ms: number | null;
+  inpP75Ms: number | null;
+  clsP75: number | null;
+  jsErrors: number | null;
 }
 
-/** A browser, operating system or device and the page loads from it. */
+/** A browser, operating system, device or country and the page loads from it. */
 export interface BreakdownItem {
   name: string;
   pageLoads: number;
+  /**
+   * 75th percentile of its LCP and INP in milliseconds, and its JS errors. `null` when they are not
+   * known: a segment outside those with the most web vitals and errors, which need not be the ones
+   * loaded the most.
+   */
+  lcpP75Ms: number | null;
+  inpP75Ms: number | null;
+  jsErrors: number | null;
 }
 
-/** The page loads by browser, operating system and device. */
+/** The page loads by browser, operating system, device and country. */
 export interface Breakdowns {
   /** Every page load, the denominator of each row's share. */
   pageLoads: number;
@@ -31,6 +49,11 @@ export interface Breakdowns {
   operatingSystems: BreakdownItem[];
   /** By page loads, descending. */
   devices: BreakdownItem[];
+  /**
+   * By page loads, descending; the ISO 3166-1 alpha-2 code of the country. Empty without GeoIP
+   * enrichment at ingest.
+   */
+  countries: BreakdownItem[];
 }
 
 /** The clicks on one element. */
@@ -60,12 +83,18 @@ export interface FrustratedPage extends FrustrationCounts {
 /**
  * What users load and do in one application over the time range and environment: its top pages,
  * browsers, operating systems and devices, top clicked elements and frustration signals; every
- * list holds up to `TOP_ROWS` rows.
+ * list holds up to `TOP_ROWS` rows, the top pages up to `PAGE_LIST_ROWS`.
  */
 export interface ApplicationUsage {
-  /** By page loads, descending; the URLs of navigation timings only. */
+  /** By page loads, descending, up to `PAGE_LIST_ROWS`; the pages of navigation timings only. */
   topPages: TopPage[];
   breakdowns: Breakdowns;
+  /**
+   * Whether any web vital (LCP or INP) of the time range has a country: what the country map
+   * draws. Not the same as `breakdowns.countries`, which counts the page loads, as the vitals of
+   * a page loaded before the range can have a country that no page load in it has.
+   */
+  hasCountryVitals: boolean;
   /** By count, descending. */
   topClicks: TopClick[];
   /** Every click, the denominator of each row's share. */

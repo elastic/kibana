@@ -25,6 +25,7 @@ import type {
   ToolPromptManager,
   ToolStateManager,
   ToolManager,
+  ToolScope,
   RunContext,
 } from '../runner';
 import type { SkillsService } from '../runner/skills_service';
@@ -74,7 +75,7 @@ export const isToolHandlerStandardReturn = (
  */
 export type ToolHandlerFn<
   TParams extends Record<string, unknown> = Record<string, unknown>,
-  TResult extends ToolResult = ToolResult
+  TResult extends ToolResult = ToolResult,
 > = (args: TParams, context: ToolHandlerContext) => MaybePromise<ToolHandlerReturn<TResult>>;
 
 export interface ToolHandlerCallContext {
@@ -160,6 +161,10 @@ export interface ToolHandlerContext {
    * Tool manager to manage active tools for the agent.
    */
   toolManager: ToolManager;
+  /**
+   * The tools of the current agent run this tool can call itself (sub tool calls).
+   */
+  toolScope: ToolScope;
   /**
    * The current execution context, including the agent/tool call stack.
    */
