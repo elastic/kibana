@@ -207,9 +207,9 @@ on serverless and stateful.
   `/app_starts`), leaving buckets below 10 sessions (`MIN_BUCKET_SESSIONS`) and empty buckets
   `null` so gaps are preserved and a single crash in a quiet bucket cannot flatten the zoomed axis,
   and showing `{crashed} of {total} sessions crashed` in the hover tooltip. Both the Stability
-  crash rate chart and the Release health crash rate chart fit their y-axis to the observed rate
-  range (`domain={{ fit: true, min: NaN, max: NaN }}`) with two-decimal ticks, so sub-percent
-  regressions stay legible instead of hugging the baseline of a `0%–100%` axis.
+  crash rate chart and the Release health crash rate chart run their y-axis from 0 to the highest
+  rate plus 10% (`crashRateYDomain`; `0%–1%` when nothing crashed) with two-decimal ticks, so
+  sub-percent regressions stay legible instead of hugging the baseline of a `0%–100%` axis.
 - **App start** (`common/mobile/app_starts.ts`). Our definition: the duration the SDK reports in
   the `elastic.app.start` log event (`attributes.elastic.app.start.duration`, in milliseconds), from
   the launch to the first frame. A **cold** start (`start.type: cold`) starts the app's process; a

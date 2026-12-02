@@ -82,7 +82,7 @@ describe('CrashRateChart', () => {
     expect(line.data).toEqual(POINTS);
     const yAxis = mockAxes.find(({ id }) => id === 'crashRateAxis');
     expect(yAxis?.tickFormat?.(0.005)).toBe('0.50%');
-    expect(yAxis?.domain).toEqual({ fit: true, min: NaN, max: NaN });
+    expect(yAxis?.domain).toEqual({ min: 0, max: expect.closeTo(0.0099) });
   });
 
   it('explains the 10-session bucket floor and that ANRs and hangs are not counted as crashes', async () => {

@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback } from 'react';
-import type { YDomainRange } from '@elastic/charts';
+import React, { useCallback, useMemo } from 'react';
 import { useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { MIN_BUCKET_SESSIONS } from '../../../../../common/mobile/releases';
@@ -14,9 +13,8 @@ import type { HistogramBuckets } from '../../../../../common/types/applications'
 import type { MobileCrashRatePoint } from '../../../../../common/types/mobile';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
+import { crashRateYDomain } from '../crash_rate_domain';
 import { MobileLineChart } from '../mobile_line_chart';
-
-const FIT_DOMAIN: YDomainRange = { fit: true, min: NaN, max: NaN };
 
 const TITLE = i18n.translate('xpack.digitalExperience.mobile.stability.crashRateTitle', {
   defaultMessage: 'Crash rate over time',
@@ -73,6 +71,10 @@ export function CrashRateChart({
       sessions > 0 ? crashedSessionsLabel(crashedSessions, sessions, formatNumber) : null,
     [formatNumber]
   );
+  const yDomain = useMemo(
+    () => crashRateYDomain(points.map(({ crashRate }) => crashRate)),
+    [points]
+  );
 
   return (
     <MobileLineChart
@@ -89,7 +91,7 @@ export function CrashRateChart({
       yAccessor="crashRate"
       color={euiTheme.colors.vis.euiColorVis0}
       yAxisId="crashRateAxis"
-      yDomain={FIT_DOMAIN}
+      yDomain={yDomain}
       formatValue={formatPrecisePercent}
       tooltipFooter={tooltipFooter}
       tooltipFooterTestSubj="digitalExperienceMobileCrashRateSessions"

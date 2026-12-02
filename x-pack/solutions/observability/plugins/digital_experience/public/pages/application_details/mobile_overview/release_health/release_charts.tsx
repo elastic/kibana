@@ -35,6 +35,7 @@ import type {
   MobileReleaseSeries,
 } from '../../../../../common/types/mobile';
 import { ChartPanel } from '../chart_panel';
+import { crashRateYDomain } from '../crash_rate_domain';
 import { PartialBucketsEndzones } from '../../../../components/partial_buckets_endzones';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import {
@@ -50,7 +51,6 @@ const HIDDEN_AXIS_LINES = { tickLine: { visible: false }, axisLine: { visible: f
 
 const CHART_SIZE = { height: '100%' };
 const GRID_LINE = { visible: true };
-const FIT_DOMAIN: YDomainRange = { fit: true, min: NaN, max: NaN };
 const CRASH_RATE_ACCESSORS = ['crashRate'];
 const ERROR_RATE_ACCESSORS = ['errorRate'];
 const SESSIONS_ACCESSORS = ['sessions'];
@@ -304,6 +304,11 @@ export function ReleaseCrashRateChart({
         withRate.has(release) && points.some(({ crashRate }) => crashRate !== null)
     );
   }, [releases, allSeries]);
+  const yDomain = useMemo(
+    () =>
+      crashRateYDomain(series.flatMap(({ points }) => points.map(({ crashRate }) => crashRate))),
+    [series]
+  );
 
   return (
     <ChartPanel
@@ -317,7 +322,7 @@ export function ReleaseCrashRateChart({
         {...props}
         series={series}
         yAxisId="releaseCrashRateAxis"
-        yDomain={FIT_DOMAIN}
+        yDomain={yDomain}
         formatValue={formatPrecisePercent}
         renderSeries={({ series: { release, isOther, points }, color, timeZone }) => (
           <LineSeries
