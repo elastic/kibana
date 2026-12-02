@@ -52,7 +52,11 @@ export interface SessionJobResult {
     readonly written: number;
     readonly failed: number;
     readonly fullRead: boolean;
+    /** Milliseconds spent reading Defend's file and network events, which the reach counts need. */
+    readonly sideEffectsTook: number;
   };
+  /** The summaries the run worked out. Only a dry run returns them, since a normal run has written them. */
+  readonly summaries?: readonly AiAgentSessionSummary[];
 }
 
 /**
@@ -68,6 +72,7 @@ export const runAiAgentSessionJob = async ({
   logger,
   signal,
   lastRunAt,
+  dryRun = false,
 }: {
   esClient: ElasticsearchClient;
   namespace: string;
@@ -75,11 +80,13 @@ export const runAiAgentSessionJob = async ({
   signal: AbortSignal;
   /** When the last complete run for this space began, in milliseconds. */
   lastRunAt?: number;
+  /** Reads and works out the summaries from the whole window, and writes nothing, not even the index. */
+  dryRun?: boolean;
 }): Promise<SessionJobResult | undefined> => {
   const runStartedAt = Date.now();
   const window = getSessionsWindow(runStartedAt);
   // A new or emptied index has to be filled from the whole window, whatever the last run says.
-  const created = await ensureSessionIndex(esClient, namespace);
+  const created = dryRun ? false : await ensureSessionIndex(esClient, namespace);
   const since =
     lastRunAt && !created ? new Date(lastRunAt - OVERLAP_MS).toISOString() : window.from;
 
@@ -114,6 +121,17 @@ export const runAiAgentSessionJob = async ({
     signal
   );
 
+  // Time spent on the reach reads, summed over the installs, which run side by side.
+  let sideEffectsTook = 0;
+  const timed = async <T>(read: () => Promise<T>): Promise<T> => {
+    const started = Date.now();
+    try {
+      return await read();
+    } finally {
+      sideEffectsTook += Date.now() - started;
+    }
+  };
+
   // Pass one finds each launch's session ID, so the telemetry of every session to write is read once.
   const compute = async (
     install: AgentIdentity,
@@ -127,7 +145,9 @@ export const runAiAgentSessionJob = async ({
       readEndTimes(esClient, namespace, install, window.from, signal),
       readDescendantStarts(esClient, namespace, install, window, signal),
       // The files and destinations are only counted for the summaries that are written.
-      withReach ? readSideEffects(esClient, namespace, install, window, signal) : undefined,
+      withReach
+        ? timed(() => readSideEffects(esClient, namespace, install, window, signal))
+        : undefined,
     ]);
     return computeInstallSessions({
       adapter,
@@ -170,11 +190,11 @@ export const runAiAgentSessionJob = async ({
     logger.info(`${LOG_PREFIX} Aborted before writing; sessions keep their last summary`);
     return undefined;
   }
-  const { written, failed } = await writeSessions(esClient, namespace, [
-    ...active,
-    ...telemetryOnly,
-  ]);
-  await pruneSessions(esClient, namespace, runStartedAt);
+  const toWrite = [...active, ...telemetryOnly];
+  const { written, failed } = dryRun
+    ? { written: 0, failed: 0 }
+    : await writeSessions(esClient, namespace, toWrite);
+  if (!dryRun) await pruneSessions(esClient, namespace, runStartedAt);
   logger.info(
     `${LOG_PREFIX} Completed run for ${namespace}: ${installs.length} installs, ${active.length} Defend sessions, ${telemetryOnly.length} telemetry only sessions, ${written} written, ${failed} failed`
   );
@@ -189,6 +209,8 @@ export const runAiAgentSessionJob = async ({
       written,
       failed,
       fullRead: !lastRunAt || created,
+      sideEffectsTook,
     },
+    ...(dryRun && { summaries: toWrite }),
   };
 };

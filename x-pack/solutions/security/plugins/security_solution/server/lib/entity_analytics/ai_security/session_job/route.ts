@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { z } from '@kbn/zod';
+import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { APP_ID } from '../../../../../common/constants';
@@ -39,7 +41,17 @@ export const registerAiAgentSessionRunRoute = ({
       },
     })
     .addVersion(
-      { version: API_VERSIONS.internal.v1, validate: false },
+      {
+        version: API_VERSIONS.internal.v1,
+        validate: {
+          request: {
+            // A dry run works the summaries out from the whole window and writes nothing, and schedules nothing.
+            body: buildRouteValidationWithZod(
+              z.object({ dryRun: z.boolean().optional() }).optional()
+            ),
+          },
+        },
+      },
       async (context, request, response) => {
         const siemResponse = buildSiemResponse(response);
         try {
@@ -53,7 +65,8 @@ export const registerAiAgentSessionRunRoute = ({
           if (!enabled) return response.ok({ body: { enabled: false } });
           const abort = new AbortController();
           request.events.aborted$.subscribe(() => abort.abort());
-          if (startPlugins.taskManager) {
+          const dryRun = request.body?.dryRun === true;
+          if (startPlugins.taskManager && !dryRun) {
             await ensureAiAgentSessionTaskScheduled({
               taskManager: startPlugins.taskManager,
               namespace,
@@ -66,8 +79,15 @@ export const registerAiAgentSessionRunRoute = ({
             logger,
             signal: abort.signal,
             // The route always reads the whole window, so a measurement doesn't depend on an earlier run.
+            dryRun,
           });
-          return response.ok({ body: { enabled: true, ...result?.stats } });
+          return response.ok({
+            body: {
+              enabled: true,
+              ...result?.stats,
+              ...(dryRun && { summaries: result?.summaries }),
+            },
+          });
         } catch (err) {
           logger.error(`Failed to run the session job: ${err}`);
           const error = transformError(err);

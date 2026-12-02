@@ -214,7 +214,10 @@ export const SessionsTable = memo(
                   <EuiFlexItem css={{ minWidth: 0 }}>
                     <EuiText size="s" className="eui-textTruncate">
                       <strong>{getAgentDisplayName(session.agentName)}</strong>{' '}
-                      {agentLabel(session.agentId, agentsById.get(session.agentId))}
+                      {agentLabel(
+                        session.agentId,
+                        session.agentId ? agentsById.get(session.agentId) : undefined
+                      )}
                     </EuiText>
                   </EuiFlexItem>
                 </EuiFlexGroup>
