@@ -53,18 +53,21 @@ dependsOn:
   - '@kbn/presentation-publishing-schemas'
   - '@kbn/controls-renderer'
   - '@kbn/ui-callout'
+  - '@kbn/scout'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
     - public/**/*
     - public/**/*.json
     - server/**/*
+    - test/scout/**/*
     - ./jest_setup.ts
     - '!target/**/*'
 tasks: {}
