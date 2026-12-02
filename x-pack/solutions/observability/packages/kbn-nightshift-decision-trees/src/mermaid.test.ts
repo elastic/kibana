@@ -160,12 +160,12 @@ describe('parseMermaidDecisionTree', () => {
   });
 
   it('parses long node lines in linear time', () => {
-    // The node-shape and visit-counter regexes this replaced took about 2.2 s, 0.9 s and 1.7 s
-    // here; the scanners take milliseconds, so the loose bound only catches a return to that.
-    const label = `x${' '.repeat(40_000)}y`;
+    // At these sizes the node-shape and visit-counter regexes this replaced ran past 60 s, 23 s
+    // and 60 s; the scanners take milliseconds, so the loose bound cannot flake.
+    const label = `x${' '.repeat(400_000)}y`;
     const lines: Array<[string, Array<[string, string]>]> = [
-      ['a'.repeat(40_000), []],
-      ['a(['.repeat(20_000), []],
+      ['a'.repeat(400_000), []],
+      ['a(['.repeat(200_000), []],
       [`A[${label}]`, [['A', label]]],
     ];
 
@@ -273,14 +273,15 @@ describe('splitEdgeLine', () => {
   });
 
   it('splits long whitespace runs in linear time', () => {
-    // Inputs CodeQL reported for the regex this replaced. At 50k repetitions it took about 4.4 s,
-    // hours (cubic: 80 s at 8k), 8.8 s and 2 s on these; the scanner takes a few milliseconds.
+    // Inputs CodeQL reported for the regex this replaced. It took 4.4 s, hours (cubic), 8.8 s and
+    // 2 s at 50k repetitions and grows at least quadratically, so each runs for minutes at 500k;
+    // the scanner takes milliseconds.
     const lines = [
       ['a', '\t\t'],
       ['a--', '\t'],
       ['a--!', '\t\t'],
       ['a-->', '\t'],
-    ].map(([prefix, repeated]) => prefix + repeated.repeat(50_000));
+    ].map(([prefix, repeated]) => prefix + repeated.repeat(500_000));
 
     for (const line of lines) {
       const markdown = `flowchart TD\n  ${line}\u2705`;
@@ -289,7 +290,7 @@ describe('splitEdgeLine', () => {
       const groups = splitEdgeLine(`${line}\n`);
       const { nodes, edges } = parseMermaidDecisionTree(markdown);
       const stripped = stripCheckmarks(markdown);
-      // Loose, so a paused CI worker does not fail it; the old regex took seconds to hours.
+      // Loose, so a paused CI worker does not fail it; the old regex took minutes or more.
       expect(performance.now() - started).toBeLessThan(5_000);
       expect(groups).toBeUndefined();
       expect(nodes).toEqual([]);
