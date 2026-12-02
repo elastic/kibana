@@ -15,11 +15,13 @@ import type {
   Trail,
   TrailAlertRef,
   TrailEdge,
+  TrailInvestigationEvent,
   TrailLinkKind,
   TrailNode,
 } from '@kbn/alertzero-common';
-import type { ProposalSummary, TrailSource } from './build_trail';
+import type { InvestigationRecord, ProposalSummary, TrailSource } from './build_trail';
 import { buildTrail } from './build_trail';
+import type { InvestigationDetails } from './readers/investigation_details_reader';
 import {
   batchFailed,
   batchRunning,
@@ -1754,6 +1756,169 @@ describe('buildTrail', () => {
       });
 
       expect(creationNodes(trail)).toHaveLength(0);
+    });
+  });
+  describe('the Investigation summary, entities and activity', () => {
+    const okRecord = (extra: object = {}): InvestigationRecord => ({
+      status: 'ok',
+      title: 'Closure proposal investigation',
+      investigationStatus: 'open',
+      workflowExecutionIds: ['batch-1'],
+      summary: 'Two alerts from one host, both a known admin tool.',
+      updatedAt: '2026-11-30T12:00:00.000Z',
+      ...extra,
+    });
+
+    const events: TrailInvestigationEvent[] = [
+      { id: 'e1', kind: 'message', time: '2026-11-30T11:00:00.000Z', author: 'ana', text: 'note' },
+      { id: 'e2', kind: 'attachment', time: '2026-11-30T11:30:00.000Z', attachmentType: 'text' },
+    ];
+
+    const okDetails: InvestigationDetails = {
+      status: 'ok',
+      entities: [{ id: 'host-1', name: 'web-1', type: 'host' }],
+      eventCount: 2,
+      events,
+    };
+
+    const withRecord = (record: InvestigationRecord): TrailSource => ({
+      ...mintedProposal,
+      investigations: new Map([['conv-1', record]]),
+    });
+
+    const detailsOf = (source: TrailSource) =>
+      onlyNode(buildTrail(source), 'investigation').details;
+
+    it('carries the summary, the update time, the entities and the activity of an ok record with ok details', () => {
+      const details = detailsOf(withRecord(okRecord({ details: okDetails })));
+
+      expect(details).toMatchObject({
+        conversationId: 'conv-1',
+        investigationStatus: 'open',
+        summary: 'Two alerts from one host, both a known admin tool.',
+        updatedAt: '2026-11-30T12:00:00.000Z',
+        entities: [{ id: 'host-1', name: 'web-1', type: 'host' }],
+        activity: { eventCount: 2, events },
+      });
+      expect(details.detailsUnavailableReason).toBeUndefined();
+    });
+
+    it('keeps the summary and says why when the details are unavailable', () => {
+      const details = detailsOf(
+        withRecord(
+          okRecord({
+            details: { status: 'unavailable', reason: 'investigation_details_unreadable' },
+          })
+        )
+      );
+
+      expect(details.summary).toBe('Two alerts from one host, both a known admin tool.');
+      expect(details.updatedAt).toBe('2026-11-30T12:00:00.000Z');
+      expect(details.detailsUnavailableReason).toBe('investigation_details_unreadable');
+      expect('entities' in details).toBe(false);
+      expect('activity' in details).toBe(false);
+    });
+
+    it('passes the not-loaded reason through', () => {
+      const details = detailsOf(
+        withRecord(
+          okRecord({
+            details: { status: 'unavailable', reason: 'investigation_details_not_loaded' },
+          })
+        )
+      );
+
+      expect(details.detailsUnavailableReason).toBe('investigation_details_not_loaded');
+    });
+
+    it('adds nothing when no details were loaded, and only what the record has', () => {
+      const details = detailsOf(withRecord(okRecord()));
+
+      expect(details.summary).toBe('Two alerts from one host, both a known admin tool.');
+      expect('entities' in details).toBe(false);
+      expect('activity' in details).toBe(false);
+      expect('detailsUnavailableReason' in details).toBe(false);
+
+      const bare = detailsOf(
+        withRecord({
+          status: 'ok',
+          investigationStatus: 'open',
+          workflowExecutionIds: ['batch-1'],
+        })
+      );
+      expect('summary' in bare).toBe(false);
+      expect('updatedAt' in bare).toBe(false);
+    });
+
+    it('leaves out empty entities and an activity with no events', () => {
+      const details = detailsOf(
+        withRecord(okRecord({ details: { status: 'ok', entities: [], eventCount: 0, events: [] } }))
+      );
+
+      expect('entities' in details).toBe(false);
+      expect('activity' in details).toBe(false);
+      expect('detailsUnavailableReason' in details).toBe(false);
+    });
+
+    it('carries entities alone, or activity alone', () => {
+      const entitiesOnly = detailsOf(
+        withRecord(okRecord({ details: { ...okDetails, eventCount: 0, events: [] } }))
+      );
+      expect(entitiesOnly.entities).toHaveLength(1);
+      expect('activity' in entitiesOnly).toBe(false);
+
+      const activityOnly = detailsOf(
+        withRecord(okRecord({ details: { ...okDetails, entities: [] } }))
+      );
+      expect('entities' in activityOnly).toBe(false);
+      expect(activityOnly.activity?.eventCount).toBe(2);
+    });
+
+    it('keeps the node as unavailable, with none of the new fields, for an unavailable record', () => {
+      const trail = buildTrail(
+        withRecord({ status: 'unavailable', reason: 'investigation_unreadable' })
+      );
+      const node = onlyNode(trail, 'investigation');
+
+      expect(node).toMatchObject({
+        status: 'unavailable',
+        unavailableReason: 'investigation_unreadable',
+      });
+      for (const key of [
+        'summary',
+        'updatedAt',
+        'entities',
+        'activity',
+        'detailsUnavailableReason',
+      ]) {
+        expect(key in node.details).toBe(false);
+      }
+    });
+
+    it('is JSON-clean: a round trip changes nothing and no key holds undefined', () => {
+      const trail = buildTrail(withRecord(okRecord({ details: okDetails })));
+      const { details } = onlyNode(trail, 'investigation');
+
+      expect(JSON.parse(JSON.stringify(details))).toStrictEqual(details);
+      for (const key of ['summary', 'updatedAt', 'entities', 'activity']) {
+        expect(details).toHaveProperty(key);
+      }
+      const bare = detailsOf(withRecord(okRecord()));
+      for (const key of ['entities', 'activity', 'detailsUnavailableReason']) {
+        expect(Object.keys(bare)).not.toContain(key);
+      }
+    });
+
+    it('gives an Investigation shared by two groups one node, with the details once', () => {
+      const trail = buildTrail({
+        ...sharedInvestigation,
+        investigations: new Map([['conv-1', okRecord({ details: okDetails })]]),
+      });
+
+      const node = onlyNode(trail, 'investigation');
+      expect(node.details.alertCount).toBe(2);
+      expect(node.details.activity).toEqual({ eventCount: 2, events });
+      expect(node.details.entities).toEqual([{ id: 'host-1', name: 'web-1', type: 'host' }]);
     });
   });
 });

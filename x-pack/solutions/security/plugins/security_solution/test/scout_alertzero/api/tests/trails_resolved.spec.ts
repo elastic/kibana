@@ -35,6 +35,11 @@ import {
   readWorkflowUid,
   REVIEW_WORKFLOW_ID,
   runCleanupSteps,
+  SEEDED_INVESTIGATION_ATTACHMENT_DESCRIPTION,
+  SEEDED_INVESTIGATION_ENTITIES,
+  SEEDED_INVESTIGATION_EVENT_COUNT,
+  SEEDED_INVESTIGATION_NOTE,
+  SEEDED_INVESTIGATION_SUMMARY,
   seedAlerts,
   seedBatchRun,
   seedClassifyRun,
@@ -314,6 +319,43 @@ apiTest.describe('AlertZero trails - resolved trail', { tag: ['@local-stateful-c
       // No outcome while the decision is awaited; the groups without a proposal have theirs.
       const outcomes = nodesOfType(trail, 'outcome').map(({ details }) => details.outcome);
       expect(outcomes).not.toContain('awaiting_decision');
+    }
+  );
+
+  apiTest(
+    'GET trails/batch/{id} carries what the Investigation conversation recorded: summary, update time, entities and activity',
+    async ({ apiClient, samlAuth }) => {
+      const headers = await asRole(samlAuth, TRAILS_FULL_READER_ROLE);
+      const response = await getTrailRoute(apiClient, headers, SPACE, buildTrailBatchUrl(BATCH_ID));
+      const trail = asTrail(response.body as TrailResolution);
+
+      const [investigation] = nodesOfType(trail, 'investigation');
+      const { details } = investigation;
+      expect(details.summary).toBe(SEEDED_INVESTIGATION_SUMMARY);
+      expect(Number.isNaN(Date.parse(details.updatedAt ?? ''))).toBe(false);
+      expect(new Date(details.updatedAt ?? '').toISOString()).toBe(details.updatedAt);
+      expect(details.detailsUnavailableReason).toBeUndefined();
+
+      // The affected entities come from the current version of the hidden impact attachment.
+      expect(details.entities).toStrictEqual(SEEDED_INVESTIGATION_ENTITIES);
+
+      // The note and the visible attachment are the events a trail counts; the creation event is not.
+      expect(details.activity?.eventCount).toBeGreaterThanOrEqual(SEEDED_INVESTIGATION_EVENT_COUNT);
+      const events = details.activity?.events ?? [];
+      expect(events.map(({ kind }) => kind)).toStrictEqual(
+        expect.arrayContaining(['message', 'attachment'])
+      );
+      // The author is whoever ran the workflow (the step ignores `author_name` for a person).
+      const note = events.find(({ kind }) => kind === 'message');
+      expect(note?.text).toBe(SEEDED_INVESTIGATION_NOTE);
+      expect(note?.author?.length).toBeGreaterThan(0);
+      expect(events.find(({ kind }) => kind === 'attachment')).toMatchObject({
+        attachmentType: 'text',
+        text: SEEDED_INVESTIGATION_ATTACHMENT_DESCRIPTION,
+      });
+      for (const { time } of events) {
+        expect(new Date(time).toISOString()).toBe(time);
+      }
     }
   );
 

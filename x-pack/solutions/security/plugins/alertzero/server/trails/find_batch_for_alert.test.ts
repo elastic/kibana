@@ -178,8 +178,9 @@ describe('findBatchForAlert', () => {
     const batchNode = trail.nodes.find(({ type }) => type === 'triage_batch');
     expect(batchNode?.details).toEqual(expect.objectContaining({ executionId: 'batch-own' }));
     // The batch of the Investigation metadata is never read to pick the batch: the conversation is
-    // read once, by resolveTrail, as a hop of the trail.
-    expect(fake.conversations.get).not.toHaveBeenCalled();
+    // read by resolveTrail only, as hops of the trail (the bulk read, then its details, once).
+    expect(fake.conversations.bulkGet).toHaveBeenCalledTimes(1);
+    expect(fake.conversations.get.mock.calls).toEqual([['conv-owner']]);
     const requestedBatchExecutions = fake.management.getWorkflowExecution.mock.calls.map(
       ([id]) => id
     );

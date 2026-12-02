@@ -43,6 +43,19 @@ export const TRAIL_EVIDENCE_BOUNDS = {
   maxEntities: 10,
 } as const;
 
+/**
+ * The caps on what a trail reads from Investigations and puts on an `investigation` node; the server
+ * cuts to them, and a test pins each value.
+ */
+export const TRAIL_INVESTIGATION_BOUNDS = {
+  maxInvestigations: 10,
+  maxSummaryLength: 600,
+  maxEntities: 10,
+  maxEvents: 20,
+  maxEventTextLength: 200,
+  maxToolNames: 5,
+} as const;
+
 /** The alert fields the evidence node shows, in display order: `key` is the payload key, `field` the ECS path. */
 export const TRAIL_EVIDENCE_FIELDS: ReadonlyArray<{
   readonly key: string;

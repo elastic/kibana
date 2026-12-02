@@ -336,6 +336,17 @@ export const GRAPH_UNAVAILABLE_REASON_LABELS = {
   evidence_unreadable: i18n.translate('xpack.alertzero.trails.graph.reason.evidenceUnreadable', {
     defaultMessage: 'The evidence could not be read',
   }),
+  investigation_details_unreadable: i18n.translate(
+    'xpack.alertzero.trails.graph.reason.investigationDetailsUnreadable',
+    { defaultMessage: "The investigation's details could not be read." }
+  ),
+  investigation_details_not_loaded: i18n.translate(
+    'xpack.alertzero.trails.graph.reason.investigationDetailsNotLoaded',
+    {
+      defaultMessage:
+        'The details of this investigation were not loaded: only the first investigations of a trail are read.',
+    }
+  ),
 } as const;
 
 /** The reason of an unavailable node as a sentence; a code this UI does not know is shown raw. */
@@ -538,6 +549,19 @@ export const getGraphDurationLabel = (durationMs: number): string => {
 export const GRAPH_PANEL_CLOSE_LABEL = i18n.translate('xpack.alertzero.trails.graph.panel.close', {
   defaultMessage: 'Close',
 });
+
+/** The accessible name of the details button in the header of a card that opens a panel. */
+export const getGraphPanelCueLabel = (title: string): string =>
+  i18n.translate('xpack.alertzero.trails.graph.panel.cueLabel', {
+    defaultMessage: 'Show details of {title}',
+    values: { title },
+  });
+
+/** The tooltip of the details button of a card. */
+export const GRAPH_PANEL_CUE_TOOLTIP = i18n.translate(
+  'xpack.alertzero.trails.graph.panel.cueTooltip',
+  { defaultMessage: 'Show details' }
+);
 
 /** Switches the flyout from the graph to the Summary tab, which words the same facts. */
 export const GRAPH_PANEL_READ_IN_SUMMARY = i18n.translate(

@@ -31,6 +31,7 @@ import type { AlertGroup, TrailAlertInput } from './group_alerts';
 import { countEarlierAttempts, groupAlerts, parseAlertTags } from './group_alerts';
 import { isKnownProposalStatus, proposalOutcome } from './outcome';
 import type { EvidenceRecord } from './readers/evidence_reader';
+import type { InvestigationDetails } from './readers/investigation_details_reader';
 
 export interface ProposalSummary {
   id: string;
@@ -55,6 +56,12 @@ export type InvestigationRecord =
       title?: string;
       investigationStatus?: string;
       workflowExecutionIds: string[];
+      /** The stored `metadata.summary`, cut to its bound. */
+      summary?: string;
+      /** The conversation's `updated_at` (ISO). */
+      updatedAt?: string;
+      /** The entities and activity read from the conversation; absent when they were not read. */
+      details?: InvestigationDetails;
     }
   | { status: 'unavailable'; reason: TrailNodeUnavailableReasonCode };
 
@@ -198,6 +205,33 @@ const unavailable = (
   unavailableReason,
   unavailableDetail: detail?.slice(0, TRAIL_NODE_UNAVAILABLE_DETAIL_MAX_LENGTH),
 });
+
+/**
+ * What an ok Investigation record adds to its node: the stored summary and update time, and the
+ * entities and activity of its conversation when they were read (each only when there is something
+ * to show), or why they are absent. A key with nothing behind it is not written.
+ */
+const investigationDetailsOf = (
+  record: Extract<InvestigationRecord, { status: 'ok' }>
+): Partial<
+  Pick<
+    Extract<TrailNode, { type: 'investigation' }>['details'],
+    'summary' | 'updatedAt' | 'entities' | 'activity' | 'detailsUnavailableReason'
+  >
+> => {
+  const { summary, updatedAt, details } = record;
+  return {
+    ...(summary === undefined ? {} : { summary }),
+    ...(updatedAt === undefined ? {} : { updatedAt }),
+    ...(details?.status === 'unavailable' ? { detailsUnavailableReason: details.reason } : {}),
+    ...(details?.status === 'ok' && details.entities.length > 0
+      ? { entities: details.entities }
+      : {}),
+    ...(details?.status === 'ok' && details.eventCount > 0
+      ? { activity: { eventCount: details.eventCount, events: details.events } }
+      : {}),
+  };
+};
 
 const rangeOf = (values: number[]): { min?: number; max?: number } =>
   values.length === 0 ? {} : { min: Math.min(...values), max: Math.max(...values) };
@@ -648,6 +682,7 @@ export const buildTrail = (source: TrailSource): Trail => {
         conversationId: investigationId,
         alertCount: alertCountByInvestigation.get(investigationId) ?? group.alerts.length,
         investigationStatus: record?.status === 'ok' ? record.investigationStatus : undefined,
+        ...(record?.status === 'ok' ? investigationDetailsOf(record) : {}),
       },
     });
   };

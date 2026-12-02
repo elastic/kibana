@@ -6,7 +6,7 @@
  */
 
 import type { Trail, TrailNode, TrailResolution } from '@kbn/alertzero-common';
-import type { MetadataFieldValue } from '@kbn/agent-builder-common';
+import type { ConversationWithPermissions, MetadataFieldValue } from '@kbn/agent-builder-common';
 import { ProposalLookupTruncatedError } from '@kbn/proposals-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { WorkflowStepExecutionDto } from '@kbn/workflows';
@@ -30,10 +30,16 @@ import {
 } from './__fixtures__/proposal_creation_fixtures';
 import { resolveTrail } from './resolve_trail';
 import { readEvidence } from './readers/evidence_reader';
+import { readInvestigationDetails } from './readers/investigation_details_reader';
 
 jest.mock('./readers/evidence_reader', () => {
   const actual = jest.requireActual('./readers/evidence_reader');
   return { ...actual, readEvidence: jest.fn(actual.readEvidence) };
+});
+
+jest.mock('./readers/investigation_details_reader', () => {
+  const actual = jest.requireActual('./readers/investigation_details_reader');
+  return { ...actual, readInvestigationDetails: jest.fn(actual.readInvestigationDetails) };
 });
 
 const MINTED_TAGS = ['az:false_positive', 'az:proposal:p1', 'az:triage_investigation:conv-1'];
@@ -1057,6 +1063,189 @@ describe('resolveTrail', () => {
       await expect(resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps)).rejects.toThrow(
         'boom'
       );
+    });
+  });
+  describe('the Investigation details', () => {
+    beforeEach(() => {
+      jest.mocked(readInvestigationDetails).mockClear();
+    });
+
+    const SUMMARY = 'Both alerts come from one host and one admin tool.';
+    const summarized = (id: string): FakeDepsOptions['conversations'] => [
+      conversationRecord(id, {
+        title: 'Closure proposal investigation',
+        updated_at: '2026-11-30T12:00:00.000Z',
+        metadata: { status: 'open', workflow_execution_ids: ['batch-1'], summary: SUMMARY },
+      }),
+    ];
+
+    /** The conversation as the client returns it; the JSON round trip keeps the event literals as plain data. */
+    const conversationWithEvents = (): ConversationWithPermissions =>
+      JSON.parse(
+        JSON.stringify({
+          ...conversationRecord('conv-1'),
+          rounds: [],
+          attachments: [],
+          events: [
+            {
+              id: 'event-1',
+              type: 'user_message',
+              created_at: '2026-11-30T11:00:00.000Z',
+              actor: { type: 'user', id: 'u1', username: 'analyst', full_name: 'Ana Analyst' },
+              data: { message: 'Checked the host.' },
+            },
+          ],
+        })
+      );
+
+    it('reads the details once, with the ids of the Investigations that were read, after they were', async () => {
+      const fake = createFakeTrailDeps(mintedScenario());
+
+      await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps);
+
+      expect(readInvestigationDetails).toHaveBeenCalledTimes(1);
+      expect(readInvestigationDetails).toHaveBeenCalledWith(
+        fake.deps.conversations,
+        ['conv-1'],
+        fake.deps.logger
+      );
+      const [bulkGetOrder] = fake.conversations.bulkGet.mock.invocationCallOrder;
+      const [detailsOrder] = jest.mocked(readInvestigationDetails).mock.invocationCallOrder;
+      expect(bulkGetOrder).toBeLessThan(detailsOrder);
+    });
+
+    it('puts the summary, the update time and the activity on the node', async () => {
+      const fake = createFakeTrailDeps(mintedScenario({ conversations: summarized('conv-1') }));
+      fake.conversations.get.mockResolvedValue(conversationWithEvents());
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      const { details } = onlyNode(trail, 'investigation');
+      expect(details.summary).toBe(SUMMARY);
+      expect(details.updatedAt).toBe('2026-11-30T12:00:00.000Z');
+      expect(details.activity).toEqual({
+        eventCount: 1,
+        events: [
+          {
+            id: 'event-1',
+            kind: 'message',
+            time: '2026-11-30T11:00:00.000Z',
+            author: 'Ana Analyst',
+            text: 'Checked the host.',
+          },
+        ],
+      });
+      expect('entities' in details).toBe(false);
+      expect('detailsUnavailableReason' in details).toBe(false);
+    });
+
+    it('a conversation with only its creation event has no activity and no entities', async () => {
+      const fake = createFakeTrailDeps(mintedScenario({ conversations: summarized('conv-1') }));
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      const { details } = onlyNode(trail, 'investigation');
+      expect('activity' in details).toBe(false);
+      expect('entities' in details).toBe(false);
+    });
+
+    it('a viewer who may not get the conversation still sees status and summary, with the unreadable reason', async () => {
+      const fake = createFakeTrailDeps(mintedScenario({ conversations: summarized('conv-1') }));
+      fake.conversations.get.mockRejectedValue(
+        Object.assign(new Error('forbidden'), { statusCode: 403 })
+      );
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      const node = onlyNode(trail, 'investigation');
+      expect(node.status).toBe('completed');
+      expect(node.details.investigationStatus).toBe('open');
+      expect(node.details.summary).toBe(SUMMARY);
+      expect(node.details.detailsUnavailableReason).toBe('investigation_details_unreadable');
+      expect('entities' in node.details).toBe(false);
+      expect('activity' in node.details).toBe(false);
+      expect(onlyNode(trail, 'review').status).toBe('in_progress');
+    });
+
+    it('a readInvestigationDetails that throws never fails the trail: each id is unreadable and the throw is logged', async () => {
+      const fake = createFakeTrailDeps(mintedScenario({ conversations: summarized('conv-1') }));
+      jest.mocked(readInvestigationDetails).mockRejectedValueOnce(new Error('details boom'));
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      const node = onlyNode(trail, 'investigation');
+      expect(node.status).toBe('completed');
+      expect(node.details.summary).toBe(SUMMARY);
+      expect(node.details.detailsUnavailableReason).toBe('investigation_details_unreadable');
+      expect(fake.deps.logger.warn).toHaveBeenCalledWith(expect.stringContaining('details boom'));
+      expect(onlyNode(trail, 'proposal').status).toBe('in_progress');
+      expect(onlyNode(trail, 'review').status).toBe('in_progress');
+    });
+
+    it('does not pass an Investigation that could not be read, and reads no details when none was', async () => {
+      const fake = createFakeTrailDeps(mintedScenario({ conversations: [] }));
+
+      const trail = trailOf(await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps));
+
+      expect(readInvestigationDetails).not.toHaveBeenCalled();
+      expect(fake.conversations.get).not.toHaveBeenCalled();
+      const { details, unavailableReason } = onlyNode(trail, 'investigation');
+      expect(unavailableReason).toBe('investigation_not_found');
+      expect('detailsUnavailableReason' in details).toBe(false);
+    });
+
+    it('passes only the ok Investigations when one of two could not be read', async () => {
+      const tags = ['az:false_positive', 'az:triage_investigation:conv-2'];
+      const fake = createFakeTrailDeps(
+        mintedScenario({
+          alerts: [
+            alertDoc('a1', { tags: MINTED_TAGS }),
+            alertDoc('a2', { tags, severity: 'low' }),
+          ],
+          conversations: summarized('conv-1'),
+        })
+      );
+
+      await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps);
+
+      expect(fake.conversations.bulkGet).toHaveBeenCalledWith(['conv-1', 'conv-2']);
+      expect(readInvestigationDetails).toHaveBeenCalledTimes(1);
+      expect(jest.mocked(readInvestigationDetails).mock.calls[0][1]).toEqual(['conv-1']);
+      expect(fake.conversations.get).toHaveBeenCalledTimes(1);
+      expect(fake.conversations.get).toHaveBeenCalledWith('conv-1');
+    });
+
+    it('reads an Investigation shared by alerts and the proposal once', async () => {
+      const fake = createFakeTrailDeps(mintedScenario());
+
+      await resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps);
+
+      expect(jest.mocked(readInvestigationDetails).mock.calls[0][1]).toEqual(['conv-1']);
+      expect(fake.conversations.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the details while the review is read, not after it', async () => {
+      const fake = createFakeTrailDeps(mintedScenario());
+      let releaseReview: () => void = () => undefined;
+      const review = fake.management.getWorkflowExecution.getMockImplementation();
+      fake.management.getWorkflowExecution.mockImplementation(async (id, ...rest) => {
+        if (id === 'review-1') {
+          await new Promise<void>((resolve) => {
+            releaseReview = resolve;
+          });
+        }
+        return review ? review(id, ...rest) : null;
+      });
+
+      const pending = resolveTrail({ batchExecutionId: 'batch-1' }, fake.deps);
+      for (let turn = 0; turn < 50 && fake.conversations.get.mock.calls.length === 0; turn++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      // The review read has not returned, and the Investigation was read in full all the same.
+      expect(fake.conversations.get).toHaveBeenCalledTimes(1);
+
+      releaseReview();
+      expect(onlyNode(trailOf(await pending), 'review').status).toBe('in_progress');
     });
   });
 });

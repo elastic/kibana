@@ -15,13 +15,23 @@ import {
   TRAIL_EVIDENCE_BOUNDS,
   TRAIL_EVIDENCE_FIELDS,
   TRAIL_EXECUTION_TEXT_MAX_LENGTH,
+  TRAIL_INVESTIGATION_BOUNDS,
   TRAIL_NODE_UNAVAILABLE_DETAIL_MAX_LENGTH,
   TRAIL_NODE_UNAVAILABLE_REASONS,
   TRAIL_RANGES,
   buildTrailAlertUrl,
   buildTrailBatchUrl,
 } from '..';
-import type { TrailEdgeKind, TrailEvidenceAlert, TrailLinkKind } from '..';
+import type {
+  Trail,
+  TrailEdgeKind,
+  TrailEvidenceAlert,
+  TrailInvestigationEvent,
+  TrailInvestigationEventKind,
+  TrailLinkKind,
+  TrailNode,
+  TrailNodeUnavailableReasonCode,
+} from '..';
 
 describe('trail constants', () => {
   it('builds url-encoded batch and alert urls', () => {
@@ -91,6 +101,8 @@ describe('trail node unavailable reasons', () => {
       'evidence_not_found',
       'evidence_not_recorded',
       'evidence_unreadable',
+      'investigation_details_not_loaded',
+      'investigation_details_unreadable',
       'investigation_not_found',
       'investigation_not_loaded',
       'investigation_unreadable',
@@ -106,6 +118,24 @@ describe('trail node unavailable reasons', () => {
     ]);
     expect(new Set(codes).size).toBe(codes.length);
     codes.forEach((code) => expect(code).toMatch(/^[a-z]+(_[a-z]+)*$/));
+  });
+
+  it('has the two investigation details codes under their camelCase keys', () => {
+    expect(TRAIL_NODE_UNAVAILABLE_REASONS.investigationDetailsUnreadable).toBe(
+      'investigation_details_unreadable'
+    );
+    expect(TRAIL_NODE_UNAVAILABLE_REASONS.investigationDetailsNotLoaded).toBe(
+      'investigation_details_not_loaded'
+    );
+  });
+
+  it('accepts the two investigation details codes as reason codes', () => {
+    const codes: TrailNodeUnavailableReasonCode[] = [
+      'investigation_details_unreadable',
+      'investigation_details_not_loaded',
+    ];
+
+    expect(codes).toHaveLength(2);
   });
 
   it('bounds the detail to 64 characters', () => {
@@ -151,5 +181,75 @@ describe('trail evidence', () => {
     const alert: TrailEvidenceAlert = { alertId: 'a1', fields: [] };
 
     expect(alert).toEqual({ alertId: 'a1', fields: [] });
+  });
+});
+
+describe('trail investigation', () => {
+  it('pins the bounds', () => {
+    expect({ ...TRAIL_INVESTIGATION_BOUNDS }).toEqual({
+      maxInvestigations: 10,
+      maxSummaryLength: 600,
+      maxEntities: 10,
+      maxEvents: 20,
+      maxEventTextLength: 200,
+      maxToolNames: 5,
+    });
+  });
+
+  const kinds: TrailInvestigationEventKind[] = ['message', 'agent_round', 'attachment'];
+  const events: TrailInvestigationEvent[] = [
+    { id: 'e1', kind: 'message', time: '2026-12-01T10:00:00.000Z', author: 'Ana', text: 'Hello' },
+    {
+      id: 'e2',
+      kind: 'agent_round',
+      time: '2026-12-01T10:01:00.000Z',
+      text: 'Done',
+      tools: ['search', 'lookup'],
+    },
+    {
+      id: 'e3',
+      kind: 'attachment',
+      time: '2026-12-01T10:02:00.000Z',
+      text: 'The notes',
+      attachmentType: 'text',
+    },
+  ];
+  const investigation: TrailNode = {
+    id: 'investigation:c1',
+    type: 'investigation',
+    status: 'completed',
+    title: 'Investigation',
+    details: {
+      conversationId: 'c1',
+      alertCount: 2,
+      investigationStatus: 'open',
+      summary: 'What was found.',
+      updatedAt: '2026-12-01T10:03:00.000Z',
+      entities: [{ id: 'host-1', name: 'web-1', type: 'host' }, { id: 'user-1' }],
+      activity: { eventCount: 3, events },
+      detailsUnavailableReason: 'investigation_details_unreadable',
+    },
+  };
+
+  it('has the three event kinds the node carries', () => {
+    expect(events.map(({ kind }) => kind)).toEqual(kinds);
+  });
+
+  it('keeps every new investigation field through a JSON round-trip', () => {
+    const trail: Trail = { batchExecutionId: 'b1', nodes: [investigation], edges: [] };
+
+    expect(JSON.parse(JSON.stringify(trail))).toEqual(trail);
+  });
+
+  it('allows an investigation node with none of the new fields', () => {
+    const bare: TrailNode = {
+      id: 'investigation:c2',
+      type: 'investigation',
+      status: 'completed',
+      title: 'Investigation',
+      details: { conversationId: 'c2', alertCount: 1 },
+    };
+
+    expect(bare.details).toEqual({ conversationId: 'c2', alertCount: 1 });
   });
 });

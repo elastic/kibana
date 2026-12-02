@@ -7,7 +7,10 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { ConversationPublicClient } from '@kbn/agent-builder-server';
-import type { ConversationWithoutRoundsWithPermissions } from '@kbn/agent-builder-common';
+import type {
+  ConversationWithPermissions,
+  ConversationWithoutRoundsWithPermissions,
+} from '@kbn/agent-builder-common';
 import { ALERTZERO_FLOOR_ALERT_TRIAGE_BATCH_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
@@ -168,7 +171,10 @@ export const conversationRecord = (
   ...overrides,
 });
 
-/** A conversations client over in-memory records; `get` and `bulkGet` are `jest.fn`s. */
+/**
+ * A conversations client over in-memory records; `get` and `bulkGet` are `jest.fn`s. `get` returns
+ * the record as a conversation with no rounds, attachments or events, and rejects for an unknown id.
+ */
 export const createFakeConversations = (
   records: ConversationWithoutRoundsWithPermissions[] = []
 ) => {
@@ -176,7 +182,11 @@ export const createFakeConversations = (
   const unused = () => jest.fn(() => Promise.reject(new Error('not faked')));
 
   const faked = {
-    get: unused(),
+    get: jest.fn(async (id: string): Promise<ConversationWithPermissions> => {
+      const record = byId.get(id);
+      if (!record) throw new Error(`conversation ${id} is not faked`);
+      return { ...record, rounds: [], attachments: [], events: [] };
+    }),
     list: unused(),
     delete: unused(),
     search: unused(),

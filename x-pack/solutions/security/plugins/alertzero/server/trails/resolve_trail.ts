@@ -12,6 +12,7 @@ import type { TrailResolution } from '@kbn/alertzero-common';
 import type { Proposal } from '@kbn/proposals-common';
 import type { WatchWorkflowsManagementClient } from '../services/watches/watch_workflows_management_client';
 import type {
+  InvestigationRecord,
   ProposalCreationRecord,
   ProposalRecord,
   ReviewRecord,
@@ -27,6 +28,8 @@ import { classifiedAlertIds } from './readers/classify_output';
 import { readInvestigations } from './readers/conversations_reader';
 import type { EvidenceRecord } from './readers/evidence_reader';
 import { readEvidence } from './readers/evidence_reader';
+import type { InvestigationDetails } from './readers/investigation_details_reader';
+import { readInvestigationDetails } from './readers/investigation_details_reader';
 import {
   BatchExecutionForbiddenError,
   readBatchRun,
@@ -113,6 +116,59 @@ const readEvidenceSafely = async (
     );
     return { status: 'unavailable', reason: TRAIL_NODE_UNAVAILABLE_REASONS.evidenceUnreadable };
   }
+};
+
+/**
+ * `readInvestigationDetails` does not throw; if it ever does, each Investigation keeps its status and
+ * summary and only its entities and activity are absent.
+ */
+const readInvestigationDetailsSafely = async (
+  conversations: ConversationPublicClient,
+  ids: string[],
+  logger: Logger
+): Promise<Map<string, InvestigationDetails>> => {
+  try {
+    return await readInvestigationDetails(conversations, ids, logger);
+  } catch (error) {
+    logger.warn(`Trail: could not read the details of ${ids.length} Investigation(s): ${error}`);
+    return new Map(
+      ids.map((id): [string, InvestigationDetails] => [
+        id,
+        {
+          status: 'unavailable',
+          reason: TRAIL_NODE_UNAVAILABLE_REASONS.investigationDetailsUnreadable,
+        },
+      ])
+    );
+  }
+};
+
+/**
+ * The Investigations of a trail, each with its entities and activity: the bulk read first, then one
+ * read of the conversations that could be read (none, when none could). An Investigation that could
+ * not be read is passed on as it is, so its node stays unavailable.
+ */
+const readInvestigationsWithDetails = async (
+  conversations: ConversationPublicClient,
+  ids: string[],
+  logger: Logger
+): Promise<Map<string, InvestigationRecord>> => {
+  const records = await readInvestigations(conversations, ids, logger);
+  const okIds = [...records].flatMap(([id, record]) => (record.status === 'ok' ? [id] : []));
+  if (okIds.length === 0) return records;
+
+  const details = await readInvestigationDetailsSafely(conversations, okIds, logger);
+  return new Map(
+    [...records].map(([id, record]): [string, InvestigationRecord] => {
+      const recordDetails = details.get(id);
+      return [
+        id,
+        record.status === 'ok' && recordDetails !== undefined
+          ? { ...record, details: recordDetails }
+          : record,
+      ];
+    })
+  );
 };
 
 /** Puts each alert's parsed verdict on it; an alert the step did not list gets none. */
@@ -218,7 +274,7 @@ export const resolveTrail = async (
   );
 
   const [investigations, reviews] = await Promise.all([
-    readInvestigations(conversations, investigationIds, logger),
+    readInvestigationsWithDetails(conversations, investigationIds, logger),
     readReviews(reviewExecutionIds, readerDeps),
   ]);
 

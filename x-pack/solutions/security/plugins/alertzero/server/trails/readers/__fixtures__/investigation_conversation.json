@@ -1,0 +1,219 @@
+{
+  "id": "b5f5fbcd-2b1f-405d-8dae-7d032598ce4b",
+  "title": "Alert Triage — gcp processes",
+  "created_at": "2026-11-30T15:29:05.353Z",
+  "updated_at": "2026-11-30T15:29:39.384Z",
+  "metadata": {
+    "status": "open",
+    "description": "Closure proposal for 2 alerts from rule \"gcp processes\" (85341252-d449-4548-b24e-f3606f07d4f9).",
+    "workflow_execution_ids": [
+      "6621e532-10f6-404a-aff0-5c7e1de3ab07"
+    ],
+    "summary": "The `gcp processes` alerts matched a routine health check by the liveness-probe account: `/bin/sh -c cat /healthz`. Triage classified the alerts as false positives and proposed closing two alerts. A human decision is required."
+  },
+  "attachments": [
+    {
+      "id": "3051df75-b2a4-463b-8f01-f0bc9fc60053",
+      "type": "security.alerts",
+      "versions": [
+        {
+          "version": 1,
+          "data": {
+            "tags": [
+              "az:triage_investigation:b5f5fbcd-2b1f-405d-8dae-7d032598ce4b"
+            ]
+          },
+          "created_at": "2026-11-30T15:29:05.755Z",
+          "content_hash": "267f460a",
+          "estimated_tokens": 19
+        }
+      ],
+      "current_version": 1,
+      "active": true,
+      "description": "Alerts in this Investigation",
+      "readonly": true
+    },
+    {
+      "id": "e775c36865be4d8732713abe8a18e74edcc27de2447ffdd772eac280790a6526",
+      "type": "investigation_impact",
+      "versions": [
+        {
+          "version": 1,
+          "data": {
+            "id": "e775c36865be4d8732713abe8a18e74edcc27de2447ffdd772eac280790a6526",
+            "spaceId": "default",
+            "conversationId": "b5f5fbcd-2b1f-405d-8dae-7d032598ce4b",
+            "entities": [
+              {
+                "id": "host:gke-prod-cluster-billing-api-7f3a",
+                "name": "gke-prod-cluster-billing-api-7f3a",
+                "type": "host"
+              },
+              {
+                "id": "user:liveness-probe@prod-billing-project.iam.gserviceaccount.com",
+                "name": "liveness-probe@prod-billing-project.iam.gserviceaccount.com",
+                "type": "user"
+              }
+            ],
+            "createdAt": "2026-11-30T15:29:07.420Z",
+            "updatedAt": "2026-11-30T15:29:07.420Z"
+          },
+          "created_at": "2026-11-30T15:29:07.760Z",
+          "content_hash": "-39086bb0",
+          "estimated_tokens": 126
+        }
+      ],
+      "current_version": 1,
+      "active": true,
+      "hidden": true,
+      "readonly": true,
+      "origin": "e775c36865be4d8732713abe8a18e74edcc27de2447ffdd772eac280790a6526",
+      "origin_snapshot_at": "2026-11-30T15:29:07.760Z"
+    },
+    {
+      "id": "7d269a65-829d-4595-9b6e-45d13589b7c1",
+      "type": "platform.proposal",
+      "versions": [
+        {
+          "version": 1,
+          "data": {
+            "proposalId": "ed77554c-05e9-5c08-beda-f3fdd44a2b68",
+            "title": "Close 2 alerts on gke-prod-cluster-billing-api-7f3a (liveness-probe@prod-billing-project.i...) as false positive"
+          },
+          "created_at": "2026-11-30T15:29:20.270Z",
+          "content_hash": "1d5db2f6",
+          "estimated_tokens": 44
+        }
+      ],
+      "current_version": 1,
+      "active": true,
+      "readonly": true,
+      "origin": "ed77554c-05e9-5c08-beda-f3fdd44a2b68",
+      "origin_snapshot_at": "2026-11-30T15:29:20.270Z"
+    }
+  ],
+  "events": [
+    {
+      "id": "2a539b80-874b-4f26-82aa-d90eb71da37b",
+      "type": "conversation_created",
+      "data": {
+        "agent_id": "elastic-ai-agent",
+        "access_mode": "public",
+        "template_id": "investigation"
+      },
+      "actor": {
+        "type": "user",
+        "id": "service_account:kibana/alertzero_alert_triage",
+        "username": "kibana/alertzero_alert_triage",
+        "principal_type": "service_account"
+      },
+      "created_at": "2026-11-30T15:29:05.353Z"
+    },
+    {
+      "actor": {
+        "type": "user",
+        "id": "service_account:kibana/alertzero_alert_triage",
+        "username": "kibana/alertzero_alert_triage",
+        "principal_type": "service_account"
+      },
+      "created_at": "2026-11-30T15:29:05.755Z",
+      "id": "6492a5e0-8643-4599-a33f-2c76dc3319ba",
+      "type": "attachment_added",
+      "data": {
+        "attachment_id": "3051df75-b2a4-463b-8f01-f0bc9fc60053",
+        "attachment_type": "security.alerts",
+        "source": "workflow",
+        "format": 2,
+        "description": "Alerts in this Investigation",
+        "current_version": 1,
+        "render_inline": false
+      }
+    },
+    {
+      "id": "e683ab30-ee51-4094-b97f-938428bdc266",
+      "type": "user_message",
+      "created_at": "2026-11-30T15:29:06.378Z",
+      "actor": {
+        "type": "user",
+        "id": "service_account:kibana/alertzero_alert_triage",
+        "username": "kibana/alertzero_alert_triage",
+        "full_name": "Alert Triage worker",
+        "principal_type": "service_account"
+      },
+      "data": {
+        "message": "Proposing to close **2 alerts** out of 4 analyzed from rule **gcp processes** as false positives.\n\nVerdicts across the batch: 4 false positive, 0 true positive, 0 inconclusive.\n\nEvery one was classified as a false positive with confidence of at least 0.5, and they share one pattern.\n\n**Why:** Gate D: the liveness-probe account runs a routine /bin/sh -c cat /healthz check.\n\n[View all alerts of this proposal](/s/default/app/security/alerts?filters=!(('%24state':(store:appState),meta:(alias:!n,disabled:!f,key:kibana.alert.workflow_tags,negate:!f,params:(query:'az:proposal:ed77554c-05e9-5c08-beda-f3fdd44a2b68'),type:phrase),query:(match_phrase:(kibana.alert.workflow_tags:'az:proposal:ed77554c-05e9-5c08-beda-f3fdd44a2b68'))))&timerange=(global:(linkTo:!(),timerange:(from:'2026-11-02T15:29:01.201Z',kind:absolute,to:'2026-12-03T15:29:01.201Z')),timeline:(linkTo:!(),timerange:(from:'2026-11-02T15:29:01.201Z',kind:absolute,to:'2026-12-03T15:29:01.201Z')))&pageFilters=!((display_settings:(hide_action_bar:!f),exclude:!f,exists_selected:!f,field_name:kibana.alert.workflow_status,selected_options:!(open,acknowledged,in-progress,closed),title:Status)))\n\nIf more alerts match this pattern while the proposal is open, they are added here and noted in a separate message.\n\n\n\n[View execution](http://localhost:5603/oiz/app/workflows/system-security-floor-alert-triage-batch?executionId=6621e532-10f6-404a-aff0-5c7e1de3ab07&tab=executions)"
+      }
+    },
+    {
+      "actor": {
+        "type": "user",
+        "id": "service_account:kibana/alertzero_alert_triage",
+        "username": "kibana/alertzero_alert_triage",
+        "principal_type": "service_account"
+      },
+      "created_at": "2026-11-30T15:29:07.760Z",
+      "id": "3ef7b1f8-4adb-4e67-ac41-eda1aed0aa4b",
+      "type": "attachment_added",
+      "data": {
+        "attachment_id": "e775c36865be4d8732713abe8a18e74edcc27de2447ffdd772eac280790a6526",
+        "attachment_type": "investigation_impact",
+        "source": "server_api",
+        "format": 2,
+        "hidden": true,
+        "current_version": 1,
+        "render_inline": false
+      }
+    },
+    {
+      "id": "68a0b6a2-526b-44c9-ad1f-6759146f2943",
+      "type": "user_message",
+      "created_at": "2026-11-30T15:29:11.711Z",
+      "actor": {
+        "type": "user",
+        "id": "service_account:kibana/alertzero_alert_triage",
+        "username": "kibana/alertzero_alert_triage",
+        "full_name": "Alert Triage worker",
+        "principal_type": "service_account"
+      },
+      "data": {
+        "message": "Closure of 2 alerts classified as false positive at or above the 0.5 confidence floor was handed to the closure review. Autonomy level: manual. A human decision is required. This Investigation is closed when it is decided."
+      }
+    },
+    {
+      "actor": {
+        "type": "user",
+        "id": "service_account:kibana/alertzero_alert_triage",
+        "username": "kibana/alertzero_alert_triage",
+        "principal_type": "service_account"
+      },
+      "created_at": "2026-11-30T15:29:20.271Z",
+      "id": "1fda1f32-c1f5-4366-8794-6ea5c6798b94",
+      "type": "attachment_added",
+      "data": {
+        "attachment_id": "7d269a65-829d-4595-9b6e-45d13589b7c1",
+        "attachment_type": "platform.proposal",
+        "source": "server_api",
+        "format": 2,
+        "current_version": 1,
+        "render_inline": true
+      }
+    },
+    {
+      "id": "2c9bb324-8d43-4340-85fd-052d0961a494",
+      "type": "metadata_updated",
+      "data": {
+        "changed_fields": [
+          "summary"
+        ],
+        "template_id": "investigation",
+        "template_version": 5
+      },
+      "actor": {
+        "type": "user",
+        "id": "u_demo_user_0",
+        "username": "test_user"
+      },
+      "created_at": "2026-11-30T15:29:39.380Z"
+    }
+  ]
+}

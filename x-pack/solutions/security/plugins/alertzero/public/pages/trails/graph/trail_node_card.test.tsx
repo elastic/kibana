@@ -277,6 +277,11 @@ describe('trail_node_card', () => {
       ['evidence_not_recorded', 'No evidence is recorded for this run'],
       ['evidence_not_found', 'The evidence was not found or you cannot access it'],
       ['evidence_unreadable', 'The evidence could not be read'],
+      ['investigation_details_unreadable', "The investigation's details could not be read."],
+      [
+        'investigation_details_not_loaded',
+        'The details of this investigation were not loaded: only the first investigations of a trail are read.',
+      ],
     ])('maps %s to its sentence', (code, sentence) => {
       expect(showsReason(code)).toHaveTextContent(sentence);
     });

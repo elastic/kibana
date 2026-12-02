@@ -76,6 +76,8 @@ export const TRAIL_NODE_UNAVAILABLE_REASONS = {
   evidenceNotRecorded: 'evidence_not_recorded',
   evidenceNotFound: 'evidence_not_found',
   evidenceUnreadable: 'evidence_unreadable',
+  investigationDetailsUnreadable: 'investigation_details_unreadable',
+  investigationDetailsNotLoaded: 'investigation_details_not_loaded',
 } as const;
 export type TrailNodeUnavailableReasonCode =
   (typeof TRAIL_NODE_UNAVAILABLE_REASONS)[keyof typeof TRAIL_NODE_UNAVAILABLE_REASONS];
@@ -89,6 +91,24 @@ export interface TrailEvidenceAlert {
   fields: Array<{ key: string; value: string }>;
   relatedCount?: number;
   relatedSummary?: string;
+}
+
+/** What an event of an Investigation's conversation is: a message, a round of the agent or an attachment. */
+export type TrailInvestigationEventKind = 'message' | 'agent_round' | 'attachment';
+
+/** One event of an Investigation's conversation; all text is plain text from the conversation, cut to a bound. */
+export interface TrailInvestigationEvent {
+  id: string;
+  kind: TrailInvestigationEventKind;
+  /** When the event was recorded (ISO). */
+  time: string;
+  /** The display name of who wrote a `message`. */
+  author?: string;
+  /** The first line of the recorded text. */
+  text?: string;
+  /** The names of the tools an `agent_round` called. */
+  tools?: string[];
+  attachmentType?: string;
 }
 
 interface TrailNodeBase {
@@ -186,7 +206,20 @@ export type TrailNode =
     })
   | (TrailNodeBase & {
       type: 'investigation';
-      details: { conversationId: string; alertCount: number; investigationStatus?: string };
+      details: {
+        conversationId: string;
+        alertCount: number;
+        investigationStatus?: string;
+        /** The model-written summary stored on the conversation, cut; absent until one is stored. */
+        summary?: string;
+        /** The conversation's last update (`updated_at`, ISO), whatever changed it; not when the summary was written. */
+        updatedAt?: string;
+        entities?: Array<{ id: string; name?: string; type?: string }>;
+        /** The conversation's events: `eventCount` in total, `events` the latest ones, oldest first. */
+        activity?: { eventCount: number; events: TrailInvestigationEvent[] };
+        /** Why `entities` and `activity` are absent when the conversation could not be read in full. */
+        detailsUnavailableReason?: TrailNodeUnavailableReasonCode;
+      };
     })
   | (TrailNodeBase & {
       type: 'proposal';

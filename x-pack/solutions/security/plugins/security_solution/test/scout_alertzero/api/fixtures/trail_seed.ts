@@ -580,9 +580,30 @@ export const seedPendingProposal = async (
   });
 };
 
+/** What `createInvestigation` writes into the conversation, for a suite to assert on. */
+export const SEEDED_INVESTIGATION_SUMMARY =
+  'Both alerts come from the liveness probe checking the health endpoint.';
+export const SEEDED_INVESTIGATION_NOTE = 'Checked the probe account against the health endpoint.';
+export const SEEDED_INVESTIGATION_ATTACHMENT_DESCRIPTION = 'Runbook snippet for the probe';
+/** The entities of the hidden `investigation_impact` attachment, in the order they are written. */
+export const SEEDED_INVESTIGATION_ENTITIES = [
+  {
+    id: 'host:gke-prod-cluster-billing-api-7f3a',
+    name: 'gke-prod-cluster-billing-api-7f3a',
+    type: 'host',
+  },
+  { id: 'user:liveness-probe', name: 'liveness-probe', type: 'user' },
+] as const;
+/** The events a trail counts: the note and the visible attachment (the creation event is not one). */
+export const SEEDED_INVESTIGATION_EVENT_COUNT = 2;
+
 /**
  * A real Investigation conversation, made by the `ai.conversation.create` step the triage batch
- * uses. Returns its id and the id of the throwaway workflow that made it, so a suite can delete it.
+ * uses, then given what a trail reads from it with the real `ai.conversation.add_user_message` and
+ * `ai.attachment.add` steps: a note, a visible attachment, the hidden `investigation_impact`
+ * attachment that lists the affected entities (its data is validated by the type, so it carries
+ * the id, space, conversation and creation time the impact tool writes), and a stored `summary`.
+ * Returns its id and the id of the throwaway workflow that made it, so a suite can delete it.
  */
 export const createInvestigation = async ({
   kbnClient,
@@ -595,6 +616,7 @@ export const createInvestigation = async ({
   headers: Record<string, string>;
   spaceId: string;
 }): Promise<{ conversationId: string; workflowId: string }> => {
+  const impactAttachmentId = `impact-${randomUUID()}`;
   const yaml = `name: trails scout investigation ${randomUUID().slice(0, 8)}
 enabled: true
 triggers:
@@ -610,6 +632,38 @@ steps:
       metadata:
         status: open
         description: Seeded by the trails Scout suite
+        summary: "${SEEDED_INVESTIGATION_SUMMARY}"
+  - name: add_note
+    type: ai.conversation.add_user_message
+    with:
+      conversation_id: "{{ steps.make_investigation.output.conversation_id }}"
+      message: "${SEEDED_INVESTIGATION_NOTE}"
+  - name: add_attachment
+    type: ai.attachment.add
+    with:
+      conversation_id: "{{ steps.make_investigation.output.conversation_id }}"
+      type: text
+      render_inline: false
+      description: "${SEEDED_INVESTIGATION_ATTACHMENT_DESCRIPTION}"
+      data:
+        content: Reset the probe account before retrying.
+  - name: add_impact
+    type: ai.attachment.add
+    with:
+      conversation_id: "{{ steps.make_investigation.output.conversation_id }}"
+      id: ${impactAttachmentId}
+      type: investigation_impact
+      hidden: true
+      data:
+        id: ${impactAttachmentId}
+        spaceId: ${spaceId}
+        conversationId: "{{ steps.make_investigation.output.conversation_id }}"
+        createdAt: "${new Date().toISOString()}"
+        entities:
+${SEEDED_INVESTIGATION_ENTITIES.map(
+  ({ id, name, type }) =>
+    `          - id: "${id}"\n            name: "${name}"\n            type: ${type}`
+).join('\n')}
 `;
   const workflow = await kbnClient.request<{ id: string }>({
     method: 'POST',
