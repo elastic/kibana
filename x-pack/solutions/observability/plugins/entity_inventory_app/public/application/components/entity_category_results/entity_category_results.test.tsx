@@ -35,7 +35,7 @@ import {
   getEmptyWithFailuresTitle,
   getTypeNotAvailableTitle,
 } from '../entity_states/translations';
-import { getSourceErrorText } from '../entity_section/translations';
+import { getUnsupportedMetricText } from '../entity_section/translations';
 
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
 jest.setTimeout(30_000);
@@ -105,7 +105,7 @@ describe('EntityCategoryResults', () => {
     );
     expect(screen.queryByTestId('entityInventoryTableLoading')).not.toBeInTheDocument();
     expect(screen.queryByTestId('entityInventoryTruncationCallout')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('entityInventorySourceErrorsIndicator')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('entityInventoryListWarningsIndicator')).not.toBeInTheDocument();
   });
 
   it('shows a spinner and no section while the types load', async () => {
@@ -211,23 +211,64 @@ describe('EntityCategoryResults', () => {
     });
   });
 
-  describe('source errors', () => {
-    const getScenarioErrors = (scenario: FixtureScenario) =>
-      buildScenarioListResponse('host', scenario)?.errors ?? [];
+  describe('list warnings', () => {
+    const getTooltipProblems = async (section: HTMLElement) => {
+      fireEvent.mouseOver(within(section).getByTestId('entityInventoryListWarningsIndicator'));
+      const tooltip = await screen.findByRole('tooltip');
+      return within(tooltip)
+        .getAllByRole('listitem')
+        .map(({ textContent }) => textContent);
+    };
 
-    it('keeps the table and lists the failed sources in the tooltip of an indicator in the section header', async () => {
+    it('keeps the table and lists the failed probes, then the partial and failed queries, in the tooltip of an indicator in the section header', async () => {
       renderScenario('withDiagnostics');
 
       const section = await screen.findByTestId('entityInventoryTypeSection');
       expect(await within(section).findByTestId('entityInventoryTable')).toBeInTheDocument();
-      fireEvent.mouseOver(within(section).getByTestId('entityInventorySourceErrorsIndicator'));
+
+      expect(await getTooltipProblems(section)).toEqual([
+        'metrics-hostmetricsreceiver.otel-*: timeout: the query did not complete in time',
+        'metrics-system.*-*: partial result: some shards or clusters did not answer, so rows may be missing',
+      ]);
+    });
+
+    it('lists a partial probe, and the partial result before the error of the same query', async () => {
+      renderScenario('partialSources');
+
+      const section = await screen.findByTestId('entityInventoryTypeSection');
+      expect(await within(section).findByTestId('entityInventoryTable')).toBeInTheDocument();
+
+      expect(await getTooltipProblems(section)).toEqual([
+        'metrics-system.*-*: partial result: some shards or clusters did not answer, so rows may be missing',
+        'metrics-hostmetricsreceiver.otel-*: partial result: some shards or clusters did not answer, so rows may be missing',
+        'metrics-hostmetricsreceiver.otel-*: no readable index behind the pattern maps @timestamp',
+      ]);
+    });
+
+    it('lists a failed query with its HTTP status', async () => {
+      renderScenario('allSourcesFailed');
+
+      const section = await screen.findByTestId('entityInventoryTypeSection');
+      await within(section).findByTestId('entityInventoryTableEmpty');
+
+      expect(await getTooltipProblems(section)).toEqual([
+        'metrics-hostmetricsreceiver.otel-*: timeout: the query did not complete in time',
+        'metrics-system.*-* (403): security_exception: action [indices:data/read/esql] is unauthorized',
+      ]);
+    });
+
+    it('lists unsupported metrics in the same section-header warning tooltip', async () => {
+      renderScenario('withUnsupportedMetrics');
+
+      const section = await screen.findByTestId('entityInventoryTypeSection');
+      expect(await within(section).findByTestId('entityInventoryTable')).toBeInTheDocument();
+      fireEvent.mouseOver(within(section).getByTestId('entityInventoryListWarningsIndicator'));
 
       const tooltip = await screen.findByRole('tooltip');
-      const errors = getScenarioErrors('withDiagnostics');
-      expect(errors.length).toBeGreaterThan(0);
-      errors.forEach((sourceError) =>
-        expect(tooltip).toHaveTextContent(getSourceErrorText(sourceError))
-      );
+      const unsupported =
+        buildScenarioListResponse('host', 'withUnsupportedMetrics')?.unsupportedMetrics ?? [];
+      expect(unsupported).toHaveLength(1);
+      expect(tooltip).toHaveTextContent(getUnsupportedMetricText(unsupported[0]));
     });
 
     it('never shows the unavailable columns of the response', async () => {
@@ -245,7 +286,7 @@ describe('EntityCategoryResults', () => {
       renderScenario('normal');
 
       expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();
-      expect(screen.queryByTestId('entityInventorySourceErrorsIndicator')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('entityInventoryListWarningsIndicator')).not.toBeInTheDocument();
     });
   });
 
@@ -265,7 +306,7 @@ describe('EntityCategoryResults', () => {
     expect(empty).toHaveTextContent(getEmptyWithFailuresTitle(HOST_TYPE_FIXTURE.name));
     expect(empty).toHaveTextContent(EMPTY_WITH_FAILURES_BODY);
     expect(empty).not.toHaveTextContent(EMPTY_BODY);
-    expect(screen.getByTestId('entityInventorySourceErrorsIndicator')).toBeInTheDocument();
+    expect(screen.getByTestId('entityInventoryListWarningsIndicator')).toBeInTheDocument();
     expect(screen.queryByTestId('entityInventoryTruncationCallout')).not.toBeInTheDocument();
   });
 
@@ -427,13 +468,13 @@ describe('EntityCategoryResults', () => {
       .mockRejectedValueOnce(new Error('Request failed'));
     renderResults({ ...diagnosticsClient, getEntities });
     expect(await screen.findByTestId('entityInventoryTypeSectionCount')).toBeInTheDocument();
-    expect(screen.getByTestId('entityInventorySourceErrorsIndicator')).toBeInTheDocument();
+    expect(screen.getByTestId('entityInventoryListWarningsIndicator')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: NEW_RANGE_LABEL }));
 
     expect(await screen.findByTestId('entityInventoryTableError')).toBeInTheDocument();
     expect(screen.queryByTestId('entityInventoryTypeSectionCount')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('entityInventorySourceErrorsIndicator')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('entityInventoryListWarningsIndicator')).not.toBeInTheDocument();
   });
 
   it('shows the table skeleton, not the previous rows, while a retry after a failed reload loads', async () => {
@@ -497,7 +538,7 @@ describe('EntityCategoryResults', () => {
       const fixtureClient = createFixtureEntityInventoryApiClient();
       const getTypes = jest.fn(fixtureClient.getTypes);
       const getEntities = jest.fn(fixtureClient.getEntities);
-      renderResults({ getTypes, getEntities }, null);
+      renderResults({ ...fixtureClient, getTypes, getEntities }, null);
       await waitFor(() => expect(screen.getAllByTestId('entityInventoryTable')).toHaveLength(2));
 
       fireEvent.click(screen.getByRole('button', { name: NEW_RANGE_LABEL }));
@@ -539,7 +580,7 @@ describe('EntityCategoryResults', () => {
         .fn(fixtureClient.getTypes)
         .mockRejectedValueOnce(new Error('Types failed'));
       const getEntities = jest.fn(fixtureClient.getEntities);
-      renderResults({ getTypes, getEntities });
+      renderResults({ ...fixtureClient, getTypes, getEntities });
 
       expect(await screen.findByTestId('entityInventoryTableError')).toHaveTextContent(
         'Types failed'

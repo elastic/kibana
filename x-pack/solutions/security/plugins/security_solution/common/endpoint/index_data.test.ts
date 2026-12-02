@@ -38,7 +38,7 @@ const logger = {
   error: jest.fn(),
 } as unknown as ToolingLog;
 
-const runIndexHostsAndAlerts = (fleet: boolean) =>
+const runIndexHostsAndAlerts = (fleet: boolean, waitUntilTransformed?: boolean) =>
   indexHostsAndAlerts(
     client,
     kbnClient,
@@ -58,7 +58,9 @@ const runIndexHostsAndAlerts = (fleet: boolean) =>
     undefined,
     undefined,
     false,
-    logger
+    logger,
+    undefined,
+    waitUntilTransformed
   );
 
 describe('indexHostsAndAlerts', () => {
@@ -125,5 +127,45 @@ describe('indexHostsAndAlerts', () => {
     expect(jest.mocked(deleteIndexedEndpointHosts).mock.invocationCallOrder[0]).toBeLessThan(
       invocationCallOrder[1]
     );
+  });
+
+  describe('when host seeding succeeds', () => {
+    beforeEach(() => {
+      jest.mocked(indexEndpointHostDocs).mockResolvedValue({
+        hosts: [],
+        agents: [{ agent: { id: 'agent-1' } }],
+      } as unknown as IndexedHostsResponse);
+    });
+
+    it('leaves the metadata transforms untouched when `waitUntilTransformed` is false', async () => {
+      await runIndexHostsAndAlerts(true, false);
+
+      expect(indexEndpointHostDocs).toHaveBeenCalledTimes(1);
+      expect(waitForMetadataTransformsReady).not.toHaveBeenCalled();
+      expect(stopMetadataTransforms).not.toHaveBeenCalled();
+      expect(startMetadataTransforms).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['omitted', undefined],
+      ['true', true],
+    ])(
+      'waits for, stops and restarts the metadata transforms when `waitUntilTransformed` is %s',
+      async (_label, waitUntilTransformed) => {
+        await runIndexHostsAndAlerts(true, waitUntilTransformed);
+
+        expect(waitForMetadataTransformsReady).toHaveBeenCalledWith(client, packageVersion);
+        expect(stopMetadataTransforms).toHaveBeenCalledWith(client, packageVersion);
+        expect(startMetadataTransforms).toHaveBeenCalledWith(client, ['agent-1'], packageVersion);
+      }
+    );
+
+    it('does not touch the metadata transforms without fleet, regardless of the flag', async () => {
+      await runIndexHostsAndAlerts(false);
+
+      expect(waitForMetadataTransformsReady).not.toHaveBeenCalled();
+      expect(stopMetadataTransforms).not.toHaveBeenCalled();
+      expect(startMetadataTransforms).not.toHaveBeenCalled();
+    });
   });
 });
