@@ -9,6 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { MAX_AI_INDEX_AUTOMATIONS } from '../../common/constants';
+import { encodeAfter } from '../dreaming/session_transcripts';
 import { createSpaceDslFilter } from '../utils/space_filter';
 import { AiIndexService } from './service';
 import {
@@ -991,6 +992,31 @@ describe('AiIndexService', () => {
         ).resolves.toEqual({ from: cursor.from, after: cursor.after });
 
         expect(storageClient.index).not.toHaveBeenCalled();
+      });
+
+      it('orders transcript tie-breakers by session id then event id, not by their JSON text', async () => {
+        const saved = {
+          from: cursor.from,
+          after: encodeAfter({ sessionId: 's', eventId: 'e-5' }),
+          date_saved: cursor.date_saved,
+        };
+        mockSearchHits(storedHit({ ...aiIndexDocument, dreaming_cursors: { transcripts: saved } }));
+
+        // Session 's!' sorts after 's', though its JSON text sorts before.
+        await service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'transcripts', {
+          from: cursor.from,
+          after: encodeAfter({ sessionId: 's!', eventId: 'e-1' }),
+        });
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
+
+        // The same session orders by event id.
+        await expect(
+          service.setDreamingCursor('customer_support', DEFAULT_SPACE, 'transcripts', {
+            from: cursor.from,
+            after: encodeAfter({ sessionId: 's', eventId: 'e-1' }),
+          })
+        ).resolves.toEqual({ from: cursor.from, after: saved.after });
+        expect(storageClient.index).toHaveBeenCalledTimes(1);
       });
 
       it('moves a cursor forward, within a time by tie-breaker', async () => {

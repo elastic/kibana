@@ -24,6 +24,7 @@ import type {
 } from '../../common/http_api/ai_indices';
 import type { AiIndexDreamingConfig } from '../../common/dreaming';
 import type { DreamingCursorSource } from '../../common/step_types/dreaming_cursor';
+import { decodeAfter } from '../dreaming/session_transcripts';
 import { isIndexPattern } from '../../common/ai_index_dest';
 import { AI_INDEX_ID_PATTERN } from '../../common/validation';
 import { createSpaceDslFilter } from '../utils/space_filter';
@@ -97,13 +98,43 @@ const withoutIgnoredProperties = ({
   ...properties
 }: AiIndexProperties): AiIndexProperties => properties;
 
+/**
+ * Whether a tie-breaker sorts before another within one time: memory ids as text, transcript
+ * events by session id then event id, as the reader orders them. One that cannot be decoded is
+ * not taken to be behind.
+ */
+const isAfterBehind = (
+  source: DreamingCursorSource,
+  after: string | undefined,
+  other: string | undefined
+): boolean => {
+  if (source !== 'transcripts') {
+    return (after ?? '') < (other ?? '');
+  }
+  if (!other) {
+    return false;
+  }
+  if (!after) {
+    return true;
+  }
+  const position = decodeAfter(after);
+  const otherPosition = decodeAfter(other);
+  if (!position || !otherPosition) {
+    return false;
+  }
+  return position.sessionId !== otherPosition.sessionId
+    ? position.sessionId < otherPosition.sessionId
+    : position.eventId < otherPosition.eventId;
+};
+
 /** Whether a cursor reads from before another: by time, then by tie-breaker within a time. */
 const isCursorBehind = (
+  source: DreamingCursorSource,
   cursor: { from: string; after?: string },
   other: { from: string; after?: string }
 ): boolean => {
   const byTime = Date.parse(cursor.from) - Date.parse(other.from);
-  return byTime !== 0 ? byTime < 0 : (cursor.after ?? '') < (other.after ?? '');
+  return byTime !== 0 ? byTime < 0 : isAfterBehind(source, cursor.after, other.after);
 };
 
 const keptFields = (
@@ -405,7 +436,7 @@ export class AiIndexService {
           from: cursor.from,
           ...(cursor.after !== undefined && cursor.after !== '' && { after: cursor.after }),
         };
-        if (kept && isCursorBehind(next, kept)) {
+        if (kept && isCursorBehind(source, next, kept)) {
           return { from: kept.from, ...(kept.after !== undefined && { after: kept.after }) };
         }
         await this.writeDocument(
