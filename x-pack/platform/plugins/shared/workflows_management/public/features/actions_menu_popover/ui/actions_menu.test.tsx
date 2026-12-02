@@ -9,6 +9,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ActionsMenu } from './actions_menu';
+import { triggerSchemas } from '../../../trigger_schemas';
+import { getActionOptions } from '../lib/get_action_options';
 import type { ActionGroup, ActionOption, ActionOptionData } from '../types';
 
 jest.mock('../../../hooks/use_kibana');
@@ -68,6 +70,13 @@ jest.mock('../lib/get_action_options', () => ({
     flatten(options);
     return flat;
   }),
+}));
+
+jest.mock('../../../trigger_schemas', () => ({
+  triggerSchemas: {
+    getTriggerSchemaOptions: jest.fn(() => ({ includePageTrigger: false })),
+    getTriggerDefinitions: jest.fn(() => []),
+  },
 }));
 
 jest.mock('../../../shared/ui/step_icons/step_icon', () => ({
@@ -372,6 +381,47 @@ describe('ActionsMenu', () => {
       expect(getKeyboardActiveLabel()).toBeNull();
       expect(searchInput.value).toBe('tr');
       expect(searchInput.selectionStart).toBe(1);
+    });
+  });
+
+  describe('page trigger', () => {
+    const { getActionOptions: getRealActionOptions } = jest.requireActual<
+      typeof import('../lib/get_action_options')
+    >('../lib/get_action_options');
+
+    beforeEach(() => {
+      (getActionOptions as jest.Mock).mockImplementation(getRealActionOptions);
+    });
+
+    afterEach(() => {
+      (getActionOptions as jest.Mock).mockImplementation(() => mockOptions);
+    });
+
+    const openTriggers = () => {
+      fireEvent.click(screen.getByText('Choose which event starts a workflow.'));
+    };
+
+    it('lists Page under Triggers with pages on', () => {
+      (triggerSchemas.getTriggerSchemaOptions as jest.Mock).mockReturnValue({
+        includePageTrigger: true,
+      });
+      renderComponent();
+      openTriggers();
+      expect(
+        screen.getByText('Trigger - When someone submits a form at a shareable URL')
+      ).toBeInTheDocument();
+    });
+
+    it('does not list Page with pages off', () => {
+      (triggerSchemas.getTriggerSchemaOptions as jest.Mock).mockReturnValue({
+        includePageTrigger: false,
+      });
+      renderComponent();
+      openTriggers();
+      expect(screen.getByText('Trigger - Manually start from the UI')).toBeInTheDocument();
+      expect(
+        screen.queryByText('Trigger - When someone submits a form at a shareable URL')
+      ).not.toBeInTheDocument();
     });
   });
 });

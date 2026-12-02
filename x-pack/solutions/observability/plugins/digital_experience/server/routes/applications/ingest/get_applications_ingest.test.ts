@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { HistogramBuckets } from '../../../../common/types/applications';
 import type { IndexSize } from './estimate';
 import type { IngestSource, OverTimeBucket } from './get_applications_ingest';

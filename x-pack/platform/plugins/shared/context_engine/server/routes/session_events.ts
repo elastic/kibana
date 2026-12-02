@@ -27,7 +27,7 @@ import { validateAiIndexId, validateDate, validateNonBlank } from '../../common/
 import type { SessionMemoryClient } from '../session_memory_client/client';
 import { formatEsError } from '../utils/format_es_error';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
-import { MEMORY_WRITE_SECURITY, toMemoryWriteErrorResponse } from './memory_write';
+import { MEMORY_WRITE_SECURITY, toMemoryErrorResponse } from './memory_write';
 import { errorResponseSchema } from './schemas/ai_indices_schema';
 
 const idSchema = (description: string) =>
@@ -308,7 +308,7 @@ export const registerSessionEventsRoutes = ({
               body: { message: formatEsError(error) },
             });
           }
-          return toMemoryWriteErrorResponse(error, response);
+          return toMemoryErrorResponse(error, response);
         }
       }
     );

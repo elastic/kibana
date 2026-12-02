@@ -38,6 +38,7 @@ import {
   createToolEventEmitter,
   createToolProvider,
   createSkillsService,
+  createToolScope,
 } from './utils';
 import { toolConfirmationId, createToolConfirmationPrompt } from './utils/prompts';
 import { enforceResultSizeLimit } from './utils/enforce_result_size_limit';
@@ -348,6 +349,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
       runner: manager.getRunner(),
     }),
     toolManager,
+    toolScope: createToolScope({ toolManager }),
     events: createToolEventEmitter({ eventHandler: onEvent, context: manager.context }),
     runContext: manager.context,
     executionMode: manager.deps.executionMode,
