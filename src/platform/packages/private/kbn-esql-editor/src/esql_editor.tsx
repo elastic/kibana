@@ -50,6 +50,7 @@ import { useLookupIndexCommand } from './lookup_join';
 import { useCommentToEsql, useGhostLineHint, useVisorNlToEsql } from './comment_to_esql';
 import { useSuggestFix } from './suggest_fix/use_suggest_fix';
 import { useEditorAiStyle } from './editor_ai.styles';
+import { useQueryHeat, useQueryHeatStyle } from './query_heat/use_query_heat';
 import { useFieldsBrowser } from './resource_browser/use_fields_browser';
 import { EditorFooter } from './editor_footer';
 import { QuickSearchVisor } from './editor_visor';
@@ -146,6 +147,7 @@ const ESQLEditorInternal = function ESQLEditor({
   hideQuickSearch,
   hasExternalVisor,
   queryStats,
+  commandHeat,
   enableResourceBrowser = false,
   enableCreateView = false,
   onESQLDocsFlyoutVisibilityChanged,
@@ -661,6 +663,7 @@ const ESQLEditorInternal = function ESQLEditor({
   const clearGhostHintRef = useRef<() => void>(() => {});
 
   const editorAiStyle = useEditorAiStyle();
+  const queryHeatStyle = useQueryHeatStyle();
 
   // Accepting an AI review is the user's own run, so both flows below report it as manual.
   const runAcceptedQuery = useCallback(
@@ -756,6 +759,8 @@ const ESQLEditorInternal = function ESQLEditor({
     dismissAllReviews,
   });
 
+  const showHeatOnEditor = useQueryHeat(commandHeat);
+
   const focusEditor = useCallback(() => editorRef.current?.focus(), []);
 
   const visorNlOnSubmit = useCallback(
@@ -844,6 +849,7 @@ const ESQLEditorInternal = function ESQLEditor({
           ${sourcesBadgeStyle}
           ${ghostLineHintStyle}
           ${editorAiStyle}
+          ${queryHeatStyle}
         `}
       />
       {showRunButton ? (
@@ -915,6 +921,7 @@ const ESQLEditorInternal = function ESQLEditor({
                     reportInitLatency();
 
                     editorRef.current = editor;
+                    showHeatOnEditor(editor);
                     const model = editor.getModel();
                     if (model) {
                       editorModel.current = model;

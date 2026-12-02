@@ -1169,7 +1169,7 @@ describe('ProposalsService', () => {
       const storage = createStorage(baseDocument());
       const { service } = createService(storage);
 
-      await service.releaseGate('proposal-1', releaseParams({ interactive: true }));
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
 
       const [[indexArgs]] = storage.index.mock.calls;
       expect(indexArgs.refresh).toBe(true);
@@ -1289,6 +1289,30 @@ describe('ProposalsService', () => {
         { approved: false },
         expect.anything(),
         expect.anything()
+      );
+    });
+
+    it('should not request a fast resume unless the release opts in', async () => {
+      const { service, workflowsApi } = createService(createStorage(baseDocument()));
+
+      await service.releaseGate('proposal-1', releaseParams());
+
+      expect(workflowsApi.resumeWorkflowExecution.mock.calls[0][4]).not.toHaveProperty(
+        'fastResume'
+      );
+    });
+
+    it('should pass a fast resume opt-in to the engine', async () => {
+      const { service, workflowsApi } = createService(createStorage(baseDocument()));
+
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
+
+      expect(workflowsApi.resumeWorkflowExecution).toHaveBeenCalledWith(
+        EXECUTION_ID,
+        SPACE_ID,
+        { approved: true },
+        expect.anything(),
+        expect.objectContaining({ fastResume: true })
       );
     });
 
@@ -4756,7 +4780,7 @@ describe('ProposalsService — gateless proposals', () => {
       const { storage } = createLiveStorage(withAction());
       const { service } = createService(storage);
 
-      await service.releaseGate('proposal-1', releaseParams({ interactive: true }));
+      await service.releaseGate('proposal-1', releaseParams({ fastResume: true }));
 
       const [[markWrite]] = storage.index.mock.calls;
       expect(markWrite.refresh).toBe(true);
@@ -5142,7 +5166,7 @@ describe('ProposalsService — gateless proposals', () => {
       const storage = createStorage(gateless());
       const { service } = createService(storage);
 
-      await service.releaseGate('proposal-1', releaseParams({ approved: true, interactive: true }));
+      await service.releaseGate('proposal-1', releaseParams({ approved: true, fastResume: true }));
 
       const [[writeArgs]] = storage.index.mock.calls;
       expect(writeArgs.refresh).toBe(true);

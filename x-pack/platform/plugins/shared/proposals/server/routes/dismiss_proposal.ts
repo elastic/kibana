@@ -54,7 +54,7 @@ export const registerDismissProposalRoute = ({
             rationale: request.body.rationale,
             spaceId: getSpaceId(request),
             request,
-            interactive: true,
+            fastResume: true,
           });
 
           return response.ok({ body: proposal });

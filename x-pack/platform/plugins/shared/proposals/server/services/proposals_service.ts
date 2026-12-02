@@ -671,7 +671,7 @@ export class ProposalsService {
       rationale,
       spaceId,
       request,
-      interactive,
+      fastResume,
     }: ReleaseGateParams
   ): Promise<Proposal> {
     const stored = await this.load(id, spaceId);
@@ -687,7 +687,7 @@ export class ProposalsService {
           rationale,
           spaceId,
           request,
-          interactive,
+          fastResume,
         });
       }
       return this.decideDirectly(current, {
@@ -695,7 +695,7 @@ export class ProposalsService {
         dismissReason,
         rationale,
         request,
-        interactive,
+        fastResume,
       });
     }
 
@@ -742,12 +742,17 @@ export class ProposalsService {
 
     const released = await this.markReleased(
       proposal,
-      { dismissReason, rationale, interactive },
+      { dismissReason, rationale, fastResume },
       { seqNo, primaryTerm }
     );
 
     try {
-      await this.resumeGate(execution.id, stepExecutionId, { spaceId, request, approved });
+      await this.resumeGate(execution.id, stepExecutionId, {
+        spaceId,
+        request,
+        approved,
+        fastResume,
+      });
     } catch (error) {
       // Only a resume the engine turned away is undone, because it is the one
       // failure that proves the gate will never act on this release. Any other
@@ -790,10 +795,10 @@ export class ProposalsService {
       dismissReason,
       rationale,
       request,
-      interactive,
+      fastResume,
     }: Pick<
       ReleaseGateParams,
-      'approved' | 'dismissReason' | 'rationale' | 'request' | 'interactive'
+      'approved' | 'dismissReason' | 'rationale' | 'request' | 'fastResume'
     >
   ): Promise<Proposal> {
     // Ahead of the write, so a refusal leaves no annotation behind, exactly as
@@ -813,7 +818,7 @@ export class ProposalsService {
         dismissReason,
         rationale,
       },
-      { interactive: interactive === true }
+      { interactive: fastResume === true }
     );
   }
 
@@ -842,8 +847,8 @@ export class ProposalsService {
       rationale,
       spaceId,
       request,
-      interactive,
-    }: Pick<ReleaseGateParams, 'actionInput' | 'rationale' | 'spaceId' | 'request' | 'interactive'>
+      fastResume,
+    }: Pick<ReleaseGateParams, 'actionInput' | 'rationale' | 'spaceId' | 'request' | 'fastResume'>
   ): Promise<Proposal> {
     const { id, actionWorkflowId } = proposal;
     this.assertDecidable(proposal);
@@ -865,7 +870,7 @@ export class ProposalsService {
 
     const released = await this.markReleased(
       proposal,
-      { rationale, interactive },
+      { rationale, fastResume },
       { seqNo, primaryTerm }
     );
 
@@ -1026,8 +1031,8 @@ export class ProposalsService {
     {
       dismissReason,
       rationale,
-      interactive,
-    }: Pick<ReleaseGateParams, 'dismissReason' | 'rationale' | 'interactive'>,
+      fastResume,
+    }: Pick<ReleaseGateParams, 'dismissReason' | 'rationale' | 'fastResume'>,
     { seqNo, primaryTerm }: WriteVersion
   ): Promise<StoredProposal> {
     // Later than any mark a read lifted, even on an instance whose clock is
@@ -1049,7 +1054,7 @@ export class ProposalsService {
       id,
       document,
       { seqNo, primaryTerm },
-      interactive ? { refresh: true } : {}
+      fastResume ? { refresh: true } : {}
     );
 
     return { proposal: released, ...version };
@@ -2131,13 +2136,19 @@ export class ProposalsService {
   private async resumeGate(
     executionId: string,
     stepExecutionId: string,
-    { spaceId, request, approved }: { spaceId: string; request: KibanaRequest; approved: boolean }
+    {
+      spaceId,
+      request,
+      approved,
+      fastResume,
+    }: Pick<ReleaseGateParams, 'spaceId' | 'request' | 'approved' | 'fastResume'>
   ): Promise<void> {
     await this.deps
       .getWorkflowsApi()
       .resumeWorkflowExecution(executionId, spaceId, { approved }, request, {
         channel: PROPOSALS_RESUME_CHANNEL,
         stepExecutionId,
+        ...(fastResume === true ? { fastResume: true } : {}),
       });
   }
 
@@ -2399,12 +2410,13 @@ export interface ReleaseGateParams {
   spaceId: string;
   request: KibanaRequest;
   /**
-   * Set when a person waits on this decision, as on a proposal card, so the writes this call
-   * makes refresh at once. Left unset by a caller that releases many gates together, such as
-   * closing an investigation, so those writes share the next scheduled refresh. The resolve
-   * run's later writes refresh according to the decision's `decisionMode` either way.
+   * Set for a single release a person watches settle, as on a proposal card: the engine
+   * fast-resumes the gate, and the writes this call makes refresh at once. Left unset by a
+   * caller that releases many gates together, such as closing an investigation, so those
+   * writes share the next scheduled refresh. The resolve run's later writes refresh according
+   * to the decision's `decisionMode` either way.
    */
-  interactive?: boolean;
+  fastResume?: boolean;
 }
 
 export interface CloneProposalParams {

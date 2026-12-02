@@ -134,7 +134,7 @@ describe('proposals routes', () => {
       rationale: 'Matches the playbook',
       spaceId: 'default',
       request: expect.anything(),
-      interactive: true,
+      fastResume: true,
     });
     expect(response.ok).toHaveBeenCalled();
   });
@@ -312,7 +312,7 @@ describe('proposals routes', () => {
       rationale: 'Same as yesterday',
       spaceId: 'default',
       request: expect.anything(),
-      interactive: true,
+      fastResume: true,
     });
   });
 
