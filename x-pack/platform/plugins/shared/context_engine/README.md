@@ -554,7 +554,10 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
   save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
   window. A cursor older than `max_hours` (720) moves forward to that age.
 - Each pass of the loop saves the cursor with `context-engine.setDreamingCursor` in its
-  `checkpoint` step, once the page is written. The cursor is where a capped page stopped. When the
+  `checkpoint` step, once the page is written. The cursor is where a capped page stopped, except that
+  memory dreaming, when a capped page ended within 30 seconds of the time it was read (a memory
+  written just before may not be searchable yet), saves the read time minus 30 seconds with no
+  tie-breaker, so a memory that turns up late behind the cursor is read again after a failure. When the
   read was not capped, memory dreaming saves the start time of the run, and transcript dreaming
   saves the end of the read window, which stops short of the events too recent to read, so the
   next run picks those up. A timeout or failure before that step leaves the cursor where it was,

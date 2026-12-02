@@ -25,6 +25,7 @@ consts:
   batch_workflow_id: __BATCH_WORKFLOW_ID__
   drain_budget_seconds: 1440
   batch_size: 100
+  checkpoint_delay_seconds: 30
 outputs:
   - name: memories
     type: number
@@ -142,6 +143,13 @@ steps:
     condition: '${{ variables.resume_after_id != blank and variables.cursor != variables.previous_cursor and inputs.dry_run != true and variables.projected_s < consts.drain_budget_seconds }}'
     max-iterations: 100
     steps:
+      # A memory written just before a read may not be searchable yet: a checkpoint that ends a
+      # page within this delay of the read time stays behind it.
+      - name: read_clock
+        type: data.set
+        with:
+          read_boundary: '${{ "now" | date: "%s" | minus: consts.checkpoint_delay_seconds }}'
+
       - name: read_memories
         type: context-engine.readSessionMemoryBatches
         with:
@@ -201,13 +209,35 @@ steps:
         type: if
         condition: '${{ inputs.dry_run != true and inputs.since == blank }}'
         steps:
-          - name: save_cursor
-            type: context-engine.setDreamingCursor
+          - name: last_position
+            type: data.set
             with:
-              ai_index_id: '{{ consts.ai_index_id }}'
-              source: memories
-              from: '{% if variables.resume_from != blank %}{{ variables.resume_from }}{% else %}{{ execution.startedAt | date: "%Y-%m-%dT%H:%M:%S.%LZ", "UTC" }}{% endif %}'
-              after: '{{ variables.resume_after_id }}'
+              resume_from_s: '${{ variables.resume_from | date: "%s" | plus: 0 }}'
+
+          - name: late_page
+            type: if
+            condition: '${{ variables.resume_after_id != blank and variables.resume_from_s >= variables.read_boundary }}'
+            steps:
+              # With no tie-breaker a read starts after everything saved at the time, so the
+              # cursor goes to a time the page has passed, not the page's last memory.
+              - name: save_boundary
+                type: context-engine.setDreamingCursor
+                with:
+                  ai_index_id: '{{ consts.ai_index_id }}'
+                  source: memories
+                  from: '{{ variables.read_boundary | date: "%Y-%m-%dT%H:%M:%S.000Z", "UTC" }}'
+
+          - name: settled_page
+            type: if
+            condition: '${{ variables.resume_after_id == blank or variables.resume_from_s < variables.read_boundary }}'
+            steps:
+              - name: save_cursor
+                type: context-engine.setDreamingCursor
+                with:
+                  ai_index_id: '{{ consts.ai_index_id }}'
+                  source: memories
+                  from: '{% if variables.resume_from != blank %}{{ variables.resume_from }}{% else %}{{ execution.startedAt | date: "%Y-%m-%dT%H:%M:%S.%LZ", "UTC" }}{% endif %}'
+                  after: '{{ variables.resume_after_id }}'
 
       - name: clock
         type: data.set
