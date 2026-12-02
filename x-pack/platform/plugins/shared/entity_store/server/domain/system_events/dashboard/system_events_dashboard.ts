@@ -21,7 +21,7 @@ import {
 } from './esql_panels';
 
 /** Bump when the dashboard changes. Installed dashboards with a lower version are overwritten. */
-export const SYSTEM_EVENTS_DASHBOARD_VERSION = 2;
+export const SYSTEM_EVENTS_DASHBOARD_VERSION = 3;
 
 // Pin the dashboard SO past the legacy embeddable migrations, as the Agent Builder and
 // inference dashboards do.
