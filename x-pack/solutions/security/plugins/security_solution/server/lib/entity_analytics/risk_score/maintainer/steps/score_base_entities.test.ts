@@ -548,6 +548,7 @@ describe('score_base_entities', () => {
         logger,
         writer: buildWriter(),
         createMissingEntities: false,
+        idBasedRiskScoringEnabled: false,
         ...baseParams,
       });
 
@@ -567,6 +568,7 @@ describe('score_base_entities', () => {
         logger,
         writer: buildWriter(),
         createMissingEntities: false,
+        idBasedRiskScoringEnabled: false,
         ...baseParams,
       });
 
