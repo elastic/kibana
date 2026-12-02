@@ -67,6 +67,26 @@ apiTest.describe('kibana status api', { tag: tags.deploymentAgnostic }, () => {
     expect(typeof body.metrics.concurrent_connections).toBe('number');
   });
 
+  apiTest(
+    'returns at least the overall status level without credentials',
+    async ({ apiClient }) => {
+      const response = await apiClient.get('/api/status', {
+        headers: COMMON_HEADERS,
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(String(response.headers['content-type'])).toMatch(/json/);
+
+      // The route is `authc: optional` on every deployment, so unauthenticated callers such as
+      // k8s probes always get a response: the full payload where `status.allowAnonymous` is on,
+      // the redacted one otherwise.
+      const { body } = response;
+      expect(body.status.overall).toBeDefined();
+      expect(typeof body.status.overall.level).toBe('string');
+    }
+  );
+
   apiTest('returns at least the overall status level to a viewer', async ({ apiClient }) => {
     const response = await apiClient.get('/api/status', {
       headers: {
