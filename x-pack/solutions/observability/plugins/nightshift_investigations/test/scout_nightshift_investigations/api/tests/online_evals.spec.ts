@@ -17,6 +17,7 @@ import {
   apiTest,
   cancelRunsOf,
   cancelScoringRuns,
+  getRunInputs,
   getStepOutput,
   listInvestigationRuns,
   listScoringRuns,
@@ -48,8 +49,12 @@ const NIGHTSHIFT_OPERATOR_ROLE: KibanaRole = {
   ],
 };
 
-const CLASSIFY_STEP = 'classify_for_online_evals';
 const SCORE_STEP = 'score_reference_free';
+/**
+ * The agent's hook starts scoring after the round, not inside the investigation run, so a test that
+ * expects no scoring run waits this long for one to show up.
+ */
+const NO_SCORING_SETTLE_MS = 15_000;
 const REFERENCE_FREE_JUDGE_COUNT = 5;
 /**
  * The stub investigation answers in text and calls no tools, so the tool call health judge has
@@ -90,8 +95,7 @@ apiTest.describe('Nightshift online evals', { tag: tags.stateful.classic }, () =
 
   /**
    * Waits for `count` finished investigation runs and returns the latest. The scoring run is
-   * started from inside the investigation run, so once it has finished, any scoring run it
-   * started is listed.
+   * started by the agent's hook, which can be after the investigation run has finished.
    */
   const waitForInvestigationRun = async (
     kbnClient: KbnClient,
@@ -143,16 +147,21 @@ apiTest.describe('Nightshift online evals', { tag: tags.stateful.classic }, () =
 
       const run = await waitForInvestigationRun(kbnClient, id);
       expect(run.status).toBe('completed');
-      expect(await getStepOutput(kbnClient, run.id, CLASSIFY_STEP)).toMatchObject({
-        should_score: true,
-        round_kind: 'initial',
-      });
 
       const scoringRuns = await waitForFinishedRuns(`scoring runs of ${id}`, () =>
         listScoringRuns(kbnClient, id)
       );
       expect(scoringRuns).toHaveLength(1);
       expect(scoringRuns[0].status).toBe('completed');
+      const inputs = await getRunInputs(kbnClient, scoringRuns[0].id);
+      expect(inputs).toMatchObject({
+        investigation_id: id,
+        round_kind: 'initial',
+        investigation_execution_id: run.id,
+        entry_point: 'start_api',
+      });
+      expect(typeof inputs?.round_id).toBe('string');
+      expect(Number.isNaN(Date.parse(String(inputs?.investigation_started_at)))).toBe(false);
       expect(await getStepOutput(kbnClient, scoringRuns[0].id, SCORE_STEP)).toMatchObject({
         scored: true,
         evaluator_count: REFERENCE_FREE_JUDGE_COUNT,
@@ -174,12 +183,8 @@ apiTest.describe('Nightshift online evals', { tag: tags.stateful.classic }, () =
       expect(await start(apiClient, subjectId)).toBe(id);
       const followUp = await waitForInvestigationRun(kbnClient, id, 2);
       expect(followUp.status).toBe('completed');
-      expect(await getStepOutput(kbnClient, followUp.id, CLASSIFY_STEP)).toMatchObject({
-        should_score: false,
-        round_kind: 'follow_up',
-        skip_reason: 'follow_up_not_scored',
-      });
-      // Only the first round's scoring run.
+      // Only the first round's scoring run, still, once a follow-up's would have shown up.
+      await new Promise((resolve) => setTimeout(resolve, NO_SCORING_SETTLE_MS));
       expect(await listScoringRuns(kbnClient, id)).toHaveLength(1);
     }
   );
@@ -227,10 +232,7 @@ apiTest.describe('Nightshift online evals', { tag: tags.stateful.classic }, () =
 
         const run = await waitForInvestigationRun(kbnClient, id);
         expect(run.status).toBe('completed');
-        expect(await getStepOutput(kbnClient, run.id, CLASSIFY_STEP)).toMatchObject({
-          should_score: false,
-          skip_reason: 'paused',
-        });
+        await new Promise((resolve) => setTimeout(resolve, NO_SCORING_SETTLE_MS));
         expect(await listScoringRuns(kbnClient, id)).toHaveLength(0);
       } finally {
         await setFlags(apiServices, { [NIGHTSHIFT_ONLINE_EVALS_PAUSED_FLAG]: false });

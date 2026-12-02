@@ -31,6 +31,8 @@ interface AgentHookContextBase {
    * registry, since the account holds no access to the agent of its own.
    */
   runAs?: string;
+  /** The workflow run whose `ai.agent` step started this execution. */
+  workflowExecutionId?: string;
 }
 
 export interface BeforeAgentHookContext extends AgentHookContextBase {
@@ -81,11 +83,27 @@ export interface AfterExecutionHookContext extends AgentHookContextBase {
   agentConfiguration: AgentConfiguration;
 }
 
+/** No `abortSignal`: blocking hooks refuse to run once it fires, and an aborted run must be marked. */
+export interface AfterExecutionFailureHookContext extends Omit<
+  AgentHookContextBase,
+  'abortSignal'
+> {
+  error: Error;
+  aborted: boolean;
+  roundId: string;
+  conversationId?: string;
+  conversationAccess: ExecutionConversationAccess;
+  conversationAccessControl?: ConversationAccessControl;
+  connectorId?: string;
+  agentConfiguration: AgentConfiguration;
+}
+
 export interface HookContextByLifecycle {
   [HookLifecycle.beforeAgent]: BeforeAgentHookContext;
   [HookLifecycle.beforeToolCall]: BeforeToolCallHookContext;
   [HookLifecycle.afterToolCall]: AfterToolCallHookContext;
   [HookLifecycle.afterExecution]: AfterExecutionHookContext;
+  [HookLifecycle.afterExecutionFailure]: AfterExecutionFailureHookContext;
 }
 
 export type HookContext<E extends HookLifecycle = HookLifecycle> = HookContextByLifecycle[E];
@@ -105,6 +123,7 @@ export interface HookHandlerResultByLifecycle {
     toolReturn?: RunToolReturn;
   };
   [HookLifecycle.afterExecution]: Record<string, never>;
+  [HookLifecycle.afterExecutionFailure]: Record<string, never>;
 }
 
 export type HookHandlerResult<E extends HookLifecycle = HookLifecycle> =

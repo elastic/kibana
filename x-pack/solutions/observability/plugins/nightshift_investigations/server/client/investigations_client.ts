@@ -28,7 +28,11 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { AgentBuilderPluginStart, ConversationPublicClient } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
-import { isConversationNotFoundError, isZeroModelUsage } from '@kbn/agent-builder-common';
+import {
+  isConversationNotFoundError,
+  isZeroModelUsage,
+  type ConversationRound,
+} from '@kbn/agent-builder-common';
 import type {
   Investigation as SharedInvestigation,
   InvestigationSubject as StoredInvestigationSubject,
@@ -188,7 +192,8 @@ export interface UnsuccessfulInvestigationRun {
 }
 
 /** How an investigation run started, recorded as `inputs.context.entry_point`. */
-export type InvestigationEntryPoint = 'start_api' | 'automation' | 'slack' | 'alert_recovery';
+const INVESTIGATION_ENTRY_POINTS = ['start_api', 'automation', 'slack', 'alert_recovery'] as const;
+export type InvestigationEntryPoint = (typeof INVESTIGATION_ENTRY_POINTS)[number];
 
 const isAlertRecoveredFollowUp = (inputs: Record<string, unknown> | undefined): boolean => {
   const context = inputs?.context;
@@ -1048,6 +1053,29 @@ export class NightshiftInvestigationsClient {
     return this.ensureInvestigationConversation(investigationId, executionId, false, reason);
   }
 
+  async markRoundFailed({
+    investigationId,
+    roundId,
+    reason,
+  }: {
+    investigationId: string;
+    roundId: string;
+    reason: string;
+  }): Promise<void> {
+    const { agentBuilder } = this.requireWriteDeps();
+    const conversations = await agentBuilder.conversations.getScopedClient({
+      request: this.request,
+    });
+    const error = await this.recordInvestigationRunFailure({
+      conversations,
+      conversationId: investigationId,
+      executionId: roundId,
+      reason,
+      eventType: INVESTIGATION_RUN_FAILED_EVENT_TYPE,
+    });
+    if (error) throw error;
+  }
+
   private async ensureInvestigationConversation(
     investigationId: string,
     executionId: string,
@@ -1368,6 +1396,37 @@ export class NightshiftInvestigationsClient {
     return correlationFromContext(inputs?.context);
   }
 
+  async getRunScoringContext(
+    investigationId: string,
+    executionId: string
+  ): Promise<{
+    followUp?: string;
+    entryPoint?: InvestigationEntryPoint;
+    alertRuleType?: string;
+  }> {
+    try {
+      const { inputs } = await this.readInvestigationExecution(investigationId, executionId);
+      const context = isPlainObject(inputs?.context) ? inputs.context : {};
+      const [firstAlert] = Array.isArray(context.alerts) ? context.alerts : [];
+      return {
+        followUp: asString(context.follow_up),
+        entryPoint: INVESTIGATION_ENTRY_POINTS.find(
+          (entryPoint) => entryPoint === context.entry_point
+        ),
+        alertRuleType: asString(
+          isPlainObject(firstAlert) ? firstAlert.rule_type_id : context.alert_rule_type
+        ),
+      };
+    } catch (error) {
+      this.logger.debug(
+        `Could not read the context of run "${executionId}" for scoring: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return {};
+    }
+  }
+
   /**
    * Reports the end of an investigation run with its duration and the token usage of the round
    * it ran. Best-effort: a read that fails leaves its fields off, and nothing here throws.
@@ -1375,7 +1434,8 @@ export class NightshiftInvestigationsClient {
   async reportRunEnded(
     investigationId: string,
     executionId: string,
-    outcome: InvestigationRunOutcome
+    outcome: InvestigationRunOutcome,
+    roundUsage?: ConversationRound['model_usage']
   ): Promise<void> {
     if (!this.telemetry) {
       return;
@@ -1447,10 +1507,12 @@ export class NightshiftInvestigationsClient {
         const round = rounds.find(
           ({ started_at: startedAt }) => Date.parse(startedAt) >= startedAtMs
         );
+        // A round given by the caller has not been saved yet, so it is not in the conversation.
+        const modelUsage = roundUsage ?? round?.model_usage;
         // An interrupted round has unknown usage, which zeros would report as free.
-        if (round && !isZeroModelUsage(round.model_usage)) {
+        if (modelUsage && !isZeroModelUsage(modelUsage)) {
           const usage = new ModelUsageCollector();
-          usage.addRound(round.model_usage);
+          usage.addRound(modelUsage);
           Object.assign(event, usage.summarize());
         }
       } catch (error) {

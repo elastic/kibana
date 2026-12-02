@@ -18,8 +18,13 @@ const SPACE_ID = 'space-1';
 
 const investigation = (
   id: string,
-  metadata: Record<string, MetadataFieldValue> = {}
-): InProgressCandidate => ({ id, metadata: { status: 'open', ...metadata } });
+  metadata: Record<string, MetadataFieldValue> = {},
+  activeExecution?: InProgressCandidate['active_execution']
+): InProgressCandidate => ({
+  id,
+  metadata: { status: 'open', ...metadata },
+  active_execution: activeExecution,
+});
 
 const setup = ({
   statuses = {},
@@ -102,6 +107,24 @@ describe('InProgressResolver', () => {
     expect(countPendingByConversationIds).toHaveBeenCalledWith(['awaiting-decision'], SPACE_ID);
     expect(getWorkflowExecutionStatuses).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['without a workflow run', true],
+    ['without workflows management', false],
+  ])(
+    'counts a round running on the investigation as in progress %s',
+    async (_case, withWorkflowsManagement) => {
+      const { resolver } = setup({ withWorkflowsManagement });
+
+      const ids = await resolver.findInProgressIds(request, SPACE_ID, [
+        investigation('chatting', {}, { execution_id: 'agent-execution-1' }),
+        investigation('closed', { status: 'closed' }, { execution_id: 'agent-execution-2' }),
+        investigation('idle'),
+      ]);
+
+      expect(ids).toEqual(new Set(['chatting']));
+    }
+  );
 
   it('reads each workflow execution once, in a single bulk read', async () => {
     const { resolver, getWorkflowExecutionStatuses } = setup({

@@ -230,6 +230,18 @@ export const getStepOutput = async (
   return data.stepExecutions.find((step) => step.stepId === stepId)?.output;
 };
 
+export const getRunInputs = async (
+  kbnClient: KbnClient,
+  executionId: string
+): Promise<Record<string, unknown> | undefined> => {
+  const { data } = await kbnClient.request<{ context?: { inputs?: Record<string, unknown> } }>({
+    method: 'GET',
+    path: `${WORKFLOWS_PATH}/executions/${executionId}`,
+    headers: WORKFLOWS_HEADERS,
+  });
+  return data.context?.inputs;
+};
+
 /** Cancels every run of the online evals scoring workflow. */
 export const cancelScoringRuns = (kbnClient: KbnClient) =>
   cancelWorkflowRuns(kbnClient, ONLINE_EVALS_WORKFLOW_ID);

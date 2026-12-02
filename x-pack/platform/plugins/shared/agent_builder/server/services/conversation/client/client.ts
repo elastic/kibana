@@ -326,6 +326,7 @@ const CONVERSATION_LIST_SOURCE_FIELDS = [
   'template_id',
   'template_version',
   'metadata',
+  'active_execution',
   'attachments.id',
   'attachments.type',
   'attachments.active',

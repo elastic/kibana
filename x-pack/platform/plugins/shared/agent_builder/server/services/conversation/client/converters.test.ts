@@ -2806,10 +2806,13 @@ describe('conversation model converters', () => {
       expect(toEs(conversation, 'space').active_execution).toBeUndefined();
     });
 
-    it('is not exposed on list rows', () => {
-      expect(
-        fromEsWithoutRounds(documentWith({ active_execution: activeExecution }), requestingUser)
-      ).not.toHaveProperty('active_execution');
+    it.each([
+      ['is held', { active_execution: activeExecution }, activeExecution],
+      ['is not held', {}, undefined],
+    ])('maps active_execution on list rows when it %s', (_case, source, expected) => {
+      expect(fromEsWithoutRounds(documentWith(source), requestingUser).active_execution).toEqual(
+        expected
+      );
     });
 
     it('is kept on responses', () => {

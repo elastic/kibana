@@ -128,6 +128,9 @@ export const fromEsWithoutRounds = (
       : {}),
     ...(document._source.feedback ? { feedback: document._source.feedback } : {}),
     ...(document._source.metadata ? { metadata: document._source.metadata } : {}),
+    ...(document._source.active_execution
+      ? { active_execution: document._source.active_execution }
+      : {}),
     ...(document._source.template_id ? { template_id: document._source.template_id } : {}),
     ...(document._source.template_version !== undefined
       ? { template_version: document._source.template_version }

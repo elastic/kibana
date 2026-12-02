@@ -2,8 +2,8 @@ version: '1'
 name: Nightshift Online Evals
 description: >
   Scores one investigation round with judges and sends the scores to Elastic as telemetry.
-  The investigation workflow starts it after a run that has something to score; customers
-  don't see or store the scores.
+  The investigation agent starts it after a completed round; customers don't see or store
+  the scores.
 enabled: true
 settings:
   timeout: '15m'

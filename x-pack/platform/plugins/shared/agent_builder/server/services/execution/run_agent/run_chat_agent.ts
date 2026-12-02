@@ -143,6 +143,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     renderers,
     conversationClient,
     conversationAccess,
+    workflowExecutionId,
   } = context;
   const storesConversation = conversationAccess === 'readWrite';
 
@@ -273,16 +274,44 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
   // Everything recorded so far came from the incoming message's attachments.
   const chatInputEvents = runAttachmentEvents.drainChatInput();
 
-  const beforeHookResult = await context.hooks.run(HookLifecycle.beforeAgent, {
-    request,
-    abortSignal,
-    nextInput: processedConversation.nextInput,
-    agentId,
-    runAs: context.runAs,
-    conversationId: conversation?.id,
-    conversationAccess,
-    roundExecutionIndex,
-  });
+  // A round that throws, before the stream as well as in it, never reaches `afterExecution`.
+  const failRound = async (error: unknown): Promise<never> => {
+    try {
+      await context.hooks.run(HookLifecycle.afterExecutionFailure, {
+        request,
+        agentId,
+        runAs: context.runAs,
+        workflowExecutionId,
+        error: error instanceof Error ? error : new Error(String(error)),
+        aborted: abortSignal?.aborted === true,
+        roundId,
+        conversationId: conversation?.id,
+        conversationAccess,
+        conversationAccessControl: conversation?.access_control,
+        connectorId: model.connector.connectorId,
+        agentConfiguration,
+      });
+    } catch (hookError) {
+      logger.error(
+        `Failure hooks failed: ${hookError instanceof Error ? hookError.message : String(hookError)}`
+      );
+    }
+    throw error;
+  };
+
+  const beforeHookResult = await context.hooks
+    .run(HookLifecycle.beforeAgent, {
+      request,
+      abortSignal,
+      nextInput: processedConversation.nextInput,
+      agentId,
+      runAs: context.runAs,
+      workflowExecutionId,
+      conversationId: conversation?.id,
+      conversationAccess,
+      roundExecutionIndex,
+    })
+    .catch(failRound);
   processedConversation.nextInput = beforeHookResult.nextInput ?? processedConversation.nextInput;
   if (!pendingTurn && chatInputEvents.length > 0) {
     processedConversation.nextInput = {
@@ -324,7 +353,10 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     }),
     logger: logger.get('cycleHooks'),
   });
-  await cycleHooks.start([], compactionSummary);
+  await cycleHooks.start([], compactionSummary).catch((error) => {
+    cycleHooks.close();
+    return failRound(error);
+  });
 
   // Closed on every exit so a late background append is refused rather than queued for nothing.
   try {
@@ -643,6 +675,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         abortSignal,
         agentId,
         runAs: context.runAs,
+        workflowExecutionId,
         round,
         conversationId: conversation?.id,
         conversationAccess,
@@ -657,6 +690,8 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     return {
       round,
     };
+  } catch (error) {
+    return failRound(error);
   } finally {
     cycleHooks.close();
   }

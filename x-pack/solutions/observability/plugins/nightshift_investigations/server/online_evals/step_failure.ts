@@ -24,7 +24,7 @@ export class OnlineEvalsStepError extends Error {
   }
 }
 
-const getFailureCode = (error: unknown): OnlineEvalsStepFailureCode => {
+export const getFailureCode = (error: unknown): OnlineEvalsStepFailureCode => {
   if (error instanceof OnlineEvalsStepError) {
     return error.code;
   }

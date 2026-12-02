@@ -1118,6 +1118,42 @@ describe('runDefaultAgentMode', () => {
       close.mockRestore();
     });
 
+    it.each([
+      ['the round fails', false, false],
+      ['the round is aborted', true, false],
+      ['a beforeAgent hook throws', false, true],
+    ])(
+      'runs the failure hooks when %s, then rethrows',
+      async (_case, aborted, beforeAgentThrows) => {
+        const { context } = setup();
+        const abortController = new AbortController();
+        if (aborted) abortController.abort();
+        const error = new Error('stream failed');
+        if (beforeAgentThrows) (context.hooks.run as jest.Mock).mockRejectedValueOnce(error);
+        else extractRoundMock.mockRejectedValueOnce(error);
+
+        await expect(
+          runDefaultAgentMode(
+            {
+              nextInput: { message: 'hello' },
+              agentConfiguration: { tools: [] } as any,
+              abortSignal: abortController.signal,
+              agentId: 'agent-1',
+            },
+            context
+          )
+        ).rejects.toBe(error);
+
+        const runMock = context.hooks.run as jest.Mock;
+        expect(runMock).toHaveBeenCalledWith(
+          HookLifecycle.afterExecutionFailure,
+          expect.objectContaining({ agentId: 'agent-1', error, aborted })
+        );
+        expect(runMock).not.toHaveBeenCalledWith(HookLifecycle.afterExecution, expect.anything());
+        expect(runMock.mock.calls.at(-1)?.[1]).not.toHaveProperty('abortSignal');
+      }
+    );
+
     it('also cuts the inherited abort signals for a standalone run', async () => {
       const { context, streamEvents } = setup();
       context.executionMode = AgentExecutionMode.standalone;

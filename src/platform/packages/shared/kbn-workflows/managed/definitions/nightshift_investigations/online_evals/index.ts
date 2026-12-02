@@ -23,7 +23,7 @@ export const NIGHTSHIFT_ONLINE_EVALS_WORKFLOW_ID = 'system-nightshift-online-eva
 export const NIGHTSHIFT_ONLINE_EVALS_WORKFLOW = {
   id: NIGHTSHIFT_ONLINE_EVALS_WORKFLOW_ID,
   pluginId: 'nightshiftInvestigations',
-  version: 1,
+  version: 2,
   billable: false,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'online_evals_workflow.yaml');

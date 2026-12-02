@@ -106,6 +106,8 @@ import { registerInvestigationsWorkflowTriggers } from './workflows/triggers/reg
 import type { NightshiftAgentTypeOptions } from './agents/investigation';
 import { registerInvestigationAgentType } from './agents/investigation';
 import { registerFindingsRecorder } from './findings_recorder';
+import { registerOnlineEvalsHook } from './online_evals/register_online_evals_hook';
+import { registerRoundLifecycleHooks } from './round_lifecycle/register_round_lifecycle_hooks';
 import { createRecorderProposals } from './findings_recorder/proposals_adapter';
 import { createRecorderWorkspace } from './findings_recorder/workspace_tools';
 import { registerDecisionTreeReinforcementAgentType } from './agents/decision_tree_reinforcement';
@@ -474,6 +476,14 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           logger: this.logger.get('findings_recorder'),
         });
       }
+      registerRoundLifecycleHooks({
+        agentBuilder: plugins.agentBuilder,
+        deps: {
+          getInvestigationsClient: (request) => this.getInvestigationsClient(request),
+          getTriggerEmitter,
+          logger: this.logger.get('round_lifecycle'),
+        },
+      });
       plugins.agentBuilder.tools.register(createTimeConverterTool());
       const sandboxToolAvailability = createSandboxToolAvailability({
         getDeps: () => ({ featureFlags: this.featureFlags, security: this.securityStart }),
@@ -592,13 +602,24 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         );
         const isOnlineEvalsPaused = createIsOnlineEvalsPaused(core.getStartServices);
         const shouldIncludeExplanations = createShouldIncludeExplanations(core.getStartServices);
+        if (plugins.agentBuilder) {
+          registerOnlineEvalsHook({
+            agentBuilder: plugins.agentBuilder,
+            deps: {
+              getAgentBuilder: () => this.agentBuilder,
+              getInvestigationsClient: (request) => this.getInvestigationsClient(request),
+              getWorkflowsManagement: () => this.workflowsManagement,
+              getSpaceId: (request) =>
+                this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+              isEvalsAvailable: () => this.evals !== undefined,
+              isPaused: isOnlineEvalsPaused,
+              telemetry,
+              logger: this.logger.get('online_evals'),
+            },
+          });
+        }
         plugins.workflowsExtensions.registerStepDefinition(
-          classifyOnlineEvalsRoundStepDefinition({
-            getAgentBuilder: () => this.agentBuilder,
-            isEvalsAvailable: () => this.evals !== undefined,
-            isPaused: isOnlineEvalsPaused,
-            telemetry,
-          })
+          classifyOnlineEvalsRoundStepDefinition()
         );
         plugins.workflowsExtensions.registerStepDefinition(
           scoreOnlineEvalsRoundStepDefinition({
