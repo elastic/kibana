@@ -17,17 +17,11 @@ import { HookExecutionMode, HookLifecycle } from '@kbn/agent-builder-server';
 import type { AfterExecutionHookContext } from '@kbn/agent-builder-server';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import type { InternalSetupServices, InternalStartServices } from '../../services';
-import { getUserFromRequest } from '../../services/utils';
 import type { RegisterSessionEventsHookDeps } from './register_session_events_hook';
 import { registerSessionEventsHook } from './register_session_events_hook';
 import { roundToSessionEvents } from './round_to_session_events';
 
-jest.mock('../../services/utils', () => ({ getUserFromRequest: jest.fn() }));
-
-const getUserFromRequestMock = jest.mocked(getUserFromRequest);
-
 const CONVERSATION_ID = 'conversation-1';
-const PROFILE_UID = 'u_profile_1';
 
 const round: ConversationRound = {
   id: 'round-1',
@@ -58,35 +52,21 @@ const setup = ({ withContextEngine = true }: { withContextEngine?: boolean } = {
   logger.get.mockReturnValue(hookLogger);
 
   const getSetting = jest.fn().mockResolvedValue(true);
-  const getConversation = jest.fn().mockResolvedValue({});
-  const getScopedClientAsUser = jest.fn().mockResolvedValue({ get: getConversation });
   const saveEvents = jest.fn().mockResolvedValue({ results: [] });
   const getSessionMemoryClient = jest.fn().mockReturnValue({ saveEvents });
 
   const internalServices = {
     uiSettings: { asScopedToClient: () => ({ get: getSetting }) },
     savedObjects: { getScopedClient: jest.fn() },
-    conversations: { getScopedClientAsUser },
   } as unknown as InternalStartServices;
 
-  const coreStart = {
-    security: {},
-    elasticsearch: { client: { asScoped: () => ({ asCurrentUser: {} }) } },
-  };
   const startDeps = withContextEngine ? { contextEngine: { getSessionMemoryClient } } : {};
   const getStartServices = jest
     .fn()
     .mockResolvedValue([
-      coreStart,
+      {},
       startDeps,
     ]) as unknown as RegisterSessionEventsHookDeps['getStartServices'];
-
-  getUserFromRequestMock.mockResolvedValue({
-    id: PROFILE_UID,
-    username: 'chris',
-    type: 'user',
-    isAdmin: false,
-  });
 
   const register = jest.fn();
   registerSessionEventsHook({ hooks: { register } } as unknown as InternalSetupServices, {
@@ -94,16 +74,13 @@ const setup = ({ withContextEngine = true }: { withContextEngine?: boolean } = {
     getInternalServices: () => internalServices,
     getStartServices,
   });
-  const { mode, handler } = register.mock.calls[0][0].hooks[HookLifecycle.afterExecution];
+  const { handler } = register.mock.calls[0][0].hooks[HookLifecycle.afterExecution];
 
   return {
     register,
-    mode,
     handler: handler as (context: AfterExecutionHookContext) => Promise<void>,
     hookLogger,
     getSetting,
-    getConversation,
-    getScopedClientAsUser,
     getSessionMemoryClient,
     saveEvents,
   };
@@ -114,34 +91,37 @@ describe('registerSessionEventsHook', () => {
     jest.clearAllMocks();
   });
 
-  it('registers one non-blocking after-execution hook', () => {
-    const { register, mode } = setup();
+  it('registers one non-blocking after-execution hook that asks for a service account request', () => {
+    const { register } = setup();
 
     expect(register).toHaveBeenCalledTimes(1);
     expect(register.mock.calls[0][0].id).toBe('session-events');
-    expect(mode).toBe(HookExecutionMode.nonBlocking);
+    expect(register.mock.calls[0][0].hooks[HookLifecycle.afterExecution]).toEqual(
+      expect.objectContaining({
+        mode: HookExecutionMode.nonBlocking,
+        requiresServiceAccountRequest: true,
+      })
+    );
   });
 
-  it('saves the round as the request with the conversation and AI indices', async () => {
-    const {
-      handler,
-      saveEvents,
-      getSetting,
-      getScopedClientAsUser,
-      getConversation,
-      getSessionMemoryClient,
-    } = setup();
-    const context = createContext();
+  it('saves a round of a run bound to a service account with the request it is given', async () => {
+    const { handler, saveEvents, getSessionMemoryClient } = setup();
+    const context = createContext({ runAs: 'kibana/ops-agent' });
 
     await handler(context);
 
     expect(getSessionMemoryClient).toHaveBeenCalledWith(context.request);
+    expect(saveEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves the round as the request with the conversation and AI indices', async () => {
+    const { handler, saveEvents, getSetting, getSessionMemoryClient } = setup();
+    const context = createContext();
+
+    await handler(context);
 
     expect(getSetting).toHaveBeenCalledWith(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID);
-    expect(getScopedClientAsUser).toHaveBeenCalledWith(
-      expect.objectContaining({ user: expect.objectContaining({ id: PROFILE_UID }) })
-    );
-    expect(getConversation).toHaveBeenCalledWith(CONVERSATION_ID);
+    expect(getSessionMemoryClient).toHaveBeenCalledWith(context.request);
     expect(saveEvents).toHaveBeenCalledTimes(1);
     expect(saveEvents).toHaveBeenCalledWith({
       sessionId: CONVERSATION_ID,
@@ -150,17 +130,22 @@ describe('registerSessionEventsHook', () => {
     });
   });
 
+  it('saves a round of a conversation that is explicitly private', async () => {
+    const { handler, saveEvents } = setup();
+
+    await handler(
+      createContext({
+        conversationAccessControl: {
+          access_mode: ConversationAccessControlMode.Private,
+          entries: [],
+        },
+      })
+    );
+
+    expect(saveEvents).toHaveBeenCalledTimes(1);
+  });
+
   describe('does not save', () => {
-    it('for a run bound to a service account', async () => {
-      const { handler, saveEvents, getSetting } = setup();
-
-      await handler(createContext({ runAs: 'my-service-account' }));
-
-      expect(getSetting).not.toHaveBeenCalled();
-      expect(getUserFromRequestMock).not.toHaveBeenCalled();
-      expect(saveEvents).not.toHaveBeenCalled();
-    });
-
     it('without a conversation id', async () => {
       const { handler, saveEvents, getSetting } = setup();
 
@@ -207,49 +192,38 @@ describe('registerSessionEventsHook', () => {
 
       await handler(createContext());
 
-      expect(getUserFromRequestMock).not.toHaveBeenCalled();
       expect(saveEvents).not.toHaveBeenCalled();
     });
 
     it('when Context Engine is not available', async () => {
-      const { handler, getConversation } = setup({ withContextEngine: false });
+      const { handler, saveEvents, hookLogger } = setup({ withContextEngine: false });
 
-      await handler(createContext());
+      await expect(handler(createContext())).resolves.toBeUndefined();
 
-      expect(getUserFromRequestMock).not.toHaveBeenCalled();
-      expect(getConversation).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ['a service account', 'service_account:my-account'],
-      ['a user identified by realm', 'realm:["native","native1","chris"]'],
-      ['a user without an id', undefined],
-    ])('for %s', async (_label, id) => {
-      const { handler, saveEvents, getConversation } = setup();
-      getUserFromRequestMock.mockResolvedValue({ id, username: 'chris', isAdmin: false });
-
-      await handler(createContext());
-
-      expect(getConversation).not.toHaveBeenCalled();
       expect(saveEvents).not.toHaveBeenCalled();
+      expect(hookLogger.warn).not.toHaveBeenCalled();
     });
 
     it('when the conversation is shared with everyone', async () => {
-      const { handler, saveEvents, getConversation, hookLogger } = setup();
-      getConversation.mockResolvedValue({
-        access_control: { access_mode: ConversationAccessControlMode.Public, entries: [] },
-      });
+      const { handler, saveEvents, getSetting, hookLogger } = setup();
 
-      await handler(createContext());
+      await handler(
+        createContext({
+          conversationAccessControl: {
+            access_mode: ConversationAccessControlMode.Public,
+            entries: [],
+          },
+        })
+      );
 
-      expect(getConversation).toHaveBeenCalledWith(CONVERSATION_ID);
+      expect(getSetting).not.toHaveBeenCalled();
       expect(saveEvents).not.toHaveBeenCalled();
       expect(hookLogger.warn).not.toHaveBeenCalled();
     });
 
     it('when the conversation is shared with named users', async () => {
-      const { handler, saveEvents, getConversation, hookLogger } = setup();
-      const accessControl: ConversationAccessControl = {
+      const { handler, saveEvents, getSetting, hookLogger } = setup();
+      const conversationAccessControl: ConversationAccessControl = {
         access_mode: ConversationAccessControlMode.Private,
         entries: [
           {
@@ -260,11 +234,10 @@ describe('registerSessionEventsHook', () => {
           },
         ],
       };
-      getConversation.mockResolvedValue({ access_control: accessControl });
 
-      await handler(createContext());
+      await handler(createContext({ conversationAccessControl }));
 
-      expect(getConversation).toHaveBeenCalledWith(CONVERSATION_ID);
+      expect(getSetting).not.toHaveBeenCalled();
       expect(saveEvents).not.toHaveBeenCalled();
       expect(hookLogger.warn).not.toHaveBeenCalled();
     });
@@ -295,18 +268,6 @@ describe('registerSessionEventsHook', () => {
 
       expect(hookLogger.warn).toHaveBeenCalledWith(
         'Failed to save session events for conversation [conversation-1]: data stream missing'
-      );
-    });
-
-    it('logs a warning when the conversation cannot be read', async () => {
-      const { handler, saveEvents, getConversation, hookLogger } = setup();
-      getConversation.mockRejectedValue(new Error('not found'));
-
-      await expect(handler(createContext())).resolves.toBeUndefined();
-
-      expect(saveEvents).not.toHaveBeenCalled();
-      expect(hookLogger.warn).toHaveBeenCalledWith(
-        'Failed to save session events for conversation [conversation-1]: not found'
       );
     });
 

@@ -49,3 +49,12 @@ export const registerMaintenanceStepDefinitions = (
     async () => (await import('./definitions')).recordMaintenanceRunStepDefinition
   );
 };
+
+/** Registers the step of the managed dreaming workflows that loads session transcripts, which the server registers whatever the setting. */
+export const registerSessionTranscriptStepDefinitions = (
+  workflowsExtensions: WorkflowsExtensionsPublicPluginSetup
+): void => {
+  workflowsExtensions.registerStepDefinition(
+    async () => (await import('./definitions')).loadSessionTranscriptsStepDefinition
+  );
+};
