@@ -85,7 +85,7 @@ node scripts/evals start --suite agent-builder --concurrency 8
 
 `--concurrency` (or `EVAL_CONCURRENCY`) sets how many examples each experiment runs at once. It falls back to the `concurrency` passed to `createPlaywrightEvalsConfig`, then 5. A spec that passes its own `concurrency` to `runExperiment` still wins, and the run logs a warning when that overrides the value you asked for. Server-side limits such as Task Manager capacity stay with the suite's Scout config set.
 
-> **Rate limits:** Concurrent LLM calls are roughly workers × concurrency. Connectors such as EIS and OpenRouter enforce requests-per-minute limits, so a high `--concurrency` can cause 429 (rate limit) errors. If they occur, reduce `--concurrency` or set `KBN_EVALS_HTTP_RETRIES` to retry `fetch` requests (off by default).
+> **Rate limits:** Concurrent LLM calls are roughly workers × concurrency. Connectors such as EIS and the LLM Gateway enforce requests-per-minute limits, so a high `--concurrency` can cause 429 (rate limit) errors. If they occur, reduce `--concurrency` or set `KBN_EVALS_HTTP_RETRIES` to retry `fetch` requests (off by default).
 
 #### Advanced options
 
@@ -198,7 +198,7 @@ Add GitHub labels to trigger evals in PR CI:
 | `evals:skip`                  | Skip every suite that [requires an evals decision](#requiring-an-evals-decision-on-prs) |
 | `evals:accept-regression`     | Merge despite a [regression gate](#regression-gate) failure       |
 
-Model groups follow the pattern `eis/<modelId>` for EIS or `openrouter/<provider>-<model>` for OpenRouter.
+Model groups follow the pattern `eis/<modelId>` for EIS or `llm-gateway/<model>` for the LLM Gateway (a `/` in the model name becomes `-`).
 
 A suite whose results are only comparable under one fixed judge (e.g. one scored against a pinned baseline) can set `defaultJudge` to a judge connector id in its `evals.suites.json` entry:
 
@@ -400,7 +400,7 @@ Run a suite on any branch without a PR:
 | Variable                          | Required           | Description                                                                                                  |
 | --------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `EVAL_SUITE_ID`                   | yes                | Suite id from `evals.suites.json`. Comma-separate to run several suites                                      |
-| `EVAL_MODEL_GROUPS`               | yes                | Comma-separated model groups, e.g. `eis/openai-gpt-5.4,openrouter/openai-gpt-5.4`                            |
+| `EVAL_MODEL_GROUPS`               | yes                | Comma-separated model groups, e.g. `eis/openai-gpt-5.4,llm-gateway/gemini-3.7-flash`                         |
 | `EVAL_INCLUDE_EIS_MODELS`         | for `eis/*` models | Set to `1` when using EIS models or an EIS judge                                                             |
 | `EVAL_CONNECTOR_ID`               | no                 | LLM-as-judge connector override                                                                              |
 | `EVAL_SERVER_CONFIG_SET`          | some suites        | From `serverConfigSet` in `evals.suites.json`                                                                |
@@ -734,16 +734,16 @@ Model definitions come from two sources:
     "taskType": "chat_completion",
     "providerConfig": { "model_id": "anthropic-claude-sonnet-4-6" }
   },
-  "openrouter-openai-gpt-4o": {
-    "name": "OpenRouter openai/gpt-4o",
-    "inferenceId": "openrouter-openai-gpt-4o",
+  "llm-gateway-gemini-3-7-flash": {
+    "name": "LLM Gateway gemini-3.7-flash",
+    "inferenceId": "llm-gateway-gemini-3-7-flash",
     "provider": "openai",
     "taskType": "chat_completion",
     "providerConfig": {
-      "model_id": "openai/gpt-4o",
-      "url": "https://openrouter.ai/api/v1/chat/completions"
+      "model_id": "gemini-3.7-flash",
+      "url": "https://llm.idea.elastichosting.ai/v1/chat/completions"
     },
-    "secrets": { "providerSecrets": { "api_key": "<api key>" } }
+    "secrets": { "providerSecrets": { "api_key": "<gateway token>" } }
   }
 }
 ```
@@ -752,35 +752,35 @@ Model definitions come from two sources:
 
 **deprecated `.gen-ai` stack connector**, `.gen-ai` definitions are no longer recognized as LLM definitions.
 
-Preferred replacement: an inference endpoint definition in `KIBANA_TESTING_INFERENCE_ENDPOINTS` (see the `openrouter-openai-gpt-4o` entry above). If you would rather keep the model in `kibana.dev.yml`, use a preconfigured `.inference` stack connector, Kibana creates the underlying endpoint at startup and evals reuses the preconfigured connector:
+Preferred replacement: an inference endpoint definition in `KIBANA_TESTING_INFERENCE_ENDPOINTS` (see the `llm-gateway-gemini-3-7-flash` entry above). If you would rather keep the model in `kibana.dev.yml`, use a preconfigured `.inference` stack connector, Kibana creates the underlying endpoint at startup and evals reuses the preconfigured connector:
 
 ```yaml
 # Before
 xpack.actions.preconfigured:
-  my-gpt:
-    name: My GPT
+  my-haiku:
+    name: My Haiku
     actionTypeId: .gen-ai
     config:
-      apiUrl: https://openrouter.ai/api/v1/chat/completions
-      defaultModel: openai/gpt-4o
+      apiUrl: https://llm.idea.elastichosting.ai/v1/chat/completions
+      defaultModel: gemini-3.7-flash
     secrets:
       apiKey: '<api key>'
 
 # After
 xpack.actions.preconfigured:
-  openrouter-openai-gpt-4o:
-    name: OpenRouter openai/gpt-4o
+  llm-gateway-gemini-3-7-flash:
+    name: LLM Gateway gemini-3.7-flash
     actionTypeId: .inference
     config:
       provider: openai
       taskType: chat_completion
-      inferenceId: openrouter-openai-gpt-4o
+      inferenceId: llm-gateway-gemini-3-7-flash
       providerConfig:
-        model_id: openai/gpt-4o
-        url: https://openrouter.ai/api/v1/chat/completions
+        model_id: gemini-3.7-flash
+        url: https://llm.idea.elastichosting.ai/v1/chat/completions
     secrets:
       providerSecrets:
-        api_key: '<api key>'
+        api_key: '<gateway token>'
 ```
 
 ### Automated label sync
