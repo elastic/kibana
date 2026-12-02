@@ -223,7 +223,8 @@ export class TaskScheduling {
       options?.requestImmediateClaim === true &&
       this.claimNudgeEnabled &&
       normalTask.enabled !== false &&
-      normalTask.runAt == null;
+      normalTask.runAt == null &&
+      normalTask.schedule == null;
 
     const storeOptions = scheduleOptionsToStoreApiKeyOptions(options);
     const saved = await this.store.schedule(

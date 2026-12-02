@@ -867,7 +867,7 @@ export interface ApiKeyOptions {
 export type ScheduleOptions = Record<string, unknown> &
   ApiKeyOptions & {
     /**
-     * Honored by `schedule` (and, through it, `ensureScheduled`) for enabled ad-hoc tasks with no
+     * Honored by `schedule` (and, through it, `ensureScheduled`) for enabled ad-hoc tasks (no recurring `schedule`) with no
      * `runAt`. Requests a best-effort extra claim cycle, same as `runSoon`'s option of the same name.
      */
     requestImmediateClaim?: boolean;

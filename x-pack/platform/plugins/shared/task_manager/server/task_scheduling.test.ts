@@ -224,6 +224,20 @@ describe('TaskScheduling', () => {
       expect(claimNudgeService.notify).not.toHaveBeenCalled();
     });
 
+    test.each([
+      ['interval', { interval: '1m' }],
+      ['rrule', { rrule: { freq: 3 as const, interval: 1, tzid: 'UTC' } }],
+    ])('ignores requestImmediateClaim for a recurring %s schedule', async (_, schedule) => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const task = { taskType: 'foo', params: {}, state: {}, schedule };
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+
+      await taskScheduling.schedule(task, { requestImmediateClaim: true });
+
+      expect(mockTaskStore.schedule).toHaveBeenCalledWith(expect.anything(), undefined);
+      expect(claimNudgeService.notify).not.toHaveBeenCalled();
+    });
+
     test('ignores requestImmediateClaim when the task is disabled', async () => {
       const taskScheduling = new TaskScheduling(taskSchedulingOpts);
       const task = {
