@@ -54,8 +54,7 @@ export const withCrashEventsInRange = (
   const serviceVersion = mobileColumn('serviceVersion');
   const crashRelease = resultColumn('crashRelease');
   const isCrash = resultColumn('isCrash');
-  const inRange = query
-    .pipe`EVAL ${isCrash} = COALESCE(${inValues('eventName', CRASH_EVENTS)}, false)`
+  const inRange = query.pipe`EVAL ${isCrash} = COALESCE(${inValues('eventName', CRASH_EVENTS)}, false)`
     .pipe`WHERE NOT COALESCE(${isCrash} AND ${esql.exp(SENT_LATE)}, false)`
     .pipe`EVAL @timestamp = CASE(${isCrash}, ${esql.exp(CRASH_TIME)}, TO_DATETIME(@timestamp))`
     .pipe`WHERE @timestamp >= TO_DATETIME(${{ range_start: new Date(start).toISOString() }})

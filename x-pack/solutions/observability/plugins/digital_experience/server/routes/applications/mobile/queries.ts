@@ -43,7 +43,9 @@ export const applicationsQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>
  * The newest release of each application on any platform in `range`, over the applications of the
  * `filter` the query is run with.
  */
-export const latestReleasesQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>): ComposerQuery =>
+export const latestReleasesQuery = (
+  range: Pick<CrashEventsRange, 'start' | 'end'>
+): ComposerQuery =>
   withLatestReleases(withCrashEventsInRange(mobileDocuments(), range))
     .pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;
 
