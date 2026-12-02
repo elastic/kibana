@@ -184,24 +184,6 @@ export interface UnsuccessfulInvestigationRun {
 /** How an investigation run started, recorded as `inputs.context.entry_point`. */
 export type InvestigationEntryPoint = 'start_api' | 'automation' | 'slack' | 'alert_recovery';
 
-/**
- * API-started and ensured runs already have conversations, so recovery must not recreate them
- * after deletion.
- */
-const hadInvestigationConversation = ({
-  context,
-  stepExecutions,
-}: WorkflowExecutionDto): boolean => {
-  const inputs = isPlainObject(context) && isPlainObject(context.inputs) ? context.inputs : {};
-  return (
-    (isPlainObject(inputs.context) && typeof inputs.context.is_follow_up === 'boolean') ||
-    (stepExecutions ?? []).some(
-      ({ stepId, status }) =>
-        stepId === 'persist_investigation_started' && status === ExecutionStatus.COMPLETED
-    )
-  );
-};
-
 const isAlertRecoveredFollowUp = (inputs: Record<string, unknown> | undefined): boolean => {
   const context = inputs?.context;
   return isPlainObject(context) && context.follow_up === ALERT_RECOVERED_FOLLOW_UP;
@@ -1088,7 +1070,13 @@ export class NightshiftInvestigationsClient {
     });
     // API-started and ensured runs already have conversations; recovery must not recreate them
     // after deletion. Alert recovery follow-ups also require the conversation to remain open.
-    if (isAlertRecoveredFollowUp(inputs) || (!reopen && hadInvestigationConversation(execution))) {
+    const hadConversation =
+      (isPlainObject(inputs?.context) && typeof inputs.context.is_follow_up === 'boolean') ||
+      execution.stepExecutions?.some(
+        ({ stepId, status }) =>
+          stepId === 'persist_investigation_started' && status === ExecutionStatus.COMPLETED
+      );
+    if (isAlertRecoveredFollowUp(inputs) || (!reopen && hadConversation)) {
       const found = await findInvestigationConversation(conversations, investigationId);
       if (!found || (isAlertRecoveredFollowUp(inputs) && found.status !== 'open')) {
         throw new InvestigationNotFoundError(investigationId);
