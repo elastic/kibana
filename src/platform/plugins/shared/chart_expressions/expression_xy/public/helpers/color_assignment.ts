@@ -71,7 +71,7 @@ export const getAllSeries = (
 
   const columnToLabelMap = columnToLabel ? JSON.parse(columnToLabel) : {};
 
-  const allSeries: string[] = [];
+  const allSeries = new Set<string>();
 
   formattedDatatable.table.rows.forEach((row) => {
     const splitName = getSplitName(splitAccessors, formattedDatatable, row, fieldFormats);
@@ -85,13 +85,11 @@ export const getAllSeries = (
           accessorsCount > 1 || multipleLayersWithSplits ? `${splitName} - ${yTitle}` : splitName;
       }
 
-      if (!allSeries.includes(name)) {
-        allSeries.push(name);
-      }
+      allSeries.add(name);
     });
   });
 
-  return allSeries;
+  return [...allSeries];
 };
 
 /**
@@ -119,6 +117,13 @@ export function getColorAssignments(
   });
   const multipleLayersWithSplits = hasMultipleLayersWithSplits(layers);
 
+  // Color mapping does not use legacy series ranks.
+  for (const [palette, paletteLayers] of Object.entries(layersPerPalette)) {
+    if (paletteLayers.every((layer) => layer.colorMapping && layer.splitAccessors?.length)) {
+      delete layersPerPalette[palette];
+    }
+  }
+
   return mapValues(layersPerPalette, (paletteLayers) => {
     const seriesPerLayer = paletteLayers.map((layer) => {
       const allSeries =
@@ -133,27 +138,30 @@ export function getColorAssignments(
           multipleLayersWithSplits
         ) || [];
 
-      return { numberOfSeries: allSeries.length, allSeries };
+      return {
+        numberOfSeries: allSeries.length,
+        ranks: new Map(allSeries.map((name, rank) => [name, rank])),
+      };
     });
 
     const totalSeriesCount = seriesPerLayer.reduce(
       (sum, perLayer) => sum + perLayer.numberOfSeries,
       0
     );
+    const layerIndexes = new Map(paletteLayers.map(({ layerId }, index) => [layerId, index]));
+    let nextOffset = 0;
+    const layerOffsets = seriesPerLayer.map(({ numberOfSeries }) => {
+      const offset = nextOffset;
+      nextOffset += numberOfSeries;
+      return offset;
+    });
+
     return {
       totalSeriesCount,
       getRank(layerId: string, seriesName: string) {
-        const layerIndex = paletteLayers.findIndex((layer) => layerId === layer.layerId);
+        const layerIndex = layerIndexes.get(layerId) ?? -1;
         const currentSeriesPerLayer = seriesPerLayer[layerIndex];
-        const rank = currentSeriesPerLayer.allSeries.indexOf(seriesName);
-        return (
-          (layerIndex === 0
-            ? 0
-            : seriesPerLayer
-                .slice(0, layerIndex)
-                .reduce((sum, perLayer) => sum + perLayer.numberOfSeries, 0)) +
-          (rank !== -1 ? rank : 0)
-        );
+        return layerOffsets[layerIndex] + (currentSeriesPerLayer.ranks.get(seriesName) ?? 0);
       },
     };
   });
