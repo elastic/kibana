@@ -796,6 +796,76 @@
         ],
         "type": "string"
       },
+      "CommandInvocation": {
+        "properties": {
+          "CloudWatchOutputConfig": {
+            "$ref": "#/components/schemas/CloudWatchOutputConfig"
+          },
+          "CommandId": {
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string"
+          },
+          "CommandPlugins": {
+            "items": {
+              "$ref": "#/components/schemas/CommandPlugin"
+            },
+            "type": "array"
+          },
+          "Comment": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "DocumentName": {
+            "pattern": "^[a-zA-Z0-9_\\-.]{3,128}$",
+            "type": "string"
+          },
+          "DocumentVersion": {
+            "pattern": "^([$]LATEST|[$]DEFAULT|^[1-9][0-9]*$)$",
+            "type": "string"
+          },
+          "InstanceId": {
+            "pattern": "^(^i-(\\w{8}|\\w{17})$)|(^mi-\\w{17}$)$",
+            "type": "string"
+          },
+          "InstanceName": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "NotificationConfig": {
+            "$ref": "#/components/schemas/NotificationConfig"
+          },
+          "RequestedDateTime": {
+            "format": "double",
+            "type": "number"
+          },
+          "ServiceRole": {
+            "type": "string"
+          },
+          "StandardErrorUrl": {
+            "type": "string"
+          },
+          "StandardOutputUrl": {
+            "type": "string"
+          },
+          "Status": {
+            "$ref": "#/components/schemas/CommandInvocationStatus"
+          },
+          "StatusDetails": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          },
+          "TraceOutput": {
+            "maxLength": 2500,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CommandInvocationStatus": {
         "enum": [
           "Pending",
@@ -806,6 +876,73 @@
           "TimedOut",
           "Failed",
           "Cancelling"
+        ],
+        "type": "string"
+      },
+      "CommandPlugin": {
+        "properties": {
+          "Name": {
+            "minLength": 4,
+            "type": "string"
+          },
+          "Output": {
+            "maxLength": 2500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "OutputS3BucketName": {
+            "maxLength": 63,
+            "minLength": 3,
+            "type": "string"
+          },
+          "OutputS3KeyPrefix": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": "string"
+          },
+          "OutputS3Region": {
+            "maxLength": 20,
+            "minLength": 3,
+            "type": "string"
+          },
+          "ResponseCode": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          },
+          "ResponseFinishDateTime": {
+            "format": "double",
+            "type": "number"
+          },
+          "ResponseStartDateTime": {
+            "format": "double",
+            "type": "number"
+          },
+          "StandardErrorUrl": {
+            "type": "string"
+          },
+          "StandardOutputUrl": {
+            "type": "string"
+          },
+          "Status": {
+            "$ref": "#/components/schemas/CommandPluginStatus"
+          },
+          "StatusDetails": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CommandPluginStatus": {
+        "enum": [
+          "Pending",
+          "InProgress",
+          "Success",
+          "TimedOut",
+          "Cancelled",
+          "Failed"
         ],
         "type": "string"
       },
@@ -2046,6 +2183,55 @@
       "InvocationDoesNotExistResponseContent": {
         "properties": {
           "__type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListCommandInvocationsRequestContent": {
+        "properties": {
+          "CommandId": {
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string"
+          },
+          "Details": {
+            "default": false,
+            "type": "boolean"
+          },
+          "Filters": {
+            "items": {
+              "$ref": "#/components/schemas/CommandFilter"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "type": "array"
+          },
+          "InstanceId": {
+            "pattern": "^(^i-(\\w{8}|\\w{17})$)|(^mi-\\w{17}$)$",
+            "type": "string"
+          },
+          "MaxResults": {
+            "format": "int32",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "NextToken": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ListCommandInvocationsResponseContent": {
+        "properties": {
+          "CommandInvocations": {
+            "items": {
+              "$ref": "#/components/schemas/CommandInvocation"
+            },
+            "type": "array"
+          },
+          "NextToken": {
             "type": "string"
           }
         },
@@ -3905,6 +4091,96 @@
                     },
                     {
                       "$ref": "#/components/schemas/ParameterVersionNotFoundResponseContent"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              },
+              "application/x-amz-json-1.1": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ListCommandInvocations": {
+      "post": {
+        "operationId": "ListCommandInvocations",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListCommandInvocationsRequestContent"
+              }
+            },
+            "application/x-amz-json-1.1": {
+              "schema": {
+                "$ref": "#/components/schemas/ListCommandInvocationsRequestContent"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCommandInvocationsResponseContent"
+                }
+              },
+              "application/x-amz-json-1.1": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListCommandInvocationsResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCommandIdResponseContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidFilterKeyResponseContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidInstanceIdResponseContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidNextTokenResponseContent"
+                    }
+                  ]
+                }
+              },
+              "application/x-amz-json-1.1": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/InvalidCommandIdResponseContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidFilterKeyResponseContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidInstanceIdResponseContent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidNextTokenResponseContent"
                     }
                   ]
                 }

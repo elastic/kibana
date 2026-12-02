@@ -70,6 +70,9 @@ const ListCommandsResponseSchema = lazySchema(() =>
           Comment: z.string().optional(),
           Parameters: z.record(z.string(), z.array(z.string())).optional(),
           InstanceIds: z.array(z.string()).optional(),
+          Targets: z
+            .array(z.object({ Key: z.string().optional(), Values: z.array(z.string()).optional() }))
+            .optional(),
           RequestedDateTime: z.number().optional(),
           Status: z.string().optional(),
           TargetCount: z.number().optional(),
@@ -101,7 +104,7 @@ export const listCommands: ActionDefinition<ListCommandsInput> = {
   isTool: true,
   scope: 'read',
   description:
-    'List the commands sent with sendCommand in the last 30 days, with their document, parameters (for AWS-RunShellScript, the shell commands that ran), comment, target nodes, status, when they were sent and how many nodes completed, failed or timed out. Filter by commandId, instanceId, status, documentName, invokedAfter or invokedBefore. Pass nextToken from the response as nextToken to fetch the next page. Use getCommandInvocation for the output on a node.',
+    'List the commands sent with sendCommand in the last 30 days, with their document, parameters (for AWS-RunShellScript, the shell commands that ran), comment, target nodes (instanceIds, or for a command sent by tag, targets such as { key: "tag:Env", values: ["prod"] } with instanceIds empty: use listCommandInvocations for its nodes), status, when they were sent and how many nodes completed, failed or timed out. Filter by commandId, instanceId, status, documentName, invokedAfter or invokedBefore. Pass nextToken from the response as nextToken to fetch the next page. Use getCommandInvocation for the output on a node.',
   input: ListCommandsInputSchema,
   handler: async (ctx, input) => {
     const { commandId, instanceId, maxResults, nextToken } = input;
@@ -126,6 +129,7 @@ export const listCommands: ActionDefinition<ListCommandsInput> = {
           Comment,
           Parameters,
           InstanceIds,
+          Targets,
           RequestedDateTime,
           Status,
           TargetCount,
@@ -138,6 +142,7 @@ export const listCommands: ActionDefinition<ListCommandsInput> = {
           comment: Comment,
           parameters: Parameters,
           instanceIds: InstanceIds,
+          targets: Targets?.map(({ Key, Values }) => ({ key: Key, values: Values })),
           status: Status,
           requestedDateTime: toIsoDate(RequestedDateTime),
           targetCount: TargetCount,

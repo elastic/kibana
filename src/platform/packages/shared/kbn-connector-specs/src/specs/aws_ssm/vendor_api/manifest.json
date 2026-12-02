@@ -92,6 +92,13 @@
         "source": "ssm"
       }
     ],
+    "getSecureParameter": [
+      {
+        "method": "post",
+        "path": "/GetParameter",
+        "source": "ssm"
+      }
+    ],
     "listAutomationExecutions": [
       {
         "method": "post",
@@ -108,6 +115,25 @@
           "style": "cursor"
         },
         "path": "/DescribeAutomationExecutions",
+        "source": "ssm"
+      }
+    ],
+    "listCommandInvocations": [
+      {
+        "method": "post",
+        "pagination": {
+          "request": {
+            "cursorParam": "NextToken",
+            "in": "body",
+            "sizeParam": "MaxResults"
+          },
+          "response": {
+            "itemsPath": "CommandInvocations",
+            "nextPath": "NextToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/ListCommandInvocations",
         "source": "ssm"
       }
     ],
@@ -168,6 +194,13 @@
         "source": "ssm"
       }
     ],
+    "sendCommandToTargets": [
+      {
+        "method": "post",
+        "path": "/SendCommand",
+        "source": "ssm"
+      }
+    ],
     "startAutomationExecution": [
       {
         "method": "post",
@@ -186,7 +219,7 @@
   "sources": {
     "ssm": {
       "apiVersion": "2014-11-06",
-      "fetchedAt": "2026-11-23T11:10:00.158Z",
+      "fetchedAt": "2026-12-02T11:09:00.201Z",
       "format": "smithy",
       "url": "https://raw.githubusercontent.com/aws/api-models-aws/main/models/ssm/service/2014-11-06/ssm-2014-11-06.json"
     }
