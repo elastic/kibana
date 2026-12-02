@@ -59,6 +59,8 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       upgrading: `${ELASTIC_DOCS}solutions/observability/apm/upgrade`,
       metaData: `${ELASTIC_DOCS}solutions/observability/apm/metadata`,
       overview: `${ELASTIC_DOCS}solutions/observability/apm`,
+      getStarted: `${ELASTIC_DOCS}solutions/observability/apm/get-started`,
+      rumConfiguration: `${ELASTIC_DOCS}solutions/observability/apm/apm-server/configure-real-user-monitoring-rum`,
       tailSamplingPolicies: `${ELASTIC_DOCS}solutions/observability/apm/transaction-sampling`,
       elasticAgent: `${ELASTIC_DOCS}solutions/observability/apm/switch-to-elastic-apm-integration`,
       storageExplorer: `${ELASTIC_DOCS}solutions/observability/apm/storage-explorer`,

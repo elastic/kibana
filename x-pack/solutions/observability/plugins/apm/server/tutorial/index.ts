@@ -9,6 +9,7 @@ import { i18n } from '@kbn/i18n';
 import type { ArtifactsSchema, TutorialSchema } from '@kbn/home-plugin/server';
 import { TutorialsCategory } from '@kbn/home-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
+import type { DocLinksServiceSetup } from '@kbn/core/server';
 import type { APMIndices } from '@kbn/apm-sources-access-plugin/server';
 import type { ObservabilityPluginSetup } from '@kbn/observability-plugin/server';
 import type { APMConfig } from '..';
@@ -25,6 +26,7 @@ export const tutorialProvider =
     apmConfig,
     apmIndices,
     cloud,
+    docLinks,
     isFleetPluginEnabled,
     observability,
     isManagedOtlpServiceFeatureEnabled,
@@ -33,6 +35,7 @@ export const tutorialProvider =
     apmConfig: APMConfig;
     apmIndices: APMIndices;
     cloud?: CloudSetup;
+    docLinks: DocLinksServiceSetup;
     observability: ObservabilityPluginSetup;
     isFleetPluginEnabled: boolean;
     isManagedOtlpServiceFeatureEnabled: boolean;
@@ -79,19 +82,19 @@ performance metrics and errors from inside your application. \
 It allows you to monitor the performance of thousands of applications in real time. \
 [Learn more]({learnMoreLink}).',
         values: {
-          learnMoreLink:
-            '{config.docs.base_url}guide/en/apm/guide/{config.docs.version}/index.html',
+          learnMoreLink: docLinks.links.apm.getStarted,
         },
       }),
       euiIconType: 'apmApp',
       integrationBrowserCategories: ['observability', 'apm'],
       artifacts,
       customStatusCheckName: 'apm_fleet_server_status_check',
-      onPrem: onPremInstructions({ apmIndices, isFleetPluginEnabled }),
+      onPrem: onPremInstructions({ apmIndices, isFleetPluginEnabled, docLinks }),
       elasticCloud: createElasticCloudInstructions({
         apmIndices,
         isFleetPluginEnabled,
         cloudSetup: cloud,
+        docLinks,
         isManagedOtlpServiceFeatureEnabled,
         managedOtlpServiceUrl,
       }),
