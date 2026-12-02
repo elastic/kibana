@@ -1,8 +1,6 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
-exports[
-  `built-in definition Elasticsearch assets (backward compatibility) ai_agent latest component template 1`
-] = `
+exports[`built-in definition Elasticsearch assets (backward compatibility) ai_agent latest component template 1`] = `
 Object {
   "name": "entities-v2-ai_agent_default-latest@platform",
   "template": Object {
@@ -123,6 +121,9 @@ Object {
           "type": "date",
         },
         "entity.name": Object {
+          "type": "keyword",
+        },
+        "entity.namespace": Object {
           "type": "keyword",
         },
         "entity.relationships.accesses_frequently.ids": Object {
@@ -378,6 +379,12 @@ Object {
           "ignore_above": 1024,
           "type": "keyword",
         },
+        "user.email": Object {
+          "type": "keyword",
+        },
+        "user.id": Object {
+          "type": "keyword",
+        },
         "user.name": Object {
           "type": "keyword",
         },
@@ -390,9 +397,7 @@ Object {
 }
 `;
 
-exports[
-  `built-in definition Elasticsearch assets (backward compatibility) ai_agent updates component template 1`
-] = `
+exports[`built-in definition Elasticsearch assets (backward compatibility) ai_agent updates component template 1`] = `
 Object {
   "name": "entities-v2-ai_agent_default-updates@platform",
   "template": Object {
@@ -507,6 +512,9 @@ Object {
           "type": "date",
         },
         "entity.name": Object {
+          "type": "keyword",
+        },
+        "entity.namespace": Object {
           "type": "keyword",
         },
         "entity.relationships.accesses_frequently.entity.id": Object {
@@ -760,6 +768,12 @@ Object {
         },
         "tags": Object {
           "ignore_above": 1024,
+          "type": "keyword",
+        },
+        "user.email": Object {
+          "type": "keyword",
+        },
+        "user.id": Object {
           "type": "keyword",
         },
         "user.name": Object {

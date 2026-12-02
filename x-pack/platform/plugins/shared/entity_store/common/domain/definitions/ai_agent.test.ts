@@ -28,17 +28,21 @@ describe('ai_agent entity definition', () => {
   it('identifies one install per agent name, host and OS user', () => {
     expect(
       getEuidFromObject(definition, agentEvent({ name: 'claude_code', is_descendant: false }))
-    ).toBe('ai_agent:claude_code@host-1@ec2-user');
+    ).toBe('ai_agent:claude_code@host-1@ec2-user@local');
   });
 
-  it('ignores the signed-in email, so two accounts on one install are one agent', () => {
-    const first = agentEvent({ name: 'claude_code', is_descendant: false, email: 'a@example.com' });
-    const second = agentEvent({
+  it('gives an own event with the signed-in email the ID of the account, and one without it the install', () => {
+    const signedIn = agentEvent({
       name: 'claude_code',
       is_descendant: false,
-      email: 'b@example.com',
+      email: 'a@example.com',
     });
-    expect(getEuidFromObject(definition, first)).toBe(getEuidFromObject(definition, second));
+    const other = agentEvent({ name: 'claude_code', is_descendant: false, email: 'b@example.com' });
+    expect(getEuidFromObject(definition, signedIn)).toBe('ai_agent:a@example.com@claude_code');
+    expect(getEuidFromObject(definition, other)).toBe('ai_agent:b@example.com@claude_code');
+    expect(
+      getEuidFromObject(definition, agentEvent({ name: 'claude_code', is_descendant: false }))
+    ).toBe('ai_agent:claude_code@host-1@ec2-user@local');
   });
 
   it.each([
@@ -47,7 +51,7 @@ describe('ai_agent entity definition', () => {
   ])('admits the agent own events with a %s flag', (_, isDescendant) => {
     expect(
       getEuidFromObject(definition, agentEvent({ name: 'cursor', is_descendant: isDescendant }))
-    ).toBe('ai_agent:cursor@host-1@ec2-user');
+    ).toBe('ai_agent:cursor@host-1@ec2-user@local');
   });
 
   it.each([
@@ -61,7 +65,7 @@ describe('ai_agent entity definition', () => {
 
   it('admits events without is_descendant', () => {
     expect(getEuidFromObject(definition, agentEvent({ name: 'cursor' }))).toBe(
-      'ai_agent:cursor@host-1@ec2-user'
+      'ai_agent:cursor@host-1@ec2-user@local'
     );
   });
 
@@ -82,12 +86,25 @@ describe('ai_agent entity definition', () => {
     expect(getEuidFromObject(definition, doc)).toBeUndefined();
   });
 
-  it('filters descendants out in ES|QL, keeping events without the flag', () => {
+  it('admits a descendant only when it carries the account email, in ES|QL', () => {
     expect(getEuidEsqlDocumentsContainsIdFilter(definition)).toMatchSnapshot();
   });
 
-  it('writes the host EUID to depends_on and the email to acts_on_behalf_of before STATS', () => {
-    const doc = agentEvent({ name: 'claude_code', email: 'a@example.com' });
+  it('writes the host EUID to depends_on of an install and the email to acts_on_behalf_of before STATS', () => {
+    const doc = agentEvent({ name: 'claude_code' });
+    const signedIn = agentEvent({ name: 'claude_code', email: 'a@example.com' });
+    applyWhenConditionTrueSetFields(
+      signedIn,
+      definition.extraction.whenConditionTrueSetFieldsPreAgg ?? []
+    );
+    expect(
+      resolveFieldValueSchema(signedIn, {
+        source: 'entity.relationships.acts_on_behalf_of.user.email',
+      })
+    ).toBe('a@example.com');
+    expect(
+      resolveFieldValueSchema(signedIn, { source: 'entity.relationships.depends_on.entity.id' })
+    ).toBeUndefined();
     applyWhenConditionTrueSetFields(
       doc,
       definition.extraction.whenConditionTrueSetFieldsPreAgg ?? []
@@ -95,9 +112,6 @@ describe('ai_agent entity definition', () => {
     expect(
       resolveFieldValueSchema(doc, { source: 'entity.relationships.depends_on.entity.id' })
     ).toBe('host:host-1');
-    expect(
-      resolveFieldValueSchema(doc, { source: 'entity.relationships.acts_on_behalf_of.user.email' })
-    ).toBe('a@example.com');
     expect(getEuidFromObject(getBuiltInEntityDefinition('host'), doc)).toBe('host:host-1');
   });
 });
