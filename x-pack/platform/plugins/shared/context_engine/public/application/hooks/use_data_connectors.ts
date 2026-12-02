@@ -38,7 +38,8 @@ export interface UseDataConnectorsResult {
 
 /**
  * A connector with outbound actions off cannot run, so it is not a data source. The field is
- * read with an `in` check because it is not part of the response type everywhere yet.
+ * read with an `in` check because the connector response type does not include it yet. The API
+ * change that returns it should add it to that type, and this check can then read it directly.
  */
 const isOutboundActionsOff = (connector: object): boolean =>
   'is_outbound_actions_enabled' in connector && connector.is_outbound_actions_enabled === false;
