@@ -8,7 +8,7 @@
 import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
 import { readSavedSort } from './read_saved_sort';
 
-const storageWith = (value: unknown) => ({ get: () => value } as unknown as IStorageWrapper);
+const storageWith = (value: unknown) => ({ get: () => value }) as unknown as IStorageWrapper;
 
 describe('readSavedSort', () => {
   it('returns the saved sort', () => {

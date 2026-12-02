@@ -13,7 +13,11 @@ import { USER_SETTINGS_KEYS } from '../../common/user_settings/keys';
 const MAX_TAB_ID_LENGTH = 128;
 const MAX_SECTIONS = 100;
 const MAX_SECTION_TITLE_LENGTH = 128;
-const MAX_TABLES = 10;
+// Core merges map values on update and validates only the incoming value, so concurrent writes can
+// leave more entries than a stricter cap allows, and then the whole saved map fails validation on
+// read. The client only stores the page tables (a fixed set of table type x view mode ids, plus
+// reset tombstones), so this leaves headroom well above that set instead of a tight limit.
+const MAX_TABLES = 40;
 // The alerts table serializes its own configuration (columns, visibleColumns, sort) to a JSON string.
 // Storing it opaque keeps this key independent of the response-ops schema.
 const MAX_TABLE_CONFIG_LENGTH = 16 * 1024;
@@ -43,7 +47,7 @@ export const registerUserSettings = (userStorage: CoreSetup['userStorage']): voi
       defaultValue: {},
       scope: 'space',
       // preloaded: the table reads its configuration synchronously on first render. Worst case is
-      // MAX_TABLES * MAX_TABLE_CONFIG_LENGTH (160 KB), typically a few KB.
+      // MAX_TABLES * MAX_TABLE_CONFIG_LENGTH (640 KB), typically a few KB.
       preload: true,
     },
   });
