@@ -19,7 +19,6 @@ import { getCommandInvocation } from './tools/get_command_invocation';
 import { getDocument } from './tools/get_document';
 import { getInventory } from './tools/get_inventory';
 import { getParameter } from './tools/get_parameter';
-import { getSecureParameter } from './tools/get_secure_parameter';
 import { listAutomationExecutions } from './tools/list_automation_executions';
 import { listCommandInvocations } from './tools/list_command_invocations';
 import { listCommands } from './tools/list_commands';
@@ -94,7 +93,6 @@ export const AwsSsmConnector: ConnectorSpec = {
     listAutomationExecutions,
     stopAutomationExecution,
     getParameter,
-    getSecureParameter,
     putParameter,
   },
 

@@ -38,7 +38,7 @@ const ListCommandInvocationsInputSchema = lazySchema(() =>
     commandId: commandIdSchema()
       .optional()
       .describe(
-        'Only return the nodes this command was sent to, by the commandId sendCommand returned.'
+        'Only return the nodes this command was sent to, by the commandId sendCommand or sendCommandToTargets returned.'
       ),
     instanceId: instanceIdSchema()
       .optional()

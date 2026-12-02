@@ -97,6 +97,14 @@ describe('AwsSsmConnector', () => {
     expect(input.safeParse(invalidInput).success).toBe(false);
   });
 
+  it('keeps sending a command by tag out of the agent tool set', () => {
+    const workflowOnly = Object.entries(AwsSsmConnector.actions)
+      .filter(([, action]) => !action.isTool)
+      .map(([name]) => name);
+
+    expect(workflowOnly).toEqual(['sendCommandToTargets']);
+  });
+
   it.each([
     ['us-east-1', true],
     ['us-gov-west-1', true],
@@ -492,27 +500,6 @@ describe('AwsSsmConnector', () => {
       expect(plain).toMatchObject({ type: 'String', value: 'db.internal' });
     });
   });
-
-  describe('getSecureParameter', () => {
-    it('asks for decryption, and returns the decrypted SecureString value', async () => {
-      mockClient.post.mockResolvedValue({
-        data: {
-          Parameter: { Name: '/myapp/prod/db-password', Type: 'SecureString', Value: 'hunter2' },
-        },
-      });
-
-      const result = await AwsSsmConnector.actions.getSecureParameter.handler(mockContext, {
-        name: '/myapp/prod/db-password',
-      });
-
-      expect(JSON.parse(mockClient.post.mock.calls[0][1])).toEqual({
-        Name: '/myapp/prod/db-password',
-        WithDecryption: true,
-      });
-      expect(result).toMatchObject({ type: 'SecureString', value: 'hunter2' });
-    });
-  });
-
   describe('putParameter', () => {
     it('overwrites a parameter that does not exist yet, sending the type and overwrite flag', async () => {
       mockClient.post

@@ -60,13 +60,21 @@ export const commandDocumentShape = () => ({
 const commandDocumentSchema = () => z.object(commandDocumentShape());
 type CommandDocumentInput = z.infer<ReturnType<typeof commandDocumentSchema>>;
 
+interface SsmCommandDocument {
+  DocumentName: string;
+  Parameters?: Record<string, string[]>;
+  DocumentVersion?: string;
+  Comment?: string;
+  TimeoutSeconds?: number;
+}
+
 export const toCommandDocumentBody = ({
   documentName,
   parameters,
   documentVersion,
   comment,
   timeoutSeconds,
-}: CommandDocumentInput) => ({
+}: CommandDocumentInput): SsmCommandDocument => ({
   DocumentName: documentName,
   Parameters: parameters,
   DocumentVersion: documentVersion,

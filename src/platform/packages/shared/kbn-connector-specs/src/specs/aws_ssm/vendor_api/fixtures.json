@@ -34,9 +34,6 @@
       { "source": "ssm", "method": "POST", "path": "/GetParameter" }
     ]
   },
-  "getSecureParameter": {
-    "queries": [{ "source": "ssm", "method": "POST", "path": "/GetParameter" }]
-  },
   "listAutomationExecutions": {
     "queries": [
       { "source": "ssm", "method": "POST", "path": "/DescribeAutomationExecutions" }

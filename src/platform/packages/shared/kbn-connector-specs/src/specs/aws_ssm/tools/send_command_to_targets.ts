@@ -55,7 +55,7 @@ const SendCommandToTargetsInputSchema = lazySchema(() =>
       .regex(MAX_ERRORS_PATTERN, 'Must be a number such as 0, or a percentage such as 10%.')
       .optional()
       .describe(
-        'How many nodes may fail before the command is no longer sent to the others, as a number such as 5 or a percentage such as 10%. Defaults to 0: the first failure stops it.'
+        'How many nodes may fail before the command is no longer sent to the others, as a number such as 5 or a percentage such as 10%. Defaults to 0: after the first failure no more nodes receive it. Nodes already running it are not cancelled and finish.'
       ),
     ...commandDocumentShape(),
   })
@@ -78,8 +78,8 @@ const SendCommandToTargetsResponseSchema = lazySchema(() =>
 );
 
 export const sendCommandToTargets: ActionDefinition<SendCommandToTargetsInput> = {
-  // A tag can match the whole fleet, and Agent Builder never asks the user to confirm a `destroy`
-  // action, so only workflows can call this.
+  // A tag can match the whole fleet, and Agent Builder doesn't enforce a confirmation before a
+  // `destroy` connector tool runs, so only workflows can call this.
   isTool: false,
   scope: 'destroy',
   description:

@@ -92,13 +92,6 @@
         "source": "ssm"
       }
     ],
-    "getSecureParameter": [
-      {
-        "method": "post",
-        "path": "/GetParameter",
-        "source": "ssm"
-      }
-    ],
     "listAutomationExecutions": [
       {
         "method": "post",
