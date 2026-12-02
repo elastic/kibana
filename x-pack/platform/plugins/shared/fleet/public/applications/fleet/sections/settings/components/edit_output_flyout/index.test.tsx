@@ -2846,7 +2846,7 @@ describe('EditOutputFlyout', () => {
           expect(payload.secrets).toBeUndefined();
         });
 
-        it('should show an error for a signal endpoint that is not https', () => {
+        it('should not save a signal endpoint that is not https', async () => {
           const { utils } = renderFlyout(otlpOutputWithAzureAuth);
           fireEvent.click(utils.getByTestId('settingsOutputsFlyout.otlpTracesEndpointToggle'));
           fireEvent.change(utils.getByTestId('settingsOutputsFlyout.otlpTracesEndpointInput'), {
@@ -2856,6 +2856,10 @@ describe('EditOutputFlyout', () => {
           expect(
             utils.getByText(/Change the Traces endpoint to an https:\/\/ URL/)
           ).toBeInTheDocument();
+          fireEvent.click(utils.getByText('Save and apply settings'));
+          // let the submit handler run before checking that it did not save
+          await act(async () => {});
+          expect(mockSendPutOutput).not.toHaveBeenCalled();
         });
 
         it('should show an error on an Authorization header, that Azure sets', async () => {
