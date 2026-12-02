@@ -140,7 +140,14 @@ export async function assertCanWriteSettingsObject({
   isDefault: boolean;
   references: Array<{ getSpaces: SpaceLookup; apiPrivileges: string[] }>;
 }): Promise<void> {
-  if (!(await isCrossSpaceCheckNeeded(request))) {
+  const security = appContextService.getSecurity();
+  if (!security || !security.authz.mode.useRbacForRequest(request)) {
+    return;
+  }
+  const spaceAware = await isSpaceAwarenessEnabled();
+  // Without space awareness only a delete still needs the lookups, to make sure its cleanup sees
+  // every reference.
+  if (!spaceAware && action !== 'delete') {
     return;
   }
   // A default also needs the reference check: a policy shared to all spaces needs a global grant.
@@ -169,6 +176,9 @@ export async function assertCanWriteSettingsObject({
     } catch {
       throw tooMany;
     }
+  }
+  if (!spaceAware) {
+    return;
   }
   for (const [i, { apiPrivileges }] of references.entries()) {
     await assertPrivilegesInSpaces({

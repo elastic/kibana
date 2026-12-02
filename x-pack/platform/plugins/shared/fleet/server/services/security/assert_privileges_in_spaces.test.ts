@@ -357,7 +357,7 @@ describe('assertCanWriteSettingsObject', () => {
     expect(getSpaces).not.toHaveBeenCalled();
   });
 
-  it('skips every check when space awareness is not enabled', async () => {
+  it('skips the privilege checks when space awareness is not enabled', async () => {
     mockIsSpaceAwarenessEnabled.mockResolvedValue(false);
     mockFns.atSpaces.mockResolvedValue({ hasAllRequested: false });
     mockFns.globally.mockResolvedValue({ hasAllRequested: false });
@@ -367,7 +367,17 @@ describe('assertCanWriteSettingsObject', () => {
       assertCanWriteSettingsObject({ ...params(false), action: 'delete' })
     ).resolves.toBeUndefined();
 
-    expect(getSpaces).not.toHaveBeenCalled();
+    expect(mockFns.atSpaces).not.toHaveBeenCalled();
+    expect(mockFns.globally).not.toHaveBeenCalled();
     expect(mockGetAllSpaceIds).not.toHaveBeenCalled();
+  });
+
+  it('still fails closed on a capped lookup for a delete when space awareness is not enabled', async () => {
+    mockIsSpaceAwarenessEnabled.mockResolvedValue(false);
+    getSpaces.mockResolvedValue({ spaceIds: new Set<string>(), truncated: true });
+
+    await expect(
+      assertCanWriteSettingsObject({ ...params(false), action: 'delete' })
+    ).rejects.toThrow(/too many agent policies/);
   });
 });
