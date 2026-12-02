@@ -328,15 +328,18 @@ export const cli = () => {
         .coerce('configFile', (arg) => (_.isArray(arg) ? _.last(arg) : arg))
         .coerce('spec', (arg) => (_.isArray(arg) ? _.last(arg) : arg))
         .coerce('env', (arg: string) =>
-          arg.split(',').reduce((acc, curr) => {
-            const [key, value] = curr.split('=');
-            if (key === 'burn') {
-              acc[key] = parseInt(value, 10);
-            } else {
-              acc[key] = value;
-            }
-            return acc;
-          }, {} as Record<string, string | number>)
+          arg.split(',').reduce(
+            (acc, curr) => {
+              const [key, value] = curr.split('=');
+              if (key === 'burn') {
+                acc[key] = parseInt(value, 10);
+              } else {
+                acc[key] = value;
+              }
+              return acc;
+            },
+            {} as Record<string, string | number>
+          )
         )
         .option('tier', {
           alias: 't',
@@ -390,7 +393,7 @@ ${JSON.stringify(argv, null, 2)}
 
       setDefaultToolingLoggingLevel(cypressConfigFile?.env?.TOOLING_LOG_LEVEL);
 
-      // eslint-disable-next-line require-atomic-updates
+      // eslint-disable-next-line @kbn/compat/eslint-require-atomic-updates
       log = prefixedOutputLogger('cy.parallel(svl)', createToolingLogger());
 
       const tier: string = argv.tier;
@@ -642,7 +645,7 @@ ${JSON.stringify(cypressConfigFile, null, 2)}
                   await cloudHandler.deleteSecurityProject(project.id, PROJECT_NAME);
                 } catch (error) {
                   // False positive
-                  // eslint-disable-next-line require-atomic-updates
+                  // eslint-disable-next-line @kbn/compat/eslint-require-atomic-updates
                   result = error;
                   failedSpecFilePaths.push(filePath);
                   log.error(`Cypress runner failed: ${error}`);

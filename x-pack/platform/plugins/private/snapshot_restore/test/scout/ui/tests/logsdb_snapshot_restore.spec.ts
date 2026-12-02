@@ -72,8 +72,7 @@ test.describe(
       await esClient.indices.create({ index: logsDbIndex, settings: { mode: 'logsdb' } });
 
       await browserAuth.loginAsAdmin();
-      await page.gotoApp('management/data/snapshot_restore');
-      await snapshotRestore.waitForSnapshotsTab({ state: 'loaded' });
+      await snapshotRestore.goto({ state: 'loaded' });
 
       await test.step('create SLM policy via wizard', async () => {
         await snapshotRestore.navToPolicies();
