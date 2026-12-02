@@ -10,7 +10,7 @@ import { EuiDescriptionList, EuiFlyoutBody, EuiFlyoutHeader, EuiTitle } from '@e
 import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { toMountPoint } from '@kbn/react-kibana-mount';
-import type { Exemplar } from './exemplars_overlay_provider';
+import type { Exemplar } from './types';
 
 const FLYOUT_TITLE_ID = 'metricsExemplarsFlyoutTitle';
 

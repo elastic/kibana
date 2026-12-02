@@ -13,7 +13,9 @@ layers with a `TS` source and a `STATS` command using `PERCENTILE`, rendered by:
 Exemplars share the chart's Y axis, and their raw values only match it on percentile charts. Counter
 rates and gauge averages are plotted on another scale, so they get no exemplars.
 
-The provider fetches the exemplars by prepending `SET exemplars={"limit": 1000};` to the layer query.
+The provider fetches the exemplars by prepending `SET exemplars=true;` to the layer query.
+Elasticsearch returns the newest 1,000 exemplars, its default result size and the most Lens draws per
+overlay.
 
 The provider is behind the `observability.metricsExemplarsEnabled` feature flag, off by default.
 Enable it locally with:

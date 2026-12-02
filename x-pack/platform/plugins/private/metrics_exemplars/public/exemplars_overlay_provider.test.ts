@@ -11,11 +11,8 @@ import type {
   LensXYOverlayDatum,
   LensXYOverlayMatchContext,
 } from '@kbn/lens-common';
-import {
-  createExemplarsOverlayProvider,
-  getExemplarsQuery,
-  isExemplarsQuery,
-} from './exemplars_overlay_provider';
+import { createExemplarsOverlayProvider } from './exemplars_overlay_provider';
+import { getExemplarsQuery } from './exemplars_query';
 
 const TS_QUERY =
   'TS metrics-* | STATS value = PERCENTILE(http.server.request.duration, 95) BY TBUCKET(100)';
@@ -58,47 +55,9 @@ const table: Datatable = {
   ],
 };
 
-describe('isExemplarsQuery', () => {
-  it('accepts a TS query with STATS', () => {
-    expect(isExemplarsQuery(TS_QUERY)).toBe(true);
-  });
-
-  it('accepts a TS query with another SET instruction', () => {
-    expect(isExemplarsQuery(`SET unmapped_fields="NULLIFY";\n${TS_QUERY}`)).toBe(true);
-  });
-
-  it('rejects a FROM query', () => {
-    expect(isExemplarsQuery('FROM metrics-* | STATS AVG(bytes) BY BUCKET(@timestamp, 50)')).toBe(
-      false
-    );
-  });
-
-  it('rejects a TS query without STATS', () => {
-    expect(isExemplarsQuery('TS metrics-* | LIMIT 10')).toBe(false);
-  });
-
-  it('rejects a query that already sets exemplars', () => {
-    expect(isExemplarsQuery(`SET exemplars=true;\n${TS_QUERY}`)).toBe(false);
-  });
-
-  it.each([
-    ['a counter rate', 'SUM(RATE(orders.created))'],
-    ['a gauge average', 'AVG(AVG_OVER_TIME(http.server.active_requests))'],
-  ])('rejects %s, plotted on another scale than its exemplars', (_, aggregation) => {
-    expect(isExemplarsQuery(`TS metrics-* | STATS ${aggregation} BY TBUCKET(100)`)).toBe(false);
-  });
-});
-
-describe('getExemplarsQuery', () => {
-  it('prepends SET exemplars to the chart query', () => {
-    expect(getExemplarsQuery(TS_QUERY)).toBe(`SET exemplars={"limit": 1000};\n${TS_QUERY}`);
-  });
-});
-
 describe('createExemplarsOverlayProvider', () => {
   const provider = createExemplarsOverlayProvider({
     isEnabled: () => true,
-    getActiveSolution: () => 'oblt',
     onExemplarClick: jest.fn(),
   });
 
@@ -121,11 +80,10 @@ describe('createExemplarsOverlayProvider', () => {
       expect(provider.isApplicable(context, context.layers[0])).toBe(false);
     });
 
-    it('follows the latest feature flag value on each evaluation', () => {
+    it('follows the latest isEnabled value on each evaluation', () => {
       let isEnabled = false;
       const flaggedProvider = createExemplarsOverlayProvider({
         isEnabled: () => isEnabled,
-        getActiveSolution: () => 'oblt',
         onExemplarClick: jest.fn(),
       });
       const context = getContext(METRICS_GRID_CONTEXT);
@@ -134,28 +92,12 @@ describe('createExemplarsOverlayProvider', () => {
       isEnabled = true;
       expect(flaggedProvider.isApplicable(context, context.layers[0])).toBe(true);
     });
-
-    it.each([
-      ['a Security space or project', 'security'],
-      ['a Search space or project', 'es'],
-      ['a classic space', null],
-    ] as const)('does not apply in %s', (_, solution) => {
-      const solutionProvider = createExemplarsOverlayProvider({
-        isEnabled: () => true,
-        getActiveSolution: () => solution,
-        onExemplarClick: jest.fn(),
-      });
-      const context = getContext(METRICS_GRID_CONTEXT);
-
-      expect(solutionProvider.isApplicable(context, context.layers[0])).toBe(false);
-    });
   });
 
   it('fetches exemplars, draws valid rows and opens the clicked exemplar', async () => {
     const onExemplarClick = jest.fn();
     const clickableProvider = createExemplarsOverlayProvider({
       isEnabled: () => true,
-      getActiveSolution: () => 'oblt',
       onExemplarClick,
     });
     const executeEsql = jest.fn().mockResolvedValue(table);
