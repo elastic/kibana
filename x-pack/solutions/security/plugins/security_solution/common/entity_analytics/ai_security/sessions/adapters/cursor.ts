@@ -25,5 +25,9 @@ export const cursorAdapter: VendorAdapter = {
     toolCalls: 0,
     commands: [],
     permissionPromptsOff: false,
+    requests: 0,
+    models: [],
+    inputTokens: 0,
+    outputTokens: 0,
   }),
 };

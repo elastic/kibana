@@ -17,6 +17,7 @@ const commandName = (commandLine: string): string | undefined =>
 
 const summariseTelemetry = (events: readonly TelemetryEvent[]): TelemetrySummary => {
   const toolResults = events.filter(({ eventName }) => eventName === 'tool_result');
+  const requests = events.filter(({ eventName }) => eventName === 'api_request');
   return {
     prompts: events.filter(({ eventName }) => eventName === 'user_prompt').length,
     toolCalls: toolResults.length,
@@ -26,6 +27,14 @@ const summariseTelemetry = (events: readonly TelemetryEvent[]): TelemetrySummary
     permissionPromptsOff: events.some(
       ({ eventName, toMode }) => eventName === 'permission_mode_changed' && toMode === BYPASS_MODE
     ),
+    // Prompt text is sent only when the customer turned `OTEL_LOG_USER_PROMPTS` on.
+    firstPrompt: events.find(
+      ({ eventName, promptText }) => eventName === 'user_prompt' && promptText
+    )?.promptText,
+    requests: requests.length,
+    models: [...new Set(requests.flatMap(({ model }) => model ?? []))],
+    inputTokens: requests.reduce((sum, { inputTokens }) => sum + (inputTokens ?? 0), 0),
+    outputTokens: requests.reduce((sum, { outputTokens }) => sum + (outputTokens ?? 0), 0),
   };
 };
 

@@ -9,9 +9,15 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { escapeStringValue } from '@kbn/esql-utils';
 import {
   getClaudeCodeOtelIndex,
+  getEndpointFileIndex,
+  getEndpointNetworkIndex,
   getEndpointProcessIndex,
 } from '../../../../../common/entity_analytics/ai_security/activity/constants';
-import { firstString } from '../../../../../common/entity_analytics/ai_security/activity/esql_values';
+import {
+  firstString,
+  toNumber,
+  toStringArray,
+} from '../../../../../common/entity_analytics/ai_security/activity/esql_values';
 import {
   inRange,
   PROCESS_COLUMNS,
@@ -24,6 +30,7 @@ import type {
   ProcessRecord,
   TimeWindow,
 } from '../../../../../common/entity_analytics/ai_security/activity/types';
+import type { SideEffects } from '../../../../../common/entity_analytics/ai_security/activity/run_reach';
 import type { TelemetryEvent } from '../../../../../common/entity_analytics/ai_security/sessions/adapters';
 
 type EsqlRecord = Record<string, unknown>;
@@ -265,9 +272,11 @@ export const readTelemetryEvents = async (
         `FROM ${getClaudeCodeOtelIndex(namespace)}`,
         CONVERSATION,
         `| WHERE conversation_id IN (${list(batch)})`,
-        '| EVAL event_name = COALESCE(claude_code.events.event.name, event.action)',
+        '| EVAL event_name = COALESCE(claude_code.events.event.name, event.action),',
+        '    prompt = COALESCE(TO_STRING(gen_ai.input.messages), claude_code.events.prompt_text)',
         '| KEEP @timestamp, conversation_id, event_name, gen_ai.tool.name, process.command_line,',
-        '    claude_code.events.to_mode, user.email',
+        '    claude_code.events.to_mode, user.email, prompt, gen_ai.request.model,',
+        '    gen_ai.usage.input_tokens, gen_ai.usage.output_tokens',
         '| SORT @timestamp ASC',
         `| LIMIT ${LIMIT}`,
       ].join('\n'),
@@ -287,9 +296,70 @@ export const readTelemetryEvents = async (
           commandLine: firstString(row['process.command_line']),
           toMode: firstString(row['claude_code.events.to_mode']),
           email: firstString(row['user.email']),
+          promptText: firstString(row.prompt),
+          model: firstString(row['gen_ai.request.model']),
+          inputTokens: toNumber(row['gen_ai.usage.input_tokens']),
+          outputTokens: toNumber(row['gen_ai.usage.output_tokens']),
         },
       ]);
     });
   }
   return bySession;
+};
+
+/** Most distinct files, names or addresses read per process. A count of a process that touches more stops here. */
+const MAX_VALUES_PER_PROCESS = 50;
+
+/**
+ * What the install's processes touched in the window: each process's file paths, DNS names and
+ * direct addresses, from Defend's file and network events. This is the heavy read of a run.
+ */
+export const readSideEffects = async (
+  esClient: ElasticsearchClient,
+  namespace: string,
+  install: AgentIdentity,
+  window: TimeWindow,
+  signal?: AbortSignal
+): Promise<Map<string, SideEffects>> => {
+  const rows = await esqlRecords(
+    esClient,
+    [
+      SET_UNMAPPED_NULLIFY,
+      `FROM ${getEndpointFileIndex(namespace)}, ${getEndpointNetworkIndex(namespace)}`,
+      `| WHERE process.ai_agent.name == ${escapeStringValue(install.agentName)}`,
+      `  AND host.id == ${escapeStringValue(install.hostId)} AND ${inRange(
+        window.from,
+        window.to
+      )}`,
+      '| EVAL is_network = data_stream.dataset == "endpoint.events.network",',
+      '    direct_ip = CASE(dns.question.name IS NULL, destination.ip, NULL)',
+      '| STATS file_events = SUM(CASE(is_network, 0, 1)),',
+      '    network_events = SUM(CASE(is_network, 1, 0)),',
+      `    files = MV_SLICE(VALUES(file.path), 0, ${MAX_VALUES_PER_PROCESS - 1}),`,
+      `    domains = MV_SLICE(VALUES(dns.question.name), 0, ${MAX_VALUES_PER_PROCESS - 1}),`,
+      `    destinations = MV_SLICE(VALUES(direct_ip), 0, ${MAX_VALUES_PER_PROCESS - 1})`,
+      '  BY process.entity_id',
+      `| LIMIT ${LIMIT}`,
+    ].join('\n'),
+    signal
+  );
+  return new Map(
+    rows.flatMap((row): Array<[string, SideEffects]> => {
+      const entityId = firstString(row['process.entity_id']);
+      return entityId
+        ? [
+            [
+              entityId,
+              {
+                fileEvents: toNumber(row.file_events) ?? 0,
+                networkEvents: toNumber(row.network_events) ?? 0,
+                files: toStringArray(row.files),
+                domains: toStringArray(row.domains),
+                destinations: toStringArray(row.destinations),
+              },
+            ],
+          ]
+        : [];
+    })
+  );
 };

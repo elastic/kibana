@@ -8,12 +8,14 @@
 import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import { buildAgentSessions } from '../activity/build_agent_sessions';
 import { mergeProcessEvents } from '../activity/process_records';
+import { buildRunReach, type SideEffects } from '../activity/run_reach';
 import { getOwnRootResolver } from '../activity/session_rules';
 import type { ProcessRecord, TimeWindow } from '../activity/types';
-import type { TelemetryEvent, VendorAdapter } from './adapters';
+import type { TelemetryEvent, TelemetrySummary, VendorAdapter } from './adapters';
 import {
   buildSessionIdFields,
   MAX_COMMAND_NAMES,
+  MAX_FIRST_PROMPT_LENGTH,
   type AiAgentSessionSummary,
   type SessionSource,
 } from './session_summary';
@@ -38,6 +40,11 @@ export interface ComputeSessionsInput {
   readonly telemetry: ReadonlyMap<string, readonly TelemetryEvent[]>;
   readonly host: HostFacts;
   readonly userName: string;
+  /**
+   * What the install's file and network events say each process touched, by process entity ID.
+   * Absent when they weren't read, which leaves the reach counts off the summary.
+   */
+  readonly sideEffects?: ReadonlyMap<string, SideEffects>;
 }
 
 const first = <T>(values: ReadonlyArray<T | undefined>): T | undefined =>
@@ -54,6 +61,22 @@ const distinctCount = (names: readonly string[]): { names: string[]; count: numb
     count: names.length,
   };
 };
+
+/** What the vendor's telemetry says about a session's model use and first prompt, with nothing for what it didn't send. */
+const telemetryFacts = (summary: TelemetrySummary) => ({
+  gen_ai: {
+    ...(summary.models.length > 0 && { request: { model: summary.models } }),
+    ...(summary.requests > 0 && {
+      usage: { input_tokens: summary.inputTokens, output_tokens: summary.outputTokens },
+    }),
+  },
+  session: {
+    ...(summary.firstPrompt && {
+      first_prompt: summary.firstPrompt.slice(0, MAX_FIRST_PROMPT_LENGTH),
+    }),
+    requests: summary.requests,
+  },
+});
 
 /**
  * The agent's ID, from the store's own function applied to one of the session's events, so a
@@ -102,6 +125,7 @@ export const computeInstallSessions = ({
   telemetry,
   host,
   userName,
+  sideEffects,
 }: ComputeSessionsInput): AiAgentSessionSummary[] => {
   const { sessions } = buildAgentSessions({
     identity: { agentName: adapter.name },
@@ -122,6 +146,7 @@ export const computeInstallSessions = ({
   // noise and its subtree are left out, and so are shells and runtimes, which aren't commands.
   const kept = new Set<string>();
   const commandsByRoot = new Map<string, string[]>();
+  const descendantsByRoot = new Map<string, ProcessRecord[]>();
   // The launch's own start events can predate the session ID, but what it ran carries it.
   const sessionIdByRoot = new Map<string, string>();
   [...mergeProcessEvents(descendantEvents).values()]
@@ -136,6 +161,8 @@ export const computeInstallSessions = ({
       if (!parent || !(own.has(parent) || kept.has(parent)) || adapter.isStartupNoise(process))
         return;
       kept.add(process.entityId);
+      if (rootId)
+        descendantsByRoot.set(rootId, [...(descendantsByRoot.get(rootId) ?? []), process]);
       if (rootId && process.name && !adapter.isWrapper(process)) {
         commandsByRoot.set(rootId, [...(commandsByRoot.get(rootId) ?? []), process.name]);
       }
@@ -166,6 +193,15 @@ export const computeInstallSessions = ({
       userName,
       telemetrySessionId: vendorSessionId,
     });
+    const reach =
+      sideEffects &&
+      buildRunReach(
+        adapter.name,
+        session.root,
+        [...members, ...(descendantsByRoot.get(session.id) ?? [])],
+        sideEffects
+      );
+    const facts = telemetryFacts(summary);
     const timestamps = [session.start, ...events.map((event) => event.timestamp)].sort();
     const start = timestamps[0];
     const lastEvent = events
@@ -185,6 +221,7 @@ export const computeInstallSessions = ({
           id: agentId ?? `ai_agent:${adapter.name}@${host.id}@${userName}@local`,
           name: adapter.name,
         },
+        ...facts.gen_ai,
       },
       host: { id: host.id, ...(host.name && { name: host.name }) },
       user: { name: userName },
@@ -204,6 +241,15 @@ export const computeInstallSessions = ({
         tool_calls: summary.toolCalls,
         commands: count,
         command_names: names,
+        ...(email && { requester_email: email }),
+        ...facts.session,
+        ...(reach && {
+          // Without a working directory there is no "outside", so the count is left off.
+          ...(reach.workingDirectory && {
+            files_outside_working_directory: reach.filesOutside.length,
+          }),
+          network_destinations: reach.destinations.length,
+        }),
       },
     };
   });
@@ -224,13 +270,14 @@ export const computeTelemetrySessions = (
     );
     if (events.length === 0) return [];
     const email = first(events.map((event) => event.email));
+    // No account email means no agent ID. The session stays, and nothing invents an agent for it.
     const agentId = getSessionAgentId({
       agentName: adapter.name,
       email,
       telemetrySessionId: sessionId,
     });
-    if (!agentId) return [];
     const summary = adapter.summariseTelemetry(events);
+    const facts = telemetryFacts(summary);
     const { names, count } = distinctCount(
       summary.commands.map((line) => adapter.commandName?.(line) ?? line.trim().split(/\s+/)[0])
     );
@@ -239,7 +286,7 @@ export const computeTelemetrySessions = (
       {
         '@timestamp': start,
         event: { start, end: events[events.length - 1].timestamp },
-        gen_ai: { agent: { id: agentId, name: adapter.name } },
+        gen_ai: { agent: { ...(agentId && { id: agentId }), name: adapter.name }, ...facts.gen_ai },
         ai_agent_session: {
           ...buildSessionIdFields(sessionId, [adapter.name as SessionSource]),
           headless: false,
@@ -248,6 +295,8 @@ export const computeTelemetrySessions = (
           tool_calls: summary.toolCalls,
           commands: count,
           command_names: names,
+          ...(email && { requester_email: email }),
+          ...facts.session,
         },
       },
     ];

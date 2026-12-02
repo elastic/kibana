@@ -174,7 +174,126 @@ describe('computeInstallSessions', () => {
   });
 });
 
+describe('what the summary holds for the row and the header', () => {
+  const events = (extra: Array<Partial<TelemetryEvent> & { timestamp: string }>) =>
+    telemetry([
+      {
+        timestamp: '2026-12-01T10:00:00.000Z',
+        eventName: 'user_prompt',
+        promptText: 'x'.repeat(2500),
+      },
+      {
+        timestamp: '2026-12-01T10:00:02.000Z',
+        eventName: 'api_request',
+        model: 'claude-sonnet-5-5',
+        inputTokens: 100,
+        outputTokens: 20,
+      },
+      {
+        timestamp: '2026-12-01T10:00:04.000Z',
+        eventName: 'api_request',
+        model: 'claude-sonnet-5-5',
+        inputTokens: 50,
+        outputTokens: 5,
+      },
+      ...extra,
+    ]);
+
+  it('holds the requester, the first prompt cut at 2,000 characters, the models and the token totals', () => {
+    const [doc] = computeTelemetrySessions(claudeCodeAdapter, ['s1'], events([]));
+    expect(doc.ai_agent_session.requester_email).toBe('avery@example.org');
+    expect(doc.ai_agent_session.first_prompt).toHaveLength(2000);
+    expect(doc.ai_agent_session.requests).toBe(2);
+    expect(doc.gen_ai.request).toEqual({ model: ['claude-sonnet-5-5'] });
+    expect(doc.gen_ai.usage).toEqual({ input_tokens: 150, output_tokens: 25 });
+  });
+
+  it('leaves the prompt, the models and the tokens off when the vendor sent none, and says so with no empty value', () => {
+    const [doc] = computeTelemetrySessions(
+      claudeCodeAdapter,
+      ['s1'],
+      telemetry([{ timestamp: '2026-12-01T10:00:00.000Z', eventName: 'user_prompt' }])
+    );
+    expect(doc.ai_agent_session).not.toHaveProperty('first_prompt');
+    expect(doc.gen_ai).not.toHaveProperty('request');
+    expect(doc.gen_ai).not.toHaveProperty('usage');
+    expect(doc.ai_agent_session.requests).toBe(0);
+    expect(doc.ai_agent_session.prompts).toBe(1);
+  });
+
+  it('counts the files outside the working directory and the destinations the launch reached, and leaves them off without the reads', () => {
+    const ownEvents = [
+      proc({ entityId: 'root', sessionId: 's1', name: 'claude', workingDirectory: '/srv/app' }),
+    ];
+    const descendantEvents = [
+      proc({
+        entityId: 'curl',
+        parentEntityId: 'root',
+        ancestry: ['root'],
+        name: 'curl',
+        isDescendant: true,
+        timestamp: '2026-12-01T10:00:04.000Z',
+      }),
+    ];
+    const input = {
+      adapter: claudeCodeAdapter,
+      window,
+      now,
+      ownEvents,
+      descendantEvents,
+      telemetry: new Map(),
+      host,
+      userName: 'ec2-user',
+    };
+    const sideEffects = new Map([
+      [
+        'curl',
+        {
+          fileEvents: 3,
+          networkEvents: 2,
+          files: ['/srv/app/a.txt', '/etc/passwd', '/home/u/.aws/credentials'],
+          domains: ['example.org'],
+          destinations: ['203.0.113.7'],
+        },
+      ],
+    ]);
+    const [withReads] = computeInstallSessions({ ...input, sideEffects });
+    expect(withReads.ai_agent_session).toMatchObject({
+      files_outside_working_directory: 2,
+      network_destinations: 1,
+    });
+    const [withoutReads] = computeInstallSessions(input);
+    expect(withoutReads.ai_agent_session).not.toHaveProperty('files_outside_working_directory');
+    expect(withoutReads.ai_agent_session).not.toHaveProperty('network_destinations');
+  });
+});
+
 describe('computeTelemetrySessions', () => {
+  it('keeps a session with no account email, and invents no agent for it', () => {
+    const [doc] = computeTelemetrySessions(
+      claudeCodeAdapter,
+      ['s1'],
+      new Map([
+        [
+          's1',
+          [
+            {
+              sessionId: 's1',
+              timestamp: '2026-12-01T10:00:00.000Z',
+              eventName: 'user_prompt',
+              promptText: 'Summarise the open issues',
+            },
+          ],
+        ],
+      ])
+    );
+    expect(getSessionId(doc)).toBe('s1');
+    expect(doc.gen_ai.agent).toEqual({ name: 'claude_code' });
+    expect(doc.ai_agent_session).not.toHaveProperty('requester_email');
+    expect(doc.ai_agent_session.first_prompt).toBe('Summarise the open issues');
+    expect(getSessionDocId(doc)).toBe('claude_code:s1');
+  });
+
   it('makes a session from telemetry alone, with no host and the person as the agent', () => {
     const [doc] = computeTelemetrySessions(
       claudeCodeAdapter,

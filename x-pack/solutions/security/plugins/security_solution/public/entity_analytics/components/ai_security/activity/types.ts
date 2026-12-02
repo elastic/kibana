@@ -14,6 +14,10 @@ import type {
   RunStatus,
   TimeWindow,
 } from '../../../../../common/entity_analytics/ai_security/activity/types';
+import type {
+  RunReach,
+  SideEffects,
+} from '../../../../../common/entity_analytics/ai_security/activity/run_reach';
 
 export type {
   AgentSession,
@@ -23,17 +27,9 @@ export type {
   RunAlertRecord,
   RunStatus,
   TimeWindow,
+  RunReach,
+  SideEffects,
 };
-
-export interface SideEffects {
-  readonly fileEvents: number;
-  readonly networkEvents: number;
-  readonly files: readonly string[];
-  /** Names the process looked up in DNS. */
-  readonly domains: readonly string[];
-  /** Addresses of connections that didn't come from a DNS lookup. */
-  readonly destinations: readonly string[];
-}
 
 export interface OtelRecord {
   readonly timestamp: string;
@@ -104,16 +100,6 @@ export interface ActivitySection {
   readonly sessionId?: string;
   readonly steps: readonly ActivityStep[];
   readonly modelUsage?: ModelUsage;
-}
-
-/** What the run could reach, for the line under its header. Empty parts mean no data. */
-export interface RunReach {
-  readonly permissionPromptsOff: boolean;
-  readonly workingDirectory?: string;
-  /** Distinct files outside the working directory. Empty when the directory is unknown. */
-  readonly filesOutside: readonly string[];
-  /** Distinct domains, or addresses with no lookup. Every network destination is outside. */
-  readonly destinations: readonly string[];
 }
 
 /** One launch of the agent and everything its process tree did. */

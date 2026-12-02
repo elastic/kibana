@@ -26,7 +26,14 @@ export const ensureSessionIndex = async (
   namespace: string
 ): Promise<boolean> => {
   const index = getAiAgentSessionIndex(namespace);
-  if (await esClient.indices.exists({ index })) return false;
+  if (await esClient.indices.exists({ index })) {
+    // An index an earlier version made has the strict mapping of that version. Adding fields is safe to repeat.
+    await esClient.indices.putMapping({
+      index,
+      properties: AI_AGENT_SESSION_MAPPINGS.properties as never,
+    });
+    return false;
+  }
   try {
     await esClient.indices.create({
       index,

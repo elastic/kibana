@@ -22,11 +22,11 @@ export const AI_AGENT_ID_PREFIX = 'ai_agent:';
  */
 export const getEndpointProcessIndex = (namespace: string): string =>
   `logs-endpoint*.events.process-${namespace}`;
-export const getEndpointFileIndex = (namespace: string): string =>
-  `logs-endpoint*.events.file-${namespace}`;
-export const getEndpointNetworkIndex = (namespace: string): string =>
-  `logs-endpoint*.events.network-${namespace}`;
-export { getClaudeCodeOtelIndex } from '../../../../common/entity_analytics/ai_security/activity/constants';
+export {
+  getClaudeCodeOtelIndex,
+  getEndpointFileIndex,
+  getEndpointNetworkIndex,
+} from '../../../../common/entity_analytics/ai_security/activity/constants';
 
 /** Cursor's audit log: sign-ins and admin events per account. It has no sessions, prompts or tool calls. */
 export const getCursorAuditIndex = (namespace: string): string => `logs-cursor.audit-${namespace}`;

@@ -22,6 +22,11 @@ export const ACTIVITY_MAX_PROCESS_EVENTS = 5000;
 export const getEndpointProcessIndex = (namespace: string): string =>
   `logs-endpoint*.events.process-${namespace}`;
 
+export const getEndpointFileIndex = (namespace: string): string =>
+  `logs-endpoint*.events.file-${namespace}`;
+export const getEndpointNetworkIndex = (namespace: string): string =>
+  `logs-endpoint*.events.network-${namespace}`;
+
 /** The Cursor integration's streams, the audit log and the telemetry export. */
 export const getCursorIndex = (namespace: string): string => `logs-cursor*-${namespace}`;
 

@@ -24,6 +24,7 @@ import {
   readEndTimes,
   readHostNames,
   readInstalls,
+  readSideEffects,
   readTelemetryEvents,
   readTelemetrySessionIds,
 } from './read_session_inputs';
@@ -116,14 +117,17 @@ export const runAiAgentSessionJob = async ({
   // Pass one finds each launch's session ID, so the telemetry of every session to write is read once.
   const compute = async (
     install: AgentIdentity,
-    telemetry: Map<string, never[]> | Awaited<ReturnType<typeof readTelemetryEvents>>
+    telemetry: Map<string, never[]> | Awaited<ReturnType<typeof readTelemetryEvents>>,
+    withReach: boolean
   ): Promise<AiAgentSessionSummary[]> => {
     const adapter = getVendorAdapter(install.agentName);
     const ownEvents = eventsByAgent.get(install.entityId);
     if (!adapter || !ownEvents || ownEvents.length === 0) return [];
-    const [endTimes, descendantEvents] = await Promise.all([
+    const [endTimes, descendantEvents, sideEffects] = await Promise.all([
       readEndTimes(esClient, namespace, install, window.from, signal),
       readDescendantStarts(esClient, namespace, install, window, signal),
+      // The files and destinations are only counted for the summaries that are written.
+      withReach ? readSideEffects(esClient, namespace, install, window, signal) : undefined,
     ]);
     return computeInstallSessions({
       adapter,
@@ -135,18 +139,19 @@ export const runAiAgentSessionJob = async ({
       telemetry,
       host: { id: install.hostId, name: hostNames.get(install.hostId) },
       userName: install.userName,
+      sideEffects,
     });
   };
 
   const firstPass = (
-    await Promise.all(installs.map((install) => compute(install, new Map())))
+    await Promise.all(installs.map((install) => compute(install, new Map(), false)))
   ).flat();
   const sessionIds = [
     ...new Set([...telemetryIds, ...firstPass.flatMap((doc) => getSessionId(doc) ?? [])]),
   ];
   const telemetry = await readTelemetryEvents(esClient, namespace, sessionIds, signal);
   const defendDocs = (
-    await Promise.all(installs.map((install) => compute(install, telemetry)))
+    await Promise.all(installs.map((install) => compute(install, telemetry, true)))
   ).flat();
 
   // Only sessions with an event since the last run are written. A session that ended before it hasn't changed.

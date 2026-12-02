@@ -23,6 +23,9 @@ export const SESSION_RETENTION_DAYS = 90;
 /** At most this many command names are kept on a session. */
 export const MAX_COMMAND_NAMES = 20;
 
+/** The first prompt is cut at this many characters. */
+export const MAX_FIRST_PROMPT_LENGTH = 2000;
+
 /** Which source saw the session: Elastic Defend, or the vendor's telemetry. */
 export type SessionSource = 'endpoint' | 'claude_code' | 'cursor';
 
@@ -40,7 +43,21 @@ export const SESSION_SOURCES_FIELD = 'ai_agent_session.sources';
 export interface AiAgentSessionSummary {
   readonly '@timestamp': string;
   readonly event: { readonly start: string; readonly end?: string };
-  readonly gen_ai: { readonly agent: { readonly id: string; readonly name: string } };
+  readonly gen_ai: {
+    readonly agent: {
+      /**
+       * The person's tool or the install. Absent when no source reported who ran the session: Claude
+       * Code sends no account email for an API key, Bedrock, Vertex or Foundry, and the summary
+       * doesn't invent an agent for it.
+       */
+      readonly id?: string;
+      readonly name: string;
+    };
+    /** Absent when the vendor's telemetry reported no model request. */
+    readonly request?: { readonly model: readonly string[] };
+    /** Tokens the vendor reports for the session. Cache tokens are not in the input count. */
+    readonly usage?: { readonly input_tokens: number; readonly output_tokens: number };
+  };
   /** Absent when only telemetry saw the session. */
   readonly host?: { readonly id: string; readonly name?: string };
   readonly user?: { readonly name: string };
@@ -60,6 +77,16 @@ export interface AiAgentSessionSummary {
     readonly tool_calls: number;
     readonly commands: number;
     readonly command_names: readonly string[];
+    /** The account email as a source reported it. Absent when none did. */
+    readonly requester_email?: string;
+    /** The first prompt, cut at 2,000 characters. Absent when the vendor didn't send prompt text. */
+    readonly first_prompt?: string;
+    /** Model requests the vendor's telemetry reported. */
+    readonly requests: number;
+    /** Distinct files outside the working directory, from Defend. Absent without a Defend launch. */
+    readonly files_outside_working_directory?: number;
+    /** Distinct network destinations, from Defend. Absent without a Defend launch. */
+    readonly network_destinations?: number;
   };
 }
 
@@ -70,7 +97,11 @@ export const AI_AGENT_SESSION_MAPPINGS = {
     '@timestamp': { type: 'date' },
     event: { properties: { start: { type: 'date' }, end: { type: 'date' } } },
     gen_ai: {
-      properties: { agent: { properties: { id: { type: 'keyword' }, name: { type: 'keyword' } } } },
+      properties: {
+        agent: { properties: { id: { type: 'keyword' }, name: { type: 'keyword' } } },
+        request: { properties: { model: { type: 'keyword' } } },
+        usage: { properties: { input_tokens: { type: 'long' }, output_tokens: { type: 'long' } } },
+      },
     },
     host: { properties: { id: { type: 'keyword' }, name: { type: 'keyword' } } },
     user: { properties: { name: { type: 'keyword' } } },
@@ -94,6 +125,11 @@ export const AI_AGENT_SESSION_MAPPINGS = {
         tool_calls: { type: 'integer' },
         commands: { type: 'integer' },
         command_names: { type: 'keyword' },
+        requester_email: { type: 'keyword' },
+        first_prompt: { type: 'keyword', ignore_above: MAX_FIRST_PROMPT_LENGTH + 100 },
+        requests: { type: 'integer' },
+        files_outside_working_directory: { type: 'integer' },
+        network_destinations: { type: 'integer' },
       },
     },
   },

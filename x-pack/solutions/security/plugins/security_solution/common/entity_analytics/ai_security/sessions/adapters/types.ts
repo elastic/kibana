@@ -16,6 +16,11 @@ export interface TelemetryEvent {
   readonly commandLine?: string;
   readonly toMode?: string;
   readonly email?: string;
+  /** The prompt as the vendor sent it. Absent unless the customer turned prompt logging on. */
+  readonly promptText?: string;
+  readonly model?: string;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
 }
 
 export interface TelemetrySummary {
@@ -24,6 +29,13 @@ export interface TelemetrySummary {
   /** Commands the agent ran through its shell tool. */
   readonly commands: readonly string[];
   readonly permissionPromptsOff: boolean;
+  /** The first prompt in full. Absent when no prompt event carried text. */
+  readonly firstPrompt?: string;
+  /** Model requests the telemetry reported. */
+  readonly requests: number;
+  readonly models: readonly string[];
+  readonly inputTokens: number;
+  readonly outputTokens: number;
 }
 
 /**
