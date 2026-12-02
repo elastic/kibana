@@ -469,7 +469,8 @@ function layoutFlat<T extends Node>(
  * calls between them, which makes a box thousands of pixels long. From
  * `GROUP_BOX_GRID_MIN_MEMBER_COUNT` members, a layout longer than `FOLD_ASPECT_RATIO_THRESHOLD`
  * times its short side is packed into a grid instead, filled in the order of the layout so
- * neighbours stay together.
+ * neighbours stay together. A service that calls several others on its own in the first rank is the
+ * exception, it stays before the grid.
  */
 function packElongatedMembersInGrid<T extends Node>(
   laidOutMembers: T[],
@@ -494,11 +495,42 @@ function packElongatedMembersInGrid<T extends Node>(
   const inLayoutOrder = [...laidOutMembers].sort(
     (a, b) => a.position[primary] - b.position[primary] || a.position[cross] - b.position[cross]
   );
-  const gridById = new Map(
-    applyGridFallbackLayout(inLayoutOrder, opts).map((member) => [member.id, member] as const)
+  // A service alone in the first rank, followed by a rank of several, calls the others. It stays
+  // before the grid, so that its calls do not run along a row of the grid, behind the members of
+  // that row, to reach the ones farther on.
+  const [firstMember, secondMember, thirdMember] = inLayoutOrder;
+  const callsTheOthers =
+    secondMember.position[primary] > firstMember.position[primary] &&
+    thirdMember.position[primary] === secondMember.position[primary];
+  const gridMembers = callsTheOthers ? inLayoutOrder.slice(1) : inLayoutOrder;
+  const placedById = new Map(
+    applyGridFallbackLayout(gridMembers, opts).map((member) => [member.id, member] as const)
   );
+  if (callsTheOthers) {
+    const alongSize = isVertical ? opts.nodeHeight : opts.nodeWidth;
+    const crossSize = isVertical ? opts.nodeWidth : opts.nodeHeight;
+    const grid = Array.from(placedById.values());
+    const gridAlongStart = Math.min(...grid.map(({ position }) => position[primary]));
+    const gridCrossStarts = Array.from(new Set(grid.map(({ position }) => position[cross]))).sort(
+      (a, b) => a - b
+    );
+    const gridCrossEnd = gridCrossStarts[gridCrossStarts.length - 1] + crossSize;
+    // Centred on the grid. With a row in the middle it would be in line with that row, so it is
+    // half a row off, and its calls run between two rows.
+    const halfRow = (gridCrossStarts[1] - gridCrossStarts[0]) / 2;
+    const hubCross =
+      (gridCrossStarts[0] + gridCrossEnd - crossSize) / 2 +
+      (gridCrossStarts.length % 2 === 1 ? halfRow : 0);
+    const hubAlong = gridAlongStart - alongSize - opts.ranksep;
+    placedById.set(firstMember.id, {
+      ...firstMember,
+      position: isVertical
+        ? { x: Math.round(hubCross), y: Math.round(hubAlong) }
+        : { x: Math.round(hubAlong), y: Math.round(hubCross) },
+    });
+  }
   // Same order as the input
-  return laidOutMembers.map((member) => gridById.get(member.id) ?? member);
+  return laidOutMembers.map((member) => placedById.get(member.id) ?? member);
 }
 
 /**
