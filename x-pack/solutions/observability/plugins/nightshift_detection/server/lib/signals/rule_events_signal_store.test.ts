@@ -239,4 +239,48 @@ describe('RuleEventsSignalStore', () => {
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('1 stored signals'));
     });
   });
+
+  describe('readNewest', () => {
+    it('returns the signals the search found and skips a document that does not parse', async () => {
+      const { store, esClient } = createStore();
+      const newest = createSignal({ ...READING, bucket_start: 120_000, bucket_end: 180_000 });
+      const older = createSignal();
+      esClient.search.mockResolvedValue({
+        took: 1,
+        timed_out: false,
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        hits: {
+          total: { value: 3, relation: 'eq' },
+          hits: [
+            { _index: '.rule-events', _source: newest },
+            { _index: '.rule-events', _source: { type: 'signal' } },
+            { _index: '.rule-events', _source: older },
+          ],
+        },
+      });
+
+      const signals = await store.readNewest({ spaceId: 'default', limit: 3 });
+
+      expect(signals.map(({ data }) => data.bucket_start)).toEqual([120_000, 60_000]);
+      expect(esClient.search.mock.calls[0][0]).toMatchObject({
+        size: 3,
+        allow_partial_search_results: false,
+        query: {
+          bool: {
+            filter: [
+              { term: { type: 'signal' } },
+              { term: { source: expect.any(String) } },
+              { term: { space_id: 'default' } },
+            ],
+          },
+        },
+        collapse: { field: 'group_hash' },
+        sort: [
+          { scheduled_timestamp: 'desc' },
+          { 'data.bucket_start': 'desc' },
+          { group_hash: 'asc' },
+        ],
+      });
+    });
+  });
 });

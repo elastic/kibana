@@ -113,6 +113,9 @@ export class DigitalExperiencePage {
   public readonly mobileReleaseTable: Locator;
   public readonly mobileReleaseErrorRateChart: Locator;
   public readonly mobileReleaseAdoptionChart: Locator;
+  public readonly mobileStability: Locator;
+  public readonly mobileAnrsChart: Locator;
+  public readonly mobileHangsChart: Locator;
   public readonly mobilePerformance: Locator;
   public readonly mobileColdStartChart: Locator;
   public readonly mobileWarmStartChart: Locator;
@@ -237,6 +240,9 @@ export class DigitalExperiencePage {
     this.mobileReleaseAdoptionChart = page.getByTestId(
       'digitalExperienceMobileReleaseAdoptionChart'
     );
+    this.mobileStability = page.getByTestId('digitalExperienceMobileStability');
+    this.mobileAnrsChart = page.getByTestId('digitalExperienceMobileAnrsChart');
+    this.mobileHangsChart = page.getByTestId('digitalExperienceMobileHangsChart');
     this.mobilePerformance = page.getByTestId('digitalExperienceMobilePerformance');
     this.mobileColdStartChart = page.getByTestId('digitalExperienceMobileColdStartChart');
     this.mobileWarmStartChart = page.getByTestId('digitalExperienceMobileWarmStartChart');

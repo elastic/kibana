@@ -1356,6 +1356,7 @@ packages:
   - 'x-pack/platform/packages/shared/kbn-failure-store-modal'
   - 'x-pack/platform/packages/shared/kbn-fs'
   - 'x-pack/platform/packages/shared/kbn-grok-heuristics'
+  - 'x-pack/platform/packages/shared/kbn-inbound-rate-limiter'
   - 'x-pack/platform/packages/shared/kbn-inbox-common'
   - 'x-pack/platform/packages/shared/kbn-inference-cli'
   - 'x-pack/platform/packages/shared/kbn-inference-connectors'
