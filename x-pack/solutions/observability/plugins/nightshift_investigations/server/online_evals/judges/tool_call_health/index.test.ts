@@ -155,12 +155,14 @@ describe('nightshift_tool_call_health', () => {
 
   it("only keeps a model subject the call's arguments name whole", async () => {
     const guide = '/workspace/.connector-docs/elastic.md';
+    const header = 'CONNECTOR_HEADER_AUTHORIZATION';
     const prompt = judgeReturning({
-      failed_calls: [1, 2],
+      failed_calls: [1, 2, 3, 4],
       failure_causes: [
         { call: 1, cause: 'missing_path', subject: guide },
         { call: 2, cause: 'missing_path', subject: guide },
-        { call: 3, cause: 'unresolved_reference', subject: 'CONNECTOR_CONFIG_APIURL' },
+        { call: 3, cause: 'unresolved_reference', subject: header },
+        { call: 4, cause: 'unresolved_reference', subject: header },
       ],
       empty_calls: [],
     });
@@ -178,14 +180,27 @@ describe('nightshift_tool_call_health', () => {
       },
       {
         tool_id: 'nightshift_sandbox_bash',
-        arguments: { command: 'cat /tmp/CONNECTOR_CONFIG_APIURL-backup' },
+        arguments: { command: `cat /tmp/${header}-backup` },
+        result: [],
+      },
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: `python -c 'import os; print(os.getenv("${header}"))'` },
         result: [],
       },
     ]);
 
-    expect(scores[0].explanation).not.toContain('call 1 used');
+    // Calls 1 and 3 name something else, so their failures are the agent's.
+    expect(scores[0].metadata).toEqual({
+      tags: [
+        'failure:missing_path:agent',
+        'failure:missing_path:our_text',
+        'failure:unresolved_reference:agent',
+        'failure:unresolved_reference:our_text',
+      ],
+    });
     expect(scores[0].explanation).toContain(`call 2 used \`${guide}\``);
-    expect(scores[0].explanation).not.toContain('call 3 used');
+    expect(scores[0].explanation).toContain(`call 4 used \`${header}\``);
   });
 
   it('adds no tags when no call failed', async () => {

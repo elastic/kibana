@@ -13,7 +13,7 @@ import { FAILURE_CAUSES, REMOTE_CAUSES, toResults, type DetectedFailure } from '
  * Who a failure points at. `our_text` is the one to fix in code: our guidance names something
  * the sandbox didn't have. `our_warning` means our guidance already warns about it and the agent
  * still tripped, so rewording it again is unlikely to help. `environment` is a remote service
- * refusing, or a `/workspace` path tried outside the sandbox.
+ * refusing, or a sandbox file our text names tried outside the sandbox.
  */
 export const FAILURE_SOURCES = [
   'our_text',
@@ -61,6 +61,21 @@ const loadedSkills = (steps: readonly ToolCallEvidence[]): LoadedSkill[] =>
       : []
   );
 
+/**
+ * Whether `path` is under `/workspace` and our text names it or a directory of it below
+ * `/workspace`, such as `/workspace/wiki` for `/workspace/wiki/a.md`.
+ */
+const isSandboxPathWeName = (path: string, ourText: readonly AgentText[]): boolean => {
+  const parts = path.split('/');
+  if (parts[0] !== '' || parts[1] !== 'workspace') return false;
+  return parts
+    .slice(2)
+    .some(
+      (_, index) =>
+        findInText(ourText, parts.slice(0, index + 3).join('/'), { asPath: true }).length > 0
+    );
+};
+
 export const attributeFailures = (
   failures: readonly DetectedFailure[],
   steps: readonly ToolCallEvidence[],
@@ -82,18 +97,19 @@ export const attributeFailures = (
     }
     // Only a call that ran in the sandbox shows the sandbox lacks a name. Agent Builder's own
     // `bash` and file tools have a `/workspace` of their own, without the sandbox's files, so a
-    // `/workspace` path missing there is down to the environment.
+    // sandbox file our text names, missing there, is down to the environment. Any other
+    // `/workspace` path there can be one the agent wrote itself.
     const inSandbox = steps[failure.call - 1]?.tool_id?.startsWith(SANDBOX_TOOL_PREFIX) ?? false;
-    if (!inSandbox && subjectKind === 'path' && subject && /^\/workspace(?:\/|$)/.test(subject)) {
+    if (!inSandbox && subjectKind === 'path' && subject && isSandboxPathWeName(subject, ourText)) {
       return { ...failure, source: 'environment', foundIn: [] };
     }
     if (subject && subjectKind && subjectKind !== 'query_word') {
-      const asCommand = subjectKind === 'command';
-      const inOurs = inSandbox ? findInText(ourText, subject, { asCommand }) : [];
+      const options = { asCommand: subjectKind === 'command', asPath: subjectKind === 'path' };
+      const inOurs = inSandbox ? findInText(ourText, subject, options) : [];
       if (inOurs.length > 0) {
         return { ...failure, source: 'our_text', foundIn: inOurs };
       }
-      const inCustomer = findInText(customerText, subject, { asCommand });
+      const inCustomer = findInText(customerText, subject, options);
       if (inCustomer.length > 0) {
         return { ...failure, source: 'customer_text', foundIn: inCustomer };
       }

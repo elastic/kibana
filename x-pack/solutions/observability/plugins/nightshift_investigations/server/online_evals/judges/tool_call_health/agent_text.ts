@@ -64,12 +64,13 @@ const codeSpans = (entry: AgentText): string => {
 
 /**
  * The sources whose code mentions `name`. With `asCommand`, only where it is run as a command,
- * so `python` in "the `python` package" doesn't count for a missing `python` command.
+ * so `python` in "the `python` package" doesn't count for a missing `python` command. With
+ * `asPath`, only the whole path or a directory of it, so `ref.md` isn't in `ref.md.bak`.
  */
 export const findInText = (
   texts: readonly AgentText[],
   name: string,
-  { asCommand = false }: { asCommand?: boolean } = {}
+  { asCommand = false, asPath = false }: { asCommand?: boolean; asPath?: boolean } = {}
 ): string[] => {
   if (name.length < MIN_NAME_LENGTH) {
     return [];
@@ -77,7 +78,7 @@ export const findInText = (
   const word = escapeRegExp(name);
   const pattern = asCommand
     ? new RegExp(`(?:^|[|;&(]|\\$\\(|&&)\\s*${word}(?![A-Za-z0-9_.-])`, 'm')
-    : new RegExp(`(?<![A-Za-z0-9_])${word}(?![A-Za-z0-9_])`);
+    : new RegExp(`(?<![A-Za-z0-9_])${word}(?![A-Za-z0-9_${asPath ? '.-' : ''}])`);
   return texts.filter((entry) => pattern.test(codeSpans(entry))).map(({ source }) => source);
 };
 

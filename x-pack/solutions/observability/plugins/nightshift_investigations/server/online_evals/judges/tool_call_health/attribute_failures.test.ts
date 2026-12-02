@@ -50,29 +50,50 @@ describe('attributeFailures', () => {
           subject: '/workspace/connectors.md',
           subjectKind: 'path',
         },
+        { call: 1, cause: 'missing_path', subject: '/workspace/wiki/a.md', subjectKind: 'path' },
+        { call: 1, cause: 'missing_path', subject: '/workspace/notes.md', subjectKind: 'path' },
         { call: 1, cause: 'missing_path', subject: '/tmp/out.json', subjectKind: 'path' },
       ],
       [{ tool_id: 'bash', result: [] }],
-      [{ source: 'investigator.md', text: 'Read `/workspace/connectors.md` first.' }]
+      [
+        {
+          source: 'investigator.md',
+          text: 'Read `/workspace/connectors.md` first, then search `/workspace/wiki/`.',
+        },
+      ]
     );
 
-    expect(failures.map(({ source }) => source)).toEqual(['environment', 'agent']);
+    // The agent may have written `/workspace/notes.md` in Agent Builder's own workspace.
+    expect(failures.map(({ source }) => source)).toEqual([
+      'environment',
+      'environment',
+      'agent',
+      'agent',
+    ]);
   });
 
   it('points at a skill for a path it names, whichever tool read it', () => {
-    const [failure] = attributeFailures(
-      [{ call: 2, cause: 'missing_path', subject: '/skills/payments/ref.md', subjectKind: 'path' }],
+    const failures = attributeFailures(
+      [
+        { call: 2, cause: 'missing_path', subject: '/skills/payments/ref.md', subjectKind: 'path' },
+        { call: 2, cause: 'missing_path', subject: '/skills/payments/old.md', subjectKind: 'path' },
+      ],
       [
         {
           tool_id: 'load_skill',
-          result: [{ type: 'other', data: { content: 'See `/skills/payments/ref.md`.' } }],
+          result: [
+            {
+              type: 'other',
+              data: { content: 'See `/skills/payments/ref.md` or `/skills/payments/old.md.bak`.' },
+            },
+          ],
         },
         { tool_id: 'read_file', result: [] },
       ],
       ourText
     );
 
-    expect(failure.source).toBe('customer_text');
+    expect(failures.map(({ source }) => source)).toEqual(['customer_text', 'agent']);
   });
 
   it('only counts a missing command our text runs as a command', () => {
