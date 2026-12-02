@@ -16,9 +16,9 @@ test.describe('Dev Tools breadcrumbs', { tag: tags.stateful.classic }, () => {
     await browserAuth.loginAsDevToolsRead();
   });
 
-  for (const { hash, label } of testData.DEV_TOOL_APPS) {
+  for (const { hash, label, readySubject } of testData.DEV_TOOL_APPS) {
     test(`sets the last breadcrumb for ${label}`, async ({ pageObjects }) => {
-      await pageObjects.devTools.goto(hash);
+      await pageObjects.devTools.goto(hash, readySubject);
 
       await expect(pageObjects.devTools.lastBreadcrumb).toHaveText(label);
     });
