@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EuiFlyout,
   EuiFlyoutBody,
@@ -34,7 +34,7 @@ import {
   useAuthz,
 } from '../../hooks';
 import { FLEET_SERVER_PACKAGE, MAX_FLYOUT_WIDTH } from '../../constants';
-import type { PackagePolicy } from '../../types';
+import type { AgentPolicy, PackagePolicy } from '../../types';
 
 import { Loading } from '..';
 
@@ -85,8 +85,28 @@ export const AgentEnrollmentFlyout: React.FunctionComponent<FlyOutProps> = ({
     refreshAgentPolicies,
   } = useAgentEnrollmentFlyoutData();
 
-  // Have the option to pass agentPolicies from props, otherwise use the fetched ones
-  const agentPolicies = selectedAgentPolicies ? selectedAgentPolicies : fetchedAgentPolicies;
+  const [createdPolicyIds, setCreatedPolicyIds] = useState<string[]>([]);
+
+  // Have the option to pass agentPolicies from props, otherwise use the fetched ones.
+  // Policies created in the flyout are added once the fetched (current space) list has them.
+  const agentPolicies = useMemo(() => {
+    if (!selectedAgentPolicies) {
+      return fetchedAgentPolicies;
+    }
+    const createdPolicies = fetchedAgentPolicies.filter(
+      ({ id }) =>
+        createdPolicyIds.includes(id) && !selectedAgentPolicies.some((policy) => policy.id === id)
+    );
+    return [...selectedAgentPolicies, ...createdPolicies];
+  }, [selectedAgentPolicies, fetchedAgentPolicies, createdPolicyIds]);
+
+  const handleAgentPolicyCreated = useCallback(
+    (policy: AgentPolicy) => {
+      setCreatedPolicyIds((ids) => [...ids, policy.id]);
+      onAgentPolicyCreated?.(policy);
+    },
+    [onAgentPolicyCreated]
+  );
 
   const { agentPolicyWithPackagePolicies } = useAgentPolicyWithPackagePolicies(selectedPolicyId);
 
@@ -257,7 +277,7 @@ export const AgentEnrollmentFlyout: React.FunctionComponent<FlyOutProps> = ({
             onClickViewAgents={hideViewAgentsButton ? undefined : onClose}
             installedPackagePolicy={installedPackagePolicy}
             hideIncomingDataStep={hideIncomingDataStep}
-            onAgentPolicyCreated={onAgentPolicyCreated}
+            onAgentPolicyCreated={handleAgentPolicyCreated}
             defaultAgentPolicyName={defaultAgentPolicyName}
             forceCreatePolicy={forceCreatePolicy}
           />

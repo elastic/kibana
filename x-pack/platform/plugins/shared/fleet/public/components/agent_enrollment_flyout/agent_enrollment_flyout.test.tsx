@@ -8,7 +8,7 @@
 import './agent_enrollment_flyout.test.mocks';
 
 import React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 import type { RenderResult } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../../mock';
@@ -20,6 +20,7 @@ import { useAdvancedForm } from '../../applications/fleet/components/fleet_serve
 import { useFleetServerUnhealthy } from '../../applications/fleet/sections/agents/hooks/use_fleet_server_unhealthy';
 
 import type { FlyOutProps } from './types';
+import { mockAgentPolicySelectionStep } from './agent_enrollment_flyout.test.mocks';
 import { AgentEnrollmentFlyout } from '.';
 
 const render = (props?: Partial<FlyOutProps>) => {
@@ -113,6 +114,66 @@ describe('<AgentEnrollmentFlyout />', () => {
       expect(results.queryByTestId('agentEnrollmentFlyout')).not.toBeNull();
       expect(results.queryByTestId('agent-policy-selection-step')).not.toBeNull();
       expect(results.queryByTestId('agent-enrollment-key-selection-step')).toBeNull();
+    });
+
+    describe('with agent policies passed by an integration', () => {
+      const integrationPolicies = [
+        { ...testAgentPolicy, id: 'integration-policy-1', name: 'Integration policy 1' },
+        { ...testAgentPolicy, id: 'integration-policy-2', name: 'Integration policy 2' },
+      ];
+      const createdPolicy = { ...testAgentPolicy, id: 'created-policy', name: 'Created policy' };
+      const otherPolicy = { ...testAgentPolicy, id: 'other-policy', name: 'Other policy' };
+
+      const getPickerPolicyIds = () =>
+        mockAgentPolicySelectionStep.mock.calls
+          .at(-1)?.[0]
+          .agentPolicies.map(({ id }: AgentPolicy) => id);
+
+      const createPolicyInFlyout = (policy: AgentPolicy) =>
+        act(() => {
+          mockAgentPolicySelectionStep.mock.calls.at(-1)?.[0].onAgentPolicyCreated?.(policy);
+        });
+
+      beforeEach(() => {
+        jest.mocked(useAgentEnrollmentFlyoutData).mockReturnValue({
+          agentPolicies: [...integrationPolicies, createdPolicy, otherPolicy],
+          refreshAgentPolicies: jest.fn(),
+          isLoadingInitialAgentPolicies: false,
+          isLoadingAgentPolicies: false,
+        });
+      });
+
+      it('offers only the passed policies', () => {
+        results = render({ selectedAgentPolicies: integrationPolicies, isIntegrationFlow: true });
+
+        expect(getPickerPolicyIds()).toEqual(['integration-policy-1', 'integration-policy-2']);
+      });
+
+      it('adds a policy created in the flyout that is visible in the current space', () => {
+        const onAgentPolicyCreated = jest.fn();
+        results = render({
+          selectedAgentPolicies: integrationPolicies,
+          isIntegrationFlow: true,
+          onAgentPolicyCreated,
+        });
+
+        createPolicyInFlyout(createdPolicy);
+
+        expect(getPickerPolicyIds()).toEqual([
+          'integration-policy-1',
+          'integration-policy-2',
+          'created-policy',
+        ]);
+        expect(onAgentPolicyCreated).toHaveBeenCalledWith(createdPolicy);
+      });
+
+      it('does not add a created policy that is not visible in the current space', () => {
+        results = render({ selectedAgentPolicies: integrationPolicies, isIntegrationFlow: true });
+
+        createPolicyInFlyout({ ...testAgentPolicy, id: 'policy-in-another-space' });
+
+        expect(getPickerPolicyIds()).toEqual(['integration-policy-1', 'integration-policy-2']);
+      });
     });
 
     describe('with a specific policy', () => {
