@@ -38,7 +38,7 @@ export const securityActions = {
     isTool: true,
     scope: 'read',
     description:
-      "List the third-party apps a user granted OAuth access to, with each app's clientId, display name and granted scopes. Revoking a grant is done by an administrator, not by an agent.",
+      "List the third-party apps a user granted OAuth access to, with each app's clientId, display name and granted scopes. Revoking a grant is done by an administrator, not by an agent. Needs OAuth 2.0 authorization code or bearer token authentication; it fails on a connector that uses Quick Connect (Elastic managed) authentication.",
     input: UserKeyInputSchema,
     handler: async (ctx, input: UserKeyInput) => {
       assertWriteCapableAuth(ctx, 'listUserTokens');
@@ -68,7 +68,7 @@ export const securityActions = {
     isTool: true,
     scope: 'read',
     description:
-      "List a user's app passwords with their codeId, name, creation time and last-used time. Revoking an app password is done by an administrator, not by an agent.",
+      "List a user's app passwords with their codeId, name, creation time and last-used time. Revoking an app password is done by an administrator, not by an agent. Needs OAuth 2.0 authorization code or bearer token authentication; it fails on a connector that uses Quick Connect (Elastic managed) authentication.",
     input: UserKeyInputSchema,
     handler: async (ctx, input: UserKeyInput) => {
       assertWriteCapableAuth(ctx, 'listAppPasswords');
@@ -98,7 +98,7 @@ export const securityActions = {
     isTool: true,
     scope: 'read',
     description:
-      'Count the 2-step verification backup codes that are currently valid for a user, for example to check whether usable codes exist during an account investigation. Returns count and one entry per code; the code values are never returned.',
+      'Count the 2-step verification backup codes that are currently valid for a user, for example to check whether usable codes exist during an account investigation. Returns count and one entry per code; the code values are never returned. Needs OAuth 2.0 authorization code or bearer token authentication; it fails on a connector that uses Quick Connect (Elastic managed) authentication.',
     input: UserKeyInputSchema,
     handler: async (ctx, input: UserKeyInput) => {
       assertWriteCapableAuth(ctx, 'listVerificationCodes');

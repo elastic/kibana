@@ -114,6 +114,24 @@ describe('GoogleWorkspaceAdmin', () => {
         expect(oauthSchema().safeParse({ ...base, [field]: value }).success).toBe(false);
       });
     });
+
+    describe('EARS provider fixed server-side', () => {
+      const earsSchema = () => getSchemaForAuthType(authType('ears') as AuthTypeDef).schema;
+
+      it('fills in the Google provider when it is not sent', () => {
+        expect(earsSchema().parse({ authType: 'ears' }).provider).toBe('google');
+      });
+
+      it.each(['microsoft', 'slack'])('rejects the %s provider', (provider) => {
+        expect(earsSchema().safeParse({ authType: 'ears', provider }).success).toBe(false);
+      });
+
+      it('keeps the provider field hidden', () => {
+        expect(earsSchema().shape.provider.meta()).toEqual(
+          expect.objectContaining({ hidden: true })
+        );
+      });
+    });
   });
 
   describe('config schema', () => {
@@ -237,6 +255,17 @@ describe('GoogleWorkspaceAdmin', () => {
       );
       expect(request).not.toHaveBeenCalled();
     });
+
+    it.each(['listUserTokens', 'listAppPasswords', 'listVerificationCodes'])(
+      'tells agents that the %s tool fails with Quick Connect',
+      (action) => {
+        expect(GoogleWorkspaceAdmin.actions[action].isTool).toBe(true);
+        expect(GoogleWorkspaceAdmin.actions[action].description).toContain(
+          'fails on a connector that uses Quick Connect (Elastic managed) authentication'
+        );
+        expect(GoogleWorkspaceAdmin.skill).toContain(action);
+      }
+    );
 
     it('runs a read action that has a read-only scope', async () => {
       const { ctx, request } = createContext({}, EARS_SECRETS);

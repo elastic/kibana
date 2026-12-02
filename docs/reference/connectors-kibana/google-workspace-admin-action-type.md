@@ -15,7 +15,9 @@ The Google Workspace Admin connector lets AI agents in **Agent Builder** query t
 - Look up users and their third-party app grants, app passwords, and 2-Step Verification backup codes
 - Review group memberships, admin roles and who holds them, and managed mobile devices
 
-The connector calls the Admin SDK as a Google Workspace administrator, who authorizes it through Quick Connect OAuth 2.0 or your own OAuth 2.0 client. Both authentication types are per user: each {{kib}} user authorizes the connector separately, and the connector uses the Google token of the user who runs it. A workflow that runs without a {{kib}} user profile can't use these authentication types.
+The connector calls the Admin SDK as a Google Workspace administrator, who authorizes it through Quick Connect OAuth 2.0 or your own OAuth 2.0 client. Both authentication types are per user: each {{kib}} user authorizes the connector separately, and each call uses the Google token of the {{kib}} user that the call runs as.
+
+In a workflow, that user is the identity the step runs as, which isn't always the person who started or tested the workflow. A scheduled step runs as the user who scheduled the workflow. After a person approves a step that waits for input, the steps that follow run as that approver. Make sure that every user a step can run as has authorized the connector, or that step fails with an error that asks for OAuth authorization. A workflow that runs without a {{kib}} user profile can't use these authentication types.
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can call only the read actions. The actions that change an account, such as suspending a user, revoking an OAuth grant, or removing a group member, are available as workflow steps.
 
@@ -23,6 +25,7 @@ You can use this connector in **Agent Builder** and **Workflows**. Agents can ca
 
 - An Enterprise license in {{kib}}.
 - A Google Workspace administrator account with the admin privileges listed in [Required permissions](#google-workspace-admin-required-permissions). A super administrator has all of them.
+- For Quick Connect OAuth 2.0 and OAuth 2.0 authorization code, `server.publicBaseUrl` set in `kibana.yml` to the URL you open {{kib}} with. {{kib}} builds the OAuth callback URI from it, and without it authorization fails with "Kibana public URL not configured" before it reaches Google.
 
 ## Create connectors in {{kib}} [define-google-workspace-admin-ui]
 
@@ -46,7 +49,7 @@ Quick Connect OAuth 2.0 grants read-only access. The actions that change data ar
    https://<your-kibana-host>/api/actions/connector/_oauth_callback
    ```
 
-   {{kib}} builds this URI from `server.publicBaseUrl`. Set it in `kibana.yml` to the URL you open {{kib}} with, or authorization fails with "Kibana public URL not configured".
+   {{kib}} builds this URI from `server.publicBaseUrl`, as described in [Prerequisites](#google-workspace-admin-prerequisites).
 
 4. Copy the **Client ID** and **Client secret**.
 5. In {{kib}}, create the connector and select **OAuth 2.0 authorization code**. In the **Client ID** and **Client secret** fields, enter the values you copied.
@@ -96,16 +99,20 @@ With Quick Connect OAuth 2.0, it requests only `admin.directory.user.readonly`, 
 
 The administrator who authorizes the connector, or whose token you enter, also needs the admin privileges of the actions you use. A super administrator has all of them.
 
-| OAuth scope | Admin privilege | Required for |
-| --- | --- | --- |
-| `admin.reports.audit.readonly` | Reports | `listActivities` |
-| `admin.directory.user` | Users: Read | `listUsers`, `getUser` |
-| `admin.directory.user` | Users: Update | `suspendUser`, `unsuspendUser`, `updateUser` |
-| `admin.directory.user.security` | Users: Manage user security | `signOutUser`, `listUserTokens`, `revokeUserToken`, `listAppPasswords`, `revokeAppPasswords`, `listVerificationCodes`, `invalidateVerificationCodes` |
-| `admin.directory.group.readonly`, `admin.directory.group.member` | Groups: Read | `listGroups`, `listGroupMembers` |
-| `admin.directory.group.member` | Groups: Update | `addGroupMember`, `removeGroupMember` |
-| `admin.directory.rolemanagement.readonly` | Admin roles: Read | `listRoleAssignments`, `listRoles` |
-| `admin.directory.device.mobile.action` | Services: Mobile device management: Manage devices and settings | `listMobileDevices`, `actionMobileDevice` |
+The scope each action needs depends on the authentication type. The read actions work with a read-only scope, so a write-capable scope isn't a prerequisite for read-only access.
+
+| Actions | Admin privilege | OAuth 2.0 authorization code or bearer token scope | Quick Connect OAuth 2.0 scope |
+| --- | --- | --- | --- |
+| `listActivities` | Reports | `admin.reports.audit.readonly` | `admin.reports.audit.readonly` |
+| `listUsers`, `getUser` | Users: Read | `admin.directory.user` | `admin.directory.user.readonly` |
+| `suspendUser`, `unsuspendUser`, `updateUser` | Users: Update | `admin.directory.user` | Not available |
+| `signOutUser`, `listUserTokens`, `revokeUserToken`, `listAppPasswords`, `revokeAppPasswords`, `listVerificationCodes`, `invalidateVerificationCodes` | Users: Manage user security | `admin.directory.user.security` | Not available |
+| `listGroups` | Groups: Read | `admin.directory.group.readonly` | `admin.directory.group.readonly` |
+| `listGroupMembers` | Groups: Read | `admin.directory.group.readonly` or `admin.directory.group.member` | `admin.directory.group.readonly` |
+| `addGroupMember`, `removeGroupMember` | Groups: Update | `admin.directory.group.member` | Not available |
+| `listRoleAssignments`, `listRoles` | Admin roles: Read | `admin.directory.rolemanagement.readonly` | `admin.directory.rolemanagement.readonly` |
+| `listMobileDevices` | Services: Mobile device management: Manage devices and settings | `admin.directory.device.mobile.action` | `admin.directory.device.mobile.readonly` |
+| `actionMobileDevice` | Services: Mobile device management: Manage devices and settings | `admin.directory.device.mobile.action` | Not available |
 
 A missing scope or privilege makes the action fail with HTTP 403.
 
@@ -121,7 +128,7 @@ If you restrict `xpack.actions.allowedHosts`, allow `admin.googleapis.com` for t
 
 ### Test connectors [google-workspace-admin-action-configuration]
 
-**Test connector** reads one user of the account. It checks the access token, the `admin.directory.user` scope, and the administrator's privilege to read users. The test fails when the response isn't a Directory API user list, for example an HTML page from a proxy.
+**Test connector** reads one user of the account. It checks the access token, the `admin.directory.user` scope (`admin.directory.user.readonly` with Quick Connect OAuth 2.0), and the administrator's privilege to read users. The test fails when the response isn't a Directory API user list, for example an HTML page from a proxy.
 
 ## Connector actions [google-workspace-admin-connector-actions]
 

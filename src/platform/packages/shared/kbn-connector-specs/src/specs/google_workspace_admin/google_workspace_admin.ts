@@ -108,6 +108,11 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
         type: 'ears',
         isRecommended: true,
         overrides: {
+          // The provider is fixed server-side, so a connector created through the API cannot
+          // send another provider's access token to the Google Admin SDK.
+          fields: {
+            provider: lazySchema(() => z.literal('google').default('google')),
+          },
           meta: { scope: { disabled: true } },
         },
         defaults: {
@@ -333,6 +338,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
     '',
     '### Gotchas',
     '- A 403 that is not a rate limit or quota error means the authorized administrator lacks the scope or admin privilege for that call; do not retry it.',
+    '- On a connector that uses Quick Connect (Elastic managed) authentication, `listUserTokens`, `listAppPasswords` and `listVerificationCodes` always fail because that authentication is read-only without the user security scope; use `listActivities` with applicationName token to review OAuth grants instead.',
     '- A device with status BLOCKED stays blocked until an administrator approves it again in the Google Admin console; no action here unblocks it.',
   ].join('\n'),
 
@@ -340,7 +346,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
     // Must be true, or the "Test connector" button stays disabled in the UI.
     enabled: true,
     description:
-      'Reads one user of the account, which confirms the access token, the admin.directory.user scope and the administrator user-read privilege.',
+      'Reads one user of the account, which confirms the access token, the admin.directory.user scope (admin.directory.user.readonly with Quick Connect) and the administrator user-read privilege.',
     handler: async (ctx) => {
       const { data } = await googleRequest<unknown>(ctx, {
         method: 'GET',
