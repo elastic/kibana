@@ -5,48 +5,44 @@
  * 2.0.
  */
 
-import { ExecutionError } from "@kbn/workflows/server";
-import { AiIndexNotFoundError } from "../ai_indices/errors";
-import type { AiIndexService } from "../ai_indices/service";
-import { relationshipId, relationshipKey } from "../dreaming/ids";
-import { getApplyDreamRelationshipsStepDefinition } from "./apply_dream_relationships";
-import { createMockStepContext, mockKiStepTelemetry } from "./test_utils";
+import { ExecutionError } from '@kbn/workflows/server';
+import { AiIndexNotFoundError } from '../ai_indices/errors';
+import type { AiIndexService } from '../ai_indices/service';
+import { relationshipId, relationshipKey } from '../dreaming/ids';
+import { getApplyDreamRelationshipsStepDefinition } from './apply_dream_relationships';
+import { createMockStepContext, mockKiStepTelemetry } from './test_utils';
 
 const dreaming = {
   enabled: true,
-  entities: { nodes: [{ type: "customer" }, { type: "city" }] },
-  relationships: [
-    { type: "lives_in", description: "A customer lives in a city." },
-  ],
+  entities: { nodes: [{ type: 'customer' }, { type: 'city' }] },
+  relationships: [{ type: 'lives_in', description: 'A customer lives in a city.' }],
 };
 
-const dest = { type: "index" as const, value: "ai-index-idx-support" };
+const dest = { type: 'index' as const, value: 'ai-index-idx-support' };
 
 const customer = {
-  id: "entity-customer--customer-825464",
-  type: "entity.customer",
-  title: "Customer 825464",
-  references: [{ uri: "ki://mem-1", relation: "derived_from" }],
+  id: 'entity-customer--customer-825464',
+  type: 'entity.customer',
+  title: 'Customer 825464',
+  references: [{ uri: 'ki://mem-1', relation: 'derived_from' }],
 };
 
 const montreal = {
-  id: "entity-city--montreal",
-  type: "entity.city",
-  title: "Montreal",
-  references: [{ uri: "ki://mem-1", relation: "derived_from" }],
+  id: 'entity-city--montreal',
+  type: 'entity.city',
+  title: 'Montreal',
+  references: [{ uri: 'ki://mem-1', relation: 'derived_from' }],
 };
 
 const memory = {
-  id: "mem-1",
-  type: "memory.session",
-  updated_at: "2026-11-02T18:40:12.000Z",
-  title: "Moved to Montreal",
+  id: 'mem-1',
+  type: 'memory.session',
+  updated_at: '2026-11-02T18:40:12.000Z',
+  title: 'Moved to Montreal',
 };
 
-const livesIn = { from: customer.id, relation: "lives_in", to: montreal.id };
-const livesInId = relationshipId(
-  relationshipKey(customer.id, "lives_in", montreal.id)
-);
+const livesIn = { from: customer.id, relation: 'lives_in', to: montreal.id };
+const livesInId = relationshipId(relationshipKey(customer.id, 'lives_in', montreal.id));
 
 const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
   search: jest.fn(async ({ query }: { query: { term?: { id?: string } } }) => {
@@ -87,7 +83,7 @@ const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
   esql: { query: jest.fn() },
 });
 
-describe("getApplyDreamRelationshipsStepDefinition", () => {
+describe('getApplyDreamRelationshipsStepDefinition', () => {
   const definition = (
     aiIndexService: Partial<AiIndexService>,
     checkWritePrivilege = true,
@@ -102,18 +98,16 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
     });
 
   const aiIndexService = (overrides: Record<string, unknown> = {}) => ({
-    get: jest
-      .fn()
-      .mockResolvedValue({
-        id: "support",
-        dest,
-        managed: false,
-        dreaming,
-        ...overrides,
-      }),
+    get: jest.fn().mockResolvedValue({
+      id: 'support',
+      dest,
+      managed: false,
+      dreaming,
+      ...overrides,
+    }),
   });
 
-  it("writes the relationships between stored facts and entities, and rejects the rest", async () => {
+  it('writes the relationships between stored facts and entities, and rejects the rest', async () => {
     const stored: Record<string, Record<string, unknown>> = {
       [customer.id]: customer,
       [montreal.id]: montreal,
@@ -122,16 +116,16 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
     const esClient = createEsClient(stored);
     const context = createMockStepContext({
       input: {
-        ai_index_id: "support",
+        ai_index_id: 'support',
         memories: [memory],
         changes: {
           relationships: [
-            { ...livesIn, description: "The customer moved to Montreal." },
+            { ...livesIn, description: 'The customer moved to Montreal.' },
             {
               from: customer.id,
-              relation: "lives_in",
+              relation: 'lives_in',
               to: memory.id,
-              description: "D",
+              description: 'D',
             },
           ],
         },
@@ -154,95 +148,95 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
     });
     expect(esClient.bulk).toHaveBeenCalledTimes(1);
     expect(esClient.bulk).toHaveBeenCalledWith(
-      expect.objectContaining({ refresh: "wait_for" }),
+      expect.objectContaining({ refresh: 'wait_for' }),
       expect.anything()
     );
     expect(esClient.indices.refresh).not.toHaveBeenCalled();
     expect(stored[livesInId]).toEqual(
       expect.objectContaining({
-        type: "memory.relationship",
-        title: "Customer 825464 lives in Montreal",
-        description: "The customer moved to Montreal.",
+        type: 'memory.relationship',
+        title: 'Customer 825464 lives in Montreal',
+        description: 'The customer moved to Montreal.',
         attributes: {
-          "relationship.relation": "lives_in",
-          "memory.key": `${customer.id}|lives_in|${montreal.id}`,
+          'relationship.relation': 'lives_in',
+          'memory.key': `${customer.id}|lives_in|${montreal.id}`,
         },
         references: [
           {
             uri: `ki://${customer.id}`,
-            relation: "relates_to",
-            description: "from",
+            relation: 'relates_to',
+            description: 'from',
           },
           {
             uri: `ki://${montreal.id}`,
-            relation: "relates_to",
-            description: "to",
+            relation: 'relates_to',
+            description: 'to',
           },
-          { uri: "ki://mem-1", relation: "derived_from" },
+          { uri: 'ki://mem-1', relation: 'derived_from' },
         ],
       })
     );
   });
 
-  it("links stored items without memories: based on the memories their ends cite, with their permissions", async () => {
+  it('links stored items without memories: based on the memories their ends cite, with their permissions', async () => {
     const team = {
       kibana: {
-        privileges: [{ space: "default", name: ["ai_index:a/read"], count: 1 }],
+        privileges: [{ space: 'default', name: ['ai_index:a/read'], count: 1 }],
       },
     };
     const other = {
       kibana: {
-        privileges: [{ space: "default", name: ["ai_index:b/read"], count: 1 }],
+        privileges: [{ space: 'default', name: ['ai_index:b/read'], count: 1 }],
       },
     };
     const stored: Record<string, Record<string, unknown>> = {
       [customer.id]: {
         ...customer,
         permissions: team,
-        references: [{ uri: "session://round-1", relation: "derived_from" }],
+        references: [{ uri: 'session://round-1', relation: 'derived_from' }],
       },
       [montreal.id]: {
         ...montreal,
         permissions: team,
         references: [
-          { uri: "session://round-1", relation: "derived_from" },
-          { uri: "session-memory://m-9", relation: "derived_from" },
+          { uri: 'session://round-1', relation: 'derived_from' },
+          { uri: 'session-memory://m-9', relation: 'derived_from' },
         ],
       },
-      "entity-city--lyon": {
-        id: "entity-city--lyon",
-        type: "entity.city",
-        title: "Lyon",
+      'entity-city--lyon': {
+        id: 'entity-city--lyon',
+        type: 'entity.city',
+        title: 'Lyon',
         permissions: team,
-        references: [{ uri: "ki://mem-2", relation: "derived_from" }],
+        references: [{ uri: 'ki://mem-2', relation: 'derived_from' }],
       },
-      "entity-city--paris": {
-        id: "entity-city--paris",
-        type: "entity.city",
-        title: "Paris",
+      'entity-city--paris': {
+        id: 'entity-city--paris',
+        type: 'entity.city',
+        title: 'Paris',
         permissions: other,
-        references: [{ uri: "ki://mem-3", relation: "derived_from" }],
+        references: [{ uri: 'ki://mem-3', relation: 'derived_from' }],
       },
     };
     const esClient = createEsClient(stored);
     const context = createMockStepContext({
       input: {
-        ai_index_id: "support",
+        ai_index_id: 'support',
         items: [customer.id],
         changes: {
           relationships: [
-            { ...livesIn, description: "The customer moved to Montreal." },
+            { ...livesIn, description: 'The customer moved to Montreal.' },
             {
-              from: "entity-city--lyon",
-              relation: "lives_in",
+              from: 'entity-city--lyon',
+              relation: 'lives_in',
               to: montreal.id,
-              description: "D",
+              description: 'D',
             },
             {
               from: customer.id,
-              relation: "lives_in",
-              to: "entity-city--paris",
-              description: "D",
+              relation: 'lives_in',
+              to: 'entity-city--paris',
+              description: 'D',
             },
           ],
         },
@@ -259,7 +253,7 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
       rejected: [
         {
           item: `relationship entity-city--lyon lives_in ${montreal.id}`,
-          reason: "neither end is one of the items being linked",
+          reason: 'neither end is one of the items being linked',
         },
         {
           item: `relationship ${customer.id} lives_in entity-city--paris`,
@@ -273,33 +267,33 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
         references: [
           {
             uri: `ki://${customer.id}`,
-            relation: "relates_to",
-            description: "from",
+            relation: 'relates_to',
+            description: 'from',
           },
           {
             uri: `ki://${montreal.id}`,
-            relation: "relates_to",
-            description: "to",
+            relation: 'relates_to',
+            description: 'to',
           },
-          { uri: "session://round-1", relation: "derived_from" },
+          { uri: 'session://round-1', relation: 'derived_from' },
         ],
       })
     );
   });
 
-  it("links a stored fact about one of the items being linked", async () => {
+  it('links a stored fact about one of the items being linked', async () => {
     const team = {
       kibana: {
-        privileges: [{ space: "default", name: ["ai_index:a/read"], count: 1 }],
+        privileges: [{ space: 'default', name: ['ai_index:a/read'], count: 1 }],
       },
     };
     const olderFact = {
-      id: "fact-older",
-      type: "fact.preference",
-      title: "Prefers email",
-      content: "Customer 825464 prefers email.",
+      id: 'fact-older',
+      type: 'fact.preference',
+      title: 'Prefers email',
+      content: 'Customer 825464 prefers email.',
       permissions: team,
-      references: [{ uri: "ki://mem-2", relation: "derived_from" }],
+      references: [{ uri: 'ki://mem-2', relation: 'derived_from' }],
     };
     const stored: Record<string, Record<string, unknown>> = {
       [customer.id]: { ...customer, permissions: team },
@@ -308,15 +302,15 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
     const esClient = createEsClient(stored);
     const context = createMockStepContext({
       input: {
-        ai_index_id: "support",
+        ai_index_id: 'support',
         items: [customer.id],
         changes: {
           relationships: [
             {
               from: olderFact.id,
-              relation: "about",
+              relation: 'about',
               to: customer.id,
-              description: "D",
+              description: 'D',
             },
           ],
         },
@@ -332,53 +326,49 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
       deleted: 0,
       rejected: [],
     });
-    expect(
-      stored[
-        relationshipId(relationshipKey(olderFact.id, "about", customer.id))
-      ]
-    ).toEqual(
+    expect(stored[relationshipId(relationshipKey(olderFact.id, 'about', customer.id))]).toEqual(
       expect.objectContaining({
-        type: "memory.relationship",
+        type: 'memory.relationship',
         permissions: team,
         references: [
           {
             uri: `ki://${olderFact.id}`,
-            relation: "relates_to",
-            description: "from",
+            relation: 'relates_to',
+            description: 'from',
           },
           {
             uri: `ki://${customer.id}`,
-            relation: "relates_to",
-            description: "to",
+            relation: 'relates_to',
+            description: 'to',
           },
-          { uri: "ki://mem-2", relation: "derived_from" },
-          { uri: "ki://mem-1", relation: "derived_from" },
+          { uri: 'ki://mem-2', relation: 'derived_from' },
+          { uri: 'ki://mem-1', relation: 'derived_from' },
         ],
       })
     );
   });
 
-  it("fails without the memories of a batch or the items to link", async () => {
+  it('fails without the memories of a batch or the items to link', async () => {
     const context = createMockStepContext({
-      input: { ai_index_id: "support", changes: { relationships: [] } },
+      input: { ai_index_id: 'support', changes: { relationships: [] } },
       esClient: createEsClient({}),
     });
 
     await expect(definition(aiIndexService()).handler(context)).rejects.toThrow(
-      "Pass the memories of the batch, or the items to link"
+      'Pass the memories of the batch, or the items to link'
     );
   });
 
-  it("on a dry run, links the documents the batch would write and writes nothing", async () => {
+  it('on a dry run, links the documents the batch would write and writes nothing', async () => {
     const stored: Record<string, Record<string, unknown>> = {
       [customer.id]: customer,
     };
     const esClient = createEsClient(stored);
     const context = createMockStepContext({
       input: {
-        ai_index_id: "support",
+        ai_index_id: 'support',
         memories: [memory],
-        changes: { relationships: [{ ...livesIn, description: "Moved." }] },
+        changes: { relationships: [{ ...livesIn, description: 'Moved.' }] },
         documents: [montreal],
         dry_run: true,
       },
@@ -396,21 +386,21 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
         would_write: [
           {
             id: livesInId,
-            change: "created",
-            type: "memory.relationship",
-            title: "Customer 825464 lives in Montreal",
+            change: 'created',
+            type: 'memory.relationship',
+            title: 'Customer 825464 lives in Montreal',
           },
         ],
       })
     );
   });
 
-  it("ignores planned documents on a real run", async () => {
+  it('ignores planned documents on a real run', async () => {
     const context = createMockStepContext({
       input: {
-        ai_index_id: "support",
+        ai_index_id: 'support',
         memories: [memory],
-        changes: { relationships: [{ ...livesIn, description: "Moved." }] },
+        changes: { relationships: [{ ...livesIn, description: 'Moved.' }] },
         documents: [customer, montreal],
       },
       esClient: createEsClient({}),
@@ -422,37 +412,37 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
     expect(output?.rejected).toHaveLength(1);
   });
 
-  it("fails on relationships that do not match the schema", async () => {
+  it('fails on relationships that do not match the schema', async () => {
     const context = createMockStepContext({
       input: {
-        ai_index_id: "support",
+        ai_index_id: 'support',
         memories: [],
-        changes: { relationships: "nope" },
+        changes: { relationships: 'nope' },
       },
       esClient: createEsClient({}),
     });
 
     await expect(definition(aiIndexService()).handler(context)).rejects.toThrow(
-      "The dreaming model returned invalid relationships"
+      'The dreaming model returned invalid relationships'
     );
   });
 
-  it("fails when the memories do not all have the same permissions, before writing anything", async () => {
+  it('fails when the memories do not all have the same permissions, before writing anything', async () => {
     const esClient = createEsClient({});
     const context = createMockStepContext({
       input: {
-        ai_index_id: "support",
+        ai_index_id: 'support',
         memories: [
           memory,
           {
             ...memory,
-            id: "mem-2",
+            id: 'mem-2',
             permissions: {
               kibana: {
                 privileges: [
                   {
-                    space: "default",
-                    name: ["ai_index:support/read"],
+                    space: 'default',
+                    name: ['ai_index:support/read'],
                     count: 1,
                   },
                 ],
@@ -460,7 +450,7 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
             },
           },
         ],
-        changes: { relationships: [{ ...livesIn, description: "Moved." }] },
+        changes: { relationships: [{ ...livesIn, description: 'Moved.' }] },
       },
       esClient,
     });
@@ -471,9 +461,9 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
     expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
-  it("fails when the AI index has no dreaming config, or does not exist", async () => {
+  it('fails when the AI index has no dreaming config, or does not exist', async () => {
     const context = createMockStepContext({
-      input: { ai_index_id: "support", memories: [], changes: {} },
+      input: { ai_index_id: 'support', memories: [], changes: {} },
       esClient: createEsClient({}),
     });
 
@@ -482,48 +472,46 @@ describe("getApplyDreamRelationshipsStepDefinition", () => {
     ).rejects.toThrow("AI index 'support' has no dreaming config");
     await expect(
       definition({
-        get: jest.fn().mockRejectedValue(new AiIndexNotFoundError("support")),
+        get: jest.fn().mockRejectedValue(new AiIndexNotFoundError('support')),
       }).handler(context)
     ).rejects.toThrow(
       new ExecutionError({
-        type: "NotFoundError",
+        type: 'NotFoundError',
         message: "AI index 'support' not found",
       })
     );
   });
 
-  it("fails without the Context Engine write privilege, before writing anything", async () => {
+  it('fails without the Context Engine write privilege, before writing anything', async () => {
     const esClient = createEsClient({});
     const context = createMockStepContext({
       input: {
-        ai_index_id: "support",
+        ai_index_id: 'support',
         memories: [memory],
-        changes: { relationships: [{ ...livesIn, description: "Moved." }] },
+        changes: { relationships: [{ ...livesIn, description: 'Moved.' }] },
       },
       esClient,
     });
 
-    await expect(
-      definition(aiIndexService(), false).handler(context)
-    ).rejects.toThrow("Insufficient privileges");
+    await expect(definition(aiIndexService(), false).handler(context)).rejects.toThrow(
+      'Insufficient privileges'
+    );
     expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
-  it("fails while dreaming is unavailable, before writing anything", async () => {
+  it('fails while dreaming is unavailable, before writing anything', async () => {
     const esClient = createEsClient({});
     const context = createMockStepContext({
       input: {
-        ai_index_id: "support",
+        ai_index_id: 'support',
         memories: [memory],
-        changes: { relationships: [{ ...livesIn, description: "Moved." }] },
+        changes: { relationships: [{ ...livesIn, description: 'Moved.' }] },
       },
       esClient,
     });
 
-    await expect(
-      definition(aiIndexService(), true, false).handler(context)
-    ).rejects.toMatchObject({
-      type: "FeatureDisabledError",
+    await expect(definition(aiIndexService(), true, false).handler(context)).rejects.toMatchObject({
+      type: 'FeatureDisabledError',
     });
     expect(esClient.bulk).not.toHaveBeenCalled();
   });

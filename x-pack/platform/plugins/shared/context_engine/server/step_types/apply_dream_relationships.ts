@@ -5,42 +5,36 @@
  * 2.0.
  */
 
-import { createServerStepDefinition } from "@kbn/workflows-extensions/server";
-import { ExecutionError } from "@kbn/workflows/server";
-import type { ElasticsearchClient } from "@kbn/core/server";
-import { RELATIONSHIP_KI_TYPE } from "../../common/dreaming";
+import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
+import { ExecutionError } from '@kbn/workflows/server';
+import type { ElasticsearchClient } from '@kbn/core/server';
+import { RELATIONSHIP_KI_TYPE } from '../../common/dreaming';
 import {
   applyDreamRelationshipsStepCommonDefinition,
   dreamRelationshipChangeSetSchema,
   type ApplyDreamRelationshipsOutput,
-} from "../../common/step_types/apply_dream_relationships";
-import type {
-  AiIndexDest,
-  AiIndexItem,
-} from "../../common/http_api/ai_indices";
-import { AiIndexNotFoundError } from "../ai_indices/errors";
-import { findKiRevision, isKiDeleted } from "../ai_indices/ki_revision";
-import { applyOperations, type PlannedWrite } from "../dreaming/apply";
-import { citedMemoryIds, kindOf, type DreamedKi } from "../dreaming/dreamed_ki";
-import { isVisibleInSpace, type KiPermissions } from "../dreaming/permissions";
+} from '../../common/step_types/apply_dream_relationships';
+import type { AiIndexDest, AiIndexItem } from '../../common/http_api/ai_indices';
+import { AiIndexNotFoundError } from '../ai_indices/errors';
+import { findKiRevision, isKiDeleted } from '../ai_indices/ki_revision';
+import { applyOperations, type PlannedWrite } from '../dreaming/apply';
+import { citedMemoryIds, kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
+import { isVisibleInSpace, type KiPermissions } from '../dreaming/permissions';
 import {
   relationshipRefsOf,
   relationshipTypesOf,
   resolveRelationships,
-} from "../dreaming/resolve_relationships";
-import type { DreamingKiStepDependencies } from "./helpers";
+} from '../dreaming/resolve_relationships';
+import type { DreamingKiStepDependencies } from './helpers';
 import {
   assertDreamingAvailable,
   assertKiWritePrivilege,
   assertSameMemoryPermissions,
   assertWritableDest,
   kiWriterFromContext,
-} from "./helpers";
+} from './helpers';
 
-const INACTIVE_STATUSES: ReadonlySet<string> = new Set([
-  "deleted",
-  "verification_failed",
-]);
+const INACTIVE_STATUSES: ReadonlySet<string> = new Set(['deleted', 'verification_failed']);
 
 /**
  * Maps each memory the given relationship ends cite to the permissions of the end citing it, for
@@ -113,16 +107,14 @@ export const getApplyDreamRelationshipsStepDefinition = ({
       } = context.input;
       if (!memories && !items) {
         throw new ExecutionError({
-          type: "ValidationError",
-          message: "Pass the memories of the batch, or the items to link",
+          type: 'ValidationError',
+          message: 'Pass the memories of the batch, or the items to link',
         });
       }
-      const parsed = dreamRelationshipChangeSetSchema.safeParse(
-        context.input.changes
-      );
+      const parsed = dreamRelationshipChangeSetSchema.safeParse(context.input.changes);
       if (!parsed.success) {
         throw new ExecutionError({
-          type: "ValidationError",
+          type: 'ValidationError',
           message: `The dreaming model returned invalid relationships: ${parsed.error.message}`,
         });
       }
@@ -137,7 +129,7 @@ export const getApplyDreamRelationshipsStepDefinition = ({
       } catch (error) {
         if (error instanceof AiIndexNotFoundError) {
           throw new ExecutionError({
-            type: "NotFoundError",
+            type: 'NotFoundError',
             message: `AI index '${aiIndexId}' not found`,
           });
         }
@@ -146,7 +138,7 @@ export const getApplyDreamRelationshipsStepDefinition = ({
       assertWritableDest(aiIndexId, aiIndex.dest);
       if (!aiIndex.dreaming) {
         throw new ExecutionError({
-          type: "ValidationError",
+          type: 'ValidationError',
           message: `AI index '${aiIndexId}' has no dreaming config`,
         });
       }
@@ -162,9 +154,7 @@ export const getApplyDreamRelationshipsStepDefinition = ({
           abortSignal: context.abortSignal,
         });
       const planned = new Map(
-        dryRun
-          ? documents.map((document) => [document.id, document as DreamedKi])
-          : []
+        dryRun ? documents.map((document) => [document.id, document as DreamedKi]) : []
       );
       const refs = relationshipRefsOf(changeSet);
       const ends = new Map<string, DreamedKi>();
@@ -186,8 +176,7 @@ export const getApplyDreamRelationshipsStepDefinition = ({
         ? new Map(
             memories
               .filter(
-                ({ governance }) =>
-                  !INACTIVE_STATUSES.has(governance?.lifecycle?.status ?? "")
+                ({ governance }) => !INACTIVE_STATUSES.has(governance?.lifecycle?.status ?? '')
               )
               .map(({ id, permissions }) => [id, permissions])
           )
@@ -199,9 +188,7 @@ export const getApplyDreamRelationshipsStepDefinition = ({
         existing,
         ...(!memories && items && { items: new Set(items) }),
       });
-      const plannedWrites = dryRun
-        ? new Map<string, PlannedWrite>()
-        : undefined;
+      const plannedWrites = dryRun ? new Map<string, PlannedWrite>() : undefined;
       const { rejected: refused, ...counts } = await applyOperations(
         {
           esClient,
@@ -219,12 +206,10 @@ export const getApplyDreamRelationshipsStepDefinition = ({
 
       logger.debug(
         `${
-          dryRun ? "Dry run: dreaming" : "Dreaming"
+          dryRun ? 'Dry run: dreaming' : 'Dreaming'
         } in AI index '${aiIndexId}' created ${counts.created}, updated ${
           counts.updated
-        } and deleted ${counts.deleted} relationships; rejected ${
-          rejected.length
-        }`
+        } and deleted ${counts.deleted} relationships; rejected ${rejected.length}`
       );
       const output: ApplyDreamRelationshipsOutput = {
         ...counts,

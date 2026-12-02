@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient } from "@kbn/core/server";
-import { isResponseError } from "@kbn/es-errors";
-import type { KiLifecycleStatus } from "../../common/step_types/ki";
-import type { AiIndexDest } from "../../common/http_api/ai_indices";
-import { KiConflictError, KiNotFoundError, KiValidationError } from "./errors";
-import { findKiHits, pickCurrentRevision } from "./ki_get";
+import type { ElasticsearchClient } from '@kbn/core/server';
+import { isResponseError } from '@kbn/es-errors';
+import type { KiLifecycleStatus } from '../../common/step_types/ki';
+import type { AiIndexDest } from '../../common/http_api/ai_indices';
+import { KiConflictError, KiNotFoundError, KiValidationError } from './errors';
+import { findKiHits, pickCurrentRevision } from './ki_get';
 
 /** A writer as recorded under `governance.provenance`. */
 export interface KiWriter {
@@ -51,7 +51,7 @@ export interface KiRevisionChanges {
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Merges like the update API's `doc`: objects merge, other values are replaced. */
 export const mergeKiDoc = (
@@ -62,15 +62,13 @@ export const mergeKiDoc = (
   for (const [key, value] of Object.entries(changes)) {
     const current = merged[key];
     merged[key] =
-      isPlainObject(current) && isPlainObject(value)
-        ? mergeKiDoc(current, value)
-        : value;
+      isPlainObject(current) && isPlainObject(value) ? mergeKiDoc(current, value) : value;
   }
   return merged;
 };
 
 export const isKiDeleted = (source: StoredKi): boolean =>
-  source.governance?.lifecycle?.status === "deleted";
+  source.governance?.lifecycle?.status === 'deleted';
 
 /**
  * The `@timestamp` of a KI that is written again in full. An index dest keeps one document per
@@ -82,10 +80,8 @@ export const rewrittenKiTimestamp = (
   current: StoredKi | undefined,
   now: string
 ): string => {
-  const firstTimestamp = current?.["@timestamp"];
-  return dest.type === "index" && typeof firstTimestamp === "string"
-    ? firstTimestamp
-    : now;
+  const firstTimestamp = current?.['@timestamp'];
+  return dest.type === 'index' && typeof firstTimestamp === 'string' ? firstTimestamp : now;
 };
 
 /** Appends a new revision of a KI to a data stream. */
@@ -111,11 +107,11 @@ export const appendKiRevision = async ({
       index: destValue,
       document: {
         ...mergeKiDoc(source, changes),
-        "@timestamp": changes.updated_at,
+        '@timestamp': changes.updated_at,
         id: source.id ?? kiId,
       },
-      op_type: "create",
-      ...(refresh && { refresh: "wait_for" as const }),
+      op_type: 'create',
+      ...(refresh && { refresh: 'wait_for' as const }),
     },
     { signal: abortSignal }
   );
@@ -199,8 +195,8 @@ export const writeKiRevision = async ({
   changes: KiRevisionChanges;
   refresh?: boolean;
   abortSignal?: AbortSignal;
-}): Promise<{ result: "updated" | "noop" }> => {
-  if (dest.type === "data_stream") {
+}): Promise<{ result: 'updated' | 'noop' }> => {
+  if (dest.type === 'data_stream') {
     await appendKiRevision({
       esClient,
       destValue: dest.value,
@@ -210,7 +206,7 @@ export const writeKiRevision = async ({
       refresh,
       abortSignal,
     });
-    return { result: "updated" };
+    return { result: 'updated' };
   }
 
   const response = await esClient
@@ -221,7 +217,7 @@ export const writeKiRevision = async ({
         doc: changes,
         if_seq_no: revision.seqNo,
         if_primary_term: revision.primaryTerm,
-        ...(refresh && { refresh: "wait_for" as const }),
+        ...(refresh && { refresh: 'wait_for' as const }),
       },
       { signal: abortSignal }
     )
@@ -235,27 +231,27 @@ export const writeKiRevision = async ({
       throw error;
     });
 
-  return { result: response.result === "noop" ? "noop" : "updated" };
+  return { result: response.result === 'noop' ? 'noop' : 'updated' };
 };
 
 type PutKiIndexWriteOptions = Pick<
-  Parameters<ElasticsearchClient["index"]>[0],
-  "op_type" | "if_seq_no" | "if_primary_term"
+  Parameters<ElasticsearchClient['index']>[0],
+  'op_type' | 'if_seq_no' | 'if_primary_term'
 >;
 
 const resolvePutKiWriteOptions = (
   dest: AiIndexDest,
-  existing: Pick<KiRevision, "seqNo" | "primaryTerm"> | undefined,
+  existing: Pick<KiRevision, 'seqNo' | 'primaryTerm'> | undefined,
   failIfExists: boolean
 ): PutKiIndexWriteOptions => {
-  if (dest.type === "data_stream") {
-    return { op_type: "create" };
+  if (dest.type === 'data_stream') {
+    return { op_type: 'create' };
   }
   if (existing) {
     return { if_seq_no: existing.seqNo, if_primary_term: existing.primaryTerm };
   }
   if (failIfExists) {
-    return { op_type: "create" };
+    return { op_type: 'create' };
   }
   return {};
 };
@@ -277,7 +273,7 @@ export const putKiRevision = async ({
   kiId: string;
   document: StoredKi;
   /** An already-resolved revision to overwrite with optimistic concurrency (index dest only). Omit to create a new document. */
-  existing?: Pick<KiRevision, "index" | "documentId" | "seqNo" | "primaryTerm">;
+  existing?: Pick<KiRevision, 'index' | 'documentId' | 'seqNo' | 'primaryTerm'>;
   /** Fails instead of silently overwriting if a document with this id already exists. Ignored (always true) for data-stream dests, which only accept `create`. */
   failIfExists?: boolean;
   refresh?: boolean;
@@ -289,12 +285,12 @@ export const putKiRevision = async ({
     .index(
       {
         index: existing?.index ?? dest.value,
-        ...(dest.type !== "data_stream" && {
+        ...(dest.type !== 'data_stream' && {
           id: existing?.documentId ?? kiId,
         }),
         document,
         ...writeOptions,
-        ...(refresh && { refresh: "wait_for" as const }),
+        ...(refresh && { refresh: 'wait_for' as const }),
       },
       { signal: abortSignal }
     )
@@ -313,13 +309,13 @@ export interface KiBulkWrite {
   kiId: string;
   document: StoredKi;
   /** The revision that was read, to overwrite it with optimistic concurrency (index dest only). Omit to create a new document. */
-  existing?: Pick<KiRevision, "index" | "documentId" | "seqNo" | "primaryTerm">;
+  existing?: Pick<KiRevision, 'index' | 'documentId' | 'seqNo' | 'primaryTerm'>;
 }
 
 export type KiBulkWriteResult =
-  | { kiId: string; status: "written" }
-  | { kiId: string; status: "conflict" }
-  | { kiId: string; status: "failed"; error: string };
+  | { kiId: string; status: 'written' }
+  | { kiId: string; status: 'conflict' }
+  | { kiId: string; status: 'failed'; error: string };
 
 /**
  * Writes KIs in one bulk request that waits for a refresh. Index dests overwrite the revision that
@@ -341,7 +337,7 @@ export const bulkPutKiRevisions = async ({
     return [];
   }
   const operations = writes.flatMap(({ kiId, document, existing }) => {
-    if (dest.type === "data_stream") {
+    if (dest.type === 'data_stream') {
       return [{ create: { _index: dest.value } }, document];
     }
     if (existing) {
@@ -360,26 +356,22 @@ export const bulkPutKiRevisions = async ({
     return [{ create: { _index: dest.value, _id: kiId } }, document];
   });
   const response = await esClient.bulk(
-    { operations, refresh: "wait_for" },
+    { operations, refresh: 'wait_for' },
     { signal: abortSignal }
   );
 
   return writes.map(({ kiId }, index): KiBulkWriteResult => {
     const [item] = Object.values(response.items[index] ?? {});
     if (!item || item.status < 300) {
-      return item
-        ? { kiId, status: "written" }
-        : { kiId, status: "failed", error: "no result" };
+      return item ? { kiId, status: 'written' } : { kiId, status: 'failed', error: 'no result' };
     }
     if (item.status === 409) {
-      return { kiId, status: "conflict" };
+      return { kiId, status: 'conflict' };
     }
     return {
       kiId,
-      status: "failed",
-      error: item.error
-        ? `${item.error.type}: ${item.error.reason}`
-        : `status ${item.status}`,
+      status: 'failed',
+      error: item.error ? `${item.error.type}: ${item.error.reason}` : `status ${item.status}`,
     };
   });
 };
@@ -405,7 +397,7 @@ export const hardDeleteKiRevision = async ({
       {
         index: revision.index,
         id: revision.documentId,
-        ...(refresh && { refresh: "wait_for" as const }),
+        ...(refresh && { refresh: 'wait_for' as const }),
       },
       { signal: abortSignal }
     )
