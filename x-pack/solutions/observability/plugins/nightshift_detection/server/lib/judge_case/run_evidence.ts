@@ -11,20 +11,33 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { timeoutSignal } from '@kbn/std';
 import { getErrorMessage } from '../errors/get_error_message';
 import { cutText } from '../../utils/string_utils';
+import { COMPUTED_SERIES_MAX_ROWS } from './constants';
 import {
   EVIDENCE_MAX_CELL_LENGTH,
   EVIDENCE_MAX_MESSAGE_LENGTH,
   EVIDENCE_MAX_ROWS,
   EVIDENCE_TIMEOUT_MS,
 } from './evidence_types';
-import type { EvidenceCell, EvidenceResult, EvidenceRow, FoundEvidence } from './evidence_types';
+import type {
+  EvidenceCell,
+  EvidenceResult,
+  EvidenceRow,
+  FoundEvidence,
+  SeriesFields,
+  SeriesSkipReason,
+} from './evidence_types';
 import { isDocumentQuery } from './document_query';
+import { digestSeries } from './series_digest';
+import type { SeriesDigestOutcome } from './series_digest';
 
 /** The largest delay `timeoutSignal` accepts; a larger one throws a `RangeError`. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
-/** Rows asked of Elasticsearch: the kept ones plus one, which only says whether there were more. */
-const QUERY_ROW_LIMIT = EVIDENCE_MAX_ROWS + 1;
+/** The most rows of a result that are read, by kind. */
+const READ_CAP: Record<FoundEvidence['kind'], number> = {
+  documents: EVIDENCE_MAX_ROWS,
+  computed: COMPUTED_SERIES_MAX_ROWS,
+};
 
 /** What a run cancelled before or while its query ran gets. */
 const ABORTED: EvidenceResult = {
@@ -49,7 +62,7 @@ interface EsqlTable {
 export interface RunEvidenceParams {
   /** The client that reads customer data: the space's detection service account. */
   esClient: ElasticsearchClient;
-  /** A signal's `evidence_esql`; it runs with one more `LIMIT` than the rows that are kept. */
+  /** A signal's `evidence_esql`; it runs with one more `LIMIT` than the rows that are read. */
   query: string;
   /** Stops the query when the run is out of time or cancelled. */
   abortSignal?: AbortSignal;
@@ -86,6 +99,12 @@ const shapeCell = (value: EsqlCell | undefined): { cell: EvidenceCell; cut: bool
   return { cell: text, cut };
 };
 
+/** The series fields, or the reason there are none, as the item carries them. */
+const toSeries = (
+  outcome: SeriesDigestOutcome
+): SeriesFields | { series_skipped: SeriesSkipReason } =>
+  'skipped' in outcome ? { series_skipped: outcome.skipped } : outcome;
+
 const toResult = (table: EsqlTable, kind: FoundEvidence['kind']): EvidenceResult => {
   const { columns, values, is_partial: isPartial } = table;
   // A skipped remote cluster or linked project does not fail the query, even with
@@ -97,54 +116,64 @@ const toResult = (table: EsqlTable, kind: FoundEvidence['kind']): EvidenceResult
     return queryFailed('the response has no columns or no values');
   }
 
-  const keptValues = values.slice(0, EVIDENCE_MAX_ROWS);
+  const cap = READ_CAP[kind];
+  const readValues = values.slice(0, cap);
+  const rowsTruncated = values.length > cap;
   // Elasticsearch drops the columns that are null in every returned row, the extra row included,
   // so a column with a value only in that row is dropped here.
   const keptColumns = columns
     .map(({ name }, index) => ({ name, index }))
-    .filter(({ index }) => keptValues.some((rowValues) => (rowValues[index] ?? null) !== null));
-  if (keptColumns.length === 0) {
-    // No rows, or one row whose every cell is null: an aggregate over no matches. More rows than
-    // that matched documents whose kept cells hold no value, so they stay a match, not `empty`.
-    if (values.length <= 1) {
-      return { result: 'empty' };
-    }
-    return {
-      result: 'found',
-      kind,
-      rows: keptValues.map((): EvidenceRow => Object.create(null)),
-      rows_truncated: values.length > EVIDENCE_MAX_ROWS,
-      cells_truncated: false,
-    };
+    .filter(({ index }) => readValues.some((rowValues) => (rowValues[index] ?? null) !== null));
+  // No rows, or one row whose every cell is null: an aggregate over no matches. More rows than
+  // that matched documents whose cells hold no value, so they stay a match, not `empty`.
+  if (keptColumns.length === 0 && values.length <= 1) {
+    return { result: 'empty' };
   }
 
   let cellsTruncated = false;
-  const rows = keptValues.map((rowValues) => {
+  const readRows = readValues.map((rowValues, rowIndex) => {
     // No prototype, so a column named `__proto__` is a key of the row like any other.
     const row: EvidenceRow = Object.create(null);
     keptColumns.forEach(({ name, index }) => {
       const { cell, cut } = shapeCell(rowValues[index]);
-      cellsTruncated = cellsTruncated || cut;
+      // Only the rows the reader holds count: a cut cell beyond them is not in `rows`.
+      cellsTruncated = cellsTruncated || (cut && rowIndex < EVIDENCE_MAX_ROWS);
       row[name] = cell;
     });
     return row;
   });
 
+  // The reader holds the first rows of either kind.
+  const rows = readRows.slice(0, EVIDENCE_MAX_ROWS);
+  if (kind === 'documents') {
+    return {
+      result: 'found',
+      kind,
+      rows,
+      rows_truncated: rowsTruncated,
+      cells_truncated: cellsTruncated,
+    };
+  }
+  // The series reads every row read, not only the rows held.
   return {
     result: 'found',
     kind,
     rows,
-    rows_truncated: values.length > EVIDENCE_MAX_ROWS,
+    rows_read: readRows.length,
+    rows_truncated: rowsTruncated,
     cells_truncated: cellsTruncated,
+    ...toSeries(digestSeries({ rows: readRows, overCap: rowsTruncated })),
   };
 };
 
 /**
  * Runs a signal's evidence query and returns a bounded result: at most {@link EVIDENCE_MAX_ROWS}
- * rows, with cells cut at {@link EVIDENCE_MAX_CELL_LENGTH}. It never throws: a failure, a timeout
- * and an abort are results. The query asks for one row more than is kept, and a shard failure or
+ * rows, with cells cut at {@link EVIDENCE_MAX_CELL_LENGTH}; a `computed` result reads up to
+ * {@link COMPUTED_SERIES_MAX_ROWS} rows for its series fields and still holds the first ones.
+ * It never throws: a failure, a timeout and an abort are results. The query asks for one row more than is read, and a shard failure or
  * a partial response fails it, so a result with fewer rows than the query matched never passes
- * for the whole. The query runs as stored; a `found` result is `documents` when the query only
+ * for the whole. The query runs as stored, with a
+ * `LIMIT` appended by kind; a `found` result is `documents` when the query only
  * reads documents ({@link isDocumentQuery}), and `computed` otherwise.
  */
 export const runEvidence = async ({
@@ -176,11 +205,13 @@ export const runEvidence = async ({
     timeout.addEventListener('abort', abortQuery, { once: true });
     // Elasticsearch drops the columns that are null in every row before it responds: without a
     // `KEEP`, a log source returns every mapped field, and most are null in any given minute. The
-    // limit bounds the rows it sends; a column with a value only in the extra row is dropped in
-    // `toResult`.
+    // limit bounds the rows it sends, one more than the kind reads; a column with a value only in
+    // the extra row is dropped in `toResult`.
     const response: EsqlTable = await esClient.esql.query(
       {
-        query: esql(query).limit(QUERY_ROW_LIMIT).print('basic'),
+        query: esql(query)
+          .limit(READ_CAP[kind] + 1)
+          .print('basic'),
         allow_partial_results: false,
         drop_null_columns: true,
       },

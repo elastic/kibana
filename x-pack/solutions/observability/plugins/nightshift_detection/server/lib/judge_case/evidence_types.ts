@@ -42,29 +42,94 @@ export type EvidenceCell = string | number | boolean | null;
  */
 export type EvidenceRow = Record<string, EvidenceCell>;
 
+/**
+ * Why a `computed` item is not a series, so it keeps its first rows: the result has no date column,
+ * no numeric column, several numeric columns or several date columns (no column is picked
+ * silently), a negative value, two rows in one period, periods of unequal length, or the query
+ * returned more rows than {@link COMPUTED_SERIES_MAX_ROWS} (a digest is never over a prefix of the
+ * series).
+ */
+export type SeriesSkipReason =
+  | 'no_date_column'
+  | 'no_numeric_column'
+  | 'several_numeric_columns'
+  | 'several_date_columns'
+  | 'repeated_periods'
+  | 'uneven_periods'
+  | 'negative_values'
+  | 'series_over_cap';
+
+/** One unbroken stretch of rows above zero, as the dates of the rows read. */
+export interface SeriesRange {
+  /** The date of the first row of the range, in ISO 8601. */
+  from: string;
+  /** The date of the last row of the range. */
+  to: string;
+  /** The highest value in the range, the first when tied, and the date of its row. */
+  peak_value: number;
+  peak_at: string;
+}
+
+/**
+ * What the rows of a `computed` result say as a series: a result with a date column and one
+ * numeric column, over every row the query returned (at most {@link COMPUTED_SERIES_MAX_ROWS}),
+ * sorted by the date column. The fields sit flat on the item. Each describes the rows read between
+ * `from` and `to`, not the incident's onset.
+ */
+export interface SeriesFields {
+  /** The earliest date of the rows read, in ISO 8601. */
+  from: string;
+  /** The latest date of the rows read, in ISO 8601. */
+  to: string;
+  /**
+   * The unbroken stretches of rows above zero, in time order; `[]` when no row is above zero. At
+   * most `SERIES_MAX_RANGES`: the most recent when there are more.
+   */
+  nonzero_row_ranges: SeriesRange[];
+  /** How many older ranges were left out; present only when above 0. */
+  ranges_omitted?: number;
+  /** The value of the newest row read; its time is the window's end less one bucket, which the query and `as_of` give. */
+  last_row_value: number;
+}
+
 /** The rows a query returned, whatever its kind. */
 interface FoundRows {
   result: 'found';
-  /** At most {@link EVIDENCE_MAX_ROWS} rows, the first ones the query returned. */
-  rows: EvidenceRow[];
   /**
-   * The query had more rows than `rows` holds. It is asked for one row more than is kept, so this
-   * says only that there were more, not how many: the counts are on the signal.
+   * The query returned more rows than the cap on the rows read ({@link EVIDENCE_MAX_ROWS} for
+   * `documents`, {@link COMPUTED_SERIES_MAX_ROWS} for `computed`). It is asked for one row more than
+   * the cap, so this says only that there were more, not how many: the counts are on the signal.
+   * It is not set by an item showing fewer rows than were read.
    */
   rows_truncated: boolean;
-  /** A cell was cut at {@link EVIDENCE_MAX_CELL_LENGTH} code units, so a value in `rows` is clipped. */
+  /** A cell of `rows` was cut at {@link EVIDENCE_MAX_CELL_LENGTH} code units, so a value in `rows` is clipped. */
   cells_truncated: boolean;
 }
 
 /** A query that only filters, sorts and limits documents returned rows: its rows are documents. */
 export interface FoundDocumentsEvidence extends FoundRows {
   kind: 'documents';
+  /** At most {@link EVIDENCE_MAX_ROWS} rows, the first ones the query returned. */
+  rows: EvidenceRow[];
 }
 
-/** Any other query returned rows: its rows are a measurement, not documents. */
-export interface FoundComputedEvidence extends FoundRows {
+export interface FoundComputedBase extends FoundRows {
   kind: 'computed';
+  /**
+   * At most {@link EVIDENCE_MAX_ROWS} rows, the first ones the query returned: what the reader
+   * holds, whether or not the result is a series.
+   */
+  rows: EvidenceRow[];
+  /** The rows the query returned, up to {@link COMPUTED_SERIES_MAX_ROWS}. */
+  rows_read?: number;
 }
+
+/**
+ * Any other query returned rows: its rows are a measurement, not documents. When the result is a
+ * series it has the {@link SeriesFields}; when it is not, `series_skipped` says why.
+ */
+export type FoundComputedEvidence = FoundComputedBase &
+  (SeriesFields | { series_skipped?: SeriesSkipReason });
 
 /** The query returned rows; `kind` says whether they are documents or computed. */
 export type FoundEvidence = FoundDocumentsEvidence | FoundComputedEvidence;

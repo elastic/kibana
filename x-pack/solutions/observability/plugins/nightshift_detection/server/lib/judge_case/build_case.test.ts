@@ -10,9 +10,8 @@ import { buildCase } from './build_case';
 import { JUDGE_CASE_SETTINGS } from './constants';
 import { createEvidenceReader } from './evidence_reader';
 import type { EvidenceReader } from './evidence_reader';
-import type { ReadEvidenceResult } from './evidence_types';
+import type { FoundComputedEvidence, ReadEvidenceResult } from './evidence_types';
 import type {
-  CaseAlert,
   CaseCandidate,
   CaseEvent,
   CaseEvidence,
@@ -38,12 +37,49 @@ const FOUND_ITEM = { ...FOUND, row_count: 1, columns: ['n'] };
 
 /** The rows of a computed item, or `false` for any other. */
 const rowsOf = (item: CaseEvidence) =>
-  item.result === 'found' && item.kind === 'computed' && item.rows;
+  item.result === 'found' && item.kind === 'computed' && 'rows' in item && item.rows;
+
+/** The `rows_truncated` flag of an item, `false` for one that has none. */
+const rowsTruncatedOf = (item: CaseEvidence) =>
+  item.result === 'found' && 'rows_truncated' in item && item.rows_truncated;
+
+const BUCKET_END = Date.UTC(2026, 11, 1, 10, 31);
 
 const signal = {
   group_hash: 'own',
   status: 'breached',
-  data: { title: 'signal title', evidence_esql: 'FROM signal' },
+  type: 'signal',
+  source: 'nightshift',
+  space_id: 'default',
+  scheduled_timestamp: '2026-12-01T10:31:00.000Z',
+  '@timestamp': '2026-12-01T10:31:00.000Z',
+  data: {
+    fingerprint: 'known_failures_rise:ki-timeouts',
+    rule_id: 'rule-1',
+    source_id: 'source-1',
+    strategy: 'known_failures',
+    strategy_version: 3,
+    entity: { type: 'service', name: 'checkout' },
+    bucket_start: BUCKET_END - 60_000,
+    bucket_end: BUCKET_END,
+    value: 11,
+    unit: 'count',
+    title: 'signal title',
+    description: 'More errors than usual',
+    importance: 60,
+    evidence_esql: 'FROM signal',
+    role: 'primary',
+    compare_with_normal: true,
+    quiet_period_minutes: 10,
+    details: {
+      check: 'lasting_rise',
+      ki_id: 'ki-timeouts',
+      linked_feature_ids: ['f1'],
+      p_value: 0.001,
+      source_title: 'Checkout logs',
+      value_is: 'above_normal',
+    },
+  },
 } as unknown as CaseSignal;
 
 const member = (hash: string, title = `member ${hash}`): CaseMember => ({
@@ -91,7 +127,7 @@ const fakeReader = (
   };
 };
 
-const base = { signal, alerts: [] as CaseAlert[], notes: [] as string[] };
+const base = { signal };
 
 describe('buildCase', () => {
   beforeEach(() => {
@@ -108,19 +144,22 @@ describe('buildCase', () => {
   it('new_event holds the signal and E1 only', async () => {
     const reader = fakeReader();
 
-    const result = await buildCase({ ...base, kind: 'new_event', reader });
+    const { case: result, diagnostics } = await buildCase({ ...base, kind: 'new_event', reader });
 
     expect(result.kind).toBe('new_event');
-    expect(result.signal).toBe(signal);
-    expect(result.candidates).toEqual([]);
-    expect(result.evidence).toEqual([
-      { id: 'E1', title: 'signal title', query: 'FROM signal', ...FOUND_ITEM },
-    ]);
-    expect(result.skipped_evidence).toEqual({ query_cap: 0, case_budget: 0 });
-    expect(result.budget).toMatchObject({
+    expect(result).not.toHaveProperty('candidates');
+    expect(result.evidence).toEqual([{ id: 'E1', query: 'FROM signal', ...FOUND_ITEM }]);
+    expect(diagnostics.skipped_evidence).toEqual({ query_cap: 0, case_budget: 0 });
+    expect(diagnostics.budget).toMatchObject({
       max_evidence_chars: 60_000,
       over_budget: false,
     });
+  });
+
+  it('keeps what the judge does not read in the diagnostics, not in the case', async () => {
+    const { case: result } = await buildCase({ ...base, kind: 'new_event', reader: fakeReader() });
+
+    expect(Object.keys(result).sort()).toEqual(['evidence', 'kind', 'signal']);
   });
 
   it('join numbers up to 2 members per candidate E2 to En and skips the signal own member', async () => {
@@ -128,35 +167,36 @@ describe('buildCase', () => {
     const first = event('ev1', [member('a'), member('own'), member('b'), member('c')]);
     const second = event('ev2', [member('d'), member('e'), member('f')]);
 
-    const result = await buildCase({
+    const { case: result, diagnostics } = await buildCase({
       ...base,
       kind: 'join',
       reader,
       candidates: [candidate(first), candidate(second)],
     });
+    const candidates = result.candidates ?? [];
 
     expect(result.evidence.map(({ id }) => id)).toEqual(['E1', 'E2', 'E3', 'E4', 'E5']);
     expect(reader.reads).toEqual(['FROM signal', 'FROM a', 'FROM b', 'FROM d', 'FROM e']);
     expect(
-      result.candidates.map(({ event: { members } }) => members.map((m) => m.evidence_id))
+      candidates.map(({ event: { members } }) => members.map((m) => m.evidence_id))
     ).toEqual([
       ['E2', 'E3'],
       ['E4', 'E5'],
     ]);
-    expect(result.candidates[0]).toMatchObject({
+    expect(candidates[0]).toMatchObject({
       relation: 'same_entity',
       score: 0.9,
       reasons: ['same service'],
     });
-    expect(JSON.stringify(result.candidates)).not.toContain('evidence_esql');
-    expect(result.omitted.members).toBe(2);
+    expect(JSON.stringify(candidates)).not.toContain('evidence_esql');
+    expect(diagnostics.omitted.members).toBe(2);
   });
 
   it('new_episode marks the closed event evidence earlier_episode and not E1', async () => {
     const reader = fakeReader();
     const closed = event('old', [member('a'), member('b'), member('c')]);
 
-    const result = await buildCase({
+    const { case: result } = await buildCase({
       ...base,
       kind: 'new_episode',
       reader,
@@ -178,7 +218,7 @@ describe('buildCase', () => {
     const otherSeries = { ...member('other'), evidence_esql: 'FROM signal' };
     const closed = event('old', [earlier, sameReading, otherSeries]);
 
-    const result = await buildCase({
+    const { case: result, diagnostics } = await buildCase({
       ...base,
       kind: 'new_episode',
       reader,
@@ -190,7 +230,7 @@ describe('buildCase', () => {
       ['E1', undefined],
       ['E2', true],
     ]);
-    expect(result.omitted.members).toBe(2);
+    expect(diagnostics.omitted.members).toBe(2);
   });
 
   it('join plans a query once across candidates, so a repeat does not take a member slot', async () => {
@@ -200,7 +240,7 @@ describe('buildCase', () => {
     const first = event('ev1', [shared]);
     const second = event('ev2', [repeat, member('c'), member('d')]);
 
-    const result = await buildCase({
+    const { case: result, diagnostics } = await buildCase({
       ...base,
       kind: 'join',
       reader,
@@ -209,7 +249,7 @@ describe('buildCase', () => {
 
     expect(reader.reads).toEqual(['FROM signal', 'FROM shared', 'FROM c', 'FROM d']);
     expect(result.evidence.map(({ id }) => id)).toEqual(['E1', 'E2', 'E3', 'E4']);
-    expect(result.omitted.members).toBe(1);
+    expect(diagnostics.omitted.members).toBe(1);
   });
 
   it('keeps the first member rows that have a value, not an empty head', async () => {
@@ -229,7 +269,9 @@ describe('buildCase', () => {
       },
     };
 
-    const { evidence } = await buildCase({
+    const {
+      case: { evidence },
+    } = await buildCase({
       ...base,
       kind: 'join',
       reader: fakeReader(answers),
@@ -239,7 +281,7 @@ describe('buildCase', () => {
     expect(rowsOf(evidence[1])).toEqual([{ text: 'three' }, { text: 'four' }]);
   });
 
-  it('flags the cut when an empty row is left out of a member that fits in 2 rows', async () => {
+  it('leaves rows_truncated to the reader when an empty row is left out of a member that fits in 2 rows', async () => {
     const answers: Record<string, ReadEvidenceResult> = {
       'FROM a': {
         result: 'found',
@@ -250,7 +292,9 @@ describe('buildCase', () => {
       },
     };
 
-    const { evidence } = await buildCase({
+    const {
+      case: { evidence },
+    } = await buildCase({
       ...base,
       kind: 'join',
       reader: fakeReader(answers),
@@ -258,7 +302,7 @@ describe('buildCase', () => {
     });
 
     expect(rowsOf(evidence[1])).toEqual([{ text: 'two' }]);
-    expect(evidence[1].result === 'found' && evidence[1].rows_truncated).toBe(true);
+    expect(rowsTruncatedOf(evidence[1])).toBe(false);
   });
 
   it('keeps a found member with empty rows when no row has a value', async () => {
@@ -272,7 +316,9 @@ describe('buildCase', () => {
       },
     };
 
-    const { evidence } = await buildCase({
+    const {
+      case: { evidence },
+    } = await buildCase({
       ...base,
       kind: 'join',
       reader: fakeReader(answers),
@@ -288,7 +334,7 @@ describe('buildCase', () => {
       maxQueries: 2,
     });
 
-    const result = await buildCase({
+    const { case: result, diagnostics } = await buildCase({
       ...base,
       kind: 'join',
       reader,
@@ -296,7 +342,7 @@ describe('buildCase', () => {
       maxEvidenceChars: 1,
     });
 
-    expect(result.skipped_evidence.query_cap).toBe(1);
+    expect(diagnostics.skipped_evidence.query_cap).toBe(1);
     expect(result.evidence[2]).toMatchObject({ result: 'skipped', reason: 'query_cap' });
   });
 
@@ -314,7 +360,9 @@ describe('buildCase', () => {
       },
     };
 
-    const { evidence } = await buildCase({
+    const {
+      case: { evidence },
+    } = await buildCase({
       ...base,
       kind: 'join',
       reader: fakeReader(answers),
@@ -326,7 +374,7 @@ describe('buildCase', () => {
       { text: 'one', late: null },
       { text: 'two', late: 'value' },
     ]);
-    expect(evidence[1].result === 'found' && evidence[1].rows_truncated).toBe(false);
+    expect(rowsTruncatedOf(evidence[1])).toBe(false);
   });
 
   it('drops the columns of a member that have no value in the rows it keeps', async () => {
@@ -345,7 +393,9 @@ describe('buildCase', () => {
     };
     const candidates = [candidate(event('ev', [member('a')]))];
 
-    const { evidence } = await buildCase({
+    const {
+      case: { evidence },
+    } = await buildCase({
       ...base,
       kind: 'join',
       reader: fakeReader(answers),
@@ -356,21 +406,131 @@ describe('buildCase', () => {
     expect(rowsOf(evidence[1])).toEqual([{ text: 'one' }, { text: 'two' }]);
   });
 
-  it('cuts the title of E1 and leaves the signal’s own title whole', async () => {
+  describe('the signal', () => {
+    const build = async (stored: CaseSignal) =>
+      (await buildCase({ ...base, signal: stored, kind: 'new_event', reader: fakeReader() })).case;
+
+    it('shows the signal without engine ids, internals and @timestamp, with one ISO as_of and one measure, and every other field as stored', async () => {
+      const { signal: view } = await build(signal);
+
+      expect(view).toEqual({
+        status: 'breached',
+        as_of: '2026-12-01T10:31:00.000Z',
+        measure: { value: 11, unit: 'count', is: 'above_normal' },
+        data: {
+          strategy: 'known_failures',
+          entity: { type: 'service', name: 'checkout' },
+          title: 'signal title',
+          description: 'More errors than usual',
+          importance: 60,
+          details: {
+            check: 'lasting_rise',
+            ki_id: 'ki-timeouts',
+            linked_feature_ids: ['f1'],
+            p_value: 0.001,
+            source_title: 'Checkout logs',
+          },
+        },
+      });
+    });
+
+    it('has a measure without value or is when the signal has none', async () => {
+      const { value: _value, ...noValue } = signal.data;
+      const { value_is: _is, ...details } = signal.data.details;
+      const noData = {
+        ...signal,
+        status: 'no_data',
+        data: { ...noValue, details },
+      } as unknown as CaseSignal;
+
+      expect((await build(noData)).signal.measure).toEqual({ unit: 'count' });
+    });
+
+    it('keeps the details of another strategy and a severity that is set', async () => {
+      const other = {
+        ...signal,
+        severity: 'high',
+        data: { ...signal.data, details: { custom_score: 7, nested: { a: [1] } } },
+      } as unknown as CaseSignal;
+
+      const { signal: view } = await build(other);
+
+      expect(view).toMatchObject({
+        severity: 'high',
+        data: { details: { custom_score: 7, nested: { a: [1] } } },
+      });
+    });
+
+    it('names an entity given by the source id with the source title, which details then drop', async () => {
+      const bySource = {
+        ...signal,
+        data: { ...signal.data, entity: { type: 'source', name: 'source-1' } },
+      } as unknown as CaseSignal;
+      const noTitle = {
+        ...bySource,
+        data: { ...bySource.data, details: {} },
+      } as unknown as CaseSignal;
+
+      const named = (await build(bySource)).signal.data;
+      expect(named.entity.name).toBe('Checkout logs');
+      expect(named.details).not.toHaveProperty('source_title');
+      expect((await build(noTitle)).signal.data.entity.name).toBe('source-1');
+    });
+
+    it('reads an unusual_minute signal: a source by its title, its baseline, minute and threshold as stored', async () => {
+      const sourceId = '3f2b6a52-8d0e-4c43-9a57-0d1f6b7c9e21';
+      const unusualMinute = {
+        ...signal,
+        data: {
+          ...signal.data,
+          source_id: sourceId,
+          entity: { type: 'source', name: sourceId },
+          details: {
+            check: 'unusual_minute',
+            source_title: 'Checkout logs',
+            baseline: { median: 3, p95: 9 },
+            minute: '2026-12-01T10:30:00.000Z',
+            threshold: 12,
+            value_is: 'above_threshold',
+          },
+        },
+      } as unknown as CaseSignal;
+
+      const { signal: view } = await build(unusualMinute);
+
+      expect(view.data.entity).toEqual({ type: 'source', name: 'Checkout logs' });
+      expect(view.measure).toEqual({ value: 11, unit: 'count', is: 'above_threshold' });
+      expect(view.data.details).toEqual({
+        check: 'unusual_minute',
+        baseline: { median: 3, p95: 9 },
+        minute: '2026-12-01T10:30:00.000Z',
+        threshold: 12,
+      });
+    });
+
+    it('shows the signal’s query once, as E1’s', async () => {
+      const result = await build(signal);
+
+      expect(JSON.stringify(result.signal)).not.toContain('FROM signal');
+      expect(result.evidence[0]).toMatchObject({ query: 'FROM signal' });
+    });
+  });
+
+  it('gives E1 no title, because it is the signal’s own, and keeps that title whole', async () => {
     const long = 'x'.repeat(1_500);
     const longSignal = {
       ...signal,
       data: { ...signal.data, title: long },
     } as unknown as CaseSignal;
 
-    const result = await buildCase({
+    const { case: result } = await buildCase({
       ...base,
       signal: longSignal,
       kind: 'new_event',
       reader: fakeReader(),
     });
 
-    expect(result.evidence[0].title).toHaveLength(1_000);
+    expect(result.evidence[0]).not.toHaveProperty('title');
     expect(result.signal.data.title).toBe(long);
   });
 
@@ -385,39 +545,26 @@ describe('buildCase', () => {
         Array.from({ length: 7 }, () => long)
       )
     );
-    const alerts: CaseAlert[] = Array.from({ length: 12 }, (_, n) => ({
-      id: `a${n}`,
-      title: long,
-      entity: 'svc',
-    }));
-    const notes = Array.from({ length: 13 }, () => long);
 
-    const result = await buildCase({
+    const { case: result, diagnostics } = await buildCase({
       ...base,
       kind: 'join',
       reader: fakeReader(),
       candidates,
-      alerts,
-      notes,
     });
+    const kept = result.candidates ?? [];
 
-    expect(result.candidates).toHaveLength(3);
-    expect(result.alerts).toHaveLength(10);
-    expect(result.notes).toHaveLength(10);
-    expect(result.candidates[0].reasons).toHaveLength(5);
-    expect(result.omitted).toEqual({
+    expect(kept).toHaveLength(3);
+    expect(kept[0].reasons).toHaveLength(5);
+    expect(diagnostics.omitted).toEqual({
       candidates: 2,
       members: 0,
       reasons: 6,
-      alerts: 2,
-      notes: 3,
     });
-    expect(result.notes[0]).toHaveLength(1_000);
-    expect(result.alerts[0].title).toHaveLength(1_000);
-    expect(result.candidates[0].reasons[0]).toHaveLength(1_000);
-    expect(result.candidates[0].event.title).toHaveLength(1_000);
-    expect(result.candidates[0].event.summary).toHaveLength(1_000);
-    expect(result.candidates[0].event.members[0].title).toHaveLength(1_000);
+    expect(kept[0].reasons[0]).toHaveLength(1_000);
+    expect(kept[0].event.title).toHaveLength(1_000);
+    expect(kept[0].event.summary).toHaveLength(1_000);
+    expect(kept[0].event.members[0].title).toHaveLength(1_000);
     expect(result.evidence[1].title).toHaveLength(1_000);
   });
 
@@ -432,7 +579,7 @@ describe('buildCase', () => {
       candidate(event('ev2', [member('c')])),
     ];
 
-    const result = await buildCase({
+    const { case: result, diagnostics } = await buildCase({
       ...base,
       kind: 'join',
       reader,
@@ -445,7 +592,7 @@ describe('buildCase', () => {
       'error',
       'skipped',
     ]);
-    expect(result.skipped_evidence).toEqual({ query_cap: 1, case_budget: 0 });
+    expect(diagnostics.skipped_evidence).toEqual({ query_cap: 1, case_budget: 0 });
   });
 
   it('skips the last items when the cap falls inside the case, never E1 before a member', async () => {
@@ -455,7 +602,7 @@ describe('buildCase', () => {
     });
     const candidates = [candidate(event('ev', [member('a'), member('b')]))];
 
-    const result = await buildCase({
+    const { case: result, diagnostics } = await buildCase({
       ...base,
       kind: 'join',
       reader,
@@ -463,7 +610,7 @@ describe('buildCase', () => {
     });
 
     expect(result.evidence.map((item) => item.result)).toEqual(['found', 'found', 'skipped']);
-    expect(result.skipped_evidence.query_cap).toBe(1);
+    expect(diagnostics.skipped_evidence.query_cap).toBe(1);
   });
 
   it('keeps E1 in the case, skipped for the cap, so a caller can defer it', async () => {
@@ -472,18 +619,12 @@ describe('buildCase', () => {
       maxQueries: 0,
     });
 
-    const result = await buildCase({ ...base, kind: 'new_event', reader });
+    const { case: result, diagnostics } = await buildCase({ ...base, kind: 'new_event', reader });
 
     expect(result.evidence).toEqual([
-      {
-        id: 'E1',
-        title: 'signal title',
-        query: 'FROM signal',
-        result: 'skipped',
-        reason: 'query_cap',
-      },
+      { id: 'E1', query: 'FROM signal', result: 'skipped', reason: 'query_cap' },
     ]);
-    expect(result.skipped_evidence.query_cap).toBe(1);
+    expect(diagnostics.skipped_evidence.query_cap).toBe(1);
   });
 
   it('does not run the signal evidence again when the reader already holds it', async () => {
@@ -505,11 +646,13 @@ describe('buildCase', () => {
     cells_truncated: false,
   };
 
-  it('keeps 2 rows of a member’s computed evidence and all rows of the signal’s own, and flags the cut', async () => {
+  it('keeps 2 rows of a member’s computed evidence and all rows of the signal’s own, without flagging the cut', async () => {
     const reader = fakeReader({ 'FROM signal': fiveRows, 'FROM a': fiveRows });
     const candidates = [candidate(event('ev', [member('a')]))];
 
-    const { evidence } = await buildCase({
+    const {
+      case: { evidence },
+    } = await buildCase({
       ...base,
       kind: 'join',
       reader,
@@ -520,16 +663,90 @@ describe('buildCase', () => {
     expect(own.result).toBe('found');
     expect(memberEvidence.result).toBe('found');
     expect(rowsOf(own)).toHaveLength(5);
-    expect(own.result === 'found' && own.rows_truncated).toBe(false);
+    expect(rowsTruncatedOf(own)).toBe(false);
     expect(rowsOf(memberEvidence)).toHaveLength(2);
-    expect(memberEvidence.result === 'found' && memberEvidence.rows_truncated).toBe(true);
+    expect(rowsTruncatedOf(memberEvidence)).toBe(false);
+  });
+
+  describe('a computed item that is a series', () => {
+    const SERIES = {
+      from: '2026-12-01T10:00:00.000Z',
+      to: '2026-12-01T12:16:00.000Z',
+      nonzero_row_ranges: [
+        {
+          from: '2026-12-01T11:00:00.000Z',
+          to: '2026-12-01T12:16:00.000Z',
+          peak_value: 4_587,
+          peak_at: '2026-12-01T11:40:00.000Z',
+        },
+      ],
+      ranges_omitted: 2,
+      last_row_value: 111,
+    };
+    const rows = [
+      { period: '2026-12-01T10:00:00.000Z', matches: 0 },
+      { period: '2026-12-01T10:01:00.000Z', matches: 0 },
+    ];
+    const series: FoundComputedEvidence = {
+      result: 'found',
+      kind: 'computed',
+      rows,
+      rows_read: 137,
+      rows_truncated: false,
+      cells_truncated: false,
+      ...SERIES,
+    };
+    const SERIES_ITEM = { result: 'found', kind: 'computed', rows_read: 137, ...SERIES };
+
+    it('holds the series fields and no rows, for a member too', async () => {
+      const {
+      case: { evidence },
+    } = await buildCase({
+        ...base,
+        kind: 'join',
+        reader: fakeReader({ 'FROM signal': series, 'FROM a': series }),
+        candidates: [candidate(event('ev', [member('a')]))],
+      });
+
+      expect(evidence[0]).toEqual({ id: 'E1', query: 'FROM signal', ...SERIES_ITEM });
+      expect(evidence[1]).toEqual({ id: 'E2', title: 'member a', query: 'FROM a', ...SERIES_ITEM });
+    });
+
+    it('keeps its rows, and the reader’s rows_truncated, when it is no series', async () => {
+      const notSeries: FoundComputedEvidence = {
+        result: 'found',
+        kind: 'computed',
+        rows,
+        rows_read: 500,
+        rows_truncated: true,
+        cells_truncated: false,
+        series_skipped: 'series_over_cap',
+      };
+
+      const {
+      case: { evidence },
+    } = await buildCase({
+        ...base,
+        kind: 'new_event',
+        reader: fakeReader({ 'FROM signal': notSeries }),
+      });
+
+      expect(evidence[0]).toMatchObject({
+        row_count: 2,
+        rows,
+        rows_truncated: true,
+        series_skipped: 'series_over_cap',
+      });
+    });
   });
 
   it('does not flag a member whose evidence already fits in 2 rows', async () => {
     const reader = fakeReader();
     const candidates = [candidate(event('ev', [member('a')]))];
 
-    const { evidence } = await buildCase({
+    const {
+      case: { evidence },
+    } = await buildCase({
       ...base,
       kind: 'join',
       reader,
@@ -537,7 +754,7 @@ describe('buildCase', () => {
     });
 
     expect(evidence[1].result).toBe('found');
-    expect(evidence[1].result === 'found' && evidence[1].rows_truncated).toBe(false);
+    expect(rowsTruncatedOf(evidence[1])).toBe(false);
   });
 
   describe('documents evidence', () => {
@@ -559,7 +776,9 @@ describe('buildCase', () => {
       const truncatedDocuments: ReadEvidenceResult = { ...documents, rows_truncated: true };
       const reader = fakeReader({ 'FROM signal': documents, 'FROM a': truncatedDocuments });
 
-      const { evidence } = await buildCase({
+      const {
+      case: { evidence },
+    } = await buildCase({
         ...base,
         kind: 'join',
         reader,
@@ -569,7 +788,6 @@ describe('buildCase', () => {
       expect(evidence).toEqual([
         {
           id: 'E1',
-          title: 'signal title',
           query: 'FROM signal',
           result: 'found',
           kind: 'documents',
@@ -594,7 +812,9 @@ describe('buildCase', () => {
     it('holds a documents item’s column names and none of its values in the serialized case', async () => {
       const reader = fakeReader({ 'FROM signal': documents });
 
-      const serialized = JSON.stringify(await buildCase({ ...base, kind: 'new_event', reader }));
+      const serialized = JSON.stringify(
+        (await buildCase({ ...base, kind: 'new_event', reader })).case
+      );
 
       expect(serialized).toContain('"columns":["error.type","message","service.name"]');
       expect(serialized).not.toContain('seeded');
@@ -608,17 +828,17 @@ describe('buildCase', () => {
       'FROM b': fiveRows,
     };
     const candidates = [candidate(event('ev', [member('a'), member('b')]))];
-    const whole = await buildCase({
+    const { diagnostics: whole } = await buildCase({
       ...base,
       kind: 'join',
       reader: fakeReader(answers),
       candidates,
     });
-    // One character under the whole case (774 + 410 + 410): dropping E3 alone is enough to fit.
-    expect(whole.budget.evidence_chars).toBe(1_594);
-    const maxEvidenceChars = 1_593;
+    // One character under the whole case (751 + 411 + 411): dropping E3 alone is enough to fit.
+    expect(whole.budget.evidence_chars).toBe(1_573);
+    const maxEvidenceChars = 1_572;
 
-    const result = await buildCase({
+    const { case: result, diagnostics } = await buildCase({
       ...base,
       kind: 'join',
       reader: fakeReader(answers),
@@ -631,12 +851,12 @@ describe('buildCase', () => {
       ['E2', 'found'],
       ['E3', 'skipped'],
     ]);
-    expect(result.skipped_evidence).toEqual({ query_cap: 0, case_budget: 1 });
-    expect(result.budget).toMatchObject({
+    expect(diagnostics.skipped_evidence).toEqual({ query_cap: 0, case_budget: 1 });
+    expect(diagnostics.budget).toMatchObject({
       max_evidence_chars: maxEvidenceChars,
       over_budget: false,
     });
-    // E1 774 characters, E2 410, and the stub of E3 72.
-    expect(result.budget.evidence_chars).toBe(1_256);
+    // E1 751 characters, E2 411, and the stub of E3 72.
+    expect(diagnostics.budget.evidence_chars).toBe(1_234);
   });
 });

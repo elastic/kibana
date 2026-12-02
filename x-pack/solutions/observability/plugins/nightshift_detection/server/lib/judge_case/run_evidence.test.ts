@@ -55,8 +55,10 @@ describe('runEvidence', () => {
         result: 'found',
         kind: 'computed',
         rows: [{ message: 'timeout calling cart', count: 3 }],
+        rows_read: 1,
         rows_truncated: false,
         cells_truncated: false,
+        series_skipped: 'no_date_column',
       });
     });
 
@@ -70,13 +72,13 @@ describe('runEvidence', () => {
       expect(result.result === 'found' && result.rows).toHaveLength(5);
     });
 
-    it('keeps the first 5 rows and flags the rest as left out', async () => {
+    it('keeps the first 5 rows of a document query and flags the rest as left out', async () => {
       const esClient = createClient();
       respondWith(esClient, table(['n'], [[1], [2], [3], [4], [5], [6]]));
 
-      expect(await runEvidence({ esClient, query: QUERY })).toEqual({
+      expect(await runEvidence({ esClient, query: DOCUMENT_QUERY })).toEqual({
         result: 'found',
-        kind: 'computed',
+        kind: 'documents',
         rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }],
         rows_truncated: true,
         cells_truncated: false,
@@ -100,7 +102,7 @@ describe('runEvidence', () => {
         )
       );
 
-      const result = await runEvidence({ esClient, query: QUERY });
+      const result = await runEvidence({ esClient, query: DOCUMENT_QUERY });
 
       expect(result.result === 'found' && result.rows).toEqual([
         { n: 1 },
@@ -200,31 +202,21 @@ describe('runEvidence', () => {
       expect(await runEvidence({ esClient, query: QUERY })).toEqual({ result: 'empty' });
     });
 
-    it.each([
-      // Matched documents whose kept fields are all null: only a non-aggregate query returns these.
-      ['two rows with no value', table([], [[], []]), 2, false],
-      // Elasticsearch keeps `late` for the 6th row; the 5 kept rows hold no value of it.
-      [
-        'six rows with a value only in the 6th',
-        table(['late'], [[null], [null], [null], [null], [null], ['only here']]),
-        5,
-        true,
-      ],
-    ])(
-      'keeps %s as found with empty rows, not as empty',
-      async (_title, response, rowCount, rowsTruncated) => {
-        const esClient = createClient();
-        respondWith(esClient, response);
+    // Matched documents whose kept fields are all null: only a non-aggregate query returns these.
+    it('keeps two rows with no value as found with empty rows, not as empty', async () => {
+      const esClient = createClient();
+      respondWith(esClient, table([], [[], []]));
 
-        expect(await runEvidence({ esClient, query: QUERY })).toEqual({
-          result: 'found',
-          kind: 'computed',
-          rows: Array.from({ length: rowCount }, () => ({})),
-          rows_truncated: rowsTruncated,
-          cells_truncated: false,
-        });
-      }
-    );
+      expect(await runEvidence({ esClient, query: QUERY })).toEqual({
+        result: 'found',
+        kind: 'computed',
+        rows: [{}, {}],
+        rows_read: 2,
+        rows_truncated: false,
+        cells_truncated: false,
+        series_skipped: 'no_date_column',
+      });
+    });
 
     it.each([
       ['columns', { values: [[1]] }],
@@ -454,8 +446,56 @@ describe('runEvidence', () => {
     });
   });
 
+  describe('computed', () => {
+    const minutes = (count: number, valueAt: (minute: number) => number) =>
+      Array.from({ length: count }, (_, minute): [string, number] => [
+        new Date(Date.UTC(2026, 11, 1, 10, 0) + minute * 60_000).toISOString(),
+        valueAt(minute),
+      ]);
+
+    it('reads the series from every row read and still holds only the first 5 rows', async () => {
+      const esClient = createClient();
+      // 60 minutes of 0, then 77 minutes with a peak of 4,587 in the middle: first 5 rows read 0.
+      const series = minutes(137, (minute) => (minute < 60 ? 0 : minute === 100 ? 4_587 : 111));
+      respondWith(esClient, table(['period', 'matches'], series));
+
+      const result = await runEvidence({ esClient, query: QUERY });
+
+      expect(result).toMatchObject({
+        result: 'found',
+        kind: 'computed',
+        rows_read: 137,
+        rows_truncated: false,
+        from: series[0][0],
+        to: series[136][0],
+        nonzero_row_ranges: [
+          { from: series[60][0], to: series[136][0], peak_value: 4_587, peak_at: series[100][0] },
+        ],
+        last_row_value: 111,
+      });
+      expect(result.result === 'found' && result.rows).toHaveLength(5);
+    });
+
+    it('reads up to 500 rows and gives no series over a cut one', async () => {
+      const esClient = createClient();
+      respondWith(
+        esClient,
+        table(
+          ['period', 'matches'],
+          minutes(501, () => 1)
+        )
+      );
+
+      expect(await runEvidence({ esClient, query: QUERY })).toMatchObject({
+        rows_read: 500,
+        rows_truncated: true,
+        series_skipped: 'series_over_cap',
+      });
+    });
+  });
+
   describe('the call', () => {
-    it('limits the query to one row more than is kept, refuses partial results, drops null columns and passes a signal', async () => {
+    it('limits a computed query to one row more than is read, refuses partial results, drops null columns and passes a signal', async () => {
       const esClient = createClient();
       respondWith(esClient, table(['message'], []));
 
@@ -463,7 +503,7 @@ describe('runEvidence', () => {
 
       expect(esClient.esql.query).toHaveBeenCalledWith(
         {
-          query: `${QUERY} | LIMIT 6`,
+          query: `${QUERY} | LIMIT 501`,
           allow_partial_results: false,
           drop_null_columns: true,
         },

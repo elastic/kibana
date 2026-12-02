@@ -7,15 +7,9 @@
 
 import { cutText } from '../../utils/string_utils';
 import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from './constants';
-import type {
-  EvidenceRow,
-  FoundComputedEvidence,
-  FoundEvidence,
-  ReadEvidenceResult,
-} from './evidence_types';
+import type { EvidenceRow, FoundEvidence, ReadEvidenceResult } from './evidence_types';
 import type {
   BuildCaseParams,
-  CaseAlert,
   CaseCandidate,
   CaseCandidateSummary,
   CaseEvent,
@@ -24,10 +18,11 @@ import type {
   CaseMember,
   CaseOmitted,
   CaseSignal,
+  CaseSignalView,
   CaseSkippedEvidence,
+  BuiltCase,
   FoundComputedCaseEvidence,
   FoundDocumentsCaseEvidence,
-  JudgeCase,
 } from './judge_case_types';
 import { trimToBudget } from './trim_to_budget';
 
@@ -36,15 +31,14 @@ const {
   members_per_event: MEMBERS_PER_EVENT,
   member_computed_rows: MEMBER_COMPUTED_ROWS,
   max_reasons: MAX_REASONS,
-  max_alerts: MAX_ALERTS,
-  max_notes: MAX_NOTES,
   text_max_length: TEXT_MAX_LENGTH,
 } = JUDGE_CASE_SETTINGS;
 
 /** A query to read, in the order of its evidence id. */
 interface PlannedItem {
   id: string;
-  title: string;
+  /** A member's title; E1 has none. */
+  title?: string;
   query: string;
   earlierEpisode: boolean;
   /** Evidence of an event's member, not of the signal itself. */
@@ -143,36 +137,25 @@ const dropEmptyColumns = (rows: EvidenceRow[]): EvidenceRow[] => {
 const hasValue = (row: EvidenceRow): boolean => Object.values(row).some((cell) => cell !== null);
 
 /**
- * The first rows of a member that have a value in some column, so an empty head does not hide the
- * rows that do. When no row has a value, the first rows stay: the query matched, with empty cells.
+ * The first rows of a member's `computed` rows that have a value in some column, so an empty head
+ * does not hide the rows that do. When no row has a value, the first rows stay: the query matched,
+ * with empty cells.
  */
-const pickMemberRows = (rows: EvidenceRow[]): EvidenceRow[] => {
+const limitMemberRows = (rows: EvidenceRow[]): EvidenceRow[] => {
   const withValue = rows.filter(hasValue).slice(0, MEMBER_COMPUTED_ROWS);
   return withValue.length > 0 ? withValue : rows.slice(0, MEMBER_COMPUTED_ROWS);
 };
 
-/**
- * A member's `computed` evidence is context for a join, so the case holds fewer of its rows than
- * the signal's own, and only the columns that have a value in the kept rows. `cells_truncated`
- * keeps describing the sample the query returned, before this cut.
- */
-const limitMemberRows = (result: FoundComputedEvidence): FoundComputedEvidence => {
-  const picked = pickMemberRows(result.rows);
-  return {
-    ...result,
-    rows: dropEmptyColumns(picked),
-    rows_truncated: result.rows_truncated || picked.length < result.rows.length,
-  };
-};
-
-/** The sorted names of the rows' columns: a kept row holds only columns with a value in some row. */
+/** The sorted names of the rows' columns: a row holds only columns with a value in some row. */
 const toColumns = (rows: EvidenceRow[]): string[] =>
   [...new Set(rows.flatMap((row) => Object.keys(row)))].sort();
 
 /**
  * A read result as the case shows it. A `documents` item lists the count and columns of the rows
  * the reader holds, uncut, never their values: the judge reads those same rows with a tool. A
- * `computed` item holds its rows, a member's cut to fewer than E1's first.
+ * `computed` item that is a series holds its series fields and no rows, a member's too: they are
+ * small. Any other `computed` item holds its first rows, a member's cut to fewer than E1's.
+ * `rows_truncated` and `rows_read` describe the rows the query returned, not the rows kept.
  */
 const toCaseResult = (result: ReadEvidenceResult, member: boolean): CaseReadResult => {
   if (result.result !== 'found') {
@@ -187,15 +170,24 @@ const toCaseResult = (result: ReadEvidenceResult, member: boolean): CaseReadResu
       columns: toColumns(result.rows),
     };
   }
-  const kept = member ? limitMemberRows(result) : result;
-  const { rows, rows_truncated: rowsTruncated } = kept;
+  if ('nonzero_row_ranges' in result) {
+    const { from, to, nonzero_row_ranges, ranges_omitted, last_row_value, rows_read } = result;
+    return {
+      result: 'found',
+      kind: 'computed',
+      rows_read: rows_read ?? result.rows.length,
+      from,
+      to,
+      nonzero_row_ranges,
+      ...(ranges_omitted ? { ranges_omitted } : {}),
+      last_row_value,
+    };
+  }
+  const rows = dropEmptyColumns(member ? limitMemberRows(result.rows) : result.rows);
   return {
-    result: 'found',
-    kind: 'computed',
+    ...result,
     row_count: rows.length,
     rows,
-    rows_truncated: rowsTruncated,
-    cells_truncated: kept.cells_truncated,
     columns: toColumns(rows),
   };
 };
@@ -203,7 +195,7 @@ const toCaseResult = (result: ReadEvidenceResult, member: boolean): CaseReadResu
 const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence => ({
   id: item.id,
   ...(item.earlierEpisode ? { earlier_episode: true } : {}),
-  title: item.title,
+  ...(item.title === undefined ? {} : { title: item.title }),
   query: item.query,
   ...toCaseResult(result, item.member),
 });
@@ -216,24 +208,77 @@ const countSkippedEvidence = (evidence: CaseEvidence[]): CaseSkippedEvidence => 
     .length,
 });
 
-const keepAlerts = (alerts: CaseAlert[]): CaseAlert[] =>
-  alerts.slice(0, MAX_ALERTS).map((alert) => ({ ...alert, title: cutFreeText(alert.title) }));
+/**
+ * Projects the stored signal for the judge: a denylist, because strategies other than Known failures
+ * have other `details`. An entity named by the source's id takes the source's title when there is
+ * one, which `details` then does not repeat. The value, its unit and `details.value_is` become one
+ * `measure`. `details.ki_id` and `details.linked_feature_ids` stay: the judge's tools take them.
+ */
+const toSignalView = (signal: CaseSignal): CaseSignalView => {
+  const {
+    group_hash: _groupHash,
+    type: _type,
+    source: _source,
+    space_id: _spaceId,
+    scheduled_timestamp: _scheduledTimestamp,
+    '@timestamp': _timestamp,
+    severity,
+    data,
+    ...rest
+  } = signal;
+  const {
+    value,
+    unit,
+    fingerprint: _fingerprint,
+    rule_id: _ruleId,
+    source_id: sourceId,
+    strategy_version: _strategyVersion,
+    evidence_esql: _query,
+    role: _role,
+    compare_with_normal: _compareWithNormal,
+    quiet_period_minutes: _quietPeriodMinutes,
+    bucket_start: _bucketStart,
+    bucket_end: bucketEnd,
+    entity,
+    details,
+    ...dataRest
+  } = data;
+  const { value_is: valueIs, source_title: sourceTitle, ...otherDetails } = details;
+  const titleNamesEntity = entity.name === sourceId && typeof sourceTitle === 'string';
+  return {
+    ...rest,
+    ...(severity ? { severity } : {}),
+    as_of: new Date(bucketEnd).toISOString(),
+    measure: {
+      ...(value === undefined ? {} : { value }),
+      unit,
+      ...(typeof valueIs === 'string' ? { is: valueIs } : {}),
+    },
+    data: {
+      ...dataRest,
+      entity: { ...entity, name: titleNamesEntity ? sourceTitle : entity.name },
+      details: {
+        ...otherDetails,
+        ...(sourceTitle !== undefined && !titleNamesEntity ? { source_title: sourceTitle } : {}),
+      },
+    },
+  };
+};
 
 /**
  * Builds the case the judge reads for one signal: its own evidence as E1, the evidence of up to
- * two members of each candidate event (or of the closed event) as E2 to En, the alerts and the
- * notes, within a size budget. All evidence is read in the same tick, in id order, so a query cap
+ * two members of each candidate event (or of the closed event) as E2 to En, within a size
+ * budget. All evidence is read in the same tick, in id order, so a query cap
  * that falls inside the case skips its last items and never E1 before a member. A query already
  * read in the run is not run again: that is the reader's memo. It does not throw for a failed,
  * empty or skipped item; they stay in the case with their status.
  */
-export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => {
-  const { kind, signal, reader, alerts, notes, maxEvidenceChars } = params;
+export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => {
+  const { kind, signal, reader, maxEvidenceChars } = params;
 
   const planned: PlannedItem[] = [
     {
       id: SIGNAL_EVIDENCE_ID,
-      title: cutFreeText(signal.data.title),
       query: signal.data.evidence_esql,
       earlierEpisode: false,
       member: false,
@@ -244,8 +289,6 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
     candidates: 0,
     members: 0,
     reasons: 0,
-    alerts: 0,
-    notes: 0,
   };
   let candidates: CaseCandidateSummary[] = [];
   let closedEvent: CaseEventSummary | undefined;
@@ -284,8 +327,6 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
     omitted.members += plan.omittedMembers;
     closedEvent = plan.summary;
   }
-  omitted.alerts = Math.max(0, alerts.length - MAX_ALERTS);
-  omitted.notes = Math.max(0, notes.length - MAX_NOTES);
 
   const results = await Promise.all(planned.map(({ query }) => reader.read(query)));
   const evidence = planned.map((item, index) => toEvidence(item, results[index]));
@@ -296,15 +337,17 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
   });
 
   return {
-    kind,
-    signal,
-    candidates,
-    ...(closedEvent ? { closed_event: closedEvent } : {}),
-    alerts: keepAlerts(alerts),
-    notes: notes.slice(0, MAX_NOTES).map(cutFreeText),
-    evidence: fitted,
-    omitted,
-    skipped_evidence: countSkippedEvidence(fitted),
-    budget,
+    case: {
+      kind,
+      signal: toSignalView(signal),
+      ...(candidates.length > 0 ? { candidates } : {}),
+      ...(closedEvent ? { closed_event: closedEvent } : {}),
+      evidence: fitted,
+    },
+    diagnostics: {
+      omitted,
+      skipped_evidence: countSkippedEvidence(fitted),
+      budget,
+    },
   };
 };

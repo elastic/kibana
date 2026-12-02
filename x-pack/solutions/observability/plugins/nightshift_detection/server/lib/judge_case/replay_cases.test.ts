@@ -76,7 +76,7 @@ describe('replayCases', () => {
       title: 'checkout errors',
       age_minutes: 90,
       evidence_status: { found: 1, empty: 0, error: 0, skipped: 0 },
-      case: { kind: 'new_event', alerts: [] },
+      case: { kind: 'new_event' },
     });
     expect(entries[1]).toMatchObject({ title: 'cart errors' });
   });
@@ -94,6 +94,7 @@ describe('replayCases', () => {
     const serialized = JSON.stringify(entry.case);
     expect(entry.size_chars).toBe(serialized.length);
     expect(entry.size_chars).toBeLessThan(Buffer.byteLength(serialized));
+    expect(entry.diagnostics.budget).toMatchObject({ over_budget: false });
   });
 
   it('serves every signal from one reader, in order, so its query cap spans the run', async () => {

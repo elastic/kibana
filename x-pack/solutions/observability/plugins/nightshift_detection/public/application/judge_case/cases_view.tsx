@@ -55,7 +55,10 @@ function CaseEntryView({ entry }: CaseEntryViewProps) {
     );
   }
 
-  const { budget, omitted, skipped_evidence: skippedEvidence, signal } = entry.case;
+  const {
+    case: { signal },
+    diagnostics: { budget, omitted, skipped_evidence: skippedEvidence },
+  } = entry;
   const omittedTotal = Object.values(omitted).reduce((sum, count) => sum + count, 0);
   const skippedTotal = Object.values(skippedEvidence).reduce((sum, count) => sum + count, 0);
 

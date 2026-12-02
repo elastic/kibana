@@ -6,7 +6,7 @@
  */
 
 import type { EvidenceReaderStats } from '../server/lib/judge_case/evidence_reader';
-import type { JudgeCase } from '../server/lib/judge_case/judge_case_types';
+import type { CaseDiagnostics, JudgeCase } from '../server/lib/judge_case/judge_case_types';
 import { DETECTION_ENGINE_API_PATH } from './constants';
 
 /** Path of `POST /internal/nightshift/detection/_judge_case_replay`. */
@@ -46,10 +46,16 @@ export type JudgeCaseReplayEntry = JudgeCaseReplaySignalRef &
   (
     | {
         case: JudgeCase;
+        /** How the case was built; for this replay and the UI, not part of what the judge reads. */
+        diagnostics: CaseDiagnostics;
         evidence_status: EvidenceStatusCounts;
         /**
-         * Characters of the case serialized as JSON. A `documents` item lists its columns and row
-         * count; its rows are read with a tool by the judge, so they are not in the case or this size.
+         * Characters of the case serialized as JSON, without the diagnostics. A `documents` item
+         * lists its columns and row count; its rows are read with a tool by the judge, so they are
+         * not in the case or this size. A `computed` series item holds flat series fields (`from`,
+         * `to`, the `nonzero_row_ranges` with each one's peak, and the newest row's value) over the
+         * rows read, which describe the rows read between `from` and `to`, not the incident, and no
+         * rows.
          */
         size_chars: number;
       }
