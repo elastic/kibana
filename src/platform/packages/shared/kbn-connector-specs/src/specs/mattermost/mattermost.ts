@@ -538,7 +538,7 @@ const getCurrentUser = async (ctx: ActionContext, action: string) => {
   return trimValidatedUser(response.data, action);
 };
 
-const trimCollection = <T extends { id?: string }>(
+const trimCollection = <T>(
   value: unknown,
   trim: (item: unknown) => T,
   key: string,
@@ -547,20 +547,9 @@ const trimCollection = <T extends { id?: string }>(
   if (!Array.isArray(value)) {
     throw new Error(`Mattermost ${action} failed: expected an array response`);
   }
-  const items = value;
-  const selectedItems = items.slice(0, MAX_LIST_ITEMS).map((item) => {
-    if (!isRecord(item)) {
-      throw new Error(`Mattermost ${action} failed: response item did not include an ID`);
-    }
-    const selectedItem = trim(item);
-    if (!selectedItem.id) {
-      throw new Error(`Mattermost ${action} failed: response item did not include an ID`);
-    }
-    return selectedItem;
-  });
   return {
-    [key]: selectedItems,
-    ...(items.length > MAX_LIST_ITEMS ? { truncated: true } : {}),
+    [key]: value.slice(0, MAX_LIST_ITEMS).map(trim),
+    ...(value.length > MAX_LIST_ITEMS ? { truncated: true } : {}),
   };
 };
 
@@ -764,8 +753,8 @@ Permissions and safety:
             `${getBaseUrl(ctx)}/api/v4/channels/${encodeURIComponent(input.channelId)}/members`,
             {
               params: {
-                page: input.page ?? 0,
-                per_page: input.perPage ?? DEFAULT_PER_PAGE,
+                page: input.page,
+                per_page: input.perPage,
               },
             }
           )
@@ -1083,8 +1072,8 @@ Permissions and safety:
       input: GetThreadInputSchema,
       handler: async (ctx, input: GetThreadInput) => {
         const params = {
-          perPage: input.perPage ?? DEFAULT_PER_PAGE,
-          direction: input.direction ?? 'down',
+          perPage: input.perPage,
+          direction: input.direction,
           ...(input.fromPost !== undefined ? { fromPost: input.fromPost } : {}),
           ...(input.fromCreateAt !== undefined ? { fromCreateAt: input.fromCreateAt } : {}),
         };
@@ -1110,9 +1099,9 @@ Permissions and safety:
             `${getBaseUrl(ctx)}/api/v4/teams/${encodeURIComponent(input.teamId)}/posts/search`,
             {
               terms: input.terms,
-              is_or_search: input.isOrSearch ?? false,
-              page: input.page ?? 0,
-              per_page: input.perPage ?? DEFAULT_PER_PAGE,
+              is_or_search: input.isOrSearch,
+              page: input.page,
+              per_page: input.perPage,
             }
           )
         );

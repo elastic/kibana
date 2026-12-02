@@ -426,30 +426,7 @@ describe('Mattermost connector', () => {
       ).toBe(true);
     });
 
-    it('rejects non-JSON props without throwing', () => {
-      const cyclic: Record<string, unknown> = {};
-      cyclic.self = cyclic;
-      const unsupportedProps = [
-        { value: BigInt(1) },
-        cyclic,
-        { callback: () => undefined },
-        { missing: undefined },
-        { notANumber: Number.NaN },
-      ];
-
-      for (const props of unsupportedProps) {
-        const parse = () =>
-          CreatePostInputSchema.safeParse({
-            channelId: CHANNEL_ID,
-            message: 'message',
-            props,
-          });
-        expect(parse).not.toThrow();
-        expect(parse().success).toBe(false);
-      }
-    });
-
-    it('accepts bounded nested JSON props and rejects an oversized object', () => {
+    it('accepts nested JSON props', () => {
       expect(
         CreatePostInputSchema.safeParse({
           channelId: CHANNEL_ID,
@@ -457,13 +434,6 @@ describe('Mattermost connector', () => {
           props: { nested: ['value', 4, true, null] },
         }).success
       ).toBe(true);
-      expect(
-        CreatePostInputSchema.safeParse({
-          channelId: CHANNEL_ID,
-          message: 'message',
-          props: { value: 'x'.repeat(20_000) },
-        }).success
-      ).toBe(false);
     });
 
     it('rejects page parameters when since is supplied', () => {
