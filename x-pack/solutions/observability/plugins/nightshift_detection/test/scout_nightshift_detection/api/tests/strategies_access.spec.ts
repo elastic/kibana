@@ -5,19 +5,14 @@
  * 2.0.
  */
 
-import type { KibanaRole } from '@kbn/scout-oblt';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import type { StrategiesResponse } from '../../../../common/strategies';
-import { apiTest, COMMON_HEADERS, setNightshiftEnabled } from '../fixtures';
-
-const STRATEGIES_PATH = 'internal/nightshift/detection/strategies';
-
-/** Opens Kibana without any Nightshift privilege; the role API needs some feature, so an unrelated one. */
-const NIGHTSHIFT_NO_ACCESS_ROLE: KibanaRole = {
-  elasticsearch: { cluster: [], indices: [] },
-  kibana: [{ base: [], feature: { advancedSettings: ['read'] }, spaces: ['*'] }],
-};
+import {
+  apiTest,
+  NIGHTSHIFT_NO_ACCESS_ROLE,
+  readStrategies,
+  setNightshiftEnabled,
+} from '../fixtures';
 
 // Apart from strategies.spec.ts so a rule or workflow setup failure there can't hide this check.
 apiTest.describe(
@@ -34,10 +29,7 @@ apiTest.describe(
     apiTest('refuses a user without Nightshift read', async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_NO_ACCESS_ROLE);
 
-      const response = await apiClient.get<StrategiesResponse>(STRATEGIES_PATH, {
-        headers: { ...COMMON_HEADERS, ...cookieHeader },
-        responseType: 'json',
-      });
+      const response = await readStrategies(apiClient, cookieHeader);
 
       expect(response).toHaveStatusCode(403);
     });

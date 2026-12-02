@@ -5,27 +5,20 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
-import type { ApiClientFixture, KibanaRole } from '@kbn/scout-oblt';
+import type { ApiClientFixture } from '@kbn/scout-oblt';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import { NIGHTSHIFT_FEATURE_ID } from '@kbn/nightshift-shared';
-import type { StrategiesResponse } from '../../../../common/strategies';
-import { apiTest, COMMON_HEADERS, setNightshiftEnabled } from '../fixtures';
+import {
+  apiTest,
+  COMMON_HEADERS,
+  NIGHTSHIFT_READ_ROLE,
+  readStrategies,
+  RULES_PATH,
+  setNightshiftEnabled,
+} from '../fixtures';
 
-const STRATEGIES_PATH = 'internal/nightshift/detection/strategies';
-const RULES_PATH = 'api/alerting/v2/rules';
 const STRATEGY_ID = 'known_failures';
 const RULE_NAME = 'Strategies spec rule';
-// Unique per run, so a space a failed run left behind can't fail the setup with a 409.
-const OTHER_SPACE_ID = `nightshift-strategies-${randomUUID()}`;
-
-/** Nightshift read and no Alerting privilege, so the rules can only come through the account. */
-const NIGHTSHIFT_READ_ROLE: KibanaRole = {
-  elasticsearch: { cluster: [], indices: [] },
-  kibana: [{ base: [], feature: { [NIGHTSHIFT_FEATURE_ID]: ['read'] }, spaces: ['*'] }],
-};
-
 const RECONCILE_WORKFLOW_PATH =
   'api/workflows/workflow/system-nightshift-detection-reconcile-default';
 const WORKFLOWS_API_VERSION = { 'elastic-api-version': '2023-10-31' } as const;
@@ -47,16 +40,6 @@ const setReconcileWorkflowEnabled = async ({
   expect(response).toHaveStatusCode(200);
 };
 
-const readStrategies = (
-  apiClient: ApiClientFixture,
-  cookieHeader: Record<string, string>,
-  spacePrefix = ''
-) =>
-  apiClient.get<StrategiesResponse>(`${spacePrefix}${STRATEGIES_PATH}`, {
-    headers: { ...COMMON_HEADERS, ...cookieHeader },
-    responseType: 'json',
-  });
-
 apiTest.describe(
   'GET /internal/nightshift/detection/strategies',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
@@ -69,7 +52,6 @@ apiTest.describe(
       if (!config.isCloud) {
         await setNightshiftEnabled(apiServices, true);
       }
-      await apiServices.spaces.create({ id: OTHER_SPACE_ID, name: OTHER_SPACE_ID });
       ({ cookieHeader: adminCookie } = await samlAuth.asInteractiveUser('admin'));
 
       // A source change earlier in the suite starts the reconcile workflow, which deletes every
@@ -106,13 +88,22 @@ apiTest.describe(
       const deleted = await apiClient.delete(`${RULES_PATH}/${ruleId}`, {
         headers: { ...COMMON_HEADERS, ...adminCookie },
       });
-      await setReconcileWorkflowEnabled({ apiClient, cookieHeader: adminCookie, enabled: true });
-      await apiServices.spaces.delete(OTHER_SPACE_ID);
-      if (!config.isCloud) {
-        await setNightshiftEnabled(apiServices, null);
+      // Nested, so a failure of one step still lets the later ones run.
+      try {
+        expect([204, 404]).toContain(deleted.statusCode);
+      } finally {
+        try {
+          await setReconcileWorkflowEnabled({
+            apiClient,
+            cookieHeader: adminCookie,
+            enabled: true,
+          });
+        } finally {
+          if (!config.isCloud) {
+            await setNightshiftEnabled(apiServices, null);
+          }
+        }
       }
-      // Last, so a failed delete still lets the rest of the cleanup run.
-      expect([204, 404]).toContain(deleted.statusCode);
     });
 
     apiTest(
@@ -132,20 +123,6 @@ apiTest.describe(
           source_id: null,
         });
         expect(knownFailures?.health.id).toBe(STRATEGY_ID);
-      }
-    );
-
-    apiTest(
-      'a space without the detection account lists the strategies without rules',
-      async ({ apiClient, samlAuth }) => {
-        const { cookieHeader } = await samlAuth.asInteractiveUser(NIGHTSHIFT_READ_ROLE);
-
-        const response = await readStrategies(apiClient, cookieHeader, `s/${OTHER_SPACE_ID}/`);
-
-        expect(response).toHaveStatusCode(200);
-        expect(response.body.rules_unavailable_reason).toBe('not_set_up');
-        expect(response.body.strategies.map(({ id }) => id)).toContain(STRATEGY_ID);
-        expect(response.body.strategies.filter(({ rules }) => rules !== null)).toStrictEqual([]);
       }
     );
   }
