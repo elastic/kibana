@@ -58,7 +58,10 @@ const createSummary = ({
 const healthyInputs = (overrides: Partial<HealthInputs> = {}): HealthInputs => ({
   now: NOW,
   descriptors: [DESCRIPTOR],
-  summaries: [createSummary({ minutesAgo: 1 }), createSummary({ minutesAgo: 6 })],
+  summaries: [
+    createSummary({ minutesAgo: 1, strategy: { notes: ['newest run note'] } }),
+    createSummary({ minutesAgo: 6, strategy: { notes: ['older run note'] } }),
+  ],
   // The last window ended 6 minutes ago: 5 behind once the settle minute is taken off.
   processedUntil: new Map([[DESCRIPTOR.id, NOW - 6 * MINUTE_MS]]),
   isSetUp: true,
@@ -86,6 +89,7 @@ describe('computeHealth', () => {
           consecutive_failures: 0,
           last_error: null,
           signals_last_hour: 2,
+          last_run_notes: ['newest run note'],
         },
       ],
     });

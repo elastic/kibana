@@ -10,19 +10,23 @@ import type {
   AiIndexRecallResult,
   RecallJsonResponse,
   RecallRequest,
+  SessionMemoryRecallResult,
 } from '../../common/http_api/recall';
 import type {
   AiIndexDataReadServiceApi,
   AiIndexSearchResult,
   SearchAiIndicesRequest,
 } from '../ai_indices/data_read_service';
+import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
 import { parseRecallInclude, type RecallAiIndexSelector } from './include';
 
 export interface RecallContext {
   readonly aiIndexDataReadService: Pick<AiIndexDataReadServiceApi, 'search'>;
+  readonly spaceId: string;
 }
 
 export interface CreateRecallServiceParams {
+  readonly sessionMemoryService: Pick<SessionMemoryService, 'search'>;
   readonly getNow?: () => number;
 }
 
@@ -60,7 +64,7 @@ const searchSelectedAiIndices = async (
   }
 };
 
-const toRecallResult = ({
+const toAiIndexRecallResult = ({
   id,
   aiIndexId,
   date,
@@ -74,12 +78,31 @@ const toRecallResult = ({
   ...(attributes !== undefined ? { attributes } : {}),
 });
 
+const toSessionMemoryRecallResult = ({
+  id,
+  sessionId,
+  revisedAt,
+  content,
+  attributes,
+}: SessionMemory): SessionMemoryRecallResult => ({
+  id,
+  session_id: sessionId,
+  source: 'session_memory',
+  date: revisedAt,
+  content,
+  ...(Object.keys(attributes).length > 0 ? { attributes: { ...attributes } } : {}),
+});
+
 export const createRecallService = ({
+  sessionMemoryService,
   getNow = Date.now,
-}: CreateRecallServiceParams = {}): RecallService => ({
+}: CreateRecallServiceParams): RecallService => ({
   recall: async (context, request) => {
     const startedAt = getNow();
     const { user_id: userId, query } = request;
+    if (context.spaceId.trim() === '') {
+      throw new Error('Recall requires a non-empty spaceId');
+    }
     if (userId.trim() === '') {
       throw new Error('Recall requires a non-empty user_id');
     }
@@ -91,12 +114,24 @@ export const createRecallService = ({
       throw new Error(parsed.error);
     }
 
-    const aiIndexResults = await searchSelectedAiIndices(context, parsed.include.aiIndices, {
-      query,
-      userId,
-    });
+    const [aiIndexResults, sessionMemoryResults] = await Promise.all([
+      searchSelectedAiIndices(context, parsed.include.aiIndices, { query, userId }),
+      parsed.include.sessionMemory
+        ? sessionMemoryService.search(
+            { space: context.spaceId, userId },
+            {
+              query,
+              ...(request.session_ids !== undefined ? { sessionIds: request.session_ids } : {}),
+              size: DEFAULT_RECALL_CANDIDATE_LIMIT,
+            }
+          )
+        : [],
+    ]);
     return {
-      results: aiIndexResults.map(toRecallResult),
+      results: [
+        ...aiIndexResults.map(toAiIndexRecallResult),
+        ...sessionMemoryResults.map(toSessionMemoryRecallResult),
+      ],
       took_ms: Math.max(0, getNow() - startedAt),
     };
   },
