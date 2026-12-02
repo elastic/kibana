@@ -152,6 +152,42 @@ export type BulkUpdateResult = Result<ConcreteTaskInstance, ErrorOutput>;
 
 export type PartialBulkUpdateResult = Result<PartialConcreteTaskInstance, ErrorOutput>;
 
+type DecryptedTaskApiKeys = Pick<
+  SerializedConcreteTaskInstance,
+  'apiKey' | 'uiamApiKey' | 'userScope'
+> & { version?: string };
+
+/**
+ * Whether decrypted keys belong to the task snapshot they would be merged into. The decrypting
+ * search runs apart from the task read, so it can return the keys of an earlier version of a task
+ * that has since been replaced.
+ */
+const hasMatchingDecryptedKeys = (
+  task: ConcreteTaskInstance,
+  decrypted: DecryptedTaskApiKeys | undefined
+): boolean => {
+  if (
+    !decrypted ||
+    Boolean(task.apiKey) !== Boolean(decrypted.apiKey) ||
+    Boolean(task.uiamApiKey) !== Boolean(decrypted.uiamApiKey)
+  ) {
+    return false;
+  }
+  const expected = task.userScope;
+  if (expected?.apiKeyId || expected?.uiamApiKeyId) {
+    return (
+      expected.apiKeyId === decrypted.userScope?.apiKeyId &&
+      expected.uiamApiKeyId === decrypted.userScope?.uiamApiKeyId
+    );
+  }
+  // A task from before key ids were recorded: compare versions when both are known.
+  return (
+    task.version === undefined ||
+    decrypted.version === undefined ||
+    task.version === decrypted.version
+  );
+};
+
 export type BulkGetResult = Array<
   Result<ConcreteTaskInstance, { type: string; id: string; error: SavedObjectError }>
 >;
@@ -498,7 +534,7 @@ export class TaskStore {
 
   private async bulkGetDecryptedTaskApiKeys(
     taskIds: string[]
-  ): Promise<Map<string, { apiKey?: string; uiamApiKey?: string }>> {
+  ): Promise<Map<string, DecryptedTaskApiKeys>> {
     if (!this.canEncryptSo() || !taskIds.length) {
       return new Map();
     }
@@ -543,7 +579,7 @@ export class TaskStore {
       })
     );
 
-    const result = new Map<string, { apiKey?: string; uiamApiKey?: string }>();
+    const result = new Map<string, DecryptedTaskApiKeys>();
     const finder =
       await this.esoClient!.createPointInTimeFinderDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
         {
@@ -557,6 +593,8 @@ export class TaskStore {
         result.set(savedObject.id, {
           apiKey: savedObject.attributes.apiKey,
           uiamApiKey: savedObject.attributes.uiamApiKey,
+          userScope: savedObject.attributes.userScope,
+          version: savedObject.version,
         });
       });
     }
@@ -565,7 +603,38 @@ export class TaskStore {
     return result;
   }
 
-  private async bulkGetAndMergeTasksWithDecryptedApiKey(tasks: ConcreteTaskInstance[]) {
+  /** Reads the current decrypted keys of a task, bypassing the search the other reads rely on. */
+  private async getLatestDecryptedApiKeys(id: string): Promise<DecryptedTaskApiKeys | undefined> {
+    try {
+      const latest =
+        await this.esoClient?.getDecryptedAsInternalUser<SerializedConcreteTaskInstance>(
+          TASK_SO_NAME,
+          id
+        );
+      return (
+        latest && {
+          apiKey: latest.attributes.apiKey,
+          uiamApiKey: latest.attributes.uiamApiKey,
+          userScope: latest.attributes.userScope,
+          version: latest.version,
+        }
+      );
+    } catch (error) {
+      this.errors$.next(error);
+      return undefined;
+    }
+  }
+
+  /**
+   * Merges decrypted keys into tasks. A caller that turns the keys into a request (the claim and
+   * the schedule update) passes `onMismatch`: keys that still do not belong to the task after a
+   * read of the task itself are withheld instead of merged, and reported. Other reads keep the keys
+   * the search found.
+   */
+  private async bulkGetAndMergeTasksWithDecryptedApiKey(
+    tasks: ConcreteTaskInstance[],
+    onMismatch?: (taskId: string, changedSinceRead: boolean) => void
+  ) {
     const ids: string[] = [];
 
     tasks.forEach((task) => {
@@ -580,19 +649,29 @@ export class TaskStore {
 
     const decryptedKeysMap = await this.bulkGetDecryptedTaskApiKeys(ids);
 
-    const tasksWithDecryptedApiKeys = tasks.map((task) => {
-      const decrypted = decryptedKeysMap.get(task.id);
-      if (!decrypted) {
-        return task;
-      }
-      return {
-        ...task,
-        ...(decrypted.apiKey ? { apiKey: decrypted.apiKey } : {}),
-        ...(decrypted.uiamApiKey ? { uiamApiKey: decrypted.uiamApiKey } : {}),
-      };
-    });
+    const tasksWithDecryptedApiKeys = await Promise.all(
+      tasks.map(async (task) => {
+        let decrypted = decryptedKeysMap.get(task.id);
+        if (onMismatch && decrypted && !hasMatchingDecryptedKeys(task, decrypted)) {
+          decrypted = await this.getLatestDecryptedApiKeys(task.id);
+          if (!hasMatchingDecryptedKeys(task, decrypted)) {
+            // Keys that exist but differ mean the task changed after it was read.
+            onMismatch(task.id, decrypted !== undefined);
+            return undefined;
+          }
+        }
+        if (!decrypted) {
+          return task;
+        }
+        return {
+          ...task,
+          ...(decrypted.apiKey ? { apiKey: decrypted.apiKey } : {}),
+          ...(decrypted.uiamApiKey ? { uiamApiKey: decrypted.uiamApiKey } : {}),
+        };
+      })
+    );
 
-    return tasksWithDecryptedApiKeys;
+    return tasksWithDecryptedApiKeys.filter((task) => task !== undefined);
   }
 
   /**
@@ -1557,7 +1636,16 @@ export class TaskStore {
 
     let tasksWithDecryptedApiKeys = tasks;
     try {
-      tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(tasks);
+      tasksWithDecryptedApiKeys = await this.bulkGetAndMergeTasksWithDecryptedApiKey(
+        tasks,
+        (id, changedSinceRead) =>
+          // A 409 lets callers that retry on conflicts read the task again.
+          taskErrors.set(id, {
+            error: changedSinceRead ? 'Conflict' : 'Internal Server Error',
+            message: 'Unable to decrypt the task API keys for the requested snapshot',
+            statusCode: changedSinceRead ? 409 : 500,
+          })
+      );
     } catch (e) {
       this.errors$.next(e);
       const decryptionError: SavedObjectError = {

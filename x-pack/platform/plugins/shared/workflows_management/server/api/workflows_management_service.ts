@@ -362,6 +362,7 @@ export class WorkflowsService {
       crudService: this.crudService,
       workflowsExecutionEngine: this.workflowsExecutionEngine,
       logger: this.logger,
+      getTaskScheduler: () => this.taskScheduler,
       isStopping: () => this.stopController.signal.aborted,
       audit: new WorkflowManagementAuditLog({ service: this }),
     });

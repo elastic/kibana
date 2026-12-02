@@ -1380,6 +1380,56 @@ describe('TaskScheduling', () => {
     });
   });
 
+  describe('bulkUpdateParams', () => {
+    const id = '01ddff11-e88a-4d13-bc4e-256164e755e2';
+    const idleTask = taskManagerMock.createTask({
+      id,
+      status: TaskStatus.Idle,
+      schedule: { interval: '3h' },
+      params: { workflowId: 'wf-1', definitionHash: 'previous' },
+    });
+
+    beforeEach(() => {
+      mockTaskStore.bulkUpdate.mockImplementation(() =>
+        Promise.resolve([{ tag: 'ok', value: idleTask }])
+      );
+    });
+
+    test('replaces the params of an idle task and leaves the rest of it as it is', async () => {
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(idleTask)]);
+      const paramsMapFn = jest.fn((params) => ({ ...params, definitionHash: 'next' }));
+
+      await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams([id], paramsMapFn);
+
+      expect(paramsMapFn).toHaveBeenCalledWith(idleTask.params, id);
+      expect(mockTaskStore.bulkUpdate).toHaveBeenCalledWith(
+        [{ ...idleTask, params: { workflowId: 'wf-1', definitionHash: 'next' } }],
+        expect.objectContaining({ validate: false })
+      );
+    });
+
+    test('leaves a task alone when the mapper returns undefined', async () => {
+      mockTaskStore.bulkGet.mockResolvedValue([asOk(idleTask)]);
+
+      await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams([id], () => undefined);
+
+      expect(mockTaskStore.bulkUpdate).toHaveBeenCalledWith([], expect.anything());
+    });
+
+    test.each([TaskStatus.Claiming, TaskStatus.Running, TaskStatus.Failed])(
+      'does not touch a task that is %s',
+      async (status) => {
+        mockTaskStore.bulkGet.mockResolvedValue([asOk({ ...idleTask, status })]);
+        const paramsMapFn = jest.fn((params) => params);
+
+        await new TaskScheduling(taskSchedulingOpts).bulkUpdateParams([id], paramsMapFn);
+
+        expect(paramsMapFn).not.toHaveBeenCalled();
+        expect(mockTaskStore.bulkUpdate).toHaveBeenCalledWith([], expect.anything());
+      }
+    );
+  });
+
   describe('bulkUpdateSchedules', () => {
     const id = '01ddff11-e88a-4d13-bc4e-256164e755e2';
     const rruleScheduleExample24h = {

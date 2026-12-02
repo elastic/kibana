@@ -17,6 +17,7 @@ import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 export const scheduleWorkflowTriggers = async (params: {
   workflowId: string;
   definition: WorkflowYaml | undefined;
+  yaml: string;
   enabled: boolean;
   valid: boolean;
   spaceId: string;
@@ -24,7 +25,7 @@ export const scheduleWorkflowTriggers = async (params: {
   taskScheduler: WorkflowTaskScheduler | null;
   logger: Logger;
 }): Promise<void> => {
-  const { workflowId, definition, enabled, valid, spaceId, request, taskScheduler, logger } =
+  const { workflowId, definition, yaml, enabled, valid, spaceId, request, taskScheduler, logger } =
     params;
   if (!taskScheduler || !definition?.triggers || !enabled || !valid) {
     return;
@@ -33,7 +34,7 @@ export const scheduleWorkflowTriggers = async (params: {
   const scheduledTriggers = definition.triggers.filter((t) => t.type === 'scheduled');
   const results = await Promise.allSettled(
     scheduledTriggers.map((trigger) =>
-      taskScheduler.scheduleWorkflowTask(workflowId, spaceId, trigger, request)
+      taskScheduler.scheduleWorkflowTask(workflowId, spaceId, trigger, request, yaml)
     )
   );
   results.forEach((result) => {

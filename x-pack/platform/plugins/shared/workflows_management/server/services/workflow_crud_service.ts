@@ -975,6 +975,7 @@ export class WorkflowCrudService {
     await scheduleWorkflowTriggers({
       workflowId: id,
       definition,
+      yaml: workflowData.yaml,
       enabled: workflowData.enabled,
       valid: workflowData.valid,
       spaceId,
@@ -1163,6 +1164,7 @@ export class WorkflowCrudService {
           syncSchedulerAfterSave({
             workflowId: vw.id,
             spaceId: vw.workflowData.spaceId,
+            savedYaml: vw.workflowData.yaml,
             request,
             getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
             taskScheduler,
@@ -1179,6 +1181,7 @@ export class WorkflowCrudService {
           scheduleWorkflowTriggers({
             workflowId: vw.id,
             definition: vw.definition,
+            yaml: vw.workflowData.yaml,
             enabled: vw.workflowData.enabled,
             valid: vw.workflowData.valid,
             spaceId,
@@ -2016,6 +2019,7 @@ export class WorkflowCrudService {
     await syncSchedulerAfterSave({
       workflowId: id,
       spaceId: schedulerSpaceId,
+      savedYaml: finalData.yaml,
       request,
       getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
       taskScheduler,

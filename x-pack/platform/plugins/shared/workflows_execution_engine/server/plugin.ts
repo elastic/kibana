@@ -38,6 +38,7 @@ import type {
   WorkflowSettings,
 } from '@kbn/workflows';
 import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
+import { computeDefinitionHash } from '@kbn/workflows/server';
 import {
   getConcurrencyGroupLock,
   setConcurrencyGroupLock,
@@ -1027,10 +1028,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         timeout: '365d',
         maxAttempts: WORKFLOW_SCHEDULED_TASK_MAX_ATTEMPTS,
         createTaskRunner: ({ taskInstance, fakeRequest, signal, setCustomTaskRunEventFields }) => {
-          const { workflowId, spaceId } = taskInstance.params as {
+          const { workflowId, spaceId, definitionHash } = taskInstance.params as {
             workflowId: string;
             spaceId: string;
             triggerType: string;
+            definitionHash?: string;
           };
           if (!fakeRequest) {
             this.logger.warn(
@@ -1132,6 +1134,26 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 if (!workflow.enabled) {
                   logger.warn(
                     `Workflow ${workflowId} is disabled in space ${spaceId}; skipping leftover scheduled run`
+                  );
+                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                    workflow_id: workflowId,
+                    space_id: spaceId,
+                    outcome: 'skipped',
+                  });
+                  return {
+                    state: taskInstance.state,
+                  };
+                }
+                // A task that carries a hash runs only when it matches the yaml stored now. A
+                // mismatch means the workflow was saved again after the task was created or
+                // refreshed, so the run is skipped until the schedule is refreshed. A task without
+                // a hash was created before this check and runs as it always did.
+                if (
+                  definitionHash !== undefined &&
+                  definitionHash !== computeDefinitionHash(workflow.yaml)
+                ) {
+                  logger.warn(
+                    `Skipping scheduled workflow ${workflowId}: its schedule does not match the saved definition. Save the workflow again to refresh it.`
                   );
                   stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
                     workflow_id: workflowId,

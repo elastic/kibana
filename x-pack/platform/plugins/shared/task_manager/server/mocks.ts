@@ -41,6 +41,7 @@ const createStartMock = () => {
     bulkEnable: jest.fn(),
     getRegisteredTypes: jest.fn(),
     bulkUpdateState: jest.fn(),
+    bulkUpdateParams: jest.fn(),
     registerEncryptedSavedObjectsClient: jest.fn(),
     registerApiKeyInvalidateFn: jest.fn(),
     registerUiamApiKeyInvalidateFn: jest.fn(),

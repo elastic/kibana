@@ -115,6 +115,7 @@ export type TaskManagerStartContract = Pick<
   | 'bulkDisable'
   | 'bulkSchedule'
   | 'bulkUpdateState'
+  | 'bulkUpdateParams'
 > &
   Pick<TaskStore, 'fetch' | 'aggregate' | 'get' | 'bulkGet' | 'remove' | 'bulkRemove'> & {
     removeIfExists: TaskStore['remove'];
@@ -559,6 +560,7 @@ export class TaskManagerPlugin implements Plugin<
       bulkUpdateSchedules: (...args) => taskScheduling.bulkUpdateSchedules(...args),
       getRegisteredTypes: () => this.definitions.getAllTypes(),
       bulkUpdateState: (...args) => taskScheduling.bulkUpdateState(...args),
+      bulkUpdateParams: (...args) => taskScheduling.bulkUpdateParams(...args),
       registerEncryptedSavedObjectsClient: (
         client: EncryptedSavedObjectsClient,
         isEncryptionError?: (error: Error) => boolean

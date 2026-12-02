@@ -50,9 +50,11 @@ import {
 import type { WorkflowManagementAuditLog } from '../api/routes/utils/workflow_audit_logging';
 import { WorkflowRequiresDelegatedIdentityError } from '../api/workflow_requires_delegated_identity_error';
 import { chunkByCountAndBytes } from '../lib/chunk_by_count_and_bytes';
+import { hasScheduledTriggers } from '../lib/schedule_utils';
 import { applyWorkflowVersion } from '../lib/workflow_version';
 import { isRetryableWorkflowWriteConflict } from '../lib/workflow_write_conflicts';
 import type { WorkflowProperties } from '../storage/workflow_storage';
+import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 
 const MANAGED_WORKFLOW_SYSTEM_USER = 'elastic/kibana';
 const MAX_MANAGED_INSTALL_RETRIES = 2;
@@ -123,6 +125,7 @@ interface ManagedWorkflowsServiceDeps {
   crudService: WorkflowCrudService;
   workflowsExecutionEngine: WorkflowsExecutionEnginePluginStart;
   logger: Logger;
+  getTaskScheduler?: () => WorkflowTaskScheduler | null;
   /** When true, abort before primary ES writes (plugin stop mid-install). */
   isStopping?: () => boolean;
   /** Wait before a batch install retries, for conflicts and rejections alike. Tests set it to 0. */
@@ -401,6 +404,13 @@ export class ManagedWorkflowsService {
         ifPrimaryTerm: stored.primaryTerm,
       }
     );
+    await this.rebindScheduledTask({
+      workflowDocumentId,
+      definition,
+      previous: stored.source,
+      next: savedDocument,
+      hasRequest: Boolean(request),
+    });
     if (savedDocument.version !== stored.source.version) {
       await this.deps.crudService.logWorkflowChangesAfterWrite({
         workflows: [{ id: workflowDocumentId, document: savedDocument }],
@@ -732,6 +742,13 @@ export class ManagedWorkflowsService {
       if (result.status === 'written') {
         written.push(write);
         if (write.stored) {
+          await this.rebindScheduledTask({
+            workflowDocumentId: write.target.workflowDocumentId,
+            definition: write.target.definition,
+            previous: write.stored.source,
+            next: write.document,
+            hasRequest: false,
+          });
           stats.updated++;
         } else {
           stats.created++;
@@ -1572,6 +1589,52 @@ export class ManagedWorkflowsService {
         { error }
       );
       return null;
+    }
+  }
+
+  /**
+   * Keeps the schedule of a managed workflow running across an upgrade by registered code, which
+   * rewrites the yaml without a user request to refresh the task from. The task moves to the new
+   * yaml only when the upgrade comes from registered code with the stored template values. A task
+   * whose hash is not that of the previous yaml is left as it is, unless the definition has no
+   * template values: registered code then wrote the whole yaml, so a task without a hash is moved
+   * over as well.
+   */
+  private async rebindScheduledTask({
+    workflowDocumentId,
+    definition,
+    previous,
+    next,
+    hasRequest,
+  }: {
+    workflowDocumentId: string;
+    definition: ManagedWorkflowDefinition;
+    previous: WorkflowProperties;
+    next: WorkflowProperties;
+    hasRequest: boolean;
+  }): Promise<void> {
+    if (
+      hasRequest ||
+      definition.management.versionStrategy !== 'auto' ||
+      previous.yaml === next.yaml ||
+      !hasScheduledTriggers(next.definition?.triggers ?? []) ||
+      !this.areTemplateValuesEqual(
+        previous.managedTemplateValues,
+        next.managedTemplateValues ?? null
+      )
+    ) {
+      return;
+    }
+    try {
+      await this.deps
+        .getTaskScheduler?.()
+        ?.rebindWorkflowTask(workflowDocumentId, previous.yaml, next.yaml, {
+          adoptUnbound: next.managedTemplateValues == null,
+        });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to rebind the scheduled task of managed workflow '${workflowDocumentId}': ${error}`
+      );
     }
   }
 

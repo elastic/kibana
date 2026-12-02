@@ -4738,7 +4738,10 @@ describe('TaskStore', () => {
 
       // Each call to the decrypting finder yields the next batch, so a test can describe a
       // first search that misses a key and a post-refresh search that finds it.
-      const mockDecryptedApiKeys = (batches: Array<Record<string, string>>) => {
+      const mockDecryptedApiKeys = (
+        batches: Array<Record<string, string>>,
+        apiKeyId = 'EJYCtpUBGuyFd3FroZmZ'
+      ) => {
         let callCount = 0;
         esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest
           .fn()
@@ -4750,7 +4753,8 @@ describe('TaskStore', () => {
                 yield {
                   saved_objects: Object.entries(batch).map(([id, apiKey]) => ({
                     id,
-                    attributes: { apiKey },
+                    version: '123',
+                    attributes: { apiKey, userScope: { apiKeyId } },
                   })),
                 };
               },
@@ -4782,12 +4786,81 @@ describe('TaskStore', () => {
           apiKeyStrategy: new EsApiKeyStrategy(),
         });
         decryptingStore.registerEncryptedSavedObjectsClient(esoClient);
+        esoClient.getDecryptedAsInternalUser = jest.fn();
 
         savedObjectsClient.bulkGet.mockResolvedValue({
           saved_objects: [
             taskWithApiKey('task1', 'encryptedKey1'),
             taskWithApiKey('task2', 'encryptedKey2'),
           ],
+        });
+      });
+
+      describe('keys of another snapshot of the task', () => {
+        const currentKeyOf = (apiKey: string, apiKeyId = 'EJYCtpUBGuyFd3FroZmZ') => ({
+          id: 'task1',
+          type: 'task',
+          version: '123',
+          references: [],
+          attributes: { apiKey, userScope: { apiKeyId } },
+        });
+
+        beforeEach(() => {
+          savedObjectsClient.bulkGet.mockResolvedValue({
+            saved_objects: [taskWithApiKey('task1', 'encryptedKey1')],
+          });
+          // The search still sees the task as it was before it was replaced.
+          mockDecryptedApiKeys([{ task1: 'otherKey1' }], 'OTHERKEYID');
+        });
+
+        test('reads the task again and uses the keys that belong to it', async () => {
+          esoClient.getDecryptedAsInternalUser = jest
+            .fn()
+            .mockResolvedValue(currentKeyOf('currentKey1'));
+
+          expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['currentKey1']);
+          expect(esoClient.getDecryptedAsInternalUser).toHaveBeenCalledWith('task', 'task1');
+        });
+
+        test('withholds the keys and reports a conflict when the task changed after it was read', async () => {
+          esoClient.getDecryptedAsInternalUser = jest
+            .fn()
+            .mockResolvedValue(currentKeyOf('newerKey1', 'NEWERKEYID'));
+
+          expect(await decryptingStore.bulkGet(['task1'])).toEqual([
+            asErr({
+              type: 'task',
+              id: 'task1',
+              error: {
+                error: 'Conflict',
+                message: 'Unable to decrypt the task API keys for the requested snapshot',
+                statusCode: 409,
+              },
+            }),
+          ]);
+        });
+
+        test('withholds the keys and reports a failure when the task cannot be read again', async () => {
+          esoClient.getDecryptedAsInternalUser = jest.fn().mockRejectedValue(new Error('es down'));
+
+          expect(await decryptingStore.bulkGet(['task1'])).toEqual([
+            asErr({
+              type: 'task',
+              id: 'task1',
+              error: {
+                error: 'Internal Server Error',
+                message: 'Unable to decrypt the task API keys for the requested snapshot',
+                statusCode: 500,
+              },
+            }),
+          ]);
+        });
+
+        test('leaves reads that do not turn the keys into a request as they were', async () => {
+          savedObjectsClient.get.mockResolvedValue(taskWithApiKey('task1', 'encryptedKey1'));
+
+          expect((await decryptingStore.get('task1')).apiKey).toBe('otherKey1');
+          expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
         });
       });
 

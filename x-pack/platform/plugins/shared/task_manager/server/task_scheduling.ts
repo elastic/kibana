@@ -330,6 +330,30 @@ export class TaskScheduling {
   }
 
   /**
+   * Bulk updates the params of idle tasks by ids, leaving the rest of each task as it is.
+   * `paramsMapFn` returns the new params, or `undefined` to leave that task untouched. It runs
+   * against the freshly read task again on each version-conflict retry, so it can check the
+   * current params before replacing them.
+   */
+  public async bulkUpdateParams(
+    taskIds: string[],
+    paramsMapFn: (
+      params: ConcreteTaskInstance['params'],
+      id: string
+    ) => ConcreteTaskInstance['params'] | undefined
+  ) {
+    return await retryableBulkUpdate({
+      taskIds,
+      store: this.store,
+      getTasks: async (ids) => await this.bulkGetTasksHelper(ids),
+      filter: (task) =>
+        task.status === TaskStatus.Idle && paramsMapFn(task.params, task.id) !== undefined,
+      map: (task) => ({ ...task, params: paramsMapFn(task.params, task.id) ?? task.params }),
+      validate: false,
+    });
+  }
+
+  /**
    * Bulk updates schedules for tasks by ids.
    * By default only tasks with `idle` status are updated. Pass `includeRunningTasks: true` to also
    * update running/claiming tasks; for those only `schedule` (and API keys) are written, and the

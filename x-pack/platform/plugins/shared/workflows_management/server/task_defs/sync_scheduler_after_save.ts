@@ -18,20 +18,27 @@ import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
  * programmed against the last persisted state. Under concurrent writes this
  * guarantees the scheduler reflects the latest committed document, not an
  * in-memory copy that may have been superseded.
+ * A save whose yaml is no longer the stored one leaves the scheduler to the newer save, so a
+ * request only ever refreshes the schedule for the yaml it saved.
  */
 export const syncSchedulerAfterSave = async (params: {
   workflowId: string;
   spaceId: string;
+  savedYaml: string;
   request: KibanaRequest;
   getWorkflow: (id: string, spaceId: string) => Promise<EsWorkflow | null>;
   taskScheduler: WorkflowTaskScheduler;
   logger: Logger;
 }): Promise<void> => {
-  const { workflowId, spaceId, request, getWorkflow, taskScheduler, logger } = params;
+  const { workflowId, spaceId, savedYaml, request, getWorkflow, taskScheduler, logger } = params;
 
   const workflow = await getWorkflow(workflowId, spaceId);
   if (!workflow) {
     logger.warn(`syncSchedulerAfterSave: workflow ${workflowId} not found after save`);
+    return;
+  }
+  if (workflow.yaml !== savedYaml) {
+    logger.debug(`syncSchedulerAfterSave: workflow ${workflowId} was saved again, skipping sync`);
     return;
   }
 
