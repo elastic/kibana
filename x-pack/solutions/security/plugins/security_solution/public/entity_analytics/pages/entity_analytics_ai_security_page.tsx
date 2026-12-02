@@ -7,6 +7,7 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import {
+  EuiButton,
   EuiEmptyPrompt,
   EuiFieldSearch,
   EuiFlexGroup,
@@ -24,6 +25,7 @@ import { SecurityPageName } from '../../app/types';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { HeaderPage } from '../../common/components/header_page';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
+import { useKibana } from '../../common/lib/kibana';
 import { useSpaceId } from '../../common/hooks/use_space_id';
 import { ENTITY_ANALYTICS } from '../../app/translations';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
@@ -32,6 +34,8 @@ import { useAiAgentsInventory } from '../components/ai_security/hooks/use_ai_age
 import { useWatchlistLookup } from '../components/ai_security/hooks/use_watchlist_lookup';
 import { AiAgentsTable } from '../components/ai_security/components/ai_agents_table';
 import { AiAgentTiles } from '../components/ai_security/components/ai_agent_tiles';
+import { IntegrationCards } from '../components/ai_security/components/integration_cards';
+import { useSourceData } from '../components/ai_security/hooks/use_source_data';
 import { DetectionsStrip } from '../components/ai_security/components/detections_strip';
 import { useDetections } from '../components/ai_security/hooks/use_detections';
 import { HuntAiAgentsButton } from '../components/ai_security/components/hunt_ai_agents_button';
@@ -70,6 +74,7 @@ import {
   POC_BADGE,
   SEARCH_PLACEHOLDER,
   SESSIONS_DESCRIPTION,
+  OPEN_SESSIONS_SETTING,
   SESSIONS_EMPTY_BODY,
   SESSIONS_ERROR_BODY,
   SESSIONS_MISSING_BODY,
@@ -98,6 +103,12 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const { openAiAgentFlyout } = useFlyoutApi();
   const watchlistLookup = useWatchlistLookup();
   const summaries = useAgentSessionStats();
+  const sourceData = useSourceData();
+  const sourcesMissingData = [...(sourceData.data?.values() ?? [])].some((sending) => !sending);
+  const { application } = useKibana().services;
+  const sessionsSettingUrl = application.getUrlForApp('management', {
+    path: '/kibana/settings?query=AI agent sessions',
+  });
   const sessionsEnabled = useSessionsEnabled();
   const statsState = getSessionsState({
     enabled: sessionsEnabled,
@@ -246,12 +257,21 @@ export const EntityAnalyticsAiSecurityPage = () => {
             <p>{SESSIONS_ERROR_BODY}</p>
           </KbnDangerCallout>
         ) : listState === 'off' ? (
-          <EuiEmptyPrompt
-            iconType="sparkles"
-            title={<h2>{SESSIONS_OFF_TITLE}</h2>}
-            body={<p>{SESSIONS_OFF_BODY}</p>}
-            data-test-subj="aiSecuritySessionsOff"
-          />
+          <>
+            <EuiEmptyPrompt
+              iconType="sparkles"
+              title={<h2>{SESSIONS_OFF_TITLE}</h2>}
+              body={<p>{SESSIONS_OFF_BODY}</p>}
+              actions={
+                <EuiButton href={sessionsSettingUrl} data-test-subj="aiSecurityOpenSessionsSetting">
+                  {OPEN_SESSIONS_SETTING}
+                </EuiButton>
+              }
+              data-test-subj="aiSecuritySessionsOff"
+            />
+            <EuiSpacer size="l" />
+            <IntegrationCards sendingData={sourceData.data ?? new Map()} />
+          </>
         ) : listState === 'missing' ? (
           <EuiEmptyPrompt
             iconType="sparkles"
@@ -289,12 +309,16 @@ export const EntityAnalyticsAiSecurityPage = () => {
       ) : isError ? (
         <KbnDangerCallout announceOnMount title={LOAD_ERROR} />
       ) : !isLoading && rows.length === 0 ? (
-        <EuiEmptyPrompt
-          iconType="sparkles"
-          title={<h2>{AGENTS_EMPTY_TITLE}</h2>}
-          body={<p>{AGENTS_EMPTY_BODY}</p>}
-          data-test-subj="aiSecurityAgentsEmpty"
-        />
+        <>
+          <EuiEmptyPrompt
+            iconType="sparkles"
+            title={<h2>{AGENTS_EMPTY_TITLE}</h2>}
+            body={<p>{AGENTS_EMPTY_BODY}</p>}
+            data-test-subj="aiSecurityAgentsEmpty"
+          />
+          <EuiSpacer size="l" />
+          <IntegrationCards sendingData={sourceData.data ?? new Map()} />
+        </>
       ) : (
         <>
           <EuiTitle size="xs">
@@ -316,6 +340,12 @@ export const EntityAnalyticsAiSecurityPage = () => {
             onToggleRule={onToggleDetection}
           />
           {detections.strip.length > 0 && <EuiSpacer size="l" />}
+          {sourcesMissingData && sourceData.data && (
+            <>
+              <IntegrationCards sendingData={sourceData.data} />
+              <EuiSpacer size="l" />
+            </>
+          )}
           {!isLoading && (
             <UnsanctionedSetupCallout
               watchlistId={unsanctionedWatchlistId}

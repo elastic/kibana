@@ -22,6 +22,9 @@ export const ACTIVITY_MAX_PROCESS_EVENTS = 5000;
 export const getEndpointProcessIndex = (namespace: string): string =>
   `logs-endpoint*.events.process-${namespace}`;
 
+/** The Cursor integration's streams, the audit log and the telemetry export. */
+export const getCursorIndex = (namespace: string): string => `logs-cursor*-${namespace}`;
+
 /** The dataset is `claude_code.events` or `claude_code.events.otel`, depending on the collector. */
 export const getClaudeCodeOtelIndex = (namespace: string): string =>
   `logs-claude_code.events*-${namespace}`;

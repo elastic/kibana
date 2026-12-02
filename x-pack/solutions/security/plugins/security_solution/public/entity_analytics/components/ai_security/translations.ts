@@ -448,3 +448,49 @@ export const SESSIONS_ERROR_BODY = i18n.translate(
       'The session index could not be read. If you can read alerts but not sessions, your role needs read access to the .ai-agent-sessions-* indices.',
   }
 );
+export const SOURCES_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.title',
+  { defaultMessage: 'Where this page gets its data' }
+);
+export const SOURCE_SENDING = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.sending',
+  { defaultMessage: 'Sending data to this space' }
+);
+export const SOURCE_NOT_SENDING = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.notSending',
+  { defaultMessage: 'No data from this source in the last 30 days' }
+);
+export const SOURCE_ENDPOINT_NAME = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.endpointName',
+  { defaultMessage: 'Elastic Defend' }
+);
+export const SOURCE_ENDPOINT_ADDS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.endpointAdds',
+  { defaultMessage: 'Adds the machine, the commands an agent ran and the alerts on them.' }
+);
+export const SOURCE_CLAUDE_CODE_NAME = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.claudeCodeName',
+  { defaultMessage: 'Claude Code' }
+);
+export const SOURCE_CLAUDE_CODE_ADDS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.claudeCodeAdds',
+  {
+    defaultMessage: 'Adds each session with its prompts and tool calls, and the Claude Code rules.',
+  }
+);
+export const SOURCE_CURSOR_NAME = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.cursorName',
+  { defaultMessage: 'Cursor' }
+);
+export const SOURCE_CURSOR_ADDS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.cursorAdds',
+  { defaultMessage: 'Adds who uses Cursor, from its audit log.' }
+);
+export const OPEN_INTEGRATION = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.openIntegration',
+  { defaultMessage: 'Open the integration' }
+);
+export const OPEN_SESSIONS_SETTING = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.sources.openSetting',
+  { defaultMessage: 'Open Advanced Settings' }
+);

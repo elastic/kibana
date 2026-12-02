@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TestProviders } from '../../common/mock';
 import { useAiAgentsInventory } from '../components/ai_security/hooks/use_ai_agents';
@@ -19,6 +19,7 @@ import {
   useSessionsEnabled,
   useAgentSessionStats,
 } from '../components/ai_security/hooks/use_session_summaries';
+import { useSourceData } from '../components/ai_security/hooks/use_source_data';
 import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
 import { EntityAnalyticsAiSecurityPage } from './entity_analytics_ai_security_page';
 
@@ -58,6 +59,9 @@ jest.mock('../components/ai_security/hooks/use_session_summaries', () => ({
   useSessionRecords: jest.fn(),
   useSessionsEnabled: jest.fn(),
   useAgentSessionStats: jest.fn(),
+}));
+jest.mock('../components/ai_security/hooks/use_source_data', () => ({
+  useSourceData: jest.fn(),
 }));
 jest.mock('../components/ai_security/sessions/use_session_alerts', () => ({
   useSessionAlerts: jest.fn(),
@@ -179,6 +183,13 @@ describe('EntityAnalyticsAiSecurityPage', () => {
       isSuccess: true,
     });
     (useSessionAlerts as jest.Mock).mockReturnValue({ data: [sessionAlert] });
+    (useSourceData as jest.Mock).mockReturnValue({
+      data: new Map([
+        ['endpoint', true],
+        ['claude_code', true],
+        ['cursor', true],
+      ]),
+    });
   });
 
   it('filters the table from a tile, and clears the filter on a second click', () => {
@@ -210,6 +221,30 @@ describe('EntityAnalyticsAiSecurityPage', () => {
     expect(shownRowIds()).toEqual(['aiAgentsTableRow-avery-install']);
     expect(screen.getByTestId('aiAgentsTableTopDetection')).toHaveTextContent(
       'Destructive AWS CLI Command'
+    );
+  });
+
+  it('shows the three integrations on Agents only when a source sends nothing', () => {
+    renderPage();
+    expect(screen.queryByTestId('aiSecurityIntegrationCards')).not.toBeInTheDocument();
+    cleanup();
+    (useSourceData as jest.Mock).mockReturnValue({
+      data: new Map([
+        ['endpoint', false],
+        ['claude_code', true],
+        ['cursor', false],
+      ]),
+    });
+    renderPage();
+    const cards = screen.getByTestId('aiSecurityIntegrationCards');
+    expect(within(cards).getByTestId('aiSecurityIntegrationCard-endpoint')).toHaveTextContent(
+      'No data from this source in the last 30 days'
+    );
+    expect(within(cards).getByTestId('aiSecurityIntegrationCard-claude_code')).toHaveTextContent(
+      'Sending data to this space'
+    );
+    expect(within(cards).getByTestId('aiSecurityIntegrationCard-cursor')).toHaveTextContent(
+      'Cursor'
     );
   });
 
