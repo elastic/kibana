@@ -49,6 +49,7 @@ export interface BuildkiteAgentTargetingRule {
   minCpuPlatform?: string;
   preemptible?: boolean;
   diskSizeGb?: number;
+  citadelEnforced?: string;
 }
 
 export type BuildkiteSignalReason =

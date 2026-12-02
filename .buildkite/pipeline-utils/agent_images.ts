@@ -27,6 +27,8 @@ export const DEFAULT_AGENT_IMAGE_CONFIG: BuildkiteAgentTargetingRule = {
   // Boot disk (GB). Without it the agent manager provisions 100 GB. PR jobs peak at ~66 GB, so
   // 85 GB leaves ample headroom. Steps that need more set their own `diskSizeGb`.
   diskSizeGb: 85,
+  // THROWAWAY: opts the VM into Citadel enforced egress (gobld binds the secure tag).
+  citadelEnforced: 'true',
 };
 
 const getFIPSImage = () => {
