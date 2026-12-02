@@ -8,6 +8,7 @@
  */
 
 import type {
+  PubSubDurableDelegate,
   PubSubEventInit,
   PubSubPublishResult,
   PubSubSubscription,
@@ -29,6 +30,8 @@ export interface InternalPubSubSetup {
     topic: Topic<TData>,
     subscription: PubSubSubscription<TData>
   ): void;
+  /** Throws unless `pluginId` is the plugin allowed to run `at-least-once` consumers. */
+  registerDurableDelegate(pluginId: string, delegate: PubSubDurableDelegate): void;
 }
 
 /**

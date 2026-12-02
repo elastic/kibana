@@ -12,7 +12,13 @@ import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { createTestEnv, getEnvOptions } from '@kbn/config-mocks';
 import { defineTopic, PUBSUB_MAX_ID_LENGTH } from '@kbn/core-pubsub-server';
-import type { PubSubEvent, PubSubEventInit, Topic } from '@kbn/core-pubsub-server';
+import type {
+  PubSubDurableConsumer,
+  PubSubDurableDelegate,
+  PubSubEvent,
+  PubSubEventInit,
+  Topic,
+} from '@kbn/core-pubsub-server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { scopeConsumerName } from './consumer_name';
 import type { InternalPubSubStart } from './internal_contracts';
@@ -624,6 +630,125 @@ describe('PubSubEvent shape', () => {
 
     expect(received[0].data).toEqual({ secret: 'json' });
     expect('tags' in received[0].data).toBe(false);
+  });
+});
+
+describe('PubSubService durable delegate', () => {
+  const DELEGATE_PLUGIN = 'pubsubTaskManager';
+  const durableTopic = defineTopic<OrdersSecretTopic>('orders');
+  const memoryTopic = defineTopic<ShipmentsSecretTopic>('shipments');
+
+  const createDelegate = () => {
+    const subscribed: Array<{ topic: string; consumer: string }> = [];
+    const started: Array<readonly PubSubDurableConsumer[]> = [];
+    const published: string[] = [];
+    const delegate: PubSubDurableDelegate = {
+      onSubscribe: (subscription) => {
+        subscribed.push(subscription);
+      },
+      onStart: (consumers) => {
+        started.push(consumers);
+      },
+      onPublish: (topic) => {
+        published.push(topic);
+      },
+    };
+    return { delegate, subscribed, started, published };
+  };
+
+  const createHarness = () => {
+    const logger = loggerMock.create();
+    const service = new PubSubService(mockCoreContext.create({ logger }));
+    const setup = service.setup();
+    setup.registerTopic(PLUGIN, durableTopic, { durable: true });
+    setup.registerTopic(PLUGIN, memoryTopic);
+    const elasticsearch = elasticsearchServiceMock.createStart();
+    elasticsearch.client.asInternalUser.fleet.globalCheckpoints.mockResolvedValue({
+      global_checkpoints: [-1],
+      timed_out: false,
+    });
+    const start = () => service.start({ elasticsearch });
+    return { logger, setup, start, elasticsearch };
+  };
+
+  const subscribe = (
+    setup: ReturnType<PubSubService['setup']>,
+    topic: typeof durableTopic | typeof memoryTopic,
+    consumer: string,
+    delivery: 'in-process' | 'at-least-once'
+  ) => setup.subscribe(PLUGIN, topic, { consumer, delivery, handler: () => {} });
+
+  it('tells the delegate about at-least-once subscriptions made before and after it registered', () => {
+    const { setup } = createHarness();
+    const { delegate, subscribed } = createDelegate();
+
+    subscribe(setup, durableTopic, 'early', 'at-least-once');
+    subscribe(setup, durableTopic, 'local', 'in-process');
+    setup.registerDurableDelegate(DELEGATE_PLUGIN, delegate);
+    subscribe(setup, durableTopic, 'late', 'at-least-once');
+
+    expect(subscribed).toEqual([
+      { topic: 'orders', consumer: 'ordersPlugin.early' },
+      { topic: 'orders', consumer: 'ordersPlugin.late' },
+    ]);
+  });
+
+  it('only lets the delegate plugin register, once, during setup', () => {
+    const { setup, start } = createHarness();
+
+    expect(() => setup.registerDurableDelegate(PLUGIN, createDelegate().delegate)).toThrow(
+      'Plugin "ordersPlugin" is not allowed to register a durable pubsub delegate.'
+    );
+    setup.registerDurableDelegate(DELEGATE_PLUGIN, createDelegate().delegate);
+    expect(() => setup.registerDurableDelegate(DELEGATE_PLUGIN, createDelegate().delegate)).toThrow(
+      'A durable pubsub delegate is already registered.'
+    );
+    start();
+    expect(() => setup.registerDurableDelegate(DELEGATE_PLUGIN, createDelegate().delegate)).toThrow(
+      'Cannot register the durable pubsub delegate outside of setup.'
+    );
+  });
+
+  it('hands the delegate, at start, only the consumers whose topic is durable', () => {
+    const { setup, start } = createHarness();
+    const { delegate, started } = createDelegate();
+    setup.registerDurableDelegate(DELEGATE_PLUGIN, delegate);
+    subscribe(setup, durableTopic, 'audit', 'at-least-once');
+    subscribe(setup, memoryTopic, 'audit', 'at-least-once');
+
+    start();
+
+    expect(started).toHaveLength(1);
+    expect(started[0].map(({ topic, consumer }) => ({ topic, consumer }))).toEqual([
+      { topic: 'orders', consumer: 'ordersPlugin.audit' },
+    ]);
+  });
+
+  it('notifies the delegate once a durable event is stored, and not for in-memory topics', async () => {
+    const { setup, start, elasticsearch } = createHarness();
+    const { delegate, published } = createDelegate();
+    setup.registerDurableDelegate(DELEGATE_PLUGIN, delegate);
+    subscribe(setup, durableTopic, 'audit', 'at-least-once');
+    const { publish } = start();
+
+    await publish(PLUGIN, memoryTopic, { id: nextId(), data: { secret: 'memory' } });
+    expect(published).toEqual([]);
+
+    await publish(PLUGIN, durableTopic, { id: nextId(), data: { secret: 'durable' } });
+    expect(elasticsearch.client.asInternalUser.create).toHaveBeenCalledWith(
+      expect.objectContaining({ document: expect.objectContaining({ topic: 'orders' }) })
+    );
+    expect(published).toEqual(['orders']);
+  });
+
+  it('warns at start when no delegate runs the at-least-once consumers', () => {
+    const { setup, start, logger } = createHarness();
+    subscribe(setup, durableTopic, 'audit', 'at-least-once');
+
+    start();
+
+    const warnings = loggerMock.collect(logger).warn.map(([message]) => String(message));
+    expect(warnings).toEqual([expect.stringContaining('No plugin runs at-least-once')]);
   });
 });
 

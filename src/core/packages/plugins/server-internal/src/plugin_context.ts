@@ -343,6 +343,8 @@ export function createPluginSetupContext<TPlugin, TPluginDependencies>({
     pubsub: {
       registerTopic: (topic, options) => deps.pubsub.registerTopic(plugin.name, topic, options),
       subscribe: (topic, subscription) => deps.pubsub.subscribe(plugin.name, topic, subscription),
+      registerDurableDelegate: (delegate) =>
+        deps.pubsub.registerDurableDelegate(plugin.name, delegate),
     },
     userStorage: {
       register: deps.userStorage.register,

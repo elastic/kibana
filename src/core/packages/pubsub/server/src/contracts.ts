@@ -98,6 +98,62 @@ export interface PubSubTopicOptions {
 }
 
 /**
+ * Options of {@link PubSubDurableConsumer.processBatch}.
+ *
+ * @public
+ */
+export interface PubSubBatchOptions {
+  readonly batchSize?: number;
+  readonly timeBudgetMs?: number;
+  /** Stops delivering, and saves progress, once aborted. */
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * What one batch did. `hasMore` asks the caller to run another batch straight away.
+ *
+ * @public
+ */
+export interface PubSubBatchResult {
+  readonly delivered: number;
+  readonly hasMore: boolean;
+  /** The handler failed on the event after the last delivered one. The cursor stays before it. */
+  readonly error?: Error;
+  /** Another runner moved the cursor during this batch; its position won. */
+  readonly lostCursor?: boolean;
+}
+
+/**
+ * An at-least-once subscription: a named consumer, its handler, and its durable cursor.
+ *
+ * @public
+ */
+export interface PubSubDurableConsumer {
+  readonly topic: string;
+  /** Full consumer name, `${pluginId}.${consumer}`. */
+  readonly consumer: string;
+  /** Reads the events after the cursor, hands them to the handler in order, and moves the cursor. */
+  processBatch(options?: PubSubBatchOptions): Promise<PubSubBatchResult>;
+}
+
+/**
+ * Runs the `at-least-once` consumers on Core's behalf. Core keeps the events and the cursors.
+ *
+ * @public
+ */
+export interface PubSubDurableDelegate {
+  /**
+   * Called during setup for every `at-least-once` subscription, including those made before the
+   * delegate registered. `consumer` is the full consumer name.
+   */
+  onSubscribe(subscription: { readonly topic: string; readonly consumer: string }): void;
+  /** Called once at Core start, before plugins start, with the consumers Core can serve. */
+  onStart(consumers: readonly PubSubDurableConsumer[]): void;
+  /** Called after an event is stored on a durable topic. Must not throw. */
+  onPublish(topic: string): void;
+}
+
+/**
  * `TData` is inferred from the topic alone (`NoInfer` on the other argument). A name-only topic
  * (`Topic<never>`) cannot be published on or usefully subscribed to.
  *
@@ -116,6 +172,12 @@ export interface PubSubSetup {
    * see {@link PubSubStart.publish} for the drop conditions.
    */
   subscribe<TData>(topic: Topic<TData>, subscription: PubSubSubscription<NoInfer<TData>>): void;
+
+  /**
+   * Hands the running of `at-least-once` consumers to a delegate. Reserved for the
+   * `pubsubTaskManager` plugin; throws for any other caller. Setup only.
+   */
+  registerDurableDelegate(delegate: PubSubDurableDelegate): void;
 }
 
 /**

@@ -7,37 +7,20 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { PubSubEvent } from '@kbn/core-pubsub-server';
+import type {
+  PubSubBatchOptions,
+  PubSubBatchResult,
+  PubSubDurableConsumer,
+  PubSubEvent,
+} from '@kbn/core-pubsub-server';
 import type { DurableStore, StoredEvent } from './durable_store';
 
 export const DEFAULT_BATCH_SIZE = 100;
 export const DEFAULT_BATCH_TIME_BUDGET_MS = 10_000;
 
-/** What one batch did. `hasMore` asks the caller to run another batch straight away. */
-export interface BatchResult {
-  readonly delivered: number;
-  readonly hasMore: boolean;
-  /** The handler failed on the event after the last delivered one. The cursor stays before it. */
-  readonly error?: Error;
-  /** Another runner moved the cursor during this batch; its position won. */
-  readonly lostCursor?: boolean;
-}
-
-export interface BatchOptions {
-  readonly batchSize?: number;
-  readonly timeBudgetMs?: number;
-  /** Stops delivering, and saves progress, once aborted. */
-  readonly signal?: AbortSignal;
-}
-
-/** An at-least-once subscription: a named consumer, its handler, and its durable cursor. */
-export interface DurableConsumer {
-  readonly topic: string;
-  /** Full consumer name, `${pluginId}.${consumer}`. */
-  readonly consumer: string;
-  /** Reads the events after the cursor, hands them to the handler in order, and moves the cursor. */
-  processBatch(options?: BatchOptions): Promise<BatchResult>;
-}
+export type BatchResult = PubSubBatchResult;
+export type BatchOptions = PubSubBatchOptions;
+export type DurableConsumer = PubSubDurableConsumer;
 
 interface DeliveryProgress {
   readonly position: number;
