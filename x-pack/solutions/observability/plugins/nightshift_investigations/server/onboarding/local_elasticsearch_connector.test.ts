@@ -102,7 +102,7 @@ describe('createLocalElasticsearchConnector', () => {
       name: 'nightshift-local-elasticsearch-connector-1',
       role_descriptors: {
         nightshift_local_read: {
-          cluster: [],
+          cluster: ['monitor'],
           indices: [
             {
               names: [
@@ -114,6 +114,10 @@ describe('createLocalElasticsearchConnector', () => {
                 'metricbeat-*',
                 'traces-*',
                 'apm-*',
+                'profiling-*',
+                'synthetics-*',
+                '.rule-events',
+                '.alert-actions',
               ],
               privileges: ['read', 'view_index_metadata'],
               allow_restricted_indices: false,
