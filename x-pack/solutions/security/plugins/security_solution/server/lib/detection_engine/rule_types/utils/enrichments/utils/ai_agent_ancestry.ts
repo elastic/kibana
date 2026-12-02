@@ -36,6 +36,9 @@ const isAiAgentDescendant = <T extends DetectionAlertLatest>(
   event: EventsForEnrichment<T>
 ): boolean => String(getEventValue(event, 'process.ai_agent.is_descendant')) === 'true';
 
+const hasAccountEmail = <T extends DetectionAlertLatest>(event: EventsForEnrichment<T>): boolean =>
+  !!getEventValue(event, 'process.ai_agent.email');
+
 /** Ancestor process entity IDs, nearest first. `process.Ext.ancestry` lists the parent first. */
 const getAncestorEntityIds = <T extends DetectionAlertLatest>(
   event: EventsForEnrichment<T>
@@ -69,7 +72,11 @@ export const fetchAiAgentAncestorUserNames = async <T extends DetectionAlertLate
   events: Array<EventsForEnrichment<T>>;
   logger: IRuleExecutionLogForExecutors;
 }): Promise<ReadonlyMap<string, string>> => {
-  const descendants = events.filter(isAiAgentDescendant);
+  // A descendant that carries the account email has the person's agent ID already. Only one
+  // without it needs the OS user of its agent, to find the install.
+  const descendants = events.filter(
+    (event) => isAiAgentDescendant(event) && !hasAccountEmail(event)
+  );
   const ancestorIds = [...new Set(descendants.flatMap(getAncestorEntityIds))].slice(
     0,
     MAX_ANCESTOR_IDS

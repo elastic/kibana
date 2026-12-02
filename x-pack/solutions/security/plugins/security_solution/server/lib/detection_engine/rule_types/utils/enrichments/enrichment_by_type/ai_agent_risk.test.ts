@@ -18,8 +18,8 @@ import {
 } from '../../../../../../../common/field_maps/field_names';
 import { createV2AiAgentRiskEnrichments } from './ai_agent_risk';
 
-const AGENT_ID = 'ai_agent:claude_code@host-1@ec2-user';
-const ROOT_AGENT_ID = 'ai_agent:claude_code@host-1@root';
+const AGENT_ID = 'ai_agent:claude_code@host-1@ec2-user@local';
+const ROOT_AGENT_ID = 'ai_agent:claude_code@host-1@root@local';
 
 /** Agent processes (`process.ai_agent.is_descendant: false`) in the endpoint process events. */
 interface AgentProcess {
@@ -124,6 +124,29 @@ describe('createV2AiAgentRiskEnrichments', () => {
       expect.objectContaining({ filter: { terms: { 'entity.id': [AGENT_ID] } } })
     );
     expect(applyAll(event, result['1'])._source[ALERT_ENTITY_ID]).toEqual([AGENT_ID]);
+  });
+
+  it("stamps an alert on a descendant that carries the account email with the person's agent, with no ancestry lookup", async () => {
+    const PERSON_AGENT_ID = 'ai_agent:avery@example.org@claude_code';
+    const event = createAlert(
+      '1',
+      agentFields({
+        user: { name: 'root' },
+        process: {
+          name: 'sudo',
+          entity_id: 'proc-sudo',
+          parent: { entity_id: 'proc-shell' },
+          ai_agent: { name: 'claude_code', is_descendant: true, email: 'avery@example.org' },
+        },
+      })
+    );
+    const crudClient = makeCrudClient([{ id: PERSON_AGENT_ID }, { id: AGENT_ID }]);
+    const { services, search } = makeServices([{ entityId: 'proc-agent', userName: 'ec2-user' }]);
+
+    const result = await run([event], crudClient, services);
+
+    expect(search).not.toHaveBeenCalled();
+    expect(applyAll(event, result['1'])._source[ALERT_ENTITY_ID]).toEqual([PERSON_AGENT_ID]);
   });
 
   describe('descendants running as another user', () => {
