@@ -295,6 +295,9 @@ export const ENABLE_CLOUD_CONNECTOR_SETTING = 'securitySolution:enableCloudConne
 export const DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING =
   'securitySolution:defendConfigurationTroubleshootingUniversalSkill' as const;
 
+export const DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING =
+  'securitySolution:defendPolicyManagementUniversalSkill' as const;
+
 /** This Kibana Advanced Setting allows users to enable/disable the rule changes history feature */
 export const ENABLE_RULE_CHANGES_HISTORY_SETTING =
   'securitySolution:enableRuleChangesHistory' as const;

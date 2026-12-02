@@ -36,6 +36,7 @@ import {
   APP_ID,
   DATA_STREAM_NAMESPACES_DEFAULT_SETTING,
   DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING,
+  DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING,
   DEFAULT_ALERT_TAGS_KEY,
   DEFAULT_ALERT_TAGS_VALUE,
   DEFAULT_ANOMALY_SCORE,
@@ -610,6 +611,30 @@ export const initUiSettings = (
           {
             defaultMessage:
               'Makes the Automatic Troubleshooting universal skill available in Agent Builder. Controlled by a feature flag.',
+          }
+        ),
+        type: 'boolean',
+        value: true,
+        readonly: true,
+        readonlyMode: 'ui',
+        category: [APP_ID],
+        schema: schema.boolean(),
+        solutionViews: ['classic', 'security'],
+      },
+    }),
+    ...(experimentalFeatures.elasticDefendPolicyManagementUniversalSkill && {
+      [DEFEND_POLICY_MANAGEMENT_UNIVERSAL_SKILL_SETTING]: {
+        name: i18n.translate(
+          'xpack.securitySolution.uiSettings.defendPolicyManagementUniversalSkillLabel',
+          {
+            defaultMessage: 'Elastic Defend Policy Management universal skill',
+          }
+        ),
+        description: i18n.translate(
+          'xpack.securitySolution.uiSettings.defendPolicyManagementUniversalSkillDescription',
+          {
+            defaultMessage:
+              'Makes the Elastic Defend Policy Management universal skill available in Agent Builder. Controlled by a feature flag.',
           }
         ),
         type: 'boolean',
