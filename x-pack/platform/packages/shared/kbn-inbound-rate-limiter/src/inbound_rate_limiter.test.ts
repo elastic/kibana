@@ -240,6 +240,14 @@ describe('InboundRateLimiter', () => {
     }
   );
 
+  // The Actions config schema accepts fractions, so the guard must not reject them at setup.
+  it('does not throw for a fractional value of at least 1', () => {
+    expect(
+      () =>
+        new InboundRateLimiter(config({ maxKeys: 1.5, target: { limit: 2.5, windowMs: 1500.5 } }))
+    ).not.toThrow();
+  });
+
   it('reads each budget name the caller passes', () => {
     const limiter = new InboundRateLimiter<'socket' | 'page' | 'workflow'>({
       enabled: true,
