@@ -14,7 +14,9 @@ export const getDataViewByIndexPatternId = async (
   dataViews: DataViewsPublicPluginStart
 ) => {
   try {
-    return indexPatternId ? await dataViews.get(indexPatternId) : await dataViews.getDefault();
+    return indexPatternId
+      ? await dataViews.get(indexPatternId)
+      : await dataViews.getDefaultDataView();
   } catch (err) {
     return null;
   }

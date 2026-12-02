@@ -9,9 +9,9 @@
 
 import type { DataView, DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 
-/** The default data view, or `undefined` when there is none or it fails to load. */
+/** The default data view (or the oldest one when none is configured), or `undefined` when there is none or it fails to load. */
 export const getDefaultDataView = async (
   dataViews: DataViewsPublicPluginStart
 ): Promise<DataView | undefined> =>
   // A missing default data view shouldn't block editing.
-  (await dataViews.getDefault().catch((): null => null)) ?? undefined;
+  (await dataViews.getDefaultDataView().catch((): null => null)) ?? undefined;

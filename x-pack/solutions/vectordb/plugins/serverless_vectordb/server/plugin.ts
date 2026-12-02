@@ -84,8 +84,15 @@ export class ServerlessVectordbPlugin implements Plugin<
         id: 'default_all_data_id',
       });
     } catch (e) {
-      // don't leave the setting pointing at a view that was never created
-      if (shouldSetDefault) {
+      // another instance may have created the view meanwhile: that's the outcome we wanted
+      const createdElsewhere = await dataViewsService.get('default_all_data_id').then(
+        () => true,
+        () => false
+      );
+      if (createdElsewhere) return;
+      // don't leave the setting pointing at a view that was never created, unless it changed since
+      // (e.g. an admin picked a default meanwhile)
+      if (shouldSetDefault && (await dataViewsService.getDefaultId()) === 'default_all_data_id') {
         await dataViewsService.setDefault(previousDefaultId, true).catch(() => {});
       }
       throw e;

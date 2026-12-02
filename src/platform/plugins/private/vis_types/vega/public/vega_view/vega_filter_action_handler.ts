@@ -112,7 +112,7 @@ export const createVegaFilterActionHandler = ({
     }
 
     const [specDataView] = await extractIndexPatternsFromSpec(spec);
-    const dataView = specDataView ?? (await dataViews.getDefault());
+    const dataView = specDataView ?? (await dataViews.getDefaultDataView());
     if (!dataView) {
       throw new Error(
         i18n.translate('visTypeVega.vegaParser.baseView.unableToFindDefaultIndexErrorMessage', {

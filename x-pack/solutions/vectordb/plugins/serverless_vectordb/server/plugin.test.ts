@@ -80,6 +80,27 @@ describe('ServerlessVectordbPlugin default data view bootstrap', () => {
     expect(fake.getDefaultIndex()).toBe('deleted-id');
   });
 
+  it('keeps a default an admin set while the failed create was pending', async () => {
+    const fake = createFakeDataViews('deleted-id');
+    fake.service.createAndSave.mockImplementationOnce(async () => {
+      fake.addView('admin-id');
+      await fake.service.setDefault('admin-id', true);
+      throw new Error('create failed');
+    });
+    await fake.start();
+    expect(fake.getDefaultIndex()).toBe('admin-id');
+  });
+
+  it('keeps the default when another instance created the view first', async () => {
+    const fake = createFakeDataViews(null);
+    fake.service.createAndSave.mockImplementationOnce(async () => {
+      fake.addView('default_all_data_id');
+      throw new Error('conflict');
+    });
+    await fake.start();
+    expect(fake.getDefaultIndex()).toBe('default_all_data_id');
+  });
+
   it('creates the view without rewriting a setting that already points at it', async () => {
     const fake = createFakeDataViews('default_all_data_id');
     await fake.start();
