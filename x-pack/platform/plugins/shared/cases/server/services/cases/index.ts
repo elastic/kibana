@@ -20,6 +20,7 @@ import type {
 } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 
+import { chunk } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import type { KueryNode } from '@kbn/es-query';
 import { nodeBuilder, toElasticsearchQuery } from '@kbn/es-query';
@@ -40,6 +41,7 @@ import {
   CASE_COMMENT_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
+  MAX_OBSERVABLES_PER_CASES_COUNT,
 } from '../../../common/constants';
 import {
   COMMENT_ATTACHMENT_TYPE,
@@ -69,7 +71,16 @@ import {
   transformESModelToCase,
 } from './transform';
 import type { AttachmentService } from '../attachments';
-import type { ObservableService } from '../observables';
+import type {
+  CaseFieldKeyCountAggregations,
+  ObservableKey,
+  ObservableService,
+} from '../observables';
+import {
+  buildCaseFieldKeyCountAggregations,
+  caseFieldKeysQuery,
+  readCaseFieldKeyCounts,
+} from '../observables';
 import type {
   CasesActivityV2WriterContract,
   CasesAnalyticsV2WriterContract,
@@ -1005,6 +1016,79 @@ export class CasesService {
       this.log.error(`Error on search cases: ${error}`);
       throw error;
     }
+  }
+
+  /**
+   * One page of the cases matching a raw query, sorted and paged like a find, with the exact total.
+   * Responses hold the case field's observables only; callers add the observables preview.
+   */
+  public async searchCasesPage({
+    namespaces,
+    query,
+    caseOptions,
+  }: {
+    namespaces: string[];
+    query: estypes.QueryDslQueryContainer;
+    caseOptions: Pick<
+      SavedObjectFindOptionsKueryNode,
+      'sortField' | 'sortOrder' | 'page' | 'perPage'
+    >;
+  }): Promise<{ cases: Case[]; total: number }> {
+    const response = await this.searchCases({
+      type: [CASE_SAVED_OBJECT],
+      namespaces,
+      query,
+      track_total_hits: true,
+      ...convertFindQueryParams(caseOptions),
+    });
+
+    const cases = (response.hits?.hits ?? []).flatMap((hit) => {
+      const caseData = hit._source?.[CASE_SAVED_OBJECT];
+      if (!hit._id?.startsWith(`${CASE_SAVED_OBJECT}:`) || !caseData) {
+        return [];
+      }
+
+      return [transformESModelToCase(hit._id.slice(CASE_SAVED_OBJECT.length + 1), caseData, hit)];
+    });
+
+    const { total } = response.hits;
+
+    return { cases, total: typeof total === 'object' ? total.value : (total ?? 0) };
+  }
+
+  /**
+   * For each observable key, in key order, how many cases matching a raw query hold it in their
+   * `observables` field, in one search per `MAX_OBSERVABLES_PER_CASES_COUNT` keys and with no cap.
+   */
+  public async countCasesByObservableKeys({
+    namespaces,
+    query,
+    keys,
+  }: {
+    namespaces: string[];
+    query: estypes.QueryDslQueryContainer;
+    keys: ObservableKey[];
+  }): Promise<number[]> {
+    const counts: number[] = [];
+
+    for (const keysChunk of chunk(keys, MAX_OBSERVABLES_PER_CASES_COUNT)) {
+      const response = await this.searchCases({
+        type: [CASE_SAVED_OBJECT],
+        namespaces,
+        size: 0,
+        query: { bool: { filter: [query, caseFieldKeysQuery(keysChunk)] } },
+        aggs: buildCaseFieldKeyCountAggregations(keysChunk),
+      });
+
+      counts.push(
+        ...readCaseFieldKeyCounts(
+          keysChunk,
+          response.aggregations as CaseFieldKeyCountAggregations | undefined
+        )
+      );
+    }
+
+    return counts;
   }
 
   private asArray(id: string | string[] | undefined): string[] {

@@ -17,7 +17,7 @@ import { decodeWithExcessOrThrowZod, decodeOrThrowZod } from '../../common/runti
 
 import { createCaseError } from '../../common/error';
 import { asArray, transformCases } from '../../common/utils';
-import { constructQueryOptions } from '../utils';
+import { constructQueryOptions, getObservableValueOwners } from '../utils';
 import { Operations } from '../../authorization';
 import type { CasesClient, CasesClientArgs } from '..';
 import { LICENSING_CASE_ASSIGNMENT_FEATURE } from '../../common/constants';
@@ -30,26 +30,6 @@ import {
 } from '../../services/cases/extended_field_search_utils';
 import { enrichCasesWithFieldLabels } from './utils';
 import { parseFieldDefinitionsToInlineFields } from '../../../common/utils';
-
-/**
- * The owners whose `cases-observables` objects a search by observable value reads: the requested
- * owners the user is authorized for, every authorized owner when none is requested, and every
- * owner when authorization is off and none is requested.
- */
-const getObservableValueOwners = (
-  requestedOwners: string[],
-  authorizedOwners?: string[]
-): string[] | undefined => {
-  if (requestedOwners.length === 0) {
-    return authorizedOwners;
-  }
-
-  if (authorizedOwners == null) {
-    return requestedOwners;
-  }
-
-  return requestedOwners.filter((owner) => authorizedOwners.includes(owner));
-};
 
 /**
  * Retrieves a case and optionally its comments.

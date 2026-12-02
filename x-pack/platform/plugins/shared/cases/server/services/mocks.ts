@@ -76,6 +76,10 @@ export const createCaseServiceMock = (): CaseServiceMock => {
     patchCases: jest.fn(),
     findCasesGroupedByID: jest.fn(),
     searchCasesGroupedByID: jest.fn(),
+    searchCasesPage: jest.fn().mockResolvedValue({ cases: [], total: 0 }),
+    countCasesByObservableKeys: jest
+      .fn()
+      .mockImplementation(async ({ keys }: { keys: unknown[] }) => keys.map(() => 0)),
     getCaseStatusStats: jest.fn(),
     executeAggregations: jest.fn(),
     bulkDeleteCaseEntities: jest.fn(),
@@ -291,6 +295,12 @@ const createObservableGetterServiceMock = (): ObservableGetterServiceMock => {
     findExisting: jest.fn().mockResolvedValue([]),
     findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     findCaseIdsByValuePrefix: jest.fn().mockResolvedValue([]),
+    getKeysForCase: jest.fn().mockResolvedValue([]),
+    countCasesByKeys: jest
+      .fn()
+      .mockImplementation(async ({ keys }: { keys: unknown[] }) => keys.map(() => 0)),
+    findCasesByKeys: jest.fn().mockResolvedValue({ cases: [], capped: false }),
+    getMatchesForCases: jest.fn().mockResolvedValue(new Map()),
     getPreviews: jest.fn().mockResolvedValue(new Map()),
   });
 
