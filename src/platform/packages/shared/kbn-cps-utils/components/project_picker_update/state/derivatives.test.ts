@@ -15,8 +15,8 @@ import {
   computeSelectedProjects,
   computeVisibleProjectIds,
   projectPickerDerivatives,
+  applyStoreDerivatives,
 } from './derivatives';
-import { applyStoreDerivatives } from './store';
 import {
   FilterOperator,
   getFilterExpressionLookupKey,

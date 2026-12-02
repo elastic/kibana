@@ -8,7 +8,7 @@
  */
 
 import { PROJECT_ROUTING } from '@kbn/cps-common';
-import type { StoreDerivative } from './store';
+import { type StoreDerivative, applyStoreDerivatives } from '@kbn/shared-ux-utility';
 import type { FilterEntry, ProjectPickerState } from './reducers';
 import type { ProjectRoutingStrategy } from '../utils/project_routing_codec';
 import { PROJECT_SELECTION_DIMENSION, projectRoutingCodec } from '../utils/project_routing_codec';
@@ -18,6 +18,9 @@ import {
   parseDefaultProjectRouting,
 } from '../utils';
 import { getEnabledFilterExpressions, getEnabledFiltersIdentity } from '../utils/state_utils';
+
+
+export { applyStoreDerivatives }
 
 export const hasActiveFilterExpressions = (
   filterExpressions: Map<string, FilterEntry>
