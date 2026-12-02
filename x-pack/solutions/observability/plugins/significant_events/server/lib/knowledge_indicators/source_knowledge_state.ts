@@ -136,7 +136,12 @@ export interface SourceKnowledgeStateClient {
    * keeps for the retry.
    */
   retire(args: { sourceId: string; run: () => Promise<void> }): Promise<void>;
-  /** Lists the ids of the sources that have a state object, so ones left by a deleted source can be retired. */
+  /**
+   * Lists the ids of the sources that have a state object, so ones left by a deleted source can be
+   * retired. It searches, so an object created without a refresh in the last second may be missing:
+   * that only delays its retire to the next sweep. Deletes wait for the refresh, so a retired id is
+   * never listed.
+   */
   listSourceIds(): Promise<string[]>;
   /**
    * Reads the state objects of the given sources by id, without taking their leases. A source

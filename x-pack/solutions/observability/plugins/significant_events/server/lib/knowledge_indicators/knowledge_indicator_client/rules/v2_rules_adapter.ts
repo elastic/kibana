@@ -32,6 +32,9 @@ const FIND_PAGE_SIZE = 500;
 const RULE_EXISTS_CONCURRENCY = 10;
 const CONFLICT_UPDATE_CONCURRENCY = 10;
 
+/** Quotes a KQL value, escaping the quotes and backslashes that would end it early. */
+const quoteKqlValue = (value: string): string => `"${value.replace(/["\\]/g, '\\$&')}"`;
+
 const isScheduleLimitError = (error: unknown): boolean =>
   isBoom(error) &&
   error.output.statusCode === 400 &&
@@ -208,7 +211,7 @@ export class RulesAdapterV2 implements IRulesManagementClient {
       const tagFilter = sourceIds
         .slice(start, start + sourcesPerChunk)
         .flatMap((sourceId) => [toSourceTag(sourceId), toLegacyStreamTag(sourceId)])
-        .map((tag) => `metadata.tags: "${tag}"`)
+        .map((tag) => `metadata.tags: ${quoteKqlValue(tag)}`)
         .join(' or ');
       let page = 1;
       let seen = 0;
