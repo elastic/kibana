@@ -16,6 +16,8 @@ import { helpLabel, moreActionsLabel } from './menu_i18n';
 
 const OVERFLOW_PANEL_ID = 'overflow';
 
+type MenuState = 'closed' | 'open' | 'help';
+
 export interface OverflowItem {
   name: string;
   icon?: string | React.ReactElement;
@@ -34,14 +36,10 @@ export const OverflowMenu = ({
   hideRecommendedQueries?: boolean;
   onOpenDocs: () => void;
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [hasEnteredHelp, setHasEnteredHelp] = useState(false);
-  const closeMenu = useCallback(() => {
-    setIsOpen(false);
-    setHasEnteredHelp(false);
-  }, []);
+  const [menuState, setMenuState] = useState<MenuState>('closed');
+  const closeMenu = useCallback(() => setMenuState('closed'), []);
   const helpPanels = useHelpMenuPanels({
-    isOpen: hasEnteredHelp,
+    isOpen: menuState === 'help',
     hideRecommendedQueries,
     onOpenDocs,
     closeMenu,
@@ -69,20 +67,24 @@ export const OverflowMenu = ({
   return (
     <EuiPopover
       aria-label={moreActionsLabel}
-      isOpen={isOpen}
+      isOpen={menuState !== 'closed'}
       closePopover={closeMenu}
       panelPaddingSize="none"
       anchorPosition="downCenter"
       panelProps={{ 'data-test-subj': 'ESQLEditor-more-actions-panel' }}
-      button={<MoreActionsButton onClick={() => (isOpen ? closeMenu() : setIsOpen(true))} />}
+      button={
+        <MoreActionsButton
+          onClick={() => (menuState === 'closed' ? setMenuState('open') : closeMenu())}
+        />
+      }
     >
       <div css={popoverStyles}>
         <EuiContextMenu
           initialPanelId={OVERFLOW_PANEL_ID}
           panels={panels}
           onPanelChange={({ panelId }) => {
-            if (panelId !== OVERFLOW_PANEL_ID) {
-              setHasEnteredHelp(true);
+            if (panelId === HELP_PANEL_ID) {
+              setMenuState('help');
             }
           }}
         />

@@ -14,6 +14,7 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock, notificationServiceMock } from '@kbn/core/public/mocks';
 import { ESQLMenu } from '.';
 import { searchTooltipLabel, searchWithNlTooltipLabel } from './menu_i18n';
+import { clearNlToEsqlLicenseCache } from '../hooks/use_nl_to_esql_check';
 import { EsqlEditorActionsProvider } from '../editor_actions_context';
 import { EsqlEditorActionsRegister } from '../editor_actions_register';
 import type { EsqlEditorActionsRegisterProps } from '../editor_actions_register';
@@ -38,17 +39,6 @@ jest.mock('./help_popover', () => {
   };
 });
 
-jest.mock('@kbn/language-documentation', () => ({
-  LanguageDocumentationFlyout: ({ isHelpMenuOpen }: { isHelpMenuOpen: boolean }) =>
-    isHelpMenuOpen ? <div data-test-subj="docs-flyout" /> : null,
-}));
-
-jest.mock('../hooks/use_nl_to_esql_check', () => ({
-  useNlToEsqlCheck: () => mockIsNlToEsqlEnabled(),
-}));
-
-const mockIsNlToEsqlEnabled = jest.fn(() => false);
-
 const startMock = coreMock.createStart();
 startMock.chrome.getActiveSolutionNavId$.mockReturnValue(new BehaviorSubject('oblt'));
 startMock.http.get = jest.fn().mockResolvedValue({ recommendedQueries: [] });
@@ -63,13 +53,22 @@ const setCanCreateView = (canCreate: boolean) => {
 
 const services = { core: startMock, data: { dataViews: {} } };
 
+const nlToEsqlServices = {
+  ...services,
+  esql: {
+    isInferenceAvailable: true,
+    getLicense: jest.fn().mockResolvedValue({ status: 'active', hasAtLeast: () => true }),
+  },
+};
+
 const renderMenu = async (
   props: React.ComponentProps<typeof ESQLMenu> = {},
-  actions: EsqlEditorActionsRegisterProps = {}
+  actions: EsqlEditorActionsRegisterProps = {},
+  contextServices: object = services
 ) =>
   act(async () => {
     render(
-      <KibanaContextProvider services={services as any}>
+      <KibanaContextProvider services={contextServices as any}>
         <EsqlEditorActionsProvider>
           <EsqlEditorActionsRegister {...actions} />
           <ESQLMenu {...props} />
@@ -82,6 +81,7 @@ describe('ESQLMenu', () => {
   beforeEach(() => {
     localStorage.clear();
     setCanCreateView(true);
+    clearNlToEsqlLicenseCache();
   });
 
   afterEach(() => {
@@ -188,8 +188,6 @@ describe('ESQLMenu', () => {
   });
 
   describe('collapsed actions', () => {
-    afterEach(() => mockIsNlToEsqlEnabled.mockReturnValue(false));
-
     const openOverflow = async () => {
       fireEvent.click(screen.getByTestId('ESQLEditor-more-actions'));
       return screen.findByTestId('ESQLEditor-more-actions-panel');
@@ -233,8 +231,7 @@ describe('ESQLMenu', () => {
     });
 
     it('labels the search action with the natural-language tooltip when it is enabled', async () => {
-      mockIsNlToEsqlEnabled.mockReturnValue(true);
-      await renderMenu({ collapseActions: true }, { editorIsInline: true });
+      await renderMenu({ collapseActions: true }, { editorIsInline: true }, nlToEsqlServices);
       const panel = await openOverflow();
       expect(within(panel).getByTestId('esql-search-menu-item')).toHaveTextContent(
         searchWithNlTooltipLabel
@@ -348,13 +345,13 @@ describe('ESQLMenu', () => {
     it('stays open when the footer switches to the collapsed layout', async () => {
       await renderHarness();
       fireEvent.click(screen.getByTestId('esql-help-popover-button'));
-      expect(screen.getByTestId('docs-flyout')).toBeInTheDocument();
+      expect(screen.getByTestId('esqlInlineDocumentationFlyout')).toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('collapse'));
 
       expect(await screen.findByTestId('ESQLEditor-more-actions')).toBeInTheDocument();
       expect(screen.queryByTestId('esql-help-popover-button')).not.toBeInTheDocument();
-      expect(screen.getByTestId('docs-flyout')).toBeInTheDocument();
+      expect(screen.getByTestId('esqlInlineDocumentationFlyout')).toBeInTheDocument();
     });
 
     it('opens from the collapsed menu and reports its visibility', async () => {
@@ -366,7 +363,7 @@ describe('ESQLMenu', () => {
 
       fireEvent.click(await screen.findByTestId('open-docs'));
 
-      expect(await screen.findByTestId('docs-flyout')).toBeInTheDocument();
+      expect(await screen.findByTestId('esqlInlineDocumentationFlyout')).toBeInTheDocument();
       expect(onVisibilityChange).toHaveBeenLastCalledWith(true);
     });
 

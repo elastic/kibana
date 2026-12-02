@@ -90,8 +90,6 @@ export function ESQLMenu({
   const starredQueryLabel = isStarred ? removeStarredQueryLabel : addStarredQueryLabel;
 
   const showVisor = isInline && !hideVisor;
-  const collapsibleActionsCount = (hideHistory ? 0 : 2) + 1 + (showVisor ? 1 : 0);
-  const isCollapsed = collapseActions && collapsibleActionsCount > 1;
 
   const [isDocsFlyoutOpen, setIsDocsFlyoutOpen] = useState(false);
   useEffect(() => {
@@ -122,49 +120,49 @@ export function ESQLMenu({
   }
   wasStarredRef.current = isStarred;
 
-  const overflowItems: OverflowItem[] = isCollapsed
-    ? [
-        ...(hideHistory
-          ? []
-          : [
-              {
-                name: starredQueryLabel,
-                icon: isStarred ? 'starFill' : 'star',
-                disabled: !editorActions?.canToggleStarredQuery,
-                onClick: onToggleStarredQuery,
-                'data-test-subj': 'ESQLEditor-toggle-starred-query-menu-item',
-              },
-              {
-                name: historyLabel,
-                icon: 'clockCounter',
-                disabled: !onToggleHistory,
-                onClick: onToggleHistory,
-                'data-test-subj': 'ESQLEditor-toggle-query-history-menu-item',
-              },
-            ]),
-        {
-          name: helpLabel,
-          icon: 'question',
-          panel: HELP_PANEL_ID,
-          'data-test-subj': 'esql-help-menu-item',
-        },
-        ...(showVisor
-          ? [
-              {
-                name: visorTooltip,
-                icon: isNlToEsqlEnabled ? (
-                  <EuiIcon type={MagnifySparklesIcon} aria-hidden />
-                ) : (
-                  'magnify'
-                ),
-                disabled: !onToggleVisor,
-                onClick: onToggleVisor,
-                'data-test-subj': 'esql-search-menu-item',
-              },
-            ]
-          : []),
-      ]
-    : [];
+  const overflowItems: OverflowItem[] = [
+    ...(hideHistory
+      ? []
+      : [
+          {
+            name: starredQueryLabel,
+            icon: isStarred ? 'starFill' : 'star',
+            disabled: !editorActions?.canToggleStarredQuery,
+            onClick: onToggleStarredQuery,
+            'data-test-subj': 'ESQLEditor-toggle-starred-query-menu-item',
+          },
+          {
+            name: historyLabel,
+            icon: 'clockCounter',
+            disabled: !onToggleHistory,
+            onClick: onToggleHistory,
+            'data-test-subj': 'ESQLEditor-toggle-query-history-menu-item',
+          },
+        ]),
+    {
+      name: helpLabel,
+      icon: 'question',
+      panel: HELP_PANEL_ID,
+      'data-test-subj': 'esql-help-menu-item',
+    },
+    ...(showVisor
+      ? [
+          {
+            name: visorTooltip,
+            icon: isNlToEsqlEnabled ? (
+              <EuiIcon type={MagnifySparklesIcon} aria-hidden />
+            ) : (
+              'magnify'
+            ),
+            disabled: !onToggleVisor,
+            onClick: onToggleVisor,
+            'data-test-subj': 'esql-search-menu-item',
+          },
+        ]
+      : []),
+  ];
+
+  const isCollapsed = collapseActions && overflowItems.length > 1;
 
   return (
     <>
