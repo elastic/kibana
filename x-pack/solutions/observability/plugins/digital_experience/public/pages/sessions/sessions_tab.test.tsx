@@ -123,6 +123,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
     sessionsWithJsErrors: 4,
     sessionsWithFailedRequests: 2,
     sessionsWithFrustration: 3,
+    sessionsWithReplay: 5,
     webVitals: emptyWebVitals(),
   },
   ...overrides,
@@ -567,7 +568,7 @@ describe('SessionsTab', () => {
     respondWith();
     renderTab({
       search:
-        '&search=jane&os=macOS&withJsErrors=true&withFailedRequests=true&withFrustration=true&frustrationTarget=%23pay&frustrationPage=%2Fcheckout&duration=1mTo5m&sortField=js_error_count&sortDirection=asc&page=2&perPage=50',
+        '&search=jane&os=macOS&withJsErrors=true&withFailedRequests=true&withFrustration=true&withReplay=true&frustrationTarget=%23pay&frustrationPage=%2Fcheckout&duration=1mTo5m&sortField=js_error_count&sortDirection=asc&page=2&perPage=50',
     });
 
     await screen.findByTestId('digitalExperienceSessionRow-session-1');
@@ -583,6 +584,7 @@ describe('SessionsTab', () => {
           withJsErrors: 'true',
           withFailedRequests: 'true',
           withFrustration: 'true',
+          withReplay: 'true',
           frustrationTarget: '#pay',
           frustrationPage: '/checkout',
           minDurationMs: 60_000,
@@ -643,6 +645,14 @@ describe('SessionsTab', () => {
     );
     expect(screen.getByTestId('digitalExperienceSessionsFrustrationFilter')).toHaveTextContent(
       'Frustrated3'
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsReplayFilter'));
+    expect(searchParams(history)).toEqual(
+      expect.objectContaining({ withFrustration: 'true', withReplay: 'true' })
+    );
+    expect(screen.getByTestId('digitalExperienceSessionsReplayFilter')).toHaveTextContent(
+      'Has replay5'
     );
 
     // A second click turns a filter off, leaving the other one.
@@ -818,7 +828,13 @@ describe('SessionsTab', () => {
   it('shows the summary columns by default, and the others on request', async () => {
     respondWith({
       list: listResponse({
-        sessions: [session({ webVitals: { ...emptyWebVitals(), lcp: 4800 }, bounced: true })],
+        sessions: [
+          session({
+            webVitals: { ...emptyWebVitals(), lcp: 4800 },
+            bounced: true,
+            hasReplay: true,
+          }),
+        ],
       }),
     });
     renderTab();
@@ -838,7 +854,7 @@ describe('SessionsTab', () => {
       'JS errors',
       'Frustration',
     ]);
-    expect(screen.getByTestId('digitalExperienceColumnSelector')).toHaveTextContent('6/19');
+    expect(screen.getByTestId('digitalExperienceColumnSelector')).toHaveTextContent('6/20');
 
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelector'));
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-failedRequests'));
@@ -846,6 +862,7 @@ describe('SessionsTab', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-location'));
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-lcp'));
     fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-clicks'));
+    fireEvent.click(screen.getByTestId('digitalExperienceColumnSelectorOption-replay'));
 
     expect(headers()).toEqual([
       'Start time',
@@ -858,6 +875,7 @@ describe('SessionsTab', () => {
       'Frustration',
       'Environment',
       'Location',
+      'Has replay',
       'LCP',
     ]);
     const row = screen.getByTestId('digitalExperienceSessionRow-session-1');
@@ -866,6 +884,7 @@ describe('SessionsTab', () => {
     );
     expect(row).toHaveTextContent('production');
     expect(row).toHaveTextContent('Amsterdam, NL');
+    expect(row).toHaveTextContent('Yes');
     expect(within(row).getByTestId('digitalExperienceWebVital-lcp')).toHaveAttribute(
       'data-rating',
       'poor'

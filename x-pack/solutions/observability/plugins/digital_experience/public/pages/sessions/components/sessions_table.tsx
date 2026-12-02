@@ -78,6 +78,7 @@ export type SessionsOptionalColumnId =
   | 'endTime'
   | 'events'
   | 'bounced'
+  | 'replay'
   | (typeof VITAL_COLUMNS)[number];
 
 const COLUMN_LABELS: Record<SessionsOptionalColumnId, string> = {
@@ -128,6 +129,9 @@ const COLUMN_LABELS: Record<SessionsOptionalColumnId, string> = {
   bounced: i18n.translate('xpack.digitalExperience.sessions.table.bouncedColumn', {
     defaultMessage: 'Bounced',
   }),
+  replay: i18n.translate('xpack.digitalExperience.sessions.table.replayColumn', {
+    defaultMessage: 'Has replay',
+  }),
   lcp: VITAL_LABELS.lcp,
   inp: VITAL_LABELS.inp,
   cls: VITAL_LABELS.cls,
@@ -155,6 +159,7 @@ export const SESSIONS_OPTIONAL_COLUMNS: ReadonlyArray<{
     'endTime',
     'events',
     'bounced',
+    'replay',
     ...VITAL_COLUMNS,
   ] as const
 ).map((id) => ({ id, label: COLUMN_LABELS[id] }));
@@ -176,6 +181,7 @@ export const SESSIONS_HIDDEN_BY_DEFAULT: readonly SessionsOptionalColumnId[] = [
   'endTime',
   'events',
   'bounced',
+  'replay',
   ...VITAL_COLUMNS,
 ];
 
@@ -450,6 +456,14 @@ export function SessionsTable({
         name: COLUMN_LABELS.bounced,
         width: '6em',
         render: (bounced: boolean) => (bounced ? YES : NO),
+      },
+      replay: {
+        field: 'hasReplay',
+        name: COLUMN_LABELS.replay,
+        width: '8em',
+        // A summary that predates the field says nothing, which is not a "No".
+        render: (hasReplay: boolean | null) =>
+          hasReplay === null ? <EmptyCellValue /> : hasReplay ? YES : NO,
       },
       lcp: vitalColumn('lcp'),
       inp: vitalColumn('inp'),

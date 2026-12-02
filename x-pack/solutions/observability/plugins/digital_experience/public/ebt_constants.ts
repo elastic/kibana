@@ -223,6 +223,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   ERRORS_FILTER: 'sessionsErrorsFilter',
   FAILED_REQUESTS_FILTER: 'sessionsFailedRequestsFilter',
   FRUSTRATION_FILTER: 'sessionsFrustrationFilter',
+  REPLAY_FILTER: 'sessionsReplayFilter',
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   DURATION_FILTER: 'sessionsDurationFilter',

@@ -332,6 +332,7 @@ export interface SessionListKpis {
   sessionsWithJsErrors: number;
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
+  sessionsWithReplay: number;
   webVitals: SessionWebVitals;
 }
 
