@@ -2456,6 +2456,9 @@ importers:
       '@kbn/home-sample-data-types':
         specifier: workspace:*
         version: link:src/platform/packages/shared/home/sample_data_types
+      '@kbn/hotkeys-examples-plugin':
+        specifier: workspace:*
+        version: link:examples/hotkeys_examples
       '@kbn/human-readable-id':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-human-readable-id
@@ -7023,6 +7026,8 @@ importers:
   examples/grid_example: {}
 
   examples/hello_world: {}
+
+  examples/hotkeys_examples: {}
 
   examples/locator_examples: {}
 

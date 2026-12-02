@@ -26,6 +26,7 @@ examples/files_example @elastic/appex-sharedux
 examples/flyout_system @elastic/appex-sharedux
 examples/grid_example @elastic/kibana-dashboards
 examples/hello_world @elastic/kibana-core
+examples/hotkeys_examples @elastic/appex-sharedux
 examples/locator_examples @elastic/appex-sharedux
 examples/locator_explorer @elastic/appex-sharedux
 examples/partial_results_example @elastic/kibana-discover

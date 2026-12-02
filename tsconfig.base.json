@@ -1635,6 +1635,8 @@
       "@kbn/hello-world-plugin/*": ["./examples/hello_world/*"],
       "@kbn/home-plugin": ["./src/platform/plugins/shared/home"],
       "@kbn/home-plugin/*": ["./src/platform/plugins/shared/home/*"],
+      "@kbn/hotkeys-examples-plugin": ["./examples/hotkeys_examples"],
+      "@kbn/hotkeys-examples-plugin/*": ["./examples/hotkeys_examples/*"],
       "@kbn/home-sample-data-card": ["./src/platform/packages/shared/home/sample_data_card"],
       "@kbn/home-sample-data-card/*": ["./src/platform/packages/shared/home/sample_data_card/*"],
       "@kbn/home-sample-data-tab": ["./src/platform/packages/shared/home/sample_data_tab"],

@@ -1,0 +1,16 @@
+{
+  "type": "plugin",
+  "id": "@kbn/hotkeys-examples-plugin",
+  "owner": "@elastic/appex-sharedux",
+  "description": "Example plugin demonstrating how to register and discover keyboard shortcuts with the hotkeys service",
+  "group": "platform",
+  "visibility": "private",
+  "plugin": {
+    "id": "hotkeysExamples",
+    "server": false,
+    "browser": true,
+    "requiredPlugins": [
+      "developerExamples"
+    ]
+  }
+}

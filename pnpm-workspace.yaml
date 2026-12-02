@@ -235,6 +235,7 @@ packages:
   - 'examples/flyout_system'
   - 'examples/grid_example'
   - 'examples/hello_world'
+  - 'examples/hotkeys_examples'
   - 'examples/locator_examples'
   - 'examples/locator_explorer'
   - 'examples/partial_results_example'
