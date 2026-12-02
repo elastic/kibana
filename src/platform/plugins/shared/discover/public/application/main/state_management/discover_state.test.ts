@@ -831,12 +831,9 @@ describe('Discover state', () => {
           respondToSave(data)
         ),
         get: jest.fn(async (_id: string) => ({ ...cloneDeep(savedResponse), resolve: {} })),
+        delete: jest.fn(),
       };
-      const discoverSessionService = createDiscoverSessionService({
-        apiClient,
-        legacyClient: services.savedSearch,
-        useHttpApi: true,
-      });
+      const discoverSessionService = createDiscoverSessionService({ apiClient });
       jest
         .spyOn(services.discoverSessionService, 'save')
         .mockImplementation(discoverSessionService.save);

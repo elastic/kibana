@@ -87,6 +87,9 @@ export const MAX_EPISODE_LABEL_LENGTH = MAX_NAME_LENGTH * 2 + 32;
 /** Maximum length for human-readable description fields (rule description, action policy description). */
 export const MAX_DESCRIPTION_LENGTH = 1024;
 
+/** Maximum length of an alert reason template. */
+export const MAX_REASON_TEMPLATE_LENGTH = 1024;
+
 /** Maximum length for an external alert `fingerprint`, the caller's own series key. */
 export const MAX_FINGERPRINT_LENGTH = 1024;
 
@@ -173,3 +176,8 @@ export const RULE_CHANGE_HISTORY_MAX_RESULT_WINDOW = 10_000;
  * Canonical alert event severity levels, ordered from least to most severe.
  */
 export const SEVERITY_LEVELS = ['info', 'low', 'medium', 'high', 'critical'] as const;
+
+/**
+ * Systems an external source can receive events from.
+ */
+export const EXTERNAL_SOURCE_TYPES = ['datadog'] as const;

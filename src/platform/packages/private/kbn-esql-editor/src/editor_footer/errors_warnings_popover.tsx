@@ -9,6 +9,7 @@
 
 import {
   EuiButtonEmpty,
+  EuiCodeBlock,
   EuiDescriptionList,
   EuiDescriptionListDescription,
   EuiFlexGroup,
@@ -25,6 +26,7 @@ import React, { useCallback, useMemo } from 'react';
 import type { MonacoMessage } from '@kbn/code-editor';
 import { filterDataErrors } from '../helpers';
 import type { DataErrorsControl } from '../types';
+import { NO_TIME_FIELD_EXAMPLE, NO_TIME_FIELD_WARNING_CODE } from '../no_time_field_warning';
 import { DataErrorsSwitch } from './data_errors_switch';
 
 interface TypeConsts {
@@ -86,22 +88,31 @@ function ErrorsWarningsContent({
     <div style={{ width: 500, padding: euiTheme.size.s, maxHeight: 300, overflow: 'auto' }}>
       <EuiDescriptionList data-test-subj="ESQLEditor-errors-warnings-content">
         {items.map((item, index) => {
+          // The no time field warning is about the whole query, not a line: it is not a
+          // button that moves the cursor, so its code can have a copy button of its own.
+          const isClickable = item.code !== NO_TIME_FIELD_WARNING_CODE;
+          const clickableProps = isClickable
+            ? {
+                role: 'button',
+                tabIndex: 0,
+                onClick: () => handleClick(item),
+                onKeyDown: (e: React.KeyboardEvent) => {
+                  if (e.key === 'Enter' || e.key === ' ') handleClick(item);
+                },
+              }
+            : undefined;
+
           return (
             <EuiDescriptionListDescription
               key={index}
-              role="button"
-              tabIndex={0}
+              {...clickableProps}
               className={classNameCss`
                 &:hover {
-                  cursor: pointer;
+                  cursor: ${isClickable ? 'pointer' : 'auto'};
                 }
                 white-space: pre-line;
                 user-select: text;
               `}
-              onClick={() => handleClick(item)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') handleClick(item);
-              }}
             >
               <EuiFlexGroup gutterSize="xl" alignItems="flexStart">
                 <EuiFlexItem grow={false}>
@@ -124,6 +135,20 @@ function ErrorsWarningsContent({
                   `}
                 >
                   {item.message}
+                  {item.code === NO_TIME_FIELD_WARNING_CODE && (
+                    <EuiCodeBlock
+                      language="esql"
+                      isCopyable
+                      paddingSize="s"
+                      fontSize="s"
+                      css={css`
+                        margin-top: ${euiTheme.size.xs};
+                      `}
+                      data-test-subj="ESQLEditor-noTimeFieldExample"
+                    >
+                      {NO_TIME_FIELD_EXAMPLE}
+                    </EuiCodeBlock>
+                  )}
                 </EuiFlexItem>
               </EuiFlexGroup>
             </EuiDescriptionListDescription>
