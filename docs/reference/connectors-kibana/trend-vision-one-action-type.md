@@ -11,7 +11,9 @@ applies_to:
 
 The TrendAI Vision One connector connects to the TrendAI Vision One public API (v3.0) of your tenant's region. Use it to list Workbench alerts, read Observed Attack Techniques detections, find endpoints, follow response tasks, and read the result of a sandbox analysis.
 
-You can use this connector in **Agent Builder** and **Workflows**. Agents can only read data. Actions that change data in TrendAI Vision One, such as isolating an endpoint or disabling a user account, are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+::::{note}
+You can use this connector in **Agent Builder** and **Workflows**. Agents can only read data. Actions that change data in TrendAI Vision One are marked _(API only)_. Agents can't use them, but you can run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+::::
 
 ## Create connectors in {{kib}} [define-trend-vision-one-ui]
 
@@ -66,11 +68,11 @@ The TrendAI Vision One connector exposes the following actions:
 `getAlertDetails`
 :   Returns one Workbench alert by ID, with its status, investigation result, severity, score, impact scope, indicators, matched rules, and the alert's current `etag`.
 
-`updateAlertStatus`
-:   Sets the `status` (Open, In Progress, Closed) and the `investigationResult` of a Workbench alert; give at least one. When you pass the `etag` from `getAlertDetails`, the update fails if the alert changed since that read; a blank `etag` is rejected. Without `etag`, the connector reads the alert first, returns `outcome: skipped` when the alert already has the requested values, and otherwise updates it with the current ETag. If TrendAI Vision One returns no ETag, the action fails without changing the alert: the connector never sends an update without `If-Match`. Not exposed to agents.
+`updateAlertStatus` _(API only)_
+:   Sets the `status` (Open, In Progress, Closed) and the `investigationResult` of a Workbench alert; give at least one. When you pass the `etag` from `getAlertDetails`, the update fails if the alert changed since that read; a blank `etag` is rejected. Without `etag`, the connector reads the alert first, returns `outcome: skipped` when the alert already has the requested values, and otherwise updates it with the current ETag. If TrendAI Vision One returns no ETag, the action fails without changing the alert: the connector never sends an update without `If-Match`.
 
-`addAlertNote`
-:   Adds a note (`content`, up to 500,000 characters) to a Workbench alert and returns the new `noteId`. A note cannot be deleted. Not exposed to agents.
+`addAlertNote` _(API only)_
+:   Adds a note (`content`, up to 500,000 characters) to a Workbench alert and returns the new `noteId`. A note cannot be deleted.
 
 `listObservedAttackTechniques`
 :   Lists Observed Attack Techniques detections by detection time (`detectedStartDateTime` and `detectedEndDateTime`) or ingestion time (`ingestedStartDateTime` and `ingestedEndDateTime`), with an optional filter. Give both the start and the end of a time range, or neither; without a time range, TrendAI Vision One returns only the detections of the last hour, so give a detection range to read more. A range that gives only ingestion times is cut to the detected window, so also give a detection range when you need older detections. Give `fields` to return only some parts of each detection: `detail` and `filters` are the largest parts of a detection, so leave both out to list the detections and read them for the ones you need. The product has no such option, so the connector cuts the detections itself, and you give the same `fields` again with `nextLink`. Returns one page (`top` 50 (default) or 100) and `nextLink`. Data older than 365 days is not available.
@@ -78,50 +80,50 @@ The TrendAI Vision One connector exposes the following actions:
 `listEndpoints`
 :   Lists managed endpoints with their agent GUID, name, operating system, IP addresses, isolation status, and agent and sensor state. Narrow the list with `agentGuid`, `endpointName`, or a `filter`. Returns one page (`top` 10, 50, 100 (default), or 200) and `nextLink`. Use `select` (up to 10 fields) to return only the fields you need and `orderBy` to sort by `agentGuid` (default) or by the last connection or scan time.
 
-`isolateEndpoint`
-:   Isolates an endpoint from the network; it can still reach the TrendAI Vision One management server. Give exactly one of `agentGuid` or `endpointName`, and an optional `description` shown in the task list. Not exposed to agents.
+`isolateEndpoint` _(API only)_
+:   Isolates an endpoint from the network; it can still reach the TrendAI Vision One management server. Give exactly one of `agentGuid` or `endpointName`, and an optional `description` shown in the task list.
 
-`restoreEndpointConnection`
-:   Restores the network connection of an isolated endpoint. Give exactly one of `agentGuid` or `endpointName`. Not exposed to agents.
+`restoreEndpointConnection` _(API only)_
+:   Restores the network connection of an isolated endpoint. Give exactly one of `agentGuid` or `endpointName`.
 
-`terminateProcess`
-:   Terminates a running process on a Windows endpoint by `processId` and its `fileName` (full path of the executable) or `fileSha1`; give at least one of the two, or the action fails before anything is sent. This cannot be undone. Not exposed to agents.
+`terminateProcess` _(API only)_
+:   Terminates a running process on a Windows endpoint by `processId` and its `fileName` (full path of the executable) or `fileSha1`; give at least one of the two, or the action fails before anything is sent. This cannot be undone.
 
-`collectForensicFile`
-:   Collects a file from an endpoint (`filePath`) into a password-protected archive in TrendAI Vision One. Not exposed to agents.
+`collectForensicFile` _(API only)_
+:   Collects a file from an endpoint (`filePath`) into a password-protected archive in TrendAI Vision One.
 
 `getResponseTaskStatus`
 :   Returns a response task by the `taskId` that a response action returned: its status (`queued`, `running`, `pendingApproval`, `succeeded`, `failed`, `canceled`, or `rejected`), action, target, and error.
 
-`quarantineEmailMessage`
-:   Moves an email message to the quarantine folder of its mailbox. Give `messageId` (optionally with `mailBox`) or `uniqueId`. Without `mailBox`, the product searches all mailboxes, so the action applies to every message that matches. Not exposed to agents.
+`quarantineEmailMessage` _(API only)_
+:   Moves an email message to the quarantine folder of its mailbox. Give `messageId` (optionally with `mailBox`) or `uniqueId`. Without `mailBox`, the product searches all mailboxes, so the action applies to every message that matches.
 
-`deleteEmailMessage`
-:   Deletes an email message. A deleted message cannot be recovered. Give `messageId` (optionally with `mailBox`) or `uniqueId`. Without `mailBox`, the product searches all mailboxes, so every message that matches is deleted. Not exposed to agents.
+`deleteEmailMessage` _(API only)_
+:   Deletes an email message. A deleted message cannot be recovered. Give `messageId` (optionally with `mailBox`) or `uniqueId`. Without `mailBox`, the product searches all mailboxes, so every message that matches is deleted.
 
-`disableUserAccount`
-:   Disables a user account in Active Directory or Microsoft Entra ID. Not exposed to agents.
+`disableUserAccount` _(API only)_
+:   Disables a user account in Active Directory or Microsoft Entra ID.
 
-`enableUserAccount`
-:   Enables a disabled user account in Active Directory or Microsoft Entra ID. Not exposed to agents.
+`enableUserAccount` _(API only)_
+:   Enables a disabled user account in Active Directory or Microsoft Entra ID.
 
-`forceUserSignOut`
-:   Signs a user out of all active Microsoft Entra ID sessions. Not exposed to agents.
+`forceUserSignOut` _(API only)_
+:   Signs a user out of all active Microsoft Entra ID sessions.
 
-`addToSuspiciousObjectList`
-:   Adds a URL, domain, IP address, file SHA-1, file SHA-256, or sender email address to the suspicious object list, with an optional scan action (`block` or `log`), risk level, and expiry (`daysToExpiration`, -1 for never, up to 365). Adding an object that is already on the list updates its entry. Each type holds at most 10,000 objects; when a list is full, TrendAI Vision One deletes the objects that expire first. Not exposed to agents.
+`addToSuspiciousObjectList` _(API only)_
+:   Adds a URL, domain, IP address, file SHA-1, file SHA-256, or sender email address to the suspicious object list, with an optional scan action (`block` or `log`), risk level, and expiry (`daysToExpiration`, -1 for never, up to 365). Adding an object that is already on the list updates its entry. Each type holds at most 10,000 objects; when a list is full, TrendAI Vision One deletes the objects that expire first.
 
-`removeFromSuspiciousObjectList`
-:   Removes an object from the suspicious object list. Returns `outcome: notFound` when the object is not on the list. Not exposed to agents.
+`removeFromSuspiciousObjectList` _(API only)_
+:   Removes an object from the suspicious object list. Returns `outcome: notFound` when the object is not on the list.
 
-`addToExceptionList`
-:   Adds an object to the suspicious object exception list so that it is never flagged. This weakens detection for that object. Not exposed to agents.
+`addToExceptionList` _(API only)_
+:   Adds an object to the suspicious object exception list so that it is never flagged. This weakens detection for that object.
 
-`submitFileToSandbox`
-:   Submits one file, base64-encoded in `file` with its `fileName`, to the sandbox. `file` must be standard base64 with its `=` padding (a length that is a multiple of 4). The largest file is about 768 KB, and a file close to that size can be refused by {{kib}} before it reaches the connector, because the request body is limited by `server.maxPayload` (1 MiB by default) and the request adds a little to the file. Optional `documentPassword`, `archivePassword`, and `arguments` are given as plain text, at most 96, 96, and 768 bytes, so that their base64 form stays within the 128, 128, and 1,024 characters that the product's API schema allows. Returns the submission `id`, the file `digest`, and the submission `quota`. Using Sandbox Analysis requires TrendAI Flex in your TrendAI Vision One tenant; ask your TrendAI Vision One administrator if submissions are refused. Not exposed to agents.
+`submitFileToSandbox` _(API only)_
+:   Submits one file, base64-encoded in `file` with its `fileName`, to the sandbox. `file` must be standard base64 with its `=` padding (a length that is a multiple of 4). The largest file is about 768 KB, and a file close to that size can be refused by {{kib}} before it reaches the connector, because the request body is limited by `server.maxPayload` (1 MiB by default) and the request adds a little to the file. Optional `documentPassword`, `archivePassword`, and `arguments` are given as plain text, at most 96, 96, and 768 bytes, so that their base64 form stays within the 128, 128, and 1,024 characters that the product's API schema allows. Returns the submission `id`, the file `digest`, and the submission `quota`. Using Sandbox Analysis requires TrendAI Flex in your TrendAI Vision One tenant; ask your TrendAI Vision One administrator if submissions are refused.
 
-`submitUrlsToSandbox`
-:   Submits 1 to 10 URLs to the sandbox. Returns one item per URL with its status and submission ID, and the submission `quota`. A submission costs sandbox credits and cannot be deleted. Using Sandbox Analysis requires TrendAI Flex in your TrendAI Vision One tenant; ask your TrendAI Vision One administrator if submissions are refused. Not exposed to agents.
+`submitUrlsToSandbox` _(API only)_
+:   Submits 1 to 10 URLs to the sandbox. Returns one item per URL with its status and submission ID, and the submission `quota`. A submission costs sandbox credits and cannot be deleted. Using Sandbox Analysis requires TrendAI Flex in your TrendAI Vision One tenant; ask your TrendAI Vision One administrator if submissions are refused.
 
 `getSandboxAnalysisResult`
 :   Returns the sandbox verdict for a submission ID: risk level, detection names, threat types, and true file type. The action fails with a not found error while the analysis is still running or when the submission ID is unknown.

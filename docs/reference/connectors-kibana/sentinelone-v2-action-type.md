@@ -13,7 +13,9 @@ The SentinelOne (v2) connector connects to the SentinelOne management API (v2.1)
 
 You can also manage blocklist entries, exclusions, threat intelligence indicators, firewall rules, and custom detection Storyline Active Response (STAR) rules.
 
-You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+::::{note}
+You can use this connector in **Agent Builder** and **Workflows**. Actions marked _(API only)_ are not exposed to agents. You can run them in workflows or through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+::::
 
 ## Create connectors in {{kib}} [define-sentinelone-v2-ui]
 
@@ -58,8 +60,8 @@ The SentinelOne (v2) connector exposes the following actions:
 `releaseHost`
 :   Reconnects isolated endpoints to the network. The result lists the agent IDs sent to SentinelOne (`requested`), the IDs already connected (`skipped`), and the IDs SentinelOne did not find (`notFound`); when every ID that SentinelOne finds is already connected, the action succeeds without a request and `data.affected` is 0, even if other IDs are listed under `notFound`; check `notFound` before you treat a successful no-op as confirmation for every ID. When SentinelOne finds none of the IDs, the action fails, and when the agent lookup itself returns an error, the action fails with that error. Requires the Endpoints: reconnect to network permission.
 
-`executeScript`
-:   Runs a script from the SentinelOne Script Library on selected endpoints and returns the task ID to follow. Each script type needs its own RemoteOps permission: run data collection script, run artifact collection script, or run action script. SentinelOne answers `Insufficient permissions` (HTTP 403) when the role lacks the permission for the type of script, for example action scripts such as Download File. Not exposed to agents.
+`executeScript` _(API only)_
+:   Runs a script from the SentinelOne Script Library on selected endpoints and returns the task ID to follow. Each script type needs its own RemoteOps permission: run data collection script, run artifact collection script, or run action script. SentinelOne answers `Insufficient permissions` (HTTP 403) when the role lacks the permission for the type of script, for example action scripts such as Download File.
 
 `getRemoteScriptStatus`
 :   Returns the status of each endpoint task started by a remote script run. Requires the Task Management: view permission.
@@ -106,8 +108,8 @@ The SentinelOne (v2) connector exposes the following actions:
 `addHashToBlocklist`
 :   Blocks a file hash on the endpoints of a selected account, site, group, or the whole tenant. Requires the Blocklist: create permission.
 
-`removeHashFromBlocklist`
-:   Removes blocklist entries, for example after a false positive. Requires the Blocklist: delete permission. Not exposed to agents.
+`removeHashFromBlocklist` _(API only)_
+:   Removes blocklist entries, for example after a false positive. Requires the Blocklist: delete permission.
 
 `searchBlocklist`
 :   Finds existing blocklist entries for a hash or within a scope. Requires the Blocklist: view permission.
@@ -130,17 +132,17 @@ The SentinelOne (v2) connector exposes the following actions:
 `getAccounts`
 :   Lists accounts and their IDs, for account-level scope. Requires the Accounts: view permission and an account-level or global user. SentinelOne refuses site-level users.
 
-`createExclusion`
-:   Creates an exclusion (hash, path, certificate, browser or file type) at a selected scope, for example after a false positive. Requires the Exclusions: create permission. Not exposed to agents.
+`createExclusion` _(API only)_
+:   Creates an exclusion (hash, path, certificate, browser or file type) at a selected scope, for example after a false positive. Requires the Exclusions: create permission.
 
 `listExclusions`
 :   Lists exclusions by type, OS, value or scope. Requires the Exclusions: view permission.
 
-`deleteExclusion`
-:   Removes exclusions so detection applies to the item again. Requires the Exclusions: delete permission. Not exposed to agents.
+`deleteExclusion` _(API only)_
+:   Removes exclusions so detection applies to the item again. Requires the Exclusions: delete permission.
 
-`moveAgent`
-:   Moves endpoints to another group, for example one with a stricter policy. SentinelOne answers with the number of agents it moved (`data.agentsMoved`). The action reads the agents first and the result lists the agent IDs sent to SentinelOne (`requested`), the IDs already in the group (`skipped`), and the IDs SentinelOne did not find (`notFound`); when every ID that SentinelOne finds is already in the group, the action succeeds without a move request and `data.agentsMoved` is 0, even if other IDs are listed under `notFound`; check `notFound` before you treat a successful no-op as confirmation for every ID. When SentinelOne finds none of the IDs, moves none of the requested agents, or the agent lookup returns an error, the action fails. Requires the Groups: move to group and Endpoints: view permissions. Not exposed to agents.
+`moveAgent` _(API only)_
+:   Moves endpoints to another group, for example one with a stricter policy. SentinelOne answers with the number of agents it moved (`data.agentsMoved`). The action reads the agents first and the result lists the agent IDs sent to SentinelOne (`requested`), the IDs already in the group (`skipped`), and the IDs SentinelOne did not find (`notFound`); when every ID that SentinelOne finds is already in the group, the action succeeds without a move request and `data.agentsMoved` is 0, even if other IDs are listed under `notFound`; check `notFound` before you treat a successful no-op as confirmation for every ID. When SentinelOne finds none of the IDs, moves none of the requested agents, or the agent lookup returns an error, the action fails. Requires the Groups: move to group and Endpoints: view permissions.
 
 `fetchThreatFile`
 :   Asks SentinelOne to upload the file of one threat to the management console, encrypted with a password you enter (at least 10 characters; SentinelOne rejects shorter ones). The password is saved with the agent tool call that runs the action. SentinelOne accepts one threat per request. The response only acknowledges the request, so wait for the upload and then use `downloadThreatFile`. Requires the Endpoint Threats: fetch threat file permission (the SentinelOne API reference names the Admin, IR Team, and SOC roles).
@@ -154,8 +156,8 @@ The SentinelOne (v2) connector exposes the following actions:
 `abortScan`
 :   Stops a running full disk scan on endpoints. Requires the Endpoints: abort scan permission.
 
-`shutdownAgent`
-:   Shuts endpoints down as a last-resort containment step; there is no way to power them on again through the API. Requires the Endpoints: shut down permission. Not exposed to agents.
+`shutdownAgent` _(API only)_
+:   Shuts endpoints down as a last-resort containment step; there is no way to power them on again through the API. Requires the Endpoints: shut down permission.
 
 `broadcastMessage`
 :   Shows a message (up to 140 characters) to the user of Windows and macOS endpoints. Requires the Endpoints: send message permission. SentinelOne reports 0 affected objects for Linux endpoints, so the action fails for them.
@@ -166,8 +168,8 @@ The SentinelOne (v2) connector exposes the following actions:
 `searchIOCs`
 :   Looks up threat intelligence indicators by value, type, source or scope. Requires the Threat Intelligence: view permission.
 
-`deleteIOC`
-:   Removes threat intelligence indicators by their IDs within an account. Requires the Threat Intelligence: manage permission. Not exposed to agents.
+`deleteIOC` _(API only)_
+:   Removes threat intelligence indicators by their IDs within an account. Requires the Threat Intelligence: manage permission.
 
 `getInstalledApplications`
 :   Lists the applications installed on endpoints (name, version, publisher, install date). Requires the Endpoints: view permission. SentinelOne ignores `limit` for this action, so the list can be longer than `limit`.
@@ -184,8 +186,8 @@ The SentinelOne (v2) connector exposes the following actions:
 `createFirewallRule`
 :   Creates a Firewall Control rule at a selected scope, for example to block a malicious destination.
 
-`deleteFirewallRule`
-:   Deletes Firewall Control rules by ID. Not exposed to agents.
+`deleteFirewallRule` _(API only)_
+:   Deletes Firewall Control rules by ID.
 
 `createStarRule`
 :   Creates a STAR custom detection rule at a selected scope. Requires the STAR Custom Rules: manage permission.
@@ -196,14 +198,14 @@ The SentinelOne (v2) connector exposes the following actions:
 `enableStarRules`
 :   Turns on STAR custom detection rules. Requires the STAR Custom Rules: manage permission.
 
-`disableStarRules`
-:   Turns off STAR custom detection rules. Requires the STAR Custom Rules: manage permission. Not exposed to agents.
+`disableStarRules` _(API only)_
+:   Turns off STAR custom detection rules. Requires the STAR Custom Rules: manage permission.
 
-`deleteStarRule`
-:   Deletes STAR custom detection rules. Requires the STAR Custom Rules: manage permission. Not exposed to agents.
+`deleteStarRule` _(API only)_
+:   Deletes STAR custom detection rules. Requires the STAR Custom Rules: manage permission.
 
-`runScriptAndWait`
-:   Runs a Script Library script on selected endpoints, waits for it to finish (up to 240 seconds) and returns the result links in one step. SentinelOne can queue a script on an endpoint for much longer than that. When the wait ends first, the action returns `timedOut: true` and the `parentTaskId`. For scripts that might queue, use `executeScript`, then poll `getRemoteScriptStatus`, then call `getRemoteScriptResults`. {{kib}} closes a request to the connector execute API after 120 seconds, so when you call the action through the API, keep `waitSeconds` at 100 or less (the default is 100). Not exposed to agents.
+`runScriptAndWait` _(API only)_
+:   Runs a Script Library script on selected endpoints, waits for it to finish (up to 240 seconds) and returns the result links in one step. SentinelOne can queue a script on an endpoint for much longer than that. When the wait ends first, the action returns `timedOut: true` and the `parentTaskId`. For scripts that might queue, use `executeScript`, then poll `getRemoteScriptStatus`, then call `getRemoteScriptResults`. {{kib}} closes a request to the connector execute API after 120 seconds, so when you call the action through the API, keep `waitSeconds` at 100 or less (the default is 100).
 
 `getApplicationCves`
 :   Lists the known Common Vulnerabilities and Exposures (CVEs) of one application from Application Risk, by application ID or by application name, vendor, and version, with severity, CVE ID, and publish date filters. Enter the vendor exactly as SentinelOne stores it, which is HTML-escaped (for example `Ubuntu Developers &lt;a@b&gt;`). Requires Application Risk on the account and the Applications Page: view risks permission. Ranger Insights adds queries by several application IDs, or by name and vendor without a version.
