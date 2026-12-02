@@ -226,10 +226,8 @@ export const processToolNodeResponse = (
     const toolCallId = message.tool_call_id;
     const interruptPrompt = extractInterruptPrompt(message.artifact);
 
-    // Confirmation-gated calls are approved one at a time: when the model batches several in one
-    // turn, only the first is surfaced and the rest are resolved as deferred so the model re-issues
-    // them after the first completes. A gated call returns its prompt before its handler runs, so
-    // deferring it has no side effect.
+    // Only one confirmation may be pending at a time: a batched-in call is deferred, not declined.
+    // Its handler already ran up to the prompt, but dispatches nothing until approved.
     if (interruptPrompt && isConfirmationPrompt(interruptPrompt)) {
       if (hasConfirmationPrompt) {
         const results = [createErrorResult(DEFERRED_CONFIRMATION_MESSAGE)];
