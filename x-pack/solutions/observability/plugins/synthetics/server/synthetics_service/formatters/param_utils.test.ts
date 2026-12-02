@@ -7,6 +7,7 @@
 import {
   extractParamReferences,
   getParamsForSpace,
+  getParamsForSpaces,
   monitorUsesGlobalParams,
   valueContainsParams,
 } from './param_utils';
@@ -53,6 +54,96 @@ describe('getParamsForSpace', () => {
 
   it('returns an empty object when there are no params at all', () => {
     expect(getParamsForSpace({}, 'space1')).toEqual({});
+  });
+});
+
+describe('getParamsForSpaces', () => {
+  it('merges params across all spaces a monitor belongs to plus globally-shared params', () => {
+    const paramsBySpace = {
+      default: { DEF_KEY: 'default-val' },
+      space1: { S1_KEY: 'space1-val' },
+      space2: { S2_KEY: 'space2-val' },
+      '*': { GLOBAL_KEY: 'global-val' },
+    };
+
+    expect(getParamsForSpaces(paramsBySpace, ['default', 'space1'])).toEqual({
+      DEF_KEY: 'default-val',
+      S1_KEY: 'space1-val',
+      GLOBAL_KEY: 'global-val',
+    });
+  });
+
+  it('produces identical results regardless of spaceIds order (default yields to custom space)', () => {
+    const paramsBySpace = {
+      default: { SHARED: 'from-default', ONLY_DEF: 'd' },
+      space1: { SHARED: 'from-space1', ONLY_S1: 's1' },
+    };
+
+    expect(getParamsForSpaces(paramsBySpace, ['default', 'space1'])).toEqual({
+      SHARED: 'from-space1',
+      ONLY_DEF: 'd',
+      ONLY_S1: 's1',
+    });
+    expect(getParamsForSpaces(paramsBySpace, ['space1', 'default'])).toEqual({
+      SHARED: 'from-space1',
+      ONLY_DEF: 'd',
+      ONLY_S1: 's1',
+    });
+  });
+
+  it('resolves collisions across multiple custom spaces deterministically regardless of order', () => {
+    const paramsBySpace = {
+      spaceA: { COLLISION: 'from-a', A: '1' },
+      spaceB: { COLLISION: 'from-b', B: '2' },
+    };
+
+    const forward = getParamsForSpaces(paramsBySpace, ['spaceA', 'spaceB']);
+    const reversed = getParamsForSpaces(paramsBySpace, ['spaceB', 'spaceA']);
+
+    expect(forward).toEqual({ COLLISION: 'from-b', A: '1', B: '2' });
+    expect(reversed).toEqual(forward);
+  });
+
+  it('lets globally-shared (*) params win over all concrete spaces', () => {
+    const paramsBySpace = {
+      default: { KEY: 'default' },
+      space1: { KEY: 'space1' },
+      '*': { KEY: 'global' },
+    };
+
+    expect(getParamsForSpaces(paramsBySpace, ['default', 'space1'])).toEqual({ KEY: 'global' });
+  });
+
+  it('returns only globally-shared params for an all-spaces (*) monitor and never leaks private spaces', () => {
+    const paramsBySpace = {
+      default: { DEF_SECRET: 'def' },
+      space1: { PRIVATE_SECRET: 'top-secret' },
+      '*': { GLOBAL_KEY: 'shared' },
+    };
+
+    expect(getParamsForSpaces(paramsBySpace, ['*'])).toEqual({ GLOBAL_KEY: 'shared' });
+    expect(getParamsForSpaces(paramsBySpace, ['*', 'space1'])).toEqual({ GLOBAL_KEY: 'shared' });
+  });
+
+  it('falls back to globally-shared params when spaceIds is empty or undefined', () => {
+    const paramsBySpace = {
+      space1: { PRIVATE: 'secret' },
+      '*': { GLOBAL: 'shared' },
+    };
+
+    expect(getParamsForSpaces(paramsBySpace, [])).toEqual({ GLOBAL: 'shared' });
+    expect(getParamsForSpaces(paramsBySpace, undefined)).toEqual({ GLOBAL: 'shared' });
+  });
+
+  it('handles spaces with no params bucket and deduplicates repeated spaceIds', () => {
+    const paramsBySpace = {
+      space1: { S1: 'v1' },
+    };
+
+    expect(getParamsForSpaces(paramsBySpace, ['default', 'space1', 'space1'])).toEqual({
+      S1: 'v1',
+    });
+    expect(getParamsForSpaces({}, ['default', 'space1'])).toEqual({});
   });
 });
 

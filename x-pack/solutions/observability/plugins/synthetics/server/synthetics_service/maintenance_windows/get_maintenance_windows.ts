@@ -8,7 +8,10 @@
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import type { SyntheticsServerSetup } from '../../types';
 
-export const getMaintenanceWindows = async (server: SyntheticsServerSetup, spaceId: string) => {
+export const getMaintenanceWindows = async (
+  server: SyntheticsServerSetup,
+  spaceId: string | string[]
+) => {
   const maintenanceWindowClient = server.getMaintenanceWindowClientInternal(
     kibanaRequestFactory({ headers: {}, path: '/' })
   );
@@ -17,10 +20,11 @@ export const getMaintenanceWindows = async (server: SyntheticsServerSetup, space
     return [];
   }
 
+  const namespaces = Array.isArray(spaceId) ? [...new Set(spaceId.filter(Boolean))] : [spaceId];
   const mws = await maintenanceWindowClient.find({
     page: 0,
     perPage: 1000,
-    namespaces: [spaceId],
+    namespaces,
   });
   return mws.data;
 };

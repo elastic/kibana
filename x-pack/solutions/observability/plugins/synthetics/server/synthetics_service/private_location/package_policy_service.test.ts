@@ -782,3 +782,35 @@ describe('PackagePolicyService.bulkUpdateInSpace', () => {
     );
   });
 });
+
+describe('PackagePolicyService all-spaces (*) safety', () => {
+  it('maps ALL_SPACES_ID to DEFAULT_SPACE_ID for buildPackagePolicyFromPackage, bulkCreate, and bulkUpdate', async () => {
+    const { server, asScopedToNamespace, fleetBulkCreate, fleetBulkUpdate } = makeServer();
+    (server.fleet.packagePolicyService as any).buildPackagePolicyFromPackage = jest
+      .fn()
+      .mockResolvedValue({ id: 'tpl' });
+    const service = new PackagePolicyService(server);
+
+    await service.buildPackagePolicyFromPackage({ spaceId: ALL_SPACES_ID });
+    await service.bulkCreate({ newPolicies: [policy()], spaceId: ALL_SPACES_ID });
+    await service.bulkUpdate({
+      policiesToUpdate: [policy() as unknown as UpdatePackagePolicyWithId],
+      spaceId: ALL_SPACES_ID,
+    });
+
+    expect(asScopedToNamespace).not.toHaveBeenCalledWith(ALL_SPACES_ID);
+    expect(asScopedToNamespace).toHaveBeenCalledWith(DEFAULT_SPACE_ID);
+    expect(fleetBulkCreate).toHaveBeenCalledWith(
+      { __space: DEFAULT_SPACE_ID },
+      expect.anything(),
+      expect.any(Array),
+      expect.any(Object)
+    );
+    expect(fleetBulkUpdate).toHaveBeenCalledWith(
+      { __space: DEFAULT_SPACE_ID },
+      expect.anything(),
+      expect.any(Array),
+      expect.any(Object)
+    );
+  });
+});

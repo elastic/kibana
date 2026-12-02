@@ -6,6 +6,7 @@
  */
 import type { SavedObject } from '@kbn/core/server';
 import type { MaintenanceWindow } from '@kbn/maintenance-windows-plugin/common';
+import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
 import type { SyntheticsServerSetup } from '../../types';
 import { normalizeSecrets, redactInspectedSecrets } from '../utils';
 import type { PrivateConfig } from '../private_location/synthetics_private_location';
@@ -31,10 +32,53 @@ import {
   formatHeartbeatRequest,
   mixParamsWithGlobalParams,
 } from '../formatters/public_formatters/format_configs';
+import { getParamsForSpaces } from '../formatters/param_utils';
 import type { PrivateLocationAttributes } from '../../runtime_types/private_locations';
 export const LIGHTWEIGHT_TEST_NOW_RUN = 'LIGHTWEIGHT_SYNTHETICS_TEST_NOW_RUN';
 export const BROWSER_TEST_NOW_RUN = 'BROWSER_SYNTHETICS_TEST_NOW_RUN';
 const LONG_TIME_MONTH = '43800';
+
+const getEffectiveMonitorSpaces = (
+  monitorSpaces: readonly string[] | undefined,
+  fallbackSpaceId: string
+): string[] => {
+  const uniqueSpaces = [...new Set((monitorSpaces ?? []).filter(Boolean))];
+  if (uniqueSpaces.length === 0) {
+    return [fallbackSpaceId];
+  }
+  if (uniqueSpaces.includes(ALL_SPACES_ID)) {
+    return [ALL_SPACES_ID];
+  }
+  return uniqueSpaces;
+};
+
+const getParamsFetchOptions = (
+  monitorSpaceLists: ReadonlyArray<readonly string[]>,
+  spaceId: string
+): { spaceId: string } | { spaceIds: string[] } => {
+  const allSpaces = [...new Set(monitorSpaceLists.flat().filter(Boolean))];
+  if (allSpaces.length === 0 || (allSpaces.length === 1 && allSpaces[0] === spaceId)) {
+    return { spaceId };
+  }
+  if (allSpaces.includes(ALL_SPACES_ID)) {
+    return { spaceId: ALL_SPACES_ID };
+  }
+  return { spaceIds: allSpaces };
+};
+
+const getMaintenanceWindowsFetchTarget = (
+  monitorSpaceLists: ReadonlyArray<readonly string[]>,
+  spaceId: string
+): string | string[] => {
+  const allSpaces = [...new Set(monitorSpaceLists.flat().filter(Boolean))];
+  if (allSpaces.length === 0 || (allSpaces.length === 1 && allSpaces[0] === spaceId)) {
+    return spaceId;
+  }
+  if (allSpaces.includes(ALL_SPACES_ID)) {
+    return ALL_SPACES_ID;
+  }
+  return allSpaces;
+};
 
 export class SyntheticsMonitorClient {
   public server: SyntheticsServerSetup;
@@ -51,7 +95,7 @@ export class SyntheticsMonitorClient {
     return getSyntheticsParams(this.server, options);
   }
 
-  getMaintenanceWindows(spaceId: string) {
+  getMaintenanceWindows(spaceId: string | string[]) {
     return getMaintenanceWindows(this.server, spaceId);
   }
 
@@ -64,18 +108,23 @@ export class SyntheticsMonitorClient {
     const privateConfigs: PrivateConfig[] = [];
     const publicConfigs: ConfigData[] = [];
 
+    const monitorSpaceLists = monitors.map(({ monitor }) =>
+      getEffectiveMonitorSpaces(monitor.spaces, spaceId)
+    );
     const [paramsBySpace, resolvedMaintenanceWindows] = await Promise.all([
-      this.getSyntheticsParams({ spaceId }),
+      this.getSyntheticsParams(getParamsFetchOptions(monitorSpaceLists, spaceId)),
       maintenanceWindows
         ? Promise.resolve(maintenanceWindows)
-        : this.getMaintenanceWindows(spaceId),
+        : this.getMaintenanceWindows(getMaintenanceWindowsFetchTarget(monitorSpaceLists, spaceId)),
     ]);
 
-    for (const monitorObj of monitors) {
+    for (let i = 0; i < monitors.length; i++) {
+      const monitorObj = monitors[i];
       const { formattedConfig, params, config } = await this.formatConfigWithParams(
         monitorObj,
         spaceId,
-        paramsBySpace
+        paramsBySpace,
+        monitorSpaceLists[i]
       );
 
       const { privateLocations, publicLocations } = this.parseLocations(formattedConfig);
@@ -118,18 +167,30 @@ export class SyntheticsMonitorClient {
     const publicConfigs: ConfigData[] = [];
     const deletedPublicConfigs: ConfigData[] = [];
 
-    const paramsBySpace = await this.getSyntheticsParams({ spaceId });
-    const maintenanceWindows = await this.getMaintenanceWindows(spaceId);
+    const monitorSpaceLists = monitors.map(({ monitor, decryptedPreviousMonitor }) =>
+      getEffectiveMonitorSpaces(
+        monitor.spaces?.length ? monitor.spaces : decryptedPreviousMonitor.namespaces,
+        spaceId
+      )
+    );
+    const paramsBySpace = await this.getSyntheticsParams(
+      getParamsFetchOptions(monitorSpaceLists, spaceId)
+    );
+    const maintenanceWindows = await this.getMaintenanceWindows(
+      getMaintenanceWindowsFetchTarget(monitorSpaceLists, spaceId)
+    );
 
-    for (const editedMonitor of monitors) {
+    for (let i = 0; i < monitors.length; i++) {
+      const editedMonitor = monitors[i];
+      const resolvedGlobalParams = getParamsForSpaces(paramsBySpace, monitorSpaceLists[i]);
       const { str: paramsString, params } = mixParamsWithGlobalParams(
-        paramsBySpace[spaceId],
+        resolvedGlobalParams,
         editedMonitor.monitor
       );
 
       const configData: ConfigData = {
         spaceId,
-        params: paramsBySpace[spaceId],
+        params: resolvedGlobalParams,
         monitor: editedMonitor.monitor,
         configId: editedMonitor.id,
         kibanaUrl: this.server.basePath.publicBaseUrl ?? undefined,
@@ -149,7 +210,7 @@ export class SyntheticsMonitorClient {
       if (deletedPublicConfig) {
         deletedPublicConfigs.push({
           ...deletedPublicConfig,
-          params: paramsBySpace[spaceId],
+          params: resolvedGlobalParams,
           spaceId,
         });
       }
@@ -198,20 +259,29 @@ export class SyntheticsMonitorClient {
     allPrivateLocations,
     spaceId,
   }: {
-    monitors: Array<{ monitor: MonitorFields; id: string }>;
+    monitors: Array<{ monitor: MonitorFields; id: string; namespaces?: string[] }>;
     locationId: string;
     allPrivateLocations: SyntheticsPrivateLocations;
     spaceId: string;
   }) {
-    const paramsBySpace = await this.getSyntheticsParams({ spaceId });
-    const maintenanceWindows = await this.getMaintenanceWindows(spaceId);
+    const monitorSpaceLists = monitors.map(({ monitor, namespaces }) =>
+      getEffectiveMonitorSpaces(namespaces?.length ? namespaces : monitor.spaces, spaceId)
+    );
+    const paramsBySpace = await this.getSyntheticsParams(
+      getParamsFetchOptions(monitorSpaceLists, spaceId)
+    );
+    const maintenanceWindows = await this.getMaintenanceWindows(
+      getMaintenanceWindowsFetchTarget(monitorSpaceLists, spaceId)
+    );
 
     const privateConfigs: PrivateConfig[] = [];
-    for (const monitorObj of monitors) {
+    for (let i = 0; i < monitors.length; i++) {
+      const monitorObj = monitors[i];
       const { formattedConfig, params } = await this.formatConfigWithParams(
         monitorObj,
         spaceId,
-        paramsBySpace
+        paramsBySpace,
+        monitorSpaceLists[i]
       );
       privateConfigs.push({
         config: {
@@ -244,7 +314,7 @@ export class SyntheticsMonitorClient {
   }
 
   async testNowConfigs(
-    monitor: { monitor: MonitorFields; id: string; testRunId: string },
+    monitor: { monitor: MonitorFields; id: string; testRunId: string; namespaces?: string[] },
     allPrivateLocations: PrivateLocationAttributes[],
     spaceId: string,
     runOnce?: true
@@ -252,12 +322,21 @@ export class SyntheticsMonitorClient {
     let privateConfig: PrivateConfig | undefined;
     let publicConfig: ConfigData | undefined;
 
-    const paramsBySpace = await this.getSyntheticsParams({ spaceId });
+    // Only use saved-object `namespaces` supplied by trusted saved-monitor callers
+    // (`test_now_monitor`). Untrusted draft runs (`run_once_monitor`) omit it and
+    // stay scoped to the active request `spaceId` to avoid cross-space secret reads.
+    const monitorSpaces = monitor.namespaces?.length
+      ? getEffectiveMonitorSpaces(monitor.namespaces, spaceId)
+      : [spaceId];
+    const paramsBySpace = await this.getSyntheticsParams(
+      getParamsFetchOptions([monitorSpaces], spaceId)
+    );
 
     const { formattedConfig, params, config } = await this.formatConfigWithParams(
       monitor,
       spaceId,
-      paramsBySpace
+      paramsBySpace,
+      monitorSpaces
     );
 
     const { privateLocations, publicLocations } = this.parseLocations(formattedConfig);
@@ -342,21 +421,23 @@ export class SyntheticsMonitorClient {
   async formatConfigWithParams(
     monitorObj: { monitor: MonitorFields; id: string },
     spaceId: string,
-    paramsBySpace: Record<string, Record<string, string>>
+    paramsBySpace: Record<string, Record<string, string>>,
+    monitorSpaces?: readonly string[]
   ) {
     const { monitor, id } = monitorObj;
+    const resolvedGlobalParams = getParamsForSpaces(
+      paramsBySpace,
+      monitorSpaces?.length ? monitorSpaces : [spaceId]
+    );
     const config = {
       spaceId,
       monitor,
       configId: id,
-      params: paramsBySpace[spaceId],
+      params: resolvedGlobalParams,
       kibanaUrl: this.server.basePath.publicBaseUrl ?? undefined,
     };
 
-    const { str: paramsString, params } = mixParamsWithGlobalParams(
-      paramsBySpace[spaceId],
-      monitor
-    );
+    const { str: paramsString, params } = mixParamsWithGlobalParams(resolvedGlobalParams, monitor);
 
     const formattedConfig = formatHeartbeatRequest(config, paramsString);
     return { formattedConfig, params, config };
