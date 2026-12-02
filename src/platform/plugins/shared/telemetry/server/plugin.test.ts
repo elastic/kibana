@@ -10,7 +10,7 @@
 /* eslint-disable dot-notation */
 import { ElasticV3ServerShipper } from '@elastic/ebt/shippers/elastic_v3/server';
 import { coreMock } from '@kbn/core/server/mocks';
-import { usageCollectionPluginMock } from '@kbn/usage-collection-plugin/server/mocks';
+import { createCollectorFetchContextMock, usageCollectionPluginMock } from '@kbn/usage-collection-plugin/server/mocks';
 import { telemetryCollectionManagerPluginMock } from '@kbn/telemetry-collection-manager-plugin/server/mocks';
 import { buildShipperHeaders } from '../common/ebt_v3_endpoint';
 import { TelemetryPlugin } from './plugin';
@@ -177,13 +177,6 @@ describe('TelemetryPlugin', () => {
       const plugin = new TelemetryPlugin(initializerContext);
 
       const usageCollection = usageCollectionPluginMock.createSetupContract();
-      let telemetryFetch: (() => Promise<unknown>) | undefined;
-      usageCollection.makeUsageCollector.mockImplementation((options: any) => {
-        if (options.type === 'telemetry' && !telemetryFetch) {
-          telemetryFetch = options.fetch;
-        }
-        return undefined as any;
-      });
       plugin['registerUsageCollectors'](usageCollection);
 
       const savedObject = {
@@ -205,8 +198,11 @@ describe('TelemetryPlugin', () => {
       expect(plugin['telemetrySavedObject$'].value).toEqual(savedObject);
       expect(get).toHaveBeenCalledTimes(2);
 
-      if (!telemetryFetch) throw new Error('telemetry collector was not registered');
-      await expect(telemetryFetch()).resolves.toEqual({
+      const telemetryCollector = usageCollection.getCollectorByType('telemetry');
+      expect(telemetryCollector).toBeDefined();
+      await expect(
+        telemetryCollector!.fetch(createCollectorFetchContextMock())
+      ).resolves.toEqual({
         opt_in_status: true,
         last_reported: 12345,
         usage_fetcher: 'browser',
