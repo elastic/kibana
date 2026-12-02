@@ -1985,7 +1985,7 @@ class ConversationClientImpl implements ConversationClient {
       const response = await this.storage.getClient().search({
         size: PAGE_SIZE,
         track_total_hits: false,
-        _source: false,
+        _source: ['parent_conversation.id'],
         // `_doc` sort is the cheapest ES sort — no scoring, no field access and stable for search_after paging.
         sort: ['_doc'],
         ...(searchAfter ? { search_after: searchAfter } : {}),
