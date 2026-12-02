@@ -83,8 +83,10 @@ A River session has no Vault access and holds no real credential. The EIS key li
 Broker, the sandbox-api and ORCA keys on River's control plane, and each is attached on the way
 out. The session only sees placeholders:
 
-- Elasticsearch reaches EIS through the River daemon on `http://127.0.0.1:3002` with a placeholder
-  CCM key.
+- Elasticsearch reaches EIS through the River daemon's EIS relay on port 3002 with a placeholder
+  CCM key: `http://127.0.0.1:3002` for stateful Elasticsearch, which runs on the sandbox itself,
+  and `http://host.docker.internal:3002` for serverless, whose nodes run in Docker containers where
+  `127.0.0.1` is the container itself.
 - Kibana calls sandbox-api at its real address through the daemon's HTTPS proxy and trusts the
   proxy's CA, with a placeholder `xpack.sandbox.api_key`. Kibana picks the proxy up from
   `grpc_proxy`, so start it with that set. `eval "$(river proxy)"` exports `RIVER_PROXY_URL` and
@@ -110,7 +112,7 @@ first, they use the same ports):
 ```bash
 eval "$(river proxy)"
 river service stop elasticsearch; river service stop kibana
-pnpm es serverless --projectType observability --productTier complete -E xpack.inference.elastic.url=http://127.0.0.1:3002
+pnpm es serverless --projectType observability --productTier complete -E xpack.inference.elastic.url=http://host.docker.internal:3002
 KIBANA_EIS_CCM_API_KEY=river-eis-relay node scripts/eis.js
 grpc_proxy=$RIVER_PROXY_URL pnpm start --serverless=oblt --no-base-path --server.publicBaseUrl=http://localhost:5601
 node x-pack/solutions/observability/plugins/nightshift_investigations/scripts/setup_local_dev.js --river
@@ -139,6 +141,9 @@ In River, `RunCommandBidi` is not relayed, so commands that use `kbn-tool` callb
   hostname, in its ORCA hosts.
 - **EIS endpoints missing, or `eis.js` fails**: Access Broker has no `kibana.eis` capability for
   this repository, or River does not run the EIS relay yet.
+- **Serverless EIS calls fail with connection refused or time out**: the Elasticsearch containers
+  cannot reach the relay; `docker logs es01` shows the failed calls to `host.docker.internal:3002`.
+  River's rootless Docker must map `host.docker.internal` to an address where the relay listens.
 
 ## Run an investigation
 

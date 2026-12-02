@@ -269,6 +269,10 @@ export function getSharedServerlessParams(nameSuffix = ''): string[] {
     '--net',
     'elastic',
 
+    // Lets the nodes reach services on the host, such as a local EIS relay.
+    '--add-host',
+    'host.docker.internal:host-gateway',
+
     '--env',
     'path.repo=/objectstore',
 

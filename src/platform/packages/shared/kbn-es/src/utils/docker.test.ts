@@ -217,6 +217,12 @@ describe('getSharedServerlessParams()', () => {
       expect.arrayContaining(['cluster.initial_master_nodes=es01-linked,es02-linked'])
     );
   });
+
+  test('should map host.docker.internal to the host gateway', () => {
+    const params = getSharedServerlessParams();
+    const index = params.indexOf('--add-host');
+    expect(params[index + 1]).toBe('host.docker.internal:host-gateway');
+  });
 });
 
 describe('resolveDockerImage()', () => {
