@@ -13,10 +13,7 @@ import {
   buildCreateRuleData,
   buildWorkflowYaml,
   test,
-  testData,
 } from '../fixtures';
-
-const { POLL_TIMEOUT_MS } = testData;
 
 /*
  * Setup mirrors `list_execution_history_rule_lookup.spec.ts`: a rule-scoped
@@ -83,6 +80,11 @@ test.describe(
         ruleId,
         actionTypes: ['fire'],
       });
+      await apiServices.alertingV2.executionHistory.waitForPolicyExecution({
+        policyId,
+        ruleId,
+        outcome: 'success',
+      });
     });
 
     test.beforeEach(async ({ browserAuth }) => {
@@ -130,7 +132,7 @@ test.describe(
           .policyRows(policyName)
           .filter({ hasText: 'Dispatched' })
           .filter({ hasText: ruleName });
-        await expect(dispatchedRows).not.toHaveCount(0, { timeout: POLL_TIMEOUT_MS });
+        await expect(dispatchedRows).not.toHaveCount(0);
       });
 
       await test.step('policy name opens the details flyout', async () => {
