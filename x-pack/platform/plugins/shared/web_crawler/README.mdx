@@ -64,9 +64,23 @@ turn like any other request.
 A crawl starts from one or more URLs and stays on the sites those are on, each with its own
 `robots.txt`, crawl delay and sitemaps. It takes a maximum depth and a maximum number of pages.
 
+A document has the fields of the [Elastic Open Crawler](https://github.com/elastic/crawler), so an
+index can be shared with it or moved from it:
+
+| Field | |
+| --- | --- |
+| `url` | The URL the page was crawled at. |
+| `title` | |
+| `body` | The page as markdown, also copied into the `semantic_text` field `body_semantic`. |
+| `meta_description` | When the page has one. |
+| `headings` | The first 25 headings. |
+| `links` | The first 25 links on the page, to any site. |
+| `last_crawled_at` | When the page was indexed. |
+| `url_scheme`, `url_host`, `url_port`, `url_path`, `url_path_dir1` to `url_path_dir3` | The parts of the URL, for filtering by site section. |
+| `depth`, `crawl_id`, `crawl_scope` | How many links from a start URL the page was found, and which crawl indexed it. |
+
 Indexing runs beside extraction. Each page is crawled and indexed once, keyed by its URL without
-the scheme and a trailing slash, so the `http` and `https` URLs of a page are one document. Its
-markdown is in `content` and copied into the `semantic_text` field `content_semantic`. A bulk request closes at
+the scheme and a trailing slash, so the `http` and `https` URLs of a page are one document. A bulk request closes at
 twenty pages or one megabyte of content, and up to three run at once. Requests and documents that
 Elasticsearch turns away as too many are sent again twice, with a backoff.
 

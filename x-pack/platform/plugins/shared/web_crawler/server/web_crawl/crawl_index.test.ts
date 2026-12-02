@@ -21,7 +21,7 @@ const CRAWL_FIELDS = {
   depth: { type: 'integer' as const },
   crawl_id: { type: 'keyword' as const },
   crawl_scope: { type: 'keyword' as const },
-  crawled_at: { type: 'date' as const },
+  last_crawled_at: { type: 'date' as const },
   url_host: { type: 'keyword' as const },
   url_path: { type: 'keyword' as const },
 };
@@ -75,9 +75,13 @@ describe('createCrawlIndex', () => {
         properties: {
           url: { type: 'keyword' },
           title: { type: 'text' },
-          description: { type: 'text' },
-          content: { type: 'text', copy_to: 'content_semantic' },
-          content_semantic: { type: 'semantic_text' },
+          body: { type: 'text', copy_to: 'body_semantic' },
+          body_semantic: { type: 'semantic_text' },
+          meta_description: { type: 'text' },
+          headings: { type: 'text' },
+          links: { type: 'keyword' },
+          url_scheme: { type: 'keyword' },
+          url_port: { type: 'integer' },
           url_path_dir1: { type: 'keyword' },
           url_path_dir2: { type: 'keyword' },
           url_path_dir3: { type: 'keyword' },
@@ -156,29 +160,29 @@ describe('addCrawlFields', () => {
   });
 
   it.each(['epoch_millis', 'epoch_second||epoch_millis'])(
-    'refuses a crawled_at that only takes the format %s',
+    'refuses a last_crawled_at that only takes the format %s',
     async (format) => {
       await expect(
         addCrawlFields(esClient, INDEX_NAME, {
           [INDEX_NAME]: {
-            properties: { ...CRAWL_FIELDS, crawled_at: { type: 'date' as const, format } },
+            properties: { ...CRAWL_FIELDS, last_crawled_at: { type: 'date' as const, format } },
           },
         })
       ).rejects.toThrow(
         new IncompatibleCrawlIndexError(
-          `Index ${INDEX_NAME} maps crawled_at with the format ${format}, and a crawl writes ISO 8601 timestamps`
+          `Index ${INDEX_NAME} maps last_crawled_at with the format ${format}, and a crawl writes ISO 8601 timestamps`
         )
       );
     }
   );
 
   it.each(['strict_date_optional_time||epoch_millis', 'yyyy-MM-dd||epoch_millis'])(
-    'accepts a crawled_at with the format %s',
+    'accepts a last_crawled_at with the format %s',
     async (format) => {
       await expect(
         addCrawlFields(esClient, INDEX_NAME, {
           [INDEX_NAME]: {
-            properties: { ...CRAWL_FIELDS, crawled_at: { type: 'date' as const, format } },
+            properties: { ...CRAWL_FIELDS, last_crawled_at: { type: 'date' as const, format } },
           },
         })
       ).resolves.toBeUndefined();

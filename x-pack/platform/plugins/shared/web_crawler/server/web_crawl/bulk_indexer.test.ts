@@ -67,19 +67,21 @@ interface PendingBulk {
 const toDocument = (position: number): CrawledDocument => ({
   url: `https://example.com/page-${position}`,
   title: `Page ${position}`,
-  content: `Content ${position}`,
+  body: `Content ${position}`,
   depth: 1,
   crawl_id: 'crawl-1',
   crawl_scope: 'scope-1',
-  crawled_at: '2026-01-01T00:00:00.000Z',
+  last_crawled_at: '2026-01-01T00:00:00.000Z',
+  url_scheme: 'https',
   url_host: 'example.com',
+  url_port: 443,
   url_path: `/page-${position}`,
   url_path_dir1: `page-${position}`,
 });
 
 const toSizedDocument = (position: number, bytes: number): CrawledDocument => ({
   ...toDocument(position),
-  content: 'a'.repeat(bytes),
+  body: 'a'.repeat(bytes),
 });
 
 const toDocuments = (count: number, offset: number = 0): CrawledDocument[] =>
@@ -307,7 +309,7 @@ describe('createBulkIndexer', () => {
     it('measures the content in bytes rather than characters', async () => {
       const toWideDocument = (position: number): CrawledDocument => ({
         ...toDocument(position),
-        content: 'é'.repeat(MAX_BULK_BYTES / 4),
+        body: 'é'.repeat(MAX_BULK_BYTES / 4),
       });
       await addFirstDocument();
       await addAll([toWideDocument(1), toWideDocument(2)]);

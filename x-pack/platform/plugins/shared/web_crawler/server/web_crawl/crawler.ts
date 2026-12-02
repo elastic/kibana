@@ -18,6 +18,7 @@ import {
   getUrlFields,
   normalizeUrl,
 } from './links';
+import { collectIndexedLinks, extractHeadings } from './page_fields';
 import type { PathRules } from './path_rules';
 import { NO_PATH_RULES, isPathAllowed } from './path_rules';
 import { purgeStaleDocuments } from './purge';
@@ -532,13 +533,18 @@ export const crawlSite = async ({
       await indexer.add({
         url: pageUrl,
         title: page.title ?? pageUrl,
-        description: page.description,
-        content: truncateContent(page.content),
+        body: truncateContent(page.content),
+        meta_description: page.description,
+        headings: extractHeadings(page.content),
+        links: collectIndexedLinks(
+          iterateLinkTargets(page.content, { skipImages: true }),
+          pageUrl
+        ),
         // Read late: the depth may have changed while links were queued
         depth: getKnownDepth(),
         crawl_id: crawlId,
         crawl_scope: crawlScope,
-        crawled_at: new Date().toISOString(),
+        last_crawled_at: new Date().toISOString(),
         ...getUrlFields(pageUrl),
       });
     };

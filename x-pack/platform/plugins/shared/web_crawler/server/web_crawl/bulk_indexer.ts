@@ -9,6 +9,7 @@ import { createHash } from 'crypto';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { waitFor } from './document_extraction';
 import { getPageKey } from './links';
+import type { UrlFields } from './links';
 
 // Keep requests small: `semantic_text` runs inference on every document at ingest
 export const BULK_SIZE = 20;
@@ -36,20 +37,17 @@ const isRetryableError = ({ name, statusCode }: { name?: string; statusCode?: nu
   (statusCode !== undefined && RETRYABLE_STATUS_CODES.has(statusCode)) ||
   (name !== undefined && RETRYABLE_ERROR_NAMES.has(name));
 
-export interface CrawledDocument {
+export interface CrawledDocument extends UrlFields {
   url: string;
   title: string;
-  description?: string;
-  content: string;
+  body: string;
+  meta_description?: string;
+  headings?: string[];
+  links?: string[];
   depth: number;
   crawl_id: string;
   crawl_scope: string;
-  crawled_at: string;
-  url_host: string;
-  url_path: string;
-  url_path_dir1?: string;
-  url_path_dir2?: string;
-  url_path_dir3?: string;
+  last_crawled_at: string;
 }
 
 interface BufferedDocument {
@@ -216,7 +214,7 @@ export const createBulkIndexer = ({
       if (hasFailed || signal.aborted) {
         return;
       }
-      const bytes = Buffer.byteLength(document.content);
+      const bytes = Buffer.byteLength(document.body);
       buffer.push({ document, bytes });
       bufferedBytes += bytes;
       pump();

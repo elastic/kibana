@@ -59,7 +59,7 @@ const CRAWL_FIELDS = {
   depth: { type: 'integer' as const },
   crawl_id: { type: 'keyword' as const },
   crawl_scope: { type: 'keyword' as const },
-  crawled_at: { type: 'date' as const },
+  last_crawled_at: { type: 'date' as const },
   url_host: { type: 'keyword' as const },
   url_path: { type: 'keyword' as const },
 };
@@ -397,7 +397,7 @@ describe('crawl service', () => {
         const [{ index, mappings }] = esClient.indices.create.mock.calls[0];
         expect(index).toBe(INDEX_NAME);
         expect(Object.keys(mappings?.properties ?? {})).toEqual(
-          expect.arrayContaining(['url', 'content_semantic', 'crawl_scope'])
+          expect.arrayContaining(['url', 'body_semantic', 'crawl_scope'])
         );
         expect(esClient.security.hasPrivileges).not.toHaveBeenCalled();
 

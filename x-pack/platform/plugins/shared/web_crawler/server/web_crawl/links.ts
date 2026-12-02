@@ -118,18 +118,24 @@ export const getPageKey = (url: string): string => {
 };
 
 export interface UrlFields {
+  url_scheme: string;
   url_host: string;
+  url_port: number;
   url_path: string;
   url_path_dir1?: string;
   url_path_dir2?: string;
   url_path_dir3?: string;
 }
 
+const DEFAULT_PORTS: Record<string, number> = { 'http:': 80, 'https:': 443 };
+
 export const getUrlFields = (url: string): UrlFields => {
-  const { hostname, pathname } = new URL(url);
+  const { protocol, hostname, port, pathname } = new URL(url);
   const [dir1, dir2, dir3] = getPathSegments(pathname);
   return {
+    url_scheme: protocol.slice(0, -1),
     url_host: hostname,
+    url_port: port === '' ? DEFAULT_PORTS[protocol] ?? 0 : Number(port),
     url_path: pathname,
     url_path_dir1: dir1,
     url_path_dir2: dir2,
@@ -172,13 +178,36 @@ const isWhitespace = (char: string): boolean =>
 const isLinkTargetEnd = (char: string, openParentheses: number): boolean =>
   isWhitespace(char) || (char === ')' && openParentheses === 0);
 
+const MAX_LINK_LABEL_LENGTH = 1000;
+
+/** Whether the `](` at `closeIndex` ends the label of an image, `![label](target)` */
+const isImageLabel = (markdown: string, closeIndex: number): boolean => {
+  let nestedBrackets = 0;
+  const scanLimit = Math.max(0, closeIndex - MAX_LINK_LABEL_LENGTH);
+  for (let index = closeIndex - 1; index >= scanLimit; index--) {
+    const char = markdown[index];
+    if (char === ']') {
+      nestedBrackets++;
+    } else if (char === '[') {
+      if (nestedBrackets === 0) {
+        return markdown[index - 1] === '!';
+      }
+      nestedBrackets--;
+    }
+  }
+  return false;
+};
+
 /**
- * Yields the raw target of every markdown link.
+ * Yields the raw target of every markdown link, and of every image unless `skipImages` is set.
  *
  * Uses a forward-only cursor so it stays linear on any input. Handles balanced parentheses and
  * `<angle bracket>` targets.
  */
-export function* iterateLinkTargets(markdown: string): Generator<string> {
+export function* iterateLinkTargets(
+  markdown: string,
+  { skipImages = false }: { skipImages?: boolean } = {}
+): Generator<string> {
   let cursor = 0;
 
   while (true) {
@@ -206,7 +235,12 @@ export function* iterateLinkTargets(markdown: string): Generator<string> {
     cursor = targetEnd;
 
     const isClosed = !isBracketed || markdown[targetEnd] === '>';
-    if (isClosed && targetEnd !== scanLimit && targetEnd !== targetStart) {
+    if (
+      isClosed &&
+      targetEnd !== scanLimit &&
+      targetEnd !== targetStart &&
+      !(skipImages && isImageLabel(markdown, openIndex))
+    ) {
       yield markdown.slice(targetStart, targetEnd);
     }
   }
