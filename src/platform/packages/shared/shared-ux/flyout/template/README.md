@@ -36,14 +36,15 @@ The root takes up to three zones as children: `FlyoutTemplate.Header`, `FlyoutTe
 
 ## Root props
 
-The root accepts every `EuiFlyoutProps` prop and any `data-*` attributes, with four exceptions:
+The root accepts every `EuiFlyoutProps` prop and any `data-*` attributes, with three exceptions:
 
 - `children` holds the zones.
 - `flyoutMenuDisplayMode` is always `auto`.
 - `paddingSize` is always `m` (16px), and the footer pads evenly on every side.
-- `ref` is not forwarded.
 
 `size` defaults to `m`, and `session` defaults to `start`.
+
+`ref` is forwarded to the `EuiFlyout` element, as a ref object or a callback ref. Use it where a flyout needs to be focused or measured from outside. The template does not move focus itself. A `FlyoutTemplate` inside a frame takes no `ref`: the frame owns the flyout element, so pass the ref to `FlyoutTemplate.Frame`.
 
 The root also takes the tab props: `tabs`, `tabBarProps`, `selectedTabId`, `defaultSelectedTabId`, and `onTabChange`. See [Tabs](#tabs).
 
@@ -180,6 +181,7 @@ const AlertDetails = React.lazy(() => import('./alert_details'));
 - **Managed flyouts have a frame already.** `core.overlays.openFlyoutTemplate` renders one from its options, so its content component can suspend or swap declarations without any change.
 - **Content can suspend.** While it does, the frame shows a loading declaration: a header with the frame's title (`flyoutMenuProps.title`, or `aria-label`) and a loading spinner. With no title, it shows a spinner in the body.
 - **The frame takes the flyout's root props**, the ones for `EuiFlyout`, and `FlyoutTemplate.Frame` has no tab props. A declaration takes `children`, the tab props, and `onClose`. Other root props on a declaration are ignored, with a warning in development.
+- **The frame's `ref` reaches the flyout element** and stays set while declarations come and go. A `ref` on a declaration is ignored, with a warning in development.
 - **Closing.** An unmanaged frame calls its own `onClose`, not the declaration's. A managed frame runs the shown declaration's `onClose`, then closes the flyout.
 - **The menu title comes from the frame,** never from a declaration's header. EUI re-registers a managed flyout when its menu title or `size` changes, which closes its history group, so both have to be known when the frame mounts and stay the same.
 - **Content that suspends after it has loaded** shows the frame's loading state in its place until it resumes. To keep loaded content on screen, wrap the part that loads later, such as a lazily loaded tab panel, in its own `Suspense`.

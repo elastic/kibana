@@ -20,13 +20,13 @@ jest.mock('@elastic/eui', () => {
   const react = jest.requireActual('react');
   return {
     ...actual,
-    EuiFlyout: (props: Record<string, unknown>) => {
+    EuiFlyout: react.forwardRef((props: Record<string, unknown>, ref: unknown) => {
       mockEuiFlyoutProps(props);
       react.useEffect(() => {
         mockEuiFlyoutMounts();
       }, []);
-      return react.createElement(actual.EuiFlyout, props);
-    },
+      return react.createElement(actual.EuiFlyout, { ...props, ref });
+    }),
   };
 });
 
@@ -268,6 +268,77 @@ describe('FlyoutTemplate.Frame', () => {
 
     expect(screen.getByTestId('childFlyout')).toBeInTheDocument();
     expect(mockEuiFlyoutMounts).toHaveBeenCalledTimes(2);
+  });
+
+  it('forwards a ref to the flyout element, and keeps it while the content loads', async () => {
+    const ref = React.createRef<HTMLElement>();
+    const { Lazy, resolve } = deferredLazy(Loaded);
+
+    render(
+      <FlyoutTemplate.Frame
+        ref={ref}
+        onClose={noop}
+        flyoutMenuProps={{ title: 'Frame title' }}
+        data-test-subj="frameFlyout"
+      >
+        <Lazy />
+      </FlyoutTemplate.Frame>
+    );
+    const flyout = screen.getByTestId('frameFlyout');
+
+    expect(ref.current).toBe(flyout);
+
+    await resolve();
+
+    expect(screen.getByRole('heading', { name: 'Loaded title' })).toBeInTheDocument();
+    expect(ref.current).toBe(flyout);
+  });
+
+  it('calls a callback ref with the flyout element and clears it on unmount', () => {
+    const ref = jest.fn();
+
+    const { unmount } = render(
+      <FlyoutTemplate.Frame ref={ref} onClose={noop} data-test-subj="frameFlyout">
+        <Loaded />
+      </FlyoutTemplate.Frame>
+    );
+
+    expect(ref).toHaveBeenCalledTimes(1);
+    expect(ref).toHaveBeenLastCalledWith(screen.getByTestId('frameFlyout'));
+
+    unmount();
+
+    expect(ref).toHaveBeenLastCalledWith(null);
+  });
+
+  it('ignores a ref on a declaration, and warns', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(noop);
+    const frameRef = React.createRef<HTMLElement>();
+    const declarationRef = React.createRef<HTMLElement>();
+
+    render(
+      <FlyoutTemplate.Frame ref={frameRef} onClose={noop} data-test-subj="frameFlyout">
+        <FlyoutTemplate ref={declarationRef} onClose={noop}>
+          <FlyoutTemplate.Body>content</FlyoutTemplate.Body>
+        </FlyoutTemplate>
+      </FlyoutTemplate.Frame>
+    );
+
+    expect(frameRef.current).toBe(screen.getByTestId('frameFlyout'));
+    expect(declarationRef.current).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('ignores `ref`'));
+  });
+
+  it('does not warn about a ref when a declaration sets none', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(noop);
+
+    render(
+      <FlyoutTemplate.Frame onClose={noop}>
+        <Loaded />
+      </FlyoutTemplate.Frame>
+    );
+
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('ignores `ref`'));
   });
 });
 

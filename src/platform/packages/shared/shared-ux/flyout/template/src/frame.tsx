@@ -7,8 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import React, {
+  Suspense,
+  forwardRef,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import type { ForwardedRef, ReactNode } from 'react';
 import { EuiFlyout, EuiLoadingSpinner, useGeneratedHtmlId } from '@elastic/eui';
 import type {
   FlyoutTemplateFrameProps,
@@ -60,6 +69,8 @@ interface FlyoutTemplateFrameViewProps {
   isManaged: boolean;
   /** Tab props from the frame's options, used where a declaration does not set its own. */
   tabProps: FlyoutTemplateTabRootProps;
+  /** Receives the flyout's element. */
+  flyoutRef?: ForwardedRef<HTMLDivElement | HTMLElement>;
   children?: ReactNode;
 }
 
@@ -74,6 +85,7 @@ const FlyoutTemplateFrameView = ({
   onClose,
   isManaged,
   tabProps,
+  flyoutRef,
   children,
 }: FlyoutTemplateFrameViewProps) => {
   const {
@@ -151,6 +163,7 @@ const FlyoutTemplateFrameView = ({
   return (
     <EuiFlyout
       {...euiFlyoutProps}
+      ref={flyoutRef}
       onClose={handleClose}
       size={size}
       session={session}
@@ -176,22 +189,23 @@ const FlyoutTemplateFrameView = ({
  * A flyout that stays mounted while its content changes. Pass it the root props that configure
  * the flyout, and render `FlyoutTemplate` declarations inside it, behind components that load
  * lazily or suspend if needed. While the content suspends, the frame shows its title from
- * `flyoutMenuProps.title` or `aria-label`, marked as loading.
+ * `flyoutMenuProps.title` or `aria-label`, marked as loading. `ref` reaches the flyout's element
+ * and stays set while the declarations inside change.
  */
-export const FlyoutTemplateFrame = ({
-  children,
-  onClose,
-  ...frameProps
-}: FlyoutTemplateFrameProps) => (
+export const FlyoutTemplateFrame = forwardRef<
+  HTMLDivElement | HTMLElement,
+  FlyoutTemplateFrameProps
+>(({ children, onClose, ...frameProps }, ref) => (
   <FlyoutTemplateFrameView
     frameProps={frameProps}
     onClose={onClose}
     isManaged={false}
     tabProps={NO_TAB_PROPS}
+    flyoutRef={ref}
   >
     {children}
   </FlyoutTemplateFrameView>
-);
+));
 
 /**
  * @internal Wraps managed flyout content. Not for use by flyout authors.

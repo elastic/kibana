@@ -380,7 +380,7 @@ export interface FlyoutFooterProps {
  * `children` represents the declarative zones rather than free-form flyout content.
  * `flyoutMenuDisplayMode` is always set to `auto`.
  * `paddingSize` is always set to `m`, so every flyout pads its zones by 16px.
- * `ref` is omitted because the template does not forward it.
+ * `ref` is omitted from the props because the components declare it with `forwardRef`.
  */
 type TemplateOwnedFlyoutProps = 'children' | 'flyoutMenuDisplayMode' | 'paddingSize' | 'ref';
 
