@@ -297,6 +297,22 @@ describe('TaskStore', () => {
       expect(result).not.toHaveProperty('cost');
     });
 
+    test('passes refresh through to saved objects create', async () => {
+      const task = {
+        id: 'id',
+        params: {},
+        state: {},
+        taskType: 'report',
+        traceparent: 'apmTraceparent',
+      };
+      await testSchedule(task, { refresh: true });
+
+      expect(savedObjectsClient.create).toHaveBeenCalledWith('task', expect.any(Object), {
+        id: 'id',
+        refresh: true,
+      });
+    });
+
     test('schedule a task without API key if request is provided but security disabled', async () => {
       store = new TaskStore({
         logger: mockLogger(),
