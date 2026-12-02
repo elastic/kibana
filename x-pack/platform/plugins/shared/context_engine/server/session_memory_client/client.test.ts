@@ -390,13 +390,12 @@ describe('session memory client', () => {
         expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
       });
 
-      it('rejects a managed AI index, naming it and why, without checking privileges', async () => {
+      it('accepts managed AI indices, alone or mixed with unmanaged ones', async () => {
         aiIndexService.get.mockImplementation(async (id: string) => aiIndex(id, id === 'shared'));
 
-        await expect(save({ aiIndexIds: ['ops', 'shared'] })).rejects.toThrow(
-          "AI index 'shared' is not writable. It is managed, and managed AI indices do not take memories."
-        );
-        expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
+        await expect(save({ aiIndexIds: ['shared'] })).resolves.toBeDefined();
+        await expect(save({ aiIndexIds: ['ops', 'shared'] })).resolves.toBeDefined();
+        expect(sessionEvents.saveEvents).toHaveBeenCalledTimes(2);
       });
 
       it('accepts an AI index whose dreaming is turned off', async () => {
