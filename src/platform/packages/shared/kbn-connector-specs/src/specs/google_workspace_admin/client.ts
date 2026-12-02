@@ -47,21 +47,6 @@ export interface GoogleRequestOptions {
   data?: unknown;
 }
 
-/**
- * Fails an action before it reaches Google when the connector uses Elastic managed authentication
- * (EARS), whose scopes are pinned to read-only Google scopes: the actions that change data and the
- * reads that need admin.directory.user.security (it has no read-only scope) would get HTTP 403.
- */
-export const assertWriteCapableAuth = (ctx: ActionContext, action: string): void => {
-  if (ctx.secrets?.authType === 'ears') {
-    throw new Error(
-      `${action} is not available on a Google Workspace Admin connector that uses Elastic managed ` +
-        `authentication, which is limited to read-only access. Create a Google Workspace Admin ` +
-        `connector with the "OAuth 2.0 authorization code" authentication type to use ${action}.`
-    );
-  }
-};
-
 /** Sends one request to the Admin SDK. Nothing is retried. */
 export const googleRequest = async <T>(
   ctx: ActionContext,

@@ -21,7 +21,6 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import {
   arrayField,
-  assertWriteCapableAuth,
   compactParams,
   directoryPath,
   encodeSegment,
@@ -64,18 +63,6 @@ const OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/admin.reports.audit.readonly',
 ];
 
-/**
- * Quick Connect (EARS) scopes: read-only only. With them, listActivities, listUsers, getUser,
- * listGroups, listGroupMembers, listRoleAssignments, listRoles and listMobileDevices work.
- */
-const EARS_SCOPES = [
-  'https://www.googleapis.com/auth/admin.directory.user.readonly',
-  'https://www.googleapis.com/auth/admin.directory.group.readonly',
-  'https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly',
-  'https://www.googleapis.com/auth/admin.directory.device.mobile.readonly',
-  'https://www.googleapis.com/auth/admin.reports.audit.readonly',
-];
-
 // access_type=offline and prompt=consent make Google return a refresh token, so the connector
 // keeps working after the one-hour access token expires.
 const AUTHORIZATION_URL =
@@ -105,26 +92,8 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
   auth: {
     types: [
       {
-        type: 'ears',
-        isRecommended: true,
-        overrides: {
-          // The provider is fixed server-side, so a connector created through the API cannot
-          // send another provider's access token to the Google Admin SDK.
-          fields: {
-            provider: lazySchema(() => z.literal('google').default('google')),
-          },
-          meta: { scope: { disabled: true } },
-        },
-        defaults: {
-          provider: 'google',
-          // EARS scope is pinned to read-only Google scopes (a platform limitation, as for
-          // Gmail). The actions that change data, and the reads that need
-          // admin.directory.user.security, are not available with EARS auth.
-          scope: EARS_SCOPES.join(' '),
-        },
-      },
-      {
         type: 'oauth_authorization_code',
+        isRecommended: true,
         overrides: {
           // The Google endpoints are fixed server-side, so a connector created through the API
           // cannot send the client credentials or the authorization code to another host.
@@ -304,7 +273,6 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
         'Apply an action to a managed mobile device by its resourceId: block, wipe or account_wipe. A wipe cannot be undone, and a blocked device is unblocked only by approving it in the Google Admin console. Returns status requested.',
       input: ActionMobileDeviceInputSchema,
       handler: async (ctx, input: ActionMobileDeviceInput) => {
-        assertWriteCapableAuth(ctx, 'actionMobileDevice');
         const customerId = customerOrDefault(input.customerId);
         await googleRequest(ctx, {
           method: 'POST',
@@ -338,7 +306,6 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
     '',
     '### Gotchas',
     '- A 403 that is not a rate limit or quota error means the authorized administrator lacks the scope or admin privilege for that call; do not retry it.',
-    '- On a connector that uses Quick Connect (Elastic managed) authentication, `listUserTokens`, `listAppPasswords` and `listVerificationCodes` always fail because that authentication is read-only without the user security scope; use `listActivities` with applicationName token to review OAuth grants instead.',
     '- A device with status BLOCKED stays blocked until an administrator approves it again in the Google Admin console; no action here unblocks it.',
   ].join('\n'),
 
@@ -346,7 +313,7 @@ export const GoogleWorkspaceAdmin: ConnectorSpec = {
     // Must be true, or the "Test connector" button stays disabled in the UI.
     enabled: true,
     description:
-      'Reads one user of the account, which confirms the access token, the admin.directory.user scope (admin.directory.user.readonly with Quick Connect) and the administrator user-read privilege.',
+      'Reads one user of the account, which confirms the access token, the admin.directory.user scope and the administrator user-read privilege.',
     handler: async (ctx) => {
       const { data } = await googleRequest<unknown>(ctx, {
         method: 'GET',

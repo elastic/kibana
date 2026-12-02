@@ -12,7 +12,6 @@
 import type { ConnectorSpec } from '../../connector_spec';
 import {
   arrayField,
-  assertWriteCapableAuth,
   compactParams,
   directoryPath,
   GoogleWorkspaceApiError,
@@ -102,7 +101,6 @@ export const groupActions = {
       'Remove a user or group from a group, for example to strip access granted by a privileged group. Returns status removed.',
     input: RemoveGroupMemberInputSchema,
     handler: async (ctx, input: RemoveGroupMemberInput) => {
-      assertWriteCapableAuth(ctx, 'removeGroupMember');
       await googleRequest(ctx, {
         method: 'DELETE',
         path: directoryPath('groups', input.groupKey, 'members', input.memberKey),
@@ -118,7 +116,6 @@ export const groupActions = {
       'Add a user or group to a group with role MEMBER (default), MANAGER or OWNER, for example to place an account in an investigation group. Returns status added with the new member, or alreadyMember when the email is already a member: its existing role stays and requestedRole is not applied (id, role and type are then null; listGroupMembers shows the current role).',
     input: AddGroupMemberInputSchema,
     handler: async (ctx, input: AddGroupMemberInput) => {
-      assertWriteCapableAuth(ctx, 'addGroupMember');
       const role = input.role ?? 'MEMBER';
       try {
         const { data } = await googleRequest<GoogleRecord>(ctx, {
