@@ -110,6 +110,8 @@ export interface PrepareJobResults {
   report?: SavedReport;
   task?: ReportTaskParams;
   scheduledReport?: SavedObject<ScheduledReportType>;
+  /** Set when the report was not claimed because it has already completed or failed. */
+  isAlreadyFinished?: boolean;
 }
 
 interface PerformJobResults {
@@ -618,14 +620,20 @@ export abstract class RunReportTask<
             report: preparedReport,
             task,
             scheduledReport,
+            isAlreadyFinished,
           } = await this.prepareJob(taskInstance);
           jobId = jId;
           report = preparedReport;
 
           if (!report || !task) {
             this.opts.reporting.untrackReport(jobId);
+            const failedToClaimError = new Error(`Job ${jobId} could not be claimed. Exiting...`);
+            if (isAlreadyFinished) {
+              // Another run could only be rejected the same way, so the task ends here.
+              throwUnrecoverableError(failedToClaimError);
+            }
             // Throw so Task manager can clean up the failed task
-            throw new Error(`Job ${jobId} could not be claimed. Exiting...`);
+            throw failedToClaimError;
           }
 
           const { jobtype: jobType, attempts } = report;

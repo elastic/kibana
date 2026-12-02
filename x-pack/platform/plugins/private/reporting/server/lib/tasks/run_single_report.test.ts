@@ -529,7 +529,7 @@ describe('Run Single Report Task', () => {
   });
 
   it.each(['failed', 'completed'])(
-    'does not run a report again that is already %s',
+    'ends the task without running a report again that is already %s',
     async (status) => {
       const runTaskFn = jest.fn().mockResolvedValue({ content_type: 'application/pdf' });
       mockReporting.getExportTypesRegistry().register({
@@ -584,9 +584,11 @@ describe('Run Single Report Task', () => {
         } as unknown as RunContext)
         .run();
 
-      await expect(run).rejects.toThrowErrorMatchingInlineSnapshot(
-        `"Job test1 could not be claimed. Exiting..."`
-      );
+      const error = await run.catch((err: Error) => err);
+
+      expect(error).toMatchInlineSnapshot(`[Error: Job test1 could not be claimed. Exiting...]`);
+      // the task still has attempts left, and another run could only be rejected again
+      expect(isUnrecoverableError(error as Error)).toBe(true);
       expect(setReportClaimed).not.toHaveBeenCalled();
       expect(runTaskFn).not.toHaveBeenCalled();
       expect(logger.error).toHaveBeenCalledWith(
@@ -597,6 +599,35 @@ describe('Run Single Report Task', () => {
       );
     }
   );
+
+  it('retries the task when the report could not be claimed for another reason', async () => {
+    mockReporting.getStore = () =>
+      Promise.resolve({
+        findReportFromTask: jest.fn().mockRejectedValue(new Error('version conflict')),
+      } as unknown as ReportingStore);
+    const task = new RunSingleReportTask({
+      reporting: mockReporting,
+      config: configType,
+      logger,
+    });
+    await task.init(taskManagerMock.createStart());
+
+    const error = await task
+      .getTaskDefinition()
+      .createTaskRunner({
+        taskInstance: {
+          id: 'random-task-id',
+          attempts: 1,
+          params: { index: 'cool-reporting-index', id: 'test1', jobtype: 'test1', payload: {} },
+        },
+        fakeRequest: fakeRawRequest,
+      } as unknown as RunContext)
+      .run()
+      .catch((err: Error) => err);
+
+    expect(error).toMatchInlineSnapshot(`[Error: Job test1 could not be claimed. Exiting...]`);
+    expect(isUnrecoverableError(error as Error)).toBe(false);
+  });
 
   it.each([
     ['does not count the run after queuing for page-render-service', 1, 1, false],

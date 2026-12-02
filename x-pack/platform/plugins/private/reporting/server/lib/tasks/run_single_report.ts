@@ -16,6 +16,7 @@ import { REPORTING_EXECUTE_TYPE } from '.';
 import { SavedReport } from '../store';
 import type { ReportProcessingFields } from '../store/store';
 import { errorLogger } from './error_logger';
+import { ReportAlreadyFinishedError } from './report_already_finished_error';
 import type { PrepareJobResults } from './run_report';
 import { RunReportTask } from './run_report';
 import type { RenderRetryState } from './render_retry';
@@ -41,7 +42,9 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
     // A report is only saved as failed once it will not be attempted again. The task can still
     // run again if Kibana stopped before the task was removed, and must not repeat the export.
     if (report.status === 'completed' || report.status === 'failed') {
-      throw new Error(`Can not claim the report job: it is already ${report.status}!`);
+      throw new ReportAlreadyFinishedError(
+        `Can not claim the report job: it is already ${report.status}!`
+      );
     }
 
     const m = moment();
@@ -110,6 +113,10 @@ export class RunSingleReportTask extends RunReportTask<ReportTaskParams> {
       // error claiming report - log the error
       // could be version conflict, or too many attempts or no longer connected to ES
       errorLogger(this.logger, `Error in claiming ${jobId}`, failedToClaim);
+
+      if (failedToClaim instanceof ReportAlreadyFinishedError) {
+        return { jobId, isAlreadyFinished: true };
+      }
     }
 
     return { jobId, report, task };
