@@ -723,8 +723,32 @@ describe('Detection Coverage review', () => {
       expect(install.actionInput).toEqual({
         rule_id: '{{ steps.coverage_check.output.structured_output.rule_id }}',
         version: '${{ steps.coverage_check.output.structured_output.prebuilt_version }}',
+        type: expect.any(String),
       });
       expect(install.autoApprove).toBe(false);
+    });
+
+    // The install action reads the type to tell a rule hidden from the approver (machine
+    // learning) from one that is gone, so it is passed only when the lookup matched the rule.
+    it.each([
+      [
+        'the lookup matched the rule',
+        [{ rule_id: 'r1', type: 'machine_learning' }],
+        'machine_learning',
+      ],
+      ['the lookup matched another rule', [{ rule_id: 'other', type: 'query' }], ''],
+      ['the lookup found nothing', [], ''],
+    ])('passes the rule type to the install action when %s', (_scenario, rules, expected) => {
+      const { type } = inputsOf(stepByName('propose_install')).actionInput as { type: string };
+
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(type, {
+          steps: {
+            coverage_check: { output: { structured_output: { rule_id: 'r1' } } },
+            fetch_prebuilt_rule: { output: { rules } },
+          },
+        })
+      ).toBe(expected);
     });
 
     // The gate types actionInput as an object, so action-less proposals omit the keys

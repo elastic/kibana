@@ -366,9 +366,12 @@ describe('AlertZero action workflows', () => {
       expect(stepByName(yaml, name)?.with?.type).toBe(ACTION_NON_RETRYABLE_ERROR_TYPE);
     });
 
-    it.each(['fail_rule_lookup', 'fail_not_applied'])('leaves %s retryable', (name) => {
-      expect(stepByName(yaml, name)?.with).not.toHaveProperty('type');
-    });
+    it.each(['fail_rule_lookup', 'fail_not_visible', 'fail_not_applied'])(
+      'leaves %s retryable',
+      (name) => {
+        expect(stepByName(yaml, name)?.with).not.toHaveProperty('type');
+      }
+    );
 
     it('filters the installation review by the exact signature id', () => {
       const review = stepByName(yaml, 'review_rule');
@@ -391,39 +394,85 @@ describe('AlertZero action workflows', () => {
     };
 
     // Steps that run, in order, for each rule state found at approval time.
+    // An empty review is final only for a rule of a type that is never hidden from the
+    // approver. A machine learning rule, or a proposal that knows no type, stays retryable.
     it.each([
-      ['a rule still at the proposed version', notInstalled, latest(10), ['enable_installed_rule']],
+      [
+        'a rule still at the proposed version',
+        notInstalled,
+        latest(10),
+        undefined,
+        ['enable_installed_rule'],
+      ],
       [
         'a rule installed since',
         { output: { id: 'so', name: 'R' } },
         latest(10),
+        undefined,
         ['fail_already_installed'],
       ],
-      ['a rule with a newer version', notInstalled, latest(11), ['fail_version_changed']],
       [
-        'a review that matched another rule',
+        'a rule with a newer version',
+        notInstalled,
+        latest(11),
+        undefined,
+        ['fail_version_changed'],
+      ],
+      [
+        'a review that matched another rule, type unknown',
         notInstalled,
         latest(11, 'other'),
+        undefined,
+        ['fail_not_visible'],
+      ],
+      [
+        'a rule no longer in the package, type unknown',
+        notInstalled,
+        { output: { rules: [] } },
+        undefined,
+        ['fail_not_visible'],
+      ],
+      [
+        'a rule of a visible type that is gone',
+        notInstalled,
+        { output: { rules: [] } },
+        'query',
         ['fail_not_available'],
       ],
       [
-        'a rule no longer in the package',
+        'a machine learning rule the approver cannot see',
         notInstalled,
         { output: { rules: [] } },
-        ['fail_not_available'],
+        'machine_learning',
+        ['fail_not_visible'],
       ],
       [
         'a rule lookup that failed',
         { error: { message: 'HTTP 500: boom' } },
         latest(10),
+        undefined,
         ['fail_rule_lookup'],
       ],
-    ])('handles %s', (_scenario, find, review, steps) => {
+    ])('handles %s', (_scenario, find, review, type, steps) => {
       const context = {
         steps: { find_installed_rule: find, review_rule: review, ...landed },
-        inputs: { actionInput: { rule_id: 'r', version: 10 } },
+        inputs: { actionInput: { rule_id: 'r', version: 10, ...(type ? { type } : {}) } },
       };
       expect(traceSteps(yaml, context)).toEqual(steps);
+    });
+
+    it('tells the approver to check their privileges when a rule cannot be found', () => {
+      const fail = stepByName(yaml, 'fail_not_visible');
+
+      expect(
+        createWorkflowLiquidEngine().parseAndRenderSync(String(fail?.with?.message), {
+          inputs: { actionInput: { rule_id: 'r-1', version: 10 } },
+        })
+      ).toBe(
+        'The prebuilt rule r-1 could not be found to install. It may have been removed from the ' +
+          'prebuilt rules package, or you may not have the privileges to see it. Machine learning ' +
+          'rules need machine learning admin privileges.'
+      );
     });
 
     it('reports the installed saved-object id to the caller', () => {

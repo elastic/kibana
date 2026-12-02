@@ -760,6 +760,9 @@ steps:
                 actionInput:
                   rule_id: "{{ steps.coverage_check.output.structured_output.rule_id }}"
                   version: "${{ steps.coverage_check.output.structured_output.prebuilt_version }}"
+                  # Empty when the lookup failed or matched another rule. The action then
+                  # treats a rule it cannot find as possibly hidden from the approver.
+                  type: "{% if steps.fetch_prebuilt_rule.output.rules[0].rule_id == steps.coverage_check.output.structured_output.rule_id %}{{ steps.fetch_prebuilt_rule.output.rules[0].type }}{% endif %}"
                 impact: medium
                 confidence: medium
                 autoApprove: false
