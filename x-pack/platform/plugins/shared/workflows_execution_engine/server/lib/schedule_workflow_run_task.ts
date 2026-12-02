@@ -8,6 +8,7 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { TaskInstance, TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
+import { isClaimNudgeEnabled } from './ad_timing_nudge';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { StartWorkflowExecutionParams } from '../workflow_task_manager/types';
@@ -89,6 +90,20 @@ const markExecutionsFailed = async (
   );
 };
 
+const nudgeClaim = async (deps: ScheduleWorkflowRunTaskDeps, taskIds: string[]): Promise<void> => {
+  if (!isClaimNudgeEnabled()) {
+    return;
+  }
+  await Promise.all(
+    taskIds.map((id) =>
+      deps.taskManager
+        .runSoon(id, { requestImmediateClaim: true })
+        .then(() => deps.logger.debug(`[ad-timing] nudged claim for ${id}`))
+        .catch((e: Error) => deps.logger.debug(`[ad-timing] nudge failed for ${id}: ${e.message}`))
+    )
+  );
+};
+
 /** Schedules one workflow run task; if scheduling throws, marks its execution FAILED and rethrows. */
 export const scheduleRunTaskOrMarkFailed = async (
   deps: ScheduleWorkflowRunTaskDeps,
@@ -97,6 +112,7 @@ export const scheduleRunTaskOrMarkFailed = async (
 ): Promise<void> => {
   try {
     await deps.taskManager.schedule(taskInstance, { request, cloneApiKey: true });
+    await nudgeClaim(deps, [taskInstance.id]);
   } catch (error) {
     await markExecutionsFailed(
       deps,
@@ -120,6 +136,7 @@ export const bulkScheduleRunTasksOrMarkFailed = async (
   try {
     const scheduled = await taskManager.bulkSchedule(tasks, { request, cloneApiKey: true });
     const scheduledIds = new Set(scheduled.map(({ id }) => id));
+    await nudgeClaim(deps, [...scheduledIds]);
     unscheduled = tasks.filter(({ id }) => !scheduledIds.has(id));
     message = 'Task Manager did not schedule the workflow task.';
   } catch (error) {

@@ -32,6 +32,13 @@ import {
 import { getLlmType } from '../../lib/helpers/get_llm_type';
 import { setGraphCounterAttributes } from '../../lib/langchain/tracing/with_graph_node_span';
 import { throwIfErrorCountsExceeded } from './throw_if_error_counts_exceeded';
+import {
+  aliasAlertIds,
+  applyPromptVariant,
+  countOtherHexTokens,
+  readAdTimingVariant,
+  restoreAlertIdsWithStats,
+} from './ad_timing_variant'; // test build for security-team#20887, not for merge
 
 export interface InvokeAttackDiscoveryGraphWithAlertsParams {
   abortSignal?: AbortSignal;
@@ -186,6 +193,19 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
     }
   }
 
+  // test build for security-team#20887, not for merge: hard-wired timing levers
+  const adTimingVariant = readAdTimingVariant();
+  const aliased = adTimingVariant.shortIds ? aliasAlertIds(alertsForGraph) : undefined;
+  const docsForGraph = aliased?.alerts ?? alertsForGraph;
+  const variantPrompts = applyPromptVariant(prompts, adTimingVariant);
+  const promptsForGraph = variantPrompts.prompts;
+  logger.debug(
+    () =>
+      `[ad-timing] variant=${JSON.stringify(adTimingVariant)} applied=${JSON.stringify(
+        variantPrompts.applied
+      )} notApplied=${JSON.stringify(variantPrompts.notApplied)} aliases=${aliased?.aliasToToken.size ?? 0} prefix=${aliased?.prefix ?? ''} otherHexTokens=${aliased ? countOtherHexTokens(docsForGraph) : 0}`
+  );
+
   const graph = getDefaultAttackDiscoveryGraph({
     alertsIndexPattern,
     anonymizationFields,
@@ -197,7 +217,7 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
     onNewReplacements: (newReplacements) => {
       Object.assign(replacements, newReplacements);
     },
-    prompts,
+    prompts: promptsForGraph,
     replacements,
     size: sizeForGraph,
     start,
@@ -213,7 +233,7 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
 
   const promptWithAdditionalContext =
     additionalContext != null && additionalContext.length > 0
-      ? `${prompts.default}\n\nAdditional context:\n${additionalContext}`
+      ? `${promptsForGraph.default}\n\nAdditional context:\n${additionalContext}`
       : undefined;
 
   return withFullRetryLimitError(() =>
@@ -223,7 +243,7 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
       async (span) => {
         const graphResult: AttackDiscoveryGraphState = await graph.invoke(
           {
-            anonymizedDocuments: alertsForGraph,
+            anonymizedDocuments: docsForGraph,
             ...(promptWithAdditionalContext != null ? { prompt: promptWithAdditionalContext } : {}),
             replacements,
           },
@@ -263,9 +283,19 @@ export const invokeAttackDiscoveryGraphWithAlerts = async ({
           maxHallucinationFailures,
         });
 
+        const restoredResult = aliased
+          ? restoreAlertIdsWithStats(graphResult.insights, aliased.aliasToToken)
+          : undefined;
+        if (restoredResult != null) {
+          logger.debug(
+            () => `[ad-timing] alias restore stats=${JSON.stringify(restoredResult.stats)}`
+          );
+        }
+        const restoredDiscoveries = restoredResult ? restoredResult.insights : graphResult.insights;
+
         return {
           alertsContextCount: graphResult.anonymizedDocuments.length,
-          discoveries: graphResult.insights,
+          discoveries: restoredDiscoveries,
           generationAttempts,
           hallucinationFailures,
           replacements: graphResult.replacements,

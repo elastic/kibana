@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+// the timing levers are hard-wired on in this test build; these tests cover the default behavior
+jest.mock('../../graphs/ad_timing_variant', () => ({
+  ...jest.requireActual('../../graphs/ad_timing_variant'),
+  readAdTimingVariant: () => ({}),
+}));
+
 import { httpServerMock } from '@kbn/core/server/mocks';
 
 import type { Logger } from '@kbn/core/server';
