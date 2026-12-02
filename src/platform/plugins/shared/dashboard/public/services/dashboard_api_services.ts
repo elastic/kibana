@@ -11,7 +11,8 @@ import {
   type DashboardBackupService,
   createDashboardBackupService,
 } from './dashboard_backup_service';
-import { spacesService } from './kibana_services';
+import { getReplayCacheAssetId } from '../dashboard_api/search_sessions/get_replay_cache_asset_id';
+import { dataService, spacesService } from './kibana_services';
 
 let backupService: DashboardBackupService | undefined;
 let servicesAvailablePromise: Promise<undefined> | undefined;
@@ -31,7 +32,11 @@ export const initializeDashboardApiServices = async () => {
   if (backupService) return;
   if (servicesAvailablePromise) return servicesAvailablePromise;
   servicesAvailablePromise = (async () => {
-    backupService = await createDashboardBackupService(spacesService);
+    backupService = await createDashboardBackupService(spacesService, (dashboardId) =>
+      // Clearing a dashboard's backup also drops its cached search session, so reopening it
+      // loads fresh instead of replaying a session registered for the discarded state.
+      dataService.replayCache.delete(getReplayCacheAssetId(dashboardId))
+    );
   })();
   return servicesAvailablePromise;
 };

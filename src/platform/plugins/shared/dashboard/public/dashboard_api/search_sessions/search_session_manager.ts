@@ -14,12 +14,10 @@ import type { EmbeddablePackageState } from '@kbn/embeddable-plugin/public';
 import type { TimeRange } from '@kbn/es-query';
 
 import { getDashboardBackupService } from '../../services/dashboard_api_services';
-import {
-  DASHBOARD_PANELS_UNSAVED_ID,
-  getReplayCacheAssetId,
-} from '../../services/dashboard_backup_service';
+import { DASHBOARD_PANELS_UNSAVED_ID } from '../../services/dashboard_backup_service';
 import { dataService } from '../../services/kibana_services';
 import type { DashboardApi, DashboardCreationOptions, DashboardInternalApi } from '../types';
+import { getReplayCacheAssetId } from './get_replay_cache_asset_id';
 import { getReplayCacheContextKey } from './get_replay_cache_context_key';
 import { startDashboardSearchSessionIntegration } from './start_dashboard_search_session_integration';
 
