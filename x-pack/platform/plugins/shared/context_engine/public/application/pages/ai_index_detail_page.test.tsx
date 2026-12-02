@@ -134,7 +134,7 @@ const sessionMemoryResult = (overrides: Record<string, unknown> = {}) => ({
   refetch: mockRefetchSessionMemory,
   ...overrides,
 });
-const mockUseSessionMemoryExists = jest.fn(() => sessionMemoryResult());
+const mockUseSessionMemoryExists = jest.fn();
 jest.mock('../hooks/use_session_memory_exists', () => ({
   useSessionMemoryExists: (...args: unknown[]) => mockUseSessionMemoryExists(...args),
 }));
