@@ -212,28 +212,37 @@ export const createEventUrlNeutralizer = ({
     );
   };
 
-  const visitString = (parent: Payload, key: string, value: string): string => {
-    if (URL_KEYS.has(key) || (key === 'fontSource' && parent.buffer !== true)) {
-      return allowance.isAllowedImageUrl(value) ? value : NEUTRALIZED_URL;
-    }
-    if (CSS_KEYS.has(key) || (key === 'value' && typeof parent.property === 'string')) {
-      return neutralizeCss(value, allowance);
-    }
-    return value;
-  };
+  /** A style declaration names its property; `value` is its CSS whatever the property holds. */
+  const isCssKey = (parent: Payload, key: string): boolean =>
+    CSS_KEYS.has(key) ||
+    (key === 'value' && Object.prototype.hasOwnProperty.call(parent, 'property'));
 
-  /**
-   * rrweb hands these keys to a DOM API that turns any value into text, so a value that is not text
-   * is replaced as well; `["https://evil.example"]` reads as that address.
-   */
   const isUrlKey = (parent: Payload, key: string): boolean =>
     URL_KEYS.has(key) || (key === 'fontSource' && parent.buffer !== true);
 
+  const visitString = (parent: Payload, key: string, value: string): string => {
+    if (isUrlKey(parent, key)) {
+      return allowance.isAllowedImageUrl(value) ? value : NEUTRALIZED_URL;
+    }
+    return isCssKey(parent, key) ? neutralizeCss(value, allowance) : value;
+  };
+
+  /**
+   * rrweb hands URL and CSS keys to DOM APIs that turn any value into text, so a value that is not
+   * text is replaced as well; `["https://evil.example"]` reads as that address. `null` stays: it
+   * reads as "null", and a declaration that removes a property carries it.
+   */
   const visitEntry = (parent: Payload, key: string, entry: unknown): unknown => {
     if (typeof entry === 'string') {
       return visitString(parent, key, entry);
     }
-    return isUrlKey(parent, key) && entry !== undefined ? NEUTRALIZED_URL : visitStructure(entry);
+    if (entry === undefined) {
+      return visitStructure(entry);
+    }
+    if (isUrlKey(parent, key)) {
+      return NEUTRALIZED_URL;
+    }
+    return isCssKey(parent, key) && entry !== null ? '' : visitStructure(entry);
   };
 
   /**

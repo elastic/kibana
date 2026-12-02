@@ -219,6 +219,69 @@ describe('createEventUrlNeutralizer', () => {
 
       expect(serialize(result)).not.toContain('evil.example');
     });
+
+    describe('CSS values that are not text', () => {
+      const hostile = `@import url(${EVIL}); .a{background:url(${EVIL})}`;
+      const neutralize = (data: unknown) =>
+        neutralizer()(toReplayEvent({ type: 3, timestamp: T0, data }));
+
+      it.each([
+        ['a rule in a list', { source: 8, id: 10, adds: [{ rule: [hostile], index: 0 }] }],
+        ['a rule in nested lists', { source: 8, id: 10, adds: [{ rule: [[hostile]], index: 0 }] }],
+        [
+          'a rule in an object',
+          { source: 8, id: 10, adds: [{ rule: { toString: hostile }, index: 0 }] },
+        ],
+        ['a replace in a list', { source: 8, id: 10, replace: [hostile] }],
+        ['a replaceSync in a list', { source: 8, id: 10, replaceSync: [hostile] }],
+        ['a cssText in a list', { source: 8, id: 10, cssText: [hostile] }],
+        [
+          'a declaration value in a list',
+          { source: 13, id: 10, index: [0], set: { property: 'background', value: [hostile] } },
+        ],
+        [
+          'a rule of an adopted stylesheet in a list',
+          {
+            source: 15,
+            id: 10,
+            styleIds: [1],
+            styles: [{ styleId: 1, rules: [{ rule: [hostile], index: 0 }] }],
+          },
+        ],
+      ])('replaces %s', (_name, data) => {
+        expect(serialize(neutralize(data))).not.toContain('evil.example');
+      });
+
+      it.each([5, null, undefined, ['background'], { name: 'background' }])(
+        'reads the value of a declaration as CSS when its property is %p',
+        (property) => {
+          const result = neutralize({
+            source: 13,
+            id: 10,
+            index: [0],
+            set: { property, value: `url(${EVIL})` },
+          });
+
+          expect(serialize(result)).not.toContain('evil.example');
+        }
+      );
+
+      it('keeps the null that removes a declaration, and plain rules, by reference', () => {
+        const removal = toReplayEvent({
+          type: 3,
+          timestamp: T0,
+          data: { source: 13, id: 10, index: [0], set: { property: 'color', value: null } },
+        });
+        const plain = toReplayEvent({
+          type: 3,
+          timestamp: T0,
+          data: { source: 8, id: 10, adds: [{ rule: '.a{color:red}', index: 0 }] },
+        });
+
+        expect(neutralizer()(removal)).toBe(removal);
+        expect(neutralizer()(plain)).toBe(plain);
+      });
+    });
   });
 
   describe('incremental events', () => {
