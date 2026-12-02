@@ -102,7 +102,7 @@ export interface InventoryType {
   /**
    * Columns visible by default, in display order; absent shows every column. The first one leads
    * the row and names the entity, and the app falls back to the first non-null identity field when
-   * it is empty. The app does not read it yet.
+   * it is empty.
    */
   defaultColumns?: string[];
 }
