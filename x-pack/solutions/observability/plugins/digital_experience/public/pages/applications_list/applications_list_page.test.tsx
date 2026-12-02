@@ -16,7 +16,7 @@ import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { useDigitalExperienceRouter } from '../../hooks/use_digital_experience_router';
-import { digitalExperienceRouter } from '../../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../../route_definitions';
 import type {
   ApplicationSummary,
   ApplicationType,

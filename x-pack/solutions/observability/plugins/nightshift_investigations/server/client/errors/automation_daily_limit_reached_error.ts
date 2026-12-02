@@ -5,9 +5,14 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 export class AutomationDailyLimitReachedError extends Error {
   constructor(public readonly limit: number | undefined) {
-    super('The automation daily dispatch limit has been reached');
+    super(
+      i18n.translate('xpack.nightshiftInvestigations.errors.automationDailyLimitReached', {
+        defaultMessage: 'The automation daily dispatch limit has been reached',
+      })
+    );
     this.name = 'AutomationDailyLimitReachedError';
   }
 }

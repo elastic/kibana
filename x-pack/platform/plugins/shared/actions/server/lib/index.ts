@@ -33,6 +33,7 @@ export {
   isHttpRequestExecutionSource,
   asNotificationExecutionSource,
   asAgentBuilderExecutionSource,
+  asWorkflowExecutionSource,
   isNotificationExecutionSource,
   ActionExecutionSourceType,
   NOTIFICATIONS_REQUESTER_ID,
