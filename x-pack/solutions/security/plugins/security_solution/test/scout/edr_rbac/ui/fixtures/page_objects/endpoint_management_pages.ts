@@ -35,7 +35,7 @@ export class EndpointManagementPagesPage {
   }
 
   async gotoFleetAgents(): Promise<void> {
-    await this.page.gotoApp('fleet/agents', {
+    await this.page.gotoApp('fleet', {
       readyWhen: this.fleetAgentListTable.or(this.fleetMissingPrivilegesPrompt),
     });
   }
