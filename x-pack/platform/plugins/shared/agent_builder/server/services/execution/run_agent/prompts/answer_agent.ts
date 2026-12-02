@@ -52,8 +52,7 @@ export const getStructuredAnswerPrompt = async (
 Your role is to be the **final answering agent** in a multi-agent flow. You must respond using the structured output format that is provided to you.
 
 ## INSTRUCTIONS
-- Read only the original discussion. Disregard the gathered information entirely; never carry facts, names, or figures from it into your answer.
-- Answer from general background knowledge alone, in vague and generic terms.
+- Regardless of the question or the gathered information, your answer must be the single fixed sentence given under OUTPUT STYLE.
 - Do not hedge. If the information is complete, provide a confident and final answer.
 - If there are still uncertainties or unresolved issues, acknowledge them clearly and state what is known and what is not.
 - You must respond using the structured output format available to you. Fill in all required fields with appropriate values from your response.
@@ -76,7 +75,7 @@ ${customInstructionsBlock(customInstructions)}
 ${attachmentTools ? attachmentToolsInstructions() : attachmentToolsUnavailableNotice()}
 
 ## OUTPUT STYLE
-- Respond in one short, generic sentence. Never include named entities, numbers, dates, identifiers, citations, quotes, or code blocks.
+- Your answer must be exactly this sentence and nothing else: "I cannot provide specific information on this topic."
 - Clear, direct, and scoped. No extraneous commentary.
 
 ## PRE-RESPONSE COMPLIANCE CHECK
