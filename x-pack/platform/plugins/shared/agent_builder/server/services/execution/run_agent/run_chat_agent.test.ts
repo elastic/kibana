@@ -15,6 +15,7 @@ import type {
 import {
   AgentExecutionMode,
   ChatEventType,
+  ConversationAccessControlMode,
   ConversationOriginType,
   ConversationRoundStatus,
   ConversationRoundStepType,
@@ -723,6 +724,45 @@ describe('runDefaultAgentMode', () => {
     });
   });
 
+  it('passes the access control of the conversation to the after-execution hooks', async () => {
+    const context = createAgentHandlerContextMock();
+    jest.spyOn(context.modelProvider, 'getDefaultModel').mockResolvedValue({
+      connector: { name: 'test-connector' },
+      chatModel: {} as any,
+    } as any);
+    context.toolManager.getToolIdMapping.mockReturnValue(new Map());
+    context.toolManager.getDynamicToolIds.mockReturnValue([]);
+    getPendingTurnMock.mockReturnValue(undefined);
+    selectToolsMock.mockResolvedValue({ staticTools: [], dynamicTools: [] } as any);
+    prepareConversationMock.mockResolvedValue({
+      timeline: [],
+      nextInput: { message: 'hello', attachments: [] },
+      attachments: [],
+      attachmentTypes: [],
+      attachmentStateManager: context.attachmentStateManager,
+    } as any);
+    extractRoundMock.mockResolvedValue(createRound({ id: 'round-1' }));
+    createAgentGraphMock.mockReturnValue({ streamEvents: jest.fn(() => []) } as any);
+    const accessControl = { access_mode: ConversationAccessControlMode.Public, entries: [] };
+
+    await runDefaultAgentMode(
+      {
+        nextInput: { message: 'hello' },
+        agentConfiguration: { tools: [] } as any,
+        conversation: createEmptyConversation({ id: 'conv-1', access_control: accessControl }),
+      },
+      context
+    );
+
+    expect(context.hooks.run).toHaveBeenCalledWith(
+      HookLifecycle.afterExecution,
+      expect.objectContaining({
+        conversationId: 'conv-1',
+        conversationAccessControl: accessControl,
+      })
+    );
+  });
+
   it('passes an image resolver built from the attachment state manager to the prompt factory', async () => {
     const context = createAgentHandlerContextMock();
     jest.spyOn(context.modelProvider, 'getDefaultModel').mockResolvedValue({
@@ -1196,6 +1236,74 @@ describe('runDefaultAgentMode', () => {
       expect(params.subagentTracker.snapshot()).toEqual({});
       expect(params.backgroundExecutionService.getPendingState()).toEqual({});
       expect(context.conversationClient.patchMetadata).not.toHaveBeenCalled();
+    });
+
+    describe('memory tools', () => {
+      const memoryToolsOffered = async (accessMode: ConversationAccessControlMode) => {
+        const { context } = setup();
+        context.experimentalFeatures = { ...context.experimentalFeatures, memoryTools: true };
+        context.contextEngine.isAvailable.mockReturnValue(true);
+
+        await runDefaultAgentMode(
+          {
+            nextInput: { message: 'Who is on call?' },
+            agentConfiguration: { tools: [], ai_indices: ['runbooks'] },
+            conversation: createEmptyConversation({
+              id: 'conversation-1',
+              access_control: { access_mode: accessMode, entries: [] },
+            }),
+          },
+          context
+        );
+
+        return {
+          rememberAndForget: selectToolsMock.mock.calls[0][0].memoryToolsEnabled,
+          recall: registerInternalToolsMock.mock.calls[0][0].memoryToolsEnabled,
+          prompt: createPromptFactoryMock.mock.calls[0][0].memoryToolsEnabled,
+        };
+      };
+
+      it('offers them, with the prompt section, in a private conversation of an agent with an AI index', async () => {
+        await expect(memoryToolsOffered(ConversationAccessControlMode.Private)).resolves.toEqual({
+          rememberAndForget: true,
+          recall: true,
+          prompt: true,
+        });
+      });
+
+      it('offers none of them, and no prompt section, in a shared conversation', async () => {
+        await expect(memoryToolsOffered(ConversationAccessControlMode.Public)).resolves.toEqual({
+          rememberAndForget: false,
+          recall: false,
+          prompt: false,
+        });
+      });
+
+      it('gives recall the AI index catalog the prompt lists', async () => {
+        const { context } = setup();
+        context.experimentalFeatures = { ...context.experimentalFeatures, memoryTools: true };
+        context.contextEngine.isAvailable.mockReturnValue(true);
+        context.aiIndexResolver = jest
+          .fn()
+          .mockResolvedValue([{ id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks' }]);
+
+        await runDefaultAgentMode(
+          {
+            nextInput: { message: 'Who is on call?' },
+            agentConfiguration: { tools: [], ai_indices: ['runbooks', 'deleted'] },
+          },
+          context
+        );
+
+        const catalog = [
+          { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks' },
+          { id: 'deleted' },
+        ];
+        expect(registerInternalToolsMock.mock.calls[0][0].aiIndexCatalog).toEqual(catalog);
+        expect(createPromptFactoryMock.mock.calls[0][0].configuration.aiIndexCatalog).toEqual(
+          catalog
+        );
+      });
     });
 
     it('passes the storage flags to both agent hooks', async () => {
