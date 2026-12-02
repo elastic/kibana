@@ -30,6 +30,15 @@ export const MAX_FIRST_PROMPT_LENGTH = 2000;
 export type SessionSource = 'endpoint' | 'claude_code' | 'cursor';
 
 /** The field that holds the vendor's session ID, as the vendor gives it, with no prefix. */
+/** The domain of an email address, lower-cased. Absent when there is no address or no domain. */
+export const getEmailDomain = (email: string | undefined): string | undefined => {
+  const domain = email
+    ?.slice(email.lastIndexOf('@') + 1)
+    .trim()
+    .toLowerCase();
+  return email?.includes('@') && domain ? domain : undefined;
+};
+
 export const SESSION_ID_FIELD = 'ai_agent_session.id';
 /** The field that holds which sources saw the session. */
 export const SESSION_SOURCES_FIELD = 'ai_agent_session.sources';
@@ -79,6 +88,8 @@ export interface AiAgentSessionSummary {
     readonly command_names: readonly string[];
     /** The account email as a source reported it. Absent when none did. */
     readonly requester_email?: string;
+    /** The lower-cased part of the requester's email after the `@`, so a list of company domains can be matched exactly. */
+    readonly requester_domain?: string;
     /** The first prompt, cut at 2,000 characters. Absent when the vendor didn't send prompt text. */
     readonly first_prompt?: string;
     /** Model requests the vendor's telemetry reported. */
@@ -126,6 +137,7 @@ export const AI_AGENT_SESSION_MAPPINGS = {
         commands: { type: 'integer' },
         command_names: { type: 'keyword' },
         requester_email: { type: 'keyword' },
+        requester_domain: { type: 'keyword' },
         first_prompt: { type: 'keyword', ignore_above: MAX_FIRST_PROMPT_LENGTH + 100 },
         requests: { type: 'integer' },
         files_outside_working_directory: { type: 'integer' },

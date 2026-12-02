@@ -44,6 +44,17 @@ describe('the requester of an AI agent alert', () => {
     expect(getAiAgentRequesterEuidFromAlert(defendAlert(aiAgent))).toBeUndefined();
   });
 
+  it('reads the tool and the email from a session summary too, so an alert on a summary reaches the person', () => {
+    const summaryAlert = createAlert('s', {
+      gen_ai: { agent: { name: 'cursor' } },
+      ai_agent_session: { requester_email: 'Avery@Example.org' },
+    });
+    expect(getAiAgentRequesterEuidFromAlert(summaryAlert)).toBe('user:avery@example.org@cursor');
+    expect(
+      getAiAgentRequesterEuidFromAlert(createAlert('n', { gen_ai: { agent: { name: 'cursor' } } }))
+    ).toBeUndefined();
+  });
+
   it('stamps the alert with the account whether or not the account is in the store, and leaves its OS user alone', async () => {
     const event = defendAlert({ name: 'claude_code', email: 'avery@example.org' });
     const listEntities = jest.fn().mockResolvedValue({ entities: [], fields: [] });

@@ -107,15 +107,20 @@ export const getAiAgentEuidFromAlert = <T extends DetectionAlertLatest>(
 
 /**
  * The user ID of the account an AI agent works for, from the alert itself. A Defend alert carries the
- * account email and the tool on `process.ai_agent`, and the user definition makes the ID from them
+ * account email and the tool on `process.ai_agent` (an alert from a session summary has them as
+ * `ai_agent_session.requester_email` and `gen_ai.agent.name`), and the user definition makes the ID from them
  * as it does for the vendor's own documents: the tool is the namespace and the email is lower-cased.
  * An alert with no email, or from a tool whose vendor reports no account, has none.
  */
 export const getAiAgentRequesterEuidFromAlert = <T extends DetectionAlertLatest>(
   event: EventsForEnrichment<T>
 ): string | undefined => {
-  const tool = getEventValue(event, 'process.ai_agent.name');
-  const email = getEventValue(event, 'process.ai_agent.email');
+  // An alert from a session summary names them on the summary's own fields.
+  const tool =
+    getEventValue(event, 'process.ai_agent.name') ?? getEventValue(event, 'gen_ai.agent.name');
+  const email =
+    getEventValue(event, 'process.ai_agent.email') ??
+    getEventValue(event, 'ai_agent_session.requester_email');
   if (!email || !tool || !(VENDOR_ACCOUNT_NAMESPACES as readonly string[]).includes(tool)) {
     return undefined;
   }

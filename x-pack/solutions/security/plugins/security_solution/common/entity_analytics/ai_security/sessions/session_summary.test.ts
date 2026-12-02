@@ -7,6 +7,7 @@
 
 import {
   buildSessionIdFields,
+  getEmailDomain,
   getSessionDocId,
   getSessionId,
   type AiAgentSessionSummary,
@@ -42,5 +43,15 @@ describe('the session summary ID', () => {
   it('makes a document ID from the tool and the session ID, or the launch process without one', () => {
     expect(getSessionDocId(summary('3f6c1c1e', 'root-1'))).toBe('claude_code:3f6c1c1e');
     expect(getSessionDocId(summary(undefined, 'root-1'))).toBe('claude_code:root-1');
+  });
+});
+
+describe('the requester domain', () => {
+  it('is the lower-cased part after the @, and absent without an address', () => {
+    expect(getEmailDomain('Avery.Quinn@Example.ORG')).toBe('example.org');
+    expect(getEmailDomain('shyanne@example.net')).toBe('example.net');
+    expect(getEmailDomain(undefined)).toBeUndefined();
+    expect(getEmailDomain('no-at-sign')).toBeUndefined();
+    expect(getEmailDomain('trailing@')).toBeUndefined();
   });
 });

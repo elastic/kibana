@@ -202,6 +202,7 @@ describe('what the summary holds for the row and the header', () => {
   it('holds the requester, the first prompt cut at 2,000 characters, the models and the token totals', () => {
     const [doc] = computeTelemetrySessions(claudeCodeAdapter, ['s1'], events([]));
     expect(doc.ai_agent_session.requester_email).toBe('avery@example.org');
+    expect(doc.ai_agent_session.requester_domain).toBe('example.org');
     expect(doc.ai_agent_session.first_prompt).toHaveLength(2000);
     expect(doc.ai_agent_session.requests).toBe(2);
     expect(doc.gen_ai.request).toEqual({ model: ['claude-sonnet-5-5'] });
@@ -290,6 +291,7 @@ describe('computeTelemetrySessions', () => {
     expect(getSessionId(doc)).toBe('s1');
     expect(doc.gen_ai.agent).toEqual({ name: 'claude_code' });
     expect(doc.ai_agent_session).not.toHaveProperty('requester_email');
+    expect(doc.ai_agent_session).not.toHaveProperty('requester_domain');
     expect(doc.ai_agent_session.first_prompt).toBe('Summarise the open issues');
     expect(getSessionDocId(doc)).toBe('claude_code:s1');
   });

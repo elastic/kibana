@@ -14,6 +14,7 @@ import type { ProcessRecord, TimeWindow } from '../activity/types';
 import type { TelemetryEvent, TelemetrySummary, VendorAdapter } from './adapters';
 import {
   buildSessionIdFields,
+  getEmailDomain,
   MAX_COMMAND_NAMES,
   MAX_FIRST_PROMPT_LENGTH,
   type AiAgentSessionSummary,
@@ -59,6 +60,15 @@ const distinctCount = (names: readonly string[]): { names: string[]; count: numb
       .map(([name]) => name)
       .slice(0, MAX_COMMAND_NAMES),
     count: names.length,
+  };
+};
+
+/** The requester's email and its domain, left off together when no source reported an email. */
+const requesterFields = (email: string | undefined) => {
+  const domain = getEmailDomain(email);
+  return {
+    ...(email && { requester_email: email }),
+    ...(domain && { requester_domain: domain }),
   };
 };
 
@@ -241,7 +251,7 @@ export const computeInstallSessions = ({
         tool_calls: summary.toolCalls,
         commands: count,
         command_names: names,
-        ...(email && { requester_email: email }),
+        ...requesterFields(email),
         ...facts.session,
         ...(reach && {
           // Without a working directory there is no "outside", so the count is left off.
@@ -295,7 +305,7 @@ export const computeTelemetrySessions = (
           tool_calls: summary.toolCalls,
           commands: count,
           command_names: names,
-          ...(email && { requester_email: email }),
+          ...requesterFields(email),
           ...facts.session,
         },
       },
