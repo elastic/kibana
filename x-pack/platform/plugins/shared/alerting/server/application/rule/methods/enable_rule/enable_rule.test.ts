@@ -286,7 +286,9 @@ describe('enable()', () => {
       },
       { id: '1', overwrite: true, version: '123', references: [] }
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('enables a rule that does not have an apiKey', async () => {
@@ -350,7 +352,9 @@ describe('enable()', () => {
       },
       { id: '1', overwrite: true, version: '123', references: [] }
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('does not leak stale uiamApiKey when enabling a rule without API key', async () => {
@@ -436,7 +440,9 @@ describe('enable()', () => {
     expect(rulesClientParams.getProfileUid).not.toHaveBeenCalled();
     expect(rulesClientParams.createAPIKey).not.toHaveBeenCalled();
     expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('sets API key when createAPIKey returns one', async () => {
@@ -486,7 +492,9 @@ describe('enable()', () => {
       },
       { id: '1', overwrite: true, version: '123', references: [] }
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('throws an error if API key creation throws', async () => {
@@ -519,7 +527,9 @@ describe('enable()', () => {
     expect(rulesClientParams.logger.error).toHaveBeenCalledWith(
       'enable(): Failed to load API key of alert 1: Fail'
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('throws error when failing to load the saved object using SOC', async () => {
@@ -678,7 +688,9 @@ describe('enable()', () => {
       }
     );
     expect(unsecuredSavedObjectsClient.create).toHaveBeenCalled();
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('throws error when enabling task fails', async () => {

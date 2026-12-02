@@ -47,6 +47,14 @@ import {
   type ClaimNudgeSource,
 } from './otel/claim_nudge_telemetry';
 
+export interface BulkEnableOptions extends ApiKeyOptions {
+  /**
+   * When true, tasks with an rrule schedule run at their next occurrence (like newly scheduled
+   * tasks) instead of following `runSoon`
+   */
+  runRruleAtNextOccurrence?: boolean;
+}
+
 const scheduleOptionsToStoreApiKeyOptions = (
   options?: ScheduleOptions
 ): ApiKeyOptions | undefined => {
@@ -301,19 +309,19 @@ export class TaskScheduling {
     });
   }
 
-  public async bulkEnable(taskIds: string[], runSoon: boolean = true, options?: ApiKeyOptions) {
+  public async bulkEnable(taskIds: string[], runSoon: boolean = true, options?: BulkEnableOptions) {
+    const { runRruleAtNextOccurrence, ...storeOptions } = options ?? {};
     return await retryableBulkUpdate({
       taskIds,
       store: this.store,
       getTasks: async (ids) => await this.bulkGetTasksHelper(ids),
       filter: (task) => !task.enabled,
       map: (task, i, arr) => {
+        if (runRruleAtNextOccurrence && task.schedule?.rrule) {
+          const runAt = this.getRruleFirstRunAt(task);
+          return { ...task, enabled: true, runAt, scheduledAt: runAt };
+        }
         if (runSoon) {
-          // An rrule with a fixed time waits for its next occurrence, like a newly scheduled task
-          if (task.schedule?.rrule) {
-            const runAt = this.getRruleFirstRunAt(task);
-            return { ...task, enabled: true, runAt, scheduledAt: runAt };
-          }
           // Run now if there is only a single task.
           // Otherwise add jitter to avoid them firing together.
           return arr.length === 1
@@ -323,7 +331,7 @@ export class TaskScheduling {
         return { ...task, enabled: true };
       },
       validate: false,
-      options,
+      options: options && storeOptions,
     });
   }
 

@@ -526,7 +526,9 @@ export const tryToEnableTasks = async ({
     try {
       const resultFromEnablingTasks = await withSpan(
         { name: 'taskManager.bulkEnable', type: 'rules' },
-        async () => taskManager.bulkEnable(taskIdsToEnable)
+        // An rrule with a fixed time waits for its next occurrence
+        async () =>
+          taskManager.bulkEnable(taskIdsToEnable, true, { runRruleAtNextOccurrence: true })
       );
       resultFromEnablingTasks?.errors?.forEach((error) => {
         taskIdsFailedToBeEnabled.push(error.id);

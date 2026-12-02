@@ -282,7 +282,9 @@ async function enableWithOCC(context: RulesClientContext, params: EnableRulePara
       scheduledTaskId: scheduledTask.id,
     });
   } else {
-    // Task exists so set enabled to true
-    await context.taskManager.bulkEnable([attributes.scheduledTaskId!]);
+    // Task exists so set enabled to true. An rrule with a fixed time waits for its next occurrence
+    await context.taskManager.bulkEnable([attributes.scheduledTaskId!], true, {
+      runRruleAtNextOccurrence: true,
+    });
   }
 }
