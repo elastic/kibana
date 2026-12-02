@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import styled from 'styled-components';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -83,6 +83,17 @@ export const AgentPolicySelection: React.FC<Props> = (props) => {
     const option = policyOptions.find((opt) => opt.value === selectedPolicyId);
     return option ? [option] : [];
   }, [selectedPolicyId, policyOptions]);
+
+  const hasSelectedOption = selectedOptions.length > 0;
+  const onKeyChange = props.withKeySelection ? props.onKeyChange : undefined;
+  const selectedApiKeyId = props.withKeySelection ? props.selectedApiKeyId : undefined;
+
+  // The key settings are hidden without a listed policy, so clear the previous policy's key here.
+  useEffect(() => {
+    if (!hasSelectedOption && selectedApiKeyId) {
+      onKeyChange?.(undefined);
+    }
+  }, [hasSelectedOption, selectedApiKeyId, onKeyChange]);
 
   return (
     <>

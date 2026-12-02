@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import React from 'react';
-import { act, waitFor } from '@testing-library/react';
+import React, { useState } from 'react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import type { TestRenderer } from '../../mock';
 import { createFleetTestRendererMock } from '../../mock';
@@ -122,6 +122,42 @@ describe('AgentPolicySelection enrollment token settings', () => {
     expect(result.queryByText('Authentication settings')).toBeNull();
     expect(result.queryByText(noTokensTitle)).toBeNull();
     expect(mockSendGetEnrollmentAPIKeys).not.toHaveBeenCalled();
+  });
+
+  it('clears the enrollment token when the selected policy changes to one that is not listed', async () => {
+    mockSendGetEnrollmentAPIKeys.mockResolvedValue({
+      data: { items: [{ id: 'key-1', policy_id: 'policy-1', active: true }] },
+    });
+
+    const SelectionWithState = () => {
+      const [selectedPolicyId, setSelectedPolicyId] = useState<string | undefined>('policy-1');
+      const [selectedApiKeyId, setSelectedApiKeyId] = useState<string | undefined>();
+      return (
+        <>
+          <button onClick={() => setSelectedPolicyId('policy-in-another-space')}>
+            Select unlisted policy
+          </button>
+          <span data-test-subj="selectedApiKeyId">{selectedApiKeyId ?? 'none'}</span>
+          <AgentPolicySelection
+            setSelectedPolicyId={setSelectedPolicyId}
+            selectedPolicyId={selectedPolicyId}
+            agentPolicies={agentPolicies}
+            withKeySelection
+            selectedApiKeyId={selectedApiKeyId}
+            onKeyChange={setSelectedApiKeyId}
+            excludeFleetServer
+            onClickCreatePolicy={jest.fn()}
+          />
+        </>
+      );
+    };
+
+    const result = createFleetTestRendererMock().render(<SelectionWithState />);
+    await waitFor(() => expect(result.getByTestId('selectedApiKeyId')).toHaveTextContent('key-1'));
+
+    fireEvent.click(result.getByText('Select unlisted policy'));
+
+    await waitFor(() => expect(result.getByTestId('selectedApiKeyId')).toHaveTextContent('none'));
   });
 
   it('does not warn when no policy is selected', () => {
