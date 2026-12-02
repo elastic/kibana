@@ -990,11 +990,54 @@ const canConnectSourceToPipeline = (unit: Unit, sourceId: string, pipelineId: st
 };
 
 /**
+ * Orders `ids` so each pipeline comes after every pipeline in `ids` that
+ * delegates to it, since a child's signals depend on its refreshed parents.
+ */
+const parentsFirst = (pipelines: readonly UnitPipeline[], pipelineId: string): string[] => {
+  const ids = new Set([pipelineId, ...delegatedFrom(pipelines, [pipelineId])]);
+  const idList = [...ids];
+
+  const pendingParents = new Map(
+    idList.map((id) => [
+      id,
+      new Set(
+        delegatingRules(pipelines, id)
+          .map(({ pipeline }) => pipeline.id)
+          .filter((parentId) => parentId !== id && ids.has(parentId))
+      ),
+    ])
+  );
+
+  const ordered: string[] = [];
+  let ready = idList.filter((id) => pendingParents.get(id)!.size === 0);
+
+  while (ready.length > 0) {
+    const next: string[] = [];
+
+    for (const id of ready) {
+      ordered.push(id);
+      pendingParents.delete(id);
+      pendingParents.forEach((parents, pending) => {
+        parents.delete(id);
+
+        if (parents.size === 0) {
+          next.push(pending);
+        }
+      });
+    }
+
+    ready = next;
+  }
+
+  return [...ordered, ...pendingParents.keys()];
+};
+
+/**
  * Re-derives the signals of a routing pipeline and of the pipelines it
  * delegates to, after a source is linked.
  */
 const withRefreshedRoutingSignals = (unit: Unit, pipelineId: string): Unit => {
-  const affected = new Set([pipelineId, ...delegatedFrom(unit.unit.pipelines, [pipelineId])]);
+  const affected = parentsFirst(unit.unit.pipelines, pipelineId);
 
   let current = unit;
 
