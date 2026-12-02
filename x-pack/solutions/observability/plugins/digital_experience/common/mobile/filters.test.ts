@@ -20,7 +20,9 @@ describe('mobilePanelQuery', () => {
     expect(query).toContain('`service.name` == ?service_name');
     expect(query).toContain('`resource.attributes.os.name` == ?os_name');
     expect(query).toContain('`service.version` == ?release');
-    expect(query).toContain('sessions = COUNT_DISTINCT(`attributes.session.id`)');
+    expect(query).toContain(
+      'sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL)))'
+    );
     expect(params).toEqual([
       { service_name: 'shop-mobile' },
       { os_name: 'iPadOS' },

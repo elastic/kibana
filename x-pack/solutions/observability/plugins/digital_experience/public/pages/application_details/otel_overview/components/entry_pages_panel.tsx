@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiBasicTable, EuiLink } from '@elastic/eui';
+import { EuiInMemoryTable, EuiLink } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -24,6 +24,7 @@ import {
 } from '../../../../ebt_constants';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { SESSIONS_LABEL } from '../../../../labels';
+import { pageListPagination } from '../../../../utils/page_list_pagination';
 import { metricColumnPreset } from '../../../../utils/column_presets';
 
 const TITLE = i18n.translate('xpack.digitalExperience.overview.entryPages.title', {
@@ -32,7 +33,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.entryPages.title'
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.entryPages.subtitle', {
   defaultMessage:
-    'The ten pages sessions started on the most, with the share of their sessions that left without visiting another page. Select a page to open its sessions.',
+    'The pages sessions started on the most, with the share of their sessions that left without visiting another page. Select a page to open its sessions.',
 });
 
 const FILTERS_NOTE = i18n.translate('xpack.digitalExperience.overview.entryPages.filtersNote', {
@@ -157,11 +158,12 @@ export function EntryPagesPanel({
       }
       data-test-subj="digitalExperienceOverviewEntryPages"
     >
-      <EuiBasicTable<EntryPage>
+      <EuiInMemoryTable<EntryPage>
         tableCaption={TITLE}
         items={entryPages}
         columns={columns}
         rowHeader="page"
+        pagination={pageListPagination(entryPages.length)}
         tableLayout="auto"
         scrollableInline
       />

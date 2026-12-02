@@ -167,6 +167,17 @@ describe('tuning_review exception name', () => {
     expect(actionInput).toBe(NAME_OUTPUT);
   });
 
+  // A resumed review lands on an Investigation that already holds the earlier review's
+  // exception card, which the analyst may have removed. Each review proposes its own
+  // item, so each gets a card named after its run and never writes over the earlier one.
+  it("gives each review's exception a card of its own, named after the run", () => {
+    const attach = stepByName('attach_exception');
+
+    expect(attach?.type).toBe('ai.attachment.add');
+    expect(attach?.with?.id).toBe('proposed-exception-{{ execution.id }}');
+    expect(stepByName('resume_exception_attachment')).toBeUndefined();
+  });
+
   describe('name template', () => {
     it('uses the descriptive name from the agent', () => {
       expect(renderName('Known non-threat hosts excluded from indicator match')).toBe(
@@ -349,6 +360,12 @@ describe('tuning_review stale approved action', () => {
   ])('journals why a stale action did nothing for %s', (_scenario, processed, ending) => {
     const note = stepByName('note_action_failed');
     const { message } = (note?.with?.inputs ?? {}) as { message: string };
+
+    // Posts to the investigation the review reuses. A stale reference to a renamed step
+    // would leave the note unposted without any error.
+    const investigation = 'steps.find_or_create_investigation.output.investigationConversationId';
+    expect(note?.if).toContain(investigation);
+    expect(JSON.stringify(note?.with?.inputs)).toContain(investigation);
 
     expect(renderTemplate(message, { resolve_stale_action: { output: { processed } } })).toBe(
       '**The approved change could not be applied.** The rule was changed or deleted after this ' +

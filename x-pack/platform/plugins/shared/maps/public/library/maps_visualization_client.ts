@@ -16,7 +16,7 @@ import { mapsLibraryClient } from './maps_library_client';
  */
 export const mapsVisualizationClient: Pick<
   BasicVisualizationClient<typeof MAP_SAVED_OBJECT_TYPE, MapAttributes>,
-  'get'
+  'get' | 'delete'
 > = {
   get: async (id: string) => {
     const { data, meta, resolve } = await mapsLibraryClient.get(id);
@@ -31,5 +31,9 @@ export const mapsVisualizationClient: Pick<
       },
       meta: { ...resolve, outcome: resolve.outcome ?? 'exactMatch' },
     };
+  },
+  delete: async (id: string) => {
+    await mapsLibraryClient.delete(id);
+    return { success: true };
   },
 };
