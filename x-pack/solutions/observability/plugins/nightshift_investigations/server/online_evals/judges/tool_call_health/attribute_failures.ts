@@ -111,18 +111,15 @@ export const attributeFailures = (
     if (!inSandbox && subjectKind === 'path' && subject && isSandboxPathWeName(subject, ourText)) {
       return { ...failure, source: 'environment', foundIn: [] };
     }
-    // A connector's variables exist only in a call given its `connector_id`, as our text says.
-    if (
-      inSandbox &&
+    // A connector's variables exist only in a call given its `connector_id`, as our text says, so
+    // our text didn't lead to one missing from a call without it. A skill still may have.
+    const withoutConnector =
       subjectKind === 'variable' &&
-      subject?.startsWith('CONNECTOR_') &&
-      !toArguments(step?.arguments).connector_id
-    ) {
-      return { ...failure, source: 'agent', foundIn: [] };
-    }
+      Boolean(subject?.startsWith('CONNECTOR_')) &&
+      !toArguments(step?.arguments).connector_id;
     if (subject && subjectKind && subjectKind !== 'query_word') {
       const options = { asCommand: subjectKind === 'command', asPath: subjectKind === 'path' };
-      const inOurs = inSandbox ? findInText(ourText, subject, options) : [];
+      const inOurs = inSandbox && !withoutConnector ? findInText(ourText, subject, options) : [];
       if (inOurs.length > 0) {
         return { ...failure, source: 'our_text', foundIn: inOurs };
       }

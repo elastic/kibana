@@ -45,21 +45,31 @@ describe('attributeFailures', () => {
     expect(failure).toMatchObject({ source: 'our_text', foundIn: ['connectors.md'] });
   });
 
-  it("puts a connector variable on the agent when the call didn't pass the connector", () => {
-    const [failure] = attributeFailures(
-      [
-        {
-          call: 1,
-          cause: 'unresolved_reference',
-          subject: 'CONNECTOR_CONFIG_APIURL',
-          subjectKind: 'variable',
-        },
-      ],
-      [{ tool_id: 'nightshift_sandbox_bash', arguments: { command: 'curl' }, result: [] }],
+  it("doesn't blame our text for a connector variable when the call didn't pass the connector", () => {
+    const missing = {
+      cause: 'unresolved_reference' as const,
+      subject: 'CONNECTOR_CONFIG_APIURL',
+      subjectKind: 'variable' as const,
+    };
+    const withoutConnector = {
+      tool_id: 'nightshift_sandbox_bash',
+      arguments: { command: 'curl' },
+      result: [],
+    };
+    const skill = {
+      tool_id: 'load_skill',
+      result: [{ type: 'other', data: { content: 'Run `curl "$CONNECTOR_CONFIG_APIURL/x"`.' } }],
+    };
+
+    const [fromOurs] = attributeFailures([{ call: 1, ...missing }], [withoutConnector], ourText);
+    const [fromSkill] = attributeFailures(
+      [{ call: 2, ...missing }],
+      [skill, withoutConnector],
       ourText
     );
 
-    expect(failure.source).toBe('agent');
+    expect(fromOurs.source).toBe('agent');
+    expect(fromSkill.source).toBe('customer_text');
   });
 
   it('puts a timeout a remote service reported on the environment, and its own on the agent', () => {

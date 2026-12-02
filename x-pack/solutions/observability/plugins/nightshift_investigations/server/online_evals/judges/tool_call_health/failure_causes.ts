@@ -94,8 +94,11 @@ const STANDARD_ENV = new Set([
   'VIRTUAL_ENV',
 ]);
 
-/** `$VAR`, or `${VAR…}` with a `-` or `:-` fallback right after the name. */
-const VAR_REF = /\$(?:\{([A-Z_][A-Z0-9_]*)(:?-)?[^}]*\}|([A-Z_][A-Z0-9_]*))/g;
+/**
+ * `$VAR`, or `${VAR` with a `-` or `:-` fallback right after the name. The rest of a braced
+ * expansion is read on, so `${A:+$B}` names both.
+ */
+const VAR_REF = /\$(?:\{([A-Z_][A-Z0-9_]*)(:?-)?|([A-Z_][A-Z0-9_]*))/g;
 /** `[ -z "$VAR" ]` and `test …` succeed whether or not a variable is set. */
 const TEST_EXPRESSION = /\[\[?\s[^\]\n]*\]\]?|\btest\s[^;&|\n]*/g;
 const ASSIGNED =
@@ -134,6 +137,8 @@ const AUTH_WORDS =
 const TIMEOUT_WORDS = /timed out|deadline_exceeded|deadline exceeded|timeout/i;
 /** GitHub answers a rate limit with 403 as well as 429. */
 const RATE_LIMIT_WORDS = /rate limit|too many requests/i;
+/** A service saying it throttled the request, not text that mentions rate limits. */
+const RATE_LIMIT_ERROR = /rate limit exceeded|secondary rate limit|too many requests/i;
 /** Arguments that send a variable as a header, credentials or a body, never as the URL. */
 const NON_URL_ARGUMENT =
   /(?:^|\s)(?:-H|--header|-u|--user|-d|--data[\w-]*)(?:\s+|=)(?:"[^"]*"|'[^']*'|\S+)/g;
@@ -257,23 +262,31 @@ const looksLikeData = (stdout: string): boolean =>
 
 /**
  * The HTTP statuses `curl -w` printed, read where its format puts them: `HTTP 503` on its own line
- * for `-w '\nHTTP %{http_code}\n'`, or the end of the output for `-w '%{http_code}'`. Any other
- * number ending a line is the body's.
+ * for `-w '\nHTTP %{http_code}\n'`, glued to the end of a body line for `-w '%{http_code}\n'`, or
+ * the end of the output for `-w '%{http_code}'`. A number a table row ends with is the body's.
+ * Only the literal text next to the code is matched, with no wildcards, since stdout can be long.
  */
 const writtenStatuses = (command: string, stdout: string): string[] =>
   [...command.matchAll(WRITE_OUT)].flatMap(([, single, double, bare]) => {
     const [before, after] = (single ?? double ?? bare).replace(/\\n/g, '\n').split('%{http_code}');
     if (after === undefined) return [];
-    const literal = (text: string) =>
-      text
-        .split(/%\{\w+\}/)
-        .map(escapeRegExp)
-        .join('.*?');
-    const prefix = literal(before.slice(before.lastIndexOf('\n') + 1));
-    const suffix = literal(after.split('\n')[0]);
-    const pattern = before.includes('\n')
-      ? new RegExp(`^${prefix}(\\d{3})${suffix}$`, 'gm')
-      : new RegExp(`${prefix}(\\d{3})${suffix}\\s*$`, 'g');
+    const lineBefore = before.slice(before.lastIndexOf('\n') + 1);
+    const lineAfter = after.split('\n')[0];
+    const prefix = escapeRegExp(lineBefore.split(/%\{\w+\}/).pop() ?? '');
+    const suffix = escapeRegExp(lineAfter.split(/%\{\w+\}/)[0]);
+    const exactBefore = !lineBefore.includes('%{');
+    const end = lineAfter.includes('%{') ? '' : '$';
+    let pattern: RegExp;
+    if (before.includes('\n')) {
+      pattern = new RegExp(`${exactBefore ? '^' : ''}${prefix}(\\d{3})${suffix}${end}`, 'gm');
+    } else if (after.includes('\n')) {
+      const start = exactBefore ? '(?:^|[^\\s\\d])' : '(?<!\\d)';
+      pattern = new RegExp(`${start}${prefix}(\\d{3})${suffix}${end}`, 'gm');
+    } else {
+      return [...stdout.trimEnd().matchAll(new RegExp(`${prefix}(\\d{3})${suffix}$`, 'g'))].map(
+        ([, code]) => code
+      );
+    }
     return [...stdout.matchAll(pattern)].map(([, code]) => code);
   });
 
@@ -383,7 +396,7 @@ const detectCallFailures = (call: ParsedCall): CallFailure[] => {
     }
     const messages = [...body.matchAll(JSON_MESSAGE)].map(([, message]) => message);
     // An error body whose status wasn't printed, such as GitHub's rate limit before a jq error.
-    if (causes.size === 0 && !succeeded && messages.some((m) => RATE_LIMIT_WORDS.test(m))) {
+    if (causes.size === 0 && !succeeded && messages.some((m) => RATE_LIMIT_ERROR.test(m))) {
       causes.add('rate_limited');
     }
     if (
@@ -426,7 +439,7 @@ const detectCallFailures = (call: ParsedCall): CallFailure[] => {
   }
   const seen = new Set<string>();
   return failures.filter((failure) => {
-    const key = `${failure.cause}\u0000${failure.subject ?? ''}`;
+    const key = `${failure.cause}\u0000${failure.subject ?? ''}\u0000${failure.remote ?? false}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

@@ -554,6 +554,74 @@ describe('detectFailures', () => {
     ]);
   });
 
+  it('reads the variables inside a braced expansion', () => {
+    const failures = detectFailures([
+      envListing('gh', ['CONNECTOR_CONFIG_URL']),
+      bash('curl -sS "${CONNECTOR_ID:+$CONNECTOR_CONFIG_APIURL}/x"', { stdout: '{}' }, 'gh'),
+    ]);
+
+    expect(failures.map(({ subject }) => subject)).toEqual(['CONNECTOR_CONFIG_APIURL']);
+  });
+
+  it('reads every status a curl -w ending a line printed, and the code beside other values', () => {
+    const failures = detectFailures([
+      bash(
+        `for p in a b; do curl -sS -w '%{http_code}\\n' "$CONNECTOR_CONFIG_URL/$p"; done`,
+        { stdout: '{"message":"Not Found"}404\n{"ok":true}200\nlogs-checkout 503\n' },
+        'gh'
+      ),
+      bash(
+        `curl -sS -w '\\n%{http_code} %{time_total}\\n' "$CONNECTOR_CONFIG_URL/x"`,
+        { stdout: 'body\n503 0.120\n' },
+        'es'
+      ),
+    ]);
+
+    expect(failures).toEqual([
+      { call: 1, cause: 'remote_not_found' },
+      { call: 2, cause: 'server_error' },
+    ]);
+  });
+
+  it('keeps a remote timeout next to the command timing out', () => {
+    const failures = detectFailures([
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: 'curl --fail -sS "$CONNECTOR_CONFIG_URL/_search"; sleep 400' },
+        result: [
+          {
+            type: 'error',
+            data: {
+              message:
+                'Command timed out.\nstderr:\ncurl: (22) The requested URL returned error: 504',
+            },
+          },
+        ],
+      },
+    ]);
+
+    expect(failures).toEqual([
+      { call: 1, cause: 'timeout' },
+      { call: 1, cause: 'timeout', remote: true },
+    ]);
+  });
+
+  it('does not take a message that mentions rate limits for a rate limit', () => {
+    const failures = detectFailures([
+      bash(
+        `curl -sS "https://api.github.com/repos/o/r/issues/1" | jq '.items[]'`,
+        {
+          exit_code: 5,
+          stdout: '{"message":"Document how to configure the rate limit"}',
+          stderr: 'jq: error (at <stdin>:1): Cannot iterate over null (null)',
+        },
+        'gh'
+      ),
+    ]);
+
+    expect(failures).toEqual([{ call: 1, cause: 'query_error', subject: 'jq' }]);
+  });
+
   it('does not take a SIGKILL for a timeout', () => {
     const failures = detectFailures([bash('python big.py', { exit_code: 137 })]);
 
