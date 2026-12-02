@@ -655,6 +655,20 @@ export default ({ getService }: FtrProviderContext) => {
                 tabs: [
                   createTab('tab-1', ['customer_gender', 'order_id'], 'MALE'),
                   createTab('tab-2', ['customer_gender', 'category'], 'FEMALE'),
+                  {
+                    id: 'tab-esql',
+                    label: 'ES|QL',
+                    attributes: {
+                      columns: [],
+                      sort: [],
+                      isTextBasedQuery: true,
+                      kibanaSavedObjectMeta: {
+                        searchSourceJSON: JSON.stringify({
+                          query: { esql: 'FROM ecommerce | WHERE customer_gender == "MALE"' },
+                        }),
+                      },
+                    },
+                  },
                 ],
               },
               references: tabReferences,
@@ -693,6 +707,30 @@ export default ({ getService }: FtrProviderContext) => {
 
             expect(getHeader(csvFile)).to.eql('order_date,customer_gender,order_id');
             expect(getGenders(csvFile)).to.eql(new Set(['MALE']));
+          });
+
+          it('fails for an ES|QL tab, instead of exporting documents of its data view', async () => {
+            const { text, status } = await requestCsvFromSavedSearch({
+              locatorParams: [
+                {
+                  id: DISCOVER_APP_LOCATOR,
+                  version: 'reporting',
+                  params: { savedSearchId: sessionId, tab: { id: 'tab-esql' }, timeRange },
+                },
+              ],
+            });
+            expect(status).to.eql(200);
+
+            const { path }: { path: string } = JSON.parse(text);
+            await reportingAPI.waitForJobToFinish(path, true);
+            const info = await supertest.get(
+              path.replace('/api/reporting/jobs/download', '/internal/reporting/jobs/info')
+            );
+
+            expect(info.body.status).to.eql('failed');
+            expect(JSON.stringify(info.body.output.warnings)).to.contain(
+              'can only be exported with its query in the locator params'
+            );
           });
         });
       });
