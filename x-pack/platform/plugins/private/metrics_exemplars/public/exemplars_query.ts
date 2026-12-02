@@ -5,16 +5,10 @@
  * 2.0.
  */
 
-import { EsqlQuery, isFunctionExpression, isIdentifier, Walker } from '@elastic/esql';
+import { EsqlQuery, isFunctionExpression, isIdentifier } from '@elastic/esql';
 import type { ESQLAstQueryExpression } from '@elastic/esql/types';
-import { FunctionNames, SettingNames } from '@kbn/esql-language';
-
-const isTsQuery = ({ commands }: ESQLAstQueryExpression): boolean =>
-  commands.some(({ name }) => name === 'ts');
-
-/** Exemplars share the chart's Y axis, which only matches their raw values on percentile charts. */
-const plotsPercentiles = (ast: ESQLAstQueryExpression): boolean =>
-  Walker.hasFunction(ast, FunctionNames.PERCENTILE);
+import { SettingNames } from '@kbn/esql-language';
+import { queryHasStatsCommand, queryHasTsSourceCommand } from '@kbn/lens-common';
 
 /** A query with its own `SET exemplars` already returns exemplars. */
 const hasExemplarsSetting = ({ header = [] }: ESQLAstQueryExpression): boolean =>
@@ -26,11 +20,11 @@ const hasExemplarsSetting = ({ header = [] }: ESQLAstQueryExpression): boolean =
     )
   );
 
-/** Only `TS` queries that plot percentiles and don't set exemplars themselves. */
-export const isExemplarsQuery = (esql: string): boolean => {
-  const { ast } = EsqlQuery.fromSrc(esql);
-  return isTsQuery(ast) && plotsPercentiles(ast) && !hasExemplarsSetting(ast);
-};
+/** Elasticsearch returns exemplars for `TS … | STATS` queries; skip ones that already set them. */
+export const isExemplarsQuery = (esql: string): boolean =>
+  queryHasTsSourceCommand(esql) &&
+  queryHasStatsCommand(esql) &&
+  !hasExemplarsSetting(EsqlQuery.fromSrc(esql).ast);
 
 export const getExemplarsQuery = (esql: string): string =>
   `SET ${SettingNames.EXEMPLARS}=true;\n${esql}`;

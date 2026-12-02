@@ -11,16 +11,12 @@ const TS_QUERY =
   'TS metrics-* | STATS value = PERCENTILE(http.server.request.duration, 95) BY TBUCKET(100)';
 
 describe('isExemplarsQuery', () => {
-  it('accepts a TS query plotting a percentile', () => {
-    expect(isExemplarsQuery(TS_QUERY)).toBe(true);
-  });
-
-  it('accepts a TS query plotting a percentile of a legacy histogram', () => {
-    expect(
-      isExemplarsQuery(
-        'TS metrics-* | STATS PERCENTILE(TO_TDIGEST(http.server.request.duration), 95) BY TBUCKET(100)'
-      )
-    ).toBe(true);
+  it.each([
+    ['a percentile', 'PERCENTILE(http.server.request.duration, 95)'],
+    ['a counter rate', 'SUM(RATE(orders.created))'],
+    ['a gauge average', 'AVG(AVG_OVER_TIME(http.server.active_requests))'],
+  ])('accepts a TS query plotting %s', (_, aggregation) => {
+    expect(isExemplarsQuery(`TS metrics-* | STATS ${aggregation} BY TBUCKET(100)`)).toBe(true);
   });
 
   it('accepts a TS query with another SET instruction', () => {
@@ -39,13 +35,6 @@ describe('isExemplarsQuery', () => {
 
   it('rejects a query that already sets exemplars', () => {
     expect(isExemplarsQuery(`SET exemplars=true;\n${TS_QUERY}`)).toBe(false);
-  });
-
-  it.each([
-    ['a counter rate', 'SUM(RATE(orders.created))'],
-    ['a gauge average', 'AVG(AVG_OVER_TIME(http.server.active_requests))'],
-  ])('rejects %s, plotted on another scale than its exemplars', (_, aggregation) => {
-    expect(isExemplarsQuery(`TS metrics-* | STATS ${aggregation} BY TBUCKET(100)`)).toBe(false);
   });
 });
 

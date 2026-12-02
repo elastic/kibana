@@ -4,14 +4,13 @@ Draws metric exemplars on Lens XY charts and opens an exemplar's details in a fl
 clicked.
 
 The plugin registers a Lens XY overlay provider. In the Observability solution, it applies to ES|QL
-layers with a `TS` source and a `STATS` command using `PERCENTILE`, rendered by:
+layers with a `TS` source and a `STATS` command, rendered by:
 
 - Discover, including the histogram and the Metrics grid (`executionContext`:
   `{ type: 'application', name: 'discover' }`)
 - dashboards (`{ type: 'dashboard' }`)
 
-Exemplars share the chart's Y axis, and their raw values only match it on percentile charts. Counter
-rates and gauge averages are plotted on another scale, so they get no exemplars.
+Exemplars are raw recorded values, so they can be on another scale than the chart's aggregation.
 
 The provider fetches the exemplars by prepending `SET exemplars=true;` to the layer query.
 Elasticsearch returns the newest 1,000 exemplars, its default result size and the most Lens draws per
