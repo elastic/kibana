@@ -116,7 +116,7 @@ export const getAiAgentRequesterEuidFromAlert = <T extends DetectionAlertLatest>
 ): string | undefined => {
   const tool = getEventValue(event, 'process.ai_agent.name');
   const email = getEventValue(event, 'process.ai_agent.email');
-  if (!email || !(VENDOR_ACCOUNT_NAMESPACES as readonly string[]).includes(tool)) {
+  if (!email || !tool || !(VENDOR_ACCOUNT_NAMESPACES as readonly string[]).includes(tool)) {
     return undefined;
   }
   return euid.getEuidFromObjectForSearch(getBuiltInEntityDefinition('user'), {
