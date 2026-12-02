@@ -154,6 +154,7 @@ export {
   MAX_FIELD_PATH_LENGTH,
   METRIC_AGGS,
   METRIC_UNITS,
+  RESERVED_RAW_COLUMN_PREFIX,
   getIdentityCompositions,
   getIdentityFields,
   getPresenceFilter,

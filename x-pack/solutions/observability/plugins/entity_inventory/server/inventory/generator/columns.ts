@@ -36,18 +36,20 @@ export interface OutputColumn {
 const RESERVED_COLUMNS: ReadonlySet<string> = new Set([ENTITY_ID_COLUMN, LAST_SEEN_COLUMN]);
 
 /**
- * Rejects attribute/metric names that collide with inventory output columns, identity fields, or
- * identity-compiler helpers. The entity-store schema also reserves some of these for metrics at
- * registration; attributes and helper-column names are enforced here because the schema does not.
+ * Rejects attribute/metric names that collide with inventory output columns (the raw identity
+ * columns among them), identity fields, or identity-compiler helpers. The entity-store schema also
+ * reserves some of these at registration; helper-column names are enforced here because the schema
+ * does not.
  */
 const assertSafeOutputName = (
   name: string,
   kind: 'attribute' | 'metric',
   definitionType: string,
   identityFields: ReadonlySet<string>,
-  helperColumnNames: ReadonlySet<string>
+  helperColumnNames: ReadonlySet<string>,
+  reservedColumnNames: ReadonlySet<string>
 ): void => {
-  if (RESERVED_COLUMNS.has(name)) {
+  if (reservedColumnNames.has(name)) {
     throw new InventoryDefinitionError(
       `${kind} name "${name}" is reserved by the inventory query generator for its own output column`
     );
@@ -72,7 +74,7 @@ const assertSafeOutputName = (
 export const buildColumns = (
   definition: EntityDefinitionWithoutId,
   plans: ReadonlyArray<Pick<QueryPlan, 'index' | 'attributes' | 'metrics'>>,
-  { groupingFields, helperColumns }: IdentityPlan
+  { groupingFields, helperColumns, rawIdentityColumns }: IdentityPlan
 ): OutputColumn[] => {
   const { sources } = getDynamicBlock(definition);
   // Plans put a source's unfiltered metrics before its filtered ones, so plan order is not the
@@ -82,6 +84,7 @@ export const buildColumns = (
   ];
   const identityFields = new Set(groupingFields);
   const helperColumnNames = new Set(helperColumns);
+  const reservedColumnNames = new Set([...RESERVED_COLUMNS, ...rawIdentityColumns.values()]);
   const attributeColumns = new Map<string, Record<number, string>>();
   const metricColumns = new Map<
     string,
@@ -90,7 +93,14 @@ export const buildColumns = (
 
   plans.forEach(({ index, attributes, metrics }) => {
     attributes.forEach(({ name, field }) => {
-      assertSafeOutputName(name, 'attribute', definition.type, identityFields, helperColumnNames);
+      assertSafeOutputName(
+        name,
+        'attribute',
+        definition.type,
+        identityFields,
+        helperColumnNames,
+        reservedColumnNames
+      );
       if (metricColumns.has(name)) {
         throw new InventoryDefinitionError(
           `attribute name "${name}" collides with a metric of definition "${definition.type}"`
@@ -102,7 +112,14 @@ export const buildColumns = (
     });
 
     metrics.forEach(({ name, field, agg, unit }) => {
-      assertSafeOutputName(name, 'metric', definition.type, identityFields, helperColumnNames);
+      assertSafeOutputName(
+        name,
+        'metric',
+        definition.type,
+        identityFields,
+        helperColumnNames,
+        reservedColumnNames
+      );
       if (attributeColumns.has(name)) {
         throw new InventoryDefinitionError(
           `metric name "${name}" collides with an attribute of definition "${definition.type}"`

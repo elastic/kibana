@@ -6,7 +6,11 @@
  */
 
 import { Parser, isAssignment, isColumn } from '@elastic/esql';
-import { getIdentityCompositions, getIdentityFields } from '@kbn/entity-store/common';
+import {
+  RESERVED_RAW_COLUMN_PREFIX,
+  getIdentityCompositions,
+  getIdentityFields,
+} from '@kbn/entity-store/common';
 import type { EntityDefinitionWithoutId } from '@kbn/entity-store/common';
 import { euid } from '@kbn/entity-store/common/euid_helpers';
 import { getDynamicBlock } from './dynamic';
@@ -41,9 +45,10 @@ export interface IdentityPlan {
   rawIdentityColumns: ReadonlyMap<string, string>;
 }
 
-// A `:` is outside the store's field-path pattern (`^[A-Za-z0-9_@-]+(\.[A-Za-z0-9_@-]+)*$`) that
-// attribute, identity and helper column names follow, so a raw column cannot collide with any.
-const rawIdentityColumnOf = (field: string): string => `raw:${field}`;
+// The store reserves this prefix: attribute and metric names may contain `:` but may not start with
+// it, and identity fields (and so the helper columns named after them) contain no `:`, so a raw
+// column cannot collide with any other column.
+const rawIdentityColumnOf = (field: string): string => `${RESERVED_RAW_COLUMN_PREFIX}${field}`;
 
 // Reads the assignment targets from the generated text so the names never drift from the store.
 const assignedColumns = (idEvaluation: string): string[] => {

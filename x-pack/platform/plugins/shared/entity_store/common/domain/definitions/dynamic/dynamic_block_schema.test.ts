@@ -23,7 +23,9 @@ import {
   dynamicMetricSchema,
   dynamicSourceSchema,
   isLiteralFieldPath,
+  isQuotedFieldPath,
   literalFieldPathSchema,
+  quotedFieldPathSchema,
   type DynamicAttribute,
   type DynamicDisplayLabel,
   type DynamicMetric,
@@ -182,6 +184,14 @@ describe('dynamicBlockSchema', () => {
       ).toBe(false);
     });
 
+    it('accepts a name containing a colon', () => {
+      expect(
+        dynamicBlockSchema.safeParse(
+          blockWithLabels([displayLabel({ name: 'llamacpp:requests_processing' })])
+        ).success
+      ).toBe(true);
+    });
+
     it('rejects an unknown key on a label', () => {
       expect(
         dynamicBlockSchema.safeParse(
@@ -228,6 +238,19 @@ describe('dynamicBlockSchema', () => {
       });
 
       expect(result.success).toBe(false);
+    });
+
+    it('accepts a name containing a colon', () => {
+      const result = dynamicBlockSchema.safeParse({
+        sources: [
+          source({
+            attributes: [attribute({ name: 'job:phase', field: 'labels.job:phase' })],
+          }),
+        ],
+        suggestedFilters: ['job:phase'],
+      });
+
+      expect(result.success).toBe(true);
     });
 
     it(`accepts a name of ${MAX_FIELD_PATH_LENGTH} characters and rejects one more`, () => {
@@ -522,6 +545,18 @@ describe('dynamicMetricSchema', () => {
     );
   });
 
+  it('accepts a Prometheus metric name with colons as field and name', () => {
+    expect(
+      dynamicMetricSchema.safeParse(
+        metric({
+          name: 'instance:node_cpu_utilisation:rate5m',
+          field: 'metrics.instance:node_cpu_utilisation:rate5m',
+          agg: 'avg',
+        })
+      ).success
+    ).toBe(true);
+  });
+
   it('rejects a free-text unit outside the closed set', () => {
     expect(dynamicMetricSchema.safeParse(metric({ unit: 'widgets' as 'count' })).success).toBe(
       false
@@ -540,6 +575,8 @@ describe('dynamicAttributeSchema', () => {
       'k8s.pod.phase',
       'Host.Arch',
       'label-with-dash',
+      'llamacpp:requests_processing',
+      'instance:node_cpu_utilisation:rate5m',
     ])('accepts %s', (name) => {
       expect(dynamicAttributeSchema.safeParse(attribute({ name })).success).toBe(true);
     });
@@ -564,12 +601,16 @@ describe('dynamicAttributeSchema', () => {
   });
 
   describe('field', () => {
-    it.each(['host.os.name', '@timestamp', 'k8s.pod.uid', 'labels.my-label', 'a_b'])(
-      'accepts %s',
-      (field) => {
-        expect(dynamicAttributeSchema.safeParse(attribute({ field })).success).toBe(true);
-      }
-    );
+    it.each([
+      'host.os.name',
+      '@timestamp',
+      'k8s.pod.uid',
+      'labels.my-label',
+      'a_b',
+      'metrics.llamacpp:requests_processing',
+    ])('accepts %s', (field) => {
+      expect(dynamicAttributeSchema.safeParse(attribute({ field })).success).toBe(true);
+    });
 
     it.each([
       ['a wildcard', 'host.*'],
@@ -639,11 +680,95 @@ describe('dynamicAttributeSchema', () => {
   });
 });
 
+const fieldPathCases = [
+  'host.name',
+  'metrics.llamacpp:requests_processing',
+  'host.*',
+  'a b',
+  '',
+  'a'.repeat(MAX_FIELD_PATH_LENGTH + 1),
+];
+
 describe('literal field paths', () => {
   it('isLiteralFieldPath agrees with literalFieldPathSchema', () => {
-    const cases = ['host.name', 'host.*', 'a b', '', 'a'.repeat(MAX_FIELD_PATH_LENGTH + 1)];
-    for (const value of cases) {
+    for (const value of fieldPathCases) {
       expect(isLiteralFieldPath(value)).toBe(literalFieldPathSchema.safeParse(value).success);
     }
+  });
+
+  it.each(['llamacpp:requests_processing', 'metrics.instance:node_cpu_utilisation:rate5m'])(
+    'rejects the colon in %s',
+    (value) => {
+      expect(isLiteralFieldPath(value)).toBe(false);
+    }
+  );
+});
+
+describe('quoted field paths', () => {
+  it('isQuotedFieldPath agrees with quotedFieldPathSchema', () => {
+    for (const value of fieldPathCases) {
+      expect(isQuotedFieldPath(value)).toBe(quotedFieldPathSchema.safeParse(value).success);
+    }
+  });
+
+  it.each([
+    'host.name',
+    '@timestamp',
+    'labels.my-label',
+    'llamacpp:requests_processing',
+    'metrics.llamacpp:requests_processing',
+    'metrics.instance:node_cpu_utilisation:rate5m',
+    ':leading.trailing:',
+  ])('accepts %s', (value) => {
+    expect(isQuotedFieldPath(value)).toBe(true);
+  });
+
+  const nonFieldPaths = [
+    ['whitespace', 'metrics.a b'],
+    ['a tab', 'metrics.a\tb'],
+    ['a double quote', 'metrics."a:b"'],
+    ['a single quote', "metrics.'a:b'"],
+    ['a backtick', 'metrics.`a:b`'],
+    ['a pipe', 'metrics.a:b | DROP x'],
+    ['a wildcard', 'metrics.a:*'],
+    ['a comma', 'metrics.a:b,metrics.c'],
+    ['an empty segment', 'metrics..a:b'],
+    ['a leading dot', '.a:b'],
+    ['a trailing dot', 'a:b.'],
+    ['empty', ''],
+  ] as const;
+
+  it.each(nonFieldPaths)('rejects %s', (_, value) => {
+    expect(isQuotedFieldPath(value)).toBe(false);
+  });
+
+  // Every position that takes a quoted field path, so none falls back to a looser schema.
+  const positions: ReadonlyArray<[string, (value: string) => boolean]> = [
+    ['a metric field', (field) => dynamicMetricSchema.safeParse(metric({ field })).success],
+    ['a metric name', (name) => dynamicMetricSchema.safeParse(metric({ name })).success],
+    [
+      'an attribute field',
+      (field) => dynamicAttributeSchema.safeParse(attribute({ field })).success,
+    ],
+    ['an attribute name', (name) => dynamicAttributeSchema.safeParse(attribute({ name })).success],
+    [
+      'a display label name',
+      (name) => dynamicBlockSchema.safeParse(blockWithLabels([displayLabel({ name })])).success,
+    ],
+    [
+      'a suggested filter',
+      (name) =>
+        dynamicBlockSchema.safeParse({ sources: [source()], suggestedFilters: [name] }).success,
+    ],
+  ];
+
+  describe.each(positions)('as %s', (_, parses) => {
+    it('accepts a name with colons', () => {
+      expect(parses('metrics.instance:node_cpu_utilisation:rate5m')).toBe(true);
+    });
+
+    it.each(nonFieldPaths)('rejects %s', (__, value) => {
+      expect(parses(value)).toBe(false);
+    });
   });
 });

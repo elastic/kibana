@@ -66,6 +66,13 @@ const TRUE_ZERO_AGGS: ReadonlySet<(typeof METRIC_AGGS)[number]> = new Set([
 
 /** A mapped field path: dot-separated segments, no wildcards, expressions, quoting or whitespace. */
 export const LITERAL_FIELD_PATH_PATTERN = /^[A-Za-z0-9_@-]+(?:\.[A-Za-z0-9_@-]+)*$/;
+/**
+ * A literal field path whose segments may also contain `:`, as in Prometheus metric names
+ * (`metrics.llamacpp:requests_processing`) and recording rules. `.` stays the only separator.
+ * Valid only where ES|QL reads it as a backquoted identifier, which the inventory generator always
+ * emits; identity fields, which the id compiler emits unquoted, stay on `LITERAL_FIELD_PATH_PATTERN`.
+ */
+export const QUOTED_FIELD_PATH_PATTERN = /^[A-Za-z0-9_@:-]+(?:\.[A-Za-z0-9_@:-]+)*$/;
 /** One index pattern per source: no whitespace and no comma-separated list. */
 export const INDEX_PATTERN_PATTERN = /^[^\s,]+$/;
 
@@ -75,6 +82,12 @@ export const isLiteralFieldPath = (value: string): boolean =>
   value.length <= MAX_FIELD_PATH_LENGTH &&
   LITERAL_FIELD_PATH_PATTERN.test(value);
 
+/** Whether `value` is a non-empty quoted field path within `MAX_FIELD_PATH_LENGTH`. */
+export const isQuotedFieldPath = (value: string): boolean =>
+  value.length > 0 &&
+  value.length <= MAX_FIELD_PATH_LENGTH &&
+  QUOTED_FIELD_PATH_PATTERN.test(value);
+
 /** A literal field path, grouped and filtered on directly so it must push down to the index. */
 export const literalFieldPathSchema = lazySchema(() =>
   z.string().min(1).max(MAX_FIELD_PATH_LENGTH).regex(LITERAL_FIELD_PATH_PATTERN, {
@@ -83,12 +96,25 @@ export const literalFieldPathSchema = lazySchema(() =>
 );
 
 /**
+ * A field path an attribute or metric reads, or a column name that refers to one: a literal field
+ * path whose segments may also contain `:`. The inventory generator backquotes it.
+ */
+export const quotedFieldPathSchema = lazySchema(() =>
+  z.string().min(1).max(MAX_FIELD_PATH_LENGTH).regex(QUOTED_FIELD_PATH_PATTERN, {
+    message:
+      'must be a field path: dot-separated segments of letters, digits, `_`, `@`, `-` and `:` (no wildcards, expressions, quoting or whitespace)',
+  })
+);
+
+/**
  * An attribute or metric name, which becomes an ES|QL column: a field path such as `host.arch`, so a
- * column can carry the OTel semantic convention name while each source reads its own field.
+ * column can carry the OTel semantic convention name while each source reads its own field. Segments
+ * may contain `:` so a column can carry a Prometheus metric name; the generator backquotes it.
  */
 const attributeNameSchema = lazySchema(() =>
-  z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH).regex(LITERAL_FIELD_PATH_PATTERN, {
-    message: 'must be a field path: dot-separated segments of letters, digits, `_`, `@` and `-`',
+  z.string().min(1).max(MAX_ATTRIBUTE_NAME_LENGTH).regex(QUOTED_FIELD_PATH_PATTERN, {
+    message:
+      'must be a field path: dot-separated segments of letters, digits, `_`, `@`, `-` and `:`',
   })
 );
 
@@ -122,7 +148,7 @@ export const dynamicAttributeSchema = lazySchema(() =>
     // one column.
     name: attributeNameSchema,
     // The field the attribute is read from in this source.
-    field: literalFieldPathSchema,
+    field: quotedFieldPathSchema,
     // Optional raw value to canonical label map; unmapped values pass through.
     valueLabels: dynamicValueLabelsSchema.optional(),
   })
@@ -139,7 +165,7 @@ export const dynamicMetricSchema = lazySchema(() =>
       // one column.
       name: attributeNameSchema,
       // The field the metric is read from in this source.
-      field: literalFieldPathSchema,
+      field: quotedFieldPathSchema,
       agg: z.enum(METRIC_AGGS),
       // Opaque ES|QL boolean expression narrowing documents for this metric only. Validated for
       // length here; the inventory generator canonicalises and places it.
@@ -230,7 +256,8 @@ export const dynamicSourceSchema = lazySchema(() =>
 export const dynamicDisplayLabelSchema = lazySchema(() =>
   z.strictObject({
     // An identity field or attribute of the definition; the whole-definition rules check which.
-    name: literalFieldPathSchema,
+    // Attribute names may contain `:`, so this takes the wider pattern.
+    name: quotedFieldPathSchema,
     label: z.string().min(1).max(MAX_DISPLAY_LABEL_LENGTH),
   })
 );
@@ -259,8 +286,9 @@ export const dynamicBlockSchema = lazySchema(() =>
       // never reads it.
       displayLabels: z.array(dynamicDisplayLabelSchema).max(MAX_DISPLAY_LABELS).optional(),
       // Names of the columns the inventory offers as dropdown filters, in display order. Each is an
-      // attribute or an identity field, which the whole-definition rules check.
-      suggestedFilters: z.array(literalFieldPathSchema).max(MAX_SUGGESTED_FILTERS).optional(),
+      // attribute or an identity field, which the whole-definition rules check. Attribute names may
+      // contain `:`, so this takes the wider pattern.
+      suggestedFilters: z.array(quotedFieldPathSchema).max(MAX_SUGGESTED_FILTERS).optional(),
     })
     .superRefine(({ displayLabels = [], suggestedFilters = [] }, ctx) => {
       addDuplicateIssues(

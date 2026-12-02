@@ -99,6 +99,27 @@ describe('buildColumns', () => {
     );
   });
 
+  it.each(['attribute', 'metric'] as const)(
+    'throws when a %s is named like the raw column of an entity.id identity',
+    (kind) => {
+      const named = { name: 'raw:entity.id', field: 'some.field' };
+      const definition: EntityDefinitionWithoutId = {
+        ...k8sNodeFixture,
+        identityField: { singleField: 'entity.id' },
+        dynamic: {
+          sources: [
+            kind === 'attribute'
+              ? { indexPattern: 'metrics-*', attributes: [named] }
+              : { indexPattern: 'metrics-*', metrics: [{ ...named, agg: 'avg' }] },
+          ],
+        },
+      };
+      expect(() => columnsOf(definition)).toThrow(
+        `${kind} name "raw:entity.id" is reserved by the inventory query generator for its own output column`
+      );
+    }
+  );
+
   it('throws when an attribute is named like an identity field', () => {
     const definition: EntityDefinitionWithoutId = {
       ...k8sNodeFixture,

@@ -6,7 +6,7 @@
  */
 
 import { Parser } from '@elastic/esql';
-import type { EntityDefinitionWithoutId } from '@kbn/entity-store/common';
+import { entitySchema, type EntityDefinitionWithoutId } from '@kbn/entity-store/common';
 import {
   INVENTORY_DEFINITION_FIXTURES,
   entityIdFixture,
@@ -213,6 +213,57 @@ describe('buildListQuery', () => {
     );
     expect(esql.split('\n').find((line) => line.startsWith('| KEEP '))).toContain('`host.os.type`');
     expect(Parser.parse(esql).errors).toEqual([]);
+  });
+
+  it('backquotes Prometheus names with colons so a definition the store accepts generates parsing queries', () => {
+    const definition: EntityDefinitionWithoutId = {
+      ...k8sNodeFixture,
+      dynamic: {
+        sources: [
+          {
+            indexPattern: 'metrics-prometheus-*',
+            attributes: [{ name: 'llamacpp:model', field: 'labels.llamacpp:model' }],
+            metrics: [
+              {
+                name: 'instance:node_cpu_utilisation:rate5m',
+                field: 'metrics.instance:node_cpu_utilisation:rate5m',
+                agg: 'avg',
+                scale: 100,
+              },
+            ],
+          },
+        ],
+        suggestedFilters: ['llamacpp:model'],
+      },
+    };
+    const parsed = entitySchema.safeParse({ ...definition, id: `${definition.type}-default` });
+    expect(parsed.error?.issues).toBeUndefined();
+
+    const queries = generateListQueries(definition, plansOf(definition, true), window, LIMIT);
+    expect(queries.map(({ esql }) => esql.split('\n')[1])).toEqual([
+      'TS metrics-prometheus-*',
+      'FROM metrics-prometheus-* METADATA _index_mode',
+    ]);
+    queries.forEach(({ esql }) => {
+      const lines = esql.split('\n');
+      expect(esql).toContain(
+        '`llamacpp:model` = LAST(`labels.llamacpp:model`, `@timestamp`) WHERE `labels.llamacpp:model` IS NOT NULL'
+      );
+      expect(esql).toContain('`metrics.instance:node_cpu_utilisation:rate5m` IS NOT NULL');
+      expect(lines.find((line) => line.startsWith('| EVAL '))).toContain(
+        '`instance:node_cpu_utilisation:rate5m` = `instance:node_cpu_utilisation:rate5m` * 100'
+      );
+      expect(lines.find((line) => line.startsWith('| KEEP '))).toBe(
+        '| KEEP `entity.id`, `kubernetes.node.name`, `llamacpp:model`, `instance:node_cpu_utilisation:rate5m`, `last_seen`'
+      );
+      expect(Parser.parse(esql).errors).toEqual([]);
+    });
+    expect(queries[0].esql).toContain(
+      '`instance:node_cpu_utilisation:rate5m` = AVG(AVG_OVER_TIME(`metrics.instance:node_cpu_utilisation:rate5m`))'
+    );
+    expect(queries[1].esql).toContain(
+      '`instance:node_cpu_utilisation:rate5m` = AVG(`metrics.instance:node_cpu_utilisation:rate5m`)'
+    );
   });
 
   it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])('rejects a limit of %p', (limit) => {

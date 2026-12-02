@@ -26,6 +26,8 @@ import type {
 export const NO_IDENTITY_ATTRIBUTE_RULE = 'attributes are not identity fields';
 /** Name of the rule that a metric of a `dynamic` source may not read an identity field. */
 export const NO_IDENTITY_METRIC_RULE = 'metrics are not identity fields';
+/** Name of the rule that attribute output names stay off reserved inventory columns. */
+export const ATTRIBUTE_NAME_RULE = 'attribute names';
 /** Name of the rule that metric output names stay off reserved inventory columns and attributes. */
 export const METRIC_NAME_RULE = 'metric names';
 /** Name of the rule that the same metric name keeps the same agg and unit across sources. */
@@ -41,6 +43,11 @@ export const SERVABLE_IDENTITY_RULE = 'servable identity';
 export const RESERVED_LAST_SEEN_FIELD = 'last_seen';
 /** Column the inventory writes the entity id to, so no metric may take its name. */
 export const RESERVED_ENTITY_ID_FIELD = 'entity.id';
+/**
+ * Prefix of the inventory's helper columns that keep an identity field's raw value (`raw:entity.id`),
+ * so no attribute or metric name may start with it.
+ */
+export const RESERVED_RAW_COLUMN_PREFIX = 'raw:';
 
 type DefinitionWithDynamic = Pick<EntityDefinitionWithoutId, 'identityField' | 'dynamic'>;
 
@@ -207,6 +214,12 @@ const checkMetricNamesAndFields = (
           `${METRIC_NAME_RULE}: "${metric.name}" is a reserved inventory column and cannot be a metric`
         );
       }
+      if (metric.name.startsWith(RESERVED_RAW_COLUMN_PREFIX)) {
+        addIssue(
+          namePath,
+          `${METRIC_NAME_RULE}: "${metric.name}" starts with "${RESERVED_RAW_COLUMN_PREFIX}", the prefix of the inventory's raw identity columns`
+        );
+      }
       if (attributeNames.has(metric.name)) {
         addIssue(
           namePath,
@@ -241,11 +254,11 @@ const checkMetricNamesAndFields = (
 
 /**
  * Whole-definition rules for a definition carrying `dynamic`: its identity must be servable as
- * ES|QL `BY` keys, no attribute or metric may read an identity field, metric names stay off
- * attributes and reserved columns, the same metric name keeps the same agg and unit
- * across sources, every display label is for an attribute or an identity field, and every
- * suggested filter is an attribute or an identity field. A definition without `dynamic` is never
- * checked.
+ * ES|QL `BY` keys, no attribute or metric may read an identity field, attribute and metric names
+ * stay off reserved columns and the raw column prefix, metric names stay off attributes, the same
+ * metric name keeps the same agg and unit across sources, every display label is for an attribute
+ * or an identity field, and every suggested filter is an attribute or an identity field. A
+ * definition without `dynamic` is never checked.
  */
 export const assertDynamicDefinitionRules = (
   definition: DefinitionWithDynamic,
@@ -278,7 +291,13 @@ export const assertDynamicDefinitionRules = (
 
   const identityFields = new Set(getIdentityFields(identityField));
   dynamic.sources.forEach((source, sourceIndex) => {
-    (source.attributes ?? []).forEach(({ field }, attributeIndex) => {
+    (source.attributes ?? []).forEach(({ name, field }, attributeIndex) => {
+      if (name.startsWith(RESERVED_RAW_COLUMN_PREFIX)) {
+        addIssue(
+          ['dynamic', 'sources', sourceIndex, 'attributes', attributeIndex, 'name'],
+          `${ATTRIBUTE_NAME_RULE}: "${name}" starts with "${RESERVED_RAW_COLUMN_PREFIX}", the prefix of the inventory's raw identity columns`
+        );
+      }
       if (identityFields.has(field)) {
         addIssue(
           ['dynamic', 'sources', sourceIndex, 'attributes', attributeIndex, 'field'],
