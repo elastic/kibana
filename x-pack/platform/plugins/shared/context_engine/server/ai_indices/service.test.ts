@@ -9,6 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { MAX_AI_INDEX_AUTOMATIONS } from '../../common/constants';
+import { attachedDreamingWorkflowIdsFor, dreamingWorkflowIdFor } from '../dreaming/schedule';
 import { createSpaceDslFilter } from '../utils/space_filter';
 import { AiIndexService } from './service';
 import {
@@ -80,6 +81,8 @@ const searchResponse = (hits: SearchHitInput[] = []) => ({
     })),
   },
 });
+
+const preferenceDreaming = { enabled: true, facts: [{ type: 'preference' }] };
 
 const aiIndexDocument: AiIndexDocument = {
   id: 'customer_support',
@@ -726,6 +729,45 @@ describe('AiIndexService', () => {
 
       await expect(service.listSpendTargets(DEFAULT_SPACE)).resolves.toEqual([
         { id: 'customer_support', automations: [{ workflowId: 'nightly-refresh' }] },
+        { id: 'other', automations: [] },
+      ]);
+    });
+
+    it('counts the dreaming workflows of a managed AI index, which are not attached as automations', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          managed: true,
+          automations: [],
+          dreaming: preferenceDreaming,
+        })
+      );
+
+      const [target] = await service.listSpendTargets(DEFAULT_SPACE);
+
+      expect(target.automations).toEqual(
+        attachedDreamingWorkflowIdsFor('customer_support', DEFAULT_SPACE).map((workflowId) => ({
+          workflowId,
+        }))
+      );
+      expect(target.automations).toEqual(
+        expect.arrayContaining([
+          { workflowId: dreamingWorkflowIdFor('customer_support', DEFAULT_SPACE) },
+        ])
+      );
+    });
+
+    it('adds no dreaming workflows to a managed AI index without a dreaming config, or to an unmanaged one', async () => {
+      mockSearchHits(
+        storedHit({ ...aiIndexDocument, managed: true, automations: [] }),
+        storedHit(
+          { ...aiIndexDocument, id: 'other', automations: [], dreaming: preferenceDreaming },
+          { id: 'other' }
+        )
+      );
+
+      await expect(service.listSpendTargets(DEFAULT_SPACE)).resolves.toEqual([
+        { id: 'customer_support', automations: [] },
         { id: 'other', automations: [] },
       ]);
     });

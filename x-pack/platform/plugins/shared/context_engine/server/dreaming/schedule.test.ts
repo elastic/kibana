@@ -20,6 +20,7 @@ import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/type
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import type { AiIndexService } from '../ai_indices/service';
 import type { DreamingWorkflowsApi } from './schedule';
+import { attachedDreamingWorkflowIdsFor } from './schedule';
 import { DreamingNotSetUpError } from './dreaming_not_set_up_error';
 import { DreamingRunNothingStartedError } from './dreaming_run_nothing_started_error';
 import {
@@ -111,6 +112,16 @@ describe('createDreamingScheduleService', () => {
       removeAutomation: jest.fn().mockResolvedValue('removed'),
     };
     request = httpServerMock.createKibanaRequest();
+  });
+
+  it('lists the workflows dreaming attaches, not the transcript batch workflow', () => {
+    const ids = attachedDreamingWorkflowIdsFor('support', SPACE);
+
+    expect(ids).toContain(dreamingWorkflowIdFor('support', SPACE));
+    expect(ids).toContain(maintenanceWorkflowIdFor('support', SPACE));
+    expect(ids).toContain(transcriptDreamingWorkflowIdFor('support', SPACE));
+    expect(ids).toContain(relationshipsWorkflowIdFor('support', SPACE));
+    expect(ids).not.toContain(transcriptDreamingBatchWorkflowIdFor('support', SPACE));
   });
 
   it('names the workflow per AI index and space', () => {

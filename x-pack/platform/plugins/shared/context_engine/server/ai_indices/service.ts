@@ -43,6 +43,7 @@ import type {
 import { buildManagedAiIndexDocId, createAiIndexStorageClient } from './storage';
 import { deriveAutomationHistory } from './automation_history';
 import type { AiIndexAutomationInterval } from './automation_history';
+import { attachedDreamingWorkflowIdsFor } from '../dreaming/schedule';
 import { buildTraceQueries } from './trace_queries';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 
@@ -119,6 +120,14 @@ export interface AiIndexSpendTarget {
 }
 
 const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[] => {
+  // A managed AI index runs its dreaming workflows without attaching them as automations. Their
+  // runs count for it from the start of the window, like an automation with no recorded start.
+  const managedDreaming: AiIndexSpendAutomation[] =
+    document.managed === true && document.dreaming !== undefined
+      ? attachedDreamingWorkflowIdsFor(document.id, document.space).map(
+          (workflowId): AiIndexSpendAutomation => ({ workflowId })
+        )
+      : [];
   const history = (document.automation_history ?? []).filter(({ type }) => type === 'workflow');
   const isActive = (workflowId: string) =>
     document.automations.some(({ type, value }) => type === 'workflow' && value === workflowId);
@@ -140,6 +149,7 @@ const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[]
         : !isActive(entry.value) && { removedAt: document.date_modified }),
     })),
     ...legacy,
+    ...managedDreaming,
   ];
 };
 

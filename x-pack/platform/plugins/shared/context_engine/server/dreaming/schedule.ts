@@ -204,6 +204,16 @@ type AttachedDreamingWorkflow = (typeof DREAMING_WORKFLOWS)[number] & { attach: 
 
 const ALL_WORKFLOWS: readonly DreamingWorkflow[] = [...DREAMING_WORKFLOWS, MAINTENANCE_WORKFLOW];
 
+/**
+ * The ids of the workflows dreaming attaches to an AI index as automations. A managed AI index
+ * runs the same workflows without the attachment, so these are also the ids to look for when
+ * attributing their runs.
+ */
+export const attachedDreamingWorkflowIdsFor = (aiIndexId: string, spaceId: string): string[] =>
+  ALL_WORKFLOWS.filter(({ attach }) => attach).map(({ workflowIdFor }) =>
+    workflowIdFor(aiIndexId, spaceId)
+  );
+
 export const createDreamingScheduleService = ({
   logger,
   getManagedWorkflowsClient,

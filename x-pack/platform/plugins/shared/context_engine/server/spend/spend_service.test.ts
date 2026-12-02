@@ -279,6 +279,21 @@ describe('SpendService', () => {
       expect(space.ai_indices.map(({ spend }) => spend.cost_usd)).toEqual([4, 4]);
     });
 
+    it('reports a row for the dreaming workflow of a managed AI index, as an attached workflow', async () => {
+      const workflowId = 'system-context-engine-dreaming-abc';
+      const { service } = createService({
+        targets: [{ id: 'managed', automations: [{ workflowId }] }],
+        records: [usage('managed', 2, HAIKU, workflowId)],
+      });
+
+      const { ai_index: aiIndex, workflows } = await service.getAiIndexSpend('default', 'managed');
+
+      expect(workflows).toEqual([
+        expect.objectContaining({ workflow_id: workflowId, removed: false }),
+      ]);
+      expect(aiIndex.cost_usd).toBe(2);
+    });
+
     it('flags a workflow that is no longer attached, and not one that was re-attached', async () => {
       const { service } = createService({
         targets: [
