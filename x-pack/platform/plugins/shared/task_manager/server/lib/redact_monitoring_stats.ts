@@ -96,7 +96,7 @@ const redactConfiguration = ({
     custom: {},
   },
   capacity: { config, as_workers, as_cost },
-  execution_control: { paused, paused_task_types: [] },
+  execution_control: { paused, paused_task_types: [], paused_task_ids: [] },
 });
 
 const redactWorkload = ({
@@ -181,7 +181,7 @@ const redactCapacityEstimation = ({
 });
 
 /**
- * Keeps only the `_health` fields that don't identify task types, emptying the rest so the response shape stays stable.
+ * Keeps only the `_health` fields that don't identify task types or tasks, emptying the rest so the response shape stays stable.
  */
 export const redactHealth = ({
   id,

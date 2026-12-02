@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { badRequest } from '@hapi/boom';
 import type { NightshiftAutomationAttributes } from './types';
 
@@ -16,6 +17,10 @@ export const validateThreadCompletion = (
     ({ action, targetMode }) => action === 'post_to_slack' && targetMode === 'thread'
   );
   if (repliesInThread && !hasSlackTrigger) {
-    throw badRequest('Replying in a thread requires a Slack trigger.');
+    throw badRequest(
+      i18n.translate('xpack.nightshiftInvestigations.automations.threadRequiresSlackTrigger', {
+        defaultMessage: 'Replying in a thread requires a Slack trigger.',
+      })
+    );
   }
 };

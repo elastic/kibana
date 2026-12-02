@@ -42,6 +42,7 @@ import type {
   SkillsService,
   PluginsService,
   ConnectorSkillsService,
+  ContextEngineService,
   RenderersService,
   ConversationEventTypesService,
   ToolManager,
@@ -192,8 +193,8 @@ export interface SubAgentExecution {
 export interface ExperimentalFeatures {
   /** Whether the skills feature is enabled */
   skills: boolean;
-  /** Whether AI index instructions are enabled by the Context Engine setting */
-  aiIndices: boolean;
+  /** Whether memory tools such as `recall` may be offered. */
+  memoryTools: boolean;
   /** Whether SML is available, which follows the Agent Builder experimental setting */
   sml: boolean;
   /** Whether context-aware skill filtering is enabled */
@@ -346,6 +347,10 @@ export interface AgentHandlerContext {
    * Resolves the skills contributed by the types of an agent's connectors.
    */
   connectorSkills: ConnectorSkillsService;
+  /**
+   * Context Engine operations for this run, performed as the current user.
+   */
+  contextEngine: ContextEngineService;
   /**
    * Tool manager to manage active tools for the agent.
    */

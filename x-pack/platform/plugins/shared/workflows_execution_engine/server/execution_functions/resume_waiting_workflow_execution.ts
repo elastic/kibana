@@ -17,7 +17,11 @@ import {
 import type { RevertResumeContextResult } from '../repositories/resume_context_revert';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import type { InternalResumeWorkflowExecution, ResumeWorkflowExecutionResponse } from '../types';
-import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
+import {
+  FAST_RESUME_WINDOW_MS,
+  isFastResume,
+  type WorkflowTaskManager,
+} from '../workflow_task_manager/workflow_task_manager';
 
 /** Three handoff attempts, 100-200ms and then 400-800ms apart. */
 const HANDOFF_RETRY_OPTIONS = {
@@ -47,6 +51,7 @@ export interface ResumeWaitingWorkflowExecutionParams {
   input: Record<string, unknown>;
   request?: KibanaRequest;
   resumedBy?: string;
+  fastResume?: boolean;
 }
 
 interface PreparedResume {
@@ -63,7 +68,14 @@ const toMessage = (error: unknown): string =>
 
 const prepareResume = async (
   deps: ResumeWaitingWorkflowExecutionDeps,
-  { executionId, spaceId, input, request, resumedBy }: ResumeWaitingWorkflowExecutionParams
+  {
+    executionId,
+    spaceId,
+    input,
+    request,
+    resumedBy,
+    fastResume,
+  }: ResumeWaitingWorkflowExecutionParams
 ): Promise<PreparedResume> => {
   await deps.assertLicensed();
 
@@ -111,6 +123,12 @@ const prepareResume = async (
       resumedBy: resolvedResumedBy,
       resumedAt,
       pendingInteractiveResume: request !== undefined,
+      // Only opted-in Kibana UI answers pay for forced task-index refreshes; API callers poll as usual.
+      // Always written, so an answer that doesn't qualify ends a window an earlier one opened.
+      fastResumeUntil:
+        fastResume === true && request?.isInternalApiRequest === true && execution.managed === true
+          ? Date.now() + FAST_RESUME_WINDOW_MS
+          : null,
     },
   };
 };
@@ -135,12 +153,14 @@ const prepareInteractiveResume = async (
 
 const handOffWithRetry = (
   deps: ResumeWaitingWorkflowExecutionDeps,
-  { executionId, spaceId, request }: ResumeWaitingWorkflowExecutionParams
+  { executionId, spaceId, request }: ResumeWaitingWorkflowExecutionParams,
+  { resumeContext }: PreparedResume
 ): Promise<void> =>
   pRetry(
     () =>
       deps.internalResumeWorkflowExecution(executionId, spaceId, undefined, request, {
         isUserInteractive: true,
+        ...(isFastResume(resumeContext) ? { requestImmediateClaim: true } : {}),
       }),
     {
       ...HANDOFF_RETRY_OPTIONS,
@@ -261,7 +281,7 @@ export const resumeWaitingWorkflowExecution = async (
   }
 
   try {
-    await handOffWithRetry(deps, params);
+    await handOffWithRetry(deps, params, prepared);
   } catch (error) {
     return settleFailedHandOff(deps, params, prepared, error, { checkProgress: true });
   }

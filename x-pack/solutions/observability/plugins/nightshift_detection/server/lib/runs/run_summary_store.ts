@@ -22,12 +22,12 @@ const MAX_SUMMARIES_PER_HOUR = 500;
 /** Core retries its setup without end while the cluster is busy, and a tick awaits the write. */
 const WRITE_TIMEOUT_MS = 10_000;
 
-/** The fields of a run summary health reads; the rest, unbounded `notes` above all, stay in Elasticsearch. */
+/** The fields of a run summary health reads; the rest stay in Elasticsearch. */
 export type HealthRunSummary = Pick<
   RunSummary,
   '@timestamp' | 'started_at' | 'status' | 'error' | 'events'
 > & {
-  strategies: Array<Pick<StrategyRunSummary, 'id' | 'signals' | 'error'>>;
+  strategies: Array<Pick<StrategyRunSummary, 'id' | 'signals' | 'error' | 'notes'>>;
 };
 
 const HEALTH_FIELDS = [
@@ -39,6 +39,8 @@ const HEALTH_FIELDS = [
   'strategies.id',
   'strategies.signals',
   'strategies.error',
+  // Each strategy's health shows its last run's notes.
+  'strategies.notes',
 ];
 
 /** What health reads: the last hour of runs and the day's sums. */
@@ -120,6 +122,23 @@ export class RunSummaryStore {
     }
 
     return 'settled';
+  }
+
+  /** The space's newest `size` runs, newest first. */
+  public async list({ spaceId, size }: { spaceId: string; size: number }): Promise<RunSummary[]> {
+    const { hits } = await this.esClient.search<RunSummary>({
+      index: RUN_SUMMARIES_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_no_indices: true,
+      // Runs read from some shards could hide the newest ones, or say the space has none.
+      allow_partial_search_results: false,
+      query: { bool: { filter: [{ term: { space_id: spaceId } }] } },
+      size,
+      track_total_hits: false,
+      sort: [{ '@timestamp': 'desc' }],
+    });
+
+    return hits.hits.flatMap(({ _source: source }) => (source ? [source] : []));
   }
 
   /** The space's runs of the last hour, and its judge calls and cost since midnight UTC. */

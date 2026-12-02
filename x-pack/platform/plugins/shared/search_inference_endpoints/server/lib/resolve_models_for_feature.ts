@@ -6,12 +6,16 @@
  */
 
 import type { IUiSettingsClient, Logger } from '@kbn/core/server';
-import type { ApiInferenceConnector, InferenceConnector } from '@kbn/inference-common';
+import type {
+  ApiInferenceConnector,
+  InferenceConnector,
+  InferenceTaskType,
+} from '@kbn/inference-common';
 import {
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
 } from '@kbn/management-settings-ids';
-import { NO_DEFAULT_MODEL } from '../../common/constants';
+import { CHAT_COMPLETION_TASK_TYPE, NO_DEFAULT_MODEL } from '../../common/constants';
 import { mergeConnectors } from './merge_connectors';
 import type { GetForFeatureOptions, ResolvedInferenceEndpoints } from '../types';
 
@@ -36,7 +40,8 @@ export interface ResolvedConnectorsForFeature {
  * Resolves the full, ordered model list for a feature.
  *
  * The priority resolution is:
- *   - If the default only setting is enabled, return just the default connector without feature-declared parameters (or nothing if not set).
+ *   - If the default only setting is enabled, return just the default connector without feature-declared parameters
+ *     (or nothing if not set, or if `taskType` is not chat completion: the default is a chat model).
  *   - If `opts.onlyReturnConfigured` is true, return only the explicitly configured endpoints
  *     (SO override or recommendedEndpoints) without prepending the global default or the full
  *     connector catalog. An empty list signals "nothing explicitly configured".
@@ -64,6 +69,7 @@ export const resolveModelsForFeature = async ({
   uiSettingsClient,
   featureId,
   ignoreGlobalDefault = false,
+  taskType = CHAT_COMPLETION_TASK_TYPE,
   opts,
   logger,
 }: {
@@ -73,6 +79,7 @@ export const resolveModelsForFeature = async ({
   uiSettingsClient: IUiSettingsClient;
   featureId: string;
   ignoreGlobalDefault?: boolean;
+  taskType?: InferenceTaskType;
   opts?: GetForFeatureOptions;
   logger: Logger;
 }): Promise<ResolvedConnectorsForFeature> => {
@@ -97,7 +104,7 @@ export const resolveModelsForFeature = async ({
     });
 
   if (defaultConnectorOnly) {
-    if (!isDefaultSet(defaultConnectorId)) {
+    if (taskType !== CHAT_COMPLETION_TASK_TYPE || !isDefaultSet(defaultConnectorId)) {
       return { connectors: [], warnings: [], soEntryFound: false };
     }
     const connector = await fetchConnectorById(defaultConnectorId);

@@ -166,7 +166,7 @@ These skills describe test file conventions, runner commands, authentication pat
 
 | Test type | Directory |
 |---|---|
-| Unit | `plugins/security_solution/public/flyout/**/*.test.ts` |
+| Unit | `plugins/security_solution/public/flyout_v2/**/*.test.ts` |
 | Unit (package) | `packages/expandable-flyout/src/**/*.test.ts` |
 | Scout UI | `plugins/security_solution/test/scout/flyout/ui/` |
 
