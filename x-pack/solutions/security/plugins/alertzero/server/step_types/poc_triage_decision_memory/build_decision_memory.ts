@@ -15,6 +15,7 @@
  */
 
 export const DECISION_MEMORY_SOURCE = 'alertzero.alert_triage.decision';
+export const CONFLICTING_VERDICT_MEMORY_SOURCE = 'alertzero.alert_triage.conflicting_verdict';
 
 /**
  * The alert fields the memory reports. The first three are the decision's own conditions for a
@@ -140,6 +141,42 @@ const groupVerdicts = (verdicts: readonly Verdict[]) => {
   return [...groups.values()];
 };
 
+const ruleLabelOf = ({ attributes }: StoredDecisionDocument): string =>
+  `"${attributes.rule_name ?? ''}" (rule id ${attributes.rule_id}, revision ${
+    attributes.rule_revision
+  })`;
+
+const fieldLinesOf = (alerts: readonly DecisionAlert[]): string[] =>
+  summarizeFields(alerts).map(
+    ({ field, values }) =>
+      `- ${field}: ${values
+        .map(([value, count]) => (values.length === 1 ? value : `${value} (${count} alerts)`))
+        .join('; ')}`
+  );
+
+const verdictLinesOf = (verdicts: readonly Verdict[], alertCount: number): string[] =>
+  groupVerdicts(verdicts).flatMap(({ verdict, confidence, rationale, factors, alerts: count }) => [
+    `- ${count} of ${alertCount} alerts: verdict ${verdict}, confidence ${confidence}.`,
+    `  Rationale: ${rationale}`,
+    ...(factors.length > 0 ? [`  Contributing factors: ${factors.join('; ')}.`] : []),
+  ]);
+
+const gateLinesOf = (verdicts: readonly Verdict[]): string[] =>
+  Object.keys(GATE_DEFINITIONS)
+    .filter((gate) => verdicts.some(({ rationale }) => rationale.includes(gate)))
+    .map(
+      (gate) =>
+        `${gate}, as Alert Triage's classification prompt defines it: ${GATE_DEFINITIONS[gate]}`
+    );
+
+const conditionLinesOf = ({ attributes }: StoredDecisionDocument): string[] => [
+  `- rule: kibana.alert.rule.uuid = ${attributes.rule_id}, kibana.alert.rule.revision = ${attributes.rule_revision}`,
+  ...attributes.condition.map((condition) => `- ${condition.replace('=', ' = ')}`),
+];
+
+const fieldsLine = (alertsIndex: string): string =>
+  `The alerts are in index ${alertsIndex}. Fields: kibana.alert.rule.uuid, process.executable, process.code_signature.subject_name, process.code_signature.trusted, process.parent.executable, process.command_line, host.name, user.name, kibana.alert.severity, kibana.alert.workflow_status.`;
+
 export const buildDecisionMemory = ({
   decision,
   alerts,
@@ -152,28 +189,11 @@ export const buildDecisionMemory = ({
   alertsIndex: string;
 }): DecisionMemory => {
   const { attributes } = decision;
-  const ruleLabel = `"${attributes.rule_name ?? ''}" (rule id ${attributes.rule_id}, revision ${
-    attributes.rule_revision
-  })`;
-  const fieldLines = summarizeFields(alerts).map(
-    ({ field, values }) =>
-      `- ${field}: ${values
-        .map(([value, count]) => (values.length === 1 ? value : `${value} (${count} alerts)`))
-        .join('; ')}`
-  );
-  const verdictLines = groupVerdicts(verdicts).flatMap(
-    ({ verdict, confidence, rationale, factors, alerts: count }) => [
-      `- ${count} of ${alerts.length} alerts: verdict ${verdict}, confidence ${confidence}.`,
-      `  Rationale: ${rationale}`,
-      ...(factors.length > 0 ? [`  Contributing factors: ${factors.join('; ')}.`] : []),
-    ]
-  );
-  const gates = Object.keys(GATE_DEFINITIONS).filter((gate) =>
-    verdicts.some(({ rationale }) => rationale.includes(gate))
-  );
 
   const content = [
-    `Analyst-approved Alert Triage decision: alerts of rule ${ruleLabel} that match one exact process pattern were closed as false positives.`,
+    `Analyst-approved Alert Triage decision: alerts of rule ${ruleLabelOf(
+      decision
+    )} that match one exact process pattern were closed as false positives.`,
     '',
     `Decision ${decision.id}: approved by ${attributes.approver ?? 'an analyst'} on ${
       attributes.decided_at
@@ -184,21 +204,17 @@ export const buildDecisionMemory = ({
     } alerts were closed. The decision records no reason of its own.`,
     '',
     'The exact pattern the decision covers. All conditions must hold. Windows executable paths are compared case-insensitively, so the decision stores them lowercased; the signer is compared exactly:',
-    `- rule: kibana.alert.rule.uuid = ${attributes.rule_id}, kibana.alert.rule.revision = ${attributes.rule_revision}`,
-    ...attributes.condition.map((condition) => `- ${condition.replace('=', ' = ')}`),
+    ...conditionLinesOf(decision),
     'The decision covers no other rule, rule revision, executable, signer or parent process.',
     '',
     `What the ${alerts.length} approved alerts showed:`,
-    ...fieldLines,
+    ...fieldLinesOf(alerts),
     '',
     `Investigation ${attributes.investigation_id} (Alert Triage, one model call over the alerts):`,
-    ...verdictLines,
-    ...gates.map(
-      (gate) =>
-        `${gate}, as Alert Triage's classification prompt defines it: ${GATE_DEFINITIONS[gate]}`
-    ),
+    ...verdictLinesOf(verdicts, alerts.length),
+    ...gateLinesOf(verdicts),
     '',
-    `The alerts are in index ${alertsIndex}. Fields: kibana.alert.rule.uuid, process.executable, process.code_signature.subject_name, process.code_signature.trusted, process.parent.executable, process.command_line, host.name, user.name, kibana.alert.severity, kibana.alert.workflow_status.`,
+    fieldsLine(alertsIndex),
   ].join('\n');
 
   return {
@@ -213,6 +229,73 @@ export const buildDecisionMemory = ({
       decided_at: attributes.decided_at,
       expires_at: decision.expires_at,
       ...(attributes.approved_via ? { approved_via: attributes.approved_via } : {}),
+    },
+  };
+};
+
+/**
+ * The memory of Alert Triage's own true positive verdicts on alerts that match an approved
+ * decision's exact pattern: evidence against what was learned from the approval.
+ */
+export const buildConflictingVerdictMemory = ({
+  decision,
+  alerts,
+  verdicts,
+  alertsIndex,
+  classifiedAt,
+  investigationId,
+}: {
+  decision: StoredDecisionDocument;
+  alerts: readonly DecisionAlert[];
+  verdicts: readonly Verdict[];
+  alertsIndex: string;
+  classifiedAt: string;
+  investigationId?: string;
+}): DecisionMemory => {
+  const { attributes } = decision;
+  const alertIds = alerts.map(({ id }) => id);
+
+  const content = [
+    `Alert Triage classified alerts that match an analyst-approved false positive pattern as true positives: alerts of rule ${ruleLabelOf(
+      decision
+    )}.`,
+    '',
+    `Decision ${decision.id} was approved by ${attributes.approver ?? 'an analyst'} on ${
+      attributes.decided_at
+    } and expires ${
+      decision.expires_at
+    }. It covers the alerts of the rule that match all of these conditions. Windows executable paths are compared case-insensitively; the signer is compared exactly:`,
+    ...conditionLinesOf(decision),
+    '',
+    `On ${classifiedAt}, ${alerts.length} alert${alerts.length === 1 ? '' : 's'} of the rule that ${
+      alerts.length === 1 ? 'matches' : 'match'
+    } every condition of the decision ${
+      alerts.length === 1 ? 'was' : 'were'
+    } classified as true positive by Alert Triage (one model call; no analyst has confirmed the verdict)${
+      investigationId ? `, in Investigation ${investigationId}` : ''
+    }. Alert ids: ${alertIds.join(', ')}.`,
+    ...verdictLinesOf(verdicts, alerts.length),
+    ...gateLinesOf(verdicts),
+    '',
+    `What the ${alerts.length} true positive alert${alerts.length === 1 ? '' : 's'} showed:`,
+    ...fieldLinesOf(alerts),
+    '',
+    "A true positive verdict on an alert of the pattern is evidence against the decision's approval. While an alert of the pattern carries a true positive or inconclusive verdict, Alert Triage stores no new decision for the pattern, and this decision closes no alert.",
+    '',
+    fieldsLine(alertsIndex),
+  ].join('\n');
+
+  return {
+    content,
+    attributes: {
+      source: CONFLICTING_VERDICT_MEMORY_SOURCE,
+      decision_id: decision.id,
+      alert_ids: alertIds.join(','),
+      verdict: 'true_positive',
+      classified_at: classifiedAt,
+      rule_id: attributes.rule_id,
+      rule_revision: String(attributes.rule_revision),
+      ...(investigationId ? { investigation_id: investigationId } : {}),
     },
   };
 };

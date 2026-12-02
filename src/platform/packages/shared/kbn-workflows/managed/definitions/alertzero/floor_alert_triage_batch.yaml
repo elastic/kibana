@@ -77,6 +77,12 @@ consts:
   # Temporary: service accounts have no display name, so the chat would show the raw account
   # id. Remove once they carry one (elastic/security-team#20422).
   author_name: "Alert Triage worker"
+  # POC, shared-memory contradiction probe: the AI indices that learn from approved decisions, and
+  # so the ones a verdict against an approval has to reach. Keep in step with the closure review.
+  shared_memory_ai_indices:
+    - security-shared-memory-contradiction-linked
+    - security-shared-memory-contradiction-standalone
+    - security-shared-memory-contradiction-edited
 
 steps:
   # ---------------------------------------------------------------------------
@@ -1544,6 +1550,20 @@ steps:
         if: "${{ steps.retry_verdict_note.error != blank }}"
         with:
           failed_note_count: "${{ variables.failed_note_count | plus: 1 }}"
+
+  # POC, shared-memory contradiction probe. A true positive on an alert of an approved pattern is
+  # evidence against what was learned from the approval, so it is written to memory. Knowledge
+  # only: nothing here changes how decisions match or close alerts, so a failure must not fail the
+  # batch. After the notes, so a failed note retry does not lose the memory.
+  - name: remember_conflicting_verdicts
+    type: alertzero.poc.rememberConflictingVerdicts
+    if: "${{ steps.classify_alerts.output.true_positive_count > 0 }}"
+    on-failure:
+      continue: true
+    with:
+      verdicts: "${{ steps.classify_alerts.output.verdicts | where: 'classification', 'true_positive' }}"
+      investigation_id: "{{ variables.home_conversation_id }}"
+      ai_index_ids: "${{ consts.shared_memory_ai_indices }}"
 
   # What this batch did, for the execution history. The Investigation holds the verdicts too, and the
   # telemetry privacy rules do not apply here: it stays in the deployment.

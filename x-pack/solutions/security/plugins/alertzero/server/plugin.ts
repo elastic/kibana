@@ -86,6 +86,7 @@ import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabl
 import { getPocRecallLearnedKnowledgeStepDefinition } from './step_types/poc_recall_learned_knowledge/poc_recall_learned_knowledge_step';
 import { getPocRememberTriageDecisionsStepDefinition } from './step_types/poc_triage_decision_memory/remember_triage_decisions_step';
 import { getPocForgetTriageDecisionMemoryStepDefinition } from './step_types/poc_triage_decision_memory/forget_triage_decision_memory_step';
+import { getPocRememberConflictingVerdictsStepDefinition } from './step_types/poc_triage_decision_memory/remember_conflicting_verdicts_step';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
 import {
@@ -256,6 +257,11 @@ export class AlertZeroPlugin implements Plugin<
       );
       workflowsExtensions.registerStepDefinition(
         getPocForgetTriageDecisionMemoryStepDefinition({
+          getContextEngine: () => this.contextEngineStart,
+        })
+      );
+      workflowsExtensions.registerStepDefinition(
+        getPocRememberConflictingVerdictsStepDefinition({
           getContextEngine: () => this.contextEngineStart,
         })
       );

@@ -125,8 +125,11 @@ consts:
   # Temporary: service accounts have no display name, so the chat would show the raw account
   # id. Remove once they carry one (elastic/security-team#20422).
   author_name: "Alert Triage worker"
-  # POC, shared-memory capture probe: the AI index whose dreaming learns from approved decisions.
-  shared_memory_ai_index: security-shared-memory-capture
+  # POC, shared-memory probes: the AI indices whose dreaming learns from approved decisions.
+  shared_memory_ai_indices:
+    - security-shared-memory-contradiction-linked
+    - security-shared-memory-contradiction-standalone
+    - security-shared-memory-contradiction-edited
 
 steps:
   - name: count_fp_candidates
@@ -517,8 +520,7 @@ steps:
           continue: true
         with:
           decision_ids: "${{ steps.store_fp_decisions_after_approval.output.decision_ids }}"
-          ai_index_ids:
-            - "{{ consts.shared_memory_ai_index }}"
+          ai_index_ids: "${{ consts.shared_memory_ai_indices }}"
 
   - name: handle_dismissed
     type: if

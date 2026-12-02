@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { buildDecisionMemory, parseVerdictNote } from './build_decision_memory';
+import {
+  buildConflictingVerdictMemory,
+  buildDecisionMemory,
+  parseVerdictNote,
+} from './build_decision_memory';
 
 const NOTE = [
   '**Verdict:** false_positive',
@@ -83,6 +87,45 @@ describe('buildDecisionMemory', () => {
       decided_at: '2026-12-01T00:00:00.000Z',
       expires_at: '2026-12-31T00:00:00.000Z',
       approved_via: 'group',
+    });
+  });
+});
+
+describe('buildConflictingVerdictMemory', () => {
+  it('states the decision the alerts match, the true positive verdicts as unconfirmed, and what the alerts showed', () => {
+    const { content, attributes } = buildConflictingVerdictMemory({
+      decision,
+      alerts: [alert('a3', 'low')],
+      verdicts: [
+        {
+          alertId: 'a3',
+          verdict: 'true_positive',
+          confidence: '0.95',
+          rationale: 'Gate C: the command line runs an encoded PowerShell download.',
+          factors: ['Encoded PowerShell'],
+        },
+      ],
+      alertsIndex: '.alerts-security.alerts-default',
+      classifiedAt: '2026-12-02T00:00:00.000Z',
+      investigationId: 'investigation-2',
+    });
+
+    expect(content).toContain('Decision fp-decision-abc was approved by analyst');
+    expect(content).toContain('- process.executable = c:\\acme\\update.exe');
+    expect(content).toContain('no analyst has confirmed the verdict');
+    expect(content).toContain('Alert ids: a3.');
+    expect(content).toContain('- 1 of 1 alerts: verdict true_positive, confidence 0.95.');
+    expect(content).toContain("Gate C, as Alert Triage's classification prompt defines it");
+    expect(content).toContain('- kibana.alert.severity: low');
+    expect(attributes).toEqual({
+      source: 'alertzero.alert_triage.conflicting_verdict',
+      decision_id: 'fp-decision-abc',
+      alert_ids: 'a3',
+      verdict: 'true_positive',
+      classified_at: '2026-12-02T00:00:00.000Z',
+      rule_id: 'rule-1',
+      rule_revision: '1',
+      investigation_id: 'investigation-2',
     });
   });
 });

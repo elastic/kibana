@@ -139,10 +139,10 @@ consts:
   # Mirrors ALERTS_BATCH_MAX_SIZE. `security.alerts` rejects a longer `alertIds`
   # list. The attachment shows the first 20 ids. The proposal text does not.
   alerts_per_attachment: 20
-  # POC, shared-memory reuse and correction probe: the Context Engine AI indices
+  # POC, shared-memory probes: the Context Engine AI indices
   # holding knowledge learned from analyst decisions.
   learned_knowledge_ai_indices:
-    - security-shared-memory-entities
+    - security-shared-memory-contradiction-edited
 steps:
   # Fetched by saved-object id, which pins the exact rule incarnation that produced
   # the harvested alerts: a rule deleted and recreated under the same signature 404s
