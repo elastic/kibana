@@ -746,7 +746,15 @@ test.describe(
         // The suggestions it opened cover the page, so the focus is taken away directly.
         await digitalExperience.overviewKuery.blur();
 
-        await expect.poll(() => widthOf(digitalExperience.overviewKuery)).toBeLessThan(resting + 5);
+        // Placed by the environment filter that follows it in the row: the row's other controls can
+        // still change width as the page loads, and the bar takes what they leave.
+        await expect
+          .poll(async () => {
+            const bar = await digitalExperience.overviewKuery.boundingBox();
+            const environment = await digitalExperience.environmentFilter.boundingBox();
+            return (bar?.x ?? 0) + (bar?.width ?? Infinity) <= (environment?.x ?? 0) + 1;
+          })
+          .toBe(true);
         await expect(digitalExperience.overviewFilter('browser')).toBeVisible();
       });
     });
