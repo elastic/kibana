@@ -15,7 +15,7 @@ jest.mock('../hooks/use_source_packages', () => ({
 }));
 
 describe('SeenByCell', () => {
-  it('shows each source once, as a badge named for its integration', () => {
+  it('shows each source once, as a badge with its integration icon and name', () => {
     const row = {
       dataSources: [
         'endpoint-agent_activity',
@@ -25,9 +25,13 @@ describe('SeenByCell', () => {
       ],
     } as unknown as AgentInventoryRow;
     render(<SeenByCell row={row} />);
-    expect(screen.getByLabelText('Elastic Defend')).toBeInTheDocument();
-    expect(screen.getByLabelText('Claude Code')).toBeInTheDocument();
-    expect(screen.getByLabelText('Cursor')).toBeInTheDocument();
+    expect(screen.getByTestId('aiSecuritySourceBadge-endpoint')).toHaveTextContent(
+      'Elastic Defend'
+    );
+    expect(screen.getByTestId('aiSecuritySourceBadge-claude_code')).toHaveTextContent(
+      'Claude Code'
+    );
+    expect(screen.getByTestId('aiSecuritySourceBadge-cursor')).toHaveTextContent('Cursor');
     expect(screen.getAllByTestId(/aiSecuritySourceBadge-/)).toHaveLength(3);
   });
 

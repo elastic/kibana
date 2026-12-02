@@ -12,7 +12,7 @@ import { SourceBadge } from './source_badge';
 import type { SourceKey } from './source_badge_config';
 import { getSourceKey } from './source_badge_config';
 
-/** The sources that saw an agent, as integration badges. A table cell passes `showName` off and gets a tooltip. */
+/** The sources that saw an agent, as integration badges. `showName` off leaves the icon with the name in a tooltip. */
 export const AgentSources = ({
   dataSources,
   showName = true,
@@ -40,7 +40,7 @@ export const AgentSources = ({
   );
 };
 
-/** The Seen by column: the sources as icons, with each name in a tooltip, so three fit on a line. */
+/** The Seen by column: each source as its integration icon and name. They wrap if the column is narrow. */
 export const SeenByCell = ({ row }: { row: AgentInventoryRow }) => (
-  <AgentSources dataSources={row.dataSources} showName={false} />
+  <AgentSources dataSources={row.dataSources} />
 );

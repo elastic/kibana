@@ -216,7 +216,7 @@ export const AiAgentsTable = memo(
         {
           field: 'agentName',
           name: COLUMN_AGENT,
-          width: '25%',
+          width: '22%',
           truncateText: true,
           sortable: true,
           render: (agentName: string, row: AgentInventoryRow) => {
@@ -279,7 +279,7 @@ export const AiAgentsTable = memo(
         },
         {
           name: COLUMN_SEEN_BY,
-          width: '17%',
+          width: '20%',
           truncateText: true,
           render: (row: AgentInventoryRow) => <SeenByCell row={row} />,
         },
