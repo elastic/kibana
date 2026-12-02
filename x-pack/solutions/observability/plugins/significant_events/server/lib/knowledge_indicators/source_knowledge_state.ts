@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import pLimit from 'p-limit';
 import { setTimeout as sleep } from 'timers/promises';
 import type { SavedObjectsClientContract, SavedObjectsType } from '@kbn/core/server';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers, isSavedObjectErrorResult } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
 import type { SourcesClient } from '@kbn/nightshift-sources-plugin/server';
 import {
@@ -20,7 +20,7 @@ import {
 /** Internal checkpoint and write lease for a source in one space. */
 export const SOURCE_KNOWLEDGE_STATE_TYPE = 'nightshift-source-knowledge-state';
 
-interface SourceKnowledgeState {
+export interface SourceKnowledgeState {
   revision?: string;
   onboardingScheduled?: boolean;
   onboardingReservedAt?: number | null;
@@ -138,6 +138,11 @@ export interface SourceKnowledgeStateClient {
   retire(args: { sourceId: string; run: () => Promise<void> }): Promise<void>;
   /** Lists the ids of the sources that have a state object, so ones left by a deleted source can be retired. */
   listSourceIds(): Promise<string[]>;
+  /**
+   * Reads the state objects of the given sources by id, without taking their leases. A source
+   * whose object is missing or could not be read is left out of the map.
+   */
+  getStates(sourceIds: readonly string[]): Promise<Map<string, SourceKnowledgeState>>;
   /** Rejects results of an obsolete query, disabled source, or unfinished invalidation. */
   write<T>(args: {
     sourceId: string;
@@ -316,6 +321,23 @@ export const createSourceKnowledgeStateClient = ({
         await finder.close();
       }
       return sourceIds;
+    },
+    getStates: async (sourceIds) => {
+      const states = new Map<string, SourceKnowledgeState>();
+      if (sourceIds.length === 0) {
+        return states;
+      }
+      // By id, so the read sees lease writes made without a refresh.
+      const { saved_objects: objects } = await repository.bulkGet<SourceKnowledgeState>(
+        sourceIds.map((id) => ({ type: SOURCE_KNOWLEDGE_STATE_TYPE, id })),
+        { namespace: space }
+      );
+      for (const object of objects) {
+        if (!isSavedObjectErrorResult(object)) {
+          states.set(object.id, object.attributes);
+        }
+      }
+      return states;
     },
     write: ({ waitForLeaseMs = 0, signal, ...args }) =>
       retryWhileLeaseHeld(waitForLeaseMs, () => writeOnce(args), signal),

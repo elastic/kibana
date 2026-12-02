@@ -42,6 +42,7 @@ const makeHandlerParams = ({ sourceIds }: { sourceIds: string[] }): HandlerParam
     }),
     workflowClients: {},
     maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
+    logger: { warn: jest.fn() },
     server: {} as HandlerParams['server'],
   }) as unknown as HandlerParams;
 

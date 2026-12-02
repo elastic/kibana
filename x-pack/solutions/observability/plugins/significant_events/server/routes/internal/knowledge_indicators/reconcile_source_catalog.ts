@@ -6,7 +6,7 @@
  */
 
 import { union } from 'lodash';
-import type { KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { isNightshiftSupportedSpace, type NightshiftSource } from '@kbn/nightshift-shared';
 import type {
   SourceChangeEvent,
@@ -24,7 +24,10 @@ import {
   type ISourceRunIdentity,
 } from '../../../lib/workflows/onboarding_workflow_client';
 import { listAllSources } from '../../utils/list_all_sources';
-import type { SourceKnowledgeStateClient } from '../../../lib/knowledge_indicators/source_knowledge_state';
+import type {
+  SourceKnowledgeState,
+  SourceKnowledgeStateClient,
+} from '../../../lib/knowledge_indicators/source_knowledge_state';
 import { StatusError } from '../../../lib/errors/status_error';
 
 const ONBOARDING_RESERVATION_MS = 5 * 60_000;
@@ -390,6 +393,40 @@ const isOnboardingScheduled = async (
 };
 
 /**
+ * Whether `reconcileSourceRevision` has anything to do for a source, decided from a state read
+ * without its lease: the query changed since the checkpoint, there is no checkpoint, or an enabled
+ * source still needs onboarding. The locked path checks again, so a stale read only moves the
+ * work to the next sweep.
+ */
+const needsRevisionReconcile = async ({
+  source,
+  state,
+  canSchedule,
+  onboardingClient,
+  request,
+}: {
+  source: NightshiftSource;
+  state: SourceKnowledgeState | undefined;
+  canSchedule: boolean;
+  onboardingClient?: OnboardingClient;
+  request: KibanaRequest;
+}): Promise<boolean> => {
+  if (state?.revision !== source.esql_updated_at) {
+    return true;
+  }
+  if (!source.enabled || !canSchedule) {
+    return false;
+  }
+  return !(await isOnboardingScheduled(state, async () =>
+    onboardingClient?.getLatestExecution?.({
+      sourceId: source.id,
+      sourceSlug: source.slug,
+      request,
+    })
+  ));
+};
+
+/**
  * Applies the enabled flag of one source to its onboarding and owned rules. A disabled source has
  * its run cancelled, then its rules disabled even when the cancel fails; an enabled one gets its
  * rules back unless maintenance is paused.
@@ -534,6 +571,8 @@ export const createSourceChangeListener =
  * space's catalog only.
  * Ids that still have knowledge indicators, owned rules or a knowledge state object but
  * no catalog row are then retired.
+ * The knowledge states are read first, without leases, so a source whose revision needs no
+ * work takes no lease for it.
  */
 export async function reconcileSourceCatalog({
   sourcesClient,
@@ -545,6 +584,7 @@ export async function reconcileSourceCatalog({
   scheduleSourceOnboarding,
   maxScheduled,
   getDetectionClient,
+  logger,
 }: {
   sourcesClient: SourcesClient;
   kiClient: CatalogKiClient;
@@ -560,6 +600,8 @@ export async function reconcileSourceCatalog({
   maxScheduled?: number;
   maintenanceService: Pick<SignificantEventsMaintenanceService, 'getState'>;
   request: KibanaRequest;
+  /** Reports a failed state read, after which the sweep falls back to taking every lease. */
+  logger: Logger;
 }): Promise<{ sources: NightshiftSource[]; reconcileIds: string[] }> {
   // Listed before the catalog, so a source created during the sweep can't pass for an orphan.
   const stateSourceIds = await sourceKnowledgeState?.listSourceIds();
@@ -587,6 +629,14 @@ export async function reconcileSourceCatalog({
     : undefined;
   const catalogIds = new Set(sources.map((source) => source.id));
   const ownedRuleSourceIds = new Set(ownedRuleIds);
+  // Read without the leases, so a source whose revision needs no work takes no lease for it. If
+  // the read fails, every source takes the locked path, as if none had a state object.
+  const states = await sourceKnowledgeState?.getStates([...catalogIds]).catch((error) => {
+    logger.warn(
+      `Could not read the knowledge states of the sources, so every source takes its lease: ${error}`
+    );
+    return new Map<string, SourceKnowledgeState>();
+  });
 
   // One failing source must not leave the others' rules firing or skip the steps below, so
   // failures are collected and thrown once everything else ran.
@@ -594,7 +644,16 @@ export async function reconcileSourceCatalog({
   for (const source of sources) {
     try {
       let scheduleOnboarding: (() => Promise<void>) | undefined;
-      if (sourceKnowledgeState) {
+      if (
+        sourceKnowledgeState &&
+        (await needsRevisionReconcile({
+          source,
+          state: states?.get(source.id),
+          canSchedule: scheduleWithinBudget !== undefined,
+          onboardingClient,
+          request,
+        }))
+      ) {
         scheduleOnboarding = await reconcileSourceRevision({
           source,
           sourcesClient,

@@ -93,6 +93,7 @@ const eligibleStreamsRoute = createServerRoute({
     logger,
     workflowClients,
     maintenanceService,
+    logger,
   }): Promise<EligibleStreamsResponse> => {
     const { streamsKIsOnboardingClient } = workflowClients;
     if (!streamsKIsOnboardingClient) {
@@ -140,6 +141,7 @@ const eligibleStreamsRoute = createServerRoute({
       onboardingClient: streamsKIsOnboardingClient,
       maintenanceService,
       request,
+      logger,
     });
     const executions = await streamsKIsOnboardingClient.getRecentExecutions(request);
 
