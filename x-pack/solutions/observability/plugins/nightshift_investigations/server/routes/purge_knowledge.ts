@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { badRequest } from '@hapi/boom';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
@@ -30,7 +31,11 @@ const sinceSchema = () =>
 /** A cutoff in the future would purge nothing and usually means the operator mistyped a date. */
 const assertCutoffIsPast = (since: string) => {
   if (Date.parse(since) > Date.now()) {
-    throw badRequest('The purge cutoff must be in the past.');
+    throw badRequest(
+      i18n.translate('xpack.nightshiftInvestigations.routes.purgeCutoffNotPast', {
+        defaultMessage: 'The purge cutoff must be in the past.',
+      })
+    );
   }
 };
 

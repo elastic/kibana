@@ -7,7 +7,7 @@
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { ApmDocumentType } from '@kbn/apm-data-access-plugin/common';
-import { kqlQuery, rangeQuery, termsQuery } from '@kbn/observability-plugin/server';
+import { kqlQuery, rangeQuery } from '@kbn/observability-plugin/server';
 import { ProcessorEvent } from '@kbn/observability-plugin/common';
 import type { SavedServiceGroup } from '../../../common/service_groups';
 import {
@@ -18,13 +18,7 @@ import {
 import { environmentQuery } from '../../../common/utils/environment_query';
 import type { IEnvOptions } from './get_service_map';
 import type { ServiceStatsSource } from './get_enhanced_service_stats';
-import { extractEsQueryFilters } from './extract_es_query_filters';
 import { recordByService } from './record_by_service';
-
-/** Services per page. Each page holds two nested terms buckets per service. */
-const PAGE_SIZE = 1000;
-/** At most this many pages: 50,000 services. */
-const MAX_PAGES = 50;
 
 export interface ServiceGroupingSavedGroup {
   id: string;
@@ -37,181 +31,168 @@ export interface ServiceGroupingAttributeValues {
   savedGroups?: ServiceGroupingSavedGroup[];
 }
 
-/** Labels for each service, keyed by `service.name`. Not yet used to choose groups. */
+/** Labels for each service, keyed by `service.name`, to group services by attribute. */
 export type ServiceGroupingAttributes = Record<string, ServiceGroupingAttributeValues>;
 
-interface ServiceAttributeBucket {
-  key: { service?: string | number | null };
-  service_namespace?: { buckets?: Array<{ key?: string | number }> };
-  kubernetes_namespace?: { buckets?: Array<{ key?: string | number }> };
-}
-
-interface ServiceAttributeAggregate {
-  buckets?: ServiceAttributeBucket[];
-  after_key?: Record<string, string | number | null>;
-}
+/**
+ * A blank value, empty or only ASCII whitespace, as a Lucene regular expression, which matches the
+ * whole value.
+ */
+const BLANK_VALUE_PATTERN = '[ \t\n\r]*';
 
 interface SavedGroupServicesBucket {
   services?: { buckets?: Array<{ key?: string | number }> };
 }
 
 type GetServiceGroupingAttributesOptions = IEnvOptions & {
-  maxNumberOfServices: number;
+  /** The services the map draws, from `getMapServices`. Labels are read for these only. */
+  services: readonly string[];
   /** Client-picked document type and rollup for the map when grouping is on. */
   source: ServiceStatsSource;
   /** Saved groups to match. Empty or omitted skips that lookup (also when already on a group map). */
-  savedServiceGroups?: SavedServiceGroup[];
+  savedServiceGroups?: readonly SavedServiceGroup[];
 };
 
 /**
- * Reads each service's `service.namespace` and Kubernetes namespace from transaction
- * events, and which saved service groups match it. Metric rollups do not carry the
- * namespace fields. One value per namespace field per service. A service with neither
- * namespace is still listed. Services are read in pages so a large estate does not pass
- * Elasticsearch's bucket limit. Saved groups use one filters aggregation on the
- * client-picked map data source.
+ * Reads the `service.namespace` and `kubernetes.namespace` of each service the map draws, and which
+ * saved service groups match it. Only drawn services are listed. A drawn service the namespace
+ * query does not find, and no saved group matches, has no labels.
  */
 export async function getServiceGroupingAttributes(
   options: GetServiceGroupingAttributesOptions
 ): Promise<ServiceGroupingAttributes> {
-  const [namespaces, savedGroupsByService] = await Promise.all([
+  const [namespacesByService, savedGroupsByService] = await Promise.all([
     getNamespaceAttributes(options),
     getSavedGroupMembership(options),
   ]);
 
-  // Merge saved groups onto namespace rows. New services from membership only are
-  // added while under maxNumberOfServices so the record stays within the map cap.
+  const attributes = new Map<string, ServiceGroupingAttributeValues>(namespacesByService);
   for (const [serviceName, savedGroups] of savedGroupsByService) {
-    const current = namespaces.get(serviceName);
-    if (current) {
-      namespaces.set(serviceName, { ...current, savedGroups });
-      continue;
-    }
-    if (namespaces.size >= options.maxNumberOfServices) {
-      continue;
-    }
-    namespaces.set(serviceName, { savedGroups });
+    attributes.set(serviceName, { ...attributes.get(serviceName), savedGroups });
   }
 
-  return recordByService(namespaces);
-}
-
-async function getNamespaceAttributes({
-  environment,
-  apmEventClient,
-  start,
-  end,
-  maxNumberOfServices,
-  serviceGroupKuery,
-  serviceName,
-  kuery,
-  esQuery,
-  logger,
-}: GetServiceGroupingAttributesOptions): Promise<Map<string, ServiceGroupingAttributeValues>> {
-  const { filter: esQueryFilters, mustNot: esQueryMustNot } = extractEsQueryFilters(esQuery);
-  const attributes = new Map<string, ServiceGroupingAttributeValues>();
-  let after: Record<string, string | number | null> | undefined;
-  let stoppedAtPageLimit = false;
-
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const response = await apmEventClient.search(
-      'get_service_grouping_attributes_for_service_map',
-      {
-        apm: { events: [ProcessorEvent.transaction] },
-        track_total_hits: false,
-        size: 0,
-        query: {
-          bool: {
-            filter: [
-              ...rangeQuery(start, end),
-              ...environmentQuery(environment),
-              ...termsQuery(SERVICE_NAME, serviceName),
-              ...kqlQuery(serviceGroupKuery),
-              ...kqlQuery(kuery),
-              ...esQueryFilters,
-            ],
-            ...(esQueryMustNot.length > 0 ? { must_not: esQueryMustNot } : {}),
-          },
-        },
-        aggs: {
-          services: {
-            composite: {
-              size: PAGE_SIZE,
-              sources: [{ service: { terms: { field: SERVICE_NAME } } }],
-              ...(after ? { after } : {}),
-            },
-            aggs: {
-              service_namespace: { terms: { field: SERVICE_NAMESPACE, size: 1 } },
-              kubernetes_namespace: { terms: { field: KUBERNETES_NAMESPACE, size: 1 } },
-            },
-          },
-        },
-      }
-    );
-
-    const services = (response.aggregations as { services?: ServiceAttributeAggregate } | undefined)
-      ?.services;
-
-    for (const bucket of services?.buckets ?? []) {
-      if (attributes.size >= maxNumberOfServices) {
-        break;
-      }
-      const name = bucket.key.service;
-      if (name == null) {
-        continue;
-      }
-      const serviceNamespace = bucket.service_namespace?.buckets?.[0]?.key;
-      const kubernetesNamespace = bucket.kubernetes_namespace?.buckets?.[0]?.key;
-      attributes.set(String(name), {
-        ...(serviceNamespace != null ? { serviceNamespace: String(serviceNamespace) } : {}),
-        ...(kubernetesNamespace != null
-          ? { kubernetesNamespace: String(kubernetesNamespace) }
-          : {}),
-      });
-    }
-
-    if (attributes.size >= maxNumberOfServices) {
-      break;
-    }
-
-    const buckets = services?.buckets ?? [];
-    if (buckets.length < PAGE_SIZE || !services?.after_key) {
-      break;
-    }
-    if (page === MAX_PAGES - 1) {
-      stoppedAtPageLimit = true;
-      break;
-    }
-    after = services.after_key;
-  }
-
-  if (stoppedAtPageLimit) {
-    logger.debug(`Service grouping attributes stopped after ${MAX_PAGES} pages.`);
-  }
-
-  return attributes;
+  return recordByService(attributes);
 }
 
 /**
- * Matches services to saved groups with one filters aggregation (filter key = group id).
- * Skipped when the caller passes no groups, or when the map is already a group map.
- * Uses the client-picked map data source.
+ * Reads both namespaces of the given services from transaction events, as metric rollups do not
+ * carry them. One value per field per service: its most frequent. A service with neither namespace
+ * is still listed. A blank value, empty or only whitespace, counts as none: it is left out before
+ * the most frequent value is picked, so like a missing value it never wins over a real one. Other
+ * values are kept as stored, without trimming.
+ *
+ * The names stand in for the map's search bar and filters, which already chose them. Those can
+ * target fields transaction events do not carry, so applying them again would drop services.
+ *
+ * The environment is applied, so a service gets the namespace it has in the selected environment.
+ * With every environment selected, a service deployed
+ * in several of them gets the namespace of the one where it has the most transactions.
+ *
+ * The map's own time range is kept rather than the call graph's fixed 24-hour window: every drawn
+ * service was seen in it, and each gets the namespace it had over the period the map shows. Its
+ * most frequent value can change with the range, for example under all environments, or when a
+ * service moved to another namespace during it. A service with no transaction events in the
+ * range, for example under tail-based sampling, is not found.
  */
-async function getSavedGroupMembership({
-  environment,
+async function getNamespaceAttributes({
   apmEventClient,
+  environment,
   start,
   end,
-  maxNumberOfServices,
+  services,
+}: GetServiceGroupingAttributesOptions): Promise<
+  Map<string, Omit<ServiceGroupingAttributeValues, 'savedGroups'>>
+> {
+  const namespacesByService = new Map<
+    string,
+    Omit<ServiceGroupingAttributeValues, 'savedGroups'>
+  >();
+  if (services.length === 0) {
+    return namespacesByService;
+  }
+
+  // Each service takes at most 3 buckets: its own, and one for each namespace it sets. Under
+  // Elasticsearch's default `search.max_buckets` of 65,536, that supports about 21,800 services.
+  const response = await apmEventClient.search('get_service_grouping_attributes_for_service_map', {
+    apm: { events: [ProcessorEvent.transaction] },
+    track_total_hits: false,
+    size: 0,
+    query: {
+      bool: {
+        filter: [
+          ...rangeQuery(start, end),
+          ...environmentQuery(environment),
+          { terms: { [SERVICE_NAME]: [...services] } },
+        ],
+      },
+    },
+    aggs: {
+      services: {
+        terms: { field: SERVICE_NAME, size: services.length },
+        aggs: {
+          service_namespace: {
+            terms: { field: SERVICE_NAMESPACE, size: 1, exclude: BLANK_VALUE_PATTERN },
+          },
+          kubernetes_namespace: {
+            terms: { field: KUBERNETES_NAMESPACE, size: 1, exclude: BLANK_VALUE_PATTERN },
+          },
+        },
+      },
+    },
+  });
+
+  for (const bucket of response.aggregations?.services.buckets ?? []) {
+    const serviceNamespace = namespaceValue(bucket.service_namespace.buckets[0]?.key);
+    const kubernetesNamespace = namespaceValue(bucket.kubernetes_namespace.buckets[0]?.key);
+    namespacesByService.set(String(bucket.key), {
+      ...(serviceNamespace ? { serviceNamespace } : {}),
+      ...(kubernetesNamespace ? { kubernetesNamespace } : {}),
+    });
+  }
+
+  return namespacesByService;
+}
+
+/**
+ * The namespace as stored, or `undefined` when there is none or it is blank. The query already
+ * leaves out blank values, except those made of whitespace outside ASCII, which
+ * `BLANK_VALUE_PATTERN` does not match.
+ */
+function namespaceValue(key: string | number | undefined): string | undefined {
+  const value = key == null ? undefined : String(key);
+  return value?.trim() ? value : undefined;
+}
+
+/**
+ * The saved groups each drawn service matches, from one filters aggregation: a filter for each
+ * group's kuery, keyed by the group's id, and under each the drawn services it matches. Skipped
+ * when there are no saved groups or drawn services, or on a service group's own map.
+ *
+ * The names stand in for the map's search bar and filters, which already chose them. Applying those
+ * again would only keep a service in a group when one document matches both them and the group's
+ * kuery, and they can target fields the metrics do not carry. The environment is applied, as on other
+ * service group usages, so a service is in the groups it matches in the selected environment.
+ *
+ * Bucket count: one for each group, whether it matches services or is empty.
+ * Then one more for each drawn service that matches a group.
+ * With G groups and S drawn services matching k groups each on average, that is
+ * G + S × k. Under Elasticsearch's default `search.max_buckets` of 65,536, with at most 500 saved
+ * groups (`MAX_NUMBER_OF_SERVICE_GROUPS`), that supports around 6 groups per service on average at 10,000
+ * drawn services. Past it, the search fails, no service has saved groups, and the namespaces are kept.
+ */
+async function getSavedGroupMembership({
+  apmEventClient,
+  environment,
+  start,
+  end,
+  services,
   serviceGroupKuery,
   source,
-  kuery,
-  esQuery,
   logger,
   savedServiceGroups = [],
 }: GetServiceGroupingAttributesOptions): Promise<Map<string, ServiceGroupingSavedGroup[]>> {
   const membership = new Map<string, ServiceGroupingSavedGroup[]>();
-  if (savedServiceGroups.length === 0 || serviceGroupKuery) {
+  if (savedServiceGroups.length === 0 || services.length === 0 || serviceGroupKuery) {
     return membership;
   }
 
@@ -234,15 +215,11 @@ async function getSavedGroupMembership({
       return membership;
     }
 
-    const { filter: esQueryFilters, mustNot: esQueryMustNot } = extractEsQueryFilters(esQuery);
     const { documentType, rollupInterval } = source;
-
-    const searchMembership = async (
-      operationName: string,
-      searchDocumentType: ServiceStatsSource['documentType']
-    ) => {
-      const response = await apmEventClient.search(operationName, {
-        apm: getApmSource(searchDocumentType, rollupInterval),
+    const response = await apmEventClient.search(
+      'get_service_grouping_saved_groups_for_service_map',
+      {
+        apm: getApmSource(documentType, rollupInterval),
         track_total_hits: false,
         size: 0,
         query: {
@@ -250,10 +227,8 @@ async function getSavedGroupMembership({
             filter: [
               ...rangeQuery(start, end),
               ...environmentQuery(environment),
-              ...kqlQuery(kuery),
-              ...esQueryFilters,
+              { terms: { [SERVICE_NAME]: [...services] } },
             ],
-            ...(esQueryMustNot.length > 0 ? { must_not: esQueryMustNot } : {}),
           },
         },
         aggs: {
@@ -263,48 +238,22 @@ async function getSavedGroupMembership({
             },
             aggs: {
               services: {
-                terms: {
-                  field: SERVICE_NAME,
-                  size: maxNumberOfServices,
-                },
+                terms: { field: SERVICE_NAME, size: services.length },
               },
             },
           },
         },
-      });
-
-      return collectMembership(
-        (
-          response.aggregations as
-            | { service_groups?: { buckets?: Record<string, SavedGroupServicesBucket> } }
-            | undefined
-        )?.service_groups?.buckets,
-        groupById
-      );
-    };
-
-    let result = await searchMembership(
-      'get_service_grouping_saved_groups_for_service_map',
-      documentType
+      }
     );
 
-    // `ServiceTransactionMetric` may not carry fields used in the map filters; retry
-    // against `TransactionMetric` at the same interval.
-    const hasKueryFilter = Boolean(kuery && kuery.trim() !== '');
-    const hasEsQueryFilter = esQueryFilters.length > 0;
-    const shouldRetry =
-      documentType === ApmDocumentType.ServiceTransactionMetric &&
-      result.size === 0 &&
-      (hasKueryFilter || hasEsQueryFilter);
-
-    if (shouldRetry) {
-      result = await searchMembership(
-        'get_service_grouping_saved_groups_for_service_map_fallback',
-        ApmDocumentType.TransactionMetric
-      );
-    }
-
-    return result;
+    return collectMembership(
+      (
+        response.aggregations as
+          | { service_groups?: { buckets?: Record<string, SavedGroupServicesBucket> } }
+          | undefined
+      )?.service_groups?.buckets,
+      groupById
+    );
   } catch (error) {
     // Keep namespaces usable when membership fails (e.g. filters agg hits max_buckets).
     logger.debug(`Unable to retrieve saved group membership for service maps.`, { error });

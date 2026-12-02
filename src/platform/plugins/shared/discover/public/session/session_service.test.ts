@@ -180,12 +180,22 @@ describe('Discover session service', () => {
     expect(savedSession?.tabs).toStrictEqual(newSession.tabs);
     expect(newSession).not.toHaveProperty('id');
   });
+
+  it('deletes through REST', async () => {
+    const apiClient = createApiClient();
+    const discoverSessionService = createDiscoverSessionService({ apiClient });
+
+    await expect(discoverSessionService.delete('session-id')).resolves.toBeUndefined();
+
+    expect(apiClient.delete).toHaveBeenCalledWith('session-id');
+  });
 });
 
 const createApiClient = (): jest.Mocked<DiscoverSessionClient> => ({
   create: jest.fn().mockResolvedValue(apiResponse),
   get: jest.fn().mockResolvedValue(apiGetResponse),
   upsert: jest.fn().mockResolvedValue(apiResponse),
+  delete: jest.fn().mockResolvedValue(undefined),
 });
 
 const createSaveFixture = () => {
