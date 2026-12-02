@@ -165,9 +165,7 @@ apiTest.describe(
         track(threadId);
 
         const { events } = created.body as CreateThreadResponse;
-        expect(events?.map(({ type }) => type)).toStrictEqual([
-          TimelineEventType.threadStarted,
-        ]);
+        expect(events?.map(({ type }) => type)).toStrictEqual([TimelineEventType.threadStarted]);
 
         const requestsBefore = llmProxy.interceptedRequests.length;
         await setupAgentDirectAnswer({ proxy: llmProxy, title: 'Thread', response: 'Disk full' });
