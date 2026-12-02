@@ -9,6 +9,7 @@ import { i18n } from '@kbn/i18n';
 import type { TutorialSchema, InstructionSetSchema } from '@kbn/home-plugin/server';
 import { INSTRUCTION_VARIANT } from '@kbn/home-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
+import type { DocLinksServiceSetup } from '@kbn/core/server';
 import type { APMIndices } from '@kbn/apm-sources-access-plugin/server';
 import {
   createNodeAgentInstructions,
@@ -27,12 +28,14 @@ import { getOnPremApmServerInstructionSet } from './on_prem_apm_server_instructi
 
 export function createElasticCloudInstructions({
   cloudSetup,
+  docLinks,
   apmIndices,
   isFleetPluginEnabled,
   isManagedOtlpServiceFeatureEnabled,
   managedOtlpServiceUrl,
 }: {
   cloudSetup?: CloudSetup;
+  docLinks: DocLinksServiceSetup;
   apmIndices: APMIndices;
   isFleetPluginEnabled: boolean;
   isManagedOtlpServiceFeatureEnabled: boolean;
@@ -49,6 +52,7 @@ export function createElasticCloudInstructions({
   instructionSets.push(
     getApmAgentInstructionSet({
       cloudSetup,
+      docLinks,
       isManagedOtlpServiceFeatureEnabled,
       managedOtlpServiceUrl,
     })
@@ -86,10 +90,12 @@ function getApmServerInstructionSet(cloudSetup?: CloudSetup): InstructionSetSche
 
 function getApmAgentInstructionSet({
   cloudSetup,
+  docLinks,
   isManagedOtlpServiceFeatureEnabled,
   managedOtlpServiceUrl,
 }: {
   cloudSetup?: CloudSetup;
+  docLinks: DocLinksServiceSetup;
   isManagedOtlpServiceFeatureEnabled: boolean;
   managedOtlpServiceUrl: string;
 }): InstructionSetSchema {
@@ -125,7 +131,7 @@ function getApmAgentInstructionSet({
       },
       {
         id: INSTRUCTION_VARIANT.JS,
-        instructions: createJsAgentInstructions(apmServerUrl),
+        instructions: createJsAgentInstructions(apmServerUrl, docLinks.links.apm.rumConfiguration),
       },
       {
         id: INSTRUCTION_VARIANT.GO,

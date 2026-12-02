@@ -25,7 +25,7 @@ import { FlowTarget } from '../../../../../common/search_strategy';
 import type { HostEcs } from '@kbn/securitysolution-ecs';
 import { mockGetUrlForApp } from '@kbn/security-solution-navigation/mocks/context';
 import { PageScope } from '../../../../data_view_manager/constants';
-import { FLYOUT_LINK_TEST_ID } from '../../../../flyout/shared/components/test_ids';
+import { FLYOUT_LINK_TEST_ID } from '../../../../flyout_v2/shared/components/test_ids';
 import type { OpenFlyoutLinkProps } from '../../../../flyout_v2/shared/components/open_flyout_link';
 
 jest.mock('../../../../common/lib/kibana');

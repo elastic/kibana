@@ -8,11 +8,8 @@
 import { randomUUID } from 'crypto';
 import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import {
-  MAX_RECALL_SESSION_IDS,
-  MAX_SESSION_MEMORY_FORGET_IDS,
-  MAX_SESSION_MEMORY_SEARCH_SIZE,
-} from '../../common/constants';
+import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
@@ -366,5 +363,33 @@ export const createSessionMemoryService = (
         : [];
     });
     return { memories, ...(next && { next }) };
+  },
+
+  readByIds: async ({ space, aiIndexId, ids }) => {
+    if (space.trim() === '') {
+      throw new Error('Reading session memories requires a non-empty space');
+    }
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) {
+      return [];
+    }
+    const latest = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: uniqueIds.length,
+      query: { bool: { filter: [{ term: { space } }, { terms: { id: uniqueIds } }] } },
+      collapse: { field: 'id' },
+      sort: [{ '@timestamp': 'desc' }],
+    });
+    const byId = new Map(
+      latest.hits.hits.flatMap(({ _source }) => (_source ? [[_source.id, _source] as const] : []))
+    );
+    return uniqueIds.flatMap((id) => {
+      const revision = byId.get(id);
+      return revision && !isTombstone(revision) && revision.ai_index_id.includes(aiIndexId)
+        ? [toSessionMemory(revision)]
+        : [];
+    });
   },
 });

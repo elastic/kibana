@@ -384,8 +384,8 @@ importers:
         specifier: 2.0.11
         version: 2.0.11(react-router-dom@5.3.4(react@18.2.0))(react@18.2.0)
       '@elastic/charts':
-        specifier: 73.5.2
-        version: 73.5.2(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)
+        specifier: 74.0.0
+        version: 74.0.0(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)
       '@elastic/datemath':
         specifier: 5.0.3
         version: 5.0.3(moment@2.31.0)
@@ -1103,6 +1103,9 @@ importers:
       '@kbn/context-engine-agent-builder-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/context_engine_agent_builder
+      '@kbn/context-engine-common':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-context-engine-common
       '@kbn/context-engine-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/context_engine
@@ -2456,6 +2459,9 @@ importers:
       '@kbn/image-embeddable-plugin':
         specifier: workspace:*
         version: link:src/platform/plugins/private/image_embeddable
+      '@kbn/inbound-rate-limiter':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-inbound-rate-limiter
       '@kbn/inbox-common':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-inbox-common
@@ -3071,6 +3077,9 @@ importers:
       '@kbn/preboot-example-plugin':
         specifier: workspace:*
         version: link:examples/preboot_example
+      '@kbn/presentation-panel-message':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/presentation/presentation-panel-message
       '@kbn/presentation-publishing':
         specifier: workspace:*
         version: link:src/platform/packages/shared/presentation/presentation_publishing
@@ -3467,6 +3476,9 @@ importers:
       '@kbn/secrets-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/private/secrets
+      '@kbn/secrets-ui':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/private/kbn-secrets-ui
       '@kbn/security-ai-prompts':
         specifier: workspace:*
         version: link:x-pack/solutions/security/packages/security-ai-prompts
@@ -8577,6 +8589,8 @@ importers:
 
   src/platform/packages/shared/navigation-customization-components: {}
 
+  src/platform/packages/shared/presentation/presentation-panel-message: {}
+
   src/platform/packages/shared/presentation/presentation_publishing: {}
 
   src/platform/packages/shared/presentation/presentation_publishing_schemas: {}
@@ -9051,6 +9065,8 @@ importers:
 
   x-pack/platform/packages/private/kbn-secrets: {}
 
+  x-pack/platform/packages/private/kbn-secrets-ui: {}
+
   x-pack/platform/packages/private/maps/vector_tile_utils: {}
 
   x-pack/platform/packages/private/ml/agg_utils: {}
@@ -9233,6 +9249,8 @@ importers:
 
   x-pack/platform/packages/shared/kbn-content-sanitization: {}
 
+  x-pack/platform/packages/shared/kbn-context-engine-common: {}
+
   x-pack/platform/packages/shared/kbn-data-forge: {}
 
   x-pack/platform/packages/shared/kbn-data-lifecycle-phases: {}
@@ -9272,6 +9290,8 @@ importers:
   x-pack/platform/packages/shared/kbn-fs: {}
 
   x-pack/platform/packages/shared/kbn-grok-heuristics: {}
+
+  x-pack/platform/packages/shared/kbn-inbound-rate-limiter: {}
 
   x-pack/platform/packages/shared/kbn-inbox-common: {}
 
@@ -11243,8 +11263,8 @@ packages:
   '@elastic/app-search-javascript@8.13.0':
     resolution: {integrity: sha512-E1oV7eqHz0jbSd7mtbFDoP7aeosNORziCr3RLuIt2G2/ex/EnMLnL7Xz7yHzMHa0K9cvdRPW2458BR0JXYmKZQ==}
 
-  '@elastic/charts@73.5.2':
-    resolution: {integrity: sha512-Bf6/e3ZGDEcBsnVL17azWuhBGvaoTCfcHVw4VSR6NEJyque2f2Nwvk9afS8U6GGloXetGs+m1pqzCWCW00cO1g==}
+  '@elastic/charts@74.0.0':
+    resolution: {integrity: sha512-yv3AqBuPuHdMtDIss4d0lQWAElMdXAQlFw3XztpgUT0qzy2GKqKDHKrqzfcwVi0Fv1VQKpg5VGQonxyRb5iCHw==}
     peerDependencies:
       moment: ^2.29.1
       moment-timezone: ^0.5.32
@@ -20676,9 +20696,6 @@ packages:
     resolution: {integrity: sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
-  luxon@1.28.1:
-    resolution: {integrity: sha512-gYHAa180mKrNIUJCbwpmD0aTu9kV0dREDrwNnuyFAsO1Wt0EVYSZelPnJlbj9HplzXX/YWXHFTL45kvZ53M0pw==}
-
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
@@ -26977,7 +26994,7 @@ snapshots:
     dependencies:
       object-hash: 1.3.1
 
-  '@elastic/charts@73.5.2(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)':
+  '@elastic/charts@74.0.0(@types/react@18.2.79)(moment-timezone@0.6.6)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(redux@5.0.1)':
     dependencies:
       '@popperjs/core': 2.11.8
       '@reduxjs/toolkit': 2.12.0(react-redux@9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1))(react@18.2.0)
@@ -26989,7 +27006,6 @@ snapshots:
       d3-scale: 3.3.0
       d3-shape: 2.1.0
       immer: 11.1.8
-      luxon: 1.28.1
       moment: 2.31.0
       moment-timezone: 0.6.6
       react: 18.2.0
@@ -26997,7 +27013,6 @@ snapshots:
       react-redux: 9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1)
       ts-debounce: 4.0.0
       utility-types: 3.11.0
-      uuid: 14.0.3
     transitivePeerDependencies:
       - '@types/react'
       - redux
@@ -37756,8 +37771,6 @@ snapshots:
   lru-cache@7.18.3: {}
 
   lru.min@1.1.5: {}
-
-  luxon@1.28.1: {}
 
   lz-string@1.5.0: {}
 
