@@ -54,6 +54,7 @@ describe('loadRunOrderConfig', () => {
     expect(cfg.limitConfigType).toEqual(['unit', 'integration', 'functional']);
     expect(cfg.limitSolutions).toBeUndefined();
     expect(cfg.ftrConfigPatterns).toBeUndefined();
+    expect(cfg.statefulTestsOnly).toBe(false);
     expect(cfg.functionalMinimumIsolationMin).toBeUndefined();
     expect(cfg.ftrConfigsRetryCount).toBe(RETRIES.FTR);
     expect(cfg.jestConfigsRetryCount).toBe(RETRIES.JEST);
@@ -70,6 +71,11 @@ describe('loadRunOrderConfig', () => {
 
     expect(cfg.limitConfigType).toEqual(['unit', 'integration']);
     expect(cfg.ftrConfigPatterns).toEqual(['a', 'b', 'c']);
+  });
+
+  it('enables statefulTestsOnly when STATEFUL_TESTS_ONLY is set', () => {
+    process.env.STATEFUL_TESTS_ONLY = 'true';
+    expect(loadRunOrderConfig().statefulTestsOnly).toBe(true);
   });
 
   it('parses numeric envs', () => {

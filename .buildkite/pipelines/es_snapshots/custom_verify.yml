@@ -10,6 +10,7 @@ env:
   IGNORE_SHIP_CI_STATS_ERROR: 'true'
   ES_SNAPSHOT_CUSTOM_BUILD: 'true'
   KBN_ES_SNAPSHOT_USE_CACHED: 'true'
+  STATEFUL_TESTS_ONLY: 'true'
 steps:
   - block: 'Elasticsearch ref'
     prompt: 'Enter the Elasticsearch ref to build and verify'

@@ -89,6 +89,7 @@ export async function pickTestGroupRunOrder() {
         if (config.ftrConfigPatterns === undefined) return true;
         return config.ftrConfigPatterns.some((pattern) => minimatch(entry.path, pattern));
       })
+      .filter((entry) => !config.statefulTestsOnly || entry.arch === 'stateful')
       .filter((entry) => {
         if (config.limitSolutions === undefined) return true;
         return ['base', 'platform', ...config.limitSolutions].some(
