@@ -109,6 +109,7 @@ describe('createLocalElasticsearchConnector', () => {
                 'logs',
                 'logs.*',
                 'logs-*',
+                'logstash-*',
                 'filebeat-*',
                 'auditbeat-*',
                 'winlogbeat-*',

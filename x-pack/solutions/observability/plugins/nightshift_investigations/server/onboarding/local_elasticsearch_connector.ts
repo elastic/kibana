@@ -30,6 +30,7 @@ const LOCAL_ELASTICSEARCH_API_KEY_ROLE_DESCRIPTORS = {
           'logs',
           'logs.*',
           'logs-*',
+          'logstash-*',
           'filebeat-*',
           'auditbeat-*',
           'winlogbeat-*',
