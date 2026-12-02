@@ -55,13 +55,13 @@ export const PAN_MARGIN = 500;
  * by both the node components and the pan-bound estimate below. */
 export const SOURCE_NODE_WIDTH = 246;
 // Wide enough for the stats footer in the worst case, all on one row: a rate such as `12.5k/s`, a
-// latency such as `999ms`, the `Failures` badge, and a two-digit index count such as `99 indices`. It also fits the badges of all four signals on
+// latency such as `999ms`, and the `Failures` badge. It also fits the badges of all four signals on
 // one row, which need 266 of the 278 inside the padding.
 // The columns of the layout are `COLUMN_GAP` apart, center to center, so this does not move them.
 export const DESTINATION_NODE_WIDTH = 312;
 export const ROUTING_NODE_WIDTH = 172;
 // Fits a rate such as `999.9k/s` with the stale icon beside it.
-export const PROCESSING_NODE_WIDTH = 110;
+export const PROCESSING_NODE_WIDTH = 118;
 
 /**
  * Revisit whenever a card gains or loses a content row.
@@ -72,7 +72,9 @@ export const PROCESSING_NODE_WIDTH = 110;
 // gap). A direct source and a node still to be configured have no footer, so their cards are
 // shorter than the height the layout reserves.
 export const SOURCE_NODE_HEIGHT = 130;
-export const DESTINATION_NODE_HEIGHT = 130;
+// The index count of an Elasticsearch destination adds a line (16) under the name. A destination
+// without one is shorter than the height the layout reserves.
+export const DESTINATION_NODE_HEIGHT = 146;
 /** A routing card with a single rule. Each extra rule adds a row. */
 export const ROUTING_NODE_HEIGHT = 96;
 // Two lines of stats (32) plus the card's vertical padding and border (10).

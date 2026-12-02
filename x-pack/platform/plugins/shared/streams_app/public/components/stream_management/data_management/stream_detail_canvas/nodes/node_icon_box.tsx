@@ -11,11 +11,13 @@ import { EuiIcon, useEuiTheme, type IconType } from '@elastic/eui';
 
 interface NodeIconBoxProps {
   iconType: IconType;
+  /** Defaults to `true`. */
+  hasBorder?: boolean;
   dataTestSubj?: string;
 }
 
 /** The square, subdued box that holds the icon of a node on the Map. */
-export function NodeIconBox({ iconType, dataTestSubj }: NodeIconBoxProps) {
+export function NodeIconBox({ iconType, hasBorder = true, dataTestSubj }: NodeIconBoxProps) {
   const { euiTheme } = useEuiTheme();
 
   return (
@@ -30,7 +32,11 @@ export function NodeIconBox({ iconType, dataTestSubj }: NodeIconBoxProps) {
         width: ${euiTheme.size.l};
         height: ${euiTheme.size.l};
         background-color: ${euiTheme.colors.backgroundBaseSubdued};
-        border: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseSubdued};
+        border: ${
+          hasBorder
+            ? `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseSubdued}`
+            : 'none'
+        };
         border-radius: ${euiTheme.border.radius.small};
       `}
     >

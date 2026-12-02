@@ -23,6 +23,9 @@ import type { DestinationSignal } from '../../../../streams_layout/destinations/
 
 interface NodeCardLayoutProps {
   title: string;
+  /** A short line under the name, such as the index count of a destination. */
+  caption?: string;
+  captionTestSubj?: string;
   subtitle?: string;
   iconType?: IconType;
   signals?: readonly DestinationSignal[];
@@ -37,13 +40,16 @@ const truncatedStyle = css`
 `;
 
 /**
- * The anatomy that source and destination cards share: the icon and the name, the signals, the
- * subtitle, and then the stats footer, with a small gap between them. Each row keeps its height when it is empty, and a long name or subtitle is cut to
+ * The anatomy that source and destination cards share: the icon and the name, with an optional
+ * caption under the name, the signals, the subtitle, and then the stats footer, with a small gap
+ * between them. Each row keeps its height when it is empty, and a long name or subtitle is cut to
  * one line, so a card never changes size with its content. The heights in `canvas_constants.ts`
  * depend on these rows.
  */
 export function NodeCardLayout({
   title,
+  caption,
+  captionTestSubj,
   subtitle,
   iconType,
   signals,
@@ -94,6 +100,16 @@ export function NodeCardLayout({
               {title}
             </EuiText>
           </EuiToolTip>
+          {caption ? (
+            <EuiText
+              size="xs"
+              color="subdued"
+              css={truncatedStyle}
+              data-test-subj={captionTestSubj}
+            >
+              {caption}
+            </EuiText>
+          ) : null}
         </div>
       </div>
       <div

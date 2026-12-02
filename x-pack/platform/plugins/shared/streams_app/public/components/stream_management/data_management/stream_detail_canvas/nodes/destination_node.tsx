@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { EuiPanel, useEuiTheme } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { Position, type NodeProps } from '@xyflow/react';
 import { ConnectionHandle } from './connection_handle';
 import type { DestinationNode as DestinationNodeType } from '../types';
@@ -18,6 +19,13 @@ import { getCompactCardPaddingStyles, getNodeCardStyles } from './node_card_styl
 
 export function DestinationNode({ data, selected, dragging }: NodeProps<DestinationNodeType>) {
   const { euiTheme } = useEuiTheme();
+  const indexCountLabel =
+    typeof data.indexCount === 'number' && data.indexCount > 0
+      ? i18n.translate('xpack.streams.canvas.destinationNode.indexCount', {
+          defaultMessage: '{indexCount, plural, one {# index} other {# indices}}',
+          values: { indexCount: data.indexCount },
+        })
+      : undefined;
 
   return (
     <>
@@ -41,6 +49,8 @@ export function DestinationNode({ data, selected, dragging }: NodeProps<Destinat
       >
         <NodeCardLayout
           title={data.title}
+          caption={indexCountLabel}
+          captionTestSubj="streamsCanvasDestinationIndexCount"
           subtitle={data.subtitle}
           iconType={data.iconType}
           signals={data.signals}
@@ -53,7 +63,6 @@ export function DestinationNode({ data, selected, dragging }: NodeProps<Destinat
               <DestinationNodeStats
                 destinationId={data.destinationId}
                 hasSavedSource={data.hasSavedSource}
-                indexCount={data.indexCount}
               />
             )}
         </NodeCardLayout>

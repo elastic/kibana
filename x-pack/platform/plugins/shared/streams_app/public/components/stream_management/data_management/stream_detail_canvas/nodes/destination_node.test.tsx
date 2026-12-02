@@ -169,12 +169,44 @@ describe('DestinationNode', () => {
     expect(isShown('streamsCanvasNodeIcon')).toBe(false);
   });
 
-  it('shows the index count in the stats footer', () => {
-    renderNode(ELASTICSEARCH_NODE_DATA);
+  describe('the index count', () => {
+    it.each<[number, string]>([
+      [1, '1 index'],
+      [3, '3 indices'],
+    ])('shows %i as "%s"', (indexCount, expected) => {
+      renderNode({ ...ELASTICSEARCH_NODE_DATA, indexCount });
 
-    const indexCount = screen.getByTestId('streamsCanvasDestinationIndexCount');
-    expect(indexCount.textContent).toBe('3 indices');
-    expect(screen.getByTestId('streamsCanvasDestinationStats').contains(indexCount)).toBe(true);
+      expect(screen.getByTestId('streamsCanvasDestinationIndexCount').textContent).toBe(expected);
+    });
+
+    it('sits under the name, and not in the stats footer', () => {
+      renderNode(ELASTICSEARCH_NODE_DATA);
+
+      const indexCount = screen.getByTestId('streamsCanvasDestinationIndexCount');
+      expect(screen.getByTestId('streamsCanvasDestinationStats').contains(indexCount)).toBe(false);
+      const title = screen.getByTestId('streamsCanvasNodeTitle');
+      const elementsInOrder = [
+        ...screen.getByTestId('streamsCanvasDestinationNode').querySelectorAll('[data-test-subj]'),
+      ];
+      expect(elementsInOrder.indexOf(indexCount)).toBe(elementsInOrder.indexOf(title) + 1);
+    });
+
+    it('still shows for a destination that no source feeds in the saved unit', () => {
+      renderNode({ ...ELASTICSEARCH_NODE_DATA, hasSavedSource: false });
+
+      expect(screen.getByTestId('streamsCanvasDestinationIndexCount').textContent).toBe(
+        '3 indices'
+      );
+    });
+
+    it.each<[string, number | undefined]>([
+      ['missing', undefined],
+      ['0', 0],
+    ])('is not shown when it is %s', (_description, indexCount) => {
+      renderNode({ ...ELASTICSEARCH_NODE_DATA, indexCount });
+
+      expect(isShown('streamsCanvasDestinationIndexCount')).toBe(false);
+    });
   });
 
   it('no longer shows the index count as a badge next to the title', () => {
