@@ -83,6 +83,12 @@ export interface AlertEpisode extends BaseAlertEpisode {
    * Only set for source alert rows; native episodes never set this yet.
    */
   maintenance_window_ids?: string[];
+  /**
+   * Extra top-level source fields requested for client-side grouping (e.g. `host.name` or
+   * `kibana.alert.rule.consumer`). Only set on source alert rows when extra `_source` fields
+   * are requested.
+   */
+  custom_fields?: Record<string, unknown>;
 }
 
 /** True when the row came from an additional episode data source, not the v2 pipeline. */

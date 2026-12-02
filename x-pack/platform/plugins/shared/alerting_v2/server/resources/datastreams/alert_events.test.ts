@@ -53,8 +53,17 @@ describe('getAlertEventsResourceDefinition', () => {
     expect(getAlertEventsResourceDefinition().manageLifecycle).toBe(true);
   });
 
-  it('maps the rendered reason as a keyword', () => {
-    expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toEqual({ type: 'keyword' });
+  it('maps the rendered reason as a keyword with a match_only_text sub-field', () => {
+    expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toMatchObject({
+      type: 'keyword',
+      fields: { text: { type: 'match_only_text' } },
+    });
+  });
+
+  it('keeps the reason ignore_above equal to MAX_REASON_TEMPLATE_LENGTH; changing either needs a data stream version bump', () => {
+    expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toMatchObject({
+      ignore_above: MAX_REASON_TEMPLATE_LENGTH,
+    });
   });
 
   it('sets data_retention when a retention is provided', () => {
@@ -173,6 +182,22 @@ describe('alertEventSchema', () => {
 
     const result = alertEventSchema.safeParse(externalEvent);
     expect(result.success).toBe(true);
+  });
+
+  it('validates routing tags on an event document and rejects an empty list', () => {
+    const event = {
+      '@timestamp': '2026-07-01T12:00:00.000Z',
+      group_hash: 'pd-group-hash',
+      data: {},
+      status: 'breached' as const,
+      source: 'pagerduty',
+      type: 'alert' as const,
+      space_id: 'default',
+      routing: { tags: ['sre'] },
+    };
+
+    expect(alertEventSchema.safeParse(event).success).toBe(true);
+    expect(alertEventSchema.safeParse({ ...event, routing: { tags: [] } }).success).toBe(false);
   });
 
   it('validates an internal event document with a rule object', () => {
