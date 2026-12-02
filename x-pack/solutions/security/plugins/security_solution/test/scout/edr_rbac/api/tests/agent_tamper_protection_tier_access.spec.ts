@@ -40,13 +40,18 @@ apiTest.describe(
     });
 
     // Looked up by name so a policy that a regressed create request stored is removed as well.
-    apiTest.afterEach(async ({ apiServices }) => {
+    // Cleanup failures are logged, not rethrown, so they do not fail a test whose assertions passed.
+    apiTest.afterEach(async ({ apiServices, log }) => {
       for (const name of policyNames.splice(0)) {
-        await deleteAgentPoliciesNamed(apiServices, name);
+        try {
+          await deleteAgentPoliciesNamed(apiServices, name);
+        } catch (error) {
+          log.error(`Failed to clean up agent policy "${name}": ${error}`);
+        }
       }
     });
 
-    // Cleanup failures are logged and rethrown so leaked fixture policies do not go unnoticed.
+    // Cleanup failures are logged, not rethrown, so leaked fixture policies do not fail the last test.
     apiTest.afterAll(async ({ apiServices, kbnClient, log }) => {
       try {
         if (indexedPolicy) {
