@@ -1262,6 +1262,11 @@ describe('EditPipelineFlyout', () => {
         )
       );
       expect(screen.getByTestId('editPipelineFlyoutFieldErrors')).toHaveTextContent('test.number');
+
+      // The recheck already covers the restored text, so the Table opens without another one.
+      fireEvent.click(screen.getByRole('tab', { name: 'Table' }));
+      await waitFor(() => expect(mockSelectPipelineTab).toHaveBeenCalledWith('table'));
+      expect(mockApplyEdits).toHaveBeenCalledTimes(2);
     });
 
     it('rechecks staged types when undone text is switched to the Table before its check', async () => {
@@ -1284,7 +1289,10 @@ describe('EditPipelineFlyout', () => {
           status: 'failure',
           field_errors: [stagedTypeError, { name: 'test.text', issue: 'approved_field_locked' }],
         })
-        .mockResolvedValueOnce({ status: 'failure', field_errors: [stagedTypeError] });
+        .mockResolvedValueOnce({
+          status: 'failure',
+          field_errors: [{ name: 'test.number', issue: 'mixed_array_shape' }],
+        });
       await userEvent.click(screen.getByTestId('code-editor-change'));
       await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
       expect(await screen.findByTestId('editPipelineFlyoutFieldErrors')).toHaveTextContent(
@@ -1292,9 +1300,11 @@ describe('EditPipelineFlyout', () => {
       );
       expect(mockSelectPipelineTab).not.toHaveBeenCalledWith('table');
 
+      // Switching right after the undo cancels its check before it can run. The staged type's
+      // error needs a pipeline fix elsewhere, but its picker can revert it, so the Table opens.
       mockEditorValue.current = syncedText;
       fireEvent.click(screen.getByTestId('code-editor-set'));
-      await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
+      fireEvent.click(screen.getByRole('tab', { name: 'Table' }));
 
       await waitFor(() => expect(mockSelectPipelineTab).toHaveBeenCalledWith('table'));
       expect(mockApplyEdits).toHaveBeenCalledTimes(2);
@@ -1306,7 +1316,6 @@ describe('EditPipelineFlyout', () => {
       );
       mockUIState.selectedPipelineTab = 'table';
       rerender(<EditPipelineFlyout {...defaultProps} />);
-      expect(screen.getByTestId('mappingEditorServerErrors')).toHaveTextContent('test.number');
       expect(screen.getByTestId('mappingEditorServerErrors')).not.toHaveTextContent('test.text');
     });
 

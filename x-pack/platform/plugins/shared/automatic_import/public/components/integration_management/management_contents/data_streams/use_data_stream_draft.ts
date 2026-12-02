@@ -301,6 +301,8 @@ export const useDataStreamDraft = ({
       const parsed = parseOrShowError(text);
       if (!parsed) return;
 
+      // A check of the synced text only rechecks staged types, so its results stay like theirs.
+      const isFromText = text !== syncedTextRef.current;
       const { signal, isCurrent } = begin();
       try {
         const checkedTypes = foldPipelineEdits(parsed);
@@ -312,9 +314,9 @@ export const useDataStreamDraft = ({
           abortSignal: signal,
         });
         if (!isCurrent()) return;
-        hasCheckResultsRef.current = true;
+        hasCheckResultsRef.current = isFromText;
         if (response.status === 'failure') {
-          applyFailure(response, checkedTypes, true);
+          applyFailure(response, checkedTypes, isFromText);
           setCheckedRemovedFields(EMPTY_NAMES);
         } else {
           setFieldErrors({});
@@ -398,7 +400,8 @@ export const useDataStreamDraft = ({
     const parsed = parseOrShowError(pipelineText);
     if (!parsed) return false;
     // The cancelled check may have been settling undone text, so that's done here instead.
-    if (pipelineText === syncedTextRef.current && settleSyncedText()) return true;
+    const isSynced = pipelineText === syncedTextRef.current;
+    if (isSynced && settleSyncedText()) return true;
 
     const pending = foldPipelineEdits(parsed);
     setIsSyncing(true);
@@ -413,11 +416,13 @@ export const useDataStreamDraft = ({
       });
       if (response.status === 'failure') {
         // Errors the Table can fix stage their types there, so undoing the text keeps them. Other
-        // errors keep the pipeline editor open and belong to its text.
-        const isFixable = isFixableInTable(response, fieldMappings, isDataStreamApproved);
-        if (isFixable) setPendingTypes(pending);
-        applyFailure(response, pending, !isFixable);
-        return isFixable;
+        // errors keep the pipeline editor open and belong to its text. Once the text is back in
+        // sync, the errors are from staged types, which the Table's pickers can always revert.
+        const opensTable =
+          isSynced || isFixableInTable(response, fieldMappings, isDataStreamApproved);
+        if (opensTable) setPendingTypes(pending);
+        applyFailure(response, pending, !opensTable);
+        return opensTable;
       }
       applyPreview(response, pipelineText, parsed);
       return true;
