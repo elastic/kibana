@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { MemoryRouter, Route } from '@kbn/shared-ux-router';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import { AI_INDEX_INTERNAL_API_VERSION, DREAMING_TEMPLATES_PATH } from '../../../common/constants';
 import { CONTEXT_ENGINE_APP_ID } from '../../../common/features';
 import { AI_INDEX_CREATED_LOCATION_STATE } from '../ai_index_created_location_state';
 import { CONTEXT_ENGINE_PATHS, getAiIndexDreamingTemplatePath } from '../paths';
@@ -22,14 +23,10 @@ import { DreamingTemplatePage } from './dreaming_template_page';
 
 jest.mock('../hooks/use_memory_enabled', () => ({ useMemoryEnabled: jest.fn() }));
 
-const INDEX = {
-  templates: [
-    { id: 'customer_support', name: 'Customer support', description: 'Tickets and docs.' },
-    { id: 'legal_assistant', name: 'Legal assistant', description: 'Contracts.' },
-  ],
-};
-
 const SUPPORT = {
+  id: 'customer_support',
+  name: 'Customer support',
+  description: 'Tickets and docs.',
   summary: 'Customer support knowledge base.',
   rationale: 'Support knowledge centers on issues.',
   dreaming: {
@@ -42,6 +39,9 @@ const SUPPORT = {
 };
 
 const LEGAL = {
+  id: 'legal_assistant',
+  name: 'Legal assistant',
+  description: 'Contracts.',
   summary: 'Legal knowledge.',
   rationale: 'Rules and the documents that apply them.',
   dreaming: {
@@ -51,17 +51,16 @@ const LEGAL = {
   },
 };
 
-const renderPage = () => {
+const renderPage = ({ loadError }: { loadError?: Error } = {}) => {
   const services = coreMock.createStart();
-  jest
-    .mocked(services.http.staticAssets.getPluginAssetHref)
-    .mockImplementation((path) => `/assets/${path}`);
-  services.http.get.mockImplementation((async (path: string) => {
-    if (path === '/assets/dreaming_templates/index.json') return INDEX;
-    if (path === '/assets/dreaming_templates/customer_support.json') return SUPPORT;
-    if (path === '/assets/dreaming_templates/legal_assistant.json') return LEGAL;
-    throw new Error(`unexpected ${path}`);
-  }) as typeof services.http.get);
+  if (loadError) {
+    services.http.get.mockRejectedValue(loadError);
+  } else {
+    services.http.get.mockImplementation((async (path: string) => {
+      if (path === DREAMING_TEMPLATES_PATH) return { templates: [SUPPORT, LEGAL] };
+      throw new Error(`unexpected ${path}`);
+    }) as typeof services.http.get);
+  }
   services.http.put.mockResolvedValue({ dreaming: { enabled: true } });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -100,10 +99,12 @@ const continuedToAiIndex = {
   state: AI_INDEX_CREATED_LOCATION_STATE,
 };
 
-const pickedExample = async () =>
-  waitFor(() =>
+const pickExample = async () => {
+  fireEvent.click(await screen.findByTestId('contextDreamingTemplateOption-customer_support'));
+  await waitFor(() =>
     expect(screen.getByTestId('contextDreamingConfigFact-solution')).toBeInTheDocument()
   );
+};
 
 const putBody = (services: ReturnType<typeof renderPage>) =>
   JSON.parse(((services.http.put.mock.calls[0] as unknown[])[1] as { body: string }).body);
@@ -122,7 +123,7 @@ describe('DreamingTemplatePage', () => {
     expect(services.http.get).not.toHaveBeenCalled();
   });
 
-  it('lists the examples and Custom, starting from the first, with its facts and entities off', async () => {
+  it('lists the examples and Custom with nothing picked, then shows the picked example with entities off', async () => {
     const services = renderPage();
 
     expect(
@@ -130,24 +131,37 @@ describe('DreamingTemplatePage', () => {
     ).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('contextDreamingTemplateOption-customer_support')).toHaveAttribute(
       'aria-pressed',
-      'true'
+      'false'
     );
     expect(screen.getByTestId('contextDreamingTemplateOption-custom')).toBeInTheDocument();
-    await pickedExample();
+    expect(screen.queryByTestId('contextDreamingTemplateSummary')).toBeNull();
+    expect(screen.getByTestId('contextDreamingTemplateSave')).toBeDisabled();
+
+    await pickExample();
+    expect(screen.getByTestId('contextDreamingTemplateOption-customer_support')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
     expect(screen.getByTestId('contextDreamingTemplateSummary')).toHaveValue(
       'Customer support knowledge base.'
     );
     expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).not.toBeChecked();
     expect(screen.queryByTestId('contextDreamingConfigEntities')).not.toBeInTheDocument();
     expect(services.http.get).toHaveBeenCalledWith(
-      '/assets/dreaming_templates/index.json',
-      expect.objectContaining({ prependBasePath: false })
+      DREAMING_TEMPLATES_PATH,
+      expect.objectContaining({ version: AI_INDEX_INTERNAL_API_VERSION })
     );
+  });
+
+  it('shows an error callout when loading the examples fails', async () => {
+    renderPage({ loadError: new Error('Boom') });
+
+    expect(await screen.findByTestId('contextDreamingTemplatesError')).toHaveTextContent('Boom');
   });
 
   it('keeps an edited description until another example is picked', async () => {
     renderPage();
-    await pickedExample();
+    await pickExample();
 
     fireEvent.change(screen.getByTestId('contextDreamingTemplateSummary'), {
       target: { value: 'Acme support.' },
@@ -163,7 +177,7 @@ describe('DreamingTemplatePage', () => {
 
   it('turns dreaming on with the facts only while entities are off', async () => {
     const services = renderPage();
-    await pickedExample();
+    await pickExample();
 
     fireEvent.change(screen.getByTestId('contextDreamingTemplateSummary'), {
       target: { value: 'Acme customer support knowledge base.' },
@@ -191,7 +205,7 @@ describe('DreamingTemplatePage', () => {
 
   it('suggests the example’s entities when they are turned on, and saves them', async () => {
     const services = renderPage();
-    await pickedExample();
+    await pickExample();
 
     fireEvent.click(screen.getByTestId('contextDreamingConfigEntitiesSwitch'));
     expect(screen.getByTestId('contextDreamingConfigEntity-issue')).toHaveTextContent('severity');
@@ -203,7 +217,7 @@ describe('DreamingTemplatePage', () => {
 
   it('starts Custom empty, and turns dreaming on once a fact type is added', async () => {
     const services = renderPage();
-    await pickedExample();
+    await pickExample();
 
     fireEvent.click(screen.getByTestId('contextDreamingTemplateOption-custom'));
     expect(screen.getByTestId('contextDreamingTemplateSummary')).toHaveValue('');
@@ -234,7 +248,7 @@ describe('DreamingTemplatePage', () => {
   it('stays on the page when saving fails', async () => {
     const services = renderPage();
     services.http.put.mockRejectedValue(new Error('Forbidden'));
-    await pickedExample();
+    await pickExample();
 
     fireEvent.click(screen.getByTestId('contextDreamingTemplateSave'));
 

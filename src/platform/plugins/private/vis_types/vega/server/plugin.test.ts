@@ -14,28 +14,22 @@ import {
   mockGetDrilldownsSchema,
 } from '@kbn/embeddable-plugin/server/mocks';
 import type { SerializedVis } from '@kbn/visualizations-plugin/common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { VisTypeVegaPlugin } from './plugin';
-import { VEGA_AS_CODE_ENABLED_FLAG, VEGA_EMBEDDABLE_TYPE } from '../common/constants';
 import { LEGACY_VEGA_PANEL_MIGRATION_FEATURE_FLAG } from './legacy_vega_panel_migration/constants';
 
 describe('VisTypeVegaPlugin (server)', () => {
   const plugins: VisTypeVegaPlugin[] = [];
 
-  const setupPlugin = async ({
-    asCodeEnabled,
+  const setupPlugin = ({
     legacyVegaPanelMigrationEnabled = false,
-  }: { asCodeEnabled?: boolean; legacyVegaPanelMigrationEnabled?: boolean } = {}) => {
+  }: { legacyVegaPanelMigrationEnabled?: boolean } = {}) => {
     const coreSetup = coreMock.createSetup();
     const coreStart = coreMock.createStart();
     const migrationFlag$ = new BehaviorSubject(legacyVegaPanelMigrationEnabled);
-    coreStart.featureFlags.getBooleanValue$.mockImplementation((key, fallback) => {
-      if (key === LEGACY_VEGA_PANEL_MIGRATION_FEATURE_FLAG) return migrationFlag$;
-      if (key === VEGA_AS_CODE_ENABLED_FLAG && asCodeEnabled !== undefined) {
-        return of(asCodeEnabled);
-      }
-      return of(fallback);
-    });
-    coreSetup.getStartServices.mockResolvedValue([coreStart, {}, {}]);
+    coreStart.featureFlags.getBooleanValue$.mockImplementation((key, fallback) =>
+      key === LEGACY_VEGA_PANEL_MIGRATION_FEATURE_FLAG ? migrationFlag$ : of(fallback)
+    );
     const embeddable = createEmbeddableSetupMock();
     const visualizations = {
       registerReadOnlyVisType: jest.fn(),
@@ -46,7 +40,6 @@ describe('VisTypeVegaPlugin (server)', () => {
     plugins.push(plugin);
     plugin.setup(coreSetup, { embeddable, visualizations });
     plugin.start(coreStart);
-    await new Promise(process.nextTick);
 
     return { embeddable, visualizations, migrationFlag$ };
   };
@@ -55,8 +48,8 @@ describe('VisTypeVegaPlugin (server)', () => {
     plugins.splice(0).forEach((plugin) => plugin.stop());
   });
 
-  test('registers a server definition for vega', async () => {
-    const { embeddable } = await setupPlugin();
+  test('registers a server definition for vega', () => {
+    const { embeddable } = setupPlugin();
 
     expect(embeddable.registerEmbeddableServerDefinition).toHaveBeenCalledTimes(1);
     expect(embeddable.registerEmbeddableServerDefinition).toHaveBeenCalledWith(
@@ -65,15 +58,8 @@ describe('VisTypeVegaPlugin (server)', () => {
     );
   });
 
-  test('does not expose a schema when vega.asCodeEnabled is disabled', async () => {
-    const { embeddable } = await setupPlugin({ asCodeEnabled: false });
-
-    const [, serverDefinition] = embeddable.registerEmbeddableServerDefinition.mock.calls[0];
-    expect(serverDefinition.getSchema(mockGetDrilldownsSchema)).toBeUndefined();
-  });
-
-  test('exposes a by-value and by-reference schema when vega.asCodeEnabled is enabled', async () => {
-    const { embeddable } = await setupPlugin({ asCodeEnabled: true });
+  test('exposes a by-value and by-reference schema', () => {
+    const { embeddable } = setupPlugin();
 
     const [, serverDefinition] = embeddable.registerEmbeddableServerDefinition.mock.calls[0];
     const schema = serverDefinition.getSchema(mockGetDrilldownsSchema);
@@ -106,9 +92,7 @@ describe('VisTypeVegaPlugin (server)', () => {
       panelConfig: {},
     };
 
-    const getMigration = (
-      visualizations: Awaited<ReturnType<typeof setupPlugin>>['visualizations']
-    ) => {
+    const getMigration = (visualizations: ReturnType<typeof setupPlugin>['visualizations']) => {
       expect(visualizations.registerLegacyPanelMigration).toHaveBeenCalledWith('vega', {
         to: VEGA_EMBEDDABLE_TYPE,
         migrate: expect.any(Function),
@@ -116,8 +100,8 @@ describe('VisTypeVegaPlugin (server)', () => {
       return visualizations.registerLegacyPanelMigration.mock.calls[0][1];
     };
 
-    test('migrates when both flags are enabled and follows the dynamic migration flag', async () => {
-      const { visualizations, migrationFlag$ } = await setupPlugin({ asCodeEnabled: true });
+    test('follows the dynamic vega.legacyPanelMigration flag', () => {
+      const { visualizations, migrationFlag$ } = setupPlugin();
       const { migrate } = getMigration(visualizations);
 
       expect(migrate(args)).toBeUndefined();
@@ -128,15 +112,6 @@ describe('VisTypeVegaPlugin (server)', () => {
         description: undefined,
         spec: { format: 'hjson', value: '{ mark: point }' },
       });
-    });
-
-    test('does not migrate when vega.asCodeEnabled is disabled', async () => {
-      const { visualizations } = await setupPlugin({
-        asCodeEnabled: false,
-        legacyVegaPanelMigrationEnabled: true,
-      });
-
-      expect(getMigration(visualizations).migrate(args)).toBeUndefined();
     });
   });
 });

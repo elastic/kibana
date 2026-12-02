@@ -49,7 +49,6 @@ const HANDWRITTEN_RISKS: ReadonlyMap<string, StepRisk> = new Map(
     waitForApproval: SAFE,
     switch: SAFE,
     parallel: SAFE,
-    merge: SAFE,
     'loop.break': SAFE,
     'loop.continue': SAFE,
     'workflow.output': SAFE,
@@ -71,6 +70,13 @@ const HANDWRITTEN_RISKS: ReadonlyMap<string, StepRisk> = new Map(
     'security.getEndpointPackageStatus': SAFE,
     'security.getEndpointInventoryCounts': SAFE,
     'security.finalizeTroubleshootingDiagnosis': SAFE,
+    'security.getEndpointPolicyFieldReference': SAFE,
+    'security.listEndpointPolicies': SAFE,
+    'security.getEndpointPolicy': SAFE,
+    'security.getEndpointPolicyBaseline': SAFE,
+    'security.compareEndpointPolicies': SAFE,
+    'security.getEndpointPolicyRolloutStatus': SAFE,
+    'security.assessEndpointPolicyChange': SAFE,
   })
 );
 

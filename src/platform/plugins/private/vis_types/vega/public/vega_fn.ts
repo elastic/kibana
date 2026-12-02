@@ -16,7 +16,7 @@ import type {
 } from '@kbn/expressions-plugin/public';
 import type { TimeRange, Query } from '@kbn/es-query';
 import type { KibanaContext } from '@kbn/data-plugin/public';
-import { VEGA_VIS_NAME } from '../common/constants';
+import { VEGA_VIS_NAME } from '@kbn/vega-constants';
 import type { VegaVisualizationDependencies } from './plugin';
 import type { VegaInspectorAdapters } from './vega_inspector';
 import type { VegaRenderDescriptor } from './data_model/types';

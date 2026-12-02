@@ -1,5 +1,5 @@
 {
-  "sha1": "f20348d3d9ca033e0190c5b7cb423b58b99b0fed",
+  "sha1": "946880e46ab8939ecb551078520e443bf3d737d7",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -442,6 +442,20 @@
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/bound_agent_hooks_api.spec.ts",
         "line": 269,
         "column": 7
+      }
+    },
+    {
+      "id": "d2417c07aaab3d4-0cde0bc495b5465",
+      "title": "Agent Builder — session events of an agent bound to a service account saves the round under the identity of the service account",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/bound_agent_session_events_api.spec.ts",
+        "line": 217,
+        "column": 13
       }
     },
     {
@@ -920,8 +934,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 142,
-        "column": 24
+        "line": 156,
+        "column": 15
       }
     },
     {
@@ -936,8 +950,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 228,
-        "column": 7
+        "line": 247,
+        "column": 14
       }
     },
     {
@@ -952,8 +966,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 271,
-        "column": 23
+        "line": 292,
+        "column": 15
       }
     },
     {
@@ -968,8 +982,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 321,
-        "column": 14
+        "line": 345,
+        "column": 21
       }
     },
     {
@@ -984,8 +998,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 415,
-        "column": 27
+        "line": 438,
+        "column": 23
       }
     },
     {
@@ -1000,8 +1014,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 450,
-        "column": 60
+        "line": 477,
+        "column": 16
       }
     },
     {
@@ -1016,8 +1030,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 492,
-        "column": 18
+        "line": 516,
+        "column": 24
       }
     },
     {
@@ -1032,8 +1046,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 557,
-        "column": 22
+        "line": 580,
+        "column": 23
       }
     },
     {
@@ -1048,8 +1062,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 621,
-        "column": 11
+        "line": 645,
+        "column": 29
       }
     },
     {
@@ -1064,8 +1078,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 680,
-        "column": 28
+        "line": 703,
+        "column": 40
       }
     },
     {
@@ -1080,8 +1094,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_callback_api.spec.ts",
-        "line": 720,
-        "column": 6
+        "line": 600,
+        "column": 27
       }
     },
     {

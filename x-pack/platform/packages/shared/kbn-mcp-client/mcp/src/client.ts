@@ -221,6 +221,7 @@ export class McpClient {
     const response = await this.client.callTool({
       name: params.name,
       arguments: params.arguments,
+      ...(params._meta ? { _meta: params._meta } : {}),
     });
 
     const content = (Array.isArray(response.content) ? response.content : []) as Array<

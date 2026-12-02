@@ -14,7 +14,7 @@ import { DefaultEditorSize } from '@kbn/vis-default-editor-plugin/public';
 import type { VisTypeDefinition } from '@kbn/visualizations-plugin/public';
 import { VIS_EVENT_TO_TRIGGER, VisGroups } from '@kbn/visualizations-plugin/public';
 
-import { VEGA_VIS_NAME } from '../common/constants';
+import { VEGA_VIS_NAME } from '@kbn/vega-constants';
 import { getDefaultSpec } from './default_spec';
 import { extractIndexPatternsFromSpec } from './lib/extract_index_pattern';
 import { extractProjectRoutingOverrides } from './lib/extract_project_routing_overrides';

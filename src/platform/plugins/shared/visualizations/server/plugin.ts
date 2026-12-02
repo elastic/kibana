@@ -29,9 +29,10 @@ import { getTransforms } from '../common/embeddable/transforms/get_transforms';
 import { getLegacyPanelMigrationRegistry } from './legacy_panel_migrations/registry';
 import { getLegacyVisPanelTypeMigration } from './legacy_panel_migrations/migrate_out';
 
-export class VisualizationsPlugin
-  implements Plugin<VisualizationsServerSetup, VisualizationsServerStart>
-{
+export class VisualizationsPlugin implements Plugin<
+  VisualizationsServerSetup,
+  VisualizationsServerStart
+> {
   private readonly logger: Logger;
   private readonly legacyPanelMigrationRegistry = getLegacyPanelMigrationRegistry();
 

@@ -34,6 +34,7 @@ const createServiceAccountsStartMock = (): jest.MockedObjectDeep<CoreServiceAcco
     delete: jest.fn(),
     bindWorkload: jest.fn(),
     unbindWorkload: jest.fn(),
+    bulkUpdateWorkloadBindings: jest.fn().mockResolvedValue([]),
     getWorkloadBinding: jest.fn().mockResolvedValue(null),
     getWorkloadServiceAccountSummary: jest.fn().mockResolvedValue(null),
     withScopedRequestForWorkload: jest.fn(),
@@ -163,6 +164,7 @@ const createRequestHandlerContextMock = () => {
         invalidate: jest.fn(),
         uiam: {
           grant: jest.fn(),
+          grantOrClone: jest.fn(),
           invalidate: jest.fn(),
           convert: jest.fn(),
         },

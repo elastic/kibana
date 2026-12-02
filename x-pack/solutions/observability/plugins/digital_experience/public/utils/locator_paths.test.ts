@@ -7,7 +7,7 @@
 
 import { DigitalExperienceLocatorDefinition } from '../../common/locator';
 import { APPLICATION_TAB_IDS, type ApplicationTabId } from '../../common/types/applications';
-import { digitalExperienceRouter } from '../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../route_definitions';
 
 /**
  * The locator builds the paths by hand, as it runs on the server, which has no router. What it
@@ -32,6 +32,16 @@ const routerLinks: Record<ApplicationTabId, (serviceName: string) => string> = {
     }),
   sessions: (serviceName) =>
     digitalExperienceRouter.link('/{serviceName}/sessions', {
+      path: { serviceName },
+      query: { source: 'otel' },
+    }),
+  reports: (serviceName) =>
+    digitalExperienceRouter.link('/{serviceName}/reports', {
+      path: { serviceName },
+      query: { source: 'otel' },
+    }),
+  crashes: (serviceName) =>
+    digitalExperienceRouter.link('/{serviceName}/crashes', {
       path: { serviceName },
       query: { source: 'otel' },
     }),

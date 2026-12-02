@@ -7,16 +7,18 @@
 
 import { type DiagnosticResult, errors } from '@elastic/elasticsearch';
 import Boom from '@hapi/boom';
+import { setTimeout as delay } from 'timers/promises';
 
 import { schema } from '@kbn/config-schema';
-import type {
-  CoreSetup,
-  CoreStart,
-  ElasticsearchClient,
-  KibanaRequest,
-  PluginInitializerContext,
+import {
+  type CoreSetup,
+  type CoreStart,
+  type ElasticsearchClient,
+  type KibanaRequest,
+  type PluginInitializerContext,
+  SavedObjectsErrorHelpers,
 } from '@kbn/core/server';
-import type { FakeRawRequest, Headers } from '@kbn/core-http-server';
+import type { Headers } from '@kbn/core-http-server';
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import {
   ES_CLIENT_AUTHENTICATION_HEADER,
@@ -29,18 +31,31 @@ import {
   type BulkUpdateTaskResult,
   type ConcreteTaskInstance,
   getUiamApiKeySecret,
+  TaskCost,
+  type TaskManagerSetupContract,
   type TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 
 import type { PluginStartDependencies } from '.';
+import {
+  CredentialRecovery,
+  credentialRecoverySchema,
+  runConcurrentOperations,
+} from './credential_recovery';
 
 export const SESSION_INDEX_CLEANUP_TASK_NAME = 'session_cleanup';
 
 const SELF_CLIENT_ES_TARGET = '/internal/test_endpoints/self_client/fake_request';
 const SELF_CLIENT_OAUTH_TARGET = '/internal/test_endpoints/self_client/oauth_me';
+const SELF_CLIENT_PROFILE_TARGET = '/internal/test_endpoints/self_client/current_profile';
 const SELF_CLIENT_TARGET_PATH = schema.maybe(
   schema.oneOf([schema.literal(SELF_CLIENT_ES_TARGET), schema.literal(SELF_CLIENT_OAUTH_TARGET)])
 );
+
+interface CurrentProfileBody {
+  profileId: string | null;
+  profileUid: string | null;
+}
 
 const getReceivedSelfCallHeaders = (headers: Headers, uiam: UiamAPIKeysType | null) => {
   const clientAuthentication = headers[ES_CLIENT_AUTHENTICATION_HEADER];
@@ -54,9 +69,25 @@ const getReceivedSelfCallHeaders = (headers: Headers, uiam: UiamAPIKeysType | nu
   };
 };
 
+/**
+ * A fake request that carries `credential`, for the routes that act on behalf of one. Without a
+ * credential, the incoming request is used as it is.
+ */
+const withCredential = (
+  request: KibanaRequest,
+  { authcScheme = 'ApiKey', credential }: { authcScheme?: string; credential?: string }
+): KibanaRequest =>
+  credential
+    ? kibanaRequestFactory({
+        headers: { ...request.headers, authorization: `${authcScheme} ${credential}` },
+        path: request.url.pathname,
+      })
+    : request;
+
 export function initRoutes(
   initializerContext: PluginInitializerContext,
-  core: CoreSetup<PluginStartDependencies>
+  core: CoreSetup<PluginStartDependencies>,
+  taskManagerSetup: TaskManagerSetupContract
 ) {
   const logger = initializerContext.logger.get();
   // Capture once — reading esClient.openPointInTime on disable would recapture the mock.
@@ -141,7 +172,7 @@ export function initRoutes(
           | {
               PKIAuthenticationProvider?: {
                 prototype: {
-                  authenticate: (request: KibanaRequest, session?: unknown) => Promise<unknown>;
+                  authenticate: (request: KibanaRequest, ...args: unknown[]) => Promise<unknown>;
                 };
               };
             }
@@ -169,14 +200,15 @@ export function initRoutes(
 
     const pkiProviderClass = findPkiAuthenticationProvider();
     const originalPkiAuthenticate = pkiProviderClass.prototype.authenticate;
+    // Preserve every argument, including the session reauthentication options, in both hold paths.
     pkiProviderClass.prototype.authenticate = async function wrappedPkiAuthenticate(
       this: unknown,
-      request: KibanaRequest,
-      session?: unknown
+      ...args: Parameters<typeof originalPkiAuthenticate>
     ) {
+      const [request] = args;
       const holdId = readHoldId(request.headers[PREAUTH_HOLD_HEADER]);
       if (!holdId) {
-        return originalPkiAuthenticate.call(this, request, session);
+        return originalPkiAuthenticate.apply(this, args);
       }
 
       preauthHolds.get(holdId)?.release();
@@ -220,7 +252,7 @@ export function initRoutes(
 
       hold.continuedAfterHold = true;
       try {
-        return await originalPkiAuthenticate.call(this, request, session);
+        return await originalPkiAuthenticate.apply(this, args);
       } finally {
         hold.authCompleted = true;
         hold.parked = false;
@@ -441,6 +473,162 @@ export function initRoutes(
 
         throw err;
       }
+    }
+  );
+
+  router.post(
+    {
+      path: '/internal/test_endpoints/authentication/credential_recovery',
+      options: { access: 'internal', timeout: { idleSocket: 150_000 } },
+      security: {
+        authz: {
+          enabled: false,
+          reason:
+            'Test endpoint exercising session recovery through scoped calls and API key grants',
+        },
+      },
+      validate: { body: credentialRecoverySchema },
+    },
+    async (_context, request, response) => {
+      const [coreStart] = await core.getStartServices();
+      const recovery = new CredentialRecovery(coreStart, request, request.body);
+      let failure: Error | undefined;
+
+      try {
+        await recovery.run();
+      } catch (error) {
+        logger.error(
+          `Credential recovery scenario '${request.body.scenario}' failed: ${error.message}`
+        );
+        failure = error;
+      } finally {
+        await recovery.cleanup();
+      }
+
+      const body = recovery.getResult(failure);
+      if (failure) {
+        return response.customError({
+          statusCode: Boom.isBoom(failure) ? failure.output.statusCode : 500,
+          bypassErrorFormat: true,
+          body: { ...body, message: failure.message },
+        });
+      }
+
+      return response.ok({ body });
+    }
+  );
+
+  const authenticationTaskType = 'securityTestEndpoints:authentication';
+  taskManagerSetup.registerTaskDefinitions({
+    [authenticationTaskType]: {
+      title: 'Authentication test no-op',
+      description: 'Tests API key grants during task scheduling without executing work.',
+      timeout: '10s',
+      cost: TaskCost.Tiny,
+      maxAttempts: 1,
+      createTaskRunner: () => ({ run: async () => undefined }),
+    },
+  });
+
+  router.post(
+    {
+      path: '/internal/test_endpoints/authentication/tasks',
+      options: { access: 'internal' },
+      security: {
+        authz: {
+          enabled: false,
+          reason: 'Test endpoint exercising session recovery during Task Manager API key grants',
+        },
+      },
+      validate: {
+        query: schema.object({
+          waitMs: schema.number({ min: 0, max: 20_000, defaultValue: 0 }),
+          count: schema.number({ min: 1, max: 3, defaultValue: 1 }),
+          concurrent: schema.boolean({ defaultValue: false }),
+          authenticateFirst: schema.boolean({ defaultValue: false }),
+        }),
+      },
+    },
+    async (context, request, response) => {
+      const [, { taskManager }] = await core.getStartServices();
+      const { waitMs, count, concurrent, authenticateFirst } = request.query;
+      const tasks: Array<{ id: string; apiKeyId: string | undefined }> = [];
+
+      const scheduleTask = async () => {
+        const task = await taskManager.schedule(
+          {
+            taskType: authenticationTaskType,
+            runAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            params: {},
+            state: {},
+          },
+          { request }
+        );
+        tasks.push({ id: task.id, apiKeyId: task.userScope?.apiKeyId });
+      };
+
+      try {
+        // Expire the token inside this request, after HTTP authentication has completed.
+        await delay(waitMs);
+        if (authenticateFirst) {
+          const { elasticsearch } = await context.core;
+          await elasticsearch.client.asCurrentUser.security.authenticate();
+        }
+
+        if (concurrent) {
+          await runConcurrentOperations(Array.from({ length: count }, scheduleTask));
+        } else {
+          for (let index = 0; index < count; index++) {
+            await scheduleTask();
+          }
+        }
+      } catch (error) {
+        await runConcurrentOperations(tasks.map(({ id }) => taskManager.removeIfExists(id)));
+        return response.customError({
+          statusCode: Boom.isBoom(error) ? error.output.statusCode : 500,
+          body: { message: error.message },
+        });
+      }
+
+      const [task, ...additionalTasks] = tasks;
+      return response.ok({
+        body: { ...task, ...(additionalTasks.length ? { additionalTasks } : {}) },
+      });
+    }
+  );
+
+  router.delete(
+    {
+      path: '/internal/test_endpoints/authentication/tasks/{taskId}',
+      options: { access: 'internal' },
+      security: {
+        authz: {
+          enabled: false,
+          reason: 'Test endpoint removing a task created by an authentication test',
+        },
+      },
+      validate: {
+        params: schema.object({ taskId: schema.string({ minLength: 1, maxLength: 128 }) }),
+      },
+    },
+    async (_context, request, response) => {
+      const [, { taskManager }] = await core.getStartServices();
+      const { taskId } = request.params;
+      try {
+        // Remove only tasks this plugin scheduled, never unrelated background tasks.
+        const { taskType } = await taskManager.get(taskId);
+        if (taskType !== authenticationTaskType) {
+          return response.forbidden({ body: { message: 'Only authentication test tasks.' } });
+        }
+      } catch (error) {
+        if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+          return response.noContent();
+        }
+        throw error;
+      }
+
+      await taskManager.removeIfExists(taskId);
+      return response.noContent();
     }
   );
 
@@ -854,6 +1042,63 @@ export function initRoutes(
 
   router.get(
     {
+      path: SELF_CLIENT_PROFILE_TARGET,
+      security: {
+        authz: {
+          enabled: false,
+          reason: 'Security test endpoint verifies how the profile of an API key request resolves.',
+        },
+      },
+      validate: false,
+      options: { access: 'internal' },
+    },
+    async (context, request, response) => {
+      const { userProfile } = await context.core;
+      const profile = await userProfile.getCurrent();
+      const body: CurrentProfileBody = {
+        profileId: await userProfile.getCurrentProfileId(),
+        profileUid: profile?.uid ?? null,
+      };
+      return response.ok({ body });
+    }
+  );
+
+  // Resolves the profile of an API key twice: in-process on a fake request, the way a background
+  // task does, and through a real self HTTP call that is authenticated by the key.
+  router.post(
+    {
+      path: '/test_endpoints/self_client/fake_request_profile',
+      security: {
+        authc: {
+          enabled: false,
+          reason: 'Security test endpoint constructs its own fake request credentials.',
+        },
+        authz: { enabled: false, reason: 'Security test endpoint verifies target authorization.' },
+      },
+      validate: { body: schema.object({ apiKey: schema.string({ maxLength: 1024 }) }) },
+    },
+    async (_context, request, response) => {
+      const [coreStart] = await core.getStartServices();
+      const fakeRequest = kibanaRequestFactory({
+        headers: { authorization: `ApiKey ${request.body.apiKey}` },
+      });
+
+      const [profileId, profile] = await Promise.all([
+        coreStart.userProfile.getCurrentProfileId({ request: fakeRequest }),
+        coreStart.userProfile.getCurrent({ request: fakeRequest }),
+      ]);
+      const selfCall = await coreStart.http.selfClient
+        .asScoped(fakeRequest)
+        .fetch<CurrentProfileBody>(SELF_CLIENT_PROFILE_TARGET, { access: 'internal' });
+
+      return response.ok({
+        body: { inProcess: { profileId, profileUid: profile?.uid ?? null }, selfCall },
+      });
+    }
+  );
+
+  router.get(
+    {
       path: SELF_CLIENT_OAUTH_TARGET,
       security: {
         authz: {
@@ -1158,19 +1403,7 @@ export function initRoutes(
           });
         }
 
-        let requestToUse = request;
-        if (credential) {
-          // Create a new request with the provided authentication header
-          const requestHeaders: Headers = {
-            ...request.headers,
-            authorization: `${authcScheme} ${credential}`,
-          };
-          const fakeRawRequest: FakeRawRequest = {
-            headers: requestHeaders,
-            path: request.url.pathname,
-          };
-          requestToUse = kibanaRequestFactory(fakeRawRequest);
-        }
+        const requestToUse = withCredential(request, { authcScheme, credential });
 
         const result = await security.authc.apiKeys.uiam.grant(requestToUse, {
           name,
@@ -1186,6 +1419,60 @@ export function initRoutes(
         return response.ok({ body: result });
       } catch (err) {
         logger.error(`Failed to grant UIAM API key: ${err}`, err);
+        return response.customError({
+          statusCode: 500,
+          body: { message: err.message },
+        });
+      }
+    }
+  );
+
+  // UIAM API Key Grant Or Clone Route
+  router.post(
+    {
+      path: '/test_endpoints/uiam/api_keys/_grant_or_clone',
+      validate: {
+        body: schema.object({
+          name: schema.string({ maxLength: 256 }),
+          // Omit both to use the incoming request's own credential, the way the callers that grant or
+          // clone on behalf of an end user do it.
+          authcScheme: schema.maybe(schema.string({ maxLength: 32 })),
+          credential: schema.maybe(schema.string({ maxLength: 4096 })),
+        }),
+      },
+      security: {
+        authc: {
+          enabled: 'optional',
+          reason:
+            'UIAM test endpoints may use explicit API key credentials instead of session auth',
+        },
+        authz: { enabled: false, reason: 'Test endpoint for UIAM API key operations' },
+      },
+    },
+    async (context, request, response) => {
+      try {
+        const { name, authcScheme, credential } = request.body;
+        const [{ security }] = await core.getStartServices();
+
+        if (!security.authc.apiKeys.uiam) {
+          return response.badRequest({
+            body: { message: 'UIAM API keys service is not available' },
+          });
+        }
+
+        const requestToUse = withCredential(request, { authcScheme, credential });
+
+        const result = await security.authc.apiKeys.uiam.grantOrClone(requestToUse, { name });
+
+        if (!result) {
+          return response.badRequest({
+            body: { message: 'Failed to grant or clone UIAM API key' },
+          });
+        }
+
+        return response.ok({ body: result });
+      } catch (err) {
+        logger.error(`Failed to grant or clone UIAM API key: ${err}`, err);
         return response.customError({
           statusCode: 500,
           body: { message: err.message },
@@ -1237,18 +1524,10 @@ export function initRoutes(
           credentialToUse = getUiamApiKeySecret(task.uiamApiKey);
         }
 
-        let requestToUse = request;
-        if (credentialToUse) {
-          const requestHeaders: Headers = {
-            ...request.headers,
-            authorization: `${authcScheme} ${credentialToUse}`,
-          };
-          const fakeRawRequest: FakeRawRequest = {
-            headers: requestHeaders,
-            path: request.url.pathname,
-          };
-          requestToUse = kibanaRequestFactory(fakeRawRequest);
-        }
+        const requestToUse = withCredential(request, {
+          authcScheme,
+          credential: credentialToUse,
+        });
 
         const result = await security.authc.apiKeys.uiam.invalidate(requestToUse, { id });
 

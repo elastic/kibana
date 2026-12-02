@@ -5,12 +5,13 @@
  * 2.0.
  */
 
+import { MAX_DREAMING_CHANGE_SET_ITEMS } from '../../common/dreaming';
 import {
   dreamChangeSetSchema,
   type DreamChangeSet,
 } from '../../common/step_types/apply_dream_changes';
 import type { DreamedKi } from './dreamed_ki';
-import { batchKeyOf, factId } from './ids';
+import { batchKeyOf, factId, runFactId } from './ids';
 import { audienceKeyOf } from './permissions';
 import {
   referencedIds,
@@ -72,6 +73,17 @@ describe('referencedIds', () => {
       )
     ).toEqual(['entity-person--bob', 'fact-abc']);
   });
+
+  it('leaves out the items past the limit of a change set', () => {
+    const facts = Array.from({ length: MAX_DREAMING_CHANGE_SET_ITEMS + 1 }, (_, index) => ({
+      ref: `fact-${index + 1}`,
+      delete: true,
+    }));
+
+    expect(referencedIds(changeSet({ entities: [], facts }))).toEqual(
+      facts.slice(0, MAX_DREAMING_CHANGE_SET_ITEMS).map(({ ref }) => ref)
+    );
+  });
 });
 
 describe('resolveChangeSet', () => {
@@ -113,7 +125,7 @@ describe('resolveChangeSet', () => {
     });
     expect(operations[1]).toEqual({
       op: 'upsert_fact',
-      id: factId('exec-1', batchKeyOf(['m-1', 'm-2']), 'new:2'),
+      id: runFactId('exec-1', 'preference', 'Bob prefers tea'),
       type: 'preference',
       title: 'Bob prefers tea',
       content: 'Bob prefers tea.',
@@ -122,27 +134,79 @@ describe('resolveChangeSet', () => {
     });
   });
 
-  it('gives the same new key in two batches of one run two different facts', () => {
-    const newFact = changeSet({
-      facts: [
-        { ref: 'new:1', type: 'preference', title: 'T', content: 'C', source_memory_ids: ['m-1'] },
-      ],
-    });
-    const secondBatch = changeSet({
-      facts: [
-        { ref: 'new:1', type: 'preference', title: 'T', content: 'C', source_memory_ids: ['m-3'] },
-      ],
-    });
+  it('gives a fact of the same type and title in two batches of one run the same id, and another run another', () => {
+    const newFact = (title: string, source: string) =>
+      changeSet({
+        facts: [
+          { ref: 'new:1', type: 'preference', title, content: 'C', source_memory_ids: [source] },
+        ],
+      });
+    const resolved = (title: string, source: string, executionId = 'exec-1') =>
+      resolveChangeSet(
+        newFact(title, source),
+        context({ executionId, memories: new Map([[source, '2026-10-03T10:00:00.000Z']]) })
+      ).operations[0] as UpsertFactOperation;
 
-    const first = resolveChangeSet(newFact, context()).operations[0] as UpsertFactOperation;
-    const second = resolveChangeSet(
-      secondBatch,
-      context({ memories: new Map([['m-3', '2026-10-03T10:00:00.000Z']]) })
-    ).operations[0] as UpsertFactOperation;
-    const retried = resolveChangeSet(newFact, context()).operations[0] as UpsertFactOperation;
+    expect(resolved('Bob  prefers tea', 'm-3').id).toBe(resolved('bob prefers TEA', 'm-1').id);
+    expect(resolved('Bob prefers tea', 'm-1').id).not.toBe(resolved('Bob prefers milk', 'm-1').id);
+    expect(resolved('Bob prefers tea', 'm-1').id).not.toBe(
+      resolved('Bob prefers tea', 'm-1', 'exec-2').id
+    );
+  });
 
-    expect(second.id).not.toBe(first.id);
-    expect(retried.id).toBe(first.id);
+  it('keeps apart the facts of one batch that share a type and title', () => {
+    const { operations } = resolveChangeSet(
+      changeSet({
+        facts: [
+          {
+            ref: 'new:1',
+            type: 'preference',
+            title: 'T',
+            content: 'A',
+            source_memory_ids: ['m-1'],
+          },
+          {
+            ref: 'new:2',
+            type: 'preference',
+            title: 'T',
+            content: 'B',
+            source_memory_ids: ['m-1'],
+          },
+        ],
+      }),
+      context()
+    );
+
+    expect(operations[0]).toMatchObject({ id: runFactId('exec-1', 'preference', 'T') });
+    expect(operations[1]).toMatchObject({
+      id: factId('exec-1', batchKeyOf(['m-1', 'm-2']), 'new:2'),
+    });
+  });
+
+  it('keeps facts of different audiences apart even with the same type and title', () => {
+    const audience = (name: string) => ({
+      kibana: { privileges: [{ space: 'default', name: [name], count: 1 }] },
+    });
+    const resolved = (source: string) =>
+      resolveChangeSet(
+        changeSet({
+          facts: [
+            {
+              ref: 'new:1',
+              type: 'preference',
+              title: 'T',
+              content: 'C',
+              source_memory_ids: [source],
+            },
+          ],
+        }),
+        context({
+          memories: new Map([[source, undefined]]),
+          memoryPermissions: new Map([[source, audience(`ai_index:${source}/read`)]]),
+        })
+      ).operations[0] as UpsertFactOperation;
+
+    expect(resolved('m-a').id).not.toBe(resolved('m-b').id);
   });
 
   it('updates an existing item under its own id, keeping what the change leaves out', () => {
@@ -285,18 +349,25 @@ describe('resolveChangeSet', () => {
     ]);
   });
 
-  it('takes a round cited without its trace: prefix as the round', () => {
+  it('takes a round cited without its session-memory: prefix as the round', () => {
     const { operations, rejected } = resolveChangeSet(
       changeSet({
         entities: [
-          { ref: 'new:1', type: 'team', title: 'A', source_memory_ids: ['abc', 'trace:abc'] },
+          {
+            ref: 'new:1',
+            type: 'team',
+            title: 'A',
+            source_memory_ids: ['abc', 'session-memory:abc'],
+          },
         ],
       }),
-      context({ memories: new Map([['trace:abc', '2026-10-01T10:00:00.000Z']]) })
+      context({ memories: new Map([['session-memory:abc', '2026-10-01T10:00:00.000Z']]) })
     );
 
     expect(rejected).toEqual([]);
-    expect((operations[0] as UpsertEntityOperation).sourceMemoryIds).toEqual(['trace:abc']);
+    expect((operations[0] as UpsertEntityOperation).sourceMemoryIds).toEqual([
+      'session-memory:abc',
+    ]);
   });
 
   it('takes a new fact keyed otherwise than new:, such as fact:1, as a new fact', () => {
@@ -319,7 +390,7 @@ describe('resolveChangeSet', () => {
     expect(operations).toEqual([
       expect.objectContaining({
         op: 'upsert_fact',
-        id: factId('exec-1', batchKeyOf(['m-1', 'm-2']), 'fact:1'),
+        id: runFactId('exec-1', 'preference', 'T'),
       }),
     ]);
   });
@@ -415,5 +486,54 @@ describe('resolveChangeSet', () => {
       { item: 'entity new:1', reason: 'this AI index does not build entities' },
     ]);
     expect(operations).toHaveLength(1);
+  });
+
+  it('applies 200 facts and entities of a change set, changes to existing ones first, and rejects the rest', () => {
+    const fact = (index: number) => ({
+      ref: `new:f${index}`,
+      type: 'preference',
+      title: `Bob likes drink ${index}`,
+      content: `Bob likes drink ${index}.`,
+      source_memory_ids: ['m-1'],
+    });
+    const entity = (index: number) => ({
+      ref: `new:e${index}`,
+      type: 'team',
+      title: `Team ${index}`,
+      source_memory_ids: ['m-1'],
+    });
+    const count = MAX_DREAMING_CHANGE_SET_ITEMS + 1;
+
+    const { operations, rejected } = resolveChangeSet(
+      changeSet({
+        entities: [
+          ...Array.from({ length: count }, (_, index) => entity(index + 1)),
+          {
+            ref: existingEntity.id,
+            content: 'Bob leads the platform team.',
+            source_memory_ids: ['m-1'],
+          },
+        ],
+        facts: [
+          ...Array.from({ length: count }, (_, index) => fact(index + 1)),
+          { ref: existingFact.id, delete: true },
+        ],
+      }),
+      context()
+    );
+
+    expect(rejected).toEqual([
+      { item: `entity new:e${count - 1}`, reason: 'over the limit of 200 entities a change set' },
+      { item: `entity new:e${count}`, reason: 'over the limit of 200 entities a change set' },
+      { item: `fact new:f${count - 1}`, reason: 'over the limit of 200 facts a change set' },
+      { item: `fact new:f${count}`, reason: 'over the limit of 200 facts a change set' },
+    ]);
+    expect(operations).toHaveLength(MAX_DREAMING_CHANGE_SET_ITEMS * 2);
+    expect(operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ op: 'upsert_entity', id: existingEntity.id }),
+        { op: 'delete', id: existingFact.id },
+      ])
+    );
   });
 });
