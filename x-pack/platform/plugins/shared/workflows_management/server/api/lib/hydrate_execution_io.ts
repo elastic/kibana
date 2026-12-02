@@ -13,38 +13,44 @@ export interface HydrateExecutionIoParams {
   stepExecutions?: EsWorkflowStepExecution[];
   includeInput?: boolean;
   includeOutput?: boolean;
-  /** `value.<field>` paths. Absent means the whole input or output document. */
-  sourceIncludes?: string[];
+  /** Step payload paths such as `input.message` or bare `output`. Split per side for IO fetches. */
+  payloadPaths?: readonly string[];
 }
 
 /**
  * Fills requested step input and output values from the executions IO data client.
  * Ids come from the step documents. Missing IO leaves the payload unset.
+ * Each side is fetched with its own projection so one side's fields do not leak onto the other.
  */
 export async function hydrateExecutionIo({
   executionsIoDataClient,
   stepExecutions = [],
   includeInput = false,
   includeOutput = false,
-  sourceIncludes,
+  payloadPaths = [],
 }: HydrateExecutionIoParams): Promise<void> {
-  const ids: string[] = [];
+  const inputIds: string[] = [];
+  const outputIds: string[] = [];
   for (const step of stepExecutions) {
     if (includeInput && step.inputId) {
-      ids.push(step.inputId);
+      inputIds.push(step.inputId);
     }
     if (includeOutput && step.outputId) {
-      ids.push(step.outputId);
+      outputIds.push(step.outputId);
     }
   }
-  if (ids.length === 0) {
+  if (inputIds.length === 0 && outputIds.length === 0) {
     return;
   }
 
-  const { items } = sourceIncludes?.length
-    ? await executionsIoDataClient.getByIds(ids, { sourceIncludes })
-    : await executionsIoDataClient.getByIds(ids);
-  const values = new Map(items.map((item) => [item.document.id, item.document.value]));
+  const [inputItems, outputItems] = await Promise.all([
+    fetchSide(executionsIoDataClient, inputIds, sideSourceIncludes(payloadPaths, 'input')),
+    fetchSide(executionsIoDataClient, outputIds, sideSourceIncludes(payloadPaths, 'output')),
+  ]);
+
+  const values = new Map(
+    [...inputItems, ...outputItems].map((item) => [item.document.id, item.document.value])
+  );
 
   for (const step of stepExecutions) {
     if (includeInput && step.inputId && values.has(step.inputId)) {
@@ -54,4 +60,33 @@ export async function hydrateExecutionIo({
       step.output = values.get(step.outputId);
     }
   }
+}
+
+/** `undefined` means load the whole document for that side. */
+function sideSourceIncludes(
+  paths: readonly string[],
+  side: 'input' | 'output'
+): string[] | undefined {
+  if (paths.includes(side)) {
+    return undefined;
+  }
+  const prefix = `${side}.`;
+  const fields = paths
+    .filter((path) => path.startsWith(prefix))
+    .map((path) => `value.${path.slice(prefix.length)}`);
+  return fields.length > 0 ? fields : undefined;
+}
+
+async function fetchSide(
+  executionsIoDataClient: ExecutionsIoClient,
+  ids: string[],
+  sourceIncludes: string[] | undefined
+): Promise<Awaited<ReturnType<ExecutionsIoClient['getByIds']>>['items']> {
+  if (ids.length === 0) {
+    return [];
+  }
+  const response = sourceIncludes?.length
+    ? await executionsIoDataClient.getByIds(ids, { sourceIncludes })
+    : await executionsIoDataClient.getByIds(ids);
+  return response.items;
 }

@@ -523,7 +523,7 @@ export class WorkflowExecutionQueryService {
     await this.attachStepPayloads(result.results, {
       input: payloads.includeInput,
       output: payloads.includeOutput,
-      sourceIncludes: payloads.ioSourceIncludes,
+      payloadPaths: payloads.payloadPaths,
     });
     return result;
   }
@@ -1188,8 +1188,8 @@ export class WorkflowExecutionQueryService {
     {
       input,
       output,
-      sourceIncludes,
-    }: { input: boolean; output: boolean; sourceIncludes?: string[] }
+      payloadPaths,
+    }: { input: boolean; output: boolean; payloadPaths?: readonly string[] }
   ): Promise<void> {
     omitEmbeddedStepPayloads(steps);
     if (!input && !output) {
@@ -1200,7 +1200,7 @@ export class WorkflowExecutionQueryService {
       stepExecutions: steps,
       includeInput: input,
       includeOutput: output,
-      sourceIncludes,
+      payloadPaths,
     });
   }
 }
@@ -1251,8 +1251,9 @@ function isStepPayloadSourcePath(path: string): boolean {
 
 /**
  * `sourceIncludes` wins over the include flags. Payload paths in that list are not sent to the
- * step index. A field path is read as `value.<field>`; a bare `input` or `output` loads the
- * whole IO document, because one field list applies to every id in the batch.
+ * step index; they are passed through as `payloadPaths` so hydrate can project each IO side
+ * separately. A bare `input` or `output` loads that side's full document without clearing the
+ * other side's field list.
  */
 function payloadSourceRequest(params: {
   sourceIncludes?: string[];
@@ -1262,7 +1263,7 @@ function payloadSourceRequest(params: {
   sourceIncludes?: string[];
   includeInput: boolean;
   includeOutput: boolean;
-  ioSourceIncludes?: string[];
+  payloadPaths?: string[];
 } {
   if (!params.sourceIncludes?.length) {
     return {
@@ -1277,6 +1278,7 @@ function payloadSourceRequest(params: {
   const includeOutput = params.sourceIncludes.some(
     (path) => path === 'output' || path.startsWith('output.')
   );
+  const payloadPaths = params.sourceIncludes.filter(isStepPayloadSourcePath);
   const sourceIncludes = params.sourceIncludes.filter((path) => !isStepPayloadSourcePath(path));
   if (includeInput && !sourceIncludes.includes('inputId')) {
     sourceIncludes.push('inputId');
@@ -1288,19 +1290,8 @@ function payloadSourceRequest(params: {
     sourceIncludes,
     includeInput,
     includeOutput,
-    ioSourceIncludes: ioSourceIncludes(params.sourceIncludes),
+    payloadPaths,
   };
-}
-
-/** `output.structured_output` becomes `value.structured_output`. A bare side loads everything. */
-function ioSourceIncludes(paths: string[]): string[] | undefined {
-  const payloadPaths = paths.filter(isStepPayloadSourcePath);
-  if (payloadPaths.length === 0 || payloadPaths.some((path) => !path.includes('.'))) {
-    return undefined;
-  }
-  const fields = payloadPaths.map((path) => `value.${path.slice(path.indexOf('.') + 1)}`);
-  const projected = fields.filter((field) => field.length > 'value.'.length);
-  return projected.length > 0 ? [...new Set(projected)] : undefined;
 }
 
 function omitEmbeddedStepPayloads(steps: EsWorkflowStepExecution[]): void {
