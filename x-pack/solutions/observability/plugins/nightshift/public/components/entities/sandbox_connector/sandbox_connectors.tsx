@@ -5,16 +5,19 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiBasicTable,
   EuiButtonIcon,
+  EuiContextMenuItem,
+  EuiContextMenuPanel,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
   EuiLink,
   EuiLoadingSpinner,
+  EuiPopover,
   EuiText,
   EuiToolTip,
   type EuiBasicTableColumn,
@@ -52,21 +55,57 @@ export const deleteNoPermissionTooltip = i18n.translate(
 
 const CONNECTORS_MANAGEMENT_PATH = '/insightsAndAlerting/triggersActionsConnectors';
 
-/** Link to the Stack Management connectors page, for users allowed to see connectors. */
-export function ManageConnectorsLink(): React.ReactElement | null {
+/** Actions menu linking to the Stack Management connectors page, for users allowed to see connectors. */
+export function ManageConnectorsMenu(): React.ReactElement | null {
   const { application } = useKibana().services;
+  const [isOpen, setIsOpen] = useState(false);
   if (!application.capabilities.actions?.show) return null;
+  const menuLabel = i18n.translate('xpack.nightshift.sandboxConnectors.menuLabel', {
+    defaultMessage: 'Connector actions',
+  });
   return (
-    <EuiLink
-      href={application.getUrlForApp('management', { path: CONNECTORS_MANAGEMENT_PATH })}
-      external
-      target="_blank"
-      data-test-subj="nightshiftManageConnectorsLink"
+    <EuiPopover
+      aria-label={menuLabel}
+      isOpen={isOpen}
+      closePopover={() => setIsOpen(false)}
+      panelPaddingSize="none"
+      anchorPosition="downRight"
+      button={
+        <EuiToolTip content={menuLabel} disableScreenReaderOutput>
+          <EuiButtonIcon
+            iconType="ellipsis"
+            color="text"
+            onClick={() => setIsOpen((open) => !open)}
+            aria-label={menuLabel}
+            data-test-subj="nightshiftConnectorsMenuButton"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.OPEN_CONNECTORS_MENU,
+              element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+            })}
+          />
+        </EuiToolTip>
+      }
     >
-      {i18n.translate('xpack.nightshift.sandboxConnectors.manageLink', {
-        defaultMessage: 'Open in Stack Management',
-      })}
-    </EuiLink>
+      <EuiContextMenuPanel
+        items={[
+          <EuiContextMenuItem
+            key="manage"
+            href={application.getUrlForApp('management', { path: CONNECTORS_MANAGEMENT_PATH })}
+            target="_blank"
+            onClick={() => setIsOpen(false)}
+            data-test-subj="nightshiftManageConnectorsLink"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.MANAGE_CONNECTORS,
+              element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+            })}
+          >
+            {i18n.translate('xpack.nightshift.sandboxConnectors.manageLink', {
+              defaultMessage: 'Open in Stack Management',
+            })}
+          </EuiContextMenuItem>,
+        ]}
+      />
+    </EuiPopover>
   );
 }
 
