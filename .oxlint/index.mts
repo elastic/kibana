@@ -30,6 +30,7 @@ import { telemetryOverrides } from './telemetry.mts';
 import { kbnUiOverrides, kbnUiRules } from './kbn_ui.mts';
 import { alertingV2Overrides } from './alerting_v2.mts';
 import { securityImportsOverrides } from './security_imports.mts';
+import { hotkeysOverrides } from './hotkeys.mts';
 import { banOverrides } from './ban.mts';
 import { cypressOverrides } from './cypress.mts';
 import { dependOverrides, dependRules } from './depend.mts';
@@ -152,6 +153,7 @@ export default defineConfig<OxlintConfig>({
     ...i18nOverrides,
     ...telemetryOverrides,
     ...securityImportsOverrides,
+    ...hotkeysOverrides,
     ...kbnUiOverrides,
     ...alertingV2Overrides,
     ...banOverrides,

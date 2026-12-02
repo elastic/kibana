@@ -102,6 +102,8 @@ const parityTests = {
     require('../scout_require_global_setup_hook_in_parallel_tests.test.js'),
   scout_test_file_naming: () => require('../scout_test_file_naming.test.js'),
   security_imports_restriction: () => require('../security_imports_restriction.test.js'),
+  prefer_core_hotkeys: () => require('../prefer_core_hotkeys.test.js'),
+  hotkeys_imports_restriction: () => require('../hotkeys_imports_restriction.test.js'),
 };
 
 // Rules that alias an existing ESLint `create` rule instead of being reimplemented with `createOnce`.
@@ -109,6 +111,7 @@ const parityTests = {
 const CREATE_API_RULES = new Set([
   'no_browser_imports_in_server',
   'no_deprecated_imports',
+  'hotkeys_imports_restriction',
   'security_imports_restriction',
 ]);
 

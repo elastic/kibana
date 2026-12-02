@@ -25,6 +25,8 @@ module.exports = eslintCompatPlugin({
     no_this_in_property_initializers: require('./rules/no_this_in_property_initializers'),
     no_conditional_saved_object_type_registration: require('./rules/no_conditional_saved_object_type_registration'),
     no_unsafe_console: require('./rules/no_unsafe_console'),
+    prefer_core_hotkeys: require('./rules/prefer_core_hotkeys'),
+    hotkeys_imports_restriction: require('./rules/hotkeys_imports_restriction'),
     no_unsafe_hash: require('./rules/no_unsafe_hash'),
     no_npx_playwright: require('./rules/no_npx_playwright'),
     no_deprecated_imports: require('./rules/no_deprecated_imports'),
