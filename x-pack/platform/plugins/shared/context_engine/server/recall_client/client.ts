@@ -10,10 +10,10 @@ import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
+import type { RecallIncludeEntry, RecallJsonResponse } from '@kbn/context-engine-common';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { apiPrivileges } from '../../common/features';
-import type { RecallIncludeEntry, RecallJsonResponse } from '../../common/http_api/recall';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { needsMemoryEnabled } from '../recall/include';
 import type { RecallService } from '../recall/service';

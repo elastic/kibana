@@ -71,6 +71,36 @@ describe('Discover session API client', () => {
     });
   });
 
+  it('deletes a session with the expected path and API version', async () => {
+    const http = httpServiceMock.createStartContract();
+    const client = createDiscoverSessionClient(http);
+    http.delete.mockResolvedValue(undefined);
+
+    await expect(client.delete('session-id')).resolves.toBeUndefined();
+    expect(http.delete).toHaveBeenCalledWith(
+      `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/session-id`,
+      { version: DISCOVER_SESSION_INTERNAL_API_VERSION }
+    );
+  });
+
+  it('uses the server error message when delete fails', async () => {
+    const http = httpServiceMock.createStartContract();
+    const client = createDiscoverSessionClient(http);
+    http.delete.mockRejectedValue(
+      createHttpFetchError(
+        'Not Found',
+        'Error',
+        new Request('http://localhost'),
+        new Response(undefined, { status: 404, statusText: 'Not Found' }),
+        { message: 'A Discover session with ID [session-id] was not found.', statusCode: 404 }
+      )
+    );
+
+    await expect(client.delete('session-id')).rejects.toMatchObject({
+      message: 'A Discover session with ID [session-id] was not found.',
+    });
+  });
+
   it('converts a GET 404 into the error expected by Discover', async () => {
     const http = httpServiceMock.createStartContract();
     const client = createDiscoverSessionClient(http);

@@ -18,7 +18,6 @@ import {
 import { environmentQuery } from '../../../common/utils/environment_query';
 import type { IEnvOptions } from './get_service_map';
 import type { ServiceStatsSource } from './get_enhanced_service_stats';
-import { extractEsQueryFilters } from './extract_es_query_filters';
 import { recordByService } from './record_by_service';
 
 export interface ServiceGroupingSavedGroup {
@@ -48,7 +47,6 @@ interface SavedGroupServicesBucket {
 type GetServiceGroupingAttributesOptions = IEnvOptions & {
   /** The services the map draws, from `getMapServices`. Labels are read for these only. */
   services: readonly string[];
-  maxNumberOfServices: number;
   /** Client-picked document type and rollup for the map when grouping is on. */
   source: ServiceStatsSource;
   /** Saved groups to match. Empty or omitted skips that lookup (also when already on a group map). */
@@ -69,12 +67,7 @@ export async function getServiceGroupingAttributes(
   ]);
 
   const attributes = new Map<string, ServiceGroupingAttributeValues>(namespacesByService);
-  // Membership is not scoped to the drawn services, so members that are not on the map are dropped.
-  const drawn = new Set(options.services);
   for (const [serviceName, savedGroups] of savedGroupsByService) {
-    if (!drawn.has(serviceName)) {
-      continue;
-    }
     attributes.set(serviceName, { ...attributes.get(serviceName), savedGroups });
   }
 
@@ -171,25 +164,35 @@ function namespaceValue(key: string | number | undefined): string | undefined {
 }
 
 /**
- * Matches services to saved groups with one filters aggregation (filter key = group id).
- * Skipped when the caller passes no groups, or when the map is already a group map.
- * Uses the client-picked map data source.
+ * The saved groups each drawn service matches, from one filters aggregation: a filter for each
+ * group's kuery, keyed by the group's id, and under each the drawn services it matches. Skipped
+ * when there are no saved groups or drawn services, or on a service group's own map.
+ *
+ * The names stand in for the map's search bar and filters, which already chose them. Applying those
+ * again would only keep a service in a group when one document matches both them and the group's
+ * kuery, and they can target fields the metrics do not carry. The environment is applied, as on other
+ * service group usages, so a service is in the groups it matches in the selected environment.
+ *
+ * Bucket count: one for each group, whether it matches services or is empty.
+ * Then one more for each drawn service that matches a group.
+ * With G groups and S drawn services matching k groups each on average, that is
+ * G + S × k. Under Elasticsearch's default `search.max_buckets` of 65,536, with at most 500 saved
+ * groups (`MAX_NUMBER_OF_SERVICE_GROUPS`), that supports around 6 groups per service on average at 10,000
+ * drawn services. Past it, the search fails, no service has saved groups, and the namespaces are kept.
  */
 async function getSavedGroupMembership({
-  environment,
   apmEventClient,
+  environment,
   start,
   end,
-  maxNumberOfServices,
+  services,
   serviceGroupKuery,
   source,
-  kuery,
-  esQuery,
   logger,
   savedServiceGroups = [],
 }: GetServiceGroupingAttributesOptions): Promise<Map<string, ServiceGroupingSavedGroup[]>> {
   const membership = new Map<string, ServiceGroupingSavedGroup[]>();
-  if (savedServiceGroups.length === 0 || serviceGroupKuery) {
+  if (savedServiceGroups.length === 0 || services.length === 0 || serviceGroupKuery) {
     return membership;
   }
 
@@ -212,15 +215,11 @@ async function getSavedGroupMembership({
       return membership;
     }
 
-    const { filter: esQueryFilters, mustNot: esQueryMustNot } = extractEsQueryFilters(esQuery);
     const { documentType, rollupInterval } = source;
-
-    const searchMembership = async (
-      operationName: string,
-      searchDocumentType: ServiceStatsSource['documentType']
-    ) => {
-      const response = await apmEventClient.search(operationName, {
-        apm: getApmSource(searchDocumentType, rollupInterval),
+    const response = await apmEventClient.search(
+      'get_service_grouping_saved_groups_for_service_map',
+      {
+        apm: getApmSource(documentType, rollupInterval),
         track_total_hits: false,
         size: 0,
         query: {
@@ -228,10 +227,8 @@ async function getSavedGroupMembership({
             filter: [
               ...rangeQuery(start, end),
               ...environmentQuery(environment),
-              ...kqlQuery(kuery),
-              ...esQueryFilters,
+              { terms: { [SERVICE_NAME]: [...services] } },
             ],
-            ...(esQueryMustNot.length > 0 ? { must_not: esQueryMustNot } : {}),
           },
         },
         aggs: {
@@ -241,48 +238,22 @@ async function getSavedGroupMembership({
             },
             aggs: {
               services: {
-                terms: {
-                  field: SERVICE_NAME,
-                  size: maxNumberOfServices,
-                },
+                terms: { field: SERVICE_NAME, size: services.length },
               },
             },
           },
         },
-      });
-
-      return collectMembership(
-        (
-          response.aggregations as
-            | { service_groups?: { buckets?: Record<string, SavedGroupServicesBucket> } }
-            | undefined
-        )?.service_groups?.buckets,
-        groupById
-      );
-    };
-
-    let result = await searchMembership(
-      'get_service_grouping_saved_groups_for_service_map',
-      documentType
+      }
     );
 
-    // `ServiceTransactionMetric` may not carry fields used in the map filters; retry
-    // against `TransactionMetric` at the same interval.
-    const hasKueryFilter = Boolean(kuery && kuery.trim() !== '');
-    const hasEsQueryFilter = esQueryFilters.length > 0;
-    const shouldRetry =
-      documentType === ApmDocumentType.ServiceTransactionMetric &&
-      result.size === 0 &&
-      (hasKueryFilter || hasEsQueryFilter);
-
-    if (shouldRetry) {
-      result = await searchMembership(
-        'get_service_grouping_saved_groups_for_service_map_fallback',
-        ApmDocumentType.TransactionMetric
-      );
-    }
-
-    return result;
+    return collectMembership(
+      (
+        response.aggregations as
+          | { service_groups?: { buckets?: Record<string, SavedGroupServicesBucket> } }
+          | undefined
+      )?.service_groups?.buckets,
+      groupById
+    );
   } catch (error) {
     // Keep namespaces usable when membership fails (e.g. filters agg hits max_buckets).
     logger.debug(`Unable to retrieve saved group membership for service maps.`, { error });

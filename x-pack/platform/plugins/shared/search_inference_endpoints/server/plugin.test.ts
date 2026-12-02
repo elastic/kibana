@@ -184,7 +184,9 @@ describe('SearchInferenceEndpointsPlugin', () => {
           reasoning: undefined,
         });
         expect(getUiSetting).toHaveBeenCalledWith(GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR);
-        expect(getConnectorById).toHaveBeenCalledWith('global-default', request);
+        expect(getConnectorById).toHaveBeenCalledWith('global-default', request, {
+          taskType: undefined,
+        });
       });
 
       it('returns the top endpoint when the global default is a stack connector alias for it', async () => {

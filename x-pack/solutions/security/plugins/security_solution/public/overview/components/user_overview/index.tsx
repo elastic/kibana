@@ -37,7 +37,7 @@ import { AnomalyScores } from '../../../common/components/ml/score/anomaly_score
 import type { Anomalies, NarrowDateRange } from '../../../common/components/ml/types';
 import { DescriptionListStyled, OverviewWrapper } from '../../../common/components/page';
 import { OpenFlyoutLink } from '../../../flyout_v2/shared/components/open_flyout_link';
-import { FLYOUT_LINK_TEST_ID } from '../../../flyout/shared/components/test_ids';
+import { FLYOUT_LINK_TEST_ID } from '../../../flyout_v2/shared/components/test_ids';
 
 import * as i18n from './translations';
 

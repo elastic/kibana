@@ -52,7 +52,7 @@ shown below, before querying.
   any text match, or split the window into hours or days.
 - Never hide a failure: no `2>/dev/null`, `|| true`, or piping a response straight into `jq`.
   A failed request then looks like no data. Check for `.error` first.
-- The sandbox has `jq` and `python3`; there is no `python`.
+- The sandbox has `jq`, and Python 3 as both `python` and `python3`.
 - Common ES|QL mistakes: `LIKE` wildcards are `*`, not `%`; string comparisons are
   case-sensitive; use `MATCH_PHRASE(message, "…")` for text; count conditionally with
   `COUNT(*) WHERE …`; `first` and `last` are reserved; convert fields with conflicting types with
