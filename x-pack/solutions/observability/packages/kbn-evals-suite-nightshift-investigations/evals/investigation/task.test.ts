@@ -553,9 +553,21 @@ describe('recovery after a timeout on a finished investigation whose conversatio
   afterEach(() => clock.mockRestore());
 
   it('grades the verdict that landed after the deadline, not the snapshot from before it', async () => {
-    const fetch = routedFetch({
-      investigation: [noVerdictYet, investigation({ id: 'recovered' })],
-      conversation: [httpError(503, 'conversation index starting'), finishedRound],
+    // The verdict lands as the round finishes, so a re-read before recovery reads that round still
+    // sees the snapshot without it.
+    let roundRead = false;
+    const fetch = jest.fn().mockImplementation((path: string) => {
+      if (path === '/internal/nightshift/investigations') {
+        return Promise.resolve({ investigation_id: 'recovered' });
+      }
+      if (path.startsWith('/internal/investigations/')) {
+        return Promise.resolve(roundRead ? investigation({ id: 'recovered' }) : noVerdictYet);
+      }
+      if (fetch.mock.calls.filter(([called]) => called === path).length === 1) {
+        return Promise.reject(httpError(503, 'conversation index starting'));
+      }
+      roundRead = true;
+      return Promise.resolve(finishedRound);
     });
 
     const output = await runInvestigation(fetch, example, connector);
