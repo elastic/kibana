@@ -24322,7 +24322,7 @@ paths:
                             allowed_actions:
                               description: Improvement actions the analysis may propose.
                               items:
-                                description: Add, edit, or remove a Knowledge Indicator (`*_ki`), a workflow automation (`*_workflow`), or a source (`*_source`).
+                                description: Add, edit, or remove a knowledge document (`*_ki`), a workflow automation (`*_workflow`), or a source (`*_source`).
                                 enum:
                                   - add_ki
                                   - edit_ki
@@ -24636,7 +24636,7 @@ paths:
                         - remove_source
                       description: Improvement actions the analysis may propose. An empty list is observe-only.
                       items:
-                        description: Add, edit, or remove a Knowledge Indicator (`*_ki`), a workflow automation (`*_workflow`), or a source (`*_source`).
+                        description: Add, edit, or remove a knowledge document (`*_ki`), a workflow automation (`*_workflow`), or a source (`*_source`).
                         enum:
                           - add_ki
                           - edit_ki
@@ -25260,7 +25260,7 @@ paths:
 
         Deletes an AI Index by ID.
 
-        By default, the API preserves the backing data stream or index, its Knowledge Indicators, and attached workflow automations. Set `delete_knowledge_indicators` to `true` to delete the backing data stream or index and its Knowledge Indicators. Set `delete_automations` to `true` to delete the attached workflow automations.
+        By default, the API preserves the backing data stream or index, its knowledge documents, and attached workflow automations. Set `delete_knowledge_indicators` to `true` to delete the backing data stream or index and its knowledge documents. Set `delete_automations` to `true` to delete the attached workflow automations.
 
         The API does not delete the backing data stream or index when another AI Index uses the same destination.
 
@@ -25284,7 +25284,7 @@ paths:
             maxLength: 256
             minLength: 1
             type: string
-        - description: When true, also delete the backing data stream/index, which removes its Knowledge Indicators. Skipped when another AI Index still uses the same dest. Defaults to false.
+        - description: When true, also delete the backing data stream/index, which removes its knowledge documents. Skipped when another AI Index still uses the same dest. Defaults to false.
           in: query
           name: delete_knowledge_indicators
           required: false
@@ -25522,7 +25522,7 @@ paths:
                       allowed_actions:
                         description: Improvement actions the analysis may propose.
                         items:
-                          description: Add, edit, or remove a Knowledge Indicator (`*_ki`), a workflow automation (`*_workflow`), or a source (`*_source`).
+                          description: Add, edit, or remove a knowledge document (`*_ki`), a workflow automation (`*_workflow`), or a source (`*_source`).
                           enum:
                             - add_ki
                             - edit_ki
@@ -25814,7 +25814,7 @@ paths:
                         - remove_source
                       description: Improvement actions the analysis may propose. An empty list is observe-only.
                       items:
-                        description: Add, edit, or remove a Knowledge Indicator (`*_ki`), a workflow automation (`*_workflow`), or a source (`*_source`).
+                        description: Add, edit, or remove a knowledge document (`*_ki`), a workflow automation (`*_workflow`), or a source (`*_source`).
                         enum:
                           - add_ki
                           - edit_ki

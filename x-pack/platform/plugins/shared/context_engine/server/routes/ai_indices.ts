@@ -1400,7 +1400,7 @@ export const registerAiIndexRoutes = ({
       summary: 'Delete an AI Index',
       description: [
         'Deletes an AI Index by ID.',
-        'By default, the API preserves the backing data stream or index, its Knowledge Indicators, and attached workflow automations. Set `delete_knowledge_indicators` to `true` to delete the backing data stream or index and its Knowledge Indicators. Set `delete_automations` to `true` to delete the attached workflow automations.',
+        'By default, the API preserves the backing data stream or index, its knowledge documents, and attached workflow automations. Set `delete_knowledge_indicators` to `true` to delete the backing data stream or index and its knowledge documents. Set `delete_automations` to `true` to delete the attached workflow automations.',
         'The API does not delete the backing data stream or index when another AI Index uses the same destination.',
         CONTEXT_ENGINE_DISABLED_NOTE,
         CONTEXT_ENGINE_DOCS_NOTE,

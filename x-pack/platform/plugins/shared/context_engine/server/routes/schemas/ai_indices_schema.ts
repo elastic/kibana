@@ -122,7 +122,7 @@ const improvementActionSchema = schema.oneOf(
   {
     meta: {
       description:
-        'Add, edit, or remove a Knowledge Indicator (`*_ki`), a workflow automation (`*_workflow`), or a source (`*_source`).',
+        'Add, edit, or remove a knowledge document (`*_ki`), a workflow automation (`*_workflow`), or a source (`*_source`).',
     },
   }
 );
@@ -540,7 +540,7 @@ export const deleteAiIndexQuerySchema = schema.object({
     defaultValue: false,
     meta: {
       description:
-        'When true, also delete the backing data stream/index, which removes its Knowledge Indicators. Skipped when another AI Index still uses the same dest. Defaults to false.',
+        'When true, also delete the backing data stream/index, which removes its knowledge documents. Skipped when another AI Index still uses the same dest. Defaults to false.',
     },
   }),
   delete_automations: schema.boolean({
