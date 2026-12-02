@@ -25,7 +25,7 @@ import { getEnvironmentLabel } from '@kbn/apm-types';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { ScheduledReport } from '../../../../common/types/scheduled_reports';
-import { canManageReports } from '../../../capabilities';
+import { canManageReports, canScheduleReports } from '../../../capabilities';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
@@ -164,10 +164,12 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
   const { application } = useKibanaServices();
   const { formatDate } = useFormatters();
   const canManage = canManageReports(application.capabilities);
+  const canSchedule = canScheduleReports(application.capabilities);
   const { available, reports, isLoading, error, refresh, patchReport, removeReport } =
     useScheduledReports(serviceName);
   const handleToggle = useCallback(
-    (id: string, enabled: boolean) => patchReport(id, { enabled }),
+    (id: string, enabled: boolean, version?: number) =>
+      patchReport(id, { enabled, ...(version !== undefined ? { version } : {}) }),
     [patchReport]
   );
   const actions = useScheduledReportActions(serviceName, {
@@ -209,6 +211,7 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
         icon: 'pencil',
         type: 'icon',
         isPrimary: true,
+        available: () => canSchedule,
         enabled: ({ id }) => !pendingIds.has(id),
         onClick: (report) => setFlyout({ mode: 'edit', report }),
         'data-test-subj': 'digitalExperienceScheduledReportEdit',
@@ -219,6 +222,7 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
         icon: 'play',
         type: 'icon',
         isPrimary: true,
+        available: () => canSchedule,
         enabled: ({ id, enabled }) => enabled && !pendingIds.has(id),
         onClick: (report) => {
           void runRowAction(report.id, () => actions.run(report));
@@ -230,6 +234,8 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
         description: ({ enabled }) => (enabled ? DISABLE_LABEL : ENABLE_LABEL),
         icon: ({ enabled }) => (enabled ? 'pause' : 'check'),
         type: 'icon',
+        // Disabling does not require Actions connector execution privileges; enabling does.
+        available: ({ enabled }) => canSchedule || enabled,
         enabled: ({ id }) => !pendingIds.has(id),
         onClick: (report) => {
           void runRowAction(report.id, () => actions.setEnabled(report, !report.enabled));
@@ -256,7 +262,7 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
         defaultMessage: 'Name',
       }),
       render: (name: string, report: ScheduledReport) =>
-        canManage ? (
+        canSchedule ? (
           <EuiLink
             data-test-subj="digitalExperienceScheduledReportName"
             disabled={pendingIds.has(report.id)}
@@ -365,7 +371,7 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
                   {REFRESH_LABEL}
                 </EuiButtonEmpty>
               </EuiFlexItem>
-              {canManage && (
+              {canSchedule && (
                 <EuiFlexItem grow={false}>
                   <EuiButton
                     size="s"
@@ -406,7 +412,7 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
           noItemsMessage={
             isLoading
               ? undefined
-              : canManage
+              : canSchedule
                 ? i18n.translate('xpack.digitalExperience.reports.scheduled.empty', {
                     defaultMessage:
                       'No scheduled reports for this application. Select Schedule report to create one.',

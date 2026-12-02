@@ -146,12 +146,23 @@ export const getDefaultScheduleName = (
     .slice(0, MAX_SCHEDULED_REPORT_NAME_LENGTH);
 };
 
+// `moment.tz.guess()` still returns `Europe/Kiev` on some browsers, which Workflows rejects in favor of `Europe/Kyiv`.
+const WORKFLOW_TIME_ZONE_ALIASES: Readonly<Record<string, string>> = {
+  'Europe/Kiev': 'Europe/Kyiv',
+};
+
 /** Available IANA time zone identifiers supported by Kibana and Elasticsearch. */
 export const getTimeZoneOptions = (): readonly string[] => TIMEZONE_OPTIONS;
 
+/** Normalizes a default time zone (e.g. from `dateFormat:tz`) to a Workflows-supported IANA zone. */
+export const resolveDefaultTimeZone = (timeZone: string): string => {
+  const normalized = WORKFLOW_TIME_ZONE_ALIASES[timeZone] ?? timeZone;
+  return TIMEZONE_OPTIONS.includes(normalized) ? normalized : 'UTC';
+};
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Fallback client-side sanity check when the Actions plugin validator is unavailable. */
+/** Client-side format check matching the scheduled-report route's email validation. */
 export const isValidEmail = (value: string): boolean => {
   const trimmed = value.trim();
   return trimmed.length <= MAX_RECIPIENT_LENGTH && EMAIL_PATTERN.test(trimmed);
@@ -163,7 +174,7 @@ export interface ValidatedRecipientBatch {
   notAllowed: string[];
 }
 
-/** Validates recipient emails with the Actions plugin validator (enforcing allowlists) when available. */
+/** Validates recipient format first, then applies the Actions domain allowlist when available. */
 export const validateRecipientEmails = (
   candidates: readonly string[],
   validateEmailAddresses?: ActionsPublicPluginSetup['validateEmailAddresses']
@@ -172,27 +183,20 @@ export const validateRecipientEmails = (
   const invalid: string[] = [];
   const notAllowed: string[] = [];
 
-  if (!validateEmailAddresses) {
-    for (const candidate of candidates) {
-      if (isValidEmail(candidate)) {
-        valid.push(candidate);
-      } else {
-        invalid.push(candidate);
-      }
-    }
-    return { valid, invalid, notAllowed };
-  }
-
-  const withinLength: string[] = [];
+  const wellFormed: string[] = [];
   for (const candidate of candidates) {
-    if (candidate.length > MAX_RECIPIENT_LENGTH) {
-      invalid.push(candidate);
+    if (isValidEmail(candidate)) {
+      wellFormed.push(candidate);
     } else {
-      withinLength.push(candidate);
+      invalid.push(candidate);
     }
   }
 
-  for (const result of validateEmailAddresses(withinLength)) {
+  if (!validateEmailAddresses) {
+    return { valid: wellFormed, invalid, notAllowed };
+  }
+
+  for (const result of validateEmailAddresses(wellFormed)) {
     if (result.valid) {
       valid.push(result.address);
     } else if (result.reason === InvalidEmailReason.notAllowed) {

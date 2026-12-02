@@ -25,7 +25,7 @@ import type {
   ScorecardReport as ScorecardReportData,
   ScorecardVerdict,
 } from '../../../../common/types/scorecard';
-import { canManageReports } from '../../../capabilities';
+import { canScheduleReports } from '../../../capabilities';
 import { VitalRatingShares } from '../../../components/vital_rating_shares';
 import type { Formatters } from '../../../hooks/use_formatters';
 import { RATING_COLORS, RATING_LABELS } from '../../../utils/web_vitals';
@@ -249,8 +249,8 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
   const { response, isLoading, error, refresh } = useScorecardReport(serviceName);
   const environments = useLastEnvironments(serviceName, response);
   const { environment } = useEnvironment();
-  const canManage = canManageReports(application.capabilities);
-  const isWorkflowsAvailable = useWorkflowsAvailable(canManage);
+  const canSchedule = canScheduleReports(application.capabilities);
+  const isWorkflowsAvailable = useWorkflowsAvailable(canSchedule);
   const formatters = useFormatters();
 
   return (
@@ -261,7 +261,7 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
         isLoading={isLoading}
         onRefresh={refresh}
         actions={
-          canManage && isWorkflowsAvailable ? (
+          canSchedule && isWorkflowsAvailable ? (
             <ScheduleReportButton
               serviceName={serviceName}
               environment={environment}

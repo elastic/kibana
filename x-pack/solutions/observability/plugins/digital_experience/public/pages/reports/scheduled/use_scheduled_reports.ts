@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import {
   SCHEDULED_REPORTS_LIST_ENDPOINT,
@@ -26,14 +26,17 @@ export const useScheduledReports = (
   removeReport: (id: string) => void;
 } => {
   const apiClient = useApiClient();
+  // Prevents an in-flight list refresh started before a local toggle/delete from overwriting it.
+  const mutationEpochRef = useRef(0);
 
   const { value, loading, error, refresh } = useAbortableAsync(
     async ({ signal }) => {
+      const fetchEpoch = mutationEpochRef.current;
       const response = await apiClient.fetch(SCHEDULED_REPORTS_LIST_ENDPOINT, {
         signal,
         params: { path: { serviceName } },
       });
-      return { serviceName, ...response };
+      return { serviceName, fetchEpoch, ...response };
     },
     [apiClient, serviceName]
   );
@@ -44,16 +47,24 @@ export const useScheduledReports = (
   );
 
   useEffect(() => {
-    setLocalReports(scopedValue?.reports);
+    if (!scopedValue) {
+      setLocalReports(undefined);
+      return;
+    }
+    if (scopedValue.fetchEpoch === mutationEpochRef.current) {
+      setLocalReports(scopedValue.reports);
+    }
   }, [scopedValue]);
 
   const patchReport = useCallback((id: string, patch: Partial<ScheduledReport>) => {
+    mutationEpochRef.current += 1;
     setLocalReports((current) =>
       current?.map((report) => (report.id === id ? { ...report, ...patch } : report))
     );
   }, []);
 
   const removeReport = useCallback((id: string) => {
+    mutationEpochRef.current += 1;
     setLocalReports((current) => current?.filter((report) => report.id !== id));
   }, []);
 

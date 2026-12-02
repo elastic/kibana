@@ -64,7 +64,7 @@ const patchReport = jest.fn();
 const removeReport = jest.fn();
 const actions = { setEnabled: jest.fn(), run: jest.fn(), remove: jest.fn() };
 
-const setCapabilities = (canManage: boolean) => {
+const setCapabilities = (canManage: boolean, canExecuteActions = canManage) => {
   jest.mocked(useKibanaServices).mockReturnValue({
     application: {
       capabilities: {
@@ -73,8 +73,8 @@ const setCapabilities = (canManage: boolean) => {
           [DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]: canManage,
         },
         actions: {
-          show: canManage,
-          execute: canManage,
+          show: canExecuteActions,
+          execute: canExecuteActions,
         },
       },
     },
@@ -205,6 +205,17 @@ describe('ScheduledReports', () => {
     expect(screen.queryByTestId('digitalExperienceScheduledReportEdit')).not.toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceScheduledReportDelete')).not.toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceScheduledReportsRefresh')).toBeInTheDocument();
+  });
+
+  it('keeps Disable and Delete available for report managers without Actions privileges', () => {
+    setCapabilities(true, false);
+    renderTable();
+
+    expect(screen.queryByTestId('digitalExperienceScheduledReportsCreate')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceScheduledReportEdit')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceScheduledReportRun')).not.toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceScheduledReportToggle')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceScheduledReportDelete')).toBeInTheDocument();
   });
 
   it('refreshes the scheduled reports list when Refresh is clicked', () => {

@@ -26,12 +26,17 @@ export const canSaveViews = (capabilities: Capabilities): boolean =>
   Boolean(capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]);
 
 /**
- * Whether the user can create, edit, run, toggle and delete scheduled reports: requires Digital
- * Experience `all` (save) plus Actions read/execute to list and execute email connectors.
+ * Whether the user has Digital Experience `all` (save), which permits stopping (disabling) and
+ * deleting existing scheduled reports even without Actions connector privileges.
  */
 export const canManageReports = (capabilities: Capabilities): boolean =>
+  Boolean(capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save]);
+
+/**
+ * Whether the user can create, edit, enable, and run scheduled reports: requires Digital
+ * Experience `all` (save) plus Actions read/execute to list and execute email connectors.
+ */
+export const canScheduleReports = (capabilities: Capabilities): boolean =>
   Boolean(
-    capabilities[DIGITAL_EXPERIENCE_FEATURE_ID]?.[DIGITAL_EXPERIENCE_UI_PRIVILEGES.save] &&
-    capabilities.actions?.show &&
-    capabilities.actions?.execute
+    canManageReports(capabilities) && capabilities.actions?.show && capabilities.actions?.execute
   );

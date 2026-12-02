@@ -48,7 +48,7 @@ describe('useScheduledReportActions', () => {
   });
 
   it('toggles enablement, toasts, and patches locally without refetching', async () => {
-    fetchMock.mockResolvedValue({ id: REPORT.id, enabled: false });
+    fetchMock.mockResolvedValue({ id: REPORT.id, enabled: false, version: 5 });
     const { result } = renderHook(() =>
       useScheduledReportActions('shop', { onRefresh, onToggle, onRemove })
     );
@@ -59,7 +59,7 @@ describe('useScheduledReportActions', () => {
       params: { path: { serviceName: 'shop', scheduleId: REPORT.id }, body: { enabled: false } },
     });
     expect(addSuccess).toHaveBeenCalledWith('Disabled Weekly scorecard: shop');
-    expect(onToggle).toHaveBeenCalledWith(REPORT.id, false);
+    expect(onToggle).toHaveBeenCalledWith(REPORT.id, false, 5);
     expect(onRefresh).not.toHaveBeenCalled();
   });
 

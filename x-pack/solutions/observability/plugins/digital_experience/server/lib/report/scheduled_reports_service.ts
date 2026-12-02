@@ -43,6 +43,7 @@ import type {
   ScheduledReportInput,
   ScheduledReportLastRun,
   ScheduledReportSchedule,
+  ScheduledReportUpdateInput,
   ScheduledReportsListResponse,
   SetScheduledReportEnabledResponse,
 } from '../../../common/types/scheduled_reports';
@@ -220,6 +221,7 @@ const toScheduledReport = ({
   reportType,
   values,
   enabled,
+  version,
   connectorName,
   lastRun,
 }: {
@@ -227,6 +229,7 @@ const toScheduledReport = ({
   reportType: ReportType;
   values: DigitalExperienceScorecardReportTemplateValues;
   enabled: boolean;
+  version?: number | null;
   connectorName?: string;
   lastRun?: ScheduledReportLastRun;
 }): ScheduledReport => ({
@@ -238,6 +241,7 @@ const toScheduledReport = ({
   lookbackDays: values.lookbackDays,
   schedule: toSchedule(values),
   connectorId: values.connectorId,
+  ...(version != null ? { version } : {}),
   ...(connectorName ? { connectorName } : {}),
   recipients: values.recipients,
   enabled,
@@ -388,6 +392,7 @@ interface MatchingScheduleState {
   workflowId: string;
   reportType: ReportType;
   values: DigitalExperienceScorecardReportTemplateValues;
+  documentVersion: ManagedWorkflowInstanceState['documentVersion'];
 }
 
 const listMatchingStates = async (
@@ -407,7 +412,12 @@ const listMatchingStates = async (
     }
     const values = parseTemplateValues(state.templateValues);
     if (values?.serviceName === serviceName) {
-      matchingStates.push({ workflowId: state.workflowId, reportType, values });
+      matchingStates.push({
+        workflowId: state.workflowId,
+        reportType,
+        values,
+        documentVersion: state.documentVersion,
+      });
     }
   }
   return matchingStates;
@@ -566,13 +576,14 @@ export const listScheduledReports = async ({
   );
 
   const reports = visibleEntries
-    .map(({ workflowId, reportType, values, workflow }) => ({
+    .map(({ workflowId, reportType, values, documentVersion, workflow }) => ({
       lastUpdatedAt: workflow.lastUpdatedAt ?? '',
       report: toScheduledReport({
         id: workflowId,
         reportType,
         values,
         enabled: workflow.enabled,
+        version: documentVersion,
         connectorName: connectorNames.get(values.connectorId),
         lastRun: lastRuns.get(workflowId),
       }),
@@ -660,14 +671,24 @@ export const createScheduledReport = async ({
     throw mapWorkflowError(error);
   }
 
+  const latest = await active.managedWorkflows.getInstalledWorkflowState(workflowId, spaceId);
+
   return toScheduledReport({
     id: workflowId,
     reportType: input.reportType,
     values,
     enabled: input.enabled,
+    version: latest?.documentVersion ?? installed.documentVersion,
     connectorName: connector.name,
   });
 };
+
+const conflictError = () =>
+  conflict(
+    i18n.translate('xpack.digitalExperience.api.scheduledReportConflict', {
+      defaultMessage: 'The scheduled report was modified concurrently. Refresh and try again.',
+    })
+  );
 
 /** Updates an existing scheduled report and resyncs its Task Manager trigger. */
 export const updateScheduledReport = async ({
@@ -682,7 +703,7 @@ export const updateScheduledReport = async ({
   request: KibanaRequest;
   serviceName: string;
   scheduleId: string;
-  input: ScheduledReportInput;
+  input: ScheduledReportUpdateInput;
   logger: Logger;
 }): Promise<ScheduledReport> => {
   const active = await requireActiveServices(services, request);
@@ -693,6 +714,9 @@ export const updateScheduledReport = async ({
     spaceId,
     serviceName
   );
+  if (input.expectedVersion !== undefined && owned.documentVersion !== input.expectedVersion) {
+    throw conflictError();
+  }
   if (input.reportType !== owned.reportType) {
     throw badRequest(
       i18n.translate('xpack.digitalExperience.api.scheduledReportTypeImmutable', {
@@ -705,13 +729,14 @@ export const updateScheduledReport = async ({
   const values = toTemplateValues(serviceName, input);
   assertAllowedRecipients(active.validateEmailAddresses, values.recipients);
   const connector = await assertValidEmailConnector(active.actions, request, input.connectorId);
+  const expectedDocumentVersion = input.expectedVersion ?? owned.documentVersion;
 
   await withMappedWorkflowError(() =>
     active.workflowsClient.managedWorkflows.install(MANAGED_WORKFLOW_OWNER, owned.definitionId, {
       spaceId,
       workflowId: scheduleId,
       values,
-      expectedDocumentVersion: owned.documentVersion,
+      expectedDocumentVersion,
     })
   );
 
@@ -722,12 +747,8 @@ export const updateScheduledReport = async ({
   }
   const persistedValues = parseTemplateValues(installed.templateValues);
   if (!persistedValues || !isEqual(persistedValues, values)) {
-    if (installed.documentVersion !== owned.documentVersion) {
-      throw conflict(
-        i18n.translate('xpack.digitalExperience.api.scheduledReportConflict', {
-          defaultMessage: 'The scheduled report was modified concurrently. Refresh and try again.',
-        })
-      );
+    if (installed.documentVersion !== expectedDocumentVersion) {
+      throw conflictError();
     }
     throw persistFailedError();
   }
@@ -760,11 +781,14 @@ export const updateScheduledReport = async ({
     throw mapWorkflowError(error);
   }
 
+  const latest = await active.managedWorkflows.getInstalledWorkflowState(scheduleId, spaceId);
+
   return toScheduledReport({
     id: scheduleId,
     reportType: owned.reportType,
     values,
     enabled: input.enabled,
+    version: latest?.documentVersion ?? installed.documentVersion,
     connectorName: connector.name,
   });
 };
@@ -792,7 +816,12 @@ export const setScheduledReportEnabled = async ({
   await withMappedWorkflowError(() =>
     active.workflowsManagement.updateWorkflow(scheduleId, { enabled }, spaceId, request)
   );
-  return { id: scheduleId, enabled };
+  const latest = await active.managedWorkflows.getInstalledWorkflowState(scheduleId, spaceId);
+  return {
+    id: scheduleId,
+    enabled,
+    ...(latest?.documentVersion != null ? { version: latest.documentVersion } : {}),
+  };
 };
 
 /** Runs a scheduled scorecard report immediately under the caller's request. */

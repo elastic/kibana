@@ -301,6 +301,7 @@ describe('scheduled_reports_service', () => {
               timeZone: 'UTC',
             },
             connectorId: 'email-1',
+            version: 1,
             connectorName: 'SMTP Primary',
             recipients: ['team@example.com'],
             enabled: true,
@@ -658,6 +659,28 @@ describe('scheduled_reports_service', () => {
       );
     });
 
+    it('rejects stale edits with 409 when expectedVersion does not match the stored documentVersion', async () => {
+      const { services, managedWorkflows, requestManagedWorkflows, workflowsManagement } =
+        makeServices();
+      const scheduleId = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-abc`;
+      managedWorkflows.getInstalledWorkflowState.mockResolvedValueOnce(
+        makeState(scheduleId, { documentVersion: 4 })
+      );
+
+      await expect(
+        updateScheduledReport({
+          services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          scheduleId,
+          input: { ...makeInput(), expectedVersion: 3 },
+          logger,
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 409 } });
+      expect(requestManagedWorkflows.install).not.toHaveBeenCalled();
+      expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalled();
+    });
+
     it('rejects recipients blocked by Actions email allowlists with 400', async () => {
       const { services, managedWorkflows, requestManagedWorkflows } = makeServices({
         validateEmailError: 'Email address not allowed: blocked@other.com',
@@ -870,7 +893,7 @@ describe('scheduled_reports_service', () => {
           scheduleId,
           enabled: false,
         })
-      ).resolves.toEqual({ id: scheduleId, enabled: false });
+      ).resolves.toEqual({ id: scheduleId, enabled: false, version: 1 });
       expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
         scheduleId,
         { enabled: false },
@@ -905,7 +928,7 @@ describe('scheduled_reports_service', () => {
           scheduleId,
           enabled: false,
         })
-      ).resolves.toEqual({ id: scheduleId, enabled: false });
+      ).resolves.toEqual({ id: scheduleId, enabled: false, version: 1 });
     });
 
     it('maps WorkflowNotFoundError and WorkflowForbiddenError from updateWorkflow', async () => {

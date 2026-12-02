@@ -165,6 +165,11 @@ const scheduledReportBody = () =>
     enabled: z.boolean(),
   });
 
+const scheduledReportUpdateBody = () =>
+  scheduledReportBody().extend({
+    expectedVersion: z.number().int().nonnegative().optional(),
+  });
+
 /** Routes for listing email connectors and managing scheduled scorecard reports. */
 export const scheduledReportsRouteRepository = {
   ...createDigitalExperienceServerRoute({
@@ -231,7 +236,7 @@ export const scheduledReportsRouteRepository = {
     params: lazySchema(() =>
       z.object({
         path: updateSchedulePathParams(),
-        body: scheduledReportBody(),
+        body: scheduledReportUpdateBody(),
       })
     ),
     handler: async ({

@@ -58,6 +58,7 @@ import {
   WEEKDAY_LONG_LABELS,
   getDefaultScheduleName,
   getTimeZoneOptions,
+  resolveDefaultTimeZone,
   validateRecipientEmails,
 } from './describe_schedule';
 import { useEmailConnectors } from './use_email_connectors';
@@ -157,7 +158,7 @@ export function ScheduleReportFlyout({
   const [hour, setHour] = useState<number>(() => report?.schedule.hour ?? 9);
   const [minute, setMinute] = useState<number>(() => report?.schedule.minute ?? 0);
   const [timeZone, setTimeZone] = useState<string>(
-    () => report?.schedule.timeZone ?? defaultTimeZone
+    () => report?.schedule.timeZone ?? resolveDefaultTimeZone(defaultTimeZone)
   );
   const [connectorId, setConnectorId] = useState<string>(() => report?.connectorId ?? '');
   const [recipients, setRecipients] = useState<string[]>(() => report?.recipients ?? []);
@@ -424,7 +425,13 @@ export function ScheduleReportFlyout({
     try {
       const saved = isEditing
         ? await apiClient.fetch(SCHEDULED_REPORT_UPDATE_ENDPOINT, {
-            params: { path: { serviceName, scheduleId: report.id }, body },
+            params: {
+              path: { serviceName, scheduleId: report.id },
+              body: {
+                ...body,
+                ...(report.version !== undefined ? { expectedVersion: report.version } : {}),
+              },
+            },
           })
         : await apiClient.fetch(SCHEDULED_REPORTS_CREATE_ENDPOINT, {
             params: { path: { serviceName }, body },

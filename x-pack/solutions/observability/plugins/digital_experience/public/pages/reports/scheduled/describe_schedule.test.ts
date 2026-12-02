@@ -16,6 +16,7 @@ import {
   getDefaultScheduleName,
   getTimeZoneOptions,
   isValidEmail,
+  resolveDefaultTimeZone,
   validateRecipientEmails,
 } from './describe_schedule';
 
@@ -62,11 +63,14 @@ describe('describeSchedule', () => {
     expect(getDefaultScheduleName('a'.repeat(250)).length).toBe(MAX_SCHEDULED_REPORT_NAME_LENGTH);
   });
 
-  it('exposes Kibana canonical time zones including Europe/Kyiv without Europe/Kiev', () => {
+  it('exposes Kibana canonical time zones and normalizes legacy defaults for Workflows', () => {
     const options = getTimeZoneOptions();
     expect(options).toContain('UTC');
     expect(options).toContain('Europe/Kyiv');
     expect(options).not.toContain('Europe/Kiev');
+    expect(resolveDefaultTimeZone('Europe/Kiev')).toBe('Europe/Kyiv');
+    expect(resolveDefaultTimeZone('America/New_York')).toBe('America/New_York');
+    expect(resolveDefaultTimeZone('Mars/Olympus_Mons')).toBe('UTC');
   });
 
   it('validates email format and max length', () => {
@@ -76,7 +80,7 @@ describe('describeSchedule', () => {
     expect(isValidEmail(`${'a'.repeat(MAX_RECIPIENT_LENGTH)}@example.com`)).toBe(false);
   });
 
-  it('uses the Actions email validator when provided and separates notAllowed from invalid', () => {
+  it('enforces route email format before delegating to Actions allowlist validation', () => {
     const validator = jest.fn((emails: string[]) =>
       emails.map((address) => {
         if (address === 'ok@elastic.co') {
@@ -91,11 +95,15 @@ describe('describeSchedule', () => {
 
     const tooLong = `${'a'.repeat(MAX_RECIPIENT_LENGTH)}@elastic.co`;
     expect(
-      validateRecipientEmails(['ok@elastic.co', 'blocked@external.test', 'bad', tooLong], validator)
+      validateRecipientEmails(
+        ['ok@elastic.co', 'blocked@external.test', 'team@localhost', 'bad', tooLong],
+        validator
+      )
     ).toEqual({
       valid: ['ok@elastic.co'],
-      invalid: [tooLong, 'bad'],
+      invalid: ['team@localhost', 'bad', tooLong],
       notAllowed: ['blocked@external.test'],
     });
+    expect(validator).toHaveBeenCalledWith(['ok@elastic.co', 'blocked@external.test']);
   });
 });

@@ -107,4 +107,26 @@ describe('useScheduledReports', () => {
     expect(result.current.reports).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('ignores an in-flight refresh that started before a local mutation', async () => {
+    let resolveStaleRefresh!: (value: { available: boolean; reports: ScheduledReport[] }) => void;
+    fetchMock.mockResolvedValueOnce({ available: true, reports: [REPORT] }).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveStaleRefresh = resolve;
+      })
+    );
+
+    const { result } = renderHook(() => useScheduledReports('shop'));
+    await waitFor(() => expect(result.current.reports).toEqual([REPORT]));
+
+    // Start a refresh, then locally disable the row before the stale refresh resolves.
+    act(() => result.current.refresh());
+    act(() => result.current.patchReport(REPORT.id, { enabled: false }));
+    expect(result.current.reports).toEqual([{ ...REPORT, enabled: false }]);
+
+    await act(async () => {
+      resolveStaleRefresh({ available: true, reports: [REPORT] });
+    });
+    expect(result.current.reports).toEqual([{ ...REPORT, enabled: false }]);
+  });
 });

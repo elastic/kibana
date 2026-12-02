@@ -28,7 +28,7 @@ export interface ScheduledReportActions {
 
 export interface ScheduledReportActionCallbacks {
   onRefresh: () => void;
-  onToggle?: (id: string, enabled: boolean) => void;
+  onToggle?: (id: string, enabled: boolean, version?: number) => void;
   onRemove?: (id: string) => void;
 }
 
@@ -45,7 +45,7 @@ export const useScheduledReportActions = (
   const setEnabled = useCallback(
     async ({ id, name }: ScheduledReport, enabled: boolean) => {
       try {
-        await apiClient.fetch(SCHEDULED_REPORT_SET_ENABLED_ENDPOINT, {
+        const result = await apiClient.fetch(SCHEDULED_REPORT_SET_ENABLED_ENDPOINT, {
           params: { path: { serviceName, scheduleId: id }, body: { enabled } },
         });
         toasts.addSuccess(
@@ -60,7 +60,7 @@ export const useScheduledReportActions = (
               })
         );
         if (onToggle) {
-          onToggle(id, enabled);
+          onToggle(id, enabled, result.version);
         } else {
           onRefresh();
         }

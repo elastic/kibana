@@ -64,6 +64,11 @@ export interface ScheduledReportInput {
   enabled: boolean;
 }
 
+export interface ScheduledReportUpdateInput extends ScheduledReportInput {
+  /** Document version loaded by the caller, rejected with 409 if modified concurrently. */
+  expectedVersion?: number;
+}
+
 export interface ScheduledReportLastRun {
   status: string;
   startedAt: string;
@@ -72,6 +77,8 @@ export interface ScheduledReportLastRun {
 export interface ScheduledReport extends ScheduledReportInput {
   id: string;
   serviceName: string;
+  /** Workflow document version for optimistic concurrency on edit. */
+  version?: number;
   /** Display name of the email connector when it exists in the current space. */
   connectorName?: string;
   lastRun?: ScheduledReportLastRun;
@@ -101,6 +108,7 @@ export interface EmailConnectorsResponse {
 export interface SetScheduledReportEnabledResponse {
   id: string;
   enabled: boolean;
+  version?: number;
 }
 
 export interface RunScheduledReportResponse {

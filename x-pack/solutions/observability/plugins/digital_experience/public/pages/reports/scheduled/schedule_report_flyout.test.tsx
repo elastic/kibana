@@ -46,6 +46,7 @@ const EXISTING_REPORT: ScheduledReport = {
     timeZone: 'UTC',
   },
   connectorId: 'email-1',
+  version: 3,
   connectorName: 'SMTP Primary',
   recipients: ['team@example.com'],
   enabled: true,
@@ -160,6 +161,7 @@ describe('ScheduleReportFlyout', () => {
         body: expect.objectContaining({
           reportType: 'scorecard',
           name: 'Monthly summary',
+          expectedVersion: 3,
           schedule: expect.objectContaining({
             frequency: 'MONTHLY',
             monthday: 15,
