@@ -1,0 +1,222 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { act, renderHook } from '@testing-library/react';
+
+import type { NewPackagePolicy, PackageInfo, RegistryVarGroup } from '../../../../../types';
+import {
+  sendUpdateCloudConnector,
+  sendVerifyCloudConnectorIacKey,
+} from '../../../../../../../hooks/use_request/cloud_connector';
+
+import { useIdentityFederationSaveGate } from './use_identity_federation_save_gate';
+
+jest.mock('../../../../../../../hooks/use_request/cloud_connector', () => ({
+  sendUpdateCloudConnector: jest.fn(),
+  sendVerifyCloudConnectorIacKey: jest.fn(),
+}));
+
+const mockUpdate = jest.mocked(sendUpdateCloudConnector);
+const mockVerify = jest.mocked(sendVerifyCloudConnectorIacKey);
+
+const varGroups: RegistryVarGroup[] = [
+  {
+    name: 'credential_type',
+    title: 'Setup Access',
+    selector_title: 'Preferred method',
+    options: [
+      {
+        name: 'identity_federation',
+        title: 'Identity Federation',
+        provider: 'aws',
+        vars: ['role_arn'],
+      },
+      { name: 'direct_access_key', title: 'Direct Access Keys', vars: [] },
+    ],
+  },
+];
+const federationSelected = { credential_type: 'identity_federation' };
+const packageInfo = { name: 'aws', var_groups: varGroups } as unknown as PackageInfo;
+const guardDutyInputs = [
+  { type: 'httpjson', enabled: true, policy_template: 'guardduty', streams: [] },
+] as unknown as NewPackagePolicy['inputs'];
+const guardDutyIntegrations = [
+  { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['httpjson'] }] },
+];
+const packagePolicy = (cloudConnectorId?: string): NewPackagePolicy =>
+  ({
+    name: 'aws-1',
+    namespace: 'default',
+    enabled: true,
+    policy_ids: [],
+    inputs: guardDutyInputs,
+    cloud_connector_id: cloudConnectorId,
+  } as unknown as NewPackagePolicy);
+
+type Params = Parameters<typeof useIdentityFederationSaveGate>[0];
+const baseParams: Params = {
+  packageInfo,
+  packagePolicy: packagePolicy('connector-1'),
+  varGroups,
+  varGroupSelections: federationSelected,
+  isAgentless: true,
+  isDefineStepReplaced: false,
+  disabledIdentityFederationProviders: [],
+};
+
+describe('useIdentityFederationSaveGate', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUpdate.mockResolvedValue({ data: {}, error: null } as any);
+    mockVerify.mockResolvedValue({ data: {}, error: null } as any);
+  });
+
+  describe('provider', () => {
+    it('is aws for an agentless policy with the aws option selected', () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
+
+      expect(result.current.identityFederationProvider).toBe('aws');
+    });
+
+    it('is undefined on create when the release flag disables aws', () => {
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({
+          ...baseParams,
+          disabledIdentityFederationProviders: ['aws'],
+        })
+      );
+
+      expect(result.current.identityFederationProvider).toBeUndefined();
+    });
+
+    it('stays aws on the edit page when the release flag disables aws', () => {
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({
+          ...baseParams,
+          disabledIdentityFederationProviders: ['aws'],
+          isEditPage: true,
+        })
+      );
+
+      expect(result.current.identityFederationProvider).toBe('aws');
+    });
+
+    it.each([
+      ['not agentless', { isAgentless: false }],
+      ['the define step is replaced', { isDefineStepReplaced: true }],
+      ['another option is selected', { varGroupSelections: { credential_type: 'direct_access_key' } }],
+    ])('is undefined when %s, on create and edit', (_, overrides) => {
+      for (const isEditPage of [false, true]) {
+        const { result } = renderHook(() =>
+          useIdentityFederationSaveGate({ ...baseParams, ...overrides, isEditPage })
+        );
+        expect(result.current.identityFederationProvider).toBeUndefined();
+      }
+    });
+  });
+
+  describe('identityFederation prop', () => {
+    it('carries the provider, the callbacks and the saved selection', () => {
+      const savedSelection = { connectorId: 'connector-1', integrations: guardDutyIntegrations };
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({ ...baseParams, isEditPage: true, savedSelection })
+      );
+
+      expect(result.current.identityFederation).toEqual({
+        provider: 'aws',
+        onReadyChange: result.current.onIdentityFederationReadyChange,
+        onIacTemplateRecorded: result.current.onIacTemplateRecorded,
+        savedSelection,
+      });
+    });
+
+    it('is undefined without a provider', () => {
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({ ...baseParams, isAgentless: false })
+      );
+
+      expect(result.current.identityFederation).toBeUndefined();
+    });
+  });
+
+  describe('Save gate', () => {
+    it('blocks until the setup reports ready', () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(true);
+
+      act(() => result.current.onIdentityFederationReadyChange(true));
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
+    });
+
+    it('blocks while a ready identity is not on the policy', () => {
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({ ...baseParams, packagePolicy: packagePolicy(undefined) })
+      );
+
+      act(() => result.current.onIdentityFederationReadyChange(true));
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(true);
+    });
+
+    it('never blocks without a provider', () => {
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({ ...baseParams, isAgentless: false })
+      );
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
+    });
+  });
+
+  describe('persistRecordedIacTemplateAfterSave', () => {
+    const rendered = {
+      iac_key: 'sha256:updated',
+      iac_blueprint_id: 'aws/workload_identity_federation',
+      iac_blueprint_version: '1.4.0',
+    };
+
+    it('writes a template recorded for the saved identity and inputs', async () => {
+      const onError = jest.fn();
+      const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
+
+      act(() =>
+        result.current.onIacTemplateRecorded(rendered, {
+          cloudConnectorId: 'connector-1',
+          integrations: guardDutyIntegrations,
+        })
+      );
+      await act(() => result.current.persistRecordedIacTemplateAfterSave(onError));
+
+      expect(mockUpdate).toHaveBeenCalledWith('connector-1', rendered);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('drops a template recorded for another identity', async () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
+
+      act(() =>
+        result.current.onIacTemplateRecorded(rendered, {
+          cloudConnectorId: 'connector-2',
+          integrations: guardDutyIntegrations,
+        })
+      );
+      await act(() => result.current.persistRecordedIacTemplateAfterSave(jest.fn()));
+
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing without a provider', async () => {
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({ ...baseParams, isAgentless: false })
+      );
+
+      await act(() => result.current.persistRecordedIacTemplateAfterSave(jest.fn()));
+
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+  });
+});

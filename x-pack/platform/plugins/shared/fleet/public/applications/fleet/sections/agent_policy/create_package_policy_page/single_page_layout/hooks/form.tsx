@@ -60,11 +60,7 @@ import type { AgentVersionBlock } from '../../../../../../../../common/types';
 import { getMaxPackageName } from '../../../../../../../../common/services';
 import { isInputAllowedForDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 import { useConfirmForceInstall } from '../../../../../../integrations/hooks';
-import { AWS_CLOUD_PROVIDER } from '../../../../../../../../common/types/models/cloud_connector';
-import {
-  detectTargetCsp,
-  getCloudConnectorOption,
-} from '../../../../../../../../common/services/cloud_connectors';
+import { detectTargetCsp } from '../../../../../../../../common/services/cloud_connectors';
 import {
   validatePackagePolicy,
   validationHasErrors,
@@ -73,17 +69,6 @@ import {
 import type { PackagePolicyValidationResults } from '../../services';
 import { getHiddenVarGroupOptionsForPolicyTemplate } from '../../services/var_group_helpers';
 import { usePackagePolicyVarGroups } from '../../components/steps/components/hooks';
-import type {
-  IacRenderedTemplate,
-  IacTemplateLaunchedFor,
-} from '../../../../../../../components/cloud_connector/components/iac_key_check';
-
-import {
-  getIdentityFederationIntegrations,
-  persistRecordedIacTemplate,
-  toRecordedIacTemplate,
-  type RecordedIacTemplate,
-} from './recorded_iac_template';
 import type { PackagePolicyFormState, SavedPolicyResult } from '../../types';
 import type { RegistryVarGroup } from '../../../../../types';
 import { SelectedPolicyTab } from '../../components';
@@ -99,6 +84,7 @@ import { useYaml } from '../../../../../../../services';
 
 import { useAgentless, useSetupTechnology } from './setup_technology';
 import { useAwsOnboardingTelemetry } from './aws_onboarding_telemetry';
+import { useIdentityFederationSaveGate } from './use_identity_federation_save_gate';
 
 const DEFAULT_AGENTLESS_LIMIT = 50;
 
@@ -560,49 +546,21 @@ export function useOnSubmit({
     packagePolicy,
     hideInVarGroupOptions: hiddenVarGroupOptions,
   });
-  const { provider: selectedProvider } = getCloudConnectorOption(
+  const {
+    identityFederationProvider,
+    onIdentityFederationReadyChange,
+    onIacTemplateRecorded,
+    isIdentityFederationSaveBlocked,
+    persistRecordedIacTemplateAfterSave,
+  } = useIdentityFederationSaveGate({
+    packageInfo,
+    packagePolicy,
     varGroups,
-    packageVarGroups.selections
-  );
-  const identityFederationProvider =
-    !isDefineStepReplaced &&
-    isAgentlessSelected &&
-    selectedProvider === AWS_CLOUD_PROVIDER &&
-    !packageVarGroups.disabledIdentityFederationProviders.includes(selectedProvider)
-      ? selectedProvider
-      : undefined;
-  const [identityFederationReady, onIdentityFederationReadyChange] = useState(false);
-  // Stack-update template details wait here until the policy saves (see recorded_iac_template).
-  // Only a render for the current identity and inputs is kept, and leaving that selection drops
-  // it: a late render for another launch, or an update the user abandoned, is never written.
-  const identityFederationSelectionKey =
-    identityFederationProvider && packageInfo
-      ? `${packagePolicy.cloud_connector_id}|${JSON.stringify(
-          getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
-        )}`
-      : undefined;
-  const selectionKeyRef = useRef(identityFederationSelectionKey);
-  selectionKeyRef.current = identityFederationSelectionKey;
-  const [recordedIacTemplate, setRecordedIacTemplate] = useState<RecordedIacTemplate>();
-  useEffect(() => {
-    setRecordedIacTemplate(undefined);
-  }, [identityFederationSelectionKey]);
-  const onIacTemplateRecorded = useCallback(
-    (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => {
-      const recorded = toRecordedIacTemplate(iac, launchedFor);
-      if (`${recorded.cloudConnectorId}|${recorded.integrationsKey}` === selectionKeyRef.current) {
-        setRecordedIacTemplate(recorded);
-      }
-    },
-    []
-  );
-  useEffect(() => {
-    if (!identityFederationProvider) onIdentityFederationReadyChange(false);
-  }, [identityFederationProvider]);
-  // Save waits until the shared setup reports an identity ready (created, or selected with a
-  // template covering the enabled inputs) and that identity is on the policy.
-  const isIdentityFederationSaveBlocked =
-    !!identityFederationProvider && (!identityFederationReady || !packagePolicy.cloud_connector_id);
+    varGroupSelections: packageVarGroups.selections,
+    isAgentless: isAgentlessSelected,
+    isDefineStepReplaced,
+    disabledIdentityFederationProviders: packageVarGroups.disabledIdentityFederationProviders,
+  });
 
   const newInputs = useMemo(() => {
     const varGroupSelections = packagePolicy.var_group_selections ?? {};
@@ -851,18 +809,10 @@ export function useOnSubmit({
           }
         );
 
-        if (identityFederationProvider && packageInfo) {
-          const integrationsKey = JSON.stringify(
-            getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs)
-          );
-          await persistRecordedIacTemplate({
-            recorded: recordedIacTemplate,
-            cloudConnectorId: packagePolicy.cloud_connector_id,
-            integrationsKey,
-            // The policy is saved either way; only the identity's template details are missing.
-            onError: () => notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST),
-          });
-        }
+        // The policy is saved either way; only the identity's template details are missing.
+        await persistRecordedIacTemplateAfterSave(() =>
+          notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST)
+        );
 
         if (savedPolicyResult.policy.package) {
           await ensurePackageKibanaAssetsInstalled({
@@ -983,8 +933,7 @@ export function useOnSubmit({
     },
     [
       isIdentityFederationSaveBlocked,
-      identityFederationProvider,
-      recordedIacTemplate,
+      persistRecordedIacTemplateAfterSave,
       formState,
       hasErrors,
       agentCount,

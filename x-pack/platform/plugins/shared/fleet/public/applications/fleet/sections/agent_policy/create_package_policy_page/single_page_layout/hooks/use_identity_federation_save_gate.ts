@@ -1,0 +1,141 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { AWS_CLOUD_PROVIDER } from '../../../../../../../../common/types/models/cloud_connector';
+import { getCloudConnectorOption } from '../../../../../../../../common/services/cloud_connectors';
+import type { RenderIacTemplateIntegration } from '../../../../../../../../common/types/rest_spec/iac_provisioner';
+import type {
+  IacRenderedTemplate,
+  IacTemplateLaunchedFor,
+} from '../../../../../../../components/cloud_connector/components/iac_key_check';
+import type {
+  CloudProvider,
+  NewPackagePolicy,
+  PackageInfo,
+  RegistryVarGroup,
+} from '../../../../../types';
+import type { VarGroupSelection } from '../../services/var_group_helpers';
+
+import {
+  getIdentityFederationIntegrations,
+  persistRecordedIacTemplate,
+  toRecordedIacTemplate,
+  type RecordedIacTemplate,
+} from './recorded_iac_template';
+
+export interface IdentityFederationSavedSelection {
+  connectorId: string;
+  integrations: RenderIacTemplateIntegration[];
+}
+
+interface UseIdentityFederationSaveGateParams {
+  packageInfo: PackageInfo | undefined;
+  packagePolicy: NewPackagePolicy;
+  varGroups: RegistryVarGroup[] | undefined;
+  varGroupSelections: VarGroupSelection;
+  isAgentless: boolean;
+  isDefineStepReplaced: boolean;
+  /** Ignored on the edit page, which shows a saved identity whatever the release flag says. */
+  disabledIdentityFederationProviders?: readonly CloudProvider[];
+  isEditPage?: boolean;
+  savedSelection?: IdentityFederationSavedSelection;
+}
+
+/**
+ * Host side of the shared AWS Identity Federation setup in the classic editor: which provider it
+ * renders for, the Save gate, and the stack-update template details written after the save.
+ */
+export const useIdentityFederationSaveGate = ({
+  packageInfo,
+  packagePolicy,
+  varGroups,
+  varGroupSelections,
+  isAgentless,
+  isDefineStepReplaced,
+  disabledIdentityFederationProviders = [],
+  isEditPage = false,
+  savedSelection,
+}: UseIdentityFederationSaveGateParams) => {
+  const { provider: selectedProvider } = getCloudConnectorOption(varGroups, varGroupSelections);
+  const identityFederationProvider =
+    !isDefineStepReplaced &&
+    isAgentless &&
+    selectedProvider === AWS_CLOUD_PROVIDER &&
+    (isEditPage || !disabledIdentityFederationProviders.includes(selectedProvider))
+      ? selectedProvider
+      : undefined;
+  const [identityFederationReady, onIdentityFederationReadyChange] = useState(false);
+  // Stack-update template details wait here until the policy saves (see recorded_iac_template).
+  // Only a render for the current identity and inputs is kept, and leaving that selection drops
+  // it: a late render for another launch, or an update the user abandoned, is never written.
+  const integrationsKey =
+    identityFederationProvider && packageInfo
+      ? JSON.stringify(getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs))
+      : undefined;
+  const identityFederationSelectionKey =
+    integrationsKey !== undefined
+      ? `${packagePolicy.cloud_connector_id}|${integrationsKey}`
+      : undefined;
+  const selectionKeyRef = useRef(identityFederationSelectionKey);
+  selectionKeyRef.current = identityFederationSelectionKey;
+  const [recordedIacTemplate, setRecordedIacTemplate] = useState<RecordedIacTemplate>();
+  useEffect(() => {
+    setRecordedIacTemplate(undefined);
+  }, [identityFederationSelectionKey]);
+  const onIacTemplateRecorded = useCallback(
+    (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => {
+      const recorded = toRecordedIacTemplate(iac, launchedFor);
+      if (`${recorded.cloudConnectorId}|${recorded.integrationsKey}` === selectionKeyRef.current) {
+        setRecordedIacTemplate(recorded);
+      }
+    },
+    []
+  );
+  useEffect(() => {
+    if (!identityFederationProvider) onIdentityFederationReadyChange(false);
+  }, [identityFederationProvider]);
+  // Save waits until the shared setup reports an identity ready (created, or selected with a
+  // template covering the enabled inputs) and that identity is on the policy.
+  const isIdentityFederationSaveBlocked =
+    !!identityFederationProvider && (!identityFederationReady || !packagePolicy.cloud_connector_id);
+
+  const cloudConnectorId = packagePolicy.cloud_connector_id;
+  const persistRecordedIacTemplateAfterSave = useCallback(
+    async (onError: (error: Error) => void) => {
+      if (integrationsKey === undefined) return;
+      await persistRecordedIacTemplate({
+        recorded: recordedIacTemplate,
+        cloudConnectorId,
+        integrationsKey,
+        onError,
+      });
+    },
+    [integrationsKey, recordedIacTemplate, cloudConnectorId]
+  );
+
+  const identityFederation = useMemo(
+    () =>
+      identityFederationProvider && {
+        provider: identityFederationProvider,
+        onReadyChange: onIdentityFederationReadyChange,
+        onIacTemplateRecorded,
+        savedSelection,
+      },
+    [identityFederationProvider, onIacTemplateRecorded, savedSelection]
+  );
+
+  return {
+    identityFederationProvider,
+    identityFederation: identityFederation || undefined,
+    onIdentityFederationReadyChange,
+    onIacTemplateRecorded,
+    isIdentityFederationSaveBlocked,
+    persistRecordedIacTemplateAfterSave,
+  };
+};
