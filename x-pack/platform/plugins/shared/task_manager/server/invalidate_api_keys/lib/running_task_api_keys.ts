@@ -8,7 +8,7 @@
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import type { ApiKeyToInvalidate } from '../../saved_objects/schemas/api_key_to_invalidate';
-import { TASK_SO_NAME } from '../../saved_objects';
+import { INVALIDATE_API_KEY_SO_NAME, TASK_SO_NAME } from '../../saved_objects';
 import type { SerializedConcreteTaskInstance } from '../../task';
 import { TaskStatus } from '../../task';
 import { PAGE_SIZE } from './constants';
@@ -89,6 +89,13 @@ export async function collectApiKeyIdsProtectedByRunningTasks({
   savedObjectsClient,
   savedObjectType,
 }: CollectProtectedApiKeyIdsOpts): Promise<Set<string>> {
+  // Only api_key_to_invalidate maps a plaintext apiKeyId and stores a running-task marker.
+  // Alerting encrypts apiKeyId. Alerting v2 does not map it, so this filter is rejected
+  // and the invalidation task stops before revoking anything.
+  if (savedObjectType !== INVALIDATE_API_KEY_SO_NAME) {
+    return new Set();
+  }
+
   const uniqueApiKeyIds = [...new Set(apiKeyIds)].filter((apiKeyId) => apiKeyId.length > 0);
   if (uniqueApiKeyIds.length === 0) {
     return new Set();

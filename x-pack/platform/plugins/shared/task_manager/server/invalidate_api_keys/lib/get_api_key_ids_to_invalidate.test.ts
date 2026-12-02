@@ -632,6 +632,36 @@ describe('getApiKeyIdsToInvalidate', () => {
     });
   });
 
+  test.each(['api_key_pending_invalidation', 'alerting_api_key_pending_invalidation'])(
+    'does not look up pending objects for %s',
+    async (savedObjectType) => {
+      await getApiKeyIdsToInvalidate({
+        apiKeySOsPendingInvalidation: {
+          saved_objects: [
+            {
+              id: '1',
+              type: savedObjectType,
+              score: 0,
+              attributes: {
+                apiKeyId: 'abcd====!',
+                createdAt: '2024-04-11T17:08:44.035Z',
+              },
+              references: [],
+            },
+          ],
+          total: 1,
+          per_page: 10,
+          page: 1,
+        },
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType,
+        savedObjectTypesToQuery: [],
+      });
+
+      expect(internalSavedObjectsRepository.createPointInTimeFinder).not.toHaveBeenCalled();
+    }
+  );
+
   test('should throw error if encryptedSavedObjectsClient.getDecryptedAsInternalUser throws error', async () => {
     const encryptedSavedObjectsClient = createEncryptedSavedObjectsClientMock();
     encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
