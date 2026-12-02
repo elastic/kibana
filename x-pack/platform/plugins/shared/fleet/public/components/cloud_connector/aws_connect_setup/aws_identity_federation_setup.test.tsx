@@ -1496,6 +1496,14 @@ describe('AwsIdentityFederationSetup', () => {
     });
   });
 
+  it('marks the Existing Identity content as the shared setup', async () => {
+    renderSetup({ cloud, integrations, isEditPage: true, initialConnectorId: 'connector-1' });
+
+    expect(
+      await screen.findByTestId('awsIdentityFederationSetup-existingIdentity')
+    ).toBeInTheDocument();
+  });
+
   describe('savedSelection (edit page)', () => {
     const savedSelection = { connectorId: 'connector-1', integrations };
     const widerIntegrations: RenderIacTemplateIntegration[] = [

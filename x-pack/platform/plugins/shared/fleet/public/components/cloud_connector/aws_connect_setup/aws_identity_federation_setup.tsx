@@ -679,7 +679,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
         />
       ),
       content: (
-        <>
+        <div data-test-subj="awsIdentityFederationSetup-existingIdentity">
           <CloudConnectorSelector
             provider="aws"
             cloudConnectorId={selected?.id}
@@ -713,7 +713,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
               />
             </>
           )}
-        </>
+        </div>
       ),
     },
   ];

@@ -1,0 +1,476 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { getPlaywrightTagsFor, test } from '@kbn/scout';
+import type { ScoutPage } from '@kbn/scout';
+import { expect } from '@kbn/scout/ui';
+
+import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../../common';
+import { ENABLE_IAC_PROVISIONER_FLAG } from '../../../../common/constants';
+import { mockPackagePoliciesEmpty } from '../../../scout/ui/fixtures/mocks';
+
+const policyId = 'agentless-policy-1';
+const editPath = `integrations/edit-integration/${policyId}?isAgentless=true`;
+const credentialSelector = 'varGroupSelector-credential_type';
+const identitySelect = 'aws-cloud-connector-super-select';
+const callout = 'cloudConnectorIacCheckCallout';
+const updateStackButton = 'cloudConnectorIacCheckUpdateStackButton';
+const saveButton = 'saveIntegration';
+// Only the shared setup renders this; the older form shows the same tabs and picker.
+const sharedExistingIdentity = 'awsIdentityFederationSetup-existingIdentity';
+const wideningInputSwitch = { name: 'Collect billing metrics' };
+const awsConsole = /console\.aws\.amazon\.com/;
+const callbackAvailabilityRoute = '**/internal/fleet/iac_provisioner/callback_availability';
+const renderTemplateRoute = '**/internal/fleet/iac_provisioner/render_template';
+const identitiesRoute = /\/api\/fleet\/cloud_connectors(\?.*)?$/;
+const identityRoute = /\/api\/fleet\/cloud_connectors\/[^/?]+(\?.*)?$/;
+const verifyIacKeyRoute = /\/internal\/fleet\/cloud_connectors\/([^/]+)\/verify_iac_key/;
+const agentlessPolicyRoute = new RegExp(`/api/fleet/managed_integrations/${policyId}(\\?.*)?$`);
+
+const roleArn = 'arn:aws:iam::123456789012:role/ElasticFederatedIdentity';
+const stackArnA =
+  'arn:aws:cloudformation:us-east-1:123456789012:stack/elastic-federated-identity-a/1a2b3c4d';
+const stackArnB =
+  'arn:aws:cloudformation:us-east-1:123456789012:stack/elastic-federated-identity-b/5e6f7a8b';
+
+const storedIdentity = (id: string, name: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  name,
+  cloudProvider: 'aws',
+  accountType: 'single-account',
+  vars: { role_arn: { type: 'text', value: roleArn } },
+  packagePolicyCount: 1,
+  created_at: '2026-11-26T10:00:00.000Z',
+  updated_at: '2026-11-26T10:00:00.000Z',
+  ...extra,
+});
+
+/** What the verify route reports for an identity: its stack, and whether it covers more than GuardDuty. */
+interface IdentityCoverage {
+  deploymentId?: string;
+  coversWidened: boolean;
+  noKey?: boolean;
+}
+
+async function mockIdentityStore(page: ScoutPage, identities: Array<Record<string, unknown>>) {
+  const updates: Array<{ id: string; body: Record<string, unknown> }> = [];
+  await page.route(identitiesRoute, async (route, request) => {
+    if (request.method() !== 'GET') {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      json: { items: identities, total: identities.length, page: 1, perPage: 100 },
+    });
+  });
+  await page.route(identityRoute, async (route, request) => {
+    const id = new URL(request.url()).pathname.split('/').pop() ?? '';
+    const item = identities.find((i) => i.id === id) ?? { id };
+    if (request.method() === 'PUT') {
+      updates.push({ id, body: request.postDataJSON() as Record<string, unknown> });
+    }
+    await route.fulfill({ json: { item } });
+  });
+  return { updates };
+}
+
+/** Answers the template check from the inputs in the request, as the server compares templates. */
+async function mockVerify(page: ScoutPage, coverage: Record<string, IdentityCoverage>) {
+  await page.route(verifyIacKeyRoute, async (route, request) => {
+    const [, connectorId] = new URL(request.url()).pathname.match(verifyIacKeyRoute) ?? [];
+    const identity = coverage[connectorId];
+    const integrations = ((request.postDataJSON() as Record<string, any>)?.integrations ??
+      []) as Array<{ policyTemplates?: Array<{ name: string }> }>;
+    const isWidened = integrations.some((integration) =>
+      (integration.policyTemplates ?? []).some((template) => template.name !== 'guardduty')
+    );
+    const base = { region: 'us-east-1', integrations, deploymentId: identity?.deploymentId };
+    if (identity?.noKey) {
+      await route.fulfill({
+        json: { ...base, matches: false, reason: 'no_key', outcome: 'no_key' },
+      });
+      return;
+    }
+    if (isWidened && !identity?.coversWidened) {
+      await route.fulfill({
+        json: { ...base, matches: false, reason: 'key_mismatch', outcome: 'key_mismatch' },
+      });
+      return;
+    }
+    await route.fulfill({ json: { ...base, matches: true, outcome: 'matches' } });
+  });
+}
+
+/** Serves the saved agentless policy and captures what the page saves back. */
+async function mockAgentlessPolicy(page: ScoutPage, packageVersion: string, connectorId: string) {
+  const saved: Array<Record<string, any>> = [];
+  const policy = {
+    id: policyId,
+    name: 'aws-guardduty-1',
+    namespace: 'default',
+    description: '',
+    package: { name: 'aws', title: 'AWS', version: packageVersion },
+    vars: { role_arn: roleArn, supports_identity_federation: true },
+    var_group_selections: { credential_type: 'identity_federation' },
+    inputs: {
+      'guardduty-httpjson': {
+        enabled: true,
+        streams: {
+          'aws.guardduty': {
+            enabled: true,
+            vars: { detector_id: '12abc34d567e8fa901bc2d34', aws_region: 'us-east-1' },
+          },
+        },
+      },
+      'guardduty-aws-s3': {
+        enabled: false,
+        streams: { 'aws.guardduty': { enabled: false } },
+      },
+    },
+    cloud_connector: { enabled: true, cloud_connector_id: connectorId },
+    created_at: '2026-11-26T10:00:00.000Z',
+    created_by: 'elastic',
+    updated_at: '2026-11-26T10:00:00.000Z',
+    updated_by: 'elastic',
+  };
+  await page.route(agentlessPolicyRoute, async (route, request) => {
+    if (request.method() === 'GET') {
+      await route.fulfill({ json: { item: policy } });
+      return;
+    }
+    if (request.method() === 'PUT') {
+      const body = request.postDataJSON() as Record<string, any>;
+      saved.push(body);
+      await route.fulfill({ json: { item: { ...policy, ...body, id: policyId } } });
+      return;
+    }
+    await route.continue();
+  });
+  return saved;
+}
+
+async function mockUpdateLaunch(page: ScoutPage) {
+  await page.route(callbackAvailabilityRoute, (route) =>
+    route.fulfill({ json: { available: true, kibana_url: 'https://kibana.example.com' } })
+  );
+  await page.route(renderTemplateRoute, (route) =>
+    route.fulfill({
+      json: {
+        render: true,
+        templateSha: 'sha256:test-template',
+        artifactUrl: 'https://rendered-templates.example.com/identity-federation.yml?sig=test',
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        blueprint: { id: 'aws/workload_identity_federation', version: '1.4.0' },
+      },
+    })
+  );
+  await page
+    .context()
+    .route(awsConsole, (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<html><body>AWS console</body></html>' })
+    );
+}
+
+async function openEdit(page: ScoutPage) {
+  await page.gotoApp(editPath);
+  await expect(page.getByTestId(identitySelect)).toBeVisible();
+}
+
+async function selectIdentity(page: ScoutPage, name: RegExp) {
+  await page.getByTestId(identitySelect).click();
+  await page.getByRole('option', { name }).click();
+}
+
+async function enableWideningInput(page: ScoutPage) {
+  await page.getByRole('switch', wideningInputSwitch).click();
+}
+
+/** The edit page enables Save only once something changed. */
+async function editDescription(page: ScoutPage) {
+  await page.getByTestId('packagePolicyDescriptionInput').fill('Edited in Scout');
+}
+
+async function saveAndCapture(page: ScoutPage, saved: Array<Record<string, any>>) {
+  await page.getByTestId(saveButton).click();
+  await expect.poll(() => saved.length).toBe(1);
+  return saved[0];
+}
+
+async function launchUpdate(page: ScoutPage, stackArn: string) {
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByTestId(updateStackButton).click();
+  const popup = await popupPromise;
+  await popup.waitForURL(awsConsole);
+  expect(popup.url()).toContain('stacks/update');
+  expect(decodeURIComponent(popup.url())).toContain(stackArn);
+}
+
+test.describe(
+  'AWS Identity Federation on the edit package policy page',
+  { tag: getPlaywrightTagsFor('stateful', 'classic', 'local') },
+  () => {
+    let packageVersion: string;
+
+    test.beforeAll(async ({ kbnClient }) => {
+      const { data } = await kbnClient.request<{ item: { version: string } }>({
+        method: 'GET',
+        path: '/api/fleet/epm/packages/aws',
+      });
+      packageVersion = data.item.version;
+    });
+
+    test.beforeEach(async ({ browserAuth, page }) => {
+      await browserAuth.loginAsAdmin();
+      await mockPackagePoliciesEmpty(page);
+    });
+
+    test.afterEach(async ({ apiServices }) => {
+      await apiServices.core.settings({
+        'feature_flags.overrides': {
+          [AWS_IDENTITY_FEDERATION_ENABLED_FLAG]: null,
+          [ENABLE_IAC_PROVISIONER_FLAG]: null,
+        },
+      });
+    });
+
+    const setFlags = async (
+      apiServices: { core: { settings: (s: Record<string, unknown>) => Promise<unknown> } },
+      { release = true, provisioner = true } = {}
+    ) => {
+      await apiServices.core.settings({
+        'feature_flags.overrides': {
+          [AWS_IDENTITY_FEDERATION_ENABLED_FLAG]: release,
+          [ENABLE_IAC_PROVISIONER_FLAG]: provisioner,
+        },
+      });
+    };
+
+    const identityA = storedIdentity('connector-a', 'First', {
+      iac_deployment_id: stackArnA,
+      iac_key: 'sha256:a-template',
+    });
+    const identityB = storedIdentity('connector-b', 'Second', {
+      iac_deployment_id: stackArnB,
+      iac_key: 'sha256:b-template',
+    });
+
+    test('opens with the saved identity locked to Existing Identity and saves it', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA, identityB]);
+      await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+
+      await expect(page.getByTestId(sharedExistingIdentity)).toBeVisible();
+      await expect(page.getByTestId(identitySelect)).toContainText('First');
+      await expect(page.getByTestId(credentialSelector)).toBeDisabled();
+      await expect(page.getByRole('tab', { name: 'New Identity' })).toBeDisabled();
+      await expect(page.getByTestId(callout)).toHaveCount(0);
+      // Opening the page re-attaches the same identity; that alone must not count as an edit.
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+
+      await editDescription(page);
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({
+        enabled: true,
+        cloud_connector_id: 'connector-a',
+      });
+    });
+
+    test('lets a policy saved by the older form keep its identity, with a notice', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [storedIdentity('connector-a', 'First')]);
+      await mockVerify(page, { 'connector-a': { coversWidened: false, noKey: true } });
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+
+      await expect(page.getByTestId(sharedExistingIdentity)).toBeVisible();
+      await expect(page.getByTestId(identitySelect)).toContainText('First');
+      await expect(page.getByTestId(callout)).toContainText(
+        'CloudFormation stack update available'
+      );
+
+      await editDescription(page);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+    });
+
+    test('holds Save when an enabled input widens the saved identity, until its stack update is launched', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      const store = await mockIdentityStore(page, [identityA]);
+      await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
+      await mockUpdateLaunch(page);
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await enableWideningInput(page);
+
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+
+      await launchUpdate(page, stackArnA);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+      expect(store.updates).toHaveLength(0);
+
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+      await expect
+        .poll(() => store.updates)
+        .toStrictEqual([
+          { id: 'connector-a', body: expect.objectContaining({ iac_key: 'sha256:test-template' }) },
+        ]);
+    });
+
+    test('points to the identity details when a widened identity has no stack ARN', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [
+        storedIdentity('connector-a', 'First', { iac_key: 'sha256:a-template' }),
+      ]);
+      await mockVerify(page, { 'connector-a': { coversWidened: false } });
+      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await enableWideningInput(page);
+
+      await expect(page.getByTestId(callout)).toContainText(
+        "The stack ARN for this identity isn't recorded"
+      );
+      await expect(page.getByTestId(updateStackButton)).toHaveCount(0);
+      await editDescription(page);
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+    });
+
+    test('saves a switch to another identity that covers the inputs', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA, identityB]);
+      await mockVerify(page, {
+        'connector-a': { deploymentId: stackArnA, coversWidened: false },
+        'connector-b': { deploymentId: stackArnB, coversWidened: true },
+      });
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await selectIdentity(page, /Second/);
+
+      await expect(page.getByTestId(callout)).toHaveCount(0);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({
+        enabled: true,
+        cloud_connector_id: 'connector-b',
+      });
+    });
+
+    test('holds Save after switching to an identity whose template does not cover the inputs', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA, identityB]);
+      await mockVerify(page, {
+        'connector-a': { deploymentId: stackArnA, coversWidened: true },
+        'connector-b': { deploymentId: stackArnB, coversWidened: false },
+      });
+      await mockUpdateLaunch(page);
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await enableWideningInput(page);
+      await expect(page.getByTestId(callout)).toHaveCount(0);
+
+      await selectIdentity(page, /Second/);
+
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+
+      await launchUpdate(page, stackArnB);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-b' });
+    });
+
+    test('holds Save when an input widens a switched-to identity', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA, identityB]);
+      await mockVerify(page, {
+        'connector-a': { deploymentId: stackArnA, coversWidened: false },
+        'connector-b': { deploymentId: stackArnB, coversWidened: false },
+      });
+      await mockUpdateLaunch(page);
+      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await selectIdentity(page, /Second/);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+
+      await enableWideningInput(page);
+
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+      await launchUpdate(page, stackArnB);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+    });
+
+    test('shows the shared setup without a template check when the provisioner flag is off', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices, { provisioner: false });
+      await mockIdentityStore(page, [identityA]);
+      await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+
+      await expect(page.getByTestId(sharedExistingIdentity)).toBeVisible();
+      await expect(page.getByTestId(identitySelect)).toContainText('First');
+      await expect(page.getByTestId(callout)).toHaveCount(0);
+      await editDescription(page);
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+    });
+
+    test('keeps a saved identity editable when the release flag is off', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices, { release: false });
+      await mockIdentityStore(page, [identityA]);
+      await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+
+      await expect(page.getByTestId(sharedExistingIdentity)).toBeVisible();
+      await expect(page.getByTestId(identitySelect)).toContainText('First');
+      await editDescription(page);
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+    });
+  }
+);
