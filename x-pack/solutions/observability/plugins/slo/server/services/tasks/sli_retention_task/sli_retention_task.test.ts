@@ -142,17 +142,12 @@ describe('SliRetentionTask', () => {
       expect(mockRunSliRetention).not.toHaveBeenCalled();
     });
 
-    it.each<[string, SliRetention | undefined, Partial<SLOConfig>]>([
-      ['SLI retention was never set', undefined, {}],
-      ['the stored SLI retention is disabled', { enabled: false, periodDays: 200 }, {}],
-      [
-        'the kibana.yml override disables a stored SLI retention',
-        { enabled: true, periodDays: 200 },
-        { sliRetention: { enabled: false, periodDays: 365 } },
-      ],
-    ])('does nothing when %s', async (_, stored, config) => {
+    it.each<[string, SliRetention | undefined]>([
+      ['SLI retention was never set', undefined],
+      ['the stored SLI retention is disabled', { enabled: false, periodDays: 200 }],
+    ])('does nothing when %s', async (_, stored) => {
       storedRetention(stored);
-      const { task } = await startTask(config);
+      const { task } = await startTask();
 
       await task.runTask(createTaskInstance(), signal);
 

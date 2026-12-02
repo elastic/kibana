@@ -20,7 +20,6 @@ interface Dependencies {
   periodDays: number;
 }
 
-/** Deletes the aged-out dated SLI indices of every supported resources major version. */
 export const runSliRetention = async ({
   esClient,
   logger,

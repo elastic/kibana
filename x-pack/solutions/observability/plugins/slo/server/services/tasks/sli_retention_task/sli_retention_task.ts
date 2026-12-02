@@ -34,7 +34,6 @@ interface TaskSetupContract {
   config: SLOConfig;
 }
 
-/** Daily task deleting the dated SLI indices older than the effective SLI retention period. */
 export class SliRetentionTask {
   private logger: Logger;
   private config: SLOConfig;

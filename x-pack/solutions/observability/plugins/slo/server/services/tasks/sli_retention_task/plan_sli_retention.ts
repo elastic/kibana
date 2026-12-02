@@ -12,8 +12,8 @@ interface DatedSliIndices {
   datedIndexRegex: RegExp;
 }
 
-// Dated SLI indices per resources major version. Keep the entries of previous majors when
-// bumping SLO_RESOURCES_VERSION_MAJOR, so their indices still age out.
+// Keep the entries of previous majors when bumping SLO_RESOURCES_VERSION_MAJOR, so their indices
+// still age out.
 export const DATED_SLI_INDICES_BY_MAJOR_VERSION: ReadonlyMap<number, DatedSliIndices> = new Map([
   [
     3,
@@ -41,7 +41,7 @@ const matchDatedSliIndex = (index: string): RegExpExecArray | null => {
 };
 
 // The rounding of a dated SLI index cannot be told from its name: a day-01 index may hold a whole
-// month, any other index a day or a week. Returns the conservative end of the period it may hold.
+// month, any other index a day or a week.
 const getPeriodEnd = (index: string): number | undefined => {
   const match = matchDatedSliIndex(index);
   if (!match) {
@@ -57,7 +57,6 @@ const getPeriodEnd = (index: string): number | undefined => {
   return day === 1 ? Date.UTC(year, month, 1) : start.getTime() + 7 * DAY_MS;
 };
 
-/** Selects the dated SLI indices whose whole period ends before the retention period. */
 export const planSliRetention = ({ indices, now, periodDays }: PlanParams): string[] => {
   const cutoff = now.getTime() - periodDays * DAY_MS;
 
