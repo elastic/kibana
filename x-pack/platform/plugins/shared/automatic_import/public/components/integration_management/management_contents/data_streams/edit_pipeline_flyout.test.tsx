@@ -1088,6 +1088,34 @@ describe('EditPipelineFlyout', () => {
       );
     });
 
+    it('sends a revert while the pipeline text still has its generated processor', async () => {
+      mockUIState.selectedPipelineTab = 'table';
+      const { rerender } = render(<EditPipelineFlyout {...defaultProps} />);
+      await stageType('test.number', 'keyword');
+      await stageType('test.field', 'text');
+
+      await userEvent.click(screen.getByRole('tab', { name: 'Ingest pipeline' }));
+      mockUIState.selectedPipelineTab = 'pipeline';
+      rerender(<EditPipelineFlyout {...defaultProps} />);
+      expect(screen.getByTestId('code-editor')).toHaveTextContent(
+        'automatic_import_field_type:test.number'
+      );
+      await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
+      await waitFor(() => expect(mockSelectPipelineTab).toHaveBeenCalledWith('table'));
+      mockUIState.selectedPipelineTab = 'table';
+      rerender(<EditPipelineFlyout {...defaultProps} />);
+
+      await stageType('test.number', 'long');
+      await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
+
+      expect(mockApplyEdits).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          dryRun: false,
+          changes: expect.arrayContaining([{ name: 'test.number', type: 'long' }]),
+        })
+      );
+    });
+
     it('sends the revert when the saved type is picked after a failed preview', async () => {
       mockApplyEdits.mockResolvedValueOnce({
         status: 'failure',

@@ -18,7 +18,11 @@ import type {
   PipelineDefinition,
   PipelineErrors,
 } from '../../../../../common';
-import { readBackFieldTypeProcessors, syncFieldTypeProcessors } from '../../../../../common';
+import {
+  getGeneratedConvertTypes,
+  readBackFieldTypeProcessors,
+  syncFieldTypeProcessors,
+} from '../../../../../common';
 import { useApplyDataStreamEdits } from '../../../../common';
 import { useTelemetry } from '../../../telemetry_context';
 import * as i18n from './translations';
@@ -60,6 +64,15 @@ const EMPTY_PENDING: PendingTypes = {};
 const EMPTY_NAMES: string[] = [];
 
 /** The saved data, with what the latest successful preview changed. */
+/** Whether the pipeline text has a generated processor for the field. */
+const hasGeneratedProcessor = (text: string, fieldName: string): boolean => {
+  try {
+    return getGeneratedConvertTypes(parsePipeline(text)).has(fieldName);
+  } catch {
+    return false;
+  }
+};
+
 const getDraftData = (
   data: DataStreamResults | undefined,
   preview: DataStreamEditsResult | undefined
@@ -193,11 +206,12 @@ export const useDataStreamDraft = ({
       const savedType = data?.field_mapping.find(({ name }) => name === fieldName)?.type;
       const baseType =
         preview?.field_mapping.find(({ name }) => name === fieldName)?.type ?? savedType;
-      // Unsynced pipeline text can still hold a processor for this field, so keep the revert
-      // explicit until a preview rebuilds the processors.
-      const isSynced = pipelineText === syncedTextRef.current;
+      // While the pipeline text still has a generated processor for this field, the server would
+      // read it back as a type change, so the revert stays explicit to remove it.
+      const isProcessorGone =
+        pipelineText === syncedTextRef.current && !hasGeneratedProcessor(pipelineText, fieldName);
       setPendingTypes((current) => {
-        if (isSynced && nextType === savedType && baseType === savedType) {
+        if (isProcessorGone && nextType === savedType && baseType === savedType) {
           const { [fieldName]: _removed, ...remaining } = current;
           return remaining;
         }
