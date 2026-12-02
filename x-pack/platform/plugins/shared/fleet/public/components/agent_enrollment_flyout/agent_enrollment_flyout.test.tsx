@@ -167,6 +167,40 @@ describe('<AgentEnrollmentFlyout />', () => {
         expect(onAgentPolicyCreated).toHaveBeenCalledWith(createdPolicy);
       });
 
+      it('adds a policy created in the standalone tab and keeps it in the managed tab', async () => {
+        const onAgentPolicyCreated = jest.fn();
+        results = render({
+          selectedAgentPolicies: integrationPolicies,
+          isIntegrationFlow: true,
+          onAgentPolicyCreated,
+        });
+
+        fireEvent.click(results.getByTestId('standaloneTab'));
+        await waitFor(() => {
+          expect(results.queryByTestId('configure-standalone-step')).not.toBeNull();
+        });
+
+        createPolicyInFlyout(createdPolicy);
+
+        expect(getPickerPolicyIds()).toEqual([
+          'integration-policy-1',
+          'integration-policy-2',
+          'created-policy',
+        ]);
+        expect(onAgentPolicyCreated).toHaveBeenCalledWith(createdPolicy);
+
+        fireEvent.click(results.getByTestId('managedTab'));
+        await waitFor(() => {
+          expect(results.queryByTestId('configure-standalone-step')).toBeNull();
+        });
+
+        expect(getPickerPolicyIds()).toEqual([
+          'integration-policy-1',
+          'integration-policy-2',
+          'created-policy',
+        ]);
+      });
+
       it('does not add a created policy that is not visible in the current space', () => {
         results = render({ selectedAgentPolicies: integrationPolicies, isIntegrationFlow: true });
 
