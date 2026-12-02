@@ -35,11 +35,23 @@ const dashboardFileNames = [
 export type DashboardFileName = (typeof dashboardFileNames)[number];
 
 type VersionOperator = '>=' | '<=' | '>' | '<' | '==';
+type VersionCondition = `${VersionOperator}${number}`;
 
-export interface VersionRule {
-  condition: `${VersionOperator}${number}`;
-  fileName: DashboardFileName;
-}
+/**
+ * A version rule either picks a dashboard or marks the runtime version as unsupported
+ * (end of life), in which case no dashboard is shown and the Metrics tab explains why.
+ */
+export type VersionRule =
+  | { condition: VersionCondition; fileName: DashboardFileName }
+  | { condition: VersionCondition; unsupported: true };
+
+// .NET Framework reports 4.x. .NET Core 1-3 and .NET 5-8 are out of support: they have no built-in
+// System.Runtime meter. .NET 9 has it, so it keeps the .NET 10+ dashboard.
+const otelNativeDotnetRules = (netfxFileName: DashboardFileName): VersionRule[] => [
+  { condition: '<4', unsupported: true },
+  { condition: '<5', fileName: netfxFileName },
+  { condition: '<9', unsupported: true },
+];
 
 /**
  * Maps a base key (e.g. 'classic_apm-edot-dotnet') to an ordered list of
@@ -49,11 +61,8 @@ export interface VersionRule {
  */
 export const versionedDashboardRules: Record<string, VersionRule[]> = {
   'classic_apm-edot-dotnet': [{ condition: '<=8', fileName: 'classic_apm-edot-dotnet-lte-v8' }],
-  // OTel native .NET supports .NET 10+ and .NET Framework, which reports 4.x.
-  'otel_native-edot-dotnet': [{ condition: '<5', fileName: 'otel_native-edot-dotnet-netfx' }],
-  'otel_native-otel_other-dotnet': [
-    { condition: '<5', fileName: 'otel_native-otel_other-dotnet-netfx' },
-  ],
+  'otel_native-edot-dotnet': otelNativeDotnetRules('otel_native-edot-dotnet-netfx'),
+  'otel_native-otel_other-dotnet': otelNativeDotnetRules('otel_native-otel_other-dotnet-netfx'),
 };
 
 export const parseVersionCondition = (
@@ -91,20 +100,27 @@ export const evaluateVersionCondition = (condition: string, majorVersion: number
 
 const existingDashboardFileNames: Set<string> = new Set(dashboardFileNames);
 
+const findVersionRule = (
+  baseKey: string,
+  majorVersion: number | undefined
+): VersionRule | undefined => {
+  if (majorVersion === undefined) {
+    return undefined;
+  }
+
+  return versionedDashboardRules[baseKey]?.find(({ condition }) =>
+    evaluateVersionCondition(condition, majorVersion)
+  );
+};
+
 export const resolveDashboard = (
   baseKey: string,
   majorVersion: number | undefined
 ): DashboardFileName | undefined => {
-  if (majorVersion !== undefined) {
-    const rules = versionedDashboardRules[baseKey];
+  const rule = findVersionRule(baseKey, majorVersion);
 
-    if (rules) {
-      for (const rule of rules) {
-        if (evaluateVersionCondition(rule.condition, majorVersion)) {
-          return rule.fileName;
-        }
-      }
-    }
+  if (rule) {
+    return 'fileName' in rule ? rule.fileName : undefined;
   }
 
   if (existingDashboardFileNames.has(baseKey)) {
@@ -112,6 +128,16 @@ export const resolveDashboard = (
   }
 
   return undefined;
+};
+
+/** Whether a version rule marks the runtime version as out of support for this base key. */
+export const isUnsupportedRuntimeVersion = (
+  baseKey: string,
+  majorVersion: number | undefined
+): boolean => {
+  const rule = findVersionRule(baseKey, majorVersion);
+
+  return rule !== undefined && 'unsupported' in rule;
 };
 
 // The new dashboard files should be mapped here

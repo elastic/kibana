@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { getDashboardFileName, parseMajorVersion } from './get_dashboard_file_name';
+import {
+  getDashboardFileName,
+  isUnsupportedRuntime,
+  parseMajorVersion,
+} from './get_dashboard_file_name';
 import { evaluateVersionCondition, parseVersionCondition } from './dashboard_catalog';
 
 const apmAgent = [
@@ -238,8 +242,8 @@ describe('getDashboardFileName', () => {
       ).toBe('classic_apm-edot-dotnet');
     });
 
-    // 5.0.0 is the first .NET (Core) version after .NET Framework 4.x, so it is the rule boundary.
-    it.each(['10.0.12', '11', '5.0.0'])(
+    // .NET 9 is the first .NET with the built-in System.Runtime meter, so it is the rule boundary.
+    it.each(['10.0.12', '11', '9.0.0'])(
       'resolves OTel native EDOT .NET %s to the .NET 10+ dashboard',
       (runtimeVersion) => {
         expect(
@@ -269,7 +273,7 @@ describe('getDashboardFileName', () => {
 
     it.each([
       { runtimeVersion: '10.0.12', fileName: 'otel_native-otel_other-dotnet' },
-      { runtimeVersion: '5.0.0', fileName: 'otel_native-otel_other-dotnet' },
+      { runtimeVersion: '11.0.0', fileName: 'otel_native-otel_other-dotnet' },
       { runtimeVersion: '4.8.9037.0', fileName: 'otel_native-otel_other-dotnet-netfx' },
     ])(
       'resolves OTel native vanilla .NET $runtimeVersion to $fileName',
@@ -323,6 +327,52 @@ describe('getDashboardFileName', () => {
       }
     );
   });
+});
+
+describe('isUnsupportedRuntime', () => {
+  const otelNativeDotnet = (agentName: string, runtimeVersion?: string) => ({
+    agentName,
+    telemetrySdkName: 'opentelemetry',
+    telemetrySdkLanguage: 'dotnet',
+    runtimeVersion,
+  });
+
+  // .NET Core 1-3 and .NET 5-8 are out of support: no dashboard, and the Metrics tab says why.
+  it.each([
+    { agentName: 'opentelemetry/dotnet/elastic', runtimeVersion: '3.1.32' },
+    { agentName: 'opentelemetry/dotnet/elastic', runtimeVersion: '5.0.0' },
+    { agentName: 'opentelemetry/dotnet/elastic', runtimeVersion: '8.0.11' },
+    { agentName: 'opentelemetry/dotnet', runtimeVersion: '3.1.32' },
+    { agentName: 'opentelemetry/dotnet', runtimeVersion: '8.0.11' },
+  ])(
+    'flags $agentName on .NET $runtimeVersion as unsupported, with no dashboard',
+    ({ agentName, runtimeVersion }) => {
+      const props = otelNativeDotnet(agentName, runtimeVersion);
+
+      expect(isUnsupportedRuntime(props)).toBe(true);
+      expect(getDashboardFileName(props)).toBeUndefined();
+    }
+  );
+
+  it.each(['11', '10.0.12', '9.0.0', '4.8.9037.0', '4.6.2', undefined, 'beta'])(
+    'does not flag OTel native .NET runtime %s as unsupported',
+    (runtimeVersion) => {
+      expect(isUnsupportedRuntime(otelNativeDotnet('opentelemetry/dotnet', runtimeVersion))).toBe(
+        false
+      );
+    }
+  );
+
+  it.each([
+    { agentName: 'opentelemetry/dotnet/elastic', runtimeVersion: '8.0.11' },
+    { agentName: 'java', runtimeVersion: '8' },
+    { agentName: 'opentelemetry/erlang', runtimeVersion: '3' },
+  ])(
+    'does not flag $agentName on runtime $runtimeVersion, which has no unsupported rule',
+    ({ agentName, runtimeVersion }) => {
+      expect(isUnsupportedRuntime({ agentName, runtimeVersion })).toBe(false);
+    }
+  );
 });
 
 describe('parseMajorVersion', () => {

@@ -19,6 +19,7 @@ import {
   MixedAgentCallout,
   NoDataForRangeCallout,
   NoDashboardFoundCallout,
+  UnsupportedRuntimeCallout,
 } from './metrics_callouts';
 import type { IngestionTimeRanges } from '../../../../common/metrics_types';
 
@@ -56,6 +57,18 @@ describe('NoDashboardFoundCallout', () => {
   it('renders the no dashboard callout', () => {
     const { getByTestId } = renderWithWrapper(<NoDashboardFoundCallout />);
     expect(getByTestId('apmMetricsNoDashboardFound')).toBeInTheDocument();
+  });
+});
+
+describe('UnsupportedRuntimeCallout', () => {
+  it('names the runtime and explains that it is out of support', () => {
+    const { getByTestId } = renderWithWrapper(
+      <UnsupportedRuntimeCallout runtimeName=".NET" runtimeVersion="8.0.11" />
+    );
+    const callout = getByTestId('apmMetricsUnsupportedRuntime');
+
+    expect(callout).toHaveTextContent('Runtime metrics are not available for .NET 8.0.11.');
+    expect(callout).toHaveTextContent('reached end of life');
   });
 });
 

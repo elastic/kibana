@@ -19,12 +19,13 @@ import { useTimeRange } from '../../../hooks/use_time_range';
 import { ServerlessMetrics } from './serverless_metrics';
 import { ServiceMetrics } from './service_metrics';
 import { JsonMetricsDashboard } from './static_dashboard';
-import { hasDashboard } from './static_dashboard/helper';
+import { hasDashboard, hasUnsupportedRuntime } from './static_dashboard/helper';
 import { JvmMetricsOverview } from './jvm_metrics_overview';
 import {
   MixedAgentCallout,
   NoDataForRangeCallout,
   NoDashboardFoundCallout,
+  UnsupportedRuntimeCallout,
 } from './metrics_callouts';
 import type { IngestionType } from './metrics_callouts';
 
@@ -121,6 +122,15 @@ export function Metrics() {
 
   if (serviceAgentStatus === FETCH_STATUS.SUCCESS && !agentName) {
     return <NoDataForRangeCallout />;
+  }
+
+  if (hasUnsupportedRuntime(effectiveAgentFields)) {
+    return (
+      <UnsupportedRuntimeCallout
+        runtimeName={effectiveAgentFields.runtimeName}
+        runtimeVersion={effectiveAgentFields.runtimeVersion}
+      />
+    );
   }
 
   if (!hasDashboardFile && !isElasticAgentName(agentName ?? '')) {

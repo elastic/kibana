@@ -129,6 +129,29 @@ describe('Metrics', () => {
       });
     });
 
+    describe('OTel native .NET on an out-of-support runtime', () => {
+      beforeEach(() => {
+        jest.spyOn(useApmServiceContext, 'useApmServiceContext').mockReturnValue({
+          agentName: 'opentelemetry/dotnet',
+          telemetrySdkName: 'opentelemetry',
+          telemetrySdkLanguage: 'dotnet',
+          runtimeName: '.NET',
+          runtimeVersion: '8.0.11',
+          serviceName: 'testServiceName',
+          transactionTypeStatus: FETCH_STATUS.SUCCESS,
+          transactionTypes: [],
+          fallbackToTransactions: true,
+          serviceAgentStatus: FETCH_STATUS.SUCCESS,
+        });
+      });
+
+      it('shows the "unsupported runtime" message instead of the generic one', () => {
+        const result = render(<MetricsWithWrapper />);
+        expect(result.getByTestId('apmMetricsUnsupportedRuntime')).toHaveTextContent('.NET 8.0.11');
+        expect(result.queryByTestId('apmMetricsNoDashboardFound')).toBeNull();
+      });
+    });
+
     describe('no data for the selected time range', () => {
       beforeEach(() => {
         jest.spyOn(useApmServiceContext, 'useApmServiceContext').mockReturnValue({
