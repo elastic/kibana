@@ -215,8 +215,8 @@ rrweb: image, media, stylesheet, frame and object sources, `srcset`, CSS `url()`
 `image-set()`, SVG references, `<meta http-equiv="refresh">`, and the rrweb-specific `rr_dataURL`.
 Elements stay in place so the layout is unchanged.
 
-What survives: `data:` and `blob:` URLs, links (`<a href>`), and URLs whose origin is in
-`allowedRemoteOrigins`. Relative and protocol-relative URLs are removed, because the frame has no
+What survives: `blob:` URLs, `data:` URLs of images, media and fonts, links (`<a href>`), and URLs
+whose origin is in `allowedRemoteOrigins`. A `data:` URL of another type, such as HTML, is removed. Relative and protocol-relative URLs are removed, because the frame has no
 base address that means anything for the recording.
 
 Allow an origin only when you trust everything it serves, for example your own CDN:
