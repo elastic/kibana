@@ -26,7 +26,7 @@ describe('SystemEventsWriter', () => {
     resetEnsuredSystemEventsNamespaces();
     esClient.indices.exists.mockResolvedValue(true);
     esClient.indices.getDataStream.mockImplementation(
-      async ({ name } = {}) => ({ data_streams: name ? [{ name }] : [] } as never)
+      async ({ name } = {}) => ({ data_streams: name ? [{ name }] : [] }) as never
     );
     writer = new SystemEventsWriter({ esClient, logger, namespace: 'default' });
   });

@@ -51,7 +51,7 @@ const createRes = () =>
   ({
     ok: jest.fn(({ body }) => ({ status: 200, payload: body })),
     forbidden: jest.fn(({ body }) => ({ status: 403, payload: body })),
-  } as unknown as KibanaResponseFactory);
+  }) as unknown as KibanaResponseFactory;
 
 const req = {} as KibanaRequest;
 
