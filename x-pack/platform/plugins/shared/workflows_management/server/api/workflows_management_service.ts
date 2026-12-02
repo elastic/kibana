@@ -124,6 +124,7 @@ import type {
   ProcessedWaitForInputFacets,
   ProcessedWaitForInputFilters,
   WaitForInputListResult,
+  WorkflowExecutionDescendantItem,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -709,6 +710,14 @@ export class WorkflowsService {
   ): Promise<WorkflowExecutionStatusItem[]> {
     await this.ensureInitialized();
     return this.executionQueryService.getWorkflowExecutionStatuses(executionIds, spaceId);
+  }
+
+  public async getActiveDescendantExecutions(
+    ancestorExecutionIds: string[],
+    spaceId: string
+  ): Promise<WorkflowExecutionDescendantItem[]> {
+    await this.ensureInitialized();
+    return this.executionQueryService.getActiveDescendantExecutions(ancestorExecutionIds, spaceId);
   }
 
   public async getChildWorkflowExecutions(

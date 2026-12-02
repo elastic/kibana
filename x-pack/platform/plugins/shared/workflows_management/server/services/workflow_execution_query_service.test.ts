@@ -13,6 +13,7 @@ import {
   ExecutionType,
   HITL_TOKEN_EXPIRES_AT_INPUT_FIELD,
   HITL_TOKEN_HASH_INPUT_FIELD,
+  NonTerminalExecutionStatuses,
 } from '@kbn/workflows';
 import type { EsWorkflowExecution, EsWorkflowStepExecution } from '@kbn/workflows';
 import { WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH } from '@kbn/workflows/common/constants';
@@ -1656,6 +1657,105 @@ describe('WorkflowExecutionQueryService', () => {
     it('should not read anything when no ids are given', async () => {
       await expect(service.getWorkflowExecutionStatuses([], 'default')).resolves.toEqual([]);
       expect(mockWorkflowDataClient.getByIds).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getActiveDescendantExecutions', () => {
+    const searchResponse = (sources: Array<Partial<EsWorkflowExecution>>) => ({
+      hits: { hits: sources.map((_source) => ({ _index: 'x', _id: _source.id, _source })) },
+      took: 0,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, failed: 0 },
+    });
+    const chain = (...executionIds: string[]) =>
+      executionIds.map((executionId) => ({
+        executionId,
+        workflowId: `workflow-of-${executionId}`,
+        invocation: 'sync' as const,
+      }));
+
+    it('finds the active runs that have one of the ancestors in their chain, in one search', async () => {
+      mockEsClient.search.mockResolvedValue(
+        searchResponse([
+          {
+            id: 'gate',
+            spaceId: 'default',
+            workflowId: 'gate-workflow',
+            status: ExecutionStatus.WAITING_FOR_INPUT,
+            executionChain: chain('root', 'bridge'),
+          },
+        ]) as never
+      );
+
+      const result = await service.getActiveDescendantExecutions(
+        ['root', 'other', 'root'],
+        'default'
+      );
+
+      expect(mockWorkflowDataClient.search).toHaveBeenCalledTimes(1);
+      const [request] = mockWorkflowDataClient.search.mock.calls[0];
+      expect(request.query).toEqual({
+        bool: {
+          filter: [
+            { term: { spaceId: 'default' } },
+            { terms: { 'executionChain.executionId': ['root', 'other'] } },
+            { terms: { status: [...NonTerminalExecutionStatuses] } },
+          ],
+          must_not: [{ exists: { field: 'stepId' } }],
+        },
+      });
+      expect(result).toEqual([
+        {
+          id: 'gate',
+          workflowId: 'gate-workflow',
+          status: ExecutionStatus.WAITING_FOR_INPUT,
+          executionChain: chain('root', 'bridge'),
+        },
+      ]);
+    });
+
+    it('leaves out runs from another space or without a chain', async () => {
+      mockEsClient.search.mockResolvedValue(
+        searchResponse([
+          {
+            id: 'other-space',
+            spaceId: 'other',
+            workflowId: 'w',
+            status: ExecutionStatus.RUNNING,
+            executionChain: chain('root'),
+          },
+          { id: 'no-chain', spaceId: 'default', workflowId: 'w', status: ExecutionStatus.RUNNING },
+        ]) as never
+      );
+
+      await expect(service.getActiveDescendantExecutions(['root'], 'default')).resolves.toEqual([]);
+    });
+
+    it('does not search without ancestors', async () => {
+      await expect(service.getActiveDescendantExecutions([], 'default')).resolves.toEqual([]);
+      expect(mockWorkflowDataClient.search).not.toHaveBeenCalled();
+    });
+
+    it('finds nothing when the executions index does not exist', async () => {
+      mockEsClient.search.mockRejectedValue(
+        new errors.ResponseError({
+          statusCode: 404,
+          body: { error: { type: 'index_not_found_exception' } },
+          headers: {},
+          meta: {} as any,
+          warnings: [],
+        })
+      );
+
+      await expect(service.getActiveDescendantExecutions(['root'], 'default')).resolves.toEqual([]);
+    });
+
+    it('rethrows any other search failure', async () => {
+      mockEsClient.search.mockRejectedValue(new Error('boom'));
+
+      await expect(service.getActiveDescendantExecutions(['root'], 'default')).rejects.toThrow(
+        'boom'
+      );
     });
   });
 

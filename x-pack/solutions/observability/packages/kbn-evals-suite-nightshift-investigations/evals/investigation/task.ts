@@ -288,8 +288,8 @@ export const runInvestigation = async (
       }
     };
     investigation = await readSnapshot();
-    // A pending proposal ends `in_progress` while the agent's round is still running, so the run is
-    // only over once that round has finished too. A transient conversation read is retried on its
+    // `in_progress` can end before the agent's round is persisted, so the run is only over once that
+    // round has finished too. A transient conversation read is retried on its
     // own; an unfinished round goes back to the investigation, whose verdict may have landed.
     while (!investigation || investigation.in_progress || !isPersisted(conversation)) {
       output.workflow_status = 'running';

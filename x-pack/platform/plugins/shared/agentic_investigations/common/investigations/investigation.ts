@@ -185,8 +185,8 @@ export interface InvestigationSummary {
   agent_id: string;
   metadata: InvestigationMetadata;
   /**
-   * A worker is still running for it: it is open, no proposal awaits a decision, and one of its
-   * `workflow_execution_ids` is not in a terminal status.
+   * A worker is still running for it: it is open, and one of its `workflow_execution_ids` is not in
+   * a terminal status and has no run below it in its sub-workflow chain waiting for input.
    */
   in_progress: boolean;
   subjects: InvestigationSubjectResponse[];

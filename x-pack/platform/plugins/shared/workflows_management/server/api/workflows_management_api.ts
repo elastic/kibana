@@ -125,6 +125,7 @@ import type {
   ProcessedWaitForInputFacets,
   ProcessedWaitForInputFilters,
   WaitForInputListResult,
+  WorkflowExecutionDescendantItem,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -1514,6 +1515,33 @@ export class WorkflowsManagementApi {
     );
     const readableIds = new Set(readable.map(({ id }) => id));
     return executions.filter(({ workflowId }) => readableIds.has(workflowId));
+  }
+
+  /**
+   * The runs not in a terminal status below the given executions in a sub-workflow chain, at any
+   * depth, found through their indexed `executionChain`. Only ancestors the caller can read (as
+   * for {@link getWorkflowExecutionStatuses}) are searched, and each descendant's chain lists
+   * every run above it, so a caller can tell which ancestor it runs under. The descendants'
+   * own workflows are not access-checked: they are reached only through a readable ancestor.
+   * Runs created before the chain was recorded are not found.
+   */
+  public async getActiveDescendantExecutions(
+    ancestorExecutionIds: string[],
+    spaceId: string,
+    options: { request: KibanaRequest }
+  ): Promise<WorkflowExecutionDescendantItem[]> {
+    const readableAncestors = await this.getWorkflowExecutionStatuses(
+      ancestorExecutionIds,
+      spaceId,
+      options
+    );
+    if (readableAncestors.length === 0) {
+      return [];
+    }
+    return this.workflowsService.getActiveDescendantExecutions(
+      readableAncestors.map(({ id }) => id),
+      spaceId
+    );
   }
 
   public async getChildWorkflowExecutions(

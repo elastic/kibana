@@ -126,6 +126,7 @@ describe('WorkflowsManagementApi', () => {
       getWorkflowsSourceByIds: jest.fn(),
       getChildWorkflowExecutions: jest.fn(),
       getWorkflowExecutionStatuses: jest.fn(),
+      getActiveDescendantExecutions: jest.fn(),
       getWorkflowZodSchema: jest.fn(),
       createWorkflow: jest.fn(),
       updateWorkflow: jest.fn(),
@@ -678,6 +679,44 @@ describe('WorkflowsManagementApi', () => {
         api.getWorkflowExecutionStatuses(['missing'], 'default', { request: mockRequest })
       ).resolves.toEqual([]);
       expect(mockWorkflowsService.getWorkflowsSourceByIds).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getActiveDescendantExecutions', () => {
+    it('should search below the ancestors the caller can read only', async () => {
+      mockWorkflowsService.getWorkflowExecutionStatuses.mockResolvedValue([
+        { id: 'run-1', workflowId: 'workflow-123', status: ExecutionStatus.WAITING_FOR_CHILD },
+        { id: 'run-2', workflowId: 'private-hidden', status: ExecutionStatus.WAITING_FOR_CHILD },
+      ]);
+      mockWorkflowsService.getWorkflowsSourceByIds.mockResolvedValue([{ id: 'workflow-123' }]);
+      const descendant = {
+        id: 'gate',
+        workflowId: 'gate-workflow',
+        status: ExecutionStatus.WAITING_FOR_INPUT,
+        executionChain: [
+          { executionId: 'run-1', workflowId: 'workflow-123', invocation: 'sync' as const },
+        ],
+      };
+      mockWorkflowsService.getActiveDescendantExecutions.mockResolvedValue([descendant]);
+
+      const result = await api.getActiveDescendantExecutions(['run-1', 'run-2'], 'default', {
+        request: mockRequest,
+      });
+
+      expect(mockWorkflowsService.getActiveDescendantExecutions).toHaveBeenCalledWith(
+        ['run-1'],
+        'default'
+      );
+      expect(result).toEqual([descendant]);
+    });
+
+    it('should not search when the caller can read none of the ancestors', async () => {
+      mockWorkflowsService.getWorkflowExecutionStatuses.mockResolvedValue([]);
+
+      await expect(
+        api.getActiveDescendantExecutions(['missing'], 'default', { request: mockRequest })
+      ).resolves.toEqual([]);
+      expect(mockWorkflowsService.getActiveDescendantExecutions).not.toHaveBeenCalled();
     });
   });
 

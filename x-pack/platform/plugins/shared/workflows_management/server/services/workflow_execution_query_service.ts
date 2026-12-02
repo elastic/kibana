@@ -6,9 +6,11 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { ExecutionStatus, ExecutionType } from '@kbn/workflows';
+import { ExecutionStatus, ExecutionType, NonTerminalExecutionStatuses } from '@kbn/workflows';
 import type {
+  EsWorkflowExecution,
   EsWorkflowStepExecution,
+  ExecutionChainHop,
   WorkflowExecutionDto,
   WorkflowExecutionListDto,
 } from '@kbn/workflows';
@@ -125,6 +127,15 @@ export interface WorkflowExecutionStatusItem {
   status: ExecutionStatus;
 }
 
+/** A run below other runs in a sub-workflow chain, with the ancestors it runs under. */
+export interface WorkflowExecutionDescendantItem extends WorkflowExecutionStatusItem {
+  /** Every run above this one, root first and direct parent last. */
+  executionChain: ExecutionChainHop[];
+}
+
+/** At most this many active descendants are read per call. */
+export const MAX_ACTIVE_DESCENDANT_EXECUTIONS = 1000;
+
 export interface WorkflowExecutionStatusCountsParams {
   workflowIds: string[];
   startedAfter?: string;
@@ -182,6 +193,57 @@ export class WorkflowExecutionQueryService {
       .map(({ document }) => document)
       .filter((execution) => execution.spaceId === spaceId)
       .map(({ id, workflowId, status }) => ({ id, workflowId, status }));
+  }
+
+  /**
+   * The runs not in a terminal status that run, at any depth, under one of the given executions,
+   * found through their indexed `executionChain`. Runs created before the chain was recorded have
+   * none and are not found.
+   */
+  async getActiveDescendantExecutions(
+    ancestorExecutionIds: string[],
+    spaceId: string
+  ): Promise<WorkflowExecutionDescendantItem[]> {
+    const ids = [...new Set(ancestorExecutionIds)];
+    if (ids.length === 0) {
+      return [];
+    }
+    try {
+      const response = await this.deps.workflowExecutionsDataClient.search({
+        size: MAX_ACTIVE_DESCENDANT_EXECUTIONS,
+        track_total_hits: false,
+        _source: { includes: ['id', 'spaceId', 'workflowId', 'status', 'executionChain'] },
+        query: {
+          bool: {
+            filter: [
+              { term: { spaceId } },
+              { terms: { 'executionChain.executionId': ids } },
+              { terms: { status: [...NonTerminalExecutionStatuses] } },
+            ],
+            must_not: [{ exists: { field: 'stepId' } }],
+          },
+        },
+      });
+      return response.hits.hits
+        .map(({ _source }) => _source)
+        .filter(
+          (execution): execution is EsWorkflowExecution & { executionChain: ExecutionChainHop[] } =>
+            execution !== undefined &&
+            execution.spaceId === spaceId &&
+            Array.isArray(execution.executionChain)
+        )
+        .map(({ id, workflowId, status, executionChain }) => ({
+          id,
+          workflowId,
+          status,
+          executionChain,
+        }));
+    } catch (error) {
+      if (isIndexNotFoundError(error)) {
+        return [];
+      }
+      throw error;
+    }
   }
 
   async getChildWorkflowExecutions(
