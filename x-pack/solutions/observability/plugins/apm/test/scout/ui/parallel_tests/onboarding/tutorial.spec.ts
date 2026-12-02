@@ -85,9 +85,13 @@ test.describe('APM tutorial', { tag: tags.stateful.classic }, () => {
 
   test('the RUM (JS) documentation link opens the RUM configuration docs', async ({ page }) => {
     await page.getByRole('tab', { name: 'RUM (JS)', exact: true }).click();
-    await expectDocsPageToLoad(page, page.getByRole('link', { name: 'documentation', exact: true }), {
-      url: /\/docs\/solutions\/observability\/apm\/apm-server\/configure-real-user-monitoring-rum/,
-      title: /Configure Real User Monitoring \(RUM\)/,
-    });
+    await expectDocsPageToLoad(
+      page,
+      page.getByRole('link', { name: 'documentation', exact: true }),
+      {
+        url: /\/docs\/solutions\/observability\/apm\/apm-server\/configure-real-user-monitoring-rum/,
+        title: /Configure Real User Monitoring \(RUM\)/,
+      }
+    );
   });
 });
