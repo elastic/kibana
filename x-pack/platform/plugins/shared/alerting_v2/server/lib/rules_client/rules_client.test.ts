@@ -257,6 +257,31 @@ describe('RulesClient', () => {
       expect(res.reason).toEqual(reason);
     });
 
+    it('rejects a reason template that does not parse', async () => {
+      const client = createClient();
+
+      await expect(
+        client.createRule({
+          data: { ...baseCreateData, reason: { template: '{{ data.host | nope }}' } },
+        })
+      ).rejects.toMatchObject({
+        isBoom: true,
+        output: { statusCode: 400 },
+        message: expect.stringContaining('undefined filter: nope'),
+        data: { code: ALERTING_ERROR_CODES.INVALID_REASON_TEMPLATE },
+      });
+      expect(rulesSavedObjectService.bulkCreate).not.toHaveBeenCalled();
+    });
+
+    it('accepts a reason template that references a variable the query does not return', async () => {
+      const client = createClient();
+      const reason = { template: 'CPU on {{ data.missing_column }}' };
+
+      const res = await client.createRule({ data: { ...baseCreateData, reason } });
+
+      expect(res.reason).toEqual(reason);
+    });
+
     it('rejects an unknown builder type', async () => {
       const client = createClient();
 
@@ -664,6 +689,33 @@ describe('RulesClient', () => {
             code: ALERTING_ERROR_CODES.BUILDER_TYPE_UNKNOWN,
             details: { builder_type: 'not-a-builder' },
           }),
+        }),
+      ]);
+    });
+
+    it('reports a reason template that does not parse as an item error and creates the others', async () => {
+      const client = createClient();
+
+      const res = await client.bulkCreateRules({
+        items: [
+          { ...baseCreateData, id: 'rule-ok', metadata: { name: 'ok' } },
+          {
+            ...baseCreateData,
+            id: 'rule-bad',
+            metadata: { name: 'bad' },
+            reason: { template: "{% include 'x' %}" },
+          },
+        ],
+      });
+
+      expect(rulesSavedObjectService.bulkCreate).toHaveBeenCalledWith([
+        expect.objectContaining({ id: 'rule-ok' }),
+      ]);
+      expect(res.errors).toEqual([
+        expect.objectContaining({
+          index: 1,
+          id: 'rule-bad',
+          error: expect.objectContaining({ code: ALERTING_ERROR_CODES.INVALID_REASON_TEMPLATE }),
         }),
       ]);
     });
@@ -1172,6 +1224,37 @@ describe('RulesClient', () => {
       const { attrs } = rulesSavedObjectService.update.mock.calls[0][0];
       expect(attrs.reason).toEqual(expectedReason);
       expect(res.reason).toEqual(expectedReason);
+    });
+
+    it('rejects a reason template that does not parse', async () => {
+      const client = createClient();
+
+      await expect(
+        client.updateRule({ id: 'rule-id-1', data: { reason: { template: 'CPU {{ data.a ' } } })
+      ).rejects.toMatchObject({
+        isBoom: true,
+        output: { statusCode: 400 },
+        data: { code: ALERTING_ERROR_CODES.INVALID_REASON_TEMPLATE },
+      });
+      expect(rulesSavedObjectService.update).not.toHaveBeenCalled();
+    });
+
+    it('does not re-validate a stored reason template that does not parse when the update leaves it untouched', async () => {
+      const client = createClient();
+      const reason = { template: '{% bogus %}' };
+      rulesSavedObjectService.get.mockResolvedValueOnce({
+        attributes: { ...baseSoAttrs, reason },
+        version: 'WzEsMV0=',
+        id: 'rule-id-1',
+      });
+
+      const res = await client.updateRule({
+        id: 'rule-id-1',
+        data: { metadata: { name: 'renamed' } },
+      });
+
+      expect(res.reason).toEqual(reason);
+      expect(rulesSavedObjectService.update).toHaveBeenCalled();
     });
 
     it('does not schedule the executor task when updating a disabled rule', async () => {
@@ -2004,6 +2087,31 @@ describe('RulesClient', () => {
         const { attrs } = rulesSavedObjectService.update.mock.calls[0][0];
         expect(attrs.reason).toEqual(expectedReason);
         expect(res.rule.reason).toEqual(expectedReason);
+      });
+
+      it('rejects a reason template that does not parse without updating or scheduling', async () => {
+        const client = createClient();
+        const existingDoc = {
+          id: 'rule-id-1',
+          attributes: baseSoAttrs,
+          version: 'WzEsMV0=',
+        };
+        rulesSavedObjectService.get
+          .mockResolvedValueOnce(existingDoc)
+          .mockResolvedValueOnce(existingDoc);
+
+        await expect(
+          client.upsertRule({
+            id: 'rule-id-1',
+            data: { ...baseCreateData, reason: { template: '{% bogus %}' } },
+          })
+        ).rejects.toMatchObject({
+          isBoom: true,
+          data: { code: ALERTING_ERROR_CODES.INVALID_REASON_TEMPLATE },
+        });
+
+        expect(rulesSavedObjectService.update).not.toHaveBeenCalled();
+        expect(ensureRuleExecutorTaskScheduledMock).not.toHaveBeenCalled();
       });
 
       it('rejects an unknown builder type without updating or scheduling', async () => {
