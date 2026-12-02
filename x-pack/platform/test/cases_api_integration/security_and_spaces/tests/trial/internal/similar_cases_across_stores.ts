@@ -16,7 +16,7 @@ import type { CasesSimilarResponse } from '@kbn/cases-plugin/common/types/api';
 import type { Case } from '@kbn/cases-plugin/common/types/domain';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import type { User } from '../../../../common/lib/authentication/types';
-import { secOnly, superUser } from '../../../../common/lib/authentication/users';
+import { obsOnly, secOnly, superUser } from '../../../../common/lib/authentication/users';
 import { getPostCaseRequest } from '../../../../common/lib/mock';
 import {
   addObservable,
@@ -36,7 +36,7 @@ const host = (value: string): Key => ({ typeKey: OBSERVABLE_TYPE_HOSTNAME.key, v
 const CREATED_AT = '2020-01-01T00:00:00.000Z';
 // The RBAC users hold their privileges in this space.
 const SPACE = 'space1';
-const superUserAuth = { user: superUser, space: SPACE };
+const OTHER_SPACE = 'space2';
 
 export default ({ getService }: FtrProviderContext): void => {
   const es = getService('es');
@@ -48,11 +48,14 @@ export default ({ getService }: FtrProviderContext): void => {
     inField = [],
     inType = [],
     owner = 'securitySolutionFixture',
+    space = SPACE,
   }: {
     inField?: Key[];
     inType?: Key[];
     owner?: string;
+    space?: string;
   }): Promise<Case> => {
+    const superUserAuth = { user: superUser, space };
     const theCase = await createCase(supertest, getPostCaseRequest({ owner }), 200, superUserAuth);
 
     for (const { typeKey, value } of inField) {
@@ -74,7 +77,7 @@ export default ({ getService }: FtrProviderContext): void => {
           createdAt: CREATED_AT,
         })),
         owner,
-        space: SPACE,
+        space,
       });
     }
 
@@ -82,27 +85,34 @@ export default ({ getService }: FtrProviderContext): void => {
   };
 
   /** Objects holding `key` in `count` other cases, which need not exist to be counted. */
-  const seedHolders = async (key: Key, count: number, owner = 'securitySolutionFixture') =>
+  const seedHolders = async (
+    key: Key,
+    count: number,
+    { owner = 'securitySolutionFixture', space = SPACE }: { owner?: string; space?: string } = {}
+  ) =>
     seedObservables({
       es,
       caseId: 'unused',
       observables: Array.from({ length: count }, (_, index) => ({
-        id: `holder-${owner}-${index}`,
-        caseId: `holder-case-${owner}-${index}`,
+        id: `holder-${space}-${owner}-${index}`,
+        caseId: `holder-case-${space}-${owner}-${index}`,
         ...key,
         createdAt: CREATED_AT,
       })),
       owner,
-      space: SPACE,
+      space,
     });
 
   const findSimilar = async (
     caseId: string,
-    user: User = superUser
+    {
+      user = superUser,
+      body = { page: 1, perPage: 10 },
+    }: { user?: User; body?: { page: number; perPage: number } } = {}
   ): Promise<CasesSimilarResponse> =>
     similarCases({
       supertest: user === superUser ? supertest : supertestWithoutAuth,
-      body: { page: 1, perPage: 10 },
+      body,
       caseId,
       auth: { user, space: SPACE },
     });
@@ -154,9 +164,10 @@ export default ({ getService }: FtrProviderContext): void => {
       expect(res.cases.map(({ id }) => id)).to.eql([other.id]);
       const [similarCase] = res.cases;
       expect(similarCase.similarities.total_observables).to.be(2);
+      // Listed in the source case's order: its field, then its objects.
       expect(
         similarCase.similarities.observables.map(({ typeKey, value }) => ({ typeKey, value }))
-      ).to.eql([host('host-1'), ip('10.0.0.8')]);
+      ).to.eql([ip('10.0.0.8'), host('host-1')]);
       // The case response lists its field, then its objects, and counts both stores.
       expect(similarCase.total_observables).to.be(2);
       expect(similarCase.observables.map(({ value }) => value)).to.eql(['host-1', '10.0.0.8']);
@@ -190,14 +201,27 @@ export default ({ getService }: FtrProviderContext): void => {
       expect(res.skipped_common_observables).to.be(1);
     });
 
-    describe('rbac', () => {
+    it('counts similar cases for the case view badge without returning them', async () => {
+      const source = await createCaseWithObservables({ inField: [ip('10.0.0.8')] });
+      await createCaseWithObservables({ inField: [ip('10.0.0.8')] });
+      await createCaseWithObservables({ inType: [ip('10.0.0.8')] });
+
+      // The badge asks for no page at all, the way the case view does.
+      const res = await findSimilar(source.id, { body: { page: 0, perPage: 0 } });
+
+      expect(res.cases).to.eql([]);
+      expect(res.total).to.be(2);
+      expect(res.total_relation).to.be('eq');
+    });
+
+    describe('owners and spaces', () => {
       it("does not count another owner's objects toward a common value", async () => {
         const value = ip('8.8.8.8');
         const source = await createCaseWithObservables({ inField: [value] });
         const other = await createCaseWithObservables({ inType: [value] });
-        await seedHolders(value, MAX_SIMILAR_OBSERVABLE_CASES, 'observabilityFixture');
+        await seedHolders(value, MAX_SIMILAR_OBSERVABLE_CASES, { owner: 'observabilityFixture' });
 
-        const res = await findSimilar(source.id, secOnly);
+        const res = await findSimilar(source.id);
 
         expect(res.cases.map(({ id }) => id)).to.eql([other.id]);
         expect(res.skipped_common_observables).to.be(0);
@@ -210,9 +234,40 @@ export default ({ getService }: FtrProviderContext): void => {
           owner: 'observabilityFixture',
         });
 
-        const res = await findSimilar(source.id, secOnly);
+        const res = await findSimilar(source.id);
 
         expect(res.cases).to.eql([]);
+      });
+
+      it("counts and returns only the cases and objects of the source case's space", async () => {
+        const value = ip('8.8.8.8');
+        const source = await createCaseWithObservables({ inField: [value] });
+        const other = await createCaseWithObservables({ inType: [value] });
+        // Counted in space1, these would make the value common and hide `other`.
+        await createCaseWithObservables({ inField: [value], space: OTHER_SPACE });
+        await seedHolders(value, MAX_SIMILAR_OBSERVABLE_CASES, { space: OTHER_SPACE });
+
+        const res = await findSimilar(source.id);
+
+        expect(res.cases.map(({ id }) => id)).to.eql([other.id]);
+        expect(res.total).to.be(1);
+        expect(res.skipped_common_observables).to.be(0);
+      });
+    });
+
+    describe('rbac', () => {
+      it("returns nothing to a user who cannot find the source case's owner", async () => {
+        const source = await createCaseWithObservables({ inField: [ip('10.0.0.8')] });
+        await createCaseWithObservables({ inField: [ip('10.0.0.8')] });
+        await createCaseWithObservables({ inType: [ip('10.0.0.8')] });
+
+        expect((await findSimilar(source.id, { user: secOnly })).total).to.be(2);
+
+        const res = await findSimilar(source.id, { user: obsOnly });
+
+        expect(res.cases).to.eql([]);
+        expect(res.total).to.be(0);
+        expect(res.skipped_common_observables).to.be(0);
       });
     });
   });

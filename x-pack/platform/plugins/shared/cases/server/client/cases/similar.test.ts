@@ -227,6 +227,20 @@ describe('similar', () => {
       });
     });
 
+    it("lists the shared observables in the source case's order", async () => {
+      caseService.searchCasesPage.mockResolvedValue({
+        cases: [withFieldObservables(1, [observable(hostKey), observable(ipv4Key, 'field-ip')])],
+        total: 1,
+      });
+
+      const res = await runSimilar();
+
+      expect(res.cases[0].similarities.observables.map(({ value }) => value)).toEqual([
+        ipv4Key.value,
+        hostKey.value,
+      ]);
+    });
+
     it('lists the common observables a case shares, though it was not matched on them', async () => {
       setCounts([MAX_SIMILAR_OBSERVABLE_CASES + 1, 1]);
 
