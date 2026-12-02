@@ -132,7 +132,6 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
         {
           id: 'my-custom',
           managed: false,
-          dreaming: { enabled: true, facts: [{ type: 'preference' }] },
           dest: { type: 'index', value: 'ai-index-idx-custom' },
           description: 'Support tickets.',
         },
@@ -149,26 +148,19 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
     ]);
   });
 
-  it('reports memory for the AI indices whose dreaming is turned on', async () => {
+  it('reports memory for every AI index that is not managed, whatever its dreaming', async () => {
     const dreaming = { enabled: true, facts: [{ type: 'preference' }] };
     const { resolver } = setup({
       aiIndices: [
         { id: 'dreaming', managed: false, dreaming, dest: { type: 'index', value: 'idx-a' } },
-        {
-          id: 'paused',
-          managed: false,
-          dreaming: { ...dreaming, enabled: false },
-          dest: { type: 'index', value: 'idx-b' },
-        },
         { id: 'plain', managed: false, dest: { type: 'index', value: 'idx-c' } },
         { id: 'shared', managed: true, dreaming, dest: { type: 'index', value: 'idx-d' } },
       ],
     });
 
-    expect(await resolver({ ids: ['dreaming', 'paused', 'plain', 'shared'], request })).toEqual([
+    expect(await resolver({ ids: ['dreaming', 'plain', 'shared'], request })).toEqual([
       { id: 'dreaming', esqlTarget: 'idx-a', memoryEnabled: true },
-      { id: 'paused', esqlTarget: 'idx-b', memoryEnabled: false },
-      { id: 'plain', esqlTarget: 'idx-c', memoryEnabled: false },
+      { id: 'plain', esqlTarget: 'idx-c', memoryEnabled: true },
       { id: 'shared', esqlTarget: 'idx-d', memoryEnabled: false },
     ]);
   });
@@ -185,7 +177,7 @@ describe('registerContextEngineAgentBuilderIntegration', () => {
     });
 
     expect(await resolver({ ids: ['wanted', 'unknown'], request })).toEqual([
-      { id: 'wanted', esqlTarget: 'idx-wanted', memoryEnabled: false },
+      { id: 'wanted', esqlTarget: 'idx-wanted', memoryEnabled: true },
     ]);
     expect(list).toHaveBeenCalledTimes(1);
     expect(list).toHaveBeenCalledWith(['wanted', 'unknown']);

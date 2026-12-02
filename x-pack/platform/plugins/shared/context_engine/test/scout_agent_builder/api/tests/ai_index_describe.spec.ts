@@ -318,13 +318,13 @@ apiTest.describe('context engine AI index describe API', { tag: tags.stateful.cl
         expect(describeResponse).toHaveStatusCode(200);
         return blockOf(describeResponse.body);
       };
-      const putDreaming = async (enabled: boolean) => {
+      const putDreaming = async () => {
         const dreamingResponse = await apiClient.put(
           testData.aiIndexDreamingPath(SINGLE_AI_INDEX_ID),
           {
             headers: { ...adminCredentials.apiKeyHeader, ...testData.INTERNAL_API_HEADERS },
             responseType: 'json',
-            body: { enabled, facts: [{ type: 'preference' }] },
+            body: { enabled: true, facts: [{ type: 'preference' }] },
           }
         );
         expect(dreamingResponse).toHaveStatusCode(200);
@@ -332,7 +332,7 @@ apiTest.describe('context engine AI index describe API', { tag: tags.stateful.cl
 
       expect(await describeBlock()).not.toContain('\nMemory\n');
 
-      await putDreaming(true);
+      await putDreaming();
       const block = await describeBlock();
       expect(sectionLines(block, 'Memory')).toStrictEqual(
         expect.arrayContaining([

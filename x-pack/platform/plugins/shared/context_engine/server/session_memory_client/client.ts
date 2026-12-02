@@ -210,7 +210,7 @@ export const createSessionMemoryClient = (
 
   /**
    * Throws `AiIndexNotFoundError` for an AI index missing from the space, and
-   * `AiIndexWriteForbiddenError` when the caller cannot write an AI index's backing index. Run it
+   * `AiIndexWriteForbiddenError` when an AI index is managed or the caller cannot write its backing index. Run it
    * only for an authorized caller: looking up a managed AI index can create it.
    */
   const assertAiIndicesWritable = async (aiIndexIds: readonly string[]): Promise<void> => {
@@ -218,6 +218,13 @@ export const createSessionMemoryClient = (
       return;
     }
     const aiIndices = await Promise.all(aiIndexIds.map((id) => aiIndexService.get(id, space)));
+    const managed = aiIndices.find((aiIndex) => aiIndex.managed);
+    if (managed) {
+      throw new AiIndexWriteForbiddenError(
+        managed.id,
+        'It is managed, and managed AI indices do not take memories.'
+      );
+    }
     const dests = unique(aiIndices.map(({ dest }) => dest.value));
     const { privileges } = await checkPrivileges({
       elasticsearch: {
