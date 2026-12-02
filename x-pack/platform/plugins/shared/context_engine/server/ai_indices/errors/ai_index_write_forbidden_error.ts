@@ -8,7 +8,7 @@
 export class AiIndexWriteForbiddenError extends Error {
   constructor(
     aiIndexId: string,
-    reason = 'Writing to it needs the Elasticsearch \'write\' privilege on its backing index.'
+    reason = "Writing to it needs the Elasticsearch 'write' privilege on its backing index."
   ) {
     super(`AI index '${aiIndexId}' is not writable. ${reason}`);
     this.name = 'AiIndexWriteForbiddenError';
