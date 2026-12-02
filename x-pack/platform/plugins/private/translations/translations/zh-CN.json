@@ -17068,7 +17068,6 @@
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.high": "高可信度",
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.low": "低置信度",
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.medium": "中等置信度",
-    "xpack.agenticInvestigations.hypothesisTree.statusCount": "{count} 个 {status}",
     "xpack.agenticInvestigations.hypothesisTree.title": "假设树",
     "xpack.agenticInvestigations.impact.attachments.empty": "尚未记录任何影响。",
     "xpack.agenticInvestigations.impact.attachments.label": "影响",

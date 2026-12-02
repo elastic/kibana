@@ -17024,7 +17024,6 @@
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.high": "Fiabilité élevée",
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.low": "Faible confiance",
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.medium": "Confiance moyenne",
-    "xpack.agenticInvestigations.hypothesisTree.statusCount": "{count} {status}",
     "xpack.agenticInvestigations.hypothesisTree.title": "Arborescence d’hypothèses",
     "xpack.agenticInvestigations.impact.attachments.empty": "Aucun impact n'a encore été consigné.",
     "xpack.agenticInvestigations.impact.attachments.label": "Impact",
