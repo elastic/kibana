@@ -235,11 +235,52 @@ describe('installPrebuiltWatchlists', function () {
     // Both okta and ad entity sources should be created with managed: true
     expect(mockEntitySourceCreate).toHaveBeenCalledTimes(2);
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'okta', managed: true })
+      expect.objectContaining({ name: 'okta', managed: true }),
+      undefined,
+      expect.anything()
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'ad', managed: true })
+      expect.objectContaining({ name: 'ad', managed: true }),
+      undefined,
+      expect.anything()
     );
+  });
+
+  it('creates the okta and ad entity sources with deterministic ids', async () => {
+    mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
+    mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
+
+    await callInstall();
+
+    expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'okta' }),
+      undefined,
+      { id: 'prebuilt-watchlist-entity-source-okta-default' }
+    );
+    expect(mockEntitySourceCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'ad' }),
+      undefined,
+      { id: 'prebuilt-watchlist-entity-source-ad-default' }
+    );
+  });
+
+  it('links the existing source when another node created it first', async () => {
+    mockSoClient.find.mockResolvedValue(buildSpacesResponse(['default']));
+    mockWatchlistGet.mockRejectedValue(new Error('Saved object not found'));
+    mockEntitySourceCreate.mockRejectedValue(new Error('Saved object conflict'));
+    mockEntitySourceList
+      .mockResolvedValueOnce({ sources: [] })
+      .mockResolvedValueOnce({ sources: [{ id: 'created-by-other-node', name: 'okta' }] })
+      .mockResolvedValueOnce({ sources: [] })
+      .mockResolvedValueOnce({ sources: [{ id: 'created-by-other-node', name: 'ad' }] });
+
+    await callInstall();
+
+    expect(mockAddEntitySourceReference).toHaveBeenCalledWith(
+      expect.any(String),
+      'created-by-other-node'
+    );
+    expect(mockAddEntitySourceReference).toHaveBeenCalledTimes(2);
   });
 
   it('sets integrations.syncMarkerIndex when creating the okta and ad entity sources', async () => {
@@ -252,13 +293,17 @@ describe('installPrebuiltWatchlists', function () {
       expect.objectContaining({
         name: 'okta',
         integrations: { syncMarkerIndex: 'logs-entityanalytics_okta.entity-default' },
-      })
+      }),
+      undefined,
+      expect.anything()
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'ad',
         integrations: { syncMarkerIndex: 'logs-entityanalytics_ad.user-default' },
-      })
+      }),
+      undefined,
+      expect.anything()
     );
   });
 
@@ -349,25 +394,33 @@ describe('installPrebuiltWatchlists', function () {
       expect.objectContaining({
         name: 'okta',
         indexPattern: 'logs-entityanalytics_okta.user-default',
-      })
+      }),
+      undefined,
+      expect.anything()
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'ad',
         indexPattern: 'logs-entityanalytics_ad.user-default',
-      })
+      }),
+      undefined,
+      expect.anything()
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'okta',
         indexPattern: 'logs-entityanalytics_okta.user-space-2',
-      })
+      }),
+      undefined,
+      expect.anything()
     );
     expect(mockEntitySourceCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'ad',
         indexPattern: 'logs-entityanalytics_ad.user-space-2',
-      })
+      }),
+      undefined,
+      expect.anything()
     );
   });
 

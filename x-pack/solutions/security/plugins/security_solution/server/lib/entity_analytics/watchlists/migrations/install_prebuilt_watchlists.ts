@@ -17,6 +17,7 @@ import type { MonitoringEntitySource } from '../../../../../common/api/entity_an
 import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
 import { PRIVILEGED_USER_MODIFIER } from '../../risk_score/modifiers/privileged_users';
 import {
+  getPrebuiltEntitySourceSavedObjectId,
   getPrivilegedUserWatchlistSavedObjectId,
   PRIVILEGED_USER_WATCHLIST_NAME,
 } from '../../../../../common/entity_analytics/watchlists/constants';
@@ -305,10 +306,37 @@ const ensureEntitySources = async ({
       await watchlistClient.addEntitySourceReference(watchlistId, existing.id);
       await backfillSyncMarkerIndex({ sourceClient, logger, entitySourceInput, existing });
     } else {
-      const entitySource = await sourceClient.create(entitySourceInput);
+      const entitySource = await createOrFindEntitySource({
+        sourceClient,
+        entitySourceInput,
+        namespace,
+      });
       await watchlistClient.addEntitySourceReference(watchlistId, entitySource.id);
       logger.info(`Entity source '${entitySourceInput.name}' created and linked to watchlist`);
     }
+  }
+};
+
+const createOrFindEntitySource = async ({
+  sourceClient,
+  entitySourceInput,
+  namespace,
+}: {
+  sourceClient: WatchlistEntitySourceClient;
+  entitySourceInput: PrebuiltWatchlistDefinition['entitySources'][number];
+  namespace: string;
+}): Promise<MonitoringEntitySource> => {
+  const { name } = entitySourceInput;
+  try {
+    return await sourceClient.create(entitySourceInput, undefined, {
+      id: getPrebuiltEntitySourceSavedObjectId(name, namespace),
+    });
+  } catch (error) {
+    const { sources } = await sourceClient.list({ name, per_page: 1 });
+    if (!sources[0]) {
+      throw error;
+    }
+    return sources[0];
   }
 };
 

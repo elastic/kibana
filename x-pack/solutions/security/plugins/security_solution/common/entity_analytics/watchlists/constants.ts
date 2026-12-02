@@ -43,6 +43,9 @@ export const RESERVED_WATCHLIST_NAMES: readonly string[] = [PRIVILEGED_USER_WATC
 export const getPrivilegedUserWatchlistSavedObjectId = (namespace: string): string =>
   `${PRIVILEGED_USER_WATCHLIST_ID}-${namespace}`;
 
+export const getPrebuiltEntitySourceSavedObjectId = (name: string, namespace: string): string =>
+  `prebuilt-watchlist-entity-source-${name}-${namespace}`;
+
 export const PREBUILT_WATCHLIST_NAMES: Record<string, string> = {
   [PRIVILEGED_USER_WATCHLIST_ID]: i18n.translate(
     'xpack.securitySolution.entityAnalytics.watchlists.prebuiltPrivName',

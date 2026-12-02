@@ -80,7 +80,8 @@ export class WatchlistEntitySourceClient {
 
   async create(
     attributes: MonitoringEntitySourceAttributes,
-    request?: KibanaRequest
+    request?: KibanaRequest,
+    options?: { id?: string }
   ): Promise<MonitoringEntitySource> {
     await this.validate(attributes);
 
@@ -98,7 +99,7 @@ export class WatchlistEntitySourceClient {
       await this.dependencies.soClient.create<MonitoringEntitySourceAttributes>(
         watchlistEntitySourceTypeName,
         { ...attributes, ...apiKey, managed: attributes.managed ?? false },
-        { refresh: 'wait_for' }
+        { id: options?.id, refresh: 'wait_for' }
       );
 
     return { ...created, id };
