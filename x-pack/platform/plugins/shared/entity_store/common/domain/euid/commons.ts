@@ -181,12 +181,13 @@ export function resolveFieldValueSchema(doc: any, value: FieldValueSchema): stri
   if ('source' in value) {
     return getFieldValue(doc, value.source);
   }
-  const { prefix = '', fields, sep } = value.composition;
+  const { prefix = '', fields, sep, lowercase } = value.composition;
   const values = fields.map((f) => getFieldValue(doc, f));
   if (values.some((v) => v === undefined)) {
     return undefined;
   }
-  return `${prefix}${values.join(sep)}`;
+  const composed = `${prefix}${values.join(sep)}`;
+  return lowercase ? composed.toLowerCase() : composed;
 }
 
 /**

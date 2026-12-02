@@ -122,9 +122,9 @@ describe('user entity IDs', () => {
       expect(getEuidFromObject(definition, claudeCode({ email: 'Chad.Rau@Example.ORG' }))).toBe(
         'user:chad.rau@example.org@claude_code'
       );
-      expect(getEuidFromObjectForSearch(definition, cursorAudit({ email: 'Chad.Rau@Example.ORG' }))).toBe(
-        'user:chad.rau@example.org@cursor'
-      );
+      expect(
+        getEuidFromObjectForSearch(definition, cursorAudit({ email: 'Chad.Rau@Example.ORG' }))
+      ).toBe('user:chad.rau@example.org@cursor');
     });
 
     it('makes no row from a document that has no email, and still gives it its old ID for a lookup', () => {

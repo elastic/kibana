@@ -13,8 +13,6 @@ export interface AgentContextRow {
   id: string;
   /** `entity.relationships.acts_on_behalf_of.ids` */
   personIds: readonly string[];
-  /** `entity.relationships.acts_on_behalf_of.raw_identifiers.user.email` */
-  personEmails: readonly string[];
   /** `entity.relationships.depends_on.ids` */
   hostIds: readonly string[];
 }
@@ -93,8 +91,9 @@ const uniqueRows = (rows: readonly RelatedContextRow[]): RelatedContextRow[] => 
  * Computes the context of every agent from the related user and host rows. Every key is always
  * present, `null` when its inputs are missing, so writing the result clears stale values.
  *
- * Two agents share an account when they act for the same person, after resolution, or carry the
- * same raw account email.
+ * Two agents share an account when they act for the same person, after the store's resolution. An
+ * email is never compared here: the agent names the account's user ID, and resolution decides who
+ * that account is.
  */
 export const computeAiAgentContexts = ({
   agents,
@@ -108,13 +107,7 @@ export const computeAiAgentContexts = ({
   const { rowsById, canonicalId, groupRows } = createResolutionGroups(relatedRows);
 
   const accountKeysByAgent = new Map(
-    agents.map((agent) => [
-      agent.id,
-      new Set([
-        ...agent.personIds.map((id) => `id:${canonicalId(id)}`),
-        ...agent.personEmails.map((email) => `email:${email.toLowerCase()}`),
-      ]),
-    ])
+    agents.map((agent) => [agent.id, new Set(agent.personIds.map((id) => canonicalId(id)))])
   );
 
   const agentIdsByAccountKey = new Map<string, Set<string>>();

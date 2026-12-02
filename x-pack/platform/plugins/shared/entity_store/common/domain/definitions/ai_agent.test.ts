@@ -7,7 +7,7 @@
 
 import { getBuiltInEntityDefinition } from './registry';
 import { entitySchema } from './entity_schema';
-import { getEuidFromObject } from '../euid/memory';
+import { getEuidFromObject, getEuidFromObjectForSearch } from '../euid/memory';
 import { getEuidEsqlDocumentsContainsIdFilter } from '../euid/esql';
 import { applyWhenConditionTrueSetFields, resolveFieldValueSchema } from '../euid/commons';
 
@@ -112,18 +112,25 @@ describe('ai_agent entity definition', () => {
     expect(getEuidEsqlDocumentsContainsIdFilter(definition)).toMatchSnapshot();
   });
 
-  it('writes the host EUID to depends_on of an install and the email to acts_on_behalf_of before STATS', () => {
+  it("writes the host EUID to depends_on of an install and the account's user ID to acts_on_behalf_of before STATS", () => {
     const doc = agentEvent({ name: 'claude_code' });
-    const signedIn = agentEvent({ name: 'claude_code', email: 'a@example.com' });
+    const signedIn = agentEvent({ name: 'claude_code', email: 'A@Example.com' });
     applyWhenConditionTrueSetFields(
       signedIn,
       definition.extraction.whenConditionTrueSetFieldsPreAgg ?? []
     );
+    // The ID the user definition builds for the account, so nothing has to look the person up.
     expect(
       resolveFieldValueSchema(signedIn, {
-        source: 'entity.relationships.acts_on_behalf_of.user.email',
+        source: 'entity.relationships.acts_on_behalf_of.entity.id',
       })
-    ).toBe('a@example.com');
+    ).toBe('user:a@example.com@claude_code');
+    expect(
+      getEuidFromObjectForSearch(getBuiltInEntityDefinition('user'), {
+        event: { module: 'claude_code' },
+        user: { email: 'A@Example.com' },
+      })
+    ).toBe('user:a@example.com@claude_code');
     expect(
       resolveFieldValueSchema(signedIn, { source: 'entity.relationships.depends_on.entity.id' })
     ).toBeUndefined();
@@ -134,26 +141,41 @@ describe('ai_agent entity definition', () => {
     expect(
       resolveFieldValueSchema(doc, { source: 'entity.relationships.depends_on.entity.id' })
     ).toBe('host:host-1');
+    expect(
+      resolveFieldValueSchema(doc, { source: 'entity.relationships.acts_on_behalf_of.entity.id' })
+    ).toBeUndefined();
     expect(getEuidFromObject(getBuiltInEntityDefinition('host'), doc)).toBe('host:host-1');
   });
-});
 
-describe('composition prefix', () => {
-  it('puts the literal before the joined fields', () => {
+  it.each([
+    [
+      'Claude Code telemetry',
+      {
+        data_stream: { dataset: 'claude_code.events.otel' },
+        claude_code: { events: { session: { id: 's' } } },
+        user: { email: 'Chad.Rau@Example.ORG' },
+      },
+      'user:chad.rau@example.org@claude_code',
+    ],
+    [
+      'the Cursor audit log',
+      { event: { dataset: 'cursor.audit' }, user: { email: 'Chad.Rau@Example.ORG' } },
+      'user:chad.rau@example.org@cursor',
+    ],
+    [
+      'a Cursor telemetry export',
+      {
+        cursor: { conversation: { id: 'c' }, user: { email: 'Chad.Rau@Example.ORG' } },
+      },
+      'user:chad.rau@example.org@cursor',
+    ],
+  ])('names the account of %s as the user definition would', (_, doc, expected) => {
+    applyWhenConditionTrueSetFields(
+      doc,
+      definition.extraction.whenConditionTrueSetFieldsPreAgg ?? []
+    );
     expect(
-      resolveFieldValueSchema(
-        { a: 'x', b: 'y' },
-        { composition: { prefix: 'p:', fields: ['a', 'b'], sep: '@' } }
-      )
-    ).toBe('p:x@y');
-  });
-
-  it('is undefined when a field is missing', () => {
-    expect(
-      resolveFieldValueSchema(
-        { a: 'x' },
-        { composition: { prefix: 'p:', fields: ['a', 'b'], sep: '@' } }
-      )
-    ).toBeUndefined();
+      resolveFieldValueSchema(doc, { source: 'entity.relationships.acts_on_behalf_of.entity.id' })
+    ).toBe(expected);
   });
 });

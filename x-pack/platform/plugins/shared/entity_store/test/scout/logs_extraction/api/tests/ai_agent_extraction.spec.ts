@@ -122,11 +122,8 @@ apiTest.describe('Entity Store ai_agent extraction', { tag: ENTITY_STORE_TAGS },
       expect(
         normalizeKeywordList(get(claude, 'entity.relationships.depends_on.ids'))
       ).toStrictEqual([`host:${HOST_ID}`]);
-      expect(
-        normalizeKeywordList(
-          get(claude, 'entity.relationships.acts_on_behalf_of.raw_identifiers.user.email')
-        ).sort()
-      ).toStrictEqual(['first@example.com', 'second@example.com']);
+      // An install has no account, so it names no user.
+      expect(get(claude, 'entity.relationships.acts_on_behalf_of')).toBeUndefined();
       expect(get(cursor, 'entity.relationships.acts_on_behalf_of')).toBeUndefined();
     }
   );

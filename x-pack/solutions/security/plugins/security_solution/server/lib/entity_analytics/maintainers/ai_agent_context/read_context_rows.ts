@@ -21,7 +21,6 @@ const FIELDS = {
   id: 'entity.id',
   type: 'entity.EngineMetadata.Type',
   personIds: 'entity.relationships.acts_on_behalf_of.ids',
-  personEmails: 'entity.relationships.acts_on_behalf_of.raw_identifiers.user.email',
   hostIds: 'entity.relationships.depends_on.ids',
   resolvedTo: 'entity.relationships.resolution.resolved_to',
   watchlists: 'entity.attributes.watchlists',
@@ -52,7 +51,6 @@ export const toAgentContextRow = (fields: HitFields): AgentContextRow | undefine
   return {
     id,
     personIds: readStrings(fields, FIELDS.personIds),
-    personEmails: readStrings(fields, FIELDS.personEmails),
     hostIds: readStrings(fields, FIELDS.hostIds),
   };
 };
@@ -121,7 +119,7 @@ export const readAgentRows = async (
     esClient,
     index,
     { term: { [FIELDS.type]: 'ai_agent' } },
-    [FIELDS.id, FIELDS.personIds, FIELDS.personEmails, FIELDS.hostIds],
+    [FIELDS.id, FIELDS.personIds, FIELDS.hostIds],
     signal
   )) {
     const row = toAgentContextRow(fields);

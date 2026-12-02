@@ -200,7 +200,6 @@ export default function ({ getService }: FtrProviderContext) {
         'entity_analytics:lead_generation:engine',
         'entity_analytics:monitoring:privileges:engine',
         'entity_store:v2:entity_maintainer_task:accesses_frequently_and_infrequently',
-        'entity_store:v2:entity_maintainer_task:acts_on_behalf_of',
         'entity_store:v2:entity_maintainer_task:administers',
         'entity_store:v2:entity_maintainer_task:ai_agent_session',
         'entity_store:v2:entity_maintainer_task:ai_agent_context',

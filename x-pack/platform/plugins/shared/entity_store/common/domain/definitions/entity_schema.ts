@@ -244,6 +244,9 @@ const fieldValueSchema = lazySchema(() =>
         prefix: z.optional(z.string().max(MAX_LITERAL_LENGTH)),
         fields: z.array(fieldNameSchema).min(1).max(MAX_COMPOSITION_FIELDS),
         sep: z.string().max(MAX_LITERAL_LENGTH),
+        // Lower-cases the composed value, the way an identity field can, so a stored reference to
+        // an entity matches the ID that entity's definition builds.
+        lowercase: z.optional(z.boolean()),
       }),
     }),
   ])

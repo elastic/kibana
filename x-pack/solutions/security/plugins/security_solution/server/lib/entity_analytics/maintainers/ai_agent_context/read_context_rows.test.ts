@@ -13,13 +13,11 @@ describe('read_context_rows', () => {
       toAgentContextRow({
         'entity.id': ['ai_agent:claude_code@h1@ec2-user'],
         'entity.relationships.acts_on_behalf_of.ids': ['user:a@okta', 'user:a@entra_id'],
-        'entity.relationships.acts_on_behalf_of.raw_identifiers.user.email': ['a@x.io'],
         'entity.relationships.depends_on.ids': ['host:h1'],
       })
     ).toEqual({
       id: 'ai_agent:claude_code@h1@ec2-user',
       personIds: ['user:a@okta', 'user:a@entra_id'],
-      personEmails: ['a@x.io'],
       hostIds: ['host:h1'],
     });
   });
@@ -28,7 +26,6 @@ describe('read_context_rows', () => {
     expect(toAgentContextRow({ 'entity.id': ['ai_agent:x'] })).toEqual({
       id: 'ai_agent:x',
       personIds: [],
-      personEmails: [],
       hostIds: [],
     });
     expect(

@@ -13,7 +13,6 @@ const NOW = '2026-01-01T00:00:00.000Z';
 
 const agent = (overrides: Partial<AgentContextRow> & { id: string }): AgentContextRow => ({
   personIds: [],
-  personEmails: [],
   hostIds: [],
   ...overrides,
 });
@@ -87,10 +86,7 @@ describe('computeAiAgentContexts', () => {
     });
 
     it('leaves person facts empty when the persons are not in the store', () => {
-      const context = contextOf(
-        [agent({ id: 'ai_agent:a', personIds: ['user:gone@okta'], personEmails: ['gone@x.io'] })],
-        []
-      );
+      const context = contextOf([agent({ id: 'ai_agent:a', personIds: ['user:gone@okta'] })], []);
 
       expect(context).toMatchObject({
         person_watchlists: null,
@@ -132,29 +128,29 @@ describe('computeAiAgentContexts', () => {
   });
 
   describe('shared account installs', () => {
-    it('counts the other agents acting for the same person, by resolved ID or raw email', () => {
+    it('counts the other agents acting for the same person, by resolved ID', () => {
       const agents = [
-        agent({ id: 'ai_agent:a', personIds: ['user:alice@okta'], personEmails: ['alice@x.io'] }),
-        // Same person through an alias resolved to the same target.
-        agent({ id: 'ai_agent:b', personIds: ['user:alice@entra_id'] }),
-        // No IDs yet, same raw email in a different case.
-        agent({ id: 'ai_agent:c', personEmails: ['Alice@X.io'] }),
-        agent({ id: 'ai_agent:d', personIds: ['user:bob@okta'], personEmails: ['bob@x.io'] }),
+        agent({ id: 'ai_agent:a', personIds: ['user:alice@okta'] }),
+        // Same person through an account row resolved to the same target.
+        agent({ id: 'ai_agent:b', personIds: ['user:alice@claude_code'] }),
+        // An account with no row in the store is only itself, so it shares with no one.
+        agent({ id: 'ai_agent:c', personIds: ['user:alice@cursor'] }),
+        agent({ id: 'ai_agent:d', personIds: ['user:bob@okta'] }),
         agent({ id: 'ai_agent:e' }),
       ];
       const contexts = computeAiAgentContexts({
         agents,
         relatedRows: [
           row({ id: 'user:alice@okta' }),
-          row({ id: 'user:alice@entra_id', resolvedTo: 'user:alice@okta' }),
+          row({ id: 'user:alice@claude_code', resolvedTo: 'user:alice@okta' }),
           row({ id: 'user:bob@okta' }),
         ],
         now: NOW,
       });
 
-      expect(contexts.get('ai_agent:a')?.shared_account_installs).toBe(2);
+      expect(contexts.get('ai_agent:a')?.shared_account_installs).toBe(1);
       expect(contexts.get('ai_agent:b')?.shared_account_installs).toBe(1);
-      expect(contexts.get('ai_agent:c')?.shared_account_installs).toBe(1);
+      expect(contexts.get('ai_agent:c')?.shared_account_installs).toBe(0);
       expect(contexts.get('ai_agent:d')?.shared_account_installs).toBe(0);
       expect(contexts.get('ai_agent:e')?.shared_account_installs).toBeNull();
     });

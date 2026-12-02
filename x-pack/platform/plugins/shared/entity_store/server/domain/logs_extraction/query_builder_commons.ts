@@ -202,13 +202,14 @@ function fieldValueToEsqlExpression(value: FieldValueSchema): string {
   if ('source' in value) {
     return castField(value.source);
   }
-  const { prefix, fields, sep } = value.composition;
+  const { prefix, fields, sep, lowercase } = value.composition;
   const escapedSep = escapeEsqlStringLiteral(sep);
   // CONCAT requires string arguments — always use TO_STRING for compositions.
   const parts = fields.flatMap((f, i) =>
     i === 0 ? [`TO_STRING(${f})`] : [`"${escapedSep}"`, `TO_STRING(${f})`]
   );
-  return `CONCAT(${compositionPrefixParts(prefix).concat(parts).join(', ')})`;
+  const concat = `CONCAT(${compositionPrefixParts(prefix).concat(parts).join(', ')})`;
+  return lowercase ? `TO_LOWER(${concat})` : concat;
 }
 
 const compositionPrefixParts = (prefix: string | undefined): string[] =>
@@ -399,7 +400,7 @@ function fieldValueToEsqlExpressionAfterStats(
       entityFields.find((f) => f.destination === value.source);
     return ef ? fieldToEsqlExpressionUsingColumn(ef, col) : `TO_STRING(${col})`;
   }
-  const { prefix, fields, sep } = value.composition;
+  const { prefix, fields, sep, lowercase } = value.composition;
   const escapedSep = escapeEsqlStringLiteral(sep);
   const parts = fields.flatMap((path, i) => {
     const col = logicalToColumn.get(path) ?? path;
@@ -409,7 +410,8 @@ function fieldValueToEsqlExpressionAfterStats(
     const fragment = ef ? fieldToEsqlExpressionUsingColumn(ef, col) : `TO_STRING(${col})`;
     return i === 0 ? [fragment] : [`"${escapedSep}"`, fragment];
   });
-  return `CONCAT(${compositionPrefixParts(prefix).concat(parts).join(', ')})`;
+  const concat = `CONCAT(${compositionPrefixParts(prefix).concat(parts).join(', ')})`;
+  return lowercase ? `TO_LOWER(${concat})` : concat;
 }
 
 export function buildPaginationSection(

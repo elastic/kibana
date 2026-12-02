@@ -16,6 +16,7 @@ import {
 import { managedValue, newestValue } from './field_retention_operations';
 import type { AiAgentContext } from './ai_agent_context';
 import { AI_AGENT_CONTEXT_FIELD_TYPES, getAiAgentContextFieldPath } from './ai_agent_context';
+import { VENDOR_ACCOUNT_NAMESPACES } from './user_entity_constants';
 
 /**
  * Only the agent's own events create or update an agent. A descendant can run as another OS user
@@ -158,12 +159,6 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
     fieldEvaluations: [ENTITY_SOURCE_FIELD_EVALUATION],
     whenConditionTrueSetFieldsPreAgg: [
       {
-        condition: { always: {} },
-        fields: {
-          'entity.relationships.acts_on_behalf_of.user.email': { source: 'process.ai_agent.email' },
-        },
-      },
-      {
         // An account row isn't on one machine, so only an install depends on a host.
         condition: { and: [hostAgentGate, { not: isNotEmptyCondition('process.ai_agent.email') }] },
         fields: {
@@ -185,7 +180,6 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
         condition: claudeCodeTelemetryGate,
         fields: {
           'process.ai_agent.name': 'claude_code',
-          'entity.relationships.acts_on_behalf_of.user.email': { source: 'user.email' },
         },
       },
       {
@@ -193,14 +187,39 @@ export const aiAgentEntityDefinition: ManagedEntityDefinitionWithoutId & {
         fields: {
           'process.ai_agent.name': 'cursor',
           'user.email': { source: 'cursor.user.email' },
-          'entity.relationships.acts_on_behalf_of.user.email': { source: 'cursor.user.email' },
         },
       },
       {
         condition: cursorAuditGate,
         fields: {
           'process.ai_agent.name': 'cursor',
-          'entity.relationships.acts_on_behalf_of.user.email': { source: 'user.email' },
+        },
+      },
+      {
+        // Runs last, because every branch above has set `user.email` and the tool by now. The
+        // agent names the account's user ID itself, built the way the user definition builds it
+        // (the tool is the namespace and the email is lower-cased), so nothing looks the person up.
+        // An install has no account and names nobody.
+        condition: {
+          and: [
+            isNotEmptyCondition('user.email'),
+            {
+              or: VENDOR_ACCOUNT_NAMESPACES.map((tool) => ({
+                field: 'process.ai_agent.name',
+                eq: tool,
+              })),
+            },
+          ],
+        },
+        fields: {
+          'entity.relationships.acts_on_behalf_of.entity.id': {
+            composition: {
+              prefix: 'user:',
+              fields: ['user.email', 'process.ai_agent.name'],
+              sep: '@',
+              lowercase: true,
+            },
+          },
         },
       },
     ],
