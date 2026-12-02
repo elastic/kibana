@@ -145,7 +145,7 @@ steps:
       # identity enabled this workflow and 403 for every non-superuser.
       - name: persist_gate_rejection
         type: kibana.request
-        if: "variables.gate_is_intelligence: false"
+        if: "variables.gate_is_intelligence: false OR variables.gate_quality_class: marketing"
         with:
           method: POST
           # Prefixed with the report's *own* space so `persist_report_fields` can reject an id from
@@ -162,7 +162,7 @@ steps:
             doc:
               extracted:
                 gate:
-                  is_intelligence: false
+                  is_intelligence: "${{ variables.gate_is_intelligence }}"
                   quality_class: "{{ variables.gate_quality_class }}"
                   evidence_tier: "{{ variables.gate_evidence_tier }}"
                   needs_render: "${{ variables.gate_needs_render }}"
@@ -183,7 +183,7 @@ steps:
 
       - name: stop_rejected_report
         type: loop.continue
-        if: "variables.gate_is_intelligence: false"
+        if: "variables.gate_is_intelligence: false OR variables.gate_quality_class: marketing"
 
       - name: extract_iocs
         type: kibana.request

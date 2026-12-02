@@ -32,6 +32,9 @@ const findStepByName = (steps: unknown[], name: string): Record<string, unknown>
  * on, which is where the original bug lived: the completion gate probed only two of
  * all continued steps.
  */
+const GATE_REJECT_CONDITION =
+  'variables.gate_is_intelligence: false OR variables.gate_quality_class: marketing';
+
 describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
   const workflow = parse(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.yaml) as {
     enabled?: boolean;
@@ -142,7 +145,25 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     expect(findStepByName(workflow.steps, 'persist_gate_rejection')).toBeDefined();
     expect(findStepByName(workflow.steps, 'stop_rejected_report')).toMatchObject({
       type: 'loop.continue',
-      if: 'variables.gate_is_intelligence: false',
+      if: GATE_REJECT_CONDITION,
+    });
+  });
+
+  describe('gate reject condition', () => {
+    it('uses the same condition to persist and to stop', () => {
+      const persist = findStepByName(workflow.steps, 'persist_gate_rejection') as { if?: string };
+      const stop = findStepByName(workflow.steps, 'stop_rejected_report') as { if?: string };
+      expect(persist.if).toBe(GATE_REJECT_CONDITION);
+      expect(stop.if).toBe(GATE_REJECT_CONDITION);
+    });
+
+    it('persists the model is_intelligence verdict instead of a hard-coded false', () => {
+      const step = findStepByName(workflow.steps, 'persist_gate_rejection') as {
+        with?: { body?: { doc?: { extracted?: { gate?: { is_intelligence?: unknown } } } } };
+      };
+      expect(step.with?.body?.doc?.extracted?.gate?.is_intelligence).toBe(
+        '${{ variables.gate_is_intelligence }}'
+      );
     });
   });
 

@@ -6,6 +6,7 @@
  */
 
 import { parse } from 'yaml';
+import { evaluateKql } from '@kbn/eval-kql';
 import { REJECTED_EXTRACTION_METHODS, isRejectedExtractionMethod } from './usable_report_filter';
 import {
   THREAT_INTEL_ENRICH_REPORT_WORKFLOW_ID,
@@ -15,6 +16,7 @@ import {
 interface EnrichStep {
   name?: string;
   steps?: EnrichStep[];
+  if?: string;
   with?: {
     query?: { bool?: { must_not?: Array<{ terms?: Record<string, string[]> }> } };
     body?: { doc?: { lineage?: { extraction_method?: string } } };
@@ -55,5 +57,33 @@ describe('enrich workflow rejected extraction methods', () => {
 
     expect(written).toBeDefined();
     expect(isRejectedExtractionMethod(written)).toBe(true);
+  });
+
+  describe('gate reject condition', () => {
+    const rejectCondition = findStep(steps, 'stop_rejected_report')?.if ?? '';
+    const rejects = (gateIsIntelligence: boolean, qualityClass: string): boolean =>
+      evaluateKql(rejectCondition, {
+        variables: { gate_is_intelligence: gateIsIntelligence, gate_quality_class: qualityClass },
+      });
+
+    it('persists and stops on the same condition', () => {
+      expect(findStep(steps, 'persist_gate_rejection')?.if).toBe(rejectCondition);
+      expect(rejectCondition).not.toBe('');
+    });
+
+    it('rejects a marketing report even when the model says it is intelligence', () => {
+      expect(rejects(true, 'marketing')).toBe(true);
+    });
+
+    it('rejects a report the model marks as not intelligence', () => {
+      expect(rejects(false, 'intel')).toBe(true);
+      expect(rejects(false, 'marketing')).toBe(true);
+    });
+
+    it('keeps intelligence reports that are not marketing', () => {
+      expect(rejects(true, 'intel')).toBe(false);
+      expect(rejects(true, 'rollup')).toBe(false);
+      expect(rejects(true, 'thought_leadership')).toBe(false);
+    });
   });
 });
