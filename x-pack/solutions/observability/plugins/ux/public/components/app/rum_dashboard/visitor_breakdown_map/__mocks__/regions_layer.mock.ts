@@ -35,7 +35,7 @@ export const mockLayerList = [
     sourceDescriptor: {
       type: 'EMS_FILE',
       id: 'world_countries',
-      tooltipProperties: ['name'],
+      tooltip_properties: ['name'],
     },
     style: {
       type: 'VECTOR',
@@ -105,7 +105,7 @@ export const mockLayerList = [
     sourceDescriptor: {
       type: 'EMS_FILE',
       id: 'administrative_regions_lvl2',
-      tooltipProperties: ['region_iso_code', 'region_name'],
+      tooltip_properties: ['region_iso_code', 'region_name'],
     },
     style: {
       type: 'VECTOR',
