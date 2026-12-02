@@ -52,13 +52,13 @@ describe('describeSchedule', () => {
     ).toBe('Monthly on day 15 at 09:00 Europe/Berlin');
   });
 
-  it('builds a default schedule name reflecting frequency and environment labels', () => {
-    expect(getDefaultScheduleName('shop')).toBe('Weekly scorecard: shop');
+  it('builds a default schedule name reflecting report type, frequency, and environment labels', () => {
+    expect(getDefaultScheduleName('shop')).toBe('Weekly Scorecard: shop');
     expect(getDefaultScheduleName('shop', 'production', 'DAILY')).toBe(
-      'Daily scorecard: shop (production)'
+      'Daily Scorecard: shop (production)'
     );
     expect(getDefaultScheduleName('shop', ENVIRONMENT_NOT_DEFINED_VALUE, 'MONTHLY')).toBe(
-      'Monthly scorecard: shop (Not defined)'
+      'Monthly Scorecard: shop (Not defined)'
     );
     expect(getDefaultScheduleName('a'.repeat(250)).length).toBe(MAX_SCHEDULED_REPORT_NAME_LENGTH);
   });

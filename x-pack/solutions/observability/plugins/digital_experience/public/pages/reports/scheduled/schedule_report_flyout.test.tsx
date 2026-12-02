@@ -97,7 +97,7 @@ describe('ScheduleReportFlyout', () => {
     const onSaved = jest.fn();
     fetchMock.mockResolvedValue({
       ...EXISTING_REPORT,
-      name: 'Weekly scorecard: shop (production)',
+      name: 'Weekly Scorecard: shop (production)',
     });
 
     renderFlyout({ defaultEnvironment: 'production', onClose, onSaved });
@@ -115,7 +115,7 @@ describe('ScheduleReportFlyout', () => {
         path: { serviceName: 'shop' },
         body: expect.objectContaining({
           reportType: 'scorecard',
-          name: 'Weekly scorecard: shop (production)',
+          name: 'Weekly Scorecard: shop (production)',
           environment: 'production',
           lookbackDays: 7,
           connectorId: 'email-1',
@@ -383,10 +383,10 @@ describe('ScheduleReportFlyout', () => {
 
     fireEvent.change(frequencySelect, { target: { value: 'DAILY' } });
     expect(lookbackSelect).toHaveValue('1');
-    expect(nameInput).toHaveValue('Daily scorecard: shop');
+    expect(nameInput).toHaveValue('Daily Scorecard: shop');
 
     fireEvent.change(envSelect, { target: { value: ENVIRONMENT_NOT_DEFINED_VALUE } });
-    expect(nameInput).toHaveValue('Daily scorecard: shop (Not defined)');
+    expect(nameInput).toHaveValue('Daily Scorecard: shop (Not defined)');
 
     // Once customized, changing frequency leaves the custom name and lookback intact.
     fireEvent.change(nameInput, { target: { value: 'Custom scorecard' } });

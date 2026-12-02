@@ -42,7 +42,7 @@ const applyPendingMutations = (
   return next;
 };
 
-/** Loads the managed scheduled scorecard reports of one application in the current space. */
+/** Loads the managed scheduled reports of one application in the current space. */
 export const useScheduledReports = (
   serviceName: string
 ): {

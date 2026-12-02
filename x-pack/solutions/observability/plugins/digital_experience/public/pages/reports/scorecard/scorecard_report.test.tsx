@@ -47,7 +47,7 @@ jest.mock('../../../hooks/use_overview_search', () => ({
     kuery: 'user_agent.name : "Chrome"',
   }),
 }));
-jest.mock('./schedule_report_button', () => ({
+jest.mock('../scheduled/schedule_report_button', () => ({
   ScheduleReportButton: ({
     serviceName,
     environment,

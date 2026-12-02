@@ -26,13 +26,17 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { describeOverviewFilters } from '../../../../common/describe_overview_filters';
 import { readOverviewFilters } from '../../../../common/overview_filters_param';
-import type { ScheduledReport } from '../../../../common/types/scheduled_reports';
+import {
+  REPORT_TYPES,
+  type ReportType,
+  type ScheduledReport,
+} from '../../../../common/types/scheduled_reports';
 import { canManageReports, canScheduleReports } from '../../../capabilities';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
-import { describeSchedule } from './describe_schedule';
+import { describeSchedule, REPORT_TYPE_LABELS } from './describe_schedule';
 import { ScheduleReportFlyout } from './schedule_report_flyout';
 import { useScheduledReportActions } from './use_scheduled_report_actions';
 import { useScheduledReports } from './use_scheduled_reports';
@@ -161,7 +165,7 @@ const renderRecipients = (recipients: string[]): React.ReactNode => {
 
 type FlyoutState = { mode: 'create' } | { mode: 'edit'; report: ScheduledReport };
 
-/** Lists and manages the scheduled scorecard reports of one application. */
+/** Lists and manages the scheduled reports of one application. */
 export function ScheduledReports({ serviceName }: { serviceName: string }) {
   const { application } = useKibanaServices();
   const { formatDate } = useFormatters();
@@ -293,6 +297,17 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
           <span data-test-subj="digitalExperienceScheduledReportName">{name}</span>
         ),
     },
+    ...(REPORT_TYPES.length > 1
+      ? [
+          {
+            field: 'reportType' as const,
+            name: i18n.translate('xpack.digitalExperience.reports.scheduled.reportTypeColumn', {
+              defaultMessage: 'Report',
+            }),
+            render: (reportType: ReportType) => REPORT_TYPE_LABELS[reportType] ?? reportType,
+          },
+        ]
+      : []),
     {
       field: 'environment',
       name: i18n.translate('xpack.digitalExperience.reports.scheduled.environmentColumn', {
@@ -470,7 +485,6 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
       {flyout && (
         <ScheduleReportFlyout
           serviceName={serviceName}
-          reportType={flyout.mode === 'edit' ? flyout.report.reportType : 'scorecard'}
           report={flyout.mode === 'edit' ? flyout.report : undefined}
           onClose={() => setFlyout(undefined)}
           onSaved={refresh}

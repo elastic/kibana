@@ -42,9 +42,9 @@ import { useOverviewSearchParams } from '../../../hooks/use_overview_search';
 import { AllFiltersFlyout } from '../../application_details/otel_overview/components/all_filters_flyout';
 import { OverviewFilterPills } from '../../application_details/otel_overview/components/overview_filters';
 import { OverviewToolbar } from '../../application_details/otel_overview/components/overview_toolbar';
+import { ScheduleReportButton } from '../scheduled/schedule_report_button';
 import { useWorkflowsAvailable } from '../scheduled/use_workflows_available';
 import { formatMeasureChange, formatMeasureValue } from './format_measure';
-import { ScheduleReportButton } from './schedule_report_button';
 import { useScorecardReport } from './use_scorecard_report';
 
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.report.scorecard.fetchError', {
@@ -294,11 +294,14 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
           canSchedule && isWorkflowsAvailable ? (
             <ScheduleReportButton
               serviceName={serviceName}
+              reportType="scorecard"
               environment={environment}
               environments={environments}
               filters={searchParams.filters}
               kuery={searchParams.kuery}
               filterOptions={filterOptions}
+              dataTestSubj="digitalExperienceScorecardSchedule"
+              ebtElement={REPORTS_EBT_ELEMENTS.SCORECARD_SCHEDULE}
             />
           ) : undefined
         }

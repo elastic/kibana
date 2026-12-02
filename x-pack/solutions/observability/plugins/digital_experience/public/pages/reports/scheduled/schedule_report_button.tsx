@@ -12,29 +12,33 @@ import { i18n } from '@kbn/i18n';
 import type { OverviewFilterOptions } from '../../../../common/overview_filters';
 import type { ReportType } from '../../../../common/types/scheduled_reports';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
-import { ScheduleReportFlyout } from '../scheduled/schedule_report_flyout';
+import { ScheduleReportFlyout } from './schedule_report_flyout';
 
-const SCHEDULE_LABEL = i18n.translate('xpack.digitalExperience.report.scorecard.schedule', {
+const SCHEDULE_LABEL = i18n.translate('xpack.digitalExperience.reports.scheduleReportButton', {
   defaultMessage: 'Schedule report',
 });
 
-/** Opens the schedule report flyout prefilled for this application, environment, and filters. */
+/** Opens the schedule report flyout prefilled for this report, environment, and filters. */
 export function ScheduleReportButton({
   serviceName,
-  reportType = 'scorecard',
+  reportType,
   environment,
   environments,
   filters,
   kuery,
   filterOptions,
+  dataTestSubj = 'digitalExperienceScheduleReport',
+  ebtElement = REPORTS_EBT_ELEMENTS.SCHEDULED_REPORT_CREATE,
 }: {
   serviceName: string;
-  reportType?: ReportType;
+  reportType: ReportType;
   environment?: string;
   environments?: string[];
   filters?: string;
   kuery?: string;
   filterOptions?: OverviewFilterOptions;
+  dataTestSubj?: string;
+  ebtElement?: string;
 }) {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -43,10 +47,10 @@ export function ScheduleReportButton({
       <EuiButton
         size="s"
         iconType="calendar"
-        data-test-subj="digitalExperienceScorecardSchedule"
+        data-test-subj={dataTestSubj}
         {...getEbtProps({
           action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SCHEDULE_REPORT,
-          element: REPORTS_EBT_ELEMENTS.SCORECARD_SCHEDULE,
+          element: ebtElement,
         })}
         onClick={() => setIsOpen(true)}
       >

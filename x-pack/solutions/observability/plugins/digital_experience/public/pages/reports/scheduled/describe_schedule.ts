@@ -13,10 +13,18 @@ import { i18n } from '@kbn/i18n';
 import {
   MAX_RECIPIENT_LENGTH,
   MAX_SCHEDULED_REPORT_NAME_LENGTH,
+  REPORT_TYPES,
   type ReportFrequency,
+  type ReportType,
   type ReportWeekday,
   type ScheduledReportSchedule,
 } from '../../../../common/types/scheduled_reports';
+
+export const REPORT_TYPE_LABELS: Readonly<Record<ReportType, string>> = {
+  scorecard: i18n.translate('xpack.digitalExperience.reports.scheduled.scorecardType', {
+    defaultMessage: 'Scorecard',
+  }),
+};
 
 export const DEFAULT_LOOKBACK_BY_FREQUENCY: Readonly<Record<ReportFrequency, number>> = {
   DAILY: 1,
@@ -115,33 +123,35 @@ export const describeSchedule = ({
   });
 };
 
-/** Default name suggested when scheduling a scorecard report. */
+/** Default name suggested when scheduling a report. */
 export const getDefaultScheduleName = (
   serviceName: string,
   environment?: string,
-  frequency: ReportFrequency = 'WEEKLY'
+  frequency: ReportFrequency = 'WEEKLY',
+  reportType: ReportType = REPORT_TYPES[0]
 ): string => {
   const scope = environment ? `${serviceName} (${getEnvironmentLabel(environment)})` : serviceName;
+  const reportLabel = REPORT_TYPE_LABELS[reportType];
   if (frequency === 'DAILY') {
     return i18n
       .translate('xpack.digitalExperience.reports.scheduleForm.defaultDailyName', {
-        defaultMessage: 'Daily scorecard: {scope}',
-        values: { scope },
+        defaultMessage: 'Daily {reportType}: {scope}',
+        values: { reportType: reportLabel, scope },
       })
       .slice(0, MAX_SCHEDULED_REPORT_NAME_LENGTH);
   }
   if (frequency === 'MONTHLY') {
     return i18n
       .translate('xpack.digitalExperience.reports.scheduleForm.defaultMonthlyName', {
-        defaultMessage: 'Monthly scorecard: {scope}',
-        values: { scope },
+        defaultMessage: 'Monthly {reportType}: {scope}',
+        values: { reportType: reportLabel, scope },
       })
       .slice(0, MAX_SCHEDULED_REPORT_NAME_LENGTH);
   }
   return i18n
     .translate('xpack.digitalExperience.reports.scheduleForm.defaultName', {
-      defaultMessage: 'Weekly scorecard: {scope}',
-      values: { scope },
+      defaultMessage: 'Weekly {reportType}: {scope}',
+      values: { reportType: reportLabel, scope },
     })
     .slice(0, MAX_SCHEDULED_REPORT_NAME_LENGTH);
 };

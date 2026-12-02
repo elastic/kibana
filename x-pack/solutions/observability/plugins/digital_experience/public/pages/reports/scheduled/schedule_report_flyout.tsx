@@ -57,6 +57,7 @@ import {
   MAX_REPORT_RECIPIENTS,
   MAX_SCHEDULED_REPORT_NAME_LENGTH,
   REPORT_FREQUENCIES,
+  REPORT_TYPES,
   REPORT_WEEKDAYS,
   SCHEDULED_REPORTS_CREATE_ENDPOINT,
   SCHEDULED_REPORT_UPDATE_ENDPOINT,
@@ -77,6 +78,7 @@ import { OverviewFilterPills } from '../../application_details/otel_overview/com
 import {
   DEFAULT_LOOKBACK_BY_FREQUENCY,
   FREQUENCY_LABELS,
+  REPORT_TYPE_LABELS,
   WEEKDAY_LONG_LABELS,
   getDefaultScheduleName,
   getTimeZoneOptions,
@@ -97,7 +99,7 @@ export interface ScheduleReportFlyoutProps {
   defaultFilters?: string;
   /** KQL query prefilled when creating a new schedule. */
   defaultKuery?: string;
-  /** Discovered filter values from the scorecard view to suggest in the filter picker. */
+  /** Discovered filter values from the report view to suggest in the filter picker. */
   filterOptions?: OverviewFilterOptions;
   /** Existing report when editing; undefined when creating. */
   report?: ScheduledReport;
@@ -168,7 +170,10 @@ export function ScheduleReportFlyout({
   onSaved,
 }: ScheduleReportFlyoutProps) {
   const isEditing = report !== undefined;
-  const effectiveReportType: ReportType = report?.reportType ?? reportType ?? 'scorecard';
+  const [selectedReportType, setSelectedReportType] = useState<ReportType>(
+    () => report?.reportType ?? reportType ?? REPORT_TYPES[0]
+  );
+  const showReportTypeSelector = REPORT_TYPES.length > 1 && (!reportType || isEditing);
   const apiClient = useApiClient();
   const {
     application,
@@ -189,7 +194,14 @@ export function ScheduleReportFlyout({
   const formId = useGeneratedHtmlId({ prefix: 'dexScheduleReportForm' });
 
   const [name, setName] = useState(
-    () => report?.name ?? getDefaultScheduleName(serviceName, defaultEnvironment)
+    () =>
+      report?.name ??
+      getDefaultScheduleName(
+        serviceName,
+        defaultEnvironment,
+        'WEEKLY',
+        report?.reportType ?? reportType ?? REPORT_TYPES[0]
+      )
   );
   const [environment, setEnvironment] = useState(
     () => report?.environment ?? defaultEnvironment ?? ''
@@ -246,6 +258,23 @@ export function ScheduleReportFlyout({
     }
   };
 
+  const handleReportTypeChange = (nextReportType: ReportType) => {
+    if (!isEditing) {
+      const currentDefaultName = getDefaultScheduleName(
+        serviceName,
+        environment || undefined,
+        frequency,
+        selectedReportType
+      );
+      if (name === currentDefaultName) {
+        setName(
+          getDefaultScheduleName(serviceName, environment || undefined, frequency, nextReportType)
+        );
+      }
+    }
+    setSelectedReportType(nextReportType);
+  };
+
   const handleFrequencyChange = (nextFrequency: ReportFrequency) => {
     if (!isEditing) {
       if (lookbackDays === DEFAULT_LOOKBACK_BY_FREQUENCY[frequency]) {
@@ -254,10 +283,18 @@ export function ScheduleReportFlyout({
       const currentDefaultName = getDefaultScheduleName(
         serviceName,
         environment || undefined,
-        frequency
+        frequency,
+        selectedReportType
       );
       if (name === currentDefaultName) {
-        setName(getDefaultScheduleName(serviceName, environment || undefined, nextFrequency));
+        setName(
+          getDefaultScheduleName(
+            serviceName,
+            environment || undefined,
+            nextFrequency,
+            selectedReportType
+          )
+        );
       }
     }
     setFrequency(nextFrequency);
@@ -268,10 +305,18 @@ export function ScheduleReportFlyout({
       const currentDefaultName = getDefaultScheduleName(
         serviceName,
         environment || undefined,
-        frequency
+        frequency,
+        selectedReportType
       );
       if (name === currentDefaultName) {
-        setName(getDefaultScheduleName(serviceName, nextEnvironment || undefined, frequency));
+        setName(
+          getDefaultScheduleName(
+            serviceName,
+            nextEnvironment || undefined,
+            frequency,
+            selectedReportType
+          )
+        );
       }
     }
     setEnvironment(nextEnvironment);
@@ -551,7 +596,7 @@ export function ScheduleReportFlyout({
     }
 
     const body: ScheduledReportInput = {
-      reportType: effectiveReportType,
+      reportType: selectedReportType,
       name: trimmedName,
       ...(environment.trim() ? { environment: environment.trim() } : {}),
       ...(encodedFilters ? { filters: encodedFilters } : {}),
@@ -621,9 +666,17 @@ export function ScheduleReportFlyout({
               ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.editTitle', {
                   defaultMessage: 'Edit scheduled report',
                 })
-              : i18n.translate('xpack.digitalExperience.reports.scheduleForm.createTitle', {
-                  defaultMessage: 'Schedule scorecard report',
-                })}
+              : showReportTypeSelector
+                ? i18n.translate(
+                    'xpack.digitalExperience.reports.scheduleForm.createGenericTitle',
+                    {
+                      defaultMessage: 'Schedule report',
+                    }
+                  )
+                : i18n.translate('xpack.digitalExperience.reports.scheduleForm.createTitle', {
+                    defaultMessage: 'Schedule {reportType} report',
+                    values: { reportType: REPORT_TYPE_LABELS[selectedReportType] },
+                  })}
           </h2>
         </EuiTitle>
       </EuiFlyoutHeader>
@@ -644,6 +697,31 @@ export function ScheduleReportFlyout({
         )}
 
         <EuiForm id={formId} component="form" onSubmit={handleSubmit}>
+          {showReportTypeSelector && (
+            <>
+              <EuiFormRow
+                label={i18n.translate(
+                  'xpack.digitalExperience.reports.scheduleForm.reportTypeLabel',
+                  { defaultMessage: 'Report type' }
+                )}
+                fullWidth
+              >
+                <EuiSelect
+                  fullWidth
+                  disabled={isEditing}
+                  options={REPORT_TYPES.map((type) => ({
+                    value: type,
+                    text: REPORT_TYPE_LABELS[type],
+                  }))}
+                  value={selectedReportType}
+                  onChange={(event) => handleReportTypeChange(event.target.value as ReportType)}
+                  data-test-subj="digitalExperienceScheduleReportType"
+                />
+              </EuiFormRow>
+              <EuiSpacer size="m" />
+            </>
+          )}
+
           <EuiFormRow
             label={i18n.translate('xpack.digitalExperience.reports.scheduleForm.nameLabel', {
               defaultMessage: 'Report name',
