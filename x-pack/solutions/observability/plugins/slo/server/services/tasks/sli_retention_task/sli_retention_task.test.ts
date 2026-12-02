@@ -9,6 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import { coreMock, loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { SliRetention } from '../../../domain/models';
 import { SLO_GLOBAL_SETTINGS_ID, SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../../saved_objects';
@@ -37,11 +38,15 @@ const createTaskInstance = (id: string = TASK_ID) =>
 const createStartPlugins = () => {
   const taskManager = taskManagerMock.createStart();
   const licensing = licensingMock.createStart();
-  const setLicense = (type: 'platinum' | 'basic') =>
-    licensing.getLicense.mockResolvedValue(licensingMock.createLicense({ license: { type } }));
+  const setLicense = (type: 'platinum' | 'basic') => {
+    licensing.license$ = new BehaviorSubject(licensingMock.createLicense({ license: { type } }));
+  };
+  const setLicensePending = () => {
+    licensing.license$ = new Subject();
+  };
   setLicense('platinum');
   const plugins = { licensing, taskManager } as unknown as SLOPluginStartDependencies;
-  return { plugins, taskManager, setLicense };
+  return { plugins, taskManager, setLicense, setLicensePending };
 };
 
 describe('SliRetentionTask', () => {
@@ -131,6 +136,19 @@ describe('SliRetentionTask', () => {
       const result = await task.runTask(createTaskInstance(`${TYPE}:0.0.1`), signal);
 
       expect(result).toEqual({ state: {}, shouldDeleteTask: true });
+      expect(mockRunSliRetention).not.toHaveBeenCalled();
+    });
+
+    it('stops waiting for the license when the run is cancelled', async () => {
+      storedRetention({ enabled: true, periodDays: 200 });
+      const { task, setLicensePending } = await startTask();
+      setLicensePending();
+      const abortController = new AbortController();
+
+      const run = task.runTask(createTaskInstance(), abortController.signal);
+      abortController.abort();
+
+      await expect(run).resolves.toEqual({ state: {} });
       expect(mockRunSliRetention).not.toHaveBeenCalled();
     });
 

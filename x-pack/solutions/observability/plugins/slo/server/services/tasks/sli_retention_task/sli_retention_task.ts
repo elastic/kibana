@@ -9,6 +9,7 @@ import type { CoreSetup, CoreStart, Logger, LoggerFactory } from '@kbn/core/serv
 import { SavedObjectsClient } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import { SLI_RETENTION_MAX_PERIOD_DAYS, SLI_RETENTION_MIN_PERIOD_DAYS } from '@kbn/slo-constants';
+import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 import type {
   ConcreteTaskInstance,
   TaskManagerSetupContract,
@@ -118,7 +119,15 @@ export class SliRetentionTask {
       return getDeleteTaskRunResult();
     }
 
-    if (!(await this.licensing.getLicense()).hasAtLeast('platinum')) {
+    const license = await firstValueFrom(
+      this.licensing.license$.pipe(takeUntil(fromEvent(signal, 'abort'))),
+      { defaultValue: undefined }
+    );
+    if (!license) {
+      this.logger.debug('SLI retention was cancelled');
+      return { state: {} };
+    }
+    if (!license.hasAtLeast('platinum')) {
       this.logger.debug('Platinum license is required');
       return { state: {} };
     }
