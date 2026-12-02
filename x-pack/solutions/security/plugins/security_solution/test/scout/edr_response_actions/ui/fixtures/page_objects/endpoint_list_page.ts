@@ -107,6 +107,12 @@ export class EndpointListPage {
     return this.rowFor(hostname).getByTestId('policyNameCellLink-link');
   }
 
+  /** Every anchor in the policy cell of the row for `hostname`, with or without an `href`. */
+  policyCellAnchorsFor(hostname: string): Locator {
+    // A tag selector on purpose: `getByRole('link')` misses an `<a>` without `href`.
+    return this.rowFor(hostname).getByTestId('policyNameCellLink').locator('a');
+  }
+
   policyNotFoundMessageFor(hostname: string): Locator {
     return this.rowFor(hostname).getByTestId('policyNameCellLink-policyNotFoundMsg');
   }

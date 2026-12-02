@@ -149,7 +149,7 @@ spaceTest.describe(
         await spaceTest.step('the policy name is plain text', async () => {
           await expect(endpointList.policyNameFor(hostname)).toBeVisible();
           await expect(endpointList.policyNotFoundMessageFor(hostname)).toBeHidden();
-          await expect(endpointList.policyLinkFor(hostname)).toBeHidden();
+          await expect(endpointList.policyCellAnchorsFor(hostname)).toHaveCount(0);
         });
       }
     );
@@ -171,7 +171,7 @@ spaceTest.describe(
         // renders, and it swallows a failed one, so only the recorded requests show it was skipped.
         expect(bulkGetRequests).toStrictEqual([]);
         await expect(endpointList.policyNotFoundMessageFor(hostname)).toBeHidden();
-        await expect(endpointList.policyLinkFor(hostname)).toBeHidden();
+        await expect(endpointList.policyCellAnchorsFor(hostname)).toHaveCount(0);
       }
     );
   }
