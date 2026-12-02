@@ -10,10 +10,7 @@ import { WORKER_SERVER_DEFINITIONS } from '../workers';
 import { createWorkerServerContextMock } from '../workers/worker_server_context.mock';
 import { getTriageMatchFpDecisionsStepDefinition } from '../step_types/alert_triage/match_fp_decisions_step';
 import { getTriageStoreFpDecisionsStepDefinition } from '../step_types/alert_triage/store_fp_decisions_step';
-import {
-  TRIAGE_GROUPING_KILL_SWITCH,
-  alertTriageServerDefinition,
-} from './worker_server';
+import { TRIAGE_GROUPING_KILL_SWITCH, alertTriageServerDefinition } from './worker_server';
 
 jest.mock('../step_types/alert_triage/store_fp_decisions_step', () => {
   const actual = jest.requireActual('../step_types/alert_triage/store_fp_decisions_step');
