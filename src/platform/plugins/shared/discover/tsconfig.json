@@ -168,6 +168,7 @@
     "@kbn/app-header",
     "@kbn/use-observable",
     "@kbn/core-security-server",
+    "@kbn/change-history",
     "@kbn/core-http-server",
     "@kbn/ui-callout",
     "@kbn/field-formats-common",

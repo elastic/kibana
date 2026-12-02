@@ -219,7 +219,7 @@ describe('registerInternalRoutes', () => {
 
       expect(core.savedObjects.client.create).toHaveBeenCalledWith(
         SavedSearchType,
-        storedSession.attributes,
+        { ...storedSession.attributes, historySequence: 1 },
         { references: storedSession.references }
       );
       expect(response.created).toHaveBeenCalledWith({ body: expectedBody });
@@ -272,8 +272,12 @@ describe('registerInternalRoutes', () => {
         expect(core.savedObjects.client.update).toHaveBeenCalledWith(
           SavedSearchType,
           id,
-          storedSession.attributes,
-          { references: storedSession.references, mergeAttributes: false }
+          { ...storedSession.attributes, historySequence: 1 },
+          {
+            references: storedSession.references,
+            mergeAttributes: false,
+            version: expect.anything(),
+          }
         );
         expect(core.savedObjects.client.get).toHaveBeenCalledTimes(2);
         expect(core.savedObjects.client.get).toHaveBeenCalledWith(SavedSearchType, id);
@@ -308,7 +312,7 @@ describe('registerInternalRoutes', () => {
 
       expect(core.savedObjects.client.create).toHaveBeenCalledWith(
         SavedSearchType,
-        storedSession.attributes,
+        { ...storedSession.attributes, historySequence: 1 },
         { id: 'session-id', references: storedSession.references }
       );
       expect(core.savedObjects.client.update).not.toHaveBeenCalled();
@@ -416,7 +420,7 @@ describe('registerInternalRoutes', () => {
 
       expect(core.savedObjects.client.create).toHaveBeenCalledWith(
         SavedSearchType,
-        storedSession.attributes,
+        { ...storedSession.attributes, historySequence: 1 },
         { id, references: storedSession.references }
       );
       expect(response.conflict).toHaveBeenCalledWith({ body: { message: conflict.message } });

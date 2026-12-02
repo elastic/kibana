@@ -70,6 +70,7 @@ describe('upsertDiscoverSession', () => {
       {
         references,
         mergeAttributes: false,
+        version: 'WzEsMV0=',
       }
     );
     expect(coreContext.savedObjects.client.get).toHaveBeenNthCalledWith(
@@ -118,6 +119,7 @@ describe('upsertDiscoverSession', () => {
       {
         references,
         mergeAttributes: false,
+        version: 'WzIsMV0=',
       }
     );
     expect(coreContext.savedObjects.client.get).toHaveBeenCalledWith(SavedSearchType, legacyId);
@@ -150,7 +152,7 @@ describe('upsertDiscoverSession', () => {
     expect(result.body.id).toBe(requestId);
     expect(coreContext.savedObjects.client.create).toHaveBeenCalledWith(
       SavedSearchType,
-      attributes,
+      { ...attributes, historySequence: 1 },
       { id: requestId, references }
     );
     expect(coreContext.savedObjects.client.update).not.toHaveBeenCalled();
