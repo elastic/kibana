@@ -81,7 +81,7 @@ const mockFetchData = jest.fn().mockResolvedValue({
 
 jest.mock('@kbn/esql-utils', () => {
   return {
-    getIndexPatternFromESQLQuery: jest.fn().mockReturnValue('index1'),
+    ...jest.requireActual('@kbn/esql-utils'),
     formatESQLColumns: jest.fn().mockReturnValue(queryResponseColumns),
   };
 });
@@ -1050,21 +1050,41 @@ describe('Lens inline editing helpers', () => {
       expect(dataViews.create).not.toHaveBeenCalled();
     });
 
-    it('returns the data view of the query, which has no time field when the query has none', async () => {
+    it('gives each query of the same source the time field it resolves, not the one of a previous query', async () => {
+      // The real helper, with only the time field route and the data views service faked
+      const { createEsqlAdHocDataView: realCreateEsqlAdHocDataView } = jest.requireActual(
+        '../../../data_views_service/create_esql_ad_hoc_data_view'
+      );
+      mockCreateEsqlAdHocDataView.mockImplementation(realCreateEsqlAdHocDataView);
+      dataViews.create
+        .mockImplementationOnce(async (spec) => ({ ...spec }) as never)
+        .mockImplementationOnce(async (spec) => ({ ...spec }) as never);
+      // The route answers in the order of the calls: the query that uses the time range, then the plain one
+      jest
+        .mocked(startDependencies.http.post)
+        .mockResolvedValueOnce({ timeField: 'order_date' })
+        .mockResolvedValueOnce({});
       mockFetchData.mockImplementation(() => ({
         rawResponse: { columns: queryResponseColumns, values: [] },
       }));
-      const dataViewWithoutTimeField = { timeFieldName: undefined };
-      mockCreateEsqlAdHocDataView.mockResolvedValue(dataViewWithoutTimeField);
+      const getDataView = async (esql: string) =>
+        (
+          await getGridAttrs(
+            { esql },
+            startDependencies.data,
+            startDependencies.http,
+            uiSettingsMock
+          )
+        ).dataView;
 
-      const { dataView } = await getGridAttrs(
-        query,
-        startDependencies.data,
-        startDependencies.http,
-        uiSettingsMock
+      const timedDataView = await getDataView(
+        'FROM adhoc-time-field-regression-* | WHERE order_date >= ?_tstart AND order_date <= ?_tend'
       );
+      const plainDataView = await getDataView('FROM adhoc-time-field-regression-*');
 
-      expect(dataView).toBe(dataViewWithoutTimeField);
+      expect(timedDataView.timeFieldName).toBe('order_date');
+      expect(plainDataView.timeFieldName).toBeUndefined();
+      expect(plainDataView.id).not.toBe(timedDataView.id);
     });
   });
 });
