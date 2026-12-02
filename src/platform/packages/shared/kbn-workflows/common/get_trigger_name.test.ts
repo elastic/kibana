@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { i18n } from '@kbn/i18n';
 import { getTriggerName } from './get_trigger_name';
 
 describe('getTriggerName', () => {
@@ -19,6 +20,21 @@ describe('getTriggerName', () => {
     expect(getTriggerName('alert', '   ')).toBe('Alert');
     expect(getTriggerName('scheduled', '')).toBe('Scheduled');
     expect(getTriggerName('page')).toBe('Page');
+  });
+
+  it('translates the built-in labels', () => {
+    const translate = jest
+      .spyOn(i18n, 'translate')
+      .mockImplementation((id, { defaultMessage }) => `translated ${defaultMessage}`);
+
+    expect(['manual', 'alert', 'scheduled', 'page'].map((type) => getTriggerName(type))).toEqual([
+      'translated Manual',
+      'translated Alert',
+      'translated Scheduled',
+      'translated Page',
+    ]);
+
+    translate.mockRestore();
   });
 
   it('falls back to the type id', () => {
