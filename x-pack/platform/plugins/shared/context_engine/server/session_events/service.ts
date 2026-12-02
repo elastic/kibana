@@ -9,7 +9,9 @@ import type {
   BulkResponseItem,
   QueryDslQueryContainer,
 } from '@elastic/elasticsearch/lib/api/types';
+import type { SessionEventRole } from '@kbn/context-engine-common';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 import {
   MAX_RECALL_SESSION_IDS,
   MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
@@ -19,7 +21,6 @@ import { SESSION_EVENTS_DATA_STREAM } from './data_streams';
 import type {
   SaveEventResult,
   SearchSessionEventsInput,
-  SearchableSessionEventRole,
   SessionEventInput,
   SessionEventSearchResult,
   SessionEventsScope,
@@ -28,7 +29,7 @@ import type {
   StoredSessionEventTypeFields,
 } from './types';
 
-const SEARCHABLE_EVENT_ROLES: readonly SearchableSessionEventRole[] = ['user', 'assistant'];
+const SEARCHABLE_EVENT_ROLES: readonly SessionEventRole[] = ['user', 'assistant'];
 const SEARCH_SOURCE_FIELDS = [
   'id',
   'session_id',
@@ -320,26 +321,41 @@ export const createSessionEventsService = (
       ...(uniqueSessionIds.length > 0 ? [{ terms: { session_id: uniqueSessionIds } }] : []),
     ];
 
-    const response = await esClient.search<StoredSessionEvent>(
-      {
-        index: SESSION_EVENTS_DATA_STREAM,
-        ignore_unavailable: true,
-        allow_partial_search_results: false,
-        size,
-        _source: [...SEARCH_SOURCE_FIELDS],
-        retriever: {
-          rrf: {
-            retrievers: [
-              { standard: { query: { match: { content: query } } } },
-              { standard: { query: { match: { 'content.semantic_text': query } } } },
-            ],
-            filter,
-            rank_window_size: size,
-          },
-        },
+    const retriever = {
+      rrf: {
+        retrievers: [
+          { standard: { query: { match: { content: query } } } },
+          { standard: { query: { match: { 'content.semantic_text': query } } } },
+        ],
+        filter,
+        rank_window_size: size,
       },
-      { maxResponseSize: MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES }
-    );
-    return collectSearchResults(response.hits.hits, size);
+    };
+    const transportOptions = {
+      maxResponseSize: MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
+      // Keep the byte cap on the uncompressed response even if elasticsearch.compression is enabled.
+      headers: { 'accept-encoding': 'identity' },
+    };
+
+    for (let fetchSize = size; ; fetchSize = Math.floor(fetchSize / 2)) {
+      try {
+        const response = await esClient.search<StoredSessionEvent>(
+          {
+            index: SESSION_EVENTS_DATA_STREAM,
+            ignore_unavailable: true,
+            allow_partial_search_results: false,
+            size: fetchSize,
+            _source: [...SEARCH_SOURCE_FIELDS],
+            retriever,
+          },
+          transportOptions
+        );
+        return collectSearchResults(response.hits.hits, fetchSize);
+      } catch (error) {
+        if (fetchSize <= 1 || !isMaximumResponseSizeExceededError(error)) {
+          throw error;
+        }
+      }
+    }
   },
 });

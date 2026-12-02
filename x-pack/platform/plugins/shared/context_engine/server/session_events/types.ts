@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { SessionEventRole } from '@kbn/context-engine-common';
 import type {
   SaveSessionEventResult,
   SaveSessionEventsResponse,
@@ -138,8 +139,6 @@ export interface GetSessionTurnInput {
   limit: number;
 }
 
-export type SearchableSessionEventRole = 'user' | 'assistant';
-
 export interface SearchSessionEventsInput {
   readonly query: string;
   readonly sessionIds?: readonly string[];
@@ -152,7 +151,7 @@ export interface SessionEventSearchResult {
   readonly turnId: string;
   readonly userId: string;
   readonly aiIndexIds: readonly string[];
-  readonly role: SearchableSessionEventRole;
+  readonly role: SessionEventRole;
   readonly content: string;
   readonly eventAt: string;
 }

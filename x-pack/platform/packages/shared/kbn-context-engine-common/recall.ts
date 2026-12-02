@@ -39,14 +39,14 @@ export interface SessionMemoryRecallResult {
   attributes?: Record<string, string>;
 }
 
-export type SessionEventRecallRole = 'user' | 'assistant';
+export type SessionEventRole = 'user' | 'assistant';
 
 export interface SessionEventRecallResult {
   id: string;
   session_id: string;
   source: 'session_events';
   date: string;
-  role: SessionEventRecallRole;
+  role: SessionEventRole;
   content: string;
 }
 

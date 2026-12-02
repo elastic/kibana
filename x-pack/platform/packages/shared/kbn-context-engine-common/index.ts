@@ -13,7 +13,7 @@ export type {
   RecallRequest,
   AiIndexRecallResult,
   SessionMemoryRecallResult,
-  SessionEventRecallRole,
+  SessionEventRole,
   SessionEventRecallResult,
   RecallResult,
   RecallJsonResponse,

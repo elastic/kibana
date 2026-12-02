@@ -551,6 +551,7 @@ describe('createSessionEventsService', () => {
       });
       expect(esClient.search.mock.calls[0][1]).toEqual({
         maxResponseSize: MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
+        headers: { 'accept-encoding': 'identity' },
       });
       expect(searchRequest()).not.toHaveProperty('collapse');
       expect(searchRequest()?._source).not.toContain('raw');
@@ -739,6 +740,55 @@ describe('createSessionEventsService', () => {
       ]);
     });
 
+    it('halves size and retries with rank_window_size unchanged when the response exceeds the byte cap', async () => {
+      const responseTooLarge = new errors.RequestAbortedError(
+        `The content length (30000000) is bigger than the maximum allowed string (${MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES})`
+      );
+      esClient.search
+        .mockRejectedValueOnce(responseTooLarge)
+        .mockRejectedValueOnce(responseTooLarge)
+        .mockResolvedValueOnce(
+          searchHitsResponse([
+            { _source: eventSource('e-1', { content: 'first hit' }) },
+            { _source: eventSource('e-2', { content: 'second hit' }) },
+          ])
+        );
+
+      const results = await service.search(scope, { query: 'pool', size: 10 });
+
+      expect(results.map(({ id, content }) => ({ id, content }))).toEqual([
+        { id: 'e-1', content: 'first hit' },
+        { id: 'e-2', content: 'second hit' },
+      ]);
+      expect(esClient.search).toHaveBeenCalledTimes(3);
+      expect(esClient.search.mock.calls.map(([req]) => req?.size)).toEqual([10, 5, 2]);
+      for (let callIndex = 0; callIndex < 3; callIndex++) {
+        expect(searchRequest(callIndex)?.retriever).toEqual(
+          expect.objectContaining({
+            rrf: expect.objectContaining({ rank_window_size: 10 }),
+          })
+        );
+        expect(esClient.search.mock.calls[callIndex][1]).toEqual({
+          maxResponseSize: MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES,
+          headers: { 'accept-encoding': 'identity' },
+        });
+      }
+    });
+
+    it('rethrows the response-size error when even a single hit exceeds the byte cap', async () => {
+      const firstError = new errors.RequestAbortedError(
+        `The content length (30000000) is bigger than the maximum allowed string (${MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES})`
+      );
+      const finalError = new errors.RequestAbortedError(
+        `The content length (25000000) is bigger than the maximum allowed string (${MAX_SESSION_EVENTS_SEARCH_RESPONSE_BYTES})`
+      );
+      esClient.search.mockRejectedValueOnce(firstError).mockRejectedValueOnce(finalError);
+
+      await expect(service.search(scope, { query: 'pool', size: 3 })).rejects.toBe(finalError);
+
+      expect(esClient.search.mock.calls.map(([req]) => req?.size)).toEqual([3, 1]);
+    });
+
     it.each([
       [
         'an Elasticsearch 429',
@@ -749,11 +799,13 @@ describe('createSessionEventsService', () => {
           })
         ),
       ],
+      ['a non-size RequestAbortedError', new errors.RequestAbortedError('Request aborted')],
       ['a shard failure', new Error('all shards failed')],
-    ])('rethrows %s from Elasticsearch', async (_, error) => {
+    ])('rethrows %s from Elasticsearch without retrying', async (_, error) => {
       esClient.search.mockRejectedValueOnce(error);
 
       await expect(service.search(scope, { query: 'pool', size: 10 })).rejects.toBe(error);
+      expect(esClient.search).toHaveBeenCalledTimes(1);
     });
 
     it.each([
