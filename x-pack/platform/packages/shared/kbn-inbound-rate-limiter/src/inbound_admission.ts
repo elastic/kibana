@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { assertPositiveInteger } from './assert_positive_integer';
+import { assertAtLeastOne } from './assert_at_least_one';
 
 export interface InboundAdmissionConfig {
   enabled: boolean;
@@ -24,8 +24,8 @@ export class InboundAdmission {
   private readonly keyInFlight = new Map<string, number>();
 
   constructor(private readonly config: InboundAdmissionConfig) {
-    assertPositiveInteger('maxInFlight', config.maxInFlight);
-    assertPositiveInteger('maxInFlightPerKey', config.maxInFlightPerKey);
+    assertAtLeastOne('maxInFlight', config.maxInFlight);
+    assertAtLeastOne('maxInFlightPerKey', config.maxInFlightPerKey);
   }
 
   /**

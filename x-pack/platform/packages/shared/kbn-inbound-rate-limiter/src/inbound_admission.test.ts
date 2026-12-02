@@ -85,12 +85,21 @@ describe('InboundAdmission', () => {
   });
 
   it.each([0, 0.5, Number.NaN, Number.POSITIVE_INFINITY])('rejects %p as a cap', (value) => {
-    const message = `must be an integer of at least 1, got ${value}`;
+    const message = `must be a finite number of at least 1, got ${value}`;
     expect(() => new InboundAdmission(config({ maxInFlight: value }))).toThrow(
       `[maxInFlight] ${message}`
     );
     expect(() => new InboundAdmission(config({ maxInFlightPerKey: value }))).toThrow(
       `[maxInFlightPerKey] ${message}`
     );
+  });
+
+  it('accepts a fractional cap and rounds it up', () => {
+    const admission = new InboundAdmission(config({ maxInFlight: 10, maxInFlightPerKey: 2.5 }));
+
+    expect(admission.tryAdmit('a').allowed).toBe(true);
+    expect(admission.tryAdmit('a').allowed).toBe(true);
+    expect(admission.tryAdmit('a').allowed).toBe(true);
+    expect(admission.tryAdmit('a')).toEqual({ allowed: false, retryAfterSeconds: 1, scope: 'key' });
   });
 });

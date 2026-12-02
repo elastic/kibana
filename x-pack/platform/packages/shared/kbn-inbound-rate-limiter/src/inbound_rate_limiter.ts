@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { assertPositiveInteger } from './assert_positive_integer';
+import { assertAtLeastOne } from './assert_at_least_one';
 
 export interface InboundRateLimitBudgetConfig {
   limit: number;
@@ -78,12 +78,12 @@ export class InboundRateLimiter<Budget extends string> {
   private readonly windows = new Map<Budget, Map<string, WindowState>>();
 
   constructor(private readonly config: InboundRateLimitConfig<Budget>) {
-    assertPositiveInteger('maxKeys', config.maxKeys);
+    assertAtLeastOne('maxKeys', config.maxKeys);
     for (const [budget, { limit, windowMs }] of Object.entries<InboundRateLimitBudgetConfig>(
       config.budgets
     )) {
-      assertPositiveInteger(`${budget}.limit`, limit);
-      assertPositiveInteger(`${budget}.windowMs`, windowMs);
+      assertAtLeastOne(`${budget}.limit`, limit);
+      assertAtLeastOne(`${budget}.windowMs`, windowMs);
     }
   }
 

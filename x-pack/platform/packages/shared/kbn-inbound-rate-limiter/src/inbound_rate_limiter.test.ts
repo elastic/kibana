@@ -227,7 +227,7 @@ describe('InboundRateLimiter', () => {
   it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY])(
     'rejects %p as a window, a limit, or the key cap',
     (value) => {
-      const message = `must be an integer of at least 1, got ${value}`;
+      const message = `must be a finite number of at least 1, got ${value}`;
       expect(
         () => new InboundRateLimiter(config({ target: { limit: 1, windowMs: value } }))
       ).toThrow(`[target.windowMs] ${message}`);
@@ -239,6 +239,17 @@ describe('InboundRateLimiter', () => {
       );
     }
   );
+
+  it('accepts a fractional limit and rounds the cap up', () => {
+    const limiter = new InboundRateLimiter(
+      config({ maxKeys: 1.5, target: { limit: 2.5, windowMs: WINDOW_MS } })
+    );
+
+    expect(consumeUntilDenied(limiter, 'c1')).toEqual({ allowed: 3, retryAfterSeconds: 60 });
+    // A key cap of 1.5 holds 2 keys.
+    expect(limiter.consume('target', 'c2').allowed).toBe(true);
+    expect(limiter.consume('target', 'c3').allowed).toBe(false);
+  });
 
   it('reads each budget name the caller passes', () => {
     const limiter = new InboundRateLimiter<'socket' | 'page' | 'workflow'>({
