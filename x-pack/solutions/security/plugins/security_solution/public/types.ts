@@ -75,6 +75,7 @@ import type {
   AgenticInvestigationsPublicPluginSetup,
   AgenticInvestigationsPublicPluginStart,
 } from '@kbn/agentic-investigations-plugin/public';
+import type { AlertZeroPublicStart } from '@kbn/alertzero-plugin/public';
 import type { EvalsPublicStart } from '@kbn/evals-plugin/public';
 import type { EsqlPluginSetup } from '@kbn/esql/public';
 import type { ResolverPluginSetup } from './resolver/types';
@@ -189,6 +190,11 @@ export interface StartPlugins {
   share?: SharePluginStart;
   agentBuilder?: AgentBuilderPluginStart;
   agenticInvestigations?: AgenticInvestigationsPublicPluginStart;
+  /**
+   * Optional. Its `trailAvailable$` says whether the trail can be opened; `openTrailFlyout` opens the
+   * trail of an alert in place. Only the contract is used here: none of AlertZero's UI is imported.
+   */
+  alertzero?: AlertZeroPublicStart;
   mitreAttack?: MitreAttackPublicStart;
   cps?: CPSPluginStart;
   evals?: EvalsPublicStart;

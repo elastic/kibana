@@ -21,6 +21,7 @@ import {
   ReplaySubject,
   Subject,
   combineLatest,
+  distinctUntilChanged,
   filter,
   map,
   startWith,
@@ -40,6 +41,7 @@ import { getAlertZeroDeepLinks } from './deep_links';
 import { isSpaceSupported$ } from './is_space_supported';
 import { registerAlertZeroAttachmentTypesUI } from './agent_builder/attachment_types';
 import { registerAlertZeroPublicStepDefinitions } from './step_types';
+import { createTrailFlyoutOpener } from './trail_flyout_opener';
 import type {
   AlertZeroClientConfig,
   AlertZeroPublicSetup,
@@ -65,13 +67,15 @@ export class AlertZeroPublicPlugin implements Plugin<
   private readonly serverlessTierAvailable$ = new BehaviorSubject(false);
   private readonly availability$ = new BehaviorSubject<SubscriptionAvailability>('loading');
   private readonly spaceSupported$ = new ReplaySubject<boolean>(1);
+  /** False until `start()` has resolved every availability input, and for good while the plugin is disabled. */
+  private readonly trailAvailable$ = new BehaviorSubject(false);
   private availabilitySubscription?: Subscription;
   private spaceSupportedSubscription?: Subscription;
   private attachmentRegistration?: Subscription;
-  private readonly startContract: AlertZeroPublicStart = {
-    setServerlessTierAvailable: (available) => this.serverlessTierAvailable$.next(available),
-  };
+  private startServices?: { core: CoreStart; startDeps: AlertZeroStartDependencies };
+  private readonly startContract: AlertZeroPublicStart;
   private statusSubscription?: Subscription;
+  private trailAvailableSubscription?: Subscription;
   private readonly logger: Logger;
   /**
    * Allows `start()` to push updated deep links (with capability-resolved visibility)
@@ -84,6 +88,16 @@ export class AlertZeroPublicPlugin implements Plugin<
     this.config = context.config.get();
     this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
     this.logger = context.logger.get();
+    this.startContract = {
+      trailAvailable$: this.trailAvailable$.asObservable(),
+      setServerlessTierAvailable: (available) => this.serverlessTierAvailable$.next(available),
+      openTrailFlyout: createTrailFlyoutOpener({
+        getServices: () => this.startServices,
+        // Dynamic, like the application mount: the flyout UI stays out of the page-load bundle.
+        loadHost: () => import('./pages/trails/open_trail_flyout'),
+        logger: this.logger,
+      }),
+    };
   }
 
   public setup(
@@ -143,6 +157,7 @@ export class AlertZeroPublicPlugin implements Plugin<
       return this.startContract;
     }
 
+    this.startServices = { core, startDeps };
     this.availabilitySubscription = combineLatest([
       startDeps.licensing.license$.pipe(startWith(undefined)),
       this.serverlessTierAvailable$,
@@ -180,6 +195,24 @@ export class AlertZeroPublicPlugin implements Plugin<
         deepLinks: showNavigation ? getAlertZeroDeepLinks(core.application.capabilities) : [],
       }));
     });
+
+    // The trail is reachable by the same conditions as the navigation entries (the kill switch is
+    // already known to be on here): the per-space setting, a supported space, the subscription and the
+    // capability to read. The trail routes answer 404 or 403 otherwise.
+    this.trailAvailableSubscription?.unsubscribe();
+    this.trailAvailableSubscription = combineLatest([
+      settingEnabled$,
+      this.availability$,
+      this.spaceSupported$,
+    ])
+      .pipe(
+        map(
+          ([settingEnabled, availability, spaceSupported]) =>
+            settingEnabled && spaceSupported && canRead && availability === 'available'
+        ),
+        distinctUntilChanged()
+      )
+      .subscribe((isAvailable) => this.trailAvailable$.next(isAvailable));
 
     const { agentBuilder } = startDeps;
     if (!agentBuilder || !startDeps.agenticInvestigations || !startDeps.proposals) {
@@ -248,5 +281,6 @@ export class AlertZeroPublicPlugin implements Plugin<
     this.spaceSupportedSubscription?.unsubscribe();
     this.attachmentRegistration?.unsubscribe();
     this.statusSubscription?.unsubscribe();
+    this.trailAvailableSubscription?.unsubscribe();
   }
 }

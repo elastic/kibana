@@ -68,6 +68,17 @@ const FP_ALERT_2 = `fp-2-${RUN}`;
 const BELOW_FLOOR_ALERT = `below-floor-${RUN}`;
 const TP_ALERT = `tp-${RUN}`;
 
+// Alerts no run lists, one per reason `GET trails/alert/{id}` gives for an alert it finds no run
+// for. The summary tiles count the verdict and failed tags of the last 24 hours, so the failed
+// ones are dated outside that range and the counts the summary test asserts stay exact.
+const UNTAGGED_ALERT = `untagged-${RUN}`;
+const NOT_A_CLAIM_ALERT = `not-a-claim-${RUN}`;
+const PENDING_ALERT = `pending-${RUN}`;
+const FAILED_ALERT = `failed-${RUN}`;
+const PENDING_AND_FAILED_ALERT = `pending-and-failed-${RUN}`;
+const NO_TIMESTAMP_ALERT = `no-timestamp-${RUN}`;
+const OUTSIDE_SUMMARY_RANGE = new Date(RUN - 3 * 24 * 60 * 60 * 1000).toISOString();
+
 const FP_HOST = 'gke-prod-cluster-billing-api-7f3a';
 const FP_COMMAND_LINE = '/bin/sh -c cat /healthz';
 
@@ -160,6 +171,22 @@ apiTest.describe('AlertZero trails - resolved trail', { tag: ['@local-stateful-c
       { id: FP_ALERT_2, ruleName: RULE_NAME, tags: ['az:false_positive', ...proposalTags] },
       { id: BELOW_FLOOR_ALERT, ruleName: RULE_NAME, tags: ['az:inconclusive', 'az:model_fp'] },
       { id: TP_ALERT, ruleName: RULE_NAME, tags: ['az:true_positive'] },
+      { id: UNTAGGED_ALERT, ruleName: RULE_NAME, tags: ['scout-user-tag'] },
+      { id: NOT_A_CLAIM_ALERT, ruleName: RULE_NAME, tags: ['az:model_fp'] },
+      { id: PENDING_ALERT, ruleName: RULE_NAME, tags: ['az:triage_pending'] },
+      {
+        id: FAILED_ALERT,
+        ruleName: RULE_NAME,
+        tags: ['az:triage_failed'],
+        timestamp: OUTSIDE_SUMMARY_RANGE,
+      },
+      {
+        id: PENDING_AND_FAILED_ALERT,
+        ruleName: RULE_NAME,
+        tags: ['az:triage_failed', 'az:triage_pending'],
+        timestamp: OUTSIDE_SUMMARY_RANGE,
+      },
+      { id: NO_TIMESTAMP_ALERT, ruleName: RULE_NAME, tags: ['az:triage_pending'], timestamp: null },
     ]);
     const workflowUid = (workflowId: string) =>
       readWorkflowUid({ apiClient, headers: adminHeaders, spaceId: SPACE, workflowId });
@@ -463,6 +490,121 @@ apiTest.describe('AlertZero trails - resolved trail', { tag: ['@local-stateful-c
         details.alerts.filter(({ isFocus }) => isFocus).map(({ id }) => id)
       );
       expect(focused).toStrictEqual([FP_ALERT_1]);
+    }
+  );
+
+  apiTest(
+    'GET trails/alert/{id} for an alert without an az tag returns kind unavailable not_triaged',
+    async ({ apiClient, samlAuth }) => {
+      const headers = await asRole(samlAuth, TRAILS_FULL_READER_ROLE);
+      const response = await getTrailRoute(
+        apiClient,
+        headers,
+        SPACE,
+        buildTrailAlertUrl(UNTAGGED_ALERT)
+      );
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body as TrailResolution).toStrictEqual({
+        kind: 'unavailable',
+        reason: 'not_triaged',
+      });
+    }
+  );
+
+  apiTest(
+    'GET trails/alert/{id} for an az tagged alert that is not a triage claim and that no run lists returns not_found',
+    async ({ apiClient, samlAuth }) => {
+      const headers = await asRole(samlAuth, TRAILS_FULL_READER_ROLE);
+      const response = await getTrailRoute(
+        apiClient,
+        headers,
+        SPACE,
+        buildTrailAlertUrl(NOT_A_CLAIM_ALERT)
+      );
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body as TrailResolution).toStrictEqual({
+        kind: 'unavailable',
+        reason: 'not_found',
+      });
+    }
+  );
+
+  apiTest(
+    'GET trails/alert/{id} for a claimed alert that no run lists returns pending',
+    async ({ apiClient, samlAuth }) => {
+      const headers = await asRole(samlAuth, TRAILS_FULL_READER_ROLE);
+      const response = await getTrailRoute(
+        apiClient,
+        headers,
+        SPACE,
+        buildTrailAlertUrl(PENDING_ALERT)
+      );
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body as TrailResolution).toStrictEqual({
+        kind: 'unavailable',
+        reason: 'pending',
+      });
+    }
+  );
+
+  apiTest(
+    'GET trails/alert/{id} for a failed alert that no run lists returns failed',
+    async ({ apiClient, samlAuth }) => {
+      const headers = await asRole(samlAuth, TRAILS_FULL_READER_ROLE);
+      const response = await getTrailRoute(
+        apiClient,
+        headers,
+        SPACE,
+        buildTrailAlertUrl(FAILED_ALERT)
+      );
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body as TrailResolution).toStrictEqual({
+        kind: 'unavailable',
+        reason: 'failed',
+      });
+    }
+  );
+
+  apiTest(
+    'GET trails/alert/{id} for an alert with both the pending and the failed tag returns pending',
+    async ({ apiClient, samlAuth }) => {
+      const headers = await asRole(samlAuth, TRAILS_FULL_READER_ROLE);
+      const response = await getTrailRoute(
+        apiClient,
+        headers,
+        SPACE,
+        buildTrailAlertUrl(PENDING_AND_FAILED_ALERT)
+      );
+
+      // A claim is newer than any failure, so the pending tag wins over the failed one.
+      expect(response).toHaveStatusCode(200);
+      expect(response.body as TrailResolution).toStrictEqual({
+        kind: 'unavailable',
+        reason: 'pending',
+      });
+    }
+  );
+
+  apiTest(
+    'GET trails/alert/{id} for an az tagged alert without a timestamp answers from its tags',
+    async ({ apiClient, samlAuth }) => {
+      const headers = await asRole(samlAuth, TRAILS_FULL_READER_ROLE);
+      const response = await getTrailRoute(
+        apiClient,
+        headers,
+        SPACE,
+        buildTrailAlertUrl(NO_TIMESTAMP_ALERT)
+      );
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body as TrailResolution).toStrictEqual({
+        kind: 'unavailable',
+        reason: 'pending',
+      });
     }
   );
 

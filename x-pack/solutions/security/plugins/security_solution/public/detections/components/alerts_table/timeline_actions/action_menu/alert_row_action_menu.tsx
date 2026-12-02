@@ -37,6 +37,7 @@ export interface AlertRowActionGroupsProps {
   runAlertWorkflowItems: EuiContextMenuPanelItemDescriptor[];
   runDocumentWorkflowItems: EuiContextMenuPanelItemDescriptor[];
   statusItems: EuiContextMenuPanelItemDescriptor[];
+  viewTrailItems?: EuiContextMenuPanelItemDescriptor[];
 }
 
 /**
@@ -59,6 +60,7 @@ export const getAlertRowActionGroups = ({
   runAlertWorkflowItems,
   runDocumentWorkflowItems,
   statusItems,
+  viewTrailItems = [],
 }: AlertRowActionGroupsProps): EuiContextMenuPanelItemDescriptor[][] => {
   const caseItems = [...addToCaseItems, ...removeFromCaseItems];
   const alertManagementItems = [...alertAssigneeItems, ...caseItems, ...alertTagItems];
@@ -67,7 +69,13 @@ export const getAlertRowActionGroups = ({
     ...(hasAgent ? osqueryItems : []),
   ];
   return isAlert
-    ? [statusItems, alertManagementItems, exceptionItems, responseActionItems, addToChatItems]
+    ? [
+        statusItems,
+        alertManagementItems,
+        exceptionItems,
+        responseActionItems,
+        [...viewTrailItems, ...addToChatItems],
+      ]
     : [
         [],
         caseItems,
@@ -97,6 +105,7 @@ export const AlertRowActionMenu = ({
   runAlertWorkflowItems,
   runDocumentWorkflowItems,
   statusItems,
+  viewTrailItems,
 }: AlertRowActionMenuProps) => {
   const items = useMemo(() => {
     const [statusRaw, ...restGroups] = getAlertRowActionGroups({
@@ -114,6 +123,7 @@ export const AlertRowActionMenu = ({
       runAlertWorkflowItems,
       runDocumentWorkflowItems,
       statusItems,
+      viewTrailItems,
     });
 
     return withActionIcons(
@@ -135,6 +145,7 @@ export const AlertRowActionMenu = ({
     runAlertWorkflowItems,
     runDocumentWorkflowItems,
     statusItems,
+    viewTrailItems,
   ]);
 
   const menuPanels = useMemo<EuiContextMenuPanelDescriptor[]>(

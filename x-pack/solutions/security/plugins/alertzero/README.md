@@ -547,6 +547,54 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
   card decides it from the origin ids the view model computes, the ids of the `alerts` nodes), "Center on highlighted
   nodes" centers on it and the minimap marks only it. The focus alert's path is not highlighted: cards keep a plain
   border and no edge is highlighted; the focus alert is only marked in the group cards and drives the initial view.
+  Pinning an alert (next bullet) is what highlights a path.
+- **Pin an alert**: one alert at a time can be pinned, from the pin button of any alert row (the group cards, the
+  "Show all" popover and the Details list of the Summary; the button's name stays "Pin alert <id>" and `aria-pressed`
+  tells whether it is the pinned one; only its tooltip flips to "Unpin this alert"). Pinning or unpinning from a
+  button, or from the chip, moves the alert's row into another card (or back): the keyboard focus then follows to the
+  alert's new pin button, and a pin that changes any other way (the URL, a poll) moves no focus. It is computed in the browser from the loaded trail (`graph/trail_pin.ts`); the payload and the
+  routes do not change.
+  - *The split*: the pinned alert is taken out of the `classification` and `triage_decision` cards that list it with
+    other alerts: each becomes the pinned piece (id `<id>#pin`, only that alert, its own confidence range, marked
+    with a pin in its header) and the rest (the original id, the other alerts, ranges recomputed), with their
+    connectors drawn again between the pieces that share an alert. A card whose only alert is the pinned one is not
+    split; a card without it is untouched. A pin that names no alert of the trail is ignored: no chip, nothing changes.
+  - *The highlight*: the path of the pinned alert (the rule, the alerts, the batch, its pieces, the shared
+    Investigation, its own proposal, creator run, review and outcome) is drawn with highlighted edges: the graph
+    package's `highlightedEdgeIds` prop draws each edge of the path 3px thick in the primary color, with a matching
+    arrowhead and above the other edges. The edge to the evidence note (kind `context`) is never one of them, and
+    nothing is dimmed: every node and edge keeps its normal look. The same highlight is drawn with the switch on.
+  - *The chip and the switch*: at the top right of the canvas a chip names the pinned alert (one ellipsised line,
+    copy button, link to the alert, an unpin button) and holds the switch "Show only this alert's path", which hides
+    the other chains of the trail.
+  - *Focus*: the pinned alert replaces the server's focus alert for the derived trail, so the initial view and the
+    focus cycle follow its group, and the Summary lists its group first (`buildTrailExplanation(trail, now, {
+    pinnedAlertId })`). The Summary itself still reads the original trail, not the split one. A panel open on a
+    card that the pin or the switch removes closes and does not reopen.
+  - *URL*: `pin=<alertId>` (bounded like `alert`) pins an alert of an open trail, and overrides `alert`, which pins
+    its own alert by default; `only=1` turns on the switch (it needs an effective pin). Both belong to an open trail,
+    so a stale `pin` or `only` without `trail` or `alert` is dropped. A `pin` longer than 128 characters (the bound of
+    `alert` and `trail`) is ignored as if it were absent, and the effective pin then falls back to `alert` (none
+    without one). Unpinning a trail opened by `?alert=` goes to
+    `?trail=<the run it resolved to>` (the same run, not another run of that alert), keeping `view`, `range` and `page`;
+    on a `?trail=` trail it removes `pin` and `only`. Pinning from a row of an `?alert=` trail switches to
+    `?trail=<run>&pin=<id>`. All of these push a history entry like the view tab, so Back and Forward step through
+    them and a reload reproduces the view. `getPinUrlState` holds these transitions.
+  - *Opened from a proposal*: `proposal=<proposalId>` (bounded like `alert`; it belongs to an open trail, so a stale
+    one without `trail` or `alert` is dropped) says the trail was opened from a proposal, which the queue's
+    "View trail" link writes (`?alert=<first alert>&proposal=<proposal>`). A proposal covers several alerts, so the
+    trail pins **nothing**: `alert` stays in the URL only as the lookup key the server resolves the run by (a
+    proposal records its alerts, not its triage run), and `getEffectivePin({ pin, alert, proposal })` ignores it
+    while `proposal` is present; only an explicit `pin` pins. The server's focus alert (its first alert) is not a
+    focus either: the derived trail the graph and the Summary use is stripped of it (`withoutFocusAlert`), so no
+    alert row is bold or shaded and no focus-group logic follows it. The whole trail is drawn (no chip, no pin mark,
+    no split, no path edges) and the view opens on the pipeline of that proposal (its Investigation, creation run,
+    the proposal and its review, also when the proposal is no longer in progress: `getFocusTargets(trail, {
+    proposalId })`, matched on the proposal's `rootProposalId`), and the Summary lists the proposal's group first
+    (`buildTrailExplanation(trail, now, { proposalId })`). Pinning an alert from a row then goes to
+    `trail=<run>&pin=<id>` (the user chose an alert: `alert` and `proposal` are dropped) and unpinning to
+    `trail=<run>`. A trail opened by an alert (`?alert=` alone, the alert menu's "View trail", the home page's other
+    alert links) keeps pinning that alert.
 - **Rings**: the `alerts` node has an origin ring (primary); an `in_progress` or `pending_creation` card has a
   pulsing warning ring, the only in-progress cue since links are solid. The Expires cell shows a "Past expiry" hint
   for an overdue pending proposal.
@@ -558,14 +606,42 @@ Decision and outcome nodes carry the group's `groupId`; decisions also carry `pr
 - **Queue link**: proposal cards in the queue have a "View trail" link, rendered through the `renderRowActions` slot
   of `@kbn/agentic-investigations-common`. A plain click opens the trail of the first alert in the proposal's action
   input in the same flyout (Summary first) on the page the user is on, without navigating. As on the Trails page the
-  open trail is in the URL (`?alert=<alertId>`, and `view=graph` for the graph; `useConversationsUrlParams` reads and
+  open trail is in the URL (`?alert=<alertId>&proposal=<proposalId>`, and `view=graph` for the graph, see "Opened from
+  a proposal" above: the trail is opened from the proposal, so no alert is pinned; `useConversationsUrlParams` reads and
   writes them with `parseTrailUrlState`), so it survives a reload, can be shared and Back closes it; on the home page
-  only an alert opens a trail, and `trail` alone or `view` alone open nothing. The link's `href` is the Trails page
-  with that alert open, so a modified click (a new tab or window) lands there.
+  an alert or a run (`trail=`, which pinning another alert of an alert trail switches to) opens a trail, and `view`
+  alone opens nothing. The link's `href` is the Trails page
+  with that alert and proposal open, so a modified click (a new tab or window) lands there. The proposal id is the
+  proposal's `rootProposalId` (its own id when it has none), which is what a trail matches a proposal on.
 - **Direct URL**: `/app/alertzero/trails?alert=<alertId>` opens the flyout for that alert, fitted to its initial
   target (the pipeline of its group's proposal when that is in progress, else its group; see Focus targets) and with
   the alert marked in the group cards (`?trail=<batchExecutionId>` opens a batch without a focus alert: the first
   proposal in progress, else the start of the trail).
+- **From other apps** (`openTrailFlyout`): the browser start contract has
+  `openTrailFlyout({ alertId }) => { close }`, for plugins that show alerts (the Security alerts table and flyout)
+  and want to open the trail of one in place. Any plugin that lists `alertzero` as an optional dependency may call
+  it; the call does nothing while `xpack.alertzero.enabled` is off. The contract's `trailAvailable$` (an `Observable<boolean>`)
+  lets a caller hide its entry point instead of showing a dead one: it is true only while the kill switch is on, the
+  per-space AlertZero setting is on, the space is supported, the subscription allows AlertZero and the user's
+  capabilities allow reading it (the conditions that show AlertZero in the navigation, since the trail routes answer
+  404 or 403 otherwise), and false while those are still loading and always while the plugin is disabled. It opens the same trail flyout on top of the current
+  app, without navigating, with the alert pinned and the Summary tab selected, and a second call closes the first.
+  `close()` and the flyout's own close button remove it, and so does a change of the page behind it: the flyout
+  closes when the application location (path or hash) changes (`core.application.currentLocation$`: a link, a deep
+  link) and when the browser history moves (`popstate`: Back and Forward, which also covers a Back that only changes
+  the query string, as `currentLocation$` does not report it; core has no other API for that). It does not close
+  for a change that the app makes itself with `pushState` (opening a flyout on the page, say). The flyout code is not in the plugin's page-load bundle: it
+  loads on the first call, and `close()` before it has loaded cancels the open. It keeps its view, pin and "only this
+  path" in component state, never in the URL, and applies the URL's pin rules (`getPinUrlState`). An alert with no
+  trail (not triaged, pending, failed, not found) opens the flyout with its usual explanation; a flyout that cannot be
+  loaded shows an error toast. It reads with the user's own privileges, so a user without the proposals privilege sees
+  the flyout's error state, as the Trails page's gate is not applied. The flyout has its own React root (core's
+  flyout overlays wrap their content in an `EuiFlyout`, and this one renders its own) with `rendering.addContext`,
+  the start services and a `QueryClient` of its own.
+  Escape pressed inside it closes it alone: every open `EuiFlyout` closes on any Escape (a `keydown` listener on the
+  window), so over another flyout, such as the alert flyout, one Escape would close both. The opener listens on
+  `document.body` (the flyout is portaled there), after what is inside the flyout has had the key, and before the window,
+  and leaves Escape pressed elsewhere, or already handled (`defaultPrevented`), alone.
 
 ### Known approximations
 

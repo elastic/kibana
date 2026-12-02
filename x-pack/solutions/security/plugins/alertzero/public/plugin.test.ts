@@ -617,3 +617,246 @@ describe('AlertZeroPublicPlugin attachment UI registration', () => {
     expect(attachments.addAttachmentType).not.toHaveBeenCalled();
   });
 });
+
+describe('AlertZeroPublicPlugin openTrailFlyout', () => {
+  /**
+   * Imports the plugin module afresh with a spy for the flyout host: `hostLoaded` counts how often
+   * the host's module is evaluated, so a static import from the plugin shows up before any call.
+   */
+  const startPlugin = async ({ enabled = true }: { enabled?: boolean } = {}) => {
+    const hostLoaded = jest.fn();
+    const mountTrailFlyout = jest.fn(() => ({ unmount: jest.fn() }));
+    let FreshPlugin = AlertZeroPublicPlugin;
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('./pages/trails/open_trail_flyout', () => {
+        hostLoaded();
+        return { mountTrailFlyout };
+      });
+      ({ AlertZeroPublicPlugin: FreshPlugin } = await import('./plugin'));
+    });
+    const plugin = new FreshPlugin(createContext(createConfig({ enabled })));
+    const coreStart = withSetting(coreMock.createStart(), new BehaviorSubject(true));
+    const startDeps = { licensing: createLicensing(), spaces: createSpaces('security') };
+    const contract = plugin.start(coreStart as never, startDeps as never);
+    return { plugin, contract, coreStart, startDeps, hostLoaded, mountTrailFlyout };
+  };
+
+  // The plugin loads the host outside the isolation, so a registry entry of an earlier test must go.
+  beforeEach(() => {
+    jest.resetModules();
+  });
+
+  afterEach(() => {
+    jest.dontMock('./pages/trails/open_trail_flyout');
+  });
+
+  it('keeps the flyout UI out of the plugin: its code loads on the first call, not before', async () => {
+    const { contract, coreStart, startDeps, hostLoaded, mountTrailFlyout } = await startPlugin();
+    expect(hostLoaded).not.toHaveBeenCalled();
+    expect(mountTrailFlyout).not.toHaveBeenCalled();
+
+    const handle = contract.openTrailFlyout({ alertId: 'alert-1' });
+    expect(typeof handle.close).toBe('function');
+    await flushPromises();
+
+    expect(hostLoaded).toHaveBeenCalledTimes(1);
+    expect(mountTrailFlyout).toHaveBeenCalledWith(
+      expect.objectContaining({ core: coreStart, startDeps, alertId: 'alert-1' })
+    );
+  });
+
+  it('is the same function on every read of the contract and every start', async () => {
+    const { plugin, contract, coreStart, startDeps } = await startPlugin();
+    const second = plugin.start(coreStart as never, startDeps as never);
+
+    expect(contract.openTrailFlyout).toBe(contract.openTrailFlyout);
+    expect(second.openTrailFlyout).toBe(contract.openTrailFlyout);
+  });
+
+  it('closes the first flyout when a second one opens', async () => {
+    const { contract, mountTrailFlyout } = await startPlugin();
+    contract.openTrailFlyout({ alertId: 'alert-1' });
+    await flushPromises();
+    const [{ value: first }] = mountTrailFlyout.mock.results;
+
+    contract.openTrailFlyout({ alertId: 'alert-2' });
+    await flushPromises();
+
+    expect(first.unmount).toHaveBeenCalledTimes(1);
+    expect(mountTrailFlyout).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens nothing when AlertZero is disabled', async () => {
+    const { contract, hostLoaded, mountTrailFlyout } = await startPlugin({ enabled: false });
+
+    const handle = contract.openTrailFlyout({ alertId: 'alert-1' });
+    await flushPromises();
+    handle.close();
+
+    expect(hostLoaded).not.toHaveBeenCalled();
+    expect(mountTrailFlyout).not.toHaveBeenCalled();
+  });
+});
+
+describe('AlertZeroPublicPlugin trailAvailable$', () => {
+  interface StartOptions {
+    enabled?: boolean;
+    setting$?: Observable<boolean>;
+    license?: ReturnType<typeof licensingMock.createLicense>;
+    spaces?: ReturnType<typeof createSpaces>;
+    canRead?: boolean;
+    buildFlavor?: 'traditional' | 'serverless';
+  }
+
+  const startPlugin = ({
+    enabled = true,
+    setting$ = new BehaviorSubject(true),
+    license = licensingMock.createLicense({ license: { type: 'enterprise', status: 'active' } }),
+    spaces = createSpaces('security'),
+    canRead = true,
+    buildFlavor = 'traditional',
+  }: StartOptions = {}) => {
+    const plugin = new AlertZeroPublicPlugin(createContext(createConfig({ enabled }), buildFlavor));
+    const coreStart = withSetting(coreMock.createStart(), setting$);
+    coreStart.application.capabilities = {
+      ...coreStart.application.capabilities,
+      alertzero: { show: canRead, write: canRead },
+    };
+    const contract = plugin.start(coreStart, {
+      licensing: { ...createLicensing(), license$: new BehaviorSubject(license) },
+      spaces,
+    });
+    const values: boolean[] = [];
+    const subscription = contract.trailAvailable$.subscribe((value) => values.push(value));
+    return { plugin, contract, values, subscription };
+  };
+
+  const lastValue = (values: boolean[]) => values[values.length - 1];
+
+  it('is true when the setting is on, the space is supported, the subscription allows it and the user can read', async () => {
+    const { values, subscription, plugin } = startPlugin();
+    await flushPromises();
+
+    expect(lastValue(values)).toBe(true);
+    subscription.unsubscribe();
+    plugin.stop();
+  });
+
+  it('is false until the availability inputs are known', async () => {
+    const { values, subscription, plugin } = startPlugin();
+
+    expect(values).toEqual([false]);
+    await flushPromises();
+    expect(values).toEqual([false, true]);
+    subscription.unsubscribe();
+    plugin.stop();
+  });
+
+  it('is false while the per-space setting is off', async () => {
+    const { values, subscription, plugin } = startPlugin({ setting$: new BehaviorSubject(false) });
+    await flushPromises();
+
+    expect(lastValue(values)).toBe(false);
+    subscription.unsubscribe();
+    plugin.stop();
+  });
+
+  it.each([['oblt'], ['es']] as const)(
+    'is false in a space with the %s solution view',
+    async (solution) => {
+      const { values, subscription, plugin } = startPlugin({ spaces: createSpaces(solution) });
+      await flushPromises();
+
+      expect(lastValue(values)).toBe(false);
+      subscription.unsubscribe();
+      plugin.stop();
+    }
+  );
+
+  it('is false when the active space cannot be read', async () => {
+    const spaces = createSpaces('security');
+    spaces.getActiveSpace.mockRejectedValue(new Error('no space'));
+    const { values, subscription, plugin } = startPlugin({ spaces });
+    await flushPromises();
+
+    expect(lastValue(values)).toBe(false);
+    subscription.unsubscribe();
+    plugin.stop();
+  });
+
+  it.each([
+    ['a basic license', { type: 'basic', status: 'active' }],
+    ['an expired enterprise license', { type: 'enterprise', status: 'expired' }],
+  ] as const)('is false with %s', async (_name, license) => {
+    const { values, subscription, plugin } = startPlugin({
+      license: licensingMock.createLicense({ license }),
+    });
+    await flushPromises();
+
+    expect(lastValue(values)).toBe(false);
+    subscription.unsubscribe();
+    plugin.stop();
+  });
+
+  it('is false in a serverless project until its tier allows AlertZero, then true', async () => {
+    const { contract, values, subscription, plugin } = startPlugin({ buildFlavor: 'serverless' });
+    await flushPromises();
+    expect(lastValue(values)).toBe(false);
+
+    contract.setServerlessTierAvailable(true);
+    await flushPromises();
+    expect(lastValue(values)).toBe(true);
+
+    contract.setServerlessTierAvailable(false);
+    await flushPromises();
+    expect(lastValue(values)).toBe(false);
+    subscription.unsubscribe();
+    plugin.stop();
+  });
+
+  it("is false when the user's capabilities do not allow reading AlertZero", async () => {
+    const { values, subscription, plugin } = startPlugin({ canRead: false });
+    await flushPromises();
+
+    expect(lastValue(values)).toBe(false);
+    subscription.unsubscribe();
+    plugin.stop();
+  });
+
+  it('follows the per-space setting while it changes, without repeating a value', async () => {
+    const setting$ = new BehaviorSubject(true);
+    const { values, subscription, plugin } = startPlugin({ setting$ });
+    await flushPromises();
+
+    setting$.next(false);
+    setting$.next(false);
+    setting$.next(true);
+    await flushPromises();
+
+    expect(values).toEqual([false, true, false, true]);
+    subscription.unsubscribe();
+    plugin.stop();
+  });
+
+  it('is false, and stays false, while AlertZero is disabled', async () => {
+    const { values, subscription, plugin } = startPlugin({ enabled: false });
+    await flushPromises();
+
+    expect(values).toEqual([false]);
+    subscription.unsubscribe();
+    plugin.stop();
+  });
+
+  it('stops following its inputs once the plugin is stopped', async () => {
+    const setting$ = new BehaviorSubject(true);
+    const { values, subscription, plugin } = startPlugin({ setting$ });
+    await flushPromises();
+    plugin.stop();
+
+    setting$.next(false);
+    await flushPromises();
+
+    expect(lastValue(values)).toBe(true);
+    subscription.unsubscribe();
+  });
+});

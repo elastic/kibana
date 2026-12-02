@@ -75,6 +75,8 @@ export interface SeedAlert {
   ruleName: string;
   /** Extra `_source` fields, by their dotted ECS path (for the curated evidence fields). */
   fields?: Record<string, string>;
+  /** The alert's `@timestamp`: an ISO string, or `null` for an alert without one. Defaults to now. */
+  timestamp?: string | null;
 }
 
 /** Alerts as the trail reads them: id, tags, rule name, severity and timestamp. */
@@ -101,11 +103,11 @@ export const seedAlerts = async (
   });
   await esClient.bulk({
     refresh: 'wait_for',
-    operations: alerts.flatMap(({ id, tags, ruleName, fields }) => [
+    operations: alerts.flatMap(({ id, tags, ruleName, fields, timestamp: alertTimestamp }) => [
       { index: { _index: index, _id: id } },
       {
         ...fields,
-        '@timestamp': timestamp,
+        ...(alertTimestamp === null ? {} : { '@timestamp': alertTimestamp ?? timestamp }),
         'kibana.alert.workflow_tags': tags,
         'kibana.alert.workflow_status': 'open',
         'kibana.alert.rule.name': ruleName,
