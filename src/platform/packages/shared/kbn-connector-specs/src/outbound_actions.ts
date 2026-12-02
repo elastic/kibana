@@ -8,7 +8,6 @@
  */
 
 import { connectorTypeIsDual } from './is_dual_connector_spec';
-import type { SelectedActions } from './selected_actions';
 
 /** Reserved connector config key. `false` means a dual connector does not run outbound actions. */
 export const OUTBOUND_ENABLED_CONFIG_KEY = 'outboundEnabled';
@@ -36,13 +35,4 @@ export const isConnectorOutboundActionsEnabled = ({
     return true;
   }
   return config?.[OUTBOUND_ENABLED_CONFIG_KEY] !== false;
-};
-
-/** The saved action selection of a connector, or an empty list when outbound is off. */
-export const getUsableSelectedActions = (connector: ConnectorOutboundState): SelectedActions => {
-  if (!isConnectorOutboundActionsEnabled(connector)) {
-    return [];
-  }
-  const selected = connector.config?.selectedActions;
-  return Array.isArray(selected) ? (selected as string[]) : undefined;
 };

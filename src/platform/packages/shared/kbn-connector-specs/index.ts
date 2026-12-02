@@ -45,7 +45,6 @@ export {
 export { isDualConnectorSpec, connectorTypeIsDual } from './src/is_dual_connector_spec';
 export {
   OUTBOUND_ENABLED_CONFIG_KEY,
-  getUsableSelectedActions,
   isConnectorOutboundActionsEnabled,
   type ConnectorOutboundState,
 } from './src/outbound_actions';

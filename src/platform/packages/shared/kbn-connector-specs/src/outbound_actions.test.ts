@@ -7,11 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import {
-  OUTBOUND_ENABLED_CONFIG_KEY,
-  getUsableSelectedActions,
-  isConnectorOutboundActionsEnabled,
-} from './outbound_actions';
+import { OUTBOUND_ENABLED_CONFIG_KEY, isConnectorOutboundActionsEnabled } from './outbound_actions';
 
 const DUAL_TYPE_ID = '.slack2';
 const OUTBOUND_ONLY_TYPE_ID = '.unifi';
@@ -75,45 +71,5 @@ describe('isConnectorOutboundActionsEnabled', () => {
         isOutboundActionsEnabled: false,
       })
     ).toBe(false);
-  });
-});
-
-describe('getUsableSelectedActions', () => {
-  it('returns an empty list when outbound is off', () => {
-    expect(
-      getUsableSelectedActions({
-        actionTypeId: DUAL_TYPE_ID,
-        config: { outboundEnabled: false, selectedActions: ['sendMessage'] },
-      })
-    ).toEqual([]);
-  });
-
-  it('returns an empty list when the top-level field is off and there is no config', () => {
-    expect(
-      getUsableSelectedActions({ actionTypeId: DUAL_TYPE_ID, isOutboundActionsEnabled: false })
-    ).toEqual([]);
-  });
-
-  it('returns the stored selection when outbound is on', () => {
-    expect(
-      getUsableSelectedActions({
-        actionTypeId: DUAL_TYPE_ID,
-        config: { selectedActions: ['sendMessage'] },
-      })
-    ).toEqual(['sendMessage']);
-  });
-
-  it('returns undefined when outbound is on and there is no selection', () => {
-    expect(getUsableSelectedActions({ actionTypeId: DUAL_TYPE_ID, config: {} })).toBeUndefined();
-    expect(getUsableSelectedActions({ actionTypeId: DUAL_TYPE_ID })).toBeUndefined();
-  });
-
-  it('keeps the selection of a type that is not dual even with the stray key', () => {
-    expect(
-      getUsableSelectedActions({
-        actionTypeId: OUTBOUND_ONLY_TYPE_ID,
-        config: { outboundEnabled: false, selectedActions: ['a'] },
-      })
-    ).toEqual(['a']);
   });
 });
