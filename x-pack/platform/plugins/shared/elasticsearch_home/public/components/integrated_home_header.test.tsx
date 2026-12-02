@@ -10,8 +10,8 @@ import { screen } from '@testing-library/react';
 import { renderWithHomeContext } from '../test_utils';
 import { IntegratedHomeHeader } from './integrated_home_header';
 
-jest.mock('./connection_details', () => ({
-  ConnectionDetails: () => <div data-test-subj="elasticsearchHomeConnectionDetails" />,
+jest.mock('./integrated_connection_details', () => ({
+  IntegratedConnectionDetails: () => <div data-test-subj="elasticsearchHomeConnectionDetails" />,
 }));
 
 describe('IntegratedHomeHeader', () => {
