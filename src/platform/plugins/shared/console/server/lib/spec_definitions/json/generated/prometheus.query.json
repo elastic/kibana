@@ -1,0 +1,28 @@
+{
+  "prometheus.query": {
+    "url_params": {
+      "error_trace": "__flag__",
+      "filter_path": [],
+      "human": "__flag__",
+      "pretty": "__flag__",
+      "query": "",
+      "time": "",
+      "limit": "",
+      "timeout": ""
+    },
+    "methods": [
+      "GET",
+      "POST"
+    ],
+    "patterns": [
+      "_prometheus/api/v1/query",
+      "_prometheus/{index}/api/v1/query"
+    ],
+    "documentation": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-prometheus-query",
+    "documentation_serverless": "https://www.elastic.co/docs/api/doc/elasticsearch-serverless/operation/operation-prometheus-query",
+    "availability": {
+      "stack": true,
+      "serverless": true
+    }
+  }
+}

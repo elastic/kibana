@@ -244,7 +244,7 @@ describe('triage load alerts step', () => {
       'StepSizeLimitExceeded',
     ],
     ['any other failure', new Error('failed'), 'ApiError'],
-  ])('reports %s as %s', async (_label, error, type) => {
+  ])('reports %s with the expected error type', async (_label, error, type) => {
     await expect(loadWith(jest.fn().mockRejectedValue(error))).rejects.toMatchObject({ type });
   });
 });

@@ -47,7 +47,7 @@ export const resultToOption = (
     type.toLowerCase() === 'enterprise search' ||
     type.toLowerCase() === 'elasticsearch' ||
     type.toLowerCase() === 'index' ||
-    type.toLowerCase() === 'connector';
+    type.toLowerCase() === 'content crawler';
   const option: EuiSelectableTemplateSitewideOption = {
     key: id,
     label: title,

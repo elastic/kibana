@@ -30,6 +30,7 @@ import {
 import type { SessionEventInput, SessionEventsService } from '../session_events/types';
 import type { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
 import type { SessionMemoryScope, SessionMemoryService } from '../session_memory/types';
+import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
 import { resolveSpaceId } from '../utils/resolve_space_id';
 import {
   ContextEngineDisabledError,
@@ -37,6 +38,8 @@ import {
   MemoryDisabledError,
   MemoryForbiddenError,
   NO_PROFILE_MESSAGE,
+  NO_PROFILE_READ_MESSAGE,
+  READ_MEMORY_REQUIRED_MESSAGE,
   RememberCapacityError,
   SessionMemoryNotFoundError,
   WRITE_REQUIRED_MESSAGE,
@@ -63,6 +66,10 @@ export interface RememberSessionMemoryInput {
   attributes?: Readonly<Record<string, string>>;
 }
 
+export interface HasSessionMemoriesInput {
+  aiIndexId: string;
+}
+
 export interface ForgetSessionMemoriesInput {
   /** The user the memories belong to. Defaults to the caller; another user needs `contextEngine:manage_memory`. */
   userId?: string;
@@ -70,9 +77,9 @@ export interface ForgetSessionMemoriesInput {
 }
 
 /**
- * Writes session events and memories on behalf of one request. Every method checks that Context
- * Engine (and, except for `forget`, memory) is on, that the caller may write for the target user
- * and to each AI index, and audits the outcome.
+ * Reads and writes session events and memories on behalf of one request. Every method checks that
+ * Context Engine (and, except for `forget`, memory) is on. Every write method also checks that the
+ * caller may write for the target user and to each AI index, and audits the outcome.
  */
 export interface SessionMemoryClient {
   /** Saves the events of a session and returns one result per event, in input order. */
@@ -84,6 +91,12 @@ export interface SessionMemoryClient {
   remember(input: RememberSessionMemoryInput): Promise<RememberSessionMemoryResponse>;
   /** Forgets each memory and returns one result per unique id, in input order. Works while memory is off. */
   forget(input: ForgetSessionMemoriesInput): Promise<ForgetSessionMemoryResult[]>;
+  /**
+   * Whether the caller saved a memory for the AI index in this space that retention has not
+   * removed yet, forgotten ones included. Reads only the caller's own memories, so it needs only
+   * `read` and audits nothing.
+   */
+  hasMemories(input: HasSessionMemoriesInput): Promise<boolean>;
 }
 
 export interface SessionMemoryClientDeps {
@@ -92,7 +105,7 @@ export interface SessionMemoryClientDeps {
   spaces?: SpacesPluginStart;
   aiIndexService: Pick<AiIndexService, 'get'>;
   sessionEvents: Pick<SessionEventsService, 'saveEvents'>;
-  sessionMemory: Pick<SessionMemoryService, 'get' | 'remember' | 'forget'>;
+  sessionMemory: Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny'>;
   backgroundWrites: BackgroundWriteTracker;
   logger: Logger;
 }
@@ -146,6 +159,7 @@ export const createSessionMemoryClient = (
 ): SessionMemoryClient => {
   const space = resolveSpaceId(spaces, request);
   const auditLogger = core.security.audit.asScoped(request);
+  const readAction = authz.actions.api.get(apiPrivileges.readContextEngine);
   const writeAction = authz.actions.api.get(apiPrivileges.writeContextEngine);
   const manageMemoryAction = authz.actions.api.get(apiPrivileges.manageMemory);
   // Checks the request's space, or globally without Spaces, like route authorization does.
@@ -180,7 +194,10 @@ export const createSessionMemoryClient = (
     if (requestedUserId !== undefined && hasPrivilege(manageMemoryAction)) {
       return requestedUserId;
     }
-    const callerUserId = (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
+    const callerUserId = await resolveCallerMemoryId({
+      principal: core.security.authc.getPrincipal(request),
+      getCurrentProfileId: () => core.userProfile.getCurrentProfileId({ request }),
+    });
     const userId = requestedUserId ?? callerUserId;
     if (userId === undefined) {
       throw new MemoryForbiddenError(NO_PROFILE_MESSAGE);
@@ -323,6 +340,25 @@ export const createSessionMemoryClient = (
 
       results.forEach((result) => audit(result.id, auditFailureForResult(result)));
       return results;
+    },
+
+    async hasMemories({ aiIndexId }) {
+      await assertEnabled({ memory: true });
+      const { privileges } = await checkPrivileges({ kibana: [readAction] });
+      const canRead = privileges.kibana.some(
+        ({ privilege, authorized }) => privilege === readAction && authorized
+      );
+      if (!canRead) {
+        throw new MemoryForbiddenError(READ_MEMORY_REQUIRED_MESSAGE);
+      }
+      const userId = await resolveCallerMemoryId({
+        principal: core.security.authc.getPrincipal(request),
+        getCurrentProfileId: () => core.userProfile.getCurrentProfileId({ request }),
+      });
+      if (userId === undefined) {
+        throw new MemoryForbiddenError(NO_PROFILE_READ_MESSAGE);
+      }
+      return sessionMemory.hasAny({ space, userId }, aiIndexId);
     },
   };
 };

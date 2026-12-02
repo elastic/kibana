@@ -30,9 +30,12 @@ const root = (appearance: LayoutAppearance = 'plain'): EmotionFn => {
       height: calc(
         100% - ${layoutVar('application.marginTop')} - ${layoutVar('application.marginBottom')}
       );
-      width: calc(100% - ${layoutVar('application.marginRight')});
+      width: calc(
+        100% - ${layoutVar('application.marginLeft')} - ${layoutVar('application.marginRight')}
+      );
       margin-top: ${layoutVar('application.marginTop')};
       margin-bottom: ${layoutVar('application.marginBottom')};
+      margin-left: ${layoutVar('application.marginLeft')};
       margin-right: ${layoutVar('application.marginRight')};
       // Grid items default to min-width/min-height: auto; without 0 the wrapper would grow with
       // the content (e.g. push flyout padding) instead of constraining the scroll container.

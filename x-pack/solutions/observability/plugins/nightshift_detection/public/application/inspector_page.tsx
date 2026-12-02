@@ -28,6 +28,9 @@ import type { DetectionEngineEnableBody } from '../../common/service_account';
 import type { TickResult } from '../../common/tick';
 import type { ActionOutcome, ActionResult } from './result_card';
 import { ResultCard } from './result_card';
+import { HealthBadge } from './runs/health_badge';
+import { RunsPanel } from './runs/runs_panel';
+import { useEngineRuns } from './runs/use_engine_runs';
 import type { DiscoverLinks } from './signals_in_discover';
 import { SignalsPanel } from './signals/signals_panel';
 import { useLiveSignals } from './signals/use_live_signals';
@@ -152,6 +155,7 @@ export function InspectorPage({
   const [results, setResults] = useState<ActionResult[]>([]);
   const [isLive, setIsLive] = useState(true);
   const liveSignals = useLiveSignals({ data, spaceId, isLive });
+  const engineRuns = useEngineRuns({ http, isLive });
 
   const handleRunAction = async (action: EngineAction) => {
     setRunningActionId(action.id);
@@ -176,6 +180,8 @@ export function InspectorPage({
     } catch (error) {
       record(false, { view: 'raw', response: toErrorResponse(error) });
     } finally {
+      // A tick that fails still writes a failed run, the one most worth reading.
+      engineRuns.refresh();
       setRunningActionId(null);
     }
   };
@@ -184,8 +190,9 @@ export function InspectorPage({
     <EuiPageTemplate data-test-subj="nightshiftDetectionInspector" restrictWidth={false}>
       <EuiPageTemplate.Header
         pageTitle="Detection engine inspector"
-        rightSideItems={
-          discoverLinks
+        rightSideItems={[
+          <HealthBadge key="health" health={engineRuns.health} error={engineRuns.healthError} />,
+          ...(discoverLinks
             ? [
                 <EuiButtonEmpty
                   key="signals"
@@ -196,8 +203,8 @@ export function InspectorPage({
                   Signals of the last 24 hours in Discover
                 </EuiButtonEmpty>,
               ]
-            : undefined
-        }
+            : []),
+        ]}
       />
       <EuiPageTemplate.Section>
         <KbnInfoCallout
@@ -219,6 +226,8 @@ export function InspectorPage({
             </EuiFlexItem>
           ))}
         </EuiFlexGroup>
+        <EuiSpacer />
+        <RunsPanel engineRuns={engineRuns} />
         <EuiSpacer />
         <SignalsPanel
           live={liveSignals}
