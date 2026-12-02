@@ -77,6 +77,23 @@ describe('overview filters as ES|QL', () => {
     );
   });
 
+  it('reads the URL of a page without its query string and fragment, and the route as it is', () => {
+    const [pageEval] = esqlFilterEvals({ pageUrl: [{ value: '/landing', exclude: false }] });
+
+    // The query (each `?` up to the next `#`), then a fragment that is not a route.
+    expect(pageEval).toContain('REPLACE(TRIM(TO_STRING(attributes.url.full)), "\\\\?[^#]*", "")');
+    expect(pageEval).toContain('"^([^#]*)#(?!/).*$", "$1"');
+    expect(pageEval).not.toContain('REPLACE(TRIM(TO_STRING(attributes.url.template))');
+  });
+
+  it('matches a page saved with its query string as the page it names', () => {
+    expect(
+      esqlLogConditions({
+        pageUrl: [{ value: 'https://shop.example/landing?utm_source=email', exclude: false }],
+      })
+    ).toEqual(['filter_page_url IN ("https://shop.example/landing")']);
+  });
+
   it('matches the URL text on its single field, which needs no column of its own', () => {
     expect(esqlFilterEvals({ pageContains: [{ value: 'cart', exclude: false }] })).toEqual([]);
   });

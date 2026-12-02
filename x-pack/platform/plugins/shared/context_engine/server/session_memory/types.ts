@@ -78,6 +78,13 @@ export interface ReadSessionMemoriesResult {
   next?: { revisedAt: string; id: string };
 }
 
+export interface SearchSessionMemoriesInput {
+  readonly query: string;
+  /** When omitted or empty, searches across all sessions in scope. */
+  readonly sessionIds?: readonly string[];
+  readonly size: number;
+}
+
 /**
  * Nothing refreshes the stream, so `get` and `forget` see a write only after the next refresh. A
  * read right after `remember` or `forget` can still miss that write.
@@ -93,6 +100,16 @@ export interface SessionMemoryService {
    * unique ids.
    */
   forget(scope: SessionMemoryScope, ids: readonly string[]): Promise<ForgetResult[]>;
+  /**
+   * Returns the live memories in scope that best match the query, in hybrid rank order, at most
+   * `input.size`. Throws for more than `MAX_RECALL_SESSION_IDS` unique session ids.
+   */
+  search(scope: SessionMemoryScope, input: SearchSessionMemoriesInput): Promise<SessionMemory[]>;
+  /**
+   * Whether any revision in scope lists the AI index. A forgotten memory still counts, and so does
+   * a memory whose latest revision no longer lists the AI index.
+   */
+  hasAny(scope: SessionMemoryScope, aiIndexId: string): Promise<boolean>;
   /**
    * Reads what was remembered or revised since a time, oldest first, across all users of a space.
    * A memory whose latest revision no longer lists the AI index, or is a tombstone, is left out.
