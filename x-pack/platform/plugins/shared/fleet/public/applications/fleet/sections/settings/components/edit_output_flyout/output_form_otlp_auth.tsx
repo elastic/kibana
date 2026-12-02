@@ -22,11 +22,11 @@ import type { OutputFormInputsType } from './use_output_form';
 import {
   OTLP_AUTH_TYPE_NONE,
   getOtlpAzureAuthError,
+  getOtlpAzureEndpoints,
   isOtlpAuthSelected,
   isOtlpAzureAuthSelected,
   isOtlpAzureServicePrincipalSelected,
 } from './use_otlp_auth_inputs';
-import { getOtlpInputEndpoints } from './use_otlp_inputs';
 import { OtlpSelectSetting, OtlpSettingsGroup, OtlpTextSetting } from './otlp_setting_fields';
 import { SecretFormRow } from './output_form_secret_form_row';
 
@@ -149,6 +149,10 @@ const HeaderAuthSettings: React.FunctionComponent<{ inputs: OutputFormInputsType
         type="dual"
         fullWidth
         data-test-subj="settingsOutputsFlyout.otlpAuthCredentialInput"
+        aria-label={i18n.translate(
+          'xpack.fleet.settings.editOutputFlyout.otlpAuthCredentialAriaLabel',
+          { defaultMessage: 'Credential' }
+        )}
         {...inputs.otlpAuthCredentialInput.props}
       />
     </SecretFormRow>
@@ -245,6 +249,10 @@ const AzureAuthSettings: React.FunctionComponent<{ inputs: OutputFormInputsType 
               type="dual"
               fullWidth
               data-test-subj="settingsOutputsFlyout.otlpAzureClientSecretInput"
+              aria-label={i18n.translate(
+                'xpack.fleet.settings.editOutputFlyout.otlpAzureClientSecretAriaLabel',
+                { defaultMessage: 'Client secret' }
+              )}
               {...inputs.otlpAzureClientSecretInput.props}
             />
           </SecretFormRow>
@@ -298,7 +306,7 @@ export const OtlpAuthentication: React.FunctionComponent<{
     : isAzure
       ? getOtlpAzureAuthError({
           protocol: inputs.otlpProtocolInput.value,
-          endpoints: getOtlpInputEndpoints(inputs),
+          endpoints: getOtlpAzureEndpoints(inputs),
           insecureSkipVerify: inputs.otlpTlsInsecureSkipVerifyInput.value,
         })
       : undefined;

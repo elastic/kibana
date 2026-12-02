@@ -2794,7 +2794,7 @@ describe('EditOutputFlyout', () => {
             });
 
             expect(
-              utils.getByText('Azure authentication requires https:// endpoints.')
+              utils.getByText(/Azure authentication requires https:\/\/ endpoints/)
             ).toBeInTheDocument();
           }
         );
@@ -2807,7 +2807,7 @@ describe('EditOutputFlyout', () => {
           });
 
           expect(
-            utils.queryByText('Azure authentication requires https:// endpoints.')
+            utils.queryByText(/Azure authentication requires https:\/\/ endpoints/)
           ).not.toBeInTheDocument();
         });
 
@@ -2854,7 +2854,7 @@ describe('EditOutputFlyout', () => {
           });
 
           expect(
-            utils.getByText('Azure authentication requires https:// endpoints.')
+            utils.getByText(/Change the Traces endpoint to an https:\/\/ URL/)
           ).toBeInTheDocument();
         });
 

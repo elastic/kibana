@@ -120,6 +120,7 @@ import {
   isOtlpAuthAvailable,
   isOtlpAuthSelected,
   useOtlpAuthInputs,
+  getOtlpAzureEndpoints,
   validateOtlpAuthInputs,
 } from './use_otlp_auth_inputs';
 import type { OtlpTlsInputs } from './use_otlp_tls_inputs';
@@ -963,7 +964,7 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
         isOtlpAuthEnabled
           ? validateOtlpAuthInputs(otlpAuthInputs, {
               protocol: otlpInputs.otlpProtocolInput.value,
-              endpoints: getOtlpInputEndpoints(otlpInputs),
+              endpoints: getOtlpAzureEndpoints(otlpInputs),
               insecureSkipVerify: otlpTlsInputs.otlpTlsInsecureSkipVerifyInput.value,
             })
           : !isOtlpAuthSelected(otlpAuthInputs),

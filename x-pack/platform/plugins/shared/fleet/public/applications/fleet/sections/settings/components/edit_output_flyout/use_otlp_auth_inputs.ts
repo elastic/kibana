@@ -40,6 +40,7 @@ import {
   validateOtlpAzureScope,
   validateOtlpAzureTenantId,
 } from './output_form_validators';
+import type { OtlpInputs } from './use_otlp_inputs';
 
 export const OTLP_AUTH_TYPE_NONE = 'none';
 
@@ -195,6 +196,49 @@ export const getSelectedOtlpAuthHeaderName = (inputs: OtlpAuthInputs): string | 
     : OTLP_AUTHORIZATION_HEADER;
 };
 
+/** An endpoint setting of the exporter, with the label of its field. */
+export interface OtlpNamedEndpoint {
+  label: string;
+  value: string;
+}
+
+/**
+ * The endpoint settings that Azure requires to be https. The signal endpoints only apply to
+ * HTTP/Protobuf, which Azure requires too.
+ */
+export const getOtlpAzureEndpoints = (inputs: OtlpInputs): OtlpNamedEndpoint[] => [
+  {
+    label: i18n.translate('xpack.fleet.settings.editOutputFlyout.otlpAzureEndpointName', {
+      defaultMessage: 'Endpoint',
+    }),
+    value: inputs.otlpEndpointInput.value,
+  },
+  {
+    label: i18n.translate('xpack.fleet.settings.editOutputFlyout.otlpAzureTracesEndpointName', {
+      defaultMessage: 'Traces endpoint',
+    }),
+    value: inputs.otlpTracesEndpointInput.value,
+  },
+  {
+    label: i18n.translate('xpack.fleet.settings.editOutputFlyout.otlpAzureMetricsEndpointName', {
+      defaultMessage: 'Metrics endpoint',
+    }),
+    value: inputs.otlpMetricsEndpointInput.value,
+  },
+  {
+    label: i18n.translate('xpack.fleet.settings.editOutputFlyout.otlpAzureLogsEndpointName', {
+      defaultMessage: 'Logs endpoint',
+    }),
+    value: inputs.otlpLogsEndpointInput.value,
+  },
+  {
+    label: i18n.translate('xpack.fleet.settings.editOutputFlyout.otlpAzureProfilesEndpointName', {
+      defaultMessage: 'Profiles endpoint',
+    }),
+    value: inputs.otlpProfilesEndpointInput.value,
+  },
+];
+
 /**
  * Why the exporter cannot be authenticated with Azure, if it cannot: the `azure_auth` extension
  * only authenticates HTTP requests, and the bearer token must only be sent over verified TLS.
@@ -205,7 +249,7 @@ export const getOtlpAzureAuthError = ({
   insecureSkipVerify,
 }: {
   protocol: string;
-  endpoints: string[];
+  endpoints: OtlpNamedEndpoint[];
   insecureSkipVerify: boolean;
 }): string | undefined => {
   if (protocol !== otlpProtocol.HttpProtobuf) {
@@ -214,11 +258,16 @@ export const getOtlpAzureAuthError = ({
         'Azure authentication requires the HTTP/Protobuf protocol. Select HTTP/Protobuf, or another authentication type.',
     });
   }
-  // a blank signal endpoint is sent as unset
-  const setEndpoints = endpoints.map((endpoint) => endpoint.trim()).filter(Boolean);
-  if (setEndpoints.some((endpoint) => !isOtlpHttpsUrlWithHost(endpoint))) {
+  // a blank signal endpoint is sent as unset, the endpoint is required and checked on its own
+  const insecureEndpoint = endpoints.find(({ value }, index) => {
+    const endpoint = value.trim();
+    return (index === 0 || endpoint) && !isOtlpHttpsUrlWithHost(endpoint);
+  });
+  if (insecureEndpoint) {
     return i18n.translate('xpack.fleet.settings.editOutputFlyout.otlpAzureAuthHttpsError', {
-      defaultMessage: 'Azure authentication requires https:// endpoints.',
+      defaultMessage:
+        'Azure authentication requires https:// endpoints. Change the {field} to an https:// URL.',
+      values: { field: insecureEndpoint.label },
     });
   }
   if (insecureSkipVerify) {
@@ -235,7 +284,7 @@ export const getOtlpAzureAuthError = ({
  */
 export const validateOtlpAuthInputs = (
   inputs: OtlpAuthInputs,
-  exporter: { protocol: string; endpoints: string[]; insecureSkipVerify: boolean }
+  exporter: { protocol: string; endpoints: OtlpNamedEndpoint[]; insecureSkipVerify: boolean }
 ): boolean => {
   if (!isOtlpAuthSelected(inputs)) {
     return true;
