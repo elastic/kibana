@@ -9,6 +9,7 @@ import React from 'react';
 import { EuiFlexGrid, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FREEZE_KINDS } from '../../../../../common/mobile/fields';
+import type { MobileFreezeRatesResponse } from '../../../../../common/types/mobile';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { MobileSectionBody, MobileSectionFrame } from '../mobile_section';
 import { AnrRateChart } from './anr_rate_chart';
@@ -16,6 +17,7 @@ import { CrashRateChart } from './crash_rate_chart';
 import { DeviceAnrTable } from './device_anr_table';
 import { FreezeRates } from './freeze_rates';
 import { FreezesChart } from './freezes_chart';
+import { HangDurationsChart } from './hang_durations_chart';
 import type { MobileCrashRateState } from './use_mobile_crash_rate';
 import type { MobileFreezeRatesState } from './use_mobile_freeze_rates';
 import type { MobileFreezesState } from './use_mobile_freezes';
@@ -111,33 +113,49 @@ export function Stability({
         loadingLabel={FREEZE_RATES_LOADING_LABEL}
         testSubjPrefix="digitalExperienceMobileFreezeRates"
       >
-        {({ anr, hang, devices }) => {
-          const hasAndroid = anr.rate !== null;
-          if (!hasAndroid && hang.userRate === null) {
-            return null;
-          }
-          return (
-            <>
-              <FreezeRates anr={anr} hang={hang} />
-              {hasAndroid && (
-                <>
-                  <EuiSpacer size="m" />
-                  <EuiFlexGrid columns={2} gutterSize="m">
-                    <EuiFlexItem>
-                      <AnrRateChart anr={anr} />
-                    </EuiFlexItem>
-                    {devices.length > 0 && (
-                      <EuiFlexItem>
-                        <DeviceAnrTable devices={devices} />
-                      </EuiFlexItem>
-                    )}
-                  </EuiFlexGrid>
-                </>
-              )}
-            </>
-          );
-        }}
+        {(response) => <FreezeRatesContent {...response} />}
       </MobileSectionBody>
     </MobileSectionFrame>
+  );
+}
+
+/** The freeze rates, then the charts of each platform with users; nothing without any. */
+function FreezeRatesContent({
+  anr,
+  hang,
+  devices,
+  hangDurations,
+  hangThresholds,
+}: MobileFreezeRatesResponse) {
+  const hasAndroid = anr.rate !== null;
+  const hasIos = hang.userRate !== null;
+  if (!hasAndroid && !hasIos) {
+    return null;
+  }
+
+  return (
+    <>
+      <FreezeRates anr={anr} hang={hang} />
+      <EuiSpacer size="m" />
+      <EuiFlexGrid columns={2} gutterSize="m">
+        {hasAndroid && (
+          <>
+            <EuiFlexItem>
+              <AnrRateChart anr={anr} />
+            </EuiFlexItem>
+            {devices.length > 0 && (
+              <EuiFlexItem>
+                <DeviceAnrTable devices={devices} />
+              </EuiFlexItem>
+            )}
+          </>
+        )}
+        {hasIos && (
+          <EuiFlexItem>
+            <HangDurationsChart hangDurations={hangDurations} hangThresholds={hangThresholds} />
+          </EuiFlexItem>
+        )}
+      </EuiFlexGrid>
+    </>
   );
 }

@@ -15,11 +15,14 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const START = 40 * DAY;
 
-type QueryKind = 'anr' | 'hang' | 'device';
+type QueryKind = 'anr' | 'hang' | 'device' | 'duration';
 
 type Row = Record<string, unknown>;
 
 const kindOf = (query: string): QueryKind => {
+  if (query.includes('BY duration_bin')) {
+    return 'duration';
+  }
   if (query.includes('BY device_model')) {
     return 'device';
   }
@@ -50,7 +53,7 @@ const setup = (rows: Partial<Record<QueryKind, Row[]>> = {}, days = 3) => {
 const day = (index: number) => new Date(START + index * DAY).toISOString();
 
 describe('getMobileFreezeRates', () => {
-  it('has no rates and no device models without users', async () => {
+  it('has no rates and no device models without users, and every hang duration bin empty', async () => {
     const { run } = setup();
 
     expect(await run()).toEqual({
@@ -62,6 +65,47 @@ describe('getMobileFreezeRates', () => {
       },
       hang: { users: 0, sessions: 0, userRate: null, sessionRate: null },
       devices: [],
+      hangDurations: [
+        { bin: 'under_1s', hangs: 0 },
+        { bin: '1s_to_2s', hangs: 0 },
+        { bin: '2s_to_5s', hangs: 0 },
+        { bin: '5s_and_over', hangs: 0 },
+      ],
+      hangThresholds: [],
+    });
+  });
+
+  it('sums the hangs per bin across thresholds, and lists the thresholds lowest first', async () => {
+    const { run, requests } = setup({
+      duration: [
+        { duration_bin: 'under_1s', threshold: 2000, hangs: 3 },
+        { duration_bin: 'under_1s', threshold: 250, hangs: 4 },
+        { duration_bin: '5s_and_over', threshold: 250, hangs: 1 },
+        // From an SDK that doesn't report its threshold
+        { duration_bin: '2s_to_5s', threshold: null, hangs: 2 },
+      ],
+    });
+
+    const { hangDurations, hangThresholds } = await run();
+
+    expect(hangDurations).toEqual([
+      { bin: 'under_1s', hangs: 7 },
+      { bin: '1s_to_2s', hangs: 0 },
+      { bin: '2s_to_5s', hangs: 2 },
+      { bin: '5s_and_over', hangs: 1 },
+    ]);
+    expect(hangThresholds).toEqual([250, 2000]);
+    // Hangs are logs, so the traces aren't read, and Lucene skips the logs without a kind
+    const [request] = requests('duration');
+    expect(request.query).toContain('FROM logs-*.otel-* |');
+    expect(request.query).not.toContain('traces-');
+    expect(request.filter).toEqual({
+      bool: {
+        filter: [
+          expect.objectContaining({ bool: expect.anything() }),
+          { exists: { field: 'attributes.elastic.error.kind' } },
+        ],
+      },
     });
   });
 
@@ -138,15 +182,17 @@ describe('getMobileFreezeRates', () => {
   });
 
   it('reads the logs and traces of the filters at once, within the range and environment', async () => {
-    const { client, run } = setup();
+    const { client, run, requests } = setup();
 
     await run();
 
-    expect(client.esql.query).toHaveBeenCalledTimes(3);
-    client.esql.query.mock.calls.forEach(([request]) => {
+    expect(client.esql.query).toHaveBeenCalledTimes(4);
+    client.esql.query.mock.calls.forEach(([request]) =>
+      expect(request.params).toEqual([{ service_name: 'shop-mobile' }, { os_name: 'Android' }])
+    );
+    [...requests('anr'), ...requests('hang'), ...requests('device')].forEach((request) => {
       // Every user counts, not only those with a log
       expect(request.query).toContain('FROM traces-*.otel-*, logs-*.otel-* |');
-      expect(request.params).toEqual([{ service_name: 'shop-mobile' }, { os_name: 'Android' }]);
       expect(request.filter).toEqual({
         bool: {
           filter: [

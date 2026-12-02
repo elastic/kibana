@@ -6,7 +6,13 @@
  */
 
 import { mobilePanelQuery } from './filters';
-import { withAnrRates, withDeviceAnrRates, withFreezeSeries, withHangRates } from './freezes';
+import {
+  withAnrRates,
+  withDeviceAnrRates,
+  withFreezeSeries,
+  withHangDurations,
+  withHangRates,
+} from './freezes';
 
 const normalized = (text: string) => text.replace(/\s+/g, ' ');
 
@@ -85,6 +91,23 @@ describe('withHangRates', () => {
     );
     expect(query).toContain(
       'sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL)))'
+    );
+  });
+});
+
+describe('withHangDurations', () => {
+  const printedHangDurations = () =>
+    normalized(withHangDurations(mobilePanelQuery({ serviceName: 'shop-mobile' })).print('basic'));
+
+  it('keeps the hangs with a duration, read as a number', () => {
+    expect(printedHangDurations()).toContain(
+      '| WHERE TO_STRING(`attributes.elastic.error.kind`) == "hang" | EVAL duration_ms = TO_DOUBLE(`attributes.elastic.error.duration`) | WHERE duration_ms >= 0 |'
+    );
+  });
+
+  it('counts the hangs per duration bin and threshold', () => {
+    expect(printedHangDurations()).toContain(
+      '| STATS hangs = COUNT(*) BY duration_bin = CASE(duration_ms < 1000, "under_1s", duration_ms < 2000, "1s_to_2s", duration_ms < 5000, "2s_to_5s", "5s_and_over"), threshold = TO_DOUBLE(`attributes.elastic.error.threshold`) | LIMIT 10000'
     );
   });
 });

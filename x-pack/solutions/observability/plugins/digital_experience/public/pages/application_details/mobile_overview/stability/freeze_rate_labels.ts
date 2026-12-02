@@ -68,3 +68,12 @@ export const HANG_SESSIONS_DESCRIPTION = i18n.translate(
     values: { note: HANG_THRESHOLD_NOTE },
   }
 );
+
+export const HANG_DURATIONS_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.freezeRates.hangDurationsDescription',
+  {
+    defaultMessage:
+      'How long the main thread was blocked, for the hangs whose duration EDOT iOS reports. {note}',
+    values: { note: HANG_THRESHOLD_NOTE },
+  }
+);

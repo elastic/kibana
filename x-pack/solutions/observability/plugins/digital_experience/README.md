@@ -273,8 +273,12 @@ on serverless and stateful.
   enough data" below 20 users. For iOS, the shares of **users and sessions with a hang** over the
   range (sessions case-insensitive, as the crash rate's), with no reference line: Apple publishes
   none, and how many hangs EDOT iOS reports depends on the threshold the app configures. A
-  platform without users has no tiles; without either, the panel is left out. Hang durations and
-  grouping by stack trace are still to come in rum-dev#67's milestone 2.
+  platform without users has no tiles; without either, the panel is left out. With iOS users, the
+  **hang durations** chart bins the hangs that carry `attributes.elastic.error.duration` (under 1
+  s, 1 to 2 s, 2 to 5 s, 5 s and over), from the logs only, and its tooltip lists the
+  `elastic.error.threshold` values they were reported with, as a lower threshold reports more,
+  shorter hangs. Both attributes are proposed to the SDKs and read with `TO_DOUBLE`. Grouping by
+  stack trace is still to come in rum-dev#67's milestone 2.
 
 ## Pages
 

@@ -76,6 +76,9 @@ interface MobileDocument {
   freeze?: 'anr' | 'hang';
   /** Of an ANR, `elastic.error.user_perceived`; none unless set. */
   userPerceived?: boolean;
+  /** Of a freeze, `elastic.error.duration` and `elastic.error.threshold`; none unless set. */
+  freezeDurationMs?: number;
+  freezeThresholdMs?: number;
   /** The resource `device.model.identifier`; none unless set. */
   deviceModel?: string;
   /** A span in the traces index; a log event otherwise. */
@@ -183,7 +186,8 @@ export const FREEZE_ENVIRONMENT = 'staging';
  * The freezes of `MOBILE_APPS.freezesMobile`: an ANR on Android and a hang on iOS at `TIMESTAMP`,
  * a second ANR 20 seconds later in the same bucket, in the background, and an ANR the user saw at
  * `LATER_TIMESTAMP` on `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`. The first ANR doesn't say
- * whether the user saw it. A handled exception of the same app is no freeze.
+ * whether the user saw it; the hang lasted 1.5 s past a 250 ms threshold. A handled exception of
+ * the same app is no freeze.
  */
 const FREEZES: Array<{
   freeze: 'anr' | 'hang';
@@ -192,6 +196,8 @@ const FREEZES: Array<{
   version?: string;
   environment?: string;
   userPerceived?: boolean;
+  freezeDurationMs?: number;
+  freezeThresholdMs?: number;
 }> = [
   { freeze: 'anr', sessionId: 'freeze-a-1' },
   {
@@ -200,7 +206,7 @@ const FREEZES: Array<{
     timestamp: SECOND_ANR_TIMESTAMP,
     userPerceived: false,
   },
-  { freeze: 'hang', sessionId: 'FREEZE-I-1' },
+  { freeze: 'hang', sessionId: 'FREEZE-I-1', freezeDurationMs: 1500, freezeThresholdMs: 250 },
   {
     freeze: 'anr',
     sessionId: 'freeze-a-3',
@@ -523,6 +529,12 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
             'elastic.error.kind': doc.freeze,
             ...(doc.userPerceived !== undefined
               ? { 'elastic.error.user_perceived': doc.userPerceived }
+              : {}),
+            ...(doc.freezeDurationMs !== undefined
+              ? { 'elastic.error.duration': doc.freezeDurationMs }
+              : {}),
+            ...(doc.freezeThresholdMs !== undefined
+              ? { 'elastic.error.threshold': doc.freezeThresholdMs }
               : {}),
           }
         : {}),

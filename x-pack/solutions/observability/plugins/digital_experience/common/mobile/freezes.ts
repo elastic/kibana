@@ -43,6 +43,24 @@ export const MIN_DEVICE_USERS = 20;
 /** How many device models the device table lists, the most users first. */
 export const TOP_DEVICE_MODELS = 10;
 
+/** The hang duration bins that end, shortest first, each up to `endMs`. */
+const BOUNDED_HANG_BINS = [
+  { bin: 'under_1s', endMs: 1_000 },
+  { bin: '1s_to_2s', endMs: 2_000 },
+  { bin: '2s_to_5s', endMs: 5_000 },
+] as const;
+
+/** The bin of the hangs longer than every bounded bin. */
+const LONGEST_HANG_BIN = '5s_and_over';
+
+export type HangDurationBin = (typeof BOUNDED_HANG_BINS)[number]['bin'] | typeof LONGEST_HANG_BIN;
+
+/** Every hang duration bin, shortest first. */
+export const HANG_DURATION_BINS: readonly HangDurationBin[] = [
+  ...BOUNDED_HANG_BINS.map(({ bin }) => bin),
+  LONGEST_HANG_BIN,
+];
+
 /**
  * The kind of a document, read as a string, as any other stream can map `elastic.error.kind` as
  * another type, and ES|QL rejects the whole query on a field mapped as two types unless converted.
@@ -144,6 +162,30 @@ export const withDeviceAnrRates = (query: ComposerQuery): ComposerQuery => {
     .pipe`LIMIT ${TOP_DEVICE_MODELS}`;
 };
 
+/** The bin of a duration in milliseconds: the first bounded bin it's shorter than, or the longest. */
+const durationBinOf = (durationMs: ESQLColumn): ESQLFunction =>
+  Builder.expression.func.call('CASE', [
+    ...BOUNDED_HANG_BINS.flatMap(({ bin, endMs }) => [
+      esql.exp`${durationMs} < ${endMs}`,
+      Builder.expression.literal.string(bin),
+    ]),
+    Builder.expression.literal.string(LONGEST_HANG_BIN),
+  ]);
+
+/**
+ * How many hangs that report their duration fall in each bin, per hang threshold. The duration and
+ * threshold are read with `TO_DOUBLE`, as any stream can map them as another type.
+ */
+export const withHangDurations = (query: ComposerQuery): ComposerQuery => {
+  const durationMs = resultColumn('durationMs');
+  return query.pipe`WHERE ${isFreezeOfKind(FREEZE_KINDS.hang)}`
+    .pipe`EVAL ${durationMs} = TO_DOUBLE(${mobileColumn('errorDuration')})`
+    .pipe`WHERE ${durationMs} >= 0`.pipe`STATS ${resultColumn('hangs')} = COUNT(*)
+      BY ${resultColumn('durationBin')} = ${durationBinOf(durationMs)},
+        ${resultColumn('threshold')} = TO_DOUBLE(${mobileColumn('errorThreshold')})`
+    .pipe`LIMIT ${MAX_SERIES_ROWS}`;
+};
+
 export interface FreezeSeriesRow {
   [RESULT_COLUMNS.bucket]: string;
   [RESULT_COLUMNS.kind]: FreezeKind;
@@ -168,4 +210,11 @@ export interface DeviceAnrRateRow {
   [RESULT_COLUMNS.deviceModel]: string;
   [RESULT_COLUMNS.users]: number;
   [RESULT_COLUMNS.anrUsers]: number;
+}
+
+export interface HangDurationRow {
+  [RESULT_COLUMNS.durationBin]: HangDurationBin;
+  /** Null for hangs from an SDK that doesn't report its threshold. */
+  [RESULT_COLUMNS.threshold]?: number | null;
+  [RESULT_COLUMNS.hangs]: number;
 }

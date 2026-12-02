@@ -69,6 +69,10 @@ export const MOBILE_FIELDS = {
   exceptionFingerprint: attributeField('elastic.error.grouping_key'),
   /** `anr` on an EDOT Android ANR, `hang` on an EDOT iOS hang; see `FREEZE_KINDS`. */
   errorKind: attributeField('elastic.error.kind'),
+  /** Of a freeze, in milliseconds: how long the main thread was blocked. Proposed to the SDKs. */
+  errorDuration: attributeField('elastic.error.duration'),
+  /** Of a freeze, in milliseconds: how long a block takes for the SDK to report it. Proposed. */
+  errorThreshold: attributeField('elastic.error.threshold'),
   /** Of an ANR: false when the user couldn't see it, e.g. in a broadcast receiver. Proposed. */
   errorUserPerceived: attributeField('elastic.error.user_perceived'),
   eventName: OTEL_EVENT_NAME,
@@ -176,6 +180,9 @@ export const RESULT_COLUMNS = {
   anrUsers: 'anr_users',
   hangUsers: 'hang_users',
   hangSessions: 'hang_sessions',
+  durationBin: 'duration_bin',
+  threshold: 'threshold',
+  hangs: 'hangs',
 } as const;
 
 /** The `elastic.error.kind` values of a freeze: an ANR on Android, a hang on iOS. */

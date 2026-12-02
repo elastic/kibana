@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { HangDurationBin } from '../mobile/freezes';
 import type { FacetBucket, SessionTimelineEvent } from '../sessions';
 import type { ComparedValue, HistogramBuckets, MobilePlatform } from './applications';
 
@@ -157,6 +158,10 @@ export interface MobileFreezeRatesResponse {
   };
   /** The Android device models with the most users, the most first. */
   devices: MobileDeviceAnrRate[];
+  /** The hangs that report their duration, per `HANG_DURATION_BINS` bin, every bin included. */
+  hangDurations: Array<{ bin: HangDurationBin; hangs: number }>;
+  /** The hang thresholds the SDKs reported, in milliseconds, lowest first. */
+  hangThresholds: number[];
 }
 
 /** The KPI row of a mobile application's page, each value against the previous period. */

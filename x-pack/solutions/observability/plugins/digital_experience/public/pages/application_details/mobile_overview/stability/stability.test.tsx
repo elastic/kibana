@@ -20,6 +20,7 @@ import { CrashRateChart } from './crash_rate_chart';
 import { DeviceAnrTable } from './device_anr_table';
 import { FreezeRates } from './freeze_rates';
 import { FreezesChart } from './freezes_chart';
+import { HangDurationsChart } from './hang_durations_chart';
 import { Stability } from './stability';
 import type { MobileCrashRateState } from './use_mobile_crash_rate';
 import type { MobileFreezeRatesState } from './use_mobile_freeze_rates';
@@ -39,6 +40,11 @@ jest.mock('./anr_rate_chart', () => ({
 }));
 jest.mock('./device_anr_table', () => ({
   DeviceAnrTable: jest.fn(() => <div data-test-subj="digitalExperienceMobileDeviceAnrTable" />),
+}));
+jest.mock('./hang_durations_chart', () => ({
+  HangDurationsChart: jest.fn(() => (
+    <div data-test-subj="digitalExperienceMobileHangDurationsChart" />
+  )),
 }));
 jest.mock('../../../../hooks/use_time_range');
 
@@ -64,6 +70,13 @@ const FREEZE_RATES: MobileFreezeRatesResponse = {
   },
   hang: { users: 200, sessions: 1000, userRate: 0.1, sessionRate: 0.05 },
   devices: [{ model: 'Pixel 8', users: 1000, anrUsers: 2, rate: 0.002 }],
+  hangDurations: [
+    { bin: 'under_1s', hangs: 3 },
+    { bin: '1s_to_2s', hangs: 1 },
+    { bin: '2s_to_5s', hangs: 0 },
+    { bin: '5s_and_over', hangs: 0 },
+  ],
+  hangThresholds: [250],
 };
 
 const NO_ANR = { ...FREEZE_RATES.anr, points: [], rate: null };
@@ -196,6 +209,22 @@ describe('Stability', () => {
     expect(crashRateRefresh).not.toHaveBeenCalled();
   });
 
+  it('shows the hang durations with the thresholds they were reported with', () => {
+    renderSection({});
+
+    expect(jest.mocked(HangDurationsChart).mock.calls[0][0]).toEqual({
+      hangDurations: FREEZE_RATES.hangDurations,
+      hangThresholds: FREEZE_RATES.hangThresholds,
+    });
+  });
+
+  it('leaves out the hang durations without iOS users', () => {
+    renderSection({ freezeRatesState: { freezeRates: { ...FREEZE_RATES, hang: NO_HANG } } });
+
+    expect(AnrRateChart).toHaveBeenCalled();
+    expect(HangDurationsChart).not.toHaveBeenCalled();
+  });
+
   it("shows the freeze rates, Android's daily chart and its device models", () => {
     renderSection({});
 
@@ -231,7 +260,9 @@ describe('Stability', () => {
 
   it('leaves out the freeze rates without Android nor iOS users', () => {
     renderSection({
-      freezeRatesState: { freezeRates: { anr: NO_ANR, hang: NO_HANG, devices: [] } },
+      freezeRatesState: {
+        freezeRates: { ...FREEZE_RATES, anr: NO_ANR, hang: NO_HANG, devices: [] },
+      },
     });
 
     expect(FreezeRates).not.toHaveBeenCalled();

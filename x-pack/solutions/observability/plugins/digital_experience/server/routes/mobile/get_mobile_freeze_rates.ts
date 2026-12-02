@@ -5,20 +5,26 @@
  * 2.0.
  */
 
+import { sortBy, sumBy, uniq } from 'lodash';
 import { shareOf } from '../../../common/mobile/crash_rate';
-import { RESULT_COLUMNS } from '../../../common/mobile/fields';
+import { mobileDocuments } from '../../../common/mobile/documents';
+import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { mobilePanelQuery } from '../../../common/mobile/filters';
 import {
   ANR_RATE_INTERVAL,
+  HANG_DURATION_BINS,
   MIN_DAILY_ANR_RANGE_MS,
   MIN_DEVICE_USERS,
   withAnrRates,
   withDeviceAnrRates,
+  withHangDurations,
   withHangRates,
   type AnrRateRow,
   type DeviceAnrRateRow,
+  type HangDurationRow,
   type HangRateRow,
 } from '../../../common/mobile/freezes';
+import { OTEL_LOGS_INDEX } from '../../../common/otel_data';
 import type {
   MobileAnrRatePoint,
   MobileDeviceAnrRate,
@@ -82,10 +88,24 @@ const toDeviceAnrRate = (row: DeviceAnrRateRow): MobileDeviceAnrRate => {
   };
 };
 
+/** The hangs per duration bin, summed across thresholds, and the thresholds reported, lowest first. */
+const toHangDurations = (
+  rows: readonly HangDurationRow[]
+): Pick<MobileFreezeRatesResponse, 'hangDurations' | 'hangThresholds'> => ({
+  hangDurations: HANG_DURATION_BINS.map((bin) => ({
+    bin,
+    hangs: sumBy(
+      rows.filter((row) => row[RESULT_COLUMNS.durationBin] === bin),
+      RESULT_COLUMNS.hangs
+    ),
+  })),
+  hangThresholds: sortBy(uniq(rows.flatMap((row) => row[RESULT_COLUMNS.threshold] ?? []))),
+});
+
 /**
  * The freeze rates of an application: the Android user-perceived ANR rate, daily or over the range,
- * and that of its device models with the most users, and the iOS shares of users and sessions with
- * a hang.
+ * and that of its device models with the most users; the iOS shares of users and sessions with a
+ * hang, and how long the hangs lasted.
  */
 export const getMobileFreezeRates = async ({
   esClient,
@@ -97,7 +117,7 @@ export const getMobileFreezeRates = async ({
 }: MobileSeriesSearch): Promise<MobileFreezeRatesResponse> => {
   const isDaily = end - start >= MIN_DAILY_ANR_RANGE_MS;
   const filter = timeFilter(start, end, environment);
-  const [anrRows, hangRows, deviceRows] = await Promise.all([
+  const [anrRows, hangRows, deviceRows, durationRows] = await Promise.all([
     runEsql<AnrRateRow>(
       esClient,
       'get_mobile_anr_rates',
@@ -117,6 +137,15 @@ export const getMobileFreezeRates = async ({
       withDeviceAnrRates(mobilePanelQuery(filters)),
       filter
     ),
+    runEsql<HangDurationRow>(
+      esClient,
+      'get_mobile_hang_durations',
+      withHangDurations(
+        mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }))
+      ),
+      // Hangs are logs with a kind, as the freezes route reads them
+      { bool: { filter: [filter, { exists: { field: MOBILE_FIELDS.errorKind } }] } }
+    ),
   ]);
   return {
     anr: {
@@ -125,5 +154,6 @@ export const getMobileFreezeRates = async ({
     },
     hang: toHangRates(hangRows[0]),
     devices: deviceRows.map(toDeviceAnrRate),
+    ...toHangDurations(durationRows),
   };
 };

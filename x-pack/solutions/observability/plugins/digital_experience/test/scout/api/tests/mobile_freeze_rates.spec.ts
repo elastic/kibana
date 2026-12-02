@@ -75,6 +75,24 @@ apiTest.describe(
       }
     );
 
+    apiTest(
+      'bins the hangs by duration, with the thresholds they were reported with',
+      async ({ apiClient }) => {
+        const { hangDurations, hangThresholds } = await getRates(
+          apiClient,
+          MOBILE_APPS.freezesMobile
+        );
+
+        expect(hangDurations).toStrictEqual([
+          { bin: 'under_1s', hangs: 0 },
+          { bin: '1s_to_2s', hangs: 1 },
+          { bin: '2s_to_5s', hangs: 0 },
+          { bin: '5s_and_over', hangs: 0 },
+        ]);
+        expect(hangThresholds).toStrictEqual([250]);
+      }
+    );
+
     apiTest('respects the OS filter, each platform with its own rates', async ({ apiClient }) => {
       const android = await getRates(apiClient, MOBILE_APPS.freezesMobile, { osName: 'Android' });
       const ios = await getRates(apiClient, MOBILE_APPS.freezesMobile, { osName: 'iOS' });
