@@ -92,8 +92,18 @@ describe('loopInputExecutions', () => {
     expect(selectedStepIds(nestedStack(), loopRead({ item: true }))).toEqual(['iteration-1']);
   });
 
-  it('loads the closest foreach input for foreach.items', () => {
-    expect(selectedStepIds(nestedStack(), loopRead({ items: true }))).toEqual(['inner']);
+  it('loads the inner list and the outer item for foreach.items', () => {
+    expect(selectedStepIds(nestedStack(), loopRead({ items: true }))).toEqual([
+      'inner',
+      'iteration-0',
+    ]);
+  });
+
+  it('loads the named loop list and each enclosing item', () => {
+    expect(selectedStepIds(nestedStack(), loopRead({ itemsSteps: new Set(['inner']) }))).toEqual([
+      'inner',
+      'iteration-0',
+    ]);
   });
 
   it('loads the named loop iteration for steps.<id>.item', () => {

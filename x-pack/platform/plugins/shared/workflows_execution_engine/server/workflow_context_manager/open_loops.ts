@@ -62,7 +62,8 @@ export function openLoops(
 /**
  * Step executions whose input must be loaded for these loop reads.
  * `foreach.item` is the closest iteration input. `foreach.items` is the closest
- * foreach input. A named step loads that loop. A failed scan loads every open loop.
+ * foreach input plus each enclosing loop's item. A named step loads that loop.
+ * A failed scan loads every open loop.
  */
 export function loopInputExecutions(
   stackFrames: readonly StackFrame[],
@@ -131,7 +132,7 @@ function selectLoopInputs(
     selected.push(...itemInputs(closest, loops));
   }
   if (closest && flag(nodeRefs, conditionRefs, 'items')) {
-    selected.push(closest.step);
+    selected.push(...listInputs(closest, loops));
   }
   for (const stepId of unionSteps(nodeRefs.foreach.itemSteps, conditionRefs?.foreach.itemSteps)) {
     const loop = loops.find((candidate) => candidate.step.stepId === stepId);
@@ -142,7 +143,7 @@ function selectLoopInputs(
   for (const stepId of unionSteps(nodeRefs.foreach.itemsSteps, conditionRefs?.foreach.itemsSteps)) {
     const loop = loops.find((candidate) => candidate.step.stepId === stepId);
     if (loop) {
-      selected.push(loop.step);
+      selected.push(...listInputs(loop, loops));
     }
   }
   return selected;
@@ -160,4 +161,15 @@ function itemInputs(closest: OpenLoop, loops: readonly OpenLoop[]): StepExecutio
     return [itemExecution(closest)];
   }
   return loops.map((loop) => loop.step);
+}
+
+/**
+ * A loop's list document, plus each enclosing loop's item.
+ * A legacy inner foreach stored only `foreach: '{{ foreach.item }}'`.
+ * Rebuilding that list needs the outer item, which is built first.
+ */
+function listInputs(loop: OpenLoop, loops: readonly OpenLoop[]): StepExecutionMetadata[] {
+  const index = loops.indexOf(loop);
+  const enclosing = index < 0 ? [] : loops.slice(index + 1);
+  return [loop.step, ...enclosing.map((outer) => itemExecution(outer))];
 }
