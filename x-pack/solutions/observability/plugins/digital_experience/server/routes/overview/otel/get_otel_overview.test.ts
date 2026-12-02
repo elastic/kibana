@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { getOtelOverview } from './get_otel_overview';
 
 // A vital whose first `good` samples are good and the rest poor, none between the thresholds.
@@ -43,6 +43,8 @@ const trendBucket = (
 ) => ({
   key: timestamp,
   doc_count: pageLoads,
+  // Sessions recorded in full: a page load stands for one.
+  weight: { value: pageLoads },
   loadTime: {
     values: loadTimePercentileMs === null ? [] : [{ key: 75, value: loadTimePercentileMs }],
   },
@@ -63,6 +65,7 @@ const logsAggregations = ({
   inEnvironment: {
     pageLoads: {
       doc_count: pageLoads,
+      weight: { value: pageLoads },
       loadTime: {
         values: loadTimePercentileMs === null ? [] : [{ key: 75, value: loadTimePercentileMs }],
       },
@@ -163,6 +166,34 @@ describe('getOtelOverview', () => {
     expect(overview.trend.reduce((total, { pageLoads }) => total + pageLoads, 0)).toBe(
       overview.pageLoads.count
     );
+  });
+
+  it('counts the page loads as the sessions they come from stand for, in the total and each bucket', async () => {
+    const esClient = setup({
+      logs: {
+        ...logsAggregations({ pageLoads: 5 }),
+        inEnvironment: {
+          ...logsAggregations({ pageLoads: 5 }).inEnvironment,
+          pageLoads: {
+            // 5 page loads of sessions recorded at 10%, 25 at 50%: 5 * 10 + 25 * 2 weights.
+            doc_count: 30,
+            weight: { value: 100.2 },
+            loadTime: { values: [{ key: 75, value: 1800 }] },
+            trend: {
+              buckets: [
+                { key: 1000, doc_count: 3, weight: { value: 30 }, loadTime: { values: [] } },
+                { key: 2000, doc_count: 27, weight: { value: 70.2 }, loadTime: { values: [] } },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const { overview } = await getOtelOverview({ esClient, ...PARAMS });
+
+    expect(overview.pageLoads.count).toBe(100);
+    expect(overview.trend.map(({ pageLoads }) => pageLoads)).toEqual([30, 70]);
   });
 
   it('returns empty data, not measured zeros, when the indices hold nothing', async () => {

@@ -10,11 +10,13 @@ import type { KibanaRequest } from '@kbn/core/server';
 import { elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import type { RecallJsonResponse } from '@kbn/context-engine-common';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { CheckPrivilegesPayload } from '@kbn/security-plugin/server';
+import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import { apiPrivileges } from '../../common/features';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { AiIndexThrottledError } from '../ai_indices/errors';
@@ -64,6 +66,7 @@ describe('recall client', () => {
     [GetAiIndexDataReadServiceParams]
   >;
   let recallService: jest.Mocked<RecallService>;
+  let spaces: ReturnType<typeof spacesMock.createStart> | undefined;
   let request: KibanaRequest;
 
   const recall = (input: Partial<RecallInput> = {}) => {
@@ -90,6 +93,7 @@ describe('recall client', () => {
         checkPrivilegesDynamicallyWithRequest: jest.fn(() => checkPrivileges),
         actions: { api: { get: actionOf } },
       },
+      spaces,
       recallService,
       getAiIndexDataReadService,
     } as unknown as RecallClientDeps;
@@ -128,6 +132,7 @@ describe('recall client', () => {
     getAiIndexDataReadService = jest.fn((_params: GetAiIndexDataReadServiceParams) => readService);
     recallService = { recall: jest.fn() };
     recallService.recall.mockResolvedValue(recalled);
+    spaces = undefined;
     request = httpServerMock.createKibanaRequest();
   });
 
@@ -304,10 +309,23 @@ describe('recall client', () => {
       expect(asScoped).toHaveBeenCalledWith(request);
       expect(getAiIndexDataReadService).toHaveBeenCalledWith({ esClient, request });
       expect(recallService.recall).toHaveBeenCalledWith(
-        { aiIndexDataReadService: readService },
+        { aiIndexDataReadService: readService, spaceId: 'default' },
         { query: 'Why is checkout slow?', user_id: 'jdoe', include: ['ai_index:*'] }
       );
       expect(response).toBe(recalled);
+    });
+
+    it('recalls in the request space', async () => {
+      spaces = spacesMock.createStart();
+      spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
+
+      await recall({ include: ['session_memory'] });
+
+      expect(spaces.spacesService.getSpaceId).toHaveBeenCalledWith(request);
+      expect(recallService.recall).toHaveBeenCalledWith(
+        { aiIndexDataReadService: readService, spaceId: 'marketing' },
+        { query: 'Why is checkout slow?', user_id: 'jdoe', include: ['session_memory'] }
+      );
     });
 
     it('passes the session ids and token budget to the service', async () => {

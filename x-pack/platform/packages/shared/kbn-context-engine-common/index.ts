@@ -12,6 +12,7 @@ export type {
   RecallIncludeEntry,
   RecallRequest,
   AiIndexRecallResult,
+  SessionMemoryRecallResult,
   RecallResult,
   RecallJsonResponse,
 } from './recall';
