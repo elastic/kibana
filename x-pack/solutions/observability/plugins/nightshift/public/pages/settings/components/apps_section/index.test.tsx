@@ -12,20 +12,20 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { SlackChannelBinding } from '@kbn/significant-events-plugin/common';
 import {
   useAvailableChannels,
-  useRelayAppBindings,
   useBindChannel,
   useUnbindChannel,
+  useUnbindChannels,
 } from '../../../../data/relay_apps/use_relay_app_bindings';
 
 // Mock the hooks that depend on Kibana context — keep the component under test
 // isolated so we can drive its UI purely through controlled bindings.
 jest.mock('../../../../data/relay_apps/use_relay_app_bindings', () => ({
   ...jest.requireActual('../../../../data/relay_apps/use_relay_app_bindings'),
-  useRelayAppBindings: jest.fn(),
   useAvailableChannels: jest.fn(),
   useAllRelayAppBindings: () => mockUseAllRelayAppBindings(),
   useBindChannel: jest.fn(),
   useUnbindChannel: jest.fn(),
+  useUnbindChannels: jest.fn(),
 }));
 const mockUseFetchAutomations = jest.fn();
 const mockUseAllRelayAppBindings = jest.fn();
@@ -42,14 +42,12 @@ jest.mock('./use_relay_app_connection', () => ({
   RELAY_APP_CONNECTION_STATUS_QUERY_KEY: ['relayAppConnectionStatus'],
 }));
 
-const mockUseRelayAppBindings = useRelayAppBindings as jest.MockedFunction<
-  typeof useRelayAppBindings
->;
 const mockUseAvailableChannels = useAvailableChannels as jest.MockedFunction<
   typeof useAvailableChannels
 >;
 const mockUseBindChannel = useBindChannel as jest.MockedFunction<typeof useBindChannel>;
 const mockUseUnbindChannel = useUnbindChannel as jest.MockedFunction<typeof useUnbindChannel>;
+const mockUseUnbindChannels = useUnbindChannels as jest.MockedFunction<typeof useUnbindChannels>;
 
 // SlackChannelsSection pulls the connection state and the bindings together.
 // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
@@ -57,6 +55,7 @@ const { SlackChannelsSection } = require('.');
 
 const bindChannel = jest.fn().mockResolvedValue(undefined);
 const unbindChannel = jest.fn().mockResolvedValue(undefined);
+const unbindChannels = jest.fn().mockResolvedValue([]);
 
 const connected = () => ({
   isLoading: false,
@@ -71,12 +70,12 @@ const connected = () => ({
   disconnect: mockDisconnectWorkspace,
 });
 
-function makeBindings(bindings: SlackChannelBinding[], nextCursor?: string) {
-  mockUseRelayAppBindings.mockReturnValue({
+function makeBindings(bindings: SlackChannelBinding[]) {
+  mockUseAllRelayAppBindings.mockReturnValue({
     bindings,
     isLoading: false,
-    isFetching: false,
-    nextCursor,
+    isError: false,
+    isComplete: true,
   });
   mockUseBindChannel.mockReturnValue({
     bind: bindChannel,
@@ -84,19 +83,22 @@ function makeBindings(bindings: SlackChannelBinding[], nextCursor?: string) {
     clearFailure: jest.fn(),
   });
   mockUseUnbindChannel.mockReturnValue({ unbind: unbindChannel, isLoading: false });
+  mockUseUnbindChannels.mockReturnValue({ unbindAll: unbindChannels, isLoading: false });
 }
 
 function setup(canEdit = true) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const ui = () => (
     <I18nProvider>
       <QueryClientProvider client={queryClient}>
         <SlackChannelsSection canEdit={canEdit} />
       </QueryClientProvider>
     </I18nProvider>
   );
+  const view = render(ui());
+  return { ...view, rerenderSection: () => view.rerender(ui()) };
 }
 
 const openWorkspaceDisconnect = async () => {
@@ -126,7 +128,6 @@ describe('SlackChannelsSection', () => {
     });
     mockUseRelayAppConnection.mockReturnValue(connected());
     mockUseFetchAutomations.mockReturnValue({ data: undefined });
-    mockUseAllRelayAppBindings.mockReturnValue({ bindings: [], isError: false, isComplete: true });
     makeBindings([]);
   });
 
@@ -373,6 +374,8 @@ describe('SlackChannelsSection', () => {
 
     fireEvent.change(input, { target: { value: '#nomatch' } });
     expect(bindBtn).toBeDisabled();
+    expect(screen.getByText(/Enter a channel ID such as/)).toBeInTheDocument();
+    expect(screen.queryByText(/Lists public channels/)).not.toBeInTheDocument();
   });
 
   it('does not flag a name search that matches an available channel', async () => {
@@ -496,9 +499,12 @@ describe('SlackChannelsSection', () => {
     expect(screen.queryByTestId('streamsSlackAppAffectedAutomations')).not.toBeInTheDocument();
   });
 
-  it('does not claim that no channels are connected when the channel list failed to load', async () => {
+  it('keeps Connect channels and does not claim no channels when the channel list failed to load', async () => {
     mockUseAllRelayAppBindings.mockReturnValue({ bindings: [], isError: true, isComplete: true });
     setup();
+
+    expect(await screen.findByTestId('streamsSlackAppBindingsError')).toBeInTheDocument();
+    expect(screen.getByTestId('streamsSlackAppOpenConnectChannelButton')).toBeEnabled();
 
     await openWorkspaceDisconnect();
 
@@ -618,31 +624,121 @@ describe('SlackChannelsSection', () => {
     expect(screen.getByText('C002')).toBeInTheDocument();
   });
 
-  it('hides pagination controls when there is a single page', async () => {
-    makeBindings([{ channel: 'C001', status: 'bound_to_self' }] /* no nextCursor */);
+  it('shows Connect channels only in the empty state when no channels are connected', async () => {
+    setup();
+
+    expect(await screen.findByTestId('streamsSlackAppNoChannels')).toBeInTheDocument();
+    expect(screen.getAllByTestId('streamsSlackAppOpenConnectChannelButton')).toHaveLength(1);
+  });
+
+  it('pages 8 channels at a time and searches past 5, showing how many match', async () => {
+    makeBindings(
+      Array.from({ length: 12 }, (_, index) => ({
+        channel: `C${String(index + 1).padStart(3, '0')}`,
+        displayName: `chan-${String(index + 1).padStart(2, '0')}`,
+        status: 'bound_to_self' as const,
+      }))
+    );
+    setup();
+
+    expect(await screen.findAllByTestId('streamsSlackAppUnbindChannelButton')).toHaveLength(8);
+
+    fireEvent.click(screen.getByTestId('pagination-button-next'));
+    expect(screen.getAllByTestId('streamsSlackAppUnbindChannelButton')).toHaveLength(4);
+    expect(screen.getByText('#chan-09')).toBeInTheDocument();
+
+    const search = screen.getByTestId('streamsSlackAppChannelsSearch');
+    fireEvent.change(search, { target: { value: '#chan-1' } });
+
+    expect(screen.getAllByTestId('streamsSlackAppUnbindChannelButton')).toHaveLength(3);
+    expect(screen.getByText('3 of 12')).toBeInTheDocument();
+
+    // Selecting a filtered row keeps the active search visible next to the bulk bar.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select row 1' }));
+    expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('1 selected');
+    expect(screen.getByTestId('streamsSlackAppChannelsSearch')).toHaveValue('#chan-1');
+  });
+
+  it('hides search with 5 or fewer channels', async () => {
+    makeBindings([{ channel: 'C001', status: 'bound_to_self' }]);
     setup();
 
     await screen.findByText('C001');
-    expect(screen.queryByTestId('streamsSlackAppChannelsNextPage')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('streamsSlackAppChannelsPreviousPage')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('streamsSlackAppChannelsSearch')).not.toBeInTheDocument();
   });
 
-  it('shows pagination controls and steps forward using the relay cursor', async () => {
-    makeBindings([{ channel: 'C001', status: 'bound_to_self' }], 'cursor-2');
+  it('disconnects the selected channels from the bulk bar and keeps failures selected', async () => {
+    unbindChannels.mockResolvedValueOnce(['C002']);
+    makeBindings([
+      { channel: 'C001', displayName: 'alerts', status: 'bound_to_self' },
+      { channel: 'C002', displayName: 'oncall', status: 'bound_to_self' },
+      { channel: 'G003', visibility: 'private', status: 'bound_to_self' },
+    ]);
     setup();
 
-    const next = await screen.findByTestId('streamsSlackAppChannelsNextPage');
-    expect(screen.getByTestId('streamsSlackAppChannelsPageLabel')).toHaveTextContent('Page 1');
-    expect(screen.getByTestId('streamsSlackAppChannelsPreviousPage')).toBeDisabled();
-    expect(next).toBeEnabled();
+    const alerts = await screen.findByRole('checkbox', { name: 'Select row 1' });
+    // Stricter than click telemetry on purpose: no channel ID or name in any attribute of the
+    // checkbox or its ancestors, including ones the collector drops (title, value, href).
+    for (const checkbox of screen.getAllByRole('checkbox')) {
+      const attributes: string[] = [];
+      for (let node: Element | null = checkbox; node; node = node.parentElement) {
+        for (const { name, value } of Array.from(node.attributes))
+          attributes.push(`${name}=${value}`);
+      }
+      expect(attributes.join('\n')).not.toMatch(/C001|C002|G003|alerts|oncall/);
+    }
+    fireEvent.click(alerts);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select row 2' }));
+    expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('2 selected');
 
-    fireEvent.click(next);
+    fireEvent.click(screen.getByTestId('streamsSlackAppBulkDisconnectButton'));
+    const list = await screen.findByTestId('streamsSlackAppBulkDisconnectList');
+    expect(list).toHaveTextContent('#alerts');
+    expect(list).toHaveTextContent('#oncall');
+    expect(list).not.toHaveTextContent('G003');
 
+    const modal = screen.getByTestId('streamsSlackAppBulkDisconnectModal');
+    fireEvent.click(within(modal).getByRole('button', { name: /^disconnect channels$/i }));
+    await waitFor(() => expect(unbindChannels).toHaveBeenCalledWith(['C001', 'C002']));
     await waitFor(() =>
-      expect(screen.getByTestId('streamsSlackAppChannelsPageLabel')).toHaveTextContent('Page 2')
+      expect(screen.queryByTestId('streamsSlackAppBulkDisconnectModal')).not.toBeInTheDocument()
     );
-    expect(screen.getByTestId('streamsSlackAppChannelsPreviousPage')).toBeEnabled();
-    // The next page is fetched with the cursor returned by the previous page.
-    expect(mockUseRelayAppBindings).toHaveBeenLastCalledWith(true, 'cursor-2');
+    expect(screen.getByTestId('streamsSlackAppChannelsBulkBar')).toHaveTextContent('1 selected');
+    expect(screen.getByRole('checkbox', { name: 'Select row 2' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Select row 1' })).not.toBeChecked();
+  });
+
+  it('keeps an open disconnect confirmation on its channel when an earlier channel appears', async () => {
+    makeBindings([{ channel: 'C002', displayName: 'oncall', status: 'bound_to_self' }]);
+    const { rerenderSection } = setup();
+
+    fireEvent.click(await screen.findByTestId('streamsSlackAppUnbindChannelButton'));
+    expect(await screen.findByTestId('streamsSlackAppUnbindConfirmModal')).toHaveTextContent(
+      '#oncall'
+    );
+
+    makeBindings([
+      { channel: 'C001', displayName: 'alerts', status: 'bound_to_self' },
+      { channel: 'C002', displayName: 'oncall', status: 'bound_to_self' },
+    ]);
+    rerenderSection();
+
+    const modal = screen.getByTestId('streamsSlackAppUnbindConfirmModal');
+    expect(modal).toHaveTextContent('#oncall');
+    expect(modal).not.toHaveTextContent('#alerts');
+  });
+
+  it('keeps Connect channels closed when Slack reconnects after a disconnect', async () => {
+    const { rerenderSection } = setup();
+    await openConnectChannel();
+    expect(screen.getByTestId('streamsSlackAppConnectChannelModal')).toBeInTheDocument();
+
+    mockUseRelayAppConnection.mockReturnValue({ ...connected(), status: 'not_connected' });
+    rerenderSection();
+    expect(screen.queryByTestId('streamsSlackAppConnectChannelModal')).not.toBeInTheDocument();
+
+    mockUseRelayAppConnection.mockReturnValue(connected());
+    rerenderSection();
+    expect(screen.queryByTestId('streamsSlackAppConnectChannelModal')).not.toBeInTheDocument();
   });
 });

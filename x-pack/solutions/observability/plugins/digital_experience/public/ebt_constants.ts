@@ -53,6 +53,18 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   VIEW_SESSION: 'viewSession',
   /** The user jumps from the session timeline to one of its page visits. */
   SELECT_PAGE_VISIT: 'selectPageVisit',
+  /** The user opens or closes a page visit of a session's journey. */
+  TOGGLE_VISIT: 'toggleVisit',
+  /** The user opens every page visit of a session's journey. */
+  EXPAND_ALL_VISITS: 'expandAllVisits',
+  /** The user closes every page visit of a session's journey. */
+  COLLAPSE_ALL_VISITS: 'collapseAllVisits',
+  /** The user opens just the page visits of a session's journey that have issues. */
+  EXPAND_ISSUE_VISITS: 'expandIssueVisits',
+  /** The user moves to the next or previous page visit with an issue. */
+  STEP_ISSUE_VISIT: 'stepIssueVisit',
+  /** The user jumps to the start or the end of a session's journey. */
+  JUMP_IN_JOURNEY: 'jumpInJourney',
   /** The user leaves a session for the sessions list. */
   BACK_TO_SESSIONS: 'backToSessions',
   /** The user clears the list's search and filters. */
@@ -117,7 +129,12 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   USAGE_RETRY: 'overviewUsageRetry',
   BROWSER_SESSIONS_LINK: 'overviewBrowserSessionsLink',
   OS_SESSIONS_LINK: 'overviewOsSessionsLink',
+  COUNTRY_SESSIONS_LINK: 'overviewCountrySessionsLink',
   FRUSTRATION_SESSIONS_LINK: 'overviewFrustrationSessionsLink',
+  ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
+  ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',
+  ENTRIES_RETRY: 'overviewEntryPagesRetry',
+  DISCOVER_LINK: 'overviewDiscoverLink',
   FRUSTRATION_DASHBOARD_LINK: 'overviewFrustrationDashboardLink',
   BROWSER_FILTER: 'overviewBrowserFilter',
   OS_FILTER: 'overviewOsFilter',
@@ -181,6 +198,8 @@ export const SESSIONS_EBT_ELEMENTS = {
   ENTRY_PAGE_FILTER: 'sessionsEntryPageFilter',
   CLEAR_FILTERS: 'sessionsClearFilters',
   WATERFALL_PAGE: 'sessionWaterfallPage',
+  VISIT_TOGGLE: 'sessionVisitToggle',
+  JOURNEY_TOOLBAR: 'sessionJourneyToolbar',
   DOCS_LINK: 'sessionsDocsLink',
   COLUMN_SELECTOR: 'sessionsColumnSelector',
   SESSION_NOT_FOUND_BACK: 'sessionNotFoundBack',
