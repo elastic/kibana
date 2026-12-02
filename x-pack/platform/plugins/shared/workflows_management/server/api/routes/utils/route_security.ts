@@ -156,6 +156,9 @@ export const hasWorkflowReadPrivilege = (request: AuthzRequest): boolean =>
 export const hasWorkflowExecutionReadPrivilege = (request: AuthzRequest): boolean =>
   hasPrivilege(request, WorkflowsManagementApiActions.readExecution);
 
+export const hasManageSecretsPrivilege = (request: AuthzRequest): boolean =>
+  hasPrivilege(request, WorkflowsManagementApiActions.manageSecrets);
+
 export const canReadManagedWorkflows = (request: AuthzRequest): boolean =>
   hasWorkflowReadPrivilege(request) &&
   hasPrivilege(request, WorkflowsManagementApiActions.readManaged);
