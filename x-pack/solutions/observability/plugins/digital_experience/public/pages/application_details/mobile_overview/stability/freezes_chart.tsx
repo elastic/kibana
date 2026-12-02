@@ -106,8 +106,8 @@ export function FreezesChart({
   const { euiTheme } = useEuiTheme();
   const { formatDate, formatNumber, timeZone } = useFormatters();
   const kindColors: Readonly<Record<FreezeKind, string>> = {
-    anr: euiTheme.colors.vis.euiColorVis2,
-    hang: euiTheme.colors.vis.euiColorVis3,
+    anr: euiTheme.colors.vis.euiColorVis6,
+    hang: euiTheme.colors.vis.euiColorVis8,
   };
   const xDomain = useMemo(
     () => getTimeChartXDomain({ points, histogram, timeZone, hasBars: true }),

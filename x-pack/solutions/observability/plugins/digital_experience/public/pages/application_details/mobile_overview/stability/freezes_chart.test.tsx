@@ -104,6 +104,15 @@ describe('FreezesChart', () => {
     expect(mockBars[1].yAccessors).toBe(mockBars[0].yAccessors);
   });
 
+  it('colours the ANRs and the hangs differently', () => {
+    renderChart('anr');
+    renderChart('hang');
+
+    const [anr, hang] = mockBars;
+    expect(anr.color).toBeTruthy();
+    expect(anr.color).not.toBe(hang.color);
+  });
+
   it('ticks the count axis on whole freezes only, as a sparse range would show 0.5', () => {
     renderChart('anr');
 
