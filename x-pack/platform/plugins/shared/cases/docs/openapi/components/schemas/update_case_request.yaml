@@ -84,7 +84,12 @@ properties:
         status:
           $ref: 'case_status.yaml'
         tags:
-          $ref: 'case_tags.yaml'
+          description: >
+            The words and phrases that help categorize cases.
+            The array replaces the existing tags of the case, so include every tag that the case should keep.
+            It can be an empty array.
+          allOf:
+            - $ref: 'case_tags.yaml'
         title:
           $ref: 'case_title.yaml'
         closeReason:

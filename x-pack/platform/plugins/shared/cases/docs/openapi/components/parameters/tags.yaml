@@ -1,6 +1,8 @@
 in: query
 name: tags
-description: Filters the returned cases by tags.
+description: >
+  Filters the returned cases by tags.
+  A case matches only when one of its tags is exactly the same as the value, including uppercase and lowercase letters.
 schema:
   oneOf:
     - $ref: '../schemas/string.yaml'
