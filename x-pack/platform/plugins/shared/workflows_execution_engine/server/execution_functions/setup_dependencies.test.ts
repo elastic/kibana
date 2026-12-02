@@ -191,7 +191,11 @@ describe('setupDependencies', () => {
       { headers: {} } as KibanaRequest
     );
 
-    expect(ConnectorExecutor).toHaveBeenCalledWith(mockScopedActionsClient, storedExecution);
+    expect(ConnectorExecutor).toHaveBeenCalledWith(mockScopedActionsClient, {
+      id: workflowRunId,
+      workflowId: 'test-workflow',
+      executedByUser: storedExecution.executedByUser,
+    });
   });
 
   describe('WorkflowGraph', () => {
