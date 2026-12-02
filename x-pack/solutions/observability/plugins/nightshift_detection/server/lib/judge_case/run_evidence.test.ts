@@ -31,9 +31,16 @@ function respondWith(esClient: TestClient, response: TestResponse): void {
   esClient.esql.query.mockResolvedValue(response as never);
 }
 
-function table(names: string[], values: TestResponse['values']): TestResponse {
-  return { columns: names.map((name) => ({ name, type: 'keyword' })), values };
+/** Columns are `keyword` unless `types` says otherwise. */
+function table(
+  names: string[],
+  values: TestResponse['values'],
+  types: Record<string, string> = {}
+): TestResponse {
+  return { columns: names.map((name) => ({ name, type: types[name] ?? 'keyword' })), values };
 }
+
+const SERIES_TYPES = { period: 'date', matches: 'long' };
 
 /** A query that stays open until the signal it is given aborts, like a slow Elasticsearch. */
 function hangUntilAborted(esClient: TestClient): void {
@@ -427,7 +434,7 @@ describe('runEvidence', () => {
       const esClient = createClient();
       // 60 minutes of 0, then 77 minutes with a peak of 4,587 in the middle: first 5 rows read 0.
       const series = minutes(137, (minute) => (minute < 60 ? 0 : minute === 100 ? 4_587 : 111));
-      respondWith(esClient, table(['period', 'matches'], series));
+      respondWith(esClient, table(['period', 'matches'], series, SERIES_TYPES));
 
       const result = await runEvidence({ esClient, query: QUERY });
 
@@ -451,7 +458,8 @@ describe('runEvidence', () => {
         esClient,
         table(
           ['period', 'matches'],
-          minutes(501, () => 1)
+          minutes(501, () => 1),
+          SERIES_TYPES
         )
       );
 

@@ -39,7 +39,7 @@ type EsqlCell = EvidenceCell | readonly EsqlCell[] | { readonly [key: string]: E
 
 /** The parts of an ES|QL response this reads, optional because a response is not trusted to have them. */
 interface EsqlTable {
-  columns?: Array<{ name: string }>;
+  columns?: Array<{ name: string; type?: string }>;
   values?: EsqlCell[][];
   is_partial?: boolean;
 }
@@ -139,6 +139,7 @@ const toResult = (table: EsqlTable): EvidenceResult => {
   // The series reads every row read, with the columns that have a value in any of them.
   const series = digestSeries({
     rows: shapeRows(readValues, columnsWithValue(readValues)),
+    columnTypes: new Map(columns.map(({ name, type }) => [name, type])),
     overCap: values.length > COMPUTED_SERIES_MAX_ROWS,
   });
   return series ? { ...found, ...series } : found;

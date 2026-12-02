@@ -5,11 +5,16 @@
  * 2.0.
  */
 
+import { ESQL_NUMBER_TYPES } from '@kbn/esql-language';
 import { SERIES_MAX_RANGES } from './constants';
 import type { EvidenceRow, SeriesFields, SeriesRange } from './evidence_types';
 
-/** A date as ES|QL serializes it. */
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}T/;
+/** `@kbn/esql-language` has no list of date types. */
+const DATE_TYPES: readonly string[] = ['date', 'date_nanos'];
+/** The numeric types without the counters: a counter is a running total, not a count per bucket. */
+const NUMERIC_TYPES: readonly string[] = ESQL_NUMBER_TYPES.filter(
+  (type) => !type.startsWith('counter_')
+);
 
 /** A row of the series: its date and measure. */
 interface Point {
@@ -37,48 +42,40 @@ export interface DigestSeriesParams {
   rows: EvidenceRow[];
   /** The query returned more rows than `rows` holds. */
   overCap: boolean;
+  /** The ES|QL type of each column of the result, by name. */
+  columnTypes: ReadonlyMap<string, string | undefined>;
 }
 
-const hasValue = (value: unknown): boolean => value !== null && value !== undefined;
-
-const isDateColumn = (rows: EvidenceRow[], column: string): boolean => {
-  const values = rows.map((row) => row[column]).filter(hasValue);
-  return (
-    values.length > 0 &&
-    values.every(
-      (value) =>
-        typeof value === 'string' && ISO_DATE.test(value) && !Number.isNaN(Date.parse(value))
-    )
-  );
-};
-
-const isNumericColumn = (rows: EvidenceRow[], column: string): boolean => {
-  const values = rows.map((row) => row[column]).filter(hasValue);
-  return values.length > 0 && values.every((value) => typeof value === 'number');
-};
+const hasType = (types: readonly string[], type: string | undefined): boolean =>
+  type !== undefined && types.includes(type);
 
 /**
- * Reads the rows of a result as a series: the first date column orders them, the only other
- * numeric column is the measure. A row with no date or no value is skipped and does not break a
+ * Reads the rows of a result as a series, finding its columns by their ES|QL type, not their
+ * values: the only date column (`date` or `date_nanos`) orders the rows, the only other numeric
+ * column (`long`, `integer`, `double` or `unsigned_long`) is the measure. A row with no date or no value is skipped and does not break a
  * range; only a row at zero does. A range is an unbroken stretch of rows above zero; the
  * {@link SERIES_MAX_RANGES} most recent are kept, in time order. It returns `undefined` for a
  * result that is not a series: no date column or several, no or several numeric columns, a
  * negative value (which a count never has), two rows in one period, periods of unequal length, or
  * more rows than the cap.
  */
-export const digestSeries = ({ rows, overCap }: DigestSeriesParams): SeriesFields | undefined => {
+export const digestSeries = ({
+  rows,
+  overCap,
+  columnTypes,
+}: DigestSeriesParams): SeriesFields | undefined => {
   // A digest over the start of a longer series would say the wrong peak and the wrong last bucket.
   if (overCap) {
     return undefined;
   }
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
-  const dateColumns = columns.filter((column) => isDateColumn(rows, column));
+  const dateColumns = columns.filter((column) => hasType(DATE_TYPES, columnTypes.get(column)));
   const [dateColumn] = dateColumns;
   if (dateColumn === undefined) {
     return undefined;
   }
   const numericColumns = columns.filter(
-    (column) => column !== dateColumn && isNumericColumn(rows, column)
+    (column) => column !== dateColumn && hasType(NUMERIC_TYPES, columnTypes.get(column))
   );
   if (numericColumns.length !== 1 || dateColumns.length > 1) {
     return undefined;

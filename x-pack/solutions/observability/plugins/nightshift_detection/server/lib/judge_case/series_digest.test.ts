@@ -20,8 +20,18 @@ const at = (minute: number): string => new Date(START + minute * MINUTE_MS).toIS
 const series = (values: Array<number | null>): EvidenceRow[] =>
   values.map((matches, minute) => ({ period: at(minute), matches }));
 
+/** The ES|QL type of each column the fixtures use. */
+const COLUMN_TYPES = new Map<string, string>([
+  ['period', 'date'],
+  ['last_seen', 'date'],
+  ['matches', 'long'],
+  ['errors', 'long'],
+  ['message', 'keyword'],
+  ['service', 'keyword'],
+]);
+
 const digestOf = (rows: EvidenceRow[]) => {
-  const outcome = digestSeries({ rows, overCap: false });
+  const outcome = digestSeries({ rows, overCap: false, columnTypes: COLUMN_TYPES });
   if (outcome === undefined) {
     throw new Error('no series');
   }
@@ -115,7 +125,13 @@ describe('digestSeries', () => {
     ['a missing bucket', series([1, 2, 3, 4]).filter((_row, minute) => minute !== 2), false],
     ['more rows than the cap', series([1, 2, 3]), true],
   ])('is no series for %s', (_title, rows, overCap) => {
-    expect(digestSeries({ rows, overCap })).toBeUndefined();
+    expect(digestSeries({ rows, overCap, columnTypes: COLUMN_TYPES })).toBeUndefined();
+  });
+
+  it('is no series for a keyword column of ISO-looking strings', () => {
+    const columnTypes = new Map([...COLUMN_TYPES, ['period', 'keyword']]);
+
+    expect(digestSeries({ rows: series([1, 2]), overCap: false, columnTypes })).toBeUndefined();
   });
 });
 
