@@ -8,7 +8,6 @@
  */
 
 import React from 'react';
-import type { MouseEvent } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
 import {
@@ -23,11 +22,8 @@ import { IconChartBar } from '@kbn/chart-icons';
 import { PanelMessage } from '../panel_message';
 import type { PanelMessageAction, PanelMessageProps, PanelMessageSeverity } from '../panel_message';
 
-/** Logs the action. Stories have no router, so it also keeps links from navigating away. */
-const logAction = (name: string) => (event: MouseEvent<HTMLElement>) => {
-  event.preventDefault();
-  action(name)();
-};
+/** Logs the action in the Actions panel. */
+const logAction = (name: string) => () => action(name)();
 
 const CHART_ICON = <EuiIcon type={IconChartBar} size="l" aria-hidden={true} />;
 // Placeholder until the design illustration is available as an asset.
@@ -213,6 +209,9 @@ interface PlaygroundArgs {
   panelHeight: number;
 }
 
+const toAction = (label: string, href?: string): PanelMessageAction =>
+  href ? { label, href, onClick: logAction(label) } : { label, onClick: logAction(label) };
+
 const COMPONENT_PROPS = { category: 'PanelMessage props' } as const;
 const STORY_ONLY = { category: 'Dashboard panel size (story only)' } as const;
 
@@ -291,19 +290,9 @@ export const Playground: StoryObj<PlaygroundArgs> = {
         {...props}
         icon={PLAYGROUND_ICONS[icon]}
         primaryAction={
-          primaryActionLabel
-            ? {
-                label: primaryActionLabel,
-                href: primaryActionHref || undefined,
-                onClick: logAction(primaryActionLabel),
-              }
-            : undefined
+          primaryActionLabel ? toAction(primaryActionLabel, primaryActionHref) : undefined
         }
-        secondaryActions={secondaryActions.map(({ label, href }) => ({
-          label,
-          href: href || undefined,
-          onClick: logAction(label),
-        }))}
+        secondaryActions={secondaryActions.map(({ label, href }) => toAction(label, href))}
         onViewDetails={viewDetails ? action('View details') : undefined}
       />
     </EuiPanel>

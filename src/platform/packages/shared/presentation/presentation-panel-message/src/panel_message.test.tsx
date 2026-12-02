@@ -8,7 +8,6 @@
  */
 
 import React from 'react';
-import type { MouseEvent } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiThemeProvider } from '@elastic/eui';
@@ -114,25 +113,38 @@ describe('PanelMessage', () => {
     );
   });
 
-  it('passes the click event to actions so they can stop the browser from following the href', () => {
-    const navigateWithoutReload = jest.fn((event: MouseEvent<HTMLElement>) =>
-      event.preventDefault()
-    );
+  // fireEvent returns false when a handler prevented the default action. The hrefs are hashes
+  // because jsdom does not implement any other navigation.
+  it('runs onClick instead of following the href on a plain click', () => {
+    const navigate = jest.fn();
     renderPanelMessage({
-      primaryAction: {
-        label: 'Create data view',
-        onClick: navigateWithoutReload,
-        href: '/app/dataViews',
-      },
-      secondaryActions: [
-        { label: 'Edit settings', onClick: navigateWithoutReload, href: '/app/settings' },
-      ],
+      primaryAction: { label: 'Create data view', onClick: navigate, href: '#/dataViews' },
+      secondaryActions: [{ label: 'Edit settings', onClick: navigate, href: '#/settings' }],
     });
 
-    // fireEvent returns false when a handler prevented the default action.
     expect(fireEvent.click(screen.getByRole('link', { name: 'Create data view' }))).toBe(false);
     expect(fireEvent.click(screen.getByRole('link', { name: 'Edit settings' }))).toBe(false);
-    expect(navigateWithoutReload).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves modified clicks to the browser so the href can open in a new tab', () => {
+    const navigate = jest.fn();
+    renderPanelMessage({
+      primaryAction: { label: 'Create data view', onClick: navigate, href: '#/dataViews' },
+      secondaryActions: [{ label: 'Edit settings', onClick: navigate, href: '#/settings' }],
+    });
+
+    const createDataView = screen.getByRole('link', { name: 'Create data view' });
+    const editSettings = screen.getByRole('link', { name: 'Edit settings' });
+    expect(fireEvent.click(createDataView, { metaKey: true })).toBe(true);
+    expect(fireEvent.click(editSettings, { ctrlKey: true })).toBe(true);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('lets the browser follow an action that only has an href', () => {
+    renderPanelMessage({ secondaryActions: [{ label: 'Learn more', href: '#/docs' }] });
+
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Learn more' }))).toBe(true);
   });
 
   it('keeps the formatting of a rich body when appending links', () => {

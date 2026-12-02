@@ -32,12 +32,13 @@ The default icon for each severity is labelled for screen readers ("Error", "War
 
 ## Actions that navigate
 
-Set `href` on an action so it can be opened in a new tab. The `onClick` handler receives the click event. Prevent its default when you navigate inside Kibana, otherwise the browser also follows the `href` and reloads the page. `getRouterLinkProps` from `@kbn/router-utils` does this, and leaves modified clicks such as Cmd+click to the browser:
+Set `href` on an action so it can be opened in a new tab. When the action also has `onClick`, a plain click runs `onClick` instead of following `href`, and modified clicks such as Cmd+click are left to the browser. An action with only `href` is a regular link, which reloads the page on a dashboard, so navigate to Kibana pages in `onClick`:
 
 ```tsx
 primaryAction={{
   label: 'Create data view',
-  ...getRouterLinkProps({ href, onClick: () => application.navigateToUrl(href) }),
+  href,
+  onClick: () => application.navigateToUrl(href),
 }}
 ```
 

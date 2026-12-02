@@ -14,20 +14,31 @@ import type { IconColor, IconType } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { getRouterLinkProps } from '@kbn/router-utils';
 
 export type PanelMessageSeverity = 'error' | 'warning' | 'info';
 
-export interface PanelMessageAction {
+interface PanelMessageActionBase {
   readonly label: string;
-  /**
-   * Receives the click event. When `href` is also set, prevent the default so the browser does
-   * not reload the page, for example by passing the output of `getRouterLinkProps`.
-   */
-  readonly onClick: (event: MouseEvent<HTMLElement>) => void;
-  /** Set when the action navigates, so it can be opened in a new tab. */
-  readonly href?: string;
   readonly 'data-test-subj'?: string;
 }
+
+/** An action that runs a handler, such as reloading the panel. */
+interface PanelMessageHandlerAction extends PanelMessageActionBase {
+  readonly onClick: (event: MouseEvent<HTMLElement>) => void;
+  readonly href?: undefined;
+}
+
+/**
+ * An action that navigates. With `onClick`, a plain click runs it instead of following `href`, and
+ * modified clicks such as Cmd+click open `href` in a new tab. Without `onClick` it is a regular link.
+ */
+interface PanelMessageLinkAction extends PanelMessageActionBase {
+  readonly href: string;
+  readonly onClick?: (event: MouseEvent<HTMLElement>) => void;
+}
+
+export type PanelMessageAction = PanelMessageHandlerAction | PanelMessageLinkAction;
 
 export interface PanelMessageProps {
   readonly severity: PanelMessageSeverity;
@@ -79,6 +90,9 @@ const VIEW_DETAILS_LABEL = i18n.translate('presentationPanelMessage.viewDetailsL
   defaultMessage: 'View details',
 });
 
+const getActionLinkProps = ({ href, onClick }: PanelMessageAction) =>
+  href && onClick ? getRouterLinkProps({ href, onClick }) : { href, onClick };
+
 const styles = {
   wrapper: css({
     display: 'flex',
@@ -115,7 +129,7 @@ export const PanelMessage = ({
   // Each link is appended through a translated message, so translators control the spacing and
   // punctuation around it.
   const bodyWithLinks = links.reduce<ReactNode>(
-    (content, { label, onClick, href, 'data-test-subj': linkTestSubj }) => (
+    (content, action) => (
       <FormattedMessage
         id="presentationPanelMessage.bodyWithLink"
         defaultMessage="{body} {link}."
@@ -123,8 +137,8 @@ export const PanelMessage = ({
         values={{
           body: content,
           link: (
-            <EuiLink href={href} onClick={onClick} data-test-subj={linkTestSubj}>
-              {label}
+            <EuiLink {...getActionLinkProps(action)} data-test-subj={action['data-test-subj']}>
+              {action.label}
             </EuiLink>
           ),
         }}
@@ -159,8 +173,7 @@ export const PanelMessage = ({
             <EuiButton
               color="text"
               size="s"
-              href={primaryAction.href}
-              onClick={primaryAction.onClick}
+              {...getActionLinkProps(primaryAction)}
               data-test-subj={primaryAction['data-test-subj'] ?? `${dataTestSubj}-primaryAction`}
             >
               {primaryAction.label}
