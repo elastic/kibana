@@ -96,15 +96,15 @@ describe('updatePinnedBy', () => {
   });
 
   it('preserves every other entry', () => {
-    expect(updatePinnedBy({ userId: otherId, pinnedBy: [{ userId: ownerId }], pinned: true })).toEqual(
-      { pinned_by: [{ userId: ownerId }, { userId: otherId }] }
-    );
+    expect(
+      updatePinnedBy({ userId: otherId, pinnedBy: [{ userId: ownerId }], pinned: true })
+    ).toEqual({ pinned_by: [{ userId: ownerId }, { userId: otherId }] });
   });
 
   it('does not duplicate an id that already pinned', () => {
-    expect(updatePinnedBy({ userId: otherId, pinnedBy: [{ userId: otherId }], pinned: true })).toEqual(
-      { pinned_by: [{ userId: otherId }] }
-    );
+    expect(
+      updatePinnedBy({ userId: otherId, pinnedBy: [{ userId: otherId }], pinned: true })
+    ).toEqual({ pinned_by: [{ userId: otherId }] });
   });
 
   it('is a no-op when the user has no stable id', () => {

@@ -500,9 +500,14 @@ describe('ConversationClient', () => {
     });
 
     it('keeps the parent read for its creator and unread for everyone else', async () => {
-      serveParentAndIndexed(parentDocument({ readBy: [{ userId: 'user-1' }, { userId: 'user-2' }] }));
+      serveParentAndIndexed(
+        parentDocument({ readBy: [{ userId: 'user-1' }, { userId: 'user-2' }] })
+      );
 
-      await client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' });
+      await client.createThread(
+        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { source: 'http_api' }
+      );
 
       expect(indexedDocument(PARENT_ID)?.read_by).toEqual([{ userId: 'user-1' }]);
     });

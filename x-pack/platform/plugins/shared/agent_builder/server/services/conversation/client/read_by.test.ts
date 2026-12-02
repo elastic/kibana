@@ -7,13 +7,7 @@
 
 import type { CurrentUser } from '@kbn/agent-builder-common';
 import type { ConversationProperties } from './storage';
-import {
-  applyReadByUpdate,
-  isReadBy,
-  isReadByUser,
-  migrateReadBy,
-  updateReadBy,
-} from './read_by';
+import { applyReadByUpdate, isReadBy, isReadByUser, migrateReadBy, updateReadBy } from './read_by';
 
 const ownerId = 'owner-id';
 const otherId = 'other-id';
