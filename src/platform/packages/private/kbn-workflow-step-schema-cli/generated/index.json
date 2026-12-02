@@ -15,6 +15,7 @@
     ".brave-search",
     ".buildkite",
     ".censys",
+    ".cisco_duo",
     ".confluence-cloud",
     ".crowdstrike2",
     ".d3security",
@@ -272,6 +273,24 @@
     "censys.getWebProperty",
     "censys.rescan",
     "censys.scanStatus",
+    "cisco_duo.addUserToGroup",
+    "cisco_duo.authenticate",
+    "cisco_duo.createBypassCode",
+    "cisco_duo.deleteUser",
+    "cisco_duo.deleteUserPhone",
+    "cisco_duo.getAdministratorLogs",
+    "cisco_duo.getAuthenticationLogs",
+    "cisco_duo.getPhone",
+    "cisco_duo.getTelephonyLogs",
+    "cisco_duo.getUser",
+    "cisco_duo.listGroups",
+    "cisco_duo.listUserGroups",
+    "cisco_duo.listUserPhones",
+    "cisco_duo.listUserTokens",
+    "cisco_duo.listUsers",
+    "cisco_duo.preauthUser",
+    "cisco_duo.removeUserFromGroup",
+    "cisco_duo.updateUser",
     "confluence-cloud.getPage",
     "confluence-cloud.getSpace",
     "confluence-cloud.listPages",
@@ -1199,11 +1218,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "e8342b0f8f96212e670bc90c8e96abe845ca4142cc67145b9690204b888f2bbd"
+      "sha256": "53229c23dd4b5cf0ae2c97d65fbfc089f54ec6f509f27e7b827fab8b3b6c6f46"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "8f46323868c2a27264143d85d39e9e3c8c831440fb653aa08fc548716503b49e"
+      "sha256": "28f0893accfe71bb3fcb512f4c86cc6bfb7775558f38706bb770784beffb7e79"
     }
   }
 }

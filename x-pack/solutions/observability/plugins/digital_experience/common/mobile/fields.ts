@@ -62,6 +62,8 @@ export const MOBILE_FIELDS = {
   exceptionSource: attributeField('elastic.exception.source'),
   /** A crash's group, once ingest stores one; no SDK or pipeline writes it yet. */
   exceptionFingerprint: attributeField('elastic.error.grouping_key'),
+  /** `anr` on an EDOT Android ANR, `hang` on an EDOT iOS hang; see `FREEZE_KINDS`. */
+  errorKind: attributeField('elastic.error.kind'),
   eventName: OTEL_EVENT_NAME,
   osVersion: resourceAttributeField('os.version'),
   /** EDOT iOS sends the marketing name, EDOT Android only the identifier, e.g. `Pixel 8`. */
@@ -157,7 +159,14 @@ export const RESULT_COLUMNS = {
   coldStarts: 'cold_starts',
   warmStart: 'warm_start',
   warmStarts: 'warm_starts',
+  freezes: 'freezes',
+  kind: 'kind',
 } as const;
+
+/** The `elastic.error.kind` values of a freeze: an ANR on Android, a hang on iOS. */
+export const FREEZE_KINDS = { anr: 'anr', hang: 'hang' } as const;
+
+export type FreezeKind = (typeof FREEZE_KINDS)[keyof typeof FREEZE_KINDS];
 
 /** A column the mobile queries compute, as an ES|QL column. */
 export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
