@@ -1,0 +1,256 @@
+version: '1'
+name: Nightshift Auto-setup
+description: >
+  Runs the Nightshift investigation agent once to analyze the cluster read-only and suggest
+  automations, alert rules and daily investigation limits. The execution is the auto-setup state:
+  its output carries the suggestions.
+enabled: true
+settings:
+  timeout: '10m'
+  concurrency:
+    key: 'nightshift-auto-setup-{{ workflow.spaceId }}'
+    strategy: cancel-in-progress
+    max: 1
+tags:
+  - observability
+  - nightshift
+  - auto-setup
+
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        existing:
+          type: string
+          maxLength: 50000
+          description: JSON with the names of the existing alert rules, automations and connectors.
+
+outputs:
+  properties:
+    sampled:
+      type: array
+      items:
+        type: object
+        additionalProperties: true
+    rules:
+      type: array
+      items:
+        type: object
+        additionalProperties: true
+    automations:
+      type: array
+      items:
+        type: object
+        additionalProperties: true
+    quotas:
+      type: object
+      additionalProperties: true
+  additionalProperties: false
+
+steps:
+  - name: resolve_model
+    type: nightshift.resolveModel
+    with:
+      step: investigation
+
+  - name: ensure_investigation_agent
+    type: nightshift.ensureInvestigationAgent
+    with:
+      agent_id: nightshift.investigation
+
+  - name: analyze
+    type: ai.agent
+    agent-id: nightshift.investigation
+    connector-id: '{{ steps.resolve_model.output.connector_id }}'
+    plugin-id: 'nightshift_auto_setup'
+    aggregate-by: 'nightshift'
+    product-solution: 'observability'
+    product-feature: 'nightshift'
+    create-conversation: true
+    timeout: 480s
+    with:
+      metadata:
+        workflow_execution_id: '{{ execution.id }}'
+      message: |
+        This is not an investigation. A user clicked "Auto-setup" in Nightshift. Analyze the cluster
+        and suggest a starting configuration. Stay strictly read-only: only searches and ES|QL
+        queries, never write, update or delete anything.
+
+        Existing configuration (JSON). Never suggest something that duplicates it:
+        {{ inputs.existing }}
+
+        Steps:
+        1. Read /workspace/.connector-docs/elastic.md. It says how to query the cluster.
+        2. Find the data streams that hold logs, traces and metrics ("logs-*", "traces-*",
+           "metrics-*"), plus active alerts in ".alerts-*" in the last 24 hours. Use ES|QL STATS,
+           bound every query to the last 24 hours with a LIMIT, run independent queries in one
+           script and never retry a failing query more than once.
+        3. Sample at most 20 documents per data stream. Never copy emails, IP addresses, API keys,
+           tokens, passwords or other personal or secret data into your answer: replace them
+           with "[redacted]". Never put raw documents in your answer.
+        4. Total time budget: 90 seconds of exploration. Then answer.
+
+        Return:
+        - sampled: one entry per data stream you looked at, with dataStream (name) and count
+          (how many documents you sampled, max 20).
+        - rules: 0 to 4 alert rules worth creating. Each is an Elasticsearch Query DSL rule:
+          name, description, index (one index pattern from your findings), timeField (usually
+          "@timestamp"), esQuery (a JSON string with a "query" object, for example
+          "{\"query\":{\"bool\":{\"filter\":[{\"match\":{\"log.level\":\"error\"}}]}}}"),
+          threshold (fires when the match count is above it), timeWindowSize and timeWindowUnit
+          (m, h or d). Base them on error spikes or latency you saw.
+        - automations: 1 to 4 Nightshift automations worth creating. Each has name, description,
+          promptTemplate (what the investigation agent should do when it runs, naming the
+          concrete services and indices, max 800 characters), reasoningMode ("investigate" to
+          dig into the cause, "observe" to report only), triggerKind ("alert" or "schedule"),
+          ruleNames (for "alert": names of the alert rules it reacts to, either from your new
+          rules or from the existing ones; empty for "schedule"), schedulePreset ("hourly",
+          "daily" or "weekly") and time ("HH:mm", used by daily and weekly) for "schedule",
+          dailyDispatchLimit (1 to 50), timeoutSeconds (300 to 1800), dedupeWindowSeconds
+          (0 to 3600) and overlapPolicy ("drop", "cancel_in_progress" or "queue").
+          Always fill every field, with sensible values for the ones that do not apply.
+        - quotas: daily investigation limits scaled from the data volume you saw:
+          automatic_investigation, manual_investigation and total_investigation, integers from 1
+          to 10000. Small cluster: 5, 10, 15. Busy cluster: 50, 20, 70.
+      schema:
+        type: object
+        properties:
+          sampled:
+            type: array
+            maxItems: 20
+            items:
+              type: object
+              properties:
+                dataStream:
+                  type: string
+                  maxLength: 300
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 20
+              required: [dataStream, count]
+          rules:
+            type: array
+            maxItems: 4
+            items:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 200
+                description:
+                  type: string
+                  maxLength: 500
+                index:
+                  type: string
+                  maxLength: 300
+                timeField:
+                  type: string
+                  maxLength: 100
+                esQuery:
+                  type: string
+                  maxLength: 4000
+                threshold:
+                  type: integer
+                  minimum: 0
+                timeWindowSize:
+                  type: integer
+                  minimum: 1
+                timeWindowUnit:
+                  type: string
+                  enum: [m, h, d]
+              required:
+                - name
+                - description
+                - index
+                - timeField
+                - esQuery
+                - threshold
+                - timeWindowSize
+                - timeWindowUnit
+          automations:
+            type: array
+            maxItems: 4
+            items:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 200
+                description:
+                  type: string
+                  maxLength: 500
+                promptTemplate:
+                  type: string
+                  maxLength: 1000
+                reasoningMode:
+                  type: string
+                  enum: [investigate, observe]
+                triggerKind:
+                  type: string
+                  enum: [alert, schedule]
+                ruleNames:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                    maxLength: 200
+                schedulePreset:
+                  type: string
+                  enum: [hourly, daily, weekly]
+                time:
+                  type: string
+                  maxLength: 5
+                dailyDispatchLimit:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                timeoutSeconds:
+                  type: integer
+                  minimum: 300
+                  maximum: 1800
+                dedupeWindowSeconds:
+                  type: integer
+                  minimum: 0
+                  maximum: 3600
+                overlapPolicy:
+                  type: string
+                  enum: [drop, cancel_in_progress, queue]
+              required:
+                - name
+                - description
+                - promptTemplate
+                - reasoningMode
+                - triggerKind
+                - ruleNames
+                - schedulePreset
+                - time
+                - dailyDispatchLimit
+                - timeoutSeconds
+                - dedupeWindowSeconds
+                - overlapPolicy
+          quotas:
+            type: object
+            properties:
+              automatic_investigation:
+                type: integer
+                minimum: 1
+                maximum: 10000
+              manual_investigation:
+                type: integer
+                minimum: 1
+                maximum: 10000
+              total_investigation:
+                type: integer
+                minimum: 1
+                maximum: 10000
+            required: [automatic_investigation, manual_investigation, total_investigation]
+        required: [sampled, rules, automations, quotas]
+
+  - name: output_suggestions
+    type: workflow.output
+    with:
+      sampled: '${{ steps.analyze.output.structured_output.sampled }}'
+      rules: '${{ steps.analyze.output.structured_output.rules }}'
+      automations: '${{ steps.analyze.output.structured_output.automations }}'
+      quotas: '${{ steps.analyze.output.structured_output.quotas }}'

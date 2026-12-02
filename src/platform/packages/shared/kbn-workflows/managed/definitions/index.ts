@@ -80,6 +80,7 @@ import { ENDPOINT_KNOWLEDGE_SEARCH_WORKFLOW } from './endpoint/knowledge_search'
 import { NIGHTSHIFT_CONTINUOUS_DETECTION_WORKFLOW } from './nightshift_detection/continuous_detection';
 import { NIGHTSHIFT_DETECTION_RECONCILE_WORKFLOW } from './nightshift_detection/reconcile';
 import { NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW } from './nightshift_investigations/agent_optimize';
+import { NIGHTSHIFT_AUTO_SETUP_WORKFLOW } from './nightshift_investigations/auto_setup';
 import {
   NIGHTSHIFT_BOUND_AGENT_OPTIMIZE_WORKFLOW,
   NIGHTSHIFT_BOUND_DECISION_TREE_HYDRATE_WORKFLOW,
@@ -211,6 +212,7 @@ export {
   type NightshiftBoundHookTemplateValues,
 } from './nightshift_investigations/bound_hooks';
 export { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID } from './nightshift_investigations/onboarding_suggestions';
+export { NIGHTSHIFT_AUTO_SETUP_WORKFLOW_ID } from './nightshift_investigations/auto_setup';
 export { NIGHTSHIFT_ONLINE_EVALS_WORKFLOW_ID } from './nightshift_investigations/online_evals';
 export { CREATE_PROPOSAL_WORKFLOW_ID, RESOLVE_PROPOSAL_WORKFLOW_ID } from './proposals';
 export {
@@ -345,6 +347,7 @@ export const managedWorkflowDefinitions = [
   NIGHTSHIFT_SLACK_THREAD_WORKFLOW,
   NIGHTSHIFT_BOUND_SLACK_THREAD_WORKFLOW,
   NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW,
+  NIGHTSHIFT_AUTO_SETUP_WORKFLOW,
   NIGHTSHIFT_ONLINE_EVALS_WORKFLOW,
   SIGNIFICANT_EVENTS_SCHEDULED_DETECTION_WORKFLOW,
   SIGNIFICANT_EVENTS_SCHEDULED_REVIEW_WORKFLOW,

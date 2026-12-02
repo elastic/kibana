@@ -21,6 +21,7 @@ import type { SandboxAllowlistClient } from '../sandbox_allowlist';
 import type { CustomContextClient } from '../custom_context';
 import type { InvestigationQuotaClient } from '../lib/investigation_quotas';
 import type { OnboardingClient } from '../onboarding/onboarding_client';
+import type { AutoSetupClient } from '../auto_setup/auto_setup_client';
 import type { DecisionTreeStore } from '../decision_trees/store';
 import type { MemoryPageStore } from '../memory/page_store';
 import type { KnowledgePurgeClient } from '../purge/purge_client';
@@ -77,6 +78,7 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   customContextClient: CustomContextClient;
   investigationQuotaClient: InvestigationQuotaClient;
   onboardingClient: OnboardingClient;
+  autoSetupClient: AutoSetupClient;
   getDecisionTreeStore: GetDecisionTreeStore;
   isDecisionTreesEnabled: () => boolean;
   getMemoryPageStore: GetMemoryPageStore;

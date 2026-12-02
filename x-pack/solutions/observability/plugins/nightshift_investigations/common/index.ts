@@ -315,3 +315,15 @@ export {
   type InvestigationQuotasResponse,
   type InvestigationQuotasUpdate,
 } from './investigation_quotas';
+
+export {
+  autoSetupOutputSchema,
+  MAX_AUTO_SETUP_EXISTING_LENGTH,
+  type AutoSetupAutomation,
+  type AutoSetupExecution,
+  type AutoSetupOutput,
+  type AutoSetupRule,
+  type AutoSetupStatus,
+  type GetAutoSetupResponse,
+  type StartAutoSetupResponse,
+} from './auto_setup';

@@ -105,6 +105,12 @@ const CustomContextFlyout = dynamic(() =>
   )
 );
 
+const AutoSetupFlyout = dynamic(() =>
+  import('../pages/auto_setup/auto_setup_flyout').then(({ AutoSetupFlyout: Flyout }) => ({
+    default: Flyout,
+  }))
+);
+
 const StartInvestigationPanel = dynamic(() =>
   import('../components/start_investigation_panel').then(({ StartInvestigationPanel: Panel }) => ({
     default: Panel,
@@ -289,6 +295,11 @@ export function NightshiftPage(): React.ReactElement | null {
   useEffect(() => {
     setIsStartInvestigationOpen(false);
   }, [pathname]);
+  const [isAutoSetupOpen, setIsAutoSetupOpen] = useState(false);
+  const openAutoSetup = useCallback(() => setIsAutoSetupOpen(true), []);
+  const closeAutoSetup = useCallback(() => setIsAutoSetupOpen(false), []);
+  const canAutoSetup =
+    canManage && canUseAutomations && nightshiftInvestigations?.investigationsClient != null;
   const isLandingContent = !canUseAutomationsPage && !isOnboarding && !onboarding.isLoading;
   // Starting an investigation only needs the investigations client, so the action and its modal
   // don't depend on what the landing list renders.
@@ -506,6 +517,7 @@ export function NightshiftPage(): React.ReactElement | null {
             onDetectionsClick={!hidesHeaderActions ? navigateToDetections : undefined}
             detectionsHref={!hidesHeaderActions ? detectionsHref : undefined}
             onStartInvestigationClick={canStartInvestigation ? toggleStartInvestigation : undefined}
+            onAutoSetupClick={canAutoSetup ? openAutoSetup : undefined}
             back={
               canUseAutomationsPage
                 ? {
@@ -556,6 +568,7 @@ export function NightshiftPage(): React.ReactElement | null {
           </EuiPageTemplate.Section>
         </>
       )}
+      {canAutoSetup && isAutoSetupOpen && <AutoSetupFlyout onClose={closeAutoSetup} />}
       {canStartInvestigation && isStartInvestigationOpen && (
         <StartInvestigationPanel onClose={closeStartInvestigation} />
       )}

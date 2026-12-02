@@ -21,6 +21,7 @@ import { sandboxAllowlistRoutes } from './sandbox_allowlist';
 import { customContextRoutes } from './custom_context';
 import { investigationQuotaRoutes } from './investigation_quotas';
 import { onboardingRoutes } from './onboarding';
+import { autoSetupRoutes } from './auto_setup';
 import { getDecisionTreesAvailabilityRoute } from './get_decision_trees_availability';
 import { listDecisionTreesRoute } from './list_decision_trees';
 import { getDecisionTreeRoute } from './get_decision_tree';
@@ -70,6 +71,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...customContextRoutes,
   ...investigationQuotaRoutes,
   ...onboardingRoutes,
+  ...autoSetupRoutes,
   ...getDecisionTreesAvailabilityRoute,
   ...listDecisionTreesRoute,
   ...getDecisionTreeRoute,
