@@ -5,17 +5,14 @@
  * 2.0.
  */
 
-import {
-  SECURITY_FEATURE_ID_V1,
-  SECURITY_FEATURE_ID_V2,
-  SECURITY_FEATURE_ID_V3,
-  SECURITY_FEATURE_ID_V4,
-} from '@kbn/security-solution-features/constants';
-import type { ApiClientFixture } from '@kbn/scout-security';
-import { PUBLIC_API_HEADERS, tags } from '@kbn/scout-security';
+import { tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { apiTest } from '../fixtures';
 import { EXPECTED_DEPRECATED_SIEM_APP_API_ACTIONS } from '../fixtures/deprecated_siem_app_api_actions';
+import {
+  DEPRECATED_SIEM_FEATURE_IDS,
+  fetchFeaturePrivileges,
+} from '../fixtures/feature_privileges';
 
 /**
  * `replacedBy` copies only `ui:` actions onto the current feature version, so a user holding a
@@ -40,16 +37,10 @@ import { EXPECTED_DEPRECATED_SIEM_APP_API_ACTIONS } from '../fixtures/deprecated
  * sub-feature privileges. The extension does not compose them into the top-level privileges: they
  * are separate grants, and the pin keeps both.
  *
- * The request passes `respectLicenseLevel=false` so the pin covers the registered definitions:
- * with the default, a license below Gold drops every sub-feature privilege from the response.
+ * The versions and the request (`fetchFeaturePrivileges`, which ignores the license level) are
+ * shared with `siem_deprecated_ui_actions.spec.ts` through `../fixtures/feature_privileges.ts`.
  * Order is not part of the contract, so both sides are sorted before comparing.
  */
-const DEPRECATED_FEATURE_IDS = [
-  SECURITY_FEATURE_ID_V1,
-  SECURITY_FEATURE_ID_V2,
-  SECURITY_FEATURE_ID_V3,
-  SECURITY_FEATURE_ID_V4,
-];
 
 /**
  * What the `siem` v1–v4 roles of the endpoint list RBAC Cypress specs (`hosts_exist` and
@@ -71,8 +62,6 @@ const ENDPOINT_LIST_REQUIRED_ACTIONS: Record<string, string[]> = {
   ],
 };
 
-type FeaturePrivileges = Record<string, Record<string, string[]>>;
-
 const isAppOrApiAction = (action: string): boolean =>
   action.startsWith('app:') || action.startsWith('api:');
 
@@ -89,28 +78,11 @@ const sortedValues = (privileges: Record<string, string[]>): Record<string, stri
     Object.entries(privileges).map(([privilegeId, actions]) => [privilegeId, [...actions].sort()])
   );
 
-const fetchFeaturePrivileges = async (
-  apiClient: ApiClientFixture,
-  headers: Record<string, string>
-): Promise<FeaturePrivileges> => {
-  const response = await apiClient.get(
-    'api/security/privileges?includeActions=true&respectLicenseLevel=false',
-    {
-      headers: { ...headers, 'kbn-xsrf': 'true', ...PUBLIC_API_HEADERS },
-      responseType: 'json',
-    }
-  );
-
-  expect(response).toHaveStatusCode(200);
-
-  return (response.body as { features: FeaturePrivileges }).features;
-};
-
 apiTest.describe(
   'deprecated `siem` versions keep their app: and api: actions',
   { tag: [...tags.stateful.classic] },
   () => {
-    for (const featureId of DEPRECATED_FEATURE_IDS) {
+    for (const featureId of DEPRECATED_SIEM_FEATURE_IDS) {
       apiTest(
         `pins the app: and api: actions of every ${featureId} privilege`,
         async ({ apiClient, requestAuth }) => {
@@ -118,6 +90,9 @@ apiTest.describe(
           const features = await fetchFeaturePrivileges(apiClient, apiKeyHeader);
           const privileges = features[featureId];
           expect(privileges).toBeDefined();
+          const expected = EXPECTED_DEPRECATED_SIEM_APP_API_ACTIONS[featureId];
+          // A version added to DEPRECATED_SIEM_FEATURE_IDS needs a pin of its own.
+          expect(expected).toBeDefined();
           const actual = sortedAppApiActions(privileges);
 
           // Guards against a vacuous pass: the feature must still register privileges, and none of
@@ -130,9 +105,7 @@ apiTest.describe(
               .map(([privilegeId]) => privilegeId)
           ).toStrictEqual([]);
 
-          expect(actual).toStrictEqual(
-            sortedValues(EXPECTED_DEPRECATED_SIEM_APP_API_ACTIONS[featureId])
-          );
+          expect(actual).toStrictEqual(sortedValues(expected));
         }
       );
     }
@@ -143,7 +116,7 @@ apiTest.describe(
         const { apiKeyHeader } = await requestAuth.getApiKey('admin');
         const features = await fetchFeaturePrivileges(apiClient, apiKeyHeader);
 
-        const missing = DEPRECATED_FEATURE_IDS.flatMap((featureId) =>
+        const missing = DEPRECATED_SIEM_FEATURE_IDS.flatMap((featureId) =>
           Object.entries(ENDPOINT_LIST_REQUIRED_ACTIONS).flatMap(([privilegeId, required]) =>
             required
               .filter((action) => !(features[featureId]?.[privilegeId] ?? []).includes(action))
