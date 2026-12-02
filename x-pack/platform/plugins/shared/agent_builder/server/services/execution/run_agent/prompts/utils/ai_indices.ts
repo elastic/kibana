@@ -5,14 +5,19 @@
  * 2.0.
  */
 
-import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import { kiRetrievalSkillId } from '@kbn/agent-builder-common';
+import { internalTools } from '@kbn/agent-builder-common/tools';
+import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
+import { sanitizeToolId } from '@kbn/agent-builder-genai-utils/langchain';
 import type { AiIndexCatalogEntry } from '../../types';
+import { getResolvedAiIndices } from '../../utils/resolve_ai_index_catalog';
+
+const recallTool = sanitizeToolId(internalTools.recall);
 
 /**
- * Builds the AI INDICES prompt section from the resolved catalog. Empty when disabled.
- * An empty catalog still renders the section, so the agent asks the user to assign indices
- * instead of looking for ones it was not given.
+ * Builds the AI INDICES prompt section from the resolved catalog: the agent's AI Indices and when
+ * to recall from them, with the `ki-retrieval` skill for what recall cannot do. Empty when the run
+ * offers no memory tools, or when no AI Index resolved.
  */
 export const getAiIndicesInstructions = ({
   enabled,
@@ -28,21 +33,12 @@ export const getAiIndicesInstructions = ({
   }
 
   // Unresolved entries are omitted: the id is not a valid `FROM` target.
-  const entries = catalog
-    .filter(({ esqlTarget }) => esqlTarget !== undefined)
-    .map(
-      ({ id, esqlTarget, description }) =>
-        `- Registry ID: \`${id}\`; ES|QL target: ${esqlTarget}${
-          description ? ` — ${description}` : ''
-        }`
-    );
-  let catalogSection = '';
-  if (catalog.length === 0) {
-    catalogSection = `No AI Indices are assigned to this agent. Do not look for other AI Indices. If one would help, ask the user to assign it to this agent.`;
-  } else {
-    const available =
-      entries.length > 0 ? `Available to this agent:\n\n${entries.join('\n')}\n\n` : '';
-    catalogSection = `${available}Load the \`${kiRetrievalSkillId}\` skill before you work with an AI Index: it carries the AI Index tools and the guidance for using them.`;
+  const entries = getResolvedAiIndices(catalog).map(
+    ({ id, esqlTarget, description }) =>
+      `- Registry ID: \`${id}\`; ES|QL target: ${esqlTarget}${description ? ` — ${description}` : ''}`
+  );
+  if (entries.length === 0) {
+    return '';
   }
 
   return cleanPrompt(`
@@ -50,9 +46,13 @@ export const getAiIndicesInstructions = ({
 
 An AI Index stores Knowledge Indicators (KIs): context prepared for agents, such as data descriptions, summaries, access patterns, queries, or records of Kibana resources. A KI may answer a question directly or help locate and use another source. AI Indices are Elasticsearch indices named \`ai-index-idx-*\`, or data streams named \`ai-index-ds-*\`.
 
-Search relevant AI Indices before broader retrieval when their KIs may help. If they do not cover the question, continue with other relevant data or tools.
+Available to this agent:
 
-${catalogSection}
+${entries.join('\n')}
+
+When the user's request relates to what one of these AI Indices describes, call \`${recallTool}\` with the request as a plain-text query before broader retrieval. Judge an AI Index with no description by its ID. If no AI Index relates to the request, do not call \`${recallTool}\`. If the results do not cover the question, continue with other relevant data or tools.
+
+\`${recallTool}\` returns the best-matching KIs only. To count or group KIs, or to filter them on exact field values such as type or tag, load the \`${kiRetrievalSkillId}\` skill.
 
 Query everything else, including a source a KI points you to, with your other data tools, such as \`generate_esql\` and \`execute_esql\`, as you would without AI Indices.
 
