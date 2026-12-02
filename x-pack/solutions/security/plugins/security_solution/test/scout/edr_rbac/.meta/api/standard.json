@@ -1,5 +1,5 @@
 {
-  "sha1": "5314055f5f3ce8c085b74e39d85c3d96671fdef6",
+  "sha1": "38df0940a2ec912599ce30298592dc800f0bf95a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -33,8 +33,8 @@
       }
     },
     {
-      "id": "92e7b4d284dc19b-dc3cf1203d432d4",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies isolate to endpoint_operations_analyst",
+      "id": "92e7b4d284dc19b-35692911d31bbdc",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies isolate",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -42,13 +42,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-dc9d40106bd3ecd",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies kill-process to endpoint_operations_analyst",
+      "id": "92e7b4d284dc19b-9682c6576273eab",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies kill-process",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -56,13 +56,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-0184067ab31fd9e",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies suspend-process to endpoint_operations_analyst",
+      "id": "92e7b4d284dc19b-69d265b40659dc5",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies suspend-process",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -70,13 +70,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-417c92f968327c3",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies running-processes to endpoint_operations_analyst",
+      "id": "92e7b4d284dc19b-8d6785d8b6dc139",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies running-processes",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -84,13 +84,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-3f174ac5a4ec458",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies get-file to endpoint_operations_analyst",
+      "id": "92e7b4d284dc19b-a5e1b47f5bf81da",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies get-file",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -98,13 +98,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-395682586582ff7",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies execute to endpoint_operations_analyst",
+      "id": "92e7b4d284dc19b-8796223f2124f40",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies execute",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -112,13 +112,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-7cc020691c8a20c",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies upload to endpoint_operations_analyst",
+      "id": "92e7b4d284dc19b-7889e1b8873eba4",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies upload",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -126,13 +126,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-a693243d7b82386",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies scan to endpoint_operations_analyst",
+      "id": "92e7b4d284dc19b-624fa2e73743902",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies scan",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -140,13 +140,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-3fa1f090596a769",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies memory-dump to endpoint_operations_analyst",
+      "id": "92e7b4d284dc19b-3b9a79c15bc2642",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst denies memory-dump",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -154,13 +154,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-e247d0d7d6c2541",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials lets endpoint_operations_analyst release a host past the authz check",
+      "id": "92e7b4d284dc19b-c24e755a69fc8cf",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as endpoint_operations_analyst releases a host past the authz check",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -168,13 +168,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 52,
-        "column": 74
+        "line": 53,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-b4e79dcc82e795c",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies isolate to admin",
+      "id": "92e7b4d284dc19b-e2096b3195d7a6a",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies isolate",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -182,13 +182,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-dfc1106abffd507",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies kill-process to admin",
+      "id": "92e7b4d284dc19b-4ae6893d835ddcb",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies kill-process",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -196,13 +196,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-7ba49f5489bfa70",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies suspend-process to admin",
+      "id": "92e7b4d284dc19b-1746281d9beadf4",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies suspend-process",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -210,13 +210,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-a55e0190692e1d0",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies running-processes to admin",
+      "id": "92e7b4d284dc19b-981287aaf5d3987",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies running-processes",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -224,13 +224,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-e5f5f4dc4358b48",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies get-file to admin",
+      "id": "92e7b4d284dc19b-cff0f15f7bc2343",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies get-file",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -238,13 +238,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-88c83888893cd7e",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies execute to admin",
+      "id": "92e7b4d284dc19b-2074abbea9711f4",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies execute",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -252,13 +252,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-7ddc951456f7bc5",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies upload to admin",
+      "id": "92e7b4d284dc19b-f751c496ab5b339",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies upload",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -266,13 +266,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-1f4aad377a0c54f",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies scan to admin",
+      "id": "92e7b4d284dc19b-b638a6dddb66bec",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies scan",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -280,13 +280,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-253525624e73451",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials denies memory-dump to admin",
+      "id": "92e7b4d284dc19b-cdf50f458dcc0dd",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin denies memory-dump",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -294,13 +294,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 46,
-        "column": 75
+        "line": 48,
+        "column": 17
       }
     },
     {
-      "id": "92e7b4d284dc19b-1148f83a7d0a0e2",
-      "title": "Response action APIs on Security Essentials with Endpoint Essentials lets admin release a host past the authz check",
+      "id": "92e7b4d284dc19b-7bd02d85259f27a",
+      "title": "Response action APIs on Security Essentials with Endpoint Essentials as admin releases a host past the authz check",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-security_essentials",
@@ -308,8 +308,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access_essentials.spec.ts",
-        "line": 52,
-        "column": 74
+        "line": 53,
+        "column": 17
       }
     },
     {

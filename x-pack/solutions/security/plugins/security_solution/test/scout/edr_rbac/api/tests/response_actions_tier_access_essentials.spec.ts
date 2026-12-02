@@ -27,31 +27,32 @@ const OUTSIDE_DENIAL_CHECKS: readonly ResponseActionsApiCommandNames[] = [
  */
 const ROLES = ['endpoint_operations_analyst', 'admin'] as const;
 
-apiTest.describe(
-  'Response action APIs on Security Essentials with Endpoint Essentials',
-  { tag: tags.serverless.security.essentials },
-  () => {
-    // No host is enrolled under this id, so an allowed request stops before writing an action.
-    const endpointId = `scout-essentials-${uuidv4()}`;
-    const requests = responseActionRequests(endpointId);
-    const tierGatedRequests = requests.filter(
-      ({ command }) => !OUTSIDE_DENIAL_CHECKS.includes(command)
-    );
-    const unisolateRequests = requests.filter(({ command }) => command === 'unisolate');
-    const authHeaders = new Map<string, Record<string, string>>();
+// No host is enrolled under this id, so an allowed request stops before writing an action.
+const endpointId = `scout-essentials-${uuidv4()}`;
+const requests = responseActionRequests(endpointId);
+const tierGatedRequests = requests.filter(
+  ({ command }) => !OUTSIDE_DENIAL_CHECKS.includes(command)
+);
+const unisolateRequests = requests.filter(({ command }) => command === 'unisolate');
 
-    apiTest.beforeAll(async ({ requestAuth }) => {
-      for (const role of ROLES) {
+// One describe per role, each with its own setup, so failing to get one role's API key
+// does not skip the other role's checks.
+for (const role of ROLES) {
+  apiTest.describe(
+    `Response action APIs on Security Essentials with Endpoint Essentials as ${role}`,
+    { tag: tags.serverless.security.essentials },
+    () => {
+      let authHeaders: Record<string, string> = {};
+
+      apiTest.beforeAll(async ({ requestAuth }) => {
         const { apiKeyHeader } = await requestAuth.getApiKey(role);
-        authHeaders.set(role, { ...PUBLIC_API_HEADERS, 'kbn-xsrf': 'scout', ...apiKeyHeader });
-      }
-    });
+        authHeaders = { ...PUBLIC_API_HEADERS, 'kbn-xsrf': 'scout', ...apiKeyHeader };
+      });
 
-    for (const role of ROLES) {
       for (const { command, path, body, headers } of tierGatedRequests) {
-        apiTest(`denies ${command} to ${role}`, async ({ apiClient }) => {
+        apiTest(`denies ${command}`, async ({ apiClient }) => {
           const response = await apiClient.post(path, {
-            headers: { ...authHeaders.get(role), ...headers },
+            headers: { ...authHeaders, ...headers },
             body,
             responseType: 'json',
           });
@@ -62,9 +63,9 @@ apiTest.describe(
       }
 
       for (const { path, body, headers } of unisolateRequests) {
-        apiTest(`lets ${role} release a host past the authz check`, async ({ apiClient }) => {
+        apiTest('releases a host past the authz check', async ({ apiClient }) => {
           const response = await apiClient.post(path, {
-            headers: { ...authHeaders.get(role), ...headers },
+            headers: { ...authHeaders, ...headers },
             body,
             responseType: 'json',
           });
@@ -77,5 +78,5 @@ apiTest.describe(
         });
       }
     }
-  }
-);
+  );
+}
