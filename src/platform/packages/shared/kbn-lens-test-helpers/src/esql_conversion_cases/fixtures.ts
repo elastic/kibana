@@ -30,6 +30,7 @@ export const ESQL_CONVERSION_DATASETS: Record<EsqlConversionDatasetId, EsqlConve
     fieldTypes: {
       timestamp: 'date',
       bytes: 'number',
+      memory: 'number',
       'host.keyword': 'string',
       'machine.os.keyword': 'string',
       'geo.src': 'string',
