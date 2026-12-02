@@ -28,6 +28,7 @@ describe('INTO autocomplete', () => {
     expect(suggestions.map(({ label }) => label)).toEqual(
       expect.arrayContaining(visibleSources.map(({ name }) => name))
     );
+    expect(suggestions.every(({ text }) => text.endsWith(' '))).toBe(true);
   });
 
   it('suggests only WITH after the destination, since INTO is the last command', async () => {
