@@ -173,6 +173,7 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
 
       const max$ = new BehaviorSubject<number | undefined>(undefined);
       const min$ = new BehaviorSubject<number | undefined>(undefined);
+      let minMaxError: Error | undefined;
       const minMaxSubscription = minMaxObservable$.subscribe(
         ({
           error,
@@ -186,10 +187,15 @@ export const getRangesliderControlFactory = (): EmbeddablePublicDefinition<
           if (error) {
             // a cancelled request is not a failure - don't set a blocking error
             if (error.name === 'AbortError') return;
+            minMaxError = error;
             dataControlManager.api.setBlockingError(error);
-          } else if (dataControlManager.api.blockingError$.value) {
-            // don't treat a failed control as recovered until it actually is
-            dataControlManager.api.setBlockingError(undefined);
+          } else if (minMaxError) {
+            // Don't treat a failed control as recovered until it actually is. Only an error set here is
+            // cleared; errors from the data control manager (e.g. missing field) stay
+            if (dataControlManager.api.blockingError$.value === minMaxError) {
+              dataControlManager.api.setBlockingError(undefined);
+            }
+            minMaxError = undefined;
           }
           max$.next(max !== undefined ? Math.ceil(max) : undefined);
           min$.next(min !== undefined ? Math.floor(min) : undefined);
