@@ -144,23 +144,19 @@ export function transformWorkpadOut(
             );
           }
 
+          let transformedConfig = embeddableConfig;
           if (transforms?.transformOut) {
-            const transformedConfig = transforms.transformOut(
-              embeddableConfig,
-              referencesForElement
-            );
+            transformedConfig = transforms.transformOut(embeddableConfig, referencesForElement);
             fn.arguments.config[0] = encode(transformedConfig);
+          }
 
-            const migrated = migratePanelTypes
-              ? embeddableService
-                  .getPanelTypeMigration(embeddableType)
-                  ?.migrateOut(transformedConfig)
-              : undefined;
-            if (migrated) {
-              fn.arguments.type[0] = migrated.type;
-              // By-value configs migrated by Canvas carry the embeddable type, so keep it in sync
-              fn.arguments.config[0] = encode({ ...migrated.config, type: migrated.type });
-            }
+          const migrated = migratePanelTypes
+            ? embeddableService.getPanelTypeMigration(embeddableType)?.migrateOut(transformedConfig)
+            : undefined;
+          if (migrated) {
+            fn.arguments.type[0] = migrated.type;
+            // By-value configs migrated by Canvas carry the embeddable type, so keep it in sync
+            fn.arguments.config[0] = encode({ ...migrated.config, type: migrated.type });
           }
         } catch (error) {
           logger.warn(

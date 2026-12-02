@@ -7,6 +7,7 @@
 
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import type { DashboardAttachmentData } from './types';
 import {
   getComparableAttachmentState,
@@ -120,5 +121,33 @@ describe('getComparableDashboardState', () => {
     const data = { title: 'Logs', panels: [] } as unknown as DashboardAttachmentData;
 
     expect(getComparableDashboardState(state)).toEqual(getComparableAttachmentState(data));
+  });
+
+  it('finds a strict JSON Vega spec stored as HJSON text equal to the same spec as JSON', () => {
+    const spec = { mark: 'point' };
+    const hjsonData = {
+      title: 'Logs',
+      panels: [
+        {
+          type: VEGA_EMBEDDABLE_TYPE,
+          id: 'p1',
+          grid,
+          config: { spec: { format: 'hjson', value: JSON.stringify(spec) } },
+        },
+      ],
+    } as unknown as DashboardAttachmentData;
+    const jsonState = {
+      title: 'Logs',
+      panels: [
+        {
+          type: VEGA_EMBEDDABLE_TYPE,
+          id: 'p1',
+          grid,
+          config: { spec: { format: 'json', value: spec } },
+        },
+      ],
+    } as unknown as DashboardState;
+
+    expect(getComparableDashboardState(jsonState)).toEqual(getComparableAttachmentState(hjsonData));
   });
 });

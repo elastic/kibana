@@ -576,4 +576,18 @@ describe('transformWorkpadOut panel type migrations', () => {
       'Error transforming element [element-id] out: Migration failed'
     );
   });
+
+  it('migrates the stored config of a type without transformOut', () => {
+    const transformedWorkpad = transformWorkpadOut(
+      makeWorkpad(
+        `embeddable type="no_transforms" config="${encode({ title: 'Stored' })}" | render`
+      ),
+      [],
+      true
+    );
+
+    expect(getEmbeddableType(transformedWorkpad)).toBe('vega');
+    expect(embeddableService.getPanelTypeMigration).toHaveBeenCalledWith('no_transforms');
+    expect(migrateOut).toHaveBeenCalledWith({ title: 'Stored' });
+  });
 });

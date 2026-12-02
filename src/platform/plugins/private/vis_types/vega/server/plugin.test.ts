@@ -14,7 +14,7 @@ import {
   mockGetDrilldownsSchema,
 } from '@kbn/embeddable-plugin/server/mocks';
 import type { SerializedVis } from '@kbn/visualizations-plugin/common';
-import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
+import { VEGA_EMBEDDABLE_TYPE, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
 import { VisTypeVegaPlugin } from './plugin';
 import { LEGACY_VEGA_PANEL_MIGRATION_FEATURE_FLAG } from './legacy_vega_panel_migration/constants';
 
@@ -36,12 +36,13 @@ describe('VisTypeVegaPlugin (server)', () => {
       registerLegacyPanelMigration: jest.fn(),
     };
 
-    const plugin = new VisTypeVegaPlugin(coreMock.createPluginInitializerContext());
+    const initializerContext = coreMock.createPluginInitializerContext();
+    const plugin = new VisTypeVegaPlugin(initializerContext);
     plugins.push(plugin);
     plugin.setup(coreSetup, { embeddable, visualizations });
     plugin.start(coreStart);
 
-    return { embeddable, visualizations, migrationFlag$ };
+    return { embeddable, visualizations, migrationFlag$, logger: initializerContext.logger.get() };
   };
 
   afterEach(() => {
@@ -112,6 +113,25 @@ describe('VisTypeVegaPlugin (server)', () => {
         description: undefined,
         spec: { format: 'hjson', value: '{ mark: point }' },
       });
+    });
+
+    test('logs a warning and leaves a panel it cannot represent unchanged', () => {
+      const { visualizations, logger } = setupPlugin({ legacyVegaPanelMigrationEnabled: true });
+      const { migrate } = getMigration(visualizations);
+      const spec = `// ${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}`;
+
+      expect(
+        migrate({
+          ...args,
+          savedVis: {
+            ...args.savedVis,
+            params: { spec },
+          } as SerializedVis,
+        })
+      ).toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(
+        `Legacy Vega panel was not migrated to a vega panel, because its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
+      );
     });
   });
 });

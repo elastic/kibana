@@ -76,6 +76,7 @@ dependsOn:
   - '@kbn/core-saved-objects-server'
   - '@kbn/core-http-server'
   - '@kbn/visualizations-components'
+  - '@kbn/logging-mocks'
 tags:
   - plugin
   - prod

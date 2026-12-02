@@ -23,6 +23,8 @@ dependsOn:
   - '@kbn/as-code-shared-schemas'
   - '@kbn/as-code-shared-transforms'
   - '@kbn/es-query'
+  - '@kbn/vega-constants'
+  - '@kbn/logging'
 tags:
   - shared-common
   - package

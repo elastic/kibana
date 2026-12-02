@@ -33,3 +33,8 @@ changed.
 - The panel title and description fall back to the visualization's, so the rendered title does not
   change.
 - By-reference legacy Vega panels are not migrated and stay `legacy_vis`.
+- A working panel that a `vega` panel cannot represent stays `legacy_vis`, and Kibana logs a warning
+  with the reason: an HJSON spec over 1,000,000 characters, or more than 100 filters.
+- A filter that cannot be converted, or a query stored as Elasticsearch DSL, is dropped with a
+  warning log, as other panel types drop filters they cannot convert.
+- A panel with no spec cannot render, so the dashboard drops it with a `dropped_panel` warning.

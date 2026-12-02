@@ -9,9 +9,24 @@
 
 import { mockGetDrilldownsSchema } from '@kbn/embeddable-plugin/server/mocks';
 import type { Filter } from '@kbn/es-query';
+import { loggerMock } from '@kbn/logging-mocks';
 import type { SerializedVis } from '@kbn/visualizations-plugin/common';
 import { getVegaEmbeddableSchema } from '../embeddable/schema';
-import { migrateLegacyVegaPanel } from '@kbn/vega-utils';
+import { VEGA_MAX_FILTERS, VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
+import { migrateLegacyVegaPanel as migrateLegacyVegaPanelResult } from '@kbn/vega-utils';
+
+const migrateLegacyVegaPanel = (...args: Parameters<typeof migrateLegacyVegaPanelResult>) => {
+  const result = migrateLegacyVegaPanelResult(...args);
+  if (!('config' in result)) {
+    throw new Error(`Expected a vega panel config, got: ${result.unsupportedReason}`);
+  }
+  return result.config;
+};
+
+const getUnsupportedReason = (savedVis: SerializedVis) => {
+  const result = migrateLegacyVegaPanelResult({ savedVis, panelConfig: {} });
+  return 'unsupportedReason' in result ? result.unsupportedReason : undefined;
+};
 
 const getSavedVis = ({
   spec = '{ mark: point }',
@@ -156,9 +171,61 @@ describe('migrateLegacyVegaPanel', () => {
     });
   });
 
-  test('throws when the visualization has no spec', () => {
+  test('drops a filter that cannot be converted and logs a warning', () => {
+    const logger = loggerMock.create();
+    const { filters } = migrateLegacyVegaPanel({
+      savedVis: getSavedVis({
+        searchSource: { filter: [filter, null as unknown as Filter] },
+      }),
+      panelConfig: {},
+      logger,
+    });
+
+    expect(filters).toHaveLength(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('filter is null, undefined, or not an object')
+    );
+  });
+
+  test('drops a query stored as Elasticsearch DSL and logs a warning', () => {
+    const logger = loggerMock.create();
+    const state = migrateLegacyVegaPanel({
+      savedVis: getSavedVis({
+        searchSource: { query: { query: { match_all: {} }, language: 'lucene' }, filter: [filter] },
+      }),
+      panelConfig: {},
+      logger,
+    });
+
+    expect(state).not.toHaveProperty('query');
+    expect(state.filters).toHaveLength(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Dropped a legacy Vega panel query stored as Elasticsearch DSL'
+    );
+  });
+
+  describe('a panel the vega panel cannot represent', () => {
+    test('has an HJSON spec over the length limit', () => {
+      const spec = `// ${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}`;
+      expect(getUnsupportedReason(getSavedVis({ spec }))).toBe(
+        `its HJSON spec has ${spec.length} characters, over the limit of ${VEGA_MAX_SPEC_LENGTH}`
+      );
+    });
+
+    test('has more filters than the limit', () => {
+      const filters = Array.from({ length: VEGA_MAX_FILTERS + 1 }, () => filter);
+      expect(getUnsupportedReason(getSavedVis({ searchSource: { filter: filters } }))).toBe(
+        `it has ${VEGA_MAX_FILTERS + 1} filters, over the limit of ${VEGA_MAX_FILTERS}`
+      );
+    });
+  });
+
+  test.each([
+    ['no spec', {}],
+    ['an empty spec', { spec: '' }],
+  ])('throws when the visualization has %s', (_, params) => {
     expect(() =>
-      migrateLegacyVegaPanel({ savedVis: { ...getSavedVis(), params: {} }, panelConfig: {} })
+      migrateLegacyVegaPanelResult({ savedVis: { ...getSavedVis(), params }, panelConfig: {} })
     ).toThrow('By-value Vega visualization is missing spec');
   });
 });

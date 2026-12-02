@@ -7,11 +7,25 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { isPlainObject } from 'lodash';
 import { parse } from 'hjson';
 import type { VegaSpec } from '@kbn/vega-schemas';
 
 /** An HJSON spec for the text. */
 export const toHjsonSpec = (value: string): VegaSpec => ({ format: 'hjson', value });
+
+/** A JSON spec for text that is a strict JSON object, or an HJSON spec for any other text. */
+export const specFromText = (text: string): VegaSpec => {
+  try {
+    const parsedSpec: unknown = JSON.parse(text);
+    if (isPlainObject(parsedSpec)) {
+      return { format: 'json', value: parsedSpec as Record<string, unknown> };
+    }
+  } catch {
+    // Text that does not parse as strict JSON is HJSON.
+  }
+  return toHjsonSpec(text);
+};
 
 /** The text the spec editor shows for a spec. */
 export const specToEditorValue = (spec: VegaSpec): string =>

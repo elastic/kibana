@@ -61,8 +61,18 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
 
     visualizations.registerLegacyPanelMigration(VEGA_VIS_NAME, {
       to: VEGA_EMBEDDABLE_TYPE,
-      migrate: (args) =>
-        this.legacyVegaPanelMigrationEnabled ? migrateLegacyVegaPanel(args) : undefined,
+      migrate: (args) => {
+        if (!this.legacyVegaPanelMigrationEnabled) return;
+        const logger = this.logger.get('legacyPanelMigration');
+        const result = migrateLegacyVegaPanel({ ...args, logger });
+        if ('unsupportedReason' in result) {
+          logger.warn(
+            `Legacy Vega panel was not migrated to a vega panel, because ${result.unsupportedReason}`
+          );
+          return;
+        }
+        return result.config;
+      },
     });
 
     return {};

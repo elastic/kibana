@@ -6,7 +6,9 @@
  */
 
 import { isPlainObject } from 'lodash';
-import type { DashboardState } from '@kbn/as-code-dashboard-schema';
+import type { DashboardPanel, DashboardState } from '@kbn/as-code-dashboard-schema';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
+import { specFromText } from '@kbn/vega-utils';
 import { attachmentDataToDashboardState, dashboardStateToAttachmentData } from './converters';
 import type { DashboardAttachmentData } from './types';
 
@@ -26,6 +28,27 @@ const omitUndefinedKeys = <Value>(value: Value): Value => {
   return value;
 };
 
+// a strict JSON Vega spec is HJSON text in attachments converted before legacy Vega panels used the
+// dashboard migration, and a JSON object since
+const normalizeVegaSpec = (panel: DashboardPanel): DashboardPanel => {
+  const { spec } = panel.config as { spec?: { format?: string; value?: unknown } };
+  if (
+    panel.type !== VEGA_EMBEDDABLE_TYPE ||
+    spec?.format !== 'hjson' ||
+    typeof spec.value !== 'string'
+  ) {
+    return panel;
+  }
+  return { ...panel, config: { ...panel.config, spec: specFromText(spec.value) } };
+};
+
+const normalizeVegaSpecs = (panels: DashboardState['panels'] = []): DashboardState['panels'] =>
+  panels.map((widget) =>
+    'panels' in widget
+      ? { ...widget, panels: widget.panels.map(normalizeVegaSpec) }
+      : normalizeVegaSpec(widget)
+  );
+
 /**
  * The dashboard state and the attachment data below in the same form, so that the dashboard
  * plugin's `areEqual` finds them equal when applying the attachment would not change the dashboard.
@@ -34,8 +57,12 @@ export const getComparableDashboardState = (state: DashboardState): DashboardSta
   const { esql_approximation: esqlApproximation, ...comparableState } = omitUndefinedKeys(
     attachmentDataToDashboardState(dashboardStateToAttachmentData(state))
   );
+  const normalizedState = {
+    ...comparableState,
+    panels: normalizeVegaSpecs(comparableState.panels),
+  };
   // the dashboard writes out approximation turned off, which an attachment leaves unset
-  return esqlApproximation ? { ...comparableState, esql_approximation: true } : comparableState;
+  return esqlApproximation ? { ...normalizedState, esql_approximation: true } : normalizedState;
 };
 
 // attachment version data is immutable and every dashboard snapshot is compared with every version

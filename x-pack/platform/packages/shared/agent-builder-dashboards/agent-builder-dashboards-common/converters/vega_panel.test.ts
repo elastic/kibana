@@ -8,7 +8,7 @@
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import { buildVegaSavedVis } from '@kbn/agent-builder-visualizations-common';
-import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
+import { VEGA_EMBEDDABLE_TYPE, VEGA_MAX_FILTERS } from '@kbn/vega-constants';
 import type { DashboardAttachmentData } from '../types';
 import { attachmentDataToDashboardState } from './from_attachment';
 import { dashboardStateToAttachmentData } from './to_attachment';
@@ -186,6 +186,31 @@ describe('Vega dashboard panel conversion', () => {
       id: 'p1',
       grid,
       config: { savedVis: { ...buildVegaSavedVis({ spec: '' }) } },
+    };
+    const state = { panels: [panel] } as unknown as DashboardState;
+
+    expect(dashboardStateToAttachmentData(state).panels).toEqual([panel]);
+  });
+
+  it('to_attachment leaves a legacy-vis Vega panel with more filters than a `vega` panel takes as legacy-vis', () => {
+    const savedVis = buildVegaSavedVis({ spec: SPEC });
+    const filter = {
+      meta: { key: 'host.name', params: { query: 'a' }, type: 'phrase' },
+      query: { match_phrase: { 'host.name': 'a' } },
+    };
+    const panel = {
+      type: VISUALIZE_EMBEDDABLE_TYPE,
+      id: 'p1',
+      grid,
+      config: {
+        savedVis: {
+          ...savedVis,
+          data: {
+            ...savedVis.data,
+            searchSource: { filter: Array.from({ length: VEGA_MAX_FILTERS + 1 }, () => filter) },
+          },
+        },
+      },
     };
     const state = { panels: [panel] } as unknown as DashboardState;
 
