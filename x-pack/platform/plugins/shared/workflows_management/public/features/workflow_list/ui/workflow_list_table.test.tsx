@@ -38,7 +38,7 @@ const createItem = (index: number): WorkflowListItemDto =>
       steps: [],
     },
     history: [],
-  } as unknown as WorkflowListItemDto);
+  }) as unknown as WorkflowListItemDto;
 
 const items = Array.from({ length: ROW_COUNT }, (_, index) => createItem(index));
 
