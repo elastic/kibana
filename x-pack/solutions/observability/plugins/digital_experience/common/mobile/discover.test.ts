@@ -15,13 +15,26 @@ import {
 describe('mobilePanelDiscoverEsql', () => {
   it('writes the filters and the environment into the query, as Discover takes no params', () => {
     const query = mobilePanelDiscoverEsql(
-      { serviceName: 'a"b\nc', osName: 'Android', release: '2.0.0' },
+      {
+        serviceName: 'a"b\nc',
+        filters: {
+          os: [{ value: 'Android', exclude: false }],
+          release: [
+            { value: '2.0.0', exclude: false },
+            { value: '2.1.0', exclude: false },
+          ],
+          network: [{ value: 'cell', exclude: true }],
+        },
+      },
       { environment: 'production' }
     );
 
     expect(query).toContain('`service.name` == "a\\"b\\nc"');
-    expect(query).toContain('`resource.attributes.os.name` == "Android"');
-    expect(query).toContain('`service.version` == "2.0.0"');
+    expect(query).toContain('`resource.attributes.os.name` IN ("Android")');
+    expect(query).toContain('`service.version` IN ("2.0.0", "2.1.0")');
+    expect(query).toContain(
+      '`attributes.network.connection.type` IS NULL OR NOT (`attributes.network.connection.type` IN ("cell"))'
+    );
     expect(query).toContain('`service.environment` == "production"');
     expect(query).not.toMatch(/\?(?!_tstart|_tend)/);
   });
@@ -53,7 +66,13 @@ describe('mobilePanelDiscoverEsql', () => {
 
 describe('mobileCrashesDiscoverEsql', () => {
   const esql = mobileCrashesDiscoverEsql(
-    { serviceName: 'ride-ios', osName: 'iOS', release: '8.4.0' },
+    {
+      serviceName: 'ride-ios',
+      filters: {
+        os: [{ value: 'iOS', exclude: false }],
+        release: [{ value: '8.4.0', exclude: false }],
+      },
+    },
     { environment: 'production' }
   );
 
@@ -69,22 +88,22 @@ describe('mobileCrashesDiscoverEsql', () => {
   });
 
   it('filters on the release that crashed, with the values written into the text', () => {
-    expect(esql).toContain('WHERE crash_release == "8.4.0"');
-    expect(esql).not.toContain('`service.version` == "8.4.0"');
-    expect(esql).toContain('`resource.attributes.os.name` == "iOS"');
+    expect(esql).toContain('WHERE crash_release IN ("8.4.0")');
+    expect(esql).not.toContain('`service.version` IN ("8.4.0")');
+    expect(esql).toContain('`resource.attributes.os.name` IN ("iOS")');
     expect(esql).toContain('`service.environment` == "production"');
   });
 
   it('opens the freezes instead when the tab groups them, by their own timestamp', () => {
     const freezes = mobileCrashesDiscoverEsql(
-      { serviceName: 'ride-ios', release: '8.4.0' },
+      { serviceName: 'ride-ios', filters: { release: [{ value: '8.4.0', exclude: false }] } },
       { kind: 'freezes' }
     );
 
     expect(freezes).toContain('TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang")');
     expect(freezes).toContain('EVAL crash_time = @timestamp');
     expect(freezes).not.toContain('event_name');
-    expect(freezes).toContain('WHERE crash_release == "8.4.0"');
+    expect(freezes).toContain('WHERE crash_release IN ("8.4.0")');
     expect(parseTimeFieldFromESQLQuery(freezes)).toBe('@timestamp');
   });
 });

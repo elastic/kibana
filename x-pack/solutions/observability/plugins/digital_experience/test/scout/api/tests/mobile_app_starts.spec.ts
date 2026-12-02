@@ -19,6 +19,7 @@ import {
   MOBILE_APPS,
   TIMESTAMP,
 } from '../../common/fixtures/mobile_data';
+import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -220,14 +221,16 @@ apiTest.describe(
       const totalColdStarts = (points: MobileAppStartsResponse['points']) =>
         points.reduce((sum, { cold }) => sum + cold.count, 0);
 
-      expect(totalColdStarts(await getAppStarts({ release: BUSY_RELEASE }))).toBe(
-        BUSY_COLD_START.count
+      expect(
+        totalColdStarts(await getAppStarts({ filters: mobileFilters({ release: [BUSY_RELEASE] }) }))
+      ).toBe(BUSY_COLD_START.count);
+      expect(
+        totalColdStarts(await getAppStarts({ filters: mobileFilters({ os: ['Android'] }) }))
+      ).toBe(BUSY_COLD_START.count);
+      expect(await getAppStarts({ filters: mobileFilters({ release: ['9.9.9'] }) })).toStrictEqual(
+        []
       );
-      expect(totalColdStarts(await getAppStarts({ osName: 'Android' }))).toBe(
-        BUSY_COLD_START.count
-      );
-      expect(await getAppStarts({ release: '9.9.9' })).toStrictEqual([]);
-      expect(await getAppStarts({ osName: 'iOS' })).toStrictEqual([]);
+      expect(await getAppStarts({ filters: mobileFilters({ os: ['iOS'] }) })).toStrictEqual([]);
       expect(await getAppStarts({ environment: 'no-such-environment' })).toStrictEqual([]);
       // Only the starts of the environment: the warm ones
       const inEnvironment = await getAppStarts({ environment: BUSY_WARM_START_ENVIRONMENT });

@@ -12,9 +12,9 @@ import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useUpdateUrlQuery } from './use_update_url_query';
 
 /**
- * Filters kept in the URL, each with the route that declares it: the list's, and the mobile page's
- * OS, release, Compare toggle and what its Crashes tab groups. The time range has its own hook,
- * `useTimeRange`.
+ * Filters kept in the URL, each with the route that declares it: the list's, the mobile page's
+ * Compare toggle and what its Crashes tab groups, and the OS and release of its links from before
+ * `mobileFilters` (see `use_mobile_filters.ts`). The time range has its own hook, `useTimeRange`.
  */
 const QUERY_PARAM_ROUTES = {
   environment: '/',

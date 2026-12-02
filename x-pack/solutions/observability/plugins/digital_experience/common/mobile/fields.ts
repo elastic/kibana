@@ -91,6 +91,8 @@ export const MOBILE_FIELDS = {
   httpMethod: attributeField(HTTP_REQUEST_METHOD),
   httpStatusCode: attributeField(HTTP_RESPONSE_STATUS_CODE),
   urlFull: attributeField('url.full'),
+  /** The connection an event was sent on, e.g. `wifi` or `cell`; `exception` span events have none. */
+  networkConnectionType: attributeField('network.connection.type'),
   screenName: attributeField(APP_SCREEN_NAME),
   widgetName: attributeField(APP_WIDGET_NAME),
   widgetId: attributeField(APP_WIDGET_ID),
@@ -125,6 +127,7 @@ export const RESULT_COLUMNS = {
   lastSeen: 'last_seen',
   release: 'release',
   osVersion: 'os_version',
+  networkType: 'network_type',
   deviceModel: 'device_model',
   latestRelease: 'latest_release',
   numericRelease: 'numeric_release',

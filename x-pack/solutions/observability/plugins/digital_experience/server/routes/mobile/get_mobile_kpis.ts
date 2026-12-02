@@ -14,7 +14,8 @@ import {
   mobilePanelRangeQuery,
 } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
-import type { MobilePanelFilters } from '../../../common/mobile/filters';
+import { withoutMobileFilters, type MobilePanelFilters } from '../../../common/mobile/filters';
+import type { MobileFilterName } from '../../../common/mobile/mobile_filters';
 import {
   getPreviousPeriod,
   toComparedValue,
@@ -23,9 +24,31 @@ import {
 } from '../../../common/mobile/kpis';
 import type { ComparedAppStart, MobileKpisResponse } from '../../../common/types/mobile';
 import { mobileTimeFilter, runEsql } from '../../lib/esql';
-import { withEnvironmentCounts, withOsCounts, withReleaseCounts } from '../../lib/mobile/queries';
-import { toEnvironments, toOsNames, toPlatforms, toReleases } from '../../lib/mobile/rows';
-import type { EnvironmentRow, OsRow, ReleaseRow } from '../../lib/mobile/rows';
+import {
+  withEnvironmentCounts,
+  withNetworkCounts,
+  withNewestReleasesFirst,
+  withOsCounts,
+  withOsVersionCounts,
+  withPlatforms,
+  withReleaseCounts,
+} from '../../lib/mobile/queries';
+import {
+  toEnvironments,
+  toNetworkTypes,
+  toOsNames,
+  toOsVersions,
+  toPlatforms,
+  toReleases,
+} from '../../lib/mobile/rows';
+import type {
+  EnvironmentRow,
+  NetworkTypeRow,
+  OsRow,
+  OsVersionRow,
+  PlatformRow,
+  ReleaseRow,
+} from '../../lib/mobile/rows';
 
 export interface GetMobileKpisParams {
   esClient: TracedElasticsearchClient;
@@ -87,16 +110,28 @@ export const getMobileKpis = async ({
   environment,
 }: GetMobileKpisParams): Promise<Omit<MobileKpisResponse, 'isPartial'>> => {
   const previous = getPreviousPeriod(start, end);
-  const { release, osName, ...application } = filters;
+  const application = { serviceName: filters.serviceName };
+  const rangeFilter = mobileTimeFilter(start, end, environment);
+  // A picker lists what the application reported in the other filters, whatever its own, so its
+  // other values stay selectable and each counts the sessions the page would show.
+  const pickerQuery = (name: MobileFilterName) =>
+    mobilePanelRangeQuery(withoutMobileFilters(filters, [name]), start, end);
 
-  // The pickers list what the application reported, whatever their own filter: the releases on the
-  // selected OS, the OS names on any release.
-  const [[current], [before], releaseRows, osRows, environmentRows] = await Promise.all([
+  const [
+    [current],
+    [before],
+    releaseRows,
+    osRows,
+    osVersionRows,
+    networkRows,
+    platformRows,
+    environmentRows,
+  ] = await Promise.all([
     runEsql<KpiRow>(
       esClient,
       'get_mobile_kpis',
       withKpiStats(mobilePanelRangeQuery(filters, start, end)),
-      mobileTimeFilter(start, end, environment)
+      rangeFilter
     ),
     runEsql<KpiRow>(
       esClient,
@@ -107,17 +142,28 @@ export const getMobileKpis = async ({
     runEsql<ReleaseRow>(
       esClient,
       'get_mobile_releases',
-      withReleaseCounts(
-        mobilePanelRangeQuery({ ...application, osName }, start, end),
-        MAX_RELEASE_ROWS
-      ),
-      mobileTimeFilter(start, end, environment)
+      withNewestReleasesFirst(withReleaseCounts(pickerQuery('release'), MAX_RELEASE_ROWS)),
+      rangeFilter
     ),
-    runEsql<OsRow>(
+    runEsql<OsRow>(esClient, 'get_mobile_os_names', withOsCounts(pickerQuery('os')), rangeFilter),
+    runEsql<OsVersionRow>(
       esClient,
-      'get_mobile_os_names',
-      withOsCounts(mobilePanelRangeQuery(application, start, end)),
-      mobileTimeFilter(start, end, environment)
+      'get_mobile_os_versions',
+      withOsVersionCounts(pickerQuery('osVersion')),
+      rangeFilter
+    ),
+    runEsql<NetworkTypeRow>(
+      esClient,
+      'get_mobile_network_types',
+      withNetworkCounts(pickerQuery('network')),
+      rangeFilter
+    ),
+    // The header's platforms are the application's, whatever the filters.
+    runEsql<PlatformRow>(
+      esClient,
+      'get_mobile_platforms',
+      withPlatforms(mobilePanelRangeQuery(application, start, end)),
+      rangeFilter
     ),
     runEsql<EnvironmentRow>(
       esClient,
@@ -148,8 +194,10 @@ export const getMobileKpis = async ({
     warmStart: comparedAppStart(current, before, 'warm'),
     releases: toReleases(releaseRows),
     osNames: toOsNames(osRows),
+    osVersions: toOsVersions(osVersionRows),
+    networkTypes: toNetworkTypes(networkRows),
     platforms: toPlatforms(
-      compact(osRows.map(({ [RESULT_COLUMNS.platform]: platform }) => platform))
+      compact(platformRows.map(({ [RESULT_COLUMNS.platform]: platform }) => platform))
     ),
     environments: toEnvironments(environmentRows),
   };

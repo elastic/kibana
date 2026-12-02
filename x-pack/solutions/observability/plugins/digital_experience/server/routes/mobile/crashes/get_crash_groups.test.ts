@@ -150,7 +150,10 @@ describe('getCrashGroups', () => {
 
     const groups = await getCrashGroups({
       esClient,
-      filters: { serviceName: 'trailmap-android', release: '4.2.0' },
+      filters: {
+        serviceName: 'trailmap-android',
+        filters: { release: [{ value: '4.2.0', exclude: false }] },
+      },
       start: START,
       end: END,
       environment: 'production',
@@ -189,14 +192,14 @@ describe('getCrashGroups', () => {
         ],
       },
     });
-    expect(groupsRequest.params).toEqual(expect.arrayContaining([{ release: '4.2.0' }]));
+    expect(groupsRequest.query).toContain('WHERE crash_release IN ("4.2.0")');
     // The first crash and the new check look 30 days back on every release, whatever the filter,
     // fingerprinting only the crashes of the groups' types.
     expect(historyRequest.query).toContain('WHERE fingerprint IN ("npe", "oom")');
     expect(historyRequest.query).toContain(
       '`attributes.exception.type` IN ("java.lang.NullPointerException", "java.lang.OutOfMemoryError")'
     );
-    expect(historyRequest.params).not.toEqual(expect.arrayContaining([{ release: '4.2.0' }]));
+    expect(historyRequest.query).not.toContain('crash_release IN ("4.2.0")');
     expect(historyRequest.params).toEqual(
       expect.arrayContaining([{ crash_start: new Date(END - 30 * DAY).toISOString() }])
     );
@@ -446,7 +449,13 @@ describe('getCrashReleases', () => {
 
     const releases = await getCrashReleases({
       esClient,
-      filters: { serviceName: 'ride-ios', osName: 'iOS', release: '8.4.0' },
+      filters: {
+        serviceName: 'ride-ios',
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '8.4.0', exclude: false }],
+        },
+      },
       start: START,
       end: END,
     });
@@ -457,8 +466,10 @@ describe('getCrashReleases', () => {
     ]);
     const [[request]] = client.esql.query.mock.calls;
     expect(request.query).toContain('STATS events = COUNT(*) BY release = crash_release');
-    expect(request.query).not.toContain('crash_release == ?release');
-    expect(request.params).toEqual(expect.arrayContaining([{ os_name: 'iOS' }]));
+    expect(request.query).not.toContain('crash_release IN');
+    expect(request.query).toContain('`resource.attributes.os.name` IN ("iOS")');
+    // Newest first, as the KPIs' release picker lists them.
+    expect(request.query).toContain('SORT numeric_release DESC NULLS LAST, release DESC');
     // Crashes sent on the next launch are in the timestamp filter, a day past the range.
     expect(request.filter).toEqual({
       bool: {
@@ -472,7 +483,7 @@ describe('getCrashReleases', () => {
 });
 
 describe('getCrashFilterOptions', () => {
-  it('lists the OS names and environments that crashed, whatever their own filters', async () => {
+  it('lists the OS names that crashed in the other filters, and every environment that did', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockImplementation(async ({ query }) =>
       esqlResponse(
@@ -493,7 +504,13 @@ describe('getCrashFilterOptions', () => {
 
     const options = await getCrashFilterOptions({
       esClient,
-      filters: { serviceName: 'ride-ios', osName: 'iPadOS', release: '8.4.0' },
+      filters: {
+        serviceName: 'ride-ios',
+        filters: {
+          os: [{ value: 'iPadOS', exclude: false }],
+          release: [{ value: '8.4.0', exclude: false }],
+        },
+      },
       start: START,
       end: END,
       environment: 'staging',
@@ -505,12 +522,13 @@ describe('getCrashFilterOptions', () => {
     expect(osRequest.query).toContain(
       '| STATS events = COUNT(*) BY os_name = `resource.attributes.os.name` | SORT events DESC, os_name'
     );
-    // The crashes of the range, sent late ones included, on any OS and release.
-    [osRequest, environmentsRequest].forEach(({ query, params }) => {
+    // The crashes of the range, sent late ones included, on any OS; the OS names in the release.
+    [osRequest, environmentsRequest].forEach(({ query }) => {
       expect(query).toContain('crash_time >= TO_DATETIME(?crash_start)');
-      expect(params).not.toEqual(expect.arrayContaining([{ os_name: 'iPadOS' }]));
-      expect(params).not.toEqual(expect.arrayContaining([{ release: '8.4.0' }]));
+      expect(query).not.toContain('IN ("iPadOS")');
     });
+    expect(osRequest.query).toContain('WHERE crash_release IN ("8.4.0")');
+    expect(environmentsRequest.query).not.toContain('crash_release IN');
     const timestampRange = { gte: START, lt: END + DAY, format: 'epoch_millis' };
     expect(osRequest.filter).toEqual({
       bool: { filter: [{ range: { '@timestamp': timestampRange } }, expect.anything()] },

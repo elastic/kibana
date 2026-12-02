@@ -1,0 +1,78 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { useCallback, useMemo } from 'react';
+import type { FilterValue } from '../../common/filter_values';
+import type { FilterSelection, FiltersParamCodec } from '../../common/filters_param';
+import { useUpdateUrlQuery } from './use_update_url_query';
+
+export interface FiltersParamState<TName extends string> {
+  filters: FilterSelection<TName>;
+  /** The param the routes take, written out from `filters`; unset for none. */
+  param: string | undefined;
+  setFilter: (name: TName, values: FilterValue[]) => void;
+  setFilters: (patch: FilterSelection<TName>) => void;
+  clearFilters: () => void;
+  hasActiveFilters: boolean;
+}
+
+/**
+ * A page's filters from the URL's `paramKey` param (Kibana filters as rison, see
+ * `filters_param.ts`), as the values they select and as the param the routes take, and setters that
+ * change only them; the other params, e.g. the time range, stay.
+ */
+export const useFiltersParam = <TName extends string>(
+  codec: FiltersParamCodec<TName>,
+  paramKey: string,
+  raw: string | undefined
+): FiltersParamState<TName> => {
+  const updateUrlQuery = useUpdateUrlQuery();
+
+  const filters = useMemo(() => codec.read(raw), [codec, raw]);
+
+  // Written out from the values read, so a request gets the same param for the same filters.
+  const param = useMemo(() => codec.encode(filters), [codec, filters]);
+
+  /**
+   * Sets the values of the filters in `patch` at once, and removes a filter given none. A selection
+   * the param cannot hold, e.g. a value past its limit, is left out: the router would drop the
+   * whole param, and every other filter with it.
+   */
+  const setFilters = useCallback(
+    (patch: FilterSelection<TName>) => {
+      const next = codec.encode({ ...filters, ...patch });
+      if (next !== undefined && codec.issue(next) !== undefined) {
+        return;
+      }
+      updateUrlQuery({ [paramKey]: next });
+    },
+    [codec, filters, paramKey, updateUrlQuery]
+  );
+
+  const setFilter = useCallback(
+    (name: TName, values: FilterValue[]) => {
+      const patch: FilterSelection<TName> = {};
+      patch[name] = values;
+      setFilters(patch);
+    },
+    [setFilters]
+  );
+
+  const clearFilters = useCallback(
+    () => updateUrlQuery({ [paramKey]: undefined }),
+    [paramKey, updateUrlQuery]
+  );
+
+  return {
+    filters,
+    param,
+    setFilter,
+    setFilters,
+    clearFilters,
+    hasActiveFilters: Object.keys(filters).length > 0,
+  };
+};

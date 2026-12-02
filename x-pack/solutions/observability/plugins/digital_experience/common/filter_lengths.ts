@@ -22,3 +22,9 @@ export const MAX_RELEASE_LENGTH = MAX_SERVICE_NAME_LENGTH;
 
 /** Longest mobile `os.name` the routes accept, e.g. `iPadOS`. */
 export const MAX_OS_NAME_LENGTH = 64;
+
+/** Longest mobile OS version filter the routes accept: an OS name and its major, e.g. `iOS 18`. */
+export const MAX_OS_VERSION_LENGTH = MAX_OS_NAME_LENGTH + 16;
+
+/** Longest mobile `network.connection.type` the routes accept, e.g. `cell`. */
+export const MAX_NETWORK_TYPE_LENGTH = 64;

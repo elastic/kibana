@@ -17,7 +17,7 @@ import {
   MOBILE_CRASHES_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useQueryParam } from '../../../hooks/use_query_param';
-import { MobileToolbar, useMobileFilters } from '../mobile_overview/mobile_toolbar';
+import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { CRASH_KIND_LABELS } from './crash_kind_labels';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
@@ -73,7 +73,7 @@ export function MobileCrashesTab({
     serviceName,
     kind
   );
-  const { isFiltered, clearFiltersButton } = useMobileFilters();
+  const { isFiltered, clearFiltersButton } = useMobileFilterState();
   // In the URL, so a reload or a shared link reopens the group's detail.
   const { value: crashGroup, setValue: setCrashGroup } = useQueryParam('crashGroup');
   const refreshAll = () => {

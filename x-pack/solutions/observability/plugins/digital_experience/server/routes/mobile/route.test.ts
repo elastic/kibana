@@ -7,6 +7,8 @@
 
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { mobileFiltersParam, type MobileFilters } from '../../../common/mobile/mobile_filters';
+import { overviewFiltersParam } from '../../../common/overview_filters_param';
 import type { MobileKpisResponse } from '../../../common/types/mobile';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -40,6 +42,26 @@ jest.mock('../applications/get_partial_access');
 const START = '2021-01-18T12:00:00.000Z';
 const END = '2021-01-18T13:00:00.000Z';
 
+const SELECTION: MobileFilters = {
+  os: [{ value: 'iPadOS', exclude: false }],
+  release: [
+    { value: '1.2.3', exclude: false },
+    { value: '1.0.0', exclude: true },
+  ],
+};
+const FILTERS = mobileFiltersParam.encode(SELECTION) ?? '';
+
+/** Each way the routes' `filters` param can be wrong. */
+const INVALID_FILTERS: Readonly<Record<string, string>> = {
+  empty: '',
+  'not rison': '!(',
+  'an Overview filter':
+    overviewFiltersParam.encode({ browser: [{ value: 'Chrome', exclude: false }] }) ?? '',
+  'a too long OS':
+    mobileFiltersParam.encode({ os: [{ value: 'x'.repeat(65), exclude: false }] }) ?? '',
+  'too long': 'x'.repeat(8193),
+};
+
 const KPIS: Omit<MobileKpisResponse, 'isPartial'> = {
   hasData: true,
   sessions: { value: 7, previous: 5, delta: 2 },
@@ -52,6 +74,8 @@ const KPIS: Omit<MobileKpisResponse, 'isPartial'> = {
   warmStart: { value: null, previous: null, delta: null, count: 0, previousCount: 0 },
   releases: [{ key: '1.2.3', count: 7 }],
   osNames: [{ key: 'iOS', count: 7 }],
+  osVersions: [{ key: 'iOS 18', count: 7 }],
+  networkTypes: [{ key: 'wifi', count: 7 }],
   platforms: ['ios'],
   environments: ['production'],
 };
@@ -97,8 +121,7 @@ describe('mobile KPIs route', () => {
         start: START,
         end: END,
         environment: 'production',
-        osName: 'iPadOS',
-        release: '1.2.3',
+        filters: FILTERS,
       },
     });
 
@@ -107,7 +130,7 @@ describe('mobile KPIs route', () => {
       expect.objectContaining({
         // The plugin's traced client, over the user's.
         esClient: expect.objectContaining({ client: esClient }),
-        filters: { serviceName: 'shop-mobile', osName: 'iPadOS', release: '1.2.3' },
+        filters: { serviceName: 'shop-mobile', filters: SELECTION },
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',
@@ -137,16 +160,17 @@ describe('mobile KPIs route', () => {
     const isValid = (query: Record<string, string>) =>
       schema.shape.query.safeParse({ start: START, end: END, ...query }).success;
 
-    it('accepts no filter, an OS and a release', () => {
+    it('accepts no filter, and the mobile filters', () => {
       expect(isValid({})).toBe(true);
-      expect(isValid({ osName: 'iPadOS', release: '1.2.3' })).toBe(true);
+      expect(isValid({ filters: FILTERS })).toBe(true);
     });
 
-    it('rejects a range that starts after it ends, an empty or too long OS, a too long release', () => {
+    it('rejects a range that starts after it ends', () => {
       expect(isValid({ start: END, end: START })).toBe(false);
-      expect(isValid({ osName: '' })).toBe(false);
-      expect(isValid({ osName: 'x'.repeat(65) })).toBe(false);
-      expect(isValid({ release: 'x'.repeat(1025) })).toBe(false);
+    });
+
+    it.each(Object.entries(INVALID_FILTERS))('rejects filters that are %s', (_, filters) => {
+      expect(isValid({ filters })).toBe(false);
     });
   });
 });
@@ -166,10 +190,9 @@ describe.each([
 
   it('validates filters and timeZone, and shares tab route options and security', () => {
     expect(isValid({})).toBe(true);
-    expect(isValid({ osName: 'iPadOS', release: '1.2.3' })).toBe(true);
+    expect(isValid({ filters: FILTERS })).toBe(true);
     expect(isValid({ start: END, end: START })).toBe(false);
-    expect(isValid({ osName: '' })).toBe(false);
-    expect(isValid({ release: 'x'.repeat(1025) })).toBe(false);
+    expect(isValid({ filters: INVALID_FILTERS['an Overview filter'] })).toBe(false);
     expect(isValid({ timeZone: 'America/New_York' })).toBe(true);
     expect(isValid({ timeZone: '+05:30' })).toBe(true);
     expect(isValid({ timeZone: 'Mars/Olympus' })).toBe(false);
@@ -190,8 +213,7 @@ describe.each([
         start: START,
         end: END,
         environment: 'production',
-        osName: 'iOS',
-        release: '1.2.3',
+        filters: FILTERS,
         timeZone: 'Europe/Madrid',
       })
     );
@@ -199,7 +221,7 @@ describe.each([
     expect(response).toBe(seriesResponse);
     expect(jest.mocked(fetchSeries)).toHaveBeenCalledWith(
       expect.objectContaining({
-        filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '1.2.3' },
+        filters: { serviceName: 'shop-mobile', filters: SELECTION },
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',
@@ -218,10 +240,9 @@ describe('mobile freezes route', () => {
     schema.shape.query.safeParse({ start: START, end: END, ...query }).success;
 
   it('takes the params, options and security of the releases route', () => {
-    expect(isValid({ osName: 'Android', release: '1.2.3', timeZone: 'Europe/Madrid' })).toBe(true);
+    expect(isValid({ filters: FILTERS, timeZone: 'Europe/Madrid' })).toBe(true);
     expect(isValid({ start: END, end: START })).toBe(false);
-    expect(isValid({ osName: '' })).toBe(false);
-    expect(isValid({ release: 'x'.repeat(1025) })).toBe(false);
+    expect(isValid({ filters: INVALID_FILTERS['a too long OS'] })).toBe(false);
     expect(isValid({ timeZone: 'Mars/Olympus' })).toBe(false);
     expect(mobileRouteRepository[MOBILE_FREEZES_ENDPOINT]).toEqual(
       expect.objectContaining({
@@ -242,8 +263,7 @@ describe('mobile freezes route', () => {
           start: START,
           end: END,
           environment: 'production',
-          osName: 'Android',
-          release: '1.2.3',
+          filters: FILTERS,
           timeZone: 'Europe/Madrid',
         },
       },
@@ -263,7 +283,7 @@ describe('mobile freezes route', () => {
     expect(response).toBe(freezes);
     expect(jest.mocked(getMobileFreezes)).toHaveBeenCalledWith(
       expect.objectContaining({
-        filters: { serviceName: 'shop-mobile', osName: 'Android', release: '1.2.3' },
+        filters: { serviceName: 'shop-mobile', filters: SELECTION },
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',

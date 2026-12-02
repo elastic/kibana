@@ -11,7 +11,7 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { MobileCrashGroup } from '../../../../common/types/mobile';
 import { useQueryParam } from '../../../hooks/use_query_param';
-import { MobileToolbar, useMobileFilters } from '../mobile_overview/mobile_toolbar';
+import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
 import { MobileCrashGroupsTable } from './mobile_crash_groups_table';
@@ -28,7 +28,7 @@ jest.mock('../mobile_overview/mobile_toolbar', () => ({
       Refresh
     </button>
   )),
-  useMobileFilters: jest.fn(),
+  useMobileFilterState: jest.fn(),
 }));
 jest.mock('./mobile_crash_flyout', () => ({
   MobileCrashFlyout: jest.fn(({ onClose }: { onClose: () => void }) => (
@@ -108,7 +108,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useQueryParam).mockReturnValue({ value: undefined, setValue: setCrashGroup });
   jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'crashes', setKind });
-  jest.mocked(useMobileFilters).mockReturnValue({ isFiltered: false });
+  jest.mocked(useMobileFilterState).mockReturnValue({ isFiltered: false });
   mockCrashGroups({});
 });
 
@@ -223,7 +223,7 @@ describe('MobileCrashesTab', () => {
   });
 
   it('offers to clear the filters when none of the crashes match them', () => {
-    jest.mocked(useMobileFilters).mockReturnValue({
+    jest.mocked(useMobileFilterState).mockReturnValue({
       isFiltered: true,
       clearFiltersButton: <button type="button">Clear filters</button>,
     });
@@ -233,7 +233,7 @@ describe('MobileCrashesTab', () => {
     renderTab();
 
     expect(screen.getByTestId('digitalExperienceMobileCrashesEmpty')).toHaveTextContent(
-      'matches the selected environment, OS and release'
+      'matches the selected environment and filters'
     );
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
   });

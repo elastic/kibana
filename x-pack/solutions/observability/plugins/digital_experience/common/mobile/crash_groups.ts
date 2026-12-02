@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { pick } from 'lodash';
 import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLColumn } from '@elastic/esql/types';
 import { CRASH_EVENTS, OTEL_LOGS_INDEX } from '../otel_data';
@@ -30,8 +31,15 @@ import { isCrashEvent } from './crash_rate';
 import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
 import { deviceModelOf, inValues, mobileColumn, nonEmpty, resultColumn } from './fields';
-import { mobilePanelQuery, type MobilePanelFilters } from './filters';
+import {
+  MOBILE_FILTER_VALUES,
+  mobilePanelQuery,
+  osMajorVersion,
+  withMobileFilters,
+  type MobilePanelFilters,
+} from './filters';
 import { isFreeze } from './freezes';
+import { omitMobileFilters, type MobileFilterName } from './mobile_filters';
 
 export { CRASH_DELAY_MS };
 
@@ -79,6 +87,12 @@ export interface CrashEventsOptions {
   kind?: CrashGroupKind;
 }
 
+/** The filters on what crashed, which an EDOT iOS report's own lines tell. */
+const CRASHED_FILTER_NAMES = [
+  'release',
+  'osVersion',
+] as const satisfies readonly MobileFilterName[];
+
 /**
  * The crashes or freezes of `logs`, each with its `crash_time`. Freezes are sent as they happen, so
  * their `crash_time` is their `@timestamp`, and none is sent late.
@@ -101,16 +115,19 @@ const withCrashTimes = (
  * The crashes of an application, but those sent late, or its freezes, that `inRange` keeps by their
  * `crash_time`, each with its `crash_release` and `crash_os_version`, the release and OS that
  * crashed: EDOT iOS sends a crash with the resource of the next launch, which may run an update, so
- * an iOS report's own lines win. The release filter is on `crash_release`.
+ * an iOS report's own lines win. The release and OS version filters are on those.
  */
 const crashesInRange = (
-  { release, ...filters }: MobilePanelFilters,
+  { serviceName, filters = {} }: MobilePanelFilters,
   inRange: (query: ComposerQuery, crashTime: ESQLColumn) => ComposerQuery,
   options: CrashEventsOptions = {}
 ): ComposerQuery => {
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
-  const logs = mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }));
+  const logs = mobilePanelQuery(
+    { serviceName, filters: omitMobileFilters(filters, CRASHED_FILTER_NAMES) },
+    mobileDocuments({ indices: [OTEL_LOGS_INDEX] })
+  );
   const crashes = withCrashTimes(logs, crashTime, options);
   const crashOsVersion = resultColumn('crashOsVersion');
   const query = inRange(crashes, crashTime).pipe`EVAL ${crashRelease} = ${reportRelease()},
@@ -121,7 +138,11 @@ const crashesInRange = (
       ${crashOsVersion} = COALESCE(${nonEmpty(crashOsVersion)}, ${nonEmpty(
         mobileColumn('osVersion')
       )})`;
-  return release ? query.pipe`WHERE ${crashRelease} == ${{ release }}` : query;
+  return withMobileFilters(query, pick(filters, CRASHED_FILTER_NAMES), {
+    ...MOBILE_FILTER_VALUES,
+    release: () => crashRelease,
+    osVersion: () => osMajorVersion(crashOsVersion),
+  });
 };
 
 /** The crashes of an application that happened in `[start, end)`, as `crashesInRange` reads them. */

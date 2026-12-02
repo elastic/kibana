@@ -6,7 +6,15 @@
  */
 
 import { esql } from '@elastic/esql';
-import { RELEASE_VERSION_PATTERN, withLatestReleases, withReleaseCounts } from './queries';
+import {
+  RELEASE_VERSION_PATTERN,
+  withLatestReleases,
+  withNetworkCounts,
+  withNewestReleasesFirst,
+  withOsVersionCounts,
+  withPlatforms,
+  withReleaseCounts,
+} from './queries';
 
 // `RLIKE` matches the whole value, and the pattern only uses syntax Lucene and JS read alike.
 const isRelease = (version: string) => new RegExp(`^${RELEASE_VERSION_PATTERN}$`).test(version);
@@ -96,5 +104,47 @@ describe('withReleaseCounts', () => {
 
     expect(query).toContain('WHERE `service.version` IS NOT NULL AND `service.version` != ""');
     expect(query).toMatch(/\| LIMIT 5$/);
+  });
+});
+
+describe('withNewestReleasesFirst', () => {
+  const query = toQuery((composer) => withNewestReleasesFirst(withReleaseCounts(composer, 5)));
+
+  it('orders the most used releases after their cut, numbers as versions, the others after', () => {
+    expect(query).toContain('| LIMIT 5 | EVAL numeric_release = CASE(release RLIKE');
+    expect(query).toContain(', TO_VERSION(release), NULL)');
+    expect(query).toMatch(
+      /\| SORT numeric_release DESC NULLS LAST, release DESC \| DROP numeric_release$/
+    );
+  });
+});
+
+describe('withOsVersionCounts', () => {
+  it('counts the sessions per OS name and major, without the documents that have no version', () => {
+    const query = toQuery(withOsVersionCounts);
+
+    expect(query).toContain(
+      'STATS sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) BY os_version = CASE(`resource.attributes.os.version` IS NULL OR `resource.attributes.os.version` == "", NULL, CONCAT(`resource.attributes.os.name`, " ", MV_FIRST(SPLIT(`resource.attributes.os.version`, "."))))'
+    );
+    expect(query).toMatch(
+      /\| WHERE os_version IS NOT NULL \| SORT sessions DESC, os_version \| LIMIT 100$/
+    );
+  });
+});
+
+describe('withNetworkCounts', () => {
+  it('counts the sessions per connection type, without the events that have none', () => {
+    const query = toQuery(withNetworkCounts);
+
+    expect(query).toContain('BY network_type = `attributes.network.connection.type`');
+    expect(query).toMatch(
+      /\| WHERE network_type IS NOT NULL \| SORT sessions DESC, network_type \| LIMIT 100$/
+    );
+  });
+});
+
+describe('withPlatforms', () => {
+  it('lists the platforms', () => {
+    expect(toQuery(withPlatforms)).toMatch(/\| STATS BY platform$/);
   });
 });

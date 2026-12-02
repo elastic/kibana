@@ -19,6 +19,7 @@ import {
   SECOND_ANR_TIMESTAMP,
   TIMESTAMP,
 } from '../../common/fixtures/mobile_data';
+import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -98,21 +99,27 @@ apiTest.describe('Digital Experience mobile freezes API', { tag: DIGITAL_EXPERIE
 
   apiTest('respects the OS, release and environment filters', async ({ apiClient }) => {
     // ANRs come from Android, hangs from iOS
-    expect(await getTotals(apiClient, { osName: 'Android' })).toStrictEqual({
+    expect(
+      await getTotals(apiClient, { filters: mobileFilters({ os: ['Android'] }) })
+    ).toStrictEqual({
       anr: FREEZE_TOTALS.anr,
       hang: 0,
     });
-    expect(await getTotals(apiClient, { osName: 'iOS' })).toStrictEqual({
+    expect(await getTotals(apiClient, { filters: mobileFilters({ os: ['iOS'] }) })).toStrictEqual({
       anr: 0,
       hang: FREEZE_TOTALS.hang,
     });
-    expect(await getTotals(apiClient, { release: FREEZE_LATER_RELEASE })).toStrictEqual(
-      FREEZES_AT_LATER_TIMESTAMP
-    );
+    expect(
+      await getTotals(apiClient, {
+        filters: mobileFilters({ release: [FREEZE_LATER_RELEASE] }),
+      })
+    ).toStrictEqual(FREEZES_AT_LATER_TIMESTAMP);
     expect(await getTotals(apiClient, { environment: FREEZE_ENVIRONMENT })).toStrictEqual(
       FREEZES_AT_LATER_TIMESTAMP
     );
-    expect(await getTotals(apiClient, { release: '9.9.9' })).toStrictEqual(NO_FREEZES);
+    expect(
+      await getTotals(apiClient, { filters: mobileFilters({ release: ['9.9.9'] }) })
+    ).toStrictEqual(NO_FREEZES);
   });
 
   apiTest(

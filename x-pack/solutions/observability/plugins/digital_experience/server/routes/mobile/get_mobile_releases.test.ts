@@ -11,6 +11,7 @@ import {
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { mobileTimeFilter } from '../../lib/esql';
+import type { FilterValue } from '../../../common/filter_values';
 import { getMobileReleases } from './get_mobile_releases';
 
 const HOUR = 60 * 60 * 1000;
@@ -60,10 +61,10 @@ const setup = ({
   client.search.mockResolvedValue({
     aggregations: { buckets: { buckets: buckets.map((key) => ({ key, doc_count: 0 })) } },
   } as never);
-  const run = (release?: string) =>
+  const run = (release?: FilterValue[]) =>
     getMobileReleases({
       esClient,
-      filters: { serviceName: 'shop-mobile', release },
+      filters: { serviceName: 'shop-mobile', filters: release ? { release } : {} },
       start: START,
       end: END,
       environment: 'production',
@@ -370,17 +371,43 @@ describe('getMobileReleases', () => {
     );
   });
 
-  it('runs every query at once for the release filter, its only group', async () => {
-    const { client, run, requests } = setup({ stats: [stats('2.0.0', 300, { exceptions: 3 })] });
+  it('runs every query at once for the included releases, each its own group', async () => {
+    const { client, run, requests } = setup({
+      stats: [stats('2.0.0', 300, { exceptions: 3 }), stats('1.0.0', 200)],
+    });
 
-    const { releases } = await run('2.0.0');
+    const { releases } = await run([
+      { value: '2.0.0', exclude: false },
+      { value: '1.0.0', exclude: false },
+    ]);
 
-    expect(releases.map(({ release }) => release)).toEqual(['2.0.0']);
+    expect(releases.map(({ release }) => release)).toEqual(['2.0.0', '1.0.0']);
     // Stats, series, seen before and the freeze reports, without "Other"
     expect(client.esql.query).toHaveBeenCalledTimes(4);
-    expect(requests('stats')[0].query).toContain('LIMIT 1');
-    expect(requests('stats')[0].params).toEqual(expect.arrayContaining([{ release: '2.0.0' }]));
-    expect(requests('series')[0].query).toContain('IN ("2.0.0")');
+    expect(requests('stats')[0].query).toContain('WHERE `service.version` IN ("2.0.0", "1.0.0")');
+    expect(requests('stats')[0].query).toContain('LIMIT 2');
+    expect(requests('series')[0].query).toContain('IN ("2.0.0", "1.0.0")');
+  });
+
+  it('ranks the top releases and "Other" among those an exclusion leaves', async () => {
+    const { run, requests } = setup({
+      stats: ['6', '5', '4', '3', '2', '1'].map((release) => stats(release, 100)),
+      other: [{ sessions: 100, users: 1, exceptions: 0 }],
+    });
+
+    const { releases } = await run([{ value: '0', exclude: true }]);
+
+    expect(releases.map(({ isOther }) => isOther)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+    [...requests('stats'), ...requests('other')].forEach(({ query }) =>
+      expect(query).toContain('NOT (`service.version` IN ("0"))')
+    );
   });
 
   it('gives each release its points by bucket, with crash and error rates where it has sessions', async () => {

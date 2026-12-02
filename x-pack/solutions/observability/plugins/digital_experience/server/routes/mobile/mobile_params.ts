@@ -13,20 +13,32 @@ import {
 } from '../../../common/mobile/crash_fingerprint';
 import { CRASH_GROUP_KINDS } from '../../../common/mobile/crash_groups';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
-import { MAX_OS_NAME_LENGTH, MAX_RELEASE_LENGTH } from '../../lib/constants';
+import { mobileFiltersParam } from '../../../common/mobile/mobile_filters';
 import {
   START_AFTER_END_ISSUE,
+  filtersParam,
   isStartBeforeEnd,
   serviceNameParam,
   timeRangeShape,
   timeZoneShape,
 } from '../params';
 
-/** The mobile application page's time range and filters. */
+/**
+ * The mobile application page's time range and filters, the filters as one `filters` param (see
+ * `mobile_filters.ts`).
+ */
 export const mobileFiltersShape = () => ({
   ...timeRangeShape(),
-  osName: z.string().min(1).max(MAX_OS_NAME_LENGTH).optional(),
-  release: z.string().min(1).max(MAX_RELEASE_LENGTH).optional(),
+  filters: filtersParam(mobileFiltersParam),
+});
+
+/** The application and the filters of a mobile route's params. */
+export const toMobilePanelFilters = (
+  serviceName: string,
+  filters?: string
+): MobilePanelFilters => ({
+  serviceName,
+  filters: mobileFiltersParam.read(filters),
 });
 
 /** The path and query params of the mobile application page's routes. */

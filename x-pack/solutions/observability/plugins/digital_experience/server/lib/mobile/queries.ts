@@ -8,8 +8,9 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
 import { mobileColumn, resultColumn, sessionsStat } from '../../../common/mobile/fields';
+import { osMajorVersion } from '../../../common/mobile/filters';
 import { withRelease } from '../../../common/mobile/releases';
-import { OS_NAME_ROWS } from '../../../common/top_rows';
+import { NETWORK_TYPE_ROWS, OS_NAME_ROWS, OS_VERSION_ROWS } from '../../../common/top_rows';
 import { MAX_ENVIRONMENTS } from '../constants';
 
 /** The most used combinations of the environment fields to read; `toEnvironments` caps the names. */
@@ -21,11 +22,34 @@ export const withEnvironmentCounts = (query: ComposerQuery): ComposerQuery =>
       BY ${mobileColumn('environment')}, ${mobileColumn('environmentName')}`
     .pipe`SORT ${resultColumn('docs')} DESC`.pipe`LIMIT ${MAX_ENVIRONMENT_ROWS}`;
 
+/** The platforms the documents are on. */
+export const withPlatforms = (query: ComposerQuery): ComposerQuery =>
+  query.pipe`STATS BY ${resultColumn('platform')}`;
+
 /** The sessions per OS name and platform, most first. */
 export const withOsCounts = (query: ComposerQuery): ComposerQuery =>
   query.pipe`STATS ${sessionsStat()}
       BY ${resultColumn('osName')} = ${mobileColumn('osName')}, ${resultColumn('platform')}`
     .pipe`SORT ${resultColumn('sessions')} DESC`.pipe`LIMIT ${OS_NAME_ROWS}`;
+
+/** The sessions per value of `value` as `column`, most first, without the documents that have none. */
+const withSessionCounts = (
+  query: ComposerQuery,
+  column: 'osVersion' | 'networkType',
+  value: ESQLAstExpression,
+  limit: number
+): ComposerQuery =>
+  query.pipe`STATS ${sessionsStat()}
+      BY ${resultColumn(column)} = ${value}`.pipe`WHERE ${resultColumn(column)} IS NOT NULL`
+    .pipe`SORT ${resultColumn('sessions')} DESC, ${resultColumn(column)}`.pipe`LIMIT ${limit}`;
+
+/** The sessions per OS name and major, e.g. `iOS 18`, most first, for the OS version picker. */
+export const withOsVersionCounts = (query: ComposerQuery): ComposerQuery =>
+  withSessionCounts(query, 'osVersion', osMajorVersion(), OS_VERSION_ROWS);
+
+/** The sessions per connection type, most first, for the network picker. */
+export const withNetworkCounts = (query: ComposerQuery): ComposerQuery =>
+  withSessionCounts(query, 'networkType', mobileColumn('networkConnectionType'), NETWORK_TYPE_ROWS);
 
 /** The sessions per release, most first (then the higher release), up to `limit`. */
 export const withReleaseCounts = (query: ComposerQuery, limit: number): ComposerQuery =>
@@ -39,6 +63,21 @@ export const withReleaseCounts = (query: ComposerQuery, limit: number): Composer
  * without leading zeros, nor a pre-release or build, so no beta beats it and `debug` can't.
  */
 export const RELEASE_VERSION_PATTERN = '(0|[1-9][0-9]*)([.](0|[1-9][0-9]*))*';
+
+/**
+ * The rows of a query with a `release` column, newest release first: compared as versions, so
+ * `2.10.0` is before `2.9.0`, then the releases that aren't numbers, the highest as text first.
+ * After the query's own limit, so a picker still lists the most used releases.
+ */
+export const withNewestReleasesFirst = (query: ComposerQuery): ComposerQuery => {
+  const release = resultColumn('release');
+  const numericRelease = resultColumn('numericRelease');
+  return query.pipe`EVAL ${numericRelease} = CASE(
+      ${release} RLIKE ${RELEASE_VERSION_PATTERN},
+      TO_VERSION(${release}),
+      NULL
+    )`.pipe`SORT ${numericRelease} DESC NULLS LAST, ${release} DESC`.pipe`DROP ${numericRelease}`;
+};
 
 /**
  * Each application's newest release on any platform, compared as versions so `2.10.0` is after

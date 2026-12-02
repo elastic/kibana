@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { mobileFiltersParam } from './mobile/mobile_filters';
 import {
   DIGITAL_EXPERIENCE_LOCATOR_ID,
   DigitalExperienceLocatorDefinition,
@@ -110,23 +111,49 @@ describe('DigitalExperienceLocatorDefinition', () => {
     expect(new URLSearchParams(search).get('kuery')).toBe('url.path : "/cart"');
   });
 
-  it("keeps the state of a mobile application's page: its OS, release and Compare", async () => {
+  it("keeps the state of a mobile application's page: its filters and Compare", async () => {
+    const mobileFilters =
+      mobileFiltersParam.encode({ network: [{ value: 'cell', exclude: true }] }) ?? '';
     const path = await pathOf({
       serviceName: 'shop-mobile',
       source: 'otel',
       applicationType: 'mobile',
-      osName: 'iOS',
-      release: '2.0.0',
+      mobileFilters,
       compare: 'true',
     });
 
     expect(Object.fromEntries(new URLSearchParams(path.split('?')[1]))).toEqual({
       source: 'otel',
       applicationType: 'mobile',
-      osName: 'iOS',
-      release: '2.0.0',
+      mobileFilters,
       compare: 'true',
     });
+  });
+
+  it("moves a stored link's OS and release into the mobile filters, after those it has", async () => {
+    const path = await pathOf({
+      serviceName: 'shop-mobile',
+      applicationType: 'mobile',
+      osName: 'iOS',
+      release: '2.0.0',
+      mobileFilters:
+        mobileFiltersParam.encode({ release: [{ value: '3.0.0', exclude: false }] }) ?? '',
+    });
+    const query = new URLSearchParams(path.split('?')[1]);
+
+    expect(query.has('osName')).toBe(false);
+    expect(query.has('release')).toBe(false);
+    // The release the link's filters have wins over the older param.
+    expect(mobileFiltersParam.read(query.get('mobileFilters') ?? undefined)).toEqual({
+      os: [{ value: 'iOS', exclude: false }],
+      release: [{ value: '3.0.0', exclude: false }],
+    });
+  });
+
+  it("leaves out a stored link's release that the filters can't hold", async () => {
+    const path = await pathOf({ serviceName: 'shop-mobile', release: 'x'.repeat(1025) });
+
+    expect(path).toBe('/shop-mobile');
   });
 
   it('keeps the crash group whose detail the Crashes tab has open', async () => {

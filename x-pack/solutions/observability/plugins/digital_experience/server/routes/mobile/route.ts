@@ -23,7 +23,12 @@ import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileReleases } from './get_mobile_releases';
-import { mobileFiltersParams, mobileSeriesParams, type MobileSeriesSearch } from './mobile_params';
+import {
+  mobileFiltersParams,
+  mobileSeriesParams,
+  toMobilePanelFilters,
+  type MobileSeriesSearch,
+} from './mobile_params';
 import { isMobilePartialRead } from './partial_read';
 
 export const MOBILE_KPIS_ENDPOINT =
@@ -60,7 +65,7 @@ const mobileSeriesRoute = <TResponse>(
     request,
     logger,
   }: MobileSeriesHandlerResources): Promise<TResponse> => {
-    const { osName, release, timeZone } = params.query;
+    const { filters, timeZone } = params.query;
     const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
@@ -69,7 +74,7 @@ const mobileSeriesRoute = <TResponse>(
     });
     return fetchSeries({
       esClient,
-      filters: { serviceName, osName, release },
+      filters: toMobilePanelFilters(serviceName, filters),
       start,
       end,
       environment,
@@ -111,7 +116,6 @@ const kpisRoute = createDigitalExperienceServerRoute({
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: lazySchema(mobileFiltersParams),
   handler: async ({ params, context, request, logger }): Promise<MobileKpisResponse> => {
-    const { osName, release } = params.query;
     const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
@@ -121,7 +125,7 @@ const kpisRoute = createDigitalExperienceServerRoute({
     const [kpis, isPartial] = await Promise.all([
       getMobileKpis({
         esClient,
-        filters: { serviceName, osName, release },
+        filters: toMobilePanelFilters(serviceName, params.query.filters),
         start,
         end,
         environment,

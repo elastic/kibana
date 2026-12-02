@@ -9,6 +9,7 @@ import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../fixtures';
 import { CRASH_APPS, NPE_LATEST_SESSION } from '../../common/fixtures/mobile_crash_data';
 import { MOBILE_APPS } from '../../common/fixtures/mobile_data';
+import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
@@ -123,7 +124,9 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
     page,
     pageObjects: { digitalExperience },
   }) => {
-    await digitalExperience.gotoMobileCrashes(CRASH_APPS.android, { release: '4.1.0' });
+    await digitalExperience.gotoMobileCrashes(CRASH_APPS.android, {
+      mobileFilters: mobileFilters({ release: ['4.1.0'] }),
+    });
     await expect(digitalExperience.mobileCrashGroupLinks).toHaveText([
       'java.lang.IllegalStateException',
     ]);
@@ -132,7 +135,8 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
     await expect(digitalExperience.mobileKpis).toBeVisible();
     await digitalExperience.mobileCrashesTab.click();
 
-    await expect(page).toHaveURL(/\/crashes\?.*release=4\.1\.0/);
+    await expect(page).toHaveURL(/\/crashes\?/);
+    expect(new URL(page.url()).searchParams.get('mobileFilters')).toContain('4.1.0');
     await expect(digitalExperience.mobileCrashGroupLinks).toHaveText([
       'java.lang.IllegalStateException',
     ]);

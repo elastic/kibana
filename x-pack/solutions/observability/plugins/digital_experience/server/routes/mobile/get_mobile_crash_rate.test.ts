@@ -32,7 +32,13 @@ const setup = ({
   const run = () =>
     getMobileCrashRate({
       esClient,
-      filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' },
+      filters: {
+        serviceName: 'shop-mobile',
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '2.0.0', exclude: false }],
+        },
+      },
       start: START,
       end: END,
       environment: 'production',
@@ -116,11 +122,12 @@ describe('getMobileCrashRate', () => {
     expect(request.filter).toEqual(mobileTimeFilter(START, END, 'production'));
     expect(request.params).toEqual([
       { service_name: 'shop-mobile' },
-      { os_name: 'iOS' },
-      { indexed_release: '2.0.0' },
       { range_start: new Date(START).toISOString() },
       { range_end: new Date(END).toISOString() },
-      { release: '2.0.0' },
     ]);
+    expect(request.query).toContain('`resource.attributes.os.name` IN ("iOS")');
+    expect(request.query).toContain(
+      '| DROP is_crash, crash_release | WHERE `service.version` IN ("2.0.0")'
+    );
   });
 });

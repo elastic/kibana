@@ -31,7 +31,13 @@ const setup = ({
   const run = () =>
     getMobileAppStarts({
       esClient,
-      filters: { serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' },
+      filters: {
+        serviceName: 'shop-mobile',
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '2.0.0', exclude: false }],
+        },
+      },
       start: START,
       end: END,
       environment: 'production',
@@ -98,11 +104,9 @@ describe('getMobileAppStarts', () => {
     expect(request.query).toContain('WHERE event_name == "elastic.app.start"');
     expect(request.query).toContain('TBUCKET(');
     expect(request.time_zone).toBe('Europe/Madrid');
-    expect(request.params).toEqual([
-      { service_name: 'shop-mobile' },
-      { os_name: 'iOS' },
-      { release: '2.0.0' },
-    ]);
+    expect(request.query).toContain('WHERE `resource.attributes.os.name` IN ("iOS")');
+    expect(request.query).toContain('WHERE `service.version` IN ("2.0.0")');
+    expect(request.params).toEqual([{ service_name: 'shop-mobile' }]);
     // The empty buckets come from a date histogram in the same time zone
     expect(client.search).toHaveBeenCalledWith(
       expect.objectContaining({

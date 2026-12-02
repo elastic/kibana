@@ -90,7 +90,7 @@ describe('getMobileKpis', () => {
     });
   });
 
-  it('compares the period with the previous one on the OS, and lists the picker options', async () => {
+  it('compares the period with the previous one in the filters, and lists the picker options', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query
       .mockResolvedValueOnce(
@@ -108,8 +108,8 @@ describe('getMobileKpis', () => {
       .mockResolvedValueOnce(esqlResponse([{ docs: 10, sessions: 2, users: 2, exceptions: 0 }]))
       .mockResolvedValueOnce(
         esqlResponse([
-          { sessions: 4, release: '1.0.0' },
           { sessions: 3, release: '1.1.0' },
+          { sessions: 4, release: '1.0.0' },
         ])
       )
       .mockResolvedValueOnce(
@@ -119,11 +119,20 @@ describe('getMobileKpis', () => {
           { sessions: 1, os_name: null, platform: 'android' },
         ])
       )
+      .mockResolvedValueOnce(esqlResponse([{ sessions: 3, os_version: 'iOS 18' }]))
+      .mockResolvedValueOnce(esqlResponse([{ sessions: 2, network_type: 'wifi' }]))
+      .mockResolvedValueOnce(esqlResponse([{ platform: 'android' }, { platform: 'ios' }]))
       .mockResolvedValueOnce(esqlResponse([{ docs: 20, 'service.environment': 'production' }]));
 
     const kpis = await getMobileKpis({
       esClient,
-      filters: { serviceName: 'shop-mobile', osName: 'iOS' },
+      filters: {
+        serviceName: 'shop-mobile',
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '1.0.0', exclude: true }],
+        },
+      },
       start: HOUR,
       end: 2 * HOUR,
       environment: 'production',
@@ -138,47 +147,58 @@ describe('getMobileKpis', () => {
         crashFreeSessions: { value: 0.75, previous: 1, delta: -0.25 },
         crashFreeUsers: { value: 0.5, previous: 1, delta: -0.5 },
         errorRate: { value: 0.5, previous: 0, delta: 0.5 },
-        // The picker options, with the sessions their queries count.
+        // The picker options, with the sessions their queries count, in their order.
         releases: [
-          { key: '1.0.0', count: 4 },
           { key: '1.1.0', count: 3 },
+          { key: '1.0.0', count: 4 },
         ],
         osNames: [
           { key: 'iOS', count: 3 },
           { key: 'iPadOS', count: 1 },
         ],
+        osVersions: [{ key: 'iOS 18', count: 3 }],
+        networkTypes: [{ key: 'wifi', count: 2 }],
         platforms: ['android', 'ios'],
         environments: ['production'],
       })
     );
-    const [[currentRequest], [previousRequest], [releasesRequest], [osRequest]] =
-      client.esql.query.mock.calls;
+    const [
+      [currentRequest],
+      [previousRequest],
+      [releasesRequest],
+      [osRequest],
+      [osVersionsRequest],
+      [networkRequest],
+      [platformsRequest],
+    ] = client.esql.query.mock.calls;
     // Both periods read the crashes sent after them, so delayed iOS crashes land in their crash period.
     expect(currentRequest.filter).toEqual(mobileTimeFilter(HOUR, 2 * HOUR, 'production'));
     expect(previousRequest.filter).toEqual(mobileTimeFilter(0, HOUR, 'production'));
     expect(previousRequest.params).toEqual([
       { service_name: 'shop-mobile' },
-      { os_name: 'iOS' },
       { range_start: new Date(0).toISOString() },
       { range_end: new Date(HOUR).toISOString() },
     ]);
-    const rangeParams = [
-      { range_start: new Date(HOUR).toISOString() },
-      { range_end: new Date(2 * HOUR).toISOString() },
-    ];
-    // The routes send the values as params.
     expect(currentRequest.params).toEqual([
       { service_name: 'shop-mobile' },
-      { os_name: 'iOS' },
-      ...rangeParams,
+      { range_start: new Date(HOUR).toISOString() },
+      { range_end: new Date(2 * HOUR).toISOString() },
     ]);
-    // The releases are those of the OS; the OS names are all of them.
-    expect(releasesRequest.params).toEqual([
-      { service_name: 'shop-mobile' },
-      { os_name: 'iOS' },
-      ...rangeParams,
-    ]);
-    expect(osRequest.params).toEqual([{ service_name: 'shop-mobile' }, ...rangeParams]);
+    expect(currentRequest.query).toContain('`resource.attributes.os.name` IN ("iOS")');
+    expect(currentRequest.query).toContain('NOT (`service.version` IN ("1.0.0"))');
+    // Each picker is counted in every filter but its own.
+    expect(releasesRequest.query).toContain('`resource.attributes.os.name` IN ("iOS")');
+    expect(releasesRequest.query).not.toContain('`service.version` IN');
+    expect(releasesRequest.query).toContain('SORT numeric_release DESC NULLS LAST, release DESC');
+    expect(osRequest.query).not.toContain('`resource.attributes.os.name` IN ("iOS")');
+    expect(osRequest.query).toContain('NOT (`service.version` IN ("1.0.0"))');
+    [osVersionsRequest, networkRequest].forEach(({ query }) => {
+      expect(query).toContain('`resource.attributes.os.name` IN ("iOS")');
+      expect(query).toContain('NOT (`service.version` IN ("1.0.0"))');
+    });
+    // The header's platforms are the application's, whatever the filters.
+    expect(platformsRequest.query).not.toContain(' IN ("iOS")');
+    expect(platformsRequest.query).not.toContain('`service.version` IN');
     // The page builds its Discover query from its URL, so the response has none.
     expect(kpis).not.toHaveProperty('esql');
   });
