@@ -53,7 +53,8 @@ llm_gateway_mint() {
   llm_gateway_redact "$oidc"
 
   # 2. Exchange the Buildkite token for a Google access token.
-  jq -rn --arg audience "$provider" --arg token "$oidc" '
+  printf '%s' "$oidc" | jq -rR --arg audience "$provider" '
+    . as $token |
     ["grant_type=" + ("urn:ietf:params:oauth:grant-type:token-exchange" | @uri),
      "audience=" + ($audience | @uri),
      "scope=" + ("https://www.googleapis.com/auth/cloud-platform" | @uri),
@@ -120,7 +121,10 @@ export_llm_gateway_token() {
   fi
 
   local dir rc=0
-  dir="$(mktemp -d)"
+  if ! dir="$(mktemp -d)" || [[ -z "$dir" ]]; then
+    echo "Cannot get an LLM Gateway token: could not create a private temporary directory." >&2
+    return 1
+  fi
   chmod 700 "$dir"
   llm_gateway_mint "$dir" "$(llm_gateway_audience "$base_url")" "$provider" "$service_account" || rc=$?
   rm -rf "$dir"
