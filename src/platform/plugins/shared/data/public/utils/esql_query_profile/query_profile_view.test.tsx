@@ -563,12 +563,49 @@ describe('QueryProfileView', () => {
       );
     });
 
-    it('says so when the profile has no timing for drivers', async () => {
+    it('says so when the profile has no timing for drivers, and still has the JSON to look at', async () => {
       renderProfileOf('FROM untimed', search);
 
       expect(
         await screen.findByText('This profile did not include timing for individual drivers.')
       ).toBeInTheDocument();
+      // The only tab left, and the one that is open, since there is nothing else to show.
+      expect(screen.getByTestId('esqlQueryProfileJsonTab')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      expect(screen.getByTestId('esqlQueryProfileJsonCode')).toHaveTextContent(
+        '"took_millis": 100'
+      );
+    });
+  });
+
+  describe('json', () => {
+    it('is the last tab, and shows the profile as Elasticsearch sent it once it is opened', async () => {
+      renderProfileOf(QUERY, search);
+      await screen.findByTestId('esqlQueryProfileDuration');
+
+      const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
+      expect(tabs).toEqual(['Timeline', 'By command', 'JSON']);
+      // Not made before it is opened, since the profile can be long.
+      expect(screen.queryByTestId('esqlQueryProfileJson')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId('esqlQueryProfileJsonTab'));
+
+      const code = screen.getByTestId('esqlQueryProfileJsonCode');
+      // The profile itself, starting with its own first key, and not the view built from it.
+      expect(code.textContent).toMatch(/^\{\s*"query": \{\s*"took_millis": 2000/);
+      expect(screen.queryByTestId('esqlQueryProfileTimeline')).not.toBeInTheDocument();
+    });
+
+    it('goes back to the other tabs', async () => {
+      renderProfileOf(QUERY, search);
+      await userEvent.click(await screen.findByTestId('esqlQueryProfileJsonTab'));
+
+      await userEvent.click(screen.getByTestId('esqlQueryProfileByCommandTab'));
+
+      expect(await screen.findByTestId('esqlQueryProfileByCommand')).toBeInTheDocument();
+      expect(screen.queryByTestId('esqlQueryProfileJson')).not.toBeInTheDocument();
     });
   });
 
