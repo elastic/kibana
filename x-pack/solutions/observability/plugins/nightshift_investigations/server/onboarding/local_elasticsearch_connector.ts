@@ -27,7 +27,9 @@ const LOCAL_ELASTICSEARCH_API_KEY_ROLE_DESCRIPTORS = {
     indices: [
       {
         names: [
-          'logs*',
+          'logs',
+          'logs.*',
+          'logs-*',
           'filebeat-*',
           'auditbeat-*',
           'winlogbeat-*',

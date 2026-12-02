@@ -106,7 +106,9 @@ describe('createLocalElasticsearchConnector', () => {
           indices: [
             {
               names: [
-                'logs*',
+                'logs',
+                'logs.*',
+                'logs-*',
                 'filebeat-*',
                 'auditbeat-*',
                 'winlogbeat-*',
