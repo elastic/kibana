@@ -30,7 +30,9 @@ const mappingsToEditorValue = (mappings: DatasetMappings | undefined): MappingEd
   const fields = Object.entries(mappings.properties ?? {}).map(([name, prop], idx) => ({
     id: String(idx),
     name,
-    path: prop.path ?? '',
+    // A mapping without a path reads the source field of the same name; the timestamp
+    // field requires that source path to be filled in.
+    path: prop.path ?? (name === TIMESTAMP_LOGICAL_FIELD_NAME ? name : ''),
     type: prop.type,
     format: prop.format ?? '',
   }));

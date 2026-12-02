@@ -182,6 +182,32 @@ describe('dataset_form_initial_values', () => {
     });
   });
 
+  describe('WHEN a saved mapping has no path', () => {
+    const data: DataSetWithName = {
+      name: 'logs',
+      data_source: 'source',
+      resource: 'r',
+      mappings: {
+        properties: {
+          '@timestamp': { type: 'date' },
+          message: { type: 'keyword' },
+        },
+      },
+    };
+
+    it('uses the field name as the implicit source path of @timestamp', () => {
+      const { fields } = cloneDataSetToFormValues(data).mappings;
+
+      expect(fields.find(({ name }) => name === '@timestamp')?.path).toBe('@timestamp');
+    });
+
+    it('leaves the optional source path of other fields empty', () => {
+      const { fields } = dataSetToFormValues(data).mappings;
+
+      expect(fields.find(({ name }) => name === 'message')?.path).toBe('');
+    });
+  });
+
   it('keeps an explicit empty file_exclusions when copying a dataset', () => {
     const result = cloneDataSetToFormValues({
       name: 'logs',
