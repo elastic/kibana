@@ -6,7 +6,7 @@
  */
 
 import { mobilePanelQuery } from './filters';
-import { withAnrRates, withDeviceAnrRates, withFreezeSeries } from './freezes';
+import { withAnrRates, withDeviceAnrRates, withFreezeSeries, withHangRates } from './freezes';
 
 const normalized = (text: string) => text.replace(/\s+/g, ' ');
 
@@ -64,6 +64,28 @@ describe('withAnrRates', () => {
       'BY bucket = BUCKET(@timestamp, 1 day) | SORT bucket ASC | LIMIT 10000'
     );
     expect(printedAnrRates(false)).not.toContain('BUCKET(');
+  });
+});
+
+describe('withHangRates', () => {
+  const printedHangRates = () =>
+    normalized(withHangRates(mobilePanelQuery({ serviceName: 'shop-mobile' })).print('basic'));
+
+  it('counts the iOS users and sessions, and those with a hang', () => {
+    const query = printedHangRates();
+    const isHang = 'TO_STRING(`attributes.elastic.error.kind`) == "hang"';
+
+    expect(query).toContain('| WHERE platform == "ios" |');
+    expect(query).toContain(
+      `hang_users = COUNT_DISTINCT(CASE(\`resource.attributes.app.installation.id\` != "", \`resource.attributes.app.installation.id\`, NULL)) WHERE ${isHang}`
+    );
+    // Case-insensitive, as EDOT iOS writes uppercase session ids in crash reports
+    expect(query).toContain(
+      `hang_sessions = COUNT_DISTINCT(TO_LOWER(CASE(\`attributes.session.id\` != "", \`attributes.session.id\`, NULL))) WHERE ${isHang}`
+    );
+    expect(query).toContain(
+      'sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL)))'
+    );
   });
 });
 

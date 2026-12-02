@@ -14,7 +14,15 @@ import type {
 } from '@elastic/esql/types';
 import { MOBILE_PLATFORM } from '../application_source';
 import type { HistogramInterval } from '../types/applications';
-import { FREEZE_KINDS, deviceModelOf, mobileColumn, nonEmpty, resultColumn } from './fields';
+import {
+  FREEZE_KINDS,
+  deviceModelOf,
+  mobileColumn,
+  nonEmpty,
+  normalizedSessionId,
+  resultColumn,
+  sessionsStat,
+} from './fields';
 import type { FreezeKind, RESULT_COLUMNS } from './fields';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 
@@ -109,6 +117,23 @@ export const withAnrRates = (query: ComposerQuery, daily: boolean): ComposerQuer
   )})`.pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
 };
 
+/** The iOS users and sessions, and those with a hang, over the range. */
+export const withHangRates = (query: ComposerQuery): ComposerQuery => {
+  const isHang = isFreezeOfKind(FREEZE_KINDS.hang);
+  return query.pipe`WHERE ${resultColumn('platform')} == ${MOBILE_PLATFORM.ios}`.pipe`STATS ${[
+    esql.exp`${resultColumn('users')} = COUNT_DISTINCT(${installationIdOf()})`,
+    sessionsStat(),
+    Builder.expression.where([
+      esql.exp`${resultColumn('hangUsers')} = COUNT_DISTINCT(${installationIdOf()})`,
+      isHang,
+    ]),
+    Builder.expression.where([
+      esql.exp`${resultColumn('hangSessions')} = COUNT_DISTINCT(${normalizedSessionId()})`,
+      isHang,
+    ]),
+  ]}`;
+};
+
 /** The Android device models with the most users, and their users with a user-perceived ANR. */
 export const withDeviceAnrRates = (query: ComposerQuery): ComposerQuery => {
   const users = resultColumn('users');
@@ -130,6 +155,13 @@ export interface AnrRateRow {
   [RESULT_COLUMNS.bucket]?: string;
   [RESULT_COLUMNS.users]: number;
   [RESULT_COLUMNS.anrUsers]: number;
+}
+
+export interface HangRateRow {
+  [RESULT_COLUMNS.users]: number;
+  [RESULT_COLUMNS.sessions]: number;
+  [RESULT_COLUMNS.hangUsers]: number;
+  [RESULT_COLUMNS.hangSessions]: number;
 }
 
 export interface DeviceAnrRateRow {

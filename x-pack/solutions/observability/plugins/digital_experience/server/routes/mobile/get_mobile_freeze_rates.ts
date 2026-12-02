@@ -14,8 +14,10 @@ import {
   MIN_DEVICE_USERS,
   withAnrRates,
   withDeviceAnrRates,
+  withHangRates,
   type AnrRateRow,
   type DeviceAnrRateRow,
+  type HangRateRow,
 } from '../../../common/mobile/freezes';
 import type {
   MobileAnrRatePoint,
@@ -58,6 +60,17 @@ const toAnrRates = (
   };
 };
 
+const toHangRates = (row: HangRateRow | undefined): MobileFreezeRatesResponse['hang'] => {
+  const users = row?.[RESULT_COLUMNS.users] ?? 0;
+  const sessions = row?.[RESULT_COLUMNS.sessions] ?? 0;
+  return {
+    users,
+    sessions,
+    userRate: shareOf(users, row?.[RESULT_COLUMNS.hangUsers] ?? 0),
+    sessionRate: shareOf(sessions, row?.[RESULT_COLUMNS.hangSessions] ?? 0),
+  };
+};
+
 const toDeviceAnrRate = (row: DeviceAnrRateRow): MobileDeviceAnrRate => {
   const users = row[RESULT_COLUMNS.users];
   const anrUsers = row[RESULT_COLUMNS.anrUsers];
@@ -71,7 +84,8 @@ const toDeviceAnrRate = (row: DeviceAnrRateRow): MobileDeviceAnrRate => {
 
 /**
  * The freeze rates of an application: the Android user-perceived ANR rate, daily or over the range,
- * and that of its device models with the most users.
+ * and that of its device models with the most users, and the iOS shares of users and sessions with
+ * a hang.
  */
 export const getMobileFreezeRates = async ({
   esClient,
@@ -83,13 +97,19 @@ export const getMobileFreezeRates = async ({
 }: MobileSeriesSearch): Promise<MobileFreezeRatesResponse> => {
   const isDaily = end - start >= MIN_DAILY_ANR_RANGE_MS;
   const filter = timeFilter(start, end, environment);
-  const [anrRows, deviceRows] = await Promise.all([
+  const [anrRows, hangRows, deviceRows] = await Promise.all([
     runEsql<AnrRateRow>(
       esClient,
       'get_mobile_anr_rates',
       withAnrRates(mobilePanelQuery(filters), isDaily),
       filter,
       timeZone
+    ),
+    runEsql<HangRateRow>(
+      esClient,
+      'get_mobile_hang_rates',
+      withHangRates(mobilePanelQuery(filters)),
+      filter
     ),
     runEsql<DeviceAnrRateRow>(
       esClient,
@@ -103,6 +123,7 @@ export const getMobileFreezeRates = async ({
       ...toAnrRates(anrRows, isDaily),
       histogram: { interval: ANR_RATE_INTERVAL, start, end },
     },
+    hang: toHangRates(hangRows[0]),
     devices: deviceRows.map(toDeviceAnrRate),
   };
 };

@@ -15,11 +15,16 @@ const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 const START = 40 * DAY;
 
-type QueryKind = 'anr' | 'device';
+type QueryKind = 'anr' | 'hang' | 'device';
 
 type Row = Record<string, unknown>;
 
-const kindOf = (query: string): QueryKind => (query.includes('BY device_model') ? 'device' : 'anr');
+const kindOf = (query: string): QueryKind => {
+  if (query.includes('BY device_model')) {
+    return 'device';
+  }
+  return query.includes('hang_users') ? 'hang' : 'anr';
+};
 
 const setup = (rows: Partial<Record<QueryKind, Row[]>> = {}, days = 3) => {
   const { client, esClient } = createTracedEsClientMock();
@@ -45,7 +50,7 @@ const setup = (rows: Partial<Record<QueryKind, Row[]>> = {}, days = 3) => {
 const day = (index: number) => new Date(START + index * DAY).toISOString();
 
 describe('getMobileFreezeRates', () => {
-  it('has no ANR rate and no device models without users', async () => {
+  it('has no rates and no device models without users', async () => {
     const { run } = setup();
 
     expect(await run()).toEqual({
@@ -55,8 +60,23 @@ describe('getMobileFreezeRates', () => {
         points: [],
         rate: null,
       },
+      hang: { users: 0, sessions: 0, userRate: null, sessionRate: null },
       devices: [],
     });
+  });
+
+  it('shares the iOS users and sessions with a hang', async () => {
+    const { run, requests } = setup({
+      hang: [{ users: 200, sessions: 1000, hang_users: 20, hang_sessions: 50 }],
+    });
+
+    expect((await run()).hang).toEqual({
+      users: 200,
+      sessions: 1000,
+      userRate: 0.1,
+      sessionRate: 0.05,
+    });
+    expect(requests('hang')[0].query).toContain('| WHERE platform == "ios" |');
   });
 
   it("averages the daily ANR rates, as Google Play's, skipping days without users", async () => {
@@ -122,9 +142,9 @@ describe('getMobileFreezeRates', () => {
 
     await run();
 
-    expect(client.esql.query).toHaveBeenCalledTimes(2);
+    expect(client.esql.query).toHaveBeenCalledTimes(3);
     client.esql.query.mock.calls.forEach(([request]) => {
-      // Every Android user counts, not only those with a log
+      // Every user counts, not only those with a log
       expect(request.query).toContain('FROM traces-*.otel-*, logs-*.otel-* |');
       expect(request.params).toEqual([{ service_name: 'shop-mobile' }, { os_name: 'Android' }]);
       expect(request.filter).toEqual({

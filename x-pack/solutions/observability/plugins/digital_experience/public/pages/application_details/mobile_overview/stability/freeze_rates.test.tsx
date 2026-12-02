@@ -33,8 +33,22 @@ const ANR: MobileFreezeRatesResponse['anr'] = {
   rate: 0.003,
 };
 
-const renderRates = (anr: MobileFreezeRatesResponse['anr'] = ANR) =>
-  render(<FreezeRates anr={anr} />, {
+const HANG: MobileFreezeRatesResponse['hang'] = {
+  users: 200,
+  sessions: 1000,
+  userRate: 0.1,
+  sessionRate: 0.05,
+};
+
+const NO_HANG_USERS: MobileFreezeRatesResponse['hang'] = {
+  users: 0,
+  sessions: 0,
+  userRate: null,
+  sessionRate: null,
+};
+
+const renderRates = (anr: MobileFreezeRatesResponse['anr'] = ANR, hang = HANG) =>
+  render(<FreezeRates anr={anr} hang={hang} />, {
     wrapper: ({ children }) => (
       <I18nProvider>
         <EuiProvider>{children}</EuiProvider>
@@ -59,13 +73,26 @@ describe('FreezeRates', () => {
     const { rerender } = renderRates({ ...ANR, rate: 0.0047 });
     expect(screen.getByTestId('textColor-default')).toHaveTextContent('0.47%');
 
-    rerender(<FreezeRates anr={{ ...ANR, rate: 0.0048 }} />);
+    rerender(<FreezeRates anr={{ ...ANR, rate: 0.0048 }} hang={HANG} />);
     expect(screen.getByTestId('textColor-danger')).toHaveTextContent('0.48%');
   });
 
-  it('leaves out the ANR rate without Android users', () => {
-    renderRates({ ...ANR, rate: null });
+  it("shows iOS's shares of users and sessions with a hang", () => {
+    renderRates();
+
+    expect(screen.getByTestId('digitalExperienceMobileHangUserRate')).toHaveTextContent(
+      /iOS users with a hang.*10\.00%/
+    );
+    expect(screen.getByTestId('digitalExperienceMobileHangSessionRate')).toHaveTextContent(
+      /iOS sessions with a hang.*5\.00%/
+    );
+  });
+
+  it('leaves out the rates of a platform without users', () => {
+    renderRates({ ...ANR, rate: null }, NO_HANG_USERS);
 
     expect(screen.queryByTestId('digitalExperienceMobileAnrRate')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceMobileHangUserRate')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceMobileHangSessionRate')).toBeNull();
   });
 });

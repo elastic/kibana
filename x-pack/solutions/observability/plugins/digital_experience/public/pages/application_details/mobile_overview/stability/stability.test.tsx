@@ -62,8 +62,12 @@ const FREEZE_RATES: MobileFreezeRatesResponse = {
     points: [{ timestamp: 0, users: 1000, anrUsers: 2, rate: 0.002 }],
     rate: 0.002,
   },
+  hang: { users: 200, sessions: 1000, userRate: 0.1, sessionRate: 0.05 },
   devices: [{ model: 'Pixel 8', users: 1000, anrUsers: 2, rate: 0.002 }],
 };
+
+const NO_ANR = { ...FREEZE_RATES.anr, points: [], rate: null };
+const NO_HANG = { users: 0, sessions: 0, userRate: null, sessionRate: null };
 
 const renderSection = ({
   crashRateState,
@@ -192,10 +196,13 @@ describe('Stability', () => {
     expect(crashRateRefresh).not.toHaveBeenCalled();
   });
 
-  it("shows Android's ANR rate, its daily chart and its device models", () => {
+  it("shows the freeze rates, Android's daily chart and its device models", () => {
     renderSection({});
 
-    expect(jest.mocked(FreezeRates).mock.calls[0][0]).toEqual({ anr: FREEZE_RATES.anr });
+    expect(jest.mocked(FreezeRates).mock.calls[0][0]).toEqual({
+      anr: FREEZE_RATES.anr,
+      hang: FREEZE_RATES.hang,
+    });
     expect(jest.mocked(AnrRateChart).mock.calls[0][0]).toEqual({ anr: FREEZE_RATES.anr });
     expect(jest.mocked(DeviceAnrTable).mock.calls[0][0]).toEqual({
       devices: FREEZE_RATES.devices,
@@ -209,11 +216,22 @@ describe('Stability', () => {
     expect(DeviceAnrTable).not.toHaveBeenCalled();
   });
 
-  it('leaves out the freeze rates without Android users', () => {
+  it("shows only iOS's hang shares without Android users", () => {
     renderSection({
-      freezeRatesState: {
-        freezeRates: { anr: { ...FREEZE_RATES.anr, points: [], rate: null }, devices: [] },
-      },
+      freezeRatesState: { freezeRates: { ...FREEZE_RATES, anr: NO_ANR, devices: [] } },
+    });
+
+    expect(jest.mocked(FreezeRates).mock.calls[0][0]).toEqual({
+      anr: NO_ANR,
+      hang: FREEZE_RATES.hang,
+    });
+    expect(AnrRateChart).not.toHaveBeenCalled();
+    expect(DeviceAnrTable).not.toHaveBeenCalled();
+  });
+
+  it('leaves out the freeze rates without Android nor iOS users', () => {
+    renderSection({
+      freezeRatesState: { freezeRates: { anr: NO_ANR, hang: NO_HANG, devices: [] } },
     });
 
     expect(FreezeRates).not.toHaveBeenCalled();

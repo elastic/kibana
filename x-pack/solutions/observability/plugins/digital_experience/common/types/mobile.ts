@@ -146,6 +146,15 @@ export interface MobileFreezeRatesResponse {
     /** The average of the daily rates, or the range's when not daily; null without users. */
     rate: number | null;
   };
+  /** The iOS users and sessions, and the shares of them with a hang. */
+  hang: {
+    users: number;
+    sessions: number;
+    /** Share of the iOS users with a hang, null without users. */
+    userRate: number | null;
+    /** Share of the iOS sessions with a hang, null without sessions. */
+    sessionRate: number | null;
+  };
   /** The Android device models with the most users, the most first. */
   devices: MobileDeviceAnrRate[];
 }

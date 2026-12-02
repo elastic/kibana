@@ -397,6 +397,17 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     sessionId: 'freeze-a-1',
     exception: true,
   },
+  // The hang's session again, in lowercase, still one session, and an iOS session without a hang.
+  ...[
+    { sessionId: 'freeze-i-1', installationId: 'installation-FREEZE-I-1' },
+    { sessionId: 'FREEZE-I-2', installationId: 'installation-FREEZE-I-2' },
+  ].map((doc) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.freezesMobile,
+    sdkLanguage: 'swift',
+    osName: 'iOS',
+    ...doc,
+  })),
   // A second event of a session without an exception: the error rate still counts it once.
   {
     ...EDOT_MOBILE,

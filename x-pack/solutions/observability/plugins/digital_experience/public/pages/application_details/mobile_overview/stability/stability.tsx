@@ -111,24 +111,32 @@ export function Stability({
         loadingLabel={FREEZE_RATES_LOADING_LABEL}
         testSubjPrefix="digitalExperienceMobileFreezeRates"
       >
-        {({ anr, devices }) =>
-          anr.rate === null ? null : (
+        {({ anr, hang, devices }) => {
+          const hasAndroid = anr.rate !== null;
+          if (!hasAndroid && hang.userRate === null) {
+            return null;
+          }
+          return (
             <>
-              <FreezeRates anr={anr} />
-              <EuiSpacer size="m" />
-              <EuiFlexGrid columns={2} gutterSize="m">
-                <EuiFlexItem>
-                  <AnrRateChart anr={anr} />
-                </EuiFlexItem>
-                {devices.length > 0 && (
-                  <EuiFlexItem>
-                    <DeviceAnrTable devices={devices} />
-                  </EuiFlexItem>
-                )}
-              </EuiFlexGrid>
+              <FreezeRates anr={anr} hang={hang} />
+              {hasAndroid && (
+                <>
+                  <EuiSpacer size="m" />
+                  <EuiFlexGrid columns={2} gutterSize="m">
+                    <EuiFlexItem>
+                      <AnrRateChart anr={anr} />
+                    </EuiFlexItem>
+                    {devices.length > 0 && (
+                      <EuiFlexItem>
+                        <DeviceAnrTable devices={devices} />
+                      </EuiFlexItem>
+                    )}
+                  </EuiFlexGrid>
+                </>
+              )}
             </>
-          )
-        }
+          );
+        }}
       </MobileSectionBody>
     </MobileSectionFrame>
   );

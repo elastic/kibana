@@ -56,6 +56,15 @@ apiTest.describe(
     );
 
     apiTest(
+      'answers the shares of iOS users and sessions with a hang, sessions case-insensitive',
+      async ({ apiClient }) => {
+        const { hang } = await getRates(apiClient, MOBILE_APPS.freezesMobile);
+
+        expect(hang).toStrictEqual({ users: 2, sessions: 2, userRate: 0.5, sessionRate: 0.5 });
+      }
+    );
+
+    apiTest(
       'lists the Android device models, holding a rate back below the users it needs',
       async ({ apiClient }) => {
         const { devices } = await getRates(apiClient, MOBILE_APPS.freezesMobile);
@@ -66,21 +75,24 @@ apiTest.describe(
       }
     );
 
-    apiTest('has no ANR rate nor device models without Android users', async ({ apiClient }) => {
-      const { anr, devices } = await getRates(apiClient, MOBILE_APPS.freezesMobile, {
-        osName: 'iOS',
-      });
+    apiTest('respects the OS filter, each platform with its own rates', async ({ apiClient }) => {
+      const android = await getRates(apiClient, MOBILE_APPS.freezesMobile, { osName: 'Android' });
+      const ios = await getRates(apiClient, MOBILE_APPS.freezesMobile, { osName: 'iOS' });
 
-      expect(anr.rate).toBeNull();
-      expect(devices).toStrictEqual([]);
+      expect(android.anr.rate).toBeCloseTo(2 / 3);
+      expect(android.hang.userRate).toBeNull();
+      expect(ios.anr.rate).toBeNull();
+      expect(ios.devices).toStrictEqual([]);
+      expect(ios.hang.userRate).toBe(0.5);
     });
 
     apiTest(
       'answers an ANR rate of zero for Android users without an ANR',
       async ({ apiClient }) => {
-        const { anr, devices } = await getRates(apiClient, MOBILE_APPS.busyAndroid);
+        const { anr, hang, devices } = await getRates(apiClient, MOBILE_APPS.busyAndroid);
 
         expect(anr.rate).toBe(0);
+        expect(hang.userRate).toBeNull();
         // Its documents have no device model
         expect(devices).toStrictEqual([]);
       }

@@ -34,3 +34,37 @@ export const DEVICE_ANR_RATE_DESCRIPTION = i18n.translate(
     values: { threshold: percent(DEVICE_ANR_RATE_THRESHOLD) },
   }
 );
+
+const HANG_THRESHOLD_NOTE = i18n.translate(
+  'xpack.digitalExperience.mobile.freezeRates.hangThresholdNote',
+  {
+    defaultMessage:
+      'EDOT iOS reports a hang once the main thread is blocked for longer than its hang threshold, which the app configures: a lower threshold reports more, shorter hangs.',
+  }
+);
+
+export const HANG_USERS_TITLE = i18n.translate(
+  'xpack.digitalExperience.mobile.freezeRates.hangUsers',
+  { defaultMessage: 'iOS users with a hang' }
+);
+
+export const HANG_USERS_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.freezeRates.hangUsersDescription',
+  {
+    defaultMessage: 'Share of the iOS users with at least one hang in the time range. {note}',
+    values: { note: HANG_THRESHOLD_NOTE },
+  }
+);
+
+export const HANG_SESSIONS_TITLE = i18n.translate(
+  'xpack.digitalExperience.mobile.freezeRates.hangSessions',
+  { defaultMessage: 'iOS sessions with a hang' }
+);
+
+export const HANG_SESSIONS_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.freezeRates.hangSessionsDescription',
+  {
+    defaultMessage: 'Share of the iOS sessions with at least one hang in the time range. {note}',
+    values: { note: HANG_THRESHOLD_NOTE },
+  }
+);

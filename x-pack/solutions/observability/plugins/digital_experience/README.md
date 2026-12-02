@@ -270,8 +270,11 @@ on serverless and stateful.
   the **ANR rate by Android device**: the 10 device models (`device.model.name`, or
   `device.model.identifier` where it's empty) with the most users, each with its users with a
   user-perceived ANR over the range, red above Google Play's 8% for a single phone model, and "Not
-  enough data" below 20 users. The iOS hang shares and durations, and grouping by stack trace are
-  still to come in rum-dev#67's milestone 2.
+  enough data" below 20 users. For iOS, the shares of **users and sessions with a hang** over the
+  range (sessions case-insensitive, as the crash rate's), with no reference line: Apple publishes
+  none, and how many hangs EDOT iOS reports depends on the threshold the app configures. A
+  platform without users has no tiles; without either, the panel is left out. Hang durations and
+  grouping by stack trace are still to come in rum-dev#67's milestone 2.
 
 ## Pages
 

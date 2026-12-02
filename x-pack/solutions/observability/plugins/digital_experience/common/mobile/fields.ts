@@ -174,6 +174,8 @@ export const RESULT_COLUMNS = {
   kind: 'kind',
   anrUser: 'anr_user',
   anrUsers: 'anr_users',
+  hangUsers: 'hang_users',
+  hangSessions: 'hang_sessions',
 } as const;
 
 /** The `elastic.error.kind` values of a freeze: an ANR on Android, a hang on iOS. */
