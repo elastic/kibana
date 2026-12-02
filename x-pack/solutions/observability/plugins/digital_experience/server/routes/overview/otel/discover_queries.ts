@@ -15,7 +15,7 @@ import {
   ENVIRONMENT_FIELDS,
   EVENT_EXCEPTION,
   EVENT_NAVIGATION_TIMING,
-  OTEL_LOGS_INDEX,
+  OTEL_TELEMETRY_LOGS_INDEX,
   OTEL_TRACES_INDEX,
 } from '../../../../common/otel_data';
 import {
@@ -109,7 +109,7 @@ const discoverQueryOf = (
   const documentConditions = esqlDocumentConditions(filters);
 
   const query = [
-    `FROM ${OTEL_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
+    `FROM ${OTEL_TELEMETRY_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
     `| WHERE ${SERVICE_NAME} == ${escapeStringValue(
       serviceName
     )} AND ${TELEMETRY_SDK_LANGUAGE} == ${escapeStringValue(
