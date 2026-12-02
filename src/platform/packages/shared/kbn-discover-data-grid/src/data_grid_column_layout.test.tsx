@@ -102,6 +102,16 @@ const dragHandle = async (
   }
 };
 
+// user-event's mouse is pointer 1.
+const MOUSE_POINTER_ID = 1;
+
+// user-event can neither cancel a pointer nor release its capture, and JSDOM has no PointerEvent.
+const dispatchPointerEvent = (
+  handle: HTMLElement,
+  type: 'pointercancel' | 'lostpointercapture',
+  pointerId: number
+) => handle.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true }), { pointerId }));
+
 describe('DataGrid column layout', () => {
   let restoreLayout: () => void;
 
@@ -173,11 +183,31 @@ describe('DataGrid column layout', () => {
       const { rerender } = renderGrid();
 
       await dragHandle(user, getResizeHandle('name'), 240, 300, { release: false });
-      getResizeHandle('name').dispatchEvent(new Event('pointercancel', { bubbles: true }));
+      dispatchPointerEvent(getResizeHandle('name'), 'pointercancel', MOUSE_POINTER_ID);
       expect(getColumnLayout().columns).toBe('240px 560px');
 
       rerender(<FieldGrid columns={createColumns()} />);
       expect(getColumnLayout().columns).toBe('240px 560px');
+    });
+
+    it('hands a drag over to a newer pointer, which the earlier pointer can then not end', async () => {
+      const user = userEvent.setup();
+      renderGrid();
+
+      await dragHandle(user, getResizeHandle('name'), 240, 300, { release: false });
+      // A finger on the other handle takes the drag over, and the field column's preview is dropped.
+      await user.pointer([
+        { keys: '[TouchA>]', target: getResizeHandle('value'), coords: { clientX: 800 } },
+        { pointerName: 'TouchA', target: getResizeHandle('value'), coords: { clientX: 700 } },
+      ]);
+      expect(getColumnLayout().columns).toBe('350px 400px');
+
+      await user.pointer({ keys: '[/MouseLeft]', target: getResizeHandle('name') });
+      dispatchPointerEvent(getResizeHandle('name'), 'lostpointercapture', MOUSE_POINTER_ID);
+      expect(getColumnLayout().columns).toBe('350px 400px');
+
+      await user.pointer({ keys: '[/TouchA]', target: getResizeHandle('value') });
+      expect(getColumnLayout().columns).toBe('350px 400px');
     });
 
     it('reverses the drag direction in a right-to-left layout', async () => {

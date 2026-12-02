@@ -53,8 +53,8 @@ export interface DataGridColumnResizeHandlers {
   readonly onPointerDown: (event: PointerEvent<HTMLElement>) => void;
   readonly onPointerMove: (event: PointerEvent<HTMLElement>) => void;
   readonly onPointerUp: (event: PointerEvent<HTMLElement>) => void;
-  readonly onPointerCancel: () => void;
-  readonly onLostPointerCapture: () => void;
+  readonly onPointerCancel: (event: PointerEvent<HTMLElement>) => void;
+  readonly onLostPointerCapture: (event: PointerEvent<HTMLElement>) => void;
 }
 
 /**
@@ -129,11 +129,14 @@ export const useDataGridColumnLayout = <TRow extends object>({
   }, [applyLayout]);
 
   // Capture is also lost after a gesture ends normally, when there is nothing left to cancel.
-  const cancelGesture = useCallback(() => {
-    if (gestureRef.current) {
-      endGesture();
-    }
-  }, [endGesture]);
+  const cancelGesture = useCallback(
+    ({ pointerId }: PointerEvent<HTMLElement>) => {
+      if (gestureRef.current?.pointerId === pointerId) {
+        endGesture();
+      }
+    },
+    [endGesture]
+  );
 
   const getResizeHandlers = useCallback(
     (columnId: string): DataGridColumnResizeHandlers => ({
