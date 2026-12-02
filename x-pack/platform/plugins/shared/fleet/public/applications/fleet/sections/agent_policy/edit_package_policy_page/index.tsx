@@ -73,7 +73,6 @@ import { RootPrivilegesCallout } from '../create_package_policy_page/single_page
 import { StepsWithLessPadding } from '../create_package_policy_page/single_page_layout';
 
 import { useAgentless } from '../create_package_policy_page/single_page_layout/hooks/setup_technology';
-import { getIdentityFederationIntegrations } from '../create_package_policy_page/single_page_layout/hooks/recorded_iac_template';
 import { useIdentityFederationSaveGate } from '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate';
 import { IAC_TEMPLATE_WRITE_FAILED_TOAST } from '../../../../../components/cloud_connector/constants';
 
@@ -217,20 +216,6 @@ export const EditPackagePolicyForm = memo<{
     packagePolicy.package?.name ?? '',
     'package-policy-replace-define-step'
   );
-  const savedCloudConnectorId = originalPackagePolicy?.cloud_connector_id;
-  const savedIdentityFederationSelection = useMemo(
-    () =>
-      savedCloudConnectorId && packageInfo
-        ? {
-            connectorId: savedCloudConnectorId,
-            integrations: getIdentityFederationIntegrations(
-              packageInfo.name,
-              originalPackagePolicy.inputs
-            ),
-          }
-        : undefined,
-    [savedCloudConnectorId, packageInfo, originalPackagePolicy?.inputs]
-  );
   const {
     identityFederation,
     isIdentityFederationSaveBlocked,
@@ -244,7 +229,7 @@ export const EditPackagePolicyForm = memo<{
     isAgentless: hasAgentlessAgentPolicy,
     isDefineStepReplaced: !!replaceDefineStepView,
     isEditPage: true,
-    savedSelection: savedIdentityFederationSelection,
+    packagePolicyId,
   });
 
   const canWriteIntegrationPolicies = useAuthz().integrations.writeIntegrationPolicies;

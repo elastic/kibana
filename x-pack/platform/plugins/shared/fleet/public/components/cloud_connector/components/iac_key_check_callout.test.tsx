@@ -64,7 +64,9 @@ describe('IacKeyCheckCallout', () => {
       />
     );
     expect(screen.getByText('CloudFormation stack update required')).toBeInTheDocument();
-    expect(screen.getByText(/generated without the permissions needed for/)).toBeInTheDocument();
+    // One message whether inputs were added or removed: the role must grant exactly what they need.
+    expect(screen.getByText(/needs have changed/)).toBeInTheDocument();
+    expect(screen.getByText(/grants only what the enabled inputs need/)).toBeInTheDocument();
     expect(screen.queryByText(/static/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/continue without updating/i)).not.toBeInTheDocument();
     expect(
@@ -202,52 +204,6 @@ describe('IacKeyCheckCallout', () => {
         screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
       );
       expect(onUpdateStack).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('notice (not blocking)', () => {
-    it('says the update is available and that saving without it is allowed', () => {
-      renderWithIntl(
-        <IacKeyCheckCallout
-          {...baseProps}
-          blocking={false}
-          result={{
-            matches: false,
-            reason: 'no_key',
-            outcome: 'no_key',
-            integrations: [],
-            deploymentId: STACK_ARN,
-          }}
-        />
-      );
-
-      expect(screen.getByText('CloudFormation stack update available')).toBeInTheDocument();
-      expect(screen.getByText(/You can save without updating/)).toBeInTheDocument();
-      expect(screen.queryByText('CloudFormation stack update required')).not.toBeInTheDocument();
-      expect(
-        screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
-      ).toBeInTheDocument();
-    });
-
-    it('keeps the stack ARN hint and offers no Update when the stack ARN is unknown', () => {
-      renderWithIntl(
-        <IacKeyCheckCallout
-          {...baseProps}
-          blocking={false}
-          result={{
-            matches: false,
-            reason: 'key_mismatch',
-            outcome: 'key_mismatch',
-            integrations: [],
-          }}
-        />
-      );
-
-      expect(screen.getByText('CloudFormation stack update available')).toBeInTheDocument();
-      expect(screen.getByText(/stack ARN for this identity isn't recorded/i)).toBeInTheDocument();
-      expect(
-        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
-      ).not.toBeInTheDocument();
     });
   });
 });

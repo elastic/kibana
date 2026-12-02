@@ -54,6 +54,8 @@ interface IdentityCoverage {
   deploymentId?: string;
   coversWidened: boolean;
   noKey?: boolean;
+  /** The stack was deployed for both CloudWatch inputs: a set with fewer is a smaller template. */
+  deployedForCloudwatchLogsAndMetrics?: boolean;
 }
 
 async function mockIdentityStore(page: ScoutPage, identities: Array<Record<string, unknown>>) {
@@ -80,7 +82,9 @@ async function mockIdentityStore(page: ScoutPage, identities: Array<Record<strin
 
 /** Answers the template check from the inputs in the request, as the server compares templates. */
 async function mockVerify(page: ScoutPage, coverage: Record<string, IdentityCoverage>) {
+  const requests: Array<Record<string, any>> = [];
   await page.route(verifyIacKeyRoute, async (route, request) => {
+    requests.push((request.postDataJSON() as Record<string, any>) ?? {});
     const [, connectorId] = new URL(request.url()).pathname.match(verifyIacKeyRoute) ?? [];
     const identity = coverage[connectorId];
     const integrations = ((request.postDataJSON() as Record<string, any>)?.integrations ??
@@ -95,6 +99,20 @@ async function mockVerify(page: ScoutPage, coverage: Record<string, IdentityCove
       });
       return;
     }
+    if (identity?.deployedForCloudwatchLogsAndMetrics) {
+      const cloudwatchInputs = (integrations as Array<Record<string, any>>)
+        .flatMap(({ policyTemplates }) => policyTemplates ?? [])
+        .filter(({ name }) => name === 'cloudwatch')
+        .flatMap(({ enabledInputs }) => enabledInputs ?? []);
+      const coversRequest =
+        cloudwatchInputs.includes('aws-cloudwatch') && cloudwatchInputs.includes('aws/metrics');
+      await route.fulfill({
+        json: coversRequest
+          ? { ...base, matches: true, outcome: 'matches' }
+          : { ...base, matches: false, reason: 'key_mismatch', outcome: 'key_mismatch' },
+      });
+      return;
+    }
     if (isWidened && !identity?.coversWidened) {
       await route.fulfill({
         json: { ...base, matches: false, reason: 'key_mismatch', outcome: 'key_mismatch' },
@@ -103,11 +121,62 @@ async function mockVerify(page: ScoutPage, coverage: Record<string, IdentityCove
     }
     await route.fulfill({ json: { ...base, matches: true, outcome: 'matches' } });
   });
+  return requests;
 }
 
 /** Serves the saved agentless policy and captures what the page saves back. */
-async function mockAgentlessPolicy(page: ScoutPage, packageVersion: string, connectorId: string) {
+async function mockAgentlessPolicy(
+  page: ScoutPage,
+  packageVersion: string,
+  connectorId: string,
+  { cloudwatch = false }: { cloudwatch?: boolean } = {}
+) {
   const saved: Array<Record<string, any>> = [];
+  const guarddutyInputs = {
+    'guardduty-httpjson': {
+      enabled: true,
+      streams: {
+        'aws.guardduty': {
+          enabled: true,
+          vars: { detector_id: '12abc34d567e8fa901bc2d34', aws_region: 'us-east-1' },
+        },
+      },
+    },
+    'guardduty-aws-s3': {
+      enabled: false,
+      streams: { 'aws.guardduty': { enabled: false } },
+    },
+  };
+  // Agentless saves one policy template; this one has two inputs, so one can be turned off.
+  const cloudwatchInputs = {
+    'cloudwatch-aws-cloudwatch': {
+      enabled: true,
+      streams: {
+        'aws.cloudwatch_logs': {
+          enabled: true,
+          vars: {
+            log_group_arn: 'arn:aws:logs:us-east-1:123456789012:log-group:test:*',
+            tags: ['forwarded'],
+            preserve_original_event: false,
+            'data_stream.dataset': 'aws.cloudwatch_logs',
+          },
+        },
+      },
+    },
+    'cloudwatch-aws/metrics': {
+      enabled: true,
+      streams: {
+        'aws.cloudwatch_metrics': {
+          enabled: true,
+          vars: {
+            period: '300s',
+            metrics:
+              '- namespace: AWS/EC2\n  resource_type: ec2:instance\n  name:\n    - CPUUtilization',
+          },
+        },
+      },
+    },
+  };
   const policy = {
     id: policyId,
     name: 'aws-guardduty-1',
@@ -116,21 +185,7 @@ async function mockAgentlessPolicy(page: ScoutPage, packageVersion: string, conn
     package: { name: 'aws', title: 'AWS', version: packageVersion },
     vars: { role_arn: roleArn, supports_identity_federation: true },
     var_group_selections: { credential_type: 'identity_federation' },
-    inputs: {
-      'guardduty-httpjson': {
-        enabled: true,
-        streams: {
-          'aws.guardduty': {
-            enabled: true,
-            vars: { detector_id: '12abc34d567e8fa901bc2d34', aws_region: 'us-east-1' },
-          },
-        },
-      },
-      'guardduty-aws-s3': {
-        enabled: false,
-        streams: { 'aws.guardduty': { enabled: false } },
-      },
-    },
+    inputs: cloudwatch ? cloudwatchInputs : guarddutyInputs,
     cloud_connector: { enabled: true, cloud_connector_id: connectorId },
     created_at: '2026-11-26T10:00:00.000Z',
     created_by: 'elastic',
@@ -285,24 +340,64 @@ test.describe(
       });
     });
 
-    test('lets a policy saved by the older form keep its identity, with a notice', async ({
+    test('holds Save for a policy saved by the older form until its stack is updated', async ({
       apiServices,
       page,
     }) => {
       await setFlags(apiServices);
-      await mockIdentityStore(page, [storedIdentity('connector-a', 'First')]);
-      await mockVerify(page, { 'connector-a': { coversWidened: false, noKey: true } });
+      await mockIdentityStore(page, [
+        storedIdentity('connector-a', 'First', { iac_deployment_id: stackArnA }),
+      ]);
+      await mockVerify(page, {
+        'connector-a': { deploymentId: stackArnA, coversWidened: false, noKey: true },
+      });
+      await mockUpdateLaunch(page);
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
 
       await expect(page.getByTestId(sharedExistingIdentity)).toBeVisible();
       await expect(page.getByTestId(identitySelect)).toContainText('First');
-      await expect(page.getByTestId(callout)).toContainText(
-        'CloudFormation stack update available'
-      );
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
 
       await editDescription(page);
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+
+      await launchUpdate(page, stackArnA);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+    });
+
+    test('holds Save when an input is turned off, until the stack update removes its permissions', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA]);
+      const verifyRequests = await mockVerify(page, {
+        'connector-a': {
+          deploymentId: stackArnA,
+          coversWidened: true,
+          deployedForCloudwatchLogsAndMetrics: true,
+        },
+      });
+      await mockUpdateLaunch(page);
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a', {
+        cloudwatch: true,
+      });
+
+      await openEdit(page);
+      await expect(page.getByTestId(callout)).toHaveCount(0);
+
+      await page.getByRole('switch', { name: 'Collect metrics from CloudWatch' }).click();
+
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+      // The check replaces this policy's saved inputs with the current ones.
+      expect(verifyRequests.at(-1)).toMatchObject({ packagePolicyId: policyId });
+
+      await launchUpdate(page, stackArnA);
       await expect(page.getByTestId(saveButton)).toBeEnabled();
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });

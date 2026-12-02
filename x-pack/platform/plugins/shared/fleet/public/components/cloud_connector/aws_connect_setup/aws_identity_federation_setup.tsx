@@ -59,7 +59,6 @@ import {
   INVALID_ROLE_ARN_MESSAGE,
   getCloudConnectorNameError,
   isRoleArnInvalid,
-  isIntegrationSetWithin,
   isStackArnInvalid,
 } from '../utils';
 import type { IacKeyCheckActionSurface } from '../../../../common/telemetry/iac_provisioner_events';
@@ -102,11 +101,10 @@ export interface AwsIdentityFederationSetupProps {
   /** Fired on mount and whenever the tab changes: true while the New Identity tab is shown. */
   onNewIdentityTabChange?: (isNewIdentityTab: boolean) => void;
   /**
-   * The identity and integration set a saved policy was saved with (the edit page). While that
-   * identity is selected and `integrations` stays within that set, the coverage check is a notice:
-   * the user can save without updating the stack. Another identity, or a widened set, blocks.
+   * The package policy being edited (the edit page). The coverage check replaces its saved
+   * inputs with `integrations`, so removed inputs count as well as added ones.
    */
-  savedSelection?: { connectorId: string; integrations: RenderIacTemplateIntegration[] };
+  packagePolicyId?: string;
   /** The UI surface the coverage check reports in telemetry; 'onboarding' when omitted. */
   telemetrySurface?: IacKeyCheckActionSurface;
   /**
@@ -131,7 +129,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   onIacTemplateRecorded,
   manualEntryActions,
   onNewIdentityTabChange,
-  savedSelection,
+  packagePolicyId,
   telemetrySurface,
   onCallbackWaitingChange,
 }) => {
@@ -175,12 +173,6 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     (isValid: boolean) => setCheckVerdict({ key: checkKey, isValid }),
     [checkKey]
   );
-  const isCheckAdvisory =
-    !!savedSelection &&
-    !!selected?.id &&
-    selected.id === savedSelection.connectorId &&
-    isIntegrationSetWithin(integrations ?? [], savedSelection.integrations);
-  const isCoverageReady = isCheckAdvisory || isCheckValid;
 
   // Validate what Create will post: a pasted ARN often carries surrounding whitespace.
   const trimmedStackArn = stackArn.trim();
@@ -251,10 +243,10 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   const isAwaitingInitialName = !!selected?.id && !selected.name && isLoadingConnectors;
 
   useEffect(() => {
-    onReadyChange?.(!!selected?.id && isCoverageReady);
+    onReadyChange?.(!!selected?.id && isCheckValid);
     if (isAwaitingInitialName) return;
     onConnectorIdChange?.(selected?.id, selected?.name);
-  }, [selected, isCoverageReady, isAwaitingInitialName, onReadyChange, onConnectorIdChange]);
+  }, [selected, isCheckValid, isAwaitingInitialName, onReadyChange, onConnectorIdChange]);
 
   // The template details of the launch (key + blueprint from the render, or nulls after a
   // static-template fallback) go onto the callback record, so the identity the stack's report
@@ -722,7 +714,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
                 accountType={accountType}
                 iacTemplateUrl={iacTemplateUrl}
                 onValidityChange={handleCheckValidityChange}
-                blocking={!isCheckAdvisory}
+                packagePolicyId={packagePolicyId}
                 telemetrySurface={telemetrySurface}
                 {...(onIacTemplateRecorded
                   ? { writeOnRender: false, onTemplateRecorded: onIacTemplateRecorded }

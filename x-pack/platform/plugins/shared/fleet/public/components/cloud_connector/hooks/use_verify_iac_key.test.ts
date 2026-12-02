@@ -108,6 +108,42 @@ describe('useVerifyIacKey', () => {
     ).toBeDefined();
   });
 
+  it('sends the package policy being edited and keys the query on it', async () => {
+    mockSendVerify.mockResolvedValue({
+      data: { matches: true, outcome: 'matches', integrations: [] },
+      error: null,
+    } as Awaited<ReturnType<typeof sendVerifyCloudConnectorIacKey>>);
+    const integrations = [
+      { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['httpjson'] }] },
+    ];
+
+    renderHook(
+      () =>
+        useVerifyIacKey({
+          cloudConnectorId: 'cc-1',
+          integrations,
+          packagePolicyId: 'policy-1',
+          enabled: true,
+        }),
+      { wrapper }
+    );
+
+    await waitFor(() => expect(mockSendVerify).toHaveBeenCalled());
+    expect(mockSendVerify).toHaveBeenCalledWith('cc-1', {
+      integrations,
+      packagePolicyId: 'policy-1',
+    });
+    expect(
+      queryClient.getQueryData([
+        VERIFY_IAC_KEY_QUERY_KEY,
+        'cc-1',
+        integrations,
+        undefined,
+        'policy-1',
+      ])
+    ).toBeDefined();
+  });
+
   it('omits integrations and compare from the body when none are passed', async () => {
     mockSendVerify.mockResolvedValue({
       data: { matches: true, outcome: 'matches', integrations: [] },

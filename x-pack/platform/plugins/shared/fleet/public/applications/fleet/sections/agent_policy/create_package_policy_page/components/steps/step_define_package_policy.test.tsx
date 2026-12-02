@@ -793,13 +793,7 @@ describe('StepDefinePackagePolicy', () => {
       );
     });
 
-    it('opens the setup in edit mode with the saved selection on the edit page', () => {
-      const savedSelection = {
-        connectorId: 'connector-1',
-        integrations: [
-          { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['httpjson'] }] },
-        ],
-      };
+    it('opens the setup in edit mode with the package policy being edited', () => {
       renderResult = testRenderer.render(
         <StepDefinePackagePolicy
           packageInfo={awsPackage}
@@ -809,13 +803,17 @@ describe('StepDefinePackagePolicy', () => {
           submitAttempted={false}
           isEditPage
           isAgentlessSelected
-          identityFederation={{ provider: 'aws', onReadyChange: jest.fn(), savedSelection }}
+          identityFederation={{
+            provider: 'aws',
+            onReadyChange: jest.fn(),
+            packagePolicyId: 'policy-1',
+          }}
         />
       );
 
       expect(renderResult.getByTestId('sharedAwsIdentityFederationSetup')).toBeInTheDocument();
       expect(jest.mocked(AwsIdentityFederationSetup).mock.lastCall?.[0]).toEqual(
-        expect.objectContaining({ isEditPage: true, savedSelection })
+        expect.objectContaining({ isEditPage: true, packagePolicyId: 'policy-1' })
       );
     });
   });

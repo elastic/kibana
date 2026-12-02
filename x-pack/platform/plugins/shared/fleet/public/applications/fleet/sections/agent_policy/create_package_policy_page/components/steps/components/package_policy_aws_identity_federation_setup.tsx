@@ -34,7 +34,7 @@ type Props = Pick<
   | 'onReadyChange'
   | 'onIacTemplateRecorded'
   | 'isEditPage'
-  | 'savedSelection'
+  | 'packagePolicyId'
   | 'onCallbackWaitingChange'
 > & {
   packageInfo: PackageInfo;

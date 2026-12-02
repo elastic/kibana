@@ -64,8 +64,11 @@ export interface IacKeyCheckProps {
    * the details belong to this identity and this set.
    */
   onTemplateRecorded?: (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => void;
-  /** False when the host does not block on the verdict; the callout then reads as a notice. */
-  blocking?: boolean;
+  /**
+   * The package policy being edited. The check leaves its saved inputs out of the identity's set,
+   * so `integrations` (its current inputs) replace them, and inputs turned off count too.
+   */
+  packagePolicyId?: string;
   /** The UI surface reported with the check's telemetry events. */
   telemetrySurface?: IacKeyCheckActionSurface;
 }
@@ -84,7 +87,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   onValidityChange,
   writeOnRender = true,
   onTemplateRecorded,
-  blocking = true,
+  packagePolicyId,
   telemetrySurface = 'onboarding',
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
@@ -95,6 +98,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   const { data, isInitialLoading } = useVerifyIacKey({
     cloudConnectorId,
     integrations,
+    packagePolicyId,
     enabled: isCheckEnabled,
   });
 
@@ -255,7 +259,6 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
         }}
         isUpdating={isGeneratingTemplate}
         updateLaunched={updateLaunched}
-        blocking={blocking}
       />
       {templateGenerationError && (
         <>

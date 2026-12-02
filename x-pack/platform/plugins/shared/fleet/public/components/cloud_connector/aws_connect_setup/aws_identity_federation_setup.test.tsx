@@ -1554,60 +1554,19 @@ describe('AwsIdentityFederationSetup', () => {
     });
   });
 
-  describe('savedSelection (edit page)', () => {
-    const savedSelection = { connectorId: 'connector-1', integrations };
-    const widerIntegrations: RenderIacTemplateIntegration[] = [
-      ...integrations,
-      { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['httpjson'] }] },
-    ];
-
+  describe('edit page', () => {
     beforeEach(() => {
       mockUseIacProvisioner.mockReturnValue({ isIacProvisionerEnabled: true });
     });
 
-    it('is ready with the saved identity and inputs even when the check reports an update', async () => {
-      renderSetup({
-        cloud,
-        integrations,
-        isEditPage: true,
-        initialConnectorId: 'connector-1',
-        savedSelection,
-      });
-      await waitFor(() => expect(lastReadyValue(onReadyChange)).toBe(true));
+    it('blocks on the check for the saved identity, as on create', async () => {
+      renderSetup({ cloud, integrations, isEditPage: true, initialConnectorId: 'connector-1' });
+      await waitFor(() => expect(onReadyChange).toHaveBeenCalled());
 
       act(() => {
         lastIacKeyCheckProps()?.onValidityChange?.(false);
       });
-
-      expect(lastReadyValue(onReadyChange)).toBe(true);
-      expect(lastIacKeyCheckProps()?.blocking).toBe(false);
-    });
-
-    it('stays advisory when inputs were turned off', async () => {
-      renderSetup({
-        cloud,
-        integrations: [integrations[0]],
-        isEditPage: true,
-        initialConnectorId: 'connector-1',
-        savedSelection,
-      });
-
-      await waitFor(() => expect(lastReadyValue(onReadyChange)).toBe(true));
-      expect(lastIacKeyCheckProps()?.blocking).toBe(false);
-    });
-
-    it('blocks on the check when inputs widen beyond the saved set', async () => {
-      renderSetup({
-        cloud,
-        integrations: widerIntegrations,
-        isEditPage: true,
-        initialConnectorId: 'connector-1',
-        savedSelection,
-      });
-      await waitFor(() => expect(onReadyChange).toHaveBeenCalled());
-
       expect(lastReadyValue(onReadyChange)).toBe(false);
-      expect(lastIacKeyCheckProps()?.blocking).toBe(true);
 
       act(() => {
         lastIacKeyCheckProps()?.onValidityChange?.(true);
@@ -1615,39 +1574,16 @@ describe('AwsIdentityFederationSetup', () => {
       expect(lastReadyValue(onReadyChange)).toBe(true);
     });
 
-    it('blocks on the check for another identity, and is advisory again after switching back', async () => {
-      const user = userEvent.setup();
+    it('passes the package policy being edited to the check', async () => {
       renderSetup({
         cloud,
         integrations,
         isEditPage: true,
         initialConnectorId: 'connector-1',
-        savedSelection,
+        packagePolicyId: 'policy-1',
       });
-      await waitFor(() => expect(lastReadyValue(onReadyChange)).toBe(true));
 
-      await user.click(screen.getByTestId(AWS_CLOUD_CONNECTOR_SUPER_SELECT_TEST_SUBJ));
-      await user.click(await screen.findByText('AWS Connector 2'));
-      await waitFor(() => {
-        expect(lastIacKeyCheckProps()?.cloudConnectorId).toBe('connector-2');
-      });
-      expect(lastReadyValue(onReadyChange)).toBe(false);
-      expect(lastIacKeyCheckProps()?.blocking).toBe(true);
-
-      await user.click(screen.getByTestId(AWS_CLOUD_CONNECTOR_SUPER_SELECT_TEST_SUBJ));
-      await user.click(await screen.findByText('AWS Connector 1'));
-      await waitFor(() => {
-        expect(lastIacKeyCheckProps()?.cloudConnectorId).toBe('connector-1');
-      });
-      expect(lastReadyValue(onReadyChange)).toBe(true);
-      expect(lastIacKeyCheckProps()?.blocking).toBe(false);
-    });
-
-    it('keeps the check blocking without savedSelection', async () => {
-      renderSetup({ cloud, integrations, initialConnectorId: 'connector-1' });
-      await waitFor(() => expect(onReadyChange).toHaveBeenCalled());
-
-      expect(lastIacKeyCheckProps()?.blocking).toBe(true);
+      await waitFor(() => expect(lastIacKeyCheckProps()?.packagePolicyId).toBe('policy-1'));
     });
   });
 });

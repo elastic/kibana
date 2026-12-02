@@ -78,7 +78,7 @@ const Host = ({
   initialPolicy: NewPackagePolicy;
   onUpdate: UpdatePolicy;
   onPolicy: (policy: NewPackagePolicy) => void;
-} & Pick<AwsIdentityFederationSetupProps, 'isEditPage' | 'savedSelection'>) => {
+} & Pick<AwsIdentityFederationSetupProps, 'isEditPage' | 'packagePolicyId'>) => {
   const [policy, setPolicy] = useState(initialPolicy);
   const appliedUpdates = useRef(0);
   onPolicy(policy);
@@ -343,14 +343,7 @@ describe('PackagePolicyAwsIdentityFederationSetup props', () => {
     } as unknown as ReturnType<typeof useGetCloudConnectors>);
   });
 
-  it('passes the edit page flag and the saved selection to the shared setup', () => {
-    const savedSelection = {
-      connectorId: 'connector-1',
-      integrations: [
-        { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['httpjson'] }] },
-      ],
-    };
-
+  it('passes the edit page flag and the package policy being edited to the shared setup', () => {
     render(
       <Host
         packageInfo={packageWithRoleArnVar('role_arn')}
@@ -358,12 +351,12 @@ describe('PackagePolicyAwsIdentityFederationSetup props', () => {
         onUpdate={jest.fn()}
         onPolicy={() => {}}
         isEditPage
-        savedSelection={savedSelection}
+        packagePolicyId="policy-1"
       />
     );
 
     expect(mockSetupProps).toHaveBeenLastCalledWith(
-      expect.objectContaining({ isEditPage: true, savedSelection })
+      expect.objectContaining({ isEditPage: true, packagePolicyId: 'policy-1' })
     );
   });
 

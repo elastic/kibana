@@ -9,7 +9,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AWS_CLOUD_PROVIDER } from '../../../../../../../../common/types/models/cloud_connector';
 import { getCloudConnectorOption } from '../../../../../../../../common/services/cloud_connectors';
-import type { RenderIacTemplateIntegration } from '../../../../../../../../common/types/rest_spec/iac_provisioner';
 import type {
   IacRenderedTemplate,
   IacTemplateLaunchedFor,
@@ -30,11 +29,6 @@ import {
   type RecordedIacTemplate,
 } from './recorded_iac_template';
 
-export interface IdentityFederationSavedSelection {
-  connectorId: string;
-  integrations: RenderIacTemplateIntegration[];
-}
-
 interface UseIdentityFederationSaveGateParams {
   packageInfo: PackageInfo | undefined;
   packagePolicy: NewPackagePolicy;
@@ -45,7 +39,8 @@ interface UseIdentityFederationSaveGateParams {
   /** Ignored on the edit page, which shows a saved identity whatever the release flag says. */
   disabledIdentityFederationProviders?: readonly CloudProvider[];
   isEditPage?: boolean;
-  savedSelection?: IdentityFederationSavedSelection;
+  /** The package policy being edited: the coverage check replaces its saved inputs. */
+  packagePolicyId?: string;
 }
 
 /**
@@ -61,7 +56,7 @@ export const useIdentityFederationSaveGate = ({
   isDefineStepReplaced,
   disabledIdentityFederationProviders = [],
   isEditPage = false,
-  savedSelection,
+  packagePolicyId,
 }: UseIdentityFederationSaveGateParams) => {
   const { provider: selectedProvider } = getCloudConnectorOption(varGroups, varGroupSelections);
   const identityFederationProvider =
@@ -135,9 +130,9 @@ export const useIdentityFederationSaveGate = ({
         onReadyChange: onIdentityFederationReadyChange,
         onIacTemplateRecorded,
         onCallbackWaitingChange,
-        savedSelection,
+        packagePolicyId,
       },
-    [identityFederationProvider, onIacTemplateRecorded, savedSelection]
+    [identityFederationProvider, onIacTemplateRecorded, packagePolicyId]
   );
 
   return {

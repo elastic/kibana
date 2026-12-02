@@ -86,6 +86,11 @@ export interface VerifyCloudConnectorIacKeyRequest {
    * does not trigger a render or a status write.
    */
   compare?: boolean;
+  /**
+   * The package policy being edited. Its saved inputs are left out of the connector's set and
+   * `integrations` (its current inputs) replace them, so inputs turned off count too.
+   */
+  packagePolicyId?: string;
 }
 
 export interface VerifyCloudConnectorIacKeyResponse {

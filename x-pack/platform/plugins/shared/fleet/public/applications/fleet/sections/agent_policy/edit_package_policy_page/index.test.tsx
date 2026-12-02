@@ -689,37 +689,12 @@ describe('edit package policy page', () => {
       fireEvent.click(renderResult.getByRole('switch'));
     };
 
-    it('passes the identity and inputs the policy was saved with, as the edit page', async () => {
-      const savedPolicy = { ...mockPackagePolicy, cloud_connector_id: 'connector-1' };
-      (useGetOnePackagePolicyQuery as MockFn).mockReturnValue({ data: { item: savedPolicy } });
-      (sendGetOnePackagePolicy as MockFn).mockResolvedValue({ data: { item: savedPolicy } });
-
+    it('passes the package policy being edited, so the check replaces its saved inputs', async () => {
       render();
 
       await waitFor(() => {
         expect(mockSaveGate).toHaveBeenLastCalledWith(
-          expect.objectContaining({
-            isEditPage: true,
-            savedSelection: {
-              connectorId: 'connector-1',
-              integrations: [
-                {
-                  name: 'nginx',
-                  policyTemplates: [{ name: 'nginx', enabledInputs: ['logfile'] }],
-                },
-              ],
-            },
-          })
-        );
-      });
-    });
-
-    it('passes no saved selection for a policy without an identity', async () => {
-      render();
-
-      await waitFor(() => {
-        expect(mockSaveGate).toHaveBeenLastCalledWith(
-          expect.objectContaining({ isEditPage: true, savedSelection: undefined })
+          expect.objectContaining({ isEditPage: true, packagePolicyId: 'nginx-1' })
         );
       });
     });

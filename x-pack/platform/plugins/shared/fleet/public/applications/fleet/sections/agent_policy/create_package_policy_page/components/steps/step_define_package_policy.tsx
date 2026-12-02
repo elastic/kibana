@@ -96,7 +96,7 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     provider: CloudProvider;
     onReadyChange: (isReady: boolean) => void;
     onIacTemplateRecorded?: AwsIdentityFederationSetupProps['onIacTemplateRecorded'];
-    savedSelection?: AwsIdentityFederationSetupProps['savedSelection'];
+    packagePolicyId?: AwsIdentityFederationSetupProps['packagePolicyId'];
     onCallbackWaitingChange?: AwsIdentityFederationSetupProps['onCallbackWaitingChange'];
     /** True while a launched stack is being created; locks the credential choice. */
     isCallbackWaiting?: boolean;
@@ -897,7 +897,7 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                               onReadyChange={identityFederation.onReadyChange}
                               onIacTemplateRecorded={identityFederation.onIacTemplateRecorded}
                               isEditPage={isEditPage}
-                              savedSelection={identityFederation.savedSelection}
+                              packagePolicyId={identityFederation.packagePolicyId}
                               onCallbackWaitingChange={identityFederation.onCallbackWaitingChange}
                             />
                           ) : (

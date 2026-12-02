@@ -37,7 +37,6 @@ import {
   isRoleArnInvalid,
   getUnresolvedTemplateUrlTokens,
   getWorkloadIdentityFederationStackParams,
-  isIntegrationSetWithin,
 } from './utils';
 import type { GetStaticTemplateParams } from './utils';
 import { SINGLE_ACCOUNT, ORGANIZATION_ACCOUNT, TEMPLATE_URL_TOKENS } from './constants';
@@ -1913,71 +1912,5 @@ describe('getStaticTemplate', () => {
       url: undefined,
       unresolvedTokensError: undefined,
     });
-  });
-});
-
-describe('isIntegrationSetWithin', () => {
-  const saved = [
-    {
-      name: 'aws',
-      policyTemplates: [
-        { name: 'cloudtrail', enabledInputs: ['aws-s3', 'httpjson'] },
-        { name: 'guardduty', enabledInputs: ['httpjson'] },
-      ],
-    },
-  ];
-
-  it('is true for the same set', () => {
-    expect(isIntegrationSetWithin(saved, saved)).toBe(true);
-  });
-
-  it('is true when inputs or policy templates were turned off', () => {
-    expect(
-      isIntegrationSetWithin(
-        [{ name: 'aws', policyTemplates: [{ name: 'cloudtrail', enabledInputs: ['aws-s3'] }] }],
-        saved
-      )
-    ).toBe(true);
-  });
-
-  it('is false when an input was turned on in a saved policy template', () => {
-    expect(
-      isIntegrationSetWithin(
-        [
-          {
-            name: 'aws',
-            policyTemplates: [{ name: 'guardduty', enabledInputs: ['aws-s3', 'httpjson'] }],
-          },
-        ],
-        saved
-      )
-    ).toBe(false);
-  });
-
-  it('is false when a policy template was turned on', () => {
-    expect(
-      isIntegrationSetWithin(
-        [{ name: 'aws', policyTemplates: [{ name: 'securityhub', enabledInputs: ['httpjson'] }] }],
-        saved
-      )
-    ).toBe(false);
-  });
-
-  it('is true when every input was turned off', () => {
-    expect(isIntegrationSetWithin([], saved)).toBe(true);
-  });
-
-  it('is false for another package', () => {
-    expect(
-      isIntegrationSetWithin(
-        [
-          {
-            name: 'aws_logs',
-            policyTemplates: [{ name: 'cloudtrail', enabledInputs: ['aws-s3'] }],
-          },
-        ],
-        saved
-      )
-    ).toBe(false);
   });
 });

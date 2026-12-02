@@ -123,10 +123,13 @@ describe('useIdentityFederationSaveGate', () => {
   });
 
   describe('identityFederation prop', () => {
-    it('carries the provider, the callbacks and the saved selection', () => {
-      const savedSelection = { connectorId: 'connector-1', integrations: guardDutyIntegrations };
+    it('carries the provider, the callbacks and the package policy being edited', () => {
       const { result } = renderHook(() =>
-        useIdentityFederationSaveGate({ ...baseParams, isEditPage: true, savedSelection })
+        useIdentityFederationSaveGate({
+          ...baseParams,
+          isEditPage: true,
+          packagePolicyId: 'policy-1',
+        })
       );
 
       expect(result.current.identityFederation).toEqual({
@@ -134,7 +137,7 @@ describe('useIdentityFederationSaveGate', () => {
         onReadyChange: result.current.onIdentityFederationReadyChange,
         onIacTemplateRecorded: result.current.onIacTemplateRecorded,
         onCallbackWaitingChange: result.current.onCallbackWaitingChange,
-        savedSelection,
+        packagePolicyId: 'policy-1',
       });
     });
 
