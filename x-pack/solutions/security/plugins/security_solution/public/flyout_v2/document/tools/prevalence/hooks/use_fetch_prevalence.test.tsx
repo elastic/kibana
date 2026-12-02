@@ -129,6 +129,21 @@ describe('useFetchPrevalence', () => {
     expect((useQuery as jest.Mock).mock.calls[0][2]).toEqual({ enabled: false });
   });
 
+  // keepPreviousData makes a disabled query return the previous filters' data as loaded
+  it('reports loading without data when disabled, even if react-query returns previous data', () => {
+    (useQuery as jest.Mock).mockReturnValue({
+      data: { aggregations: {} },
+      isLoading: false,
+      isError: false,
+    });
+
+    const { result } = renderHook(() =>
+      useFetchPrevalence({ highlightedFieldsFilters, interval, enabled: false })
+    );
+
+    expect(result.current).toEqual({ loading: true, error: false, data: undefined });
+  });
+
   it('does not exclude cold/frozen tiers when ui setting is disabled', () => {
     uiSettingsGetMock.mockReturnValue(false);
 

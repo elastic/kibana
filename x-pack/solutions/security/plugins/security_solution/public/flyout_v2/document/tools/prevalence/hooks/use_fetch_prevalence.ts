@@ -136,6 +136,12 @@ export const useFetchPrevalence = ({
     { enabled }
   );
 
+  // The security QueryClient sets keepPreviousData, so a disabled query would return the previous filters' data as
+  // loaded. Report loading with no data instead, so the panel never shows prevalence that was not run for this document.
+  if (!enabled) {
+    return { loading: true, error: false, data: undefined };
+  }
+
   return {
     loading: isLoading,
     error: isError,
