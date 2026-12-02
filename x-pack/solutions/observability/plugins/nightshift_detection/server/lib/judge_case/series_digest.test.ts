@@ -144,6 +144,13 @@ describe('digestSeries', () => {
     expect(digestSeries({ rows, columnTypes: COLUMN_TYPES })).toBeUndefined();
   });
 
+  it.each([
+    ['a multivalued measure', [...series([1, 2]), { period: at(2), matches: '[100,200]' }]],
+    ['a multivalued date', [...series([1, 2]), { period: `["${at(2)}","${at(3)}"]`, matches: 3 }]],
+  ])('is no series for %s', (_title, rows) => {
+    expect(digestSeries({ rows, columnTypes: COLUMN_TYPES })).toBeUndefined();
+  });
+
   it('is no series for a keyword column of ISO-looking strings', () => {
     const columnTypes = new Map([...COLUMN_TYPES, ['period', 'keyword']]);
 

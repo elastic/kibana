@@ -60,7 +60,7 @@ const hasType = (types: readonly string[], type: string | undefined): boolean =>
  * it ends a range. A range is an unbroken stretch of rows above zero; the
  * {@link SERIES_MAX_RANGES} most recent are kept, in time order. It returns `undefined` for a
  * result that is not a series: no date column or several, no or several numeric columns, a
- * negative value (which a count never has), no row with a value, two rows in one period, or periods
+ * negative value (which a count never has), a multivalued date or value cell, no row with a value, two rows in one period, or periods
  * of unequal length. A result cut at the row cap is no series, and the caller does not digest it:
  * a digest over the start of a longer series would say the wrong peak and the wrong last bucket.
  */
@@ -81,6 +81,19 @@ export const digestSeries = ({
     return undefined;
   }
   const [measure] = numericColumns;
+
+  // A multivalued cell (read as text by the caller) is neither a date nor a value: the result is no
+  // series, so its readings stay in the rows instead of vanishing from the digest.
+  const isScalar = (row: EvidenceRow): boolean => {
+    const [period, value] = [row[dateColumn], row[measure]];
+    return (
+      (period === null || (typeof period === 'string' && !Number.isNaN(Date.parse(period)))) &&
+      (value === null || typeof value === 'number')
+    );
+  };
+  if (!rows.every(isScalar)) {
+    return undefined;
+  }
 
   const points = rows
     .flatMap((row): Point[] => {
