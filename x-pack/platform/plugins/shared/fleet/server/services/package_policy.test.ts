@@ -2728,6 +2728,76 @@ describe('Package policy service', () => {
       }
     );
 
+    it.each([
+      {
+        when: 'the package declares privileges alongside other elasticsearch keys',
+        pkgElasticsearch: {
+          index_mode: 'time_series',
+          index_template: { settings: { 'index.refresh_interval': '10s' } },
+          privileges: { cluster: ['monitor'] },
+        },
+        expected: { privileges: { cluster: ['monitor'] } },
+      },
+      {
+        when: 'the package declares elasticsearch keys without privileges',
+        pkgElasticsearch: { index_mode: 'time_series' },
+        expected: undefined,
+      },
+    ])(
+      'only persists elasticsearch.privileges when $when',
+      async ({ pkgElasticsearch, expected }) => {
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+        const soClient = createSavedObjectClientMock();
+        (getPackageInfo as jest.Mock).mockImplementation(async (params) => ({
+          ...(await mockedGetPackageInfo(params)),
+          name: 'test',
+          version: '0.0.1',
+          elasticsearch: pkgElasticsearch,
+        }));
+        jest
+          .spyOn(packagePolicyService, 'compilePackagePolicyForVersions')
+          .mockResolvedValueOnce(undefined);
+        soClient.bulkCreate.mockResolvedValueOnce({
+          saved_objects: [
+            {
+              id: 'test-package-policy-1',
+              attributes: {
+                package: { name: 'test', title: 'Test', version: '0.0.1' },
+                inputs: [],
+              },
+              references: [],
+              type: LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+            },
+          ],
+        });
+        mockAgentPolicyGet();
+
+        try {
+          await packagePolicyService.bulkCreate(soClient, esClient, [
+            {
+              id: 'test-package-policy-1',
+              name: 'Test Package Policy 1',
+              namespace: 'test',
+              enabled: true,
+              policy_id: 'test_agent_policy',
+              policy_ids: ['test_agent_policy'],
+              inputs: [],
+              package: { name: 'test', title: 'Test', version: '0.0.1' },
+              // e.g. carried over from the source policy when duplicating an agent policy
+              elasticsearch: { privileges: { cluster: ['all'] }, index_mode: 'standard' },
+            },
+          ]);
+        } finally {
+          (getPackageInfo as jest.Mock).mockImplementation(mockedGetPackageInfo);
+        }
+
+        const [[[createdPolicy]]] = soClient.bulkCreate.mock.calls;
+        expect((createdPolicy.attributes as PackagePolicySOAttributes).elasticsearch).toEqual(
+          expected
+        );
+      }
+    );
+
     describe('secret storage', () => {
       const buildTestPolicy = () => ({
         id: 'test-package-policy-1',
@@ -6046,7 +6116,7 @@ describe('Package policy service', () => {
               references: [],
               version: '2',
               attributes: attrs,
-            } as any)
+            }) as any
         );
         soClient.get.mockResolvedValue({
           id: policy.id,
@@ -11910,7 +11980,7 @@ describe('Package policy service', () => {
             },
           ],
           assets: {},
-        } as unknown as PackageInfo);
+        }) as unknown as PackageInfo;
 
       const makeCelInputsOverride = (extraProps?: Record<string, unknown>): InputsOverride[] => [
         {
@@ -12304,7 +12374,7 @@ describe('Package policy service', () => {
               },
             ],
             assets: {},
-          } as unknown as PackageInfo);
+          }) as unknown as PackageInfo;
 
         const makeCelOverrideWithDefaults = (): InputsOverride[] => [
           {
@@ -13324,7 +13394,7 @@ describe('Package policy service', () => {
             },
           ],
           assets: {},
-        } as unknown as PackageInfo);
+        }) as unknown as PackageInfo;
 
       // The cel InputsOverride with 3 streams: 2 new (migrating from httpjson) + 1 existing
       const makePartialMigrationOverride = (): InputsOverride[] => [
@@ -14390,7 +14460,7 @@ describe('Package policy service', () => {
             },
           ],
           assets: {},
-        } as unknown as PackageInfo);
+        }) as unknown as PackageInfo;
 
       const makeRenameOverridePathA = (): InputsOverride[] => [
         {
@@ -14801,7 +14871,7 @@ describe('Package policy service', () => {
             },
           ],
           assets: {},
-        } as unknown as PackageInfo);
+        }) as unknown as PackageInfo;
 
       const makeOverride = (
         inputVars: PackagePolicyConfigRecord,
@@ -15610,6 +15680,40 @@ describe('Package policy service', () => {
       const findFields = soClient.find.mock.calls[0][0].fields as string[];
       expect(findFields).toContain('vars');
       expect(findFields).toContain('package');
+    });
+  });
+
+  describe('getSpacesForPoliciesUsingOutput', () => {
+    function startWith(savedObjects: any[], total = savedObjects.length) {
+      const soClient = createSavedObjectClientMock();
+      soClient.find.mockResolvedValue({ saved_objects: savedObjects, total } as any);
+      appContextService.start(
+        createAppContextStartContractMock(undefined, false, {
+          internal: soClient,
+          withoutSpaceExtensions: soClient,
+        })
+      );
+    }
+
+    it('collects the namespaces of space-aware package policies', async () => {
+      startWith([
+        { id: 'p1', namespaces: ['default'] },
+        { id: 'p2', namespaces: ['space-a'] },
+      ]);
+
+      const { spaceIds } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
+
+      expect(spaceIds).toEqual(new Set(['default', 'space-a']));
+    });
+
+    it('reports truncation when more policies match than were returned', async () => {
+      startWith([{ id: 'p1', namespaces: ['default'] }], 2);
+
+      const { truncated } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
+
+      expect(truncated).toBe(true);
     });
   });
 

@@ -379,7 +379,7 @@ const ClientProviderExtensionsList = ({ history }: { history: MockHistory }) => 
             ...recents.sortFields,
           }),
         },
-      } satisfies ContentListClientProviderProps['features']),
+      }) satisfies ContentListClientProviderProps['features'],
     [recents]
   );
 
@@ -405,7 +405,6 @@ const ClientProviderExtensionsList = ({ history }: { history: MockHistory }) => 
               <Column
                 id="timeRestore"
                 name="Time behavior"
-                sortable
                 width="180px"
                 render={(item) => <TimeBehaviorBadge restoresTime={Boolean(item.timeRestore)} />}
               />

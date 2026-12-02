@@ -126,7 +126,7 @@ export const ActionPoliciesTableContent = ({
   const { items } = useContentListItems();
   const policyToView = useMemo(
     () =>
-      policyToViewId ? items.map(toPolicy).find((p) => p.id === policyToViewId) ?? null : null,
+      policyToViewId ? (items.map(toPolicy).find((p) => p.id === policyToViewId) ?? null) : null,
     [policyToViewId, items]
   );
   const updatedByUids = useMemo(
@@ -156,12 +156,13 @@ export const ActionPoliciesTableContent = ({
         responsiveBreakpoint={false}
       >
         <Column.Name
+          field="name"
           showDescription
           onClick={(item) => setPolicyToViewId(toPolicy(item).id)}
           maxWidth="400px"
         />
         <DestinationsColumn />
-        <Column.UpdatedAt />
+        <Column.UpdatedAt field="updated_at" />
         <Column
           id="updatedBy"
           name={UPDATED_BY_COLUMN_NAME}
@@ -206,8 +207,8 @@ export const ActionPoliciesTableContent = ({
                         }
                       )
                     : isEnableBlockedByLicense
-                    ? ACTION_POLICIES_LICENSE_REQUIRED_MESSAGE
-                    : undefined
+                      ? ACTION_POLICIES_LICENSE_REQUIRED_MESSAGE
+                      : undefined
                 }
                 onChange={() => {
                   if (policy.enabled) {

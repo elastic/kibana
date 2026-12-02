@@ -12,9 +12,9 @@ import { createFleetTestRendererMock } from '../../../../../../../mock';
 
 import { AgentLogsUI } from './agent_logs';
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => {
+jest.mock('@kbn/kibana-utils-browser', () => {
   return {
-    ...jest.requireActual('@kbn/kibana-utils-plugin/public'),
+    ...jest.requireActual('@kbn/kibana-utils-browser'),
     createStateContainerReactHelpers: jest.fn().mockReturnValue({
       useTransitions: jest.fn().mockReturnValue({ update: jest.fn() }),
     }),

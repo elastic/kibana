@@ -8,6 +8,7 @@
 import React, { memo, useEffect, useMemo } from 'react';
 import type { ScopedHistory } from '@kbn/core/public';
 import { METRIC_TYPE } from '@kbn/analytics';
+import { toStoredTags } from '@kbn/as-code-shared-transforms';
 import { i18n } from '@kbn/i18n';
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderMenu } from '@kbn/app-header';
@@ -35,6 +36,7 @@ import {
 import { MapList } from '../../components/map_list';
 import { findItems } from './find_items';
 import { getMapClient } from '../../content_management';
+import { mapsLibraryClient } from '../../library';
 
 const PAGE_DATA_TEST_SUBJ = 'mapLandingPage';
 
@@ -44,7 +46,7 @@ const navigateToNewMap = () => {
 };
 
 const deleteMap = async (item: ContentListItem) => {
-  await getMapClient().delete(item.id);
+  await mapsLibraryClient.delete(item.id);
 };
 
 const deleteMaps = async (items: ContentListItem[]) => {
@@ -52,14 +54,17 @@ const deleteMaps = async (items: ContentListItem[]) => {
 };
 
 const onSave: ContentEditorConfig['onSave'] = async ({ id, title, description, tags }) => {
-  const { item } = await getMapClient().get(id);
+  const {
+    data: { tags: existingTags, ...attributes },
+  } = await mapsLibraryClient.get(id);
   const tagging = getSavedObjectsTagging();
+  const existingReferences = toStoredTags({ tags: existingTags }).references;
   const references = tagging
-    ? tagging.ui.updateTagsReferences(item.references ?? [], tags)
-    : item.references ?? [];
+    ? tagging.ui.updateTagsReferences(existingReferences, tags)
+    : existingReferences;
   await getMapClient().update({
     id,
-    data: { ...item.attributes, title, description },
+    data: { ...attributes, title, description },
     options: { references },
   });
 };

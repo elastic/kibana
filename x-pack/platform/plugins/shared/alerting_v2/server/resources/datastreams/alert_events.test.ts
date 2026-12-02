@@ -26,10 +26,16 @@ describe('signal event statuses', () => {
 });
 
 describe('getAlertEventsResourceDefinition', () => {
-  it('maps routing_tags as a top-level keyword, not on rule', () => {
+  it('maps routing.tags and does not map top-level routing_tags', () => {
     const { mappings } = getAlertEventsResourceDefinition();
 
-    expect(mappings.properties?.routing_tags).toEqual({ type: 'keyword', ignore_above: 128 });
+    expect(mappings.properties).not.toHaveProperty('routing_tags');
+    expect(mappings.properties?.routing).toEqual({
+      type: 'object',
+      properties: {
+        tags: { type: 'keyword', ignore_above: 128 },
+      },
+    });
     expect(mappings.properties?.rule).toEqual({
       type: 'object',
       properties: {
@@ -167,6 +173,22 @@ describe('alertEventSchema', () => {
 
     const result = alertEventSchema.safeParse(externalEvent);
     expect(result.success).toBe(true);
+  });
+
+  it('validates routing tags on an event document and rejects an empty list', () => {
+    const event = {
+      '@timestamp': '2026-07-01T12:00:00.000Z',
+      group_hash: 'pd-group-hash',
+      data: {},
+      status: 'breached' as const,
+      source: 'pagerduty',
+      type: 'alert' as const,
+      space_id: 'default',
+      routing: { tags: ['sre'] },
+    };
+
+    expect(alertEventSchema.safeParse(event).success).toBe(true);
+    expect(alertEventSchema.safeParse({ ...event, routing: { tags: [] } }).success).toBe(false);
   });
 
   it('validates an internal event document with a rule object', () => {

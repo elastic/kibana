@@ -10,7 +10,6 @@ import type {
   PluginSetupContract as ActionsPluginSetup,
   ActionsClient,
 } from '@kbn/actions-plugin/server';
-import type { InferenceTaskType } from '@elastic/elasticsearch/lib/api/types';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
@@ -39,6 +38,7 @@ import type {
   AnonymizationPluginSetup,
 } from '@kbn/anonymization-plugin/server';
 import type { AiAnonymizationSettingsPluginSetup } from '@kbn/ai-anonymization-settings-plugin/server';
+import type { GetConnectorListFilter } from './util/get_connector_list';
 import type { InferenceEndpoint } from './util/get_inference_endpoints';
 
 /* eslint-disable @typescript-eslint/no-empty-interface*/
@@ -246,9 +246,13 @@ export interface InferenceServerStart {
    * Returns a list of all available inference connectors.
    *
    * @param request - The Kibana request to scope the operation to
+   * @param filter - Lists the inference endpoints of another task type instead of chat models
    * @returns A promise that resolves to an array of inference connectors
    */
-  getConnectorList: (request: KibanaRequest) => Promise<InferenceConnector[]>;
+  getConnectorList: (
+    request: KibanaRequest,
+    filter?: GetConnectorListFilter
+  ) => Promise<InferenceConnector[]>;
 
   /**
    * Retrieves the default inference connector configured for the system.
@@ -263,10 +267,15 @@ export interface InferenceServerStart {
    *
    * @param id - The unique identifier of the connector to retrieve
    * @param request - The Kibana request to scope the operation to
+   * @param filter - Looks the ID up among the inference endpoints of another task type instead of chat models
    * @returns A promise that resolves to the requested inference connector
    * @throws Error if the connector with the specified ID does not exist
    */
-  getConnectorById: (id: string, request: KibanaRequest) => Promise<InferenceConnector>;
+  getConnectorById: (
+    id: string,
+    request: KibanaRequest,
+    filter?: GetConnectorListFilter
+  ) => Promise<InferenceConnector>;
 
   /**
    * Creates an {@link InferenceClient} using pre-scoped services instead of a
@@ -301,14 +310,6 @@ export interface InferenceServerStart {
     actionsClient: PublicMethodsOf<ActionsClient>,
     esClient: ElasticsearchClient
   ) => Promise<InferenceConnector>;
-
-  /**
-   * Lists available Elasticsearch inference endpoints, optionally filtered by task type.
-   *
-   * @param taskType - Optional task type to filter by (e.g. 'chat_completion')
-   * @returns A promise that resolves to an array of inference endpoints
-   */
-  getInferenceEndpoints: (taskType?: InferenceTaskType) => Promise<InferenceEndpoint[]>;
 
   /**
    * Retrieves a specific Elasticsearch inference endpoint by its ID.

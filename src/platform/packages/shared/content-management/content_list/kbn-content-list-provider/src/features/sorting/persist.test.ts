@@ -7,15 +7,15 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ContentListFeatures } from '../types';
+import { resolveAllowedSorts } from './allowed_sorts';
 import { getPersistedSort, setPersistedSort } from './persist';
 
-const sorting: ContentListFeatures['sorting'] = {
+const { isAllowed } = resolveAllowedSorts({
   fields: [
     { field: 'title', name: 'Name' },
     { field: 'accessedAt', name: 'Recently viewed', allowedDirections: ['desc'] },
   ],
-};
+});
 
 describe('sorting persist', () => {
   beforeEach(() => {
@@ -28,12 +28,12 @@ describe('sorting persist', () => {
 
   describe('getPersistedSort', () => {
     it('returns undefined when no value is persisted', () => {
-      expect(getPersistedSort('my-list', sorting)).toBeUndefined();
+      expect(getPersistedSort('my-list', isAllowed)).toBeUndefined();
     });
 
     it('returns the persisted sort when it is allowed', () => {
       localStorage.setItem('contentList:sort:my-list', 'accessedAt:desc');
-      expect(getPersistedSort('my-list', sorting)).toEqual({
+      expect(getPersistedSort('my-list', isAllowed)).toEqual({
         field: 'accessedAt',
         direction: 'desc',
       });
@@ -44,12 +44,12 @@ describe('sorting persist', () => {
       ['a direction the field does not allow', 'accessedAt:asc'],
     ])('returns undefined for %s', (_, raw) => {
       localStorage.setItem('contentList:sort:my-list', raw);
-      expect(getPersistedSort('my-list', sorting)).toBeUndefined();
+      expect(getPersistedSort('my-list', isAllowed)).toBeUndefined();
     });
 
     it('keeps sorts separate per key', () => {
       localStorage.setItem('contentList:sort:list-a', 'title:desc');
-      expect(getPersistedSort('list-b', sorting)).toBeUndefined();
+      expect(getPersistedSort('list-b', isAllowed)).toBeUndefined();
     });
 
     it('returns undefined when localStorage throws', () => {
@@ -57,7 +57,7 @@ describe('sorting persist', () => {
         throw new Error('localStorage unavailable');
       });
 
-      expect(getPersistedSort('my-list', sorting)).toBeUndefined();
+      expect(getPersistedSort('my-list', isAllowed)).toBeUndefined();
     });
   });
 
@@ -70,7 +70,7 @@ describe('sorting persist', () => {
     it('overwrites an existing value and round-trips', () => {
       setPersistedSort('my-list', { field: 'title', direction: 'asc' });
       setPersistedSort('my-list', { field: 'accessedAt', direction: 'desc' });
-      expect(getPersistedSort('my-list', sorting)).toEqual({
+      expect(getPersistedSort('my-list', isAllowed)).toEqual({
         field: 'accessedAt',
         direction: 'desc',
       });

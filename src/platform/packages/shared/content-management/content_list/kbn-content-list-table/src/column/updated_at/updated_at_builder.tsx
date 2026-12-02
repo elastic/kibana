@@ -13,7 +13,7 @@ import { i18n } from '@kbn/i18n';
 import type { ContentListItem } from '@kbn/content-list-provider';
 import { CONTENT_LIST_TEST_SUBJECTS } from '@kbn/content-list-common';
 import type { ColumnBuilderContext } from '../types';
-import { column } from '../part';
+import { column, isColumnSortable } from '../part';
 import { getColumnLayoutProps, pickAttribute, type ColumnLayoutProps } from '../layout';
 import { UpdatedAtCell } from './updated_at_cell';
 
@@ -44,12 +44,8 @@ const DEFAULT_UPDATED_AT_WIDTH = '9.5em';
 export interface UpdatedAtColumnProps extends ColumnLayoutProps {
   /** Custom column title. Defaults to `'Last updated'`. */
   columnTitle?: string;
-  /**
-   * Whether the column is sortable.
-   *
-   * @default true
-   */
-  sortable?: boolean;
+  /** Registered sort field for this header. Defaults to `updatedAt`. */
+  field?: string;
 }
 
 /**
@@ -63,19 +59,14 @@ export const buildUpdatedAtColumn = (
   attributes: UpdatedAtColumnProps,
   context: ColumnBuilderContext
 ): EuiBasicTableColumn<ContentListItem> => {
-  const { columnTitle, sortable: sortableProp } = attributes;
-
-  const supportsSorting = context.supports?.sorting ?? true;
-
-  // Default sortable to `true` for the updatedAt field, when sorting is supported.
-  const sortable = supportsSorting ? sortableProp ?? true : false;
+  const { columnTitle, field = 'updatedAt' } = attributes;
 
   const resolvedWidth = pickAttribute(attributes, 'width', DEFAULT_UPDATED_AT_WIDTH);
 
   return {
-    field: 'updatedAt',
+    field,
     name: columnTitle ?? DEFAULT_UPDATED_AT_COLUMN_TITLE,
-    sortable,
+    sortable: isColumnSortable(field, context),
     ...getColumnLayoutProps({
       width: resolvedWidth,
       minWidth: pickAttribute(attributes, 'minWidth', 'max-content'),
@@ -86,7 +77,7 @@ export const buildUpdatedAtColumn = (
       truncateText: pickAttribute(attributes, 'truncateText', undefined),
     }),
     'data-test-subj': CONTENT_LIST_TEST_SUBJECTS.columnUpdatedAt,
-    render: (_value: Date | undefined, item: ContentListItem) => {
+    render: (_value: ContentListItem[string], item: ContentListItem) => {
       return <UpdatedAtCell updatedAt={item.updatedAt} />;
     },
   };
