@@ -8,6 +8,10 @@
 import { apiTest } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ApplicationsResponse } from '../../../../common/types/applications';
+import {
+  CRASH_FINGERPRINT_CASES,
+  isJavascriptCrashOf,
+} from '../../../../common/mobile/crash_fingerprint.test_helpers';
 import type { MobileCrashRateResponse, MobileKpisResponse } from '../../../../common/types/mobile';
 import { CRASH_APPS, IOS_CRASHED_RELEASE } from '../../common/fixtures/mobile_crash_data';
 import {
@@ -69,6 +73,10 @@ apiTest.describe(
         expect(androidCrashFree?.value).toBeCloseTo(1 / 6);
         expect(androidCrashFree?.previous).toBe(0);
         expect(androidCrashFree?.delta).toBeCloseTo(1 / 6);
+        // The 8.5.0 report 9.0.0 sent after the range counts for 8.5.0, so 9.0.0 isn't the latest.
+        expect(findMobileApplication(applications, CRASH_APPS.iosRelease)?.latestRelease).toBe(
+          '8.5.0'
+        );
         const mobileNames = applications
           .filter(({ applicationType }) => applicationType === 'mobile')
           .map(({ serviceName }) => serviceName);
@@ -199,11 +207,53 @@ apiTest.describe(
           crashRate: { value: 1 },
           crashFreeSessions: { value: 0 },
         });
+        // Both 8.5.0 users crashed: device 2 in its sessionless crash, which counts no session.
         expect(await getIosKpis({ release: '8.5.0' })).toMatchObject({
           sessions: { value: 2 },
+          users: { value: 2 },
           crashRate: { value: 0.5 },
           crashFreeSessions: { value: 0.5 },
+          crashFreeUsers: { value: 0 },
         });
+
+        // The crash sent at 13:20 is in the bucket it happened in, on the release that crashed;
+        // one session is below the bucket floor for a rate.
+        const seriesResponse = await apiClient.get(
+          mobileCrashRatePath(CRASH_APPS.ios, { release: IOS_CRASHED_RELEASE }),
+          { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+        );
+        expect(seriesResponse).toHaveStatusCode(200);
+        const { points } = seriesResponse.body as MobileCrashRateResponse;
+        expect(points.filter(({ sessions }) => sessions > 0)).toStrictEqual([
+          {
+            timestamp: Date.parse('2021-01-18T12:55:00.000Z'),
+            sessions: 1,
+            crashedSessions: 1,
+            crashRate: null,
+          },
+        ]);
+      }
+    );
+
+    apiTest(
+      'counts native crashes only, leaving fatal React Native JavaScript errors out of the crash rates',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const response = await apiClient.get(mobileKpisPath(CRASH_APPS.fingerprints), {
+          headers: { ...COMMON_HEADERS, ...cookieHeader },
+          responseType: 'json',
+        });
+
+        expect(response).toHaveStatusCode(200);
+        // One installation per fingerprint case, each with one crash.
+        const cases = Object.values(CRASH_FINGERPRINT_CASES);
+        const javascriptCrashes = cases.filter(isJavascriptCrashOf).length;
+        expect(javascriptCrashes).toBeGreaterThan(0);
+        expect(javascriptCrashes).toBeLessThan(cases.length);
+        const { users, crashFreeUsers } = response.body as MobileKpisResponse;
+        expect(users.value).toBe(cases.length);
+        expect(crashFreeUsers.value).toBeCloseTo(javascriptCrashes / cases.length);
       }
     );
 

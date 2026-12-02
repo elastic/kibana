@@ -9,6 +9,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
+import { mobileTimeFilter } from '../../../lib/esql';
 import { getMobileApplications } from './get_mobile_applications';
 import { applicationsQuery, latestReleasesQuery } from './queries';
 import { toApplication } from './to_application';
@@ -40,15 +41,32 @@ describe('applicationsQuery', () => {
 });
 
 describe('latestReleasesQuery', () => {
+  const range = {
+    start: Date.parse('2021-01-18T00:00:00.000Z'),
+    end: Date.parse('2021-01-19T00:00:00.000Z'),
+  };
+
   it('picks one release per application, any platform, up to the applications cap', () => {
-    const { query } = latestReleasesQuery().toRequest();
+    const { query } = latestReleasesQuery(range).toRequest();
 
     expect(query).toMatch(/\| STATS numeric_release = [^|]+ BY `service.name`/);
     expect(query).toMatch(/\| KEEP `service\.name`, latest_release \| LIMIT 1000$/);
   });
 
+  it('counts a delayed iOS crash for the release in its report, when it crashed', () => {
+    const { query, params } = latestReleasesQuery(range).toRequest();
+
+    expect(query.indexOf('LIKE "Incident Identifier:*"')).toBeLessThan(
+      query.indexOf('numeric_release')
+    );
+    expect(params).toEqual([
+      { range_start: '2021-01-18T00:00:00.000Z' },
+      { range_end: '2021-01-19T00:00:00.000Z' },
+    ]);
+  });
+
   it('names no application, which the filter narrows to, so the query text never changes', () => {
-    const { query } = latestReleasesQuery().toRequest();
+    const { query } = latestReleasesQuery(range).toRequest();
 
     expect(query).not.toContain('`service.name` IN');
   });
@@ -179,33 +197,23 @@ describe('getMobileApplications', () => {
         errorRate: 0.25,
       }),
     ]);
-    // The latest release is of the listed applications, over the last 24 hours of the range, the
-    // names in the Query DSL filter rather than in the query text.
+    // The latest release is of the listed applications, over the last 24 hours of the range and
+    // the crashes sent after it, the names in the Query DSL filter rather than in the query text.
     const [[request]] = client.esql.query.mock.calls.slice(2);
+    const lastDayStart = range.end - 24 * 60 * 60 * 1000;
     expect(request.query).not.toContain('trailmap-android');
     expect(request.filter).toEqual({
       bool: {
         filter: [
-          {
-            bool: {
-              filter: [
-                {
-                  range: {
-                    '@timestamp': {
-                      gte: range.end - 24 * 60 * 60 * 1000,
-                      lt: range.end,
-                      format: 'epoch_millis',
-                    },
-                  },
-                },
-                expect.anything(),
-              ],
-            },
-          },
+          mobileTimeFilter(lastDayStart, range.end, undefined),
           { terms: { 'service.name': ['trailmap-android'] } },
         ],
       },
     });
+    expect(request.params).toEqual([
+      { range_start: new Date(lastDayStart).toISOString() },
+      { range_end: new Date(range.end).toISOString() },
+    ]);
   });
 
   it('sends the release query the same text whatever the applications, the names in its filter', async () => {

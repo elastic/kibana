@@ -40,11 +40,12 @@ export const applicationsQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>
   )} ASC`.pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;
 
 /**
- * The newest release of each application on any platform, over the window and the applications
- * of the `filter` the query is run with.
+ * The newest release of each application on any platform in `range`, over the applications of the
+ * `filter` the query is run with.
  */
-export const latestReleasesQuery = (): ComposerQuery =>
-  withLatestReleases(mobileDocuments()).pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;
+export const latestReleasesQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>): ComposerQuery =>
+  withLatestReleases(withCrashEventsInRange(mobileDocuments(), range))
+    .pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;
 
 /** Every environment of the mobile applications, for the picker. */
 export const environmentsQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>): ComposerQuery =>

@@ -9,7 +9,6 @@ import { groupBy, orderBy, sortBy } from 'lodash';
 import { toAppStart } from '../../../common/mobile/app_starts';
 import { crashRateOf, mobilePanelRangeQuery } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
-import { mobilePanelQuery } from '../../../common/mobile/filters';
 import {
   MIN_BUCKET_SESSIONS,
   MIN_RELEASE_SESSIONS,
@@ -31,7 +30,7 @@ import type {
   MobileReleaseSeries,
   MobileReleasesResponse,
 } from '../../../common/types/mobile';
-import { mobileTimeFilter, runEsql, timeFilter } from '../../lib/esql';
+import { mobileTimeFilter, runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   allBucketTimestamps,
@@ -117,8 +116,11 @@ export const getMobileReleases = async ({
       runEsql<ReleaseSeenRow>(
         esClient,
         'get_mobile_release_seen_before',
-        withReleasesSeen(mobilePanelQuery(filters), releases),
-        timeFilter(start - FIRST_SEEN_LOOKBACK_MS, start, environment)
+        withReleasesSeen(
+          mobilePanelRangeQuery(filters, start - FIRST_SEEN_LOOKBACK_MS, start),
+          releases
+        ),
+        mobileTimeFilter(start - FIRST_SEEN_LOOKBACK_MS, start, environment)
       ),
       fetchBucketTimestamps(),
     ]);

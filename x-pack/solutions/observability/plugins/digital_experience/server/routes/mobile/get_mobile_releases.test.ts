@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { CRASH_DELAY_MS } from '../../../common/mobile/crash_time';
 import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
+import { mobileTimeFilter } from '../../lib/esql';
 import { getMobileReleases } from './get_mobile_releases';
 
 const HOUR = 60 * 60 * 1000;
@@ -392,27 +392,17 @@ describe('getMobileReleases', () => {
       { release: '3', firstSeen: START + HOUR },
       { release: '2', firstSeen: START + 2 * HOUR },
     ]);
-    // Only before the range, which the stats query already covers
-    expect(requests('seen')[0].filter).toEqual({
-      bool: {
-        filter: [
-          { range: { '@timestamp': { gte: START - 30 * DAY, lt: START, format: 'epoch_millis' } } },
-          expect.anything(),
-        ],
-      },
-    });
+    // Only before the range, which the stats query already covers, with crashes dated and
+    // attributed as in the range: a crash sent in the range by a release seen before it.
+    const [seenRequest] = requests('seen');
+    expect(seenRequest.filter).toEqual(mobileTimeFilter(START - 30 * DAY, START, 'production'));
+    expect(seenRequest.query).toContain('LIKE "Incident Identifier:*"');
+    expect(seenRequest.params).toEqual([
+      { service_name: 'shop-mobile' },
+      { range_start: new Date(START - 30 * DAY).toISOString() },
+      { range_end: new Date(START).toISOString() },
+    ]);
     expect(requests('stats')[0].query).toContain('LIKE "Incident Identifier:*"');
-    expect(requests('stats')[0].filter).toEqual({
-      bool: {
-        filter: [
-          {
-            range: {
-              '@timestamp': { gte: START, lt: END + CRASH_DELAY_MS, format: 'epoch_millis' },
-            },
-          },
-          expect.anything(),
-        ],
-      },
-    });
+    expect(requests('stats')[0].filter).toEqual(mobileTimeFilter(START, END, 'production'));
   });
 });

@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { CRASH_DELAY_MS } from '../../../common/mobile/crash_time';
 import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
+import { mobileTimeFilter } from '../../lib/esql';
 import { getMobileKpis } from './get_mobile_kpis';
 
 const HOUR = 60 * 60 * 1000;
@@ -153,23 +153,18 @@ describe('getMobileKpis', () => {
     );
     const [[currentRequest], [previousRequest], [releasesRequest], [osRequest]] =
       client.esql.query.mock.calls;
-    // Both periods extend `@timestamp` by CRASH_DELAY_MS so delayed iOS crashes land in their crash period.
-    expect(previousRequest.filter).toEqual({
-      bool: {
-        filter: [
-          {
-            range: {
-              '@timestamp': { gte: 0, lt: HOUR + CRASH_DELAY_MS, format: 'epoch_millis' },
-            },
-          },
-          expect.anything(),
-        ],
-      },
-    });
+    // Both periods read the crashes sent after them, so delayed iOS crashes land in their crash period.
+    expect(currentRequest.filter).toEqual(mobileTimeFilter(HOUR, 2 * HOUR, 'production'));
+    expect(previousRequest.filter).toEqual(mobileTimeFilter(0, HOUR, 'production'));
+    expect(previousRequest.params).toEqual([
+      { service_name: 'shop-mobile' },
+      { os_name: 'iOS' },
+      { range_start: new Date(0).toISOString() },
+      { range_end: new Date(HOUR).toISOString() },
+    ]);
     const rangeParams = [
+      { range_start: new Date(HOUR).toISOString() },
       { range_end: new Date(2 * HOUR).toISOString() },
-      { crash_start: new Date(HOUR).toISOString() },
-      { crash_end: new Date(2 * HOUR).toISOString() },
     ];
     // The routes send the values as params.
     expect(currentRequest.params).toEqual([

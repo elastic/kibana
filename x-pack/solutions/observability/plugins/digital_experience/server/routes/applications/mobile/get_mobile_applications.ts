@@ -12,7 +12,7 @@ import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { crashFreeShareOf } from '../../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
 import { getPreviousPeriod } from '../../../../common/mobile/kpis';
-import { mobileTimeFilter, runEsql, timeFilter } from '../../../lib/esql';
+import { mobileTimeFilter, runEsql } from '../../../lib/esql';
 import { toEnvironments } from '../../../lib/mobile/rows';
 import type { EnvironmentRow } from '../../../lib/mobile/rows';
 import { MOBILE_SEARCH_SPAN_NAME } from '../constants';
@@ -73,17 +73,23 @@ const searchMobileApplications = async ({
   const serviceNames = applicationRows.map((row) => row[MOBILE_FIELDS.serviceName]);
   const previous = getPreviousPeriod(start, end);
   const serviceTerms = termsQuery(SERVICE_NAME, serviceNames);
+  const latestReleaseRange = { start: Math.max(start, end - DAY_MS), end };
   const [releaseRows, previousRows] =
     serviceNames.length > 0
       ? await Promise.all([
-          runEsql<LatestReleaseRow>(esClient, 'get_mobile_latest_releases', latestReleasesQuery(), {
-            bool: {
-              filter: [
-                timeFilter(Math.max(start, end - DAY_MS), end, environment),
-                ...serviceTerms,
-              ],
-            },
-          }),
+          runEsql<LatestReleaseRow>(
+            esClient,
+            'get_mobile_latest_releases',
+            latestReleasesQuery(latestReleaseRange),
+            {
+              bool: {
+                filter: [
+                  mobileTimeFilter(latestReleaseRange.start, latestReleaseRange.end, environment),
+                  ...serviceTerms,
+                ],
+              },
+            }
+          ),
           runEsql<PreviousCrashRow>(
             esClient,
             'get_mobile_applications_previous_crashes',

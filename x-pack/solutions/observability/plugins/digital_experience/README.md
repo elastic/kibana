@@ -184,10 +184,13 @@ on serverless and stateful.
   `mobile_overview/stability/`). A crash is an `app.crash` log event (or legacy `crash` from older
   EDOT iOS) that was not sent more than 24 hours after it happened (`NOT COALESCE(SENT_LATE,
   false)` from `common/mobile/crash_time.ts`, matching the Crashes tab and session summaries).
-  Queries read `@timestamp` up to 24 hours past the range (`CRASH_DELAY_MS`), date crashes at
-  `CRASH_TIME`, and attribute EDOT iOS PLCrashReporter reports to the `Version:` in the report
+  Queries read the crashes sent up to 24 hours past the range (`CRASH_DELAY_MS`, a Query DSL
+  filter in `mobileTimeFilter`, so no other late document is read), date crashes at `CRASH_TIME`,
+  and attribute EDOT iOS PLCrashReporter reports to the `Version:` in the report
   (`reportRelease()`) before grouping or filtering by release, so delayed reports land in the
-  period and release that crashed rather than the relaunch that sent them. ANRs, hangs, handled
+  period and release that crashed rather than the relaunch that sent them. The KPIs, crash rate
+  and release health queries and the applications list do (`withCrashEventsInRange`), the latest
+  release and the 30-day release-marker lookback included. ANRs, hangs, handled
   `exception` events and fatal React Native JavaScript errors (`isJavascriptCrash()`: an
   `exception.type` ending in `JavascriptException` or `elastic.exception.source: javascript`) are
   not crashes, which the tooltips state explicitly; the Crashes tab still lists the JavaScript

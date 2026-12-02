@@ -8,6 +8,7 @@
 import { apiTest } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { MobileReleasesResponse } from '../../../../common/types/mobile';
+import { CRASH_APPS, IOS_CRASHED_RELEASE } from '../../common/fixtures/mobile_crash_data';
 import {
   BUSY_COLD_START,
   BUSY_CRASH_RATE,
@@ -102,6 +103,30 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         { release: '1.0.0', sessions: 1 },
       ]);
       expect(markers).toStrictEqual([]);
+    }
+  );
+
+  apiTest(
+    'dates and attributes delayed iOS crashes to when and on which release they happened, before the range too',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(mobileReleasesPath(CRASH_APPS.ios), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      const { releases, markers } = response.body as MobileReleasesResponse;
+      expect(releases.map(({ release, sessions }) => ({ release, sessions }))).toStrictEqual([
+        { release: '8.5.0', sessions: 2 },
+        { release: IOS_CRASHED_RELEASE, sessions: 1 },
+      ]);
+      // A report sent in the range shows 8.5.0 crashed before it, so only 8.4.0 is marked: at its
+      // crash, which 8.5.0 sent after the range.
+      expect(markers).toStrictEqual([
+        { release: IOS_CRASHED_RELEASE, firstSeen: Date.parse('2021-01-18T12:55:00.000Z') },
+      ]);
     }
   );
 

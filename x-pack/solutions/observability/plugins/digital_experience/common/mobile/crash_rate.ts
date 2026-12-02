@@ -53,34 +53,18 @@ export const withCrashEventsInRange = (
 ): ComposerQuery => {
   const serviceVersion = mobileColumn('serviceVersion');
   const crashRelease = resultColumn('crashRelease');
-  const rangeEnd = { range_end: new Date(end).toISOString() };
-  const crashStart = { crash_start: new Date(start).toISOString() };
-  const crashEnd = { crash_end: new Date(end).toISOString() };
-  const isNotCrash = esql.exp`NOT COALESCE(${inValues('eventName', CRASH_EVENTS)}, false)`;
-  const attributedRelease = esql.exp`COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${serviceVersion}))`;
+  const isCrash = resultColumn('isCrash');
+  const inRange = query
+    .pipe`EVAL ${isCrash} = COALESCE(${inValues('eventName', CRASH_EVENTS)}, false)`
+    .pipe`WHERE NOT COALESCE(${isCrash} AND ${esql.exp(SENT_LATE)}, false)`
+    .pipe`EVAL @timestamp = CASE(${isCrash}, ${esql.exp(CRASH_TIME)}, TO_DATETIME(@timestamp))`
+    .pipe`WHERE @timestamp >= TO_DATETIME(${{ range_start: new Date(start).toISOString() }})
+      AND @timestamp < TO_DATETIME(${{ range_end: new Date(end).toISOString() }})`
+    .pipe`EVAL ${crashRelease} = CASE(${isCrash}, ${reportRelease()}, NULL)`
+    .pipe`EVAL ${serviceVersion} = COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${serviceVersion}))`
+    .pipe`DROP ${isCrash}, ${crashRelease}`;
 
-  if (release) {
-    return query.pipe`FORK
-      (WHERE @timestamp < TO_DATETIME(${rangeEnd}) AND ${isNotCrash} AND ${serviceVersion} == ${{ release }}
-        | EVAL @timestamp = TO_DATETIME(@timestamp), ${serviceVersion} = TO_STRING(${serviceVersion}))
-      (WHERE ${isCrashEvent()}
-        | EVAL @timestamp = ${esql.exp(CRASH_TIME)}
-        | WHERE @timestamp >= TO_DATETIME(${crashStart}) AND @timestamp < TO_DATETIME(${crashEnd})
-        | EVAL ${crashRelease} = ${reportRelease()}
-        | EVAL ${serviceVersion} = ${attributedRelease}
-        | DROP ${crashRelease}
-        | WHERE ${serviceVersion} == ${{ crash_release: release }})`;
-  }
-
-  return query.pipe`FORK
-    (WHERE @timestamp < TO_DATETIME(${rangeEnd}) AND ${isNotCrash}
-      | EVAL @timestamp = TO_DATETIME(@timestamp), ${serviceVersion} = TO_STRING(${serviceVersion}))
-    (WHERE ${isCrashEvent()}
-      | EVAL @timestamp = ${esql.exp(CRASH_TIME)}
-      | WHERE @timestamp >= TO_DATETIME(${crashStart}) AND @timestamp < TO_DATETIME(${crashEnd})
-      | EVAL ${crashRelease} = ${reportRelease()}
-      | EVAL ${serviceVersion} = ${attributedRelease}
-      | DROP ${crashRelease})`;
+  return release ? inRange.pipe`WHERE ${serviceVersion} == ${{ release }}` : inRange;
 };
 
 /** Panel documents in `[start, end)`, attributing delayed EDOT iOS crashes to when and where they crashed. */

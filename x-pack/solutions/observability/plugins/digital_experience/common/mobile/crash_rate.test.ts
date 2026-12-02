@@ -52,6 +52,17 @@ describe('crash rate queries', () => {
     expect(query).not.toContain('elastic.error.kind');
   });
 
+  it('leaves fatal React Native JavaScript errors out of the crashed sessions and users', () => {
+    const query = mobileDocuments().pipe`STATS ${[
+      crashedSessionsStat(),
+      crashedUsersStat(),
+    ]}`.toRequest().query;
+    const notJavascript =
+      'AND NOT COALESCE(`attributes.exception.type` LIKE "*JavascriptException" OR `attributes.elastic.exception.source` == "javascript", FALSE)';
+
+    expect(query.split(notJavascript)).toHaveLength(3);
+  });
+
   it('dates delayed iOS crashes at crash time and attributes them to the release in the report before filtering', () => {
     const { query, params } = mobilePanelRangeQuery(
       { serviceName: 'shop-mobile', osName: 'iOS', release: '8.4.0' },
@@ -59,24 +70,40 @@ describe('crash rate queries', () => {
       END
     ).toRequest();
 
-    expect(query).toContain('FORK (WHERE @timestamp < TO_DATETIME(?range_end)');
-    expect(query).toContain('`service.version` == ?release');
+    expect(query).not.toContain('FORK');
     expect(query).toContain(
-      'EVAL @timestamp = LEAST(@timestamp, CASE(TO_DATETIME(observed_timestamp) + 24 hours >= @timestamp, TO_DATETIME(observed_timestamp), @timestamp))'
+      '| EVAL is_crash = COALESCE(event_name IN ("app.crash", "crash"), FALSE) | WHERE NOT COALESCE(is_crash AND TO_DATETIME(observed_timestamp) + 24 hours < @timestamp'
     );
     expect(query).toContain(
-      'WHERE @timestamp >= TO_DATETIME(?crash_start) AND @timestamp < TO_DATETIME(?crash_end)'
+      '| EVAL @timestamp = CASE(is_crash, LEAST(@timestamp, CASE(TO_DATETIME(observed_timestamp) + 24 hours >= @timestamp, TO_DATETIME(observed_timestamp), @timestamp)), TO_DATETIME(@timestamp)) | WHERE @timestamp >= TO_DATETIME(?range_start) AND @timestamp < TO_DATETIME(?range_end)'
     );
-    expect(query).toContain('LIKE "Incident Identifier:*"');
-    expect(query).toContain('| WHERE `service.version` == ?crash_release)');
+    expect(query).toContain(
+      '| EVAL crash_release = CASE(is_crash, CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*"'
+    );
+    expect(query).toMatch(
+      /\| EVAL `service\.version` = COALESCE\(CASE\(crash_release != "", crash_release, NULL\), TO_STRING\(`service\.version`\)\) \| DROP is_crash, crash_release \| WHERE `service\.version` == \?release$/
+    );
     expect(params).toEqual([
       { service_name: 'shop-mobile' },
       { os_name: 'iOS' },
+      { range_start: '2021-01-18T12:00:00.000Z' },
       { range_end: '2021-01-18T13:00:00.000Z' },
       { release: '8.4.0' },
-      { crash_start: '2021-01-18T12:00:00.000Z' },
-      { crash_end: '2021-01-18T13:00:00.000Z' },
-      { crash_release: '8.4.0' },
+    ]);
+  });
+
+  it('keeps every release without a release filter', () => {
+    const { query, params } = mobilePanelRangeQuery(
+      { serviceName: 'shop-mobile' },
+      START,
+      END
+    ).toRequest();
+
+    expect(query).toMatch(/\| DROP is_crash, crash_release$/);
+    expect(params).toEqual([
+      { service_name: 'shop-mobile' },
+      { range_start: '2021-01-18T12:00:00.000Z' },
+      { range_end: '2021-01-18T13:00:00.000Z' },
     ]);
   });
 });

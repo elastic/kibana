@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { CRASH_DELAY_MS } from '../../../common/mobile/crash_time';
 import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
+import { mobileTimeFilter } from '../../lib/esql';
 import { getMobileCrashRate } from './get_mobile_crash_rate';
 
 const HOUR = 60 * 60 * 1000;
@@ -85,26 +85,13 @@ describe('getMobileCrashRate', () => {
     expect(request.query).toContain('FROM traces-*.otel-*, logs-*.otel-*');
     expect(request.query).not.toContain('session.start');
     expect(request.time_zone).toBe('Europe/Madrid');
-    expect(request.filter).toEqual({
-      bool: {
-        filter: [
-          {
-            range: {
-              '@timestamp': { gte: START, lt: END + CRASH_DELAY_MS, format: 'epoch_millis' },
-            },
-          },
-          expect.anything(),
-        ],
-      },
-    });
+    expect(request.filter).toEqual(mobileTimeFilter(START, END, 'production'));
     expect(request.params).toEqual([
       { service_name: 'shop-mobile' },
       { os_name: 'iOS' },
+      { range_start: new Date(START).toISOString() },
       { range_end: new Date(END).toISOString() },
       { release: '2.0.0' },
-      { crash_start: new Date(START).toISOString() },
-      { crash_end: new Date(END).toISOString() },
-      { crash_release: '2.0.0' },
     ]);
   });
 });
