@@ -25,6 +25,7 @@
     "@kbn/licensing-types",
     "@kbn/licensing-plugin",
     "@kbn/presentation-util",
+    "@kbn/presentation-panel-message",
     "@kbn/panel-loader",
     "@kbn/i18n-react",
     "@kbn/react-hooks",

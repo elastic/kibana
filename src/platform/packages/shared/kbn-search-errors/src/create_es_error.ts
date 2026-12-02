@@ -13,6 +13,8 @@ import type { ApplicationStart, CoreStart } from '@kbn/core/public';
 import type { AbstractDataView } from '@kbn/data-views-plugin/common';
 import type { IEsError } from './types';
 import { EsError } from './es_error';
+import { EsqlUnknownIndexError } from './esql_unknown_index_error';
+import { getEsqlUnknownIndexNames } from './get_esql_unknown_index_names';
 import { PainlessError } from './painless_error';
 import { TsdbError } from './tsdb_error';
 
@@ -61,5 +63,11 @@ export function createEsError(
   const message = causeReason
     ? causeReason
     : i18n.translate('searchErrors.esError.unknownRootCause', { defaultMessage: 'unknown' });
+
+  const unknownIndexNames = getEsqlUnknownIndexNames(err);
+  if (unknownIndexNames.length) {
+    return new EsqlUnknownIndexError(err, message, openInInspector, unknownIndexNames);
+  }
+
   return new EsError(err, message, openInInspector);
 }
