@@ -55,3 +55,15 @@ export const getNodeCardStyles = (
     }
   `;
 };
+
+/** The shorter top and bottom padding of the source and destination cards, whose rows carry their own gaps. */
+export const getCompactCardPaddingStyles = (euiTheme: UseEuiTheme['euiTheme']) => css`
+  padding-block: ${euiTheme.size.m};
+`;
+
+/** The small monospace text of the numbers in a stats footer, such as a rate or an index count. */
+export const getStatNumberStyles = (euiTheme: UseEuiTheme['euiTheme']) => css`
+  font-family: ${euiTheme.font.familyCode};
+  font-size: 0.9em;
+  font-weight: ${euiTheme.font.weight.regular};
+`;

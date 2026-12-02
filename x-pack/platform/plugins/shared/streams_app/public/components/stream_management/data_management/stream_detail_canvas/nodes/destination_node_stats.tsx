@@ -16,6 +16,7 @@ import {
 import { hasDestinationFailures } from '../../../../streams_layout/destinations/destination_failures';
 import { useDestinationStats } from '../../../../unit_stats/state_management/use_stats_manager';
 import { DestinationFailureIcon } from './destination_failure_icon';
+import { getStatNumberStyles } from './node_card_styles';
 import { StatsProblemIcon } from './stats_problem_icon';
 
 interface DestinationNodeStatsProps {
@@ -80,7 +81,12 @@ export function DestinationNodeStats({
       )}
       {hasValues && !isNotFlowing && (
         <>
-          <EuiText size="xs" data-test-subj="streamsCanvasDestinationRate">
+          <EuiText
+            size="xs"
+            color="subdued"
+            css={getStatNumberStyles(euiTheme)}
+            data-test-subj="streamsCanvasDestinationRate"
+          >
             {formatEventsRate(eventsRate)}
           </EuiText>
           <EuiText
@@ -88,11 +94,14 @@ export function DestinationNodeStats({
             color="subdued"
             data-test-subj="streamsCanvasDestinationLatency"
             // The border divides the rate and the latency, so no separator character is needed.
-            css={css`
-              padding-inline-start: ${euiTheme.size.s};
-              border-inline-start: ${euiTheme.border.width.thin} solid
-                ${euiTheme.colors.borderBaseSubdued};
-            `}
+            css={[
+              getStatNumberStyles(euiTheme),
+              css`
+                padding-inline-start: ${euiTheme.size.s};
+                border-inline-start: ${euiTheme.border.width.thin} solid
+                  ${euiTheme.colors.borderBaseSubdued};
+              `,
+            ]}
           >
             {formatDuration(latencyAverage)}
           </EuiText>
@@ -128,10 +137,13 @@ export function DestinationNodeStats({
           color="subdued"
           data-test-subj="streamsCanvasDestinationIndexCount"
           // Pushed to the right edge, so the rate and latency sit on the left and the row uses the width.
-          css={css`
-            margin-left: auto;
-            white-space: nowrap;
-          `}
+          css={[
+            getStatNumberStyles(euiTheme),
+            css`
+              margin-left: auto;
+              white-space: nowrap;
+            `,
+          ]}
         >
           {i18n.translate('xpack.streams.canvas.destinationNode.indexCount', {
             defaultMessage: '{indexCount, plural, one {# index} other {# indices}}',

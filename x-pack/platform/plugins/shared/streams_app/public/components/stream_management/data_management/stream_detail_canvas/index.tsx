@@ -124,7 +124,10 @@ import type {
   DestinationViewModel,
   ElasticsearchDestinationViewModel,
 } from '../../../streams_layout/destinations/types';
-import { DESTINATION_SIGNAL_LABELS } from '../../../streams_layout/destinations/destination_type_config';
+import {
+  DESTINATION_SIGNAL_LABELS,
+  getDestinationTypeIcon,
+} from '../../../streams_layout/destinations/destination_type_config';
 import {
   getDestinationIndices,
   getUnitDestinations,
@@ -1159,6 +1162,7 @@ export const buildConfiguredDestinationNode = (
       data: {
         destinationId: destination.id,
         destinationType: destination.type,
+        iconType: getDestinationTypeIcon(destination.type),
         hasSavedSource,
         signals: destination.signals,
         ...location,
@@ -1199,6 +1203,7 @@ export const buildConfiguredDestinationNode = (
     data: {
       destinationId: destination.id,
       destinationType: destination.type,
+      iconType: getDestinationTypeIcon(destination.type),
       hasSavedSource,
       signals: destination.signals,
       streamName: getDestinationIndices(destination).join(' ') || undefined,

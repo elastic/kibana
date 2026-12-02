@@ -40,6 +40,24 @@ describe('buildConfiguredDestinationNode', () => {
     expect(node.data.subtitle).toBe('No source');
   });
 
+  it('gives Amazon S3 its logo and the Elasticsearch destinations the database icon', () => {
+    const remoteDestination: RemoteElasticsearchDestinationViewModel = {
+      id: 'backup',
+      name: 'Backup',
+      type: REMOTE_ELASTICSEARCH_TYPE,
+      signals: ['logs'],
+      endpoint: 'https://my-cluster.es.example.com:9243',
+      mode: 'static',
+      indexBySignal: { logs: 'remote-logs' },
+    };
+    const iconOf = (destination: Parameters<typeof buildConfiguredDestinationNode>[0]) =>
+      buildConfiguredDestinationNode(destination, true, [], true).data.iconType;
+
+    expect(iconOf(s3Destination)).toBe('logoAWS');
+    expect(iconOf(elasticsearchDestination)).toBe('database');
+    expect(iconOf(remoteDestination)).toBe('database');
+  });
+
   it('sets the saved source flag apart from the staged connection', () => {
     expect(buildConfiguredDestinationNode(s3Destination, true, [], false).data.hasSavedSource).toBe(
       false
@@ -220,6 +238,7 @@ describe('buildConfiguredDestinationNode', () => {
         'destinationId',
         'destinationType',
         'hasSavedSource',
+        'iconType',
         'indexCount',
         'signals',
         'streamName',
@@ -237,6 +256,7 @@ describe('buildConfiguredDestinationNode', () => {
         'destinationId',
         'destinationType',
         'hasSavedSource',
+        'iconType',
         'signals',
         'subtitle',
         'title',

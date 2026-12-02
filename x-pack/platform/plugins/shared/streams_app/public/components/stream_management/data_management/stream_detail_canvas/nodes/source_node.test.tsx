@@ -69,6 +69,22 @@ describe('SourceNode', () => {
     expect(isShown('streamsCanvasSourceSignalBadge')).toBe(true);
   });
 
+  it('puts the signals on their own row, under the name', () => {
+    renderNode({ ...OTLP_NODE_DATA, signals: ['traces', 'logs', 'metrics'] });
+
+    const badges = screen.getAllByTestId('streamsCanvasSourceSignalBadge');
+    expect(badges.map((badge) => badge.textContent)).toEqual(['Logs', 'Metrics', 'Traces']);
+    const signalsRow = screen.getByTestId('streamsCanvasNodeSignals');
+    expect(badges.every((badge) => signalsRow.contains(badge))).toBe(true);
+    expect(signalsRow.contains(screen.getByTestId('streamsCanvasNodeTitle'))).toBe(false);
+  });
+
+  it('shows the icon of the source type', () => {
+    renderNode({ ...OTLP_NODE_DATA, iconType: 'logoObservability' });
+
+    expect(isShown('streamsCanvasNodeIcon')).toBe(true);
+  });
+
   describe('which sources show a footer', () => {
     it.each<[SourceNodeData['sourceType']]>([
       ['otlp'],

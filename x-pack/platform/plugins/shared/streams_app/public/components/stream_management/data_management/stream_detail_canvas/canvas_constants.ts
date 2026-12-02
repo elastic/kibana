@@ -23,8 +23,7 @@ export const SNAP_SIZE = 12;
 /** Center-to-center horizontal distance between successive layout columns (px). */
 export const COLUMN_GAP = 360;
 
-/** Center-to-center vertical distance between successive rows within the canvas (px). */
-export const ROW_GAP = 120;
+export const ROW_GAP = 176;
 
 /** Viewport zoom bounds for the canvas. */
 export const MIN_ZOOM = 0.3;
@@ -56,25 +55,27 @@ export const PAN_MARGIN = 500;
  * by both the node components and the pan-bound estimate below. */
 export const SOURCE_NODE_WIDTH = 246;
 // Wide enough for the stats footer in the worst case, all on one row: a rate such as `12.5k/s`, a
-// latency such as `999ms`, the `Failures` badge, and a two-digit index count such as `99 indices`.
+// latency such as `999ms`, the `Failures` badge, and a two-digit index count such as `99 indices`. It also fits the badges of all four signals on
+// one row, which need 266 of the 278 inside the padding.
 // The columns of the layout are `COLUMN_GAP` apart, center to center, so this does not move them.
-export const DESTINATION_NODE_WIDTH = 300;
+export const DESTINATION_NODE_WIDTH = 312;
 export const ROUTING_NODE_WIDTH = 172;
-export const PROCESSING_NODE_WIDTH = 130;
+export const PROCESSING_NODE_WIDTH = 112;
 
 /**
  * Revisit whenever a card gains or loses a content row.
  */
-// The stats footer of a source that reports metrics adds 28 (a 24 row and a 4 margin). A direct
-// source has no footer, so its card is shorter than the height the layout reserves.
-export const SOURCE_NODE_HEIGHT = 102;
-// The stats footer of an Elasticsearch destination adds 28 (a 24 row and a 4 margin). An S3
-// destination has no footer, so its card is shorter than the height the layout reserves.
-export const DESTINATION_NODE_HEIGHT = 106;
+// Source and destination cards share the rows of `NodeCardLayout`: the name beside its icon box
+// (24), the signals (24) and the subtitle (16), with a gap of 4 between rows, inside the card's
+// vertical padding and border (26). The stats footer adds 32 (a 24 row, its 4 margin and the 4
+// gap). A direct source and a node still to be configured have no footer, so their cards are
+// shorter than the height the layout reserves.
+export const SOURCE_NODE_HEIGHT = 130;
+export const DESTINATION_NODE_HEIGHT = 130;
 /** A routing card with a single rule. Each extra rule adds a row. */
 export const ROUTING_NODE_HEIGHT = 96;
-// Two lines of stats (40) plus the card's padding and border (18).
-export const PROCESSING_NODE_HEIGHT = 58;
+// Two lines of stats (32) plus the card's vertical padding and border (10).
+export const PROCESSING_NODE_HEIGHT = 42;
 
 export const NODE_HEIGHT_BY_TYPE: Readonly<Record<string, number>> = {
   [SOURCE_NODE_TYPE]: SOURCE_NODE_HEIGHT,

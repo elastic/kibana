@@ -53,6 +53,7 @@ export interface DestinationNodeData extends Record<string, unknown> {
    * subtitle, not this.
    */
   hasSavedSource: boolean;
+  iconType?: IconType;
   signals?: DestinationSignal[];
   indexCount?: number;
   targetedIndexNames?: string[];
