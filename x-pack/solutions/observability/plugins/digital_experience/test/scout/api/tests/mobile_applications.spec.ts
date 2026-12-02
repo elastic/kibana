@@ -9,8 +9,10 @@ import { apiTest } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ApplicationsResponse } from '../../../../common/types/applications';
 import type { MobileCrashRateResponse, MobileKpisResponse } from '../../../../common/types/mobile';
-import { CRASH_APPS } from '../../common/fixtures/mobile_crash_data';
+import { CRASH_APPS, IOS_CRASHED_RELEASE } from '../../common/fixtures/mobile_crash_data';
 import {
+  BUSY_CRASHED_SESSIONS,
+  BUSY_CRASH_RATE,
   BUSY_SESSIONS,
   EXPECTED_MOBILE_ROWS,
   MOBILE_APPS,
@@ -55,22 +57,18 @@ apiTest.describe(
         const { applications, mobileAvailability } = response.body as ApplicationsResponse;
         expect(mobileAvailability).toBe('complete');
         for (const expected of EXPECTED_MOBILE_ROWS) {
-          const hasPreviousSessions = expected.serviceName === MOBILE_APPS.boundaryAndroid;
           expect(findMobileApplication(applications, expected.serviceName)).toMatchObject({
             ...expected,
             source: 'otel',
-            crashFreeSessions: hasPreviousSessions
-              ? { value: 1, previous: 1, delta: 0 }
-              : { value: 1, previous: null, delta: null },
           });
         }
-        expect(
-          findMobileApplication(applications, CRASH_APPS.android)?.crashFreeSessions
-        ).toStrictEqual({
-          value: 0,
-          previous: 0,
-          delta: 0,
-        });
+        const androidCrashFree = findMobileApplication(
+          applications,
+          CRASH_APPS.android
+        )?.crashFreeSessions;
+        expect(androidCrashFree?.value).toBeCloseTo(1 / 6);
+        expect(androidCrashFree?.previous).toBe(0);
+        expect(androidCrashFree?.delta).toBeCloseTo(1 / 6);
         const mobileNames = applications
           .filter(({ applicationType }) => applicationType === 'mobile')
           .map(({ serviceName }) => serviceName);
@@ -139,14 +137,21 @@ apiTest.describe(
           responseType: 'json',
         });
         expect(kpisResponse).toHaveStatusCode(200);
-        // 5 crashed sessions across 5 users (one device crashed 4 times in one session).
-        expect(kpisResponse.body as MobileKpisResponse).toMatchObject({
-          sessions: { value: 5, previous: 1, delta: 4 },
-          users: { value: 5, previous: 1, delta: 4 },
-          crashRate: { value: 1, previous: 1, delta: 0 },
-          crashFreeSessions: { value: 0, previous: 0, delta: 0 },
-          crashFreeUsers: { value: 0, previous: 0, delta: 0 },
+        // 5 crashed sessions (one device crashed 4 times in one session) and 1 crash-free session across 6 users.
+        const androidKpis = kpisResponse.body as MobileKpisResponse;
+        expect(androidKpis).toMatchObject({
+          sessions: { value: 6, previous: 1, delta: 5 },
+          users: { value: 6, previous: 1, delta: 5 },
+          crashRate: { previous: 1 },
+          crashFreeSessions: { previous: 0 },
+          crashFreeUsers: { previous: 0 },
         });
+        expect(androidKpis.crashRate.value).toBeCloseTo(5 / 6);
+        expect(androidKpis.crashRate.delta).toBeCloseTo(-1 / 6);
+        expect(androidKpis.crashFreeSessions.value).toBeCloseTo(1 / 6);
+        expect(androidKpis.crashFreeSessions.delta).toBeCloseTo(1 / 6);
+        expect(androidKpis.crashFreeUsers.value).toBeCloseTo(1 / 6);
+        expect(androidKpis.crashFreeUsers.delta).toBeCloseTo(1 / 6);
 
         const seriesResponse = await apiClient.get(mobileCrashRatePath(MOBILE_APPS.busyAndroid), {
           headers: { ...COMMON_HEADERS, ...cookieHeader },
@@ -158,10 +163,47 @@ apiTest.describe(
           {
             timestamp: Date.parse(TIMESTAMP),
             sessions: BUSY_SESSIONS,
-            crashedSessions: 0,
-            crashRate: 0,
+            crashedSessions: BUSY_CRASHED_SESSIONS,
+            crashRate: BUSY_CRASH_RATE,
           },
         ]);
+      }
+    );
+
+    apiTest(
+      'normalizes iOS session ID case and attributes delayed iOS crashes to when and on which release they happened',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const getIosKpis = async (query: Record<string, string> = {}) => {
+          const response = await apiClient.get(mobileKpisPath(CRASH_APPS.ios, query), {
+            headers: { ...COMMON_HEADERS, ...cookieHeader },
+            responseType: 'json',
+          });
+          expect(response).toHaveStatusCode(200);
+          return response.body as MobileKpisResponse;
+        };
+
+        // Uppercase/lowercase `crash-ios-session-2` counts once; the crash sent at 13:20 counts in
+        // [12:00, 13:00), the one sent at 12:10 from 11:30 counts in previous, and the 2-day-late one in neither.
+        expect(await getIosKpis()).toMatchObject({
+          sessions: { value: 2, previous: 1, delta: 1 },
+          users: { value: 2, previous: 1, delta: 1 },
+          crashRate: { value: 1, previous: 1, delta: 0 },
+          crashFreeSessions: { value: 0, previous: 0, delta: 0 },
+          crashFreeUsers: { value: 0, previous: 0, delta: 0 },
+        });
+        // Sent by 8.5.0 after updating, but attributed to 8.4.0 from the PLCrashReporter header.
+        expect(await getIosKpis({ release: IOS_CRASHED_RELEASE })).toMatchObject({
+          hasData: true,
+          sessions: { value: 1 },
+          crashRate: { value: 1 },
+          crashFreeSessions: { value: 0 },
+        });
+        expect(await getIosKpis({ release: '8.5.0' })).toMatchObject({
+          sessions: { value: 2 },
+          crashRate: { value: 0.5 },
+          crashFreeSessions: { value: 0.5 },
+        });
       }
     );
 

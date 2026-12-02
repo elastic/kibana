@@ -9,6 +9,7 @@ import React, { useCallback } from 'react';
 import type { YDomainRange } from '@elastic/charts';
 import { useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { MIN_BUCKET_SESSIONS } from '../../../../../common/mobile/releases';
 import type { HistogramBuckets } from '../../../../../common/types/applications';
 import type { MobileCrashRatePoint } from '../../../../../common/types/mobile';
 import { useFormatters } from '../../../../hooks/use_formatters';
@@ -30,11 +31,14 @@ const SERIES_NAME = i18n.translate(
 
 const TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.stability.crashRateTooltip', {
   defaultMessage:
-    'Share of distinct sessions (session.id) with a crash reported by EDOT Android or EDOT iOS in each time bucket. ANRs, hangs and handled exceptions are not counted as crashes.',
+    'Share of distinct sessions (session.id) with a crash reported by EDOT Android or EDOT iOS in each time bucket. Time buckets with fewer than {minBucketSessions} sessions are left out. ANRs, hangs and handled exceptions are not counted as crashes.',
+  values: { minBucketSessions: MIN_BUCKET_SESSIONS },
 });
 
 const EMPTY = i18n.translate('xpack.digitalExperience.mobile.stability.crashRateEmptyDescription', {
-  defaultMessage: 'No sessions in the selected time range and filters.',
+  defaultMessage:
+    'No time bucket has enough sessions to show a crash rate over time: it takes {minBucketSessions} sessions in a time bucket.',
+  values: { minBucketSessions: MIN_BUCKET_SESSIONS },
 });
 
 const crashedSessionsLabel = (

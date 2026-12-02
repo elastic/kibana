@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { CRASH_DELAY_MS } from '../../../common/mobile/crash_time';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -396,6 +397,19 @@ describe('getMobileReleases', () => {
       bool: {
         filter: [
           { range: { '@timestamp': { gte: START - 30 * DAY, lt: START, format: 'epoch_millis' } } },
+          expect.anything(),
+        ],
+      },
+    });
+    expect(requests('stats')[0].query).toContain('LIKE "Incident Identifier:*"');
+    expect(requests('stats')[0].filter).toEqual({
+      bool: {
+        filter: [
+          {
+            range: {
+              '@timestamp': { gte: START, lt: END + CRASH_DELAY_MS, format: 'epoch_millis' },
+            },
+          },
           expect.anything(),
         ],
       },

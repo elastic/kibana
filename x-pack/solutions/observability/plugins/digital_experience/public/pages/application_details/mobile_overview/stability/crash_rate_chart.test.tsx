@@ -85,12 +85,23 @@ describe('CrashRateChart', () => {
     expect(yAxis?.domain).toEqual({ fit: true, min: NaN, max: NaN });
   });
 
-  it('explains in its tooltip that ANRs and hangs are not counted as crashes', async () => {
+  it('explains the 10-session bucket floor and that ANRs and hangs are not counted as crashes', async () => {
     renderChart();
 
     fireEvent.mouseOver(screen.getByText('Info'));
+    const tooltip = await screen.findByText(
+      /ANRs, hangs and handled exceptions are not counted as crashes\./
+    );
+    expect(tooltip).toHaveTextContent('Time buckets with fewer than 10 sessions are left out.');
+  });
+
+  it('explains why no line is drawn when every bucket is below 10 sessions', () => {
+    renderChart([{ timestamp: 0, sessions: 5, crashedSessions: 1, crashRate: null }]);
+
     expect(
-      await screen.findByText(/ANRs, hangs and handled exceptions are not counted as crashes\./)
+      screen.getByText(
+        'No time bucket has enough sessions to show a crash rate over time: it takes 10 sessions in a time bucket.'
+      )
     ).toBeInTheDocument();
   });
 

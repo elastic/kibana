@@ -7,13 +7,14 @@
 
 import {
   crashRateOf,
+  mobilePanelRangeQuery,
   withCrashRateSeries,
   type CrashRateSeriesRow,
 } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
-import { mobilePanelQuery } from '../../../common/mobile/filters';
+import { MIN_BUCKET_SESSIONS } from '../../../common/mobile/releases';
 import type { MobileCrashRatePoint, MobileCrashRateResponse } from '../../../common/types/mobile';
-import { runEsql, timeFilter } from '../../lib/esql';
+import { mobileTimeFilter, runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   allBucketTimestamps,
@@ -42,8 +43,8 @@ export const getMobileCrashRate = async ({
   const rows = await runEsql<CrashRateSeriesRow>(
     esClient,
     'get_mobile_crash_rate',
-    withCrashRateSeries(mobilePanelQuery(filters), histogram.interval),
-    timeFilter(start, end, environment),
+    withCrashRateSeries(mobilePanelRangeQuery(filters, start, end), histogram.interval),
+    mobileTimeFilter(start, end, environment),
     timeZone
   );
   const points = rows.map((row): MobileCrashRatePoint => {
@@ -53,7 +54,7 @@ export const getMobileCrashRate = async ({
       timestamp: Date.parse(row[RESULT_COLUMNS.bucket]),
       sessions,
       crashedSessions,
-      crashRate: crashRateOf(sessions, crashedSessions),
+      crashRate: sessions >= MIN_BUCKET_SESSIONS ? crashRateOf(sessions, crashedSessions) : null,
     };
   });
   if (!points.some(({ sessions }) => sessions > 0)) {

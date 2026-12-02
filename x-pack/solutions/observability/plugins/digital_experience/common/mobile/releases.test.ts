@@ -57,7 +57,7 @@ describe('release queries', () => {
 
     expect(esql).toContain('release_group = CASE(`service.version` IN ("2.0.0", "1.9.0"),');
     expect(esql).toContain(
-      'crashed_sessions = COUNT_DISTINCT(`attributes.session.id`) WHERE (event_name IN ("app.crash", "crash"))'
+      'crashed_sessions = COUNT_DISTINCT(TO_LOWER(`attributes.session.id`)) WHERE (event_name IN ("app.crash", "crash"))'
     );
     expect(esql).toContain('BY bucket = TBUCKET(30 seconds), release_group');
     expect(esql).toContain('SORT bucket ASC | LIMIT 10000');

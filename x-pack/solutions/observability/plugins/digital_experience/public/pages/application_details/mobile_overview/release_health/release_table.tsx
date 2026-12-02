@@ -205,6 +205,7 @@ const releaseColumns = ({
     nameTooltip: { content: SESSIONS_DESCRIPTION },
     ...metricColumnPreset<MobileReleaseRow>(),
     sortable: true,
+    'data-test-subj': 'digitalExperienceMobileReleaseSessions',
     render: (sessions: number) => formatSessions(sessions, totalSessions, formatters),
   },
   {

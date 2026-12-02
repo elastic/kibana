@@ -6,30 +6,36 @@
  */
 
 import { mobileDocuments } from './documents';
-import { mobilePanelQuery } from './filters';
 import {
   crashFreeShareOf,
   crashRateOf,
   crashedSessionsStat,
   crashedUsersStat,
+  mobilePanelRangeQuery,
   withCrashRateSeries,
 } from './crash_rate';
 
+const START = Date.parse('2021-01-18T12:00:00.000Z');
+const END = Date.parse('2021-01-18T13:00:00.000Z');
+
 describe('crash rate queries', () => {
-  it('counts sessions from attributes.session.id across logs and traces without requiring session.start', () => {
-    const query = withCrashRateSeries(mobilePanelQuery({ serviceName: 'shop-mobile' }), {
-      value: 300,
-      unit: 's',
-    }).toRequest().query;
+  it('counts case-normalized sessions across logs and traces without requiring session.start', () => {
+    const query = withCrashRateSeries(
+      mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END),
+      {
+        value: 300,
+        unit: 's',
+      }
+    ).toRequest().query;
 
     expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-*');
-    expect(query).toContain('sessions = COUNT_DISTINCT(`attributes.session.id`)');
+    expect(query).toContain('sessions = COUNT_DISTINCT(TO_LOWER(`attributes.session.id`))');
     expect(query).not.toContain('session.start');
     expect(query).toContain('BY bucket = TBUCKET("300 seconds")');
     expect(query).toContain('SORT bucket ASC | LIMIT 10000');
   });
 
-  it('counts only EDOT Android and iOS crash events sent on time, never exceptions, ANRs or hangs', () => {
+  it('counts only EDOT Android and iOS crash events sent on time, with lowercased session IDs', () => {
     const query = mobileDocuments().pipe`STATS ${[
       crashedSessionsStat(),
       crashedUsersStat(),
@@ -38,12 +44,40 @@ describe('crash rate queries', () => {
     expect(query).toContain('event_name IN ("app.crash", "crash")');
     expect(query).toContain('NOT COALESCE(TO_DATETIME(observed_timestamp) + 24 hours < @timestamp');
     expect(query).toContain(
-      'crashed_sessions = COUNT_DISTINCT(`attributes.session.id`) WHERE (event_name IN ("app.crash", "crash"))'
+      'crashed_sessions = COUNT_DISTINCT(TO_LOWER(`attributes.session.id`)) WHERE (event_name IN ("app.crash", "crash"))'
     );
     expect(query).toContain(
       'crashed_users = COUNT_DISTINCT(`resource.attributes.app.installation.id`) WHERE (event_name IN ("app.crash", "crash"))'
     );
     expect(query).not.toContain('elastic.error.kind');
+  });
+
+  it('dates delayed iOS crashes at crash time and attributes them to the release in the report before filtering', () => {
+    const { query, params } = mobilePanelRangeQuery(
+      { serviceName: 'shop-mobile', osName: 'iOS', release: '8.4.0' },
+      START,
+      END
+    ).toRequest();
+
+    expect(query).toContain('FORK (WHERE @timestamp < TO_DATETIME(?range_end)');
+    expect(query).toContain('`service.version` == ?release');
+    expect(query).toContain(
+      'EVAL @timestamp = LEAST(@timestamp, CASE(TO_DATETIME(observed_timestamp) + 24 hours >= @timestamp, TO_DATETIME(observed_timestamp), @timestamp))'
+    );
+    expect(query).toContain(
+      'WHERE @timestamp >= TO_DATETIME(?crash_start) AND @timestamp < TO_DATETIME(?crash_end)'
+    );
+    expect(query).toContain('LIKE "Incident Identifier:*"');
+    expect(query).toContain('| WHERE `service.version` == ?crash_release)');
+    expect(params).toEqual([
+      { service_name: 'shop-mobile' },
+      { os_name: 'iOS' },
+      { range_end: '2021-01-18T13:00:00.000Z' },
+      { release: '8.4.0' },
+      { crash_start: '2021-01-18T12:00:00.000Z' },
+      { crash_end: '2021-01-18T13:00:00.000Z' },
+      { crash_release: '8.4.0' },
+    ]);
   });
 });
 

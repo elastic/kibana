@@ -10,6 +10,7 @@ import { expect } from '@kbn/scout-oblt/api';
 import type { MobileReleasesResponse } from '../../../../common/types/mobile';
 import {
   BUSY_COLD_START,
+  BUSY_CRASH_RATE,
   BUSY_RELEASE,
   BUSY_SESSIONS,
   EARLIER_TIMESTAMP,
@@ -163,7 +164,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
   );
 
   apiTest(
-    'computes the error rate and cold start of a release, and the error rate of its time bucket, above the floors',
+    'computes the crash rate, error rate and cold start of a release, and the rates of its time bucket, above the floors',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
@@ -174,14 +175,14 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
 
       expect(response).toHaveStatusCode(200);
       const { releases, series } = response.body as MobileReleasesResponse;
-      // An exception in every tenth of its sessions (none a crash), all in the same minute, one with two events
+      // Three crashed sessions and an exception in every tenth of its sessions, all in the same minute
       expect(releases).toStrictEqual([
         {
           release: BUSY_RELEASE,
           isOther: false,
           sessions: BUSY_SESSIONS,
           users: BUSY_SESSIONS,
-          crashRate: 0,
+          crashRate: BUSY_CRASH_RATE,
           errorRate: 0.1,
           // The guard leaves out the background launch, and `hot` counts in no average
           coldStart: BUSY_COLD_START.avg,
@@ -192,7 +193,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
         {
           timestamp: Date.parse(TIMESTAMP),
           sessions: BUSY_SESSIONS,
-          crashRate: 0,
+          crashRate: BUSY_CRASH_RATE,
           errorRate: 0.1,
         },
       ]);
@@ -226,7 +227,7 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
           (_, index) => Date.parse(THIRTY_DAYS.start) + index * twelveHours
         ).map((timestamp) =>
           timestamp === populated
-            ? { timestamp, sessions: BUSY_SESSIONS, crashRate: 0, errorRate: 0.1 }
+            ? { timestamp, sessions: BUSY_SESSIONS, crashRate: BUSY_CRASH_RATE, errorRate: 0.1 }
             : { timestamp, sessions: 0, crashRate: null, errorRate: null }
         )
       );

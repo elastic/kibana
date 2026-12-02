@@ -6,20 +6,30 @@
  */
 
 import { esql, type ComposerQuery } from '@elastic/esql';
-import { crashRateStats } from '../../../../common/mobile/crash_rate';
+import {
+  crashRateStats,
+  withCrashEventsInRange,
+  type CrashEventsRange,
+} from '../../../../common/mobile/crash_rate';
 import { mobileDocuments } from '../../../../common/mobile/documents';
 import { mobileColumn, resultColumn } from '../../../../common/mobile/fields';
 import { kpiStats } from '../../../../common/mobile/kpis';
 import { withEnvironmentCounts, withLatestReleases } from '../../../lib/mobile/queries';
 import { MAX_APPLICATIONS_PER_SOURCE } from '../constants';
 
+const namedMobileDocuments = (range: Pick<CrashEventsRange, 'start' | 'end'>): ComposerQuery =>
+  withCrashEventsInRange(
+    mobileDocuments().pipe`WHERE ${mobileColumn('serviceName')} IS NOT NULL`,
+    range
+  );
+
 /**
  * Sessions, users, exceptions and last seen per application, with the platforms and environments
  * it reported on, most sessions first; a metric whose field no index maps is 0. Documents without
  * a service name name no application, so they're left out.
  */
-export const applicationsQuery = (): ComposerQuery =>
-  mobileDocuments().pipe`WHERE ${mobileColumn('serviceName')} IS NOT NULL`.pipe`STATS ${[
+export const applicationsQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>): ComposerQuery =>
+  namedMobileDocuments(range).pipe`STATS ${[
     ...kpiStats(),
     esql.exp`${resultColumn('lastSeen')} = MAX(@timestamp)`,
     esql.exp`${resultColumn('platforms')} = VALUES(${resultColumn('platform')})`,
@@ -37,10 +47,12 @@ export const latestReleasesQuery = (): ComposerQuery =>
   withLatestReleases(mobileDocuments()).pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;
 
 /** Every environment of the mobile applications, for the picker. */
-export const environmentsQuery = (): ComposerQuery => withEnvironmentCounts(mobileDocuments());
+export const environmentsQuery = (range: Pick<CrashEventsRange, 'start' | 'end'>): ComposerQuery =>
+  withEnvironmentCounts(withCrashEventsInRange(mobileDocuments(), range));
 
 /** Sessions and crashed sessions per application, for the previous-period comparison. */
-export const previousApplicationsCrashQuery = (): ComposerQuery =>
-  mobileDocuments().pipe`WHERE ${mobileColumn('serviceName')} IS NOT NULL`
-    .pipe`STATS ${crashRateStats()} BY ${mobileColumn('serviceName')}`
+export const previousApplicationsCrashQuery = (
+  range: Pick<CrashEventsRange, 'start' | 'end'>
+): ComposerQuery =>
+  namedMobileDocuments(range).pipe`STATS ${crashRateStats()} BY ${mobileColumn('serviceName')}`
     .pipe`LIMIT ${MAX_APPLICATIONS_PER_SOURCE}`;

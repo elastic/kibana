@@ -15,7 +15,10 @@ import { toApplication } from './to_application';
 import type { MobileApplicationRow } from './to_application';
 
 describe('applicationsQuery', () => {
-  const { query } = applicationsQuery().toRequest();
+  const { query } = applicationsQuery({
+    start: Date.parse('2021-01-18T00:00:00.000Z'),
+    end: Date.parse('2021-01-19T00:00:00.000Z'),
+  }).toRequest();
 
   it('reads unmapped fields as null, so a field no app sent counts 0 instead of failing', () => {
     expect(query).toMatch(/^SET unmapped_fields = "nullify";/);

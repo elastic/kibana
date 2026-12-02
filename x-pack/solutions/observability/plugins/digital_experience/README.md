@@ -183,20 +183,25 @@ on serverless and stateful.
 - **Crash rate and crash-free shares** (`common/mobile/crash_rate.ts`,
   `mobile_overview/stability/`). A crash is an `app.crash` log event (or legacy `crash` from older
   EDOT iOS) that was not sent more than 24 hours after it happened (`NOT COALESCE(SENT_LATE,
-  false)` from `common/mobile/crash_time.ts`, matching the Crashes tab and session summaries). ANRs,
-  hangs and handled `exception` events are not crashes, which the tooltips state explicitly. Total
-  sessions and users come from all mobile documents (`COUNT_DISTINCT(session.id)` and
-  `COUNT_DISTINCT(app.installation.id)`), without requiring `session.start`, so mid-session
-  entry, span-only sessions and EDOT React Native work alike, and a crash loop in one session or on
-  one device counts once; shares are clamped to `[0, 1]` so HyperLogLog++ estimates above the
-  precision threshold never exceed 100% or drop below 0%. Below Release health, the **Stability**
-  section draws the **Crash rate over time** from
+  false)` from `common/mobile/crash_time.ts`, matching the Crashes tab and session summaries).
+  Queries read `@timestamp` up to 24 hours past the range (`CRASH_DELAY_MS`), date crashes at
+  `CRASH_TIME`, and attribute EDOT iOS PLCrashReporter reports to the `Version:` in the report
+  (`reportRelease()`) before grouping or filtering by release, so delayed reports land in the
+  period and release that crashed rather than the relaunch that sent them. ANRs, hangs and handled
+  `exception` events are not crashes, which the tooltips state explicitly. Total sessions and users
+  come from all mobile documents (`COUNT_DISTINCT(TO_LOWER(session.id))`, matching uppercase EDOT
+  iOS session UUIDs with lowercase spans, and `COUNT_DISTINCT(app.installation.id)`), without
+  requiring `session.start`, so mid-session entry, span-only sessions and EDOT React Native work
+  alike, and a crash loop in one session or on one device counts once; shares are clamped to
+  `[0, 1]` so HyperLogLog++ estimates above the precision threshold never exceed 100% or drop below
+  0%. Below Release health, the **Stability** section draws the **Crash rate over time** from
   `GET .../mobile_applications/{serviceName}/crash_rate` (same params as `/releases` and
-  `/app_starts`), filling empty buckets with `null` so gaps are preserved and showing `{crashed} of
-  {total} sessions crashed` in the hover tooltip. Both the Stability crash rate chart and the
-  Release health crash rate chart fit their y-axis to the observed rate range (`domain={{ fit: true, min: NaN, max: NaN }}`)
-  with two-decimal ticks, so sub-percent regressions stay legible instead of hugging the baseline of
-  a `0%–100%` axis.
+  `/app_starts`), leaving buckets below 10 sessions (`MIN_BUCKET_SESSIONS`) and empty buckets
+  `null` so gaps are preserved and a single crash in a quiet bucket cannot flatten the zoomed axis,
+  and showing `{crashed} of {total} sessions crashed` in the hover tooltip. Both the Stability
+  crash rate chart and the Release health crash rate chart fit their y-axis to the observed rate
+  range (`domain={{ fit: true, min: NaN, max: NaN }}`) with two-decimal ticks, so sub-percent
+  regressions stay legible instead of hugging the baseline of a `0%–100%` axis.
 - **App start** (`common/mobile/app_starts.ts`). Our definition: the duration the SDK reports in
   the `elastic.app.start` log event (`attributes.elastic.app.start.duration`, in milliseconds), from
   the launch to the first frame. A **cold** start (`start.type: cold`) starts the app's process; a

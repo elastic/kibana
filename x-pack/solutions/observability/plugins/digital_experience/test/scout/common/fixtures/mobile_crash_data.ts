@@ -383,6 +383,16 @@ const SESSION_EVENTS: Array<{
       attributes: { 'session.id': NPE_LATEST_SESSION, 'app.widget.name': 'Retry' },
     },
   },
+  // A crash-free session on a separate installation, so the crash-loop app's rates stay below 100%.
+  {
+    stream: 'logs',
+    resource: { ...npeSession, 'app.installation.id': 'crash-free-device' },
+    document: {
+      '@timestamp': at('12:25:00'),
+      event_name: 'app.widget.click',
+      attributes: { 'session.id': 'crash-free-session', 'app.widget.name': 'Explore' },
+    },
+  },
   {
     stream: 'traces',
     resource: { 'service.name': CRASH_APPS.ios, 'service.version': '8.5.0', 'os.name': 'iOS' },

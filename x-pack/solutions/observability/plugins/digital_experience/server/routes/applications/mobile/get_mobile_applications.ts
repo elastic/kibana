@@ -12,7 +12,7 @@ import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { crashFreeShareOf } from '../../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
 import { getPreviousPeriod } from '../../../../common/mobile/kpis';
-import { runEsql, timeFilter } from '../../../lib/esql';
+import { mobileTimeFilter, runEsql, timeFilter } from '../../../lib/esql';
 import { toEnvironments } from '../../../lib/mobile/rows';
 import type { EnvironmentRow } from '../../../lib/mobile/rows';
 import { MOBILE_SEARCH_SPAN_NAME } from '../constants';
@@ -57,14 +57,14 @@ const searchMobileApplications = async ({
     runEsql<MobileApplicationRow>(
       esClient,
       'get_mobile_applications',
-      applicationsQuery(),
-      timeFilter(start, end, environment)
+      applicationsQuery({ start, end }),
+      mobileTimeFilter(start, end, environment)
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_environments',
-      environmentsQuery(),
-      timeFilter(start, end, undefined)
+      environmentsQuery({ start, end }),
+      mobileTimeFilter(start, end, undefined)
     ),
   ]);
 
@@ -87,10 +87,13 @@ const searchMobileApplications = async ({
           runEsql<PreviousCrashRow>(
             esClient,
             'get_mobile_applications_previous_crashes',
-            previousApplicationsCrashQuery(),
+            previousApplicationsCrashQuery(previous),
             {
               bool: {
-                filter: [timeFilter(previous.start, previous.end, environment), ...serviceTerms],
+                filter: [
+                  mobileTimeFilter(previous.start, previous.end, environment),
+                  ...serviceTerms,
+                ],
               },
             }
           ),

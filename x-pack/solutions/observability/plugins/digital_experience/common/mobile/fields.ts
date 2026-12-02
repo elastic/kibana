@@ -6,7 +6,12 @@
  */
 
 import { Builder, esql } from '@elastic/esql';
-import type { ESQLBinaryExpression, ESQLColumn, ESQLSingleAstItem } from '@elastic/esql/types';
+import type {
+  ESQLAstExpression,
+  ESQLBinaryExpression,
+  ESQLColumn,
+  ESQLSingleAstItem,
+} from '@elastic/esql/types';
 import {
   EXCEPTION_MESSAGE,
   EXCEPTION_TYPE,
@@ -174,9 +179,17 @@ export type FreezeKind = (typeof FREEZE_KINDS)[keyof typeof FREEZE_KINDS];
 export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
   esql.col(RESULT_COLUMNS[column]);
 
-/** Distinct sessions (`session.id`), as a `STATS` field. */
+/** `column`, or `NULL` when empty. */
+export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
+  esql.exp`CASE(${column} != "", ${column}, NULL)`;
+
+/** Lowercased `session.id`, as EDOT iOS writes uppercase UUIDs in crash reports. */
+export const normalizedSessionId = (): ESQLAstExpression =>
+  esql.exp`TO_LOWER(${mobileColumn('sessionId')})`;
+
+/** Distinct sessions (`session.id`, case-insensitive), as a `STATS` field. */
 export const sessionsStat = (): ESQLSingleAstItem =>
-  esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${mobileColumn('sessionId')})`;
+  esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${normalizedSessionId()})`;
 
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (

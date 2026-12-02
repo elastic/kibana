@@ -7,7 +7,7 @@
 
 import { groupBy, orderBy, sortBy } from 'lodash';
 import { toAppStart } from '../../../common/mobile/app_starts';
-import { crashRateOf } from '../../../common/mobile/crash_rate';
+import { crashRateOf, mobilePanelRangeQuery } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { mobilePanelQuery } from '../../../common/mobile/filters';
 import {
@@ -31,7 +31,7 @@ import type {
   MobileReleaseSeries,
   MobileReleasesResponse,
 } from '../../../common/types/mobile';
-import { runEsql, timeFilter } from '../../lib/esql';
+import { mobileTimeFilter, runEsql, timeFilter } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   allBucketTimestamps,
@@ -75,9 +75,9 @@ export const getMobileReleases = async ({
 }: MobileSeriesSearch): Promise<MobileReleasesResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
   // A new query each time: `pipe` adds to the query it's called on.
-  const query = () => mobilePanelQuery(filters);
+  const query = () => mobilePanelRangeQuery(filters, start, end);
 
-  const rangeFilter = timeFilter(start, end, environment);
+  const rangeFilter = mobileTimeFilter(start, end, environment);
   const statsOf = (limit: number) =>
     runEsql<ReleaseStatsRow>(
       esClient,
@@ -117,7 +117,7 @@ export const getMobileReleases = async ({
       runEsql<ReleaseSeenRow>(
         esClient,
         'get_mobile_release_seen_before',
-        withReleasesSeen(query(), releases),
+        withReleasesSeen(mobilePanelQuery(filters), releases),
         timeFilter(start - FIRST_SEEN_LOOKBACK_MS, start, environment)
       ),
       fetchBucketTimestamps(),

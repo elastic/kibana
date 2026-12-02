@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { CRASH_DELAY_MS } from '../../../common/mobile/crash_time';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -53,25 +54,27 @@ describe('getMobileCrashRate', () => {
     expect(client.search).not.toHaveBeenCalled();
   });
 
-  it('computes the crash rate per bucket and fills empty buckets with a null rate', async () => {
+  it('computes the crash rate from 10 sessions up and leaves quieter or empty buckets null', async () => {
     const { run } = setup({
       rows: [
         { bucket: bucket(START), sessions: 200, crashed_sessions: 1 },
-        { bucket: bucket(START + 2 * HOUR), sessions: 50, crashed_sessions: 0 },
+        { bucket: bucket(START + HOUR), sessions: 9, crashed_sessions: 3 },
+        { bucket: bucket(START + 2 * HOUR), sessions: 10, crashed_sessions: 0 },
       ],
-      buckets: [START, START + HOUR, START + 2 * HOUR],
+      buckets: [START, START + HOUR, START + 2 * HOUR, START + 3 * HOUR],
     });
 
     const { points } = await run();
 
     expect(points).toEqual([
       { timestamp: START, sessions: 200, crashedSessions: 1, crashRate: 0.005 },
-      { timestamp: START + HOUR, sessions: 0, crashedSessions: 0, crashRate: null },
-      { timestamp: START + 2 * HOUR, sessions: 50, crashedSessions: 0, crashRate: 0 },
+      { timestamp: START + HOUR, sessions: 9, crashedSessions: 3, crashRate: null },
+      { timestamp: START + 2 * HOUR, sessions: 10, crashedSessions: 0, crashRate: 0 },
+      { timestamp: START + 3 * HOUR, sessions: 0, crashedSessions: 0, crashRate: null },
     ]);
   });
 
-  it('queries both OTel streams in the requested time zone without requiring session.start', async () => {
+  it('queries both OTel streams with the delayed-crash window and requested time zone', async () => {
     const { client, run } = setup({
       rows: [{ bucket: bucket(START), sessions: 4, crashed_sessions: 1 }],
     });
@@ -82,10 +85,26 @@ describe('getMobileCrashRate', () => {
     expect(request.query).toContain('FROM traces-*.otel-*, logs-*.otel-*');
     expect(request.query).not.toContain('session.start');
     expect(request.time_zone).toBe('Europe/Madrid');
+    expect(request.filter).toEqual({
+      bool: {
+        filter: [
+          {
+            range: {
+              '@timestamp': { gte: START, lt: END + CRASH_DELAY_MS, format: 'epoch_millis' },
+            },
+          },
+          expect.anything(),
+        ],
+      },
+    });
     expect(request.params).toEqual([
       { service_name: 'shop-mobile' },
       { os_name: 'iOS' },
+      { range_end: new Date(END).toISOString() },
       { release: '2.0.0' },
+      { crash_start: new Date(START).toISOString() },
+      { crash_end: new Date(END).toISOString() },
+      { crash_release: '2.0.0' },
     ]);
   });
 });

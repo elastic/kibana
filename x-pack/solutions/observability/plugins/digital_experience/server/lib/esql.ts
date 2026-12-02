@@ -9,6 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { ComposerQuery } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { EsqlOutput, TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { CRASH_DELAY_MS } from '../../common/mobile/crash_time';
 import { ENVIRONMENT_FIELDS } from '../../common/otel_data';
 import { environmentFilter } from './helpers/environment';
 
@@ -75,3 +76,10 @@ export const timeFilter = (
     ],
   },
 });
+
+/** `[start, end + CRASH_DELAY_MS)` so `withCrashEventsInRange` sees delayed EDOT iOS crash reports. */
+export const mobileTimeFilter = (
+  start: number,
+  end: number,
+  environment: string | undefined
+): estypes.QueryDslQueryContainer => timeFilter(start, end + CRASH_DELAY_MS, environment);

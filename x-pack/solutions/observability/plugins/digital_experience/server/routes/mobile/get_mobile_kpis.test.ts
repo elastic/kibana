@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { CRASH_DELAY_MS } from '../../../common/mobile/crash_time';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -152,20 +153,37 @@ describe('getMobileKpis', () => {
     );
     const [[currentRequest], [previousRequest], [releasesRequest], [osRequest]] =
       client.esql.query.mock.calls;
-    // The previous period has the same length and ends, exclusive, where the range starts.
+    // Both periods extend `@timestamp` by CRASH_DELAY_MS so delayed iOS crashes land in their crash period.
     expect(previousRequest.filter).toEqual({
       bool: {
         filter: [
-          { range: { '@timestamp': { gte: 0, lt: HOUR, format: 'epoch_millis' } } },
+          {
+            range: {
+              '@timestamp': { gte: 0, lt: HOUR + CRASH_DELAY_MS, format: 'epoch_millis' },
+            },
+          },
           expect.anything(),
         ],
       },
     });
+    const rangeParams = [
+      { range_end: new Date(2 * HOUR).toISOString() },
+      { crash_start: new Date(HOUR).toISOString() },
+      { crash_end: new Date(2 * HOUR).toISOString() },
+    ];
     // The routes send the values as params.
-    expect(currentRequest.params).toEqual([{ service_name: 'shop-mobile' }, { os_name: 'iOS' }]);
+    expect(currentRequest.params).toEqual([
+      { service_name: 'shop-mobile' },
+      { os_name: 'iOS' },
+      ...rangeParams,
+    ]);
     // The releases are those of the OS; the OS names are all of them.
-    expect(releasesRequest.params).toEqual([{ service_name: 'shop-mobile' }, { os_name: 'iOS' }]);
-    expect(osRequest.params).toEqual([{ service_name: 'shop-mobile' }]);
+    expect(releasesRequest.params).toEqual([
+      { service_name: 'shop-mobile' },
+      { os_name: 'iOS' },
+      ...rangeParams,
+    ]);
+    expect(osRequest.params).toEqual([{ service_name: 'shop-mobile' }, ...rangeParams]);
     // The page builds its Discover query from its URL, so the response has none.
     expect(kpis).not.toHaveProperty('esql');
   });

@@ -230,7 +230,7 @@ describe('ReleaseTable', () => {
   it('shows no share while filtered by a release, which would always read 100%', () => {
     renderTable('2.0.0');
 
-    const [sessionsCell] = within(row('2.0.0')).getAllByRole('cell');
+    const sessionsCell = within(row('2.0.0')).getByTestId('digitalExperienceMobileReleaseSessions');
     expect(sessionsCell).toHaveTextContent('600');
     expect(sessionsCell).not.toHaveTextContent('%');
   });

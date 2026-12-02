@@ -9,19 +9,83 @@ import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLSingleAstItem } from '@elastic/esql/types';
 import { CRASH_EVENTS } from '../otel_data';
 import type { HistogramInterval } from '../types/applications';
-import { SENT_LATE } from './crash_time';
+import { reportRelease } from './crash_fingerprint';
+import { CRASH_TIME, SENT_LATE } from './crash_time';
 import type { RESULT_COLUMNS } from './fields';
-import { inValues, mobileColumn, resultColumn, sessionsStat } from './fields';
+import {
+  inValues,
+  mobileColumn,
+  nonEmpty,
+  normalizedSessionId,
+  resultColumn,
+  sessionsStat,
+} from './fields';
+import { mobilePanelQuery, type MobilePanelFilters } from './filters';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
+
+export interface CrashEventsRange {
+  start: number;
+  end: number;
+  /** Applied after attributing EDOT iOS crash reports to the release in the report. */
+  release?: string;
+}
 
 /** Whether a document is an on-time crash reported by EDOT Android or EDOT iOS. */
 export const isCrashEvent = (): ESQLAstExpression =>
   esql.exp`${inValues('eventName', CRASH_EVENTS)} AND NOT COALESCE(${esql.exp(SENT_LATE)}, false)`;
 
-/** Distinct sessions with an on-time crash, as a `STATS` field. */
+/**
+ * Documents of `[start, end)` when run with a `mobileTimeFilter(start, end, ...)` window: non-crash
+ * events keep `@timestamp` and `service.version`, while on-time crashes are dated at `CRASH_TIME`
+ * and attributed to the release in an EDOT iOS report.
+ */
+export const withCrashEventsInRange = (
+  query: ComposerQuery,
+  { start, end, release }: CrashEventsRange
+): ComposerQuery => {
+  const serviceVersion = mobileColumn('serviceVersion');
+  const crashRelease = resultColumn('crashRelease');
+  const rangeEnd = { range_end: new Date(end).toISOString() };
+  const crashStart = { crash_start: new Date(start).toISOString() };
+  const crashEnd = { crash_end: new Date(end).toISOString() };
+  const isNotCrash = esql.exp`NOT COALESCE(${inValues('eventName', CRASH_EVENTS)}, false)`;
+  const attributedRelease = esql.exp`COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${serviceVersion}))`;
+
+  if (release) {
+    return query.pipe`FORK
+      (WHERE @timestamp < TO_DATETIME(${rangeEnd}) AND ${isNotCrash} AND ${serviceVersion} == ${{ release }}
+        | EVAL @timestamp = TO_DATETIME(@timestamp), ${serviceVersion} = TO_STRING(${serviceVersion}))
+      (WHERE ${isCrashEvent()}
+        | EVAL @timestamp = ${esql.exp(CRASH_TIME)}
+        | WHERE @timestamp >= TO_DATETIME(${crashStart}) AND @timestamp < TO_DATETIME(${crashEnd})
+        | EVAL ${crashRelease} = ${reportRelease()}
+        | EVAL ${serviceVersion} = ${attributedRelease}
+        | DROP ${crashRelease}
+        | WHERE ${serviceVersion} == ${{ crash_release: release }})`;
+  }
+
+  return query.pipe`FORK
+    (WHERE @timestamp < TO_DATETIME(${rangeEnd}) AND ${isNotCrash}
+      | EVAL @timestamp = TO_DATETIME(@timestamp), ${serviceVersion} = TO_STRING(${serviceVersion}))
+    (WHERE ${isCrashEvent()}
+      | EVAL @timestamp = ${esql.exp(CRASH_TIME)}
+      | WHERE @timestamp >= TO_DATETIME(${crashStart}) AND @timestamp < TO_DATETIME(${crashEnd})
+      | EVAL ${crashRelease} = ${reportRelease()}
+      | EVAL ${serviceVersion} = ${attributedRelease}
+      | DROP ${crashRelease})`;
+};
+
+/** Panel documents in `[start, end)`, attributing delayed EDOT iOS crashes to when and where they crashed. */
+export const mobilePanelRangeQuery = (
+  { release, ...filters }: MobilePanelFilters,
+  start: number,
+  end: number
+): ComposerQuery => withCrashEventsInRange(mobilePanelQuery(filters), { start, end, release });
+
+/** Distinct sessions (`session.id`, case-insensitive) with an on-time crash, as a `STATS` field. */
 export const crashedSessionsStat = (): ESQLSingleAstItem =>
   Builder.expression.where([
-    esql.exp`${resultColumn('crashedSessions')} = COUNT_DISTINCT(${mobileColumn('sessionId')})`,
+    esql.exp`${resultColumn('crashedSessions')} = COUNT_DISTINCT(${normalizedSessionId()})`,
     isCrashEvent(),
   ]);
 
