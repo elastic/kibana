@@ -220,6 +220,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   const continuesOnFailure = getStepContinuesOnFailure(step);
   const hasFailureBadge = maxAttempts != null || continuesOnFailure;
   const hasFallback = getStepHasFallback(step);
+  const isIfNode = stepType === 'if';
   const targetHandlePos = node.targetPosition ?? Position.Top;
   const sourceHandlePos = node.sourcePosition ?? Position.Bottom;
 
@@ -228,7 +229,9 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   // added later without a resize, so a freshly-added fallback edge fails to
   // resolve its source handle ("Couldn't create edge for source handle id:
   // fallback") until something else forces a re-measure. Telling React Flow
-  // about the change here keeps the edge rendering immediately.
+  // about the change here keeps the edge rendering immediately. The same goes
+  // for a node that turns into an `if` (or back): its `then` / `else` handles
+  // replace the default one while the id, which comes from the step name, stays.
   //
   // React Flow already measures every node (handles included) when it mounts,
   // so the mount-time call is redundant — except when the fallback handle is
@@ -240,7 +243,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
     hasRunInternalsEffectRef.current = true;
     if (isFirstRun && !hasFallback) return;
     updateNodeInternals(node.id);
-  }, [node.id, hasFallback, updateNodeInternals]);
+  }, [node.id, hasFallback, isIfNode, updateNodeInternals]);
 
   const isActive = node.selected;
   const [menu, setMenu] = useState<NodeMenuState>({ open: false });
@@ -256,7 +259,6 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   const isFallback = Boolean(fallbackOf);
   const nodeKind: NodeKind = isTriggerNode ? 'trigger' : isFallback ? 'fallback' : 'step';
   const editMode = edit !== undefined && !preview;
-  const isIfNode = stepType === 'if';
   const portTargets = editMode ? nodePortTargets : undefined;
   // Hover / focus-within reveal is pure CSS (see the card styles); only
   // state-driven reveals re-render the card.
@@ -304,6 +306,9 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
               })
         }
         onKeyDown={(e) => {
+          // Keys bubble up from the buttons inside the card (run step, add error path): those
+          // handle their own activation, and Backspace there must not delete the step.
+          if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             onStepSelect?.(node.id);

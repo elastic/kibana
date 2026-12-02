@@ -39,7 +39,7 @@ jest.mock('./compute_insertion_points', () => ({
 
 // The overlays are not under test here (and need a live React Flow store).
 jest.mock('./workflow_graph_edit_overlays', () => ({
-  WorkflowGraphEditOverlays: () => null,
+  WorkflowGraphEditOverlays: () => <div data-test-subj="editOverlays" />,
   WorkflowGraphEmptyAddTrigger: () => null,
 }));
 
@@ -248,6 +248,38 @@ describe('WorkflowGraphCanvas Cmd/Ctrl+K append shortcut', () => {
     pressKey({ key: 'k', ctrlKey: true });
 
     expect(edit.onInsert).not.toHaveBeenCalled();
+  });
+
+  it('does nothing while the YAML is invalid, because the graph then shows the last valid YAML', () => {
+    const edit = makeEdit();
+    const { rerender } = render(
+      <WorkflowGraphCanvasWithoutProvider {...baseProps} isYamlValid={false} edit={edit} />
+    );
+
+    const notPrevented = pressKey({ key: 'k', ctrlKey: true });
+
+    expect(edit.onInsert).not.toHaveBeenCalled();
+    expect(notPrevented).toBe(true);
+
+    // It works again as soon as the YAML is valid.
+    rerender(<WorkflowGraphCanvasWithoutProvider {...baseProps} isYamlValid edit={edit} />);
+    pressKey({ key: 'k', ctrlKey: true });
+
+    expect(edit.onInsert).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('WorkflowGraphCanvas edit controls on invalid YAML', () => {
+  it('mounts the insertion controls only while the YAML is valid', () => {
+    const edit = makeEdit();
+    const { queryByTestId, rerender } = render(
+      <WorkflowGraphCanvasWithoutProvider {...baseProps} edit={edit} />
+    );
+    expect(queryByTestId('editOverlays')).not.toBeNull();
+
+    rerender(<WorkflowGraphCanvasWithoutProvider {...baseProps} isYamlValid={false} edit={edit} />);
+
+    expect(queryByTestId('editOverlays')).toBeNull();
   });
 });
 
