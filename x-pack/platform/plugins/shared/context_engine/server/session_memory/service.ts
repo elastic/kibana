@@ -8,11 +8,8 @@
 import { randomUUID } from 'crypto';
 import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import {
-  MAX_RECALL_SESSION_IDS,
-  MAX_SESSION_MEMORY_FORGET_IDS,
-  MAX_SESSION_MEMORY_SEARCH_SIZE,
-} from '../../common/constants';
+import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,

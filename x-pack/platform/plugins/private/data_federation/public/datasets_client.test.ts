@@ -119,6 +119,30 @@ describe('DatasetsClient', () => {
         }),
       });
     });
+
+    it('sends create=true so the server rejects an existing name', async () => {
+      const http = createHttpMock();
+      const client = new DatasetsClient(http as unknown as HttpStart);
+
+      const data: DataSetWithName = {
+        name: 'set3',
+        data_source: 'ds',
+        resource: 'r',
+        description: '',
+      };
+
+      (http.put as jest.Mock).mockResolvedValue(undefined);
+
+      await expect(client.add(data, { create: true })).resolves.toBeUndefined();
+      expect(http.put).toHaveBeenCalledWith(getDataSetByIdApiPath('set3'), {
+        body: JSON.stringify({
+          data_source: 'ds',
+          resource: 'r',
+          description: '',
+        }),
+        query: { create: true },
+      });
+    });
   });
 
   describe('delete', () => {

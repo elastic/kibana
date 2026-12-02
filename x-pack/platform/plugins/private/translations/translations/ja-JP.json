@@ -17075,7 +17075,6 @@
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.high": "高い信頼度",
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.low": "信頼度が低い",
     "xpack.agenticInvestigations.hypothesisTree.proposalConfidence.medium": "中程度の信頼度",
-    "xpack.agenticInvestigations.hypothesisTree.statusCount": "{count} {status}",
     "xpack.agenticInvestigations.hypothesisTree.title": "仮説ツリー",
     "xpack.agenticInvestigations.impact.attachments.empty": "影響はまだ記録されていません。",
     "xpack.agenticInvestigations.impact.attachments.label": "インパクト",
