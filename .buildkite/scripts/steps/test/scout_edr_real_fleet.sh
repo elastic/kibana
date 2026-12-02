@@ -52,6 +52,8 @@ PLAYWRIGHT_GREP_TAG="@local-${ARCH}-${DOMAIN}"
 SCOUT_SERVERS_CONFIG=".scout/servers/local.json"
 # Port Kibana advertises for Fleet Server in this config set (`EDR_REAL_FLEET_SERVER_PORT`).
 FLEET_SERVER_PORT=8220
+# Matches the setup limit of the fixtures, which covers a config starting its own Fleet Server.
+FLEET_SERVER_START_TIMEOUT=10m
 
 upload_test_server_log() {
   if [[ ! -f "$SCOUT_SERVER_LOG" ]]; then
@@ -120,13 +122,29 @@ stop_server() {
   fi
 }
 
+# Fail the job if the test server is gone, rather than run a config against a stack that is not there
+ensure_server_running() {
+  if kill -0 "$SCOUT_SERVER_PID" 2>/dev/null; then
+    return
+  fi
+
+  echo "--- Test server is no longer running"
+  echo "Skipping the remaining configs. Last 50 lines of log:"
+  tail -n 50 "$SCOUT_SERVER_LOG" 2>/dev/null || true
+  echo "^^^ +++"
+  SUITE_EXIT_CODE=1
+  exit "$SUITE_EXIT_CODE"
+}
+
 # Start one Fleet Server for all configs. The fixtures leave a Fleet Server that is already
-# running alone, so they neither start nor stop one. If this fails, each config starts its own.
+# running alone, so they neither start nor stop one. If this fails or takes too long, each
+# config starts its own.
 start_fleet_server() {
-  echo "--- Starting Fleet Server"
+  echo "--- Starting Fleet Server (timeout: ${FLEET_SERVER_START_TIMEOUT})"
 
   set +e
-  node x-pack/solutions/security/plugins/security_solution/scripts/endpoint/start_fleet_server.js \
+  timeout --kill-after=30s "$FLEET_SERVER_START_TIMEOUT" \
+    node x-pack/solutions/security/plugins/security_solution/scripts/endpoint/start_fleet_server.js \
     --kibanaUrl "$(jq -r '.hosts.kibana' "$SCOUT_SERVERS_CONFIG")" \
     --elasticUrl "$(jq -r '.hosts.elasticsearch' "$SCOUT_SERVERS_CONFIG")" \
     --username "$(jq -r '.auth.username' "$SCOUT_SERVERS_CONFIG")" \
@@ -138,6 +156,8 @@ start_fleet_server() {
   if [[ $exit_code -ne 0 ]]; then
     echo "Fleet Server did not start (exit code $exit_code); each config will start its own"
     echo "^^^ +++"
+    # The CLI can fail after launching the container; remove it so the configs do not reuse it.
+    stop_fleet_server
   fi
 }
 
@@ -184,6 +204,8 @@ start_server
 start_fleet_server
 
 for CONFIG_PATH in "${CONFIGS[@]}"; do
+  ensure_server_running
+
   echo "--- Scout EDR Real Fleet Tests"
   echo "Config: $CONFIG_PATH"
   echo "Mode: --arch $ARCH --domain $DOMAIN"
